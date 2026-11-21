@@ -347,6 +347,44 @@ TEST_F(MountServiceTest, FirstScanBuildsFoldersAndPhotosOfTheDirectory) {
   EXPECT_TRUE(summary.record.last_scan_at.has_value());
 }
 
+TEST_F(MountServiceTest, InPlaceReplacementPublishesUpdatedSourceOnceForTheSamePhoto) {
+  WriteTrip(L"Japan");
+  const auto mount_id = MountAndScan(L"Japan");
+  const auto file_id  = FilesOf(mount_id).at(L"Day1/b.jpg");
+  const auto root_id  = RootIdOf(file_id);
+  const auto previous = Store().ReadSourceFile(file_id);
+  ASSERT_TRUE(previous.has_value());
+
+  const auto path           = disk_ / "Japan" / "Day1" / "b.jpg";
+  const auto previous_mtime = stdfs::last_write_time(path);
+  WriteJpeg(path, 9);
+  stdfs::last_write_time(path, previous_mtime + std::chrono::seconds(10));
+
+  std::vector<sl_element_id_t> notified;
+  MountScanRequest             request;
+  request.on_source_changed = [&](sl_element_id_t id) {
+    notified.push_back(id);
+    const auto source = Store().ReadSourceFile(id);
+    ASSERT_TRUE(source.has_value());
+    EXPECT_NE(source->fingerprint, previous->fingerprint);
+    EXPECT_EQ(source->byte_size, stdfs::file_size(path));
+  };
+
+  const auto changed = ScanAndCheckDirectory(mount_id, request);
+  ASSERT_EQ(changed.status, MountScanStatus::kComplete) << changed.error;
+  EXPECT_EQ(changed.changed_in_place_count, 1u);
+  EXPECT_EQ(changed.imported_count, 0u);
+  EXPECT_EQ(notified, std::vector<sl_element_id_t>{file_id});
+  EXPECT_EQ(FilesOf(mount_id).at(L"Day1/b.jpg"), file_id);
+  EXPECT_EQ(RootIdOf(file_id), root_id);
+
+  notified.clear();
+  const auto unchanged = ScanAndCheckDirectory(mount_id, request);
+  ASSERT_EQ(unchanged.status, MountScanStatus::kComplete) << unchanged.error;
+  EXPECT_EQ(unchanged.changed_in_place_count, 0u);
+  EXPECT_TRUE(notified.empty());
+}
+
 TEST_F(MountServiceTest, MovedFileKeepsElementIdAndEditHistoryRootId) {
   WriteTrip(L"Japan");
   const auto mount_id   = MountAndScan(L"Japan");
@@ -359,7 +397,7 @@ TEST_F(MountServiceTest, MovedFileKeepsElementIdAndEditHistoryRootId) {
   stdfs::rename(disk_ / "Japan" / "Day1" / "b.jpg", disk_ / "Japan" / "Day2" / "b moved.jpg");
   std::vector<sl_element_id_t> invalidated;
   MountScanRequest             request;
-  request.invalidate_thumbnail = [&invalidated](sl_element_id_t id) { invalidated.push_back(id); };
+  request.on_source_changed    = [&invalidated](sl_element_id_t id) { invalidated.push_back(id); };
   const auto result            = ScanAndCheckDirectory(mount_id, request);
 
   ASSERT_EQ(result.status, MountScanStatus::kComplete) << result.error;
@@ -447,7 +485,7 @@ TEST_F(MountServiceTest, FileThatReturnsBecomesPresent) {
   stdfs::rename(aside, disk_ / "Japan" / "Day2" / "d.jpg");
   std::vector<sl_element_id_t> invalidated;
   MountScanRequest             request;
-  request.invalidate_thumbnail = [&invalidated](sl_element_id_t id) { invalidated.push_back(id); };
+  request.on_source_changed    = [&invalidated](sl_element_id_t id) { invalidated.push_back(id); };
   const auto result            = ScanAndCheckDirectory(mount_id, request);
 
   ASSERT_EQ(result.status, MountScanStatus::kComplete) << result.error;
