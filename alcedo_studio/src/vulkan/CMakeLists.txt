@@ -211,6 +211,16 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS nn_conv1x1_nhwc4
 )
 
+# Phase VK16: the structural kernels of the DemosaicNet product tile (the mono CFA pack, the
+# residual unpack with the mosaic concat, and the tile assembly of demosaicnet_structural.cl).
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP demosaicnet
+    SOURCE "${ALCEDO_SRC_ROOT}/decoders/processor/nn/vulkan_shader/demosaicnet.slang"
+    KERNELS demosaicnet_pack_bayer_mono demosaicnet_pack_xtrans_mono demosaicnet_unpack_concat_mono
+            demosaicnet_assemble_rgba demosaicnet_assemble_oriented
+    INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
+)
+
 set(_alcedo_vulkan_context_sources
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_api_counters.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_compute_pipeline_cache.cpp"
@@ -263,3 +273,13 @@ def_library(VulkanNn
         "${ALCEDO_SRC_ROOT}/vulkan/nn/vulkan_nn_workspace.cpp"
     PUBLIC_DEPS EditRuntimeVulkan VulkanContext
 )
+
+# The DemosaicNet modules of the Vulkan backend (#1036, phase VK16): the weight load and checks,
+# the per-backend model cache and tile workspace, and the tile loop of the neural Develop. The
+# Vulkan form of OpenClDemosaicNet (src/image/CMakeLists.txt). Its kernel group is demosaicnet.
+def_library(VulkanDemosaicNet
+    SOURCES "${ALCEDO_SRC_ROOT}/decoders/processor/nn/vulkan_demosaicnet.cpp"
+    PUBLIC_DEPS VulkanNn NnSafetensors ${ALCEDO_OPENCV_CORE_DEPS}
+)
+target_compile_definitions(VulkanDemosaicNet PRIVATE
+    ALCEDO_DEMOASICNET_MODEL_DIR="${ALCEDO_SRC_ROOT}/config/models")

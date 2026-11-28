@@ -208,6 +208,9 @@ VulkanBackend::~VulkanBackend() {
     recording_context_->DropRecording();
   }
   // The cached and dummy resources go to the retired list first, so the loop destroys them.
+  for (auto& attachment : attachments_) {
+    attachment.reset();
+  }
   lut_cache_.clear();
   dummy_lut_.Reset();
   dummy_rgba32f_image_.Reset();

@@ -110,9 +110,9 @@ struct NnPostOutputPush {
   int      pad_w;
   int      post_logical;
   int      apply_output_relu;
-  int      reserved0;
-  int      reserved1;
-  int      reserved2;
+  int      in_blocks;   // 2 (the host checks)
+  int      in_logical;  // 6
+  int      reserved;
 };
 
 /// Push constants of the 1x1 kernels (64 bytes, Conv1x1PushConstants).
@@ -292,13 +292,16 @@ void NnPostOutput(NnPostOutputPush p, uint3 group, uint3 local) {
   conv.out_w       = p.out_w;
   conv.pad_h       = p.pad_h;
   conv.pad_w       = p.pad_w;
-  conv.in_blocks   = 2;
+  conv.in_blocks   = p.in_blocks;
   conv.out_blocks  = NN_OB;
-  conv.in_logical  = 6;
+  conv.in_logical  = p.in_logical;
   conv.out_logical = p.post_logical;
   conv.reserved    = 0;
   float4 acc[NN_PX][NN_OBT];
-  NnConv3x3Accumulate(conv, 2, 6, group, local, acc);
+  // The input blocks come from the push constants, not a literal 2: with a compile-time count
+  // the Apple M4 (MoltenVK) ran this kernel 20 times slower (72 against 3.5 ms for a Bayer tile,
+  // VK16 record); the RTX 3080 runs both forms at the same speed.
+  NnConv3x3Accumulate(conv, p.in_blocks, p.in_logical, group, local, acc);
 
   const int    oy       = int(group.y) * NN_TILE_H + int(local.y);
   const int    n        = int(group.z);

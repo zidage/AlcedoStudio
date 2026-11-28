@@ -330,6 +330,14 @@ void EncodePackPlanesCropInverseOrient(VulkanBackend&        backend,
                        Groups(push.params.src_width, push.params.src_height));
 }
 
+void MakeCropInverseOrientParams(const VulkanBackend::Texture2D& destination, RectI crop,
+                                 std::uint32_t source_width, std::uint32_t source_height,
+                                 std::span<const float, 4> cam_mul, int flip,
+                                 raw_pack_kernels::PackOrientParams& params) {
+  params = PackParams("vulkan::raw::MakeCropInverseOrientParams", destination, crop, source_width,
+                      source_height, cam_mul, flip);
+}
+
 void EncodeCopyRgbaCropInverseOrient(VulkanBackend& backend, VulkanCommandContext& command_context,
                                      VulkanBufferView source, VulkanBackend::Texture2D& destination,
                                      RectI crop, std::uint32_t source_width,

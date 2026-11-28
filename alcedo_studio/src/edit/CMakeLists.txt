@@ -419,7 +419,7 @@ if(ALCEDO_VULKAN_ENABLED)
     # Halation) from phase VK9; the Local Laplacian stage (Shadows, Highlights) from phase VK10;
     # MaskEvaluate, MaskUnion, and the coverage displays from phase VK11; the DiffusionFilter and
     # the DRT from phase VK12; the film print from phase VK13; Negative Scan and the film grain from
-    # phase VK14.
+    # phase VK14; the neural Develop branch from phase VK16.
     def_library(EditRuntimeVulkanPasses
         SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_develop_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_diffusion_filter_pass.cpp
@@ -435,7 +435,7 @@ if(ALCEDO_VULKAN_ENABLED)
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_primary_grade_pass.cpp
         PUBLIC_DEPS EditRuntimeVulkan EditInput
         PRIVATE_DEPS RawProcessorOpVulkan EditRuntimeLensVulkan EditRuntimeLens PreviewPerformance
-                     EditRuntimeDrt EditRuntimeFilm
+                     EditRuntimeDrt EditRuntimeFilm VulkanDemosaicNet
     )
 endif()
 

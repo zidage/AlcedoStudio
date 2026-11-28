@@ -226,6 +226,55 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanDevelopTest gpu)
 
+  # The Neural Engine demosaic of the Vulkan Develop (#1036, phase VK16): the DemosaicNet modules and
+  # the neural branch against the reference backend (CUDA on NVIDIA in a CUDA build, else OpenCL or
+  # Metal), the model cache, and the failure rules.
+  add_executable(VulkanNeuralDevelopTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_neural_develop_test.cpp)
+  target_include_directories(VulkanNeuralDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanNeuralDevelopTest PRIVATE
+    GTest::gtest_main EditRuntimeVulkanPasses VulkanDemosaicNet EditInput EditGraph)
+  if(ALCEDO_OPENCL_ENABLED)
+    target_link_libraries(VulkanNeuralDevelopTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
+  else()
+    target_link_libraries(VulkanNeuralDevelopTest PRIVATE
+      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
+    add_dependencies(VulkanNeuralDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
+  endif()
+  if(ALCEDO_CUDA_ENABLED)
+    target_link_libraries(VulkanNeuralDevelopTest PRIVATE EditRuntimeCuda)
+    target_compile_definitions(VulkanNeuralDevelopTest PRIVATE
+      ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE=1)
+  endif()
+  add_dependencies(VulkanNeuralDevelopTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanNeuralDevelopTest TEST_PREFIX "VulkanNeuralDevelopTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
+  alcedo_register_test_target(VulkanNeuralDevelopTest gpu)
+
+  # The time of the full-resolution neural Develop on Vulkan, CUDA, and OpenCL (Metal on macOS) on
+  # the same GPU (#1036, phase VK16). A benchmark that runs by hand on an idle GPU in a Release
+  # build; not a ctest test.
+  add_executable(VulkanNeuralDevelopBenchmark
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_neural_develop_benchmark.cpp)
+  target_include_directories(VulkanNeuralDevelopBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE
+    GTest::gtest_main EditRuntimeVulkanPasses VulkanNn EditInput EditGraph)
+  if(ALCEDO_OPENCL_ENABLED)
+    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
+  else()
+    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE
+      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
+    add_dependencies(VulkanNeuralDevelopBenchmark GpuDagMetalShaders RawProcessorOpMetalShaders)
+  endif()
+  if(ALCEDO_CUDA_ENABLED)
+    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE EditRuntimeCuda)
+    target_compile_definitions(VulkanNeuralDevelopBenchmark PRIVATE
+      ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE=1)
+  endif()
+  add_dependencies(VulkanNeuralDevelopBenchmark AlcedoVulkanKernels)
+  alcedo_register_test_target(VulkanNeuralDevelopBenchmark gpu)
+
   # GeometryResample, CameraToAp1, the raster input, and DisplayToAp1 of Vulkan against the host
   # evaluation, OpenColorIO, and the reference backend (#1036, phase VK7). Only test targets link
   # OpenColorIO.

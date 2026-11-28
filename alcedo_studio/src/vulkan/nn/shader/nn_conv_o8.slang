@@ -20,12 +20,14 @@ void nn_conv3x3_nhwc4_o8(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
   NnConv3x3(push, push.in_blocks, push.in_logical, group, local);
 }
 
-/// The post 3x3 of DemosaicNet: logical 6 in exactly 2 input blocks.
+/// The post 3x3 of DemosaicNet: logical 6 in exactly 2 input blocks (the host checks). The block
+/// count is the push constant value: as a compile-time 2 the Apple M4 (MoltenVK) ran the layer 20
+/// times slower (VK16 record).
 [shader("compute")]
 [numthreads(NN_LANES_X, NN_LANES_Y, 1)]
 void nn_conv3x3_c6_nhwc4_o8(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
                             uniform NnConv3x3Push push) {
-  NnConv3x3(push, 2, 6, group, local);
+  NnConv3x3(push, push.in_blocks, push.in_logical, group, local);
 }
 
 /// The post 3x3 and the output 1x1 of DemosaicNet in one kernel.

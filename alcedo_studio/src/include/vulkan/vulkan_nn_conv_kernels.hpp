@@ -137,9 +137,9 @@ struct PostOutputPushConstants {
   int32_t         pad_w             = 0;
   int32_t         post_logical      = 0;
   int32_t         apply_output_relu = 0;
-  int32_t         reserved0         = 0;
-  int32_t         reserved1         = 0;
-  int32_t         reserved2         = 0;
+  int32_t         in_blocks         = 0;  ///< 2: the post input is logical 6 in two blocks
+  int32_t         in_logical        = 0;  ///< 6
+  int32_t         reserved          = 0;
 };
 static_assert(sizeof(PostOutputPushConstants) == 96);
 

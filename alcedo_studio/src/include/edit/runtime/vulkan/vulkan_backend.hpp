@@ -11,8 +11,10 @@
 #include <vma/vk_mem_alloc.h>
 // clang-format on
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -368,6 +370,38 @@ class VulkanBackend {
   }
   void SetGradeCommandTopologyHash(std::uint64_t hash) { grade_command_topology_hash_ = hash; }
 
+  // ---- State of pass modules (phase VK16) ----------------------------------------------------
+  /**
+   * @brief State that a pass module keeps on the backend: the DemosaicNet weights and the neural
+   * tile workspace (phase VK16; the OpenCL backend keeps `OpenClNeuralSessionWorkspace`). The
+   * module defines the type. The backend destroys the attachments before its own resources, so the
+   * buffers of an attachment go back to the backend by its lifetime rule.
+   */
+  class Attachment {
+   public:
+    Attachment()                                     = default;
+    Attachment(const Attachment&)                    = delete;
+    auto operator=(const Attachment&) -> Attachment& = delete;
+    virtual ~Attachment()                            = default;
+  };
+  enum class AttachmentSlot : std::uint8_t {
+    NeuralDemosaicModels,     ///< kept until the backend is destroyed
+    NeuralDemosaicWorkspace,  ///< released after each Develop
+  };
+  /// The attachment of @p slot, or null.
+  [[nodiscard]] auto GetAttachment(AttachmentSlot slot) const -> Attachment* {
+    return attachments_[static_cast<std::size_t>(slot)].get();
+  }
+  /// Replaces the attachment of @p slot (null destroys it).
+  void SetAttachment(AttachmentSlot slot, std::unique_ptr<Attachment> attachment) {
+    attachments_[static_cast<std::size_t>(slot)] = std::move(attachment);
+  }
+  /// Destroys the neural tile workspace; the model weights stay. `BasicRenderDevice` calls it after
+  /// the Develop of a render, as for the OpenCL and CUDA devices.
+  void ReleaseNeuralDemosaicWorkspace() {
+    SetAttachment(AttachmentSlot::NeuralDemosaicWorkspace, nullptr);
+  }
+
   // ---- Recording support of the pass encoders ----------------------------------------------
 
   /**
@@ -501,6 +535,10 @@ class VulkanBackend {
   std::size_t            heap_bytes_          = 0;
   std::size_t            max_buffer_bytes_    = 0;
   std::uint32_t          max_image_dimension_ = 0;
+
+  /// The pass module state of @ref AttachmentSlot, destroyed first in the destructor.
+  using Attachments                           = std::array<std::unique_ptr<Attachment>, 2>;
+  Attachments                       attachments_;
 
   std::unordered_set<std::uint64_t> initialized_images_;
   std::vector<RetiredResource>      retired_;

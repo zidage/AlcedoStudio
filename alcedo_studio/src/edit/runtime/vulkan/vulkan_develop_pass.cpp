@@ -9,11 +9,16 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
+#include "decoders/processor/nn/demosaicnet_preprocess_common.hpp"
+#include "decoders/processor/nn/demosaicnet_specs.hpp"
+#include "decoders/processor/nn/vulkan_demosaicnet.hpp"
 #include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -32,7 +37,10 @@
 namespace alcedo {
 namespace {
 
-constexpr const char* kOperation                = "ExecuteVulkanDevelop";
+constexpr const char* kOperation = "ExecuteVulkanDevelop";
+
+/// SetVulkanDevelopNeuralModelDirForTesting.
+std::filesystem::path g_neural_model_dir_for_test;
 
 /// The parameter records of one Develop share one buffer; each record starts at a multiple of this.
 constexpr std::size_t kParameterRecordAlignment = 256;
@@ -82,9 +90,39 @@ auto CreateHighlightBuffers(VulkanBackend& backend, std::uint32_t width, std::ui
   };
 }
 
-/// The checks of the request that come before a command or an allocation.
-void RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan,
-                           const PreparedRawInput& input, const PipelineDocument& document) {
+/// The Neural Engine demosaic of a CFA input: the aligned lattice and the model variant.
+struct NeuralRequest {
+  NeuralAlignedGeometry    geometry;
+  VulkanDemosaicNetVariant variant = VulkanDemosaicNetVariant::Bayer;
+};
+
+/// The checks of the Neural Engine method (the OpenCL `EncodeNeural` checks, before a command).
+auto RequireNeuralRequest(const PreparedRawInput& input) -> NeuralRequest {
+  const bool xtrans = input.cfa_pattern.kind == RawCfaKind::XTrans6x6;
+  const int  min_spatial =
+      xtrans ? DemosaicNetXTransSpec::kMinSpatial : DemosaicNetBayerSpec::kMinSpatial;
+  std::string error;
+  const auto  geometry =
+      ComputeNeuralAlignedGeometry(input.cfa_pattern, static_cast<int>(input.host_extent.width),
+                                   static_cast<int>(input.host_extent.height), min_spatial, &error);
+  if (!geometry.has_value()) {
+    throw Fail("Neural Engine preprocess failed: " + error);
+  }
+  const RectI crop = input.neural_output_crop;
+  if (crop.width <= 0 || crop.height <= 0 || crop.x < 0 || crop.y < 0 ||
+      crop.x + crop.width > geometry->aligned_width ||
+      crop.y + crop.height > geometry->aligned_height) {
+    throw Fail("Neural Engine output crop is outside the aligned CFA");
+  }
+  return {.geometry = *geometry,
+          .variant  = xtrans ? VulkanDemosaicNetVariant::XTrans : VulkanDemosaicNetVariant::Bayer};
+}
+
+/// The checks of the request that come before a command or an allocation. Returns the Neural
+/// Engine request of a CFA input with that method.
+auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                           const PreparedRawInput& input, const PipelineDocument& document)
+    -> std::optional<NeuralRequest> {
   if (!device.Workspace().IsRendering()) {
     throw Fail("BeginRender has not been called");
   }
@@ -101,7 +139,7 @@ void RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
         input.pixels.stride_bytes != width * HostPixelFormatBytesPerPixel(input.pixels.format)) {
       throw Fail("expected tightly packed raster input");
     }
-    return;
+    return std::nullopt;
   }
   if (input.input_kind == RawInputKind::DebayeredRgb ||
       plan.source.kind == DevelopInputKind::DirectRgb) {
@@ -109,7 +147,7 @@ void RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
         input.pixels.stride_bytes != width * 4 * sizeof(float)) {
       throw Fail("expected tightly packed RGB input");
     }
-    return;
+    return std::nullopt;
   }
   if (width == 0 || height == 0) {
     throw Fail("empty CFA");
@@ -119,11 +157,10 @@ void RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
   }
   const auto method = ResolveDevelopDemosaicMethod(develop->Params().Params(),
                                                    input.cfa_pattern.kind, input.downsample_passes);
-  if (method == RawDemosaicMethod::NeuralEngine) {
-    throw Fail(
-        "the Neural Engine demosaic is not available on the Vulkan backend (#1036, decision A5); "
-        "no other demosaic method runs in its place");
+  if (method != RawDemosaicMethod::NeuralEngine) {
+    return std::nullopt;
   }
+  return RequireNeuralRequest(input);
 }
 
 /// `DebayeredRgb` and `DirectRgb`: the upload is linearized in place, then optionally
@@ -195,9 +232,69 @@ void EncodeRasterInput(VulkanRenderDevice& device, const PreparedRawInput& input
                                                identity, input.sensor.orientation_flip);
 }
 
-/// CFA input with the legacy demosaic (RCD for Bayer, the X-Trans interpolation of VK4).
+/// The Neural Engine demosaic of the linear CFA plane @p linear (phase VK16, the OpenCL
+/// `EncodeNeural`). With highlight reconstruction: the DemosaicNet tiles into the aligned RGBA
+/// canvas, the reconstruction of the whole canvas, then the neural output crop and the orientation
+/// into @p decoded. Without it the tiles write the crop into @p decoded at once (the same values
+/// without the canvas and its copy). @p linear is given back after the tiles.
+void EncodeNeural(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
+                  const NeuralRequest& request, const VulkanDemosaicNet& module,
+                  VulkanBackend::Buffer& linear, VulkanBackend::Texture2D& decoded) {
+  auto&                  backend   = device.Workspace().Device();
+  auto&                  context   = device.CommandContext();
+  const auto             aligned_w = static_cast<std::uint32_t>(request.geometry.aligned_width);
+  const auto             aligned_h = static_cast<std::uint32_t>(request.geometry.aligned_height);
+
+  VulkanDemosaicNetFrame frame;
+  frame.mono                   = linear.DeviceAddress();
+  frame.mono_bytes             = linear.Bytes();
+  frame.src_width              = static_cast<int>(input.host_extent.width);
+  frame.src_height             = static_cast<int>(input.host_extent.height);
+  frame.crop_x                 = request.geometry.shift_sx;
+  frame.crop_y                 = request.geometry.shift_sy;
+  frame.aligned_width          = request.geometry.aligned_width;
+  frame.aligned_height         = request.geometry.aligned_height;
+  const RawCfaPattern training = DemosaicNetTrainingPattern(input.cfa_pattern.kind);
+  frame.period                 = CfaPeriod(training.kind);
+  for (int y = 0; y < frame.period; ++y) {
+    for (int x = 0; x < frame.period; ++x) {
+      frame.colors[static_cast<std::size_t>(y * frame.period + x)] = RgbColorAt(training, y, x);
+    }
+  }
+  const RectI crop = input.neural_output_crop;
+  if (!hlr) {
+    frame.output = &decoded;
+    vulkan::raw::MakeCropInverseOrientParams(decoded, crop, aligned_w, aligned_h,
+                                             input.linearization.cam_mul,
+                                             input.sensor.orientation_flip, frame.output_params);
+    (void)RecordVulkanDemosaicNetTiles(backend, context, module,
+                                       VulkanDemosaicNetWorkspace::Of(backend), frame);
+    linear.Reset();
+    return;
+  }
+  auto canvas        = backend.CreateBuffer(PlaneBytes(aligned_w, aligned_h) * 4);
+  frame.canvas       = canvas.DeviceAddress();
+  frame.canvas_bytes = canvas.Bytes();
+  (void)RecordVulkanDemosaicNetTiles(backend, context, module,
+                                     VulkanDemosaicNetWorkspace::Of(backend), frame);
+  linear.Reset();
+  {
+    auto reconstructed = backend.CreateBuffer(canvas.Bytes());
+    auto highlight     = CreateHighlightBuffers(backend, aligned_w, aligned_h);
+    vulkan::raw::EncodeHighlightReconstruct(backend, context, {&canvas, 0}, {&reconstructed, 0},
+                                            highlight.Scratch(), input.linearization.cam_mul,
+                                            aligned_w, aligned_h);
+    vulkan::raw::EncodeCopyRgbaCropInverseOrient(
+        backend, context, {&reconstructed, 0}, decoded, crop, aligned_w, aligned_h,
+        input.linearization.cam_mul, input.sensor.orientation_flip);
+  }
+}
+
+/// CFA input: the legacy demosaic (RCD for Bayer, the X-Trans interpolation of VK4), or the Neural
+/// Engine demosaic when @p neural_module is set.
 void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
-                    VulkanBackend::Texture2D& decoded) {
+                    VulkanBackend::Texture2D& decoded, const std::optional<NeuralRequest>& neural,
+                    const VulkanDemosaicNet* neural_module) {
   auto&      backend     = device.Workspace().Device();
   auto&      context     = device.CommandContext();
   const auto width       = input.host_extent.width;
@@ -225,6 +322,13 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
     vulkan::raw::EncodeCfaClamp01(backend, context, {&linear, 0}, width, height);
   }
   cfa.Reset();
+
+  if (neural.has_value() && neural_module != nullptr) {
+    diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
+    diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
+    EncodeNeural(device, input, hlr, *neural, *neural_module, linear, decoded);
+    return;
+  }
 
   diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::FullFrame);
   diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
@@ -324,9 +428,28 @@ void EncodeLensCalibration(VulkanRenderDevice& device, const ExecutionPlan& plan
 
 }  // namespace
 
+void SetVulkanDevelopNeuralModelDirForTesting(std::filesystem::path model_dir) {
+  g_neural_model_dir_for_test = std::move(model_dir);
+}
+
 void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
                           const PreparedRawInput& input, const PipelineDocument& document) {
-  RequireSupportedInput(device, plan, input, document);
+  const auto               neural        = RequireSupportedInput(device, plan, input, document);
+
+  // The model comes before the first command of the Develop: a missing or wrong model fails with
+  // nothing recorded, and no other demosaic runs in its place (decision B8).
+  const VulkanDemosaicNet* neural_module = nullptr;
+  if (neural.has_value()) {
+    VulkanDemosaicNetLoadOptions options;
+    options.model_dir = g_neural_model_dir_for_test;
+    auto& backend     = device.Workspace().Device();
+    try {
+      neural_module = &VulkanDemosaicNetModels::Of(backend).Acquire(
+          backend, device.CommandContext(), neural->variant, options);
+    } catch (const std::runtime_error& error) {
+      throw Fail(error.what());
+    }
+  }
 
   auto&              workspace   = device.Workspace();
   const auto         flags       = document.Develop()->Params().Params();
@@ -345,7 +468,7 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
              plan.source.kind == DevelopInputKind::DirectRgb) {
     EncodeRgbInput(device, input, hlr, decoded.Texture());
   } else {
-    EncodeCfaInput(device, input, hlr, decoded.Texture());
+    EncodeCfaInput(device, input, hlr, decoded.Texture(), neural, neural_module);
   }
 
   if (input.dng_warp_rectilinear.has_value()) {

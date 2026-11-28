@@ -18,6 +18,7 @@
 #include "edit/runtime/vulkan/vulkan_buffer_view.hpp"
 #include "vulkan/vulkan_highlight_kernels.hpp"
 #include "vulkan/vulkan_raw_core_kernels.hpp"
+#include "vulkan/vulkan_raw_pack_kernels.hpp"
 #include "vulkan/vulkan_xtrans_kernels.hpp"
 
 /**
@@ -127,6 +128,19 @@ void EncodePackPlanesCropInverseOrient(VulkanBackend&        backend,
                                        VulkanBackend::Texture2D& destination, RectI crop,
                                        std::uint32_t plane_width, std::uint32_t plane_height,
                                        std::span<const float, 4> cam_mul, int flip);
+
+/**
+ * @brief Writes to @p params the crop, orientation, and inverse white balance parameters of the
+ * pack kernels for @p crop of a @p source_width x @p source_height source into @p destination (the
+ * checks of @ref EncodeCopyRgbaCropInverseOrient). The DemosaicNet tiles of phase VK16 write into
+ * the destination with them.
+ * @throws std::runtime_error For a crop outside the source or a destination of another size or
+ *         format; @p params is unchanged then.
+ */
+void MakeCropInverseOrientParams(const VulkanBackend::Texture2D& destination, RectI crop,
+                                 std::uint32_t source_width, std::uint32_t source_height,
+                                 std::span<const float, 4> cam_mul, int flip,
+                                 raw_pack_kernels::PackOrientParams& params);
 
 /**
  * @brief Copies the @p crop of an RGBA buffer into @p destination with the inverse white balance

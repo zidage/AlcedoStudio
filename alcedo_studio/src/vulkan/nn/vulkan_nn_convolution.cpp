@@ -438,6 +438,8 @@ void RecordPostOutputNhwc4(VulkanBackend& backend, VulkanCommandContext& command
   push.pad_w             = dispatch.pad_w;
   push.post_logical      = dispatch.post_channels;
   push.apply_output_relu = dispatch.apply_output_relu ? 1 : 0;
+  push.in_blocks         = in.channel_blocks;
+  push.in_logical        = in.logical_channels;
   const auto name        = kernel_blocks == 6 ? kernels::kPostOutputO6 : kernels::kPostOutputO8;
   RecordKernelDispatch(backend, command_context, kernels::Descriptor(name, sizeof(push)), {},
                        PushConstantBytes(push), Conv3x3Groups(out, kernel_blocks));

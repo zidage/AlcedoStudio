@@ -310,33 +310,23 @@ TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop)
   EXPECT_EQ(DownloadImage(device, plan.sensor_linear_output), first);
 }
 
-TEST_F(VulkanDevelopTest, NeuralEngineAndRasterPixelsWithoutRasterInputFail) {
+// The Neural Engine method runs since phase VK16 (vulkan_neural_develop_test.cpp).
+TEST_F(VulkanDevelopTest, RasterPixelsWithoutRasterInputFail) {
   const auto pattern = gpu_dag_test::MakeRggbPattern();
   const auto cfa     = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(96, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(96, 64), DecodeRes::FULL);
-  auto neural             = MakeDocument(false);
-  auto payload            = neural.Develop()->Params().Params();
-  payload.demosaic_method = "neural_engine";
-  neural.Develop()->Params().ReplaceParams(std::move(payload));
-  const auto         plan = GraphCompiler::Compile(neural, cfa.CompileSource(), RenderRequest{});
+  const auto         document = MakeDocument(false);
+  const auto         plan = GraphCompiler::Compile(document, cfa.CompileSource(), RenderRequest{});
 
   VulkanRenderDevice device;
   auto&              backend = device.Workspace().Device();
   backend.ResetCounters();
   device.BeginRender();
-  try {
-    ExecuteVulkanDevelop(device, plan, cfa, neural);
-    ADD_FAILURE() << "the Neural Engine request did not fail";
-  } catch (const std::runtime_error& error) {
-    EXPECT_NE(std::string(error.what()).find("Neural Engine"), std::string::npos) << error.what();
-    EXPECT_NE(std::string(error.what()).find("Vulkan"), std::string::npos) << error.what();
-  }
-
   auto raster       = cfa;
   raster.input_kind = RawInputKind::RasterRgb;
   try {
-    ExecuteVulkanDevelop(device, plan, raster, MakeDocument(false));
+    ExecuteVulkanDevelop(device, plan, raster, document);
     ADD_FAILURE() << "raster pixels of a document without a raster input did not fail";
   } catch (const std::runtime_error& error) {
     // Phase VK7: the raster input runs; the document needs its raster input object.

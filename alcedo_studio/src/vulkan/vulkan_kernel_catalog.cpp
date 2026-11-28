@@ -7,6 +7,7 @@
 #include "vulkan/vulkan_ai_mask_coverage_kernels.hpp"
 #include "vulkan/vulkan_color_math_check_kernels.hpp"
 #include "vulkan/vulkan_debayer_rcd_kernels.hpp"
+#include "vulkan/vulkan_demosaicnet_kernels.hpp"
 #include "vulkan/vulkan_diffusion_filter_kernels.hpp"
 #include "vulkan/vulkan_display_to_ap1_kernels.hpp"
 #include "vulkan/vulkan_dng_warp_kernels.hpp"
@@ -83,6 +84,9 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
     catalog.push_back(std::move(kernel));
   }
   for (auto& kernel : nn_conv_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
+  for (auto& kernel : demosaicnet_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
   }
   for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {
