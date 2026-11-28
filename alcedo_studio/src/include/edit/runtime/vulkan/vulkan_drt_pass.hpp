@@ -37,9 +37,12 @@ struct VulkanDrtResult {
  * run the neighborhood kernels of phase VK9 (`VulkanNeighborOps`). Every dispatch records into the
  * open recording; the pass submits nothing.
  *
+ * Method Film Print runs `RecordVulkanFilmPrint` (phase VK13) in place of the display transform.
+ *
  * @throws std::runtime_error before any command for a render that has not begun, a missing DRT, an
- *         output encoding that does not resolve, the film print (phase VK13), and an enabled Film
- *         Grain in the finish (phase VK14); for a failed dispatch after the commands before it.
+ *         output encoding that does not resolve, print material Negative Scan, the grain of the
+ *         negative of a film print, and an enabled Film Grain in the finish (phase VK14); for a
+ *         failed dispatch after the commands before it.
  */
 [[nodiscard]] auto ExecuteVulkanDrt(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                     const PipelineDocument&  document,

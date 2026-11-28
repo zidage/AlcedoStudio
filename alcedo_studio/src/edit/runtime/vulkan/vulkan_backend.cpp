@@ -785,6 +785,20 @@ auto VulkanBackend::AcquireLut(ContentKey key, std::span<const std::byte> packed
   if (key.Empty() || edge <= 1 || packed_rgba.empty()) {
     return DummyLut();
   }
+  return AcquireCachedBuffer(key, packed_rgba, edge, command_context);
+}
+
+auto VulkanBackend::AcquireKeyedBuffer(ContentKey key, std::span<const std::byte> bytes,
+                                       CommandContext& command_context) -> VulkanLutBinding {
+  if (key.Empty() || bytes.empty()) {
+    throw std::runtime_error("VulkanBackend::AcquireKeyedBuffer: empty key or table");
+  }
+  return AcquireCachedBuffer(key, bytes, 0, command_context);
+}
+
+auto VulkanBackend::AcquireCachedBuffer(ContentKey key, std::span<const std::byte> packed_rgba,
+                                        std::uint32_t edge, CommandContext& command_context)
+    -> VulkanLutBinding {
   for (auto& entry : lut_cache_) {
     if (entry.key == key && entry.edge_size == edge) {
       entry.lru_tick        = ++lut_lru_clock_;

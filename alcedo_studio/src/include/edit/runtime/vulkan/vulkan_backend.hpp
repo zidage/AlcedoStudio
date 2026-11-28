@@ -331,6 +331,17 @@ class VulkanBackend {
   [[nodiscard]] auto AcquireLut(ContentKey key, std::span<const std::byte> packed_rgba,
                                 std::uint32_t edge, CommandContext& command_context)
       -> VulkanLutBinding;
+  /**
+   * @brief A device buffer of @p bytes in the byte budget and the cache of @ref AcquireLut: the
+   * Vulkan form of `OpenClBackend::AcquireKeyedBuffer` (phase VK13).
+   *
+   * The film print reads the tables of a selection through this function. @p key names the
+   * bytes; the binding has an edge of 0. A hit records nothing; the upload of a miss counts in
+   * @ref LutUploadBytes.
+   * @throws std::runtime_error For an empty key or table, and from the allocation or the upload.
+   */
+  [[nodiscard]] auto AcquireKeyedBuffer(ContentKey key, std::span<const std::byte> bytes,
+                                        CommandContext& command_context) -> VulkanLutBinding;
   /// A 16-byte buffer for a kernel argument that no kernel reads (edge 0), created on first use.
   [[nodiscard]] auto DummyLut() -> VulkanLutBinding;
   /// The byte budget of the LUT cache; zero removes the limit. Removes the least recently used
@@ -473,19 +484,23 @@ class VulkanBackend {
   [[nodiscard]] auto CreateBufferWithPriority(std::size_t bytes, float priority) -> Buffer;
   /// Removes least recently used LUT cache entries until @p incoming more bytes fit in the budget.
   void               EvictLutsFor(std::size_t incoming);
-  [[nodiscard]] auto IsImageInitialized(const Texture2D&      texture,
-                                        const CommandContext& command_context) const -> bool;
-  void               RequirePackedTextureBytes(const Texture2D& texture, std::size_t bytes,
-                                               const char* operation) const;
+  /// The LUT cache entry of @p key and @p edge, or a new entry with the upload of @p bytes.
+  [[nodiscard]] auto AcquireCachedBuffer(ContentKey key, std::span<const std::byte> bytes,
+                                         std::uint32_t edge, CommandContext& command_context)
+      -> VulkanLutBinding;
+  [[nodiscard]] auto     IsImageInitialized(const Texture2D&      texture,
+                                            const CommandContext& command_context) const -> bool;
+  void                   RequirePackedTextureBytes(const Texture2D& texture, std::size_t bytes,
+                                                   const char* operation) const;
 
-  vulkan::VulkanContext*            context_;
-  const VolkDeviceTable*            functions_;
-  VkDevice                          device_;
-  VmaAllocator                      allocator_;
-  std::uint32_t                     heap_index_          = 0;
-  std::size_t                       heap_bytes_          = 0;
-  std::size_t                       max_buffer_bytes_    = 0;
-  std::uint32_t                     max_image_dimension_ = 0;
+  vulkan::VulkanContext* context_;
+  const VolkDeviceTable* functions_;
+  VkDevice               device_;
+  VmaAllocator           allocator_;
+  std::uint32_t          heap_index_          = 0;
+  std::size_t            heap_bytes_          = 0;
+  std::size_t            max_buffer_bytes_    = 0;
+  std::uint32_t          max_image_dimension_ = 0;
 
   std::unordered_set<std::uint64_t> initialized_images_;
   std::vector<RetiredResource>      retired_;

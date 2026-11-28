@@ -349,6 +349,37 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;drt")
   alcedo_register_test_target(VulkanDrtTest gpu)
+
+  # The film print on Vulkan against the reference backend: CUDA on an NVIDIA GPU of a build with
+  # CUDA, else OpenCL or Metal (#1036, phase VK13).
+  add_executable(VulkanFilmPrintTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_film_print_test.cpp)
+  target_include_directories(VulkanFilmPrintTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanFilmPrintTest PRIVATE
+    GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt EditRuntimeFilm)
+  if(ALCEDO_OPENCL_ENABLED)
+    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
+  else()
+    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
+    add_dependencies(VulkanFilmPrintTest GpuDagMetalShaders RawProcessorOpMetalShaders)
+  endif()
+  if(ALCEDO_CUDA_ENABLED)
+    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeCuda)
+    target_compile_definitions(VulkanFilmPrintTest PRIVATE ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE=1)
+  endif()
+  add_dependencies(VulkanFilmPrintTest AlcedoVulkanKernels)
+  # The film print reads the resources from config/film_print next to the executable, as the
+  # product does. They are not in Git, so with no resource directory the cases skip.
+  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    add_custom_command(TARGET VulkanFilmPrintTest POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
+        "$<TARGET_FILE_DIR:VulkanFilmPrintTest>/config/film_print"
+      VERBATIM)
+  endif()
+  gtest_discover_tests(VulkanFilmPrintTest TEST_PREFIX "VulkanFilmPrintTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;film")
+  alcedo_register_test_target(VulkanFilmPrintTest gpu)
 endif()
 
 # Vulkan against OpenCL on the same GPU (#1036, phase VK3, decision B9): the shared color math

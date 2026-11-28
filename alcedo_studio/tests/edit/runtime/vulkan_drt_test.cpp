@@ -7,7 +7,8 @@
 // of interest, the DRT finish with Sharpen, Clarity, and Halation) after Develop, the Color Grade,
 // and the DiffusionFilter against the same passes of the reference backend on the same GPU
 // (decision B9: OpenCL on Windows, Metal on macOS), the steady state, the recording rule, and the
-// phases that are not on Vulkan yet (the film print, the Film Grain of the finish).
+// phase that is not on Vulkan yet (the Film Grain of the finish, VK14). The film print (VK13) has
+// its tests in vulkan_film_print_test.cpp.
 
 #include <gtest/gtest.h>
 
@@ -651,15 +652,7 @@ TEST_F(VulkanDrtTest, UnsupportedAndInvalidRequestsFailBeforeACommand) {
     DrtAdjustment<FilmGrainModel>(document, type_ids::FilmGrain()).SetValue(0.5F);
     expect_failure("Film Grain of the finish", document, "VK14");
   }
-  {
-    auto document  = MakeDocument();
-    auto payload   = document.Drt()->Params().Params();
-    payload.method = DrtMethod::FilmPrint;
-    document.Drt()->Params().ReplaceParams(payload);
-    // Without the film stock resources the output resolution fails first; both fail before a
-    // command.
-    expect_failure("film print", document, nullptr);
-  }
+  // The film print (phase VK13) has its own failures in vulkan_film_print_test.cpp.
 
   // Outside BeginRender, and without a DRT endpoint.
   const auto       document = MakeDocument();

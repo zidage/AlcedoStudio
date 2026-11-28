@@ -11,6 +11,7 @@
 #include "vulkan/vulkan_display_to_ap1_kernels.hpp"
 #include "vulkan/vulkan_dng_warp_kernels.hpp"
 #include "vulkan/vulkan_drt_kernels.hpp"
+#include "vulkan/vulkan_film_print_kernels.hpp"
 #include "vulkan/vulkan_geometry_camera_kernels.hpp"
 #include "vulkan/vulkan_geometry_kernels.hpp"
 #include "vulkan/vulkan_highlight_kernels.hpp"
@@ -67,6 +68,9 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
     catalog.push_back(std::move(kernel));
   }
   for (auto& kernel : drt_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
+  for (auto& kernel : film_print_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
   }
   for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {

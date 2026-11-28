@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -23,6 +24,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_drt_params.hpp"
+#include "edit/runtime/vulkan/vulkan_film_print_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_neighbor_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_parameter_address.hpp"
@@ -81,9 +83,9 @@ struct VulkanDrtOps : VulkanNeighborOps {
   using Texture                                     = VulkanBackend::Texture2D;
 
   static constexpr const char* kErrorPrefix         = "ExecuteVulkanDrt";
-  /// The film print kernels are phase VK13; `ExecuteVulkanDrt` names the phase before the shared
-  /// executor runs.
-  static constexpr bool        kImplementsFilmPrint = false;
+  /// The film print of a print and a light table (phase VK13). Negative Scan and the grain of the
+  /// negative are phase VK14: `ExecuteVulkanDrt` names the phase before the shared executor runs.
+  static constexpr bool        kImplementsFilmPrint = true;
 
   /// The Film Grain of the finish is phase VK14; `ExecuteVulkanDrt` refuses it before any command.
   [[noreturn]] static void     DispatchFilmGrain(VulkanRenderDevice&, const FrameSceneBinding&,
@@ -147,18 +149,28 @@ struct VulkanDrtOps : VulkanNeighborOps {
     DispatchDisplay(device, scene, display, drt_id, width, height);
   }
 
+  static void DispatchFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                                const DrtNodeModel& drt, std::optional<FilmRawWhite> raw_white,
+                                const FrameSceneBinding& scene, const FrameSceneBinding& display,
+                                std::uint32_t width, std::uint32_t height, float grain_strength) {
+    RecordVulkanFilmPrint(device, plan, drt, raw_white, scene, display, width, height,
+                          grain_strength);
+  }
+
   static void CheckAfterEncode(VulkanRenderDevice&) {}
 };
 
-/// The film print (phase VK13) and an enabled Film Grain of the finish (phase VK14) fail here,
-/// before the shared executor records a command. An output encoding that does not resolve keeps
-/// its own error first (the order of `DrtPostExecutor`).
+/// Print material Negative Scan, the grain of the negative of a film print, and an enabled Film
+/// Grain of the finish (phase VK14) fail here, before the shared executor records a command. An
+/// output encoding that does not resolve keeps its own error first (the order of
+/// `DrtPostExecutor`).
 void RequireImplementedDrt(const ExecutionPlan& plan, const DrtNodeModel& drt) {
   const auto method = drt.Params().Method();
   if (method == DrtMethod::FilmPrint) {
     (void)DrtOutputResolver::ResolveNode(drt, plan.output_color_override, kErrorPrefix);
-    Fail("the film print is phase VK13 of the Vulkan backend");
   }
+  // Decision U4: the film print reads the stored value of an enabled Film Grain for its negative.
+  float film_print_grain = 0.0f;
   for (const auto& compiled : plan.drt.post_adjustments) {
     const auto* model    = drt.FindAdjustment(compiled.instance_id);
     const auto  behavior = TryResolveAdjustmentBehavior(compiled.type);
@@ -169,6 +181,12 @@ void RequireImplementedDrt(const ExecutionPlan& plan, const DrtNodeModel& drt) {
     if (DrtPostNeighborhoodRuns(method, neighbor)) {
       Fail("the Film Grain of the DRT finish is phase VK14 of the Vulkan backend");
     }
+    if (method == DrtMethod::FilmPrint && neighbor.enabled != 0U) {
+      film_print_grain = DrtFilmGrainStrength(*model);
+    }
+  }
+  if (method == DrtMethod::FilmPrint) {
+    RequireVulkanFilmPrintPhase(plan, drt, film_print_grain, kErrorPrefix);
   }
 }
 

@@ -1,0 +1,433 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// The point stages of the Vulkan film print (plan #1036, phase VK13): the float32 form of
+// include/edit/runtime/film/film_print_math.h for FP1, FP4, FP5, and FP6 (the print, the light
+// table), with the same arithmetic in the same order. The Negative Scan form is phase VK14.
+//
+// The fixed values are a FilmKernelParams that the host uploads with no change; a function reads
+// each value by its word position (edit/runtime/vulkan/vulkan_film_print_layout.h) from the device
+// address of the struct, not through a buffer record with struct members (the Intel pipeline rule
+// of phase VK4). The table of a selection (`values`) and the print table (`print`, 4 floats per
+// node) are float arrays at a device address.
+//
+// log10, pow, and exp are the math.slangh functions (the GLSL.std.450 functions are less precise
+// than the OpenCL built-in functions: phase VK3 record). Every base of a power here is above 0.
+
+#pragma once
+
+#include "edit/runtime/vulkan/vulkan_film_print_layout.h"
+#include "vulkan/shader/math.slangh"
+
+// ---- Device memory ---------------------------------------------------------------------------
+
+static float FilmF(uint64_t block, uint word) { return *((float*)(block + uint64_t(word) * 4u)); }
+static uint  FilmU(uint64_t block, uint word) { return *((uint*)(block + uint64_t(word) * 4u)); }
+
+static float3 FilmLoad(uint64_t image, uint index) {
+  const uint64_t texel = image + uint64_t(index) * 12u;
+  return float3(FilmF(texel, 0u), FilmF(texel, 1u), FilmF(texel, 2u));
+}
+
+static void FilmStore(uint64_t image, uint index, float3 value) {
+  float* texel = (float*)(image + uint64_t(index) * 12u);
+  texel[0]     = value.x;
+  texel[1]     = value.y;
+  texel[2]     = value.z;
+}
+
+// ---- Shared helpers --------------------------------------------------------------------------
+
+static float FilmMax(float a, float b) { return a > b ? a : b; }
+static float FilmMin(float a, float b) { return a < b ? a : b; }
+
+// A read of a uniform axis: the last cell is `nodes - 2`.
+static uint FilmCell(float position, uint nodes) {
+  const uint cell = uint(position);
+  return cell < nodes - 2u ? cell : nodes - 2u;
+}
+
+// Value of a stored curve at position t (FilmKernelReadCurve). Outside the curve, its end value.
+static float FilmReadCurve(uint64_t row, uint length, float t) {
+  const uint last = length - 1u;
+  if (!(t > 0.0f)) return FilmF(row, 0u);
+  if (t >= float(last)) return FilmF(row, last);
+  const uint  index = uint(t);
+  const float low   = FilmF(row, index);
+  return low + (t - float(index)) * (FilmF(row, index + 1u) - low);
+}
+
+// row * v of the row-major matrix of nine words from `word`.
+static float FilmRow(uint64_t params, uint word, float r, float g, float b) {
+  return FilmF(params, word + 0u) * r + FilmF(params, word + 1u) * g +
+         FilmF(params, word + 2u) * b;
+}
+
+// ---- FP1 -------------------------------------------------------------------------------------
+
+// Linear AP1 to the exposure Q of the three layers (FilmKernelLayerExposure).
+static float3 FilmLayerExposure(uint64_t params, uint64_t values, float r, float g, float b) {
+  const uint mw = ALCEDO_VK_FP_AP1_TO_XYZ;
+  const float y = FilmF(params, mw + 3u) * r + FilmF(params, mw + 4u) * g +
+                  FilmF(params, mw + 5u) * b;
+  if (y <= 0.0f) {
+    return float3(0.0f, 0.0f, 0.0f);
+  }
+  const float x  = FilmF(params, mw + 0u) * r + FilmF(params, mw + 1u) * g +
+                   FilmF(params, mw + 2u) * b;
+  const float z  = FilmF(params, mw + 6u) * r + FilmF(params, mw + 7u) * g +
+                   FilmF(params, mw + 8u) * b;
+  const float wx = FilmF(params, ALCEDO_VK_FP_LOCUS_WHITE + 0u) * y;
+  const float wz = FilmF(params, ALCEDO_VK_FP_LOCUS_WHITE + 1u) * y;
+  const float dx = x - wx;
+  const float dz = z - wz;
+  const uint64_t normals = values + uint64_t(FilmU(params, ALCEDO_VK_FP_NORMALS_OFFSET)) * 4u;
+  const uint64_t room    = values + uint64_t(FilmU(params, ALCEDO_VK_FP_ROOM_OFFSET)) * 4u;
+  float          t       = 1.0f;
+  // Inside the circle that the hull holds, no facet moves the colour.
+  if (dx * dx + dz * dz > FilmF(params, ALCEDO_VK_FP_LOCUS_INNER_SQUARED) * y * y) {
+    const uint  facets = FilmU(params, ALCEDO_VK_FP_LOCUS_FACETS);
+    const float keep   = FilmF(params, ALCEDO_VK_FP_LOCUS_KEEP);
+    for (uint facet = 0u; facet < facets; ++facet) {
+      const float rate = dx * FilmF(normals, 2u * facet) + dz * FilmF(normals, 2u * facet + 1u);
+      if (rate > 0.0f) {
+        t = FilmMin(t, FilmF(room, facet) * keep * y / rate);
+      }
+    }
+  }
+  const float px    = wx + t * dx;
+  const float pz    = wz + t * dz;
+  const float d     = px + 15.0f * y + 3.0f * pz;
+  const uint  nodes = FilmU(params, ALCEDO_VK_FP_UV_NODES);
+  const float top   = float(nodes - 1u);
+  const float cu    = FilmMin(
+      FilmMax(4.0f * px / d * FilmF(params, ALCEDO_VK_FP_UV_SCALE + 0u), 0.0f), top);
+  const float cv = FilmMin(
+      FilmMax(9.0f * y / d * FilmF(params, ALCEDO_VK_FP_UV_SCALE + 1u), 0.0f), top);
+  const uint     iu   = FilmCell(cu, nodes);
+  const uint     iv   = FilmCell(cv, nodes);
+  const float    fu   = cu - float(iu);
+  const float    fv   = cv - float(iv);
+  const uint64_t low  = values + uint64_t((iu * nodes + iv) * 3u) * 4u;
+  const uint64_t high = values + uint64_t(((iu + 1u) * nodes + iv) * 3u) * 4u;
+  float3         q;
+  [ForceUnroll]
+  for (uint k = 0u; k < 3u; ++k) {
+    const float value = (1.0f - fu) * ((1.0f - fv) * FilmF(low, k) + fv * FilmF(low, 3u + k)) +
+                        fu * ((1.0f - fv) * FilmF(high, k) + fv * FilmF(high, 3u + k));
+    q[k] = FilmF(params, ALCEDO_VK_FP_LAYER_GAIN + k) * y * value;
+  }
+  return q;
+}
+
+// ---- FP4 and FP5 -----------------------------------------------------------------------------
+
+static float FilmLogExposure(float q) { return AlcedoLog10(FilmMax(q, 1e-30f)); }
+
+static float3 FilmLogExposures(float3 q) {
+  return float3(FilmLogExposure(q.x), FilmLogExposure(q.y), FilmLogExposure(q.z));
+}
+
+// Log exposure to the first dye amounts (FilmKernelCurveAmounts).
+static float3 FilmCurveAmounts(uint64_t params, uint64_t values, float3 log_q) {
+  const uint64_t curves = values + uint64_t(FilmU(params, ALCEDO_VK_FP_CURVES_OFFSET)) * 4u;
+  const uint     stored = FilmU(params, ALCEDO_VK_FP_CURVE_STORED);
+  const float    step   = FilmF(params, ALCEDO_VK_FP_CURVE_STEP);
+  return float3(
+      FilmReadCurve(curves, FilmU(params, ALCEDO_VK_FP_CURVE_LENGTHS + 0u),
+                    (FilmF(params, ALCEDO_VK_FP_CURVE_OFFSET + 0u) + log_q.x) / step),
+      FilmReadCurve(curves + uint64_t(stored) * 4u, FilmU(params, ALCEDO_VK_FP_CURVE_LENGTHS + 1u),
+                    (FilmF(params, ALCEDO_VK_FP_CURVE_OFFSET + 1u) + log_q.y) / step),
+      FilmReadCurve(curves + uint64_t(2u * stored) * 4u,
+                    FilmU(params, ALCEDO_VK_FP_CURVE_LENGTHS + 2u),
+                    (FilmF(params, ALCEDO_VK_FP_CURVE_OFFSET + 2u) + log_q.z) / step));
+}
+
+// One step a_i = F_i(log Q_i - sum_j K_ij I_j) (FilmKernelStep); `k` is the word of the matrix.
+static float3 FilmStep(uint64_t params, uint64_t values, uint k, float3 log_q, float3 inhibitor) {
+  const uint64_t free_curves =
+      values + uint64_t(FilmU(params, ALCEDO_VK_FP_INHIBITION_VALUES_OFFSET)) * 4u;
+  const uint  stored = FilmU(params, ALCEDO_VK_FP_INHIBITION_STORED);
+  const float step   = FilmF(params, ALCEDO_VK_FP_INHIBITION_STEP);
+  const float t0     = (FilmF(params, ALCEDO_VK_FP_INHIBITION_OFFSET + 0u) + log_q.x -
+                        FilmF(params, k + 0u) * inhibitor.x - FilmF(params, k + 1u) * inhibitor.y -
+                        FilmF(params, k + 2u) * inhibitor.z) /
+                       step;
+  const float t1 = (FilmF(params, ALCEDO_VK_FP_INHIBITION_OFFSET + 1u) + log_q.y -
+                    FilmF(params, k + 3u) * inhibitor.x - FilmF(params, k + 4u) * inhibitor.y -
+                    FilmF(params, k + 5u) * inhibitor.z) /
+                   step;
+  const float t2 = (FilmF(params, ALCEDO_VK_FP_INHIBITION_OFFSET + 2u) + log_q.z -
+                    FilmF(params, k + 6u) * inhibitor.x - FilmF(params, k + 7u) * inhibitor.y -
+                    FilmF(params, k + 8u) * inhibitor.z) /
+                   step;
+  return float3(
+      FilmReadCurve(free_curves, FilmU(params, ALCEDO_VK_FP_INHIBITION_LENGTHS + 0u), t0),
+      FilmReadCurve(free_curves + uint64_t(stored) * 4u,
+                    FilmU(params, ALCEDO_VK_FP_INHIBITION_LENGTHS + 1u), t1),
+      FilmReadCurve(free_curves + uint64_t(2u * stored) * 4u,
+                    FilmU(params, ALCEDO_VK_FP_INHIBITION_LENGTHS + 2u), t2));
+}
+
+// The amounts of an exposure with the total K in two steps (FilmKernelPointAmounts).
+static float3 FilmPointAmounts(uint64_t params, uint64_t values, float3 q) {
+  const float3 log_q = FilmLogExposures(q);
+  float3       a     = FilmCurveAmounts(params, values, log_q);
+  if (FilmU(params, ALCEDO_VK_FP_INHIBITION_STORED) != 0u) {
+    a = FilmStep(params, values, ALCEDO_VK_FP_INHIBITION_K, log_q, a);
+    a = FilmStep(params, values, ALCEDO_VK_FP_INHIBITION_K, log_q, a);
+  }
+  return a;
+}
+
+struct FilmFirstStageResult {
+  float3 amounts;
+  float3 log_q;
+};
+
+// FP4 for a negative with an image part (FilmKernelFirstAmountsWithPointPart).
+static FilmFirstStageResult FilmFirstAmountsWithPointPart(uint64_t params, uint64_t values,
+                                                          float3 q) {
+  FilmFirstStageResult first;
+  first.log_q   = FilmLogExposures(q);
+  first.amounts = FilmCurveAmounts(params, values, first.log_q);
+  if (FilmU(params, ALCEDO_VK_FP_INHIBITION_HAS_POINT) != 0u) {
+    const float3 a1 =
+        FilmStep(params, values, ALCEDO_VK_FP_INHIBITION_K, first.log_q, first.amounts);
+    const uint k = ALCEDO_VK_FP_INHIBITION_POINT_K;
+    first.log_q.x -= FilmRow(params, k + 0u, a1.x, a1.y, a1.z);
+    first.log_q.y -= FilmRow(params, k + 3u, a1.x, a1.y, a1.z);
+    first.log_q.z -= FilmRow(params, k + 6u, a1.x, a1.y, a1.z);
+  }
+  return first;
+}
+
+// ---- FP6 -------------------------------------------------------------------------------------
+
+// A trilinear read of a table over the record of the negative (FilmKernelReadRecordTable).
+static float3 FilmReadRecordTable(uint64_t params, uint64_t table, float3 amounts) {
+  const uint  edge = FilmU(params, ALCEDO_VK_FP_PRINT_EDGE);
+  const float top  = float(edge - 1u);
+  const float cr   = FilmMin(FilmMax((amounts.x - FilmF(params, ALCEDO_VK_FP_PRINT_START + 0u)) /
+                                         FilmF(params, ALCEDO_VK_FP_PRINT_STEP + 0u),
+                                     0.0f),
+                             top);
+  const float cg   = FilmMin(FilmMax((amounts.y - FilmF(params, ALCEDO_VK_FP_PRINT_START + 1u)) /
+                                         FilmF(params, ALCEDO_VK_FP_PRINT_STEP + 1u),
+                                     0.0f),
+                             top);
+  const float cb   = FilmMin(FilmMax((amounts.z - FilmF(params, ALCEDO_VK_FP_PRINT_START + 2u)) /
+                                         FilmF(params, ALCEDO_VK_FP_PRINT_STEP + 2u),
+                                     0.0f),
+                             top);
+  const uint     ir   = FilmCell(cr, edge);
+  const uint     ig   = FilmCell(cg, edge);
+  const uint     ib   = FilmCell(cb, edge);
+  const float    fr   = cr - float(ir);
+  const float    fg   = cg - float(ig);
+  const float    fb   = cb - float(ib);
+  const uint     row  = edge * 4u;
+  const uint     lay  = edge * row;
+  const uint     c000 = (ib * edge + ig) * row + ir * 4u;
+  const uint     c010 = c000 + row;
+  const uint     c001 = c000 + lay;
+  const uint     c011 = c001 + row;
+  float3         v;
+  [ForceUnroll]
+  for (uint k = 0u; k < 3u; ++k) {
+    const float a000 = FilmF(table, c000 + k);
+    const float a010 = FilmF(table, c010 + k);
+    const float a001 = FilmF(table, c001 + k);
+    const float a011 = FilmF(table, c011 + k);
+    const float v00  = a000 + fr * (FilmF(table, c000 + 4u + k) - a000);
+    const float v10  = a010 + fr * (FilmF(table, c010 + 4u + k) - a010);
+    const float v01  = a001 + fr * (FilmF(table, c001 + 4u + k) - a001);
+    const float v11  = a011 + fr * (FilmF(table, c011 + 4u + k) - a011);
+    const float v0   = v00 + fg * (v10 - v00);
+    const float v1   = v01 + fg * (v11 - v01);
+    v[k]             = v0 + fb * (v1 - v0);
+  }
+  return v;
+}
+
+// Dye amounts to linear display RGB (FilmKernelPrintDisplay).
+static float3 FilmPrintDisplay(uint64_t params, uint64_t print, float3 amounts) {
+  const float3 v = FilmReadRecordTable(params, print, amounts);
+  const float  x = v.x * v.x * v.x;
+  const float  y = v.y * v.y * v.y;
+  const float  z = v.z * v.z * v.z;
+  const uint   m = ALCEDO_VK_FP_XYZ_TO_DISPLAY;
+  return float3(FilmRow(params, m + 0u, x, y, z), FilmRow(params, m + 3u, x, y, z),
+                FilmRow(params, m + 6u, x, y, z));
+}
+
+// Transmittance 10^-a of a dye amount.
+static float FilmTransmittance(float amount) { return AlcedoExp(-2.302585092994046f * amount); }
+
+// The Enlarger flare (FilmKernelFlareAmounts).
+static float3 FilmFlareAmounts(float3 amounts, float3 blurred, float flare) {
+  const float keep = 1.0f - flare;
+  return float3(-AlcedoLog10(keep * FilmTransmittance(amounts.x) + flare * blurred.x),
+                -AlcedoLog10(keep * FilmTransmittance(amounts.y) + flare * blurred.y),
+                -AlcedoLog10(keep * FilmTransmittance(amounts.z) + flare * blurred.z));
+}
+
+// The loupe flare in linear display light (FilmKernelLoupeFlare).
+static float3 FilmLoupeFlare(float3 rgb, float3 blurred, float flare) {
+  const float keep = 1.0f - flare;
+  return float3(keep * rgb.x + flare * blurred.x, keep * rgb.y + flare * blurred.y,
+                keep * rgb.z + flare * blurred.z);
+}
+
+// Rule 'dark_surround_on_display' in linear display light (FilmKernelDisplaySurround).
+static float3 FilmDisplaySurround(uint64_t params, float3 rgb) {
+  const float power = FilmF(params, ALCEDO_VK_FP_DISPLAY_SURROUND_POWER);
+  if (power == 0.0f) return rgb;
+  const float y =
+      FilmMax(FilmRow(params, ALCEDO_VK_FP_DISPLAY_LUMINANCE, rgb.x, rgb.y, rgb.z), 1e-12f);
+  const float scale = AlcedoPow(y, power);
+  return float3(rgb.x * scale, rgb.y * scale, rgb.z * scale);
+}
+
+static float FilmCompressedDistance(float distance, float threshold, float scale, float power) {
+  if (!(distance > threshold)) return distance;
+  const float normal = (distance - threshold) / scale;
+  return threshold + scale * normal / AlcedoPow(1.0f + AlcedoPow(normal, power), 1.0f / power);
+}
+
+static float FilmClipUnit(float value) { return FilmMin(FilmMax(value, 0.0f), 1.0f); }
+
+// Rule 'rgc_style_display_compression' with no clip (FilmKernelCompressDisplay).
+static float3 FilmCompressDisplay(uint64_t params, float3 rgb) {
+  const float a = FilmMax(rgb.x, FilmMax(rgb.y, rgb.z));
+  if (!(a > 0.0f)) {
+    return float3(0.0f, 0.0f, 0.0f);
+  }
+  const float power = FilmF(params, ALCEDO_VK_FP_GAMUT_POWER);
+  const float dr    = FilmCompressedDistance((a - rgb.x) / a,
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_THRESHOLD + 0u),
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_SCALE + 0u), power);
+  const float dg    = FilmCompressedDistance((a - rgb.y) / a,
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_THRESHOLD + 1u),
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_SCALE + 1u), power);
+  const float db    = FilmCompressedDistance((a - rgb.z) / a,
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_THRESHOLD + 2u),
+                                             FilmF(params, ALCEDO_VK_FP_GAMUT_SCALE + 2u), power);
+  return float3(a - dr * a, a - dg * a, a - db * a);
+}
+
+// The display compression, then the clip (FilmKernelFinishDisplay).
+static float3 FilmFinishDisplay(uint64_t params, float3 rgb) {
+  const float3 compressed = FilmCompressDisplay(params, rgb);
+  return float3(FilmClipUnit(compressed.x), FilmClipUnit(compressed.y),
+                FilmClipUnit(compressed.z));
+}
+
+static float FilmSmoothstep(float low, float high, float x) {
+  const float t = FilmClipUnit((x - low) / (high - low));
+  return t * t * (3.0f - 2.0f * t);
+}
+
+// Rule 'negative_show_grade' (FilmKernelNegativeGrade).
+static float3 FilmNegativeGrade(uint64_t params, float3 record, float3 soft_record) {
+  const uint  g         = ALCEDO_VK_FP_NEGATIVE_GRADE_GREY;
+  const float grey_r    = FilmF(params, g + 0u);
+  const float grey_g    = FilmF(params, g + 1u);
+  const float grey_b    = FilmF(params, g + 2u);
+  const float d_r       = record.x - grey_r;
+  const float d_g       = record.y - grey_g;
+  const float d_b       = record.z - grey_b;
+  const float level     = (d_r + d_g + d_b) / 3.0f;
+  const float c_r       = d_r - level;
+  const float c_g       = d_g - level;
+  const float c_b       = d_b - level;
+  const float shadow    = FilmSmoothstep(-0.05f, 0.40f, -level);
+  const float highlight = FilmSmoothstep(0.35f, 0.95f, level);
+  const float s_r       = soft_record.x - grey_r;
+  const float s_g       = soft_record.y - grey_g;
+  const float s_b       = soft_record.z - grey_b;
+  const float green_lead = FilmMax(s_g - FilmMax(s_r, s_b), 0.0f);
+  const float blue_lead  = FilmMax(s_b - FilmMax(s_r, s_g), 0.0f);
+  const float cool_lead  = green_lead + blue_lead;
+  const float scale      = 0.88f * (1.0f - 0.35f * shadow) * (1.0f - 0.22f * highlight) *
+                      (1.0f - 0.45f * cool_lead);
+  const float base = level - 0.45f * cool_lead;
+  return float3(FilmMax(base + scale * c_r - 0.035f * shadow + grey_r, 0.0f),
+                FilmMax(base + scale * c_g + 0.02f * shadow + grey_g, 0.0f),
+                FilmMax(base + scale * c_b + 0.05f * shadow + grey_b, 0.0f));
+}
+
+static float FilmSrgbEncode(float linear) {
+  return linear <= 0.0031308f ? 12.92f * linear
+                              : 1.055f * AlcedoPow(linear, 1.0f / 2.4f) - 0.055f;
+}
+
+static float FilmSrgbDecode(float code) {
+  return code <= 0.04045f ? code / 12.92f : AlcedoPow((code + 0.055f) / 1.055f, 2.4f);
+}
+
+static float FilmCinemaPrintDown(float x) {
+  if (x <= 0.0f) return 0.0f;
+  if (x < 0.08f) return x * (0.045f / 0.08f);
+  if (x < 0.20f) return 0.045f + (x - 0.08f) * (0.09f / 0.12f);
+  if (x < 0.42f) return 0.135f + (x - 0.20f) * (0.215f / 0.22f);
+  if (x < 0.65f) return 0.35f + (x - 0.42f) * (0.27f / 0.23f);
+  if (x < 0.85f) return 0.62f + (x - 0.65f) * (0.23f / 0.20f);
+  return x < 1.0f ? x : 1.0f;
+}
+
+// Rule 'print_cinema_look' (FilmKernelCinemaLook).
+static float3 FilmCinemaLook(float3 linear) {
+  const float strength   = 0.65f;
+  const float separation = 1.169f;
+  const float luma_r     = 0.2126f;
+  const float luma_g     = 0.7152f;
+  const float luma_b     = 0.0722f;
+  const float smallest   = 1e-6f;
+  const float ten_to     = -2.302585092994046f;
+
+  const float d0_r = -AlcedoLog10(FilmMax(FilmSrgbEncode(linear.x), smallest));
+  const float d0_g = -AlcedoLog10(FilmMax(FilmSrgbEncode(linear.y), smallest));
+  const float d0_b = -AlcedoLog10(FilmMax(FilmSrgbEncode(linear.z), smallest));
+  const float mean = (d0_r + d0_g + d0_b) / 3.0f;
+  const float d1_r = mean + separation * (d0_r - mean);
+  const float d1_g = mean + separation * (d0_g - mean);
+  const float d1_b = mean + separation * (d0_b - mean);
+  const float d_r  = 1.039f * d1_r - 0.026f * d1_g - 0.013f * d1_b;
+  const float d_g  = -0.0195f * d1_r + 1.026f * d1_g - 0.0065f * d1_b;
+  const float d_b  = -0.013f * d1_r - 0.052f * d1_g + 1.065f * d1_b;
+  const float x0_r = AlcedoExp(ten_to * d_r);
+  const float x0_g = AlcedoExp(ten_to * d_g);
+  const float x0_b = AlcedoExp(ten_to * d_b);
+
+  const float keep = 1.0f - strength;
+  const float x1_r = strength * FilmCinemaPrintDown(x0_r) + keep * x0_r;
+  const float x1_g = strength * FilmCinemaPrintDown(x0_g) + keep * x0_g;
+  const float x1_b = strength * FilmCinemaPrintDown(x0_b) + keep * x0_b;
+
+  const float y1          = luma_r * x1_r + luma_g * x1_g + luma_b * x1_b;
+  const float y1_scaled   = y1 / 0.25f;
+  const float blue_blacks = AlcedoExp(-y1_scaled * y1_scaled) * (1.0f - AlcedoExp(-y1 / 0.025f));
+  const float warm        = 4.0f * y1 * (1.0f - y1);
+  const float x2_r = FilmClipUnit(x1_r + strength * (-0.009f * blue_blacks + 0.012f * warm));
+  const float x2_g = FilmClipUnit(x1_g + strength * (0.002f * blue_blacks + 0.002f * warm));
+  const float x2_b = FilmClipUnit(x1_b + strength * (0.024f * blue_blacks - 0.009f * warm));
+
+  const float y2     = luma_r * x2_r + luma_g * x2_g + luma_b * x2_b;
+  const float x3_r   = y2 + 0.93f * (x2_r - y2);
+  const float x3_g   = y2 + 0.93f * (x2_g - y2);
+  const float x3_b   = y2 + 0.93f * (x2_b - y2);
+  const float blue3  = FilmMax(x3_b - (x3_r + x3_g) / 2.0f, 0.0f);
+  const float chroma = 1.0f - 0.65f * blue3;
+  const float dense  = 1.0f - 0.70f * blue3;
+  const float x4_r   = (y2 + chroma * (x3_r - y2)) * dense;
+  const float x4_g   = (y2 + chroma * (x3_g - y2)) * dense;
+  const float x4_b   = (y2 + chroma * (x3_b - y2)) * dense;
+
+  const float blue4  = 0.12f * FilmMax(x4_b - (x4_r + x4_g) / 2.0f, 0.0f);
+  const float green4 = 0.6f * FilmMax(x4_g - (x4_r + x4_b) / 2.0f, 0.0f);
+  return float3(FilmSrgbDecode(FilmClipUnit(x4_r + 0.06f * blue4 + 0.06f * green4)),
+                FilmSrgbDecode(FilmClipUnit(x4_g + 0.20f * blue4)),
+                FilmSrgbDecode(FilmClipUnit(x4_b - 0.18f * blue4 - 0.14f * green4)));
+}

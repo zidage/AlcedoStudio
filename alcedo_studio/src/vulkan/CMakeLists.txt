@@ -158,6 +158,19 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 
+# Phase VK13: the film print of a print and a colour reversal film on the light table (OpenCL
+# program opencl_dag_film_print: film_print.cl with the point stages of film_print_math.h).
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP film_print
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/film_print.slang"
+    KERNELS film_print_exposure film_print_first_amounts film_print_halation_first_amounts
+            film_print_reduced_first_amounts film_print_step_half_size film_print_step_to_reduced
+            film_print_step_vertical film_print_blur_horizontal film_print_blur_vertical
+            film_print_blur_vertical_to_image film_print_spread_vertical film_print_box_reduce
+            film_print_amounts_reduce film_print_canvas_reduce film_print_display
+    INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
+)
+
 set(_alcedo_vulkan_context_sources
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_api_counters.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_compute_pipeline_cache.cpp"
