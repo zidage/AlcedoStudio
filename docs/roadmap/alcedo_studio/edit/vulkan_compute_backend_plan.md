@@ -11,7 +11,8 @@ VK0 is complete (2026-11-23, #1063). VK1 is complete (2026-11-23, #1065). VK2 is
 VK5 is complete (2026-11-27, #1203). VK6 is complete (2026-11-27, #1209), on the Apple M4 with
 MoltenVK and on Windows. VK7 is complete (2026-11-27, #1211). VK8 is complete (2026-11-27,
 #1219). VK9 is complete (2026-11-27, #1225). VK10 is complete (2026-11-27, #1228). VK11 is
-complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234).
+complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is complete (2026-11-28,
+#1241).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -604,7 +605,7 @@ test of its kernels (B9).
 | VK10 | Local tone | `edit/runtime/vulkan/` | VK8 | 1300 to 1700 | complete (#1228) |
 | VK11 | MaskEvaluate, MaskUnion, AI mask coverage | `edit/runtime/vulkan/` | VK8 | 1300 to 1700 | complete (#1230) |
 | VK12 | DiffusionFilter and Drt | `edit/runtime/vulkan/` | VK8 | 1500 to 1900 | complete (#1234) |
-| VK13 | Film print | `edit/runtime/vulkan/` | VK12 | 1600 to 1950 | planned |
+| VK13 | Film print | `edit/runtime/vulkan/` | VK12 | 1600 to 1950 | complete (#1241) |
 | VK14 | Film print scan and film grain | `edit/runtime/vulkan/` | VK13 | 900 to 1300 | planned |
 | VK15 | Neural network layers | `src/vulkan/nn/` | VK2, VX4 | 1500 to 1900 | deferred (A5) |
 | VK16 | DemosaicNet modules and the neural Develop branch | `decoders/processor/nn/` | VK15, VK6 | 1600 to 1950 | deferred (A5) |
@@ -3524,6 +3525,219 @@ port is one unit (one kernel includes all of it), and the rest is in the estimat
 
 **Remaining gaps:** none.
 
+### Phase VK13: film print
+
+**Objective and deliverables.** The Vulkan backend renders the film print of a print and of a
+colour reversal film on the light table: steps FP1 to FP6 of the Film Print DRT Plan, from the linear
+AP1 output of the DiffusionFilter pass to the encoded display values, with the canonical Halation,
+Enlarger flare, and loupe flare results that a full-edit render publishes and a region of interest
+samples. `VulkanDrtOps::DispatchFilmPrint` replaces the display transform of the shared
+`DrtPostExecutor` for method Film Print. Print material Negative Scan and the grain of the negative
+(phase VK14) fail with an error that names their phase, before a command. Issue #1241.
+
+**Inputs and prerequisites.** VK12 (`ExecuteVulkanDrt`, `VulkanDrtOps`, the canonical result rule of
+the DiffusionFilter). VK3 (`math.slangh`, the Slang branch of `color_encoding_math.h` with the
+display encodings). VK7 (the Slang branch of `aces_reference_gamut_compression.h`). VK8 (the LUT
+cache of `VulkanBackend`, the dummy storage images). VK10 (planes in the transient arena by device
+address).
+
+**Source audit of the VK13 entry (2026-11-28).**
+
+| OpenCL entry | Kernels and shared code | Callers | VK13 decision |
+| --- | --- | --- | --- |
+| `RecordOpenClFilmPrint`, print and light table | 15 kernels of `film_print.cl`: `film_print_exposure`, `_first_amounts`, `_halation_first_amounts`, `_reduced_first_amounts`, `_step_half_size`, `_step_to_reduced`, `_step_vertical`, `_blur_horizontal`, `_blur_vertical`, `_blur_vertical_to_image`, `_spread_vertical`, `_box_reduce`, `_amounts_reduce`, `_canvas_reduce`, `_display`; the point stages of `film_print_math.h` (FP1, FP4, FP5, FP6 print and light table forms, negative grade, cinema look); host `MakeFilmPrintImagePlan`, `FillParams`, `SharedFilmPrintTables` (shared) | `OpenClDrtOps::DispatchFilmPrint`, the tests | VK13 |
+| `OpenClBackend::AcquireKeyedBuffer` | the kernel tables of a selection in the LUT cache | `RecordOpenClFilmPrint` | VK13: `VulkanBackend::AcquireKeyedBuffer` |
+| `RecordOpenClFilmPrint`, Negative Scan | `film_print_scan_prescan_rows`, `_prescan_columns`, `film_print_scan_display` (drt.cl with `film_print_scan.cl`), the host auto colour | the film print with print material Negative Scan | VK14; Vulkan refuses it before a command. |
+| `film_print_display_grain`, `UploadOpenClFilmGrainNegative` | `film_grain_field.h`, `film_grain_tile.h`, `film_grain_negative.h` | the film print with an enabled Film Grain (decision U4) | VK14; Vulkan refuses it before a command. |
+
+Metal has the same pass in `metal_film_print_pass.mm`; it keeps the Halation and flare canvases,
+the inhibitor, and the blurred amounts of the negative grade in half precision. CUDA has it in
+`cuda_film_print_pass.cu`.
+
+**Modules, files, and APIs.**
+
+- `edit/runtime/vulkan/shader/film_print.slangh`: the float32 point stages of `film_print_math.h`.
+- `edit/runtime/vulkan/shader/film_print.slang` (group `film_print`: the 15 kernels).
+- `include/edit/runtime/vulkan/vulkan_film_print_layout.h`: the word positions of
+  `FilmKernelParams`, `FilmBlurKernel`, and `FilmNarrowKernel`, read by Slang; the pass checks each
+  against `offsetof`.
+- `include/vulkan/vulkan_film_print_kernels.hpp`: names, bindings, push constant layouts; the
+  descriptors go into `VulkanKernelCatalog()`.
+- `inc/edit/runtime/vulkan/vulkan_film_print_pass.hpp`, `edit/runtime/vulkan/vulkan_film_print_pass.cpp`
+  (target `EditRuntimeVulkanPasses`): `RecordVulkanFilmPrint`, `RequireVulkanFilmPrintPhase`.
+- `VulkanBackend::AcquireKeyedBuffer`; `VulkanDrtOps::DispatchFilmPrint` with
+  `kImplementsFilmPrint = true`.
+- Test target `VulkanFilmPrintTest`: `tests/edit/runtime/vulkan_film_print_test.cpp`.
+
+**Data rules and invariants.**
+
+- The images between the steps are float arrays with 3 floats per pixel in the transient arena of
+  the render (a device address); the canonical Halation, Enlarger flare, and loupe flare results
+  are RGBA32F images of the result cache under the ids of `film_print_plan.hpp`.
+- The fixed values of a render (`FilmKernelParams` and the ten blur kernels, 16 012 bytes) are one
+  value buffer of the DRT node (`runtime.film_print`), uploaded into the open recording for each
+  render. The print table is a LUT cache entry (`AcquireLut`), the table of the selection a keyed
+  buffer (`AcquireKeyedBuffer`): a stable render uploads neither.
+- The kernels read each fixed value by its word position (the Intel pipeline rule of VK4); the
+  arithmetic and its order are those of `film_print_math.h` and `film_print.cl`; log10, pow, and
+  exp are the `math.slangh` functions.
+- The reflection of a blur tap takes the remainder of the unsigned distance (the OpSRem rule of
+  VK4).
+- The canonical result rule is that of `DecideDiffusionScatter`, as in the OpenCL pass.
+- Each push constant block is at most 112 bytes (the 128-byte minimum of Vulkan). Every dispatch
+  records into the open recording; the pass submits nothing.
+
+**Implementation steps.**
+
+1. The layout header, the Slang header and kernels, the kernel header; the catalog.
+2. `AcquireKeyedBuffer`.
+3. `RecordVulkanFilmPrint`; `DispatchFilmPrint` and the VK14 refusal in `ExecuteVulkanDrt`.
+4. `VulkanFilmPrintTest`.
+5. Runs: RTX 3080 Laptop GPU against CUDA (the user's request of 2026-11-28 for this computer), Iris
+   Xe against OpenCL, Apple M4 (MoltenVK) against Metal.
+
+**Tests and evidence.**
+
+Against the reference backend on the same GPU (B9):
+
+- `VulkanFilmPrintComparisonTest.PointStagesEqualTheReferenceBackend` (one row, no image plane: the
+  edge cases of the OpenCL finite test, a neutral ramp of 20 stops, the hue circle at four levels and
+  three chromas; nine selections: negatives with and without inhibition, `cine_look` with the
+  negative grade and the cinema look, three reversal films; sRGB, gamma 2.2, BT.1886)
+- `VulkanFilmPrintComparisonTest.ImagePlaneEqualsTheReferenceBackend` (320 x 200: Halation and
+  Enlarger flare, the fused spread of slider 3, an inhibitor with an image part, no spread and no
+  inhibition, no image part, the negative grade, two reversal films with the loupe flare)
+- `VulkanFilmPrintComparisonTest.HalfSizeInhibitorAndReducedFlareEqualTheReferenceBackend` (4200 x
+  256 and 4200 x 301: the half-size inhibitor, its odd last cell, the half-size blurred amounts of
+  the negative grade, the second reduction of the flare canvas)
+- `VulkanFilmPrintComparisonTest.RegionAfterAFullFrameEqualsTheReferenceBackend` (a print and a
+  reversal film: the region samples both published canvases)
+
+Vulkan rules:
+
+- `VulkanFilmPrintTest.OutputIsFiniteAndKeepsTheAlphaOfTheScene`
+- `VulkanFilmPrintTest.CanonicalResultsFollowTheFilm` (a print publishes Halation and Enlarger
+  flare, a reversal film Halation and the loupe flare; a region with no published result publishes
+  none)
+- `VulkanFilmPrintTest.FusedSpreadMatchesSeparatePassesAndSceneWorkMatchesImages`
+- `VulkanFilmPrintTest.StableRenderUploadsNoTableAndCreatesNothing`
+- `VulkanFilmPrintTest.FilmPrintRecordsIntoTheOpenRecordingWithoutASubmission`
+- `VulkanFilmPrintTest.NegativeScanTheGrainOfTheNegativeAndHdrFailBeforeACommand`
+
+**Build and run commands.**
+
+```text
+Windows: cmd /c scripts\msvc_env.cmd --build build\debug --target AlcedoVulkanKernels VulkanFilmPrintTest <every Vulkan test target>
+         set ALCEDO_VULKAN_DEVICE=RTX (or Iris)
+         ctest --test-dir build/debug -R "Vulkan|PipelineAccelerator" -j 1 --output-on-failure
+macOS:   source ~/Projects/vulkan_tools/env.sh
+         cmake --build build/macos-vulkan --target AlcedoVulkanKernels VulkanFilmPrintTest <every Vulkan test target>
+         ctest --test-dir build/macos-vulkan -R "Vulkan|PipelineAccelerator" -j 1 --output-on-failure
+```
+
+**Exit criteria.**
+
+- [x] The listed tests pass on the RTX 3080 Laptop GPU against CUDA and on Iris Xe against OpenCL
+      with no validation error.
+- [x] The listed tests pass on the Apple M4 against Metal with no validation error.
+- [x] The OpenCL, CUDA, and Metal results are unchanged: the phase changes no source of those
+      backends and no shared source.
+
+**Expected diff.** 1600 to 1950 lines.
+
+##### Phase VK13 completion record (2026-11-28)
+
+**Status:** complete on the RTX 3080 Laptop GPU, Iris Xe, and the Apple M4 (MoltenVK). Issue #1241.
+Branch `feature/vulkan-vk13-film-print` on the VK12 branch `feature/vulkan-vk12-drt` (pull request
+#1238).
+
+**Implementation decisions.** The plan did not specify these details, or the work found a better
+form. Each one agrees with A1 to A7 and B1 to B11.
+
+| Item | Plan text | Implementation | Reason |
+| --- | --- | --- | --- |
+| Reference backend on the RTX 3080 | B9: OpenCL on the same GPU | CUDA when the Vulkan device is an NVIDIA GPU and the build has CUDA; OpenCL on Iris Xe; Metal on the M4 | The user's request of 2026-11-28: compare with CUDA on this computer. CUDA runs only on the NVIDIA GPU, so Iris Xe keeps OpenCL. VK22 moves the B9 comparisons off OpenCL anyway. |
+| Point stages | VK3 scope: shared math headers with a Slang branch | A Slang port of the float32 point stages in `film_print.slangh`; `film_print_math.h` is unchanged | The header reads struct members through pointers (`params->ap1_to_xyz`, array decay into pointers): Slang rejects `const T*`, and a buffer record with struct members crashes the Intel pipeline compiler (VK4). The word positions are one layout header with `offsetof` checks. |
+| Fixed values | OpenCL: one transient upload per render | One value buffer of the DRT node, uploaded into the open recording per render | The transient arena gives a device address, not a `VkBuffer` for an upload (VK10 record); a value buffer is created once and reused. |
+| Kernel tables | `AcquireKeyedBuffer` of OpenCL | `VulkanBackend::AcquireKeyedBuffer` in the LUT cache (edge 0), `AcquireLut` and it share `AcquireCachedBuffer` | One byte budget and one eviction rule for the print table and the tables of a selection. |
+| Negative Scan and the grain of the negative | Not in the plan | `RequireVulkanFilmPrintPhase` in `ExecuteVulkanDrt` (with the Film Grain value of the compiled plan, decision U4) and in `RecordVulkanFilmPrint` | Both are VK14; the error names the phase before a command. |
+| Tolerance | The tolerance of the matching OpenCL test (8-bit codes) | CUDA and OpenCL, and Metal with no image plane: largest 1e-4, rms 2e-6. Metal with an image plane: largest 1e-3, rms 1e-4 | Measured below. The Metal pass keeps the canvases, the inhibitor, and the blurred amounts of the negative grade in half precision (a relative step of 2^-11); Eterna 500 with no Halation and no flare reads none of them and differs from Metal by 1.3e-6. 1e-3 is a quarter of an 8-bit code. |
+
+**Measured differences** (logs `build/tmp/vulkan_backend/vk13/`; the largest difference
+`|Vulkan - reference| / max(1, |reference|)` and the rms):
+
+| Case | RTX 3080: CUDA | Iris Xe: OpenCL | Apple M4: Metal |
+| --- | --- | --- | --- |
+| Point stages, nine selections | 1.6e-5 (rms 8.7e-7) | 1.6e-5 (rms 7.9e-7) | 1.5e-5 (rms 6.7e-7) |
+| Image plane, eight cases at 320 x 200 | 2.0e-6 (rms 2.5e-7) | 1.7e-6 (rms 1.8e-7) | 4.4e-4 (rms 7.5e-5); Eterna 500 1.3e-6 |
+| Half-size inhibitor and reduced flare, 4200 x 256 and 301 | 1.8e-6 (rms 1.6e-7) | 1.6e-6 (rms 1.3e-7) | 5.1e-4 (rms 4.4e-5) |
+| Region after a full frame | 2.5e-6 (rms 1.9e-7) | 2.0e-6 (rms 1.7e-7) | 3.5e-4 (rms 5.5e-5) |
+| Fused spread against the separate passes (Vulkan) | 1.2e-6 | 1.1e-6 | 1.2e-6 |
+| Scene-work buffers against images (Vulkan) | 0 | 0 | 0 |
+
+The largest point stage differences are at the same inputs on the three devices (index 221, 294,
+363 of the row: steep parts of the characteristic curves), so they are last-bit differences of
+log10 and exp amplified by the slope of a curve.
+
+**Primary success call chain:**
+
+```text
+PlanExecutor (VK17) or a test, after the DiffusionFilter
+  -> PassEncoder<VulkanBackend, Drt>::Encode -> ExecuteVulkanDrt
+       -> RequireImplementedDrt -> RequireVulkanFilmPrintPhase (Negative Scan, grain: VK14)
+       -> DrtPostExecutor<VulkanDrtOps>::Execute -> AcquireDisplayOutput
+            -> VulkanDrtOps::DispatchFilmPrint -> RecordVulkanFilmPrint
+                 -> SharedFilmPrintTables().Resolve, FillParams, MakeFilmPrintImagePlan
+                 -> AcquireLut (print table), AcquireKeyedBuffer (table of the selection)
+                 -> UploadDeviceData (value buffer runtime.film_print)
+                 -> FP1 film_print_exposure
+                 -> FP2 blur passes or film_print_spread_vertical
+                 -> FP3 ReadOrBuildCanvasResult(FilmHalationResultId): canvas_reduce, blurs
+                 -> FP4/FP5 full size (first_amounts or halation_first_amounts, step_vertical x2)
+                    or half size (reduced_first_amounts, blurs, step_to_reduced, step_half_size)
+                 -> negative grade: amounts_reduce, blurs (soft amounts)
+                 -> FP6 ReadOrBuildCanvasResult(FilmFlareResultId or FilmLoupeFlareResultId)
+                 -> film_print_display -> the display output (RGBA32F)
+  -> nothing is submitted; EndRender submits; PublishResults publishes the canvases
+```
+
+**Primary failure call chain:**
+
+```text
+outside BeginRender, print material Negative Scan, an enabled grain of the negative, an output that
+the film print does not support (HDR, a space other than Rec. 709), a missing resource, a blur
+beyond the tap limit
+  -> std::runtime_error ("ExecuteVulkanDrt: ...", "RecordVulkanFilmPrint: ...",
+     "DrtOutputResolver: ...") before the first command of the pass
+an allocation or an upload failure
+  -> std::runtime_error after the commands before it; the caller cancels the render and nothing is
+     published
+```
+
+**What was proven (executed tests, validation layer on):**
+
+| Required name / criterion | Target | Result |
+| --- | --- | --- |
+| The four comparisons with the reference backend | `VulkanFilmPrintTest` | PASS on RTX 3080 (CUDA), Iris Xe (OpenCL), Apple M4 (Metal) |
+| The six Vulkan rule tests | `VulkanFilmPrintTest` | PASS on the three devices |
+| VK0 to VK13 suites, Windows | `ctest -R "Vulkan\|PipelineAccelerator"` | RTX 3080: 217 tests, 216 PASS, 1 skipped (a test for a build without Vulkan). Iris Xe: 217 tests, 216 PASS, 1 skipped |
+| VK0 to VK13 suites, Apple M4 | `ctest -R "Vulkan\|PipelineAccelerator"` | 181 tests, 179 PASS, 2 skipped (Windows only); the three test RAWs copied for the run |
+| `alcedo-gpu-check --vulkan` | `alcedo_gpu_check` | `gpu.kernels.ok=vulkan kernels=76` on the three devices |
+| Validation errors | `TearDown` of each GPU test | 0 |
+| Windows MSVC build of every Vulkan target | `scripts\msvc_env.cmd --build build\debug` | PASS, no warning |
+
+**Findings outside this phase.** none.
+
+**LOC note:** about 2230 added production lines and 750 test lines without the plan: the kernels
+1114 (`film_print.slang` 681, `film_print.slangh` 433, the port of the 776 lines of
+`film_print_math.h` and the 790 lines of `film_print.cl` that a print and a light table use), the
+layout header 79, the kernel header 268, the pass 748 (`vulkan_film_print_pass.cpp` 682, its header
+66), `AcquireKeyedBuffer` 40, the DRT pass, CMake, and the catalog 60; the test 717 and its CMake
+31. Above the phase limit of 2000 lines, as VK4, VK5, VK11, and VK12: the kernels are one unit (one
+kernel group with its point stages), and the rest is in the estimate.
+
+**Remaining gaps:** none.
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -3541,7 +3755,7 @@ the entry before the implementation.
 | VK10 | Detailed section above | | |
 | VK11 | Detailed section above | | |
 | VK12 | Detailed section above | | |
-| VK13 | Film print stage kernels | `opencl_film_print_pass.cpp`, `film_print.cl` | Negative to print output equals OpenCL. Reversal output equals OpenCL. |
+| VK13 | Detailed section above | | |
 | VK14 | Film print scan, film grain negative and post, the `__SLANG__` branch of the grain hash (`film_grain_field.h`) | `film_print_scan.cl`, `film_grain_*.cl`, `opencl_film_grain_pass.cpp` | Negative scan and grain equal OpenCL. |
 | VK15 | Convolution layers, activation storage, workspace, stage profiler | `opencl/nn/*.cpp`, `demosaicnet_conv.cl` | Each layer equals the expected output of the weights file in the tolerance of the OpenCL layer tests. |
 | VK16 | Bayer and X-Trans DemosaicNet modules, tiles, cache, the neural branch of Develop | `opencl_demosaicnet_*.cpp`, `demosaicnet_structural.cl` | Neural demosaic equals OpenCL. The time agrees with the VX4 record. |
