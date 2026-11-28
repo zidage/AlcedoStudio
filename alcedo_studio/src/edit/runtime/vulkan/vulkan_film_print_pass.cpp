@@ -27,15 +27,19 @@
 #include "edit/runtime/runtime_invalidation.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/texture_pool.hpp"
+#include "edit/runtime/vulkan/vulkan_drt_params.hpp"
+#include "edit/runtime/vulkan/vulkan_film_grain_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_film_print_layout.h"
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_film_print_kernels.hpp"
+#include "vulkan/vulkan_film_print_scan_kernels.hpp"
 
 namespace alcedo {
 namespace {
 
 namespace kernels                  = vulkan::film_print_kernels;
+namespace scan_kernels             = vulkan::film_print_scan_kernels;
 
 constexpr const char* kErrorPrefix = "RecordVulkanFilmPrint";
 
@@ -91,6 +95,7 @@ static_assert(kFilmNarrowSpreadMaxRadius + 1 == ALCEDO_VK_FP_NARROW_TAPS);
 static_assert(offsetof(FilmNarrowKernel, x) == 4 * ALCEDO_VK_FP_NARROW_X);
 static_assert(offsetof(FilmNarrowKernel, y) == 4 * ALCEDO_VK_FP_NARROW_Y);
 static_assert(sizeof(FilmNarrowKernel) == 4 * ALCEDO_VK_FP_NARROW_WORDS);
+static_assert(sizeof(FilmKernelNegativeScan) == scan_kernels::kScanTermsBytes);
 
 /// The fixed values of one render, uploaded together: the form of the OpenCL pass.
 struct FilmPrintDeviceData {
@@ -288,41 +293,40 @@ auto ReadOrBuildCanvasResult(VulkanRenderDevice& device, const ExecutionPlan& pl
   return target;
 }
 
-/// The value buffer of the fixed values of the DRT node @p drt_id, with the upload of @p data.
-auto UploadDeviceData(VulkanRenderDevice& device, const NodeId& drt_id,
-                      const FilmPrintDeviceData& data) -> VkDeviceAddress {
+/// The value buffer @p port of the DRT node @p drt_id, with the upload of @p bytes.
+auto UploadValueBuffer(VulkanRenderDevice& device, const NodeId& drt_id, const char* port,
+                       std::span<const std::byte> bytes) -> VkDeviceAddress {
   auto&              workspace = device.Workspace();
   auto&              backend   = workspace.Device();
-  const GraphValueId id{drt_id, PortId{"runtime.film_print"}};
+  const GraphValueId id{drt_id, PortId{port}};
   auto*              buffer = workspace.Values().Find(id);
-  if (buffer == nullptr || buffer->Bytes() < sizeof(FilmPrintDeviceData)) {
-    workspace.Values().Store(id, backend.CreateBuffer(sizeof(FilmPrintDeviceData)));
+  if (buffer == nullptr || buffer->Bytes() < bytes.size()) {
+    workspace.Values().Store(id, backend.CreateBuffer(bytes.size()));
     buffer = workspace.Values().Find(id);
     if (buffer == nullptr) {
       Fail("the store of the fixed values failed");
     }
   }
-  backend.UploadBufferRange(*buffer, 0,
-                            std::as_bytes(std::span<const FilmPrintDeviceData, 1>(&data, 1)),
-                            device.CommandContext());
+  backend.UploadBufferRange(*buffer, 0, bytes, device.CommandContext());
   return buffer->DeviceAddress();
 }
 
-}  // namespace
-
-void RequireVulkanFilmPrintPhase(const ExecutionPlan& plan, const DrtNodeModel& drt,
-                                 float grain_strength, const char* caller) {
-  const auto film = drt.Params().FilmPrint();
-  if (IsFilmNegativeScan(film.negative, film.print_material)) {
-    throw std::runtime_error(std::string(caller) +
-                             ": print material Negative Scan is phase VK14 of the Vulkan backend");
-  }
-  if (grain_strength != 0.0f &&
-      MakeDrtFilmPrintGrainPlan(drt, grain_strength, plan.geometry).enabled) {
-    throw std::runtime_error(std::string(caller) +
-                             ": the grain of the negative is phase VK14 of the Vulkan backend");
-  }
+/// The value buffer of the fixed values of the DRT node @p drt_id, with the upload of @p data.
+auto UploadDeviceData(VulkanRenderDevice& device, const NodeId& drt_id,
+                      const FilmPrintDeviceData& data) -> VkDeviceAddress {
+  return UploadValueBuffer(device, drt_id, "runtime.film_print",
+                           std::as_bytes(std::span<const FilmPrintDeviceData, 1>(&data, 1)));
 }
+
+/// The terms of Negative Scan and the OpenDRT block that shows its linear AP1, in one value
+/// buffer: the terms follow the auto colour of the prescan, so they are known only after it.
+struct FilmScanDeviceData {
+  FilmKernelNegativeScan terms;
+  VulkanDrtParamBlock    drt;
+};
+static_assert(offsetof(FilmScanDeviceData, drt) == scan_kernels::kScanTermsBytes);
+
+}  // namespace
 
 void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan,
                            const DrtNodeModel& drt, std::optional<FilmRawWhite> raw_white,
@@ -335,7 +339,12 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
   }
   const auto resolved =
       DrtOutputResolver::ResolveNode(drt, plan.output_color_override, "ExecuteVulkanDrt");
-  RequireVulkanFilmPrintPhase(plan, drt, grain_strength, kErrorPrefix);
+  // Phase G6: the grain of the negative. A strength outside [0, 2] stops the render here, before
+  // any GPU work.
+  std::optional<FilmGrainPlan> grain;
+  if (grain_strength != 0.0f) {
+    grain = MakeDrtFilmPrintGrainPlan(drt, grain_strength, plan.geometry);
+  }
   const auto scene_view   = VulkanBindScene(device, scene);
   const auto display_view = VulkanBindScene(device, display);
   if (scene_view.width != width || scene_view.height != height || display_view.width != width ||
@@ -343,11 +352,29 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
     Fail("the scene and the display output differ in size from the render");
   }
 
-  const auto          film        = drt.Params().FilmPrint();
-  auto&               tables      = SharedFilmPrintTables();
-  const auto&         bundle      = tables.Bundle();
-  const auto          light       = bundle.SceneLightMix(film.scene_light, raw_white);
-  const auto          tables_data = tables.Resolve(film.negative, film.print_material, light);
+  const auto  film        = drt.Params().FilmPrint();
+  auto&       tables      = SharedFilmPrintTables();
+  const auto& bundle      = tables.Bundle();
+  const auto  light       = bundle.SceneLightMix(film.scene_light, raw_white);
+  // Negative Scan reads the scanner table of the scanner of the document. A rendering setting
+  // reads the kept table.
+  const bool  is_scan     = IsFilmNegativeScan(film.negative, film.print_material);
+  const auto  tables_data = is_scan
+                                ? tables.ResolveNegativeScan(
+                                     film.negative, light, film_negative_scan::ScannerOf(film.scan))
+                                : tables.Resolve(film.negative, film.print_material, light);
+  // Rule 'medium_light_cast' (issue 705). A lab comparison of a test reads the scan as the lab.
+  const auto  scan_values =
+      plan.film_scan_lab_reading
+           ? film_negative_scan::WithoutMediumLightCast(tables_data->negative_scan)
+           : tables_data->negative_scan;
+  // With auto colour off the terms are known now, so a black at or above the grey stops the render
+  // before any GPU work.
+  const bool auto_colour = is_scan && film.scan.auto_colour != kFilmScanAutoIds[0];
+  std::optional<film_negative_scan::RenderTerms> scan_terms;
+  if (is_scan && !auto_colour) {
+    scan_terms = film_negative_scan::MakeRenderTerms(scan_values, film.scan, {});
+  }
 
   FilmPrintDeviceData uploaded{};
   film_print_kernel_tables::FillParams(bundle, film.negative, film.print_material, light,
@@ -648,8 +675,113 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
         });
     names.Mark("FP6 flare canvas");
   }
+  // Phase G6: the grain of the negative, the rules of RecordOpenClFilmPrint. The FP6 kernel adds it
+  // to the record of each pixel, before the flare amounts and the table read. The blurred amounts,
+  // the flare canvas, and the prescan read the amounts with no grain: they are means over many
+  // pixels, where the grain has a mean of 0, so their canonical results do not depend on it.
+  std::optional<VulkanFilmGrainNegative> grain_data;
+  if (grain.has_value() && grain->enabled) {
+    grain_data = UploadVulkanFilmGrainNegative(
+        device, *grain, plan.geometry,
+        grain->reversal ? bundle.Reversal(film.negative).dye_max : std::span<const double>{},
+        drt.Id(), width, height, kErrorPrefix);
+  }
+  if (params.scan != 0U) {
+    if (auto_colour) {
+      // Rule 'frame_auto_colour': the prescan of the full frame, a canonical result. The host reads
+      // only the prescan and computes the shift, as the lab does; the per-pixel pass applies it.
+      const auto& frame = plan.geometry.edit_extent;
+      const auto  prescan_plan =
+          film_negative_scan::PrescanPlanOf(frame.height, frame.width, height, width);
+      const ImageExtent    extent{static_cast<std::uint32_t>(prescan_plan.columns),
+                               static_cast<std::uint32_t>(prescan_plan.rows)};
+      std::optional<Lease> temporary_prescan;
+      const Texture*       prescan = ReadOrBuildCanvasResult(
+          device, plan, FilmScanPrescanResultId(plan.drt.node_id), extent, long_edge,
+          temporary_prescan, [&](const Texture& target) {
+            const auto windows = backend.AcquireKeyedBuffer(
+                prescan_plan.windows_key, std::as_bytes(std::span(prescan_plan.windows)), context);
+            const Plane middle = AllocatePlane(device, extent.width, height);
+            {
+              static const auto kKernel = scan_kernels::PrescanRowsDescriptor();
+              scan_kernels::PrescanRowsPushConstants push;
+              push.amounts = a.address;
+              push.table   = print_rgba;
+              push.windows = windows.address;
+              push.middle  = middle.address;
+              push.params  = params_address;
+              push.width   = w;
+              push.height  = h;
+              push.columns = static_cast<std::int32_t>(extent.width);
+              // One workgroup of 32 lanes per window and row.
+              RecordKernelDispatch(backend, context, kKernel, {}, PushConstantBytes(push),
+                                         VulkanWorkgroupCount{extent.width, height, 1});
+            }
+            static const auto kKernel = scan_kernels::PrescanColumnsDescriptor();
+            scan_kernels::PrescanColumnsPushConstants push;
+            push.middle  = middle.address;
+            push.windows = windows.address;
+            push.columns = static_cast<std::int32_t>(extent.width);
+            push.height  = h;
+            push.rows    = static_cast<std::int32_t>(extent.height);
+            Dispatch(device, kKernel, push, extent.width, extent.height,
+                           std::array<VulkanImageBinding, 1>{
+                         VulkanImageBinding{scan_kernels::kPrescanBinding, &target}});
+          });
+      names.Mark("FP6 prescan");
+      // The host reads the prescan: a submission of the recording and a wait, as the blocking read
+      // of the OpenCL pass. The render records on after it.
+      std::vector<float> texels(static_cast<std::size_t>(extent.width) * extent.height * 4U);
+      backend.DownloadTexture2D(*prescan, std::as_writable_bytes(std::span(texels)), context);
+      const auto result = film_negative_scan::AutoColourOfDensityPrescan(
+          texels, extent.height, extent.width, scan_values, film.scan);
+      ++device.PassStats().film_scan_prescan_reads;
+      device.PassStats().film_scan_auto_shift = result.shift;
+      scan_terms = film_negative_scan::MakeRenderTerms(scan_values, film.scan, result.shift);
+      names.Mark("FP6 prescan read and auto colour on the host");
+    }
+    // The form ends in linear AP1: the OpenDRT of the document shows it, with the transform of the
+    // group drt. The resolver gives Negative Scan the transform of method OpenDRT.
+    FilmScanDeviceData scan_data{};
+    for (std::size_t k = 0; k < 3; ++k) {
+      scan_data.terms.slope[k]  = static_cast<float>(scan_terms->slope[k]);
+      scan_data.terms.offset[k] = static_cast<float>(scan_terms->offset[k]);
+      scan_data.terms.scale[k]  = static_cast<float>(scan_terms->scale[k]);
+      scan_data.terms.floor[k]  = static_cast<float>(scan_terms->floor[k]);
+    }
+    scan_data.drt = PackVulkanDrtParams(resolved);
+    scan_kernels::DisplayPushConstants push;
+    push.amounts     = a.address;
+    push.scene       = scene_view.buffer;
+    push.destination = display_view.buffer;
+    push.table       = print_rgba;
+    push.params      = params_address;
+    push.scan =
+        UploadValueBuffer(device, drt.Id(), "runtime.film_print_scan",
+                          std::as_bytes(std::span<const FilmScanDeviceData, 1>(&scan_data, 1)));
+    push.grain                                     = grain_data.has_value() ? grain_data->data : 0;
+    push.width                                     = w;
+    push.height                                    = h;
+    push.linear_output                             = plan.film_scan_linear_output ? 1 : 0;
+    const std::array<VulkanImageBinding, 2> images = {
+        VulkanImageBinding{scan_kernels::kSceneBinding,
+                           VulkanSceneImageBinding(backend, scene_view)},
+        VulkanImageBinding{scan_kernels::kDestinationBinding,
+                           VulkanSceneImageBinding(backend, display_view)}};
+    if (grain_data.has_value()) {
+      static const auto kKernel = scan_kernels::DisplayGrainDescriptor();
+      RecordKernelDispatch(backend, context, kKernel, images, PushConstantBytes(push),
+                           grain_data->groups);
+      ++device.PassStats().film_grain_negative;
+      names.Mark("FP6 scan and display transform, with the grain of the negative");
+    } else {
+      static const auto kKernel = scan_kernels::DisplayDescriptor();
+      Dispatch(device, kKernel, push, width, height, images);
+      names.Mark("FP6 scan and display transform");
+    }
+    return;
+  }
   {
-    static const auto             kKernel = kernels::DisplayDescriptor();
     kernels::DisplayPushConstants push;
     push.amounts     = a.address;
     push.scene       = scene_view.buffer;
@@ -667,14 +799,25 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
     push.soft_columns   = static_cast<std::int32_t>(image.inhibitor_extent.width);
     push.soft_rows      = static_cast<std::int32_t>(image.inhibitor_extent.height);
     push.soft_half_size = image.inhibitor_half_size ? 1 : 0;
-    Dispatch(device, kKernel, push, width, height,
-             std::array<VulkanImageBinding, 3>{
-                 VulkanImageBinding{kernels::kSceneBinding,
-                                    VulkanSceneImageBinding(backend, scene_view)},
-                 VulkanImageBinding{kernels::kDestinationBinding,
-                                    VulkanSceneImageBinding(backend, display_view)},
-                 VulkanImageBinding{kernels::kCanvasBinding, flare}});
-    names.Mark("FP6 display");
+    const std::array<VulkanImageBinding, 3> images = {
+        VulkanImageBinding{kernels::kSceneBinding, VulkanSceneImageBinding(backend, scene_view)},
+        VulkanImageBinding{kernels::kDestinationBinding,
+                           VulkanSceneImageBinding(backend, display_view)},
+        VulkanImageBinding{kernels::kCanvasBinding, flare}};
+    if (grain_data.has_value()) {
+      static const auto                  kKernel = kernels::DisplayGrainDescriptor();
+      kernels::DisplayGrainPushConstants grain_push;
+      grain_push.display = push;
+      grain_push.grain   = grain_data->data;
+      RecordKernelDispatch(backend, context, kKernel, images, PushConstantBytes(grain_push),
+                           grain_data->groups);
+      ++device.PassStats().film_grain_negative;
+      names.Mark("FP6 display, with the grain of the negative");
+    } else {
+      static const auto kKernel = kernels::DisplayDescriptor();
+      Dispatch(device, kKernel, push, width, height, images);
+      names.Mark("FP6 display");
+    }
   }
 }
 

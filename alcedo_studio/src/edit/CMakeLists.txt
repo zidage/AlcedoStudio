@@ -418,13 +418,15 @@ if(ALCEDO_VULKAN_ENABLED)
     # stages of the Color Grade from phase VK8; the neighborhood kernels (Clarity, Sharpen,
     # Halation) from phase VK9; the Local Laplacian stage (Shadows, Highlights) from phase VK10;
     # MaskEvaluate, MaskUnion, and the coverage displays from phase VK11; the DiffusionFilter and
-    # the DRT from phase VK12; the film print from phase VK13.
+    # the DRT from phase VK12; the film print from phase VK13; Negative Scan and the film grain from
+    # phase VK14.
     def_library(EditRuntimeVulkanPasses
         SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_develop_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_diffusion_filter_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_display_to_ap1_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_drt_params.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_drt_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_film_grain_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_film_print_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_geometry_camera_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_local_tone_pass.cpp

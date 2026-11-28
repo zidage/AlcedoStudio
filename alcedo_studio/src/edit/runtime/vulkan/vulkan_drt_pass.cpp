@@ -24,6 +24,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_drt_params.hpp"
+#include "edit/runtime/vulkan/vulkan_film_grain_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_film_print_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_neighbor_dispatch.hpp"
@@ -83,17 +84,18 @@ struct VulkanDrtOps : VulkanNeighborOps {
   using Texture                                     = VulkanBackend::Texture2D;
 
   static constexpr const char* kErrorPrefix         = "ExecuteVulkanDrt";
-  /// The film print of a print and a light table (phase VK13). Negative Scan and the grain of the
-  /// negative are phase VK14: `ExecuteVulkanDrt` names the phase before the shared executor runs.
+  /// The film print of a print and a light table (phase VK13), Negative Scan and the grain of the
+  /// negative (phase VK14).
   static constexpr bool        kImplementsFilmPrint = true;
 
-  /// The Film Grain of the finish is phase VK14; `ExecuteVulkanDrt` refuses it before any command.
-  [[noreturn]] static void     DispatchFilmGrain(VulkanRenderDevice&, const FrameSceneBinding&,
-                                                 const FrameSceneBinding&, const FilmGrainPlan&,
-                                                 FilmGrainDisplayEncoding,
-                                                 const ResolvedRenderGeometry&, std::uint32_t,
-                                                 std::uint32_t) {
-    Fail("the Film Grain of the DRT finish is phase VK14 of the Vulkan backend");
+  /// The DRT/Post Film Grain of ACES 2.0 and OpenDRT (phase VK14).
+  static void DispatchFilmGrain(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                                const FrameSceneBinding& dst, const FilmGrainPlan& grain,
+                                FilmGrainDisplayEncoding      encoding,
+                                const ResolvedRenderGeometry& geometry, std::uint32_t width,
+                                std::uint32_t height) {
+    RecordVulkanFilmGrainPost(device, grain, geometry, encoding, VulkanBindScene(device, src),
+                              VulkanBindScene(device, dst), width, height);
   }
 
   /// The neighborhood parameters travel in the node value buffer of each command
@@ -160,36 +162,6 @@ struct VulkanDrtOps : VulkanNeighborOps {
   static void CheckAfterEncode(VulkanRenderDevice&) {}
 };
 
-/// Print material Negative Scan, the grain of the negative of a film print, and an enabled Film
-/// Grain of the finish (phase VK14) fail here, before the shared executor records a command. An
-/// output encoding that does not resolve keeps its own error first (the order of
-/// `DrtPostExecutor`).
-void RequireImplementedDrt(const ExecutionPlan& plan, const DrtNodeModel& drt) {
-  const auto method = drt.Params().Method();
-  if (method == DrtMethod::FilmPrint) {
-    (void)DrtOutputResolver::ResolveNode(drt, plan.output_color_override, kErrorPrefix);
-  }
-  // Decision U4: the film print reads the stored value of an enabled Film Grain for its negative.
-  float film_print_grain = 0.0f;
-  for (const auto& compiled : plan.drt.post_adjustments) {
-    const auto* model    = drt.FindAdjustment(compiled.instance_id);
-    const auto  behavior = TryResolveAdjustmentBehavior(compiled.type);
-    if (model == nullptr || !behavior.has_value() || *behavior != AdjustmentBehavior::FilmGrain) {
-      continue;  // the shared executor reports a mismatch
-    }
-    const auto neighbor = MakeGradeNeighborParams(*model, *behavior, plan.geometry);
-    if (DrtPostNeighborhoodRuns(method, neighbor)) {
-      Fail("the Film Grain of the DRT finish is phase VK14 of the Vulkan backend");
-    }
-    if (method == DrtMethod::FilmPrint && neighbor.enabled != 0U) {
-      film_print_grain = DrtFilmGrainStrength(*model);
-    }
-  }
-  if (method == DrtMethod::FilmPrint) {
-    RequireVulkanFilmPrintPhase(plan, drt, film_print_grain, kErrorPrefix);
-  }
-}
-
 }  // namespace
 
 auto ExecuteVulkanDrt(VulkanRenderDevice& device, const ExecutionPlan& plan,
@@ -202,7 +174,6 @@ auto ExecuteVulkanDrt(VulkanRenderDevice& device, const ExecutionPlan& plan,
   if (drt == nullptr) {
     Fail("missing DRT endpoint");
   }
-  RequireImplementedDrt(plan, *drt);
   const auto executed = DrtPostExecutor<VulkanDrtOps>::Execute(device, plan, document, scene);
   return {executed.output, executed.display_post, executed.post_neighborhood_count, executed.trace};
 }

@@ -5,7 +5,8 @@
 // The kernel group `film_print` (src/edit/runtime/vulkan/shader/film_print.slang): the kernels of
 // the OpenCL program opencl_dag_film_print (film_print.cl with the point stages of
 // film_print_math.h) that a print and a colour reversal film on the light table dispatch (phase
-// VK13). The Negative Scan kernels and the grain of the negative are phase VK14.
+// VK13), and FP6 with the grain of the negative (phase VK14). The Negative Scan kernels are the
+// group `film_print_scan`.
 
 #pragma once
 
@@ -37,6 +38,7 @@ inline constexpr std::string_view kBoxReduce            = "film_print_box_reduce
 inline constexpr std::string_view kAmountsReduce        = "film_print_amounts_reduce";
 inline constexpr std::string_view kCanvasReduce         = "film_print_canvas_reduce";
 inline constexpr std::string_view kDisplay              = "film_print_display";
+inline constexpr std::string_view kDisplayGrain         = "film_print_display_grain";
 
 /// Workgroup 16 x 16 x 1 of every kernel (the OpenCL local size).
 inline constexpr uint32_t         kGroupSize            = 16;
@@ -48,6 +50,8 @@ inline constexpr uint32_t         kDestinationBinding   = 1;
 inline constexpr uint32_t         kCanvasBinding        = 2;
 /// The RGBA32F canonical result that `film_print_blur_vertical_to_image` writes.
 inline constexpr uint32_t         kResultBinding        = 3;
+/// Rows of the tile of a workgroup of `film_print_display_grain` (16 columns).
+inline constexpr uint32_t         kGrainTileRows        = 32;
 
 // The push constant structs (scalar layout) of film_print.slang. A device address of 0 selects
 // the image binding of a scene or display.
@@ -192,6 +196,13 @@ struct DisplayPushConstants {
 };
 static_assert(sizeof(DisplayPushConstants) == 112);
 
+/// `film_print_display_grain`: the push constants of `film_print_display` and the grain.
+struct DisplayGrainPushConstants {
+  DisplayPushConstants display;
+  VkDeviceAddress      grain = 0;  ///< FilmGrainFieldParams, then FilmGrainNegativeParams
+};
+static_assert(sizeof(DisplayGrainPushConstants) == 120);
+
 template <class PushConstants>
 [[nodiscard]] inline auto Descriptor(std::string_view                 kernel,
                                      std::vector<VulkanKernelBinding> bindings = {})
@@ -251,10 +262,15 @@ inline auto ImageBinding(uint32_t binding) -> VulkanKernelBinding {
                                                      ImageBinding(kDestinationBinding),
                                                      ImageBinding(kCanvasBinding)});
 }
+[[nodiscard]] inline auto DisplayGrainDescriptor() -> VulkanKernelDescriptor {
+  return Descriptor<DisplayGrainPushConstants>(kDisplayGrain, {ImageBinding(kSceneBinding),
+                                                               ImageBinding(kDestinationBinding),
+                                                               ImageBinding(kCanvasBinding)});
+}
 // clang-format on
 
-/// The descriptors of the 15 kernels of the group, for the kernel catalog.
-[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 15> {
+/// The descriptors of the 16 kernels of the group, for the kernel catalog.
+[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 16> {
   return {ExposureDescriptor(),
           FirstAmountsDescriptor(),
           HalationFirstAmountsDescriptor(),
@@ -269,7 +285,8 @@ inline auto ImageBinding(uint32_t binding) -> VulkanKernelBinding {
           BoxReduceDescriptor(),
           AmountsReduceDescriptor(),
           CanvasReduceDescriptor(),
-          DisplayDescriptor()};
+          DisplayDescriptor(),
+          DisplayGrainDescriptor()};
 }
 
 }  // namespace alcedo::vulkan::film_print_kernels

@@ -380,6 +380,40 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;film")
   alcedo_register_test_target(VulkanFilmPrintTest gpu)
+
+  # The film grain on Vulkan (#1036, phase VK14): the DRT/Post Film Grain and the grain of the
+  # negative against the reference backend of the film print test, and the statistical checks of
+  # the OpenCL and CUDA grain tests.
+  add_executable(VulkanFilmGrainTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_film_grain_test.cpp)
+  target_include_directories(VulkanFilmGrainTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanFilmGrainTest PRIVATE
+    GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt EditRuntimeFilm)
+  if(ALCEDO_OPENCL_ENABLED)
+    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
+  else()
+    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
+    add_dependencies(VulkanFilmGrainTest GpuDagMetalShaders RawProcessorOpMetalShaders)
+  endif()
+  if(ALCEDO_CUDA_ENABLED)
+    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeCuda)
+    target_compile_definitions(VulkanFilmGrainTest PRIVATE ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE=1)
+  endif()
+  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
+    target_compile_definitions(VulkanFilmGrainTest PRIVATE
+      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
+  endif()
+  add_dependencies(VulkanFilmGrainTest AlcedoVulkanKernels)
+  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    add_custom_command(TARGET VulkanFilmGrainTest POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
+        "$<TARGET_FILE_DIR:VulkanFilmGrainTest>/config/film_print"
+      VERBATIM)
+  endif()
+  gtest_discover_tests(VulkanFilmGrainTest TEST_PREFIX "VulkanFilmGrainTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;film")
+  alcedo_register_test_target(VulkanFilmGrainTest gpu)
 endif()
 
 # Vulkan against OpenCL on the same GPU (#1036, phase VK3, decision B9): the shared color math

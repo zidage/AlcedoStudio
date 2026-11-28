@@ -619,45 +619,16 @@ TEST_F(VulkanDrtTest, DrtRecordsIntoTheOpenRecordingWithoutASubmission) {
   device.PublishResults();
 }
 
-TEST_F(VulkanDrtTest, UnsupportedAndInvalidRequestsFailBeforeACommand) {
+TEST_F(VulkanDrtTest, InvalidRequestsFailBeforeACommand) {
   const auto         input = MakeDisplayInput(64, 48);
   VulkanRenderDevice device;
-
-  auto expect_failure = [&](const std::string& label, const PipelineDocument& document,
-                            const char* phase) {
-    const auto plan = Compile(document, input);
-    device.BeginRender();
-    ExecuteVulkanDevelop(device, plan, input, document);
-    ExecuteVulkanGeometryResample(device, plan);
-    ExecuteVulkanCameraColor(device, plan, document);
-    const auto scene  = ExecuteVulkanPrimaryGrade(device, plan, input, document).output_binding;
-    const auto linear = ExecuteVulkanDiffusionFilter(device, plan, document, scene);
-    const auto before = vulkan::ReadVulkanApiCounters();
-    try {
-      (void)ExecuteVulkanDrt(device, plan, document, linear);
-      ADD_FAILURE() << label << ": no error";
-    } catch (const std::runtime_error& error) {
-      std::printf("%s: %s\n", label.c_str(), error.what());
-      if (phase != nullptr) {
-        EXPECT_NE(std::string(error.what()).find(phase), std::string::npos) << error.what();
-      }
-    }
-    const auto delta = vulkan::VulkanApiCounterDelta(before, vulkan::ReadVulkanApiCounters());
-    EXPECT_EQ(delta.dispatches, 0U) << label;
-    device.CancelRender();
-  };
-
-  {
-    auto document = MakeDocument();
-    DrtAdjustment<FilmGrainModel>(document, type_ids::FilmGrain()).SetValue(0.5F);
-    expect_failure("Film Grain of the finish", document, "VK14");
-  }
-  // The film print (phase VK13) has its own failures in vulkan_film_print_test.cpp.
+  // The film print has its own failures in vulkan_film_print_test.cpp; the Film Grain of the
+  // finish (phase VK14) runs, and vulkan_film_grain_test.cpp tests it.
 
   // Outside BeginRender, and without a DRT endpoint.
-  const auto       document = MakeDocument();
-  const auto       plan     = Compile(document, input);
-  PipelineDocument empty;
+  const auto         document = MakeDocument();
+  const auto         plan     = Compile(document, input);
+  PipelineDocument   empty;
   EXPECT_THROW((void)ExecuteVulkanDrt(device, plan, document,
                                       FrameSceneBinding::WorkImage(SceneWorkMember::Member0)),
                std::runtime_error);

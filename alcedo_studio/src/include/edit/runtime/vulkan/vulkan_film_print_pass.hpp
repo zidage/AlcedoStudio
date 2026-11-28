@@ -21,30 +21,36 @@ namespace alcedo {
 
 /**
  * @brief Record the film print display transform of @p drt: @p scene (linear AP1) to @p display
- *        (phase VK13): the Vulkan form of `RecordOpenClFilmPrint` for a print and a colour reversal
- *        film on the light table.
+ *        (phases VK13 and VK14): the Vulkan form of `RecordOpenClFilmPrint` for a print, a colour
+ *        reversal film on the light table, and print material Negative Scan, each with or without
+ *        the grain of the negative.
  *
- * Steps FP1 to FP6 of the Film Print DRT Plan with the kernel group `film_print`, in the order and
- * with the decisions of the OpenCL pass. The images between the steps are allocations in the
- * transient arena of the render, with 3 floats per pixel. The canonical Halation, Enlarger flare,
- * and loupe flare results are RGBA32F images: a full-edit render builds and publishes them, a
- * region of interest samples a published one (the rule of `DecideDiffusionScatter`). The tables of
- * the selection come from the LUT cache of the backend (`AcquireLut`, `AcquireKeyedBuffer`); the
- * fixed values of the render (`FilmKernelParams` and the blur kernels) are uploaded into one value
- * buffer of the DRT node. Every dispatch records into the open recording; the pass submits
- * nothing and does not wait.
+ * Steps FP1 to FP6 of the Film Print DRT Plan with the kernel groups `film_print` and
+ * `film_print_scan`, in the order and with the decisions of the OpenCL pass. The images between the
+ * steps are allocations in the transient arena of the render, with 3 floats per pixel. The
+ * canonical Halation, Enlarger flare, and loupe flare results are RGBA32F images: a full-edit
+ * render builds and publishes them, a region of interest samples a published one (the rule of
+ * `DecideDiffusionScatter`). The tables of the selection come from the LUT cache of the backend
+ * (`AcquireLut`, `AcquireKeyedBuffer`); the fixed values of the render (`FilmKernelParams` and the
+ * blur kernels) are uploaded into one value buffer of the DRT node. Every dispatch records into the
+ * open recording. Negative Scan with auto colour builds or samples the canonical prescan
+ * (`FilmScanPrescanResultId`) and reads it on the host: the one submission and wait of the pass, as
+ * the blocking read of the OpenCL pass; the terms of the scan and the OpenDRT block that shows its
+ * linear AP1 are a second value buffer. The grain of the negative (decision U4) runs in the FP6
+ * kernel with the steps of film_grain.slangh, and its fixed values are the value buffer
+ * `runtime.film_grain_negative`.
  *
  * @param raw_white The white of the RAW decode for scene light As Shot, or none. See
  *        `FilmSceneRawWhite`.
- * @param grain_strength The stored value of the Film Grain slider. A grain of the negative is
- *        phase VK14 and fails.
+ * @param grain_strength The stored value of the Film Grain slider (0 when Film Grain is
+ *        disabled): the strength of the grain of the negative.
  * @param pass_names When set, the name of each kernel group that this function records.
  * @param separate_narrow_spread True runs the narrow Gaussian of FP2 as its own two passes.
- * @throws std::runtime_error before any command for print material Negative Scan and an enabled
- *         grain of the negative (both phase VK14), for an output that the film print does not
- *         support, and for a missing resource or a blur beyond the tap limit; after the commands
- *         before it for an allocation or an upload failure. Nothing is published then.
- *         std::invalid_argument for a grain strength outside [0, 2].
+ * @throws std::runtime_error before any command for an output that the film print does not
+ *         support, a missing resource, a blur beyond the tap limit, scan terms with a black at or
+ *         above the grey, or a device with too little shared memory for the grain; after the
+ *         commands before it for an allocation, an upload, or a prescan read failure. Nothing is
+ *         published then. std::invalid_argument for a grain strength outside [0, 2].
  */
 void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan,
                            const DrtNodeModel& drt, std::optional<FilmRawWhite> raw_white,
@@ -52,14 +58,6 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
                            std::uint32_t width, std::uint32_t height, float grain_strength,
                            std::vector<std::string>* pass_names             = nullptr,
                            bool                      separate_narrow_spread = false);
-
-/**
- * @brief Throws the error of a film print that is not on Vulkan yet: print material Negative Scan
- *        and an enabled grain of the negative (phase VK14). Records nothing.
- * @param caller The prefix of the error text.
- */
-void RequireVulkanFilmPrintPhase(const ExecutionPlan& plan, const DrtNodeModel& drt,
-                                 float grain_strength, const char* caller);
 
 }  // namespace alcedo
 

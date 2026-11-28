@@ -168,6 +168,24 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
             film_print_step_vertical film_print_blur_horizontal film_print_blur_vertical
             film_print_blur_vertical_to_image film_print_spread_vertical film_print_box_reduce
             film_print_amounts_reduce film_print_canvas_reduce film_print_display
+            film_print_display_grain
+    INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
+)
+
+# Phase VK14: FP6 of print material Negative Scan with its prescan (OpenCL film_print_scan.cl in the
+# DRT program, the prescan passes of film_print.cl), and the film grain (film_grain_post.cl,
+# film_grain_negative.cl). film_print_display_grain of the group film_print is phase VK14 too.
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP film_print_scan
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/film_print_scan.slang"
+    KERNELS film_print_scan_prescan_rows film_print_scan_prescan_columns film_print_scan_display
+            film_print_scan_display_grain
+    INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
+)
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP film_grain
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/film_grain.slang"
+    KERNELS film_grain_post_rgba32f film_grain_negative_amounts
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 

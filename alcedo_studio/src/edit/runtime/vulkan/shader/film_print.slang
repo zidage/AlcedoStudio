@@ -5,8 +5,9 @@
 // The kernel group film_print (plan #1036, phase VK13): the kernels of opencl/shader/film_print.cl
 // that a print and a colour reversal film on the light table dispatch (steps FP1 to FP6 of the
 // Film Print DRT Plan), with the same arithmetic in the same order. The names, the bindings, and
-// the push constant layouts are in include/vulkan/vulkan_film_print_kernels.hpp. The Negative Scan
-// kernels and the grain of the negative are phase VK14.
+// the push constant layouts are in include/vulkan/vulkan_film_print_kernels.hpp. Phase VK14 adds
+// film_print_display_grain (FP6 with the grain of the negative, film_grain.slangh) and the Negative
+// Scan branch of FP1; the Negative Scan kernels of FP6 are the group film_print_scan.
 //
 // The images between the steps are row-major float arrays with 3 floats per pixel in the
 // transient arena of the render (a device address). The canonical Halation and flare results are
@@ -20,6 +21,7 @@
 
 #include "edit/runtime/aces_reference_gamut_compression.h"
 #include "color/color_encoding_math.h"
+#include "edit/runtime/vulkan/shader/film_grain.slangh"
 #include "edit/runtime/vulkan/shader/film_print.slangh"
 
 [[vk::binding(0, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> scene_image;
@@ -154,6 +156,11 @@ struct DisplayPush {  // 112 bytes
   int      soft_half_size;
 };
 
+struct DisplayGrainPush {  // 120 bytes: film_print_display_grain
+  DisplayPush display;
+  uint64_t    grain;  // FilmGrainFieldParams, then FilmGrainNegativeParams
+};
+
 // ---- Helpers of film_print.cl ------------------------------------------------------------------
 
 static float4* Float4At(uint64_t address) { return (float4*)address; }
@@ -280,13 +287,20 @@ static float3 FilmBlurColumn(uint64_t src, int x, int y, int width, int height, 
 
 // ---- FP1 ---------------------------------------------------------------------------------------
 
-// Linear AP1 to the exposure, after the entry reference gamut compression.
+// Linear AP1 to the exposure, after the entry reference gamut compression (lab rule
+// 'entry_reference_gamut_compression'), except on Negative Scan, whose display transform has its
+// own entry compression.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void film_print_exposure(uint3 id: SV_DispatchThreadID, uniform ExposurePush push) {
   if (id.x >= push.width || id.y >= push.height) return;
   const uint   index  = id.y * push.width + id.x;
   const float4 source = push.source != 0u ? Float4At(push.source)[index] : scene_image[id.xy];
+  if (FilmU(push.params, ALCEDO_VK_FP_SCAN) != 0u) {
+    FilmStore(push.q, index, FilmLayerExposure(push.params, push.values, source.x, source.y,
+                                               source.z));
+    return;
+  }
   const AcesRgcRgb compressed = AcesReferenceGamutCompress(source.x, source.y, source.z);
   FilmStore(push.q, index,
             FilmLayerExposure(push.params, push.values, compressed.r, compressed.g, compressed.b));
@@ -638,17 +652,12 @@ static float3 FilmPrintFinishedLinear(DisplayPush push, float3 record, int x, in
   return FilmU(params, ALCEDO_VK_FP_CINEMA_LOOK) != 0u ? FilmCinemaLook(finished) : finished;
 }
 
-// FP6, fused: the print form, or on a light table the light table form with the loupe flare.
-// Alpha comes from the scene.
-[shader("compute")]
-[numthreads(16, 16, 1)]
-void film_print_display(uint3 id: SV_DispatchThreadID, uniform DisplayPush push) {
-  const int x = int(id.x);
-  const int y = int(id.y);
-  if (x >= push.width || y >= push.height) return;
+// FP6, fused, at pixel (@p x, @p y) with the record @p record of the negative: the print form,
+// or on a light table the light table form with the loupe flare (FilmPrintDisplayPixel of
+// film_print.cl). Alpha comes from the scene.
+static void FilmPrintDisplayPixel(DisplayPush push, float3 record, int x, int y) {
   const uint     index  = uint(y * push.width + x);
   const uint64_t params = push.params;
-  const float3   record = FilmLoad(push.amounts, index);
   float3         linear;
   if (FilmU(params, ALCEDO_VK_FP_LIGHT_TABLE) != 0u) {
     // Lab rules 'light_table_view', 'loupe_flare', and 'dark_surround_on_display'.
@@ -667,8 +676,8 @@ void film_print_display(uint3 id: SV_DispatchThreadID, uniform DisplayPush push)
   } else {
     linear = FilmPrintFinishedLinear(push, record, x, y, index);
   }
-  const float alpha =
-      push.scene != 0u ? Float4At(push.scene)[index].w : scene_image[id.xy].w;
+  const uint2  texel = uint2(uint(x), uint(y));
+  const float  alpha = push.scene != 0u ? Float4At(push.scene)[index].w : scene_image[texel].w;
   const int    tf     = int(FilmU(params, ALCEDO_VK_FP_DISPLAY_ENCODING));
   const float4 output = float4(CeDisplayEncodeChannel(tf, linear.x, 1.0f),
                                CeDisplayEncodeChannel(tf, linear.y, 1.0f),
@@ -676,6 +685,44 @@ void film_print_display(uint3 id: SV_DispatchThreadID, uniform DisplayPush push)
   if (push.destination != 0u) {
     Float4At(push.destination)[index] = output;
   } else {
-    destination_image[id.xy] = output;
+    destination_image[texel] = output;
+  }
+}
+
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void film_print_display(uint3 id: SV_DispatchThreadID, uniform DisplayPush push) {
+  const int x = int(id.x);
+  const int y = int(id.y);
+  if (x >= push.width || y >= push.height) return;
+  FilmPrintDisplayPixel(push, FilmLoad(push.amounts, uint(y * push.width + x)), x, y);
+}
+
+// FP6 of the print and the light table with the grain of the negative (film_print_display_grain
+// of film_print.cl, phase G6 of the film grain plan), in the steps of film_grain.slangh. Each
+// 16 x 16 workgroup covers a tile of 16 x 32 pixels, and each lane applies the grain to the pixels
+// of rows r and r + 16 of its column. The grain goes into the record of each pixel before the flare
+// amounts, the negative grade, and the table read, so the amounts with grain are never written.
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void film_print_display_grain(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
+                              uniform DisplayGrainPush push) {
+  const int lane = int(local.y) * ALCEDO_VK_FG_TILE + int(local.x);
+  GrainCopyWords(push.grain, ALCEDO_VK_FG_FIELD_WORDS + ALCEDO_VK_FG_NEGATIVE_WORDS, lane);
+  const int halo = GrainHalo();
+  GrainTileAcross(halo, ALCEDO_VK_FG_NEGATIVE_TILE_ROWS, int(group.x), int(group.y), lane);
+
+  const int x = int(group.x) * ALCEDO_VK_FG_TILE + int(local.x);
+  if (x >= push.display.width) return;
+  for (int half_index = 0; half_index < ALCEDO_VK_FG_NEGATIVE_TILE_ROWS / ALCEDO_VK_FG_TILE;
+       ++half_index) {
+    const int tile_row = int(local.y) + half_index * ALCEDO_VK_FG_TILE;
+    const int y        = int(group.y) * ALCEDO_VK_FG_NEGATIVE_TILE_ROWS + tile_row;
+    if (y >= push.display.height) return;
+    const float3 grain =
+        GrainTileGrain(halo, ALCEDO_VK_FG_NEGATIVE_TILE_ROWS, tile_row, int(local.x));
+    const float3 record = GrainNegativeRecord(
+        FilmLoad(push.display.amounts, uint(y * push.display.width + x)), grain);
+    FilmPrintDisplayPixel(push.display, record, x, y);
   }
 }
