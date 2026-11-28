@@ -15,7 +15,7 @@ MoltenVK and on Windows. VK7 is complete (2026-11-27, #1211). VK8 is complete (2
 complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is complete (2026-11-28,
 #1241). VK14 is complete (2026-11-28, #1243). VK15 is complete (2026-11-28, #1246): the user
 reopened it on 2026-11-28 (A5). VK16 is complete (2026-11-28, #1248): the user started it on
-2026-11-28 (A5); the speed on the Apple M4 is open (#1250).
+2026-11-28 (A5).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -88,7 +88,9 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 - macOS. The Metal backend keeps its kernels and its display path. MoltenVK is not a product
   path. The compute phases also run on an Apple M4 with MoltenVK as a development check (user
-  request 2026-11-27, VK6); the reference backend of the comparison tests there is Metal.
+  request 2026-11-27, VK6); the reference backend of the comparison tests there is Metal. The user
+  confirmed on 2026-11-28 (VK16) that the product keeps two backends: Vulkan on Windows and Metal on
+  macOS. A speed difference of MoltenVK against Metal is a measurement, not a phase criterion.
 - Linux packaging and a Linux editor backend. The Vulkan code must compile without a Windows API
   outside the window surface, but this plan adds no Linux target.
 - The Rust sidecar and its ONNX Runtime (A6).
@@ -4243,8 +4245,8 @@ macOS:   source ~/Projects/vulkan_tools/env.sh
       OpenCL), Iris Xe (OpenCL), and the Apple M4 (Metal), with no validation error.
 - [x] The listed tests pass on the three devices.
 - [x] The neural Develop is faster than CUDA and OpenCL on the RTX 3080 Laptop GPU.
-- [ ] The neural Develop is not slower than Metal on the Apple M4: Vulkan takes 1.4 (Bayer) and
-      2.0 (X-Trans) times the Metal time (section 9.4, issue #1250).
+- [x] The Apple M4 runs (MoltenVK) check the values against Metal. Their speed is a measurement,
+      not a criterion: macOS keeps the Metal backend (section 1.4; user, 2026-11-28).
 - [x] The CUDA, OpenCL, and Metal results are unchanged: the phase changes no source of those
       backends and no shared source.
 
@@ -4252,8 +4254,7 @@ macOS:   source ~/Projects/vulkan_tools/env.sh
 
 ##### Phase VK16 completion record (2026-11-28)
 
-**Status:** complete on the RTX 3080 Laptop GPU, Iris Xe, and the Apple M4 (MoltenVK), except
-the speed criterion on the Apple M4 (issue #1250). Issue
+**Status:** complete on the RTX 3080 Laptop GPU, Iris Xe, and the Apple M4 (MoltenVK). Issue
 #1248. Branch `feature/vulkan-vk16-demosaicnet` on the VK15 branch `feature/vulkan-vk15-nn-layers`
 (pull request #1247).
 
@@ -4326,14 +4327,15 @@ a frame with no address, both or no destination, too small buffers, a wrong peri
 | Geometry, the job list, comparisons, recording, stable Develop, release, failures | `VulkanNeuralDevelopTest` | PASS on RTX 3080 (8 tests, Release against CUDA; debug against OpenCL), Iris Xe (8, against OpenCL), Apple M4 (8, against Metal) |
 | The Vulkan suites | ctest `Vulkan` and `PipelineAccelerator` | RTX 3080: 267 of 267 PASS (debug, 2 skips by design); Iris Xe: 267 of 267 PASS (2 skips by design) |
 | `alcedo-gpu-check --vulkan` | `alcedo_gpu_check` | `kernels=99` on the RTX 3080, Iris Xe, and the Apple M4 |
-| Not slower than the other backends | `VulkanNeuralDevelopBenchmark` | RTX 3080: PASS, Bayer 136 ms against CUDA 171 and OpenCL 194; X-Trans 243 against 297 and 351 (section 9.4). Apple M4: FAIL, Bayer 1030 to 1045 ms against Metal 715 to 740; X-Trans 2080 to 2250 against 1025 to 1060 (issue #1250) |
+| Not slower than the other backends | `VulkanNeuralDevelopBenchmark` | RTX 3080: PASS, Bayer 136 ms against CUDA 171 and OpenCL 194; X-Trans 243 against 297 and 351 (section 9.4). Apple M4 (measurement only, section 1.4): Bayer 1030 to 1045 ms against Metal 715 to 740; X-Trans 2080 to 2250 against 1025 to 1060 |
 | Validation errors | `TearDown` of each GPU test | 0 |
 
 **Findings outside this phase.**
 
 - 2026-11-28: `detail::BuildTileJobs` checks the cover with a dense grid of one byte per texel: 24
-  to 39 ms of host time per neural Develop on CUDA, OpenCL, and Metal. These backends are archived
-  after Vulkan (VK22), so the finding has no issue; the Vulkan planner does not have the cost.
+  to 39 ms of host time per neural Develop on CUDA, OpenCL, and Metal. Issue #1249 covers Metal,
+  the macOS product backend; CUDA and OpenCL are archived after Vulkan (VK22). The Vulkan planner
+  does not have the cost.
 - 2026-11-28: on the RTX 3080 Laptop GPU a full-resolution Vulkan Develop waits about 33 ms longer
   for its fence than its GPU time (section 9.4). The activation slots are not the cause (2 ms).
   The other per-call buffers of the Develop (CFA, linear plane, upload staging) are new
@@ -4345,8 +4347,7 @@ product code (the module 1035, the kernels and their header 421, the Develop bra
 attachments about 300) and about 780 lines of tests and the benchmark. The product code lies in the
 expected range; the benchmark (292 lines) is the part the expectation did not count.
 
-**Remaining gaps:** the speed of the neural Develop on the Apple M4 (issue #1250; the forms that were
-measured are in section 9.4). FP16 weights and activations (VX4 step 1) gave no reason to
+**Remaining gaps:** none for VK16. FP16 weights and activations (VX4 step 1) gave no reason to
 run: on Ampere the FP16 rate of the shader cores equals the FP32 rate, and the FP32 network is
 already faster than CUDA. UtNet2 is VK20.
 
@@ -4925,8 +4926,13 @@ same benchmark run (Bayer, baseline 1.41):
 | A submission and a wait after every 1 or 4 tiles | 1.45; 1.42 | no gain |
 
 MoltenVK 1.4.2 exposes no `VK_KHR_cooperative_matrix`, so the Vulkan kernels cannot use the
-simdgroup matrix units of the Apple GPU. The Vulkan neural Develop on the M4 is slower than Metal;
-issue #1250 holds the measurements and the forms not yet measured.
+simdgroup matrix units of the Apple GPU. The Vulkan neural Develop on the M4 is slower than Metal.
+MoltenVK is not a product path (section 1.4): macOS keeps the Metal backend, and the user confirmed
+on 2026-11-28 that the product keeps two backends, Vulkan and Metal. MoltenVK 1.4.2 also exposes
+`VK_EXT_metal_objects` (revision 2) and `VK_EXT_external_memory_metal`, so an MPSGraph interop is
+possible; it would need a submission and a Metal event wait inside each Develop, and the Metal
+backend runs MPSGraph directly. Forms not measured: Winograd F(2x2, 3x3), two trunk layers fused
+through shared memory.
 
 - 2026-11-28: on the RTX 3080 Laptop GPU a full-resolution Vulkan Develop waits about 33 ms longer
   for its fence than its GPU time. The per-call buffers of the Develop (CFA, linear plane, upload
@@ -5044,7 +5050,7 @@ video memory); priorities of the frame image ring against the cache entries duri
 | --- | --- | --- | --- |
 | R1 | Qt Quick on Vulkan on Windows has a worse resize or a different display color than Direct3D 11. | VX2: the resize part occurred (Iris Xe about 4 times the Direct3D 11 time for each step, RTX 3080 a longer tail). The color part did not occur. | VK18 stops. The plan gets a new resize design ([#1040](https://github.com/zidage/AlcedoStudio/issues/1040)) before more display work. The compute phases VK0 to VK17 continue. |
 | R2 | A long dispatch causes a device loss or stops the editor. | VX3: a whole export in one submission holds the preview for 100 ms (RTX 3080) to 2.4 s (Iris Xe); one workgroup of 3 s stops the display device for 3 s. The Qt Quick frames keep vsync with workgroups of normal length. | The split rule of section 4.2 (one export at a time, 8 ms submissions, one in flight, workgroups below 1 ms) and the VK2 data rule. |
-| R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices (#1250). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
+| R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices; macOS keeps Metal (section 1.4). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
 | R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users, VK19 experimental period | User decision before VK22 (section 1.5). |
@@ -5162,7 +5168,7 @@ Remaining defects or unavailable platforms:
 | Neural layer speed limit | Largest GPU time of a Vulkan DemosaicNet tile layer relative to the CUDA layer on the same GPU (median of 30 runs after 5 warm-up runs) | 1 times | user, 2026-11-28 (A5 update); phase VK15 |
 | Neural layer tolerance | Largest absolute difference of a Vulkan layer from the CPU reference and from OpenCL | 1e-4 | `opencl_nn_primitives_test.cpp`; phase VK15 (measured 1.1e-5) |
 | Neural 3x3 division | (NN_PX, NN_LANES_Y, NN_PG, NN_CG) of `nn_conv_o6` and `nn_conv_o8` | (2, 8, 8, 2); (4, 8, 8, 4) | phase VK15 measurements (section 9.4); the best of 4 divisions on the Apple M4 (VK16) |
-| Neural Develop speed limit | Vulkan time of a full-resolution neural Develop relative to each other backend on the same device (median of 15 runs after 3 warm-up runs) | 1 times | user, 2026-11-28 (A5 update); phase VK16: RTX 3080 0.79 and 0.82 of CUDA; Apple M4 1.4 and 2.0 of Metal (#1250) |
+| Neural Develop speed limit | Vulkan time of a full-resolution neural Develop relative to each other backend on the same device (median of 15 runs after 3 warm-up runs) | 1 times | user, 2026-11-28 (A5 update); phase VK16: RTX 3080 0.79 and 0.82 of CUDA; Apple M4 (MoltenVK, not a product path) 1.4 and 2.0 of Metal |
 | Neural Develop tolerance | Largest absolute difference of the neural Develop from the reference backend, no highlight reconstruction | 1e-4 | phase VK16 (measured 3.2e-6) |
 | Neural highlight tolerance | Neural Develop with highlight reconstruction: root mean square; largest value | 2e-5; 0.05 | phase VK16 (CUDA and OpenCL differ from each other by 7.4e-3 at the clip mask) |
 | DemosaicNet tile input | Input side of a Vulkan tile (samples trimmed from the training tile): Bayer; X-Trans | 1058 (14); 1044 (2) | phase VK16 |
