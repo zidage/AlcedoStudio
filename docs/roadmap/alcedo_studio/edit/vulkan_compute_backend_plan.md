@@ -4,7 +4,8 @@ Date: 2026-11-22
 
 Status: planned. Experiments VX1 to VX5 come first. VX1, VX2, VX3, and VX5 are complete
 (2026-11-22, sections 9.1, 9.2, 9.3, and 9.5); VX5 has no restore run of a lost device (section
-9.5). VX4 does not run: the neural networks use ONNX Runtime (user decision 2026-11-22, A5). VX2
+9.5). VX4 does not run as an experiment: the neural networks of the product use ONNX Runtime (user
+decision 2026-11-22, A5); VK15 measured the DemosaicNet layers against CUDA (section 9.4). VX2
 changed B5 to two devices and stopped VK18 until the plan has a new resize design (section 9.2).
 VK0 is complete (2026-11-23, #1063). VK1 is complete (2026-11-23, #1065). VK2 is complete
 (2026-11-23, #1067). VK3 is complete (2026-11-23, #1080). VK4 is complete (2026-11-27, #1196).
@@ -12,7 +13,8 @@ VK5 is complete (2026-11-27, #1203). VK6 is complete (2026-11-27, #1209), on the
 MoltenVK and on Windows. VK7 is complete (2026-11-27, #1211). VK8 is complete (2026-11-27,
 #1219). VK9 is complete (2026-11-27, #1225). VK10 is complete (2026-11-27, #1228). VK11 is
 complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is complete (2026-11-28,
-#1241). VK14 is complete (2026-11-28, #1243).
+#1241). VK14 is complete (2026-11-28, #1243). VK15 is complete (2026-11-28, #1246): the user
+reopened it on 2026-11-28 (A5).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -59,7 +61,7 @@ These decisions come from the user (2026-11-22).
 | A2 | Feature work on `main` continues on the current backends during this work. A release must not wait for this work. |
 | A3 | Experiments run in a dedicated worktree from `main`. |
 | A4 | The Vulkan backend follows the structure of the current backends: the same templates, the same pass list, the same test layout. |
-| A5 | The neural networks that run in the pipeline use ONNX Runtime, as the UtNet2 model of AI Denoise does (DirectML on Windows, AI Denoise plan). A Vulkan neural network is not planned now: VX4 does not run, and VK15, VK16, and VK20 are deferred (user, 2026-11-22; this replaces the first form of A5, "DemosaicNet and UtNet2 move to Vulkan compute"). |
+| A5 | The neural networks that run in the pipeline use ONNX Runtime, as the UtNet2 model of AI Denoise does (DirectML on Windows, AI Denoise plan). A Vulkan neural network is not planned now: VX4 does not run, and VK15, VK16, and VK20 are deferred (user, 2026-11-22; this replaces the first form of A5, "DemosaicNet and UtNet2 move to Vulkan compute"). Update (user, 2026-11-28): VK15 runs; its layers must not be slower than the other backends, and the benchmark compares them with CUDA only, because OpenCL is archived after Vulkan (VK22). VK16 and VK20 stay deferred. |
 | A6 | The mask models stay in the Rust sidecar. This plan does not change them. |
 | A7 | The CUDA libraries have little use in the product. Their absence in Vulkan is acceptable. |
 
@@ -560,8 +562,10 @@ not more than 2 times the DirectML time. If UtNet2 fails this criterion, VK20 ch
 Runtime DirectML with a Direct3D 12 resource import through `VK_KHR_external_memory_win32`, and the
 plan records that one interop pairing stays.
 
-**Status.** Not run (user decision 2026-11-22, A5): the neural networks use ONNX Runtime. VK15,
-VK16, and VK20 are deferred.
+**Status.** Not run as an experiment (user decision 2026-11-22, A5): the neural networks use ONNX
+Runtime. VK16 and VK20 are deferred. The user reopened VK15 on 2026-11-28 with the criterion "not
+slower than CUDA": the FP32 DemosaicNet layers of VK15 are 22 % faster than the CUDA layers on the
+RTX 3080 Laptop GPU (section 9.4). Steps 1 (FP16), 3, and 4 have no run.
 
 ### VX5: video memory budget and device loss
 
@@ -607,7 +611,7 @@ test of its kernels (B9).
 | VK12 | DiffusionFilter and Drt | `edit/runtime/vulkan/` | VK8 | 1500 to 1900 | complete (#1234) |
 | VK13 | Film print | `edit/runtime/vulkan/` | VK12 | 1600 to 1950 | complete (#1241) |
 | VK14 | Film print scan and film grain | `edit/runtime/vulkan/` | VK13 | 900 to 1300 | complete (#1243) |
-| VK15 | Neural network layers | `src/vulkan/nn/` | VK2, VX4 | 1500 to 1900 | deferred (A5) |
+| VK15 | Neural network layers | `src/vulkan/nn/` | VK2 | 1500 to 1900 | complete (#1246) |
 | VK16 | DemosaicNet modules and the neural Develop branch | `decoders/processor/nn/` | VK15, VK6 | 1600 to 1950 | deferred (A5) |
 | VK17 | Scope analyzer, host download, `PipelineExecutor`, preference `vulkan` | `edit/scope/`, `edit/pipeline/`, `ui/alcedo_cli/` | VK14, VK16 | 1400 to 1800 | planned |
 | VK18 | Editor display on Qt Quick Vulkan | `ui/editor_rhi/`, `ui/alcedo_main/main.cpp` | VK17, VX2, a new resize design (R1) | 1500 to 1900 | stopped (VX2) |
@@ -3958,6 +3962,190 @@ and the Negative Scan pass reuses the image plane of VK13.
 
 **Remaining gaps:** none.
 
+### Phase VK15: neural network layers
+
+**Objective and deliverables.** The Vulkan backend has the FP32 NHWC4 convolution layers of the
+DemosaicNet modules, their weight packing, the tensor views, a grow-only workspace with activation
+slots, and a stage profiler with timestamp queries (target `VulkanNn`). Each layer is not slower
+than the CUDA layer on the same GPU (user, 2026-11-28, A5 update). VK16 (the DemosaicNet modules)
+stays deferred, so the product has no caller yet. Issue #1246.
+
+**Inputs and prerequisites.** VK2 (`VulkanBackend::Buffer`, `VulkanCommandContext`), VK3
+(`RecordKernelDispatch`, device addresses in push constants, `VulkanKernelCatalog`), VK1 (the
+Slang build rule and the compute pipeline cache).
+
+**Source audit of the VK15 entry (2026-11-28).**
+
+| OpenCL or CUDA entry | Kernels and host code | Callers | VK15 decision |
+| --- | --- | --- | --- |
+| `demosaicnet_conv3x3_nhwc4` (demosaicnet_conv.cl), `opencl/nn/convolution.cpp` | 3x3 stride 1, bias, ReLU, 16 x 8 lanes, IHWO4i4o weights | `opencl_demosaicnet_bayer.cpp`, `opencl_demosaicnet_xtrans.cpp` | `nn_conv3x3_nhwc4_o6`, `_o8` |
+| `demosaicnet_conv3x3_c6_nhwc4` | the post 3x3: logical 6 in 2 blocks | the same | `nn_conv3x3_c6_nhwc4_o6`, `_o8` |
+| `demosaicnet_conv1x1_nhwc4` | 1x1, any block count, IO4i4o weights | the residual of both networks | `nn_conv1x1_nhwc4`; the residual (24 or 32 to 12) `nn_conv1x1_residual_nhwc4_i6`, `_i8` |
+| `demosaicnet_conv1x1_out3_nhwc4` | the output 1x1 to RGB | the same | `nn_conv1x1_out3_nhwc4_i6`, `_i8` |
+| `FusedPostOutputNhwcToHwc` (cuda/nn/fused_post_output.cu) | post 3x3 and output 1x1 in one kernel | `demosaicnet_bayer.cu`, `demosaicnet_xtrans.cu` | `nn_post_output_nhwc4_o6`, `_o8` (OpenCL has no fused form) |
+| `opencl/nn/tensor_view.hpp`, `workspace.cpp`, `activation_slots.cpp`, `demosaicnet_stage_profiler.cpp` | NHWC4 views, bump allocation, slots, profiling events | the OpenCL modules | `vulkan_nn_tensor.hpp`, `vulkan_nn_workspace.*`, `vulkan_nn_stage_profiler.*` |
+| `opencl/nn/device_buffer.cpp` | `cl_mem` ownership | the OpenCL modules | not ported: `VulkanBackend::Buffer` and device addresses |
+
+**Modules, files, and APIs.**
+
+- `vulkan/nn/shader/nn_conv.slangh` (the layer bodies), `nn_conv_o6.slang` (group `nn_conv_o6`,
+  5 kernels), `nn_conv_o8.slang` (group `nn_conv_o8`, 5 kernels), `nn_conv1x1.slang` (group
+  `nn_conv1x1`, 1 kernel). Catalog 94.
+- `include/vulkan/vulkan_nn_conv_kernels.hpp`: kernel names, push constant blocks with size checks,
+  `Conv3x3GeometryOf`, `Conv3x3SharedBytes`, the residual dispatch constants, the descriptors.
+- `include/vulkan/nn/vulkan_nn_tensor.hpp`: `Nhwc4TensorView`, `ChannelBlocks`, `ConvOutputSize`.
+- `include/vulkan/nn/vulkan_nn_convolution.hpp`, `vulkan/nn/vulkan_nn_convolution.cpp`:
+  `PackConv3x3Weights`, `PackConv1x1Weights`, `RecordConv3x3Nhwc4`, `RecordConv3x3C6Nhwc4`,
+  `RecordConv1x1Nhwc4`, `RecordConv1x1Out3Nhwc4`, `RecordPostOutputNhwc4`.
+- `include/vulkan/nn/vulkan_nn_workspace.hpp`, `vulkan/nn/vulkan_nn_workspace.cpp`: `WorkspacePool`,
+  `WorkspaceScope`, `ActivationSlots`.
+- `include/vulkan/nn/vulkan_nn_stage_profiler.hpp`, `vulkan/nn/vulkan_nn_stage_profiler.cpp`:
+  `NnStageProfiler`, `NnStageProfilerScope`, `BeginNnStage`, `EndNnStage`.
+- Tests: `VulkanNnLayersTest` (`tests/vulkan/vulkan_nn_layers_test.cpp`,
+  `vulkan_nn_test_support.hpp`); benchmark `VulkanNnBenchmark` (`tests/vulkan/vulkan_nn_benchmark.cpp`,
+  registered, not discovered by ctest).
+
+**Data rules and invariants.**
+
+- Tensors are NHWC4 float4 blocks; the padded lanes read as 0 and are written as 0. Every buffer
+  is read and written through a device address in the push constants; the kernels have no binding.
+- A layer records into the open recording: no submission, no wait, no allocation. A stable layer
+  creates no pipeline and no buffer. Every argument check throws before the first command.
+- The weights are packed once on the host (3x3 IHWO4i4o for 6 or 8 output blocks, 1x1 IO4i4o) and
+  their offset is a multiple of 16 bytes.
+- A 3x3 workgroup holds a strip of two input blocks and its weights in shared memory (13056 bytes
+  for `nn_conv_o6`, 20608 bytes for `nn_conv_o8`); a device with less fails before a command.
+- The workspace grows only; `Reserve` with live slices is an error. The profiler reads its
+  timestamps after the caller's wait; it submits nothing.
+
+**Implementation steps.**
+
+1. The kernel header, the three kernel groups, the kernel header of C++, the catalog.
+2. Tensor views, weight packing, the record functions with their checks.
+3. Workspace, activation slots, stage profiler.
+4. The tests and the benchmark; the measurements of section 9.4 set the work division.
+5. Runs: RTX 3080 Laptop GPU and Iris Xe against OpenCL and the CPU, Apple M4 (MoltenVK) against
+   the CPU; the benchmark against CUDA on the RTX 3080 Laptop GPU.
+
+**Tests and evidence.**
+
+- `VulkanNnWeightPackTest`: the two packings keep each weight and fill the padding with 0.
+- `VulkanNnLayersTest`: every production 3x3 and 1x1 shape against a CPU reference (double sums,
+  1e-4), bias before ReLU, the post C6 layer with poisoned padded lanes, the output 1x1, the fused
+  post layer against the two layers (1e-6) and the CPU, a sentinel border around the output view,
+  the recording rule and the steady state, invalid inputs before a command, the workspace, the
+  slots, the profiler.
+- `VulkanNnOpenClComparisonTest.ProductTileLayersEqualOpenCl` (OpenCL builds): each tile layer of
+  both networks at the product size equals the OpenCL layer on the same GPU within 1e-4.
+- `VulkanNnBenchmark`: section 9.4.
+
+**Build and run commands.**
+
+```text
+Windows: cmd /c scripts\msvc_env.cmd --build build\debug --target AlcedoVulkanKernels VulkanNnLayersTest VulkanComputePipelineCacheTest VulkanShaderModuleRegistryTest alcedo_gpu_check
+         set ALCEDO_VULKAN_DEVICE=RTX (or Iris)
+         build\debug\alcedo_studio\tests\vulkan\VulkanNnLayersTest_runtime\VulkanNnLayersTest.exe
+         cmd /c scripts\msvc_env.cmd --build build\release --target AlcedoVulkanKernels VulkanNnBenchmark
+         build\release\alcedo_studio\tests\vulkan\VulkanNnBenchmark_runtime\VulkanNnBenchmark.exe
+macOS:   source ~/Projects/vulkan_tools/env.sh
+         cmake --build build/macos-vulkan --target AlcedoVulkanKernels VulkanNnLayersTest VulkanComputePipelineCacheTest VulkanShaderModuleRegistryTest alcedo_gpu_check
+```
+
+**Exit criteria.**
+
+- [x] The listed tests pass on the RTX 3080 Laptop GPU and Iris Xe with no validation error.
+- [x] The listed tests pass on the Apple M4 with no validation error.
+- [x] Each tile layer is not slower than the CUDA layer on the RTX 3080 Laptop GPU.
+- [x] The OpenCL, CUDA, and Metal results are unchanged: the phase changes no source of those
+      backends and no shared source.
+
+**Expected diff.** 1500 to 1900 lines.
+
+##### Phase VK15 completion record (2026-11-28)
+
+**Status:** complete on the RTX 3080 Laptop GPU, Iris Xe, and the Apple M4 (MoltenVK). Issue #1246.
+Branch `feature/vulkan-vk15-nn-layers` on the VK14 branch `feature/vulkan-vk14-negative-scan-grain`
+(pull request #1245).
+
+**Implementation decisions.** The plan did not specify these details, or the work found a better
+form. Each one agrees with A1 to A7 and B1 to B11.
+
+| Item | Plan text | Implementation | Reason |
+| --- | --- | --- | --- |
+| Precision | VX4: FP16 weights and activations | FP32, as the OpenCL and CUDA layers | The comparison tolerance of the OpenCL layer tests (1e-4) holds with FP32; the speed criterion holds with FP32 (section 9.4). FP16 is a VK16 choice with the model tolerance. |
+| Benchmark reference | VX4: OpenCL and CUDA | CUDA only | User, 2026-11-28: OpenCL is archived after Vulkan (VK22). OpenCL stays the value reference of the comparison test (B9). |
+| 3x3 work division | OpenCL: 16 x 8 lanes, every output block in each lane | A GEMM tile: (NN_PG x NN_CG) x 8 lanes; a lane computes NN_PX pixels for NN_OB / NN_CG output blocks; (2, 8, 8, 2) for Bayer, (4, 8, 8, 4) for X-Trans | Each input float4 from shared memory feeds several output blocks and each weight float4 several pixels; the divisions are the fastest of the measurements (section 9.4). |
+| Weights | OpenCL: global reads | The weights of each strip of two input blocks in shared memory | 0.393 ms against 0.72 ms (global) and 1.08 ms (uniform buffer) on the Bayer trunk. |
+| Fused post layer | OpenCL: two layers | `nn_post_output_nhwc4_*`: the post activation stays in registers; the channel groups add their RGB sums with a tree in the free input tile | The CUDA product form; half the time of two layers. |
+| Residual 1x1 | OpenCL: one lane per pixel | 64 pixels per workgroup: a coalesced copy of their input blocks and the weights into shared memory, then one lane per pixel and output block; a one-dimensional dispatch (x at most 65535, then y) | 0.109 ms against 0.179 ms; CUDA 0.141 ms. |
+| First-layer kernels | Not in the plan | Not kept: the first layer runs the general 3x3 kernel | A kernel with the input blocks at compile time measured no gain. |
+| Buffers | OpenCL: `DeviceBuffer` | `NnBufferRange` over `VulkanBackend::Buffer`, device addresses | VK3 rule: the kernels read buffers through device addresses. |
+
+**Measured differences** (logs `build/tmp/vulkan_backend/vk15/`):
+
+| Case | RTX 3080 against OpenCL | Iris Xe against OpenCL | Apple M4 |
+| --- | --- | --- | --- |
+| Trunk layer 0, Bayer and X-Trans | 1.4e-6, 4.3e-6 | 1.4e-6, 4.8e-6 | CPU reference only (no OpenCL), PASS at 1e-4 |
+| Trunk layer, Bayer and X-Trans | 9.5e-6, 1.1e-5 | 8.6e-6, 1.1e-5 | the same |
+| Residual 1x1, 24 and 32 channels | 9.5e-7, 1.4e-6 | 9.5e-7, 1.4e-6 | the same |
+| Post 3x3, 24 and 32 channels | 2.1e-6, 2.9e-6 | 2.1e-6, 2.9e-6 | the same |
+| Output 1x1 and fused post layer, 24 and 32 channels | 9.5e-7 | 9.5e-7 | the same |
+
+**Primary success call chain:**
+
+```text
+VK16 module (deferred) or a test / the benchmark, inside a recording of VulkanCommandContext
+  -> PackConv3x3Weights / PackConv1x1Weights (host, once) -> upload into a VulkanBackend::Buffer
+  -> WorkspacePool::AllocateNhwc4 / ActivationSlots::EnsureSlotBytes -> Nhwc4TensorView
+  -> NnStageProfilerScope -> BeginNnStage (timestamp)
+  -> RecordConv3x3Nhwc4 / RecordConv3x3C6Nhwc4 / RecordPostOutputNhwc4
+       -> ValidateConv3x3Geometry, ValidateWeights, RequireConv3x3SharedMemory
+       -> Conv3x3Groups (Conv3x3GeometryOf) -> RecordKernelDispatch
+            -> pipeline cache, push constants, barrier of the last write
+            -> nn_conv3x3_nhwc4_o6/_o8, nn_conv3x3_c6_nhwc4_*, nn_post_output_nhwc4_*
+  -> RecordConv1x1Nhwc4 -> ResidualGroups -> nn_conv1x1_residual_nhwc4_i6/_i8 (or nn_conv1x1_nhwc4)
+  -> RecordConv1x1Out3Nhwc4 -> nn_conv1x1_out3_nhwc4_*
+  -> EndNnStage; the caller submits and waits; NnStageProfiler::Collect
+```
+
+**Primary failure call chain:**
+
+```text
+a null or short buffer, a weight offset that is not a multiple of 16 bytes, a tensor view with the
+wrong blocks or size, more than 32 output channels, a post input other than 6 channels in two blocks
+  -> std::invalid_argument ("RecordConv3x3Nhwc4: ...") before the first command
+a device with less shared memory per workgroup than Conv3x3SharedBytes
+  -> std::runtime_error before the first command
+WorkspacePool::Reserve with live slices -> std::logic_error
+```
+
+**What was proven (executed tests, validation layer on):**
+
+| Required name / criterion | Target | Result |
+| --- | --- | --- |
+| The pack, CPU reference, recording, error, workspace, slot, and profiler tests | `VulkanNnLayersTest` | PASS on RTX 3080 (15 tests), Iris Xe (15), Apple M4 (14: no OpenCL comparison) |
+| The product tile layers against OpenCL | `VulkanNnOpenClComparisonTest` | PASS on RTX 3080 and Iris Xe |
+| The catalog callers | `VulkanComputePipelineCacheTest`, `VulkanShaderModuleRegistryTest` | PASS on the three devices (11 and 11 tests) |
+| `alcedo-gpu-check --vulkan` | `alcedo_gpu_check` | `gpu.kernels.ok=vulkan kernels=94` on the three devices |
+| Not slower than CUDA | `VulkanNnBenchmark` | every layer faster; tile sums 3.119 against 4.013 ms (Bayer), 2.582 against 3.302 ms (X-Trans) |
+| Validation errors | `TearDown` of each GPU test | 0 |
+
+**Findings outside this phase.**
+
+- 2026-11-28: `tests/opencl/opencl_nn_primitives_test.cpp` has no CMake target, so it never runs.
+  VK15 took its shapes and its tolerance from the source. OpenCL is archived after Vulkan (VK22), so
+  this record has the finding and no issue.
+
+**LOC note:** about 2050 added production lines and 1550 test lines without the plan: the kernels
+588 (`nn_conv.slangh` 428, the three groups 160), the kernel header 170, the layer API 591, the
+workspace 254, the profiler 305, the tensor views 100, CMake and the catalog 37; the layer tests
+995 (with the support header), the benchmark 527, CMake 30. Above the estimate of 1500 to 1900
+lines and, with the tests, above the phase limit of 2000 lines, as VK4, VK5, and VK11 to VK14: the
+benchmark has the CUDA and OpenCL forms of each layer for the speed criterion.
+
+**Remaining gaps:** none for VK15. The FP16 form and UtNet2 (VX4 steps 1, 3, 4) belong to VK16 and
+VK20, which stay deferred.
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -3977,7 +4165,7 @@ the entry before the implementation.
 | VK12 | Detailed section above | | |
 | VK13 | Detailed section above | | |
 | VK14 | Detailed section above | | |
-| VK15 | Convolution layers, activation storage, workspace, stage profiler | `opencl/nn/*.cpp`, `demosaicnet_conv.cl` | Each layer equals the expected output of the weights file in the tolerance of the OpenCL layer tests. |
+| VK15 | Detailed section above | | |
 | VK16 | Bayer and X-Trans DemosaicNet modules, tiles, cache, the neural branch of Develop | `opencl_demosaicnet_*.cpp`, `demosaicnet_structural.cl` | Neural demosaic equals OpenCL. The time agrees with the VX4 record. |
 | VK17 | Scope analyzer on the final DRT image, `FramePresenter<VulkanBackend>::Download`, `PipelineExecutor::vulkan_renderers_`, preference `vulkan` in the setting and in `alcedo-cli`, the export split of section 4.2 in `VulkanCommandContext` (8 ms submissions, one in flight, bands of rows, time per row from timestamps; moved from VK2) | `opencl_scope_analyzer.cpp`, `opencl_frame_presenter.cpp` | Export of one RAW on Vulkan equals the OpenCL export in tolerance. Scope data equals OpenCL. A 45 megapixel export has no submission above 8 ms of measured GPU time. |
 | VK18 | `EditorBackend::Vulkan`, the display device of `VulkanContext` and start with `fromDeviceObjects`, Vulkan frame target in `IFrameSink` and in the lease enums (exported frame images, section 4.2), `EditorViewportRenderer` acquire barrier and import of the `VkImage`, orientation correction of `ViewportCompositePass`, mask coverage display. Rename of `editor_rhi_contracts_test.cpp`. | `OpenClOpenGlLeaseAdapter`, Metal zero copy path | The harness shows a rendered frame with `--editor-backend=vulkan`. The presented pixels equal the downloaded pixels. |
@@ -4414,9 +4602,61 @@ before the export; a minimum share of the GPU for the export during a long drag.
 
 ### 9.4 Neural network throughput (VX4)
 
-Current state: not run (user decision 2026-11-22, A5). The neural networks use ONNX Runtime;
-UtNet2 runs on ONNX Runtime DirectML in the Develop render (AI Denoise plan, DN3 record: 0.45 s for
-45.4 megapixels in FP16 on the RTX 3080 Laptop GPU).
+Current state: the VX4 experiment has no run (user decision 2026-11-22, A5). The neural networks
+use ONNX Runtime; UtNet2 runs on ONNX Runtime DirectML in the Develop render (AI Denoise plan, DN3
+record: 0.45 s for 45.4 megapixels in FP16 on the RTX 3080 Laptop GPU). The FP32 DemosaicNet
+layers of VK15 are faster than the CUDA layers on every layer of a tile (2026-11-28 below).
+
+#### 2026-11-28: DemosaicNet tile layers, Vulkan against CUDA (phase VK15)
+
+Device: RTX 3080 Laptop GPU, driver 610.62, Vulkan 1.4.341, validation off, Release build (the
+CUDA kernels without `-G`). Target `VulkanNnBenchmark` (not in ctest). Each layer runs on the two
+backends one after the other; the time is the median of 30 runs after 5 warm-up runs, from Vulkan
+timestamp queries (`NnStageProfiler`) and CUDA events. Each Vulkan run is one submission and one
+wait: with 35 runs in one submission the median was about 2.5 times the minimum, because the
+desktop (Wallpaper Engine, about 45 % GPU use in `nvidia-smi`) shares the GPU in time slices. The
+check before each run found no Python, ONNX Runtime, game, or Alcedo process. The CUDA layers are
+those of the product modules: `Conv2d3x3NhwcBiasRelu` (Bayer trunk), `Conv2d3x3NhwcCutlassBiasRelu`
+(X-Trans trunk), `Conv2dBiasRelu` with `UnpackNchwToHwc` (first layer), `DemosaicNetResidual1x1Nhwc`,
+and `FusedPostOutputNhwcToHwc`. Log `build/tmp/vulkan_backend/vk15/bench_rtx_final.log`.
+
+Tile: Bayer packs 1086 to 543 x 543 (4 channels), X-Trans packs 1048 to 524 x 524 (12 channels);
+each trunk layer is 3x3 without padding (the size falls by 2); the residual 1x1 to 12 channels at
+the trunk end; the post 3x3 (6 channels to the trunk width) with the output 1x1 to RGB at twice the
+trunk end.
+
+| Layer (ms) | Bayer Vulkan | Bayer CUDA | X-Trans Vulkan | X-Trans CUDA |
+| --- | ---: | ---: | ---: | ---: |
+| trunk 0 (4 or 12 to 24 or 32) | 0.170 | 0.328 | 0.241 | 0.581 |
+| trunk 1 | 0.349 | 0.450 | 0.544 | 0.662 |
+| trunk 2 | 0.348 | 0.444 | 0.539 | 0.641 |
+| trunk 3 | 0.347 | 0.441 | 0.537 | 0.638 |
+| trunk 4 to 7 (Bayer) | 0.345, 0.343, 0.342, 0.333 | 0.439, 0.437, 0.435, 0.425 | | |
+| residual 1x1 | 0.109 | 0.142 | 0.161 | 0.206 |
+| post 3x3 with output 1x1 | 0.434 | 0.471 | 0.560 | 0.575 |
+| Tile sum | 3.119 | 4.013 | 2.582 | 3.302 |
+
+The tile sums are 22 % below CUDA for both networks. The post 3x3 and the output 1x1 as two
+Vulkan layers take 0.898 ms (Bayer) and 1.124 ms (X-Trans): the fused kernel halves the time.
+
+Measurements of the kernel form (Bayer trunk 1 unless named; the earlier rows use the first form
+of the kernel, 16 x 8 lanes, all output blocks in each lane):
+
+| Form | Time (ms) | Result |
+| --- | ---: | --- |
+| Weights of the strip in shared memory, 2 pixels per lane | 0.393 | the first form |
+| Weights read from global memory | 0.72 | slower |
+| Weights in a uniform buffer | 1.08 to 1.13 | slower: the NVIDIA compiler does not use them as constant operands |
+| 4 or 1 pixels per lane | 0.478; 0.55 | slower |
+| 16 lanes along y; output blocks split over z | above 0.393 | slower |
+| The first layer and the residual with their block counts at compile time | no change | the first-layer kernels are removed |
+| GEMM form, X-Trans: 8 pixel groups x 4 channel groups, 4 pixels and 2 output blocks per lane | 0.541 (CUDA 0.649) | adopted for `nn_conv_o8` |
+| GEMM form at the first division (8 x 16 pixel groups, 1 channel group, 2 pixels) | 0.441 | the general index form costs 0.05 ms at this division; cause not found |
+| Bayer (NN_PX, NN_LANES_Y, NN_PG, NN_CG): (4, 8, 8, 2), (2, 8, 16, 2), (2, 4, 16, 3), (4, 8, 16, 2), (2, 16, 8, 2), (1, 8, 16, 2) | 0.374, 0.353, 0.387, 0.407, 0.370, 0.536 | slower than (2, 8, 8, 2) |
+| Bayer (2, 8, 8, 2) | 0.348 (CUDA 0.445) | adopted for `nn_conv_o6` |
+| Residual: one lane per pixel, 16 x 8 lanes | 0.179 (CUDA 0.135) | slower |
+| Residual: 64 pixels per workgroup through shared memory, one lane per pixel and output block | 0.109 (CUDA 0.141) | adopted |
+
 
 ### 9.5 Memory budget and device loss (VX5)
 
@@ -4529,7 +4769,7 @@ video memory); priorities of the frame image ring against the cache entries duri
 | --- | --- | --- | --- |
 | R1 | Qt Quick on Vulkan on Windows has a worse resize or a different display color than Direct3D 11. | VX2: the resize part occurred (Iris Xe about 4 times the Direct3D 11 time for each step, RTX 3080 a longer tail). The color part did not occur. | VK18 stops. The plan gets a new resize design ([#1040](https://github.com/zidage/AlcedoStudio/issues/1040)) before more display work. The compute phases VK0 to VK17 continue. |
 | R2 | A long dispatch causes a device loss or stops the editor. | VX3: a whole export in one submission holds the preview for 100 ms (RTX 3080) to 2.4 s (Iris Xe); one workgroup of 3 s stops the display device for 3 s. The Qt Quick frames keep vsync with workgroups of normal length. | The split rule of section 4.2 (one export at a time, 8 ms submissions, one in flight, workgroups below 1 ms) and the VK2 data rule. |
-| R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5) | The neural networks use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK15, VK16, or VK20 resumes. |
+| R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK16 or VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
 | R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users, VK19 experimental period | User decision before VK22 (section 1.5). |
@@ -4644,6 +4884,9 @@ Remaining defects or unavailable platforms:
 | Export render, RTX 3080 Laptop GPU | Local Tone and film print, 45.4 megapixels, 226 dispatches | 86 ms | VX3 |
 | Export render, Iris Xe | The same render | 1.42 to 1.55 s | VX3 |
 | UtNet2 time limit | Maximum UtNet2 time on Vulkan relative to DirectML | 2 times | this plan (VX4) |
+| Neural layer speed limit | Largest GPU time of a Vulkan DemosaicNet tile layer relative to the CUDA layer on the same GPU (median of 30 runs after 5 warm-up runs) | 1 times | user, 2026-11-28 (A5 update); phase VK15 |
+| Neural layer tolerance | Largest absolute difference of a Vulkan layer from the CPU reference and from OpenCL | 1e-4 | `opencl_nn_primitives_test.cpp`; phase VK15 (measured 1.1e-5) |
+| Neural 3x3 division | (NN_PX, NN_LANES_Y, NN_PG, NN_CG) of `nn_conv_o6` and `nn_conv_o8` | (2, 8, 8, 2); (4, 8, 8, 4) | phase VK15 measurements (section 9.4) |
 | DirectML reference time | UtNet2, 45.4 megapixels, tile 1536, RTX 3080 Laptop GPU | 0.82 s | AI Denoise plan, DN1 record |
 | Devices for each physical device | `VkDevice` objects that Alcedo creates: pipeline device and display device | 2 | VX2 (section 9.2) |
 | Frame image handle type | External memory type of a viewport frame image | `VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT`, dedicated allocation | VX2 |

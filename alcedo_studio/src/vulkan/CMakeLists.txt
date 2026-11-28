@@ -189,6 +189,28 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 
+# Phase VK15: the neural network layers, the forms of the OpenCL conv kernels of
+# demosaicnet_conv.cl. Two groups with the 3x3 kernels of the two DemosaicNet widths (output blocks
+# are a compile-time size of the shared tiles), and the generic 1x1.
+set(_alcedo_vulkan_nn_shader_dir "${ALCEDO_SRC_ROOT}/vulkan/nn/shader")
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP nn_conv_o6
+    SOURCE "${_alcedo_vulkan_nn_shader_dir}/nn_conv_o6.slang"
+    KERNELS nn_conv3x3_nhwc4_o6 nn_conv3x3_c6_nhwc4_o6 nn_post_output_nhwc4_o6
+            nn_conv1x1_out3_nhwc4_i6 nn_conv1x1_residual_nhwc4_i6
+)
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP nn_conv_o8
+    SOURCE "${_alcedo_vulkan_nn_shader_dir}/nn_conv_o8.slang"
+    KERNELS nn_conv3x3_nhwc4_o8 nn_conv3x3_c6_nhwc4_o8 nn_post_output_nhwc4_o8
+            nn_conv1x1_out3_nhwc4_i8 nn_conv1x1_residual_nhwc4_i8
+)
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP nn_conv1x1
+    SOURCE "${_alcedo_vulkan_nn_shader_dir}/nn_conv1x1.slang"
+    KERNELS nn_conv1x1_nhwc4
+)
+
 set(_alcedo_vulkan_context_sources
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_api_counters.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_compute_pipeline_cache.cpp"
@@ -230,3 +252,14 @@ else()
 endif()
 target_compile_definitions(VulkanContext PRIVATE
     ALCEDO_VULKAN_KERNEL_BUILD_ROOT="${ALCEDO_VULKAN_KERNEL_BUILD_ROOT}")
+
+# The neural network layers of the Vulkan backend (#1036, phase VK15): tensor views, weight packing,
+# the layer recording on VulkanBackend, the workspace, the activation slots, and the timestamp stage
+# profiler. The Vulkan form of OpenClNn (src/image/CMakeLists.txt). Its kernel groups are above.
+def_library(VulkanNn
+    SOURCES
+        "${ALCEDO_SRC_ROOT}/vulkan/nn/vulkan_nn_convolution.cpp"
+        "${ALCEDO_SRC_ROOT}/vulkan/nn/vulkan_nn_stage_profiler.cpp"
+        "${ALCEDO_SRC_ROOT}/vulkan/nn/vulkan_nn_workspace.cpp"
+    PUBLIC_DEPS EditRuntimeVulkan VulkanContext
+)
