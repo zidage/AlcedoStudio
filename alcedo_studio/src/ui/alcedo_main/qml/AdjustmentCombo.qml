@@ -127,6 +127,10 @@ Item {
             }
 
             popup: Popup {
+                // Above the dialog that holds the field: Settings and Welcome have z 30, the
+                // editor close check 40, the window caption layer 1000. With the default z 0 the
+                // list of a combo in Settings opened under the dialog and was never visible.
+                z: 1100
                 y: combo.height + 2
                 width: combo.width
                 implicitHeight: Math.min(contentItem.implicitHeight + 2, 240)
