@@ -21,8 +21,10 @@
 #include "app/sleeve_service.hpp"
 #include "automation/automation_protocol.hpp"
 #include "automation_in_process_session.hpp"
+#include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
+#include "ui/alcedo_main/album_backend/image_controller.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -426,6 +428,44 @@ TEST_F(AutomationLibraryCommandsTest, UnknownColorLabelCodeIsParamError) {
                                    QJsonObject{{"code", "pink"}, {"name", "Picks"}});
   ASSERT_EQ(ErrorCode(rename), AutomationErrorCode::InvalidParams);
   EXPECT_EQ(pointer_of(rename), QStringLiteral("/code"));
+}
+
+TEST_F(AutomationLibraryCommandsTest, LegacyDeleteCommandsPreservePickedWhenClearingDelete) {
+  std::vector<ui::test::LibraryPhotoSpec> specs(3);
+  specs[1].delete_mark_ = true;
+  const auto packed     = ui::test::CreatePopulatedPackedProject(temp_dir_, {}, 0, specs);
+  ASSERT_TRUE(packed);
+  InProcessAutomationSession session;
+  ASSERT_TRUE(ui::test::LoadPackedProject(session.host(), packed->packed_path_));
+  const auto&        first  = packed->images_[0];
+  const auto&        second = packed->images_[1];
+  auto*              images = session.host().images();
+  const QVariantList target{QVariantMap{{"elementId", static_cast<uint>(first.file_id_)},
+                                        {"imageId", static_cast<uint>(first.image_id_)}}};
+  ASSERT_TRUE(images->SetImagePhotoFlag(target, PhotoFlag::kPicked).value("saved").toBool());
+  const auto filtered_count = [&](bool deleted) {
+    return session.CallResult("library.list", {{"deleted", deleted}}).value("total").toInt();
+  };
+  EXPECT_EQ(filtered_count(true), 1);
+  EXPECT_EQ(filtered_count(false), 2);
+
+  const auto started = session.CallResult(
+      "library.delete_mark", {{"element_ids", QJsonArray{static_cast<int>(first.file_id_),
+                                                         static_cast<int>(second.file_id_)}},
+                              {"on", false}});
+  const auto task_id = started.value("task_id").toString();
+  ASSERT_FALSE(task_id.isEmpty());
+  EXPECT_EQ(session.CallResult("tasks.wait", {{"task_id", task_id}}).value("state").toString(),
+            QStringLiteral("succeeded"));
+  EXPECT_EQ(images->photoFlagForImage(first.image_id_), static_cast<int>(PhotoFlag::kPicked));
+  EXPECT_EQ(images->photoFlagForImage(second.image_id_), static_cast<int>(PhotoFlag::kUnflagged));
+  EXPECT_EQ(filtered_count(true), 0);
+  EXPECT_EQ(filtered_count(false), 3);
+  const auto items = session.CallResult("library.list").value("items").toArray();
+  ASSERT_EQ(items.size(), 3);
+  for (const auto& item : items) {
+    EXPECT_EQ(item.toObject().value("delete_mark"), QJsonValue(false));
+  }
 }
 
 TEST_F(AutomationLibraryCommandsTest, MarkBatchWhileAnotherSavesIsRejected) {

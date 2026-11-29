@@ -167,7 +167,7 @@ inline auto CreatePopulatedPackedProject(
     metadata.height_        = spec.height_;
     image->SetExifDisplayMetaData(std::move(metadata));
     image->color_labels_ = spec.color_labels_;
-    image->delete_mark_  = spec.delete_mark_;
+    image->SetDeleteMark(spec.delete_mark_);
 
     auto file = project->GetSleeveService()->Write<std::shared_ptr<SleeveFile>>(
         [image, &spec](FileSystem& fs) -> std::shared_ptr<SleeveFile> {

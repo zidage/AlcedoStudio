@@ -111,6 +111,23 @@ auto LibraryMutationOperations::SetDeleteMarkOfTargetsAsUser(const QVariantList&
   return SetDeleteMarkOfTargets(targets, on);
 }
 
+auto LibraryMutationOperations::SetPhotoFlagOfTargetsAsUser(const QVariantList& targets, int flag)
+    -> QVariantMap {
+  if (const QString refusal = UserStateChangeRefusal(interaction_policy_); !refusal.isEmpty()) {
+    return QVariantMap{{QStringLiteral("started"), false}, {QStringLiteral("message"), refusal}};
+  }
+  const auto value = PhotoFlagFromCode(flag);
+  if (!value) {
+    return QVariantMap{{QStringLiteral("started"), false},
+                       {QStringLiteral("message"), tr("Unknown photo flag.")}};
+  }
+  if (!images_ || targets.isEmpty()) {
+    return QVariantMap{{QStringLiteral("started"), false},
+                       {QStringLiteral("message"), tr("No valid image was selected.")}};
+  }
+  return images_->StartSetImagePhotoFlag(targets, *value);
+}
+
 auto LibraryMutationOperations::DeleteScope() const -> QString {
   return folders_ == nullptr || folders_->CurrentFolderId() == 0 ? QStringLiteral("project")
                                                                  : QStringLiteral("album");

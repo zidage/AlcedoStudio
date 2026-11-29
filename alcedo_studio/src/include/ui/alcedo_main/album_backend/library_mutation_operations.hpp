@@ -85,6 +85,9 @@ class LibraryMutationOperations final : public QObject {
                                                         bool on);
   Q_INVOKABLE QVariantMap  SetDeleteMarkOfTargetsAsUser(const QVariantList& targets, bool on);
 
+  /// Validate a UI flag code and start the user mark job. Returns its task ID or a refusal.
+  Q_INVOKABLE QVariantMap  SetPhotoFlagOfTargetsAsUser(const QVariantList& targets, int flag);
+
  signals:
   /// The element ids that a delete deleted.
   void ElementsDeleted(const QVariantList& element_ids);

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,15 @@
 #include "utils/queue/queue.hpp"
 
 namespace alcedo {
+namespace {
+
+struct PhotoFlagUpdateResult {
+  int64_t image_id = 0;
+  using Columns    = duckorm::RowColumns<&PhotoFlagUpdateResult::image_id>;
+};
+
+}  // namespace
+
 /**
  * @brief Construct a new Image Controller:: Image Controller object
  *
@@ -102,6 +112,18 @@ void ImageStore::RemoveImageByType(ImageType type) {
 void ImageStore::UpdateImage(const std::shared_ptr<Image> image) {
   auto db_lock = guard_.Lock();
   image_mapper_.Update(image, image->image_id_);
+}
+
+void ImageStore::SetPhotoFlag(image_id_t id, PhotoFlag flag) {
+  auto lock  = guard_.Lock();
+  auto query = duckorm::expr::raw("UPDATE Image SET photo_flag = ");
+  query.append(duckorm::expr::param(static_cast<int64_t>(flag)));
+  query.sql_.append(" WHERE id = ");
+  query.append(duckorm::expr::param(static_cast<int64_t>(id)));
+  query.sql_.append(" RETURNING id");
+  if (!duckorm::query_one<PhotoFlagUpdateResult>(guard_.conn_, query)) {
+    throw std::runtime_error("Cannot set the photo flag of a missing image");
+  }
 }
 
 void ImageStore::UpdateImages(

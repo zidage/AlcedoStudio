@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "image/color_label.hpp"
+#include "image/photo_flag.hpp"
 #include "sleeve/sleeve_filter/library_search_request.hpp"
 #include "type/type.hpp"
 
@@ -75,7 +76,7 @@ enum class StatsDimensionId : std::uint8_t {
   kRating,
   kImportDay,
   kColorLabel,
-  kDeleteMark,
+  kPhotoFlag,
   kSemanticLabel,
 };
 
@@ -83,15 +84,14 @@ enum class StatsDimensionId : std::uint8_t {
  * @brief Key of one bucket of a stats dimension.
  *
  * - std::monostate: the bucket of the photos without a value (no capture date, no import time,
- *   no rating, no camera model or lens text). For kDeleteMark it is the one bucket, the photos
- *   with the Delete mark.
+ *   no rating, no camera model or lens text).
  * - std::string: the bucket label as the stats read returns it: a `YYYY-MM-DD` day (capture
  *   date, import day), a camera model or lens label (the unknown label included), or a semantic
  *   label key.
  * - int64_t: a rating.
  * - ColorLabel: a color label code.
  */
-using StatsBucketKey = std::variant<std::monostate, std::string, int64_t, ColorLabel>;
+using StatsBucketKey = std::variant<std::monostate, std::string, int64_t, ColorLabel, PhotoFlag>;
 
 /// The photos of one stats bucket: a stats bar click.
 struct StatsBucketCondition {

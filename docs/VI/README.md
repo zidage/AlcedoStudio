@@ -523,6 +523,15 @@ labels.
   of a new rating appear 30 ms apart with a short scale settle (a cut with
   `reduceMotion`). As display, only the filled stars show.
 
+### `ThumbnailPhotoFlag.qml`
+
+- A filled flag sits immediately left of the Edit mark. If the Edit mark is absent,
+  the flag uses its position. Use the existing thumbnail overlay fill and size.
+- Check a Pick beside the Edit mark, a missing-source warning at the densest size,
+  and the Pick on both a normal and detached filmstrip tile. The flag takes no input.
+- A Library photo marked for deletion shows the centered trash overlay. A filmstrip
+  photo marked for deletion uses the small trash icon in the flag position.
+
 ### `ThumbnailGridView.qml`
 
 - Selected card: the normal card fill and a 2 px `textColor` outline, the same

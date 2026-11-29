@@ -1,3 +1,4 @@
+import "PhotoFlags.js" as PhotoFlags
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -665,6 +666,25 @@ Item {
         return target.firstOccurrence + Math.min(column, target.occurrenceCount - 1)
     }
 
+    function nextPhotoFlagPosition(elementId) {
+        if (focusOccurrence < 0 || sections.FileIdAt(focusOccurrence) !== elementId)
+            return -1
+        const next = moveFocus(Qt.Key_Right)
+        return next !== focusOccurrence ? next : -1
+    }
+
+    function nextPhotoForFlag(elementId) {
+        return sections.FileIdAt(nextPhotoFlagPosition(elementId))
+    }
+
+    function advanceAfterFlag(elementId) {
+        const next = moveFocus(Qt.Key_Right)
+        if (next === focusOccurrence || sections.FileIdAt(next) !== elementId)
+            return false
+        focusAt(next, false)
+        return true
+    }
+
     function focusAt(occurrence, extend) {
         if (occurrence < 0) {
             return
@@ -824,6 +844,7 @@ Item {
         readonly property int rating: photo ? Number(photo.rating) : 0
         readonly property bool edited: photo ? photo.isEdited === true : false
         readonly property int colorLabels: photo ? Number(photo.colorLabels) : 0
+        readonly property int photoFlag: photo ? Number(photo.photoFlag) : PhotoFlags.unflagged
         readonly property bool deleteMark: photo ? photo.deleteMark === true : false
         readonly property bool hovered: cellHover.hovered || cellStars.pointerInside
         property string liveThumbUrl: photo ? photo.thumbUrl : ""
@@ -897,8 +918,8 @@ Item {
             if (colorLabels !== 0) {
                 parts.push(cellLabelDots.Accessible.name)
             }
-            if (deleteMark) {
-                parts.push(cellDeleteMark.Accessible.name)
+            if (photoFlag !== PhotoFlags.unflagged) {
+                parts.push(PhotoFlags.label(photoFlag))
             }
             return parts.join(", ")
         }
@@ -1015,12 +1036,17 @@ Item {
 
                 // Edit mark: a chip on the top-right corner of the photo.
                 ThumbnailEditMark {
+                    id: editMark
                     image: cellImage
                     compact: root.compactText
                     edited: cell.edited
                     editedAt: cell.photo ? cell.photo.editedAt : undefined
                     versionName: cell.photo && cell.photo.editVersionName
                                  ? String(cell.photo.editVersionName) : ""
+                }
+                ThumbnailPhotoFlag {
+                    anchorMark: editMark
+                    flag: cell.photoFlag
                 }
             }
 

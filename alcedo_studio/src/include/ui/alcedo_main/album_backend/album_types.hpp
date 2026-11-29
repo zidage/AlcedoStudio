@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "image/color_label.hpp"
+#include "image/photo_flag.hpp"
 #include "type/type.hpp"
 
 namespace alcedo::ui {
@@ -39,7 +40,7 @@ struct AlbumItem {
   int                   rating = 0;
   /// Library marks (#768): color label code bits and the Delete mark.
   ColorLabelMask        color_labels = 0;
-  bool                  delete_mark  = false;
+  PhotoFlag                   photo_flag   = PhotoFlag::kUnflagged;
   bool                  is_hdr = false;
   /// Width / height of the oriented photo (ExifDisplayMetaData::width_ / height_ are the
   /// dimensions of the oriented image); 0 when the dimensions are unknown.

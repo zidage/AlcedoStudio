@@ -28,6 +28,41 @@ namespace {
 void RunDdl(duckdb_connection conn, const char* query) {
   duckorm::execute(conn, duckorm::expr::raw(query));
 }
+/// Replace the old Delete mark in its original column position before the mapper reads Image.
+void MigratePhotoFlag(duckorm::Connection conn) {
+  struct ImageFlagColumns {
+    int64_t legacy  = 0;
+    int64_t current = 0;
+    using Columns   = duckorm::RowColumns<&ImageFlagColumns::legacy, &ImageFlagColumns::current>;
+  };
+  const auto columns =
+      duckorm::query_one<ImageFlagColumns>(
+          conn, duckorm::expr::raw("SELECT COUNT(*) FILTER (WHERE column_name = 'delete_mark'), "
+                                   "COUNT(*) FILTER (WHERE column_name = 'photo_flag') "
+                                   "FROM information_schema.columns WHERE table_name = 'Image'"))
+          .value();
+  if (columns.current != 0) {
+    if (columns.legacy != 0) {
+      throw std::runtime_error("Image contains both legacy Delete marks and photo flags");
+    }
+    return;
+  }
+  duckorm::Transaction transaction(conn);
+  if (columns.legacy != 0) {
+    RunDdl(conn,
+           "ALTER TABLE Image ALTER COLUMN delete_mark DROP DEFAULT;"
+           "ALTER TABLE Image ALTER COLUMN delete_mark SET DATA TYPE UTINYINT "
+           "USING (CASE WHEN delete_mark THEN 2 ELSE 0 END);"
+           "ALTER TABLE Image RENAME COLUMN delete_mark TO photo_flag;"
+           "ALTER TABLE Image ALTER COLUMN photo_flag SET DEFAULT 0;"
+           "ALTER TABLE Image ALTER COLUMN photo_flag SET NOT NULL;");
+  } else {
+    RunDdl(conn,
+           "ALTER TABLE Image ADD COLUMN photo_flag UTINYINT DEFAULT 0;"
+           "ALTER TABLE Image ALTER COLUMN photo_flag SET NOT NULL;");
+  }
+  transaction.commit();
+}
 }  // namespace
 
 /**
@@ -83,6 +118,7 @@ void Database::InitializeDB() {
     RunDdl(guard.conn_, init_table_query);
   }
   RunDdl(guard.conn_, image_marks_migration_query);
+  MigratePhotoFlag(guard.conn_);
   RunDdl(guard.conn_, mount_schema_query);
   RunDdl(guard.conn_, semantic_table_query);
   RunDdl(guard.conn_, semantic_migration_query);

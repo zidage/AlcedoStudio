@@ -41,7 +41,7 @@ using Catalog         = QMap<QString, CatalogMessages>;
 // to preserve translations outside the changed contexts.
 const QMap<QString, int>& ExpectedContextMessageCounts() {
   static const QMap<QString, int> counts = {
-      {QStringLiteral("AdjustmentTransferDialog"), 7},
+      {QStringLiteral("AdjustmentTransferDialog"), 8},
       {QStringLiteral("AdjustmentTransferItemPane"), 14},
       {QStringLiteral("AdjustmentTransferNodePane"), 4},
       {QStringLiteral("AdjustmentTransferVersionPane"), 4},
@@ -71,7 +71,7 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
   return counts;
 }
 
-constexpr int kExpectedTargetMessageTotal = 328;
+constexpr int kExpectedTargetMessageTotal = 329;
 
 /// Parses a Qt TS catalog into context -> messages. Numerus translations keep
 /// their combined <numerusform> text so placeholder checks stay meaningful.
@@ -428,6 +428,14 @@ TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesTheAiModelDownloadSt
   EXPECT_EQ(QCoreApplication::translate("AboutPage", "Docs"), QStringLiteral("文档"));
 
   ASSERT_TRUE(QCoreApplication::removeTranslator(&translator));
+}
+
+TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesPhotoFlagStates) {
+  QTranslator translator;
+  ASSERT_TRUE(translator.load(QStringLiteral(ALCEDO_ZH_CN_QM_FILE)));
+  EXPECT_EQ(translator.translate("PhotoFlags", "Picked"), QStringLiteral("已选片"));
+  EXPECT_EQ(translator.translate("PhotoFlags", "Unflagged"), QStringLiteral("未标记"));
+  EXPECT_EQ(translator.translate("PhotoFlags", "Marked for Deletion"), QStringLiteral("已标记删除"));
 }
 
 TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesTheColorLabelNames) {

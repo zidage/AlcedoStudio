@@ -41,9 +41,11 @@ namespace alcedo {
  * second equal name, so it must reject a 0.15.0 project. The versions 0.13.0 and 0.14.0 are not
  * used. The other identities are unchanged.
  *
+ * Project metadata 0.16.0 replaces the Delete mark with the three-state photo flag.
+ *
  * | Identity | Constant | Value |
  * | --- | --- | --- |
- * | Project metadata | @ref kProjectFileVersion | 0.15.0 |
+ * | Project metadata | @ref kProjectFileVersion | 0.16.0 |
  * | Packed project header | @ref kPackedProjectFormatVersion | 7 |
  * | Pipeline document JSON | @ref kPipelineDocumentFormatVersion | 7 |
  * | Image edit schema | @ref kImageEditSchemaVersion | 5 |
@@ -57,12 +59,12 @@ namespace alcedo {
  */
 
 /// Project metadata version written by SaveProject and required on open.
-inline constexpr std::string_view kProjectFileVersion = "0.15.0";
+inline constexpr std::string_view kProjectFileVersion                   = "0.16.0";
 /// Inclusive lower bound of accepted project metadata: 0.10.0 opens and gains the mark columns
 /// and the mounted folder records.
 inline constexpr std::string_view kMinSupportedProjectFileVersion = "0.10.0";
 /// Inclusive upper bound of accepted project metadata. Equals @ref kProjectFileVersion.
-inline constexpr std::string_view kMaxSupportedProjectFileVersion = "0.15.0";
+inline constexpr std::string_view kMaxSupportedProjectFileVersion       = "0.16.0";
 /// Packed `.alcd` header version. Independent of the metadata string.
 inline constexpr std::uint32_t kPackedProjectFormatVersion = 7;
 

@@ -1,3 +1,4 @@
+import "PhotoFlags.js" as PhotoFlags
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
@@ -34,6 +35,7 @@ Item {
     property bool saving: false
     property bool renderBusy: false
     property int displayRating: 0
+    property int photoFlag: PhotoFlags.unflagged
     property bool edited: false
     property var editedAt: undefined
     property string editVersionName: ""
@@ -186,6 +188,11 @@ Item {
                 edited: root.edited
                 editedAt: root.editedAt
                 versionName: root.editVersionName
+            }
+            ThumbnailPhotoFlag {
+                anchorMark: editMark
+                flag: root.photoFlag
+                showDeletion: true
             }
         }
 

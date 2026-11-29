@@ -69,7 +69,7 @@ struct FixtureValues {
   std::optional<std::string> rating;
   std::optional<std::string> added_time;  ///< UTC wall time.
   std::optional<std::string> color_labels;
-  std::optional<std::string> delete_mark;
+  std::optional<std::string> photo_flag;
   std::vector<std::string>   labels_of_model;  ///< SemanticImageLabel rows of kModel.
 };
 
@@ -88,7 +88,7 @@ auto FixtureValuesOf(size_t index) -> FixtureValues {
       std::nullopt,          "2026-11-01 04:30:00", "2026-11-02 04:59:59", "2026-11-02 05:00:00"};
   // Bit 7 is reserved and is no color label code.
   const std::array<std::optional<std::string>, 6> marks{"0", "1", "5", "64", "130", std::nullopt};
-  const std::array<std::optional<std::string>, 3> deletes{"FALSE", "TRUE", std::nullopt};
+  const std::array<std::optional<std::string>, 3> flags{"0", "1", "2"};
   // Labels with another case and spaces, a blank label, and none (one label per file and model).
   const std::array<std::vector<std::string>, 5>   labels{
       std::vector<std::string>{"landscape"}, std::vector<std::string>{" Landscape "},
@@ -100,7 +100,7 @@ auto FixtureValuesOf(size_t index) -> FixtureValues {
                        .rating          = ratings[index % ratings.size()],
                        .added_time      = imports[index % imports.size()],
                        .color_labels    = marks[index % marks.size()],
-                       .delete_mark     = deletes[index % deletes.size()],
+                       .photo_flag      = flags[index % flags.size()],
                        .labels_of_model = labels[index % labels.size()]};
 }
 
@@ -127,7 +127,7 @@ class StatsDimensionTest : public ::testing::Test {
 
     // Databases of older versions can hold NULL in these columns (the migrations that added
     // them have no NOT NULL), so the fixture holds NULL there too.
-    for (const char* column : {"camera_model", "lens", "rating", "color_labels", "delete_mark"}) {
+    for (const char* column : {"camera_model", "lens", "rating", "color_labels"}) {
       RunStatement(project, std::format("ALTER TABLE Image ALTER COLUMN {} DROP NOT NULL", column));
     }
     for (size_t index = 0; index < kFileCount; ++index) {
@@ -135,11 +135,11 @@ class StatsDimensionTest : public ::testing::Test {
       RunStatement(
           project,
           std::format("UPDATE Image SET camera_model = {}, lens = {}, capture_date = {}, "
-                      "rating = {}, color_labels = {}, delete_mark = {} WHERE id = "
+                      "rating = {}, color_labels = {}, photo_flag = {} WHERE id = "
                       "(SELECT image_id FROM FileImage WHERE file_id = {})",
                       Literal(values.camera_model), Literal(values.lens),
                       Literal(values.capture_date), Literal(values.rating),
-                      Literal(values.color_labels), Literal(values.delete_mark), ids_[index]));
+                      Literal(values.color_labels), Literal(values.photo_flag), ids_[index]));
       RunStatement(project, std::format("UPDATE Element SET added_time = {} WHERE id = {}",
                                         Literal(values.added_time), ids_[index]));
       for (const auto& label : values.labels_of_model) {
@@ -263,7 +263,10 @@ TEST_F(StatsDimensionTest, EachBucketPredicateSelectsItsBucketCount) {
         PageTotal(project, sleeve_filter::BuildColorLabelFilter(static_cast<ColorLabel>(code))),
         stats.color_label_counts_[static_cast<size_t>(code)]);
   }
-  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildDeleteMarkFilter()), stats.delete_mark_count_);
+  for (int code = 0; code < kPhotoFlagCount; ++code) {
+    EXPECT_EQ(PageTotal(project, sleeve_filter::BuildPhotoFlagFilter(*PhotoFlagFromCode(code))),
+              stats.photo_flag_counts_[code]);
+  }
 }
 
 TEST_F(StatsDimensionTest, BucketFilterStatsTotalEqualsTheClickedBucketCount) {

@@ -42,7 +42,7 @@ struct AlbumStatsView {
   std::vector<StatsBucket> import_date_stats_{};
   /// Photos of each color label code (index = ColorLabel), and photos with the Delete mark.
   std::array<int, kColorLabelCount> color_label_counts_{};
-  int                               delete_mark_count_ = 0;
+  std::array<int, kPhotoFlagCount>  photo_flag_counts_{};
 };
 
 /// The statistics of one storage read in the application form.

@@ -295,11 +295,24 @@ class FilmstripRouter final : public QObject {
   int               last_image_id_   = 0;
 };
 
+class FilmstripImageFlags final : public QObject {
+  Q_OBJECT
+
+ public:
+  Q_INVOKABLE int photoFlagForImage(int image_id) const { return flags.value(image_id, 0); }
+
+  QHash<int, int> flags;
+
+ signals:
+  void imageMarksFinished(const QVariantMap& result);
+};
+
 class FilmstripModules final : public QObject {
   Q_OBJECT
   Q_PROPERTY(FilmstripLibrary* library READ library CONSTANT)
   Q_PROPERTY(FilmstripRouter* workspaceRouter READ workspaceRouter CONSTANT)
   Q_PROPERTY(FilmstripSession* editorSession READ editorSession CONSTANT)
+  Q_PROPERTY(FilmstripImageFlags* images READ images CONSTANT)
   Q_PROPERTY(FilmstripPolicy* interactionPolicy READ interactionPolicy CONSTANT)
 
  public:
@@ -311,12 +324,14 @@ class FilmstripModules final : public QObject {
   [[nodiscard]] FilmstripRouter*  workspaceRouter() const { return router_; }
   [[nodiscard]] FilmstripSession* editorSession() const { return session_; }
   [[nodiscard]] FilmstripPolicy*  interactionPolicy() const { return policy_; }
+  [[nodiscard]] FilmstripImageFlags* images() { return &image_flags_; }
 
  private:
   FilmstripLibrary* library_ = nullptr;
   FilmstripRouter*  router_  = nullptr;
   FilmstripSession* session_ = nullptr;
   FilmstripPolicy*  policy_  = nullptr;
+  FilmstripImageFlags image_flags_;
 };
 
 constexpr char kFilmstripHarnessQml[] = R"(
@@ -1220,6 +1235,15 @@ TEST(EditorFilmstripQmlTest, OpenImageOutsideListHasItsOwnSlotUntilAnotherImageO
   ASSERT_NE(card, nullptr);
   EXPECT_TRUE(card->property("editing").toBool());
   EXPECT_EQ(card->property("fileName").toString(), QStringLiteral("outside.arw"));
+  auto* flag = card->findChild<QQuickItem*>(QStringLiteral("thumbnailPhotoFlag"));
+  ASSERT_NE(flag, nullptr);
+  EXPECT_FALSE(flag->isVisible());
+  harness.modules_.images()->flags.insert(6000, static_cast<int>(PhotoFlag::kPicked));
+  emit harness.modules_.images()->imageMarksFinished({{"markedElementIds", QVariantList{5000}}});
+  ProcessEvents();
+  EXPECT_EQ(card->property("photoFlag").toInt(), static_cast<int>(PhotoFlag::kPicked));
+  EXPECT_TRUE(flag->isVisible());
+  EXPECT_FALSE(card->property("selected").toBool());
   emit harness.library_.thumbnailUpdated(5000, kOnePixelPngUrl, false, false, QString{});
   ProcessEvents();
   EXPECT_EQ(card->property("liveThumbUrl").toString(), kOnePixelPngUrl);

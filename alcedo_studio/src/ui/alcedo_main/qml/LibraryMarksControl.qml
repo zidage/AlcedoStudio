@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
+import "PhotoFlags.js" as PhotoFlags
 
 // Marks control of the Library inspector (#772, DESIGN.md "Library workspace chrome"): one
 // bgBaseColor card above the button row of LibraryInspectorActions. Three rows, with hairlines
@@ -14,8 +15,7 @@ import QtQuick.Layouts
 //   some photos have it. Ring: no photo has it. A click on a code that all photos have removes
 //   it from all; otherwise it adds it to all. The other codes of each photo stay. The tooltip is
 //   the user name of the code.
-// - Delete: "Mark" sets the Delete mark on every photo; when all photos have it, the button is
-//   the light filled "Marked" and a click clears it.
+// - Flag: assign one flag state to the selection. Mixed selections have no common state.
 //
 // The summary comes from appModules.library.selectionMarks (the stored marks of every selected
 // photo). The control is enabled under the conditions of "Add to Export Queue" while the user
@@ -43,7 +43,10 @@ Rectangle {
     readonly property int commonRating: marks && markedCount > 0 ? marks.rating : -1
     readonly property bool ratingMixed: marks ? marks.ratingMixed : false
     readonly property var colorLabelCounts: marks ? marks.colorLabelCounts : []
-    readonly property bool allDeleteMarked: markedCount > 0 && marks.deleteMarkCount === markedCount
+    readonly property bool flagControlsEnabled:
+        controlsEnabled && appModules.interactionPolicy.canChangeStateAsUser
+        && appModules.interactionPolicy.EvaluateEditImageMarks(targets()).allowed === true
+    readonly property int commonPhotoFlag: marks ? marks.commonPhotoFlag : -1
     readonly property var colorLabelNames: appModules.libraryView.colorLabelNames
     readonly property var colorLabelColors: appTheme.colorLabelColors
 
@@ -119,11 +122,10 @@ Rectangle {
         }
     }
 
-    function toggleDeleteMark() {
+    function setPhotoFlag(flag) {
         if (!controlsEnabled)
             return
-        const result = appModules.libraryMutations.SetDeleteMarkOfTargetsAsUser(targets(),
-                                                                                !allDeleteMarked)
+        const result = appModules.libraryMutations.SetPhotoFlagOfTargetsAsUser(targets(), flag)
         if (!result || result.started !== true) {
             if (result && result.message)
                 root.messageRequested(result.message)
@@ -323,62 +325,73 @@ Rectangle {
 
         Hairline {}
 
-        // ── Delete mark ─────────────────────────────────────────────────────
         RowLayout {
-            objectName: "libraryMarksDeleteRow"
+            objectName: "libraryMarksFlagRow"
             Layout.fillWidth: true
-            Layout.preferredHeight: root.rowHeight
+            Layout.minimumHeight: root.rowHeight
             spacing: appTheme.spaceSm
 
-            RowTitle { text: qsTr("Delete") }
+            RowTitle { text: qsTr("Flag") }
 
-            Button {
-                id: deleteMarkButton
-                objectName: "libraryMarksDeleteButton"
-                readonly property bool marked: root.allDeleteMarked
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredHeight: 28
-                leftPadding: 14
-                rightPadding: 14
-                topPadding: 0
-                bottomPadding: 0
-                enabled: root.controlsEnabled
-                text: marked ? qsTr("Marked") : qsTr("Mark")
-                font.family: appTheme.uiFontFamily
-                font.pixelSize: appTheme.fontSizeCaption
-                font.weight: 600
-                Accessible.checkable: true
-                Accessible.checked: marked
-                background: Rectangle {
-                    radius: root.controlRadius
-                    color: deleteMarkButton.marked
-                           ? root.filledActionFill(deleteMarkButton.enabled,
-                                                   deleteMarkButton.hovered,
-                                                   deleteMarkButton.down)
-                           : root.secondaryButtonFill(deleteMarkButton.enabled,
-                                                      deleteMarkButton.hovered,
-                                                      deleteMarkButton.down)
-                    border.width: deleteMarkButton.marked ? 0 : 1
-                    border.color: root.secondaryBorderColor
-                    Behavior on color {
-                        enabled: !appTheme.reduceMotion
-                        ColorAnimation { duration: 120; easing.type: Easing.OutCubic }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: appTheme.spaceXs
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: appTheme.spaceXs
+
+                    Repeater {
+                        model: [PhotoFlags.picked, PhotoFlags.unflagged, PhotoFlags.markedForDeletion]
+                        delegate: Button {
+                            id: flagButton
+                            required property int modelData
+                            readonly property bool currentFlag: root.commonPhotoFlag === modelData
+
+                            objectName: "libraryPhotoFlagButton_" + modelData
+                            width: Math.min(implicitWidth, parent.width)
+                            enabled: root.flagControlsEnabled
+                            text: PhotoFlags.action(modelData)
+                            font.family: appTheme.uiFontFamily
+                            font.pixelSize: appTheme.fontSizeCaption
+                            Accessible.checkable: true
+                            Accessible.checked: currentFlag
+
+                            background: Rectangle {
+                                radius: root.controlRadius
+                                border.width: flagButton.currentFlag ? 0 : 1
+                                border.color: root.secondaryBorderColor
+                                color: flagButton.currentFlag
+                                       ? root.filledActionFill(flagButton.enabled, flagButton.hovered,
+                                                               flagButton.down)
+                                       : root.secondaryButtonFill(flagButton.enabled, flagButton.hovered,
+                                                                  flagButton.down)
+                            }
+
+                            contentItem: Label {
+                                text: flagButton.text
+                                font: flagButton.font
+                                color: flagButton.currentFlag
+                                       ? root.filledActionInk(flagButton.enabled)
+                                       : (flagButton.enabled ? root.textColor : appTheme.textMutedColor)
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: root.setPhotoFlag(modelData)
+                        }
                     }
                 }
-                contentItem: Label {
-                    text: deleteMarkButton.text
-                    font: deleteMarkButton.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    color: deleteMarkButton.marked
-                           ? root.filledActionInk(deleteMarkButton.enabled)
-                           : (deleteMarkButton.enabled ? root.textColor
-                                                       : appTheme.textMutedColor)
-                }
-                onClicked: root.toggleDeleteMark()
-            }
 
-            Item { Layout.fillWidth: true }
+                Label {
+                    objectName: "libraryPhotoFlagMixed"
+                    visible: root.markedCount > 1 && root.commonPhotoFlag < 0
+                    text: qsTr("Mixed")
+                    color: appTheme.textMutedColor
+                    font.family: appTheme.uiFontFamily
+                    font.pixelSize: appTheme.fontSizeCaption
+                }
+            }
         }
     }
 }

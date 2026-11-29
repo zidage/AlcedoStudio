@@ -524,6 +524,12 @@ ImageController::ImageController(ProjectModule* project, LibraryModule* library,
                                  FolderController* folders, IUiStatusSink* status, QObject* parent)
     : QObject(parent), project_(project), library_(library), folders_(folders), status_(status) {}
 
+ImageController::~ImageController() {
+  if (mark_worker_.joinable()) {
+    mark_worker_.join();
+  }
+}
+
 void ImageController::BindCollaborators(StatsEngine* stats, ImportExportHandler* import_export,
                                         SemanticGenerationController* semantic,
                                         InteractionPolicyController*  policy,
@@ -1741,8 +1747,10 @@ auto ImageController::StartSetImageRatings(const QVariantList& targetEntries, in
 auto ImageController::ApplyMarkChange(ViewMarks marks, const MarkChange& change) -> ViewMarks {
   if (change.kind_ == MarkChange::Kind::kColorLabel) {
     marks.color_labels_ = WithColorLabel(marks.color_labels_, change.code_, change.on_);
+  } else if (change.kind_ == MarkChange::Kind::kDeleteMark) {
+    marks.photo_flag_ = PhotoFlagWithDeleteMark(marks.photo_flag_, change.on_);
   } else {
-    marks.delete_mark_ = change.on_;
+    marks.photo_flag_ = change.flag_;
   }
   return marks;
 }
@@ -1814,28 +1822,30 @@ auto ImageController::ApplyViewMarkChange(const std::vector<RatingTarget>& targe
       }
     }
     const size_t index = index_it->second;
-    const ViewMarks current{.color_labels_ = item.color_labels, .delete_mark_ = item.delete_mark};
+    const ViewMarks current{.color_labels_ = item.color_labels, .photo_flag_ = item.photo_flag};
     if (!previous[index].has_value()) {
       previous[index] = current;
     }
     const ViewMarks next = ApplyMarkChange(current, change);
     item.color_labels    = next.color_labels_;
-    item.delete_mark     = next.delete_mark_;
+    item.photo_flag      = next.photo_flag_;
   }
   for (size_t i = 0; i < targets.size(); ++i) {
     if (!previous[i].has_value()) {
       continue;
     }
     const ViewMarks next = ApplyMarkChange(*previous[i], change);
-    library_->model().updateMarks(targets[i].element_id_, targets[i].image_id_,
-                                  next.color_labels_, next.delete_mark_);
+    library_->model().updateMarks(targets[i].element_id_, targets[i].image_id_, next.color_labels_,
+                                  next.photo_flag_);
   }
   // The marks control of the selection shows the change with the rows.
   const auto element_ids = TargetElementIds(targets);
   if (change.kind_ == MarkChange::Kind::kColorLabel) {
     library_->selection_marks()->ApplyColorLabel(element_ids, change.code_, change.on_);
-  } else {
+  } else if (change.kind_ == MarkChange::Kind::kDeleteMark) {
     library_->selection_marks()->ApplyDeleteMark(element_ids, change.on_);
+  } else {
+    library_->selection_marks()->ApplyPhotoFlag(element_ids, change.flag_);
   }
   return previous;
 }
@@ -1860,11 +1870,11 @@ void ImageController::SetViewMarks(const std::vector<RatingTarget>& targets,
       }
     }
     item.color_labels = marks[index_it->second].color_labels_;
-    item.delete_mark  = marks[index_it->second].delete_mark_;
+    item.photo_flag   = marks[index_it->second].photo_flag_;
   }
   for (size_t i = 0; i < targets.size(); ++i) {
     library_->model().updateMarks(targets[i].element_id_, targets[i].image_id_,
-                                  marks[i].color_labels_, marks[i].delete_mark_);
+                                  marks[i].color_labels_, marks[i].photo_flag_);
   }
 }
 
@@ -1890,6 +1900,35 @@ auto ImageController::PersistMarkBatch(const std::shared_ptr<ProjectService>& pr
   }
 
   const MarkChange change = batch.change_;
+  if (change.kind_ != MarkChange::Kind::kColorLabel) {
+    for (size_t index = 0; index < batch.targets_.size(); ++index) {
+      try {
+        const auto id = batch.targets_[index].image_id_;
+        if (change.kind_ == MarkChange::Kind::kPhotoFlag) {
+          image_pool->SetPhotoFlag(id, change.flag_);
+        } else if (change.on_) {
+          image_pool->SetPhotoFlag(id, PhotoFlag::kMarkedForDeletion);
+        } else {
+          image_pool->SetPhotoFlag(id, PhotoFlag::kUnflagged, PhotoFlag::kMarkedForDeletion);
+        }
+        outcome.marked_[index] = true;
+      } catch (const std::exception& error) {
+        outcome.error_ = QString::fromUtf8(error.what());
+      }
+    }
+    if (std::find(outcome.marked_.begin(), outcome.marked_.end(), true) != outcome.marked_.end()) {
+      QString save_error;
+      try {
+        outcome.save_ok_ = save_job ? save_job(&save_error) : true;
+      } catch (const std::exception& error) {
+        save_error = QString::fromUtf8(error.what());
+      }
+      if (!outcome.save_ok_ && !save_error.isEmpty()) {
+        outcome.error_ = save_error;
+      }
+    }
+    return outcome;
+  }
   try {
     // Change every image in memory first (an image whose mark already has the value stays
     // SYNCED). The single SyncWithStorage below writes the changed ones in one transaction.
@@ -1900,11 +1939,7 @@ auto ImageController::PersistMarkBatch(const std::shared_ptr<ProjectService>& pr
               if (!image) {
                 return;
               }
-              if (change.kind_ == MarkChange::Kind::kColorLabel) {
-                image->SetColorLabel(change.code_, change.on_);
-              } else {
-                image->SetDeleteMark(change.on_);
-              }
+              image->SetColorLabel(change.code_, change.on_);
             });
         outcome.marked_[i] = true;
       } catch (...) {
@@ -1941,10 +1976,14 @@ auto ImageController::FinishMarkBatch(const MarkBatch& batch, const MarkBatchOut
   std::vector<sl_element_id_t> failed_ids = batch.unresolved_element_ids_;
   std::vector<RatingTarget>    revert_targets;
   std::vector<ViewMarks>       revert_marks;
+  std::vector<RatingTarget>    persisted_flags;
   for (size_t i = 0; i < batch.targets_.size(); ++i) {
     const auto& target = batch.targets_[i];
     if (outcome.marked_[i]) {
       marked_ids.push_back(target.element_id_);
+      if (batch.change_.kind_ != MarkChange::Kind::kColorLabel) {
+        persisted_flags.push_back(target);
+      }
       continue;
     }
     failed_ids.push_back(target.element_id_);
@@ -1958,7 +1997,13 @@ auto ImageController::FinishMarkBatch(const MarkBatch& batch, const MarkBatchOut
     SetViewMarks(revert_targets, revert_marks);
   }
 
+  if (!persisted_flags.empty()) {
+    (void)ApplyViewMarkChange(persisted_flags, batch.change_);
+  }
+
   QVariantMap result{{"success", false},
+                     {"saved", outcome.save_ok_},
+                     {"queryWasReplacing", library_->QueryReplacing()},
                      {"markedCount", static_cast<int>(marked_ids.size())},
                      {"failedCount", static_cast<int>(failed_ids.size())},
                      {"markedElementIds", ToVariantIdList(marked_ids)},
@@ -1967,13 +2012,17 @@ auto ImageController::FinishMarkBatch(const MarkBatch& batch, const MarkBatchOut
   if (marked_ids.empty()) {
     // The marks control showed the change; read the stored marks again.
     library_->ScheduleSelectionMarksRead();
-    const auto msg = PL_TEXT("Failed to save the image marks.");
+    const auto msg = outcome.error_.isEmpty()
+                         ? PL_TEXT("Failed to save the image marks.")
+                         : PL_TEXT("Failed to save the image marks: %1", outcome.error_);
     status_->SetTaskState(msg, 0, false);
     result["message"] = msg.Render();
     return result;
   }
 
-  library_->NoteMarksChanged();
+  library_->NoteMarksChanged(batch.change_.kind_ == MarkChange::Kind::kColorLabel
+                                  ? StatsDimensionId::kColorLabel
+                                  : StatsDimensionId::kPhotoFlag);
 
   const int  count     = static_cast<int>(marked_ids.size());
   const bool color     = batch.change_.kind_ == MarkChange::Kind::kColorLabel;
@@ -1983,11 +2032,17 @@ auto ImageController::FinishMarkBatch(const MarkBatch& batch, const MarkBatchOut
                                : (batch.change_.on_
                                       ? PL_TEXT("Delete mark set on %1 images.", count)
                                       : PL_TEXT("Delete mark cleared on %1 images.", count));
+  if (batch.change_.kind_ == MarkChange::Kind::kPhotoFlag) {
+    msg = PL_TEXT("Flag updated on %1 photos.", count);
+  }
   if (!failed_ids.empty()) {
     msg = PL_TEXT("%1 %2 images failed.", msg.Render(), static_cast<int>(failed_ids.size()));
   }
   if (!outcome.save_ok_) {
     msg = PL_TEXT("%1 Project state save failed.", msg.Render());
+  }
+  if (!outcome.error_.isEmpty()) {
+    msg = PL_TEXT("%1 %2", msg.Render(), outcome.error_);
   }
   status_->SetServiceMessage(msg);
   status_->SetTaskState(msg, outcome.save_ok_ ? 100 : 0, false);
@@ -2010,7 +2065,9 @@ auto ImageController::SetImageMarks(const QVariantList& targetEntries, MarkChang
   if (!batch.has_value()) {
     return error_result;
   }
-  batch->previous_view_marks_ = ApplyViewMarkChange(batch->targets_, batch->change_);
+  if (change.kind_ == MarkChange::Kind::kColorLabel) {
+    batch->previous_view_marks_ = ApplyViewMarkChange(batch->targets_, batch->change_);
+  }
   const auto& ph              = project_->handler();
   const auto  outcome = PersistMarkBatch(ph.project(), *batch, ph.MakeSaveAndPackageJob());
   return FinishMarkBatch(*batch, outcome);
@@ -2028,9 +2085,10 @@ auto ImageController::StartSetImageMarks(const QVariantList& targetEntries, Mark
     return result;
   }
 
-  // The library shows the new marks right away; FinishMarkBatch puts back the old marks of any
-  // image whose write fails.
-  batch->previous_view_marks_ = ApplyViewMarkChange(batch->targets_, batch->change_);
+  // Color labels keep their immediate feedback. Flags are published after the storage write.
+  if (change.kind_ == MarkChange::Kind::kColorLabel) {
+    batch->previous_view_marks_ = ApplyViewMarkChange(batch->targets_, batch->change_);
+  }
 
   mark_batch_running_ = true;
   if (background_tasks_ != nullptr) {
@@ -2043,6 +2101,9 @@ auto ImageController::StartSetImageMarks(const QVariantList& targetEntries, Mark
                                           : PL_TEXT("Removing a color label").Render())
                             : (change.on_ ? PL_TEXT("Setting the Delete mark").Render()
                                           : PL_TEXT("Clearing the Delete mark").Render());
+    if (change.kind_ == MarkChange::Kind::kPhotoFlag) {
+      snapshot.title_ = PL_TEXT("Saving photo flags").Render();
+    }
     snapshot.detail_ = PL_TEXT("%1 images", static_cast<int>(batch->targets_.size())).Render();
     snapshot.progress_percent_ = -1;
     snapshot.cancelable_       = false;
@@ -2061,8 +2122,8 @@ auto ImageController::StartSetImageMarks(const QVariantList& targetEntries, Mark
 
   const auto&               ph = project_->handler();
   QPointer<ImageController> self(this);
-  std::thread([self, project = ph.project(), save_job = ph.MakeSaveAndPackageJob(),
-               batch = std::move(*batch)]() mutable {
+  mark_worker_ = std::thread([self, project = ph.project(), save_job = ph.MakeSaveAndPackageJob(),
+                              batch = std::move(*batch)]() mutable {
     auto outcome =
         std::make_shared<MarkBatchOutcome>(PersistMarkBatch(project, batch, save_job));
     auto finished_batch = std::make_shared<MarkBatch>(std::move(batch));
@@ -2072,13 +2133,16 @@ auto ImageController::StartSetImageMarks(const QVariantList& targetEntries, Mark
           if (!self) {
             return;
           }
-          const QVariantMap result = self->FinishMarkBatch(*finished_batch, *outcome);
+          self->mark_worker_.join();
+          QVariantMap result = self->FinishMarkBatch(*finished_batch, *outcome);
+          result["taskId"]   = self->mark_task_id_;
           if (self->background_tasks_ != nullptr && !self->mark_task_id_.isEmpty()) {
-            self->background_tasks_->FinishTask(self->mark_task_id_,
-                                                result.value("success").toBool()
-                                                    ? BackgroundTaskState::Succeeded
-                                                    : BackgroundTaskState::Failed,
-                                                result.value("message").toString());
+            self->background_tasks_->FinishTask(
+                self->mark_task_id_,
+                result.value("success").toBool() && result.value("saved").toBool()
+                    ? BackgroundTaskState::Succeeded
+                    : BackgroundTaskState::Failed,
+                result.value("message").toString());
             self->mark_task_id_.clear();
           }
           self->mark_batch_running_ = false;
@@ -2086,7 +2150,7 @@ auto ImageController::StartSetImageMarks(const QVariantList& targetEntries, Mark
           emit self->imageMarksFinished(result);
         },
         Qt::QueuedConnection);
-  }).detach();
+  });
 
   result["started"] = true;
   result["taskId"]  = mark_task_id_;
@@ -2116,6 +2180,31 @@ auto ImageController::StartSetImageColorLabel(const QVariantList& targetEntries,
   return StartSetImageMarks(targetEntries, MarkChange{.kind_ = MarkChange::Kind::kColorLabel,
                                                       .code_ = *color_label,
                                                       .on_   = on});
+}
+
+auto ImageController::StartSetImagePhotoFlag(const QVariantList& targets, PhotoFlag flag)
+    -> QVariantMap {
+  return StartSetImageMarks(targets,
+                            MarkChange{.kind_ = MarkChange::Kind::kPhotoFlag, .flag_ = flag});
+}
+
+auto ImageController::SetImagePhotoFlag(const QVariantList& targets, PhotoFlag flag)
+    -> QVariantMap {
+  return SetImageMarks(targets, MarkChange{.kind_ = MarkChange::Kind::kPhotoFlag, .flag_ = flag});
+}
+
+int ImageController::photoFlagForImage(quint32 imageId) const {
+  const auto& project = project_->handler().project();
+  if (!project || imageId == 0) {
+    return -1;
+  }
+  try {
+    return project->GetImagePoolService()->Read<int>(
+        imageId,
+        [](const std::shared_ptr<Image>& image) { return static_cast<int>(image->photo_flag_); });
+  } catch (const std::exception&) {
+    return -1;
+  }
 }
 
 auto ImageController::SetImageDeleteMark(const QVariantList& targetEntries, bool on)

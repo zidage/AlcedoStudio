@@ -27,6 +27,13 @@ Rectangle {
     property Image image: null
     property real inset: compact ? 3 : appTheme.spaceXs
     property real rightInset: inset
+    property bool flagVisible: false
+    property real warningHeight: 0
+    property real photoRight: image ? image.x + (image.width + paintedWidth) / 2
+                                    : parent.width
+    property real photoTop: image ? image.y + (image.height - paintedHeight) / 2 : 0
+    readonly property bool needsSecondRow: flagVisible && warningHeight > 0
+                    && photoRight - width - rightInset < width + appTheme.spaceXs
     readonly property int iconSize: compact ? 10 : 12
     readonly property bool hovered: markHover.hovered || pointerOver
 
@@ -40,8 +47,8 @@ Rectangle {
     height: width
     radius: compact ? 3 : 4
     color: appTheme.thumbnailEditMarkFillColor
-    x: image ? image.x + (image.width + paintedWidth) / 2 - width - rightInset : 0
-    y: image ? image.y + (image.height - paintedHeight) / 2 + inset : 0
+    x: photoRight - width - (needsSecondRow ? inset : rightInset)
+    y: photoTop + inset + (needsSecondRow ? warningHeight : 0)
     z: 4
 
     Accessible.role: Accessible.Graphic

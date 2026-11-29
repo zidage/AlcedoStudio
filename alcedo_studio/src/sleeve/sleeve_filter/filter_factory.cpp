@@ -78,8 +78,12 @@ auto BuildColorLabelFilter(ColorLabel code) -> FilterNode {
   return MakeStatsBucketNode(StatsDimensionId::kColorLabel, code);
 }
 
+auto BuildPhotoFlagFilter(PhotoFlag flag) -> FilterNode {
+  return MakeStatsBucketNode(StatsDimensionId::kPhotoFlag, flag);
+}
+
 auto BuildDeleteMarkFilter() -> FilterNode {
-  return MakeStatsBucketNode(StatsDimensionId::kDeleteMark, std::monostate{});
+  return BuildPhotoFlagFilter(PhotoFlag::kMarkedForDeletion);
 }
 
 auto BuildSemanticLabelBucketFilter(const std::string& model_key, const std::string& label_key)
