@@ -137,7 +137,7 @@ void EditorViewportRenderer::releaseLayer(LayerState& layer) {
   // before destroying a layer texture so a view-driven stale-detail release is
   // safe even when no replacement frame is available yet.
   composite_.ForgetTexture(layer.texture);
-  // OpenCL/GL: the three-slot queue recycles this native texture on the next
+  // OpenCL/GL: the slot queue recycles this native texture on the next
   // producer write (second node switch, or Add Mask releasing an auxiliary
   // layer). CompleteRendererRead only drops the CPU import; glFinish waits for
   // the previous scene-graph sample before OpenCL may acquire the texture.
@@ -333,7 +333,7 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     // The old QRhiWidget presenter kept one active full-frame slot and made the
     // other direct-present slots writable. The first QML port retained one slot
     // for every layer, so Interactive + Quality + Detail could consume all
-    // three slots and force the next FAST_PREVIEW to wait for a scene-graph
+    // three of the slots and force the next FAST_PREVIEW to wait for a scene-graph
     // pass. Keep the currently visible primary but release stale auxiliary
     // layers before the producer starts its next frame.
     const LayerState* visible_primary = selectedPrimaryLayer();
@@ -354,11 +354,11 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
   if (next_session_epoch == session_epoch_ && next_image_identity == image_identity_) {
     auto&      detail   = layers_[layerIndex(LayerId::DetailPatch)];
     const auto next_roi = BuildNormalizedRoi(next_view.snapshot.viewport_render_region_cache);
-    // A consumed detail frame owns one of the queue's three slots until its
+    // A consumed detail frame owns one of the queue slots until its
     // layer is released. Once the view ROI changes it can no longer contribute
     // to the image, so release it immediately. Waiting to release it when the
     // replacement DetailPatch is consumed deadlocks: primary + quality + old
-    // detail already occupy all three slots, leaving no writable target for
+    // detail occupy their slots, and a full queue leaves no writable target for
     // that replacement.
     if (detail.valid && (!next_view.allow_detail_patch || !next_roi.has_value() ||
                          !SameRoi(detail.preview_metadata.source_roi_norm, *next_roi))) {

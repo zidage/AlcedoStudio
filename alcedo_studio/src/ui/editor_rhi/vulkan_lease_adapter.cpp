@@ -449,6 +449,23 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
   return true;
 }
 
+auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
+  if (writable_resource == 0) {
+    return true;
+  }
+  const auto* target = static_cast<const VulkanTarget*>(
+      reinterpret_cast<const vulkan::VulkanPresentTarget*>(writable_resource));
+  const std::uint64_t value = target->reuse_after_frame.load(std::memory_order_acquire);
+  if (value == 0) {
+    return true;
+  }
+  std::uint64_t completed = 0;
+  // A failed query reads as busy: the write then takes the wait, which reports the failure.
+  return target->display_functions->vkGetSemaphoreCounterValue(
+             target->display_device, target->display_frames, &completed) == VK_SUCCESS &&
+         completed >= value;
+}
+
 #else
 
 struct VulkanLeaseAdapter::State {};
@@ -467,6 +484,7 @@ auto VulkanLeaseAdapter::NoteRendererImport(std::uintptr_t) -> bool { return fal
 void VulkanLeaseAdapter::NoteRendererRelease(std::uintptr_t) {}
 void VulkanLeaseAdapter::NoteRendererFrameSubmitted() {}
 auto VulkanProducerWaitReusable(std::uintptr_t) -> bool { return false; }
+auto VulkanProducerWritableIdle(std::uintptr_t) -> bool { return true; }
 
 #endif
 

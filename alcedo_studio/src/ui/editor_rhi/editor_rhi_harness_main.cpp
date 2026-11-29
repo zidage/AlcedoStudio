@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <memory>
 #include <mutex>
@@ -30,6 +31,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -83,6 +85,9 @@ enum class HarnessCase {
   ProductionResizeLatency,
   // Pan of a zoomed 4K frame in the production viewport: frame pacing and GUI thread wait.
   ProductionPanLatency,
+  // Back-to-back interactive frames from a worker thread: the producer wait for a display image
+  // and the displayed update rate (#1267).
+  ProductionUpdateRate,
 };
 
 void Log(const char* fmt, ...) {
@@ -155,6 +160,9 @@ auto ParseCase(std::string_view token) -> std::optional<HarnessCase> {
   if (token == "production-pan-latency") {
     return HarnessCase::ProductionPanLatency;
   }
+  if (token == "production-update-rate") {
+    return HarnessCase::ProductionUpdateRate;
+  }
   return std::nullopt;
 }
 
@@ -188,6 +196,8 @@ auto CaseName(HarnessCase c) -> const char* {
       return "production-resize-latency";
     case HarnessCase::ProductionPanLatency:
       return "production-pan-latency";
+    case HarnessCase::ProductionUpdateRate:
+      return "production-update-rate";
   }
   return "unknown";
 }
@@ -197,7 +207,8 @@ auto IsProductionCase(HarnessCase c) -> bool {
          c == HarnessCase::ProductionContinuousSubmit || c == HarnessCase::ProductionHideShow ||
          c == HarnessCase::ProductionMinimizeRestore ||
          c == HarnessCase::ProductionRendererRecreation ||
-         c == HarnessCase::ProductionResizeLatency || c == HarnessCase::ProductionPanLatency;
+         c == HarnessCase::ProductionResizeLatency || c == HarnessCase::ProductionPanLatency ||
+         c == HarnessCase::ProductionUpdateRate;
 }
 
 void PrintUsage() {
@@ -206,8 +217,9 @@ void PrintUsage() {
       "renderer-recreation|hdr-format-query|shutdown-queued|"
       "production-lease-presentation|production-continuous-submit|"
       "production-hide-show|production-minimize-restore|"
-      "production-renderer-recreation|production-resize-latency|production-pan-latency] "
-      "[--fixture=gradient|checkerboard|roi|odd]");
+      "production-renderer-recreation|production-resize-latency|production-pan-latency|"
+      "production-update-rate] "
+      "[--fixture=gradient|checkerboard|roi|odd] [--pipeline-ms=6] [--pipeline-copies=0]");
 }
 
 /// Percentile @p q (0 to 1) of @p values (nearest rank); 0 for no values.
@@ -340,6 +352,47 @@ auto ReportPanLatency(PanLatencyRecord& record, EditorBackend backend) -> int {
   }
   Log("%s", sequence.c_str());
   return static_cast<int>(period.size());
+}
+
+/// Frames of the worker producer and the display updates that show them (#1267).
+struct UpdateRateRecord {
+  std::mutex          mutex;
+  QElapsedTimer       clock;
+  /// Bind to mapped display image (ms): the slot reservation and the wait for display frames.
+  std::vector<double> acquire;
+  int                 submitted = 0;
+  int                 failed    = 0;
+  /// Render thread: frame ends that composed a new request, and the last request composed.
+  std::vector<qint64> updates;
+  std::uint64_t       last_composed = 0;
+  qint64              run_begin     = 0;
+  qint64              run_end       = 0;
+  std::atomic<bool>   stop{false};
+  std::atomic<bool>   done{false};
+};
+
+/// Logs the producer wait and the displayed update rate; returns the number of updates.
+auto ReportUpdateRate(UpdateRateRecord& record, EditorBackend backend, int live_targets) -> int {
+  std::lock_guard lock(record.mutex);
+  const double    seconds = static_cast<double>(record.run_end - record.run_begin) / 1e9;
+  const auto      updates = std::count_if(record.updates.begin(), record.updates.end(), [&](qint64 t) {
+    return t >= record.run_begin && t <= record.run_end;
+  });
+  const auto      slow    = std::count_if(record.acquire.begin(), record.acquire.end(),
+                                          [](double ms) { return ms > 16.0; });
+  const auto      waited  = std::count_if(record.acquire.begin(), record.acquire.end(),
+                                          [](double ms) { return ms > 1.0; });
+  Log("EditorRhiHarness: update-rate backend=%s seconds=%.2f submitted=%d failed=%d "
+      "displayed=%lld (%.1f/s) live_targets=%d",
+      ToString(backend), seconds, record.submitted, record.failed,
+      static_cast<long long>(updates), seconds > 0 ? static_cast<double>(updates) / seconds : 0.0,
+      live_targets);
+  Log("EditorRhiHarness: update-rate acquire p50=%.2f p95=%.2f max=%.2f ms, over 1 ms=%lld, "
+      "over 16 ms=%lld",
+      Percentile(record.acquire, 0.5), Percentile(record.acquire, 0.95),
+      Percentile(record.acquire, 1.0), static_cast<long long>(waited),
+      static_cast<long long>(slow));
+  return static_cast<int>(updates);
 }
 
 auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixtureImage& fixture)
@@ -593,6 +646,17 @@ int main(int argc, char* argv[]) {
     fixture = *parsed;
   }
 
+  // production-update-rate: one pipeline render before each frame is presented, as a host sleep
+  // and as full-frame GPU copies on the pipeline device (GPU load next to the display frames).
+  int pipeline_ms = 6;
+  if (const auto pipeline_arg = FindArgValue(argc, argv, "--pipeline-ms")) {
+    pipeline_ms = std::max(0, std::atoi(std::string(*pipeline_arg).c_str()));
+  }
+  int pipeline_copies = 0;
+  if (const auto copies_arg = FindArgValue(argc, argv, "--pipeline-copies")) {
+    pipeline_copies = std::max(0, std::atoi(std::string(*copies_arg).c_str()));
+  }
+
   if (backend == EditorBackend::Vulkan && !IsProductionCase(harness_case)) {
     // The legacy harness viewport has producers of its own for CUDA, OpenCL, and Metal only; the
     // Vulkan pairing is checked through the production viewport (phase VK18).
@@ -635,8 +699,9 @@ int main(int argc, char* argv[]) {
   QQuickWindow window;
   BindEditorGraphicsToWindow(&window, startup);
   window.setTitle(QStringLiteral("EditorRhiHarness"));
-  const bool pan_case = harness_case == HarnessCase::ProductionPanLatency;
-  if (pan_case) {
+  const bool pan_case    = harness_case == HarnessCase::ProductionPanLatency;
+  const bool update_case = harness_case == HarnessCase::ProductionUpdateRate;
+  if (pan_case || update_case) {
     // A measurement window: no focus change on the user's desktop.
     window.setFlag(Qt::WindowDoesNotAcceptFocus, true);
     window.resize(1600, 1000);
@@ -661,7 +726,7 @@ int main(int argc, char* argv[]) {
     production_viewport->setParentItem(root);
     // Match the production fixture size so the default target pool is
     // directly acquirable without a separate size request race.
-    if (pan_case) {
+    if (pan_case || update_case) {
       // The viewport of the editor: the whole window at the device pixel ratio.
       production_viewport->setSize(QSizeF(1600, 1000));
     } else {
@@ -686,10 +751,12 @@ int main(int argc, char* argv[]) {
   }
 
   NativeResourceCounters::Instance().ResetForTest();
-  // The pan case shows a settled 4K preview (3840 long edge) zoomed in.
+  // The pan case shows a settled 4K preview (3840 long edge) zoomed in; the update-rate case
+  // shows the 2560 px interactive preview of a 3:2 RAW in Fit (#1267).
   const HarnessFixtureImage production_fixture =
-      pan_case ? alcedo::editor_rhi::MakeFp32Gradient(3840, 2560)
-               : alcedo::editor_rhi::MakeFp32Gradient(64, 48);
+      pan_case      ? alcedo::editor_rhi::MakeFp32Gradient(3840, 2560)
+      : update_case ? alcedo::editor_rhi::MakeFp32Gradient(2560, 1703)
+                    : alcedo::editor_rhi::MakeFp32Gradient(64, 48);
 
   HarnessState state;
   state.window       = &window;
@@ -890,7 +957,8 @@ int main(int argc, char* argv[]) {
         });
         return;
       }
-      if ((state.harness_case == HarnessCase::ProductionResizeLatency || pan_case) &&
+      if ((state.harness_case == HarnessCase::ProductionResizeLatency || pan_case ||
+           update_case) &&
           continuous_ok >= 1) {
         // One photo frame; the resize steps below measure the window.
         submit_timer->stop();
@@ -1114,6 +1182,135 @@ int main(int argc, char* argv[]) {
         *pan_start = record->clock.nsecsElapsed();
         block_timer->start(2);
         step_timer->start(4);
+      });
+    }
+    if (update_case) {
+      // A slider drag: the editor renders the next frame once the last one is presented. A sleep
+      // of --pipeline-ms stands for the pipeline; the display copy and its fence wait are the
+      // ones of the editor (VulkanBackend::PresentTexture2D). Below a display period the
+      // producer outruns the display, and every frame waits for the newest display frame.
+      auto record = std::make_shared<UpdateRateRecord>();
+      record->clock.start();
+      QObject::connect(
+          state.window, &QQuickWindow::afterFrameEnd, state.window,
+          [record, prod]() {
+            const auto composed =
+                prod->present_queue()->DiagnosticsSnapshot().last_composed_request_id;
+            std::lock_guard lock(record->mutex);
+            if (composed != record->last_composed) {
+              record->last_composed = composed;
+              record->updates.push_back(record->clock.nsecsElapsed());
+            }
+          },
+          Qt::DirectConnection);
+      auto worker = std::make_shared<std::thread>();
+      QTimer::singleShot(3000, &app, [&, prod, record, worker]() {
+        if (prod->liveTargetCount() < 1) {
+          Log("EditorRhiHarness: update-rate case has no presented frame");
+          finish(31);
+          return;
+        }
+        {
+          std::lock_guard lock(record->mutex);
+          record->run_begin = record->clock.nsecsElapsed();
+        }
+        *worker = std::thread([record, prod, &production_fixture, pipeline_ms, pipeline_copies]() {
+          auto*      sink   = prod->frameSink();
+          const auto active = alcedo::editor_rhi::ActiveEditorBackend();
+          const auto domain = active == EditorBackend::OpenCl ? alcedo::FrameMemoryDomain::OpenClDevice
+                              : active == EditorBackend::Vulkan
+                                  ? alcedo::FrameMemoryDomain::VulkanDevice
+                                  : alcedo::FrameMemoryDomain::CudaDevice;
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+          std::unique_ptr<alcedo::VulkanBackend>        backend;
+          std::unique_ptr<alcedo::VulkanCommandContext> context;
+          std::optional<alcedo::VulkanBackend::Texture2D> texture;
+          std::optional<alcedo::VulkanBackend::Texture2D> scratch;
+          if (active == EditorBackend::Vulkan) {
+            backend = std::make_unique<alcedo::VulkanBackend>();
+            context = std::make_unique<alcedo::VulkanCommandContext>();
+            texture = backend->CreateTexture2D(static_cast<std::uint32_t>(production_fixture.width),
+                                               static_cast<std::uint32_t>(production_fixture.height),
+                                               alcedo::TextureFormat::Rgba32f);
+            backend->UploadTexture2D(
+                *texture,
+                std::span<const std::byte>(
+                    reinterpret_cast<const std::byte*>(production_fixture.data()),
+                    production_fixture.byte_size()),
+                *context);
+            if (pipeline_copies > 0) {
+              scratch = backend->CreateTexture2D(texture->Width(), texture->Height(),
+                                                 alcedo::TextureFormat::Rgba32f);
+            }
+          }
+#endif
+          std::uint64_t request_id = 100;
+          while (!record->stop.load(std::memory_order_acquire)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(pipeline_ms));
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+            if (scratch.has_value()) {
+              for (int i = 0; i < pipeline_copies; ++i) {
+                backend->CopyTexture2D(*texture, *scratch, *context);
+              }
+              backend->SynchronizeRecordedWork(*context);
+            }
+#endif
+            alcedo::FramePreviewMetadata meta;
+            meta.frame_role              = alcedo::FrameRole::InteractivePrimary;
+            meta.preview_generation      = request_id;
+            meta.presentation_request_id = request_id;
+            ++request_id;
+            const qint64 begin = record->clock.nsecsElapsed();
+            sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
+            sink->EnsureSize(production_fixture.width, production_fixture.height);
+            auto         mapping = sink->MapResourceForWrite(domain);
+            const qint64 mapped  = record->clock.nsecsElapsed();
+            if (!mapping) {
+              std::lock_guard lock(record->mutex);
+              ++record->failed;
+              continue;
+            }
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+            if (texture.has_value() && mapping.image_array != nullptr) {
+              const auto& target =
+                  *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array);
+              backend->PresentTexture2D(*texture, target.image, target.width, target.height,
+                                        *context);
+            }
+#endif
+            sink->UnmapResource();
+            sink->NotifyFrameReady({meta, alcedo::FramePresentationMode::FullFrame});
+            std::lock_guard lock(record->mutex);
+            record->acquire.push_back(static_cast<double>(mapped - begin) / 1e6);
+            ++record->submitted;
+          }
+          record->done.store(true, std::memory_order_release);
+        });
+      });
+      QTimer::singleShot(8000, &app, [&, prod, record, worker]() {
+        record->stop.store(true, std::memory_order_release);
+        {
+          std::lock_guard lock(record->mutex);
+          record->run_end = record->clock.nsecsElapsed();
+        }
+        // Poll instead of joining at once: a producer that waits for a new target needs the
+        // GUI thread to start the frame that creates it.
+        auto* join_timer = new QTimer(&app);
+        QObject::connect(join_timer, &QTimer::timeout, &app,
+                         [&, prod, record, worker, join_timer]() {
+                           if (!record->done.load(std::memory_order_acquire)) {
+                             return;
+                           }
+                           join_timer->stop();
+                           if (worker->joinable()) {
+                             worker->join();
+                           }
+                           finish(ReportUpdateRate(*record, state.backend,
+                                                   prod->liveTargetCount()) > 0
+                                      ? 0
+                                      : 32);
+                         });
+        join_timer->start(10);
       });
     }
     if (state.harness_case == HarnessCase::ProductionRendererRecreation) {

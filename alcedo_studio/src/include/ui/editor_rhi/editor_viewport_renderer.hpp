@@ -30,7 +30,7 @@ namespace alcedo::editor_rhi {
 class EditorViewportItem;
 
 // Scene-graph render-thread half of the production viewport. Owns QRhi wrappers
-// and native target adapters. The fixed three-slot DirectPresentQueue is shared
+// and native target adapters. The fixed four-slot DirectPresentQueue is shared
 // with the producer (DirectFrameSink) and holds ownership state only.
 class EditorViewportRenderer final : public QQuickRhiItemRenderer {
  public:

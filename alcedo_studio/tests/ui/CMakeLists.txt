@@ -2588,6 +2588,24 @@ alcedo_ui_gtest_discover_tests(EditorOverlayInteractionTest
     PROPERTIES LABELS "editor_rhi;interaction")
 alcedo_register_test_target(EditorOverlayInteractionTest ui)
 
+# The write slot of the next editor frame: an image that no display frame reads (#1267).
+add_executable(DirectPresentSlotSelectionTest
+    ${ALCEDO_TEST_ROOT}/ui/direct_present_slot_selection_test.cpp
+)
+target_include_directories(DirectPresentSlotSelectionTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(DirectPresentSlotSelectionTest
+    PRIVATE
+        EditorRhiViewport
+        GTest::gtest_main
+)
+alcedo_ui_gtest_discover_tests(DirectPresentSlotSelectionTest
+    TEST_PREFIX "DirectPresentSlotSelectionTest."
+    PROPERTIES LABELS "editor_rhi;presentation")
+alcedo_register_test_target(DirectPresentSlotSelectionTest ui)
+
 # Minimized editor window: the viewport sink refuses frames at once instead of
 # waiting for a scene-graph consumer, and the target is writable after restore.
 add_executable(EditorViewportSuspensionTest

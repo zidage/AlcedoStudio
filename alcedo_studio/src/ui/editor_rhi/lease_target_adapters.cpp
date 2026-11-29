@@ -579,6 +579,14 @@ auto ProducerReleaseWritable(const WritableTargetLease& lease) -> bool {
   return true;
 }
 
+auto ProducerWritableIdle(LeaseWritableResourceKind kind, std::uintptr_t writable_resource)
+    -> bool {
+  if (kind == LeaseWritableResourceKind::VulkanImage) {
+    return VulkanProducerWritableIdle(writable_resource);
+  }
+  return true;
+}
+
 auto ProducerWaitWritableComplete(const WritableTargetLease& lease) -> bool {
   if (lease.writable_kind == LeaseWritableResourceKind::CudaArray) {
 #if defined(_WIN32) && defined(HAVE_CUDA)
