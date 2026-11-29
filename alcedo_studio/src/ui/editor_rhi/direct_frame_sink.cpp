@@ -433,6 +433,20 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
     mapping.data          = reinterpret_cast<void*>(begun->native.writable_resource);
     mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
     mapping.target_type   = FrameWriteTargetType::OpenClImage;
+  } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage) {
+    if (preferred_domain != FrameMemoryDomain::VulkanDevice) {
+      qCWarning(editorPresentLog,
+                "[EditorPresent] MapResourceForWrite: domain mismatch (slot=VulkanImage, "
+                "preferred=%d)",
+                static_cast<int>(preferred_domain));
+      (void)ProducerReleaseWritable(lease);
+      item_->present_queue()->AbandonWrite(slot_index);
+      return {};
+    }
+    // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
+    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
   } else {
     qCWarning(editorPresentLog, "[EditorPresent] MapResourceForWrite: unsupported writable_kind=%d",
               static_cast<int>(begun->native.writable_kind));

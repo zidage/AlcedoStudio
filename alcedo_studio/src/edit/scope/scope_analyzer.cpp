@@ -27,6 +27,12 @@
 #include "opencl/opencl_context.hpp"
 #endif
 
+#ifdef HAVE_VULKAN
+#include <span>
+
+#include "edit/scope/detail/scope_vulkan_shared.hpp"
+#endif
+
 namespace alcedo {
 namespace {
 
@@ -195,6 +201,12 @@ auto CreateOpenClScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 }
 #endif
 
+#ifndef HAVE_VULKAN
+auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
+  return std::make_shared<NullScopeAnalyzer>();
+}
+#endif
+
 auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers;
 #ifdef HAVE_CUDA
@@ -205,6 +217,9 @@ auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 #endif
 #ifdef HAVE_METAL
   analyzers.push_back(CreateMetalScopeAnalyzer());
+#endif
+#ifdef HAVE_VULKAN
+  analyzers.push_back(CreateVulkanScopeAnalyzer());
 #endif
   if (analyzers.empty()) {
     return std::make_shared<NullScopeAnalyzer>();
@@ -414,7 +429,35 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   }
 #endif
 
-#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_OPENCL)
+#ifdef HAVE_VULKAN
+  if (output.histogram_valid && output.histogram_buffer &&
+      output.histogram_buffer.backend == GpuBackend::Vulkan && output.histogram_bins > 0) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.histogram_buffer.resource.get());
+    std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
+    if (resource != nullptr && resource->Read(std::as_writable_bytes(std::span(counts)))) {
+      snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
+    }
+  }
+  if (output.waveform_valid && output.waveform_image &&
+      output.waveform_image.backend == GpuBackend::Vulkan && output.waveform_width > 0 &&
+      output.waveform_height > 0) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.waveform_image.resource.get());
+    std::vector<uint32_t> rgba(static_cast<size_t>(output.waveform_width) *
+                                   static_cast<size_t>(output.waveform_height) * 4U,
+                               0U);
+    // The analyzer writes packed rows (row_bytes = width * 16).
+    if (resource != nullptr &&
+        resource->row_bytes == static_cast<size_t>(output.waveform_width) * 4U * sizeof(uint32_t) &&
+        resource->Read(std::as_writable_bytes(std::span(rgba)))) {
+      snapshot.waveform =
+          NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
+    }
+  }
+#endif
+
+#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_OPENCL) && !defined(HAVE_VULKAN)
   (void)output;
 #endif
 

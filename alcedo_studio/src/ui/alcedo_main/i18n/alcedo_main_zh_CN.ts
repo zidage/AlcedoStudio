@@ -1568,6 +1568,29 @@ Alcedo will use %1 instead.</source>
 Alcedo 将改用 %1。</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>CUDA (Deprecated)</source>
+        <translation>CUDA（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OpenCL (Deprecated)</source>
+        <translation>OpenCL（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses OpenCL instead.</source>
+        <translation>本机无法启动 Vulkan。
+
+%1
+
+Alcedo 改用 OpenCL。</translation>
+    </message>
+    <message>
         <location line="+3"/>
         <source>Unknown accelerator backend.</source>
         <translation>未知的加速后端。</translation>

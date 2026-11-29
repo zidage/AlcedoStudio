@@ -7,6 +7,7 @@ param(
     [string]$InstallDir = "$PSScriptRoot\..\build\install",
     [string]$CudaBinDir = "$env:CUDA_PATH\bin",
     [switch]$SkipOpenCLAssetCheck,
+    [switch]$SkipVulkanAssetCheck,
     [switch]$RequireFilmPrintResources
 )
 
@@ -147,6 +148,43 @@ if (-not $SkipOpenCLAssetCheck) {
     $legacyOpenClDir = Join-Path $binDir 'opencl\edit\pipeline\opencl_shader'
     if (Test-Path -LiteralPath $legacyOpenClDir) {
         throw "Legacy OpenCL edit_pipeline shaders are packaged: $legacyOpenClDir"
+    }
+}
+
+if (-not $SkipVulkanAssetCheck) {
+    # Vulkan is the Windows default backend (#1036, VK19). The kernel folder next to the executable
+    # must have its asset list: without it the application reads the kernel folder of the build
+    # computer, which a user PC does not have.
+    Assert-File (Join-Path $binDir 'VulkanContext.dll')
+    $vulkanKernelDir = Join-Path $binDir 'vulkan'
+    Assert-File (Join-Path $vulkanKernelDir 'runtime-assets.sha256')
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.spv'
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.kernels'
+
+    # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
+    $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
+    if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
+        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it uses the OpenCL fallback." -ForegroundColor Yellow
+    } else {
+        $gpuCheck = Join-Path $binDir 'alcedo-gpu-check.exe'
+        Assert-File $gpuCheck
+        $savedGpuPath = $env:Path
+        try {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            # stdout only: Windows PowerShell 5.1 turns redirected stderr lines into errors under Stop.
+            $vulkanOutput = & $gpuCheck --vulkan
+            $vulkanExit = $LASTEXITCODE
+        } finally {
+            $env:Path = $savedGpuPath
+        }
+        $vulkanText = ($vulkanOutput | Out-String)
+        if ($vulkanExit -ne 0) { throw "Installed Vulkan kernel check failed: $vulkanText" }
+        # The check must have read the packaged folder, not the build folder of this computer.
+        $expectedFolder = "kernels=$vulkanKernelDir"
+        if ($vulkanText.IndexOf($expectedFolder, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Installed Vulkan kernel check did not use the packaged kernel folder ($expectedFolder): $vulkanText"
+        }
+        Write-Host (($vulkanText -split "`n") | Where-Object { $_ -match 'Vulkan device=|gpu.kernels.ok' })
     }
 }
 

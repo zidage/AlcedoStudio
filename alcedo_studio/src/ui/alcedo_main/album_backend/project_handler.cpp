@@ -100,6 +100,7 @@ bool ProjectHandler::StartProjectLoad(
 
   const auto request_id = ++project_load_request_id_;
   const auto accelerator_preference = project_module_.accelerator_preference();
+  const auto batch_accelerator_preference = project_module_.batch_accelerator_preference();
   auto                    lut_resources          = project_module_.lut_resources();
 
   auto old_project   = project_;
@@ -121,7 +122,7 @@ bool ProjectHandler::StartProjectLoad(
                started_as_preview = entryMode == ProjectEntryMode::kPreview, dbPath = std::filesystem::path(dbPath),
                metaPath = std::filesystem::path(metaPath), packagePath, workspaceDir,
                workspace_lock = std::move(workspaceLock), recentProjectPath, openMode,
-               accelerator_preference,
+               accelerator_preference, batch_accelerator_preference,
                lut_resources     = std::move(lut_resources),
                unpackProjectName = std::move(unpackProjectName)]() mutable {
     struct LoadResult {
@@ -208,9 +209,14 @@ bool ProjectHandler::StartProjectLoad(
 
       result->project_   = std::make_shared<ProjectService>(dbPath, metaPath, openMode);
       result->pipeline_             = std::make_shared<PipelineMgmtService>(
-          result->project_->GetStorage(), accelerator_preference, lut_resources);
-      qCInfo(alcedo::diag::appLog, "pipeline.accelerator backend=%s source=active-editor-backend",
-             AcceleratorBackendPreferenceToString(accelerator_preference).data());
+          result->project_->GetStorage(), accelerator_preference, lut_resources,
+          batch_accelerator_preference);
+      qCInfo(alcedo::diag::appLog,
+             "pipeline.accelerator backend=%s batch=%s source=active-editor-backend",
+             AcceleratorBackendPreferenceToString(accelerator_preference).data(),
+             AcceleratorBackendPreferenceToString(
+                 batch_accelerator_preference.value_or(accelerator_preference))
+                 .data());
       result->thumbnail_ = std::make_shared<ThumbnailService>(
           result->project_->GetSleeveService(), result->project_->GetImagePoolService(),
           result->pipeline_, result->project_->GetStorage(), result->project_->GetProjectUUID());

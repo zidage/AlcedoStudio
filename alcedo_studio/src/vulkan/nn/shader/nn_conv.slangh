@@ -1,0 +1,427 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// The FP32 NHWC4 convolution layers of the Vulkan backend (plan #1036, phase VK15): the forms of
+// demosaicnet_conv3x3_nhwc4, demosaicnet_conv3x3_c6_nhwc4, and demosaicnet_conv1x1_out3_nhwc4 of
+// decoders/processor/operators/gpu/opencl_shader/demosaicnet_conv.cl, and the post 3x3 with the
+// output 1x1 in one kernel (the form of FusedPostOutputNhwcToHwc of cuda/nn/fused_post_output.cu).
+//
+// A kernel group source defines NN_OB (the output channel blocks of the 3x3 kernels: 6 for the
+// Bayer width 24, 8 for the X-Trans width 32), NN_PX (the output pixels of one lane), NN_PG (the
+// pixel groups) and NN_CG (the channel groups), then includes this header. The layouts and the push constant blocks are in
+// include/vulkan/vulkan_nn_conv_kernels.hpp.
+//
+// Tensor: NHWC4, float4 channel blocks, index ((n * height + y) * width + x) * blocks + block.
+// Logical channels can be fewer than blocks * 4; the kernels read the padded lanes as 0 and write
+// them as 0.
+//
+// 3x3 weights ("IHWO4i4o", PackVulkanConv3x3Weights): float4 index
+// (((in_block * 3 + ky) * 3 + kx) * NN_OB + out_block) * 4 + in_lane, the float4 over the four
+// output lanes. A strip of input blocks is one contiguous range, so a workgroup copies it to shared
+// memory in one pass, and each input lane is one float4 multiply-add into the accumulator of an
+// output block.
+//
+// Work division of a 3x3 kernel ((NN_PG * NN_CG) x NN_LANES_Y lanes, the form of a GEMM tile): the
+// workgroup owns NN_PG * NN_PX x NN_LANES_Y output pixels and every output block. Lane (x, y) has
+// pixel group x % NN_PG and channel group x / NN_PG; it computes the pixels pg + NN_PG * p
+// (p < NN_PX) of row y for the NN_OB / NN_CG output blocks of its channel group. The lanes of one
+// channel group read consecutive float4 of the input tile, each weight float4 from shared memory
+// feeds NN_PX pixels, and each input float4 feeds NN_OB / NN_CG output blocks. The input channels
+// are reduced in strips of two blocks through shared memory: (NN_PG * NN_PX + 2) x
+// (NN_LANES_Y + 2) pixels x 2 blocks of input and 2 x 9 x NN_OB x 4 float4 of weights
+// (Conv3x3SharedBytes: 13056 bytes for nn_conv_o6, 20608 bytes for nn_conv_o8).
+
+#ifndef NN_OB
+#error "NN_OB must be defined before nn_conv.slangh"
+#endif
+#ifndef NN_PX
+#error "NN_PX must be defined before nn_conv.slangh"
+#endif
+
+#ifndef NN_PG
+#error "NN_PG must be defined before nn_conv.slangh"
+#endif
+#ifndef NN_CG
+#error "NN_CG must be defined before nn_conv.slangh"
+#endif
+#if (NN_CG & (NN_CG - 1)) != 0 || (NN_OB % NN_CG) != 0
+#error "NN_CG must be a power of two that divides NN_OB"
+#endif
+
+#define NN_STRIP 2
+
+/// Lanes along x: NN_PG pixel groups times NN_CG channel groups. Lane x has pixel group x % NN_PG
+/// and channel group x / NN_PG; its pixels are pg + NN_PG * p (p < NN_PX), so the lanes of one
+/// channel group read consecutive float4 of the input tile.
+/// Output blocks of one lane.
+#define NN_OBT (NN_OB / NN_CG)
+
+#define NN_LANES_X (NN_PG * NN_CG)
+#ifndef NN_LANES_Y
+#define NN_LANES_Y 8
+#endif
+#define NN_LANES (NN_LANES_X * NN_LANES_Y)
+#define NN_TILE_W (NN_PG * NN_PX)
+#define NN_TILE_H NN_LANES_Y
+#define NN_IN_W (NN_TILE_W + 2)
+#define NN_IN_H (NN_TILE_H + 2)
+#define NN_IN_AREA (NN_IN_W * NN_IN_H)
+#define NN_STRIP_WEIGHTS (NN_STRIP * 9 * NN_OB * 4)
+
+groupshared float4 nn_input_tile[NN_STRIP * NN_IN_AREA];
+groupshared float4 nn_weight_tile[NN_STRIP_WEIGHTS];
+groupshared float4 nn_output_weight_tile[NN_OB * 4];
+
+/// Push constants of the 3x3 kernels (80 bytes, Conv3x3PushConstants).
+struct NnConv3x3Push {
+  uint64_t input;    // NHWC4 float4
+  uint64_t weights;  // IHWO4i4o float4
+  uint64_t bias;     // out_logical floats, or 0
+  uint64_t output;   // NHWC4 float4
+  int      batch;
+  int      in_h;
+  int      in_w;
+  int      out_h;
+  int      out_w;
+  int      pad_h;
+  int      pad_w;
+  int      in_blocks;
+  int      out_blocks;
+  int      in_logical;
+  int      out_logical;
+  int      reserved;
+};
+
+/// Push constants of the post 3x3 with the output 1x1 (96 bytes, PostOutputPushConstants).
+struct NnPostOutputPush {
+  uint64_t input;           // NHWC4, logical 6 in 2 blocks
+  uint64_t post_weights;    // IHWO4i4o float4, 2 input blocks
+  uint64_t post_bias;       // post_logical floats, or 0
+  uint64_t output_weights;  // 1x1 "IO4i4o": float4 index in_block * 4 + in_lane, NN_OB in blocks
+  uint64_t output_bias;     // 3 floats, or 0
+  uint64_t output;          // NHWC4, logical 3 in 1 block
+  int      batch;
+  int      in_h;
+  int      in_w;
+  int      out_h;
+  int      out_w;
+  int      pad_h;
+  int      pad_w;
+  int      post_logical;
+  int      apply_output_relu;
+  int      in_blocks;   // 2 (the host checks)
+  int      in_logical;  // 6
+  int      reserved;
+};
+
+/// Push constants of the 1x1 kernels (64 bytes, Conv1x1PushConstants).
+struct NnConv1x1Push {
+  uint64_t input;    // NHWC4 float4
+  uint64_t weights;  // "IO4i4o": float4 index (in_block * out_blocks + out_block) * 4 + in_lane
+  uint64_t bias;     // out_logical floats, or 0
+  uint64_t output;   // NHWC4 float4
+  int      batch;
+  int      height;
+  int      width;
+  int      in_blocks;
+  int      out_blocks;
+  int      in_logical;
+  int      out_logical;
+  int      apply_relu;
+};
+
+static float4* NnFloat4At(uint64_t address) { return (float4*)address; }
+static float*  NnFloatAt(uint64_t address) { return (float*)address; }
+
+/// @p value with the lanes at or above @p logical (of block @p block) set to 0.
+float4 NnMaskLanes(float4 value, int block, int logical) {
+  const int base = block * 4;
+  return float4(base + 0 < logical ? value.x : 0.0, base + 1 < logical ? value.y : 0.0,
+                base + 2 < logical ? value.z : 0.0, base + 3 < logical ? value.w : 0.0);
+}
+
+/// The bias of output block @p block (0 without a bias buffer), for the lanes below @p logical.
+float4 NnBias(uint64_t bias, int block, int logical) {
+  if (bias == 0u) return float4(0.0);
+  const int base = block * 4;
+  float*    b    = NnFloatAt(bias);
+  return float4(base + 0 < logical ? b[base + 0] : 0.0, base + 1 < logical ? b[base + 1] : 0.0,
+                base + 2 < logical ? b[base + 2] : 0.0, base + 3 < logical ? b[base + 3] : 0.0);
+}
+
+/// acc += the 4 x 4 weight block @p w applied to the input lanes @p v (w[i] = the four output
+/// lanes of input lane i).
+void NnMultiplyAdd(inout float4 acc, float4 v, float4 w0, float4 w1, float4 w2, float4 w3) {
+  acc = v.x * w0 + acc;
+  acc = v.y * w1 + acc;
+  acc = v.z * w2 + acc;
+  acc = v.w * w3 + acc;
+}
+
+/// The channel group of a lane: x / NN_PG.
+int NnChannelGroup(uint3 local) { return int(local.x) / NN_PG; }
+
+/**
+ * The 3x3 stride-1 convolution of one workgroup tile without the epilogue: @p acc receives the
+ * sums of the NN_PX pixels of the lane for each of the NN_OB output blocks. @p in_blocks and
+ * @p in_logical describe the input tensor; the weights have @p in_blocks input blocks.
+ */
+void NnConv3x3Accumulate(NnConv3x3Push p, int in_blocks, int in_logical, uint3 group, uint3 local,
+                         out float4 acc[NN_PX][NN_OBT]) {
+  const int pg   = int(local.x) % NN_PG;
+  const int ly   = int(local.y);
+  const int lane = ly * NN_LANES_X + int(local.x);
+  const int ob0  = NnChannelGroup(local) * NN_OBT;
+  const int ox0  = int(group.x) * NN_TILE_W;
+  const int oy0  = int(group.y) * NN_TILE_H;
+  const int n    = int(group.z);
+
+  [ForceUnroll]
+  for (int px = 0; px < NN_PX; ++px) {
+    [ForceUnroll]
+    for (int ob = 0; ob < NN_OBT; ++ob) {
+      acc[px][ob] = float4(0.0);
+    }
+  }
+
+  float4* input   = NnFloat4At(p.input);
+  float4* weights = NnFloat4At(p.weights);
+  for (int ci0 = 0; ci0 < in_blocks; ci0 += NN_STRIP) {
+    // Input strip: consecutive lanes read the two blocks of a pixel, then the next pixel.
+    for (int i = lane; i < NN_STRIP * NN_IN_AREA; i += NN_LANES) {
+      const int cbl     = i % NN_STRIP;
+      const int spatial = i / NN_STRIP;
+      const int ty      = spatial / NN_IN_W;
+      const int tx      = spatial - ty * NN_IN_W;
+      const int cb      = ci0 + cbl;
+      const int ix      = ox0 + tx - p.pad_w;
+      const int iy      = oy0 + ty - p.pad_h;
+      float4    value   = float4(0.0);
+      if (cb < in_blocks && ix >= 0 && ix < p.in_w && iy >= 0 && iy < p.in_h) {
+        const uint index = uint(((n * p.in_h + iy) * p.in_w + ix) * in_blocks + cb);
+        value            = NnMaskLanes(input[index], cb, in_logical);
+      }
+      nn_input_tile[cbl * NN_IN_AREA + spatial] = value;
+    }
+    // Weight strip: one contiguous range of the IHWO4i4o buffer.
+    const int strip_blocks = min(NN_STRIP, in_blocks - ci0);
+    const int strip_values = strip_blocks * 9 * NN_OB * 4;
+    const int strip_base   = ci0 * 9 * NN_OB * 4;
+    for (int i = lane; i < strip_values; i += NN_LANES) {
+      nn_weight_tile[i] = weights[uint(strip_base + i)];
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    [ForceUnroll]
+    for (int cbl = 0; cbl < NN_STRIP; ++cbl) {
+      if (cbl < strip_blocks) {
+        [ForceUnroll]
+        for (int ky = 0; ky < 3; ++ky) {
+          [ForceUnroll]
+          for (int kx = 0; kx < 3; ++kx) {
+            float4 v[NN_PX];
+            [ForceUnroll]
+            for (int px = 0; px < NN_PX; ++px) {
+              v[px] = nn_input_tile[cbl * NN_IN_AREA + (ly + ky) * NN_IN_W + pg + px * NN_PG + kx];
+            }
+            const int wbase = ((cbl * 3 + ky) * 3 + kx) * NN_OB * 4;
+            [ForceUnroll]
+            for (int ob = 0; ob < NN_OBT; ++ob) {
+              const float4 w0 = nn_weight_tile[wbase + (ob0 + ob) * 4 + 0];
+              const float4 w1 = nn_weight_tile[wbase + (ob0 + ob) * 4 + 1];
+              const float4 w2 = nn_weight_tile[wbase + (ob0 + ob) * 4 + 2];
+              const float4 w3 = nn_weight_tile[wbase + (ob0 + ob) * 4 + 3];
+              [ForceUnroll]
+              for (int px = 0; px < NN_PX; ++px) {
+                NnMultiplyAdd(acc[px][ob], v[px], w0, w1, w2, w3);
+              }
+            }
+          }
+        }
+      }
+    }
+    GroupMemoryBarrierWithGroupSync();
+  }
+}
+
+/// The 3x3 kernel body: the sums, the bias, ReLU, the padded output lanes as 0, the store.
+void NnConv3x3(NnConv3x3Push p, int in_blocks, int in_logical, uint3 group, uint3 local) {
+  float4 acc[NN_PX][NN_OBT];
+  NnConv3x3Accumulate(p, in_blocks, in_logical, group, local, acc);
+
+  const int oy = int(group.y) * NN_TILE_H + int(local.y);
+  const int n  = int(group.z);
+  if (oy >= p.out_h || n >= p.batch) return;
+  float4* output = NnFloat4At(p.output);
+  [ForceUnroll]
+  for (int px = 0; px < NN_PX; ++px) {
+    const int ox = int(group.x) * NN_TILE_W + int(local.x) % NN_PG + px * NN_PG;
+    if (ox < p.out_w) {
+      const uint pixel = uint((n * p.out_h + oy) * p.out_w + ox);
+      [ForceUnroll]
+      for (int obl = 0; obl < NN_OBT; ++obl) {
+        const int ob = NnChannelGroup(local) * NN_OBT + obl;
+        if (ob < p.out_blocks) {
+          const float4 value = max(acc[px][obl] + NnBias(p.bias, ob, p.out_logical), float4(0.0));
+          output[pixel * uint(p.out_blocks) + uint(ob)] = NnMaskLanes(value, ob, p.out_logical);
+        }
+      }
+    }
+  }
+}
+
+/// The post 3x3 (logical 6 in 2 blocks to NN_OB * 4 channels, bias, ReLU) and the output 1x1
+/// (NN_OB * 4 channels to 3, bias, ReLU when apply_output_relu is not 0) of one tile. The post
+/// activation stays in registers; only the RGB block is written.
+void NnPostOutput(NnPostOutputPush p, uint3 group, uint3 local) {
+  const int lane = int(local.y) * NN_LANES_X + int(local.x);
+  for (int i = lane; i < NN_OB * 4; i += NN_LANES) {
+    nn_output_weight_tile[i] = NnFloat4At(p.output_weights)[uint(i)];
+  }
+  // NnConv3x3Accumulate has a barrier after the weight copy, so the output weights are visible.
+  NnConv3x3Push conv;
+  conv.input       = p.input;
+  conv.weights     = p.post_weights;
+  conv.bias        = p.post_bias;
+  conv.output      = p.output;
+  conv.batch       = p.batch;
+  conv.in_h        = p.in_h;
+  conv.in_w        = p.in_w;
+  conv.out_h       = p.out_h;
+  conv.out_w       = p.out_w;
+  conv.pad_h       = p.pad_h;
+  conv.pad_w       = p.pad_w;
+  conv.in_blocks   = p.in_blocks;
+  conv.out_blocks  = NN_OB;
+  conv.in_logical  = p.in_logical;
+  conv.out_logical = p.post_logical;
+  conv.reserved    = 0;
+  float4 acc[NN_PX][NN_OBT];
+  // The input blocks come from the push constants, not a literal 2: with a compile-time count
+  // the Apple M4 (MoltenVK) ran this kernel 20 times slower (72 against 3.5 ms for a Bayer tile,
+  // VK16 record); the RTX 3080 runs both forms at the same speed.
+  NnConv3x3Accumulate(conv, p.in_blocks, p.in_logical, group, local, acc);
+
+  const int    oy       = int(group.y) * NN_TILE_H + int(local.y);
+  const int    n        = int(group.z);
+  const float4 out_bias = NnBias(p.output_bias, 0, 3);
+  float4       rgb[NN_PX];
+  [ForceUnroll]
+  for (int px = 0; px < NN_PX; ++px) {
+    rgb[px] = float4(0.0);
+    [ForceUnroll]
+    for (int obl = 0; obl < NN_OBT; ++obl) {
+      const int    ob   = NnChannelGroup(local) * NN_OBT + obl;
+      const float4 post = NnMaskLanes(
+          max(acc[px][obl] + NnBias(p.post_bias, ob, p.post_logical), float4(0.0)), ob,
+          p.post_logical);
+      NnMultiplyAdd(rgb[px], post, nn_output_weight_tile[ob * 4 + 0],
+                    nn_output_weight_tile[ob * 4 + 1], nn_output_weight_tile[ob * 4 + 2],
+                    nn_output_weight_tile[ob * 4 + 3]);
+    }
+  }
+#if NN_CG > 1
+  // Each channel group holds the RGB sums of its output blocks; a tree in the input tile (free
+  // after the last barrier of NnConv3x3Accumulate) adds them into channel group 0. The tree uses
+  // NN_CG / 2 * NN_LANES_Y * NN_PG * NN_PX float4 of the tile (Conv3x3PartialFitsInputTile).
+  const int group_index = NnChannelGroup(local);
+  const int slot        = int(local.y) * NN_PG + int(local.x) % NN_PG;
+  [ForceUnroll]
+  for (int stride = NN_CG / 2; stride >= 1; stride /= 2) {
+    if (group_index >= stride && group_index < 2 * stride) {
+      [ForceUnroll]
+      for (int px = 0; px < NN_PX; ++px) {
+        nn_input_tile[((group_index - stride) * NN_LANES_Y * NN_PG + slot) * NN_PX + px] = rgb[px];
+      }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (group_index < stride) {
+      [ForceUnroll]
+      for (int px = 0; px < NN_PX; ++px) {
+        rgb[px] += nn_input_tile[(group_index * NN_LANES_Y * NN_PG + slot) * NN_PX + px];
+      }
+    }
+    GroupMemoryBarrierWithGroupSync();
+  }
+  if (group_index != 0) return;
+#endif
+  if (oy >= p.out_h || n >= p.batch) return;
+  float4* output = NnFloat4At(p.output);
+  [ForceUnroll]
+  for (int px = 0; px < NN_PX; ++px) {
+    const int ox = int(group.x) * NN_TILE_W + int(local.x) % NN_PG + px * NN_PG;
+    if (ox < p.out_w) {
+      float4 value = rgb[px] + out_bias;
+      if (p.apply_output_relu != 0) value = max(value, float4(0.0));
+      value.w = 0.0;
+      output[uint((n * p.out_h + oy) * p.out_w + ox)] = value;
+    }
+  }
+}
+
+/// Pixels of one workgroup of NnConv1x1Staged, and the workgroups along x of its dispatch.
+#define NN_1X1_PIXELS 64
+#define NN_1X1_GROUPS_X 65535
+
+groupshared float4 nn_1x1_input[NN_1X1_PIXELS * 8];
+groupshared float4 nn_1x1_weights[8 * 3 * 4];
+
+/// A 1x1 convolution with IB input and OB output blocks known at compile time (the residual of
+/// DemosaicNet): bias, ReLU when apply_relu is not 0. A workgroup of NN_1X1_PIXELS * OB lanes
+/// owns NN_1X1_PIXELS consecutive pixels: it copies their input blocks to shared memory with
+/// consecutive lanes on consecutive float4, then lane (pixel, out block) writes one float4, so
+/// the loads and the stores of a warp cover one contiguous range. Workgroup index
+/// group.y * NN_1X1_GROUPS_X + group.x.
+void NnConv1x1Staged<let IB : int, let OB : int>(NnConv1x1Push p, uint3 group, uint lane) {
+  const uint pixels = uint(p.batch) * uint(p.height) * uint(p.width);
+  const uint first  = (group.y * NN_1X1_GROUPS_X + group.x) * NN_1X1_PIXELS;
+  if (first >= pixels) return;  // the same for every lane of the workgroup
+  const uint count   = min(uint(NN_1X1_PIXELS), pixels - first);
+  float4*    input   = NnFloat4At(p.input) + first * uint(IB);
+  float4*    weights = NnFloat4At(p.weights);
+  for (uint i = lane; i < count * uint(IB); i += uint(NN_1X1_PIXELS * OB)) {
+    nn_1x1_input[i] = input[i];
+  }
+  for (uint i = lane; i < uint(IB * OB * 4); i += uint(NN_1X1_PIXELS * OB)) {
+    nn_1x1_weights[i] = weights[i];
+  }
+  GroupMemoryBarrierWithGroupSync();
+  const uint pixel = lane / uint(OB);
+  const int  ob    = int(lane % uint(OB));
+  if (pixel >= count) return;
+  float4 acc = float4(0.0);
+  [ForceUnroll]
+  for (int ib = 0; ib < IB; ++ib) {
+    const float4 v = NnMaskLanes(nn_1x1_input[pixel * uint(IB) + uint(ib)], ib, p.in_logical);
+    const int    w = (ib * OB + ob) * 4;
+    NnMultiplyAdd(acc, v, nn_1x1_weights[w + 0], nn_1x1_weights[w + 1], nn_1x1_weights[w + 2],
+                  nn_1x1_weights[w + 3]);
+  }
+  float4 value = acc + NnBias(p.bias, ob, p.out_logical);
+  if (p.apply_relu != 0) value = max(value, float4(0.0));
+  NnFloat4At(p.output)[(first + pixel) * uint(OB) + uint(ob)] =
+      NnMaskLanes(value, ob, p.out_logical);
+}
+
+/// The output 1x1 with NN_OB input blocks to logical 3 in one block: one lane per pixel.
+void NnConv1x1Out3(NnConv1x1Push p, uint3 id) {
+  const int x = int(id.x);
+  const int y = int(id.y);
+  const int n = int(id.z);
+  if (x >= p.width || y >= p.height || n >= p.batch) return;
+  const uint pixel   = uint((n * p.height + y) * p.width + x);
+  float4*    input   = NnFloat4At(p.input);
+  float4*    weights = NnFloat4At(p.weights);
+  float4     acc     = float4(0.0);
+  [ForceUnroll]
+  for (int ib = 0; ib < NN_OB; ++ib) {
+    const float4 v = NnMaskLanes(input[pixel * uint(NN_OB) + uint(ib)], ib, p.in_logical);
+    NnMultiplyAdd(acc, v, weights[ib * 4 + 0], weights[ib * 4 + 1], weights[ib * 4 + 2],
+                  weights[ib * 4 + 3]);
+  }
+  acc += NnBias(p.bias, 0, 3);
+  if (p.apply_relu != 0) acc = max(acc, float4(0.0));
+  acc.w = 0.0;
+  NnFloat4At(p.output)[pixel] = acc;
+}

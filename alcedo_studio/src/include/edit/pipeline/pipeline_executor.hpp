@@ -23,9 +23,9 @@
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL)
-// Renderer<Backend> is defined in backend headers that pull in CUDA / OpenCL / Metal device
-// types; this header is included by app and UI code that must not see them. The members below
+#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
+// Renderer<Backend> is defined in backend headers that pull in CUDA / OpenCL / Metal / Vulkan
+// device types; this header is included by app and UI code that must not see them. The members below
 // hold renderers only through shared_ptr, and pipeline_executor.cpp includes every definition.
 template <class Backend>
 class Renderer;
@@ -44,6 +44,10 @@ using MetalProductRenderer = MetalRenderer;
 class OpenClBackend;
 using OpenClRenderer        = Renderer<OpenClBackend>;
 using OpenClProductRenderer = OpenClRenderer;
+#endif
+#ifdef HAVE_VULKAN
+class VulkanBackend;
+using VulkanRenderer = Renderer<VulkanBackend>;
 #endif
 
 /**
@@ -68,7 +72,7 @@ class PipelineExecutor {
   bool                         serves_interactive_           = false;
   bool                         serves_batch_                 = false;
 
-  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::Auto;
+  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::TestDefault;
   GpuBackendKind               resolved_accelerator_backend_ = GpuBackendKind::None;
 
   IFrameSink*                  frame_sink_                   = nullptr;
@@ -96,6 +100,9 @@ class PipelineExecutor {
 #endif
 #ifdef HAVE_OPENCL
   RoleRenderers<OpenClRenderer> opencl_renderers_;
+#endif
+#ifdef HAVE_VULKAN
+  RoleRenderers<VulkanRenderer> vulkan_renderers_;
 #endif
 
   /// Shared body of Apply and ApplyImage: the renderer of the resolved backend and request role.
@@ -266,6 +273,14 @@ class PipelineExecutor {
   }
   [[nodiscard]] auto DebugOpenClBatchRenderer() -> OpenClRenderer* {
     return opencl_renderers_.batch.get();
+  }
+#endif
+#ifdef HAVE_VULKAN
+  [[nodiscard]] auto DebugVulkanRenderer() -> VulkanRenderer* {
+    return vulkan_renderers_.interactive.get();
+  }
+  [[nodiscard]] auto DebugVulkanBatchRenderer() -> VulkanRenderer* {
+    return vulkan_renderers_.batch.get();
   }
 #endif
 };

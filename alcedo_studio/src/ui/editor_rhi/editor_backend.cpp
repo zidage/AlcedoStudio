@@ -4,14 +4,28 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
+#include <QByteArray>
+#include <QSettings>
 #include <atomic>
 #include <cctype>
 #include <cstring>
+#include <mutex>
+#include <utility>
 
 namespace alcedo::editor_rhi {
 namespace {
 
 std::atomic<int> g_active_backend{-1};
+
+auto VulkanFallbackMutex() -> std::mutex& {
+  static std::mutex mutex;
+  return mutex;
+}
+
+auto VulkanFallbackReasonStorage() -> std::string& {
+  static std::string reason;
+  return reason;
+}
 
 auto ToLowerAscii(std::string_view in) -> std::string {
   std::string out;
@@ -53,6 +67,9 @@ auto ParseEditorBackendToken(std::string_view token) -> std::optional<EditorBack
   if (lower == "metal") {
     return EditorBackend::Metal;
   }
+  if (lower == "vulkan") {
+    return EditorBackend::Vulkan;
+  }
   return std::nullopt;
 }
 
@@ -70,7 +87,7 @@ auto ParseEditorBackendArgs(int argc, char** argv) -> EditorBackendParseResult {
   result.backend = ParseEditorBackendToken(*value);
   if (!result.backend.has_value()) {
     result.error = "invalid --editor-backend value \"" + std::string(*value) +
-                   "\"; expected cuda, opencl, or metal";
+                   "\"; expected cuda, opencl, metal, or vulkan";
   }
   return result;
 }
@@ -83,6 +100,8 @@ auto ToString(EditorBackend backend) -> const char* {
       return "opencl";
     case EditorBackend::Metal:
       return "metal";
+    case EditorBackend::Vulkan:
+      return "vulkan";
   }
   return "unknown";
 }
@@ -95,13 +114,17 @@ auto QtGraphicsApiName(EditorBackend backend) -> const char* {
       return "OpenGL";
     case EditorBackend::Metal:
       return "Metal";
+    case EditorBackend::Vulkan:
+      return "Vulkan";
   }
   return "unknown";
 }
 
 auto IsBackendSupportedOnThisPlatform(EditorBackend backend) -> bool {
 #if defined(_WIN32)
-  return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl;
+  // Vulkan is a Windows backend; macOS renders with Metal only (user decision 2026-11-28, #1036).
+  return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl ||
+         backend == EditorBackend::Vulkan;
 #elif defined(__linux__)
   return backend == EditorBackend::OpenCl;
 #elif defined(__APPLE__)
@@ -135,16 +158,24 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
 #else
       return false;
 #endif
+    case EditorBackend::Vulkan:
+#if defined(HAVE_VULKAN)
+      return true;
+#else
+      return false;
+#endif
   }
   return false;
 }
 
 auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
   // Routing follows the user's explicit selection (CLI > QSettings). This
-  // default only applies before any selection exists. Preserve the existing
-  // Windows/macOS defaults; Linux uses OpenCL when built.
+  // default only applies before any selection exists. Windows uses Vulkan from VK19 (user
+  // decision 2026-11-29, #1036); Linux uses OpenCL when built.
 #if defined(_WIN32)
-#if defined(HAVE_OPENCL)
+#if defined(HAVE_VULKAN)
+  return EditorBackend::Vulkan;
+#elif defined(HAVE_OPENCL)
   return EditorBackend::OpenCl;
 #elif defined(HAVE_CUDA)
   return EditorBackend::Cuda;
@@ -166,6 +197,60 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #else
   return std::nullopt;
 #endif
+}
+
+auto VulkanFallbackBackend(EditorBackendSource source) -> std::optional<EditorBackend> {
+  if (source == EditorBackendSource::CommandLine) {
+    return std::nullopt;
+  }
+  if (!IsBackendAvailableInThisBuild(EditorBackend::OpenCl)) {
+    return std::nullopt;
+  }
+  return EditorBackend::OpenCl;
+}
+
+void RecordVulkanFallback(std::string reason) {
+  const std::lock_guard lock(VulkanFallbackMutex());
+  VulkanFallbackReasonStorage() = std::move(reason);
+}
+
+auto VulkanFallbackReason() -> std::string {
+  const std::lock_guard lock(VulkanFallbackMutex());
+  return VulkanFallbackReasonStorage();
+}
+
+auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string {
+  if (!IsBackendAvailableInThisBuild(EditorBackend::Vulkan)) {
+    return std::string(stored);
+  }
+  std::string_view trimmed = stored;
+  while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())) != 0) {
+    trimmed.remove_prefix(1);
+  }
+  while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())) != 0) {
+    trimmed.remove_suffix(1);
+  }
+  if (ToLowerAscii(trimmed) == "opencl") {
+    return ToString(EditorBackend::Vulkan);
+  }
+  return std::string(stored);
+}
+
+auto ReadSavedBackendWithVulkanDefault(QSettings& settings, const char* key) -> QString {
+  QString stored = settings.value(QLatin1String(key)).toString();
+  const auto applied_key = QLatin1String(kVulkanDefaultAppliedSettingsKey);
+  if (!IsBackendAvailableInThisBuild(EditorBackend::Vulkan) || settings.value(applied_key).toBool()) {
+    return stored;
+  }
+  const QByteArray encoded = stored.toUtf8();
+  const QString    moved   = QString::fromStdString(StoredBackendAfterVulkanDefault(
+      std::string_view(encoded.constData(), static_cast<std::size_t>(encoded.size()))));
+  if (moved != stored) {
+    settings.setValue(QLatin1String(key), moved);
+  }
+  settings.setValue(applied_key, true);
+  settings.sync();
+  return moved;
 }
 
 void SetActiveEditorBackend(EditorBackend backend) {

@@ -131,6 +131,11 @@ class PipelineMgmtService final {
   /// project. Owners read it when they construct their executors.
   const AcceleratorBackendPreference  accelerator_preference_;
 
+  /// The backend of the batch renders (export, thumbnails) when it differs from
+  /// @ref accelerator_preference_: Vulkan in a development build before the editor display of
+  /// Vulkan (#1036, phase VK17). Fixed for the life of the service.
+  const std::optional<AcceleratorBackendPreference> batch_accelerator_preference_;
+
   /// Resolver for Color Grade LUT references, fixed for the life of the service. Owners pass it
   /// to the executors they construct, like the accelerator preference.
   const std::shared_ptr<const LutResourceResolver> lut_resources_;
@@ -161,13 +166,17 @@ class PipelineMgmtService final {
    * @param accelerator_preference Backend that the executors of this project use.
    * @param lut_resources LUT resolver that the executors of this project use (the application
    *        LUT library); null selects the file-path-only DefaultLutResourceResolver.
+   * @param batch_accelerator_preference Backend of the export and thumbnail executors; empty
+   *        selects @p accelerator_preference.
    */
   explicit PipelineMgmtService(
       std::shared_ptr<Storage>     storage_service,
-      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::Auto,
-      std::shared_ptr<const LutResourceResolver> lut_resources = nullptr)
+      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::TestDefault,
+      std::shared_ptr<const LutResourceResolver> lut_resources = nullptr,
+      std::optional<AcceleratorBackendPreference> batch_accelerator_preference = std::nullopt)
       : storage_(storage_service),
         accelerator_preference_(accelerator_preference),
+        batch_accelerator_preference_(batch_accelerator_preference),
         lut_resources_(lut_resources ? std::move(lut_resources) : DefaultLutResourceResolver()),
         mask_assets_(std::make_shared<const ProjectMaskAssetReader>(storage_service)),
         committed_snapshots_(storage_service) {}
@@ -413,6 +422,11 @@ class PipelineMgmtService final {
   }
   [[nodiscard]] auto GetAcceleratorBackendPreference() const -> AcceleratorBackendPreference {
     return accelerator_preference_;
+  }
+  /// The backend of the export and thumbnail executors.
+  [[nodiscard]] auto GetBatchAcceleratorBackendPreference() const
+      -> AcceleratorBackendPreference {
+    return batch_accelerator_preference_.value_or(accelerator_preference_);
   }
 
   /// Write the element pipeline JSON of every image the editor holds and published, from its

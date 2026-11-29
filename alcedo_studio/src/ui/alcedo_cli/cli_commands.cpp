@@ -73,8 +73,8 @@ Commands:
                                   print one JSON line per request.
   schema                          Print the command schemas.
   session start --headless (--project <path> | --create <folder>,<name>)
-        [--editor-backend cuda|opencl|metal] [--viewport <w>x<h>] [--settings-dir <dir>]
-        [--log-file <path>] [--host-binary <path>]
+        [--editor-backend vulkan|opencl|cuda|metal] [--batch-backend vulkan]
+        [--viewport <w>x<h>] [--settings-dir <dir>] [--log-file <path>] [--host-binary <path>]
                                   Start a headless session and wait until it answers.
   session stop                    Shut the session down and wait for its process to exit.
   session list                    List the session files and their state.
@@ -519,7 +519,8 @@ auto ParseStartOptions(const QStringList& words, QStringList* host_arguments, QS
       *host_arguments << word << QFileInfo(value.left(comma)).absoluteFilePath()
                       << value.mid(comma + 1);
       project = true;
-    } else if (word == QStringLiteral("--editor-backend") || word == QStringLiteral("--viewport")) {
+    } else if (word == QStringLiteral("--editor-backend") ||
+               word == QStringLiteral("--batch-backend") || word == QStringLiteral("--viewport")) {
       if (!take_value(&value)) return false;
       *host_arguments << word << value;
     } else if (word == QStringLiteral("--settings-dir")) {

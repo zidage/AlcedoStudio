@@ -144,7 +144,7 @@ SemanticInputImageService::SemanticInputImageService(std::shared_ptr<ImagePoolSe
       worker_count_(std::max<size_t>(1, worker_count)),
       render_executors_(kRenderExecutorCount,
                         pipelines_ ? pipelines_->GetAcceleratorBackendPreference()
-                                   : AcceleratorBackendPreference::Auto,
+                                   : AcceleratorBackendPreference::TestDefault,
                         pipelines_ ? pipelines_->LutResources() : nullptr,
                         pipelines_ ? pipelines_->MaskAssets() : nullptr),
       render_scheduler_(kRenderExecutorCount),

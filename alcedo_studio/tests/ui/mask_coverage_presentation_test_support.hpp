@@ -6,13 +6,22 @@
 /// @brief Shared real-resource harness of the coverage presentation tests (SM8.5, SM8.6).
 ///
 /// The harness runs the production path with the resources of one backend (selected by
-/// ALCEDO_TEST_EDITOR_BACKEND: cuda or opencl on Windows, metal on macOS): a render device on its
-/// own thread writes AI Mask coverage through PresentMaskCoverage (and, for SM8.6, a photo frame
-/// through the production FramePresenter), the viewport sinks hand the frames to the native targets
-/// that the real lease adapter creates on a real QRhi, and ViewportMaskCoverageLayer imports the
-/// coverage. Pixel values are read back from QRhi textures by the test only.
+/// ALCEDO_TEST_EDITOR_BACKEND: cuda, opencl, or vulkan on Windows, metal on macOS): a render device
+/// on its own thread writes AI Mask coverage through PresentMaskCoverage (and, for SM8.6, a photo
+/// frame through the production FramePresenter), the viewport sinks hand the frames to the native
+/// targets that the real lease adapter creates on a real QRhi, and ViewportMaskCoverageLayer
+/// imports the coverage. Pixel values are read back from QRhi textures by the test only.
 
 #pragma once
+
+// The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+#include "edit/runtime/vulkan/vulkan_frame_presenter.hpp"
+#include "edit/runtime/vulkan/vulkan_mask_pass.hpp"
+#include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
+#include "edit/runtime/vulkan/vulkan_render_device.hpp"
+#include "vulkan/vulkan_context.hpp"
+#endif
 
 #include <QtGui/rhi/qrhi.h>
 #include <gtest/gtest.h>
@@ -369,6 +378,12 @@ inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProdu
 #else
       break;
 #endif
+    case EditorBackend::Vulkan:
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+      return std::make_unique<DeviceCoverageProducer<VulkanRenderDevice>>();
+#else
+      break;
+#endif
   }
   return nullptr;
 }
@@ -403,6 +418,22 @@ inline auto MakeRhi(EditorBackend backend, std::unique_ptr<QOffscreenSurface>& s
       device.dev      = reinterpret_cast<MTLDevice*>(MetalContext::Instance().Device());
       device.cmdQueue = reinterpret_cast<MTLCommandQueue*>(MetalContext::Instance().Queue());
       return std::unique_ptr<QRhi>(QRhi::create(QRhi::Metal, &params, {}, &device));
+#else
+      return nullptr;
+#endif
+    }
+    case EditorBackend::Vulkan: {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+      // The QRhi of the editor windows: the display device of the Vulkan context (decision B5).
+      const auto&             context = vulkan::VulkanContext::Instance();
+      QRhiVulkanInitParams    params;
+      QRhiVulkanNativeHandles device;
+      params.inst              = EditorVulkanInstance();
+      device.physDev           = context.PhysicalDevice();
+      device.dev               = context.DisplayQueue().device;
+      device.gfxQueueFamilyIdx = context.DisplayQueue().family_index;
+      device.gfxQueueIdx       = context.DisplayQueue().queue_index;
+      return std::unique_ptr<QRhi>(QRhi::create(QRhi::Vulkan, &params, {}, &device));
 #else
       return nullptr;
 #endif
@@ -623,7 +654,9 @@ inline auto RunCoverageChannelTests(int argc, char** argv) -> int {
   (void)requested;
   g_backend = EditorBackend::Metal;
 #else
-  g_backend = requested == "opencl" ? EditorBackend::OpenCl : EditorBackend::Cuda;
+  g_backend = requested == "opencl"   ? EditorBackend::OpenCl
+              : requested == "vulkan" ? EditorBackend::Vulkan
+                                      : EditorBackend::Cuda;
 #endif
   if (g_backend == EditorBackend::OpenCl) {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);

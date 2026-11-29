@@ -1,0 +1,364 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// The film grain of the Vulkan backend (plan #1036, phase VK14): the float32 form of
+// include/edit/runtime/film/film_grain_field.h (the hash, the Gaussian, the aggregate noise, the
+// mix), film_grain_tile.h (the noise of a tile with its halo, the horizontal and the vertical
+// blur), film_grain_post.h (the apply step of the DRT/Post Film Grain), and film_grain_negative.h
+// (the apply step of the grain in the negative of the film print), with the same arithmetic in the
+// same order. The grain kernels (film_grain.slang), the FP6 kernel of the print
+// (film_print_display_grain), and the FP6 kernel of Negative Scan (film_print_scan.slang) include
+// it, so every grain on Vulkan reads one field.
+//
+// The fixed values are a FilmGrainFieldParams followed by a FilmGrainPostParams or a
+// FilmGrainNegativeParams, in one value buffer at a device address. Each workgroup copies their
+// words into `g_grain_words` first (OpenCL copies them into local memory too: the blur loops read
+// the weights of every tap, the apply step the curves of every pixel); every function reads a value
+// by its word position (edit/runtime/vulkan/vulkan_film_grain_layout.h).
+//
+// A workgroup has 16 x 16 lanes and covers a tile of 16 columns and `tile_rows` rows (16 or 32).
+// `g_grain_tile` holds the two images of film_grain_tile.h: one band of the noise (3 planes of
+// `band_rows` x (16 + 2 halo)) and the horizontal blur (3 planes of (tile_rows + 2 halo) x 16).
+// Its size is the 28672 bytes of FILM_GRAIN_TILE_SHARED_LIMIT; with the parameter words a
+// workgroup takes 29676 bytes of shared memory. The pass checks the device limit.
+//
+// log and exp are the math.slangh functions (phase VK3 record); the display encodings are the
+// Slang branch of color_encoding_math.h.
+
+#pragma once
+
+#include "color/color_encoding_math.h"
+#include "edit/runtime/vulkan/vulkan_film_grain_layout.h"
+#include "vulkan/shader/math.slangh"
+
+groupshared uint  g_grain_words[ALCEDO_VK_FG_SHARED_WORDS];
+groupshared float g_grain_tile[ALCEDO_VK_FG_TILE_FLOATS];
+
+// ---- Parameter words -------------------------------------------------------------------------
+
+static float GrainF(uint word) { return asfloat(g_grain_words[word]); }
+static int   GrainI(uint word) { return int(g_grain_words[word]); }
+static uint  GrainU(uint word) { return g_grain_words[word]; }
+
+/// Copies the field and the apply block at @p data into `g_grain_words`, each lane of the
+/// workgroup a share of the words; the barrier publishes the copy.
+static void GrainCopyWords(uint64_t data, uint words, int lane) {
+  for (uint word = uint(lane); word < words; word += uint(ALCEDO_VK_FG_TILE_THREADS)) {
+    g_grain_words[word] = *((uint*)(data + uint64_t(word) * 4u));
+  }
+  GroupMemoryBarrierWithGroupSync();
+}
+
+// ---- film_grain_field.h ----------------------------------------------------------------------
+
+/// pcg3d of Jarzynski and Olano on (x, y, seed): FilmGrainHash3.
+static uint3 GrainHash3(uint x, uint y, uint seed) {
+  uint a = x * 1664525u + 1013904223u;
+  uint b = y * 1664525u + 1013904223u;
+  uint c = seed * 1664525u + 1013904223u;
+  a += b * c;
+  b += c * a;
+  c += a * b;
+  a ^= a >> 16u;
+  b ^= b >> 16u;
+  c ^= c >> 16u;
+  a += b * c;
+  b += c * a;
+  c += a * b;
+  return uint3(a, b, c);
+}
+
+/// A unit Gaussian from the 32 bits of a hash: FilmGrainGaussian.
+static float GrainGaussian(uint bits) {
+  const float u = float(bits >> 9u) * (1.0f / 8388608.0f) + (1.0f / 16777216.0f);
+  const float x = 2.0f * u - 1.0f;
+  float       w = -AlcedoLog(4.0f * u * (1.0f - u));
+  float       p;
+  if (w < 5.0f) {
+    w = w - 2.5f;
+    p = 2.81022636e-08f;
+    p = 3.43273939e-07f + p * w;
+    p = -3.5233877e-06f + p * w;
+    p = -4.39150654e-06f + p * w;
+    p = 0.00021858087f + p * w;
+    p = -0.00125372503f + p * w;
+    p = -0.00417768164f + p * w;
+    p = 0.246640727f + p * w;
+    p = 1.50140941f + p * w;
+  } else {
+    w = sqrt(w) - 3.0f;
+    p = -0.000200214257f;
+    p = 0.000100950558f + p * w;
+    p = 0.00134934322f + p * w;
+    p = -0.00367342844f + p * w;
+    p = 0.00573950773f + p * w;
+    p = -0.0076224613f + p * w;
+    p = 0.00943887047f + p * w;
+    p = 1.00167406f + p * w;
+    p = 2.83297682f + p * w;
+  }
+  return 1.41421356f * p * x;
+}
+
+/// The segment form of a granularity curve from word @p curve: FilmGrainCurveSigma.
+static float GrainCurveSigma(uint curve, float value) {
+  float sigma = GrainF(curve + ALCEDO_VK_FG_CURVE_FIRST_SIGMA);
+  [ForceUnroll]
+  for (uint segment = 0u; segment < uint(ALCEDO_VK_FG_SEGMENTS); ++segment) {
+    float t = (value - GrainF(curve + ALCEDO_VK_FG_CURVE_START + segment)) *
+              GrainF(curve + ALCEDO_VK_FG_CURVE_INVERSE_WIDTH + segment);
+    t       = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    sigma += GrainF(curve + ALCEDO_VK_FG_CURVE_DELTA + segment) * t;
+  }
+  return sigma;
+}
+
+/// The noise of the render pixel (@p x, @p y), which can be outside the render (the halo):
+/// FilmGrainAggregateNoise.
+static float3 GrainAggregateNoise(int x, int y) {
+  const uint  m  = ALCEDO_VK_FG_RENDER_TO_REFERENCE;
+  const float px = float(x) + 0.5f;
+  const float py = float(y) + 0.5f;
+  const float rx = GrainF(m + 0u) * px + GrainF(m + 1u) * py + GrainF(m + 2u) - 0.5f;
+  const float ry = GrainF(m + 3u) * px + GrainF(m + 4u) * py + GrainF(m + 5u) - 0.5f;
+  const int   k  = int(GrainU(ALCEDO_VK_FG_AGGREGATE));
+  const float offset = 0.5f * float(k - 1) - 0.5f;
+  const int   base_x = int(floor(rx - offset));
+  const int   base_y = int(floor(ry - offset));
+  const uint  seed   = GrainU(ALCEDO_VK_FG_SEED);
+  float3      sum    = float3(0.0f, 0.0f, 0.0f);
+  for (int j = 0; j < k; ++j) {
+    for (int i = 0; i < k; ++i) {
+      const uint3 bits = GrainHash3(uint(base_x + i), uint(base_y + j), seed);
+      sum.x += GrainGaussian(bits.x);
+      sum.y += GrainGaussian(bits.y);
+      sum.z += GrainGaussian(bits.z);
+    }
+  }
+  const float inverse = GrainF(ALCEDO_VK_FG_INVERSE_AGGREGATE);
+  sum.x *= inverse;
+  sum.y *= inverse;
+  sum.z *= inverse;
+  return sum;
+}
+
+/// Rule 'grain_layer_mix': N = L u (FilmGrainMix).
+static float3 GrainMix(float3 unit) {
+  const uint m = ALCEDO_VK_FG_MIX;
+  return float3(GrainF(m + 0u) * unit.x, GrainF(m + 1u) * unit.x + GrainF(m + 2u) * unit.y,
+                GrainF(m + 3u) * unit.x + GrainF(m + 4u) * unit.y + GrainF(m + 5u) * unit.z);
+}
+
+static float GrainWeight(uint channel, int tap) {
+  return GrainF(ALCEDO_VK_FG_WEIGHTS + channel * uint(ALCEDO_VK_FG_TAPS) + uint(tap));
+}
+
+// ---- film_grain_tile.h -----------------------------------------------------------------------
+
+static int GrainTileSharedFloatsFor(int halo, int tile_rows, int band_rows) {
+  return 3 * (band_rows * (ALCEDO_VK_FG_TILE + 2 * halo) + (tile_rows + 2 * halo) * ALCEDO_VK_FG_TILE);
+}
+
+/// FilmGrainTileBandRows.
+static int GrainTileBandRows(int halo, int tile_rows) {
+  const int rows = tile_rows + 2 * halo;
+  return GrainTileSharedFloatsFor(halo, tile_rows, rows) * 4 <= ALCEDO_VK_FG_SHARED_LIMIT
+             ? rows
+             : ALCEDO_VK_FG_TILE;
+}
+
+/// G-noise and G-blur-x of the tile of workgroup (@p group_x, @p group_y) into the horizontal blur
+/// image of `g_grain_tile` (FilmGrainTileAcross). Every lane of the workgroup calls it, after
+/// GrainCopyWords: it has the barriers of the bands.
+static void GrainTileAcross(int halo, int tile_rows, int group_x, int group_y, int lane) {
+  const int columns   = ALCEDO_VK_FG_TILE + 2 * halo;
+  const int span_rows = tile_rows + 2 * halo;
+  const int band_rows = GrainTileBandRows(halo, tile_rows);
+  const int plane     = band_rows * columns;
+  const int band      = ALCEDO_VK_FG_TILE * span_rows;
+  const int across    = 3 * plane;
+  const int x0        = group_x * ALCEDO_VK_FG_TILE - halo;
+  const int y0        = group_y * tile_rows - halo;
+  for (int band_row = 0; band_row < span_rows; band_row += band_rows) {
+    const int rows = min(band_rows, span_rows - band_row);
+    // G-noise: one aggregate noise for each texel of the band.
+    for (int index = lane; index < rows * columns; index += ALCEDO_VK_FG_TILE_THREADS) {
+      const float3 value = GrainAggregateNoise(x0 + index % columns, y0 + band_row + index / columns);
+      g_grain_tile[index]             = value.x;
+      g_grain_tile[plane + index]     = value.y;
+      g_grain_tile[2 * plane + index] = value.z;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    // G-blur-x of the band at the 16 centre columns.
+    for (int index = lane; index < rows * ALCEDO_VK_FG_TILE; index += ALCEDO_VK_FG_TILE_THREADS) {
+      const int row    = index / ALCEDO_VK_FG_TILE;
+      const int column = index % ALCEDO_VK_FG_TILE;
+      const int centre = row * columns + column + halo;
+      float     r      = g_grain_tile[centre] * GrainWeight(0u, 0);
+      float     g      = g_grain_tile[plane + centre] * GrainWeight(1u, 0);
+      float     b      = g_grain_tile[2 * plane + centre] * GrainWeight(2u, 0);
+      for (int tap = 1; tap <= halo; ++tap) {
+        r += (g_grain_tile[centre - tap] + g_grain_tile[centre + tap]) * GrainWeight(0u, tap);
+        g += (g_grain_tile[plane + centre - tap] + g_grain_tile[plane + centre + tap]) *
+             GrainWeight(1u, tap);
+        b += (g_grain_tile[2 * plane + centre - tap] + g_grain_tile[2 * plane + centre + tap]) *
+             GrainWeight(2u, tap);
+      }
+      const int out                          = (band_row + row) * ALCEDO_VK_FG_TILE + column;
+      g_grain_tile[across + out]             = r;
+      g_grain_tile[across + band + out]      = g;
+      g_grain_tile[across + 2 * band + out]  = b;
+    }
+    // The next band overwrites the noise, and the vertical blur reads every band.
+    GroupMemoryBarrierWithGroupSync();
+  }
+}
+
+/// G-blur-y, the unit field, and the mix at row @p tile_row and column @p column of the tile,
+/// after GrainTileAcross (FilmGrainTileGrain). Returns the mixed unit grain N of the pixel.
+static float3 GrainTileGrain(int halo, int tile_rows, int tile_row, int column) {
+  const int columns   = ALCEDO_VK_FG_TILE + 2 * halo;
+  const int span_rows = tile_rows + 2 * halo;
+  const int plane     = GrainTileBandRows(halo, tile_rows) * columns;
+  const int band      = ALCEDO_VK_FG_TILE * span_rows;
+  const int across    = 3 * plane;
+  const int centre    = across + (tile_row + halo) * ALCEDO_VK_FG_TILE + column;
+  float     r         = g_grain_tile[centre] * GrainWeight(0u, 0);
+  float     g         = g_grain_tile[band + centre] * GrainWeight(1u, 0);
+  float     b         = g_grain_tile[2 * band + centre] * GrainWeight(2u, 0);
+  for (int tap = 1; tap <= halo; ++tap) {
+    const int above = centre - tap * ALCEDO_VK_FG_TILE;
+    const int below = centre + tap * ALCEDO_VK_FG_TILE;
+    r += (g_grain_tile[above] + g_grain_tile[below]) * GrainWeight(0u, tap);
+    g += (g_grain_tile[band + above] + g_grain_tile[band + below]) * GrainWeight(1u, tap);
+    b += (g_grain_tile[2 * band + above] + g_grain_tile[2 * band + below]) * GrainWeight(2u, tap);
+  }
+  const uint s = ALCEDO_VK_FG_INVERSE_WEIGHT_SQUARE;
+  return GrainMix(float3(r * GrainF(s + 0u), g * GrainF(s + 1u), b * GrainF(s + 2u)));
+}
+
+/// The halo of the field: the largest blur radius of the three channels.
+static int GrainHalo() { return GrainI(ALCEDO_VK_FG_HALO); }
+
+// ---- film_grain_post.h -----------------------------------------------------------------------
+
+static const uint kGrainPost = ALCEDO_VK_FG_FIELD_WORDS;
+
+static float GrainPostClamp01(float value) {
+  return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+}
+
+/// T(q) of film_grain_post.h for channel @p channel (FilmGrainPostTone).
+static float GrainPostTone(uint channel, float q) {
+  const float low     = GrainF(kGrainPost + ALCEDO_VK_FG_POST_LOW + channel);
+  const float high    = GrainF(kGrainPost + ALCEDO_VK_FG_POST_HIGH + channel);
+  const float density = low + (high - low) * q;
+  return sqrt(q * (1.0f - q)) *
+         GrainCurveSigma(kGrainPost + ALCEDO_VK_FG_POST_CURVES + channel * ALCEDO_VK_FG_CURVE_WORDS,
+                         density);
+}
+
+/// FilmGrainPostToneCoordinate.
+static float GrainPostToneCoordinate(float relative) {
+  return relative >= 1.0f ? 1.0f : CeSrgbEncode(GrainPostClamp01(relative));
+}
+
+static float GrainPostSmoothstep(float edge0, float edge1, float value) {
+  const float t = GrainPostClamp01((value - edge0) / (edge1 - edge0));
+  return t * t * (3.0f - 2.0f * t);
+}
+
+/// FilmGrainPostScaledCode.
+static float GrainPostScaledCode(int transfer, float code, float light, float error) {
+  float inverse_gamma = 0.0f;
+  if (transfer == CE_TF_LINEAR) inverse_gamma = 1.0f;
+  if (transfer == CE_TF_GAMMA_2_2) inverse_gamma = 1.0f / CE_GAMMA_2_2_EXPONENT;
+  if (transfer == CE_TF_GAMMA_2_6) inverse_gamma = 1.0f / CE_GAMMA_2_6_EXPONENT;
+  if (transfer == CE_TF_GAMMA_1_8) inverse_gamma = 1.0f / CE_GAMMA_1_8_EXPONENT;
+  if (transfer == CE_TF_BT1886) inverse_gamma = 1.0f / CE_BT1886_GAMMA;
+  if (inverse_gamma > 0.0f) {
+    return code * AlcedoExp(-error * inverse_gamma);
+  }
+  if (transfer == CE_TF_SRGB && code > 0.04045f) {
+    const float scaled = (code + 0.055f) * AlcedoExp(-error * (1.0f / 2.4f)) - 0.055f;
+    if (scaled > 0.04045f) {
+      return scaled;
+    }
+  }
+  return CeEncode(transfer, light * AlcedoExp(-error));
+}
+
+/// FilmGrainPostChannel.
+static float GrainPostChannel(uint channel, float code, float light, float q, float unit,
+                              float brighten) {
+  if (!(light > 0.0f)) {
+    return code;
+  }
+  float error = GrainF(kGrainPost + ALCEDO_VK_FG_POST_STRENGTH) *
+                GrainF(kGrainPost + ALCEDO_VK_FG_POST_PIXEL_FACTOR + channel) *
+                GrainF(kGrainPost + ALCEDO_VK_FG_POST_TONE_SCALE + channel) *
+                GrainPostTone(channel, q) * unit;
+  if (error == 0.0f) {
+    return code;
+  }
+  error = error < 0.0f ? error * brighten : error;
+  return GrainPostScaledCode(GrainI(kGrainPost + ALCEDO_VK_FG_POST_TRANSFER), code, light, error);
+}
+
+/// Applies the grain @p unit to the display code values @p code (FilmGrainPostPixel).
+static float3 GrainPostPixel(float3 code, float3 unit) {
+  const int   transfer  = GrainI(kGrainPost + ALCEDO_VK_FG_POST_TRANSFER);
+  const float scale     = GrainF(kGrainPost + ALCEDO_VK_FG_POST_DECODE_SCALE);
+  const float lr        = CeDecode(transfer, code.x);
+  const float lg        = CeDecode(transfer, code.y);
+  const float lb        = CeDecode(transfer, code.z);
+  const float qr        = GrainPostToneCoordinate(lr * scale);
+  const float qg        = GrainPostToneCoordinate(lg * scale);
+  const float qb        = GrainPostToneCoordinate(lb * scale);
+  // Near white, a negative density error (a brighter cloud) gets smaller.
+  const float highlight = GrainPostSmoothstep(0.72f, 0.96f, (qr + qg + qb) * (1.0f / 3.0f));
+  const float brighten  = 1.0f + (0.12f - 1.0f) * highlight;
+  return float3(GrainPostChannel(0u, code.x, lr, qr, unit.x, brighten),
+                GrainPostChannel(1u, code.y, lg, qg, unit.y, brighten),
+                GrainPostChannel(2u, code.z, lb, qb, unit.z, brighten));
+}
+
+// ---- film_grain_negative.h -------------------------------------------------------------------
+
+static const uint kGrainNegative = ALCEDO_VK_FG_FIELD_WORDS;
+
+/// The node form of the layer curve from word @p curve at the dye amount @p value
+/// (FilmGrainNodeCurveSigma).
+static float GrainNodeCurveSigma(uint curve, float value) {
+  uint segment = 0u;
+  if (GrainF(curve + ALCEDO_VK_FG_NODE_X + segment + 8u) <= value) segment += 8u;
+  if (GrainF(curve + ALCEDO_VK_FG_NODE_X + segment + 4u) <= value) segment += 4u;
+  if (GrainF(curve + ALCEDO_VK_FG_NODE_X + segment + 2u) <= value) segment += 2u;
+  if (GrainF(curve + ALCEDO_VK_FG_NODE_X + segment + 1u) <= value) segment += 1u;
+  const int last = GrainI(curve + ALCEDO_VK_FG_NODE_LAST_SEGMENT);
+  segment        = int(segment) < last ? segment : uint(last);
+  float t = (value - GrainF(curve + ALCEDO_VK_FG_NODE_X + segment)) *
+            GrainF(curve + ALCEDO_VK_FG_NODE_INVERSE_WIDTH + segment);
+  t       = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+  const float low = GrainF(curve + ALCEDO_VK_FG_NODE_SIGMA + segment);
+  return low + (GrainF(curve + ALCEDO_VK_FG_NODE_SIGMA + segment + 1u) - low) * t;
+}
+
+/// FilmGrainNegativeLayer.
+static float GrainNegativeLayer(uint layer, float record, float unit) {
+  const float sign   = GrainF(kGrainNegative + ALCEDO_VK_FG_NEGATIVE_RECORD_SIGN);
+  const float amount = GrainF(kGrainNegative + ALCEDO_VK_FG_NEGATIVE_DYE_MAX + layer) + sign * record;
+  const float change =
+      GrainF(kGrainNegative + ALCEDO_VK_FG_NEGATIVE_SCALE + layer) *
+      GrainNodeCurveSigma(kGrainNegative + ALCEDO_VK_FG_NEGATIVE_CURVES + layer * ALCEDO_VK_FG_NODE_WORDS,
+                          amount) *
+      unit;
+  return record + sign * change;
+}
+
+/// Adds the grain @p unit to the record @p record of one pixel (FilmGrainNegativeRecord).
+static float3 GrainNegativeRecord(float3 record, float3 unit) {
+  return float3(GrainNegativeLayer(0u, record.x, unit.x), GrainNegativeLayer(1u, record.y, unit.y),
+                GrainNegativeLayer(2u, record.z, unit.z));
+}

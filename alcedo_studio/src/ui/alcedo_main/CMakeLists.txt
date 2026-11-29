@@ -644,6 +644,12 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE)
 else()
     add_executable(alcedo_main ${ALCEDO_MAIN_SOURCES})
 endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan renderers read the kernel modules and inventories of the build folder
+    # (ALCEDO_VULKAN_KERNEL_BUILD_ROOT); without them every Vulkan render fails with "the kernel
+    # ... is not in the kernel inventory".
+    add_dependencies(alcedo_main AlcedoVulkanKernels)
+endif()
 
 add_executable(alcedo_update_installer
     "${ALCEDO_SRC_ROOT}/app/update_installer_main.cpp"

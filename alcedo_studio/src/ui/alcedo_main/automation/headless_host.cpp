@@ -55,8 +55,9 @@ auto ParseBackendToken(const QString& token) -> std::optional<editor_rhi::Editor
 /// The saved Settings > Acceleration choice, read with the default settings format so that
 /// `--settings-dir` applies.
 auto ReadConfiguredBackend() -> std::optional<editor_rhi::EditorBackend> {
-  const QSettings settings;
-  const QString   stored = settings.value(QLatin1String(kAcceleratorBackendSettingsKey)).toString();
+  QSettings     settings;
+  const QString stored =
+      editor_rhi::ReadSavedBackendWithVulkanDefault(settings, kAcceleratorBackendSettingsKey);
   if (stored.trimmed().isEmpty()) {
     return std::nullopt;
   }
@@ -120,6 +121,9 @@ auto RunHostSession(QCoreApplication& app, const HeadlessHostOptions& options,
   HeadlessFrameSink         frame_sink;
   ui::ApplicationModuleHost host;
   host.project()->SetRuntimeAcceleratorPreference(HeadlessAcceleratorPreference(backend));
+  if (options.batch_backend.has_value()) {
+    host.project()->SetRuntimeBatchAcceleratorPreference(options.batch_backend);
+  }
 
   if (!host.editor_session()->BindHeadlessPresentationSink(&frame_sink, options.viewport_width,
                                                            options.viewport_height)) {
@@ -172,6 +176,8 @@ auto HeadlessAcceleratorPreference(editor_rhi::EditorBackend backend)
       return AcceleratorBackendPreference::OpenCL;
     case editor_rhi::EditorBackend::Metal:
       return AcceleratorBackendPreference::Metal;
+    case editor_rhi::EditorBackend::Vulkan:
+      return AcceleratorBackendPreference::Vulkan;
   }
   return AcceleratorBackendPreference::CPU;
 }
@@ -262,6 +268,14 @@ auto ParseHeadlessHostOptions(const QStringList& arguments, HeadlessHostOptions*
         *error = QStringLiteral("--editor-backend must be cuda, opencl, or metal");
         return false;
       }
+    } else if (argument == QLatin1String("--batch-backend")) {
+      QString value;
+      if (!take_value(&value)) return false;
+      if (value.trimmed().toLower() != QLatin1String("vulkan")) {
+        *error = QStringLiteral("--batch-backend must be vulkan");
+        return false;
+      }
+      options->batch_backend = AcceleratorBackendPreference::Vulkan;
     } else if (argument == QLatin1String("--viewport")) {
       QString value;
       if (!take_value(&value)) return false;
@@ -330,20 +344,48 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
   };
 
   std::optional<editor_rhi::EditorBackend> backend = options.editor_backend;
+  auto source = editor_rhi::EditorBackendSource::CommandLine;
   if (!backend.has_value()) {
     backend = ReadConfiguredBackend();
+    source  = editor_rhi::EditorBackendSource::Settings;
   }
   if (!backend.has_value()) {
     backend = editor_rhi::DefaultEditorBackendForPlatform();
+    source  = editor_rhi::EditorBackendSource::Default;
   }
   if (!backend.has_value()) {
     ReportFailure(QStringLiteral("no editor backend is available for this platform and build"));
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }
-  if (const QString backend_error = StartHeadlessEditorBackend(*backend);
-      !backend_error.isEmpty()) {
+  QString backend_error = StartHeadlessEditorBackend(*backend);
+  // This release falls back from Vulkan to OpenCL when Vulkan cannot start, as the GUI start does
+  // (user decision 2026-11-29, #1036 VK19). --editor-backend vulkan has no fallback.
+  if (!backend_error.isEmpty() && *backend == editor_rhi::EditorBackend::Vulkan) {
+    if (const auto fallback = editor_rhi::VulkanFallbackBackend(source)) {
+      qCWarning(diag::appLog).noquote()
+          << QStringLiteral("editor.backend.vulkan_fallback backend=%1 error=%2")
+                 .arg(QLatin1String(editor_rhi::ToString(*fallback)), backend_error);
+      editor_rhi::RecordVulkanFallback(backend_error.toStdString());
+      backend       = fallback;
+      backend_error = StartHeadlessEditorBackend(*backend);
+    }
+  }
+  if (!backend_error.isEmpty()) {
     ReportFailure(backend_error);
     return finish(Exit(HeadlessHostExitCode::BackendError));
+  }
+  if (options.batch_backend.has_value()) {
+    // The batch backend must start now; a render does not choose another one later.
+    try {
+      (void)ResolveAcceleratorBackend(*options.batch_backend);
+    } catch (const std::exception& exception) {
+      ReportFailure(QStringLiteral("batch backend %1 cannot start: %2")
+                        .arg(QLatin1String(AcceleratorBackendPreferenceToString(
+                                 *options.batch_backend)
+                                               .data()),
+                             QString::fromUtf8(exception.what())));
+      return finish(Exit(HeadlessHostExitCode::BackendError));
+    }
   }
   qCInfo(diag::appLog).noquote()
       << QStringLiteral("editor.backend=%1").arg(QLatin1String(editor_rhi::ToString(*backend)));

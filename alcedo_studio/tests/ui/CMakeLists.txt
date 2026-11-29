@@ -691,17 +691,17 @@ target_link_libraries(PresetPreviewControllerTest PRIVATE BrowserPreviewImage)
 alcedo_register_test_target(PresetPreviewControllerTest ui)
 
 # Phase 0: deterministic editor RHI checks (backend parse, fixtures, lease schema).
-add_executable(EditorRhiContractsTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_rhi_contracts_test.cpp
+add_executable(EditorRhiBackendTypesTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_rhi_backend_types_test.cpp
 )
-target_include_directories(EditorRhiContractsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(EditorRhiContractsTest PRIVATE
-    EditorRhiContracts
+target_include_directories(EditorRhiBackendTypesTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(EditorRhiBackendTypesTest PRIVATE
+    EditorRhiBackendTypes
     GTest::gtest_main
     Qt6::Core
 )
-alcedo_ui_gtest_discover_tests(EditorRhiContractsTest TEST_PREFIX "EditorRhiContractsTest.")
-alcedo_register_test_target(EditorRhiContractsTest ui)
+alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
+alcedo_register_test_target(EditorRhiBackendTypesTest ui)
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)
@@ -759,6 +759,27 @@ if(TARGET EditorRhiHarness)
       LABELS "gpu;editor_rhi;cuda;production"
       WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
     )
+  endif()
+  if(WIN32 AND ALCEDO_VULKAN_ENABLED)
+    # Phase VK18 of #1036: the production viewport on Qt Quick Vulkan with the Vulkan lease adapter.
+    foreach(_vk_case IN ITEMS lease-presentation continuous-submit hide-show minimize-restore
+                              renderer-recreation)
+      string(REPLACE "-" ";" _vk_words "${_vk_case}")
+      set(_vk_name "")
+      foreach(_vk_word IN LISTS _vk_words)
+        string(SUBSTRING "${_vk_word}" 0 1 _vk_first)
+        string(SUBSTRING "${_vk_word}" 1 -1 _vk_rest)
+        string(TOUPPER "${_vk_first}" _vk_first)
+        string(APPEND _vk_name "${_vk_first}${_vk_rest}")
+      endforeach()
+      add_test(NAME EditorRhiHarness.VulkanProduction${_vk_name}
+        COMMAND EditorRhiHarness --editor-backend=vulkan --case=production-${_vk_case}
+      )
+      set_tests_properties(EditorRhiHarness.VulkanProduction${_vk_name} PROPERTIES
+        LABELS "gpu;editor_rhi;vulkan;production"
+        WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
+      )
+    endforeach()
   endif()
 endif()
 
@@ -2640,6 +2661,17 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST MaskCoveragePresentationMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
+if(ALCEDO_VULKAN_ENABLED AND WIN32)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device.
+    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(MaskCoveragePresentationTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
+        TEST_PREFIX "MaskCoveragePresentationTest.Vulkan."
+        TEST_LIST MaskCoveragePresentationVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+endif()
 alcedo_register_test_target(MaskCoveragePresentationTest ui)
 
 # Windows display ICC plan W1: the display table and the 8-bit image conversion with LittleCMS.
@@ -2774,6 +2806,17 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST ViewportCoverageCompositeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
+if(ALCEDO_VULKAN_ENABLED AND WIN32)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device.
+    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(ViewportCoverageCompositeTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
+        TEST_PREFIX "ViewportCoverageCompositeTest.Vulkan."
+        TEST_LIST ViewportCoverageCompositeVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+endif()
 alcedo_register_test_target(ViewportCoverageCompositeTest ui)
 
 # Mask ranges MR3: the coverage of one probed Mask from the photo render, in the viewport coverage
@@ -2822,6 +2865,17 @@ if(ALCEDO_METAL_ENABLED)
         TEST_PREFIX "MaskRangeCoverageProbeTest.Metal."
         TEST_LIST MaskRangeCoverageProbeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
+endif()
+if(ALCEDO_VULKAN_ENABLED AND WIN32)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device.
+    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(MaskRangeCoverageProbeTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
+        TEST_PREFIX "MaskRangeCoverageProbeTest.Vulkan."
+        TEST_LIST MaskRangeCoverageProbeVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
 endif()
 alcedo_register_test_target(MaskRangeCoverageProbeTest ui)
 
@@ -3405,6 +3459,20 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED)
   )
   set_tests_properties(EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped PROPERTIES
     LABELS "gpu;cuda;preview_performance"
+    TIMEOUT 1800
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
+  )
+endif()
+
+if(WIN32 AND ALCEDO_VULKAN_ENABLED)
+  # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan.
+  add_test(NAME EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped
+    COMMAND ${CMAKE_COMMAND} -E env
+      ALCEDO_TEST_EDITOR_BACKEND=vulkan
+      $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
+  )
+  set_tests_properties(EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped PROPERTIES
+    LABELS "gpu;vulkan;preview_performance"
     TIMEOUT 1800
     WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
   )
