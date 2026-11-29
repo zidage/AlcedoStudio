@@ -72,7 +72,7 @@ struct LinearizeRgbPushConstants {
   RawRgbLinearizationParams params;
   uint32_t                  reserved = 0;  ///< pads the block to the 8-byte struct alignment
 };
-static_assert(sizeof(LinearizeRgbPushConstants) == 48);
+static_assert(sizeof(LinearizeRgbPushConstants) == 64);
 
 /// Push constants of `to_linear_ref_u16_to_f32` (scalar layout).
 struct ToLinearRefPushConstants {

@@ -9,14 +9,16 @@
 
 #include "raw_utils.slangh"
 
-// RawRgbLinearizationParams: 28 bytes, the struct of raw_rgb_linearization_params.hpp.
+// RawRgbLinearizationParams: 44 bytes, the struct of raw_rgb_linearization_params.hpp.
 struct RawRgbLinearizationParams {
   float black[3];
   float scale[3];
   uint  integer_codes;
+  uint  clamp_to_range;  // 1: each channel clamped to [0, range_max] (the AI Denoise input)
+  float range_max[3];
 };
 
-// LinearizeRgbPushConstants: 48 bytes.
+// LinearizeRgbPushConstants: 64 bytes.
 struct LinearizeRgbPushConstants {
   float*                    rgba;  // width * height RGBA values, row-major
   uint                      width;
@@ -47,12 +49,17 @@ static uint LoadU16(uint64_t base, uint index) {
   return (word >> ((uint(address) & 2u) * 8u)) & 0xFFFFu;
 }
 
-static float LinearizeChannel(float value, float black, float scale, uint integer_codes) {
+static float LinearizeChannel(float value, float black, float scale, uint integer_codes,
+                              uint clamp_to_range, float range_max) {
   value -= black;
   if (integer_codes != 0) {
     value = max(value, 0.0f);
   }
-  return value * scale;
+  value *= scale;
+  if (clamp_to_range != 0) {
+    value = min(max(value, 0.0f), range_max);
+  }
+  return value;
 }
 
 // One call for each channel, with constant indices into the parameter arrays: with a loop that
@@ -66,12 +73,15 @@ void linearize_rgb(uint3 id: SV_DispatchThreadID, uniform LinearizeRgbPushConsta
   }
   const RawRgbLinearizationParams params = push.params;
   const uint                      base   = (id.y * push.width + id.x) * 4;
-  push.rgba[base] =
-      LinearizeChannel(push.rgba[base], params.black[0], params.scale[0], params.integer_codes);
+  push.rgba[base]     = LinearizeChannel(push.rgba[base], params.black[0], params.scale[0],
+                                         params.integer_codes, params.clamp_to_range,
+                                         params.range_max[0]);
   push.rgba[base + 1] = LinearizeChannel(push.rgba[base + 1], params.black[1], params.scale[1],
-                                         params.integer_codes);
+                                         params.integer_codes, params.clamp_to_range,
+                                         params.range_max[1]);
   push.rgba[base + 2] = LinearizeChannel(push.rgba[base + 2], params.black[2], params.scale[2],
-                                         params.integer_codes);
+                                         params.integer_codes, params.clamp_to_range,
+                                         params.range_max[2]);
   push.rgba[base + 3] = 1.0f;
 }
 

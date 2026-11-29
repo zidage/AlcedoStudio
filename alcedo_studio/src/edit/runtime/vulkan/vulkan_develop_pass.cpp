@@ -24,6 +24,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/develop_raster_input.hpp"
 #include "edit/graph/graph_ids.hpp"
+#include "edit/runtime/develop_ai_denoise.hpp"
 #include "edit/runtime/develop_demosaic.hpp"
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 #include "edit/runtime/lens/vulkan/vulkan_lens_calib.hpp"
@@ -142,6 +143,7 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
     return std::nullopt;
   }
   if (input.input_kind == RawInputKind::DebayeredRgb ||
+      input.input_kind == RawInputKind::DenoisedRgb ||
       plan.source.kind == DevelopInputKind::DirectRgb) {
     if (input.pixels.format != HostPixelFormat::F32Rgba ||
         input.pixels.stride_bytes != width * 4 * sizeof(float)) {
@@ -163,8 +165,8 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
   return RequireNeuralRequest(input);
 }
 
-/// `DebayeredRgb` and `DirectRgb`: the upload is linearized in place, then optionally
-/// reconstructed, then cropped and oriented into @p decoded.
+/// `DebayeredRgb`, `DenoisedRgb` (the AI Denoise input), and `DirectRgb`: the upload is linearized
+/// in place, then optionally reconstructed, then cropped and oriented into @p decoded.
 void EncodeRgbInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
                     VulkanBackend::Texture2D& decoded) {
   auto&      backend = device.Workspace().Device();
@@ -179,7 +181,7 @@ void EncodeRgbInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   {
     diag::PreviewSubStageInterval linearize(diag::PreviewSubStageKind::Linearize);
     vulkan::raw::EncodeLinearizeRgb(backend, context, {&source, 0}, width, height,
-                                    input.rgb_linearization.value_or(RawRgbLinearizationParams{}));
+                                    DevelopRgbLinearization(input, hlr));
   }
   const RectI crop = CropOrFull(input, width, height);
   if (hlr && input.rgb_linearization.has_value()) {
@@ -389,9 +391,9 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
 /// open recording (the OpenCL form copies to a buffer and waits for the queue).
 void EncodeLensCalibration(VulkanRenderDevice& device, const ExecutionPlan& plan,
                            const PreparedRawInput& input, const DevelopPayload& develop_params) {
-  const auto params = LensCalibrationResolver::Resolve(develop_params, input.color_context,
-                                                       plan.source.develop_output_extent,
-                                                       input.dng_warp_rectilinear.has_value());
+  const auto params = LensCalibrationResolver::Resolve(
+      develop_params, input.color_context, plan.source.develop_output_extent,
+      dng::CorrectionsOf(input.dng_warp_rectilinear));
   if (!params.has_value()) {
     return;
   }
@@ -465,6 +467,7 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
   if (input.input_kind == RawInputKind::RasterRgb) {
     EncodeRasterInput(device, input, document, decoded.Texture());
   } else if (input.input_kind == RawInputKind::DebayeredRgb ||
+             input.input_kind == RawInputKind::DenoisedRgb ||
              plan.source.kind == DevelopInputKind::DirectRgb) {
     EncodeRgbInput(device, input, hlr, decoded.Texture());
   } else {
