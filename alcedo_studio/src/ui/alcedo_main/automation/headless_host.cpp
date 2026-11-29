@@ -175,6 +175,8 @@ auto HeadlessAcceleratorPreference(editor_rhi::EditorBackend backend)
       return AcceleratorBackendPreference::OpenCL;
     case editor_rhi::EditorBackend::Metal:
       return AcceleratorBackendPreference::Metal;
+    case editor_rhi::EditorBackend::Vulkan:
+      return AcceleratorBackendPreference::Vulkan;
   }
   return AcceleratorBackendPreference::CPU;
 }

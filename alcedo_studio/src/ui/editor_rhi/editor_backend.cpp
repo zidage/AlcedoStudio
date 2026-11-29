@@ -53,6 +53,9 @@ auto ParseEditorBackendToken(std::string_view token) -> std::optional<EditorBack
   if (lower == "metal") {
     return EditorBackend::Metal;
   }
+  if (lower == "vulkan") {
+    return EditorBackend::Vulkan;
+  }
   return std::nullopt;
 }
 
@@ -70,7 +73,7 @@ auto ParseEditorBackendArgs(int argc, char** argv) -> EditorBackendParseResult {
   result.backend = ParseEditorBackendToken(*value);
   if (!result.backend.has_value()) {
     result.error = "invalid --editor-backend value \"" + std::string(*value) +
-                   "\"; expected cuda, opencl, or metal";
+                   "\"; expected cuda, opencl, metal, or vulkan";
   }
   return result;
 }
@@ -83,6 +86,8 @@ auto ToString(EditorBackend backend) -> const char* {
       return "opencl";
     case EditorBackend::Metal:
       return "metal";
+    case EditorBackend::Vulkan:
+      return "vulkan";
   }
   return "unknown";
 }
@@ -95,13 +100,17 @@ auto QtGraphicsApiName(EditorBackend backend) -> const char* {
       return "OpenGL";
     case EditorBackend::Metal:
       return "Metal";
+    case EditorBackend::Vulkan:
+      return "Vulkan";
   }
   return "unknown";
 }
 
 auto IsBackendSupportedOnThisPlatform(EditorBackend backend) -> bool {
 #if defined(_WIN32)
-  return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl;
+  // Vulkan is a Windows backend; macOS renders with Metal only (user decision 2026-11-28, #1036).
+  return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl ||
+         backend == EditorBackend::Vulkan;
 #elif defined(__APPLE__)
   return backend == EditorBackend::Metal;
 #else
@@ -129,6 +138,12 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
 #endif
     case EditorBackend::Metal:
 #if defined(HAVE_METAL)
+      return true;
+#else
+      return false;
+#endif
+    case EditorBackend::Vulkan:
+#if defined(HAVE_VULKAN)
       return true;
 #else
       return false;

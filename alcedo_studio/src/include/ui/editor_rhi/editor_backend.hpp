@@ -15,6 +15,7 @@ enum class EditorBackend {
   Cuda,    // Windows: CUDA pipeline + Qt Quick Direct3D 11
   OpenCl,  // Windows: OpenCL pipeline + Qt Quick OpenGL
   Metal,   // macOS: Metal pipeline + Qt Quick Metal
+  Vulkan,  // Windows development builds (#1036): Vulkan pipeline + Qt Quick Vulkan
 };
 
 struct EditorBackendParseResult {
@@ -23,7 +24,7 @@ struct EditorBackendParseResult {
   bool                         present = false;  // true when --editor-backend was provided
 };
 
-// Accepts "cuda", "opencl", "metal" (case-insensitive). Empty string is invalid.
+// Accepts "cuda", "opencl", "metal", "vulkan" (case-insensitive). Empty string is invalid.
 [[nodiscard]] auto ParseEditorBackendToken(std::string_view token)
     -> std::optional<EditorBackend>;
 

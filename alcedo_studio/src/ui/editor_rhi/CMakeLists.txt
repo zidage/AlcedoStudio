@@ -2,7 +2,7 @@
 
 set(ALCEDO_EDITOR_RHI_ROOT "${ALCEDO_SRC_ROOT}/ui/editor_rhi")
 
-set(EDITOR_RHI_CONTRACT_SRCS
+set(EDITOR_RHI_BACKEND_TYPE_SRCS
     "${ALCEDO_EDITOR_RHI_ROOT}/editor_backend.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/frame_presentation_lease.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/native_resource_counters.cpp"
@@ -23,23 +23,24 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED)
     )
 endif()
 
-def_library(EditorRhiContracts
-    SOURCES ${EDITOR_RHI_CONTRACT_SRCS}
+def_library(EditorRhiBackendTypes
+    SOURCES ${EDITOR_RHI_BACKEND_TYPE_SRCS}
     PUBLIC_DEPS Qt6::Core AlcedoLog
 )
 if(ALCEDO_CUDA_ENABLED)
-    target_compile_definitions(EditorRhiContracts PUBLIC HAVE_CUDA)
+    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_CUDA)
 endif()
 if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditorRhiContracts PUBLIC HAVE_OPENCL)
+    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_OPENCL)
 endif()
 if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(EditorRhiContracts PUBLIC HAVE_METAL)
+    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
 endif()
 
 set(EDITOR_RHI_UNIFIED_VIEWPORT_SRCS
     ${EDITOR_RHI_STARTUP_SRCS}
     "${ALCEDO_EDITOR_RHI_ROOT}/lease_target_adapters.cpp"
+    "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_lease_adapter.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/direct_present_queue.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/direct_frame_sink.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/viewport_mask_coverage_sink.cpp"
@@ -86,7 +87,7 @@ endif()
 def_library(EditorRhiViewport
     SOURCES ${EDITOR_RHI_UNIFIED_VIEWPORT_SRCS}
     PUBLIC_DEPS
-        EditorRhiContracts
+        EditorRhiBackendTypes
         EditorViewerLogic
         DisplayColorTransform
         WindowDisplayDestination
@@ -115,6 +116,11 @@ endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiViewport PUBLIC MetalContext alcedo::metal_cpp)
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan pairing of the editor (#1036, phase VK18): the display device of VulkanContext,
+    # the shared frame images, and Qt Quick on Vulkan.
+    target_link_libraries(EditorRhiViewport PUBLIC VulkanContext)
 endif()
 if(APPLE)
     target_link_libraries(EditorRhiViewport PRIVATE
@@ -153,7 +159,7 @@ def_library(EditorRhiHarnessLib
         ${EDITOR_RHI_STARTUP_SRCS}
         ${EDITOR_RHI_HARNESS_VIEWPORT_SRCS}
     PUBLIC_DEPS
-        EditorRhiContracts
+        EditorRhiBackendTypes
         Qt6::Core
         Qt6::Gui
         Qt6::GuiPrivate
@@ -187,6 +193,9 @@ if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiHarnessLib PUBLIC MetalContext alcedo::metal_cpp)
 endif()
+if(ALCEDO_VULKAN_ENABLED)
+    target_link_libraries(EditorRhiHarnessLib PUBLIC VulkanContext)
+endif()
 if(WIN32)
     target_link_libraries(EditorRhiHarnessLib PRIVATE d3d11 dxgi opengl32)
 endif()
@@ -213,6 +222,11 @@ target_link_libraries(EditorRhiHarness PRIVATE
     Qt6::Quick
     Qt6::Qml
 )
+if(ALCEDO_VULKAN_ENABLED)
+    # The production cases fill a Vulkan frame image with the present copy of the backend.
+    target_link_libraries(EditorRhiHarness PRIVATE EditRuntimeVulkan)
+    add_dependencies(EditorRhiHarness AlcedoVulkanKernels)
+endif()
 if(COMMAND qt_finalize_target)
     qt_finalize_target(EditorRhiHarness)
 elseif(COMMAND qt_finalize_executable)

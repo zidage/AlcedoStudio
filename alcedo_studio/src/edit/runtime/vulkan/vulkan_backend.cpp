@@ -709,6 +709,63 @@ void VulkanBackend::DownloadTexture2D(const Texture2D& texture, std::span<std::b
   DestroyCompletedRetired();
 }
 
+void VulkanBackend::PresentTexture2D(const Texture2D& src, VkImage target,
+                                     std::uint32_t target_width, std::uint32_t target_height,
+                                     CommandContext& command_context) {
+  if (src.Empty() || src.Format() != TextureFormat::Rgba32f) {
+    throw std::runtime_error("VulkanBackend::PresentTexture2D: the source is not an RGBA32F image");
+  }
+  if (target == VK_NULL_HANDLE || target_width != src.Width() || target_height != src.Height()) {
+    throw std::runtime_error("VulkanBackend::PresentTexture2D: the frame image is " +
+                             std::to_string(target_width) + " x " + std::to_string(target_height) +
+                             ", the frame is " + std::to_string(src.Width()) + " x " +
+                             std::to_string(src.Height()));
+  }
+  const VkCommandBuffer command_buffer = BeginCommand(command_context);
+  PrepareImage(src, command_context);
+
+  VkImageMemoryBarrier2 barrier{};
+  barrier.sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+  barrier.srcStageMask        = VK_PIPELINE_STAGE_2_NONE;
+  barrier.srcAccessMask       = VK_ACCESS_2_NONE;
+  barrier.dstStageMask        = VK_PIPELINE_STAGE_2_COPY_BIT;
+  barrier.dstAccessMask       = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  // The producer writes the whole image: the earlier content (released to the display device)
+  // is not kept, so no ownership acquire is needed.
+  barrier.oldLayout           = VK_IMAGE_LAYOUT_UNDEFINED;
+  barrier.newLayout           = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  barrier.image               = target;
+  barrier.subresourceRange    = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  VkDependencyInfo dependency{};
+  dependency.sType                   = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+  dependency.imageMemoryBarrierCount = 1;
+  dependency.pImageMemoryBarriers    = &barrier;
+  functions_->vkCmdPipelineBarrier2(command_buffer, &dependency);
+
+  VkImageCopy region{};
+  region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.extent         = {src.Width(), src.Height(), 1};
+  functions_->vkCmdCopyImage(command_buffer, src.Native(), VK_IMAGE_LAYOUT_GENERAL, target,
+                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+
+  // Release to the display device (plan section 4.2): the image goes to
+  // SHADER_READ_ONLY_OPTIMAL, the layout that the acquire of the display device and Qt use.
+  barrier.srcStageMask        = VK_PIPELINE_STAGE_2_COPY_BIT;
+  barrier.srcAccessMask       = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+  barrier.dstStageMask        = VK_PIPELINE_STAGE_2_NONE;
+  barrier.dstAccessMask       = VK_ACCESS_2_NONE;
+  barrier.oldLayout           = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  barrier.newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  barrier.srcQueueFamilyIndex = context_->PipelineQueue().family_index;
+  barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
+  functions_->vkCmdPipelineBarrier2(command_buffer, &dependency);
+  command_context.NoteWrite();
+  SynchronizeRecordedWork(command_context);
+}
+
 void VulkanBackend::DownloadTexture2DInBands(const Texture2D& texture, std::span<std::byte> out,
                                              CommandContext& command_context) {
   // The export split (plan section 4.2): each band of rows is a copy, a submission, and a wait

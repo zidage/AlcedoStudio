@@ -281,6 +281,20 @@ class VulkanBackend {
   /// Records a copy of @p src to @p dst (same size and format).
   void CopyTexture2D(const Texture2D& src, Texture2D& dst, CommandContext& command_context);
   /**
+   * @brief Copies the RGBA32F @p src into the frame image @p target of the editor viewport and
+   * waits for the copy (phase VK18, plan section 4.2).
+   *
+   * Records the move of the frame image from `VK_IMAGE_LAYOUT_UNDEFINED` (its old content is not
+   * kept) to `TRANSFER_DST_OPTIMAL`, the copy, and the release of the image to
+   * `VK_QUEUE_FAMILY_EXTERNAL` in `SHADER_READ_ONLY_OPTIMAL`; the display device acquires it in
+   * the Qt Quick frame that samples it. Submits the recording with the earlier recorded commands
+   * and waits for every batch, so the frame is complete before the viewport receives it.
+   * @throws std::runtime_error For a texture that is not RGBA32F or a target of another size, and
+   *         the errors of the submission.
+   */
+  void PresentTexture2D(const Texture2D& src, VkImage target, std::uint32_t target_width,
+                        std::uint32_t target_height, CommandContext& command_context);
+  /**
    * @brief Records a copy of @p rectangle of @p src to all of @p dst: the Vulkan form of
    * `OpenClImage::CropTo` (phase VK5).
    * @throws std::runtime_error For an empty texture, two textures of different formats, a

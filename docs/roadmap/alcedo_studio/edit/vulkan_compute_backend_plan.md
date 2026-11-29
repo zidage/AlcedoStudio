@@ -6,8 +6,9 @@ Status: planned. Experiments VX1 to VX5 come first. VX1, VX2, VX3, and VX5 are c
 (2026-11-22, sections 9.1, 9.2, 9.3, and 9.5); VX5 has no restore run of a lost device (section
 9.5). VX4 does not run as an experiment: the neural networks of the product use ONNX Runtime (user
 decision 2026-11-22, A5); VK15 measured the DemosaicNet layers against CUDA (section 9.4). VX2
-changed B5 to two devices and stopped VK18 until the plan has a new resize design (section 9.2).
-VK0 is complete (2026-11-23, #1063). VK1 is complete (2026-11-23, #1065). VK2 is complete
+changed B5 to two devices and stopped VK18 until the plan has a new resize design (section 9.2);
+the user started VK18 on 2026-11-28 with the resize design (#1040, #1041) as an item of VK21 (risk
+R1). VK0 is complete (2026-11-23, #1063). VK1 is complete (2026-11-23, #1065). VK2 is complete
 (2026-11-23, #1067). VK3 is complete (2026-11-23, #1080). VK4 is complete (2026-11-27, #1196).
 VK5 is complete (2026-11-27, #1203). VK6 is complete (2026-11-27, #1209), on the Apple M4 with
 MoltenVK and on Windows. VK7 is complete (2026-11-27, #1211). VK8 is complete (2026-11-27,
@@ -16,7 +17,7 @@ complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is comp
 #1241). VK14 is complete (2026-11-28, #1243). VK15 is complete (2026-11-28, #1246): the user
 reopened it on 2026-11-28 (A5). VK16 is complete (2026-11-28, #1248): the user started it on
 2026-11-28 (A5). VK17 is complete (2026-11-28, #1252), on Windows: macOS renders with Metal only
-(user decision 2026-11-28, section 1.4).
+(user decision 2026-11-28, section 1.4). VK18 is complete (2026-11-28, #1255), on Windows.
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -118,7 +119,7 @@ A development build with `ALCEDO_ENABLE_VULKAN=ON` accepts these values:
 
 | Entry | Value | Available from |
 | --- | --- | --- |
-| QSettings key `gpu/acceleratorBackend` | `vulkan`: export and thumbnails on Vulkan; the editor keeps the default backend until VK18 | VK17 |
+| QSettings key `gpu/acceleratorBackend` | `vulkan`: export and thumbnails on Vulkan (VK17); the editor on the Vulkan pipeline and Qt Quick Vulkan (VK18) | VK17 |
 | `alcedo-cli session start` argument | `--batch-backend vulkan` | VK17 |
 | `--editor-backend=` | `vulkan` | VK18 |
 | Environment variable `ALCEDO_TEST_EDITOR_BACKEND` | `vulkan` | VK18 |
@@ -276,20 +277,25 @@ VulkanContext                      process owner of instance, pipeline device, d
 
 - The pipeline and Qt Quick use two `VkDevice` objects on one `VkPhysicalDevice` (B5). Each
   device has one queue of the graphics family. The pipeline code uses only the pipeline device;
-  Qt Quick uses only the display device. The program uses the display queue only before the first
-  `QQuickWindow` exists (initial image layouts). Qt Quick is the only user of the display queue
-  (VX2, section 9.2). The render devices (editor, thumbnails, export) run on threads of their own
+  Qt Quick uses only the display device. Besides Qt Quick, only the Vulkan lease adapter submits
+  to the display queue (initial image layouts, ownership acquires, frame signals), and only on the
+  render thread of the window, the thread of Qt's own submissions, so no submission of the program
+  runs at the same time as Qt's `vkDeviceWaitIdle` (VX2, section 9.2; VK18 record). The render devices (editor, thumbnails, export) run on threads of their own
   and submit to the pipeline queue only through `VulkanContext::SubmitToPipelineQueue`, which
   holds one lock for `vkQueueSubmit2` (VK2).
 - A frame image for the viewport is an RGBA32F image of the pipeline device, in a dedicated
   allocation exported as `VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT`, and an image with
   the same create info on the display device, bound to the imported memory. The Win32 handle is
   closed after the import. The pipeline releases the image to `VK_QUEUE_FAMILY_EXTERNAL` in
-  `SHADER_READ_ONLY_OPTIMAL`; the viewport renderer acquires it in the same layout in the Qt
-  command buffer (`QRhiCommandBuffer::beginExternal`) of the frame that samples it first. The
+  `SHADER_READ_ONLY_OPTIMAL`; at the import the lease adapter submits the acquire in the same
+  layout on the display queue, before the QRhi frame that samples the image (queue order). The
   display image enters `QRhiTexture::createFrom` with `SHADER_READ_ONLY_OPTIMAL`.
-- A frame image stays unchanged until Qt has begun the second frame after the last frame that
-  sampled it (Qt has two frames in flight). The ring has at least five images.
+- A frame image stays unchanged until every QRhi frame that sampled it has completed: a timeline
+  semaphore of the display device counts the submitted QRhi frames (`afterFrameEnd`), the release
+  of a slot records the last submitted frame, and the producer waits for that value before it
+  writes the image again (`ProducerAcquireWritable`, at most 5 s). The images are the slots of
+  `DirectPresentQueue`, as for CUDA and OpenCL. A target of an old generation is destroyed only
+  when no layer imports it and its frames have completed (VK18 record).
 - The display device enables every supported core feature except `robustBufferAccess`, and the
   extensions of `QRhiVulkanInitParams::preferredExtensionsForImportedDevice()` that the device
   has. Qt reads the features of the physical device and assumes that they are enabled for an
@@ -432,13 +438,20 @@ PipelineExecutor (preference Vulkan)
 Success, editor (from VK18):
 
 ```text
-main: VulkanContext::Create (pipeline device, display device)
-  -> QQuickGraphicsDevice::fromDeviceObjects(physical device, display device, family, queue 0)
+main: ApplyEditorBackendBeforeWindow(Vulkan) -> VulkanContext::InstanceOrCreate (pipeline
+      device, display device) -> QVulkanInstance::setVkInstance
+  -> BindEditorGraphicsToWindow: QQuickGraphicsDevice::fromDeviceObjects(physical device,
+     display device, family, queue)
   -> Renderer<VulkanBackend>::Render -> FramePresenter<VulkanBackend>::Present
-       writes the exported frame image, releases it to VK_QUEUE_FAMILY_EXTERNAL, waits its fence
-  -> IFrameSink (Vulkan image target: the imported display image) -> DirectPresentQueue
-  -> EditorViewportRenderer: acquire barrier (beginExternal), QRhiTexture::createFrom(VkImage)
-  -> viewport composite pass (scaleZoom.y = -1 when !QRhi::isYUpInNDC())
+       -> DirectFrameSink::MapResourceForWrite (VulkanDevice) -> ProducerAcquireWritable
+          (waits for the QRhi frames that sampled the slot)
+       -> VulkanBackend::PresentTexture2D: copy into the frame image, release to
+          VK_QUEUE_FAMILY_EXTERNAL in SHADER_READ_ONLY_OPTIMAL, wait
+  -> DirectPresentQueue -> EditorViewportRenderer::consumeDirectFrames:
+     QRhiTexture::createFrom(display VkImage, SHADER_READ_ONLY_OPTIMAL)
+     -> VulkanLeaseAdapter::NoteRendererImport (acquire on the display queue)
+  -> viewport composite pass (scaleZoom.y and pan.y negated when !QRhi::isYUpInNDC())
+  -> QQuickWindow::afterFrameEnd -> VulkanLeaseAdapter::NoteRendererFrameSubmitted (frame signal)
 ```
 
 Failure:
@@ -621,10 +634,10 @@ test of its kernels (B9).
 | VK15 | Neural network layers | `src/vulkan/nn/` | VK2 | 1500 to 1900 | complete (#1246) |
 | VK16 | DemosaicNet modules and the neural Develop branch | `decoders/processor/nn/` | VK15, VK6 | 1600 to 1950 | complete (#1248) |
 | VK17 | Scope analyzer, host download, `PipelineExecutor`, preference `vulkan` | `edit/scope/`, `edit/pipeline/`, `ui/alcedo_cli/` | VK14, VK16 | 1400 to 1800 | complete (#1252) |
-| VK18 | Editor display on Qt Quick Vulkan | `ui/editor_rhi/`, `ui/alcedo_main/main.cpp` | VK17, VX2, a new resize design (R1) | 1500 to 1900 | stopped (VX2) |
+| VK18 | Editor display on Qt Quick Vulkan | `ui/editor_rhi/`, `ui/alcedo_main/main.cpp` | VK17, VX2 (the resize design R1 moved to VK21) | 1500 to 1900 | complete (#1255) |
 | VK19 | Release build, packaging, experimental setting | CMake presets, `scripts/`, Settings QML | VK18 | 700 to 1000 | planned |
 | VK20 | UtNet2 forward code for AI Denoise | AI Denoise modules | VK15, #1030, VX4 | 1500 to 1900 | deferred (A5) |
-| VK21 | Vulkan as the Windows default | `pipeline_accelerator`, `editor_backend` | VK19, user decision | 200 to 400 | planned |
+| VK21 | Vulkan as the Windows default | `pipeline_accelerator`, `editor_backend` | VK19, user decision, the resize design (#1040, #1041) | 200 to 400 | planned |
 | VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | planned |
 | VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | planned |
 
@@ -4549,6 +4562,230 @@ lines of tests. The split measures each band and bands the copies, which the pla
 **Remaining gaps:** the Iris Xe export submissions reach 10 ms (follow-up issue #1253). The
 editor display (VK18).
 
+### Phase VK18: editor display on Qt Quick Vulkan
+
+**Objective and deliverables.** The editor renders with the Vulkan pipeline and displays with Qt
+Quick on Vulkan (plan decisions B5, B6): `EditorBackend::Vulkan`, the display device of
+`VulkanContext`, the start of Qt Quick on that device, the Vulkan frame target of the frame sink and
+of the lease enums, `FramePresenter<VulkanBackend>::Present` and `PresentMaskCoverage`, the import
+of the display image in the viewport renderer and the coverage layer, the orientation correction of
+`ViewportCompositePass`, and the rename of `editor_rhi_contracts_test.cpp`. Issue #1255.
+
+The user started this phase on 2026-11-28 after VX2 had stopped it (risk R1). The resize result of
+VX2 (#1040) and the GUI thread wait (#1041) are measured again in the product viewport; they are
+open items of the default change (VK21), because the Vulkan editor is an option of development
+builds until then. macOS renders with Metal only (section 1.4): the phase runs on Windows only.
+
+**Inputs and prerequisites.** VK17 (`Renderer<VulkanBackend>`, `PipelineExecutor`, the preference
+`vulkan`), VX2 (two devices, the orientation correction), the frame lease protocol of the QML editor
+plan (`DirectPresentQueue`, `ILeaseTargetAdapter`).
+
+**Source audit of the VK18 entry (2026-11-28).**
+
+| Entry | Current state | Callers | VK18 decision |
+| --- | --- | --- | --- |
+| `EditorBackend` (`editor_backend.hpp`) | `Cuda`, `OpenCl`, `Metal`; `vulkan` is rejected (`editor_rhi_contracts_test.cpp`) | `main.cpp`, harness, test hosts, headless host | `Vulkan`: Windows builds with `HAVE_VULKAN`; Qt graphics API `Vulkan` |
+| `VulkanContext` | Pipeline device only; instance without surface extensions | `PipelineExecutor`, tests | `create_display_device` option: display device, Win32 surface extensions, external memory on both devices |
+| `FramePresenter<VulkanBackend>` | `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" | `Renderer::RenderImage`, `alcedo::PresentMaskCoverage` | Both through `VulkanBackend::PresentTexture2D` into the mapped target |
+| `FrameMemoryDomain`, `FrameWriteTargetType`, lease enums | CUDA, OpenCL, Metal values | sinks, adapters | `VulkanDevice`, `VulkanImage` |
+| `ILeaseTargetAdapter` | CUDA (Direct3D 11), OpenCL (OpenGL), Metal | `EditorViewportRenderer`, `ViewportMaskCoverageLayer` | `VulkanLeaseAdapter`; three notifications for the import, the release, and the end of a QRhi frame (no-ops for the other adapters) |
+| `ViewportCompositePass::Record` | Quad for a Y-up NDC | renderer, composite tests | `scale_zoom.y` and `pan.y` negated when `!isYUpInNDC()` (VX2) |
+| Settings key `vulkan` | Export and thumbnails only (VK17); the editor keeps the default backend | `main.cpp`, `ProjectModule` | The editor too: `main.cpp` starts Qt Quick Vulkan and sets the interactive preference `Vulkan` |
+
+**Modules, files, and APIs.**
+
+- `include/vulkan/vulkan_context.hpp`, `vulkan/vulkan_context.cpp`: `VulkanInitializationOptions::
+  create_display_device`, `display_device_extensions`; `VulkanDisplayQueue`; `HasDisplayDevice`,
+  `DisplayQueue`, `DisplayDeviceFunctions`, `DisplayDeviceExtensions`, `InstanceExtensions`,
+  `FindMemoryType`, `PipelineMemoryPriorityEnabled`.
+- `include/vulkan/vulkan_shared_frame_image.hpp`, `vulkan/vulkan_shared_frame_image.cpp`
+  (`VulkanContext` library): `VulkanSharedFrameImage`, `CreateVulkanSharedFrameImage`,
+  `DestroyVulkanSharedFrameImage`. `include/vulkan/vulkan_present_target.hpp`:
+  `VulkanPresentTarget` (the pipeline image of a target, `FrameWriteMapping::image_array`).
+- `VulkanBackend::PresentTexture2D`; `FramePresenter<VulkanBackend>::Present`,
+  `PresentMaskCoverage` (`vulkan_frame_presenter.cpp`).
+- `ui/editor_rhi/vulkan_lease_adapter.cpp`: `VulkanLeaseAdapter`, `VulkanProducerWaitReusable`;
+  `ILeaseTargetAdapter::ImportedNativeLayout`, `NoteRendererImport`, `NoteRendererRelease`,
+  `NoteRendererFrameSubmitted`.
+- `DirectFrameSink`, `ViewportMaskCoverageSink`: the Vulkan image mapping. `EditorViewportRenderer`
+  and `ViewportMaskCoverageLayer`: the import layout of the adapter and the three notifications;
+  the renderer connects `QQuickWindow::afterFrameEnd` (direct connection, render thread).
+- `editor_startup.cpp`: the Vulkan branch of `ApplyEditorBackendBeforeWindow` and
+  `BindEditorGraphicsToWindow`; `EditorVulkanInstance()`.
+- `main.cpp`, `alcedo_studio_test_host`, headless host: the Vulkan editor backend.
+- CMake: the library `EditorRhiContracts` is renamed `EditorRhiBackendTypes`; `EditorRhiViewport`
+  links `VulkanContext`; the harness links `EditRuntimeVulkan`.
+- Tests: `EditorRhiBackendTypesTest` (renamed), the Vulkan entries of
+  `MaskCoveragePresentationTest`, `ViewportCoverageCompositeTest`, `MaskRangeCoverageProbeTest`,
+  `EditorPreviewPresentTrajectoryTest`, the harness cases `production-*` with
+  `--editor-backend=vulkan`, and the harness case `production-resize-latency`.
+
+**Data rules and invariants.**
+
+- One frame image is a pipeline image and a display image on one dedicated allocation (section
+  4.2). The handle is closed after the import. The image is RGBA32F with the usage transfer source,
+  transfer destination, and sampled.
+- The producer writes a target only after `ProducerAcquireWritable` returned: the frame semaphore of
+  the display device has the value that the release of the target recorded. A wait longer than 5 s
+  fails the write; no frame is published.
+- The producer releases the image to `VK_QUEUE_FAMILY_EXTERNAL` in `SHADER_READ_ONLY_OPTIMAL` and
+  waits for the copy before it publishes the frame. The acquire on the display queue comes before
+  the first QRhi frame that samples the import.
+- A target that the renderer retires (generation change, resize, teardown) is destroyed when no
+  layer imports it and the frame semaphore has passed the frame of the retire.
+- The Settings key `vulkan` changes no other key and no project data.
+
+**Implementation steps.**
+
+1. `EditorBackend::Vulkan`, the parse and the names; the rename of the test and its library.
+2. The display device of `VulkanContext`; the start of Qt Quick on it.
+3. The frame image, the lease adapter, the sink mappings, the presenter.
+4. The import in the renderer and the coverage layer; the orientation correction.
+5. Tests; the harness cases on the RTX 3080 Laptop GPU and Iris Xe; the resize measure.
+
+**Tests and evidence.**
+
+- `EditorRhiBackendTypesTest`: the parse of `vulkan`, the availability on Windows builds with
+  Vulkan only, the lease kinds and names.
+- `MaskCoveragePresentationTest.Vulkan`, `ViewportCoverageCompositeTest.Vulkan`,
+  `MaskRangeCoverageProbeTest.Vulkan` (29 tests): the production coverage and photo paths into real
+  targets of the Vulkan lease adapter on a QRhi of the display device; the composite output read
+  back from the render target equals the downloaded export pixels and the CPU coverage (the
+  existing tolerances of the tests).
+- `EditorRhiHarness --editor-backend=vulkan --case=production-*`: the lease protocol with the
+  production viewport in a window (presentation, continuous submit, hide and show, minimize and
+  restore, renderer recreation).
+- `EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped`: a RAW imported into a
+  project, opened in the editor, and edited (exposure) through the application host, displayed on
+  Qt Quick Vulkan.
+- `EditorRhiHarness --case=production-resize-latency` (release build): the VX2 resize measures for
+  Vulkan and Direct3D 11 (CUDA).
+
+**Build and run commands.**
+
+```text
+cmd /c scripts\msvc_env.cmd --build build\debug --target EditorRhiHarness EditorRhiBackendTypesTest MaskCoveragePresentationTest ViewportCoverageCompositeTest MaskRangeCoverageProbeTest EditorPreviewPresentTrajectoryTest alcedo_main
+set ALCEDO_VULKAN_DEVICE=RTX (or Iris)
+ctest --test-dir build\debug -R "(MaskCoveragePresentationTest|ViewportCoverageCompositeTest|MaskRangeCoverageProbeTest)\.Vulkan\." -j 1 --output-on-failure
+ctest --test-dir build\debug -R "Vulkan|PipelineAccelerator|HeadlessHost|EditorRhiBackendTypes" -E "Benchmark|EditorRhiHarness" -j 1 --output-on-failure
+powershell -File build\tmp\vulkan_backend\vk18\run_harness.ps1 -Device RTX (or Iris)
+powershell -File build\tmp\vulkan_backend\vk18\run_harness.ps1 -Build release -Cases resize-latency -Backend vulkan (or cuda)
+```
+
+**Exit criteria.**
+
+- [x] The editor shows a rendered RAW with `--editor-backend=vulkan` (the application host test
+      with a real RAW) on the RTX 3080 Laptop GPU and Iris Xe.
+- [x] The presented pixels equal the downloaded pixels of the same render
+      (`ViewportCoverageCompositeTest.PresentedPhotoEqualsTheDownloadedPixels`: 0 values differ).
+- [x] The tests pass on both GPUs with no validation error.
+- [x] The resize latency and the GUI thread wait during the resize of the product viewport on
+      Vulkan are recorded against Direct3D 11 (section 9.2; #1040, #1041 stay open for VK21). The
+      GUI wait during a drag (#1041) is not measured again: the harness has no drag load.
+- [x] The CUDA, OpenCL, and Metal results are unchanged: the shared changes are added enum values,
+      three adapter notifications with empty default bodies, the orientation correction that
+      applies only when `isYUpInNDC()` is false, and the test fixture calls of the notifications.
+
+**Expected diff.** 1500 to 1900 lines.
+
+**Status:** complete (2026-11-28). Issue #1255. Branch `feature/vulkan-vk18-editor-display` on the
+VK17 branch (`feature/vulkan-vk17-pipeline-executor`). Windows only (section 1.4).
+
+**Deviations from the plan, with reasons.**
+
+| Item | Plan | Result | Reason |
+| --- | --- | --- | --- |
+| Start of the phase | VK18 stops until the plan has a new resize design (R1) | The user started VK18 on 2026-11-28; the resize and GUI wait measures are recorded (section 9.2) and the design (#1040, #1041) is a condition of VK21 | The Vulkan editor is an option of development builds until VK21 |
+| Users of the display queue | Qt Quick only; the program only before the first window | The lease adapter submits on the display queue too: the initial layout of a new image (with a fence wait), the ownership acquire at an import, and a frame signal after each QRhi frame, all on the render thread | Qt submits on the render thread only (threaded render loop), so submissions of one thread cannot run at the same time as Qt's `vkDeviceWaitIdle`; VX2 failed with submissions of another thread |
+| Ownership acquire | In the Qt command buffer (`beginExternal`) of the first frame that samples the image | A separate submission on the display queue at the import, before the QRhi frame (queue order) | The coverage layer imports in `ConsumeNewest`, which has no QRhi command buffer, so one form serves the photo and the coverage imports; the acquire is recorded once for each image (simultaneous use) and changes no layout that QRhi tracks |
+| Reuse of a frame image | Unchanged until Qt has begun the second frame after the last frame that sampled it; a ring of at least five images | A timeline semaphore of the display device counts the submitted QRhi frames; the release of a slot records the last submitted frame; the producer waits for that value (`ProducerAcquireWritable`, 5 s); the three slots of `DirectPresentQueue` | The wait is exact and needs no assumption about the frames in flight; the slot logic stays the one of CUDA and OpenCL |
+| Retired targets | not in the plan | A target of an old generation stays while a layer imports it, then until its frames have completed | The renderer recreation case destroyed an image that the displayed layer still sampled (validation: `vkCmdDraw` with a destroyed image view). Direct3D 11 keeps a shared texture alive through its reference count; Vulkan has none |
+| Allocation of the frame images | VMA | `vkAllocateMemory` with a dedicated, exported allocation (priority 0.8) on the pipeline device and the import on the display device; not counted in the texture pool | An exported memory that another device imports needs a dedicated allocation of its own; the images are the three slots of one viewport |
+| Harness | The harness shows a rendered frame with `--editor-backend=vulkan` | The `production-*` cases only; the legacy harness viewport refuses Vulkan | The legacy viewport has a producer of its own for CUDA, OpenCL, and Metal; the production viewport uses the product presenter |
+| Editor evidence | `alcedo_main --editor-backend=vulkan` | `EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped`: the application host imports a RAW, opens the editor, and edits the exposure; the viewport shows the frames on Qt Quick Vulkan | The test runs the editor session, the pipeline, and the viewport of the product without real input (repository rule: no GUI driving with real input) |
+| Settings key `vulkan` | Export and thumbnails only (VK17 deviation) | The editor too | The editor display exists now (B7) |
+| Test rename | `editor_rhi_contracts_test.cpp` | `editor_rhi_backend_types_test.cpp`; the library `EditorRhiContracts` is `EditorRhiBackendTypes` | Prohibited term in the names |
+| Validation layer in release builds | not in the plan | `VulkanInitializationOptions::FromEnvironment` turns the layer on for `_DEBUG` with MSVC and for `!NDEBUG` elsewhere | The MSVC release flags of the root `CMakeLists.txt` define no `NDEBUG`, so the VK0 rule turned the layer on in Windows release builds whenever it is installed. The release results of VK15 to VK17 on this computer ran with the layer |
+
+**Results.**
+
+Harness, `EditorRhiHarness --editor-backend=vulkan` (debug build, validation layer): the five
+`production-*` cases pass on the RTX 3080 Laptop GPU and on Iris Xe with 0 validation errors. The
+first run of `production-renderer-recreation` gave one validation error (`vkCmdDraw` with a
+destroyed image view of the displayed layer, reported at submission); the retire rule above removed
+it.
+
+Pixels: `PresentedPhotoEqualsTheDownloadedPixels` (a photo render presented into the viewport
+target, imported by the viewport, read back from the QRhi texture, and compared with
+`FramePresenter::Download` of the same render): 0 values differ on Vulkan (RTX 3080 and Iris Xe),
+CUDA, and OpenCL. The composite tests of the viewport (orientation, crop, rotation, zoom, detail
+ROI, display table, coverage tint) pass on Vulkan with their existing tolerances, so the
+orientation correction gives the Direct3D 11 layout.
+
+Editor: `EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped` imports the CI RAW
+into a project, opens it in the editor, writes the exposure twice, and waits for the presented
+frames on the RTX 3080 Laptop GPU and on Iris Xe; the log has the Vulkan device with the display
+device and the Vulkan pool allocations of the interactive render. The first render before the
+window is shown reports "Presentation suspended", as CUDA does.
+
+Suites (debug build, validation layer):
+
+| Device | Command | Tests | Result |
+| --- | --- | --- | --- |
+| RTX 3080 Laptop GPU | `ctest -R "Vulkan\|PipelineAccelerator\|HeadlessHost\|EditorRhiBackendTypes\|EditorViewportSuspension\|EditorOverlayInteraction\|MaskCoveragePresentation\|ViewportCoverageComposite\|MaskRangeCoverageProbe" -E "Benchmark\|EditorRhiHarness" -j 1` | 421 | 420 pass, 3 skips by design; the VK17 test that expected "VK18" for a frame sink failed and is replaced by `RenderWithASinkWithoutAVulkanFrameImageFails` (passes) |
+| RTX 3080 Laptop GPU | the new and changed tests (pixel test on three backends, trajectory on CUDA and Vulkan, export sink test) | 6 | all pass |
+| Iris Xe | `ctest -R "VulkanContextTest\|RenderWithASinkWithoutAVulkanFrameImageFails\|EditorRhiBackendTypes\|PipelineAccelerator\|HeadlessHost\|(MaskCoveragePresentationTest\|ViewportCoverageCompositeTest\|MaskRangeCoverageProbeTest)\.Vulkan\.\|EditorPreviewPresentTrajectoryTest\.VulkanSubmitWriteToFrameSwapped" -j 1` | 61 | all pass, 2 skips by design |
+
+The skips are the two `PipelineAcceleratorTest` checks of a build without Vulkan and of macOS, and
+the film grain sigma check of earlier phases. `VulkanNeuralDevelopComparisonTest.XTransRawEqualsTheReferenceBackend`
+takes 2677 s in the debug build (debug OpenCL reference). The `EditorRhiHarness.*` ctest entries
+(CUDA, OpenCL, and Vulkan) stop with `0xc0000135` because the harness folder has no DLLs; the
+cases pass with `build/tmp/vulkan_backend/vk18/run_harness.ps1`, which sets the paths (issue below).
+
+Resize and GUI thread wait of the product viewport (`production-resize-latency`, release build, no
+validation layer; section 9.2 has the measures and the comparison with VX2):
+
+| Device, API | Resize latency p50 / p95 / p99 / max | GUI block p50 / p95 / max |
+| --- | --- | --- |
+| RTX 3080, Direct3D 11 (two runs) | 13.56 / 14.73 / 18.33 / 35.6 ms; 13.56 / 14.62 / 15.28 / 30.7 ms | 31.3 / 33.8 / 62.4 ms; 31.4 / 33.4 / 63.3 ms |
+| RTX 3080, Vulkan (two runs) | 14.00 / 21.31 / 23.25 / 25.0 ms; 13.83 / 21.75 / 24.25 / 33.9 ms | 13.8 / 20.9 / 25.8 ms; 13.1 / 21.2 / 34.2 ms |
+| Iris Xe, Vulkan (two runs) | 55.21 / 74.57 / 82.78 / 88.3 ms; 55.33 / 73.81 / 79.22 / 83.3 ms | 64.9 / 83.5 / 100.3 ms; 64.7 / 82.9 / 92.9 ms |
+
+**Primary call chains.**
+
+```text
+main / ApplyEditorBackendBeforeWindow(Vulkan)
+  -> VulkanContext::InstanceOrCreate(create_display_device, Qt's preferred extensions)
+  -> EditorVulkanInstance()->setVkInstance -> BindEditorGraphicsToWindow: fromDeviceObjects
+EditorViewportRenderer::fulfillTargetRequests -> VulkanLeaseAdapter::CreateTarget
+  -> CreateVulkanSharedFrameImage (export, import, close handle) -> InitializeLayout -> RecordAcquire
+Renderer<VulkanBackend>::RenderImage -> FramePresenter<VulkanBackend>::Present
+  -> DirectFrameSink::MapResourceForWrite(VulkanDevice) -> ProducerAcquireWritable
+     -> VulkanProducerWaitReusable (frame semaphore >= release stamp)
+  -> VulkanBackend::PresentTexture2D (copy, release to EXTERNAL, SynchronizeRecordedWork)
+  -> UnmapResource -> SubmitFinalDisplayFrame (scope tap) -> NotifyFrameReady
+EditorViewportRenderer::consumeDirectFrames -> releaseLayer (NoteRendererRelease: stamp)
+  -> QRhiTexture::createFrom(display image, SHADER_READ_ONLY_OPTIMAL)
+  -> NoteRendererImport (acquire submission) -> ViewportCompositePass::Record (Y flip)
+QQuickWindow::afterFrameEnd -> NoteRendererFrameSubmitted (signal frame_value + 1)
+  -> DestroyCompletedRetired (no import, frame completed)
+```
+
+Failure:
+
+```text
+sink without a Vulkan frame image -> Present throws "sink did not provide a Vulkan RGBA32F frame
+  image" -> Renderer reports the render error; no frame is published (B8)
+producer wait above 5 s -> VulkanProducerWaitReusable logs the frame value, the write fails
+QRhi of another device -> CreateTarget fails ("does not use the display device"), FailSizeRequest
+```
+
+**LOC note:** about 2080 changed lines (1945 added, 136 removed) against the expected 1500 to 1900: about 1750 lines of product code (the Vulkan lease adapter 473, the display device of `VulkanContext` and the frame image about 410, the harness 205 with the resize case, the presenter and the present copy about 210, the renderer, the sinks, the coverage layer, and the startup about 450) and about 330 lines of tests. The retire rule, the resize case of the harness, and the pixel test were not in the estimate.
+
+**Remaining gaps:** the resize design for Vulkan (#1040; Iris Xe 55 ms against 16.5 ms of
+Direct3D 11 in VX2) and the GUI thread wait (#1041) are conditions of VK21. The harness ctest
+entries need the DLL paths (#1256). The Settings entry of Vulkan is VK19.
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -4571,7 +4808,7 @@ the entry before the implementation.
 | VK15 | Detailed section above | | |
 | VK16 | Detailed section above | | |
 | VK17 | Detailed section above | | |
-| VK18 | `EditorBackend::Vulkan`, the display device of `VulkanContext` and start with `fromDeviceObjects`, Vulkan frame target in `IFrameSink` and in the lease enums (exported frame images, section 4.2), `EditorViewportRenderer` acquire barrier and import of the `VkImage`, orientation correction of `ViewportCompositePass`, mask coverage display. Rename of `editor_rhi_contracts_test.cpp`. | `OpenClOpenGlLeaseAdapter`, Metal zero copy path | The harness shows a rendered frame with `--editor-backend=vulkan`. The presented pixels equal the downloaded pixels. |
+| VK18 | Detailed section above | | |
 | VK19 | `ALCEDO_ENABLE_VULKAN=ON` in `win_release`, install of the `.spv` files, checks in `scripts/verify_windows_install_tree.ps1`, the Settings entry with the label `Experimental` | `alcedo_install_opencl_sources`, `package_windows.ps1` | The installed tree passes `gpu_kernel_check --vulkan`. |
 | VK20 | UtNet2 forward code on the layers of VK15, or the DirectML path with resource import (VX4 decides) | AI Denoise plan, phase for the OpenCL forward code | Output equals the expected outputs of the lab release in its tolerance. |
 | VK21 | Auto selects Vulkan on Windows. The record has the time and memory of Vulkan against CUDA and OpenCL for the scenarios of section 12 of the OpenCL plan. | `pipeline_accelerator.cpp`, `editor_backend.cpp` | Auto resolves to Vulkan. Each scenario time is in the record. |
@@ -4722,8 +4959,37 @@ Drag frame times of the split device are within 1 % of Direct3D 11 (p99). Resize
 criterion: Iris Xe needs about 70 ms for each resize step against 16.5 ms on Direct3D 11. The
 pipeline and Qt Quick use two `VkDevice` objects on one physical device (B5); one device with a
 queue mutex races with Qt's `vkDeviceWaitIdle`. With the pipeline on a second queue or device, the
-GUI thread waits about 10 ms of each frame on the NVIDIA driver (Direct3D 11: 0.6 ms). VK18 stops
-until the plan has a new resize design.
+GUI thread waits about 10 ms of each frame on the NVIDIA driver (Direct3D 11: 0.6 ms). VK18 stopped
+until the plan has a new resize design; the user started it on 2026-11-28. The product viewport
+(VK18) has the resize of VX2: on the RTX 3080 the median equals Direct3D 11 and the p95 is 7 ms
+longer; on Iris Xe a resize step takes about 55 ms (#1040, a condition of VK21).
+
+#### 2026-11-28: resize of the product viewport (VK18)
+
+**Setup.** `EditorRhiHarness --case=production-resize-latency` (release build, no validation
+layer): the production `EditorViewportItem` with one presented frame, in a `QQuickWindow` on the
+primary screen (LG ULTRAFINE, output of the NVIDIA adapter, scale 2). The load of VX2:
+`QWindow::resize` every 16 ms for 500 steps, here a sawtooth from 900 x 560 to 1500 x 940 logical
+pixels (64 steps), so no size repeats within 1 s. The resize latency is the time from
+`QWindow::resize` to the first `afterFrameEnd` whose swapchain has the new pixel size (within
+500 ms). The GUI block is the lateness of a 2 ms timer on the GUI thread. Direct3D 11 is the CUDA
+pairing; Iris Xe has no Direct3D 11 pairing in the product (CUDA needs NVIDIA), so its comparison is
+the VX2 value. Scripts and logs: `build/tmp/vulkan_backend/vk18/run_harness.ps1`,
+`harness_release_*_resize-latency_run*.log`.
+
+| Device, API | Resize latency p50 | p95 | p99 | max | GUI block p50 | p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| RTX 3080, Direct3D 11 (two runs) | 13.56 / 13.56 ms | 14.73 / 14.62 ms | 18.33 / 15.28 ms | 35.6 / 30.7 ms | 31.3 / 31.4 ms | 33.8 / 33.4 ms |
+| RTX 3080, Vulkan (two runs) | 14.00 / 13.83 ms | 21.31 / 21.75 ms | 23.25 / 24.25 ms | 25.0 / 33.9 ms | 13.8 / 13.1 ms | 20.9 / 21.2 ms |
+| Iris Xe, Vulkan (two runs) | 55.21 / 55.33 ms | 74.57 / 73.81 ms | 82.78 / 79.22 ms | 88.3 / 83.3 ms | 64.9 / 64.7 ms | 83.5 / 82.9 ms |
+
+All 500 resizes of each run reached a frame of the new size. The RTX 3080 results agree with VX2
+(split device: p50 15.16 ms, p95 20.18 ms). During the resize the GUI thread of Direct3D 11 waits
+for the resized frame (31 ms, as in VX2); on Vulkan it waits less. On Iris Xe the step is 3.4 times
+the Direct3D 11 time of VX2 (16.5 ms on the laptop panel); the window here is on the screen of the
+other adapter. The GUI wait of the drag (#1041) was not measured again: the harness has no drag
+load. Earlier release results of VK15 to VK17 on this computer ran with the validation layer, which
+the MSVC release flags did not turn off (VK18 record).
 
 #### 2026-11-22: Qt Quick Vulkan with devices of the program, against Qt Quick Direct3D 11
 
@@ -5254,14 +5520,14 @@ video memory); priorities of the frame image ring against the cache entries duri
 
 | Id | Risk | Detection | Response |
 | --- | --- | --- | --- |
-| R1 | Qt Quick on Vulkan on Windows has a worse resize or a different display color than Direct3D 11. | VX2: the resize part occurred (Iris Xe about 4 times the Direct3D 11 time for each step, RTX 3080 a longer tail). The color part did not occur. | VK18 stops. The plan gets a new resize design ([#1040](https://github.com/zidage/AlcedoStudio/issues/1040)) before more display work. The compute phases VK0 to VK17 continue. |
+| R1 | Qt Quick on Vulkan on Windows has a worse resize or a different display color than Direct3D 11. | VX2: the resize part occurred (Iris Xe about 4 times the Direct3D 11 time for each step, RTX 3080 a longer tail). The color part did not occur. | VK18 stopped; the user started it on 2026-11-28 as an option of development builds. The product viewport has the same resize (section 9.2, 2026-11-28: Iris Xe about 55 ms for each step). The new resize design ([#1040](https://github.com/zidage/AlcedoStudio/issues/1040)) is a condition of VK21. |
 | R2 | A long dispatch causes a device loss or stops the editor. | VX3: a whole export in one submission holds the preview for 100 ms (RTX 3080) to 2.4 s (Iris Xe); one workgroup of 3 s stops the display device for 3 s. The Qt Quick frames keep vsync with workgroups of normal length. | The split rule of section 4.2 (one export at a time, 8 ms submissions, one in flight, workgroups below 1 ms) and the VK2 data rule. |
 | R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices; macOS keeps Metal (section 1.4). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
 | R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users, VK19 experimental period | User decision before VK22 (section 1.5). |
 | R7 | Software that injects a Vulkan layer makes the application crash. | VX2 step 6 (OBS hook, Steam overlay, Steam Fossilize, NVIDIA layers loaded: no crash, no hang), reports in the experimental period | The application disables the named implicit layers at start. |
-| R9 | The GUI thread waits for the Vulkan `beginFrame` of the render thread while the pipeline submits on its own device (about 10 ms of each frame on the NVIDIA driver). | VX2 | [#1041](https://github.com/zidage/AlcedoStudio/issues/1041): the cause and a design. VK18 measures input latency in the editor with the split device. |
+| R9 | The GUI thread waits for the Vulkan `beginFrame` of the render thread while the pipeline submits on its own device (about 10 ms of each frame on the NVIDIA driver). | VX2 | [#1041](https://github.com/zidage/AlcedoStudio/issues/1041): the cause and a design, a condition of VK21. VK18 measured the GUI block during a resize in the product viewport (section 9.2: 13 ms on Vulkan against 31 ms on Direct3D 11, RTX 3080); the drag wait was not measured again. |
 | R8 | The backends on `main` change faster than the Vulkan passes follow. | Failing comparison tests | Section 5, rule 3. |
 | R10 | A kernel reads an address with no memory. The GPU stops until the Windows GPU timeout, and the editor stops with it (VX5: no device loss before the timeout on NVIDIA 610.62). | VX5 | Debug test runs enable the GPU-assisted validation of the validation layer for each new kernel group. Section 2.4 reports the stall; the restore procedure of section 9.5 follows the reset. |
 | R11 | The memory of the process passes the budget, for example when another process (a second Alcedo process, ONNX Runtime DirectML) takes video memory. Windows places the new memory in shared system memory at about 1/300 of the speed and does not move it back while it is in use. | VX5 | The memory limit and the priorities of section 4.2. Bug #1043 of AI Denoise is the same case for two DirectML processes. |

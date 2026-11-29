@@ -19,9 +19,9 @@ namespace {
 
 TEST(EditorBackendParseTest, ParsesEqualsAndSeparateForms) {
   {
-    char arg0[] = "EditorRhiHarness";
-    char arg1[] = "--editor-backend=cuda";
-    char* argv[] = {arg0, arg1};
+    char       arg0[] = "EditorRhiHarness";
+    char       arg1[] = "--editor-backend=cuda";
+    char*      argv[] = {arg0, arg1};
     const auto result = ParseEditorBackendArgs(2, argv);
     ASSERT_TRUE(result.present);
     ASSERT_TRUE(result.backend.has_value());
@@ -29,38 +29,72 @@ TEST(EditorBackendParseTest, ParsesEqualsAndSeparateForms) {
     EXPECT_TRUE(result.error.empty());
   }
   {
-    char arg0[] = "EditorRhiHarness";
-    char arg1[] = "--editor-backend";
-    char arg2[] = "opencl";
-    char* argv[] = {arg0, arg1, arg2};
+    char       arg0[] = "EditorRhiHarness";
+    char       arg1[] = "--editor-backend";
+    char       arg2[] = "opencl";
+    char*      argv[] = {arg0, arg1, arg2};
     const auto result = ParseEditorBackendArgs(3, argv);
     ASSERT_TRUE(result.backend.has_value());
     EXPECT_EQ(*result.backend, EditorBackend::OpenCl);
   }
   {
-    char arg0[] = "EditorRhiHarness";
-    char arg1[] = "--editor-backend=metal";
-    char* argv[] = {arg0, arg1};
+    char       arg0[] = "EditorRhiHarness";
+    char       arg1[] = "--editor-backend=metal";
+    char*      argv[] = {arg0, arg1};
     const auto result = ParseEditorBackendArgs(2, argv);
     ASSERT_TRUE(result.backend.has_value());
     EXPECT_EQ(*result.backend, EditorBackend::Metal);
   }
+  {
+    // Phase VK18 of #1036: the Vulkan pairing (Vulkan pipeline + Qt Quick Vulkan).
+    char       arg0[] = "EditorRhiHarness";
+    char       arg1[] = "--editor-backend=Vulkan";
+    char*      argv[] = {arg0, arg1};
+    const auto result = ParseEditorBackendArgs(2, argv);
+    ASSERT_TRUE(result.backend.has_value());
+    EXPECT_EQ(*result.backend, EditorBackend::Vulkan);
+    EXPECT_STREQ(ToString(*result.backend), "vulkan");
+  }
 }
 
 TEST(EditorBackendParseTest, RejectsUnknownBackendToken) {
-  char arg0[] = "EditorRhiHarness";
-  char arg1[] = "--editor-backend=vulkan";
-  char* argv[] = {arg0, arg1};
+  char       arg0[] = "EditorRhiHarness";
+  char       arg1[] = "--editor-backend=webgpu";
+  char*      argv[] = {arg0, arg1};
   const auto result = ParseEditorBackendArgs(2, argv);
   EXPECT_TRUE(result.present);
   EXPECT_FALSE(result.backend.has_value());
   EXPECT_FALSE(result.error.empty());
 }
 
-TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupContract) {
+// The Vulkan editor is a Windows backend of development builds with ALCEDO_ENABLE_VULKAN; macOS
+// renders with Metal only (user decision 2026-11-28).
+TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
+#if defined(_WIN32)
+  EXPECT_TRUE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
+#else
+  EXPECT_FALSE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
+#endif
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  EXPECT_TRUE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
+#else
+  EXPECT_FALSE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
+#endif
+}
+
+TEST(FramePresentationLeaseTest, VulkanLeaseNamesTheDisplayImageAndThePipelineTarget) {
+  EXPECT_EQ(LeaseHandleKindForBackend(EditorBackend::Vulkan), LeaseNativeHandleKind::VulkanImage);
+  EXPECT_EQ(LeaseWritableKindForBackend(EditorBackend::Vulkan),
+            LeaseWritableResourceKind::VulkanImage);
+  EXPECT_STREQ(ToString(LeaseNativeHandleKind::VulkanImage), "vulkan_image");
+  EXPECT_STREQ(ToString(LeaseWritableResourceKind::VulkanImage), "vulkan_image");
+}
+
+TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupSelection) {
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Cuda), "Direct3D11");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::OpenCl), "OpenGL");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Metal), "Metal");
+  EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Vulkan");
 }
 
 TEST(EditorBackendActiveTest, SetActiveEditorBackendIsReadable) {
@@ -93,25 +127,24 @@ TEST(HarnessFixturesTest, CheckerboardAndOddSizedAndRoi) {
   EXPECT_EQ(odd.width % 2, 1);
   EXPECT_EQ(odd.height % 2, 1);
 
-  const auto roi = MakeRoiPatch(32, 32, 8, 8, 4, 4, {1.0f, 0.0f, 0.0f, 1.0f});
-  const auto& p = roi.pixels[static_cast<std::size_t>(8) * 32 + 8];
+  const auto  roi = MakeRoiPatch(32, 32, 8, 8, 4, 4, {1.0f, 0.0f, 0.0f, 1.0f});
+  const auto& p   = roi.pixels[static_cast<std::size_t>(8) * 32 + 8];
   EXPECT_FLOAT_EQ(p.r, 1.0f);
   EXPECT_FLOAT_EQ(p.g, 0.0f);
 }
 
 TEST(HarnessFixturesTest, MaxAbsPixelErrorWithinTolerance) {
-  const auto expected = MakeFixture(HarnessFixtureKind::Fp32Gradient);
+  const auto         expected = MakeFixture(HarnessFixtureKind::Fp32Gradient);
   std::vector<float> actual(expected.byte_size() / sizeof(float));
   std::memcpy(actual.data(), expected.data(), expected.byte_size());
   actual[0] += kHarnessPixelAbsTolerance * 0.5f;
-  const float err =
-      MaxAbsPixelError(expected, actual.data(), expected.width, expected.height,
-                       expected.row_bytes());
+  const float err = MaxAbsPixelError(expected, actual.data(), expected.width, expected.height,
+                                     expected.row_bytes());
   EXPECT_GE(err, 0.0f);
   EXPECT_LE(err, kHarnessPixelAbsTolerance);
 }
 
-TEST(FramePresentationLeaseTest, MetalLeaseContractIsDefinedWithoutImplementationClaim) {
+TEST(FramePresentationLeaseTest, MetalLeaseSchemaIsDefinedWithoutImplementationClaim) {
   MetalSharedTextureLeasePayload metal{};
   metal.mtl_texture      = 0x1;
   metal.width            = 64;

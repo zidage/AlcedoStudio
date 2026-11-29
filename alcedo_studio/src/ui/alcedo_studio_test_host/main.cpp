@@ -119,6 +119,8 @@ auto ToAcceleratorPreference(alcedo::editor_rhi::EditorBackend backend)
       return alcedo::AcceleratorBackendPreference::OpenCL;
     case alcedo::editor_rhi::EditorBackend::Metal:
       return alcedo::AcceleratorBackendPreference::Metal;
+    case alcedo::editor_rhi::EditorBackend::Vulkan:
+      return alcedo::AcceleratorBackendPreference::Vulkan;
   }
   return alcedo::AcceleratorBackendPreference::CPU;
 }
@@ -189,6 +191,8 @@ auto ConfigureGraphicsApi(alcedo::editor_rhi::EditorBackend backend) -> bool {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
   } else if (backend == alcedo::editor_rhi::EditorBackend::Metal) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+  } else if (backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
   } else {
     return false;
   }

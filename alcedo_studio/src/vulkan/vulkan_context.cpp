@@ -30,6 +30,12 @@ namespace alcedo::vulkan {
 namespace {
 
 constexpr const char* kValidationLayerName = "VK_LAYER_KHRONOS_validation";
+// The Win32 names: volk is built without VK_USE_PLATFORM_WIN32_KHR, so the Win32 extension
+// headers and their name macros are not included.
+constexpr const char* kWin32SurfaceExtensionName        = "VK_KHR_win32_surface";
+constexpr const char* kExternalMemoryWin32ExtensionName = "VK_KHR_external_memory_win32";
+/// `vkGetPhysicalDeviceWin32PresentationSupportKHR` of `VK_KHR_win32_surface`.
+using GetWin32PresentationSupport = VkBool32(VKAPI_PTR*)(VkPhysicalDevice, uint32_t);
 
 #if defined(__APPLE__)
 /// The Vulkan loader files that macOS can have outside the dlopen search path: the loader of an
@@ -174,10 +180,12 @@ auto ValidationMessengerCreateInfo() -> VkDebugUtilsMessengerCreateInfoEXT {
 auto VulkanInitializationOptions::FromEnvironment() -> VulkanInitializationOptions {
   VulkanInitializationOptions options;
   options.device_name_filter = ReadEnvironmentVariable("ALCEDO_VULKAN_DEVICE");
-#ifdef NDEBUG
-  options.enable_validation_layer = false;
-#else
+  // Debug builds only. The MSVC flags of the root CMakeLists define _DEBUG for Debug and no NDEBUG
+  // for Release, so NDEBUG alone turned the layer on in Windows release builds.
+#if (defined(_MSC_VER) && defined(_DEBUG)) || (!defined(_MSC_VER) && !defined(NDEBUG))
   options.enable_validation_layer = true;
+#else
+  options.enable_validation_layer = false;
 #endif
   return options;
 }
@@ -188,14 +196,18 @@ auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
   std::unique_ptr<VulkanContext> context(new VulkanContext());
   context->CreateInstance(options);
   context->SelectPhysicalDevice(options);
-  context->CreatePipelineDevice();
+  context->CreatePipelineDevice(options.create_display_device);
+  if (options.create_display_device) {
+    context->CreateDisplayDevice(options);
+  }
   context->CreatePipelineAllocator();
   context->CreateKernelObjects(options);
 
   ALCEDO_LOG_INFO(Gpu) << "Vulkan: device " << context->capabilities_.name << ", Vulkan "
                        << FormatVulkanApiVersion(context->capabilities_.api_version)
                        << ", queue family " << context->pipeline_queue_.family_index
-                       << ", validation " << (context->ValidationLayerEnabled() ? "on" : "off");
+                       << ", validation " << (context->ValidationLayerEnabled() ? "on" : "off")
+                       << ", display device " << (context->HasDisplayDevice() ? "yes" : "no");
   return context;
 }
 
@@ -288,6 +300,27 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
   }
   // A loader with portability drivers (MoltenVK on macOS) lists them only for an instance that
   // enables the portability enumeration.
+  if (options.create_display_device) {
+#if defined(_WIN32)
+    // The window surface of Qt Quick (QVulkanInstance::surfaceForWindow) and the color spaces of
+    // its swapchain. The two surface extensions are required; the others when the loader has them.
+    for (const char* name : {VK_KHR_SURFACE_EXTENSION_NAME, kWin32SurfaceExtensionName}) {
+      if (!IsInstanceExtensionAvailable(name)) {
+        throw std::runtime_error(std::string("Vulkan: the instance extension ") + name +
+                                 " of the editor window surface is absent.");
+      }
+      extensions.push_back(name);
+    }
+    for (const char* name : {VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME,
+                             VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME}) {
+      if (IsInstanceExtensionAvailable(name)) {
+        extensions.push_back(name);
+      }
+    }
+#else
+    throw std::runtime_error("Vulkan: the display device of the editor is Windows only.");
+#endif
+  }
   if (IsInstanceExtensionAvailable(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
     extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
@@ -321,6 +354,7 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
 
   ThrowIfVulkanError(vkCreateInstance(&create_info, nullptr, &instance_), "vkCreateInstance");
   volkLoadInstanceOnly(instance_);
+  instance_extensions_.assign(extensions.begin(), extensions.end());
 
   if (enable_validation) {
     ThrowIfVulkanError(
@@ -349,7 +383,7 @@ void VulkanContext::SelectPhysicalDevice(const VulkanInitializationOptions& opti
   capabilities_              = std::move(devices[selected]);
 }
 
-void VulkanContext::CreatePipelineDevice() {
+void VulkanContext::CreatePipelineDevice(bool external_memory) {
   const auto family = FindPipelineQueueFamily(capabilities_);
   if (!family.has_value()) {
     // SelectVulkanDevice accepts only devices with this family.
@@ -368,6 +402,15 @@ void VulkanContext::CreatePipelineDevice() {
   constexpr const char* kPortabilitySubsetExtensionName = "VK_KHR_portability_subset";
   if (capabilities_.HasExtension(kPortabilitySubsetExtensionName)) {
     pipeline_device_extensions_.emplace_back(kPortabilitySubsetExtensionName);
+  }
+  if (external_memory) {
+    // The frame images of the editor are exported to the display device (decision B5).
+    if (!capabilities_.HasExtension(kExternalMemoryWin32ExtensionName)) {
+      throw std::runtime_error("Vulkan: device " + capabilities_.name + " has no " +
+                               kExternalMemoryWin32ExtensionName +
+                               "; the editor display needs it for the frame images.");
+    }
+    pipeline_device_extensions_.emplace_back(kExternalMemoryWin32ExtensionName);
   }
   std::sort(pipeline_device_extensions_.begin(), pipeline_device_extensions_.end());
   std::vector<const char*> extension_names;
@@ -421,6 +464,110 @@ void VulkanContext::CreatePipelineDevice() {
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
 }
 
+void VulkanContext::CreateDisplayDevice(const VulkanInitializationOptions& options) {
+#if defined(_WIN32)
+  const uint32_t family               = pipeline_queue_.family_index;
+  const auto     presentation_support = reinterpret_cast<GetWin32PresentationSupport>(
+      vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceWin32PresentationSupportKHR"));
+  if (presentation_support == nullptr ||
+      presentation_support(physical_device_, family) != VK_TRUE) {
+    throw std::runtime_error("Vulkan: queue family " + std::to_string(family) + " of " +
+                             capabilities_.name +
+                             " cannot present to a window; the editor display needs it.");
+  }
+
+  // The display device is the device of Qt Quick. Qt reads the features of the physical device
+  // and assumes that they are enabled for an imported device (plan section 4.2), so every
+  // supported core feature is enabled except the two robust access features: robust access
+  // changes the speed of every shader, and Qt does not need it.
+  VkPhysicalDeviceVulkan13Features features13{};
+  features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+  VkPhysicalDeviceVulkan12Features features12{};
+  features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+  features12.pNext = &features13;
+  VkPhysicalDeviceVulkan11Features features11{};
+  features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+  features11.pNext = &features12;
+  VkPhysicalDeviceFeatures2 features{};
+  features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+  features.pNext = &features11;
+  vkGetPhysicalDeviceFeatures2(physical_device_, &features);
+  features.features.robustBufferAccess = VK_FALSE;
+  features13.robustImageAccess         = VK_FALSE;
+  // The timeline semaphore of the frame end signal (phase VK18) is required.
+  if (features12.timelineSemaphore != VK_TRUE) {
+    throw std::runtime_error("Vulkan: device " + capabilities_.name +
+                             " has no timelineSemaphore; the editor display needs it.");
+  }
+
+  display_device_extensions_ = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, kExternalMemoryWin32ExtensionName};
+  for (const auto& name : display_device_extensions_) {
+    if (!capabilities_.HasExtension(name)) {
+      throw std::runtime_error("Vulkan: device " + capabilities_.name + " has no " + name +
+                               "; the editor display needs it.");
+    }
+  }
+  for (const auto& name : options.display_device_extensions) {
+    if (capabilities_.HasExtension(name) &&
+        std::find(display_device_extensions_.begin(), display_device_extensions_.end(), name) ==
+            display_device_extensions_.end()) {
+      display_device_extensions_.push_back(name);
+    }
+  }
+  std::sort(display_device_extensions_.begin(), display_device_extensions_.end());
+  std::vector<const char*> extension_names;
+  extension_names.reserve(display_device_extensions_.size());
+  for (const auto& name : display_device_extensions_) {
+    extension_names.push_back(name.c_str());
+  }
+
+  const float             queue_priority = 1.0F;
+  VkDeviceQueueCreateInfo queue_info{};
+  queue_info.sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+  queue_info.queueFamilyIndex = family;
+  queue_info.queueCount       = 1;
+  queue_info.pQueuePriorities = &queue_priority;
+
+  VkDeviceCreateInfo create_info{};
+  create_info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+  create_info.pNext                   = &features;
+  create_info.queueCreateInfoCount    = 1;
+  create_info.pQueueCreateInfos       = &queue_info;
+  create_info.enabledExtensionCount   = static_cast<uint32_t>(extension_names.size());
+  create_info.ppEnabledExtensionNames = extension_names.data();
+
+  VkDevice device                     = VK_NULL_HANDLE;
+  ThrowIfVulkanError(vkCreateDevice(physical_device_, &create_info, nullptr, &device),
+                     "vkCreateDevice (display device, " + capabilities_.name + ")");
+  volkLoadDeviceTable(&display_device_functions_, device);
+  display_queue_.device       = device;
+  display_queue_.family_index = family;
+  display_queue_.queue_index  = 0;
+  display_device_functions_.vkGetDeviceQueue(device, family, 0, &display_queue_.queue);
+#else
+  (void)options;
+  throw std::runtime_error("Vulkan: the display device of the editor is Windows only.");
+#endif
+}
+
+auto VulkanContext::FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags properties) const
+    -> uint32_t {
+  VkPhysicalDeviceMemoryProperties memory{};
+  vkGetPhysicalDeviceMemoryProperties(physical_device_, &memory);
+  for (uint32_t index = 0; index < memory.memoryTypeCount; ++index) {
+    if ((type_bits & (1U << index)) != 0 &&
+        (memory.memoryTypes[index].propertyFlags & properties) == properties) {
+      return index;
+    }
+  }
+  throw std::runtime_error("Vulkan: device " + capabilities_.name +
+                           " has no memory type with the requested properties.");
+}
+
+auto VulkanContext::PipelineMemoryPriorityEnabled() const -> bool {
+  return capabilities_.features.memory_priority;
+}
+
 void VulkanContext::CreatePipelineAllocator() {
   VmaAllocatorCreateInfo create_info{};
   create_info.flags =
@@ -464,6 +611,13 @@ void VulkanContext::SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence f
 }
 
 void VulkanContext::Release() noexcept {
+  // The display device goes first. Qt Quick has released its objects on it: the editor window
+  // closes before the context is destroyed.
+  if (display_queue_.device != VK_NULL_HANDLE) {
+    (void)display_device_functions_.vkDeviceWaitIdle(display_queue_.device);
+    display_device_functions_.vkDestroyDevice(display_queue_.device, nullptr);
+    display_queue_ = {};
+  }
   if (pipeline_queue_.device != VK_NULL_HANDLE) {
     // A failure here (device lost) leaves nothing to wait for; the objects are destroyed anyway.
     (void)pipeline_device_functions_.vkDeviceWaitIdle(pipeline_queue_.device);

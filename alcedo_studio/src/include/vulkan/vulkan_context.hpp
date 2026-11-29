@@ -37,6 +37,14 @@ struct VulkanInitializationOptions {
   /// The file of the `VkPipelineCache` data (plan section 4.1: in the application cache folder).
   /// Empty: the pipeline cache is not read from or written to a file.
   std::filesystem::path                       pipeline_cache_file;
+  /// Creates the display device of plan decision B5 for the Qt Quick window of the editor (phase
+  /// VK18, Windows): the instance gets the window surface extensions, and both devices get the
+  /// Win32 external memory extension for the frame images (`CreateVulkanSharedFrameImage`).
+  bool                                        create_display_device = false;
+  /// Extensions that the display device enables when the device has them, in addition to
+  /// `VK_KHR_swapchain` and `VK_KHR_external_memory_win32`. The editor passes
+  /// `QRhiVulkanInitParams::preferredExtensionsForImportedDevice()`.
+  std::vector<std::string>                    display_device_extensions;
 
   /// The options of the application: `device_name_filter` from the environment variable
   /// `ALCEDO_VULKAN_DEVICE`, and the validation layer in a debug build (`NDEBUG` not defined).
@@ -53,6 +61,16 @@ struct VulkanPipelineQueue {
   uint32_t queue_index  = 0;
 };
 
+/// The queue of the display device (plan decision B5). Qt Quick submits to @ref queue from its
+/// render thread. The program submits to it only from that thread too (phase VK18: the first
+/// layout and the ownership acquire of a frame image, and the frame end signal).
+struct VulkanDisplayQueue {
+  VkDevice device       = VK_NULL_HANDLE;
+  VkQueue  queue        = VK_NULL_HANDLE;
+  uint32_t family_index = 0;
+  uint32_t queue_index  = 0;
+};
+
 /**
  * @brief The process owner of the Vulkan instance, the physical device, the pipeline device with
  * its queue, the VMA allocator, the shader module registry, and the compute pipeline cache of the
@@ -60,7 +78,9 @@ struct VulkanPipelineQueue {
  *
  * There is one context in each process. `Create` makes it, `Instance` reads it, and `Destroy`
  * releases it (application shutdown, the device restore procedure of plan section 9.5, and tests
- * that select another device). The display device of plan decision B5 comes with phase VK18.
+ * that select another device). With `VulkanInitializationOptions::create_display_device` it also
+ * owns the display device of plan decision B5, which Qt Quick receives through
+ * `QQuickGraphicsDevice::fromDeviceObjects` (phase VK18).
  *
  * Device-level Vulkan functions go through `PipelineDeviceFunctions()`, not through global
  * function pointers: on Windows the context can be a DLL (as `OpenClContext` is) and the volk
@@ -141,6 +161,31 @@ class VulkanContext {
   [[nodiscard]] auto PipelineDeviceExtensions() const -> const std::vector<std::string>& {
     return pipeline_device_extensions_;
   }
+  /// The extensions that the instance has enabled (Qt Quick reads them through
+  /// `QVulkanInstance::setExtensions`).
+  [[nodiscard]] auto InstanceExtensions() const -> const std::vector<std::string>& {
+    return instance_extensions_;
+  }
+  /// True when the context has the display device (`create_display_device`).
+  [[nodiscard]] auto HasDisplayDevice() const -> bool {
+    return display_queue_.device != VK_NULL_HANDLE;
+  }
+  /// The queue of the display device; empty without one.
+  [[nodiscard]] auto DisplayQueue() const -> const VulkanDisplayQueue& { return display_queue_; }
+  /// The device-level functions of the display device.
+  [[nodiscard]] auto DisplayDeviceFunctions() const -> const VolkDeviceTable& {
+    return display_device_functions_;
+  }
+  /// The extensions that the display device has enabled, sorted.
+  [[nodiscard]] auto DisplayDeviceExtensions() const -> const std::vector<std::string>& {
+    return display_device_extensions_;
+  }
+  /// The index of the first memory type of the physical device in @p type_bits with
+  /// @p properties. @throws std::runtime_error When no type has them.
+  [[nodiscard]] auto FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags properties) const
+      -> uint32_t;
+  /// True when the pipeline device has `VK_EXT_memory_priority` enabled.
+  [[nodiscard]] auto PipelineMemoryPriorityEnabled() const -> bool;
   /// True when the instance has `VK_LAYER_KHRONOS_validation`.
   [[nodiscard]] auto ValidationLayerEnabled() const -> bool {
     return debug_messenger_ != VK_NULL_HANDLE;
@@ -162,7 +207,8 @@ class VulkanContext {
 
   void                     CreateInstance(const VulkanInitializationOptions& options);
   void                     SelectPhysicalDevice(const VulkanInitializationOptions& options);
-  void                     CreatePipelineDevice();
+  void                     CreatePipelineDevice(bool external_memory);
+  void                     CreateDisplayDevice(const VulkanInitializationOptions& options);
   void                     CreatePipelineAllocator();
   void                     CreateKernelObjects(const VulkanInitializationOptions& options);
   /// Destroys the objects in the reverse order of creation. Safe on a partly created context.
@@ -176,6 +222,10 @@ class VulkanContext {
   std::mutex               pipeline_queue_mutex_;
   VolkDeviceTable          pipeline_device_functions_{};
   std::vector<std::string> pipeline_device_extensions_;
+  std::vector<std::string> instance_extensions_;
+  VulkanDisplayQueue       display_queue_;
+  VolkDeviceTable          display_device_functions_{};
+  std::vector<std::string> display_device_extensions_;
   VmaAllocator             pipeline_allocator_ = VK_NULL_HANDLE;
   std::unique_ptr<VulkanShaderModuleRegistry> shader_modules_;
   std::unique_ptr<VulkanComputePipelineCache> compute_pipelines_;

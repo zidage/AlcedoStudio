@@ -4,6 +4,14 @@
 
 #include "ui/editor_rhi/editor_startup.hpp"
 
+// The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+// clang-format off
+#include "vulkan/vulkan_context.hpp"
+#include <QVulkanInstance>
+// clang-format on
+#endif
+
 #include <QtGui/rhi/qrhi.h>
 #if defined(__APPLE__) && defined(HAVE_METAL)
 #include <QQuickGraphicsDevice>
@@ -19,6 +27,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSurfaceFormat>
+#include <QVersionNumber>
 #include <memory>
 #include <sstream>
 
@@ -108,6 +117,15 @@ auto SharedOpenClGlBootstrap() -> OpenClGlSharingBootstrap& {
 
 }  // namespace
 
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+// Every editor window keeps a pointer to the instance, and the VkInstance is not destroyed before
+// exit either, so the instance is never deleted.
+auto EditorVulkanInstance() -> QVulkanInstance* {
+  static auto* instance = new QVulkanInstance();
+  return instance;
+}
+#endif
+
 auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResult {
   EditorStartupResult result;
   result.diagnostics.backend         = backend;
@@ -187,6 +205,51 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       return result;
 #endif
     }
+    case EditorBackend::Vulkan: {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+      QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+      auto options = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
+      options.create_display_device = true;
+      for (const QByteArray& name : QRhiVulkanInitParams::preferredExtensionsForImportedDevice()) {
+        options.display_device_extensions.push_back(name.toStdString());
+      }
+      try {
+        auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+        if (!context.HasDisplayDevice()) {
+          result.error =
+              "the Vulkan context was created before the editor without a display device";
+          return result;
+        }
+        QVulkanInstance* instance = EditorVulkanInstance();
+        if (!instance->isValid()) {
+          QByteArrayList extensions;
+          for (const auto& name : context.InstanceExtensions()) {
+            extensions.push_back(QByteArray::fromStdString(name));
+          }
+          instance->setVkInstance(context.VulkanInstance());
+          instance->setExtensions(extensions);
+          instance->setApiVersion(QVersionNumber(1, 3));
+          if (!instance->create()) {
+            result.error = "QVulkanInstance::create failed for the Vulkan instance of Alcedo";
+            return result;
+          }
+        }
+        result.diagnostics.adapter_description = context.Capabilities().name;
+      } catch (const std::exception& error) {
+        result.error = std::string("Vulkan editor startup failed: ") + error.what();
+        return result;
+      }
+      result.diagnostics.notes =
+          "Vulkan pipeline device and display device on one physical device; Qt Quick uses the "
+          "display device through fromDeviceObjects";
+      result.ok = true;
+      SetActiveEditorBackend(backend);
+      return result;
+#else
+      result.error = "Vulkan backend requires Windows + HAVE_VULKAN";
+      return result;
+#endif
+    }
     case EditorBackend::Metal: {
 #if defined(__APPLE__) && defined(HAVE_METAL)
       QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
@@ -211,6 +274,17 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
   if (!window || !startup.ok) {
     return;
   }
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  if (startup.diagnostics.backend == EditorBackend::Vulkan) {
+    // Qt Quick renders on the display device of the Vulkan context (decision B5).
+    const auto& context = alcedo::vulkan::VulkanContext::Instance();
+    window->setVulkanInstance(EditorVulkanInstance());
+    window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceObjects(
+        context.PhysicalDevice(), context.DisplayQueue().device,
+        static_cast<int>(context.DisplayQueue().family_index),
+        static_cast<int>(context.DisplayQueue().queue_index)));
+  }
+#endif
 #if defined(_WIN32) && defined(HAVE_CUDA)
   if (startup.diagnostics.backend == EditorBackend::Cuda && startup.cuda_adapter.has_value()) {
     const LUID& luid = startup.cuda_adapter->luid;

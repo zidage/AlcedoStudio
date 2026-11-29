@@ -96,24 +96,15 @@ auto FindArgValue(int argc, char** argv, std::string_view option_name)
   return std::nullopt;
 }
 
-// Same semantics as --editor-backend: accept only cuda|opencl|metal tokens that
-// this build can host. "auto"/"cpu" are pipeline preferences, not RHI backends.
+// Same semantics as --editor-backend: accept only cuda|opencl|metal|vulkan tokens that
+// this build can host (vulkan: Windows development builds with ALCEDO_ENABLE_VULKAN, #1036).
+// "auto"/"cpu" are pipeline preferences, not RHI backends.
 auto ParseStoredEditorBackendToken(const QString& raw)
     -> std::optional<alcedo::editor_rhi::EditorBackend> {
   const QString stored_value = raw.trimmed().toLower();
   if (stored_value.isEmpty()) {
     return std::nullopt;
   }
-#if defined(HAVE_VULKAN) && !defined(__APPLE__)
-  if (stored_value == QLatin1String("vulkan")) {
-    // Development builds (#1036, phase VK17): Vulkan renders export and thumbnails; the editor
-    // uses the default backend until the Vulkan editor display (VK18).
-    qCInfo(alcedo::diag::appLog,
-           "editor.backend.settings vulkan selects Vulkan for export and thumbnails; the editor "
-           "uses the default backend");
-    return std::nullopt;
-  }
-#endif
   const QByteArray encoded_value = stored_value.toUtf8();
   const auto parsed = alcedo::editor_rhi::ParseEditorBackendToken(
       std::string_view(encoded_value.constData(), static_cast<size_t>(encoded_value.size())));
@@ -151,6 +142,8 @@ auto ToAcceleratorPreference(alcedo::editor_rhi::EditorBackend backend)
       return alcedo::AcceleratorBackendPreference::OpenCL;
     case alcedo::editor_rhi::EditorBackend::Metal:
       return alcedo::AcceleratorBackendPreference::Metal;
+    case alcedo::editor_rhi::EditorBackend::Vulkan:
+      return alcedo::AcceleratorBackendPreference::Vulkan;
   }
   return alcedo::AcceleratorBackendPreference::CPU;
 }
@@ -260,6 +253,8 @@ int main(int argc, char* argv[]) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
   } else if (editor_backend == alcedo::editor_rhi::EditorBackend::Metal) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+  } else if (editor_backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
   }
 
   alcedo::TimeProvider::Refresh();

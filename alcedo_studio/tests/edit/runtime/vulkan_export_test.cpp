@@ -305,17 +305,24 @@ TEST_F(VulkanExportTest, ThumbnailRenderIsNotSplit) {
   EXPECT_EQ(context.SplitSubmissionMilliseconds().size(), before);
 }
 
-// The editor display of Vulkan is phase VK18: a render with a frame sink fails, and no other
-// backend presents in its place (decision B8).
-TEST_F(VulkanExportTest, RenderWithAFrameSinkFailsBeforeTheEditorDisplayPhase) {
+// From phase VK18 a Vulkan render presents into the Vulkan frame image of the sink. A sink without
+// one fails the render with that error: no frame is published, and no host or other backend path
+// presents in its place (decision B8).
+TEST_F(VulkanExportTest, RenderWithASinkWithoutAVulkanFrameImageFails) {
   class NullSink final : public IFrameSink {
    public:
     void EnsureSize(int, int) override {}
-    auto MapResourceForWrite(FrameMemoryDomain) -> FrameWriteMapping override { return {}; }
+    auto MapResourceForWrite(FrameMemoryDomain domain) -> FrameWriteMapping override {
+      requested_domain = domain;
+      return {};
+    }
     void UnmapResource() override {}
-    void NotifyFrameReady(const FrameCompletionSubmission&) override {}
+    void NotifyFrameReady(const FrameCompletionSubmission&) override { ++frames_ready; }
     auto GetWidth() const -> int override { return 0; }
     auto GetHeight() const -> int override { return 0; }
+
+    FrameMemoryDomain requested_domain = FrameMemoryDomain::HostVisible;
+    int               frames_ready     = 0;
   } sink;
   const auto       input = LoadExportInput("raw/street/_DSC0155.NEF");
   PipelineExecutor executor(ExecutorRole::Interactive);
@@ -329,10 +336,13 @@ TEST_F(VulkanExportTest, RenderWithAFrameSinkFailsBeforeTheEditorDisplayPhase) {
       input.document->Freeze(), 1, PipelineLineageId::Next(), transaction_chain_hash_t{});
   try {
     (void)executor.Apply(*snapshot, input.encoded, request);
-    FAIL() << "a Vulkan render with a frame sink did not fail";
+    FAIL() << "a Vulkan render into a sink without a Vulkan frame image did not fail";
   } catch (const std::runtime_error& error) {
-    EXPECT_NE(std::string(error.what()).find("VK18"), std::string::npos) << error.what();
+    EXPECT_NE(std::string(error.what()).find("Vulkan RGBA32F frame image"), std::string::npos)
+        << error.what();
   }
+  EXPECT_EQ(sink.requested_domain, FrameMemoryDomain::VulkanDevice);
+  EXPECT_EQ(sink.frames_ready, 0);
 }
 
 }  // namespace

@@ -14,6 +14,7 @@
 #endif
 
 class QQuickWindow;
+class QVulkanInstance;
 
 namespace alcedo::editor_rhi {
 
@@ -57,6 +58,13 @@ struct EditorStartupResult {
 // when only the process-wide API is needed; adapter binding requires a QQuickWindow*.
 // For CUDA, pass the startup result so fromAdapter uses the discovered LUID.
 void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult& startup);
+
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+// The QVulkanInstance of the Alcedo VkInstance that the Vulkan editor windows use. It lives for the
+// process. Valid after a successful ApplyEditorBackendBeforeWindow(EditorBackend::Vulkan); tests
+// create their QRhi on it and on the display device of the Vulkan context.
+[[nodiscard]] auto EditorVulkanInstance() -> QVulkanInstance*;
+#endif
 
 // Query OpenGL HDR swapchain format support after a window/RHI exists (Phase 9 input).
 // Returns a multi-line diagnostic; does not change renderers.

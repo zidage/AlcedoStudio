@@ -471,6 +471,12 @@ auto ViewportCompositePass::Record(QRhi* rhi, QRhiCommandBuffer* command_buffer,
         draw.display_lut[2] = 1.0f;
       }
       draw.display_lut[3] = 0.0f;
+      if (!rhi->isYUpInNDC()) {
+        // Vulkan NDC has Y down (VX2, plan section 9.2): the quad and its pan mirror vertically,
+        // so the photo keeps the orientation that it has on Direct3D 11, OpenGL, and Metal.
+        draw.scale_zoom[1] = -draw.scale_zoom[1];
+        draw.pan_mode[1]   = -draw.pan_mode[1];
+      }
       updates->updateDynamicBuffer(uniform_buffer_, 0, sizeof(draw), &draw);
     }
   }
