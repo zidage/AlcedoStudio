@@ -453,10 +453,17 @@ elseif(ALCEDO_ENABLE_OPENCL)
 endif()
 
 # Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
-# A development backend: OFF in release builds until the release phase of the plan. The volk
-# loader and VulkanMemoryAllocator come from vcpkg; volk loads vulkan-1.dll at run time, so the
-# build does not link the Vulkan loader.
-option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend (in development)." OFF)
+# ON by default on Windows (user decision 2026-11-28). macOS renders with Metal only, and the
+# Linux build has no Vulkan path yet, so the option is OFF there. The build needs slangc and
+# spirv-val of the Vulkan SDK. The volk loader and VulkanMemoryAllocator come from vcpkg; volk
+# loads vulkan-1.dll at run time, so the build does not link the Vulkan loader.
+if(WIN32)
+    set(_alcedo_vulkan_default ON)
+else()
+    set(_alcedo_vulkan_default OFF)
+endif()
+option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ${_alcedo_vulkan_default})
+unset(_alcedo_vulkan_default)
 set(ALCEDO_VULKAN_ENABLED OFF)
 if(ALCEDO_ENABLE_VULKAN)
     find_package(volk CONFIG REQUIRED)

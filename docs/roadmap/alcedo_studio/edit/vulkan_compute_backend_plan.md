@@ -74,7 +74,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 | Id | Decision | Reason |
 | --- | --- | --- |
-| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `OFF` in release builds until VK19. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
+| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision) and `OFF` on macOS and Linux. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
 | B2 | The worktree branch holds experiment code only. Experiment code does not merge. Its findings go into section 9. | Experiment code answers a question. It does not follow the structure rules of the product code. |
 | B3 | The kernel language is Slang. The build compiles each kernel group to SPIR-V with `slangc`. VX1 confirmed this decision (section 9.1). | Slang includes the shared math headers, `film_print_math.h` included, with a macro layer of 28 lines. GLSL has no pointer syntax and cannot include that header. One Slang source can also give Metal Shading Language. |
 | B4 | The minimum is Vulkan 1.3. | Vulkan 1.3 includes dynamic rendering, synchronization2, and maintenance4 in the core. The two devices of the development computer report 1.4. |
@@ -469,8 +469,9 @@ PassEncoder or Submit throws (VkResult, kernel name)
 
 1. `main` stays releasable. Each implementation pull request adds Vulkan files and the minimum
    `#ifdef HAVE_VULKAN` lines in shared files. It changes no CUDA, OpenCL, or Metal behavior.
-2. Release presets keep `ALCEDO_ENABLE_VULKAN=OFF` until VK19. The development computer sets it to
-   `ON` in `build/debug`.
+2. `ALCEDO_ENABLE_VULKAN` is `ON` by default on Windows from 2026-11-28 (user decision), in debug
+   and release builds. A Windows build therefore needs the Vulkan SDK (slangc and spirv-val). The
+   option is `OFF` on macOS (Metal only) and on Linux.
 3. A new kernel or a kernel change on `main` goes to CUDA, OpenCL, and Metal as before. If the
    Vulkan pass of that kernel is complete, the cross-backend comparison test of that pass fails.
    The author of the change then updates the Slang kernel in the same pull request, or opens a
