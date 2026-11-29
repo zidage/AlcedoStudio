@@ -183,6 +183,27 @@ auto EditorVulkanInstance() -> QVulkanInstance* {
 }
 #endif
 
+auto PrepareVulkanEditorContext() -> std::string {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
+  options.create_display_device = true;
+  for (const QByteArray& name : QRhiVulkanInitParams::preferredExtensionsForImportedDevice()) {
+    options.display_device_extensions.push_back(name.toStdString());
+  }
+  try {
+    const auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    if (!context.HasDisplayDevice()) {
+      return "the Vulkan context was created before the editor without a display device";
+    }
+  } catch (const std::exception& error) {
+    return error.what();
+  }
+  return {};
+#else
+  return "Vulkan backend requires Windows + HAVE_VULKAN";
+#endif
+}
+
 auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResult {
   EditorStartupResult result;
   result.diagnostics.backend         = backend;
@@ -285,18 +306,12 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
     case EditorBackend::Vulkan: {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
       QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
-      auto options = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
-      options.create_display_device = true;
-      for (const QByteArray& name : QRhiVulkanInitParams::preferredExtensionsForImportedDevice()) {
-        options.display_device_extensions.push_back(name.toStdString());
+      if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
+        result.error = "Vulkan editor startup failed: " + error;
+        return result;
       }
       try {
-        auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
-        if (!context.HasDisplayDevice()) {
-          result.error =
-              "the Vulkan context was created before the editor without a display device";
-          return result;
-        }
+        auto&            context  = alcedo::vulkan::VulkanContext::Instance();
         QVulkanInstance* instance = EditorVulkanInstance();
         if (!instance->isValid()) {
           QByteArrayList extensions;

@@ -6,7 +6,7 @@ This file provides guidance to AI agents (Kimi, Claude, Codex, etc.) when workin
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features CUDA-accelerated (Windows) and Metal-accelerated (macOS) image processing and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
+**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated (Windows) and Metal-accelerated (macOS) image processing; OpenCL and CUDA are legacy Windows backends (see "GPU backends" below) and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
 
 ## Execution and Product Rules
 
@@ -29,6 +29,21 @@ This includes, and is not limited to:
 - Retrying a different algorithm, resolution, or backend after a failure without being told to
 
 If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a CUDA **debug** build is not a reason to change product decode or quality policy.
+
+### GPU backends
+
+Windows renders with Vulkan and macOS with Metal (user decisions 2026-11-28 and 2026-11-29,
+tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md`).
+
+- A new GPU operator needs a Vulkan and a Metal implementation. A CUDA or OpenCL implementation is
+  not required. On CUDA or OpenCL a plan that contains such an operator fails with an error that
+  names the operator and the backend; it does not use a substitute.
+- CUDA is deprecated (archive phase VK23). OpenCL stays only as the start fallback of Vulkan in
+  this release (archive phase VK22). This start fallback is the only authorized backend fallback:
+  a saved or default Vulkan choice starts on OpenCL when the Vulkan context cannot be created.
+  `--editor-backend=vulkan` and every render failure report the real error.
+- `AcceleratorBackendPreference::Auto` is not the application default. Do not build new code or
+  tests on it (#488).
 
 ### Make implementation decisions; do not leave "open decisions"
 

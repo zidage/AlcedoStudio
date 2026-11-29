@@ -18,6 +18,7 @@ param(
     [string]$DuckDbVssExtension = $env:ALCEDO_DUCKDB_VSS_EXTENSION,
     [string]$DuckDbFtsExtension = $env:ALCEDO_DUCKDB_FTS_EXTENSION,
     [bool]$RequireOpenCLAssets = $true,
+    [bool]$RequireVulkanAssets = $true,
     [ValidateRange(0, [long]::MaxValue)][long]$BuildNumber = 0,
     [ValidateSet('stable','beta')][string]$Channel = 'stable',
     # Output directory of build_product_resources.py of alcedo-film-lab. Required: the editor can
@@ -200,6 +201,7 @@ function Invoke-InstallTreeVerification {
     param([string]$Directory)
     $verifyArgs = @('-ExecutionPolicy', 'Bypass', '-File', $verifyScript, '-InstallDir', $Directory)
     if (-not $RequireOpenCLAssets) { $verifyArgs += '-SkipOpenCLAssetCheck' }
+    if (-not $RequireVulkanAssets) { $verifyArgs += '-SkipVulkanAssetCheck' }
     $verifyArgs += '-RequireFilmPrintResources'
     & powershell @verifyArgs
     if ($LASTEXITCODE -ne 0) { throw "Install tree verification failed: $Directory" }

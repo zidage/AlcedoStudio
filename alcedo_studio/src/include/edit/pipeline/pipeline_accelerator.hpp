@@ -16,7 +16,9 @@ enum class AcceleratorBackendPreference {
   CUDA,
   OpenCL,
   Metal,
-  /// In development (#1036). `Auto` never resolves to Vulkan.
+  /// The Windows default of the application from VK19 (#1036): the start resolves it through
+  /// `editor_rhi::DefaultEditorBackendForPlatform`, not through `Auto`. `Auto` never resolves to
+  /// Vulkan: it is the default of services and tests that name no backend (#488).
   Vulkan,
 };
 

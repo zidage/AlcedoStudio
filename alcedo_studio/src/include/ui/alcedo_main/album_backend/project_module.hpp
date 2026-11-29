@@ -94,8 +94,8 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   }
   void         SetRuntimeAcceleratorPreference(AcceleratorBackendPreference preference);
   /// The backend of the export and thumbnail renders of projects opened later, when it is not
-  /// @ref accelerator_preference: Vulkan from the Settings key `vulkan` or the headless option
-  /// `--batch-backend vulkan` of a development build (#1036, phase VK17). Empty otherwise.
+  /// @ref accelerator_preference: Vulkan from the headless option `--batch-backend vulkan`
+  /// (#1036, phase VK17). Empty otherwise.
   [[nodiscard]] auto batch_accelerator_preference() const
       -> std::optional<AcceleratorBackendPreference> {
     return batch_accelerator_preference_;
@@ -254,6 +254,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   bool                         accelerator_prepare_started_ = false;
   bool                         cuda_backend_available_      = false;
   bool                         opencl_backend_available_    = false;
+  bool                         vulkan_backend_available_    = false;
   bool                         metal_backend_available_     = false;
   i18n::LocalizedText          task_status_text_{};
   int                          task_progress_       = 0;

@@ -55,8 +55,9 @@ auto ParseBackendToken(const QString& token) -> std::optional<editor_rhi::Editor
 /// The saved Settings > Acceleration choice, read with the default settings format so that
 /// `--settings-dir` applies.
 auto ReadConfiguredBackend() -> std::optional<editor_rhi::EditorBackend> {
-  const QSettings settings;
-  const QString   stored = settings.value(QLatin1String(kAcceleratorBackendSettingsKey)).toString();
+  QSettings     settings;
+  const QString stored =
+      editor_rhi::ReadSavedBackendWithVulkanDefault(settings, kAcceleratorBackendSettingsKey);
   if (stored.trimmed().isEmpty()) {
     return std::nullopt;
   }
@@ -343,18 +344,33 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
   };
 
   std::optional<editor_rhi::EditorBackend> backend = options.editor_backend;
+  auto source = editor_rhi::EditorBackendSource::CommandLine;
   if (!backend.has_value()) {
     backend = ReadConfiguredBackend();
+    source  = editor_rhi::EditorBackendSource::Settings;
   }
   if (!backend.has_value()) {
     backend = editor_rhi::DefaultEditorBackendForPlatform();
+    source  = editor_rhi::EditorBackendSource::Default;
   }
   if (!backend.has_value()) {
     ReportFailure(QStringLiteral("no editor backend is available for this platform and build"));
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }
-  if (const QString backend_error = StartHeadlessEditorBackend(*backend);
-      !backend_error.isEmpty()) {
+  QString backend_error = StartHeadlessEditorBackend(*backend);
+  // This release falls back from Vulkan to OpenCL when Vulkan cannot start, as the GUI start does
+  // (user decision 2026-11-29, #1036 VK19). --editor-backend vulkan has no fallback.
+  if (!backend_error.isEmpty() && *backend == editor_rhi::EditorBackend::Vulkan) {
+    if (const auto fallback = editor_rhi::VulkanFallbackBackend(source)) {
+      qCWarning(diag::appLog).noquote()
+          << QStringLiteral("editor.backend.vulkan_fallback backend=%1 error=%2")
+                 .arg(QLatin1String(editor_rhi::ToString(*fallback)), backend_error);
+      editor_rhi::RecordVulkanFallback(backend_error.toStdString());
+      backend       = fallback;
+      backend_error = StartHeadlessEditorBackend(*backend);
+    }
+  }
+  if (!backend_error.isEmpty()) {
     ReportFailure(backend_error);
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }

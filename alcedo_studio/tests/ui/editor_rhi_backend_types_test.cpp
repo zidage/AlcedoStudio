@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QSettings>
+#include <QTemporaryDir>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -67,8 +69,8 @@ TEST(EditorBackendParseTest, RejectsUnknownBackendToken) {
   EXPECT_FALSE(result.error.empty());
 }
 
-// The Vulkan editor is a Windows backend of development builds with ALCEDO_ENABLE_VULKAN; macOS
-// renders with Metal only (user decision 2026-11-28).
+// The Vulkan editor is a Windows backend of builds with ALCEDO_ENABLE_VULKAN; macOS renders with
+// Metal only (user decision 2026-11-28).
 TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
 #if defined(_WIN32)
   EXPECT_TRUE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
@@ -95,6 +97,77 @@ TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupSelection) {
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::OpenCl), "OpenGL");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Metal), "Metal");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Vulkan");
+}
+
+// Vulkan is the Windows default from VK19 (user decision 2026-11-29, #1036).
+TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
+#elif defined(_WIN32) && defined(HAVE_OPENCL)
+  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::OpenCl);
+#elif defined(__APPLE__) && defined(HAVE_METAL)
+  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Metal);
+#else
+  GTEST_SKIP() << "No GPU backend default in this build.";
+#endif
+}
+
+// This release falls back from Vulkan to OpenCL for a saved or default choice; a command line
+// choice reports the Vulkan error.
+TEST(EditorBackendDefaultTest, VulkanFallsBackToOpenClExceptForTheCommandLine) {
+  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::CommandLine).has_value());
+#if defined(_WIN32) && defined(HAVE_OPENCL)
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Settings), EditorBackend::OpenCl);
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Default), EditorBackend::OpenCl);
+#else
+  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Settings).has_value());
+  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Default).has_value());
+#endif
+}
+
+TEST(EditorBackendDefaultTest, RecordedVulkanFallbackReasonIsReadable) {
+  RecordVulkanFallback("no Vulkan 1.3 device");
+  EXPECT_EQ(VulkanFallbackReason(), "no Vulkan 1.3 device");
+  RecordVulkanFallback({});
+  EXPECT_TRUE(VulkanFallbackReason().empty());
+}
+
+// Releases before VK19 wrote "opencl" as the first-start default; it moves to "vulkan". An
+// explicit CUDA choice and every other value stay.
+TEST(EditorBackendDefaultTest, StoredOpenClMovesToVulkanAndOtherValuesStay) {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  EXPECT_EQ(StoredBackendAfterVulkanDefault("opencl"), "vulkan");
+  EXPECT_EQ(StoredBackendAfterVulkanDefault(" OpenCL "), "vulkan");
+#else
+  EXPECT_EQ(StoredBackendAfterVulkanDefault("opencl"), "opencl");
+#endif
+  EXPECT_EQ(StoredBackendAfterVulkanDefault("cuda"), "cuda");
+  EXPECT_EQ(StoredBackendAfterVulkanDefault("vulkan"), "vulkan");
+  EXPECT_EQ(StoredBackendAfterVulkanDefault("auto"), "auto");
+  EXPECT_EQ(StoredBackendAfterVulkanDefault(""), "");
+}
+
+TEST(EditorBackendDefaultTest, SavedOpenClMovesOnceAndALaterOpenClChoiceStays) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+  constexpr const char* kKey = "gpu/acceleratorBackend";
+  settings.setValue(QLatin1String(kKey), QStringLiteral("opencl"));
+
+  const QString first = ReadSavedBackendWithVulkanDefault(settings, kKey);
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+  EXPECT_EQ(first, QStringLiteral("vulkan"));
+  EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), QStringLiteral("vulkan"));
+  EXPECT_TRUE(settings.value(QLatin1String(kVulkanDefaultAppliedSettingsKey)).toBool());
+
+  // The user selects OpenCL in Settings after the move: the value stays.
+  settings.setValue(QLatin1String(kKey), QStringLiteral("opencl"));
+  EXPECT_EQ(ReadSavedBackendWithVulkanDefault(settings, kKey), QStringLiteral("opencl"));
+  EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), QStringLiteral("opencl"));
+#else
+  EXPECT_EQ(first, QStringLiteral("opencl"));
+  EXPECT_FALSE(settings.contains(QLatin1String(kVulkanDefaultAppliedSettingsKey)));
+#endif
 }
 
 TEST(EditorBackendActiveTest, SetActiveEditorBackendIsReadable) {

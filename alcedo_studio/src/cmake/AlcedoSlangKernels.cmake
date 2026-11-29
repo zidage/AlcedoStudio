@@ -18,7 +18,9 @@
 #
 # <target> is a custom target that collects the kernel groups. The function adds the custom target
 # <target>_<group> and makes <target> depend on it. The default OUTPUT_DIR is
-# ALCEDO_VULKAN_KERNEL_BUILD_ROOT.
+# ALCEDO_VULKAN_KERNEL_BUILD_ROOT. A group in that folder adds its module and its inventory to the
+# global property ALCEDO_VULKAN_KERNEL_FILES, the file list of the installed kernel folder
+# (alcedo_install_vulkan_kernels in the root CMakeLists.txt).
 
 set(_ALCEDO_SLANG_KERNELS_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -115,6 +117,10 @@ function(alcedo_add_slang_kernels target)
         DEPFILE "${_depfile}"
         COMMENT "slangc ${ARG_GROUP}: ${ARG_KERNELS}"
         VERBATIM)
+
+    if(ALCEDO_VULKAN_KERNEL_BUILD_ROOT AND _output_dir STREQUAL ALCEDO_VULKAN_KERNEL_BUILD_ROOT)
+        set_property(GLOBAL APPEND PROPERTY ALCEDO_VULKAN_KERNEL_FILES "${_module}" "${_inventory}")
+    endif()
 
     set(_group_target "${target}_${ARG_GROUP}")
     add_custom_target(${_group_target} DEPENDS "${_module}" "${_inventory}" SOURCES "${_source}")

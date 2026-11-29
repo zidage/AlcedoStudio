@@ -1204,6 +1204,24 @@ Alcedo will use %1 instead.</source>
 Alcedo will use %1 instead.</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>CUDA (Deprecated)</source>
+        <translation>CUDA (Deprecated)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses OpenCL instead.</source>
+        <translation>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses OpenCL instead.</translation>
+    </message>
+    <message>
         <location line="+3"/>
         <source>Unknown accelerator backend.</source>
         <translation>Unknown accelerator backend.</translation>

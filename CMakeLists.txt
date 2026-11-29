@@ -1105,6 +1105,27 @@ function(alcedo_install_opencl_sources destination)
     alcedo_install_gpu_asset_checksums("${_src_root}" "${destination}/opencl" ${_sources})
 endfunction()
 
+# Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
+# VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
+# executable and then reads no build folder, so the package is the only kernel source. The files
+# are the global property ALCEDO_VULKAN_KERNEL_FILES of alcedo_add_slang_kernels; a stale folder of
+# an earlier install is removed first, as for the Metal libraries.
+function(alcedo_install_vulkan_kernels destination)
+    if(NOT ALCEDO_VULKAN_ENABLED)
+        return()
+    endif()
+    get_property(_kernel_files GLOBAL PROPERTY ALCEDO_VULKAN_KERNEL_FILES)
+    if(NOT _kernel_files)
+        message(FATAL_ERROR
+            "[alcedo] ALCEDO_VULKAN_ENABLED but ALCEDO_VULKAN_KERNEL_FILES is empty. "
+            "The Vulkan kernel groups were not registered for packaging.")
+    endif()
+    install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}/vulkan\")")
+    install(FILES ${_kernel_files} DESTINATION "${destination}/vulkan")
+    alcedo_install_gpu_asset_checksums("${ALCEDO_VULKAN_KERNEL_BUILD_ROOT}" "${destination}/vulkan"
+        ${_kernel_files})
+endfunction()
+
 # Ship Alcedo LICENSE/NOTICE plus gathered third-party texts, including the
 # QuickQanava BSD-3-Clause and vendored bezier MIT notices required for binary
 # redistribution. @p destination is next to the Windows executable or inside
@@ -1327,6 +1348,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
 
         alcedo_remove_installed_lut_payloads("${CMAKE_INSTALL_BINDIR}/LUTs")
         alcedo_install_opencl_sources("${CMAKE_INSTALL_BINDIR}")
+        alcedo_install_vulkan_kernels("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_duckdb_extensions("${CMAKE_INSTALL_BINDIR}")
 
         if(ALCEDO_BUILD_SEMANTIC_SIDECAR AND ALCEDO_MIND_BINARY)

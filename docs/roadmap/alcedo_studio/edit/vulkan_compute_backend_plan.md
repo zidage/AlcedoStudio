@@ -18,6 +18,10 @@ complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is comp
 reopened it on 2026-11-28 (A5). VK16 is complete (2026-11-28, #1248): the user started it on
 2026-11-28 (A5). VK17 is complete (2026-11-28, #1252), on Windows: macOS renders with Metal only
 (user decision 2026-11-28, section 1.4). VK18 is complete (2026-11-28, #1255), on Windows.
+VK19 is complete (2026-11-29, #1259): the user decided on 2026-11-29 that Vulkan is the Windows
+default and not an experimental option, that this release falls back to OpenCL when Vulkan cannot
+start, that CUDA is deprecated, and that operators that this release adds can have a Vulkan and a
+Metal implementation only (A8).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -67,6 +71,7 @@ These decisions come from the user (2026-11-22).
 | A5 | The neural networks that run in the pipeline use ONNX Runtime, as the UtNet2 model of AI Denoise does (DirectML on Windows, AI Denoise plan). A Vulkan neural network is not planned now: VX4 does not run, and VK15, VK16, and VK20 are deferred (user, 2026-11-22; this replaces the first form of A5, "DemosaicNet and UtNet2 move to Vulkan compute"). Update (user, 2026-11-28): VK15 runs; its layers must not be slower than the other backends, and the benchmark compares them with CUDA only, because OpenCL is archived after Vulkan (VK22). Second update (user, 2026-11-28): VK16 runs; the neural Develop must not be slower than the other backends on Windows and on the Mac, better faster. VK20 stays deferred. |
 | A6 | The mask models stay in the Rust sidecar. This plan does not change them. |
 | A7 | The CUDA libraries have little use in the product. Their absence in Vulkan is acceptable. |
+| A8 | (User, 2026-11-29, VK19.) Vulkan is the default backend on Windows, not an experimental option. To keep compatibility, this release falls back to OpenCL when Vulkan cannot start. CUDA is deprecated. Operators that this release adds can have a Vulkan and a Metal implementation only. This decision moves the default change of VK21 into VK19 and changes B8 and B10. |
 
 ### 1.3 Decisions of this plan
 
@@ -74,16 +79,16 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 | Id | Decision | Reason |
 | --- | --- | --- |
-| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision) and `OFF` on macOS and Linux. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
+| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision) and `OFF` on macOS and Linux. The release preset `win_release` sets it explicitly from VK19. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
 | B2 | The worktree branch holds experiment code only. Experiment code does not merge. Its findings go into section 9. | Experiment code answers a question. It does not follow the structure rules of the product code. |
 | B3 | The kernel language is Slang. The build compiles each kernel group to SPIR-V with `slangc`. VX1 confirmed this decision (section 9.1). | Slang includes the shared math headers, `film_print_math.h` included, with a macro layer of 28 lines. GLSL has no pointer syntax and cannot include that header. One Slang source can also give Metal Shading Language. |
 | B4 | The minimum is Vulkan 1.3. | Vulkan 1.3 includes dynamic rendering, synchronization2, and maintenance4 in the core. The two devices of the development computer report 1.4. |
 | B5 | Alcedo creates the `VkInstance` and two `VkDevice` objects on one `VkPhysicalDevice`: the display device and the pipeline device. Qt Quick receives the display device through `QQuickGraphicsDevice::fromDeviceObjects`. A frame image is allocated on the pipeline device with Win32 external memory and imported into the display device (zero copy). VX2 changed this decision from one device (section 9.2). | Qt calls `vkDeviceWaitIdle` on its device at each swapchain resize, before `beforeFrameBegin`. That call needs exclusive access to every queue of the device, so a pipeline queue on the same device races with it: the validation layer reports it with a second queue and with the queue mutex, and a run without the mutex crashed. On a second device Qt's call touches no pipeline queue. A device with one queue (Iris Xe) also needs no mutex, because each device gets its own `VkQueue`. One physical device keeps one memory heap and one budget. |
 | B6 | There is one editor pairing for Vulkan: Vulkan pipeline with Qt Quick Vulkan. A pairing of Vulkan compute with Direct3D 11 or OpenGL does not exist. | A mixed pairing brings back an interop API. |
 | B7 | Before VK18, the Vulkan backend is available to tests, export, thumbnails, and `alcedo-cli` only. These paths use the explicit host download that the current backends also have. | The display change is the only step that is not additive. It comes after all passes are equal. |
-| B8 | A Vulkan failure reports the real error. It does not select CUDA, OpenCL, or a host path. | `AGENTS.md`, "No fallback without explicit authorization". |
+| B8 | A Vulkan failure reports the real error. It does not select CUDA, OpenCL, or a host path. One exception (A8, user 2026-11-29): at the start of the application or the headless host, a saved or default Vulkan choice uses OpenCL when the Vulkan context cannot be created, and the log and the Settings page show the Vulkan error. `--editor-backend=vulkan` and a render failure keep the rule. VK22 removes the exception. | `AGENTS.md`, "No fallback without explicit authorization"; the exception is the authorization of A8. |
 | B9 | A Vulkan pass is complete when a test renders one input on Vulkan and on OpenCL and the difference is in the tolerance of the matching OpenCL test. The input has the value range of the input of that OpenCL test: a developed RAW image, or a synthetic image in the same range. | OpenCL is the backend that tests select through Auto. The comparison uses rendered values and a tolerance. It stores no expected pixels. VX1: an input with channel spreads of 4.4 stops gives differences above the grade tolerance between OpenCL on NVIDIA and OpenCL on Intel too (section 9.1). |
-| B10 | New features go to the current backends first. The Vulkan implementation of a new kernel follows in the phase that owns its pass. | A requirement to write each new feature four times decreases the feature speed, which A2 prohibits. |
+| B10 | From VK19 (A8): a new operator gets a Vulkan and a Metal implementation. A CUDA or OpenCL implementation is not required; on those backends a plan that contains the operator fails with an error that names the operator and the backend. Before VK19 new features went to the current backends first. | A requirement to write each new feature four times decreases the feature speed, which A2 prohibits. CUDA is deprecated and OpenCL is the start fallback only (A8). |
 | B11 | The archive of CUDA and OpenCL moves the code to `alcedo_studio/deprecated/`. It does not delete it. | Repository rule for legacy code. |
 
 ### 1.4 Exclusions
@@ -106,7 +111,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 | Decision | Needed before |
 | --- | --- |
-| The date on which Vulkan becomes the Windows default | VK21 |
+| The date on which Vulkan becomes the Windows default | VK21; decided 2026-11-29 (A8): VK19 |
 | The minimum GPU that the product supports after the archive of OpenCL (section 10, risk R6) | VK22 |
 
 ## 2. Product design specification
@@ -125,17 +130,27 @@ A development build with `ALCEDO_ENABLE_VULKAN=ON` accepts these values:
 | Environment variable `ALCEDO_TEST_EDITOR_BACKEND` | `vulkan` | VK18 |
 | Environment variable `ALCEDO_VULKAN_DEVICE` | part of a device name | VK0 |
 
-`Auto` does not select Vulkan before VK21.
+`Auto` does not select Vulkan. From VK19 the application start does not use `Auto` (section 2.2).
 
 ### 2.2 Visible result at VK19
 
-The Settings page shows `Vulkan` in the list of GPU backends. The entry has the label
-`Experimental`. The selection applies at the next start, as for the current backends.
+A release build for Windows has the Vulkan backend. Vulkan is the default (A8). The selection
+applies at the next start, as for the other backends.
+
+| Entry | Result |
+| --- | --- |
+| Settings, list of GPU backends (Windows) | `Vulkan`, `OpenCL`, `CUDA (Deprecated)`. Vulkan has no label. CUDA appears only when its runtime is supported. |
+| First start | Vulkan. |
+| Saved value `opencl` of a release before VK19 | Moves to `vulkan` one time for each settings file (`gpu/vulkanDefaultApplied`): earlier releases wrote `opencl` as their first-start default. A later OpenCL choice stays. |
+| Saved value `cuda` | Stays. |
+| Vulkan cannot start (no Vulkan loader, no Vulkan 1.3 device, an absent feature) and the choice is saved or the default | The start uses OpenCL. The log has `editor.backend.vulkan_fallback` with the Vulkan error; the Settings page shows the error one time. The saved value stays `vulkan`, so the next start tries Vulkan again. |
+| `--editor-backend=vulkan` and Vulkan cannot start | The start fails with the Vulkan error. |
+| `AcceleratorBackendPreference::Auto` | Unchanged (OpenCL, then CUDA): it is the default of services and tests that name no backend, not of the application start (#488). |
 
 ### 2.3 Visible result at VK21 and later
 
-`Auto` selects Vulkan on Windows. CUDA and OpenCL stay selectable until VK22 and VK23. After VK23
-the Windows backend list has one entry.
+CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
+entry, and the OpenCL fallback of the start does not exist.
 
 ### 2.4 Failure behavior
 
@@ -636,9 +651,9 @@ test of its kernels (B9).
 | VK16 | DemosaicNet modules and the neural Develop branch | `decoders/processor/nn/` | VK15, VK6 | 1600 to 1950 | complete (#1248) |
 | VK17 | Scope analyzer, host download, `PipelineExecutor`, preference `vulkan` | `edit/scope/`, `edit/pipeline/`, `ui/alcedo_cli/` | VK14, VK16 | 1400 to 1800 | complete (#1252) |
 | VK18 | Editor display on Qt Quick Vulkan | `ui/editor_rhi/`, `ui/alcedo_main/main.cpp` | VK17, VX2 (the resize design R1 moved to VK21) | 1500 to 1900 | complete (#1255) |
-| VK19 | Release build, packaging, experimental setting | CMake presets, `scripts/`, Settings QML | VK18 | 700 to 1000 | planned |
+| VK19 | Release build, packaging, Vulkan as the Windows default with the OpenCL fallback (A8) | CMake presets, `scripts/`, `editor_backend`, `main.cpp`, Settings | VK18 | 700 to 1000 | complete (#1259) |
 | VK20 | UtNet2 forward code for AI Denoise | AI Denoise modules | VK15, #1030, VX4 | 1500 to 1900 | deferred (A5) |
-| VK21 | Vulkan as the Windows default | `pipeline_accelerator`, `editor_backend` | VK19, user decision, the resize design (#1040, #1041) | 200 to 400 | planned |
+| VK21 | The open items of the Vulkan default: the resize design (#1040), the GUI thread wait (#1041), the scenario record of time and memory, the removal of `Auto` (#488) | `editor_rhi`, `pipeline_accelerator` | VK19 | 200 to 400 | planned |
 | VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | planned |
 | VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | planned |
 
@@ -4787,6 +4802,96 @@ QRhi of another device -> CreateTarget fails ("does not use the display device")
 Direct3D 11 in VX2) and the GUI thread wait (#1041) are conditions of VK21. The harness ctest
 entries need the DLL paths (#1256). The Settings entry of Vulkan is VK19.
 
+### Phase VK19: release build, packaging, Vulkan as the Windows default
+
+**Objective and deliverables.** A Windows release build has the Vulkan backend, the package holds
+the kernel folder with its asset list, the install check runs the Vulkan kernel check on the
+installed tree, and Vulkan is the default backend of Windows. Issue #1259.
+
+The user decided on 2026-11-29 (A8): Vulkan is the default, not an experimental option; to keep
+compatibility this release falls back to OpenCL when Vulkan cannot start; CUDA is deprecated;
+operators that this release adds can have a Vulkan and a Metal implementation only. That moves the
+default change of VK21 into this phase. The resize design (#1040) and the GUI thread wait (#1041),
+the conditions of VK21, stay open items of VK21; the user made the default change with them open.
+
+**Source audit of the VK19 entry (2026-11-29).**
+
+| Entry | Current state | Callers | VK19 decision |
+| --- | --- | --- | --- |
+| `win_release` | No `ALCEDO_ENABLE_VULKAN`; the Windows default `ON` (2026-11-28) applies | `package_windows.ps1` | `ALCEDO_ENABLE_VULKAN=ON` explicit |
+| Kernel folder of a package | `ResolveVulkanKernelFolder` selects `<executable folder>/vulkan` with `runtime-assets.sha256` (VK1); no install rule | `VulkanShaderModuleRegistry`, `alcedo-gpu-check --vulkan` | `alcedo_add_slang_kernels` adds each module and inventory of the build folder to the global property `ALCEDO_VULKAN_KERNEL_FILES`; `alcedo_install_vulkan_kernels` removes an old `bin/vulkan`, installs the files, and writes the asset list with `alcedo_install_gpu_asset_checksums` (the OpenCL and Metal rule) |
+| `verify_windows_install_tree.ps1` | OpenCL and CUDA checks | `package_windows.ps1` | `VulkanContext.dll`, `bin/vulkan/runtime-assets.sha256`, `*.spv`, `*.kernels`; `alcedo-gpu-check --vulkan` with a `PATH` of the Windows folders only, and the output must name the packaged folder (a build computer also has the build folder). `-SkipVulkanAssetCheck`; `package_windows.ps1 -RequireVulkanAssets` |
+| `DefaultEditorBackendForPlatform` | Windows: OpenCL, then CUDA | `main.cpp`, headless host, test host, harness | Windows: Vulkan, then OpenCL, then CUDA |
+| Start failure of Vulkan | The start fails (B8) | `main.cpp`, headless host | `VulkanFallbackBackend(source)`: OpenCL for a saved or default choice, none for `--editor-backend`. `main.cpp` creates the Vulkan context with the display device before `QApplication` (`PrepareVulkanEditorContext`), because the OpenCL pairing needs `Qt::AA_ShareOpenGLContexts` before the application exists. The error is logged (`editor.backend.vulkan_fallback`) and kept for the Settings notice (`RecordVulkanFallback`) |
+| Saved value | Releases before VK19 wrote `opencl` as the first-start default (`InitializeAcceleratorSettings`) | `main.cpp`, headless host, `ProjectModule` | `ReadSavedBackendWithVulkanDefault`: `opencl` becomes `vulkan` once for each settings file (`gpu/vulkanDefaultApplied`); `cuda` and later choices stay. Without the move no user of an earlier release would get the default |
+| Settings list (Windows) | OpenCL, CUDA; a saved `vulkan` kept without an entry (VK17) | `SettingDialog.qml` | Vulkan, OpenCL, `CUDA (Deprecated)`; no `Experimental` label (A8). The Vulkan entry stays after a fallback, so the next start tries Vulkan again. The notice "Vulkan cannot start on this computer" shows the error once (warning id `vulkan-unavailable`). The CUDA notice shows only for a saved CUDA choice: CUDA is not the default any more |
+| Batch preference | A saved `vulkan` put export and thumbnails on Vulkan with the editor on its default (VK17) | `ProjectModule` | Removed: the editor runs on the saved backend from VK18, and the batch renders follow the active editor backend, also after a fallback |
+| `AcceleratorBackendPreference::Auto` | OpenCL, then CUDA | services and tests that name no backend | Unchanged. The application start does not use `Auto`; the tests that name no backend keep their OpenCL renders (memory of #488: `Auto` is to be removed, VK21) |
+
+**Results.**
+
+Packaging (release build `build/release`, install into `build/tmp/vk19/install`):
+
+| Check | Device | Result |
+| --- | --- | --- |
+| `cmake --install --component Unspecified` | | exit 0; `bin/vulkan` has 55 files (27 kernel groups, 2 files each, and the asset list) |
+| `verify_windows_install_tree.ps1 -RequireFilmPrintResources` | RTX 3080 Laptop GPU | exit 0; `gpu.kernels.ok=vulkan kernels=101`, kernel folder `bin\vulkan` |
+| `alcedo-gpu-check --vulkan`, Windows `PATH`, `ALCEDO_VULKAN_DEVICE=Iris` | Iris Xe | exit 0; 101 kernels from `bin\vulkan` |
+| One byte appended to `film_print.spv` | RTX 3080 | exit 1, "GPU asset differs from build input" |
+| `runtime-assets.sha256` removed | | the install check fails, "Missing required file" |
+
+Start (installed tree, headless host through `alcedo-cli session start` and `session stop`, a new
+settings folder for each case; script `build/tmp/vk19/run_headless_stop.ps1`):
+
+| Case | Log | Saved value after the start |
+| --- | --- | --- |
+| Saved `opencl`, no marker | `editor.backend=vulkan` on the RTX 3080 Laptop GPU; batch renders `vulkan` | `vulkan`, `vulkanDefaultApplied=true` |
+| No saved value, `ALCEDO_VULKAN_DEVICE=Iris` | `editor.backend=vulkan` on Iris Xe | `vulkan` |
+| No saved value, `ALCEDO_VULKAN_DEVICE=no-such-device` | `editor.backend.vulkan_fallback backend=opencl error=... matches no device ...`, then `editor.backend=opencl`; batch renders `opencl` | `vulkan` (the next start tries Vulkan again) |
+| Saved `cuda` | `editor.backend=cuda` | `cuda` |
+| `--editor-backend vulkan`, `no-such-device` | exit 3 with the Vulkan error; no fallback | |
+
+Tests (debug build, validation layer):
+
+| Device | Command | Tests | Result |
+| --- | --- | --- | --- |
+| RTX 3080 Laptop GPU | `ctest -R "EditorRhiBackendTypesTest\|PipelineAcceleratorTest" -j 1` | 22 | 20 pass, 2 skips by design (the build without Vulkan and macOS) |
+| RTX 3080 Laptop GPU | `ctest -R "HeadlessHostTest\|EditorPreviewPresentTrajectoryTest\.VulkanSubmitWriteToFrameSwapped" -j 1` | 7 | all pass |
+| Iris Xe | `EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped` | 1 | pass |
+
+The new tests are `EditorBackendDefaultTest.*` (5): the Windows default, the fallback rule of each
+source, the fallback record, the move of a saved value, and the move once for each settings file.
+The GUI start of `alcedo_main` with a fallback did not run: it reads the registry settings of the
+user, which the move changes. `main.cpp` and the headless host use the same functions, and the
+trajectory test covers `ApplyEditorBackendBeforeWindow(Vulkan)` after the change. The automation
+E2E suites, which now start on the Vulkan default when they name no backend, did not run.
+
+**Primary call chains.**
+
+```text
+main (before QApplication)
+  -> ReadConfiguredEditorBackend -> ReadSavedBackendWithVulkanDefault ("opencl" -> "vulkan", once)
+  -> DefaultEditorBackendForPlatform (Windows: Vulkan)
+  -> PrepareVulkanEditorContext -> VulkanContext::InstanceOrCreate(display device)
+     failure -> VulkanFallbackBackend(source) = OpenCl -> RecordVulkanFallback(error)
+             -> AA_ShareOpenGLContexts + OpenGL -> ApplyEditorBackendBeforeWindow(OpenCl)
+  -> ApplyEditorBackendBeforeWindow(Vulkan) -> PrepareVulkanEditorContext (context exists)
+     -> QVulkanInstance on the Alcedo VkInstance
+ProjectModule::InitializeAcceleratorSettings
+  -> options Vulkan, OpenCL, CUDA (Deprecated); VulkanFallbackReason -> notice "vulkan-unavailable"
+RunHeadlessHost -> StartHeadlessEditorBackend(Vulkan) fails -> VulkanFallbackBackend -> OpenCl
+cmake --install -> alcedo_install_vulkan_kernels -> bin/vulkan + runtime-assets.sha256
+verify_windows_install_tree.ps1 -> alcedo-gpu-check --vulkan -> VerifyAssets(bin/vulkan)
+  -> ResolveVulkanKernelFolder (packaged folder) -> one pipeline for each catalog kernel
+```
+
+**LOC note:** about 470 changed lines against the expected 700 to 1000 (product code about 280,
+tests 80, scripts and CMake 110), and this plan section.
+
+**Remaining gaps:** the resize design (#1040) and the GUI thread wait (#1041) are open items of
+VK21, as are the scenario record and the removal of `Auto` (#488). The GUI start with a fallback
+and the automation E2E suites on the Vulkan default did not run (above).
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -4810,9 +4915,9 @@ the entry before the implementation.
 | VK16 | Detailed section above | | |
 | VK17 | Detailed section above | | |
 | VK18 | Detailed section above | | |
-| VK19 | `ALCEDO_ENABLE_VULKAN=ON` in `win_release`, install of the `.spv` files, checks in `scripts/verify_windows_install_tree.ps1`, the Settings entry with the label `Experimental` | `alcedo_install_opencl_sources`, `package_windows.ps1` | The installed tree passes `gpu_kernel_check --vulkan`. |
+| VK19 | Detailed section above | | |
 | VK20 | UtNet2 forward code on the layers of VK15, or the DirectML path with resource import (VX4 decides) | AI Denoise plan, phase for the OpenCL forward code | Output equals the expected outputs of the lab release in its tolerance. |
-| VK21 | Auto selects Vulkan on Windows. The record has the time and memory of Vulkan against CUDA and OpenCL for the scenarios of section 12 of the OpenCL plan. | `pipeline_accelerator.cpp`, `editor_backend.cpp` | Auto resolves to Vulkan. Each scenario time is in the record. |
+| VK21 | The default moved to VK19 (A8). VK21 keeps the resize design (#1040), the GUI thread wait (#1041), and the record of the time and memory of Vulkan against CUDA and OpenCL for the scenarios of section 12 of the OpenCL plan. `Auto` is removed (#488) instead of resolving to Vulkan. | `pipeline_accelerator.cpp`, `editor_rhi` | Each scenario time is in the record. No caller uses `Auto`. |
 | VK22 | Move the OpenCL backend, its tests, and the OpenGL pairing to `alcedo_studio/deprecated/`. Remove `ALCEDO_ENABLE_OPENCL` from the build. The comparison tests of B9 change their second backend to CUDA before this phase, or to stored statistics that the phase plan defines. | G10 plan | The build has no OpenCL symbol. |
 | VK23 | Move the CUDA backend, its tests, and the Direct3D 11 pairing to `alcedo_studio/deprecated/`. Remove the CUDA toolkit from the Windows build. | G10 plan | The build has no CUDA symbol. The Windows installer has no CUDA runtime file. |
 
@@ -5526,8 +5631,8 @@ video memory); priorities of the frame image ring against the cache entries duri
 | R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices; macOS keeps Metal (section 1.4). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
-| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users, VK19 experimental period | User decision before VK22 (section 1.5). |
-| R7 | Software that injects a Vulkan layer makes the application crash. | VX2 step 6 (OBS hook, Steam overlay, Steam Fossilize, NVIDIA layers loaded: no crash, no hang), reports in the experimental period | The application disables the named implicit layers at start. |
+| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users of the VK19 release; the OpenCL fallback of that release keeps such a GPU working (A8) | User decision before VK22 (section 1.5). |
+| R7 | Software that injects a Vulkan layer makes the application crash. | VX2 step 6 (OBS hook, Steam overlay, Steam Fossilize, NVIDIA layers loaded: no crash, no hang), reports of the VK19 release | The application disables the named implicit layers at start. |
 | R9 | The GUI thread waits for the Vulkan `beginFrame` of the render thread while the pipeline submits on its own device (about 10 ms of each frame on the NVIDIA driver). | VX2 | [#1041](https://github.com/zidage/AlcedoStudio/issues/1041): the cause and a design, a condition of VK21. VK18 measured the GUI block during a resize in the product viewport (section 9.2: 13 ms on Vulkan against 31 ms on Direct3D 11, RTX 3080); the drag wait was not measured again. |
 | R8 | The backends on `main` change faster than the Vulkan passes follow. | Failing comparison tests | Section 5, rule 3. |
 | R10 | A kernel reads an address with no memory. The GPU stops until the Windows GPU timeout, and the editor stops with it (VX5: no device loss before the timeout on NVIDIA 610.62). | VX5 | Debug test runs enable the GPU-assisted validation of the validation layer for each new kernel group. Section 2.4 reports the stall; the restore procedure of section 9.5 follows the reset. |
@@ -5594,10 +5699,12 @@ Remaining defects or unavailable platforms:
 
 | Parameter | Meaning | Value | Source |
 | --- | --- | --- | --- |
-| `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `OFF` until VK19 | this plan (B1) |
+| `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `ON` on Windows (default from 2026-11-28, explicit in `win_release` from VK19), `OFF` on macOS and Linux | this plan (B1) |
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
-| `gpu/acceleratorBackend` | QSettings key of the backend preference | adds `vulkan` | current source |
+| `gpu/acceleratorBackend` | QSettings key of the backend preference | adds `vulkan`; the Windows first-start value from VK19 | current source |
+| `gpu/vulkanDefaultApplied` | QSettings key: the saved value `opencl` was moved to `vulkan` (VK19) | `true` after the first start of a VK19 build | VK19 |
+| `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |
 | Image formats | Formats of pipeline images | RGBA32F, R32F, R8 | current OpenCL backend |
 | Comparison tolerance | Maximum difference between Vulkan and OpenCL in a test | the tolerance of the matching OpenCL test | this plan (B9) |

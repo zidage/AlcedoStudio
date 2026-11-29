@@ -4,9 +4,12 @@
 
 #pragma once
 
+#include <QString>
 #include <optional>
 #include <string>
 #include <string_view>
+
+class QSettings;
 
 namespace alcedo::editor_rhi {
 
@@ -15,7 +18,14 @@ enum class EditorBackend {
   Cuda,    // Windows: CUDA pipeline + Qt Quick Direct3D 11
   OpenCl,  // Windows/Linux: OpenCL pipeline + Qt Quick OpenGL
   Metal,   // macOS: Metal pipeline + Qt Quick Metal
-  Vulkan,  // Windows development builds (#1036): Vulkan pipeline + Qt Quick Vulkan
+  Vulkan,  // Windows (#1036): Vulkan pipeline + Qt Quick Vulkan; the Windows default from VK19
+};
+
+// Where the editor backend of a start came from.
+enum class EditorBackendSource {
+  CommandLine,  // --editor-backend
+  Settings,     // QSettings gpu/acceleratorBackend
+  Default,      // DefaultEditorBackendForPlatform
 };
 
 struct EditorBackendParseResult {
@@ -36,9 +46,35 @@ struct EditorBackendParseResult {
 [[nodiscard]] auto IsBackendSupportedOnThisPlatform(EditorBackend backend) -> bool;
 [[nodiscard]] auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool;
 
-// Default when packaging does not pass an explicit flag. OpenCL is preferred on
-// Windows/Linux when built; Metal on macOS. No GPU backend means no default.
+// Default when no flag and no saved choice exist. Windows: Vulkan when built, then OpenCL, then
+// CUDA (#1036, VK19). macOS: Metal. Linux: OpenCL. No GPU backend means no default.
 [[nodiscard]] auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend>;
+
+// The backend that a start uses when Vulkan cannot start: OpenCL when this build has it and the
+// Vulkan choice came from the saved setting or the default. A --editor-backend=vulkan start has
+// no fallback and reports the Vulkan error. The fallback is a rule of this release only (user
+// decision 2026-11-29, #1036 VK19); the archive of OpenCL (VK22) removes it.
+[[nodiscard]] auto VulkanFallbackBackend(EditorBackendSource source)
+    -> std::optional<EditorBackend>;
+
+// The Vulkan error of a start that used VulkanFallbackBackend; empty when no fallback happened.
+// The Settings page shows it once.
+void RecordVulkanFallback(std::string reason);
+[[nodiscard]] auto VulkanFallbackReason() -> std::string;
+
+// The settings key that records that the saved backend was moved to the Vulkan default.
+inline constexpr const char* kVulkanDefaultAppliedSettingsKey = "gpu/vulkanDefaultApplied";
+
+// The saved backend value after the Vulkan default of VK19, applied once for each settings file
+// (kVulkanDefaultAppliedSettingsKey). Releases before VK19 wrote "opencl" as the first-start
+// default, so "opencl" becomes "vulkan" in builds with Vulkan on Windows. Every other value,
+// "cuda" included, stays. Returns @p stored when nothing changes.
+[[nodiscard]] auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string;
+
+// Reads @p key of @p settings and applies StoredBackendAfterVulkanDefault once: a changed value
+// is written back, and kVulkanDefaultAppliedSettingsKey is set. Returns the value after the move.
+[[nodiscard]] auto ReadSavedBackendWithVulkanDefault(QSettings& settings, const char* key)
+    -> QString;
 
 // Process-wide backend selected by ApplyEditorBackendBeforeWindow / production
 // main. EditorViewportItem and DirectPresentQueue must use this value so

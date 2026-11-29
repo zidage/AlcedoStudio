@@ -28,6 +28,7 @@
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 #include "utils/cuda/cuda_driver_requirements.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -129,7 +130,8 @@ auto AcceleratorPreferenceKey(AcceleratorBackendPreference preference) -> QStrin
 auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QString {
   switch (preference) {
     case AcceleratorBackendPreference::CUDA:
-      return QStringLiteral("CUDA");
+      // CUDA is deprecated from VK19 (#1036); its archive is phase VK23.
+      return Tr("CUDA (Deprecated)");
     case AcceleratorBackendPreference::OpenCL:
       return QStringLiteral("OpenCL");
     case AcceleratorBackendPreference::Metal:
@@ -155,6 +157,9 @@ auto AcceleratorPreferenceFromKey(const QString& key)
   }
   if (normalized == QLatin1String("metal")) {
     return AcceleratorBackendPreference::Metal;
+  }
+  if (normalized == QLatin1String("vulkan")) {
+    return AcceleratorBackendPreference::Vulkan;
   }
   if (normalized == QLatin1String("cpu")) {
     return AcceleratorBackendPreference::CPU;
@@ -370,17 +375,6 @@ void ProjectModule::StartAcceleratorPreparation() { StartOpenClPreparationIfNeed
 void ProjectModule::InitializeAcceleratorSettings() {
   const QString stored_key = QSettings{}.value(QLatin1String(kAcceleratorBackendKey)).toString();
   const auto    stored_preference = AcceleratorPreferenceFromKey(stored_key);
-  // Development builds (#1036, phases VK17 and VK18): the key `vulkan` selects Vulkan for export
-  // and thumbnails here, and main.cpp starts the editor on Vulkan with the same key. The Settings
-  // list has no Vulkan entry before VK19, so the key stays as stored. macOS renders with Metal
-  // only.
-  bool stored_vulkan = false;
-#if defined(HAVE_VULKAN) && !defined(__APPLE__)
-  stored_vulkan = stored_key.trimmed().toLower() == QLatin1String("vulkan");
-  if (stored_vulkan) {
-    batch_accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
-  }
-#endif
   const bool    stored_cuda_preference =
       stored_preference.has_value() && *stored_preference == AcceleratorBackendPreference::CUDA;
 
@@ -389,9 +383,16 @@ void ProjectModule::InitializeAcceleratorSettings() {
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
+  // Vulkan is the Windows default from VK19 (#1036). The entry stays in the list when this start
+  // fell back to OpenCL, so a later start tries Vulkan again (for example after a driver update).
+  // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
 #if defined(_WIN32) && defined(HAVE_CUDA)
   const auto cuda_support = cuda::CheckDriverSupport();
-  if (!cuda_backend_available_) {
+  // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
+  // choice only.
+  if (!cuda_backend_available_ && stored_cuda_preference) {
     const QString fallback_backend =
         opencl_backend_available_ ? QStringLiteral("OpenCL")
                                   : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
@@ -450,6 +451,14 @@ void ProjectModule::InitializeAcceleratorSettings() {
     }
   }
 #endif
+  // This release falls back from Vulkan to OpenCL (user decision 2026-11-29, #1036 VK19); the
+  // notice names the Vulkan error once.
+  if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
+    accelerator_warning_id_   = QStringLiteral("vulkan-unavailable");
+    accelerator_warning_text_ = PL_TEXT(
+        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses OpenCL instead.",
+        QString::fromStdString(vulkan_error));
+  }
 #endif
 
   RebuildAcceleratorOptions();
@@ -471,9 +480,7 @@ void ProjectModule::InitializeAcceleratorSettings() {
     accelerator_preference_  = AcceleratorBackendPreference::CPU;
     accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
   }
-  if (!stored_vulkan) {
-    QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
-  }
+  QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
 }
 
 void ProjectModule::RebuildAcceleratorOptions() {
@@ -483,10 +490,12 @@ void ProjectModule::RebuildAcceleratorOptions() {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
   }
 #else
-  // OpenCL is the Windows baseline (the only viable backend on non-NVIDIA
-  // machines); it is the first option and the first-launch default. CUDA is
-  // offered only when the runtime actually supports it, and only as a
-  // user-selected alternative.
+  // Vulkan is the Windows default from VK19 (#1036): the first option and the first-launch
+  // default. OpenCL stays selectable (and is the fallback of this release). CUDA is deprecated
+  // and offered only when its runtime supports it.
+  if (vulkan_backend_available_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
   if (opencl_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::OpenCL));
   }

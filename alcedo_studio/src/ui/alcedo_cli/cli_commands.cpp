@@ -73,7 +73,7 @@ Commands:
                                   print one JSON line per request.
   schema                          Print the command schemas.
   session start --headless (--project <path> | --create <folder>,<name>)
-        [--editor-backend cuda|opencl|metal] [--batch-backend vulkan]
+        [--editor-backend vulkan|opencl|cuda|metal] [--batch-backend vulkan]
         [--viewport <w>x<h>] [--settings-dir <dir>] [--log-file <path>] [--host-binary <path>]
                                   Start a headless session and wait until it answers.
   session stop                    Shut the session down and wait for its process to exit.

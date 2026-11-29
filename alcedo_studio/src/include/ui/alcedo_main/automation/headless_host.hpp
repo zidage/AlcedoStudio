@@ -38,8 +38,9 @@ struct HeadlessHostOptions {
   QString                                  session_name = QStringLiteral("default");
   /// `--session-dir <dir>`. Empty selects `DefaultAutomationSessionDir()`.
   QString                                  session_dir;
-  /// `--editor-backend cuda|opencl|metal`. Empty selects the saved setting, then the platform
-  /// default.
+  /// `--editor-backend vulkan|opencl|cuda|metal`. Empty selects the saved setting, then the
+  /// platform default (Vulkan on Windows); a saved or default Vulkan choice falls back to OpenCL
+  /// when Vulkan cannot start (#1036, VK19).
   std::optional<editor_rhi::EditorBackend> editor_backend;
   /// `--batch-backend vulkan`: export and thumbnails on Vulkan in a development build (#1036,
   /// phase VK17). Empty selects the saved setting, then the editor backend.

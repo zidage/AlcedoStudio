@@ -97,7 +97,7 @@ auto FindArgValue(int argc, char** argv, std::string_view option_name)
 }
 
 // Same semantics as --editor-backend: accept only cuda|opencl|metal|vulkan tokens that
-// this build can host (vulkan: Windows development builds with ALCEDO_ENABLE_VULKAN, #1036).
+// this build can host (vulkan: Windows builds with ALCEDO_ENABLE_VULKAN, #1036).
 // "auto"/"cpu" are pipeline preferences, not RHI backends.
 auto ParseStoredEditorBackendToken(const QString& raw)
     -> std::optional<alcedo::editor_rhi::EditorBackend> {
@@ -122,12 +122,14 @@ auto ParseStoredEditorBackendToken(const QString& raw)
 }
 
 // Explicit org/app so this works before QApplication (and matches ProjectModule writes).
+// The Vulkan default of VK19 (#1036) moves the "opencl" value that earlier releases wrote as
+// their first-start default to "vulkan", once for each settings file.
 auto ReadConfiguredEditorBackend() -> std::optional<alcedo::editor_rhi::EditorBackend> {
-  const QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
+  QSettings     settings(QSettings::NativeFormat, QSettings::UserScope,
                            QLatin1String(kSettingsOrganization),
                            QLatin1String(kSettingsApplication));
-  const QString stored_value =
-      settings.value(QLatin1String(kAcceleratorBackendSettingsKey)).toString();
+  const QString stored_value = alcedo::editor_rhi::ReadSavedBackendWithVulkanDefault(
+      settings, kAcceleratorBackendSettingsKey);
   qCInfo(alcedo::diag::appLog, "editor.backend.settings key=%s value=\"%s\" file=%s",
          kAcceleratorBackendSettingsKey, qPrintable(stored_value), qPrintable(settings.fileName()));
   return ParseStoredEditorBackendToken(stored_value);
@@ -227,20 +229,41 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  alcedo::editor_rhi::EditorBackend editor_backend;
-  const char*                      backend_source = "default";
+  alcedo::editor_rhi::EditorBackend       editor_backend;
+  alcedo::editor_rhi::EditorBackendSource source;
+  const char*                             backend_source = "default";
   if (backend_parse.backend.has_value()) {
     editor_backend = *backend_parse.backend;
+    source         = alcedo::editor_rhi::EditorBackendSource::CommandLine;
     backend_source = "cli";
   } else if (const auto configured = ReadConfiguredEditorBackend(); configured.has_value()) {
     editor_backend = *configured;
+    source         = alcedo::editor_rhi::EditorBackendSource::Settings;
     backend_source = "settings";
   } else if (const auto def = alcedo::editor_rhi::DefaultEditorBackendForPlatform()) {
     editor_backend = *def;
+    source         = alcedo::editor_rhi::EditorBackendSource::Default;
     backend_source = "default";
   } else {
     qCCritical(alcedo::diag::appLog, "No editor backend available for this platform/build");
     return 1;
+  }
+
+  // This release falls back from Vulkan to OpenCL when Vulkan cannot start (user decision
+  // 2026-11-29, #1036 VK19). The Vulkan context is created here, before QApplication, because the
+  // OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application exists.
+  if (editor_backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
+    if (const std::string vulkan_error = alcedo::editor_rhi::PrepareVulkanEditorContext();
+        !vulkan_error.empty()) {
+      if (const auto fallback = alcedo::editor_rhi::VulkanFallbackBackend(source)) {
+        qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback backend=%s error=%s",
+                  alcedo::editor_rhi::ToString(*fallback), vulkan_error.c_str());
+        alcedo::editor_rhi::RecordVulkanFallback(vulkan_error);
+        editor_backend = *fallback;
+        backend_source = "vulkan-fallback";
+      }
+      // Without a fallback ApplyEditorBackendBeforeWindow reports the Vulkan error.
+    }
   }
 
   // Graphics API must be locked before QApplication creates any RHI/window
@@ -299,6 +322,10 @@ int main(int argc, char* argv[]) {
                   QString::fromStdString(startup.diagnostics.adapter_description.empty()
                                              ? startup.diagnostics.notes
                                              : startup.diagnostics.adapter_description));
+  if (const std::string reason = alcedo::editor_rhi::VulkanFallbackReason(); !reason.empty()) {
+    // The warning before QApplication reached stderr only; the log file starts above.
+    qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback error=%s", reason.c_str());
+  }
 
   // Platform window / taskbar fallback icon.
   // Windows: multi-res ICO (running-app taskbar + Alt-Tab) from Qt RCC.
