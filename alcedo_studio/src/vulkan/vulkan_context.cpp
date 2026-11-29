@@ -198,6 +198,7 @@ auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
   context->SelectPhysicalDevice(options);
   context->CreatePipelineDevice(options.create_display_device);
   if (options.create_display_device) {
+    context->CreateDisplaySpacerDevice();
     context->CreateDisplayDevice(options);
   }
   context->CreatePipelineAllocator();
@@ -464,6 +465,48 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
 }
 
+void VulkanContext::CreateDisplaySpacerDevice() {
+  // NVIDIA driver 610.62 (RTX 3080 Laptop GPU, Windows): a Qt Quick swapchain on a device that is
+  // created while fewer than two other devices of the process are alive often runs in a state
+  // of alternating frame periods (about 5 ms and 28 ms, beginFrame waits about 20 ms every
+  // second frame). The display shows one frame per vblank, so the content of consecutive
+  // frames moves unevenly: a pan of a zoomed photo judders (#1263). A device that is created
+  // while the pipeline device and one more device are alive presents evenly: in the pan case of
+  // EditorRhiHarness 9 of 9 runs against 1 of 20 without the extra device. The device must stay
+  // alive: one destroyed at once helped 1 of 3 runs. Device features, extensions, queue
+  // priority, the creating thread, a delay before the creation, and VK_LAYER_NV_present have no
+  // effect.
+  constexpr uint32_t kNvidiaVendorId = 0x10DE;
+  if (capabilities_.vendor_id != kNvidiaVendorId) {
+    return;
+  }
+  const auto family = FindPipelineQueueFamily(capabilities_);
+  if (!family.has_value()) {
+    return;
+  }
+  const float             queue_priority = 0.0F;
+  VkDeviceQueueCreateInfo queue_info{};
+  queue_info.sType            = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+  queue_info.queueFamilyIndex = *family;
+  queue_info.queueCount       = 1;
+  queue_info.pQueuePriorities = &queue_priority;
+  VkDeviceCreateInfo create_info{};
+  create_info.sType                = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+  create_info.queueCreateInfoCount = 1;
+  create_info.pQueueCreateInfos    = &queue_info;
+  VkDevice       device            = VK_NULL_HANDLE;
+  const VkResult result = vkCreateDevice(physical_device_, &create_info, nullptr, &device);
+  if (result != VK_SUCCESS) {
+    // The display works without it, with the uneven frame periods above.
+    ALCEDO_LOG_WARN(Gpu) << "Vulkan: the spacer device before the display device failed ("
+                         << VulkanResultName(result) << ")";
+    return;
+  }
+  destroy_display_spacer_ =
+      reinterpret_cast<PFN_vkDestroyDevice>(vkGetDeviceProcAddr(device, "vkDestroyDevice"));
+  display_spacer_device_ = device;
+}
+
 void VulkanContext::CreateDisplayDevice(const VulkanInitializationOptions& options) {
 #if defined(_WIN32)
   const uint32_t family               = pipeline_queue_.family_index;
@@ -617,6 +660,14 @@ void VulkanContext::Release() noexcept {
     (void)display_device_functions_.vkDeviceWaitIdle(display_queue_.device);
     display_device_functions_.vkDestroyDevice(display_queue_.device, nullptr);
     display_queue_ = {};
+  }
+  if (display_spacer_device_ != VK_NULL_HANDLE) {
+    // The spacer device has no objects and no submissions.
+    if (destroy_display_spacer_ != nullptr) {
+      destroy_display_spacer_(display_spacer_device_, nullptr);
+    }
+    display_spacer_device_  = VK_NULL_HANDLE;
+    destroy_display_spacer_ = nullptr;
   }
   if (pipeline_queue_.device != VK_NULL_HANDLE) {
     // A failure here (device lost) leaves nothing to wait for; the objects are destroyed anyway.

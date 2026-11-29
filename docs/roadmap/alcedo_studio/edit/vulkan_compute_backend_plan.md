@@ -5257,6 +5257,29 @@ Screen recording and overlay drawing were inactive in these runs, so R7 keeps it
 the working directory of the process; the application sets its working directory to a folder of
 its own before it creates the instance.
 
+**Result 2026-11-29: pan pacing (#1263).** The case `EditorRhiHarness --case=production-pan-latency`
+shows a 3840 x 2560 frame at zoom 3 in a 1600 x 1000 window and moves the pan with a 4 ms GUI
+timer for 8 s (RTX 3080, LG ULTRAFINE, release build). Jitter is the time between the pan values
+of two consecutive frames minus their frame period.
+
+| Display device | Frame period p50 / p95 | Jitter p50 | GUI timer block p95 | Even runs |
+| --- | --- | --- | --- | --- |
+| Direct3D 11 (reference) | 16.7 / 18 ms | 0.9 ms | 0.5 ms | 3 of 3 |
+| Created after the pipeline device | 12 / 31 ms | 20 ms | 21 ms | 1 of 20 |
+| Created after the pipeline device and an idle spacer device | 16.8 / 21 ms | 1.5 ms | 12 ms | 9 of 9 |
+
+An uneven run alternates frame periods of about 5 ms and 28 ms (`beginFrame` returns at once,
+then waits about 20 ms), so two frames sample the pan 5 ms apart. A presenting device created
+while two other devices of the process are alive runs evenly: Qt's own device, a device made just
+before the window, and the display device after a spacer device. Device features, extensions,
+queue priority, the creating thread, a delay, the order of the pipeline and display devices,
+the frame import, the frame end signal of `VulkanLeaseAdapter`, and `VK_LAYER_NV_present` leave
+the uneven state. A spacer destroyed at once gives 1 even run of 3. `VulkanContext` keeps an idle
+spacer device on NVIDIA from before the display device to the end of the context. The resize case
+then has the latency of an even FIFO swapchain: p50 30 ms (13.8 ms without the spacer, in the
+uneven state; Direct3D 11 13.9 ms). The GUI wait of `beginFrame` stays #1041. The Iris Xe is not
+measured.
+
 **Items outside this record.** Interactive resizing with the mouse; a monitor with HDR on (both
 outputs report SDR); device loss (VX5); `preferredExtensionsForImportedDevice` was not enabled in
 the experiment (Qt pretends that the extensions are present; no validation error resulted).
