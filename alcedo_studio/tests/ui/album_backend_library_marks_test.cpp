@@ -21,11 +21,14 @@
 #include "app/project_service.hpp"
 #include "image/color_label.hpp"
 #include "image/image.hpp"
+#include "storage/mapper/duckorm/duckdb_orm.hpp"
+#include "support/storage_test_access.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/image_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
+#include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/saved_project_invariants.hpp"
 
@@ -50,6 +53,7 @@ struct StoredMarks {
   ColorLabelMask color_labels_ = 0;
   bool           delete_mark_  = false;
   int            rating_       = 0;
+  PhotoFlag      flag_         = PhotoFlag::kUnflagged;
 };
 
 auto MarkSpecs(const std::vector<std::pair<ColorLabelMask, bool>>& marks)
@@ -78,7 +82,8 @@ auto RowMarks(ApplicationModuleHost& backend, sl_element_id_t element_id)
     -> std::optional<StoredMarks> {
   for (const auto& item : backend.library()->model().items()) {
     if (item.element_id == element_id) {
-      return StoredMarks{item.color_labels, item.delete_mark, item.rating};
+      return StoredMarks{item.color_labels, item.photo_flag == PhotoFlag::kMarkedForDeletion,
+                         item.rating, item.photo_flag};
     }
   }
   return std::nullopt;
@@ -102,8 +107,9 @@ auto PackedMarks(const std::filesystem::path& packed_path, image_id_t image_id,
     ProjectService project(db_path, meta_path, ProjectOpenMode::kLoadExisting);
     marks = project.GetImagePoolService()->Read<StoredMarks>(
         image_id, [](const std::shared_ptr<Image>& image) {
-          return StoredMarks{image->color_labels_, image->delete_mark_,
-                             image->exif_display_.rating_};
+          return StoredMarks{image->color_labels_,
+                             image->photo_flag_ == PhotoFlag::kMarkedForDeletion,
+                             image->exif_display_.rating_, image->photo_flag_};
         });
   }
   std::filesystem::remove_all(workspace, ec);
@@ -146,13 +152,13 @@ auto FindTaskOfKind(ApplicationModuleHost& backend, const QString& kind) -> QVar
 }
 
 TEST_F(LibraryMarksTests, SetImageColorLabelKeepsTheOtherCodesOfEachImage) {
-  const auto seeded = CreatePopulatedPackedProject(
+  const auto packed_project = CreatePopulatedPackedProject(
       temp_dir_, {}, 0, MarkSpecs({{kRed, false}, {kBlue | kGray, false}, {0, false}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto&           images = packed_project->images_;
 
   ApplicationModuleHost backend;
-  ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
   auto& model = backend.library()->model();
   QSignalSpy model_reset_spy(&model, SIGNAL(modelReset()));
   QSignalSpy data_changed_spy(&model, &QAbstractItemModel::dataChanged);
@@ -182,9 +188,9 @@ TEST_F(LibraryMarksTests, SetImageColorLabelKeepsTheOtherCodesOfEachImage) {
   EXPECT_EQ(RowMarks(backend, images[0].file_id_)->color_labels_, kGreen);
   EXPECT_EQ(RowMarks(backend, images[1].file_id_)->color_labels_, kBlue | kGray | kGreen);
 
-  const auto first  = PackedMarks(seeded->packed_path_, images[0].image_id_, temp_dir_);
-  const auto second = PackedMarks(seeded->packed_path_, images[1].image_id_, temp_dir_);
-  const auto third  = PackedMarks(seeded->packed_path_, images[2].image_id_, temp_dir_);
+  const auto first  = PackedMarks(packed_project->packed_path_, images[0].image_id_, temp_dir_);
+  const auto second = PackedMarks(packed_project->packed_path_, images[1].image_id_, temp_dir_);
+  const auto third  = PackedMarks(packed_project->packed_path_, images[2].image_id_, temp_dir_);
   ASSERT_TRUE(first.has_value() && second.has_value() && third.has_value());
   EXPECT_EQ(first->color_labels_, kGreen);
   EXPECT_EQ(second->color_labels_, kBlue | kGray | kGreen);
@@ -192,14 +198,14 @@ TEST_F(LibraryMarksTests, SetImageColorLabelKeepsTheOtherCodesOfEachImage) {
 }
 
 TEST_F(LibraryMarksTests, SetImageDeleteMarkPersistsAndARatingWriteKeepsTheMarks) {
-  const auto seeded =
+  const auto packed_project =
       CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkSpecs({{kBlue, false}, {0, false}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto& images = packed_project->images_;
 
   {
     ApplicationModuleHost backend;
-    ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+    ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
     const QVariantMap result = backend.images()->SetImageDeleteMark(Targets({images[0]}), true);
     ASSERT_TRUE(result.value("success").toBool())
         << result.value("message").toString().toStdString();
@@ -212,7 +218,7 @@ TEST_F(LibraryMarksTests, SetImageDeleteMarkPersistsAndARatingWriteKeepsTheMarks
     ASSERT_TRUE(rated.value("success").toBool());
   }
 
-  const auto stored = PackedMarks(seeded->packed_path_, images[0].image_id_, temp_dir_);
+  const auto stored = PackedMarks(packed_project->packed_path_, images[0].image_id_, temp_dir_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->color_labels_, kBlue);
   EXPECT_TRUE(stored->delete_mark_);
@@ -220,7 +226,7 @@ TEST_F(LibraryMarksTests, SetImageDeleteMarkPersistsAndARatingWriteKeepsTheMarks
 
   // A reopened project shows the marks on its rows.
   ApplicationModuleHost reloaded;
-  ASSERT_TRUE(LoadPackedProject(reloaded, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(reloaded, packed_project->packed_path_));
   const auto row = RowMarks(reloaded, images[0].file_id_);
   ASSERT_TRUE(row.has_value());
   EXPECT_EQ(row->color_labels_, kBlue);
@@ -228,14 +234,14 @@ TEST_F(LibraryMarksTests, SetImageDeleteMarkPersistsAndARatingWriteKeepsTheMarks
 }
 
 TEST_F(LibraryMarksTests, InspectorCountsAndFiltersFollowTheMarks) {
-  const auto seeded = CreatePopulatedPackedProject(
+  const auto packed_project = CreatePopulatedPackedProject(
       temp_dir_, {}, 0,
       MarkSpecs({{kRed, false}, {kRed | kBlue, true}, {kBlue, false}, {0, true}, {0, false}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto&           images = packed_project->images_;
 
   ApplicationModuleHost backend;
-  ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
   auto* stats = backend.stats();
   EXPECT_EQ(Counts(*stats), (std::vector<int>{2, 0, 0, 0, 2, 0, 0}));
   EXPECT_EQ(stats->DeleteMarkCount(), 2);
@@ -281,13 +287,13 @@ TEST_F(LibraryMarksTests, InspectorCountsAndFiltersFollowTheMarks) {
 }
 
 TEST_F(LibraryMarksTests, AMarkWriteWithoutAMarkFilterKeepsTheRowsAndUpdatesTheCounts) {
-  const auto seeded =
+  const auto packed_project =
       CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkSpecs({{0, false}, {0, false}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto&           images = packed_project->images_;
 
   ApplicationModuleHost backend;
-  ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
   auto&      model = backend.library()->model();
   QSignalSpy model_reset_spy(&model, SIGNAL(modelReset()));
   QSignalSpy stats_spy(backend.stats(), &StatsEngine::StatsChanged);
@@ -301,14 +307,146 @@ TEST_F(LibraryMarksTests, AMarkWriteWithoutAMarkFilterKeepsTheRowsAndUpdatesTheC
   EXPECT_EQ(Counts(*backend.stats()), (std::vector<int>{0, 0, 0, 0, 0, 0, 2}));
 }
 
+TEST_F(LibraryMarksTests, PhotoFlagTransitionsKeepRatingsAndLabels) {
+  auto specs            = MarkSpecs({{kRed, true}, {kGreen, false}});
+  specs.front().rating_ = 4;
+  const auto packed     = CreatePopulatedPackedProject(temp_dir_, {}, 0, specs);
+  ASSERT_TRUE(packed);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  const auto& photos        = packed->images_;
+  const auto  target        = Targets({photos[0]});
+  const auto  set_and_check = [&](PhotoFlag flag) {
+    const auto result = backend.images()->SetImagePhotoFlag(target, flag);
+    ASSERT_TRUE(result.value("saved").toBool()) << result.value("message").toString().toStdString();
+    auto&     model = backend.library()->model();
+    const int row   = model.rowByElementId(photos[0].file_id_);
+    ASSERT_GE(row, 0);
+    EXPECT_EQ(model.getItemAt(row).value("photoFlag").toInt(), static_cast<int>(flag));
+    EXPECT_EQ(RowMarks(backend, photos[0].file_id_)->color_labels_, kRed);
+    EXPECT_EQ(RowMarks(backend, photos[0].file_id_)->rating_, 4);
+    const auto saved = PackedMarks(packed->packed_path_, photos[0].image_id_, temp_dir_);
+    ASSERT_TRUE(saved);
+    EXPECT_EQ(saved->flag_, flag);
+    EXPECT_EQ(saved->color_labels_, kRed);
+    EXPECT_EQ(saved->rating_, 4);
+    ASSERT_TRUE(WaitForLibraryQuery(backend));
+  };
+
+  set_and_check(PhotoFlag::kPicked);
+  const auto cleared_delete = backend.images()->SetImageDeleteMark(target, false);
+  ASSERT_TRUE(cleared_delete.value("saved").toBool());
+  EXPECT_EQ(backend.images()->photoFlagForImage(photos[0].image_id_),
+            static_cast<int>(PhotoFlag::kPicked));
+  set_and_check(PhotoFlag::kMarkedForDeletion);
+  set_and_check(PhotoFlag::kUnflagged);
+}
+
+TEST_F(LibraryMarksTests, FailedPhotoFlagWriteKeepsStoredValueAndReportsTarget) {
+  const auto packed =
+      CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkSpecs({{kRed, true}, {kGreen, false}}));
+  ASSERT_TRUE(packed);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  const auto& photos  = packed->images_;
+  const auto  project = backend.project()->handler().project();
+  {
+    auto connection = StorageTestAccess::GetDatabase(*project->GetStorage()).GetConnectionGuard();
+    auto lock       = connection.Lock();
+    duckorm::execute(
+        connection.conn_,
+        duckorm::expr::raw("CREATE UNIQUE INDEX photo_flag_test ON Image(photo_flag)"));
+  }
+
+  const auto result =
+      backend.images()->SetImagePhotoFlag(Targets({photos[1]}), PhotoFlag::kMarkedForDeletion);
+  EXPECT_FALSE(result.value("saved").toBool());
+  const auto failed = result.value("failedElementIds").toList();
+  ASSERT_EQ(failed.size(), 1);
+  EXPECT_EQ(failed.front().toUInt(), photos[1].file_id_);
+  EXPECT_TRUE(result.value("message").toString().contains("constraint", Qt::CaseInsensitive));
+  EXPECT_EQ(RowMarks(backend, photos[1].file_id_)->flag_, PhotoFlag::kUnflagged);
+  EXPECT_EQ(backend.images()->photoFlagForImage(photos[1].image_id_),
+            static_cast<int>(PhotoFlag::kUnflagged));
+}
+
+TEST_F(LibraryMarksTests, FailedPhotoFlagPackageSaveReportsErrorAndRetainsFlagForRetry) {
+  const auto packed = CreatePopulatedPackedProject(temp_dir_);
+  ASSERT_TRUE(packed);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  const auto& photo        = packed->images_.front();
+  auto        blocked_path = packed->packed_path_;
+  blocked_path += ".tmp";
+  // A nonempty directory cannot be opened as the package file or removed by its failure cleanup.
+  const auto obstruction = blocked_path / "obstruction";
+  ASSERT_TRUE(std::filesystem::create_directories(obstruction));
+
+  QSignalSpy finished(backend.images(), &ImageController::ImageMarksFinished);
+  const auto started =
+      backend.images()->StartSetImagePhotoFlag(Targets({photo}), PhotoFlag::kPicked);
+  ASSERT_TRUE(started.value("started").toBool());
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  const auto result = finished.takeFirst().at(0).toMap();
+  EXPECT_FALSE(result.value("saved").toBool());
+  EXPECT_EQ(result.value("markedCount").toInt(), 1);
+  EXPECT_TRUE(result.value("message").toString().contains("Failed to open packed project file"));
+  EXPECT_EQ(FindTaskOfKind(backend, QStringLiteral("libraryMarkUpdate")).value("state").toString(),
+            QStringLiteral("failed"));
+  EXPECT_EQ(RowMarks(backend, photo.file_id_)->flag_, PhotoFlag::kPicked);
+  auto saved = PackedMarks(packed->packed_path_, photo.image_id_, temp_dir_);
+  ASSERT_TRUE(saved);
+  EXPECT_EQ(saved->flag_, PhotoFlag::kUnflagged);
+
+  ASSERT_TRUE(std::filesystem::remove(obstruction));
+  ASSERT_TRUE(std::filesystem::remove(blocked_path));
+  ASSERT_TRUE(backend.project()->SaveProject());
+  saved = PackedMarks(packed->packed_path_, photo.image_id_, temp_dir_);
+  ASSERT_TRUE(saved);
+  EXPECT_EQ(saved->flag_, PhotoFlag::kPicked);
+}
+
+TEST_F(LibraryMarksTests, FlagFilterAndCountsTrackTheSameRows) {
+  const auto packed = CreatePopulatedPackedProject(
+      temp_dir_, {}, 0, MarkSpecs({{kRed, false}, {kRed, true}, {kGreen, false}}));
+  ASSERT_TRUE(packed);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  QSignalSpy resets(&backend.library()->model(), &QAbstractItemModel::modelReset);
+  QSignalSpy updated(backend.stats(), &StatsEngine::StatsChanged);
+  ASSERT_TRUE(backend.images()
+                  ->SetImagePhotoFlag(Targets({packed->images_[0]}), PhotoFlag::kPicked)
+                  .value("saved")
+                  .toBool());
+  ASSERT_TRUE(WaitForSignal(updated, 15000));
+  EXPECT_EQ(backend.stats()->PhotoFlagCounts(), QVariantList({1, 1, 1}));
+  EXPECT_EQ(resets.count(), 0);
+
+  backend.stats()->ToggleStatsFilter("photoFlag", "1");
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_EQ(ModelIds(backend), (std::vector<sl_element_id_t>{packed->images_[0].file_id_}));
+  EXPECT_EQ(backend.stats()->PhotoFlagCounts(), QVariantList({0, 1, 0}));
+
+  backend.stats()->ToggleStatsFilter("colorLabel", "0");
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_EQ(ModelIds(backend), (std::vector<sl_element_id_t>{packed->images_[0].file_id_}));
+
+  ASSERT_TRUE(backend.images()
+                  ->SetImagePhotoFlag(Targets({packed->images_[0]}), PhotoFlag::kMarkedForDeletion)
+                  .value("saved")
+                  .toBool());
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_TRUE(ModelIds(backend).empty());
+}
+
 TEST_F(LibraryMarksTests, StartSetImageColorLabelSavesOnWorkerAsBackgroundTask) {
-  const auto seeded = CreatePopulatedPackedProject(
+  const auto packed_project = CreatePopulatedPackedProject(
       temp_dir_, {}, 0, MarkSpecs({{0, false}, {kRed, false}, {0, true}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto&           images = packed_project->images_;
 
   ApplicationModuleHost backend;
-  ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
 
   QSignalSpy        finished_spy(backend.images(), &ImageController::ImageMarksFinished);
   const QVariantMap started = backend.images()->StartSetImageColorLabel(
@@ -338,20 +476,20 @@ TEST_F(LibraryMarksTests, StartSetImageColorLabelSavesOnWorkerAsBackgroundTask) 
   EXPECT_EQ(FindTaskOfKind(backend, QStringLiteral("libraryMarkUpdate")).value("state").toString(),
             QStringLiteral("succeeded"));
 
-  const auto stored = PackedMarks(seeded->packed_path_, images[2].image_id_, temp_dir_);
+  const auto stored = PackedMarks(packed_project->packed_path_, images[2].image_id_, temp_dir_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->color_labels_, yellow);
   EXPECT_TRUE(stored->delete_mark_);
 }
 
 TEST_F(LibraryMarksTests, MarkBatchesRefuseUnknownCodesEmptyTargetsAndLockedImages) {
-  const auto seeded =
+  const auto packed_project =
       CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkSpecs({{kRed, false}, {kRed, false}}));
-  ASSERT_TRUE(seeded.has_value());
-  const auto& images = seeded->images_;
+  ASSERT_TRUE(packed_project.has_value());
+  const auto&           images = packed_project->images_;
 
   ApplicationModuleHost backend;
-  ASSERT_TRUE(LoadPackedProject(backend, seeded->packed_path_));
+  ASSERT_TRUE(LoadPackedProject(backend, packed_project->packed_path_));
   auto* controller = backend.images();
   EXPECT_FALSE(controller->SetImageColorLabel(Targets(images), 7, true).value("success").toBool());
   EXPECT_FALSE(controller->SetImageColorLabel(Targets(images), -1, true).value("success").toBool());

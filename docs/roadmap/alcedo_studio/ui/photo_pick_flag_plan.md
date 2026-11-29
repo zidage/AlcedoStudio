@@ -1,7 +1,7 @@
 # Photo Pick Flag
 
 - Date 2026-11-29
-- Status **Approved for implementation**
+- Status **Implemented and verified by targeted tests. Manual review pending.**
 - Source revision `99af8b992` on upstream `main`
 - User request [#486](https://github.com/zidage/AlcedoStudio/issues/486)
 - Related work [Library marks #768](https://github.com/zidage/AlcedoStudio/issues/768) and
@@ -23,11 +23,11 @@ The user approved these decisions on 2026-11-29.
 | Editor shortcut target | Mark the open photo, even if the filmstrip selection or focus is on another photo. |
 | Navigation | Advance only with the Shift form of a marking shortcut. |
 
-This draft proposes the control labels, exact shortcut keys, filter layout, and project migration.
+The design specifies the control labels, shortcut keys, filter layout, and project migration.
 Lightroom Classic supplies the three-state interaction reference. Alcedo supplies the visual style.
 [Adobe Lightroom Classic flag behavior](https://helpx.adobe.com/lightroom-classic/desktop/organize-photos-in-lightroom-classic/flag-label-rate-photos.html)
 
-## Current implementation
+## Behavior before the Pick flag
 
 | Area | Current owner and behavior |
 | --- | --- |
@@ -131,7 +131,7 @@ with a held worker completion and real navigation. Use the existing task result 
 
 ## Data ownership and compatibility
 
-Use a single `PhotoFlag` value on `Image`. The proposed stored codes are `0` for Unflagged, `1` for
+Use a single `PhotoFlag` value on `Image`. The stored codes are `0` for Unflagged, `1` for
 Picked, and `2` for Marked for Deletion. A focused owner operation assigns one value. This makes the
 transition from Picked to Delete indivisible. File and image identity resolution stays with the
 existing Library owners. Two album links to the same photo show the same flag. A mounted photo uses
@@ -143,9 +143,9 @@ the schema owner. Map `delete_mark=true` to `2` and `false` or historical `NULL`
 from before the marks migration starts with `0`. Read and validate the values through `ImageMapper`.
 Verify the migration with the bundled DuckDB on a project with existing marks. The migration must
 be transactional and repeatable. It must preserve image IDs, ratings, labels, and history. On a
-migration error, report the storage error before opening the project. Use project metadata
-`0.16.0` if still available at implementation, with the existing supported floor. Keep the package
-header version. Verify that older builds reject a project with the new metadata version.
+migration error, report the storage error before opening the project. Write project metadata
+`0.16.0`, with the existing supported floor. Keep the package header version. Older builds reject
+metadata beyond their supported range before opening the database.
 
 Treat the existing CLI representations as views of the flag. `library.delete_mark on=true` sets
 Marked for Deletion. `on=false` clears that state only. A picked photo stays picked when the legacy
@@ -190,6 +190,11 @@ ImageMapper/Database → project save → GUI completion → AlbumThumbnailModel
 The owner publishes complete flag values. It resolves each target once per batch and updates
 affected rows without a model reset when membership stays the same.
 
+The flag write uses a focused `ImageStore::SetPhotoFlag` update under the image pool lock.
+`ImagePoolService` publishes the value to the live `Image` only after the database accepts it.
+`ImageMapper` carries the same value on full-row reads and writes. This lets a failed flag write
+leave the live and stored values intact, and keeps other pending image edits in the pool.
+
 Failure path `policy or target rejection → reason, no write`. If storage rejects an image, report
 the failed target and reload its stored flag through the owner. If a working database write succeeds
 but package saving fails, carry the save error from `MakeSaveAndPackageJob` into the task result.
@@ -198,14 +203,39 @@ does not trigger advance. Report per-photo results for a partially successful ba
 
 | Test location | Proposed behavior test |
 | --- | --- |
-| `app/project_compatibility_test.cpp` | `LegacyDeleteMarksMapToFlagsAndPreserveOtherImageData` checks true, false, and pre-mark projects. `PackedProjectKeepsPickedFlagsAfterReopen` checks every state and prior-version rejection. |
+| `app/project_compatibility_test.cpp` | `LegacyDeleteMarksMapToFlagsAndPreserveOtherImageData` checks the historical true, false, and null values. The 0.10 fixture predates marks. |
 | `ui/album_backend_library_marks_test.cpp` | `PhotoFlagTransitionsKeepRatingsAndLabels` checks all transitions through the owner. `FailedPhotoFlagWriteKeepsStoredValueAndReportsTarget` exercises failure with an existing storage failure fixture or a real write failure. |
 | Same marks suite | `FlagFilterAndCountsTrackTheSameRows` checks All Photos, an album link, an active color label or search filter, and the absence of a model reset when membership is stable. |
-| `automation/automation_library_e2e_test.cpp` | `LegacyDeleteCommandsPreservePickedWhenClearingDelete` checks the returned Boolean, both values of `deleted`, and clearing a true Delete mark. |
+| `automation/automation_library_commands_test.cpp` | `LegacyDeleteCommandsPreservePickedWhenClearingDelete` checks both values of `deleted` and the per-photo flags after clearing a legacy Delete mark. |
 
-- [ ] The migration and reopen checks prove all three values and retain the old marks.
-- [ ] Owner tests prove that failed writes and package saves surface the correct result.
-- [ ] Marks, filter, and CLI compatibility suites pass.
+- [x] Migration and packed-project reopen tests cover all three values and retain the old marks.
+- [x] Owner tests verify the reported result and retained state when a write or package save fails.
+- [x] Marks, filter, and CLI compatibility suites pass.
+
+#### PF1 implementation record (2026-11-29)
+
+**Status** Complete. Windows Release compatibility, persistence, and CLI checks passed.
+
+The schema owner migrates the existing column inside its transaction. The migration keeps the
+column's position because `ImageMapper` reads it by position. Photos keep their IDs, ratings, color
+labels, and edit history. The package header stays compatible and the project metadata version
+advances to `0.16.0`. The synchronous and background mark operations share the same write path.
+
+```text
+Photo flag action → LibraryMutationOperations → ImageController mark worker
+  → ImagePoolService::SetPhotoFlag → ImageStore → working database and pooled Image
+  → MakeSaveAndPackageJob → ImageMarksFinished → album rows and flag counts
+Storage refusal → failed File ID and storage error → previously stored flag remains visible
+Package save failure → task reports error → working flag remains available for Save Project retry
+```
+
+The migration cases open 0.10, 0.11, and 0.15 projects. The marks suite reopens the packed project
+in every flag state and exercises a storage constraint failure and an obstructed package save.
+`AutomationLibraryCommandsTest` exercises a Picked photo through the real command handlers.
+`AutomationLibraryE2ETest` also exercises the legacy Delete and color-label commands through the
+CLI and the Release app. The project version-range test verifies refusal of future metadata.
+The new domain header has 33 lines. The existing 2,537-line `ImageController` keeps the focused
+mark operation in its mark section and delegates persistence to the image pool and storage.
 
 ### PF2 — Thumbnail display and workspace controls
 
@@ -229,13 +259,32 @@ reconciliation. An open Editor photo that disappears from the list moves to its 
 Failure path `owner refusal or task failure → existing status message`. Preserve current focus and
 display the owner value. When no project or photo is available, show the existing empty view.
 
-- [ ] `LibraryInspectorActionsQmlTest` verifies `MixedSelectionHasNoCommonFlag` and the flags
+- [x] `LibraryInspectorActionsQmlTest` verifies `MixedSelectionHasNoCommonFlag` and the flags
   exposed by the Inspector controls. Use owner tests for failures and persisted state.
-- [ ] `EditorFilmstripQmlTest` verifies `DetachedOpenPhotoDisplaysItsOwnFlag` and verifies that
-  marking a photo has no effect on its accessible selection state.
-- [ ] The Simplified Chinese catalog contains the new strings. Manual checks cover dark and light
-  themes, the densest grid, portrait and landscape images, grouped and justified layouts, an
-  active Editor card, and a card with both Edit and a source warning.
+- [x] `EditorFilmstripQmlTest` verifies the flag on the detached open-photo slot in
+  `OpenImageOutsideListHasItsOwnSlotUntilAnotherImageOpens`.
+- [x] The compiled Simplified Chinese catalog provides the new flag labels.
+- [ ] Check dark and light themes, the densest grid, portrait and landscape images, grouped and
+  justified layouts, an active Editor card, and a card with Edit and a source warning in the app.
+
+#### PF2 implementation record (2026-11-29)
+
+**Status** Implemented. QML and translation checks passed. Manual appearance review is pending.
+
+`ThumbnailPhotoFlag` uses the existing Edit mark's photo-relative geometry and reports the state
+through the photo's accessible description. The Library keeps the full-thumbnail Delete overlay.
+The filmstrip displays a compact Delete icon and reads the current flag for the detached slot.
+
+```text
+Inspector or photo menu → LibraryMutationOperations → ImageController
+  → album row roles or detached photo read → ThumbnailPhotoFlag
+Target refusal or write failure → existing task or status message → stored flag remains visible
+```
+
+The thumbnail indicator is 36 lines and is shared by the grid, grouped and justified layouts, and
+the filmstrip. `ThumbnailGridView` is 2,323 lines and binds the indicator next to its Edit mark.
+The catalog audit now expects all eight existing `AdjustmentTransferDialog` messages. The upstream
+test expected seven, and that context's translations were already present before the Pick flag.
 
 ### PF3 — Keyboard commands and navigation
 
@@ -256,13 +305,36 @@ Success path `registered shortcut → workspace target → PF1 write and save �
 Failure path `invalid input context, write refusal, failed save, or changed navigation context →
 no automatic navigation`. Keep a successfully saved flag even when the user has already moved.
 
-- [ ] `ShortcutRegistryTest` and `RegisteredShortcutQmlTest` cover `PhotoFlagShortcutsHaveScopedDefaults`
-  and suppression during text input and shortcut capture.
-- [ ] Owner and navigation tests cover `EditorFlagShortcutTargetsOpenPhotoInsteadOfSelectedTile`,
+When the successor's page is outside the loaded thumbnails, use the existing ordered File ID
+query before starting the mark. The mark completion identifies the request by its task ID.
+The completion distinguishes a preexisting Library query replacement from the refresh it will
+schedule for the committed flag.
+
+- [x] `ShortcutRegistryTest` and `RegisteredShortcutQmlTest` verify the flag defaults, workspace
+  scopes, and suppression during text input.
+- [x] Owner and navigation tests cover `EditorFlagShortcutTargetsOpenPhotoInsteadOfSelectedTile`,
   `ShiftFlagAdvancesToOriginalSuccessorAfterFilterRemovesPhoto`, and
   `CompletedFlagWriteDoesNotAdvanceAfterManualNavigation`.
-- [ ] Manual checks verify the last row, an out-of-list Editor photo, a multi-selection, and
-  interaction with a folded filmstrip. Record results for Library and Editor separately.
+- [ ] Manual checks verify the last row, an out-of-list Editor photo, a multi-selection, shortcut
+  capture, and interaction with a folded filmstrip. Record results for Library and Editor separately.
+
+#### PF3 implementation record (2026-11-29)
+
+**Status** Implemented. Shortcut and navigation checks passed. Manual burst review is pending.
+
+Both workspaces register `P`, `X`, `U`, and the Shift variants. The Shift command uses the File ID
+resolved before the write. When the successor lies outside the loaded page, use
+`RequestOrderedFileIds`. The completion applies navigation only while the original workspace,
+photo, and list inputs still match.
+
+```text
+RegisteredShortcut → ImageActionsController → workspace target and optional ordered read
+  → ImageController mark task → matching saved result → select or open the successor
+Refused start, failed save, or changed browsing context → retain current navigation
+```
+
+The existing 882-line `ImageActionsController` owns shortcut target selection and the pending
+navigation. The filmstrip and Library retain ownership of their list order and activation.
 
 ## Verification commands
 
@@ -283,18 +355,41 @@ Check discovered names before running. Use only the targeted suites. Keep tempor
 `build/tmp/photo_pick_flag/`. Use the real application for keyboard, visual, and interaction
 checks. Record unavailable platforms or manual checks as such.
 
-## Completion record
+### Windows Release verification
 
-Complete one record per phase after implementation and verification.
+The verification build uses `win_release`, Qt 6.12, and the MSVC 14.44 toolset from the existing
+Release configuration. The executable for manual review is `build/release/alcedo_studio/src/alcedo_main.exe`.
 
-```text
-Phase, date, branch, and source revision:
-Implemented result and changed modules:
-Changes to the design and reason:
-Primary success and failure call chains:
-Build and test commands and exit codes:
-Discovered, passed, failed, and skipped cases:
-Manual behavior, appearance, and accessibility checked:
-Evidence location and linked issues:
-Remaining work:
+```powershell
+$env:VCToolsVersion = '14.44.35207'
+cmd /c scripts\msvc_env.cmd --preset win_release -DALCEDO_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/msvc2022_64/lib/cmake
+cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 4 --target alcedo_main
+$env:PATH = "$(Resolve-Path 'vcpkg/installed/x64-windows/bin');$(Resolve-Path 'build/release/alcedo_studio/src');$env:PATH"
+$pickSuites = @(
+    'ProjectCompatibilityTest\.', 'ProjectServiceTest\.', 'SleeveFilterFactoryTest\.',
+    'StatsDimensionTest\.', 'AlbumQueryTest\.', 'LibraryReferenceModelTest\.',
+    'AlbumBackendLibraryMarksTest\.', 'LibrarySelectionTest\.', 'LibraryInspectorActionsQmlTest\.',
+    'EditorFilmstripQmlTest\.', 'EditorLibraryListSyncQmlTest\.',
+    'AlbumSectionQmlTest\..*(ColorLabel|Mark|Flag)', 'ShortcutRegistryTest\.',
+    'RegisteredShortcutQmlTest\.', 'SimplifiedChineseCatalogTest\.', 'AutomationLibraryCommandsTest\.',
+    'AutomationLibraryE2ETest\..*(ColorLabel|Mark|RatingPersists)',
+    'CommitGraphTest\.ProjectSchemaBoundaryTests\.',
+    'EditorMiniGitMaterializerTest\..*CurrentProjectReopens',
+    'PipelineEditBatchTest\..*TypedCommitAndChainIdentity',
+    'PipelineDocumentCheckpointTest\.PipelineHistoryFormatTable\.'
+)
+$pickTests = '^(' + ($pickSuites -join '|') + ')'
+ctest --test-dir build/release -N -R $pickTests
+ctest --test-dir build/release -j 1 --output-on-failure -R $pickTests
 ```
+
+The Release commands ran on `feature/photo-pick-flag` based on upstream `99af8b992`. The design
+commit is `6a656862d`. Before the final run, 16 retained Qt 6.9 DLLs in the app output directory
+were replaced with the configured Qt 6.12 DLLs. The hashes of all 35 Qt DLLs beside the executable
+were checked against the kit.
+
+The build and final CTest run exited with code `0`. CTest discovered 217 cases. Of those, 216 passed,
+and `LargeLibraryPagesStayBoundedAndRecordTimings` skipped because `ALCEDO_ALBUM_QUERY_PROFILE` is
+opt-in. The run took 156.43 seconds. The storage boundary and `std::jthread` source checks passed.
+GUI appearance and burst review timing remain for manual review. macOS and the Brush source format
+test were outside the configured Windows Release run.

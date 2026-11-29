@@ -125,10 +125,11 @@ TEST(SleeveFilterFactoryTest, ColorLabelBucketTestsTheCodeBit) {
   EXPECT_TRUE(frag.binds_.empty());
 }
 
-TEST(SleeveFilterFactoryTest, DeleteMarkBucketReadsTheMarkColumn) {
+TEST(SleeveFilterFactoryTest, DeleteMarkBucketSelectsTheMarkedForDeletionFlag) {
   const auto frag = Compile(sleeve_filter::BuildDeleteMarkFilter());
-  EXPECT_EQ(frag.sql_, "i.delete_mark");
-  EXPECT_TRUE(frag.binds_.empty());
+  EXPECT_EQ(frag.sql_, "(i.photo_flag = ?)");
+  ASSERT_EQ(frag.binds_.size(), 1u);
+  EXPECT_EQ(std::get<int64_t>(frag.binds_[0]), static_cast<int64_t>(PhotoFlag::kMarkedForDeletion));
 }
 
 TEST(SleeveFilterFactoryTest, ImportDayBucketIsAHalfOpenRangeOnTheImportTime) {

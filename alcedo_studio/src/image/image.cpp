@@ -156,7 +156,7 @@ Image::Image(Image&& other)
       thumbnail_(std::move(other.thumbnail_)),
       image_type_(other.image_type_),
       color_labels_(other.color_labels_),
-      delete_mark_(other.delete_mark_) {}
+      photo_flag_(other.photo_flag_) {}
 
 std::wostream& operator<<(std::wostream& os, const Image& img) {
   os << "img_id: " << img.image_id_ << "\timage_path: " << img.image_path_.wstring()
@@ -267,15 +267,17 @@ void Image::SetColorLabel(ColorLabel code, bool on) {
   }
 }
 
-void Image::SetDeleteMark(bool on) {
-  if (delete_mark_ == on) {
+void Image::SetPhotoFlag(PhotoFlag flag) {
+  if (photo_flag_ == flag) {
     return;
   }
-  delete_mark_ = on;
+  photo_flag_ = flag;
   if (sync_state_.load() == ImageSyncState::SYNCED) {
     sync_state_ = ImageSyncState::MODIFIED;
   }
 }
+
+void Image::SetDeleteMark(bool on) { SetPhotoFlag(PhotoFlagWithDeleteMark(photo_flag_, on)); }
 
 void Image::SetHdrDisplayMetadata(bool is_hdr) {
   if (has_exif_json_ && exif_json_.is_object() && !has_exif_display_) {

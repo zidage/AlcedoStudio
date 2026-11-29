@@ -383,9 +383,9 @@ auto TwelvePhotoExtras() -> std::vector<FixturePhoto> {
 /// SQL that sets the library marks of the Image row bound to @p file_id.
 auto SetMarksSql(sl_element_id_t file_id, int color_labels, bool delete_mark) -> std::string {
   return std::format(
-      "UPDATE Image SET color_labels = {}, delete_mark = {} "
+      "UPDATE Image SET color_labels = {}, photo_flag = {} "
       "WHERE id = (SELECT image_id FROM FileImage WHERE file_id = {})",
-      color_labels, delete_mark ? "TRUE" : "FALSE", file_id);
+      color_labels, delete_mark ? 2 : 0, file_id);
 }
 
 auto BucketPairs(const std::vector<StorageStatsBucket>& buckets)
@@ -450,7 +450,7 @@ TEST_F(AlbumQueryTest, StatsBucketsMatchPageTotalAfterTypedRead) {
 
   // Photos for each color label code; bit 7 is no code.
   EXPECT_EQ(stats.color_label_counts_, (std::array<int, kColorLabelCount>{1, 1, 2, 0, 0, 0, 1}));
-  EXPECT_EQ(stats.delete_mark_count_, 2);
+  EXPECT_EQ(stats.photo_flag_counts_[2], 2);
 
   // The page read with stats and the stats-only read give the same total from their match set.
   const auto page =
@@ -486,7 +486,7 @@ TEST_F(AlbumQueryTest, TypedListingReadsDecodeEveryColumn) {
   EXPECT_EQ(rows[1].rating_, 3);
   EXPECT_EQ(rows[1].added_time_, static_cast<int64_t>(Utc(2026, 9, 1, 10)));
   EXPECT_EQ(rows[1].color_labels_, 0b101);
-  EXPECT_FALSE(rows[1].delete_mark_);
+  EXPECT_EQ(rows[1].photo_flag_, PhotoFlag::kUnflagged);
   EXPECT_NE(rows[1].image_id_, 0u);
   EXPECT_EQ(rows[2].file_name_, "");
   EXPECT_EQ(rows[2].camera_model_, "");
@@ -514,7 +514,8 @@ TEST_F(AlbumQueryTest, TypedListingReadsDecodeEveryColumn) {
   for (const auto& row : album.rows_) {
     EXPECT_TRUE(std::holds_alternative<int64_t>(row.group_key_));
     EXPECT_EQ(KeyText(row.group_key_), std::to_string(row.photo_.rating_));
-    EXPECT_EQ(row.photo_.delete_mark_, row.photo_.file_id_ == ids_[1]);
+    EXPECT_EQ(row.photo_.photo_flag_ == PhotoFlag::kMarkedForDeletion,
+              row.photo_.file_id_ == ids_[1]);
     EXPECT_FALSE(row.edited_at_ns_.has_value());
   }
   const auto position = Store(project).ReadAlbumFilePosition(

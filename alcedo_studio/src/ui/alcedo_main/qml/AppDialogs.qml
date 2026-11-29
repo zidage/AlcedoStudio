@@ -270,6 +270,8 @@ Item {
     ImageContextMenu {
         id: imageContextMenuObj
         ratingEnabled: Number(host.pendingRatingTarget.imageId) > 0
+        flagEnabled: Number(root.imageActionsController.menuClickedItem.imageId) > 0
+                     && appModules.interactionPolicy.canChangeStateAsUser
         currentRating: Math.max(0, Math.min(5, Number(host.pendingRatingTarget.rating || 0)))
         collectionRows: appModules.folders.folders ? appModules.folders.folders : []
         currentCollectionId: Number(appModules.folders.currentFolderId)
@@ -302,6 +304,10 @@ Item {
                           && !root.clickedPhotoStaysMounted()
             }
         ])
+        onPhotoFlagRequested: function(flag) {
+            imageContextMenuObj.close()
+            root.imageActionsController.requestMenuPhotoFlag(flag)
+        }
         onRatingRequested: function(rating) {
             imageContextMenuObj.close()
             root.imageActionsController.requestSetImageRating(rating)

@@ -58,15 +58,15 @@ auto ToStatsBuckets(const std::vector<StorageStatsBucket>& buckets) -> std::vect
 }  // namespace
 
 auto ToAlbumStatsView(const FolderStatsView& stats) -> AlbumStatsView {
-  return {.total_photo_count_ = stats.total_photo_count_,
-          .date_stats_        = ToStatsBuckets(stats.date_stats_),
-          .camera_stats_      = ToStatsBuckets(stats.camera_stats_),
-          .lens_stats_        = ToStatsBuckets(stats.lens_stats_),
-          .label_stats_       = ToStatsBuckets(stats.label_stats_),
-          .rating_stats_      = ToStatsBuckets(stats.rating_stats_),
-          .import_date_stats_ = ToStatsBuckets(stats.import_date_stats_),
+  return {.total_photo_count_  = stats.total_photo_count_,
+          .date_stats_         = ToStatsBuckets(stats.date_stats_),
+          .camera_stats_       = ToStatsBuckets(stats.camera_stats_),
+          .lens_stats_         = ToStatsBuckets(stats.lens_stats_),
+          .label_stats_        = ToStatsBuckets(stats.label_stats_),
+          .rating_stats_       = ToStatsBuckets(stats.rating_stats_),
+          .import_date_stats_  = ToStatsBuckets(stats.import_date_stats_),
           .color_label_counts_ = stats.color_label_counts_,
-          .delete_mark_count_  = stats.delete_mark_count_};
+          .photo_flag_counts_  = stats.photo_flag_counts_};
 }
 
 auto SleeveFilterService::CreateFilterCombo(const FilterNode& root) -> filter_id_t {

@@ -84,8 +84,11 @@ namespace alcedo::sleeve_filter {
 
 /**
  * @brief Build a filter node that matches files whose photo has the Delete mark
- *        (`Image.delete_mark`).
+ *        (`Image.photo_flag`).
  */
+/// Filter a single photo flag state in the active library scope.
+[[nodiscard]] auto BuildPhotoFlagFilter(PhotoFlag flag) -> FilterNode;
+
 [[nodiscard]] auto BuildDeleteMarkFilter() -> FilterNode;
 
 /**

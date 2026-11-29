@@ -18,6 +18,7 @@
 #include "image/color_label.hpp"
 #include "image/image_buffer.hpp"
 #include "image/metadata.hpp"
+#include "image/photo_flag.hpp"
 #include "image/raster_color_description.hpp"
 
 namespace alcedo {
@@ -61,10 +62,10 @@ class Image {
 
   p_hash_t                    checksum_;
 
-  /// Library marks (#768), stored in `Image.color_labels` and `Image.delete_mark`. Change them
-  /// with SetColorLabel and SetDeleteMark, under the image pool write lock.
+  /// Library marks (#768), stored in `Image.color_labels` and `Image.photo_flag`. Change them
+  /// with SetColorLabel and SetPhotoFlag, under the image pool write lock.
   ColorLabelMask              color_labels_ = 0;
-  bool                        delete_mark_  = false;
+  PhotoFlag                   photo_flag_   = PhotoFlag::kUnflagged;
 
   std::atomic<bool>           has_full_img_;
   std::atomic<bool>           has_thumb_;
@@ -98,6 +99,8 @@ class Image {
   /// Set (@p on) or clear @p code; the other codes stay. A change marks the image MODIFIED.
   void                  SetColorLabel(ColorLabel code, bool on);
   /// Set or clear the Delete mark. A change marks the image MODIFIED.
+  /// Set the photo flag under the image pool write lock. Marks a changed image dirty.
+  void                  SetPhotoFlag(PhotoFlag flag);
   void                  SetDeleteMark(bool on);
   void                  SetRawColorContext(RawRuntimeColorContext&& ctx);
   auto                  GetRawColorContext() const -> const RawRuntimeColorContext&;

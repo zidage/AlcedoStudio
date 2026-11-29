@@ -545,7 +545,10 @@ auto ProjectHandler::MakeSaveAndPackageJob() const -> std::function<bool(QString
       if (!meta_path.empty()) {
         project->SaveProject(meta_path);
       }
-    } catch (...) {
+    } catch (const std::exception& error) {
+      if (errorOut) {
+        *errorOut = QString::fromUtf8(error.what());
+      }
       return false;
     }
     std::lock_guard lock(*mutex);

@@ -38,13 +38,14 @@ class LibrarySelectionMarks final : public QObject {
   Q_PROPERTY(QVariantList colorLabelCounts READ ColorLabelCounts NOTIFY Changed)
   /// Photos with the Delete mark.
   Q_PROPERTY(int deleteMarkCount READ DeleteMarkCount NOTIFY Changed)
+  Q_PROPERTY(int commonPhotoFlag READ CommonPhotoFlag NOTIFY Changed)
 
  public:
   /// The marks of one photo.
   struct PhotoMarks {
     int            rating_       = 0;
     ColorLabelMask color_labels_ = 0;
-    bool           delete_mark_  = false;
+    PhotoFlag      photo_flag_   = PhotoFlag::kUnflagged;
   };
 
   explicit LibrarySelectionMarks(QObject* parent = nullptr);
@@ -53,7 +54,11 @@ class LibrarySelectionMarks final : public QObject {
   [[nodiscard]] auto Rating() const -> int;
   [[nodiscard]] auto RatingMixed() const -> bool;
   [[nodiscard]] auto ColorLabelCounts() const -> QVariantList;
-  [[nodiscard]] auto DeleteMarkCount() const -> int { return delete_mark_count_; }
+  [[nodiscard]] auto DeleteMarkCount() const -> int {
+    return photo_flag_counts_[static_cast<size_t>(PhotoFlag::kMarkedForDeletion)];
+  }
+  /// A common flag code, or -1 for an empty or mixed selection.
+  [[nodiscard]] auto CommonPhotoFlag() const -> int;
   [[nodiscard]] auto ColorLabelCount(ColorLabel code) const -> int {
     return color_label_counts_[static_cast<size_t>(code)];
   }
@@ -68,6 +73,8 @@ class LibrarySelectionMarks final : public QObject {
   void ApplyColorLabel(std::span<const sl_element_id_t> element_ids, ColorLabel code, bool on);
   /// The photos of @p element_ids that the summary holds get or lose the Delete mark.
   void ApplyDeleteMark(std::span<const sl_element_id_t> element_ids, bool on);
+  /// Apply a persisted flag to the photos held by this selection.
+  void ApplyPhotoFlag(std::span<const sl_element_id_t> element_ids, PhotoFlag flag);
 
   /// Increments on each Apply call. A database read that started before an Apply call holds
   /// marks older than the summary; LibraryModule drops such a read.
@@ -85,7 +92,7 @@ class LibrarySelectionMarks final : public QObject {
   int                                             min_rating_ = 0;
   int                                             max_rating_ = 0;
   std::array<int, kColorLabelCount>               color_label_counts_{};
-  int                                             delete_mark_count_     = 0;
+  std::array<int, kPhotoFlagCount>                photo_flag_counts_{};
   std::uint64_t                                   local_change_revision_ = 0;
 };
 

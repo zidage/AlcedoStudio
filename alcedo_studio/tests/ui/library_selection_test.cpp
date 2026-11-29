@@ -26,7 +26,7 @@ auto Row(sl_element_id_t file_id, int rating, ColorLabelMask color_labels, bool 
   row.image_id_     = file_id * 10;
   row.rating_       = rating;
   row.color_labels_ = color_labels;
-  row.delete_mark_  = delete_mark;
+  row.photo_flag_   = PhotoFlagWithDeleteMark(PhotoFlag::kUnflagged, delete_mark);
   return row;
 }
 

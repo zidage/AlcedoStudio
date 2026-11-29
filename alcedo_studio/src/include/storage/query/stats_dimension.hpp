@@ -42,7 +42,7 @@ enum class ColumnSource : bool { kLiveTables, kMatchSet };
  * (alias `s`; the import day is the `s.import_day` column that ImportDayValue fills). The
  * semantic label reads one SemanticImageLabel row (alias `sl`) that SemanticLabelRowCondition
  * admits. The stats read groups by this expression.
- * @throws std::invalid_argument for kColorLabel and kDeleteMark (a photo can be in several or no
+ * @throws std::invalid_argument for kColorLabel and kPhotoFlag, which have no group expression (color labels may span
  *         bucket of them; the stats read counts each bucket with BucketPredicate) and for an
  *         unknown id.
  */

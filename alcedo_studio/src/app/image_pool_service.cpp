@@ -102,6 +102,25 @@ void ImagePoolService::RemoveBatch(std::span<const image_id_t> image_ids) {
   }
 }
 
+void ImagePoolService::SetPhotoFlag(image_id_t id, PhotoFlag flag,
+                                    std::optional<PhotoFlag> expected) {
+  if (!PhotoFlagFromCode(static_cast<int>(flag))) {
+    throw std::invalid_argument("Unknown photo flag");
+  }
+  Read<void>(id, [this, id, flag, expected](const std::shared_ptr<Image>& image) {
+    const auto sync_state = image->GetSyncState();
+    if (sync_state != ImageSyncState::SYNCED && sync_state != ImageSyncState::MODIFIED) {
+      throw std::runtime_error("Cannot set the photo flag of an image outside storage");
+    }
+    if (image->photo_flag_ == flag || (expected && image->photo_flag_ != *expected)) {
+      return;
+    }
+    storage_->GetImageStore().SetPhotoFlag(id, flag);
+    image->SetPhotoFlag(flag);
+    image->MarkSyncState(sync_state);
+  });
+}
+
 auto ImagePoolService::SyncWithStorage() -> ImagePoolSyncStatus {
   std::unique_lock lock(pool_lock_);
   auto&            img_ctrl = storage_->GetImageStore();

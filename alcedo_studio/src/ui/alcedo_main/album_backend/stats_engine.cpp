@@ -126,7 +126,7 @@ void StatsEngine::ClearStats() {
   rating_stats_.clear();
   import_date_stats_.clear();
   color_label_counts_.clear();
-  delete_mark_count_ = 0;
+  photo_flag_counts_ = {};
   total_photo_count_ = 0;
   emit StatsChanged();
 }
@@ -148,7 +148,7 @@ void StatsEngine::ApplyFolderStats(const AlbumStatsView& stats, bool emit_change
   for (const int count : stats.color_label_counts_) {
     color_label_counts_.push_back(count);
   }
-  delete_mark_count_ = stats.delete_mark_count_;
+  photo_flag_counts_ = stats.photo_flag_counts_;
   if (emit_changed) {
     emit StatsChanged();
   }
@@ -176,7 +176,8 @@ auto StatsEngine::MakeThumbMap(const AlbumItem& image, int index) const -> QVari
        image.capture_date.isValid() ? image.capture_date.toString("yyyy-MM-dd") : "--"},
       {"rating", image.rating},
       {"colorLabels", static_cast<int>(image.color_labels)},
-      {"deleteMark", image.delete_mark},
+      {"deleteMark", image.photo_flag == PhotoFlag::kMarkedForDeletion},
+      {"photoFlag", static_cast<int>(image.photo_flag)},
       {"tags", image.tags},
       {"accent", image.accent.isEmpty() ? album_util::AccentForIndex(static_cast<size_t>(index))
                                         : image.accent},
@@ -219,9 +220,22 @@ void StatsEngine::ToggleFilter(const QString& category, const QString& label) {
       return;
     }
     filter_color_label_ = filter_color_label_ == code ? std::optional<ColorLabel>{} : code;
-  } else if (category == u"deleted") {
-    filter_delete_mark_ = !filter_delete_mark_;
+  } else if (category == u"photoFlag" || category == u"deleted") {
+    bool       valid = false;
+    const auto flag  = category == u"deleted" ? std::optional{PhotoFlag::kMarkedForDeletion}
+                                              : PhotoFlagFromCode(label.toInt(&valid));
+    if (flag && (valid || category == u"deleted")) {
+      filter_photo_flag_ = filter_photo_flag_ == flag ? std::nullopt : flag;
+    }
   }
+}
+
+auto StatsEngine::PhotoFlagCounts() const -> QVariantList {
+  QVariantList counts;
+  for (const int count : photo_flag_counts_) {
+    counts.push_back(count);
+  }
+  return counts;
 }
 
 void StatsEngine::ClearFilters() {
@@ -232,13 +246,13 @@ void StatsEngine::ClearFilters() {
   filter_rating_.clear();
   filter_import_date_.clear();
   filter_color_label_.reset();
-  filter_delete_mark_ = false;
+  filter_photo_flag_.reset();
 }
 
 bool StatsEngine::HasActiveFilter() const {
   return !filter_date_.isEmpty() || !filter_camera_.isEmpty() || !filter_lens_.isEmpty() ||
          !filter_label_.isEmpty() || !filter_rating_.isEmpty() || !filter_import_date_.isEmpty() ||
-         filter_color_label_.has_value() || filter_delete_mark_;
+         filter_color_label_.has_value() || filter_photo_flag_.has_value();
 }
 
 auto StatsEngine::BuildStatsFilterNode() const -> std::optional<FilterNode> {
@@ -287,8 +301,8 @@ auto StatsEngine::BuildStatsFilterNode() const -> std::optional<FilterNode> {
     children.push_back(sleeve_filter::BuildColorLabelFilter(*filter_color_label_));
   }
 
-  if (filter_delete_mark_) {
-    children.push_back(sleeve_filter::BuildDeleteMarkFilter());
+  if (filter_photo_flag_) {
+    children.push_back(sleeve_filter::BuildPhotoFlagFilter(*filter_photo_flag_));
   }
 
   if (children.empty()) {
@@ -342,7 +356,7 @@ bool StatsEngine::MatchesActiveFilters(const AlbumItem& image) const {
     return false;
   }
 
-  if (filter_delete_mark_ && !image.delete_mark) {
+  if (filter_photo_flag_ && image.photo_flag != *filter_photo_flag_) {
     return false;
   }
 

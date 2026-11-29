@@ -269,6 +269,26 @@ class FakeImages final : public QObject {
 
 // The remaining appModules objects that ImageActionsController reads but these tests do not
 // drive. The C++ fakes are assigned before the controller loads.
+class FakePhotoFlagMutations final : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(uint markedFile MEMBER marked_file_)
+  Q_PROPERTY(int markedFlag MEMBER marked_flag_)
+
+ public:
+  Q_INVOKABLE QVariantMap SetPhotoFlagOfTargetsAsUser(const QVariantList& targets, int flag) {
+    marked_file_ = targets.front().toMap().value("elementId").toUInt();
+    marked_flag_ = flag;
+    return {{"started", true}, {"taskId", "photo flag test"}};
+  }
+
+ signals:
+  void deleteTargetsFinished(const QVariantMap& result);
+
+ private:
+  uint marked_file_ = 0;
+  int  marked_flag_ = 0;
+};
+
 constexpr char kFakeModulesQml[] = R"(
 import QtQuick
 
@@ -282,7 +302,9 @@ QtObject {
         property var pendingDeleteTargets: []
     }
     property QtObject folders: QtObject { property int currentFolderId: 0 }
-    property QtObject libraryMutations: QtObject { signal deleteTargetsFinished(var result) }
+    property QtObject libraryMutations: null
+    property QtObject stats: QtObject { property int statsFilterPhotoFlag: 1 }
+    property QtObject search: QtObject { property string activeSearchQuery: "" }
     property QtObject adjustmentTransfer: QtObject {}
 }
 )";
@@ -291,6 +313,15 @@ constexpr char kHostQml[]        = R"(
 import QtQuick
 
 QtObject {
+    property string activeWorkspace: "editor"
+    property QtObject workspaceLayer: QtObject {
+        property QtObject editorItem: QtObject {
+            property int nextFile: 1002
+            property int openedFile: 0
+            function nextPhotoForFlag(elementId) { return nextFile }
+            function advanceAfterFlag(elementId) { openedFile = elementId }
+        }
+    }
     property int filmstripRevealCount: 0
     property int libraryRevealCount: 0
     function requestFilmstripScrollToElement(elementId, index) { filmstripRevealCount += 1 }
@@ -327,6 +358,7 @@ class EditorLibraryListSyncHarness {
     modules_->setProperty("workspaceRouter", AsVariant(&router_));
     modules_->setProperty("library", AsVariant(&library_));
     modules_->setProperty("images", AsVariant(&images_));
+    modules_->setProperty("libraryMutations", AsVariant(&mutations_));
     engine_.rootContext()->setContextProperty(QStringLiteral("appModules"), modules_.get());
     QQmlComponent component(
         &engine_,
@@ -371,6 +403,7 @@ class EditorLibraryListSyncHarness {
   FakeRouter               router_{&session_};
   FakeLibrary              library_;
   FakeImages               images_;
+  FakePhotoFlagMutations   mutations_;
   QQmlEngine               engine_;
   QStringList              warnings_;
   std::unique_ptr<QObject> modules_;
@@ -390,6 +423,67 @@ class EditorLibraryListSyncHarness {
 
 // Issue 957: a collection or filter change while the image is open keeps it open, in the
 // filmstrip slot of an image outside the list. A later list that holds it ends the slot.
+TEST(EditorLibraryListSyncQmlTest, EditorFlagShortcutTargetsOpenPhotoInsteadOfSelectedTile) {
+  EditorLibraryListSyncHarness harness;
+  ASSERT_NE(harness.controller_, nullptr) << harness.warnings_.join('\n').toStdString();
+  ASSERT_TRUE(QMetaObject::invokeMethod(harness.controller_.get(), "requestPhotoFlagShortcut",
+                                        Q_ARG(QVariant, QVariant(1)),
+                                        Q_ARG(QVariant, QVariant(false))));
+  auto* mutations = harness.modules_->property("libraryMutations").value<QObject*>();
+  ASSERT_NE(mutations, nullptr);
+  EXPECT_EQ(mutations->property("markedFile").toUInt(), harness.session_.elementId());
+  EXPECT_EQ(mutations->property("markedFlag").toInt(), 1);
+  EXPECT_TRUE(harness.controller_->property("pendingFlagAdvance").toMap().isEmpty());
+}
+
+TEST(EditorLibraryListSyncQmlTest, CompletedFlagWriteDoesNotAdvanceAfterManualNavigation) {
+  EditorLibraryListSyncHarness harness;
+  ASSERT_NE(harness.controller_, nullptr) << harness.warnings_.join('\n').toStdString();
+  const auto start = [&] {
+    return QMetaObject::invokeMethod(harness.controller_.get(), "requestPhotoFlagShortcut",
+                                     Q_ARG(QVariant, QVariant(2)), Q_ARG(QVariant, QVariant(true)));
+  };
+  const auto finish = [&] {
+    const QVariantMap result{{"taskId", "photo flag test"}, {"saved", true}, {"failedCount", 0}};
+    return QMetaObject::invokeMethod(harness.controller_.get(), "completeFlagAdvance",
+                                     Q_ARG(QVariant, QVariant(result)));
+  };
+  auto* workspace = harness.host_->property("workspaceLayer").value<QObject*>();
+  ASSERT_NE(workspace, nullptr);
+  auto* editor = workspace->property("editorItem").value<QObject*>();
+  ASSERT_NE(editor, nullptr);
+
+  ASSERT_TRUE(start());
+  EXPECT_NE(harness.controller_->property("pendingFlagAdvance").toMap().size(), 0);
+  harness.router_.openEditor(1000, 2000);
+  ASSERT_TRUE(finish());
+  EXPECT_EQ(editor->property("openedFile").toInt(), 0);
+
+  ASSERT_TRUE(start());
+  ASSERT_TRUE(finish());
+  EXPECT_EQ(editor->property("openedFile").toInt(), 1002);
+}
+
+TEST(EditorLibraryListSyncQmlTest, ShiftFlagAdvancesToOriginalSuccessorAfterFilterRemovesPhoto) {
+  EditorLibraryListSyncHarness harness;
+  ASSERT_NE(harness.controller_, nullptr) << harness.warnings_.join('\n').toStdString();
+  harness.SetFilteredList({1001, 1002, 1003});
+  ASSERT_TRUE(QMetaObject::invokeMethod(harness.controller_.get(), "requestPhotoFlagShortcut",
+                                       Q_ARG(QVariant, QVariant(0)),
+                                       Q_ARG(QVariant, QVariant(true))));
+  auto* workspace = harness.host_->property("workspaceLayer").value<QObject*>();
+  ASSERT_NE(workspace, nullptr);
+  auto* editor = workspace->property("editorItem").value<QObject*>();
+  ASSERT_NE(editor, nullptr);
+  EXPECT_EQ(editor->property("openedFile").toInt(), 0);
+  harness.SetFilteredList({1002, 1003});
+  ASSERT_TRUE(editor->setProperty("nextFile", 1003));
+  const QVariantMap result{{"taskId", "photo flag test"}, {"saved", true}, {"failedCount", 0}};
+  ASSERT_TRUE(QMetaObject::invokeMethod(harness.controller_.get(), "completeFlagAdvance",
+                                       Q_ARG(QVariant, QVariant(result))));
+  EXPECT_EQ(editor->property("openedFile").toInt(), 1002);
+}
+
 TEST(EditorLibraryListSyncQmlTest, FilterThatRemovesOpenImageKeepsItInOutsideListSlot) {
   EditorLibraryListSyncHarness harness;
   ASSERT_NE(harness.controller_, nullptr) << harness.warnings_.join('\n').toStdString();

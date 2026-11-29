@@ -39,6 +39,9 @@ class ImageStore {
   void RemoveImageByType(const ImageType type);
 
   void UpdateImage(const std::shared_ptr<Image> image);
+
+  /// Write the flag of a stored image. Throws when SQL fails or the image does not exist.
+  void SetPhotoFlag(image_id_t id, PhotoFlag flag);
   // Bulk-update a batch of images in a single transaction, keyed by image id.
   void UpdateImages(std::span<const std::pair<image_id_t, std::shared_ptr<Image>>> updates);
   
