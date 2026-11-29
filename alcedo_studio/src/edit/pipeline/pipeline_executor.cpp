@@ -26,12 +26,16 @@
 #include "edit/runtime/opencl/opencl_mask_pass.hpp"
 #include "edit/runtime/opencl/opencl_renderer.hpp"
 #endif
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_mask_pass.hpp"
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
+#endif
 
 namespace alcedo {
 
 namespace {
 
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL)
+#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
 /** @brief Renderer of the request role; created on first use. */
 template <class RendererType, class Renderers>
 auto RoleRenderer(Renderers& renderers, const PipelineApplyRequest& request,
@@ -138,6 +142,12 @@ auto PipelineExecutor::Render(const PipelineGraphSnapshot&        snapshot,
         .RenderImage(snapshot, input, request);
   }
 #endif
+#ifdef HAVE_VULKAN
+  if (resolved_accelerator_backend_ == GpuBackendKind::Vulkan) {
+    return RoleRenderer<VulkanRenderer>(vulkan_renderers_, request, lut_resources_, mask_assets_)
+        .RenderImage(snapshot, input, request);
+  }
+#endif
   (void)snapshot;
   (void)input;
   throw std::runtime_error("PipelineExecutor: product rendering requires a supported GPU backend");
@@ -166,6 +176,12 @@ auto PipelineExecutor::PresentMaskCoverage(const MaskCoverageSelection&     sele
 #ifdef HAVE_OPENCL
   if (resolved_accelerator_backend_ == GpuBackendKind::OpenCL) {
     return PresentInteractiveMaskCoverage(opencl_renderers_.interactive, selection, mask, identity,
+                                          sink);
+  }
+#endif
+#ifdef HAVE_VULKAN
+  if (resolved_accelerator_backend_ == GpuBackendKind::Vulkan) {
+    return PresentInteractiveMaskCoverage(vulkan_renderers_.interactive, selection, mask, identity,
                                           sink);
   }
 #endif
@@ -202,6 +218,9 @@ void PipelineExecutor::ReleaseBinding() {
 #ifdef HAVE_OPENCL
   ReleaseRoleRenderers(opencl_renderers_);
 #endif
+#ifdef HAVE_VULKAN
+  ReleaseRoleRenderers(vulkan_renderers_);
+#endif
 }
 
 auto PipelineExecutor::DeviceResourceBytes() const -> std::size_t {
@@ -214,6 +233,9 @@ auto PipelineExecutor::DeviceResourceBytes() const -> std::size_t {
 #endif
 #ifdef HAVE_OPENCL
   bytes += RoleRendererDeviceBytes(opencl_renderers_);
+#endif
+#ifdef HAVE_VULKAN
+  bytes += RoleRendererDeviceBytes(vulkan_renderers_);
 #endif
   return bytes;
 }

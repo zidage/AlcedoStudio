@@ -4,8 +4,11 @@
 
 #include "edit/runtime/vulkan/vulkan_command_context.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
@@ -42,6 +45,9 @@ VulkanCommandContext::~VulkanCommandContext() {
   DropRecording();
   for (const auto& batch : batches_) {
     free_fences_.push_back(batch.fence);
+    if (split_) {
+      split_->ReleasePool(batch.query_pool);
+    }
   }
   batches_.clear();
   for (const VkFence fence : free_fences_) {
@@ -80,15 +86,19 @@ auto VulkanCommandContext::BeginCommand(VulkanBackend& backend) -> VkCommandBuff
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     ThrowIfVulkanError(functions_->vkBeginCommandBuffer(command_buffer, &begin_info),
                        "vkBeginCommandBuffer");
+    // The first command of a batch waits for the writes of the earlier submissions of the queue.
+    RecordMemoryBarrier(command_buffer);
+    if (split_enabled_) {
+      split_->OpenRecording(command_buffer);
+    }
   } catch (...) {
     if (command_buffer != VK_NULL_HANDLE) {
+      (void)functions_->vkResetCommandBuffer(command_buffer, 0);
       free_command_buffers_.push_back(command_buffer);
     }
     backend.NoteRecordingClosed(*this);
     throw;
   }
-  // The first command of a batch waits for the writes of the earlier submissions of the queue.
-  RecordMemoryBarrier(command_buffer);
   recording_            = command_buffer;
   recording_backend_    = &backend;
   unsynchronized_write_ = false;
@@ -153,8 +163,12 @@ auto VulkanCommandContext::SubmitRecording(std::uint64_t serial) -> std::vector<
   }
   // Every allocation comes before the submission: after it, nothing may fail.
   std::vector<std::uint64_t> initialized;
+  VkQueryPool                query_pool = VK_NULL_HANDLE;
   try {
     initialized.assign(recorded_layouts_.begin(), recorded_layouts_.end());
+    if (split_ && split_->RecordingIsTimed()) {
+      query_pool = split_->CloseRecording(recording_);
+    }
     ThrowIfVulkanError(functions_->vkEndCommandBuffer(recording_), "vkEndCommandBuffer");
     batches_.reserve(batches_.size() + 1);
     const VkFence             fence = AcquireFence();
@@ -173,8 +187,11 @@ auto VulkanCommandContext::SubmitRecording(std::uint64_t serial) -> std::vector<
       throw;
     }
     vulkan::NoteVulkanSubmit();
-    batches_.push_back(Batch{serial, recording_, fence});
+    batches_.push_back(Batch{serial, recording_, fence, query_pool});
   } catch (...) {
+    if (split_) {
+      split_->ReleasePool(query_pool);
+    }
     DropRecording();
     throw;
   }
@@ -200,6 +217,9 @@ void VulkanCommandContext::DropRecording() noexcept {
   }
   upload_staging_.DiscardRecording();
   download_staging_.DiscardRecording();
+  if (split_) {
+    split_->DiscardRecording();
+  }
   recorded_layouts_.clear();
   if (recording_backend_ != nullptr) {
     recording_backend_->NoteRecordingClosed(*this);
@@ -231,9 +251,92 @@ auto VulkanCommandContext::WaitSubmittedBatches() -> std::uint64_t {
   for (const auto& batch : batches_) {
     free_command_buffers_.push_back(batch.command_buffer);
     free_fences_.push_back(batch.fence);
+    if (split_) {
+      split_->ReadCompleted(batch.query_pool);
+    }
   }
   batches_.clear();
   return last_serial;
+}
+
+void VulkanCommandContext::SetExportSplit(bool enabled) {
+  if (enabled && !split_) {
+    const auto&   capabilities = context_->Capabilities();
+    std::uint32_t valid_bits   = 0;
+    for (const auto& family : capabilities.queue_families) {
+      if (family.index == context_->PipelineQueue().family_index) {
+        valid_bits = family.timestamp_valid_bits;
+      }
+    }
+    if (valid_bits == 0) {
+      throw std::runtime_error(
+          "VulkanCommandContext: the pipeline queue family writes no timestamps; the export "
+          "split needs them");
+    }
+    split_ = std::make_unique<VulkanSubmissionSplit>(
+        *functions_, device_, static_cast<double>(capabilities.limits.timestampPeriod),
+        valid_bits);
+  }
+  if (enabled) {
+    split_->ClearMeasurements();
+  }
+  split_enabled_ = enabled;
+}
+
+auto VulkanCommandContext::SplitSubmissionMilliseconds() const -> std::vector<double> {
+  return split_ ? split_->SubmissionMilliseconds() : std::vector<double>{};
+}
+
+auto VulkanCommandContext::PlanBand(VulkanBackend& backend, const VulkanBandKey& key,
+                                    std::uint32_t remaining) -> VulkanBandPlan {
+  if (!split_enabled_ || remaining == 0) {
+    return {remaining, false};
+  }
+  // A submission waits for its fence and reads its timestamps, so the time table is read again
+  // after each one.
+  const auto submit = [&] { backend.SynchronizeRecordedWork(*this); };
+  if (IsRecording() && split_->RecordingIsTimed() && !split_->HasTimestampRoom()) {
+    submit();
+  }
+  double recorded = IsRecording() ? split_->RecordedEstimateNs() : 0.0;
+  auto   unit     = split_->UnitNs(key);
+  if (!unit.has_value()) {
+    if (recorded > 0.0 && recorded + VulkanSubmissionSplit::kUnknownUnitNs >
+                              VulkanSubmissionSplit::kFillNs) {
+      submit();
+      unit = split_->UnitNs(key);
+    }
+    if (!unit.has_value()) {
+      return {1, remaining > 1};
+    }
+    recorded = IsRecording() ? split_->RecordedEstimateNs() : 0.0;
+  }
+  if (recorded > 0.0 && VulkanSubmissionSplit::kFillNs - recorded < *unit * split_->Slowdown()) {
+    submit();
+    unit     = split_->UnitNs(key);
+    recorded = 0.0;
+  }
+  *unit *= split_->Slowdown();
+  // A unit above the fill time runs alone in its submission.
+  const double room  = VulkanSubmissionSplit::kFillNs - recorded;
+  const double fit   = *unit > 0.0 ? std::floor(room / *unit) : static_cast<double>(remaining);
+  const double ramp  = static_cast<double>(VulkanSubmissionSplit::kBandGrowth) *
+                      std::max<std::uint32_t>(1, split_->MeasuredUnits(key));
+  const auto   units = static_cast<std::uint32_t>(
+      std::clamp(std::min(fit, ramp), 1.0, static_cast<double>(remaining)));
+  return {units, false};
+}
+
+void VulkanCommandContext::EndBand(VulkanBackend& backend, VkCommandBuffer command_buffer,
+                                   const VulkanBandKey& key, const VulkanBandPlan& plan,
+                                   bool submit_probe, std::string_view label) {
+  if (!split_enabled_) {
+    return;
+  }
+  split_->EndBand(command_buffer, key, plan.units, label);
+  if (plan.probe && submit_probe) {
+    backend.SynchronizeRecordedWork(*this);
+  }
 }
 
 void VulkanCommandContext::RecycleStaging(std::uint64_t completed_serial) noexcept {

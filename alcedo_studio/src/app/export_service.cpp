@@ -142,7 +142,7 @@ ExportService::ExportService(std::shared_ptr<SleeveServiceImpl>   sleeve_service
       image_pool_service_(std::move(image_pool_service)),
       pipeline_service_(std::move(pipeline_service)),
       executors_(kExportExecutorCount,
-                 pipeline_service_ ? pipeline_service_->GetAcceleratorBackendPreference()
+                 pipeline_service_ ? pipeline_service_->GetBatchAcceleratorBackendPreference()
                                    : AcceleratorBackendPreference::Auto,
                  pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                  pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),

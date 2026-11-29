@@ -360,6 +360,16 @@ void ProjectModule::StartAcceleratorPreparation() { StartOpenClPreparationIfNeed
 void ProjectModule::InitializeAcceleratorSettings() {
   const QString stored_key = QSettings{}.value(QLatin1String(kAcceleratorBackendKey)).toString();
   const auto    stored_preference = AcceleratorPreferenceFromKey(stored_key);
+  // Development builds (#1036, phase VK17): the key `vulkan` selects Vulkan for export and
+  // thumbnails. The editor uses the default backend until the Vulkan editor display (VK18), and
+  // the key stays as stored. macOS renders with Metal only.
+  bool stored_vulkan = false;
+#if defined(HAVE_VULKAN) && !defined(__APPLE__)
+  stored_vulkan = stored_key.trimmed().toLower() == QLatin1String("vulkan");
+  if (stored_vulkan) {
+    batch_accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
+  }
+#endif
   const bool    stored_cuda_preference =
       stored_preference.has_value() && *stored_preference == AcceleratorBackendPreference::CUDA;
 
@@ -450,7 +460,9 @@ void ProjectModule::InitializeAcceleratorSettings() {
     accelerator_preference_  = AcceleratorBackendPreference::CPU;
     accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
   }
-  QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  if (!stored_vulkan) {
+    QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  }
 }
 
 void ProjectModule::RebuildAcceleratorOptions() {

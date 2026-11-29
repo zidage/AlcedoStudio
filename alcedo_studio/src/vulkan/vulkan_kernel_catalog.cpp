@@ -21,6 +21,7 @@
 #include "vulkan/vulkan_lens_calib_kernels.hpp"
 #include "vulkan/vulkan_local_tone_kernels.hpp"
 #include "vulkan/vulkan_mask_kernels.hpp"
+#include "vulkan/vulkan_scope_kernels.hpp"
 #include "vulkan/vulkan_nn_conv_kernels.hpp"
 #include "vulkan/vulkan_primary_grade_kernels.hpp"
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
@@ -87,6 +88,9 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
     catalog.push_back(std::move(kernel));
   }
   for (auto& kernel : demosaicnet_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
+  for (auto& kernel : scope_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
   }
   for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {

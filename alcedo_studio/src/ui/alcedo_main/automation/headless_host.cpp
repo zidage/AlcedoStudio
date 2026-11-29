@@ -120,6 +120,9 @@ auto RunHostSession(QCoreApplication& app, const HeadlessHostOptions& options,
   HeadlessFrameSink         frame_sink;
   ui::ApplicationModuleHost host;
   host.project()->SetRuntimeAcceleratorPreference(HeadlessAcceleratorPreference(backend));
+  if (options.batch_backend.has_value()) {
+    host.project()->SetRuntimeBatchAcceleratorPreference(options.batch_backend);
+  }
 
   if (!host.editor_session()->BindHeadlessPresentationSink(&frame_sink, options.viewport_width,
                                                            options.viewport_height)) {
@@ -262,6 +265,14 @@ auto ParseHeadlessHostOptions(const QStringList& arguments, HeadlessHostOptions*
         *error = QStringLiteral("--editor-backend must be cuda, opencl, or metal");
         return false;
       }
+    } else if (argument == QLatin1String("--batch-backend")) {
+      QString value;
+      if (!take_value(&value)) return false;
+      if (value.trimmed().toLower() != QLatin1String("vulkan")) {
+        *error = QStringLiteral("--batch-backend must be vulkan");
+        return false;
+      }
+      options->batch_backend = AcceleratorBackendPreference::Vulkan;
     } else if (argument == QLatin1String("--viewport")) {
       QString value;
       if (!take_value(&value)) return false;
@@ -344,6 +355,19 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
       !backend_error.isEmpty()) {
     ReportFailure(backend_error);
     return finish(Exit(HeadlessHostExitCode::BackendError));
+  }
+  if (options.batch_backend.has_value()) {
+    // The batch backend must start now; a render does not choose another one later.
+    try {
+      (void)ResolveAcceleratorBackend(*options.batch_backend);
+    } catch (const std::exception& exception) {
+      ReportFailure(QStringLiteral("batch backend %1 cannot start: %2")
+                        .arg(QLatin1String(AcceleratorBackendPreferenceToString(
+                                 *options.batch_backend)
+                                               .data()),
+                             QString::fromUtf8(exception.what())));
+      return finish(Exit(HeadlessHostExitCode::BackendError));
+    }
   }
   qCInfo(diag::appLog).noquote()
       << QStringLiteral("editor.backend=%1").arg(QLatin1String(editor_rhi::ToString(*backend)));

@@ -31,8 +31,8 @@ TEST(PipelineAcceleratorTest, AutoOnWindowsDoesNotResolveToVulkan) {
 }
 
 TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
-#ifdef HAVE_VULKAN
-  GTEST_SKIP() << "This build has Vulkan (ALCEDO_ENABLE_VULKAN=ON).";
+#if defined(HAVE_VULKAN) || defined(__APPLE__)
+  GTEST_SKIP() << "This build has Vulkan (ALCEDO_ENABLE_VULKAN=ON), or it is macOS.";
 #else
   EXPECT_FALSE(IsCompiledGpuBackend(GpuBackendKind::Vulkan));
   try {
@@ -44,9 +44,22 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
 #endif
 }
 
+TEST(PipelineAcceleratorTest, VulkanPreferenceIsUnavailableOnMacOs) {
+#if !defined(__APPLE__)
+  GTEST_SKIP() << "macOS rule (user decision 2026-11-28: Metal only).";
+#else
+  try {
+    (void)ResolveAcceleratorBackend(AcceleratorBackendPreference::Vulkan);
+    FAIL() << "ResolveAcceleratorBackend(Vulkan) did not throw on macOS.";
+  } catch (const std::runtime_error& error) {
+    EXPECT_EQ(std::string(error.what()), "Requested accelerator backend is unavailable: vulkan.");
+  }
+#endif
+}
+
 TEST(PipelineAcceleratorTest, VulkanPreferenceResolvesToVulkanAndCreatesTheContext) {
-#ifndef HAVE_VULKAN
-  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF).";
+#if !defined(HAVE_VULKAN) || defined(__APPLE__)
+  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF), or it is macOS.";
 #else
   ASSERT_FALSE(vulkan::VulkanContext::IsCreated());
 
@@ -60,9 +73,9 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceResolvesToVulkanAndCreatesTheConte
   EXPECT_EQ(&vulkan::VulkanContext::Instance(), context);
 
   EXPECT_TRUE(IsCompiledGpuBackend(GpuBackendKind::Vulkan));
-  // No renderer and no geometry operator accepts Vulkan before the phases VK3 and VK17.
-  EXPECT_FALSE(IsImplementedMergedPipelineBackend(GpuBackendKind::Vulkan));
-  EXPECT_FALSE(IsImplementedGeometryOperatorBackend(GpuBackendKind::Vulkan));
+  // The Vulkan renderer of PipelineExecutor exists from phase VK17.
+  EXPECT_TRUE(IsImplementedMergedPipelineBackend(GpuBackendKind::Vulkan));
+  EXPECT_TRUE(IsImplementedGeometryOperatorBackend(GpuBackendKind::Vulkan));
   vulkan::VulkanContext::Destroy();
 #endif
 }

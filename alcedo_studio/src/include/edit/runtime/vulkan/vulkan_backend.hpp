@@ -275,6 +275,7 @@ class VulkanBackend {
   void UploadR8TextureRect(Texture2D& texture, RectI rectangle, std::span<const std::byte> bytes,
                            CommandContext& command_context);
   /// Copies the packed pixels of @p texture to @p out. Submits the recording and waits for it.
+  /// With the export split of @p command_context, each band of rows is a submission of its own.
   void DownloadTexture2D(const Texture2D& texture, std::span<std::byte> out,
                          CommandContext& command_context);
   /// Records a copy of @p src to @p dst (same size and format).
@@ -499,6 +500,9 @@ class VulkanBackend {
   void               SubmitRecording(CommandContext& command_context);
   /// Waits for every batch of @p command_context and destroys the resources free now.
   void               WaitBatches(CommandContext& command_context);
+  /// @ref DownloadTexture2D with the export split: bands of rows, one submission each.
+  void               DownloadTexture2DInBands(const Texture2D& texture, std::span<std::byte> out,
+                                              CommandContext& command_context);
 
   /**
    * @brief Checks @p bytes against the memory limit of plan section 4.2 and the application

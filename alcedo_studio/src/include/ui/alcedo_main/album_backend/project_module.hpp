@@ -13,6 +13,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -91,6 +92,16 @@ class ProjectModule final : public QObject, public IUiStatusSink {
     return accelerator_preference_;
   }
   void         SetRuntimeAcceleratorPreference(AcceleratorBackendPreference preference);
+  /// The backend of the export and thumbnail renders of projects opened later, when it is not
+  /// @ref accelerator_preference: Vulkan from the Settings key `vulkan` or the headless option
+  /// `--batch-backend vulkan` of a development build (#1036, phase VK17). Empty otherwise.
+  [[nodiscard]] auto batch_accelerator_preference() const
+      -> std::optional<AcceleratorBackendPreference> {
+    return batch_accelerator_preference_;
+  }
+  void SetRuntimeBatchAcceleratorPreference(std::optional<AcceleratorBackendPreference> preference) {
+    batch_accelerator_preference_ = preference;
+  }
   /// LUT resolver (the application LUT library) that projects opened later pass to their
   /// render executors. Set once by the application module host before any project opens.
   void         SetLutResources(std::shared_ptr<const LutResourceResolver> resources) {
@@ -231,6 +242,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   QString                      welcome_project_path_{};
   QString                      preview_error_message_{};
   AcceleratorBackendPreference accelerator_preference_ = AcceleratorBackendPreference::Auto;
+  std::optional<AcceleratorBackendPreference> batch_accelerator_preference_;
   std::shared_ptr<const LutResourceResolver> lut_resources_;
   QString                      accelerator_backend_key_{};
   QString                      accelerator_warning_id_{};

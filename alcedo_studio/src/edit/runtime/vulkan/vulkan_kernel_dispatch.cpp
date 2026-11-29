@@ -56,6 +56,20 @@ void RequireImagesOfTheBindings(const vulkan::VulkanKernelDescriptor& kernel,
   }
 }
 
+enum class VulkanSplitAxis : std::uint8_t { X, Y, Z };
+
+/// The axis whose workgroups the export split divides: the rows (y) of an image dispatch, else
+/// the axis with more than one workgroup.
+auto SplitAxisOf(VulkanWorkgroupCount groups) -> VulkanSplitAxis {
+  if (groups.y > 1) {
+    return VulkanSplitAxis::Y;
+  }
+  if (groups.x > 1) {
+    return VulkanSplitAxis::X;
+  }
+  return VulkanSplitAxis::Z;
+}
+
 auto DescriptorTypeOf(const vulkan::VulkanKernelDescriptor& kernel, std::uint32_t binding)
     -> VkDescriptorType {
   for (const auto& b : kernel.bindings) {
@@ -82,39 +96,81 @@ void RecordKernelDispatch(VulkanBackend& backend, VulkanCommandContext& command_
     return;
   }
 
-  auto&           context        = vulkan::VulkanContext::Instance();
-  const auto&     pipeline       = context.ComputePipelines().Pipeline(kernel);
-  const auto&     functions      = context.PipelineDeviceFunctions();
+  auto&       context   = vulkan::VulkanContext::Instance();
+  const auto& pipeline  = context.ComputePipelines().Pipeline(kernel);
+  const auto& functions = context.PipelineDeviceFunctions();
 
-  VkCommandBuffer command_buffer = backend.BeginCommand(command_context);
-  for (const auto& image : images) {
-    backend.PrepareImage(*image.texture, command_context);
+  std::array<VkDescriptorImageInfo, kMaxImageBindings> image_infos{};
+  std::array<VkWriteDescriptorSet, kMaxImageBindings>  writes{};
+  for (std::size_t i = 0; i < images.size(); ++i) {
+    image_infos[i].imageView   = images[i].texture->View();
+    image_infos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+    writes[i].sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[i].dstBinding       = images[i].binding;
+    writes[i].descriptorCount  = 1;
+    writes[i].descriptorType   = DescriptorTypeOf(kernel, images[i].binding);
+    writes[i].pImageInfo       = &image_infos[i];
   }
-  functions.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.pipeline);
-  if (!images.empty()) {
-    std::array<VkDescriptorImageInfo, kMaxImageBindings> image_infos{};
-    std::array<VkWriteDescriptorSet, kMaxImageBindings>  writes{};
-    for (std::size_t i = 0; i < images.size(); ++i) {
-      image_infos[i].imageView   = images[i].texture->View();
-      image_infos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-      writes[i].sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-      writes[i].dstBinding       = images[i].binding;
-      writes[i].descriptorCount  = 1;
-      writes[i].descriptorType   = DescriptorTypeOf(kernel, images[i].binding);
-      writes[i].pImageInfo       = &image_infos[i];
+
+  // The export split (plan section 4.2) divides the workgroups of the split axis into bands; the
+  // workgroups of one dispatch are independent, so the bands need no barrier between them. The
+  // pipelines have VK_PIPELINE_CREATE_DISPATCH_BASE_BIT. Without the split one band is the
+  // whole dispatch.
+  const VulkanSplitAxis axis  = SplitAxisOf(groups);
+  const std::uint32_t   units = axis == VulkanSplitAxis::Y   ? groups.y
+                                : axis == VulkanSplitAxis::X ? groups.x
+                                                             : groups.z;
+  const VulkanBandKey   key{VulkanBandKind::Dispatch,
+                          static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(
+                              pipeline.pipeline)),
+                          (std::uint64_t{groups.x} & 0x1FFFFF) |
+                              ((std::uint64_t{groups.y} & 0x1FFFFF) << 21) |
+                              ((std::uint64_t{groups.z} & 0x1FFFFF) << 42)};
+  for (std::uint32_t first = 0; first < units;) {
+    const VulkanBandPlan  plan           = command_context.PlanBand(backend, key, units - first);
+    const VkCommandBuffer command_buffer = backend.BeginCommand(command_context);
+    for (const auto& image : images) {
+      backend.PrepareImage(*image.texture, command_context);
     }
-    functions.vkCmdPushDescriptorSetKHR(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-                                        pipeline.layout, 0,
-                                        static_cast<std::uint32_t>(images.size()), writes.data());
+    command_context.BeginBand(command_buffer);
+    functions.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                pipeline.pipeline);
+    if (!images.empty()) {
+      functions.vkCmdPushDescriptorSetKHR(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                          pipeline.layout, 0,
+                                          static_cast<std::uint32_t>(images.size()),
+                                          writes.data());
+    }
+    if (!push_constants.empty()) {
+      functions.vkCmdPushConstants(command_buffer, pipeline.layout, VK_SHADER_STAGE_COMPUTE_BIT,
+                                   0, static_cast<std::uint32_t>(push_constants.size()),
+                                   push_constants.data());
+    }
+    if (plan.units == units) {
+      functions.vkCmdDispatch(command_buffer, groups.x, groups.y, groups.z);
+    } else {
+      VulkanWorkgroupCount base{0, 0, 0};
+      VulkanWorkgroupCount count = groups;
+      if (axis == VulkanSplitAxis::Y) {
+        base.y  = first;
+        count.y = plan.units;
+      } else if (axis == VulkanSplitAxis::X) {
+        base.x  = first;
+        count.x = plan.units;
+      } else {
+        base.z  = first;
+        count.z = plan.units;
+      }
+      functions.vkCmdDispatchBase(command_buffer, base.x, base.y, base.z, count.x, count.y,
+                                  count.z);
+    }
+    vulkan::NoteVulkanDispatch();
+    first += plan.units;
+    // A probe with bands after it submits, so the next band has the measured time.
+    command_context.EndBand(backend, command_buffer, key, plan, first < units,
+                            kernel.kernel);
   }
-  if (!push_constants.empty()) {
-    functions.vkCmdPushConstants(command_buffer, pipeline.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                                 static_cast<std::uint32_t>(push_constants.size()),
-                                 push_constants.data());
-  }
-  functions.vkCmdDispatch(command_buffer, groups.x, groups.y, groups.z);
   command_context.NoteWrite();
-  vulkan::NoteVulkanDispatch();
 }
 
 }  // namespace alcedo

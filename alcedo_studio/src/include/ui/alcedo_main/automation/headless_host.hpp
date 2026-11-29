@@ -41,6 +41,9 @@ struct HeadlessHostOptions {
   /// `--editor-backend cuda|opencl|metal`. Empty selects the saved setting, then the platform
   /// default.
   std::optional<editor_rhi::EditorBackend> editor_backend;
+  /// `--batch-backend vulkan`: export and thumbnails on Vulkan in a development build (#1036,
+  /// phase VK17). Empty selects the saved setting, then the editor backend.
+  std::optional<AcceleratorBackendPreference> batch_backend;
   /// `--viewport WxH`: the presentation size of the editor session.
   int                                      viewport_width  = 1920;
   int                                      viewport_height = 1080;

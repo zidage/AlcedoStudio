@@ -221,6 +221,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
 )
 
+# Phase VK17: the histogram and the waveform of the final display image (the image kernels of the
+# OpenCL scope program scope_analyzer.cl).
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP scope
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/scope/vulkan_shader/scope.slang"
+    KERNELS scope_accumulate_histogram scope_accumulate_waveform
+)
+
 set(_alcedo_vulkan_context_sources
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_api_counters.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_compute_pipeline_cache.cpp"

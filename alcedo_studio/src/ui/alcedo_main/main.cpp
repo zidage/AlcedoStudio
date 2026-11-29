@@ -104,6 +104,16 @@ auto ParseStoredEditorBackendToken(const QString& raw)
   if (stored_value.isEmpty()) {
     return std::nullopt;
   }
+#if defined(HAVE_VULKAN) && !defined(__APPLE__)
+  if (stored_value == QLatin1String("vulkan")) {
+    // Development builds (#1036, phase VK17): Vulkan renders export and thumbnails; the editor
+    // uses the default backend until the Vulkan editor display (VK18).
+    qCInfo(alcedo::diag::appLog,
+           "editor.backend.settings vulkan selects Vulkan for export and thumbnails; the editor "
+           "uses the default backend");
+    return std::nullopt;
+  }
+#endif
   const QByteArray encoded_value = stored_value.toUtf8();
   const auto parsed = alcedo::editor_rhi::ParseEditorBackendToken(
       std::string_view(encoded_value.constData(), static_cast<size_t>(encoded_value.size())));

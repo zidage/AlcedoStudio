@@ -1,0 +1,452 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// The scope analyzer of the Vulkan backend (#1036, phase VK17): the histogram and the waveform of
+// the final display image, the form of opencl_scope_analyzer.cpp. The analyzer has its own
+// VulkanBackend and command context on the pipeline device. StageFrame copies the frame into an
+// image of a slot and waits for the copy, as the OpenCL analyzer does; SubmitFrame clears the
+// counts, runs the two kernels of the group `scope`, copies the counts to host-visible memory, and
+// waits. The kernels read a sample of every `analysis_downsample` texels, so the wait is short.
+
+#ifdef HAVE_VULKAN
+
+// clang-format off
+#include <volk.h>
+#include <vma/vk_mem_alloc.h>
+// clang-format on
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+#include "edit/runtime/vulkan/vulkan_backend.hpp"
+#include "edit/runtime/vulkan/vulkan_command_context.hpp"
+#include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
+#include "edit/scope/detail/scope_vulkan_shared.hpp"
+#include "edit/scope/scope_analyzer.hpp"
+#include "vulkan/vulkan_context.hpp"
+#include "vulkan/vulkan_result.hpp"
+#include "vulkan/vulkan_scope_kernels.hpp"
+
+namespace alcedo {
+namespace {
+
+using scope::vulkan_detail::VulkanImageResource;
+using scope::vulkan_detail::VulkanReadbackResource;
+using scope::vulkan_detail::VulkanStagedSignalResource;
+namespace kernels                = vulkan::scope_kernels;
+
+constexpr int    kScopeSlotCount = 3;
+constexpr size_t kCellBytes      = sizeof(std::uint32_t) * 4U;
+
+auto             HasScopeEnabled(const ScopeRequest& request, ScopeType type) -> bool {
+  return (request.enabled_mask & static_cast<uint32_t>(type)) != 0U;
+}
+
+auto ClampPositive(int value, int fallback) -> int { return value > 0 ? value : fallback; }
+
+/// Host-visible memory of @p bytes that a transfer writes.
+auto CreateReadback(std::size_t bytes, std::size_t row_bytes)
+    -> std::shared_ptr<VulkanReadbackResource> {
+  auto readback       = std::make_shared<VulkanReadbackResource>();
+  readback->allocator = vulkan::VulkanContext::Instance().PipelineAllocator();
+  VkBufferCreateInfo buffer_info{};
+  buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+  buffer_info.size  = bytes;
+  buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+  VmaAllocationCreateInfo allocation_info{};
+  allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+  allocation_info.flags =
+      VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+  VmaAllocationInfo info{};
+  vulkan::ThrowIfVulkanError(vmaCreateBuffer(readback->allocator, &buffer_info, &allocation_info,
+                                             &readback->buffer, &readback->allocation, &info),
+                             "vmaCreateBuffer(scope readback)");
+  readback->mapped     = info.pMappedData;
+  readback->size_bytes = bytes;
+  readback->row_bytes  = row_bytes;
+  return readback;
+}
+
+struct ScopeSlot {
+  VulkanBackend::Texture2D                    staged;
+  VulkanBackend::Buffer                       histogram;
+  VulkanBackend::Buffer                       waveform;
+  std::shared_ptr<VulkanReadbackResource>     histogram_readback;
+  std::shared_ptr<VulkanReadbackResource>     waveform_readback;
+  std::shared_ptr<VulkanImageResource>        staged_resource;
+  std::shared_ptr<VulkanStagedSignalResource> ready;
+  int                                         histogram_bins     = 0;
+  int                                         waveform_width     = 0;
+  int                                         waveform_height    = 0;
+  uint64_t                                    generation         = 0;
+  uint64_t                                    image_identity     = 0;
+  uint64_t                                    session_epoch      = 0;
+  uint64_t                                    display_generation = 0;
+
+  enum class Phase { Idle, Staged, Done };
+  Phase phase = Phase::Idle;
+
+  void  Reset() {
+    staged.Reset();
+    histogram.Reset();
+    waveform.Reset();
+    histogram_readback.reset();
+    waveform_readback.reset();
+    staged_resource.reset();
+    ready.reset();
+    histogram_bins  = 0;
+    waveform_width  = 0;
+    waveform_height = 0;
+    generation      = 0;
+    phase           = Phase::Idle;
+  }
+};
+
+class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
+ public:
+  ~VulkanScopeAnalyzerImpl() override { ReleaseResources(); }
+
+  auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request)
+      -> FinalDisplayFrameView override {
+    if (!frame || frame.image.backend != GpuBackend::Vulkan) {
+      return frame;
+    }
+    if (request.enabled_mask == 0U || frame.format != FramePixelFormat::RGBA32F) {
+      return {};
+    }
+    const auto* source = static_cast<const VulkanImageResource*>(frame.image.resource.get());
+    if (source == nullptr || source->image == VK_NULL_HANDLE ||
+        source->format != FramePixelFormat::RGBA32F) {
+      return {};
+    }
+    const auto now        = std::chrono::steady_clock::now();
+    const int  target_fps = std::max(0, request.target_fps);
+    if (target_fps > 0 && last_stage_time_.time_since_epoch().count() != 0 &&
+        (now - last_stage_time_) < std::chrono::milliseconds(1000 / target_fps)) {
+      return {};
+    }
+    const int width  = ClampPositive(frame.width, source->width);
+    const int height = ClampPositive(frame.height, source->height);
+    if (width <= 0 || height <= 0 || width > source->width || height > source->height) {
+      return {};
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!EnsureDevice()) {
+      return {};
+    }
+    ReclaimConsumedSlots();
+    ScopeSlot* slot = AcquireIdleSlot();
+    if (slot == nullptr) {
+      return {};
+    }
+    EnsureStagedImage(*slot, width, height);
+    CopyIntoSlot(*slot, *source, width, height);
+
+    slot->ready                  = std::make_shared<VulkanStagedSignalResource>();
+    slot->ready->slot_index      = static_cast<int>(slot - &slots_[0]);
+    slot->image_identity         = frame.image_identity;
+    slot->session_epoch          = frame.session_epoch;
+    slot->display_generation     = frame.display_generation;
+    slot->generation             = next_generation_++;
+    slot->phase                  = ScopeSlot::Phase::Staged;
+    last_stage_time_             = now;
+
+    FinalDisplayFrameView staged = frame;
+    staged.image                 = SharedGpuImageHandle{
+        GpuBackend::Vulkan,
+        std::shared_ptr<void>(slot->staged_resource, slot->staged_resource.get()),
+        width,
+        height,
+        0,
+        FramePixelFormat::RGBA32F,
+        FrameWriteTargetType::LinearBuffer};
+    staged.ready_signal = GpuSignalHandle{GpuBackend::Vulkan, slot->ready};
+    staged.width        = width;
+    staged.height       = height;
+    return staged;
+  }
+
+  void SubmitFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request) override {
+    const bool histogram_enabled = HasScopeEnabled(request, ScopeType::Histogram);
+    const bool waveform_enabled  = HasScopeEnabled(request, ScopeType::Waveform);
+    if (!frame || frame.image.backend != GpuBackend::Vulkan ||
+        (!histogram_enabled && !waveform_enabled)) {
+      return;
+    }
+    const auto* signal =
+        static_cast<const VulkanStagedSignalResource*>(frame.ready_signal.resource.get());
+    if (signal == nullptr || signal->slot_index < 0 || signal->slot_index >= kScopeSlotCount) {
+      return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    ScopeSlot&                  slot = slots_[static_cast<std::size_t>(signal->slot_index)];
+    if (slot.phase != ScopeSlot::Phase::Staged || slot.ready.get() != signal || !backend_) {
+      return;
+    }
+    const int width       = static_cast<int>(slot.staged.Width());
+    const int height      = static_cast<int>(slot.staged.Height());
+    const int sample_step = std::max(1, request.analysis_downsample);
+    EnsureCounts(slot, request);
+
+    const auto groups =
+        WorkgroupsCovering(static_cast<std::uint32_t>((width + sample_step - 1) / sample_step),
+                           static_cast<std::uint32_t>((height + sample_step - 1) / sample_step),
+                           kernels::kGroupSize, kernels::kGroupSize);
+    const std::array<VulkanImageBinding, 1> images{
+        VulkanImageBinding{kernels::kInputBinding, &slot.staged}};
+    if (histogram_enabled && !slot.histogram.Empty()) {
+      backend_->FillBufferRange(slot.histogram, 0, slot.histogram.Bytes(), 0, *context_);
+      const kernels::HistogramPushConstants push{
+          slot.histogram.DeviceAddress(), static_cast<std::uint32_t>(width),
+          static_cast<std::uint32_t>(height), static_cast<std::uint32_t>(sample_step),
+          static_cast<std::uint32_t>(slot.histogram_bins)};
+      RecordKernelDispatch(*backend_, *context_, kernels::HistogramDescriptor(), images,
+                           PushConstantBytes(push), groups);
+    }
+    if (waveform_enabled && !slot.waveform.Empty()) {
+      backend_->FillBufferRange(slot.waveform, 0, slot.waveform.Bytes(), 0, *context_);
+      const kernels::WaveformPushConstants push{slot.waveform.DeviceAddress(),
+                                                static_cast<std::uint32_t>(width),
+                                                static_cast<std::uint32_t>(height),
+                                                static_cast<std::uint32_t>(sample_step),
+                                                static_cast<std::uint32_t>(slot.waveform_width),
+                                                static_cast<std::uint32_t>(slot.waveform_width),
+                                                static_cast<std::uint32_t>(slot.waveform_height)};
+      RecordKernelDispatch(*backend_, *context_, kernels::WaveformDescriptor(), images,
+                           PushConstantBytes(push), groups);
+    }
+    RecordReadback(slot, histogram_enabled, waveform_enabled);
+    backend_->SynchronizeRecordedWork(*context_);
+    slot.phase = ScopeSlot::Phase::Done;
+  }
+
+  auto GetLatestOutput() -> ScopeOutputSet override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ScopeSlot*                  latest = nullptr;
+    for (auto& slot : slots_) {
+      if (slot.phase == ScopeSlot::Phase::Done &&
+          (latest == nullptr || slot.generation > latest->generation)) {
+        latest = &slot;
+      }
+    }
+    if (latest == nullptr) {
+      return {};
+    }
+    consumed_generation_ = std::max(consumed_generation_, latest->generation);
+    ScopeOutputSet output;
+    output.generation         = latest->generation;
+    output.histogram_bins     = latest->histogram_bins;
+    output.waveform_width     = latest->waveform_width;
+    output.waveform_height    = latest->waveform_height;
+    output.image_identity     = latest->image_identity;
+    output.session_epoch      = latest->session_epoch;
+    output.display_generation = latest->display_generation;
+    if (latest->histogram_readback) {
+      output.histogram_buffer = SharedGpuBufferHandle{
+          GpuBackend::Vulkan,
+          std::shared_ptr<void>(latest->histogram_readback, latest->histogram_readback.get()),
+          latest->histogram_readback->size_bytes};
+      output.histogram_valid = true;
+    }
+    if (latest->waveform_readback) {
+      output.waveform_image.backend = GpuBackend::Vulkan;
+      output.waveform_image.resource =
+          std::shared_ptr<void>(latest->waveform_readback, latest->waveform_readback.get());
+      output.waveform_image.width         = latest->waveform_width;
+      output.waveform_image.height        = latest->waveform_height;
+      output.waveform_image.row_bytes     = latest->waveform_readback->row_bytes;
+      output.waveform_image.format        = FramePixelFormat::RGBA32F;
+      output.waveform_image.resource_type = FrameWriteTargetType::LinearBuffer;
+      output.waveform_valid               = true;
+    }
+    return output;
+  }
+
+  void ResizeResources(const ScopeRequest&) override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ResetSlots();
+  }
+
+  void ReleaseResources() override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ResetSlots();
+    context_.reset();
+    backend_.reset();
+  }
+
+ private:
+  /// The backend and the command context of the analyzer; false without a Vulkan context.
+  auto EnsureDevice() -> bool {
+    if (backend_) {
+      return true;
+    }
+    if (!vulkan::VulkanContext::IsCreated()) {
+      return false;
+    }
+    backend_ = std::make_unique<VulkanBackend>();
+    context_ = std::make_unique<VulkanCommandContext>();
+    return true;
+  }
+
+  void ResetSlots() {
+    if (backend_ && context_) {
+      try {
+        backend_->Wait(*context_);
+      } catch (...) {
+      }
+    }
+    for (auto& slot : slots_) {
+      slot.Reset();
+    }
+  }
+
+  void ReclaimConsumedSlots() {
+    for (auto& slot : slots_) {
+      if (slot.phase == ScopeSlot::Phase::Done && slot.generation < consumed_generation_) {
+        slot.phase = ScopeSlot::Phase::Idle;
+      }
+    }
+  }
+
+  auto AcquireIdleSlot() -> ScopeSlot* {
+    ScopeSlot* oldest = nullptr;
+    for (auto& slot : slots_) {
+      if (slot.phase == ScopeSlot::Phase::Idle) {
+        return &slot;
+      }
+      if (slot.phase == ScopeSlot::Phase::Staged &&
+          (oldest == nullptr || slot.generation < oldest->generation)) {
+        oldest = &slot;
+      }
+    }
+    if (oldest != nullptr) {
+      oldest->phase = ScopeSlot::Phase::Idle;
+    }
+    return oldest;
+  }
+
+  void EnsureStagedImage(ScopeSlot& slot, int width, int height) {
+    if (slot.staged.Empty() || slot.staged.Width() != static_cast<std::uint32_t>(width) ||
+        slot.staged.Height() != static_cast<std::uint32_t>(height)) {
+      slot.staged =
+          backend_->CreateTexture2D(static_cast<std::uint32_t>(width),
+                                    static_cast<std::uint32_t>(height), TextureFormat::Rgba32f);
+    }
+    if (!slot.staged_resource || slot.staged_resource->image != slot.staged.Native()) {
+      slot.staged_resource         = std::make_shared<VulkanImageResource>();
+      slot.staged_resource->image  = slot.staged.Native();
+      slot.staged_resource->width  = width;
+      slot.staged_resource->height = height;
+    }
+  }
+
+  void EnsureCounts(ScopeSlot& slot, const ScopeRequest& request) {
+    if (HasScopeEnabled(request, ScopeType::Histogram)) {
+      const int         bins  = ClampPositive(request.histogram_bins, 256);
+      const std::size_t bytes = static_cast<std::size_t>(bins) * 3U * sizeof(std::uint32_t);
+      if (slot.histogram.Empty() || slot.histogram.Bytes() != bytes) {
+        slot.histogram = backend_->CreateBuffer(bytes);
+      }
+      // A readback that an earlier output still holds is not written again.
+      if (!slot.histogram_readback || slot.histogram_readback->size_bytes != bytes ||
+          slot.histogram_readback.use_count() > 1) {
+        slot.histogram_readback = CreateReadback(bytes, 0);
+      }
+      slot.histogram_bins = bins;
+    } else {
+      slot.histogram.Reset();
+      slot.histogram_readback.reset();
+      slot.histogram_bins = 0;
+    }
+    if (HasScopeEnabled(request, ScopeType::Waveform)) {
+      const int         columns = ClampPositive(request.waveform_width, 384);
+      const int         rows    = ClampPositive(request.waveform_height, 192);
+      const std::size_t row     = static_cast<std::size_t>(columns) * kCellBytes;
+      const std::size_t bytes   = row * static_cast<std::size_t>(rows);
+      if (slot.waveform.Empty() || slot.waveform.Bytes() != bytes) {
+        slot.waveform = backend_->CreateBuffer(bytes);
+      }
+      if (!slot.waveform_readback || slot.waveform_readback->size_bytes != bytes ||
+          slot.waveform_readback.use_count() > 1) {
+        slot.waveform_readback = CreateReadback(bytes, row);
+      }
+      slot.waveform_width  = columns;
+      slot.waveform_height = rows;
+    } else {
+      slot.waveform.Reset();
+      slot.waveform_readback.reset();
+      slot.waveform_width  = 0;
+      slot.waveform_height = 0;
+    }
+  }
+
+  /// Records the copy of the frame image into the staged image of @p slot and waits for it.
+  void CopyIntoSlot(ScopeSlot& slot, const VulkanImageResource& source, int width, int height) {
+    const auto&           functions = vulkan::VulkanContext::Instance().PipelineDeviceFunctions();
+    const VkCommandBuffer command_buffer = backend_->BeginCommand(*context_);
+    backend_->PrepareImage(slot.staged, *context_);
+    VkImageCopy region{};
+    region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.extent = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), 1};
+    functions.vkCmdCopyImage(command_buffer, source.image, VK_IMAGE_LAYOUT_GENERAL,
+                             slot.staged.Native(), VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    context_->NoteWrite();
+    backend_->SynchronizeRecordedWork(*context_);
+  }
+
+  /// Records the copies of the counts to the host-visible memory, then a barrier for host reads.
+  void RecordReadback(ScopeSlot& slot, bool histogram, bool waveform) {
+    const auto&           functions = vulkan::VulkanContext::Instance().PipelineDeviceFunctions();
+    const VkCommandBuffer command_buffer = backend_->BeginCommand(*context_);
+    if (histogram && slot.histogram_readback) {
+      const VkBufferCopy copy{0, 0, slot.histogram.Bytes()};
+      functions.vkCmdCopyBuffer(command_buffer, slot.histogram.Native(),
+                                slot.histogram_readback->buffer, 1, &copy);
+    }
+    if (waveform && slot.waveform_readback) {
+      const VkBufferCopy copy{0, 0, slot.waveform.Bytes()};
+      functions.vkCmdCopyBuffer(command_buffer, slot.waveform.Native(),
+                                slot.waveform_readback->buffer, 1, &copy);
+    }
+    VkMemoryBarrier2 barrier{};
+    barrier.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_HOST_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+    VkDependencyInfo dependency{};
+    dependency.sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.memoryBarrierCount = 1;
+    dependency.pMemoryBarriers    = &barrier;
+    functions.vkCmdPipelineBarrier2(command_buffer, &dependency);
+    context_->NoteWrite();
+  }
+
+  std::unique_ptr<VulkanBackend>         backend_;
+  std::unique_ptr<VulkanCommandContext>  context_;
+  std::array<ScopeSlot, kScopeSlotCount> slots_{};
+  std::chrono::steady_clock::time_point  last_stage_time_{};
+  uint64_t                               next_generation_     = 1;
+  uint64_t                               consumed_generation_ = 0;
+  std::mutex                             mutex_;
+};
+
+}  // namespace
+
+auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
+  return std::make_shared<VulkanScopeAnalyzerImpl>();
+}
+
+}  // namespace alcedo
+
+#endif  // HAVE_VULKAN

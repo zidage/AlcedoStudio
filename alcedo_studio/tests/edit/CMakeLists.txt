@@ -463,6 +463,43 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;film")
   alcedo_register_test_target(VulkanFilmGrainTest gpu)
+
+  # The export of the Vulkan backend through PipelineExecutor against the reference backend of the
+  # same GPU, and the export split of plan section 4.2 (#1036, phase VK17).
+  add_executable(VulkanExportTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_export_test.cpp)
+  target_include_directories(VulkanExportTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanExportTest PRIVATE
+    GTest::gtest_main EditPipeline AcceleratorBackend EditRuntimeVulkanPasses EditInput EditGraph
+    Image)
+  if(ALCEDO_OPENCL_ENABLED)
+    target_link_libraries(VulkanExportTest PRIVATE OpenClContext OpenClProgramLibrary)
+  endif()
+  add_dependencies(VulkanExportTest AlcedoVulkanKernels)
+  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    add_custom_command(TARGET VulkanExportTest POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
+        "$<TARGET_FILE_DIR:VulkanExportTest>/config/film_print"
+      VERBATIM)
+  endif()
+  gtest_discover_tests(VulkanExportTest TEST_PREFIX "VulkanExportTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
+  alcedo_register_test_target(VulkanExportTest gpu)
+
+  # The Vulkan scope analyzer against the OpenCL scope analyzer on the same GPU (#1036, phase VK17).
+  if(ALCEDO_OPENCL_ENABLED)
+    add_executable(VulkanScopeAnalyzerTest
+      ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_scope_analyzer_test.cpp)
+    target_include_directories(VulkanScopeAnalyzerTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+    target_link_libraries(VulkanScopeAnalyzerTest PRIVATE
+      GTest::gtest_main EditScope EditRuntimeVulkan OpenClContext OpenClProgramLibrary)
+    add_dependencies(VulkanScopeAnalyzerTest AlcedoVulkanKernels)
+    gtest_discover_tests(VulkanScopeAnalyzerTest TEST_PREFIX "VulkanScopeAnalyzerTest."
+      DISCOVERY_TIMEOUT 60
+      PROPERTIES LABELS "gpu;edit;scope;vulkan")
+    alcedo_register_test_target(VulkanScopeAnalyzerTest gpu)
+  endif()
 endif()
 
 # Vulkan against OpenCL on the same GPU (#1036, phase VK3, decision B9): the shared color math

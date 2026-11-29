@@ -77,8 +77,10 @@ void PrepareExplicitVulkanRuntime() {
 
 auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBackendKind {
 #if defined(__APPLE__)
+  // macOS renders with Metal only (user decision 2026-11-28, plan #1036 section 1.4).
   if (preference == AcceleratorBackendPreference::CUDA ||
-      preference == AcceleratorBackendPreference::OpenCL) {
+      preference == AcceleratorBackendPreference::OpenCL ||
+      preference == AcceleratorBackendPreference::Vulkan) {
     ThrowUnavailableBackend(AcceleratorBackendPreferenceToString(preference));
   }
 #endif
@@ -186,8 +188,11 @@ auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
       return false;
 #endif
     case GpuBackendKind::Vulkan:
-      // The Vulkan renderer comes with the phase VK17 of the Vulkan plan.
+#ifdef HAVE_VULKAN
+      return true;
+#else
       return false;
+#endif
     case GpuBackendKind::None:
       return false;
   }
@@ -215,8 +220,11 @@ auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool {
       return false;
 #endif
     case GpuBackendKind::Vulkan:
-      // The Vulkan geometry kernels come with the phase VK3 of the Vulkan plan.
+#ifdef HAVE_VULKAN
+      return true;
+#else
       return false;
+#endif
     case GpuBackendKind::None:
       return false;
   }

@@ -12,10 +12,12 @@
 // clang-format on
 
 #include <cstdint>
+#include <memory>
 #include <unordered_set>
 #include <vector>
 
 #include "edit/runtime/vulkan/vulkan_staging_buffers.hpp"
+#include "edit/runtime/vulkan/vulkan_submission_split.hpp"
 #include "vulkan/vulkan_context.hpp"
 
 namespace alcedo {
@@ -46,6 +48,13 @@ class VulkanBackend;
  *
  * Every image of the pipeline is in `VK_IMAGE_LAYOUT_GENERAL` after its first use, so a barrier
  * of the context is a global memory barrier and no layout changes between commands.
+ *
+ * Export split (plan section 4.2, phase VK17): with @ref SetExportSplit, the render goes to the
+ * queue in submissions of at most `VulkanSubmissionSplit::kBudgetNs` of GPU time, one in flight.
+ * The dispatches (`RecordKernelDispatch`) and the image downloads record in bands that
+ * @ref PlanBand sizes from the measured time per unit; a band that does not fit submits the
+ * recording and waits for it first. A preview, a thumbnail, and a test render without the split
+ * stay one submission each.
  *
  * The context uses `VulkanContext::Instance()` from its construction to its destruction. The
  * destructor waits for the submitted batches and drops a recording that was not submitted.
@@ -85,6 +94,47 @@ class VulkanCommandContext {
   }
   void ResetCounters();
 
+  // ---- Export split (plan section 4.2, phase VK17) -----------------------------------------
+
+  /**
+   * @brief Turns the export split on or off for the next commands. Turning it on clears the
+   * measured submission times; the time table of the earlier renders stays.
+   * @throws VulkanError When the first use cannot read the timestamp properties.
+   */
+  void               SetExportSplit(bool enabled);
+  [[nodiscard]] auto ExportSplitEnabled() const -> bool { return split_enabled_; }
+  /// The measured GPU time of each timed submission since the split was turned on, in ms.
+  [[nodiscard]] auto SplitSubmissionMilliseconds() const -> std::vector<double>;
+  /// Query pools of the split that this context created.
+  [[nodiscard]] auto SplitQueryPoolCreateCount() const -> std::uint64_t {
+    return split_ ? split_->QueryPoolCreateCount() : 0;
+  }
+
+  /**
+   * @brief The units of @p key to record next, of @p remaining (at least 1).
+   *
+   * Without the split: all of @p remaining. With it: as many units as the estimate of the open
+   * recording leaves room for; when not one more unit fits, the recording is submitted and waited
+   * for first (`VulkanBackend::SynchronizeRecordedWork` on @p backend). Work of no known time
+   * gets one unit, the probe.
+   */
+  [[nodiscard]] auto PlanBand(VulkanBackend& backend, const VulkanBandKey& key,
+                              std::uint32_t remaining) -> VulkanBandPlan;
+  /// Before the commands of a band in @p command_buffer: its first timestamp.
+  void               BeginBand(VkCommandBuffer command_buffer) {
+    if (split_enabled_) {
+      split_->BeginBand(command_buffer);
+    }
+  }
+  /**
+   * @brief After the commands of a band in @p command_buffer: the timestamp of the band. A probe
+   * with more units after it submits and waits when @p submit_probe, so the next band has the
+   * measured time.
+   */
+  void               EndBand(VulkanBackend& backend, VkCommandBuffer command_buffer,
+                             const VulkanBandKey& key, const VulkanBandPlan& plan,
+                             bool submit_probe, std::string_view label);
+
  private:
   friend class VulkanBackend;
 
@@ -92,6 +142,8 @@ class VulkanCommandContext {
     std::uint64_t   serial         = 0;
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
     VkFence         fence          = VK_NULL_HANDLE;
+    /// The timestamps of the export split, or null.
+    VkQueryPool     query_pool     = VK_NULL_HANDLE;
   };
 
   /**
@@ -150,6 +202,9 @@ class VulkanCommandContext {
   std::uint64_t                     submission_id_               = 0;
   std::uint64_t                     command_buffer_create_count_ = 0;
   std::uint64_t                     fence_create_count_          = 0;
+  /// The export split; created by the first @ref SetExportSplit(true).
+  std::unique_ptr<VulkanSubmissionSplit> split_;
+  bool                                   split_enabled_ = false;
 };
 
 }  // namespace alcedo

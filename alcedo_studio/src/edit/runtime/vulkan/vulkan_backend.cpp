@@ -547,12 +547,37 @@ void VulkanBackend::UploadBufferRange(Buffer& buffer, std::uint32_t offset,
   if (buffer.Empty() || static_cast<std::size_t>(offset) + bytes.size() > buffer.Bytes()) {
     throw std::runtime_error("VulkanBackend::UploadBufferRange: range exceeds buffer");
   }
-  const VkCommandBuffer command_buffer = BeginCommand(command_context);
-  const auto            staging        = command_context.upload_staging_.Allocate(bytes.size());
-  std::memcpy(staging.mapped, bytes.data(), bytes.size());
-  FlushStaging(allocator_, staging);
-  const VkBufferCopy region{staging.offset, offset, bytes.size()};
-  functions_->vkCmdCopyBuffer(command_buffer, staging.buffer, buffer.Native(), 1, &region);
+  // The export split (plan section 4.2): a large upload goes over the bus in bands, each with
+  // staging memory of its own (a band in another submission must not read recycled staging).
+  // Uploads up to one band (parameters, tables) are one command and count as the gap between
+  // bands; they do not measure the bus.
+  const std::size_t   band_bytes =
+      command_context.ExportSplitEnabled() && bytes.size() > kVulkanUploadBandBytes
+            ? std::size_t{kVulkanUploadBandBytes}
+            : bytes.size();
+  const bool          banded = band_bytes != bytes.size();
+  const auto          units =
+      static_cast<std::uint32_t>((bytes.size() + band_bytes - 1) / band_bytes);
+  const VulkanBandKey key{VulkanBandKind::Upload, 0, 0};
+  for (std::uint32_t first = 0; first < units;) {
+    const VulkanBandPlan  plan  = banded ? command_context.PlanBand(*this, key, units - first)
+                                         : VulkanBandPlan{units, false};
+    const std::size_t     begin = first * band_bytes;
+    const std::size_t     count = std::min(plan.units * band_bytes, bytes.size() - begin);
+    const VkCommandBuffer command_buffer = BeginCommand(command_context);
+    const auto            staging        = command_context.upload_staging_.Allocate(count);
+    std::memcpy(staging.mapped, bytes.data() + begin, count);
+    FlushStaging(allocator_, staging);
+    const VkBufferCopy region{staging.offset, offset + begin, count};
+    if (banded) {
+      command_context.BeginBand(command_buffer);
+    }
+    functions_->vkCmdCopyBuffer(command_buffer, staging.buffer, buffer.Native(), 1, &region);
+    first += plan.units;
+    if (banded) {
+      command_context.EndBand(*this, command_buffer, key, plan, first < units, "upload");
+    }
+  }
   command_context.NoteWrite();
   vulkan::NoteVulkanUpload(bytes.size());
   ++h2d_copy_count_;
@@ -659,6 +684,10 @@ void VulkanBackend::DownloadTexture2D(const Texture2D& texture, std::span<std::b
                                       CommandContext& command_context) {
   ++d2h_copy_count_;
   RequirePackedTextureBytes(texture, out.size(), "VulkanBackend::DownloadTexture2D");
+  if (command_context.ExportSplitEnabled()) {
+    DownloadTexture2DInBands(texture, out, command_context);
+    return;
+  }
   const VkCommandBuffer command_buffer = BeginCommand(command_context);
   PrepareImage(texture, command_context);
   const auto staging = command_context.download_staging_.Allocate(out.size());
@@ -677,6 +706,46 @@ void VulkanBackend::DownloadTexture2D(const Texture2D& texture, std::span<std::b
   std::memcpy(out.data(), staging.mapped, out.size());
   vulkan::NoteVulkanDownload(out.size());
   command_context.RecycleStaging(serial);
+  DestroyCompletedRetired();
+}
+
+void VulkanBackend::DownloadTexture2DInBands(const Texture2D& texture, std::span<std::byte> out,
+                                             CommandContext& command_context) {
+  // The export split (plan section 4.2): each band of rows is a copy, a submission, and a wait
+  // of its own, so the copy of a full-resolution image over the bus stays in the budget.
+  const std::size_t   row_bytes = out.size() / texture.Height();
+  const std::uint32_t units =
+      (texture.Height() + kVulkanDownloadBandRows - 1) / kVulkanDownloadBandRows;
+  const VulkanBandKey key{VulkanBandKind::Download, row_bytes, texture.Width()};
+  for (std::uint32_t first = 0; first < units;) {
+    const VulkanBandPlan plan = command_context.PlanBand(*this, key, units - first);
+    const std::uint32_t  row  = first * kVulkanDownloadBandRows;
+    const std::uint32_t  rows =
+        std::min(plan.units * kVulkanDownloadBandRows, texture.Height() - row);
+    const std::size_t     bytes          = rows * row_bytes;
+    const VkCommandBuffer command_buffer = BeginCommand(command_context);
+    PrepareImage(texture, command_context);
+    const auto staging = command_context.download_staging_.Allocate(bytes);
+    const auto region  = PackedImageRegion(staging.offset, 0, static_cast<std::int32_t>(row),
+                                           texture.Width(), rows);
+    command_context.BeginBand(command_buffer);
+    functions_->vkCmdCopyImageToBuffer(command_buffer, texture.Native(), VK_IMAGE_LAYOUT_GENERAL,
+                                       staging.buffer, 1, &region);
+    command_context.RecordHostReadBarrier();
+    command_context.NoteWrite();
+    command_context.EndBand(*this, command_buffer, key, plan, false, "download");
+    SubmitRecording(command_context);
+    const std::uint64_t serial = command_context.WaitSubmittedBatches();
+    completed_batch_           = std::max(completed_batch_, serial);
+    ++wait_count_;
+    ThrowIfVulkanError(
+        vmaInvalidateAllocation(allocator_, staging.allocation, staging.offset, staging.bytes),
+        "vmaInvalidateAllocation");
+    std::memcpy(out.data() + row * row_bytes, staging.mapped, bytes);
+    vulkan::NoteVulkanDownload(bytes);
+    command_context.RecycleStaging(serial);
+    first += plan.units;
+  }
   DestroyCompletedRetired();
 }
 
@@ -873,6 +942,11 @@ auto VulkanBackend::DummyStorageImage(TextureFormat format) -> const Texture2D& 
 void VulkanBackend::SubmitRecording(CommandContext& command_context) {
   if (!command_context.IsRecording()) {
     return;
+  }
+  // The export split has one submission in flight (plan section 4.2): the batches of the queue
+  // complete before the next one goes to it.
+  if (command_context.ExportSplitEnabled() && command_context.SubmittedBatchCount() > 0) {
+    WaitBatches(command_context);
   }
   initialized_images_.reserve(initialized_images_.size() +
                               command_context.recorded_layouts_.size());

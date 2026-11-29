@@ -143,6 +143,12 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
                                                encoded.size()};
   }
   EnsureDevice();
+  if constexpr (requires(RenderDevice& device) { device.CommandContext().SetExportSplit(true); }) {
+    // Vulkan (plan #1036 section 4.2): a full-resolution export goes to the queue in submissions
+    // of a bounded GPU time; a preview and a thumbnail are one submission each.
+    device_->CommandContext().SetExportSplit(
+        !interactive && request.geometry.resolution.quality == RenderQuality::Export);
+  }
 
   std::optional<PreparedSourceCache::Lease> prepared_lease;
   std::shared_ptr<const PreparedRawInput>   batch_prepared;

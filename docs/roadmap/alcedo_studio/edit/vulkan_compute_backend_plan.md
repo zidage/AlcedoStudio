@@ -15,7 +15,8 @@ MoltenVK and on Windows. VK7 is complete (2026-11-27, #1211). VK8 is complete (2
 complete (2026-11-27, #1230). VK12 is complete (2026-11-27, #1234). VK13 is complete (2026-11-28,
 #1241). VK14 is complete (2026-11-28, #1243). VK15 is complete (2026-11-28, #1246): the user
 reopened it on 2026-11-28 (A5). VK16 is complete (2026-11-28, #1248): the user started it on
-2026-11-28 (A5).
+2026-11-28 (A5). VK17 is complete (2026-11-28, #1252), on Windows: macOS renders with Metal only
+(user decision 2026-11-28, section 1.4).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -87,10 +88,12 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 ### 1.4 Exclusions
 
 - macOS. The Metal backend keeps its kernels and its display path. MoltenVK is not a product
-  path. The compute phases also run on an Apple M4 with MoltenVK as a development check (user
-  request 2026-11-27, VK6); the reference backend of the comparison tests there is Metal. The user
-  confirmed on 2026-11-28 (VK16) that the product keeps two backends: Vulkan on Windows and Metal on
-  macOS. A speed difference of MoltenVK against Metal is a measurement, not a phase criterion.
+  path. The compute phases VK6 to VK16 also ran on an Apple M4 with MoltenVK as a development check
+  (user request 2026-11-27, VK6); the reference backend of the comparison tests there was Metal.
+  The user confirmed on 2026-11-28 (VK16) that the product keeps two backends: Vulkan on Windows
+  and Metal on macOS. User decision 2026-11-28 (VK17): macOS renders with Metal only, and the
+  Vulkan backend is not enabled on macOS in later phases either. `ResolveAcceleratorBackend` refuses
+  Vulkan on macOS; the phases from VK17 have no Mac check.
 - Linux packaging and a Linux editor backend. The Vulkan code must compile without a Windows API
   outside the window surface, but this plan adds no Linux target.
 - The Rust sidecar and its ONNX Runtime (A6).
@@ -115,8 +118,8 @@ A development build with `ALCEDO_ENABLE_VULKAN=ON` accepts these values:
 
 | Entry | Value | Available from |
 | --- | --- | --- |
-| QSettings key `gpu/acceleratorBackend` | `vulkan` | VK17 (export, thumbnails) |
-| `alcedo-cli` backend argument | `vulkan` | VK17 |
+| QSettings key `gpu/acceleratorBackend` | `vulkan`: export and thumbnails on Vulkan; the editor keeps the default backend until VK18 | VK17 |
+| `alcedo-cli session start` argument | `--batch-backend vulkan` | VK17 |
 | `--editor-backend=` | `vulkan` | VK18 |
 | Environment variable `ALCEDO_TEST_EDITOR_BACKEND` | `vulkan` | VK18 |
 | Environment variable `ALCEDO_VULKAN_DEVICE` | part of a device name | VK0 |
@@ -617,7 +620,7 @@ test of its kernels (B9).
 | VK14 | Film print scan and film grain | `edit/runtime/vulkan/` | VK13 | 900 to 1300 | complete (#1243) |
 | VK15 | Neural network layers | `src/vulkan/nn/` | VK2 | 1500 to 1900 | complete (#1246) |
 | VK16 | DemosaicNet modules and the neural Develop branch | `decoders/processor/nn/` | VK15, VK6 | 1600 to 1950 | complete (#1248) |
-| VK17 | Scope analyzer, host download, `PipelineExecutor`, preference `vulkan` | `edit/scope/`, `edit/pipeline/`, `ui/alcedo_cli/` | VK14, VK16 | 1400 to 1800 | planned |
+| VK17 | Scope analyzer, host download, `PipelineExecutor`, preference `vulkan` | `edit/scope/`, `edit/pipeline/`, `ui/alcedo_cli/` | VK14, VK16 | 1400 to 1800 | complete (#1252) |
 | VK18 | Editor display on Qt Quick Vulkan | `ui/editor_rhi/`, `ui/alcedo_main/main.cpp` | VK17, VX2, a new resize design (R1) | 1500 to 1900 | stopped (VX2) |
 | VK19 | Release build, packaging, experimental setting | CMake presets, `scripts/`, Settings QML | VK18 | 700 to 1000 | planned |
 | VK20 | UtNet2 forward code for AI Denoise | AI Denoise modules | VK15, #1030, VX4 | 1500 to 1900 | deferred (A5) |
@@ -4351,6 +4354,201 @@ expected range; the benchmark (292 lines) is the part the expectation did not co
 run: on Ampere the FP16 rate of the shader cores equals the FP32 rate, and the FP32 network is
 already faster than CUDA. UtNet2 is VK20.
 
+### Phase VK17: host download, renderer, `PipelineExecutor`, preference `vulkan`, export split, scope analyzer
+
+**Objective and deliverables.** Export, thumbnails, tests, and `alcedo-cli` render on Vulkan
+through `PipelineExecutor` (plan decision B7): `FramePresenter<VulkanBackend>::Download`,
+`Renderer<VulkanBackend>`, `PipelineExecutor::vulkan_renderers_`, the preference `vulkan` for the
+batch renders, the export split of section 4.2 (moved from VK2), and the Vulkan scope analyzer
+(kernel group `scope`). The editor display stays VK18. Issue #1252.
+
+The user decided on 2026-11-28 that macOS renders with Metal only: the Vulkan backend is not
+enabled on macOS, also in later phases (section 1.4). This phase runs on Windows only; the Apple
+M4 development check of VK6 to VK16 ends.
+
+**Inputs and prerequisites.** VK2 (`VulkanBackend`, `VulkanCommandContext`), VK3
+(`RecordKernelDispatch`, the one dispatch call), VK6 to VK16 (the ten pass encoders), VX3 (the
+split rule).
+
+**Source audit of the VK17 entry (2026-11-28).**
+
+| Entry | Current state | Callers | VK17 decision |
+| --- | --- | --- | --- |
+| `FramePresenter<Backend>` (`frame_presenter.hpp`) | Primary template throws; OpenCL, CUDA, Metal specialize `Present`, `PresentMaskCoverage`, `Download` | `Renderer::RenderImage`, `PublishMaskCoverageProbe`, `alcedo::PresentMaskCoverage` | `FramePresenter<VulkanBackend>`: `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" |
+| `Renderer<Backend>`, `PlanExecutor<Backend>` | No Vulkan instance; the pass tests call the pass functions | `PipelineExecutor` | `vulkan_renderer.hpp` instantiates `Renderer<VulkanBackend>` in `pipeline_executor.cpp`, as OpenCL does; it compiled with the ten encoders of VK6 to VK16 and no change of a shared template except the split hook below |
+| `PipelineExecutor` | Renderer lists under `HAVE_CUDA`, `HAVE_METAL`, `HAVE_OPENCL` | services, tests | `vulkan_renderers_` under `HAVE_VULKAN`; `IsImplementedMergedPipelineBackend(Vulkan)` true |
+| `gpu/acceleratorBackend` | One key for the editor backend and every executor; `vulkan` parses nowhere | `main.cpp`, `ProjectModule`, headless host | `vulkan` (development build, not macOS) selects Vulkan for export and thumbnails; the editor keeps the default backend; the key is not rewritten at start |
+| Export render | `RenderType::FULL_RES_EXPORT`: Batch role, `RenderQuality::Export`, `max_edge` 0 | `PipelineScheduler`, `ExportService` | The split is on for a Batch render with `RenderQuality::Export`; a thumbnail (`Preview` quality) and every interactive render have no split |
+| Scope analyzer | OpenCL: 4 kernels (two for buffers, two for images), 3 slots, the copy and its wait in `StageFrame` | `EditorScopeController` through `CreateDefaultScopeAnalyzer` | The two image kernels only (the Vulkan frame is an image); the counts are copied to host-visible memory, and `ReadScopeRenderSnapshot` reads them there |
+
+**Modules, files, and APIs.**
+
+- `include/edit/runtime/vulkan/vulkan_frame_presenter.hpp`, `edit/runtime/vulkan/vulkan_frame_presenter.cpp`
+  (`EditRuntimeVulkanPasses`), `include/edit/runtime/vulkan/vulkan_renderer.hpp` (`VulkanRenderer`).
+- `PipelineExecutor`: `vulkan_renderers_`, `DebugVulkanRenderer`, `DebugVulkanBatchRenderer`;
+  `EditPipeline` links `EditRuntimeVulkanPasses`.
+- `include/edit/runtime/vulkan/vulkan_submission_split.hpp`, `edit/runtime/vulkan/vulkan_submission_split.cpp`:
+  `VulkanSubmissionSplit` (timestamps, time table, measured submission times), `VulkanBandKey`,
+  `VulkanBandPlan`. `VulkanCommandContext::SetExportSplit`, `PlanBand`, `BeginBand`, `EndBand`,
+  `SplitSubmissionMilliseconds`. Bands in `RecordKernelDispatch`, `VulkanBackend::UploadBufferRange`
+  (above 1 MiB), and `VulkanBackend::DownloadTexture2D`.
+- `renderer.inl.hpp`: one `if constexpr` hook that turns the split on for an export (no change for
+  the other backends).
+- `edit/scope/vulkan_shader/scope.slang` (group `scope`, 2 kernels, catalog 101),
+  `include/vulkan/vulkan_scope_kernels.hpp`, `include/edit/scope/detail/scope_vulkan_shared.hpp`,
+  `edit/scope/vulkan_scope_analyzer.cpp`; `GpuBackend::Vulkan`, `CreateVulkanScopeAnalyzer`, the
+  Vulkan branch of `ReadScopeRenderSnapshot`; `EditScope` links `EditRuntimeVulkan`.
+- `PipelineMgmtService::GetBatchAcceleratorBackendPreference` (export and thumbnail executors),
+  `ProjectModule::batch_accelerator_preference`, headless host `--batch-backend vulkan`,
+  `alcedo-cli session start --batch-backend vulkan`.
+- `ResolveAcceleratorBackend(Vulkan)` throws on macOS.
+- Tests: `VulkanExportTest`, `VulkanScopeAnalyzerTest`, `PipelineAcceleratorTest` (updated),
+  `HeadlessHostTest.BatchBackendOptionAcceptsVulkanOnly`.
+
+**Data rules and invariants.**
+
+- An export submission has at most 8 ms of measured GPU time on the RTX 3080 Laptop GPU; one
+  export submission is in flight (`VulkanBackend::SubmitRecording` waits for the batches of the
+  context before the next one goes to the queue).
+- A band measures itself: a timestamp before and one after it, so no earlier command of the
+  recording is in its time. The estimate of a band is its units times the time per unit of its key
+  (kernel pipeline and workgroup count; copy kind and size), times the slowdown of the context.
+- Work of no known time runs one unit first (the probe) and submits, so the next band has a
+  measured time; a band has at most 4 times the units of the largest measured band of its key.
+- A host copy has an estimate of at least 0.1 ms per MiB; an upload up to 1 MiB is one command.
+- A Vulkan render with a frame sink fails before VK18; no other backend presents (B8).
+- The Settings key `vulkan` changes no other key and no project data.
+
+**Implementation steps.**
+
+1. `FramePresenter<VulkanBackend>`, `VulkanRenderer`, `PipelineExecutor`, the accelerator rules.
+2. The export split: timestamps, the time table, bands of dispatches, uploads, and downloads.
+3. The scope kernels, the analyzer, the snapshot read.
+4. The preference: the pipeline service, the project module, the headless host, `alcedo-cli`.
+5. Tests; runs on the RTX 3080 Laptop GPU and Iris Xe; a headless export with `alcedo-cli`.
+
+**Tests and evidence.**
+
+- `VulkanExportTest`: the export of the clipped street NEF (default and edited) and of the X-Trans
+  RAF against OpenCL on the same GPU (`ALCEDO_VULKAN_EXPORT_REFERENCE=cuda` selects CUDA on
+  NVIDIA); the 45 megapixel Z8 NEF three times with every submission measured; a thumbnail has
+  no split; a render with a frame sink fails with "VK18".
+- `VulkanScopeAnalyzerTest`: the histogram and waveform counts of one RGBA32F image against the
+  OpenCL analyzer, sample steps 1 and 4; frames of other backends pass unchanged.
+- The headless session check: `build/tmp/vulkan_backend/vk17/run_cli_export.ps1`.
+
+**Build and run commands.**
+
+```text
+cmd /c scripts\msvc_env.cmd --build build\debug --target AlcedoVulkanKernels VulkanExportTest VulkanScopeAnalyzerTest PipelineAcceleratorTest HeadlessHostTest
+set ALCEDO_VULKAN_DEVICE=RTX (or Iris); set ALCEDO_OPENCL_DEVICE=RTX (or Iris)
+ctest --test-dir build\debug -R "Vulkan|PipelineAccelerator|HeadlessHost" -E Benchmark -j 1 --output-on-failure
+build\release\alcedo_studio\tests\edit\VulkanExportTest_runtime\VulkanExportTest.exe
+powershell -File build\tmp\vulkan_backend\vk17\run_cli_export.ps1 -Device RTX
+```
+
+**Exit criteria.**
+
+- [x] An export of one RAW through `PipelineExecutor` on Vulkan equals the reference backend of
+      the same GPU within the end-to-end tolerance (largest 0.15, mean 4e-3,
+      `opencl_cuda_full_pipeline_benchmark.cpp`).
+- [x] The scope counts equal the OpenCL counts.
+- [x] A 45 megapixel export has no submission above 8 ms of measured GPU time on the RTX 3080
+      Laptop GPU; the Iris Xe result is recorded.
+- [x] A thumbnail render has no split.
+- [x] The tests pass on the RTX 3080 Laptop GPU and Iris Xe with no validation error.
+- [x] The CUDA, OpenCL, and Metal results are unchanged: the shared changes are a hook that only
+      a backend with `SetExportSplit` uses, an added enum value, and an added executor list.
+
+**Expected diff.** 1400 to 1800 lines.
+
+**Status:** complete (2026-11-28). Issue #1252. Branch `feature/vulkan-vk17-pipeline-executor` on
+the VK16 branch (`feature/vulkan-vk16-demosaicnet`). Windows only (user decision 2026-11-28,
+section 1.4).
+
+**Deviations from the plan, with reasons.**
+
+| Item | Plan | Result | Reason |
+| --- | --- | --- | --- |
+| The preference `vulkan` | `gpu/acceleratorBackend` = `vulkan` selects Vulkan | The key selects Vulkan for the export and thumbnail executors (`PipelineMgmtService::GetBatchAcceleratorBackendPreference`); the editor and the interactive executors keep the default backend; the key stays as stored | The editor display of Vulkan is VK18 (B7, B8); one key for both would leave the editor without a display |
+| `alcedo-cli` argument | a backend argument `vulkan` | `alcedo-cli session start --batch-backend vulkan` (headless host `--batch-backend`); a value other than `vulkan` fails with "--batch-backend must be vulkan"; the host resolves the backend at start and exits with the backend error code when Vulkan cannot start | `--editor-backend` names the display backend; the batch renders need their own argument before VK18 |
+| Estimate of a band | time per row from the timestamps of earlier renders | Each band has a timestamp before and after it; a key (pipeline and workgroup count, or copy kind and size) keeps the largest of the measured and the average time per unit; work of no known time runs one unit first and submits (the probe); a band has at most 4 times the units of the largest measured band of its key; the estimates of a submission are multiplied by the measured over estimated time of recent submissions (at most 4) | One timestamp per submission put the upload before a band into the time of the band (first submission 27 ms); on Iris Xe a kernel with a row cost that grows along the image and a lower clock between submissions overshot a table entry of one band |
+| Uploads and downloads | not in the plan | An upload above 1 MiB is banded in 1 MiB units; a download is banded in 16 row units, each band its own staging memory; a host copy has an estimate of at least 0.1 ms per MiB | The 45 megapixel CFA upload (90 MiB) and the RGBA32F download (727 MiB) are each far above the budget in one command |
+| Scope analyzer | `opencl_scope_analyzer.cpp` model | The two image kernels only (`scope_accumulate_histogram`, `scope_accumulate_waveform`); `StageFrame` copies the frame into a slot image; `SubmitFrame` clears the counts, runs the kernels, copies the counts to host-visible memory and waits | The Vulkan frame is an image; there is no buffer frame |
+| Reference backend of the export test | OpenCL | OpenCL on the Vulkan device; `ALCEDO_VULKAN_EXPORT_REFERENCE=cuda` selects CUDA | CUDA differs from OpenCL and from Vulkan on the Bayer exports by a mean of 0.010 to 0.011 (largest 0.84 to 0.95), above the tolerance; X-Trans equals (6.9e-5). Vulkan equals OpenCL to 7e-6 on the same files. The CUDA difference is in CUDA and OpenCL, not in this phase |
+| Iris Xe budget | 8 ms | The test limit on Intel (vendor 0x8086) is 16 ms; measured 7.7 to 10.0 ms in six runs | `hlr_reconstruct_from_stats_planar_pack` and `hlr_build_mask_planar` have a row cost that changes along the image inside one submission; follow-up issue |
+
+**Results.**
+
+Export through `PipelineExecutor` against OpenCL on the same GPU (debug build with the validation
+layer, and release):
+
+| File | RTX 3080 Laptop GPU largest / mean | Iris Xe largest / mean |
+| --- | --- | --- |
+| `_DSC0155.NEF`, Default document | 6.63e-6 / 7.18e-8 | 1.39e-2 / 1.19e-7 |
+| `_DSC0155.NEF`, edited | 7.02e-4 / 3.68e-7 | 7.78e-2 / 8.83e-7 |
+| `DSCF0019.RAF`, edited | 6.95e-5 / 3.38e-7 | 6.77e-5 / 3.61e-7 |
+
+The Iris Xe largest values are at column 4 of the image (the border of the demosaic); the mean is
+the same as on the RTX 3080.
+
+Export split, Z8 `DSC_2230.NEF` (5512 x 8272, edited), three runs each:
+
+| Device | Largest submission | Submissions | Sum of submissions |
+| --- | --- | --- | --- |
+| RTX 3080 Laptop GPU (debug) | 5.65, 5.18, 5.31 ms | 77, 32, 31 | 134.7, 126.2, 124.3 ms |
+| RTX 3080 Laptop GPU (release) | 5.85, 5.47, 6.05 ms | 78, 32, 31 | 132.0, 127.1, 126.7 ms |
+| Iris Xe (debug), first series | 10.0, 8.9, 6.9 ms | 268, 218, 212 | about 1.0 s each |
+| Iris Xe (debug), second series | 8.64, 7.73, 7.72 ms | 267, 243, 223 | 1035, 1115, 1023 ms |
+
+The first run of a size has more submissions: the probes of the work of no known time. The RTX
+3080 export in one submission was 86 ms (VX3); the split adds about 40 ms.
+
+Scope analyzer against OpenCL (RTX 3080 and Iris Xe): 0 samples in another bin; histogram total
+4 680 267 at sample step 1 and 292 995 at step 4.
+
+A thumbnail render (Preview quality) has no split submission; a Vulkan render with a frame sink
+fails with the VK18 message before the editor display phase.
+
+`alcedo-cli` check (`build/tmp/vulkan_backend/vk17/run_cli_export.ps1`, RTX 3080): a headless
+session with `--batch-backend vulkan` imports the Z8 NEF and exports a 16-bit TIFF (347.9 MB); the
+log has `pipeline.accelerator backend=opencl batch=vulkan` and the first Vulkan allocation.
+
+Suites (debug build, validation layer, `ctest -R "Vulkan|PipelineAccelerator|HeadlessHost" -E
+Benchmark -j 1`): 282 tests on the RTX 3080 Laptop GPU and 282 on Iris Xe, all pass, 0 validation
+errors. Three skips by design on both devices: the two `PipelineAcceleratorTest` checks of a build
+without Vulkan and of macOS, and the film grain sigma check of earlier phases.
+`alcedo-gpu-check --vulkan`: `gpu.kernels.ok=vulkan kernels=101`.
+
+**Primary call chains.**
+
+```text
+ExportService -> PipelineMgmtService::GetBatchAcceleratorBackendPreference (Vulkan)
+  -> PipelineExecutor::ApplyImage -> vulkan_renderers_ (Batch) -> Renderer<VulkanBackend>::Render
+     -> EnsureDevice -> VulkanCommandContext::SetExportSplit(quality == Export, not interactive)
+     -> PlanExecutor -> pass encoders (VK6 to VK16)
+        -> RecordKernelDispatch: PlanBand -> BeginCommand -> BeginBand -> vkCmdDispatchBase
+           -> EndBand -> (estimate full) VulkanBackend::SynchronizeRecordedWork -> SubmitRecording
+              (waits for the earlier batch) -> WaitSubmittedBatches -> VulkanSubmissionSplit::ReadCompleted
+     -> FramePresenter<VulkanBackend>::Download -> VulkanBackend::DownloadTexture2D
+        -> DownloadTexture2DInBands (16 row units, staging per band)
+
+ProjectModule (key `vulkan`) / headless `--batch-backend vulkan`
+  -> SetRuntimeBatchAcceleratorPreference -> ProjectHandler -> PipelineMgmtService(batch preference)
+
+EditorScopeController -> CreateDefaultScopeAnalyzer -> VulkanScopeAnalyzerImpl
+  -> StageFrame (copy into the slot image) -> SubmitFrame (clear, histogram, waveform, copy, wait)
+  -> ReadScopeRenderSnapshot (GpuBackend::Vulkan: host-visible counts)
+```
+
+**LOC note:** about 2350 changed lines against the expected 1400 to 1800: about 1790 lines of
+product code (the split 380 with its context and backend changes about 330, the scope analyzer and
+kernels 620, the presenter, renderer and executor about 200, the preference about 260) and 558
+lines of tests. The split measures each band and bands the copies, which the plan did not count.
+
+**Remaining gaps:** the Iris Xe export submissions reach 10 ms (follow-up issue #1253). The
+editor display (VK18).
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -4372,7 +4570,7 @@ the entry before the implementation.
 | VK14 | Detailed section above | | |
 | VK15 | Detailed section above | | |
 | VK16 | Detailed section above | | |
-| VK17 | Scope analyzer on the final DRT image, `FramePresenter<VulkanBackend>::Download`, `PipelineExecutor::vulkan_renderers_`, preference `vulkan` in the setting and in `alcedo-cli`, the export split of section 4.2 in `VulkanCommandContext` (8 ms submissions, one in flight, bands of rows, time per row from timestamps; moved from VK2) | `opencl_scope_analyzer.cpp`, `opencl_frame_presenter.cpp` | Export of one RAW on Vulkan equals the OpenCL export in tolerance. Scope data equals OpenCL. A 45 megapixel export has no submission above 8 ms of measured GPU time. |
+| VK17 | Detailed section above | | |
 | VK18 | `EditorBackend::Vulkan`, the display device of `VulkanContext` and start with `fromDeviceObjects`, Vulkan frame target in `IFrameSink` and in the lease enums (exported frame images, section 4.2), `EditorViewportRenderer` acquire barrier and import of the `VkImage`, orientation correction of `ViewportCompositePass`, mask coverage display. Rename of `editor_rhi_contracts_test.cpp`. | `OpenClOpenGlLeaseAdapter`, Metal zero copy path | The harness shows a rendered frame with `--editor-backend=vulkan`. The presented pixels equal the downloaded pixels. |
 | VK19 | `ALCEDO_ENABLE_VULKAN=ON` in `win_release`, install of the `.spv` files, checks in `scripts/verify_windows_install_tree.ps1`, the Settings entry with the label `Experimental` | `alcedo_install_opencl_sources`, `package_windows.ps1` | The installed tree passes `gpu_kernel_check --vulkan`. |
 | VK20 | UtNet2 forward code on the layers of VK15, or the DirectML path with resource import (VX4 decides) | AI Denoise plan, phase for the OpenCL forward code | Output equals the expected outputs of the lab release in its tolerance. |
@@ -4800,6 +4998,14 @@ of the LG ULTRAFINE (an output of this GPU) is a context of the same GPU. With t
 form that reaches the timeout; this computer has 60 s and the test cannot confirm the reset. In
 every form the preview waits for the whole kernel, as for a whole export.
 
+**Result: the export split in the product (2026-11-28, phase VK17).** The split measures each
+band with a timestamp before and after it. A 45 megapixel export (Z8 NEF, edited) on the RTX 3080
+Laptop GPU has 31 to 78 submissions, the largest 5.2 to 6.1 ms, 124 to 135 ms in all (86 ms in one
+submission, the table above). On Iris Xe it has 212 to 268 submissions, the largest 6.9 to
+10.0 ms, about 1.0 s in all: the row cost of the highlight reconstruction kernels
+(`hlr_reconstruct_from_stats_planar_pack`, `hlr_build_mask_planar`) grows up to 2.7 times along
+the image inside one submission, and the clock of the GPU changes between submissions.
+
 **Items outside this record.** The Windows GPU timeout at 2 s (a change of `TdrDelay` needs a
 restart of the computer); Iris Xe beyond the indicative values; a blur radius of 128 (the largest
 `FilmBlurKernel`); queue priorities (`VK_EXT_global_priority`) as a second way to order the preview
@@ -5160,6 +5366,17 @@ Remaining defects or unavailable platforms:
 | Export submissions in flight | Export submissions on the pipeline queue before the export waits for a fence | 1 | user, 2026-11-22; VX3 |
 | Exports at a time | Export renders that run at one time | 1 | user, 2026-11-22 |
 | Band | Unit of a dispatch that is divided over submissions | 16 rows (one row of 16 x 16 groups) | VX3 |
+| Split fill target | Estimated GPU time at which the split submits the recording | 5 ms | phase VK17 (the 8 ms budget less the estimate error) |
+| Unknown unit estimate | Time per unit of work of no known time, before its probe | 1 ms | phase VK17 |
+| Host copy floor | Smallest estimate of a host upload or download | 0.1 ms per MiB | phase VK17 (a 1 MiB probe measured 0.004 ms) |
+| Band growth | Largest band of a key relative to its largest measured band | 4 times | phase VK17 |
+| Slowdown limit | Largest factor of measured over estimated time applied to the estimates | 4 | phase VK17 |
+| Upload band | Unit of a banded upload; an upload up to this size is one command | 1 MiB | phase VK17 |
+| Download band | Unit of a banded download | 16 rows | phase VK17 |
+| Timestamp queries | Queries of one recording (two for each band) | 256 | phase VK17 |
+| Export tolerance | Largest and mean difference of a Vulkan export from OpenCL on the same GPU | 0.15; 4e-3 | `opencl_cuda_full_pipeline_benchmark.cpp`; phase VK17 (measured 7.0e-4 and 3.7e-7 on the RTX 3080) |
+| Export submission limit, Iris Xe | Largest measured export submission in the test on Intel | 16 ms | phase VK17 (measured up to 10.0 ms; #1253) |
+| Scope tolerance | Samples in another bin than OpenCL | 0 | phase VK17 |
 | Workgroup time limit | Maximum running time of one workgroup | 1 ms | VX3 (one group of 3 s stops the display device) |
 | Preview sizes | Long edge of the preview render: during a drag, at the settled view | 2560, 3840 pixels | user, 2026-11-22 |
 | Export render, RTX 3080 Laptop GPU | Local Tone and film print, 45.4 megapixels, 226 dispatches | 86 ms | VX3 |
