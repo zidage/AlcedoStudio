@@ -230,6 +230,32 @@ TEST_F(ViewportCoverageCompositeTest, CandidateAndCommittedCoverageUseSameCompos
   EXPECT_GT(tinted, 100) << "the coverage must cover a part of the frame";
 }
 
+// The texture that the viewport imports holds the pixels that FramePresenter::Download gives for
+// the same render (the export bytes), on every backend (phase VK18 of #1036 for Vulkan).
+TEST_F(ViewportCoverageCompositeTest, PresentedPhotoEqualsTheDownloadedPixels) {
+  const auto document = MakePhotoDocument();
+  const auto input    = MakePhotoInput();
+  const auto render =
+      RenderPhoto(document, input, RenderRequest{}, *viewport_->frameSink(), PhotoSubmission(71));
+  auto& photo = ImportPhoto();
+  ASSERT_NE(photo.texture, nullptr) << "the photo frame did not reach the viewport";
+  ASSERT_EQ(photo.width, static_cast<int>(render.extent.width));
+  ASSERT_EQ(photo.height, static_cast<int>(render.extent.height));
+  const auto presented = ReadBack(photo.texture);
+  ASSERT_EQ(presented.size(), render.rgba.size());
+  std::size_t different = 0;
+  float       largest   = 0.0f;
+  for (std::size_t i = 0; i < presented.size(); ++i) {
+    if (presented[i] != render.rgba[i]) {
+      ++different;
+      largest = std::max(largest, std::abs(presented[i] - render.rgba[i]));
+    }
+  }
+  EXPECT_EQ(different, 0u) << "largest difference " << largest << " of " << presented.size()
+                           << " values";
+  ReleasePhoto(photo);
+}
+
 TEST_F(ViewportCoverageCompositeTest, OverlayToggleDoesNotExecutePhotoDag) {
   const auto document = MakePhotoDocument();
   const auto input    = MakePhotoInput();

@@ -725,9 +725,9 @@ TEST_F(PipelineFrameSinkTest, SinkIsNotRestoredIfNeverDetached) {
 // is resolved on the executor and is never part of the persisted document.
 TEST_F(PipelineFrameSinkTest, AcceleratorPreferenceResolvesRuntimeBackend) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
-  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::Auto);
+  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::TestDefault);
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(),
-            ResolveAcceleratorBackend(AcceleratorBackendPreference::Auto));
+            ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault));
 
   exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
   EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::CPU);

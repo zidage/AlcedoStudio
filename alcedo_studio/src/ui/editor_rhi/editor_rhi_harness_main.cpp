@@ -2,19 +2,35 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
+// The volk headers come before Qt: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+#include "edit/runtime/vulkan/vulkan_backend.hpp"
+#include "vulkan/vulkan_present_target.hpp"
+#endif
+
+#include <QtGui/rhi/qrhi.h>
+
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QtQml>
-
+#include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <exception>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
@@ -62,6 +78,8 @@ enum class HarnessCase {
   ProductionHideShow,
   ProductionMinimizeRestore,
   ProductionRendererRecreation,
+  // Window resize latency of the production viewport (phase VK18, VX2 measures).
+  ProductionResizeLatency,
 };
 
 void Log(const char* fmt, ...) {
@@ -128,6 +146,9 @@ auto ParseCase(std::string_view token) -> std::optional<HarnessCase> {
   if (token == "production-renderer-recreation") {
     return HarnessCase::ProductionRendererRecreation;
   }
+  if (token == "production-resize-latency") {
+    return HarnessCase::ProductionResizeLatency;
+  }
   return std::nullopt;
 }
 
@@ -157,26 +178,84 @@ auto CaseName(HarnessCase c) -> const char* {
       return "production-minimize-restore";
     case HarnessCase::ProductionRendererRecreation:
       return "production-renderer-recreation";
+    case HarnessCase::ProductionResizeLatency:
+      return "production-resize-latency";
   }
   return "unknown";
 }
 
 auto IsProductionCase(HarnessCase c) -> bool {
   return c == HarnessCase::ProductionLeasePresentation ||
-         c == HarnessCase::ProductionContinuousSubmit ||
-         c == HarnessCase::ProductionHideShow ||
+         c == HarnessCase::ProductionContinuousSubmit || c == HarnessCase::ProductionHideShow ||
          c == HarnessCase::ProductionMinimizeRestore ||
-         c == HarnessCase::ProductionRendererRecreation;
+         c == HarnessCase::ProductionRendererRecreation ||
+         c == HarnessCase::ProductionResizeLatency;
 }
 
 void PrintUsage() {
-  Log("EditorRhiHarness --editor-backend=cuda|opencl|metal "
+  Log("EditorRhiHarness --editor-backend=cuda|opencl|metal|vulkan "
       "[--case=direct-presentation|resize-churn|hide-show|minimize-restore|"
       "renderer-recreation|hdr-format-query|shutdown-queued|"
       "production-lease-presentation|production-continuous-submit|"
       "production-hide-show|production-minimize-restore|"
-      "production-renderer-recreation] "
+      "production-renderer-recreation|production-resize-latency] "
       "[--fixture=gradient|checkerboard|roi|odd]");
+}
+
+/// Percentile @p q (0 to 1) of @p values (nearest rank); 0 for no values.
+auto Percentile(std::vector<double> values, double q) -> double {
+  if (values.empty()) {
+    return 0.0;
+  }
+  std::sort(values.begin(), values.end());
+  const auto rank = static_cast<std::size_t>(std::ceil(q * static_cast<double>(values.size())));
+  return values[std::min(values.size() - 1, rank == 0 ? 0 : rank - 1)];
+}
+
+/// Frames and resize requests of the resize latency case, with times of one clock.
+struct ResizeLatencyRecord {
+  std::mutex                            mutex;
+  QElapsedTimer                         clock;
+  /// Frame end on the render thread: time (ns) and swapchain pixel size.
+  std::vector<std::pair<qint64, QSize>> frames;
+  /// QWindow::resize on the GUI thread: time (ns) and expected swapchain pixel size.
+  std::vector<std::pair<qint64, QSize>> requests;
+  /// Lateness of a 2 ms GUI timer (ms): the time that an input event waits.
+  std::vector<double>                   gui_block;
+  qint64                                last_tick = -1;
+};
+
+/// Logs the VX2 measures (section 9.2 of the Vulkan plan) and returns the matched resizes.
+auto ReportResizeLatency(ResizeLatencyRecord& record, EditorBackend backend) -> int {
+  std::lock_guard lock(record.mutex);
+  const auto      same_size = [](const QSize& a, const QSize& b) {
+    return std::abs(a.width() - b.width()) <= 1 && std::abs(a.height() - b.height()) <= 1;
+  };
+  std::vector<double> latency;
+  for (const auto& [time, size] : record.requests) {
+    // The first frame end with the new size within 500 ms; the sawtooth repeats a size after 1 s.
+    const auto it = std::find_if(record.frames.begin(), record.frames.end(), [&](const auto& f) {
+      return f.first > time && f.first - time < 500'000'000 && same_size(f.second, size);
+    });
+    if (it != record.frames.end()) {
+      latency.push_back(static_cast<double>(it->first - time) / 1e6);
+    }
+  }
+  std::vector<double> period;
+  for (std::size_t i = 1; i < record.frames.size(); ++i) {
+    period.push_back(static_cast<double>(record.frames[i].first - record.frames[i - 1].first) /
+                     1e6);
+  }
+  Log("EditorRhiHarness: resize latency backend=%s resizes=%zu matched=%zu p50=%.2f p95=%.2f "
+      "p99=%.2f max=%.2f ms",
+      ToString(backend), record.requests.size(), latency.size(), Percentile(latency, 0.5),
+      Percentile(latency, 0.95), Percentile(latency, 0.99), Percentile(latency, 1.0));
+  Log("EditorRhiHarness: resize frames=%zu period p50=%.2f p99=%.2f max=%.2f ms; gui block "
+      "p50=%.2f p95=%.2f max=%.2f ms",
+      record.frames.size(), Percentile(period, 0.5), Percentile(period, 0.99),
+      Percentile(period, 1.0), Percentile(record.gui_block, 0.5),
+      Percentile(record.gui_block, 0.95), Percentile(record.gui_block, 1.0));
+  return static_cast<int>(latency.size());
 }
 
 auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixtureImage& fixture)
@@ -236,6 +315,38 @@ auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixture
   return ok;
 }
 
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+/// Writes @p fixture into the frame image @p target through the production present copy of the
+/// Vulkan backend (VulkanBackend::PresentTexture2D, phase VK18). GUI thread only.
+auto FillVulkanTarget(const alcedo::vulkan::VulkanPresentTarget& target,
+                      const HarnessFixtureImage&                 fixture) -> bool {
+  struct Producer {
+    alcedo::VulkanBackend        backend;
+    alcedo::VulkanCommandContext context;
+  };
+  static std::unique_ptr<Producer> producer;
+  try {
+    if (!producer) {
+      producer = std::make_unique<Producer>();
+    }
+    auto texture = producer->backend.CreateTexture2D(static_cast<std::uint32_t>(fixture.width),
+                                                     static_cast<std::uint32_t>(fixture.height),
+                                                     alcedo::TextureFormat::Rgba32f);
+    producer->backend.UploadTexture2D(
+        texture,
+        std::span<const std::byte>(reinterpret_cast<const std::byte*>(fixture.data()),
+                                   fixture.byte_size()),
+        producer->context);
+    producer->backend.PresentTexture2D(texture, target.image, target.width, target.height,
+                                       producer->context);
+    return true;
+  } catch (const std::exception& error) {
+    Log("FillVulkanTarget: %s", error.what());
+    return false;
+  }
+}
+#endif
+
 auto FrameRoleForLeaseLayer(LeaseFrameLayer layer) -> alcedo::FrameRole {
   switch (layer) {
     case LeaseFrameLayer::QualityBase:
@@ -261,9 +372,10 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
   sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
   sink->EnsureSize(fixture.width, fixture.height);
 
-  const auto domain = alcedo::editor_rhi::ActiveEditorBackend() == EditorBackend::OpenCl
-                          ? alcedo::FrameMemoryDomain::OpenClDevice
-                          : alcedo::FrameMemoryDomain::CudaDevice;
+  const auto active  = alcedo::editor_rhi::ActiveEditorBackend();
+  const auto domain  = active == EditorBackend::OpenCl   ? alcedo::FrameMemoryDomain::OpenClDevice
+                       : active == EditorBackend::Vulkan ? alcedo::FrameMemoryDomain::VulkanDevice
+                                                         : alcedo::FrameMemoryDomain::CudaDevice;
   auto mapping = sink->MapResourceForWrite(domain);
   if (!mapping) {
     item->requestPresentUpdate();
@@ -294,6 +406,12 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
                               static_cast<size_t>(fixture.height), 1};
     filled = clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(), image, CL_TRUE, origin,
                                  region, 0, 0, fixture.data(), 0, nullptr, nullptr) == CL_SUCCESS;
+#endif
+  } else if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage &&
+             mapping.image_array) {
+#if defined(_WIN32) && defined(HAVE_VULKAN)
+    filled = FillVulkanTarget(
+        *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array), fixture);
 #endif
   }
   sink->UnmapResource();
@@ -389,6 +507,13 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     fixture = *parsed;
+  }
+
+  if (backend == EditorBackend::Vulkan && !IsProductionCase(harness_case)) {
+    // The legacy harness viewport has producers of its own for CUDA, OpenCL, and Metal only; the
+    // Vulkan pairing is checked through the production viewport (phase VK18).
+    Log("EditorRhiHarness: --editor-backend=vulkan runs the production-* cases only");
+    return 1;
   }
 
   Log("EditorRhiHarness: backend=%s case=%s fixture=%s raw_fixture=%s", ToString(backend),
@@ -666,6 +791,11 @@ int main(int argc, char* argv[]) {
         });
         return;
       }
+      if (state.harness_case == HarnessCase::ProductionResizeLatency && continuous_ok >= 1) {
+        // One photo frame; the resize steps below measure the window.
+        submit_timer->stop();
+        return;
+      }
       if (state.harness_case == HarnessCase::ProductionContinuousSubmit && continuous_ok >= 6) {
         submit_timer->stop();
         Log("EditorRhiHarness: continuous done ok=%d live=%d", continuous_ok,
@@ -743,6 +873,63 @@ int main(int argc, char* argv[]) {
             finish(recovered ? 0 : 26);
           });
         });
+      });
+    }
+    if (state.harness_case == HarnessCase::ProductionResizeLatency) {
+      // VX2 load: QWindow::resize every 16 ms for 8 s, here a sawtooth from 900 x 560 to
+      // 1500 x 940 logical pixels (64 steps), so no size repeats within 1 s.
+      auto record = std::make_shared<ResizeLatencyRecord>();
+      record->clock.start();
+      QObject::connect(
+          state.window, &QQuickWindow::afterFrameEnd, state.window,
+          [record, window = state.window]() {
+            if (QRhiSwapChain* swap_chain = window->swapChain()) {
+              std::lock_guard lock(record->mutex);
+              record->frames.emplace_back(record->clock.nsecsElapsed(),
+                                          swap_chain->currentPixelSize());
+            }
+          },
+          Qt::DirectConnection);
+      auto* block_timer = new QTimer(&app);
+      block_timer->setTimerType(Qt::PreciseTimer);
+      QObject::connect(block_timer, &QTimer::timeout, &app, [record]() {
+        std::lock_guard lock(record->mutex);
+        const qint64    now = record->clock.nsecsElapsed();
+        if (record->last_tick >= 0) {
+          record->gui_block.push_back(
+              std::max(0.0, static_cast<double>(now - record->last_tick) / 1e6 - 2.0));
+        }
+        record->last_tick = now;
+      });
+      auto* step_timer = new QTimer(&app);
+      step_timer->setTimerType(Qt::PreciseTimer);
+      auto step = std::make_shared<int>(0);
+      QObject::connect(
+          step_timer, &QTimer::timeout, &app, [&, record, step, step_timer, block_timer]() {
+            if (*step >= 500) {
+              step_timer->stop();
+              block_timer->stop();
+              QTimer::singleShot(500, &app, [&, record]() {
+                finish(ReportResizeLatency(*record, state.backend) > 0 ? 0 : 28);
+              });
+              return;
+            }
+            const double t   = static_cast<double>(*step % 64) / 63.0;
+            const int    w   = 900 + static_cast<int>(std::lround(600.0 * t));
+            const int    h   = 560 + static_cast<int>(std::lround(380.0 * t));
+            const double dpr = state.window->devicePixelRatio();
+            state.window->resize(w, h);
+            {
+              std::lock_guard lock(record->mutex);
+              record->requests.emplace_back(record->clock.nsecsElapsed(),
+                                            QSize(static_cast<int>(std::lround(w * dpr)),
+                                                  static_cast<int>(std::lround(h * dpr))));
+            }
+            ++*step;
+          });
+      QTimer::singleShot(1000, &app, [step_timer, block_timer]() {
+        block_timer->start(2);
+        step_timer->start(16);
       });
     }
     if (state.harness_case == HarnessCase::ProductionRendererRecreation) {

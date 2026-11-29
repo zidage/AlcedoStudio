@@ -18,6 +18,8 @@ enum class GpuBackend : uint32_t {
   Cuda   = 1,
   Metal  = 2,
   OpenCL = 3,
+  /// The pipeline device of `VulkanContext` (#1036, phase VK17).
+  Vulkan = 4,
 };
 
 enum class AnalysisDomain : uint32_t {
@@ -185,6 +187,8 @@ class OpenClScopeAnalyzer;
 auto CreateCudaScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
 auto CreateMetalScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
 auto CreateOpenClScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
+/// The analyzer of Vulkan frames (phase VK17). Without HAVE_VULKAN it analyzes nothing.
+auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
 auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
 
 auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapshot;

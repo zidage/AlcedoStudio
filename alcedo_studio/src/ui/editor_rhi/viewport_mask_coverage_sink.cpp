@@ -183,6 +183,12 @@ auto ViewportMaskCoverageSink::MapCoverageTarget(const MaskCoveragePresentation&
     mapping.data          = reinterpret_cast<void*>(begun->native.writable_resource);
     mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
     mapping.target_type   = FrameWriteTargetType::OpenClImage;
+  } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage &&
+             preferred_domain == FrameMemoryDomain::VulkanDevice) {
+    // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
+    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
   } else {
     qCWarning(editorPresentLog,
               "[EditorPresent] coverage target kind %s does not match producer domain %d",

@@ -294,8 +294,8 @@ struct ThumbnailService::State {
         storage_(std::move(storage_service)),
         project_uuid_(std::move(project_uuid)),
         executors_(batch_executor_count,
-                   pipeline_service_ ? pipeline_service_->GetAcceleratorBackendPreference()
-                                     : AcceleratorBackendPreference::Auto,
+                   pipeline_service_ ? pipeline_service_->GetBatchAcceleratorBackendPreference()
+                                     : AcceleratorBackendPreference::TestDefault,
                    pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                    pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),
         render_scheduler_(executors_.Size()),

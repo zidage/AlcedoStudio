@@ -57,6 +57,7 @@ void ViewportMaskCoverageLayer::FulfillTargetRequests(QRhi* rhi, ILeaseTargetAda
   if (!queue_ || rhi == nullptr || session_epoch == 0) {
     return;
   }
+  adapter_ = &adapter;
   for (const auto& request : queue_->DrainSizeRequests()) {
     if (!request.valid() || request.session_epoch != session_epoch ||
         (request.image_identity != 0 && request.image_identity != image_identity)) {
@@ -160,12 +161,22 @@ auto ViewportMaskCoverageLayer::ConsumeQueued(QRhi* rhi, std::uint64_t session_e
     return false;
   }
   auto* texture = Import(rhi, slot.width, slot.height, slot.native.native_handle);
+  if (texture != nullptr && adapter_ != nullptr &&
+      !adapter_->NoteRendererImport(slot.native.native_handle)) {
+    last_error_ = adapter_->lastError();
+    qCWarning(editorPresentLog, "[EditorPresent] coverage import failed: %s", last_error_.c_str());
+    texture->destroy();
+    delete texture;
+    NativeResourceCounters::Instance().OnDestroyImportedQRhiTexture();
+    texture = nullptr;
+  }
   if (texture == nullptr) {
     queue_->CompleteRendererRead(slot.index);
     return false;
   }
   Install(texture, slot.index, {},
           sink_ ? sink_->PresentationOfSlot(slot.index) : MaskCoveragePresentation{}, sequence);
+  native_handle_ = slot.native.native_handle;
   return true;
 }
 
@@ -196,15 +207,16 @@ auto ViewportMaskCoverageLayer::ConsumeMetal(QRhi* rhi, std::uint64_t session_ep
 
 auto ViewportMaskCoverageLayer::Import(QRhi* rhi, int width, int height,
                                        std::uintptr_t native_handle) -> QRhiTexture* {
-  auto* texture = rhi->newTexture(QRhiTexture::RGBA32F, QSize(width, height), 1);
-  if (texture == nullptr || !texture->createFrom({static_cast<quint64>(native_handle), 0})) {
+  const int layout  = adapter_ != nullptr ? adapter_->ImportedNativeLayout() : 0;
+  auto*     texture = rhi->newTexture(QRhiTexture::RGBA32F, QSize(width, height), 1);
+  if (texture == nullptr || !texture->createFrom({static_cast<quint64>(native_handle), layout})) {
     last_error_ = "failed to import a completed coverage frame";
     qCWarning(editorPresentLog, "[EditorPresent] coverage import failed handle=%llu",
               static_cast<unsigned long long>(native_handle));
     delete texture;
     return nullptr;
   }
-  texture->setNativeLayout(0);
+  texture->setNativeLayout(layout);
   NativeResourceCounters::Instance().OnCreateImportedQRhiTexture();
   return texture;
 }
@@ -238,9 +250,13 @@ void ViewportMaskCoverageLayer::Release() {
     if (queue_->backend() == EditorBackend::OpenCl) {
       FinishOpenGlBeforeOpenClSharedTextureReuse();
     }
+    if (adapter_ != nullptr && native_handle_ != 0) {
+      adapter_->NoteRendererRelease(native_handle_);
+    }
     queue_->CompleteRendererRead(slot_index_);
   }
-  slot_index_ = -1;
+  slot_index_    = -1;
+  native_handle_ = 0;
   owner_.reset();
   presentation_ = {};
   sequence_     = 0;
@@ -257,6 +273,7 @@ void ViewportMaskCoverageLayer::ReleaseWithDevice(ILeaseTargetAdapter* adapter) 
   if (adapter != nullptr) {
     DestroyRetiredNatives(*adapter);
   }
+  adapter_ = nullptr;
 }
 
 void ViewportMaskCoverageLayer::DestroyRetiredNatives(ILeaseTargetAdapter& adapter) {
@@ -280,6 +297,7 @@ void ViewportMaskCoverageLayer::DestroyNatives(ILeaseTargetAdapter& adapter) {
     adapter.DestroyTarget(lease);
   }
   owned_natives_.clear();
+  adapter_ = nullptr;
 }
 
 }  // namespace alcedo::editor_rhi

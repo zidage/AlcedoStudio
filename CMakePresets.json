@@ -54,6 +54,7 @@
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
         "ALCEDO_BUILD_TESTS": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }

@@ -28,6 +28,7 @@
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 #include "utils/cuda/cuda_driver_requirements.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -112,32 +113,38 @@ auto AcceleratorPreferenceKey(AcceleratorBackendPreference preference) -> QStrin
   switch (preference) {
     case AcceleratorBackendPreference::CPU:
       return QStringLiteral("cpu");
-    case AcceleratorBackendPreference::Auto:
-      return QStringLiteral("auto");
+    case AcceleratorBackendPreference::TestDefault:
+      // Not a Settings value: the application never selects the test default (#488).
+      return QStringLiteral("test-default");
     case AcceleratorBackendPreference::CUDA:
       return QStringLiteral("cuda");
     case AcceleratorBackendPreference::OpenCL:
       return QStringLiteral("opencl");
     case AcceleratorBackendPreference::Metal:
       return QStringLiteral("metal");
+    case AcceleratorBackendPreference::Vulkan:
+      return QStringLiteral("vulkan");
   }
-  return QStringLiteral("auto");
+  return QStringLiteral("cpu");
 }
 
 auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QString {
   switch (preference) {
     case AcceleratorBackendPreference::CUDA:
-      return QStringLiteral("CUDA");
+      // CUDA is deprecated from VK19 (#1036); its archive is phase VK23.
+      return Tr("CUDA (Deprecated)");
     case AcceleratorBackendPreference::OpenCL:
-      return QStringLiteral("OpenCL");
+      // OpenCL is deprecated from VK19 (#1036): the start fallback of Vulkan; archive phase VK22.
+      return Tr("OpenCL (Deprecated)");
     case AcceleratorBackendPreference::Metal:
       return QStringLiteral("Metal");
+    case AcceleratorBackendPreference::Vulkan:
+      return QStringLiteral("Vulkan");
     case AcceleratorBackendPreference::CPU:
-      return Tr("CPU");
-    case AcceleratorBackendPreference::Auto:
-      return Tr("Auto");
+    case AcceleratorBackendPreference::TestDefault:
+      break;
   }
-  return Tr("Auto");
+  return Tr("CPU");
 }
 
 auto AcceleratorPreferenceFromKey(const QString& key)
@@ -152,12 +159,14 @@ auto AcceleratorPreferenceFromKey(const QString& key)
   if (normalized == QLatin1String("metal")) {
     return AcceleratorBackendPreference::Metal;
   }
+  if (normalized == QLatin1String("vulkan")) {
+    return AcceleratorBackendPreference::Vulkan;
+  }
   if (normalized == QLatin1String("cpu")) {
     return AcceleratorBackendPreference::CPU;
   }
-  if (normalized == QLatin1String("auto")) {
-    return AcceleratorBackendPreference::Auto;
-  }
+  // A saved "auto" of an old release is not a backend: InitializeAcceleratorSettings replaces it
+  // with the first entry of the list.
   return std::nullopt;
 }
 
@@ -374,9 +383,16 @@ void ProjectModule::InitializeAcceleratorSettings() {
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
+  // Vulkan is the Windows default from VK19 (#1036). The entry stays in the list when this start
+  // fell back to OpenCL, so a later start tries Vulkan again (for example after a driver update).
+  // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
 #if defined(_WIN32) && defined(HAVE_CUDA)
   const auto cuda_support = cuda::CheckDriverSupport();
-  if (!cuda_backend_available_) {
+  // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
+  // choice only.
+  if (!cuda_backend_available_ && stored_cuda_preference) {
     const QString fallback_backend =
         opencl_backend_available_ ? QStringLiteral("OpenCL")
                                   : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
@@ -435,6 +451,14 @@ void ProjectModule::InitializeAcceleratorSettings() {
     }
   }
 #endif
+  // This release falls back from Vulkan to OpenCL (user decision 2026-11-29, #1036 VK19); the
+  // notice names the Vulkan error once.
+  if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
+    accelerator_warning_id_   = QStringLiteral("vulkan-unavailable");
+    accelerator_warning_text_ = PL_TEXT(
+        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses OpenCL instead.",
+        QString::fromStdString(vulkan_error));
+  }
 #endif
 
   RebuildAcceleratorOptions();
@@ -450,7 +474,7 @@ void ProjectModule::InitializeAcceleratorSettings() {
     const QString first_key =
         accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
     accelerator_preference_ =
-        AcceleratorPreferenceFromKey(first_key).value_or(AcceleratorBackendPreference::Auto);
+        AcceleratorPreferenceFromKey(first_key).value_or(AcceleratorBackendPreference::CPU);
     accelerator_backend_key_ = first_key;
   } else {
     accelerator_preference_  = AcceleratorBackendPreference::CPU;
@@ -466,10 +490,12 @@ void ProjectModule::RebuildAcceleratorOptions() {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
   }
 #else
-  // OpenCL is the Windows baseline (the only viable backend on non-NVIDIA
-  // machines); it is the first option and the first-launch default. CUDA is
-  // offered only when the runtime actually supports it, and only as a
-  // user-selected alternative.
+  // Vulkan is the Windows default from VK19 (#1036): the first option and the first-launch
+  // default. OpenCL stays selectable (and is the fallback of this release). CUDA is deprecated
+  // and offered only when its runtime supports it.
+  if (vulkan_backend_available_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
   if (opencl_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::OpenCL));
   }

@@ -187,10 +187,9 @@ TEST_F(MaskCoveragePresentationTest, CoverageTransferUsesTheAvailablePresentatio
   if (UsesQueuedTargets()) {
     // The target is a device resource shared with the graphics API.
     const auto slot = viewport_->maskCoverageQueue()->SlotAt(layer_.SlotIndex());
-    EXPECT_EQ(slot->native.writable_kind, g_backend == EditorBackend::Cuda
-                                              ? LeaseWritableResourceKind::CudaArray
-                                              : LeaseWritableResourceKind::OpenClImage);
-    // CUDA and OpenCL copy into the native target and keep one display target.
+    EXPECT_EQ(slot->native.writable_kind, LeaseWritableKindForBackend(g_backend));
+    EXPECT_NE(slot->native.writable_kind, LeaseWritableResourceKind::None);
+    // CUDA, OpenCL, and Vulkan copy into the native target and keep one display target.
     EXPECT_EQ(second.display_targets, 1u);
   }
 }

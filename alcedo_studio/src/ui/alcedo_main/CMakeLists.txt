@@ -560,6 +560,7 @@ def_library(AutomationHostLib
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_task_commands.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/library_commands.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/mount_commands.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/automation/commands/folder_commands.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_library_commands.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/export_commands.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_export_commands.hpp"
@@ -643,6 +644,12 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE)
     add_executable(alcedo_main MACOSX_BUNDLE ${ALCEDO_MAIN_SOURCES})
 else()
     add_executable(alcedo_main ${ALCEDO_MAIN_SOURCES})
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan renderers read the kernel modules and inventories of the build folder
+    # (ALCEDO_VULKAN_KERNEL_BUILD_ROOT); without them every Vulkan render fails with "the kernel
+    # ... is not in the kernel inventory".
+    add_dependencies(alcedo_main AlcedoVulkanKernels)
 endif()
 
 add_executable(alcedo_update_installer

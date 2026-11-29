@@ -83,6 +83,26 @@ TEST(HeadlessHostTest, CreateOptionTakesFolderAndName) {
   EXPECT_EQ(*options.editor_backend, editor_rhi::EditorBackend::Cuda);
 }
 
+// Phase VK17 of #1036: export and thumbnails on Vulkan; no other value is a batch backend.
+TEST(HeadlessHostTest, BatchBackendOptionAcceptsVulkanOnly) {
+  HeadlessHostOptions options;
+  QString             error;
+  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd", "--batch-backend", "Vulkan"},
+                                       &options, &error))
+      << error.toStdString();
+  ASSERT_TRUE(options.batch_backend.has_value());
+  EXPECT_EQ(*options.batch_backend, AcceleratorBackendPreference::Vulkan);
+
+  HeadlessHostOptions none;
+  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd"}, &none, &error));
+  EXPECT_FALSE(none.batch_backend.has_value());
+
+  HeadlessHostOptions opencl;
+  EXPECT_FALSE(ParseHeadlessHostOptions({"--project", "a.alcd", "--batch-backend=opencl"}, &opencl,
+                                        &error));
+  EXPECT_EQ(error, QStringLiteral("--batch-backend must be vulkan"));
+}
+
 TEST(HeadlessHostTest, ProjectAndCreateTogetherAreRejected) {
   HeadlessHostOptions options;
   QString             error;

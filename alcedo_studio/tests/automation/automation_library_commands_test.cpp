@@ -13,7 +13,9 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include "automation_in_process_session.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
+#include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -749,6 +752,310 @@ TEST_F(AutomationLibraryCommandsTest, MountSyncAndUnmountReturnTheServiceResults
             AutomationErrorCode::Rejected);
 }
 
+/// The `data.error` of a -32002 (rejected) answer; empty for another answer.
+auto RejectedError(const std::optional<AutomationResponse>& response) -> QString {
+  if (ErrorCode(response) != AutomationErrorCode::Rejected) {
+    return {};
+  }
+  return response->error->data.toObject().value("error").toString();
+}
+
+/// The first mount of library.mounts with `with_ids` true.
+auto FirstMountWithIds(InProcessAutomationSession& session) -> QJsonObject {
+  return session.CallResult(QStringLiteral("library.mounts"), QJsonObject{{"with_ids", true}})
+      .value("mounts")
+      .toArray()
+      .at(0)
+      .toObject();
+}
+
+// #1189: library.mount and library.sync with 'wait' false answer with the task of the scan, and
+// library.mounts shows the scan state, the watch, and the element ids.
+TEST_F(AutomationLibraryCommandsTest, MountAndSyncWithoutWaitReturnTheTaskOfTheScan) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "mount_no_wait"}})
+                   .isEmpty());
+  const QString trip = QDir(Folder()).filePath(QStringLiteral("disk/Trip"));
+  WriteJpeg(trip + QStringLiteral("/a.jpg"), 1);
+  WriteJpeg(trip + QStringLiteral("/Day1/b.jpg"), 2);
+
+  const QJsonObject mounted  = session.CallResult(QStringLiteral("library.mount"),
+                                                  QJsonObject{{"path", trip}, {"wait", false}});
+  const int         mount_id = mounted.value("mount_id").toInt();
+  ASSERT_GT(mount_id, 0);
+  EXPECT_GT(mounted.value("folder_id").toInt(), 0);
+  EXPECT_FALSE(mounted.contains("scan"));
+  const QString task_id = mounted.value("task_id").toString();
+  ASSERT_FALSE(task_id.isEmpty());
+  const QJsonObject first_scan = session.CallResult(
+      QStringLiteral("tasks.wait"), QJsonObject{{"task_id", task_id}, {"timeout_ms", 600000}});
+  EXPECT_EQ(first_scan.value("kind").toString(), QStringLiteral("mountScan"));
+  EXPECT_EQ(first_scan.value("state").toString(), QStringLiteral("succeeded"));
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("library.mounts.wait_idle"),
+                            QJsonObject{{"timeout_ms", 60000}})
+                .value("idle"),
+            QJsonValue(true));
+
+  const QJsonObject listed = FirstMountWithIds(session);
+  EXPECT_EQ(listed.value("scan").toString(), QStringLiteral("idle"));
+  EXPECT_TRUE(listed.value("watched").isBool());
+  EXPECT_EQ(listed.value("present_element_ids").toArray().size(), 2);
+  EXPECT_TRUE(listed.value("missing_element_ids").toArray().isEmpty());
+  const QJsonObject without_ids = session.CallResult(QStringLiteral("library.mounts"))
+                                      .value("mounts")
+                                      .toArray()
+                                      .at(0)
+                                      .toObject();
+  EXPECT_FALSE(without_ids.contains("present_element_ids"));
+  EXPECT_EQ(without_ids.value("scan").toString(), QStringLiteral("idle"));
+
+  const QJsonArray tasks = session
+                               .CallResult(QStringLiteral("library.sync"),
+                                           QJsonObject{{"mount_id", mount_id}, {"wait", false}})
+                               .value("tasks")
+                               .toArray();
+  ASSERT_EQ(tasks.size(), 1);
+  EXPECT_EQ(tasks.at(0).toObject().value("mount_id").toInt(), mount_id);
+  const QString sync_task = tasks.at(0).toObject().value("task_id").toString();
+  ASSERT_FALSE(sync_task.isEmpty());
+  EXPECT_NE(sync_task, task_id);
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("tasks.wait"),
+                            QJsonObject{{"task_id", sync_task}, {"timeout_ms", 600000}})
+                .value("state")
+                .toString(),
+            QStringLiteral("succeeded"));
+
+  EXPECT_EQ(RejectedError(session.Call(QStringLiteral("library.sync"),
+                                       QJsonObject{{"mount_id", 99}, {"wait", false}})),
+            QStringLiteral("unknown_mount"));
+  EXPECT_EQ(RejectedError(session.Call(
+                QStringLiteral("library.mount"),
+                QJsonObject{{"path", trip + QStringLiteral("/missing")}, {"wait", false}})),
+            QStringLiteral("directory_unreachable"));
+}
+
+// #1189: Locate Folder, Locate, and Remove Missing Photos answer with the results of the service
+// operations and with the named refusals of MountService.
+TEST_F(AutomationLibraryCommandsTest, LocateAndRemoveMissingReturnTheServiceResults) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "mount_locate"}})
+                   .isEmpty());
+  const QString disk = QDir(Folder()).filePath(QStringLiteral("disk"));
+  const QString trip = disk + QStringLiteral("/Trip");
+  WriteJpeg(trip + QStringLiteral("/a.jpg"), 1);
+  WriteJpeg(trip + QStringLiteral("/Day1/b.jpg"), 2);
+  WriteJpeg(disk + QStringLiteral("/Other/c.jpg"), 3);
+  const int mount_id =
+      session.CallResult(QStringLiteral("library.mount"), QJsonObject{{"path", trip}})
+          .value("mount_id")
+          .toInt();
+  ASSERT_GT(mount_id, 0);
+  ASSERT_GT(session
+                .CallResult(QStringLiteral("library.mount"),
+                            QJsonObject{{"path", disk + QStringLiteral("/Other")}})
+                .value("mount_id")
+                .toInt(),
+            0);
+
+  // Locate Folder: a copy of the directory at a new location (the watcher keeps handles on the
+  // old one); each photo keeps its element there.
+  const QString moved = disk + QStringLiteral("/TripMoved");
+  WriteJpeg(moved + QStringLiteral("/a.jpg"), 1);
+  WriteJpeg(moved + QStringLiteral("/Day1/b.jpg"), 2);
+  const QJsonObject located = session.CallResult(
+      QStringLiteral("library.mount.locate"), QJsonObject{{"mount_id", mount_id}, {"path", moved}});
+  EXPECT_EQ(located.value("mount_id").toInt(), mount_id);
+  const QJsonObject scan = located.value("scan").toObject();
+  EXPECT_EQ(scan.value("status").toString(), QStringLiteral("complete"));
+  EXPECT_EQ(scan.value("new").toInt(), 0);
+  EXPECT_EQ(scan.value("missing").toInt(), 0);
+  EXPECT_EQ(QFileInfo(FirstMountWithIds(session).value("path").toString()).canonicalFilePath(),
+            QFileInfo(moved).canonicalFilePath());
+  EXPECT_EQ(RejectedError(session.Call(QStringLiteral("library.mount.locate"),
+                                       QJsonObject{{"mount_id", 99}, {"path", moved}})),
+            QStringLiteral("unknown_mount"));
+  EXPECT_EQ(RejectedError(session.Call(
+                QStringLiteral("library.mount.locate"),
+                QJsonObject{{"mount_id", mount_id}, {"path", disk + QStringLiteral("/Gone")}})),
+            QStringLiteral("directory_unreachable"));
+  EXPECT_EQ(RejectedError(session.Call(
+                QStringLiteral("library.mount.locate"),
+                QJsonObject{{"mount_id", mount_id}, {"path", disk + QStringLiteral("/Other")}})),
+            QStringLiteral("nested_mount"));
+
+  // b.jpg moves out of the view of the scan: its photo is missing.
+  const QJsonArray present = FirstMountWithIds(session).value("present_element_ids").toArray();
+  ASSERT_EQ(present.size(), 2);
+  ASSERT_TRUE(QFile::rename(moved + QStringLiteral("/Day1/b.jpg"),
+                            Folder() + QStringLiteral("/b_outside.jpg")));
+  ASSERT_EQ(session.CallResult(QStringLiteral("library.sync"), QJsonObject{{"mount_id", mount_id}})
+                .value("scans")
+                .toArray()
+                .at(0)
+                .toObject()
+                .value("missing")
+                .toInt(),
+            1);
+  const QJsonArray missing = FirstMountWithIds(session).value("missing_element_ids").toArray();
+  ASSERT_EQ(missing.size(), 1);
+  const int  b_id = missing.at(0).toInt();
+  const int  a_id = present.at(0).toInt() == b_id ? present.at(1).toInt() : present.at(0).toInt();
+
+  // The refusals of Locate.
+  const auto locate_photo = [&session](int element_id, const QString& path) {
+    return session.Call(QStringLiteral("library.mount.locate_photo"),
+                        QJsonObject{{"element_id", element_id}, {"path", path}});
+  };
+  EXPECT_EQ(RejectedError(locate_photo(a_id, moved + QStringLiteral("/a.jpg"))),
+            QStringLiteral("photo_is_not_missing"));
+  EXPECT_EQ(RejectedError(locate_photo(b_id, Folder() + QStringLiteral("/b_outside.jpg"))),
+            QStringLiteral("file_outside_mount"));
+  QFile notes(moved + QStringLiteral("/notes.txt"));
+  ASSERT_TRUE(notes.open(QIODevice::WriteOnly));
+  notes.write("not an image");
+  notes.close();
+  EXPECT_EQ(RejectedError(locate_photo(b_id, notes.fileName())),
+            QStringLiteral("file_is_not_listed"));
+  EXPECT_EQ(RejectedError(locate_photo(b_id, moved + QStringLiteral("/a.jpg"))),
+            QStringLiteral("file_has_photo"));
+  EXPECT_EQ(RejectedError(locate_photo(b_id, moved + QStringLiteral("/Day2/none.jpg"))),
+            QStringLiteral("file_unreadable"));
+
+  // Locate takes a file in a directory that the last scan did not see.
+  ASSERT_TRUE(QDir().mkpath(moved + QStringLiteral("/Day2")));
+  ASSERT_TRUE(QFile::rename(Folder() + QStringLiteral("/b_outside.jpg"),
+                            moved + QStringLiteral("/Day2/b.jpg")));
+  const QJsonObject photo = session.CallResult(
+      QStringLiteral("library.mount.locate_photo"),
+      QJsonObject{{"element_id", b_id}, {"path", moved + QStringLiteral("/Day2/b.jpg")}});
+  EXPECT_EQ(photo.value("element_id").toInt(), b_id);
+  EXPECT_TRUE(photo.value("located").toBool());
+  EXPECT_EQ(FirstMountWithIds(session).value("missing_count").toInt(), 0);
+
+  // Remove Missing Photos removes only the missing photo.
+  ASSERT_TRUE(QFile::remove(moved + QStringLiteral("/a.jpg")));
+  session.CallResult(QStringLiteral("library.sync"), QJsonObject{{"mount_id", mount_id}});
+  const QJsonObject removed = session.CallResult(QStringLiteral("library.mount.remove_missing"),
+                                                 QJsonObject{{"mount_id", mount_id}});
+  EXPECT_EQ(removed.value("mount_id").toInt(), mount_id);
+  ASSERT_EQ(removed.value("removed_element_ids").toArray().size(), 1);
+  EXPECT_EQ(removed.value("removed_element_ids").toArray().at(0).toInt(), a_id);
+  EXPECT_EQ(removed.value("removed_image_ids").toArray().size(), 1);
+  const QJsonObject after = FirstMountWithIds(session);
+  ASSERT_EQ(after.value("present_element_ids").toArray().size(), 1);
+  EXPECT_EQ(after.value("present_element_ids").toArray().at(0).toInt(), b_id);
+  EXPECT_TRUE(after.value("missing_element_ids").toArray().isEmpty());
+  EXPECT_EQ(RejectedError(session.Call(QStringLiteral("library.mount.remove_missing"),
+                                       QJsonObject{{"mount_id", 99}})),
+            QStringLiteral("unknown_mount"));
+}
+
+// #1189: tasks.cancel cancels a queued scan, and library.mounts.wait_idle waits for the scans that
+// a hold keeps queued.
+TEST_F(AutomationLibraryCommandsTest, CancelOfAQueuedScanAndWaitIdleDuringAHold) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "mount_cancel"}})
+                   .isEmpty());
+  const QString trip = QDir(Folder()).filePath(QStringLiteral("disk/Trip"));
+  WriteJpeg(trip + QStringLiteral("/a.jpg"), 1);
+  const QJsonObject mounted =
+      session.CallResult(QStringLiteral("library.mount"), QJsonObject{{"path", trip}});
+  const int mount_id = mounted.value("mount_id").toInt();
+  ASSERT_GT(mount_id, 0);
+  ASSERT_EQ(session
+                .CallResult(QStringLiteral("library.mounts.wait_idle"),
+                            QJsonObject{{"timeout_ms", 60000}})
+                .value("idle"),
+            QJsonValue(true));
+
+  // An import or a delete holds the scans; a Synchronize request waits in a queued task.
+  auto              hold = session.host().mount_scans()->Hold();
+  const QJsonObject requested =
+      session
+          .CallResult(QStringLiteral("library.sync"),
+                      QJsonObject{{"mount_id", mount_id}, {"wait", false}})
+          .value("tasks")
+          .toArray()
+          .at(0)
+          .toObject();
+  const QString task_id = requested.value("task_id").toString();
+  ASSERT_FALSE(task_id.isEmpty());
+  EXPECT_EQ(FirstMountWithIds(session).value("scan").toString(), QStringLiteral("queued"));
+  EXPECT_EQ(ErrorCode(session.Call(QStringLiteral("library.mounts.wait_idle"),
+                                   QJsonObject{{"timeout_ms", 300}})),
+            AutomationErrorCode::Timeout);
+
+  const QJsonObject canceled =
+      session.CallResult(QStringLiteral("tasks.cancel"), QJsonObject{{"task_id", task_id}});
+  EXPECT_EQ(canceled.value("task_id").toString(), task_id);
+  EXPECT_EQ(canceled.value("state").toString(), QStringLiteral("canceled"));
+  EXPECT_EQ(FirstMountWithIds(session).value("scan").toString(), QStringLiteral("idle"));
+  // A finished task is returned unchanged.
+  EXPECT_EQ(session.CallResult(QStringLiteral("tasks.cancel"), QJsonObject{{"task_id", task_id}})
+                .value("state")
+                .toString(),
+            QStringLiteral("canceled"));
+  hold.Release();
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("library.mounts.wait_idle"),
+                            QJsonObject{{"timeout_ms", 60000}})
+                .value("idle"),
+            QJsonValue(true));
+
+  // A task without a cancel, and an unknown id.
+  ui::BackgroundTaskSnapshot fixed;
+  fixed.kind_            = ui::BackgroundTaskKind::MountScan;
+  fixed.state_           = ui::BackgroundTaskState::Running;
+  fixed.cancelable_      = false;
+  const QString fixed_id = session.host().background_tasks()->RegisterTask(fixed);
+  EXPECT_EQ(RejectedError(
+                session.Call(QStringLiteral("tasks.cancel"), QJsonObject{{"task_id", fixed_id}})),
+            QStringLiteral("not_cancelable"));
+  session.host().background_tasks()->FinishTask(fixed_id, ui::BackgroundTaskState::Succeeded);
+  const auto unknown =
+      session.Call(QStringLiteral("tasks.cancel"), QJsonObject{{"task_id", "bgtask-999"}});
+  ASSERT_EQ(ErrorCode(unknown), AutomationErrorCode::InvalidParams);
+  EXPECT_EQ(unknown->error->data.toObject().value("pointer").toString(),
+            QStringLiteral("/task_id"));
+}
+
+// #1189: library.volumes.arrived returns the card of the Disk section.
+TEST_F(AutomationLibraryCommandsTest, VolumesArrivedReturnsTheCardOfTheDiskSection) {
+  InProcessAutomationSession session;
+  EXPECT_EQ(ErrorCode(session.Call(QStringLiteral("library.volumes.arrived"))),
+            AutomationErrorCode::NotReady);
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "volume_card"}})
+                   .isEmpty());
+  EXPECT_TRUE(
+      session.CallResult(QStringLiteral("library.volumes.arrived")).value("volume").isNull());
+
+  const QString card_root = QDir(Folder()).filePath(QStringLiteral("CARD"));
+  ASSERT_TRUE(QDir().mkpath(card_root + QStringLiteral("/DCIM")));
+  session.host().folders()->SetArrivedVolume(QStringLiteral("CARD"), card_root, true,
+                                             QStringLiteral("serial-1"));
+  const QJsonObject volume =
+      session.CallResult(QStringLiteral("library.volumes.arrived")).value("volume").toObject();
+  EXPECT_EQ(volume.value("name").toString(), QStringLiteral("CARD"));
+  EXPECT_EQ(QFileInfo(volume.value("mount_point").toString()).canonicalFilePath(),
+            QFileInfo(card_root).canonicalFilePath());
+  EXPECT_TRUE(volume.value("dcim").toBool());
+  EXPECT_EQ(volume.value("identity").toString(), QStringLiteral("serial-1"));
+
+  session.host().folders()->DismissArrivedVolume();
+  EXPECT_TRUE(
+      session.CallResult(QStringLiteral("library.volumes.arrived")).value("volume").isNull());
+}
+
 // Sleeve Node Cache Plan SN3: library.folders lists the whole tree from one tree read, each
 // folder after its parent, with the id of the parent and its depth below the root.
 TEST_F(AutomationLibraryCommandsTest, FoldersListsEachFolderAfterItsParentWithParentIdAndDepth) {
@@ -793,6 +1100,335 @@ TEST_F(AutomationLibraryCommandsTest, FoldersListsEachFolderAfterItsParentWithPa
   expect_row(2, day, trip, 2);
   expect_row(3, selects, day, 3);
   expect_row(4, archive, root_id, 1);
+}
+
+/// The `data.error` of a -32002 answer, or an empty text for another answer.
+auto RefusalName(const std::optional<AutomationResponse>& response) -> QString {
+  if (ErrorCode(response) != AutomationErrorCode::Rejected) {
+    return {};
+  }
+  return response->error->data.toObject().value("error").toString();
+}
+
+/// The path of each folder of library.folders, in its order.
+auto FolderPaths(InProcessAutomationSession& session) -> QStringList {
+  QStringList paths;
+  for (const auto& value :
+       session.CallResult(QStringLiteral("library.folders")).value("folders").toArray()) {
+    paths.push_back(value.toObject().value("path").toString());
+  }
+  return paths;
+}
+
+auto PhotoTotal(InProcessAutomationSession& session, double folder_id) -> int {
+  return session.CallResult(QStringLiteral("library.list"), QJsonObject{{"folder_id", folder_id}})
+      .value("total")
+      .toInt();
+}
+
+/// The sorted element ids of @p values.
+auto SortedIds(const QJsonArray& values) -> std::vector<double> {
+  std::vector<double> ids;
+  for (const auto& value : values) {
+    ids.push_back(value.toDouble());
+  }
+  std::sort(ids.begin(), ids.end());
+  return ids;
+}
+
+/// Imports the files @p paths into the folder @p folder_id and waits for the import.
+void ImportInto(InProcessAutomationSession& session, const QStringList& paths, double folder_id) {
+  const QString task_id = session
+                              .CallResult(QStringLiteral("library.import"),
+                                          QJsonObject{{"paths", QJsonArray::fromStringList(paths)},
+                                                      {"folder_id", folder_id}})
+                              .value("task_id")
+                              .toString();
+  ASSERT_FALSE(task_id.isEmpty());
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("tasks.wait"),
+                            QJsonObject{{"task_id", task_id}, {"timeout_ms", 600000}})
+                .value("state")
+                .toString(),
+            QStringLiteral("succeeded"));
+}
+
+// #1190: the folder commands change the tree through the FolderController edits and answer with
+// the folder as library.folders lists it.
+TEST_F(AutomationLibraryCommandsTest, FolderCommandsChangeTheTreeAndReturnTheFolder) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "folder_edits"}})
+                   .isEmpty());
+  const QJsonObject trip    = session.CallResult(QStringLiteral("library.folder.create"),
+                                                 QJsonObject{{"parent_id", 0}, {"name", "Trip"}});
+  const double      trip_id = trip.value("folder_id").toDouble();
+  ASSERT_GT(trip_id, 0);
+  EXPECT_EQ(trip.value("parent_id").toDouble(), 0);
+  EXPECT_EQ(trip.value("name").toString(), QStringLiteral("Trip"));
+  EXPECT_EQ(trip.value("path").toString(), QStringLiteral("/Trip"));
+
+  // The name is trimmed; the result holds the stored name.
+  const QJsonObject day =
+      session.CallResult(QStringLiteral("library.folder.create"),
+                         QJsonObject{{"parent_id", trip_id}, {"name", "  Day 1 "}});
+  const double day_id = day.value("folder_id").toDouble();
+  EXPECT_EQ(day.value("parent_id").toDouble(), trip_id);
+  EXPECT_EQ(day.value("name").toString(), QStringLiteral("Day 1"));
+  EXPECT_EQ(day.value("path").toString(), QStringLiteral("/Trip/Day 1"));
+
+  const QJsonObject renamed =
+      session.CallResult(QStringLiteral("library.folder.rename"),
+                         QJsonObject{{"folder_id", day_id}, {"name", "Day One"}});
+  EXPECT_EQ(renamed.value("folder_id").toDouble(), day_id);
+  EXPECT_EQ(renamed.value("parent_id").toDouble(), trip_id);
+  EXPECT_EQ(renamed.value("path").toString(), QStringLiteral("/Trip/Day One"));
+  // A rename to the current name changes nothing.
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("library.folder.rename"),
+                            QJsonObject{{"folder_id", day_id}, {"name", "Day One"}})
+                .value("path")
+                .toString(),
+            QStringLiteral("/Trip/Day One"));
+
+  const QJsonObject moved = session.CallResult(
+      QStringLiteral("library.folder.move"), QJsonObject{{"folder_id", day_id}, {"parent_id", 0}});
+  EXPECT_EQ(moved.value("folder_id").toDouble(), day_id);
+  EXPECT_EQ(moved.value("parent_id").toDouble(), 0);
+  EXPECT_EQ(moved.value("path").toString(), QStringLiteral("/Day One"));
+  // A move to the current parent changes nothing.
+  EXPECT_EQ(session
+                .CallResult(QStringLiteral("library.folder.move"),
+                            QJsonObject{{"folder_id", day_id}, {"parent_id", 0}})
+                .value("path")
+                .toString(),
+            QStringLiteral("/Day One"));
+  EXPECT_EQ(FolderPaths(session), (QStringList{"/", "/Trip", "/Day One"}));
+
+  const QJsonObject deleted = session.CallResult(QStringLiteral("library.folder.delete"),
+                                                 QJsonObject{{"folder_id", trip_id}});
+  EXPECT_EQ(deleted.value("folder_id").toDouble(), trip_id);
+  EXPECT_TRUE(deleted.value("deleted").toBool());
+  EXPECT_EQ(FolderPaths(session), (QStringList{"/", "/Day One"}));
+}
+
+// #1190: each refusal of a folder edit answers -32002 with its data.error and changes nothing.
+TEST_F(AutomationLibraryCommandsTest, FolderEditRefusalsAnswerTheNamedErrorAndChangeNothing) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "folder_refusals"}})
+                   .isEmpty());
+  const auto create = [&session](double parent_id, const QString& name) {
+    return session.Call(QStringLiteral("library.folder.create"),
+                        QJsonObject{{"parent_id", parent_id}, {"name", name}});
+  };
+  const double a_id =
+      create(0, QStringLiteral("A"))->result.toObject().value("folder_id").toDouble();
+  const double inner_id =
+      create(a_id, QStringLiteral("Inner"))->result.toObject().value("folder_id").toDouble();
+  const double b_id =
+      create(0, QStringLiteral("B"))->result.toObject().value("folder_id").toDouble();
+  ASSERT_GT(a_id, 0);
+  ASSERT_GT(inner_id, 0);
+  ASSERT_GT(b_id, 0);
+  // The same name under another parent is accepted.
+  EXPECT_EQ(create(a_id, QStringLiteral("B"))->result.toObject().value("path").toString(),
+            QStringLiteral("/A/B"));
+  const auto project = session.host().project()->handler().project();
+  ASSERT_NE(project, nullptr);
+  auto [mount_root, sync] = project->GetSleeveService()->CreateMountRootFolder(L"Trip", 1);
+  ASSERT_TRUE(sync.success_) << sync.message_;
+  const double      mount_root_id = static_cast<double>(mount_root->element_id_);
+  const QStringList tree_before   = FolderPaths(session);
+
+  for (const QString& name : {QString(), QStringLiteral("   "), QStringLiteral("."),
+                              QStringLiteral(".."), QStringLiteral("x/y"), QStringLiteral("x\\y"),
+                              QStringLiteral("tab\there"), QString(QChar(0x7F))}) {
+    EXPECT_EQ(RefusalName(create(0, name)), QStringLiteral("invalid_folder_name"))
+        << name.toStdString();
+    EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.rename"),
+                                       QJsonObject{{"folder_id", b_id}, {"name", name}})),
+              QStringLiteral("invalid_folder_name"))
+        << name.toStdString();
+  }
+
+  // A sibling has the name.
+  EXPECT_EQ(RefusalName(create(0, QStringLiteral("A"))), QStringLiteral("folder_name_taken"));
+  EXPECT_EQ(RefusalName(create(0, QStringLiteral(" A "))), QStringLiteral("folder_name_taken"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.rename"),
+                                     QJsonObject{{"folder_id", b_id}, {"name", "A"}})),
+            QStringLiteral("folder_name_taken"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                                     QJsonObject{{"folder_id", b_id}, {"parent_id", a_id}})),
+            QStringLiteral("folder_name_taken"));
+
+  // An id that no folder has.
+  for (const QJsonObject& params :
+       {QJsonObject{{"folder_id", 999999}, {"name", "X"}}, QJsonObject{{"folder_id", 999999}}}) {
+    const QString method = params.contains("name") ? QStringLiteral("library.folder.rename")
+                                                   : QStringLiteral("library.folder.delete");
+    EXPECT_EQ(RefusalName(session.Call(method, params)), QStringLiteral("unknown_folder"))
+        << method.toStdString();
+  }
+  EXPECT_EQ(RefusalName(create(999999, QStringLiteral("X"))), QStringLiteral("unknown_folder"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                                     QJsonObject{{"folder_id", b_id}, {"parent_id", 999999}})),
+            QStringLiteral("unknown_folder"));
+
+  // The root does not change.
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.rename"),
+                                     QJsonObject{{"folder_id", 0}, {"name", "Root"}})),
+            QStringLiteral("root_folder_cannot_change"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                                     QJsonObject{{"folder_id", 0}, {"parent_id", a_id}})),
+            QStringLiteral("root_folder_cannot_change"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.delete"),
+                                     QJsonObject{{"folder_id", 0}})),
+            QStringLiteral("root_folder_cannot_change"));
+
+  // A move into the folder itself or into a descendant.
+  for (const double parent_id : {a_id, inner_id}) {
+    EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                                       QJsonObject{{"folder_id", a_id}, {"parent_id", parent_id}})),
+              QStringLiteral("move_into_own_subtree"))
+        << parent_id;
+  }
+
+  // The structure of a mounted folder follows its disk directory.
+  const QString mounted = QStringLiteral("mounted_folder_structure_is_read_only");
+  EXPECT_EQ(RefusalName(create(mount_root_id, QStringLiteral("New"))), mounted);
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.rename"),
+                                     QJsonObject{{"folder_id", mount_root_id}, {"name", "Japan"}})),
+            mounted);
+  EXPECT_EQ(
+      RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                               QJsonObject{{"folder_id", b_id}, {"parent_id", mount_root_id}})),
+      mounted);
+  EXPECT_EQ(
+      RefusalName(session.Call(QStringLiteral("library.folder.move"),
+                               QJsonObject{{"folder_id", mount_root_id}, {"parent_id", a_id}})),
+      mounted);
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.folder.delete"),
+                                     QJsonObject{{"folder_id", mount_root_id}})),
+            mounted);
+
+  EXPECT_EQ(FolderPaths(session), tree_before);
+}
+
+// #1190: library.link adds photos to a folder and reports the photos that it already held; an
+// import and a delete with folder_id use that folder instead of the current folder.
+TEST_F(AutomationLibraryCommandsTest, LinkImportAndDeleteWithFolderIdUseThatFolder) {
+  InProcessAutomationSession session;
+  ASSERT_FALSE(session
+                   .CallResult(QStringLiteral("project.create"),
+                               QJsonObject{{"folder", Folder()}, {"name", "folder_membership"}})
+                   .isEmpty());
+  const double album_id = session
+                              .CallResult(QStringLiteral("library.folder.create"),
+                                          QJsonObject{{"parent_id", 0}, {"name", "Album"}})
+                              .value("folder_id")
+                              .toDouble();
+  const double other_id = session
+                              .CallResult(QStringLiteral("library.folder.create"),
+                                          QJsonObject{{"parent_id", 0}, {"name", "Other"}})
+                              .value("folder_id")
+                              .toDouble();
+  ASSERT_GT(album_id, 0);
+  ASSERT_GT(other_id, 0);
+
+  const QString disk = QDir(Folder()).filePath(QStringLiteral("disk"));
+  WriteJpeg(disk + QStringLiteral("/a.jpg"), 1);
+  WriteJpeg(disk + QStringLiteral("/b.jpg"), 2);
+  WriteJpeg(disk + QStringLiteral("/more/c.jpg"), 3);
+  ImportInto(session, {disk + QStringLiteral("/a.jpg"), disk + QStringLiteral("/b.jpg")}, album_id);
+  EXPECT_EQ(PhotoTotal(session, album_id), 2);
+  EXPECT_EQ(PhotoTotal(session, other_id), 0);
+  EXPECT_EQ(session.CallResult(QStringLiteral("library.list")).value("total").toInt(), 2);
+
+  // A folder import with folder_id.
+  const QString folder_task =
+      session
+          .CallResult(QStringLiteral("library.import"),
+                      QJsonObject{{"folder", disk + QStringLiteral("/more")},
+                                  {"recursive", true},
+                                  {"folder_id", other_id}})
+          .value("task_id")
+          .toString();
+  ASSERT_FALSE(folder_task.isEmpty());
+  session.CallResult(QStringLiteral("tasks.wait"),
+                     QJsonObject{{"task_id", folder_task}, {"timeout_ms", 600000}});
+  EXPECT_EQ(PhotoTotal(session, other_id), 1);
+  EXPECT_EQ(PhotoTotal(session, album_id), 2);
+  EXPECT_EQ(
+      RefusalName(session.Call(QStringLiteral("library.import"),
+                               QJsonObject{{"paths", QJsonArray{disk + QStringLiteral("/a.jpg")}},
+                                           {"folder_id", 999999}})),
+      QStringLiteral("unknown_folder"));
+
+  QJsonArray album_items =
+      session.CallResult(QStringLiteral("library.list"), QJsonObject{{"folder_id", album_id}})
+          .value("items")
+          .toArray();
+  ASSERT_EQ(album_items.size(), 2);
+  const double      first  = album_items.at(0).toObject().value("element_id").toDouble();
+  const double      second = album_items.at(1).toObject().value("element_id").toDouble();
+
+  const QJsonObject linked =
+      session.CallResult(QStringLiteral("library.link"),
+                         QJsonObject{{"element_ids", QJsonArray{first}}, {"folder_id", other_id}});
+  EXPECT_EQ(SortedIds(linked.value("linked_ids").toArray()), std::vector<double>{first});
+  EXPECT_TRUE(linked.value("already_linked_ids").toArray().isEmpty());
+  const QJsonObject again = session.CallResult(
+      QStringLiteral("library.link"),
+      QJsonObject{{"element_ids", QJsonArray{first, second}}, {"folder_id", other_id}});
+  EXPECT_EQ(SortedIds(again.value("linked_ids").toArray()), std::vector<double>{second});
+  EXPECT_EQ(SortedIds(again.value("already_linked_ids").toArray()), std::vector<double>{first});
+  EXPECT_TRUE(again.value("failed_ids").toArray().isEmpty());
+  EXPECT_EQ(PhotoTotal(session, other_id), 3);
+  // Every photo is in the root already; an unknown folder and a mounted folder refuse a link.
+  EXPECT_EQ(
+      RefusalName(session.Call(QStringLiteral("library.link"),
+                               QJsonObject{{"element_ids", QJsonArray{first}}, {"folder_id", 0}})),
+      QStringLiteral("root_folder_cannot_change"));
+  EXPECT_EQ(RefusalName(session.Call(
+                QStringLiteral("library.link"),
+                QJsonObject{{"element_ids", QJsonArray{first}}, {"folder_id", 999999}})),
+            QStringLiteral("unknown_folder"));
+  const auto project = session.host().project()->handler().project();
+  ASSERT_NE(project, nullptr);
+  auto [mount_root, sync] = project->GetSleeveService()->CreateMountRootFolder(L"Trip", 1);
+  ASSERT_TRUE(sync.success_) << sync.message_;
+  EXPECT_EQ(RefusalName(session.Call(
+                QStringLiteral("library.link"),
+                QJsonObject{{"element_ids", QJsonArray{first}},
+                            {"folder_id", static_cast<double>(mount_root->element_id_)}})),
+            QStringLiteral("mounted_folder_structure_is_read_only"));
+
+  // A delete from the album 'Album' while the root is the current folder: the photo stays in
+  // the project and in 'Other'.
+  const QJsonObject removed = session.CallResult(
+      QStringLiteral("library.delete"),
+      QJsonObject{{"element_ids", QJsonArray{first}}, {"scope", "album"}, {"folder_id", album_id}});
+  EXPECT_EQ(SortedIds(removed.value("deleted_ids").toArray()), std::vector<double>{first});
+  EXPECT_EQ(PhotoTotal(session, album_id), 1);
+  EXPECT_EQ(PhotoTotal(session, other_id), 3);
+  EXPECT_EQ(session.CallResult(QStringLiteral("library.list")).value("total").toInt(), 3);
+
+  const auto project_scope =
+      session.Call(QStringLiteral("library.delete"), QJsonObject{{"element_ids", QJsonArray{first}},
+                                                                 {"scope", "project"},
+                                                                 {"folder_id", album_id}});
+  ASSERT_EQ(ErrorCode(project_scope), AutomationErrorCode::InvalidParams);
+  EXPECT_EQ(project_scope->error->data.toObject().value("pointer").toString(),
+            QStringLiteral("/folder_id"));
+  EXPECT_EQ(RefusalName(session.Call(QStringLiteral("library.delete"),
+                                     QJsonObject{{"element_ids", QJsonArray{second}},
+                                                 {"scope", "album"},
+                                                 {"folder_id", 999999}})),
+            QStringLiteral("unknown_folder"));
+  EXPECT_EQ(PhotoTotal(session, album_id), 1);
 }
 
 }  // namespace

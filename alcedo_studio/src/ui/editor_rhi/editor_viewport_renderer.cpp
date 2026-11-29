@@ -5,6 +5,7 @@
 #include "ui/editor_rhi/editor_viewport_renderer.hpp"
 
 #include <QDebug>
+#include <QQuickWindow>
 #include <QSize>
 #include <QString>
 #include <algorithm>
@@ -31,6 +32,8 @@ auto BackendForRhi(QRhi* rhi) -> EditorBackend {
       return EditorBackend::OpenCl;
     case QRhi::Metal:
       return EditorBackend::Metal;
+    case QRhi::Vulkan:
+      return EditorBackend::Vulkan;
     case QRhi::D3D11:
     default:
       return EditorBackend::Cuda;
@@ -92,6 +95,7 @@ EditorViewportRenderer::EditorViewportRenderer() {
 }
 
 EditorViewportRenderer::~EditorViewportRenderer() {
+  QObject::disconnect(frame_end_connection_);
   if (present_queue_) {
     // Renderer lifetime, not QWindow exposure, defines whether native target
     // requests can be serviced.
@@ -147,6 +151,10 @@ void EditorViewportRenderer::releaseLayer(LayerState& layer) {
     NativeResourceCounters::Instance().OnDestroyImportedQRhiTexture();
   }
   if (layer.slot_index >= 0 && present_queue_) {
+    if (adapter_ && layer.imported) {
+      // Vulkan: the producer writes the image again only after the frames that sampled it.
+      adapter_->NoteRendererRelease(layer.imported_native_handle);
+    }
     present_queue_->CompleteRendererRead(layer.slot_index);
   }
   // Drop producer-owned Metal (etc.) texture retain after QRhi wrapper is gone.
@@ -170,6 +178,27 @@ void EditorViewportRenderer::releaseQueuedNatives() {
       owned_natives_.erase(it);
     }
   }
+}
+
+void EditorViewportRenderer::connectFrameEnd(QQuickWindow* window) {
+  if (window == frame_end_window_) {
+    return;
+  }
+  QObject::disconnect(frame_end_connection_);
+  frame_end_window_ = window;
+  if (window == nullptr) {
+    return;
+  }
+  // afterFrameEnd is emitted on the render thread after the QRhi frame is submitted; the
+  // renderer lives on that thread, so the direct call needs no lock.
+  frame_end_connection_ = QObject::connect(
+      window, &QQuickWindow::afterFrameEnd, window,
+      [this] {
+        if (adapter_) {
+          adapter_->NoteRendererFrameSubmitted();
+        }
+      },
+      Qt::DirectConnection);
 }
 
 void EditorViewportRenderer::releaseResources() {
@@ -221,6 +250,12 @@ void EditorViewportRenderer::initialize(QRhiCommandBuffer* /*command_buffer*/) {
       target_error_ = std::string("RHI/backend mismatch: active=") + ToString(active) +
                       " rhi=" + ToString(from_rhi);
     }
+    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != QRhi::Vulkan) {
+      qCWarning(editorPresentLog,
+                "[EditorPresent] Vulkan present selected but Qt RHI is not Vulkan (api=%d).",
+                static_cast<int>(rhi_->backend()));
+      target_error_ = "Vulkan present requires a Vulkan QRhi; graphics API selection failed";
+    }
     if (backend_ == EditorBackend::OpenCl && rhi_->backend() != QRhi::OpenGLES2) {
       qCWarning(editorPresentLog,
                 "[EditorPresent] OpenCL present selected but Qt RHI is not OpenGL (api=%d). "
@@ -247,6 +282,7 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     qCWarning(editorPresentLog, "[EditorPresent] synchronize received incompatible item");
     return;
   }
+  connectFrameEnd(item_->window());
   if (present_queue_ != item_->present_queue()) {
     present_queue_     = item_->present_queue();
     session_epoch_     = 0;
@@ -487,10 +523,15 @@ void EditorViewportRenderer::consumeDirectFrames() {
 
     auto& layer = layers_[layerIndex(layerForRole(role))];
     releaseLayer(layer);
-    auto* texture =
+    const int native_layout = adapter_ ? adapter_->ImportedNativeLayout() : 0;
+    auto*     texture =
         rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame->slot.width, frame->slot.height), 1);
-    if (!texture ||
-        !texture->createFrom({static_cast<quint64>(frame->slot.native.native_handle), 0})) {
+    const bool imported =
+        texture != nullptr &&
+        texture->createFrom(
+            {static_cast<quint64>(frame->slot.native.native_handle), native_layout}) &&
+        (!adapter_ || adapter_->NoteRendererImport(frame->slot.native.native_handle));
+    if (!imported) {
       qCWarning(
           editorPresentLog, "[EditorPresent] QRhi import failed for request=%llu handle=%llu",
           static_cast<unsigned long long>(frame->slot.preview_metadata.presentation_request_id),
@@ -510,9 +551,9 @@ void EditorViewportRenderer::consumeDirectFrames() {
       }
       continue;
     }
-    // Keep imported-resource state explicit, matching the proven
-    // D3D11/OpenGL use layout 0.
-    texture->setNativeLayout(0);
+    // Keep imported-resource state explicit: D3D11/OpenGL use layout 0, Vulkan
+    // SHADER_READ_ONLY_OPTIMAL (the layout of the acquire).
+    texture->setNativeLayout(native_layout);
     layer.texture    = texture;
     layer.width      = frame->slot.width;
     layer.height     = frame->slot.height;

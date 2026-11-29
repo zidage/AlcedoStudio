@@ -440,7 +440,11 @@ if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)) AND OpenCL_FOUND)
         endif()
     endif()
     list(REMOVE_DUPLICATES _alcedo_opencl_include_dirs)
-    if(_alcedo_opencl_include_dirs)
+    # Not on Windows (#1197): there the OpenCL headers are in the vcpkg include directory, which
+    # also holds the headers of the vcpkg LibRaw port. A directory-scope include comes before the
+    # bundled LibRaw of every target, so the code would compile against the wrong LibRaw. Windows
+    # targets get the OpenCL headers through OpenCL::OpenCL.
+    if(_alcedo_opencl_include_dirs AND NOT WIN32)
         include_directories(SYSTEM ${_alcedo_opencl_include_dirs})
     endif()
     unset(_alcedo_opencl_include_dirs)
@@ -450,6 +454,26 @@ elseif(ALCEDO_ENABLE_OPENCL AND NOT WIN32 AND NOT (UNIX AND NOT APPLE))
     message(STATUS "The OpenCL editor backend requires Windows or Linux.")
 elseif(ALCEDO_ENABLE_OPENCL)
     message(STATUS "OpenCL SDK/ICD loader not found; building without OpenCL support.")
+endif()
+
+# Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
+# ON by default on Windows (user decision 2026-11-28). macOS renders with Metal only, and the
+# Linux build has no Vulkan path yet, so the option is OFF there. The build needs slangc and
+# spirv-val of the Vulkan SDK. The volk loader and VulkanMemoryAllocator come from vcpkg; volk
+# loads vulkan-1.dll at run time, so the build does not link the Vulkan loader.
+if(WIN32)
+    set(_alcedo_vulkan_default ON)
+else()
+    set(_alcedo_vulkan_default OFF)
+endif()
+option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ${_alcedo_vulkan_default})
+unset(_alcedo_vulkan_default)
+set(ALCEDO_VULKAN_ENABLED OFF)
+if(ALCEDO_ENABLE_VULKAN)
+    find_package(volk CONFIG REQUIRED)
+    find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+    add_compile_definitions(HAVE_VULKAN)
+    set(ALCEDO_VULKAN_ENABLED ON)
 endif()
 
 # Dependencies
@@ -1085,6 +1109,27 @@ function(alcedo_install_opencl_sources destination)
     alcedo_install_gpu_asset_checksums("${_src_root}" "${destination}/opencl" ${_sources})
 endfunction()
 
+# Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
+# VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
+# executable and then reads no build folder, so the package is the only kernel source. The files
+# are the global property ALCEDO_VULKAN_KERNEL_FILES of alcedo_add_slang_kernels; a stale folder of
+# an earlier install is removed first, as for the Metal libraries.
+function(alcedo_install_vulkan_kernels destination)
+    if(NOT ALCEDO_VULKAN_ENABLED)
+        return()
+    endif()
+    get_property(_kernel_files GLOBAL PROPERTY ALCEDO_VULKAN_KERNEL_FILES)
+    if(NOT _kernel_files)
+        message(FATAL_ERROR
+            "[alcedo] ALCEDO_VULKAN_ENABLED but ALCEDO_VULKAN_KERNEL_FILES is empty. "
+            "The Vulkan kernel groups were not registered for packaging.")
+    endif()
+    install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}/vulkan\")")
+    install(FILES ${_kernel_files} DESTINATION "${destination}/vulkan")
+    alcedo_install_gpu_asset_checksums("${ALCEDO_VULKAN_KERNEL_BUILD_ROOT}" "${destination}/vulkan"
+        ${_kernel_files})
+endfunction()
+
 # Ship Alcedo LICENSE/NOTICE plus gathered third-party texts, including the
 # QuickQanava BSD-3-Clause and vendored bezier MIT notices required for binary
 # redistribution. @p destination is next to the Windows executable or inside
@@ -1307,6 +1352,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
 
         alcedo_remove_installed_lut_payloads("${CMAKE_INSTALL_BINDIR}/LUTs")
         alcedo_install_opencl_sources("${CMAKE_INSTALL_BINDIR}")
+        alcedo_install_vulkan_kernels("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_duckdb_extensions("${CMAKE_INSTALL_BINDIR}")
 
         if(ALCEDO_BUILD_SEMANTIC_SIDECAR AND ALCEDO_MIND_BINARY)

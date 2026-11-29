@@ -15,6 +15,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "storage/store/mount/mount_store.hpp"
 #include "type/mount_records.hpp"
+#include "type/source_file_record.hpp"
 #include "utils/logging/log.hpp"
 #include "utils/string/convert.hpp"
 
@@ -236,18 +237,22 @@ auto SleeveServiceImpl::CanEditFolderStructure(const SleeveElement& folder) -> b
   return !folder.mount_id_.has_value();
 }
 
-void SleeveServiceImpl::CheckFolderStructureEditable(const std::filesystem::path& folder_path) {
-  Read<void>([&folder_path](FileSystem& fs) {
-    std::shared_ptr<SleeveElement> folder;
-    try {
-      folder = fs.Get(folder_path, false);
-    } catch (const std::runtime_error&) {
-      return;
-    }
-    if (folder && folder->type_ == ElementType::FOLDER) {
-      RequireEditableStructure(*folder);
-    }
-  });
+auto SleeveServiceImpl::CheckFolderStructureEditable(const std::filesystem::path& folder_path)
+    -> std::optional<sl_element_id_t> {
+  return Read<std::optional<sl_element_id_t>>(
+      [&folder_path](FileSystem& fs) -> std::optional<sl_element_id_t> {
+        std::shared_ptr<SleeveElement> folder;
+        try {
+          folder = fs.Get(folder_path, false);
+        } catch (const std::runtime_error&) {
+          return std::nullopt;
+        }
+        if (folder && folder->type_ == ElementType::FOLDER) {
+          RequireEditableStructure(*folder);
+          return folder->element_id_;
+        }
+        return std::nullopt;
+      });
 }
 
 auto SleeveServiceImpl::GetCurrentID() const -> sl_element_id_t {
@@ -313,6 +318,30 @@ auto SleeveServiceImpl::CreateFolder(const std::filesystem::path& parent_path,
     throw std::runtime_error("SleeveService: Failed to create folder.");
   }
   return result;
+}
+
+auto SleeveServiceImpl::CreateFolderEntry(const std::filesystem::path& parent_path,
+                                          const file_name_t&           name)
+    -> std::pair<std::optional<FolderTreeEntry>, SyncResult> {
+  return Write<std::optional<FolderTreeEntry>>(
+      [&parent_path, &name](FileSystem& fs) -> std::optional<FolderTreeEntry> {
+        const auto parent = fs.Get(parent_path, false);
+        if (!parent || parent->type_ != ElementType::FOLDER || !parent->IsLive()) {
+          throw std::runtime_error("SleeveService: The parent path is not a folder.");
+        }
+        RequireEditableStructure(*parent);
+        if (std::static_pointer_cast<SleeveFolder>(parent)->Contains(name)) {
+          return std::nullopt;
+        }
+        const auto created = fs.Create(parent_path, name, ElementType::FOLDER);
+        if (!created || created->type_ != ElementType::FOLDER) {
+          throw std::runtime_error("SleeveService: Failed to create folder.");
+        }
+        return FolderTreeEntry{.path_      = parent_path / created->element_name_,
+                               .folder_id_ = created->element_id_,
+                               .name_      = created->element_name_,
+                               .mount_id_  = created->mount_id_};
+      });
 }
 
 auto SleeveServiceImpl::CreateFileInLibrary(const file_name_t& name)
