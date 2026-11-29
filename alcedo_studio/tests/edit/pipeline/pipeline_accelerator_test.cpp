@@ -18,15 +18,17 @@
 namespace alcedo {
 namespace {
 
-TEST(PipelineAcceleratorTest, AutoOnWindowsDoesNotResolveToVulkan) {
+// The test default keeps the tests that name no backend on OpenCL (#488).
+TEST(PipelineAcceleratorTest, TestDefaultOnWindowsDoesNotResolveToVulkan) {
 #if defined(_WIN32)
-  EXPECT_NE(ResolveAcceleratorBackend(AcceleratorBackendPreference::Auto), GpuBackendKind::Vulkan);
+  EXPECT_NE(ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault),
+            GpuBackendKind::Vulkan);
 #ifdef HAVE_VULKAN
-  // Auto does not create the Vulkan context either.
+  // The test default does not create the Vulkan context either.
   EXPECT_FALSE(vulkan::VulkanContext::IsCreated());
 #endif
 #else
-  GTEST_SKIP() << "Auto selects Vulkan nowhere; this test covers the Windows rule.";
+  GTEST_SKIP() << "The test default selects Vulkan nowhere; this test covers the Windows rule.";
 #endif
 }
 

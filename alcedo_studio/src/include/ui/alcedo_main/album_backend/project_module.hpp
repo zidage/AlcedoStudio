@@ -242,7 +242,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   QVariantList                 recent_projects_{};
   QString                      welcome_project_path_{};
   QString                      preview_error_message_{};
-  AcceleratorBackendPreference accelerator_preference_ = AcceleratorBackendPreference::Auto;
+  // Set in the constructor (InitializeAcceleratorSettings) and by the start
+  // (SetRuntimeAcceleratorPreference).
+  AcceleratorBackendPreference accelerator_preference_ = AcceleratorBackendPreference::CPU;
   std::optional<AcceleratorBackendPreference> batch_accelerator_preference_;
   std::shared_ptr<const LutResourceResolver> lut_resources_;
   QString                      accelerator_backend_key_{};

@@ -110,7 +110,7 @@ auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBa
       ThrowUnavailableBackend("metal");
 #endif
 
-    case AcceleratorBackendPreference::Auto:
+    case AcceleratorBackendPreference::TestDefault:
 #if defined(__APPLE__)
 #ifdef HAVE_METAL
       return GpuBackendKind::Metal;
@@ -236,8 +236,8 @@ auto AcceleratorBackendPreferenceToString(AcceleratorBackendPreference preferenc
   switch (preference) {
     case AcceleratorBackendPreference::CPU:
       return "cpu";
-    case AcceleratorBackendPreference::Auto:
-      return "auto";
+    case AcceleratorBackendPreference::TestDefault:
+      return "test-default";
     case AcceleratorBackendPreference::CUDA:
       return "cuda";
     case AcceleratorBackendPreference::OpenCL:

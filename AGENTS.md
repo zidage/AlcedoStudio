@@ -38,12 +38,15 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
 - A new GPU operator needs a Vulkan and a Metal implementation. A CUDA or OpenCL implementation is
   not required. On CUDA or OpenCL a plan that contains such an operator fails with an error that
   names the operator and the backend; it does not use a substitute.
-- CUDA is deprecated (archive phase VK23). OpenCL stays only as the start fallback of Vulkan in
-  this release (archive phase VK22). This start fallback is the only authorized backend fallback:
+- CUDA and OpenCL are deprecated (archive phases VK23 and VK22); Settings shows them as
+  `CUDA (Deprecated)` and `OpenCL (Deprecated)`. OpenCL stays as the start fallback of Vulkan in
+  this release. This start fallback is the only authorized backend fallback:
   a saved or default Vulkan choice starts on OpenCL when the Vulkan context cannot be created.
   `--editor-backend=vulkan` and every render failure report the real error.
-- `AcceleratorBackendPreference::Auto` is not the application default. Do not build new code or
-  tests on it (#488).
+- `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
+  the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
+  on Windows). The application always passes the backend of the start. It is to be removed (#488);
+  do not build new code or tests on it.
 
 ### Make implementation decisions; do not leave "open decisions"
 

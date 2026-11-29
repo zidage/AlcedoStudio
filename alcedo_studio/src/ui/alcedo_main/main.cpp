@@ -98,7 +98,7 @@ auto FindArgValue(int argc, char** argv, std::string_view option_name)
 
 // Same semantics as --editor-backend: accept only cuda|opencl|metal|vulkan tokens that
 // this build can host (vulkan: Windows builds with ALCEDO_ENABLE_VULKAN, #1036).
-// "auto"/"cpu" are pipeline preferences, not RHI backends.
+// "cpu" and a saved "auto" of an old release are not RHI backends; the start then uses the default.
 auto ParseStoredEditorBackendToken(const QString& raw)
     -> std::optional<alcedo::editor_rhi::EditorBackend> {
   const QString stored_value = raw.trimmed().toLower();

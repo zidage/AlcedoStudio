@@ -72,7 +72,7 @@ class PipelineExecutor {
   bool                         serves_interactive_           = false;
   bool                         serves_batch_                 = false;
 
-  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::Auto;
+  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::TestDefault;
   GpuBackendKind               resolved_accelerator_backend_ = GpuBackendKind::None;
 
   IFrameSink*                  frame_sink_                   = nullptr;

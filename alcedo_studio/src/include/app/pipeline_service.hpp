@@ -171,7 +171,7 @@ class PipelineMgmtService final {
    */
   explicit PipelineMgmtService(
       std::shared_ptr<Storage>     storage_service,
-      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::Auto,
+      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::TestDefault,
       std::shared_ptr<const LutResourceResolver> lut_resources = nullptr,
       std::optional<AcceleratorBackendPreference> batch_accelerator_preference = std::nullopt)
       : storage_(storage_service),

@@ -1210,6 +1210,11 @@ Alcedo will use %1 instead.</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>OpenCL (Deprecated)</source>
+        <translation>OpenCL (Deprecated)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Vulkan cannot start on this computer.
 
 %1

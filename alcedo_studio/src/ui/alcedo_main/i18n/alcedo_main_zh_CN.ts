@@ -1574,6 +1574,11 @@ Alcedo 将改用 %1。</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>OpenCL (Deprecated)</source>
+        <translation>OpenCL（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Vulkan cannot start on this computer.
 
 %1
