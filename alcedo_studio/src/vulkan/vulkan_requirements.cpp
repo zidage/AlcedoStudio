@@ -19,7 +19,7 @@ auto VulkanRequirementResult::Describe() const -> std::string {
   return text;
 }
 
-auto FindDisplayQueueFamily(const VulkanDeviceCapabilities& capabilities)
+auto FindPipelineQueueFamily(const VulkanDeviceCapabilities& capabilities)
     -> std::optional<uint32_t> {
   constexpr VkQueueFlags kRequiredFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
   for (const auto& family : capabilities.queue_families) {
@@ -29,17 +29,6 @@ auto FindDisplayQueueFamily(const VulkanDeviceCapabilities& capabilities)
     }
   }
   return std::nullopt;
-}
-
-auto FindPipelineQueueFamily(const VulkanDeviceCapabilities& capabilities)
-    -> std::optional<uint32_t> {
-  for (const auto& family : capabilities.queue_families) {
-    if ((family.flags & VK_QUEUE_COMPUTE_BIT) != 0 && (family.flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
-        family.queue_count > 0 && family.timestamp_valid_bits > 0) {
-      return family.index;
-    }
-  }
-  return FindDisplayQueueFamily(capabilities);
 }
 
 auto CheckVulkanDeviceRequirements(const VulkanDeviceCapabilities& capabilities)
@@ -72,7 +61,7 @@ auto CheckVulkanDeviceRequirements(const VulkanDeviceCapabilities& capabilities)
     absent.emplace_back("synchronization2");
   }
 
-  if (!FindDisplayQueueFamily(capabilities).has_value()) {
+  if (!FindPipelineQueueFamily(capabilities).has_value()) {
     absent.emplace_back("a queue family with graphics, compute, and timestamps");
   }
 

@@ -156,39 +156,25 @@ TEST(VulkanRequirementsTest, GraphicsFamilyWithoutTimestampsReportsTheQueueRequi
 
   const auto result                             = CheckVulkanDeviceRequirements(device);
 
-  EXPECT_FALSE(FindDisplayQueueFamily(device).has_value());
+  EXPECT_FALSE(FindPipelineQueueFamily(device).has_value());
   EXPECT_EQ(result.absent_requirements,
             std::vector<std::string>{"a queue family with graphics, compute, and timestamps"});
 }
 
-TEST(VulkanRequirementsTest, DedicatedComputeFamilyIsThePipelineQueueFamily) {
-  const auto device = DeviceWithAllRequirements("NVIDIA GeForce RTX 3080 Laptop GPU",
-                                                VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 16);
-
-  // The render runs on the compute engine beside the graphics work of the display (#1269).
-  EXPECT_EQ(FindPipelineQueueFamily(device), std::optional<uint32_t>(1));
-  EXPECT_EQ(FindDisplayQueueFamily(device), std::optional<uint32_t>(0));
-}
-
-TEST(VulkanRequirementsTest, DeviceWithoutGraphicsFamilyFailsTheQueueRequirement) {
+TEST(VulkanRequirementsTest, ComputeOnlyFamilyIsNotThePipelineQueueFamily) {
   auto device = DeviceWithAllRequirements("GPU", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 16);
   device.queue_families[0].flags = VK_QUEUE_TRANSFER_BIT;
 
-  // Family 1 serves the pipeline, but the display device (Qt Quick) needs graphics.
-  EXPECT_EQ(FindPipelineQueueFamily(device), std::optional<uint32_t>(1));
-  EXPECT_FALSE(FindDisplayQueueFamily(device).has_value());
-  EXPECT_EQ(CheckVulkanDeviceRequirements(device).absent_requirements,
-            std::vector<std::string>{"a queue family with graphics, compute, and timestamps"});
+  // Family 1 has compute and timestamps but no graphics: the display device of plan decision B5
+  // needs the same family as the pipeline device, so a compute-only family does not qualify.
+  EXPECT_FALSE(FindPipelineQueueFamily(device).has_value());
 }
 
-TEST(VulkanRequirementsTest, SingleQueueGraphicsFamilyServesPipelineAndDisplay) {
-  // Iris Xe has one queue family: the pipeline falls back to the graphics family.
-  auto device = DeviceWithAllRequirements("Intel(R) Iris(R) Xe Graphics",
-                                          VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 1);
-  device.queue_families.pop_back();
+TEST(VulkanRequirementsTest, SingleQueueGraphicsFamilyIsThePipelineQueueFamily) {
+  const auto device = DeviceWithAllRequirements("Intel(R) Iris(R) Xe Graphics",
+                                                VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 1);
 
   EXPECT_EQ(FindPipelineQueueFamily(device), std::optional<uint32_t>(0));
-  EXPECT_EQ(FindDisplayQueueFamily(device), std::optional<uint32_t>(0));
   EXPECT_TRUE(CheckVulkanDeviceRequirements(device).Passed());
 }
 
