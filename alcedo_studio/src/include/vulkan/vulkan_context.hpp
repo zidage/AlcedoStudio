@@ -208,7 +208,6 @@ class VulkanContext {
   void                     CreateInstance(const VulkanInitializationOptions& options);
   void                     SelectPhysicalDevice(const VulkanInitializationOptions& options);
   void                     CreatePipelineDevice(bool external_memory);
-  void                     CreateDisplaySpacerDevice();
   void                     CreateDisplayDevice(const VulkanInitializationOptions& options);
   void                     CreatePipelineAllocator();
   void                     CreateKernelObjects(const VulkanInitializationOptions& options);
@@ -227,10 +226,6 @@ class VulkanContext {
   VulkanDisplayQueue       display_queue_;
   VolkDeviceTable          display_device_functions_{};
   std::vector<std::string> display_device_extensions_;
-  /// An idle device that lives from before the display device to the end of the context (NVIDIA
-  /// only, see `CreateDisplaySpacerDevice`).
-  VkDevice                 display_spacer_device_  = VK_NULL_HANDLE;
-  PFN_vkDestroyDevice      destroy_display_spacer_ = nullptr;
   VmaAllocator             pipeline_allocator_ = VK_NULL_HANDLE;
   std::unique_ptr<VulkanShaderModuleRegistry> shader_modules_;
   std::unique_ptr<VulkanComputePipelineCache> compute_pipelines_;
