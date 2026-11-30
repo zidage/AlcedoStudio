@@ -76,7 +76,14 @@ VulkanCommandContext::~VulkanCommandContext() {
 void VulkanCommandContext::SetPreviewTimingRequest(std::uint64_t request_id) noexcept {
   preview_request_id_ = request_id;
   preview_gpu_times_  = {};
-  if (request_id == 0 || preview_timestamp_mask_ != 0) {
+  if (request_id != 0) {
+    // Every context then times its batches, so a request shows what ran ahead of it (#1269).
+    context_->EnableQueueTrace();
+  }
+}
+
+void VulkanCommandContext::EnsureTimestampMask() noexcept {
+  if (preview_timestamp_mask_ != 0) {
     return;
   }
   for (const auto& family : context_->Capabilities().queue_families) {
@@ -89,7 +96,11 @@ void VulkanCommandContext::SetPreviewTimingRequest(std::uint64_t request_id) noe
 }
 
 void VulkanCommandContext::BeginPreviewBatch(VkCommandBuffer command_buffer) {
-  if (preview_request_id_ == 0 || preview_timestamp_mask_ == 0) {
+  if (preview_request_id_ == 0 && !context_->QueueTraceEnabled()) {
+    return;
+  }
+  EnsureTimestampMask();
+  if (preview_timestamp_mask_ == 0) {
     return;
   }
   auto [entry, inserted] = preview_pools_.try_emplace(command_buffer, VK_NULL_HANDLE);
@@ -112,7 +123,7 @@ void VulkanCommandContext::BeginPreviewBatch(VkCommandBuffer command_buffer) {
 void VulkanCommandContext::ReadPreviewBatch(
     const Batch& batch, const std::optional<vulkan::VulkanContext::PipelineClockSample>& clock,
     std::int64_t wait_return_ns) noexcept {
-  if (batch.preview_pool == VK_NULL_HANDLE || batch.preview_request_id != preview_request_id_) {
+  if (batch.preview_pool == VK_NULL_HANDLE) {
     return;
   }
   std::array<std::uint64_t, 2> ticks{};
@@ -137,6 +148,13 @@ void VulkanCommandContext::ReadPreviewBatch(
     return clock->host_ns +
            static_cast<std::int64_t>(std::llround(static_cast<double>(delta) * period));
   };
+  if (clock.has_value()) {
+    context_->NoteQueueBatch(
+        {queue_trace_source_, batch.preview_submit_ns, host_ns(ticks[0]), host_ns(ticks[1])});
+  }
+  if (batch.preview_request_id == 0 || batch.preview_request_id != preview_request_id_) {
+    return;
+  }
   auto& times = preview_gpu_times_;
   if (clock.has_value()) {
     times.wait_return_ns = std::max(times.wait_return_ns, wait_return_ns);

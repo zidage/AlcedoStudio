@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -198,6 +199,23 @@ class VulkanContext {
    * @return None without the extension, without a host time domain, or when the call fails.
    */
   [[nodiscard]] auto SamplePipelineClock() const -> std::optional<PipelineClockSample>;
+
+  /// One finished batch of the pipeline queue, in steady_clock ns (preview diagnostics, #1269).
+  struct QueueBatchTrace {
+    /// The name its command context gave (`VulkanCommandContext::SetQueueTraceSource`).
+    const char*  source    = "";
+    std::int64_t submit_ns = 0;
+    std::int64_t start_ns  = 0;
+    std::int64_t end_ns    = 0;
+  };
+  /// From the first call on, every command context timestamps each of its batches.
+  void               EnableQueueTrace() noexcept;
+  [[nodiscard]] auto QueueTraceEnabled() const noexcept -> bool;
+  /// Keeps @p batch among the last 256 finished batches.
+  void               NoteQueueBatch(const QueueBatchTrace& batch);
+  /// The kept batches whose GPU time overlaps [@p from_ns, @p to_ns), in start order.
+  [[nodiscard]] auto QueueBatchesBetween(std::int64_t from_ns, std::int64_t to_ns) const
+      -> std::vector<QueueBatchTrace>;
   /// True when the instance has `VK_LAYER_KHRONOS_validation`.
   [[nodiscard]] auto ValidationLayerEnabled() const -> bool {
     return debug_messenger_ != VK_NULL_HANDLE;
@@ -239,6 +257,10 @@ class VulkanContext {
   PFN_vkGetCalibratedTimestampsKHR calibrated_timestamps_ = nullptr;
   /// The host time domain of @ref calibrated_timestamps_ (the clock of `steady_clock`).
   VkTimeDomainKHR                  host_time_domain_      = VK_TIME_DOMAIN_DEVICE_KHR;
+  std::atomic<bool>                queue_trace_enabled_{false};
+  mutable std::mutex               queue_trace_mutex_;
+  std::vector<QueueBatchTrace>     queue_trace_;
+  std::size_t                      queue_trace_next_ = 0;
   std::vector<std::string> instance_extensions_;
   VulkanDisplayQueue       display_queue_;
   VolkDeviceTable          display_device_functions_{};

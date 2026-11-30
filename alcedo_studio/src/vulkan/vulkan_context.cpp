@@ -31,6 +31,7 @@
 #endif
 
 #include "utils/logging/log.hpp"
+#include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_selection.hpp"
 #include "vulkan/vulkan_requirements.hpp"
 #include "vulkan/vulkan_result.hpp"
@@ -516,6 +517,42 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   }
 }
 
+void VulkanContext::EnableQueueTrace() noexcept {
+  queue_trace_enabled_.store(true, std::memory_order_relaxed);
+}
+
+auto VulkanContext::QueueTraceEnabled() const noexcept -> bool {
+  return queue_trace_enabled_.load(std::memory_order_relaxed);
+}
+
+void VulkanContext::NoteQueueBatch(const QueueBatchTrace& batch) {
+  constexpr std::size_t       kKept = 256;
+  std::lock_guard<std::mutex> lock(queue_trace_mutex_);
+  if (queue_trace_.size() < kKept) {
+    queue_trace_.push_back(batch);
+    return;
+  }
+  queue_trace_[queue_trace_next_] = batch;
+  queue_trace_next_               = (queue_trace_next_ + 1) % kKept;
+}
+
+auto VulkanContext::QueueBatchesBetween(std::int64_t from_ns, std::int64_t to_ns) const
+    -> std::vector<QueueBatchTrace> {
+  std::vector<QueueBatchTrace> found;
+  {
+    std::lock_guard<std::mutex> lock(queue_trace_mutex_);
+    for (const auto& batch : queue_trace_) {
+      if (batch.end_ns > from_ns && batch.start_ns < to_ns) {
+        found.push_back(batch);
+      }
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const QueueBatchTrace& a, const QueueBatchTrace& b) {
+    return a.start_ns < b.start_ns;
+  });
+  return found;
+}
+
 auto VulkanContext::SamplePipelineClock() const -> std::optional<PipelineClockSample> {
   if (calibrated_timestamps_ == nullptr) {
     return std::nullopt;
@@ -718,6 +755,14 @@ void VulkanContext::CreatePipelineAllocator() {
   ThrowIfVulkanError(vmaImportVulkanFunctionsFromVolk(&create_info, &functions),
                      "vmaImportVulkanFunctionsFromVolk");
   create_info.pVulkanFunctions = &functions;
+  // Device memory blocks that VMA takes from and returns to the driver (Vulkan API counters).
+  VmaDeviceMemoryCallbacks memory_callbacks{};
+  memory_callbacks.pfnAllocate = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize size,
+                                    void*) { NoteVulkanMemoryAllocation(size); };
+  memory_callbacks.pfnFree     = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void*) {
+    NoteVulkanMemoryFree();
+  };
+  create_info.pDeviceMemoryCallbacks = &memory_callbacks;
   ThrowIfVulkanError(vmaCreateAllocator(&create_info, &pipeline_allocator_), "vmaCreateAllocator");
 }
 

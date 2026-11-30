@@ -347,6 +347,7 @@ auto VulkanBackend::CreateBufferWithPriority(std::size_t bytes, float priority) 
   NoteAllocation(static_cast<std::size_t>(result.size));
   ++buffer_create_count_;
   vulkan::NoteVulkanBufferCreation();
+  vulkan::NoteVulkanBufferBytes(bytes);
   return Buffer{this, buffer, allocation, address, bytes, next_resource_id_++};
 }
 

@@ -125,6 +125,8 @@ class VulkanCommandContext {
   [[nodiscard]] auto PreviewTimings() const noexcept -> const PreviewGpuTimes& {
     return preview_gpu_times_;
   }
+  /// The name of this context in the queue trace of the preview diagnostics (a string literal).
+  void SetQueueTraceSource(const char* source) noexcept { queue_trace_source_ = source; }
 
   // ---- Export split (plan section 4.2, phase VK17) -----------------------------------------
 
@@ -183,6 +185,8 @@ class VulkanCommandContext {
     /// Host time of the submission (steady_clock ns) of a timed batch.
     std::int64_t    preview_submit_ns    = 0;
   };
+  /// The timestamp bits of the pipeline queue family as a mask; 0 when it writes none.
+  void               EnsureTimestampMask() noexcept;
 
   /**
    * @brief The command buffer of the open recording; begins one when none is open, with a memory
@@ -254,6 +258,7 @@ class VulkanCommandContext {
   std::uint64_t                                    preview_request_id_     = 0;
   std::uint64_t                                    preview_timestamp_mask_ = 0;
   bool                                             preview_display_copy_   = false;
+  const char*                                      queue_trace_source_     = "pipeline";
   PreviewGpuTimes                                  preview_gpu_times_;
 };
 
