@@ -122,6 +122,7 @@ class PlanExecutor {
       const auto publishes_before = workspace.Images().PersistentPublishCount();
 
       report_group(DevelopGroup::Sensor, 0);
+      bool sensor_developed = false;
       {
         const auto develop_kind = plan.Contains(GpuPassKind::UploadRgb)
                                       ? diag::PreviewPassKind::UploadRgb
@@ -169,6 +170,7 @@ class PlanExecutor {
           ++stats.source_h2d_count;
           Record(device, invalidation, plan.sensor_linear_output, sensor_extent);
           ++stats.sensor_develop_execute;
+          sensor_developed = true;
           // Develop intermediates are not a cache. Finish remaining recorded work so
           // backend-owned scratch can be destroyed before Geometry allocates display textures.
           {
@@ -181,7 +183,12 @@ class PlanExecutor {
         device.ReleaseNeuralDemosaicWorkspace();
       }
       workspace.TransientBuffers().Reset();
-      workspace.TransientBuffers().ReleaseDeviceMemory();
+      if (sensor_developed) {
+        // Only Develop scratch is freed. A render that reuses the developed image keeps the slabs
+        // of the later stages: taking them from the driver again for each slider step cost the
+        // Vulkan preview about 8 ms, while Windows cleared the new memory (#1269).
+        workspace.TransientBuffers().ReleaseDeviceMemory();
+      }
 
       report_group(DevelopGroup::LensAndGeometry, 1);
       {

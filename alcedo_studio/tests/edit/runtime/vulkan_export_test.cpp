@@ -345,5 +345,40 @@ TEST_F(VulkanExportTest, RenderWithASinkWithoutAVulkanFrameImageFails) {
   EXPECT_EQ(sink.frames_ready, 0);
 }
 
+// A slider step renders the photo again with the Develop result from the cache. The stages after
+// Develop reuse their transient slabs: taking new device memory from the driver for each step cost
+// the editor preview about 8 ms, while Windows cleared the memory (#1269).
+TEST_F(VulkanExportTest, PreviewThatReusesTheDevelopCreatesNoBuffer) {
+  auto input = LoadExportInput("raw/street/_DSC0155.NEF");
+  ApplyEdits(*input.document);
+  VulkanRenderer       renderer(ExecutorRole::Interactive);
+  PipelineApplyRequest request;
+  request.role                         = ExecutorRole::Interactive;
+  request.decode_res                   = DecodeRes::FULL;
+  request.geometry.resolution.max_edge = 1024;
+  request.geometry.resolution.quality  = RenderQuality::Preview;
+  request.require_host_output          = true;
+  const auto lineage                   = PipelineLineageId::Next();
+  const auto render                    = [&] {
+    const auto snapshot = PipelineGraphSnapshot::Preview(input.document->Freeze(), 1, lineage,
+                                                                            transaction_chain_hash_t{});
+    (void)renderer.Render(*snapshot, input.encoded, request);
+  };
+  render();
+  ASSERT_GT(renderer.Resources().transient_slab_count, 0U);
+
+  input.document->PrimaryGrade()
+      ->FindAdjustmentByType(type_ids::Exposure())
+      ->LoadJson({{"exposure_ev", -0.3}});
+  auto& backend = renderer.Device().Workspace().Device();
+  backend.ResetCounters();
+  const auto before = renderer.Stats().pass;
+  render();
+  const auto after = renderer.Stats().pass;
+  ASSERT_EQ(after.sensor_develop_execute, before.sensor_develop_execute);
+  ASSERT_GT(after.sensor_develop_skip, before.sensor_develop_skip);
+  EXPECT_EQ(backend.BufferCreateCount(), 0U);
+}
+
 }  // namespace
 }  // namespace alcedo
