@@ -161,7 +161,7 @@ entry, and the OpenCL fallback of the start does not exist.
 | --- | --- |
 | No Vulkan 1.3 device, or a required feature is absent | Start fails with the device name and the name of the absent feature. |
 | Shader module absent or pipeline creation fails | The render fails with the kernel name and the `VkResult`. |
-| Allocation above the memory limit (section 4.2) | The render fails with the requested size, the limit, and the budget. No frame is published. The pool does not call `vkAllocateMemory` above the limit: Windows places such memory in shared system memory at about 1/300 of the speed and does not move it back (VX5). |
+| Allocation above the memory limit (section 4.2) | An allocation whose size alone is above the limit fails with the requested size, the limit, and the budget; no frame is published. An allocation that takes the heap usage above the limit goes on and writes `gpu.alloc.above_budget` (2026-11-29, #1271): Windows places such memory in shared system memory at about 1/300 of the speed and does not move it back (VX5), and the photo still renders. |
 | A fence wait of the pipeline device returns `VK_TIMEOUT` | The render fails with a device stall error. A stall lasts until the Windows GPU timeout resets the GPU; a device loss follows (VX5). |
 | `VK_ERROR_DEVICE_LOST` | The render fails with the error. The editor shows the error and does not publish a frame. `VulkanContext` restores the device (section 9.5, restore procedure). |
 
@@ -367,9 +367,14 @@ VulkanContext                      process owner of instance, pipeline device, d
   pool reads the budget before each new allocation, because the budget changes with the memory use
   of other processes (VX5: from 7248 MiB to 3.9 GiB). The budget and the usage are values of the
   process on the adapter: the pipeline device, the display device, and the Direct3D 12 memory of
-  ONNX Runtime DirectML count in them (VX5: equal to the DXGI values). Above the limit the pool
-  frees cache entries; when no cache entry is left, the allocation fails (section 2.4).
-  `vkAllocateMemory` does not fail at the budget, so the limit is a check of the pool (VX5).
+  ONNX Runtime DirectML count in them (VX5: equal to the DXGI values). The runtime gives memory
+  back at fixed points before a Develop allocates its full-resolution images: the Develop results
+  of the old revision, the AI Denoise session after its run, and the scratch of a Develop stage
+  of 256 MiB or more (#1271). An allocation whose size alone is above the limit fails (section
+  2.4). An allocation that takes the heap usage above the limit goes on, as on CUDA and OpenCL,
+  and writes `gpu.alloc.above_budget` once: a slow render is better than no render on a GPU with
+  little memory (2026-11-29, #1271; the first form of the rule refused it).
+  `vkAllocateMemory` does not fail at the budget (VX5).
 - Allocations use `VK_EXT_memory_priority`: 0.2 for cache entries (`GraphImageCache`,
   `NodeResultCache`, `MaskTextureCache`), 0.8 for the images of the render in progress and for the
   frame image ring. Windows moves low-priority memory out first (VX5). The device does not enable
@@ -5324,6 +5329,25 @@ without a wait), `QT_QPA_UPDATE_IDLE_TIME=0`, and an event filter that holds eac
 
 The other `production-*` cases pass. The drag in the editor, a 240 Hz monitor, and the Iris Xe
 (#1040) are not measured yet.
+
+**Result 2026-11-29: large photos at the memory limit (#1271).** Editor logs of the RTX 3080
+Laptop GPU (8 GB, budget 6.7 to 7.6 GB). One plane of a photo is 4 bytes for each pixel; an
+RGBA32F image is four planes.
+
+| Photo | Failing allocation | Pipeline live | Heap usage of the process | Limit |
+| --- | --- | --- | --- | --- |
+| 45 MP after AI Denoise (tiles of 1536) | 715 MB image | 1.38 GB | 5.78 GB | 6.30 GB |
+| 45 MP after AI Denoise (tiles of 1024) | 715 MB image | 3.32 GB | 6.19 GB | 6.21 GB |
+| 102 MP, RCD, no AI Denoise | 408 MB plane | 3.96 GB | 6.67 GB | 7.06 GB |
+
+The 102 MP Develop asked for its output image (four planes) first, then the CFA upload, the
+linear plane, and the five RCD planes: about 10.5 planes (4.3 GB) at the fifth RCD plane. The
+changes of 2026-11-29: the three fixed release points of section 4.2; the output image of the
+input stage is acquired at its first use (`StageOutput`), after the linear plane and the two
+direction planes are destroyed, so the RCD stage holds 6 planes and then 7 (2.9 GB at 102 MP);
+and the heap usage above the limit no longer fails the allocation. The 2.7 GB of heap usage
+outside the pipeline at the 102 MP failure are not attributed yet. An RCD form with fewer planes
+or a Develop in row bands is the next step for GPUs with less memory.
 
 **Items outside this record.** Interactive resizing with the mouse; a monitor with HDR on (both
 outputs report SDR); device loss (VX5); `preferredExtensionsForImportedDevice` was not enabled in

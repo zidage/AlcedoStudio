@@ -63,11 +63,13 @@ struct VulkanLutBinding {
  * - `SceneWorkImage`: an RGBA32F row-major buffer, as in the OpenCL backend.
  *
  * Memory (plan section 4.2): each allocation is in the device-local heap through VMA. Before each
- * allocation the backend reads the `VK_EXT_memory_budget` values of the heap. An allocation fails
- * with its size and the limit when the heap usage of the process plus the size is above the
- * budget minus @ref kBudgetReserveBytes, or when the live bytes of this backend plus the size are
- * above the application limit (@ref SetMemoryLimitBytes). The allocations have the memory
- * priority @ref kWorkingSetPriority.
+ * allocation the backend reads the `VK_EXT_memory_budget` values of the heap. The memory limit is
+ * the budget minus @ref kBudgetReserveBytes. An allocation fails with its size and the limit when
+ * its size alone is above the memory limit, or when the live bytes of this backend plus the size
+ * are above the application limit (@ref SetMemoryLimitBytes). An allocation that takes the heap
+ * usage of the process above the memory limit goes on and writes `gpu.alloc.above_budget` once:
+ * Windows then keeps a part of the process in shared memory (#1271). The allocations have the
+ * memory priority @ref kWorkingSetPriority.
  *
  * Lifetime of a released resource: `Reset` of a buffer or a texture gives its Vulkan objects back
  * to the backend. The backend destroys them when every batch that can use them is complete: the
@@ -525,7 +527,9 @@ class VulkanBackend {
 
   /**
    * @brief Checks @p bytes against the memory limit of plan section 4.2 and the application
-   * limit. Writes `gpu.alloc.failed` and throws std::runtime_error with the size and the limit.
+   * limit. A size above either limit on its own writes `gpu.alloc.failed` and throws
+   * std::runtime_error with the size and the limit; a heap usage that goes above the memory
+   * limit writes `gpu.alloc.above_budget`.
    */
   void               CheckMemoryLimit(const char* operation, std::size_t bytes) const;
   /// Counts a successful allocation of @p bytes; the first one writes gpu.alloc.first.
@@ -555,6 +559,8 @@ class VulkanBackend {
   VkDevice               device_;
   VmaAllocator           allocator_;
   std::uint32_t          heap_index_          = 0;
+  /// The heap usage was above the memory limit at the last allocation.
+  mutable bool           above_budget_        = false;
   std::size_t            heap_bytes_          = 0;
   std::size_t            max_buffer_bytes_    = 0;
   std::uint32_t          max_image_dimension_ = 0;

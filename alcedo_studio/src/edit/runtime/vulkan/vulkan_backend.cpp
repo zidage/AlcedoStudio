@@ -268,7 +268,8 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
   const VmaBudget budget = ReadHeapBudget();
   const auto      limit =
       budget.budget > kBudgetReserveBytes ? budget.budget - kBudgetReserveBytes : VkDeviceSize{0};
-  if (budget.usage + bytes > limit) {
+  if (bytes > limit) {
+    // No state of the heap can hold this allocation in device memory.
     std::ostringstream message;
     message << operation << ": " << bytes
             << " bytes are above the memory limit: the device-local heap has " << budget.usage
@@ -276,6 +277,14 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
             << " minus a reserve of " << kBudgetReserveBytes << ")";
     ThrowAllocationFailure(operation, bytes, message.str());
   }
+  // Above the limit with the memory in use the allocation goes on: Windows moves a part of the
+  // process to shared memory, which is slow and still renders the photo (#1271; CUDA and OpenCL
+  // have no check either). One line marks each time the heap goes above the limit.
+  const bool above = budget.usage + bytes > limit;
+  if (above && !above_budget_) {
+    gpu_memory_log::AboveBudget(kName, operation, bytes, QueryDeviceMemory(), AllocationTotals());
+  }
+  above_budget_ = above;
 }
 
 void VulkanBackend::NoteAllocation(std::size_t bytes) {
