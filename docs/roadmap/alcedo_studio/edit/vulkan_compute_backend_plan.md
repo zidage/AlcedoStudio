@@ -5280,6 +5280,11 @@ then has the latency of an even FIFO swapchain: p50 30 ms (13.8 ms without the s
 uneven state; Direct3D 11 13.9 ms). The GUI wait of `beginFrame` stays #1041. The Iris Xe is not
 measured.
 
+**Change 2026-11-29: the spacer device is removed.** The even state costs about one frame of
+display latency, and slider drags in the editor felt slower than with CUDA. The display device is
+created after the pipeline device again, with the low latency and the uneven frame periods above;
+the pan judder stays open in #1263. The case `production-pan-latency` stays for the next attempt.
+
 **Items outside this record.** Interactive resizing with the mouse; a monitor with HDR on (both
 outputs report SDR); device loss (VX5); `preferredExtensionsForImportedDevice` was not enabled in
 the experiment (Qt pretends that the extensions are present; no validation error resulted).
