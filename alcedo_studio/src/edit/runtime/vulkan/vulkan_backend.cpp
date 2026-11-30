@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 
+#include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_capabilities.hpp"
@@ -365,6 +366,10 @@ auto VulkanBackend::CreateTexture2DWithPriority(std::uint32_t width, std::uint32
   if (bytes == 0) {
     return {};
   }
+  const auto allocation_start =
+      diag::PreviewPerformanceEnabled() && diag::PreviewPerformance::CurrentRequestId() != 0
+          ? diag::PreviewPerformance::NowNs()
+          : 0;
   if (ConsumeInjectedFailure(allocations_before_failure_)) {
     throw std::runtime_error("VulkanBackend::CreateTexture2D: injected failure");
   }
@@ -428,6 +433,11 @@ auto VulkanBackend::CreateTexture2DWithPriority(std::uint32_t width, std::uint32
   NoteAllocation(static_cast<std::size_t>(result.size));
   ++texture_create_count_;
   vulkan::NoteVulkanImageCreation();
+  if (allocation_start != 0) {
+    diag::PreviewPerformance::NoteTextureAllocation(
+        width, height, TextureFormatName(format),
+        diag::PreviewPerformance::NowNs() - allocation_start);
+  }
   return Texture2D{this,  image,  view,   allocation,          bytes,
                    width, height, format, next_resource_id_++, priority};
 }
@@ -763,6 +773,7 @@ void VulkanBackend::PresentTexture2D(const Texture2D& src, VkImage target,
   barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
   functions_->vkCmdPipelineBarrier2(command_buffer, &dependency);
   command_context.NoteWrite();
+  command_context.preview_display_copy_ = true;
   SynchronizeRecordedWork(command_context);
 }
 

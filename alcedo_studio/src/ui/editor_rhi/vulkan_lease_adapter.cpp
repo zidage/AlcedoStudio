@@ -24,6 +24,7 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
+#include "utils/diagnostics/preview_performance.hpp"
 
 namespace alcedo::editor_rhi {
 
@@ -438,8 +439,18 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
   wait.semaphoreCount   = 1;
   wait.pSemaphores      = &target->display_frames;
   wait.pValues          = &value;
+  using diag::PreviewPerformance;
+  const auto request =
+      diag::PreviewPerformanceEnabled() ? PreviewPerformance::CurrentRequestId() : 0;
+  const auto     start  = request != 0 ? PreviewPerformance::NowNs() : 0;
   const VkResult result = target->display_functions->vkWaitSemaphores(target->display_device, &wait,
                                                                       kReuseWaitNanoseconds);
+  if (request != 0) {
+    qCDebug(diag::editorPresentLog,
+            "vulkan.preview_reuse request=%llu display_frame=%llu wait_ms=%.4f",
+            static_cast<unsigned long long>(request), static_cast<unsigned long long>(value),
+            (PreviewPerformance::NowNs() - start) * 1.0e-6);
+  }
   if (result != VK_SUCCESS) {
     qCWarning(alcedo::diag::editorPresentLog,
               "[EditorPresent] Vulkan frame image is still sampled by display frame %llu: %s",

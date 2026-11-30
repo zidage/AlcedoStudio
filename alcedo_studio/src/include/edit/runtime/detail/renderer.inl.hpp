@@ -177,12 +177,25 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
   ExecutionPlan                             plan;
   RenderDevice* const                       render_device = device_.get();
   struct BoundPreviewRequest {
-    explicit BoundPreviewRequest(std::uint64_t request_id) {
+    BoundPreviewRequest(RenderDevice& render_device, std::uint64_t request_id, bool present)
+        : device(render_device) {
       diag::PreviewPerformance::BindCurrentRequest(request_id);
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(request_id); }) {
+        device.CommandContext().SetPreviewTimingRequest(
+            present && diag::PreviewPerformanceEnabled() ? request_id : 0);
+      }
     }
-    ~BoundPreviewRequest() { diag::PreviewPerformance::ClearCurrentRequest(); }
+    ~BoundPreviewRequest() {
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(0); }) {
+        device.CommandContext().SetPreviewTimingRequest(0);
+      }
+      diag::PreviewPerformance::ClearCurrentRequest();
+    }
+    RenderDevice& device;
   };
-  BoundPreviewRequest bound_request(request.submission.metadata.presentation_request_id);
+  BoundPreviewRequest    bound_request(*render_device,
+                                       request.submission.metadata.presentation_request_id,
+                                       interactive && request.sink != nullptr);
   // The steps of the render (DN14): only a render that reads the RAW file or runs the model
   // reports them; a render that reads the caches reports nothing.
   RenderProgressReporter progress;

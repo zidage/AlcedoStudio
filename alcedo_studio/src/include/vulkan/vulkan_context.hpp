@@ -186,6 +186,18 @@ class VulkanContext {
       -> uint32_t;
   /// True when the pipeline device has `VK_EXT_memory_priority` enabled.
   [[nodiscard]] auto PipelineMemoryPriorityEnabled() const -> bool;
+  /// A timestamp of the pipeline device and the time of `std::chrono::steady_clock` at one moment.
+  struct PipelineClockSample {
+    std::uint64_t device_ticks = 0;
+    std::int64_t  host_ns      = 0;
+  };
+  /**
+   * @brief Samples the device clock of the pipeline device and the host clock together
+   * (`VK_KHR_calibrated_timestamps` or `VK_EXT_calibrated_timestamps`), so timestamps of the
+   * pipeline queue map to host time. The preview diagnostics use it (#1269).
+   * @return None without the extension, without a host time domain, or when the call fails.
+   */
+  [[nodiscard]] auto SamplePipelineClock() const -> std::optional<PipelineClockSample>;
   /// True when the instance has `VK_LAYER_KHRONOS_validation`.
   [[nodiscard]] auto ValidationLayerEnabled() const -> bool {
     return debug_messenger_ != VK_NULL_HANDLE;
@@ -223,6 +235,10 @@ class VulkanContext {
   std::mutex               pipeline_queue_mutex_;
   VolkDeviceTable          pipeline_device_functions_{};
   std::vector<std::string> pipeline_device_extensions_;
+  /// `vkGetCalibratedTimestampsKHR` (or the EXT form) of the pipeline device; null without it.
+  PFN_vkGetCalibratedTimestampsKHR calibrated_timestamps_ = nullptr;
+  /// The host time domain of @ref calibrated_timestamps_ (the clock of `steady_clock`).
+  VkTimeDomainKHR                  host_time_domain_      = VK_TIME_DOMAIN_DEVICE_KHR;
   std::vector<std::string> instance_extensions_;
   VulkanDisplayQueue       display_queue_;
   VolkDeviceTable          display_device_functions_{};

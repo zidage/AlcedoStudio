@@ -433,7 +433,7 @@ if(ALCEDO_VULKAN_ENABLED)
             ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_staging_buffers.cpp
             ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_submission_split.cpp
         PUBLIC_DEPS EditRuntime VulkanContext
-        PRIVATE_DEPS AlcedoLog
+        PRIVATE_DEPS AlcedoLog PreviewPerformance
     )
     # The lens calibration of the Develop pass on Vulkan (#1036, phase VK5); its kernel group is
     # in src/vulkan/CMakeLists.txt.
@@ -464,7 +464,7 @@ if(ALCEDO_VULKAN_ENABLED)
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_primary_grade_pass.cpp
         PUBLIC_DEPS EditRuntimeVulkan EditInput
         PRIVATE_DEPS RawProcessorOpVulkan EditRuntimeLensVulkan EditRuntimeLens PreviewPerformance
-                     EditRuntimeDrt EditRuntimeFilm VulkanDemosaicNet
+                     EditRuntimeDrt EditRuntimeFilm VulkanDemosaicNet AlcedoLog
     )
 endif()
 

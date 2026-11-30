@@ -5,7 +5,9 @@
 #include "vulkan/vulkan_context.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <mutex>
 #include <stdexcept>
@@ -13,6 +15,13 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #if defined(__APPLE__)
 #include <dlfcn.h>
@@ -397,6 +406,16 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   if (enable_memory_priority) {
     pipeline_device_extensions_.emplace_back(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
   }
+  // Host times of pipeline timestamps for the preview diagnostics (#1269); optional.
+  const bool calibrated_khr =
+      capabilities_.HasExtension(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  const bool calibrated_ext =
+      !calibrated_khr && capabilities_.HasExtension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  if (calibrated_khr) {
+    pipeline_device_extensions_.emplace_back(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  } else if (calibrated_ext) {
+    pipeline_device_extensions_.emplace_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  }
   // The specification requires the portability subset to be enabled on a device that lists it
   // (MoltenVK).
   // (MoltenVK). The name macro is in the beta extension header, so the name is written here.
@@ -463,6 +482,71 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   pipeline_queue_.family_index = *family;
   pipeline_queue_.queue_index  = 0;
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
+
+  if (calibrated_khr || calibrated_ext) {
+    // The EXT functions are aliases of the KHR ones (same parameters).
+    const auto get_domains =
+        calibrated_khr ? vkGetPhysicalDeviceCalibrateableTimeDomainsKHR
+                       : reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR>(
+                             vkGetPhysicalDeviceCalibrateableTimeDomainsEXT);
+    const auto get_timestamps = calibrated_khr
+                                    ? pipeline_device_functions_.vkGetCalibratedTimestampsKHR
+                                    : reinterpret_cast<PFN_vkGetCalibratedTimestampsKHR>(
+                                          pipeline_device_functions_.vkGetCalibratedTimestampsEXT);
+#if defined(_WIN32)
+    constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_KHR;
+#else
+    constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
+#endif
+    std::uint32_t domain_count = 0;
+    if (get_domains != nullptr && get_timestamps != nullptr &&
+        get_domains(physical_device_, &domain_count, nullptr) == VK_SUCCESS) {
+      std::vector<VkTimeDomainKHR> domains(domain_count);
+      if (get_domains(physical_device_, &domain_count, domains.data()) == VK_SUCCESS) {
+        domains.resize(domain_count);
+        const auto has = [&](VkTimeDomainKHR domain) {
+          return std::find(domains.begin(), domains.end(), domain) != domains.end();
+        };
+        if (has(VK_TIME_DOMAIN_DEVICE_KHR) && has(kHostDomain)) {
+          calibrated_timestamps_ = get_timestamps;
+          host_time_domain_      = kHostDomain;
+        }
+      }
+    }
+  }
+}
+
+auto VulkanContext::SamplePipelineClock() const -> std::optional<PipelineClockSample> {
+  if (calibrated_timestamps_ == nullptr) {
+    return std::nullopt;
+  }
+  std::array<VkCalibratedTimestampInfoKHR, 2> infos{};
+  infos[0].sType      = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR;
+  infos[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR;
+  infos[1].sType      = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR;
+  infos[1].timeDomain = host_time_domain_;
+  std::array<std::uint64_t, 2> values{};
+  std::uint64_t                deviation = 0;
+  if (calibrated_timestamps_(pipeline_queue_.device, 2, infos.data(), values.data(), &deviation) !=
+      VK_SUCCESS) {
+    return std::nullopt;
+  }
+  PipelineClockSample sample;
+  sample.device_ticks = values[0];
+#if defined(_WIN32)
+  // The scaling of std::chrono::steady_clock in MSVC (QueryPerformanceCounter ticks to ns).
+  static const std::int64_t frequency = [] {
+    LARGE_INTEGER value{};
+    QueryPerformanceFrequency(&value);
+    return static_cast<std::int64_t>(value.QuadPart);
+  }();
+  const auto counter = static_cast<std::int64_t>(values[1]);
+  sample.host_ns =
+      (counter / frequency) * 1'000'000'000LL + (counter % frequency) * 1'000'000'000LL / frequency;
+#else
+  sample.host_ns = static_cast<std::int64_t>(values[1]);
+#endif
+  return sample;
 }
 
 void VulkanContext::CreateDisplaySpacerDevice() {

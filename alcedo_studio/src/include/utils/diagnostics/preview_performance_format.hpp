@@ -36,6 +36,7 @@ struct PreviewWindowAccum {
   std::vector<std::int64_t> qml_ns;
   std::vector<std::int64_t> apply_ns;
   std::vector<std::int64_t> encode_ns;
+  std::vector<std::int64_t>             allocation_ns;
   std::vector<std::int64_t> wait_ns;
   std::vector<std::int64_t> extra_schedule_ns;
   std::vector<std::int64_t> ready_to_gui_ns;

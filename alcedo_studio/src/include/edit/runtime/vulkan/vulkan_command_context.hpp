@@ -13,6 +13,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -62,6 +64,27 @@ class VulkanBackend;
  */
 class VulkanCommandContext {
  public:
+  /**
+   * @brief GPU times of the batches of one preview request (`ALCEDO_PREVIEW_PERF_LOG`).
+   *
+   * The `_ns` fields are host times of `std::chrono::steady_clock`: submission, GPU start and GPU
+   * end of the batches (GPU times through `VulkanContext::SamplePipelineClock`), and the return
+   * of the fence wait that completed them. 0: not measured (no calibrated timestamps).
+   */
+  struct PreviewGpuTimes {
+    double        pipeline_ms          = 0.0;
+    double        display_copy_ms      = 0.0;
+    std::uint32_t pipeline_batches     = 0;
+    std::uint32_t display_copy_batches = 0;
+    std::int64_t  pipeline_submit_ns   = 0;  ///< First pipeline batch.
+    std::int64_t  pipeline_start_ns    = 0;  ///< First pipeline batch.
+    std::int64_t  pipeline_end_ns      = 0;  ///< Last pipeline batch.
+    std::int64_t  copy_submit_ns       = 0;
+    std::int64_t  copy_start_ns        = 0;
+    std::int64_t  copy_end_ns          = 0;
+    std::int64_t  wait_return_ns       = 0;  ///< Last fence wait that completed a batch.
+  };
+
   /// @throws std::logic_error Without a `VulkanContext`. @throws VulkanError From the pool.
   VulkanCommandContext();
   ~VulkanCommandContext();
@@ -93,6 +116,15 @@ class VulkanCommandContext {
     return upload_staging_.CreatedCount() + download_staging_.CreatedCount();
   }
   void ResetCounters();
+
+  /// Measure preview batches using GPU timestamps, collected at the existing fence wait.
+  void               SetPreviewTimingRequest(std::uint64_t request_id) noexcept;
+  [[nodiscard]] auto PreviewTimingRequest() const noexcept -> std::uint64_t {
+    return preview_request_id_;
+  }
+  [[nodiscard]] auto PreviewTimings() const noexcept -> const PreviewGpuTimes& {
+    return preview_gpu_times_;
+  }
 
   // ---- Export split (plan section 4.2, phase VK17) -----------------------------------------
 
@@ -144,6 +176,12 @@ class VulkanCommandContext {
     VkFence         fence          = VK_NULL_HANDLE;
     /// The timestamps of the export split, or null.
     VkQueryPool     query_pool     = VK_NULL_HANDLE;
+    /// Start and end timestamps of a preview request (`SetPreviewTimingRequest`), or null.
+    VkQueryPool     preview_pool         = VK_NULL_HANDLE;
+    std::uint64_t   preview_request_id   = 0;
+    bool            preview_display_copy = false;
+    /// Host time of the submission (steady_clock ns) of a timed batch.
+    std::int64_t    preview_submit_ns    = 0;
   };
 
   /**
@@ -184,6 +222,11 @@ class VulkanCommandContext {
   [[nodiscard]] auto     AcquireCommandBuffer() -> VkCommandBuffer;
   [[nodiscard]] auto     AcquireFence() -> VkFence;
   void                   RecordMemoryBarrier(VkCommandBuffer command_buffer);
+  void                   BeginPreviewBatch(VkCommandBuffer command_buffer);
+  /// Adds the timestamps of @p batch to the preview times; @p clock maps them to host time.
+  void                   ReadPreviewBatch(const Batch&                                                     batch,
+                                          const std::optional<vulkan::VulkanContext::PipelineClockSample>& clock,
+                                          std::int64_t wait_return_ns) noexcept;
 
   vulkan::VulkanContext* context_;
   const VolkDeviceTable* functions_;
@@ -205,6 +248,13 @@ class VulkanCommandContext {
   /// The export split; created by the first @ref SetExportSplit(true).
   std::unique_ptr<VulkanSubmissionSplit> split_;
   bool                                   split_enabled_ = false;
+  // Each pool follows its command buffer and is reused only after that buffer's fence signals.
+  std::unordered_map<VkCommandBuffer, VkQueryPool> preview_pools_;
+  VkQueryPool                                      recording_preview_pool_ = VK_NULL_HANDLE;
+  std::uint64_t                                    preview_request_id_     = 0;
+  std::uint64_t                                    preview_timestamp_mask_ = 0;
+  bool                                             preview_display_copy_   = false;
+  PreviewGpuTimes                                  preview_gpu_times_;
 };
 
 }  // namespace alcedo
