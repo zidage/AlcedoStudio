@@ -56,10 +56,26 @@ auto SelectDirectPresentWriteSlotGeneric(const DirectPresentSlotInfo* slot_infos
   // and the image released by the newest display frame. The Ready frame was never displayed and
   // the new frame supersedes it, so its image is written instead of waiting for that display
   // frame (#1267). The slot is busy only for the display copy.
+  //
+  // The write is chosen when the render of the new frame starts, so the Ready frame is lost a
+  // whole render before its successor exists. A producer in step with the display (one render in
+  // each display period) would lose every frame that way (#1263). A slot without an image
+  // therefore gets one, as does a stale image: from the next frame on an idle image exists and
+  // the Ready frame stays until the display takes it.
   for (std::size_t i = 0; i < slot_count; ++i) {
     const auto& slot = slot_infos[i];
     if (slot.supersedable && slot.has_resource && !slot.write_pending && slot.width == width &&
         slot.height == height) {
+      for (std::size_t j = 0; j < slot_count; ++j) {
+        if (!slot_infos[j].unavailable && !slot_infos[j].has_resource) {
+          return {static_cast<int>(j), true, static_cast<int>(i), true};
+        }
+      }
+      for (std::size_t j = 0; j < slot_count; ++j) {
+        if (!slot_infos[j].unavailable && slot_infos[j].stale_image) {
+          return {static_cast<int>(j), true, static_cast<int>(i), true};
+        }
+      }
       return {static_cast<int>(i), false, -1, true};
     }
   }
@@ -239,12 +255,14 @@ auto DirectPresentQueue::PrepareWrite(int width, int height, std::uint64_t sessi
     return result;
   }
   if (result.superseded) {
-    // The new frame replaces the Ready frame, as NotifyReady would supersede it.
-    auto& ready = slots_[static_cast<std::size_t>(result.slot_index)];
+    // The new frame replaces the Ready frame, as NotifyReady would supersede it. With
+    // need_create the Ready frame is in reuse_slot, and slot_index receives a new image.
+    const int ready_index = IsValidSlot(result.reuse_slot) ? result.reuse_slot : result.slot_index;
+    auto&     ready       = slots_[static_cast<std::size_t>(ready_index)];
     diag::NoteRenderE2eTerminal(ready.preview_metadata.presentation_request_id,
                                 "superseded-present-queue");
     ++dropped_stale_frame_count_;
-    RecycleSlotLocked(result.slot_index, false);
+    RecycleSlotLocked(ready_index, false);
   }
   if (result.need_create && IsValidSlot(result.reuse_slot)) {
     // The producer writes reuse_slot now; the render thread creates slot_index for later frames.

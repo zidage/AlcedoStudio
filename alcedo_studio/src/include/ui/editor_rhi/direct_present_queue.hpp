@@ -298,7 +298,8 @@ struct DirectPresentWriteSelection {
   /// Set with need_create when every compatible slot is write_pending: the slot that is
   /// written meanwhile, while slot_index receives a new image. -1: none.
   int  reuse_slot  = -1;
-  /// slot_index holds a supersedable Ready frame, which the write replaces.
+  /// The write replaces a supersedable Ready frame: the one of slot_index, or with need_create
+  /// the one of reuse_slot while slot_index receives a new image for the next frames.
   bool supersede   = false;
 };
 

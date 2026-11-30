@@ -136,6 +136,18 @@ TEST(DirectPresentSlotSelectionTest, ReadyFrameGivesUpItsImageInsteadOfAWaitForT
   EXPECT_FALSE(selection.need_create);
 }
 
+TEST(DirectPresentSlotSelectionTest, EmptySlotGetsAnImageWhileAReadyFrameGivesUpItsImage) {
+  // A producer in step with the display: each Ready frame would be replaced before the display
+  // takes it (#1263). The new image is idle for the next frame, so that frame keeps the Ready
+  // one.
+  const std::array infos{Displayed(), ReadyOfSameRole(), DirectPresentSlotInfo{}};
+  const auto       selection = Select(infos, 1);
+  EXPECT_EQ(selection.slot_index, 2);
+  EXPECT_TRUE(selection.need_create);
+  EXPECT_EQ(selection.reuse_slot, 1);
+  EXPECT_TRUE(selection.supersede);
+}
+
 TEST(DirectPresentSlotSelectionTest, IdleImageWinsOverReplacingAReadyFrame) {
   const std::array infos{Displayed(), ReadyOfSameRole(), Compatible(false, 7)};
   const auto       selection = Select(infos, 1);
@@ -205,11 +217,13 @@ TEST(DirectPresentSlotSelectionTest, QueueReplacesTheReadyFrameOfTheSameRoleOnly
       queue.PrepareWrite(kWidth, kHeight, kEpoch, kImage, FrameRole::InteractivePrimary);
   EXPECT_TRUE(producer.ok);
   EXPECT_TRUE(producer.superseded);
-  EXPECT_FALSE(producer.need_create);
-  EXPECT_EQ(producer.slot_index, 1);
+  // The queue has slots without an image: one gets an image for the next frames.
+  EXPECT_TRUE(producer.need_create);
+  EXPECT_EQ(producer.slot_index, 2);
+  EXPECT_EQ(producer.reuse_slot, 1);
   EXPECT_EQ(queue.DiagnosticsSnapshot().ready_count, 0U);
   EXPECT_EQ(queue.DiagnosticsSnapshot().dropped_stale_frame_count, 1U);
-  WriteReady(queue, producer.slot_index, 3);
+  WriteReady(queue, producer.reuse_slot, 3);
   const auto shown = queue.ConsumeNewestReady(FrameRole::InteractivePrimary, kEpoch, kImage);
   ASSERT_TRUE(shown.has_value());
   EXPECT_EQ(shown->slot.preview_metadata.presentation_request_id, 3U);
