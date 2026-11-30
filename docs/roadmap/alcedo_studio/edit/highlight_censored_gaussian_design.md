@@ -264,6 +264,55 @@ gives them a neutral white and keeps the local color of the edges.
 The Metal value comes from a standalone harness with the four kernels in the dispatch order of
 `metal_encode.cpp`. The Metal Develop and `MetalRawOpsTest` run in the macOS build.
 
+### 5.5 Time (2026-11-30)
+
+RTX 3080 Laptop GPU, debug build, wall time of the recording, the submission, and the wait; no
+other GPU job ran. The tests that measured were temporary and are not in the tree.
+
+**The reconstruction alone.** The encode function on a kept source and a kept scratch, the best
+of 20 runs after 3 runs to warm up, in two runs of the test. The 2560 and 3840 px sources are the
+full photo resampled, so the clipped part keeps its share of the image. The last column is the
+encode function less the pack of the same source (`EncodePackPlanesCropInverseOrient` or
+`EncodeCopyRgbaCropInverseOrient`), which the Develop with the reconstruction off also runs.
+
+| Source | Size | Censored texels | Encode function | Pack alone | Reconstruction |
+| --- | --- | --- | --- | --- | --- |
+| `street/_DSC0155.NEF`, LMMSE planes | 2560 x 1706 | 6.7 % | 2.1 ms | 0.5 ms | 1.6 ms |
+| | 3840 x 2558 | | 3.3 ms | 0.8 ms | 2.5 ms |
+| | 6064 x 4040 | | 7.8 ms | 1.8 ms | 6.0 ms |
+| `building/_DSC3870.ARW`, LMMSE planes | 2560 x 1702 | 1.1 % | 1.6 ms | 0.4 ms | 1.2 ms |
+| | 3840 x 2554 | | 3.3 ms | 0.9 ms | 2.4 ms |
+| | 8000 x 5320 | | 12.9 ms | 3.0 ms | 9.9 ms |
+| `xtrans_edge/DSCF0019.RAF`, X-Trans RGBA | 2560 x 1690 | 0.1 % | 1.7 ms | 0.4 ms | 1.2 ms |
+| | 3840 x 2535 | | 3.2 ms | 0.9 ms | 2.3 ms |
+| | 7872 x 5196 | | 12.5 ms | 3.3 ms | 9.2 ms |
+
+The time follows the texel count; the share of censored texels changes it little.
+
+**The Develop.** One `ExecuteVulkanDevelop` with the upload on one render device, the best of 10
+runs after 1 run to warm up. The opposed column is the table of
+`vulkan_lmmse_demosaic_design.md` section 6, measured on the same machine on the same day with the
+same test; the column with the reconstruction off, measured again, is within 6 % of that table.
+
+| Photo | Demosaic | Off | On, opposed | On, this method |
+| --- | --- | --- | --- | --- |
+| 6064 x 4040 | RCD | 34.7 ms | 45.7 ms | 45.7 ms |
+| 6064 x 4040 | LMMSE | 11.5 ms | 35.2 ms | 33.7 ms |
+| 8000 x 5320 | RCD | 71.3 ms | 90.3 ms | 89.7 ms |
+| 8000 x 5320 | LMMSE | 29.3 ms | 67.9 ms | 68.7 ms |
+| 7872 x 5196 | X-Trans | 63.1 ms | | 82.4 ms |
+
+The Develop time with the reconstruction is the same as with the opposed method.
+
+**Where the time of the Develop goes.** With LMMSE and the reconstruction on, the Develop
+allocates three R, G, B planes and the scratch for each render and releases them at its end
+(#1271). That allocation with the write of the planes takes 16.2 ms at 6064 x 4040 and 29.7 ms at
+8000 x 5320; the write of three kept planes takes 0.9 ms and 1.5 ms. So the 22 ms that the
+reconstruction adds to the LMMSE Develop of 24.5 MP are about 16 ms of allocation and 6 ms of
+kernels. At 2560 px the allocations reuse free blocks of the allocator and take 0.24 ms (6.3 ms
+when the allocator adds a block). The RCD Develop allocates its planes also with the
+reconstruction off, so the reconstruction adds 11 ms there.
+
 ## 6. Tests
 
 `VulkanHighlightCensoredGaussianTest`:
