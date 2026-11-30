@@ -262,12 +262,35 @@ gives them a neutral white and keeps the local color of the edges.
 | Metal, Apple M4 | synthetic 257 x 181 scene, 14 748 changed channels | 3.7e-6 |
 
 The Metal value comes from a standalone harness with the four kernels in the dispatch order of
-`metal_encode.cpp`. The Metal Develop and `MetalRawOpsTest` run in the macOS build.
+`metal_encode.cpp`. On the same Mac, `MetalRawOpsTest` and the Vulkan suites on MoltenVK 1.4.2
+(`VulkanHighlightCensoredGaussianTest`, `VulkanLmmseDemosaicTest`, `VulkanDevelopTest`, the
+catalog tests) pass with the validation layer on.
+
+**The Metal Develop against the Vulkan Develop on the Apple M4** (temporary test, the Develop
+output of both backends, color channels):
+
+| Photo | Reconstruction | Largest difference | RMS | Values above 1e-2 |
+| --- | --- | --- | --- | --- |
+| `linear_dng/mfzoty.dng` (no demosaic) | off | 0 | 0 | 0 of 72.0 M |
+| | on | 1.7e-6 | 2.2e-10 | 0 of 72.0 M |
+| `street/_DSC0155.NEF`, RCD | off | 0.47 | 6.8e-5 | 28 of 73.3 M |
+| | on | 0.43 | 1.8e-4 | 619 of 73.3 M |
+| `xtrans_edge/DSCF0019.RAF` | off | 0.14 | 1.1e-4 | 2 324 of 120.4 M |
+| | on | 0.19 | 3.0e-4 | 14 633 of 120.4 M |
+
+The reconstruction of the two backends agrees to float rounding on the DNG. On the CFA photos the
+Metal demosaic with fast math differs from the Vulkan demosaic already with the reconstruction off;
+the reconstruction carries these differences into the censored texels, and the Metal statistics
+cover the whole image where the Vulkan statistics cover the crop.
 
 ### 5.5 Time (2026-11-30)
 
 RTX 3080 Laptop GPU, debug build, wall time of the recording, the submission, and the wait; no
-other GPU job ran. The tests that measured were temporary and are not in the tree.
+other GPU job ran. The tests that measured were temporary and are not in the tree. The validation
+layer was on; a second run without it (`VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation`) gave
+times within 7 % of these tables, and the OpenCL Develop with the opposed method on the same
+photos: RCD 6064 x 4040 32.9 ms off and 50.5 ms on, 8000 x 5320 57.4 ms and 86.8 ms, X-Trans
+60.8 ms and 100.8 ms.
 
 **The reconstruction alone.** The encode function on a kept source and a kept scratch, the best
 of 20 runs after 3 runs to warm up, in two runs of the test. The 2560 and 3840 px sources are the
@@ -312,6 +335,44 @@ reconstruction adds to the LMMSE Develop of 24.5 MP are about 16 ms of allocatio
 kernels. At 2560 px the allocations reuse free blocks of the allocator and take 0.24 ms (6.3 ms
 when the allocator adds a block). The RCD Develop allocates its planes also with the
 reconstruction off, so the reconstruction adds 11 ms there.
+
+### 5.6 Time on the Apple M4 with MoltenVK (2026-11-30)
+
+MacBook with Apple M4 on AC power, MoltenVK 1.4.2, debug build, validation layer off, the same
+temporary tests as section 5.5. The Metal column is the Metal Develop of the same build.
+
+**The reconstruction alone:**
+
+| Source | Size | Encode function | Pack alone | Reconstruction |
+| --- | --- | --- | --- | --- |
+| `street/_DSC0155.NEF`, LMMSE planes | 2560 x 1706 | 3.8 ms | 1.4 ms | 2.4 ms |
+| | 3840 x 2558 | 7.8 ms | 2.9 ms | 4.9 ms |
+| | 6064 x 4040 | 19.1 ms | 6.9 ms | 12.2 ms |
+| `building/_DSC3870.ARW`, LMMSE planes | 2560 x 1702 | 4.8 ms | 1.5 ms | 3.3 ms |
+| | 3840 x 2554 | 11.4 ms | 3.4 ms | 8.0 ms |
+| | 8000 x 5320 | 49.7 ms | 12.3 ms | 37.4 ms |
+| `xtrans_edge/DSCF0019.RAF`, X-Trans RGBA | 2560 x 1690 | 4.7 ms | 1.7 ms | 3.0 ms |
+| | 3840 x 2535 | 9.6 ms | 3.3 ms | 6.3 ms |
+| | 7872 x 5196 | 42.5 ms | 15.9 ms | 26.6 ms |
+
+**The Develop:**
+
+| Photo | Demosaic | Vulkan off | Vulkan on | Metal off | Metal on |
+| --- | --- | --- | --- | --- | --- |
+| 6064 x 4040 | RCD | 212.4 ms | 240.5 ms | 69.1 ms | 115.3 ms |
+| 6064 x 4040 | LMMSE | 32.1 ms | 82.0 ms | | |
+| 8000 x 5320 | RCD | 347.8 ms | 403.2 ms | 122.9 ms | 199.8 ms |
+| 8000 x 5320 | LMMSE | 57.7 ms | 125.5 ms | | |
+| 7872 x 5196 | X-Trans | 161.5 ms | 198.5 ms | 146.9 ms | 214.1 ms |
+
+The reconstruction adds 28 to 68 ms to the Vulkan Develop and 46 to 77 ms to the Metal Develop.
+The allocation of three planes and the scratch takes 13.3 ms at 6064 x 4040 and 28.4 ms at
+8000 x 5320.
+
+The Vulkan RCD demosaic takes most of the gap to Metal: `EncodeBayerRcd` alone takes 128.7 ms
+at 6064 x 4040 and 29.1 ms with plain float operations in place of `AlcedoExactMul` and
+`AlcedoExactAdd`; MoltenVK writes each `NoContraction` operation as a call to a helper marked
+`[[clang::optnone]]` (#1279). On the RTX 3080 Laptop GPU the same function takes 5.6 ms.
 
 ## 6. Tests
 
