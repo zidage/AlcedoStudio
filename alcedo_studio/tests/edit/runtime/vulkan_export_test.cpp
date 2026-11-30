@@ -380,5 +380,47 @@ TEST_F(VulkanExportTest, PreviewThatReusesTheDevelopCreatesNoBuffer) {
   EXPECT_EQ(backend.BufferCreateCount(), 0U);
 }
 
+TEST_F(VulkanExportTest, DevelopRewriteGivesBackTheOldDevelopResultFirst) {
+  // #1271: a Develop that replaces its result needs the memory of the old one for its own
+  // full-resolution images, so the old result goes before the first allocation of the rewrite.
+  auto input = LoadExportInput("raw/street/_DSC0155.NEF");
+  VulkanRenderer       renderer(ExecutorRole::Interactive);
+  PipelineApplyRequest request;
+  request.role                         = ExecutorRole::Interactive;
+  request.decode_res                   = DecodeRes::FULL;
+  request.geometry.resolution.max_edge = 1024;
+  request.geometry.resolution.quality  = RenderQuality::Preview;
+  request.require_host_output          = true;
+  const auto lineage                   = PipelineLineageId::Next();
+  const auto render                    = [&] {
+    const auto snapshot = PipelineGraphSnapshot::Preview(input.document->Freeze(), 1, lineage,
+                                                         transaction_chain_hash_t{});
+    (void)renderer.Render(*snapshot, input.encoded, request);
+  };
+  auto&      images          = renderer.Device().Workspace().Images();
+  const auto develop_results = [&] {
+    const auto ids = images.CurrentValueIds();
+    return std::count_if(ids.begin(), ids.end(), [&](const GraphValueId& id) {
+      return id.producer == input.document->Develop()->Id();
+    });
+  };
+  render();
+  ASSERT_GT(develop_results(), 0);
+
+  auto develop                   = input.document->Develop()->Params().Params();
+  develop.highlights_reconstruct = !develop.highlights_reconstruct;
+  input.document->Develop()->Params().ReplaceParams(develop);
+  auto& backend = renderer.Device().Workspace().Device();
+  backend.FailNextUpload();
+  EXPECT_THROW(render(), std::runtime_error);
+  renderer.Device().WaitIdle();
+  EXPECT_EQ(develop_results(), 0) << "the failed rewrite found the old result already given back";
+
+  const auto before = renderer.Stats().pass;
+  render();
+  EXPECT_EQ(renderer.Stats().pass.sensor_develop_execute, before.sensor_develop_execute + 1U);
+  EXPECT_GT(develop_results(), 0);
+}
+
 }  // namespace
 }  // namespace alcedo

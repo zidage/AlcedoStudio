@@ -87,6 +87,11 @@ class VulkanBackend {
  public:
   static constexpr std::uint32_t kCapabilityVersion    = kVulkanDagBackendCapabilityVersion;
   static constexpr const char*   kName                 = "Vulkan";
+  /// An allocation above the memory limit fails (plan section 4.2), and the limit counts every
+  /// owner of the process on the heap. The runtime therefore gives back device memory that it
+  /// does not need before a Develop allocates its full-resolution images (#1271): the Develop
+  /// results that the Develop replaces, and the session of AI Denoise after its run.
+  static constexpr bool          kEnforcesDeviceMemoryLimit = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
   /// `VK_EXT_memory_priority` value of the allocations of this backend (plan section 4.2, VX5).

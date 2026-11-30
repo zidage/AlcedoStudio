@@ -147,7 +147,7 @@ class PlanExecutor {
           const bool highlights_reconstruct =
               develop_node != nullptr && develop_node->Params().Params().highlights_reconstruct;
           const auto h2d_before = workspace.Device().HostToDeviceBytes();
-          workspace.ReleaseStalePublishedImagesAndIdleTextures();
+          workspace.ReleaseStalePublishedImagesAndIdleTextures(plan.sensor_linear_output);
           {
             GpuWorkSample<Device> gpu(device);
             try {

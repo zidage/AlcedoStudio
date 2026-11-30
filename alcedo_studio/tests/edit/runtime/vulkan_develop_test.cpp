@@ -276,6 +276,24 @@ TEST_F(VulkanDevelopTest, DevelopRecordsIntoOneRecordingWithoutASubmission) {
   EXPECT_TRUE(std::all_of(pixels.begin(), pixels.end(), [](float v) { return std::isfinite(v); }));
 }
 
+TEST_F(VulkanDevelopTest, LargeDevelopCompletesAStageBeforeTheNextOneAllocates) {
+  // #1271: the three RCD planes that a 24 MP Develop gives back are above the stage scratch
+  // size, so the recorded work completes and they are destroyed before the highlight
+  // reconstruction allocates.
+  const auto input = RequireSample(kClippedBayerRaw);
+  ASSERT_NE(input, nullptr);
+  const auto document = MakeDocument(true);
+  const auto plan     = GraphCompiler::Compile(document, input->CompileSource(), RenderRequest{});
+  VulkanRenderDevice device;
+  auto&              backend = device.Workspace().Device();
+  backend.ResetCounters();
+  device.BeginRender();
+  PassEncoder<VulkanBackend, GpuPassKind::UploadRaw>::Encode(device, plan, *input, document);
+  EXPECT_GE(backend.SubmitCount(), 1U);
+  device.EndRender();
+  device.WaitIdle();
+}
+
 TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop) {
   const auto pattern = gpu_dag_test::MakeRggbPattern();
   const auto input   = RawInputLoader::FromUnpackedCfa(

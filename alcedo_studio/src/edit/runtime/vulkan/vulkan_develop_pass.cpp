@@ -59,6 +59,20 @@ auto AcquireRgba(VulkanRenderWorkspace& workspace, const GraphValueId& id, std::
   return workspace.AcquireImageForWrite(id, {width, height, TextureFormat::Rgba32f});
 }
 
+/// The scratch size from which a stage completes the recorded work before the next stage.
+constexpr std::size_t kStageScratchBytes = std::size_t{256} << 20;
+
+/// Completes the work recorded so far when a stage gave back @p scratch_bytes of at least
+/// @ref kStageScratchBytes. The backend destroys a buffer that was given back only when every
+/// batch that can use it is complete, so without this the scratch of a stage stays allocated
+/// while the next stage allocates its own (#1271: a 45 MP Develop then holds about twice the
+/// memory that any one stage needs). A small Develop stays one recording.
+void CompleteStage(VulkanRenderDevice& device, std::size_t scratch_bytes) {
+  if (scratch_bytes >= kStageScratchBytes) {
+    device.Workspace().Device().SynchronizeRecordedWork(device.CommandContext());
+  }
+}
+
 auto CropOrFull(const PreparedRawInput& input, std::uint32_t width, std::uint32_t height) -> RectI {
   if (input.demosaic_output_crop.width > 0 && input.demosaic_output_crop.height > 0) {
     return input.demosaic_output_crop;
@@ -345,6 +359,7 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
     linear.Reset();
     green.Reset();
     if (hlr) {
+      CompleteStage(device, plane_bytes * 2);
       auto reconstructed = backend.CreateBuffer(plane_bytes * 4);
       auto highlight     = CreateHighlightBuffers(backend, width, height);
       vulkan::raw::EncodeHighlightReconstruct(backend, context, {&rgba, 0}, {&reconstructed, 0},
@@ -375,6 +390,7 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   vh.Reset();
   pq.Reset();
   if (hlr) {
+    CompleteStage(device, plane_bytes * 3);
     auto highlight = CreateHighlightBuffers(backend, static_cast<std::uint32_t>(crop.width),
                                             static_cast<std::uint32_t>(crop.height));
     vulkan::raw::EncodeHighlightReconstructPlanarAndPack(
@@ -472,6 +488,11 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
     EncodeRgbInput(device, input, hlr, decoded.Texture());
   } else {
     EncodeCfaInput(device, input, hlr, decoded.Texture(), neural, neural_module);
+  }
+  if (input.dng_warp_rectilinear.has_value() || plan.Contains(GpuPassKind::Lens)) {
+    // The scratch of the input stage (about one full-resolution image or more) goes before the
+    // warp and the lens calibration allocate their full-resolution images.
+    CompleteStage(device, PlaneBytes(out_w, out_h) * 4);
   }
 
   if (input.dng_warp_rectilinear.has_value()) {

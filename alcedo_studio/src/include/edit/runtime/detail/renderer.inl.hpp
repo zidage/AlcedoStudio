@@ -203,9 +203,16 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
   const auto denoise_with_progress = [&](const PreparedRawInput& cfa, std::string_view version,
                                          const std::array<double, 9>& camera) {
     progress.AiDenoiseTiles(0, 0);
-    return ai_denoise_->Denoise(cfa, version, camera, [&](int completed, int total) {
+    auto denoised = ai_denoise_->Denoise(cfa, version, camera, [&](int completed, int total) {
       progress.AiDenoiseTiles(completed, total);
     });
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      // The session keeps its memory arena for the next run (up to 2.7 GB with tiles of 1536),
+      // on the heap that the Develop of this render allocates from next (#1271). The next run
+      // creates the session again.
+      ai_denoise_->Release();
+    }
+    return denoised;
   };
   if (interactive) {
     if (run_ai_denoise) {
