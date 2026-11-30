@@ -461,6 +461,7 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
     std::vector<sl_element_id_t> loaded_order_{};        ///< Photo rows of the thumbnail model.
     int64_t                      loaded_end_ = 0;        ///< Flat mode: loaded occurrence prefix.
     std::vector<int64_t>         unread_occurrences_{};  ///< One occurrence per unread photo.
+    int64_t                      stack_member_splice_ = -1;  ///< First inserted or removed member.
   };
 
   void               ScheduleRefresh(RefreshKind kind);

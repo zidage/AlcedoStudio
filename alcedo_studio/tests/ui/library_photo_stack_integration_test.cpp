@@ -352,6 +352,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
   ASSERT_EQ(result->outcome, PhotoStackCommandResult::Outcome::kSaved);
   ASSERT_TRUE(WaitForLibraryQuery(*host));
   auto* display = host->library_display();
+  QSignalSpy display_resets(display, &QAbstractItemModel::modelReset);
   EXPECT_EQ(display->DisplayCount(), 1);
   EXPECT_EQ(display->LoadedOccurrenceCount(), 1);
   EXPECT_EQ(host->library()->model().count(), 1);
@@ -384,6 +385,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
   thumbs.SetOccurrenceThumbnailVisible("flat-cover", cover_file, cover_image, false, 256);
   EXPECT_FALSE(thumbs.IsThumbnailPinned(cover_file));
   EXPECT_EQ(thumbs.VisibleOccurrenceCount(cover_file), 0);
+  EXPECT_TRUE(display_resets.isEmpty());
 }
 TEST_F(ApplicationModuleHostTestFixture, ImportedRawPhotosCanBeGroupedSavedAndReopened) {
   const auto source_dir = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles";

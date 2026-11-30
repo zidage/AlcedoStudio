@@ -16,6 +16,10 @@
 
 namespace alcedo::ui {
 namespace {
+auto ModelRowCount(int64_t count) -> int {
+  return static_cast<int>(std::min<int64_t>(count, std::numeric_limits<int>::max()));
+}
+
 /// Scalar ID conversion for the existing photo-mode page operations.
 auto PhotoItems(const std::vector<sl_element_id_t>& ids) -> std::vector<AlbumDisplayItem> {
   std::vector<AlbumDisplayItem> items;
@@ -95,9 +99,7 @@ LibraryDisplayModel::LibraryDisplayModel(const AlbumThumbnailModel* photos, QObj
             });
 }
 int LibraryDisplayModel::rowCount(const QModelIndex& parent) const {
-  return parent.isValid()
-             ? 0
-             : static_cast<int>(std::min<int64_t>(total_, std::numeric_limits<int>::max()));
+  return parent.isValid() ? 0 : ModelRowCount(total_);
 }
 QHash<int, QByteArray> LibraryDisplayModel::roleNames() const {
   auto roles = AlbumThumbnailModel::RoleNameTable();
@@ -217,6 +219,36 @@ void LibraryDisplayModel::EndReplace() {
   }
   emit PagesChanged();
 }
+void LibraryDisplayModel::BeginPageUpdate(int64_t total, int64_t first_row) {
+  const int old_count = rowCount();
+  const int new_count = ModelRowCount(total);
+  page_update_delta_ = new_count - old_count;
+  previous_loaded_end_ = ModelRowCount(LoadedEnd());
+  replacing_ = true;
+  const int common_count = std::min(old_count, new_count);
+  const int first = first_row >= 0 ? static_cast<int>(std::min<int64_t>(first_row, common_count))
+                                   : common_count;
+  if (page_update_delta_ > 0) {
+    beginInsertRows({}, first, first + page_update_delta_ - 1);
+  } else if (page_update_delta_ < 0) {
+    beginRemoveRows({}, first, first - page_update_delta_ - 1);
+  }
+}
+
+void LibraryDisplayModel::EndPageUpdate() {
+  const int delta = page_update_delta_;
+  const auto old_end = previous_loaded_end_ + int64_t{std::max(0, delta)};
+  const int end = static_cast<int>(std::min<int64_t>(rowCount(), std::max(old_end, LoadedEnd())));
+  replacing_ = false;
+  if (delta > 0) {
+    endInsertRows();
+  } else if (delta < 0) {
+    endRemoveRows();
+  }
+  if (end > 0) emit dataChanged(index(0), index(end - 1));
+  emit PagesChanged();
+}
+
 void LibraryDisplayModel::StorePage(int64_t first, std::vector<AlbumDisplayItem> items,
                                     size_t max_pages, bool notify) {
   if (items.empty()) return;

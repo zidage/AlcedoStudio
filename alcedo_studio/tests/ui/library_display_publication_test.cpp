@@ -4,6 +4,8 @@
 
 #include <QAbstractItemModelTester>
 #include <QCoreApplication>
+#include <QPersistentModelIndex>
+#include <QSignalSpy>
 #include <QThread>
 #include <algorithm>
 #include <atomic>
@@ -21,6 +23,7 @@
 #include "app/library_search_test_support.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 #include "support/storage_test_access.hpp"
+#include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
 
 namespace alcedo::ui::test {
@@ -226,6 +229,51 @@ TEST_F(LibraryDisplayPublicationTests, DisplayPagesHaveOneOwnerAndReleaseHiddenT
   EXPECT_EQ(library->section_model().LoadedPageCount(), host->library_display()->LoadedPageCount());
   EXPECT_EQ(host->library_display()->LoadedOccurrenceCount(), 3);
   EXPECT_EQ(library->model().items().size(), 3);
+}
+
+TEST_F(LibraryDisplayPublicationTests, StackDisclosureKeepsSurvivingGridIndexesAndTileSlots) {
+  auto* display = host->library_display();
+  JustifiedLayoutModel tiles;
+  tiles.setGeometry(320, 80, 4, 0);
+  tiles.setViewportHeight(400);
+  tiles.setSource(display);
+  QSignalSpy grid_reset(display, &QAbstractItemModel::modelReset);
+  QSignalSpy tiles_reset(&tiles, &QAbstractItemModel::modelReset);
+  QSignalSpy inserted(display, &QAbstractItemModel::rowsInserted);
+  QSignalSpy removed(display, &QAbstractItemModel::rowsRemoved);
+  const QPersistentModelIndex cover(display->index(0));
+  const QPersistentModelIndex following_photo(display->index(1));
+  const int cover_slot = tiles.slotOfIndex(0);
+  const int following_slot = tiles.slotOfIndex(1);
+  ASSERT_GE(cover_slot, 0);
+  ASSERT_GE(following_slot, 0);
+  const auto key = cover.data(LibraryDisplayModel::OccurrenceKey).toString();
+
+  host->library()->ToggleStack(key);
+  ASSERT_TRUE(Settle());
+  ASSERT_EQ(inserted.count(), 1);
+  EXPECT_EQ(inserted.at(0).at(1).toInt(), 1);
+  EXPECT_EQ(inserted.at(0).at(2).toInt(), 3);
+  EXPECT_EQ(cover.row(), 0);
+  EXPECT_TRUE(cover.data(LibraryDisplayModel::StackExpanded).toBool());
+  EXPECT_EQ(following_photo.row(), 4);
+  EXPECT_EQ(following_photo.data(AlbumThumbnailModel::FileId).toUInt(), files[4]);
+  EXPECT_EQ(tiles.slotOfIndex(0), cover_slot);
+  EXPECT_EQ(tiles.slotOfIndex(4), following_slot);
+
+  host->library()->ToggleStack(key);
+  ASSERT_TRUE(Settle());
+  ASSERT_EQ(removed.count(), 1);
+  EXPECT_EQ(removed.at(0).at(1).toInt(), 1);
+  EXPECT_EQ(removed.at(0).at(2).toInt(), 3);
+  EXPECT_EQ(cover.row(), 0);
+  EXPECT_FALSE(cover.data(LibraryDisplayModel::StackExpanded).toBool());
+  EXPECT_EQ(following_photo.row(), 1);
+  EXPECT_EQ(tiles.slotOfIndex(0), cover_slot);
+  EXPECT_EQ(tiles.slotOfIndex(1), following_slot);
+  EXPECT_TRUE(grid_reset.isEmpty());
+  EXPECT_TRUE(tiles_reset.isEmpty());
+  CheckComplete();
 }
 
 TEST_F(LibraryDisplayPublicationTests,

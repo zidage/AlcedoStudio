@@ -302,8 +302,9 @@ void JustifiedLayoutModel::UpdateWindow(WindowChange change) {
   // A photo that leaves (or whose slot is removed) empties its slot; a photo that stays keeps it.
   std::vector<char> photo_changed(static_cast<size_t>(old_slots), 0);
   std::vector<int>  next_window_slot(static_cast<size_t>(new_count), -1);
-  for (int photo = old_first; photo < old_first + old_count; ++photo) {
-    const int slot = window_slot_[static_cast<size_t>(photo - old_first)];
+  for (int slot = 0; slot < old_slots; ++slot) {
+    const int photo = slot_photo_[static_cast<size_t>(slot)];
+    if (photo < 0) continue;
     if (in_new_window(photo) && slot < kept_slots) {
       next_window_slot[static_cast<size_t>(photo - new_first)] = slot;
     } else {
@@ -360,7 +361,7 @@ void JustifiedLayoutModel::UpdateWindow(WindowChange change) {
   const auto notify_of = [&](int slot) {
     const bool has_photo = slot_photo_[static_cast<size_t>(slot)] >= 0;
     if (photo_changed[static_cast<size_t>(slot)] != 0 ||
-        (change == WindowChange::kPhotos && has_photo)) {
+        change == WindowChange::kPhotos) {
       return Notify::kAll;
     }
     return change == WindowChange::kTiles && has_photo ? Notify::kTiles : Notify::kNone;
@@ -406,7 +407,15 @@ void JustifiedLayoutModel::OnSourceRowsInserted(const QModelIndex& parent, int f
   if (parent.isValid() || last < first) {
     return;
   }
-  layout_.Insert(first, AspectRatios(first, last));
+  const int count = last - first + 1;
+  for (auto& photo : slot_photo_) {
+    if (photo >= first) photo += count;
+  }
+  if (qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+  } else {
+    layout_.Insert(first, AspectRatios(first, last));
+  }
   UpdateWindow(WindowChange::kPhotos);
 }
 
@@ -414,7 +423,15 @@ void JustifiedLayoutModel::OnSourceRowsRemoved(const QModelIndex& parent, int fi
   if (parent.isValid() || last < first) {
     return;
   }
-  layout_.Remove(first, last - first + 1);
+  const int count = last - first + 1;
+  for (auto& photo : slot_photo_) {
+    if (photo >= first) photo = photo <= last ? -1 : photo - count;
+  }
+  if (qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+  } else {
+    layout_.Remove(first, count);
+  }
   UpdateWindow(WindowChange::kPhotos);
 }
 
@@ -422,6 +439,12 @@ void JustifiedLayoutModel::OnSourceDataChanged(const QModelIndex& top_left,
                                                const QModelIndex& bottom_right,
                                                const QList<int>&  roles) {
   if (!top_left.isValid() || !bottom_right.isValid()) {
+    return;
+  }
+  if (roles.isEmpty() && qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    // A page publication can replace or evict many aspect ratios at once. Reflow them together.
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+    UpdateWindow(WindowChange::kPhotos);
     return;
   }
   const int first         = top_left.row();

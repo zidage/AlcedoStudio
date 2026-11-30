@@ -11,6 +11,7 @@
 #include <QTimeZone>
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -92,6 +93,50 @@ class ThumbnailModelLoadingGuard {
  private:
   AlbumThumbnailModel& model_;
 };
+
+/// The SQL projection keeps a fragment's cover in place and puts its members directly after it.
+/// Use that row span when the change is one disclosure and known surviving rows still line up.
+auto StackMemberSplice(const LibraryDisplayModel& display,
+                       const std::vector<AlbumStackFragmentKey>& before,
+                       const std::vector<AlbumStackFragmentKey>& after,
+                       const std::vector<AlbumDisplayItem>& result) -> int64_t {
+  const auto delta = static_cast<int64_t>(result.size()) - display.DisplayCount();
+  if (delta == 0) return -1;
+  const auto& fewer = delta > 0 ? before : after;
+  const auto& more = delta > 0 ? after : before;
+  if (fewer.size() + 1 != more.size()) return -1;
+
+  // The expansion owner appends a newly opened fragment and erases a closed one in place.
+  const auto [old_key, new_key] = std::ranges::mismatch(fewer, more);
+  if (new_key == more.end() || !std::equal(old_key, fewer.end(), std::next(new_key), more.end())) {
+    return -1;
+  }
+  const auto cover = std::ranges::find_if(result, [&](const auto& item) {
+    return item.identity.kind == AlbumDisplayKind::kStackRepresentative &&
+           item.identity.fragment == *new_key;
+  });
+  if (cover == result.end() || cover->fragment_match_count - 1 != std::abs(delta)) return -1;
+
+  const auto first = static_cast<int64_t>(cover - result.begin()) + 1;
+  for (const auto& [start, page] : display.pages()) {
+    for (size_t offset = 0; offset < page.size(); ++offset) {
+      const auto position = start + static_cast<int64_t>(offset);
+      if (delta < 0 && position >= first && position < first - delta) {
+        if (page[offset].identity.kind != AlbumDisplayKind::kStackMember ||
+            page[offset].identity.fragment != *new_key) {
+          return -1;
+        }
+        continue;
+      }
+      const auto next = position < first ? position : position + delta;
+      if (next >= static_cast<int64_t>(result.size()) ||
+          page[offset].identity != result[static_cast<size_t>(next)].identity) {
+        return -1;
+      }
+    }
+  }
+  return first;
+}
 }  // namespace
 
 LibraryModule::LibraryModule(ProjectModule* project, QObject* parent)
@@ -1252,6 +1297,11 @@ auto LibraryModule::PlanInPlaceChange(const LibraryQueryInput& input,
                                       LibraryQueryOutput&      output) const -> InPlaceChange {
   auto&         items = output.result_.display_items;
   InPlaceChange change;
+  if (input.read_.mode == AlbumReadMode::kDisplay) {
+    change.stack_member_splice_ = StackMemberSplice(
+        display_model_, accepted_input_->read_.expanded_fragments, input.read_.expanded_fragments,
+        items);
+  }
   if (input.options_.group_field_ == AlbumGroupField::kNone &&
       input.read_.mode == AlbumReadMode::kPhotos) {
     int64_t end = 0;
@@ -1382,6 +1432,8 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
                                        InPlaceChange change, const LibraryQueryOutput& rows) {
   auto&      result    = output.result_;
   const bool grouped   = accepted_options_.group_field_ != AlbumGroupField::kNone;
+  const bool expansion_changed =
+      accepted_input_->read_.expanded_fragments != input.read_.expanded_fragments;
   unpublished_replace_ = false;
 
   // Views read the previous result here (scroll anchor, cell positions).
@@ -1403,7 +1455,11 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
     return !new_items.contains(id) && thumbnail_model_.rowByElementId(id) < 0;
   });
 
-  display_model_.BeginReplace();
+  if (expansion_changed) {
+    display_model_.BeginPageUpdate(result.display_count, change.stack_member_splice_);
+  } else {
+    display_model_.BeginReplace();
+  }
   AcceptQueryInput(input, output);
   thumbnail_model_.applyOrder(
       change.loaded_order_, new_items, static_cast<size_t>(result.unique_file_count_),
@@ -1424,7 +1480,11 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
                                                 result.unique_file_count_, result.display_count);
       });
   thumbs().ReleaseUnloadedThumbnailPins();
-  display_model_.EndReplace();
+  if (expansion_changed) {
+    display_model_.EndPageUpdate();
+  } else {
+    display_model_.EndReplace();
+  }
 
   emit LibraryChangeApplied();
   emit libraryChangeApplied();
@@ -1508,7 +1568,7 @@ void LibraryModule::PublishPage(const LibraryQueryInput& input, LibraryQueryOutp
   loaded_display_end_ = first + static_cast<int64_t>(items.size());
   const bool raw_flat = input.read_.mode == AlbumReadMode::kPhotos &&
                         input.options_.group_field_ == AlbumGroupField::kNone;
-  display_model_.BeginReplace();
+  display_model_.BeginPageUpdate(display_model_.DisplayCount());
   if (raw_flat) {
     const auto install = [&] {
       display_model_.StorePage(first, std::move(items), std::numeric_limits<size_t>::max(), false);
@@ -1527,7 +1587,7 @@ void LibraryModule::PublishPage(const LibraryQueryInput& input, LibraryQueryOutp
     thumbs().ReleaseUnloadedThumbnailPins();
     thumbnail_model_.endReplace();
   }
-  display_model_.EndReplace();
+  display_model_.EndPageUpdate();
   emit CountsChanged();
   if (raw_flat && load_through_ >= loaded_display_end_ && thumbnail_model_.hasMore())
     LoadMoreThumbnails();

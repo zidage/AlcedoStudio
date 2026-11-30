@@ -661,9 +661,10 @@ labels.
   switch), placeholder cards fill the grid area at the current zoom level and
   the empty state stays hidden. Over a kept result (a filter or search change),
   the grid dims to 30 % and a 72 px panel card at its centre holds the 3 x 3
-  mark. An in-place refresh (a rating write) shows no loader. A failed query
-  shows the error in `dangerColor` with a compact Retry `DialogActionButton`. A
-  successful empty filtered result shows No Matching Photos.
+  mark. An in-place refresh, such as a stack toggle or rating write, keeps
+  the grid in place while the query runs. A failed query shows the error in
+  `dangerColor` with a compact Retry `DialogActionButton`. A successful empty
+  filtered result shows No Matching Photos.
 - Load Project (empty Library) and the Export queue button are the neutral
   filled action of `CollectionsPanel.qml` (Import). No gradient and
   no `#457B9D`.

@@ -606,8 +606,8 @@ RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                // Query failure: the last accepted view stays visible and the row offers
-                // Retry. A running read shows the loading grid instead (libraryLoadingShown).
+                // The row reserves space when there is an error to show. The loading grid
+                // handles progress for a read that replaces the result (libraryLoadingShown).
                 RowLayout {
                     id: libraryQueryStateRow
                     objectName: "libraryQueryStateRow"
@@ -616,7 +616,6 @@ RowLayout {
                     anchors.top: parent.top
                     z: 2
                     visible: appModules.library.queryError.length > 0
-                             || appModules.library.queryUpdating
                              || appModules.project.hasUnsavedStackChanges
                              || appModules.photoStacks.error.length > 0
                     spacing: appTheme.spaceSm
@@ -629,13 +628,6 @@ RowLayout {
                             : appModules.project.hasUnsavedStackChanges
                               ? qsTr("Stack changed, but project save failed: %1").arg(appModules.project.stackSaveError)
                               : appModules.photoStacks.error
-                    }
-                    Label {
-                        visible: appModules.library.queryUpdating
-                        text: qsTr("Updating library…")
-                        color: appTheme.textMutedColor
-                        font.family: appTheme.uiFontFamily
-                        font.pixelSize: appTheme.fontSizeCaption
                     }
                     DialogActionButton {
                         visible: appModules.project.hasUnsavedStackChanges

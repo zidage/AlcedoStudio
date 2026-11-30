@@ -34,8 +34,8 @@ namespace alcedo::ui {
  * has `photoIndex` -1, a null tile rectangle, and the role values of a default AlbumItem.
  *
  * A slot whose photo changes gets every role (dataChanged); a photo that stays gets nothing on a
- * scroll and the tile roles on a layout change. A source insert or remove changes the photo of
- * every index after it, so every slot with a photo gets every role. After a layout or source
+ * scroll and the tile roles on a layout change. A source insert or remove shifts the source
+ * indexes of surviving photos without reassigning their slots. After a layout or source
  * change that leaves fewer than half of the slots in use, the model removes the slots from
  * `count` on; a photo of a removed slot moves to an empty kept slot. A source reset resets this
  * model and moves the viewport to the top (viewportReset), so the new result shows from its

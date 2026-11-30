@@ -5136,10 +5136,6 @@ Original source files on disk will be kept.</source>
 </context>
 <context>
     <name>LibraryWorkspace</name>
-    <message>
-        <source>Updating library…</source>
-        <translation>Updating library…</translation>
-    </message>
     <message><source>Stack changed, but project save failed: %1</source><translation>Stack changed, but project save failed: %1</translation></message>
     <message><source>Retry Save</source><translation>Retry Save</translation></message>
     <message><source>Dismiss</source><translation>Dismiss</translation></message>

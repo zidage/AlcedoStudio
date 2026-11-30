@@ -7688,10 +7688,6 @@ Refresh the library afterwards; they are listed under the User category. Import 
 </context>
 <context>
     <name>LibraryWorkspace</name>
-    <message>
-        <source>Updating library…</source>
-        <translation>正在更新图库…</translation>
-    </message>
     <message><source>Stack changed, but project save failed: %1</source><translation>堆叠已更改，但项目保存失败：%1</translation></message>
     <message><source>Retry Save</source><translation>重试保存</translation></message>
     <message><source>Dismiss</source><translation>关闭提示</translation></message>

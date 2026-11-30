@@ -63,6 +63,12 @@ class LibraryDisplayModel final : public QAbstractListModel {
   void                   Install(int64_t total, PageMap pages);
   /// Publish only after all owners have installed the accepted result.
   void                   EndReplace();
+  /// Update the accepted result without resetting its views. For a contiguous insertion or
+  /// removal, first_row identifies the first affected row. Other changes update rows in place
+  /// and insert or remove at the end to adjust the count.
+  void                   BeginPageUpdate(int64_t total, int64_t first_row = -1);
+  /// Publish the structural change and invalidate loaded roles after all owners are ready.
+  void                   EndPageUpdate();
   /// Join overlapping pages and retain the nearest max_pages. Existing entries move into
   /// algorithm output; no page copy is retained. notify=false supports complete publication.
   void StorePage(int64_t first, std::vector<AlbumDisplayItem> items, size_t max_pages,
@@ -113,5 +119,7 @@ class LibraryDisplayModel final : public QAbstractListModel {
   std::vector<AlbumStackFragmentKey> expanded_;
   int64_t                            total_     = 0;
   bool                               replacing_ = false;
+  int                                page_update_delta_ = 0;
+  int                                previous_loaded_end_ = 0;
 };
 }  // namespace alcedo::ui
