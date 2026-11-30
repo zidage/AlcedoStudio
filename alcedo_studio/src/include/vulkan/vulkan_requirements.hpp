@@ -35,11 +35,25 @@ struct VulkanRequirementResult {
 };
 
 /**
- * @brief Finds the queue family of the pipeline queue: the first family with graphics, compute,
+ * @brief Finds the queue family of the display device: the first family with graphics, compute,
  * and timestamps (`timestampValidBits` above 0).
  *
- * The pipeline device and the display device each use queue 0 of this family (plan decision B5),
- * so a device with one queue in the family is sufficient.
+ * The display device (Qt Quick) and the spacer device before it use queue 0 of this family (plan
+ * decision B5), so a device with one queue in the family is sufficient. Every device of the
+ * backend needs this family.
+ */
+[[nodiscard]] auto FindDisplayQueueFamily(const VulkanDeviceCapabilities& capabilities)
+    -> std::optional<uint32_t>;
+
+/**
+ * @brief Finds the queue family of the pipeline queue: the first family with compute and
+ * timestamps and without graphics, else @ref FindDisplayQueueFamily.
+ *
+ * A family without graphics runs on the compute engine of the GPU (NVIDIA family 2), beside the
+ * graphics work of the display and of the desktop compositor. On the graphics family a render
+ * waits for that work: about 8 ms at each preview request of the editor on an RTX 3080 (#1269).
+ * The frame images go to the display device through `VK_QUEUE_FAMILY_EXTERNAL`, so the two
+ * families need not be equal.
  */
 [[nodiscard]] auto FindPipelineQueueFamily(const VulkanDeviceCapabilities& capabilities)
     -> std::optional<uint32_t>;

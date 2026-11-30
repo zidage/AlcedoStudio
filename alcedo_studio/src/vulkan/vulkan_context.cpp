@@ -564,7 +564,8 @@ void VulkanContext::CreateDisplaySpacerDevice() {
   if (capabilities_.vendor_id != kNvidiaVendorId) {
     return;
   }
-  const auto family = FindPipelineQueueFamily(capabilities_);
+  // The family of the display device: the spacer stands in for a device like it.
+  const auto family = FindDisplayQueueFamily(capabilities_);
   if (!family.has_value()) {
     return;
   }
@@ -593,7 +594,13 @@ void VulkanContext::CreateDisplaySpacerDevice() {
 
 void VulkanContext::CreateDisplayDevice(const VulkanInitializationOptions& options) {
 #if defined(_WIN32)
-  const uint32_t family               = pipeline_queue_.family_index;
+  // A graphics family for Qt Quick; the pipeline queue can be on a compute-only family.
+  const auto display_family = FindDisplayQueueFamily(capabilities_);
+  if (!display_family.has_value()) {
+    // SelectVulkanDevice accepts only devices with this family.
+    throw std::logic_error("VulkanContext: the selected device has no display queue family.");
+  }
+  const uint32_t family               = *display_family;
   const auto     presentation_support = reinterpret_cast<GetWin32PresentationSupport>(
       vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceWin32PresentationSupportKHR"));
   if (presentation_support == nullptr ||

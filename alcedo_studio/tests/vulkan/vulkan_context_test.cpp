@@ -167,8 +167,9 @@ TEST_F(VulkanContextTest, CreateOnLocalGpuReportsVulkan13AndAComputeQueue) {
   ASSERT_LT(queue.family_index, capabilities.queue_families.size());
   const auto& family = capabilities.queue_families[queue.family_index];
   EXPECT_NE(family.flags & VK_QUEUE_COMPUTE_BIT, 0U);
-  EXPECT_NE(family.flags & VK_QUEUE_GRAPHICS_BIT, 0U);
   EXPECT_GT(family.timestamp_valid_bits, 0U);
+  // A compute-only family when the device has one (#1269), else the graphics family.
+  EXPECT_EQ(std::optional<uint32_t>(queue.family_index), FindPipelineQueueFamily(capabilities));
 
   const auto& extensions = context.PipelineDeviceExtensions();
   EXPECT_TRUE(std::is_sorted(extensions.begin(), extensions.end()));
