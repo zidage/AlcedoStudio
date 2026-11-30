@@ -429,8 +429,10 @@ void EditorViewportRenderer::fulfillTargetRequests() {
 
   for (const auto& request : unique) {
     // Match the proven QRhiWidget path: allocate the selected slot lazily.
+    // The role picks the stale image that the producer chose to replace; no Ready frame is
+    // superseded here.
     auto prepare    = present_queue_->PrepareWrite(request.width, request.height, session_epoch_,
-                                                   image_identity_);
+                                                   image_identity_, request.frame_role, false);
     int  slot_index = prepare.slot_index;
     if (slot_index < 0) {
       slot_index = request.preferred_slot >= 0 ? request.preferred_slot : 0;

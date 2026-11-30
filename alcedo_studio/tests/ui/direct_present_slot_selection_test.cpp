@@ -6,7 +6,8 @@
 /// @brief The write slot of the next editor frame (#1267). A Vulkan display image stays in use
 /// until the display frames that sampled it complete, so the producer prefers an image that no
 /// display frame reads, then the image of a Ready frame that the new frame supersedes, and adds
-/// an image when every compatible one is still read.
+/// an image when every compatible one is still read: in an empty slot, or in place of an image
+/// of an old size of the same frame role (#1269).
 
 #include <gtest/gtest.h>
 
@@ -86,6 +87,39 @@ TEST(DirectPresentSlotSelectionTest, PendingImageKeepsAnImageOfAnotherSize) {
   EXPECT_EQ(selection.reuse_slot, -1);
 }
 
+/// An idle image of the preview size of the photo before, which last held a frame of this role.
+auto Stale() -> DirectPresentSlotInfo {
+  auto info        = Compatible(false, 1);
+  info.height      = kHeight + 3;
+  info.stale_image = true;
+  return info;
+}
+
+TEST(DirectPresentSlotSelectionTest, PendingImageIsWrittenWhileAStaleImageGetsTheNewSize) {
+  // After a photo of another aspect ratio, the images of the old preview size would otherwise
+  // stay, and every second frame would wait for the display (#1269).
+  const std::array infos{Compatible(true, 2), Displayed(), Stale()};
+  const auto       selection = Select(infos, 0);
+  EXPECT_EQ(selection.slot_index, 2);
+  EXPECT_TRUE(selection.need_create);
+  EXPECT_EQ(selection.reuse_slot, 0);
+}
+
+TEST(DirectPresentSlotSelectionTest, EmptySlotGetsTheImageBeforeAStaleImage) {
+  const std::array infos{Compatible(true, 2), Stale(), DirectPresentSlotInfo{}};
+  const auto       selection = Select(infos, 0);
+  EXPECT_EQ(selection.slot_index, 2);
+  EXPECT_TRUE(selection.need_create);
+  EXPECT_EQ(selection.reuse_slot, 0);
+}
+
+TEST(DirectPresentSlotSelectionTest, IdleImageWinsOverReplacingAStaleImage) {
+  const std::array infos{Compatible(true, 2), Stale(), Compatible(false, 3)};
+  const auto       selection = Select(infos, 0);
+  EXPECT_EQ(selection.slot_index, 2);
+  EXPECT_FALSE(selection.need_create);
+}
+
 auto ReadyOfSameRole() -> DirectPresentSlotInfo {
   auto info         = Displayed();
   info.supersedable = true;
@@ -160,7 +194,8 @@ TEST(DirectPresentSlotSelectionTest, QueueReplacesTheReadyFrameOfTheSameRoleOnly
   ASSERT_TRUE(queue.ConsumeNewestReady(FrameRole::InteractivePrimary, kEpoch, kImage));
   WriteReady(queue, 1, 2);
 
-  // The render thread passes no role: the Ready frame keeps its image, and a new one is made.
+  // Without a role (the render thread passes none for a Ready frame): the Ready frame keeps its
+  // image, and a new one is made.
   const auto renderer = queue.PrepareWrite(kWidth, kHeight, kEpoch, kImage);
   EXPECT_TRUE(renderer.need_create);
   EXPECT_FALSE(renderer.superseded);

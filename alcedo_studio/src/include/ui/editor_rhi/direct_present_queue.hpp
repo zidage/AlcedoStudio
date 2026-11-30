@@ -138,13 +138,16 @@ class DirectPresentQueue final {
   // Producer: select a write slot (legacy SelectDirectPresentWriteSlot rules).
   // Does not block. When need_create is true, the producer must NoteSizeRequest
   // and WaitForWritableSlot after requesting a render-thread update.
-  // @p frame_role: the role of the frame to write. When no Available image is free of display
-  // frames, a Ready frame of that role gives up its image: the new frame supersedes it at
-  // NotifyReady anyway (#1267). The render thread passes none.
+  // @p frame_role: the role of the frame to write. When every image of this size is read by a
+  // display frame, an idle image of another size that last held a frame of this role gets a new
+  // image of this size: frames of that role no longer use the old size (#1269).
+  // @p may_supersede: also, when no Available image is free of display frames, a Ready frame of
+  // @p frame_role gives up its image: the new frame supersedes it at NotifyReady anyway (#1267).
+  // The render thread passes false.
   [[nodiscard]] auto PrepareWrite(int width, int height, std::uint64_t session_epoch,
                                   std::uint64_t            image_identity,
-                                  std::optional<FrameRole> frame_role = std::nullopt)
-      -> PrepareResult;
+                                  std::optional<FrameRole> frame_role    = std::nullopt,
+                                  bool                     may_supersede = true) -> PrepareResult;
 
   void               NoteSizeRequest(const SizeRequest& request);
   void               FailSizeRequest(const SizeRequest& request);
@@ -229,6 +232,8 @@ class DirectPresentQueue final {
     std::uint64_t         sequence       = 0;
     /// Order of the last CompleteRendererRead of the slot; 0: the renderer never read it.
     std::uint64_t         release_order  = 0;
+    /// The role of the last frame written into the image; none for a new image.
+    std::optional<FrameRole> image_role;
   };
 
   [[nodiscard]] auto IsValidSlot(int index) const -> bool;
@@ -237,7 +242,8 @@ class DirectPresentQueue final {
   void               InvalidateTargetsLocked(bool bump_target_generation);
   [[nodiscard]] auto SlotUnavailableLocked(int index) const -> bool;
   [[nodiscard]] auto SelectWriteSlotLocked(int width, int height,
-                                           std::optional<FrameRole> frame_role) -> PrepareResult;
+                                           std::optional<FrameRole> frame_role, bool may_supersede)
+      -> PrepareResult;
   [[nodiscard]] auto MatchesSizeRequestLocked(const SizeRequest& request, int slot_index) const
       -> bool;
 
@@ -281,6 +287,9 @@ struct DirectPresentSlotInfo {
   /// Ready with a frame of the role of the new frame, which supersedes it at NotifyReady anyway.
   /// The renderer never imported that frame, so the write may replace it (#1267).
   bool          supersedable  = false;
+  /// Available with an image of another size that last held a frame of the role of the new
+  /// frame. Frames of that role now have the new size, so none uses the image again (#1269).
+  bool          stale_image   = false;
 };
 
 struct DirectPresentWriteSelection {
