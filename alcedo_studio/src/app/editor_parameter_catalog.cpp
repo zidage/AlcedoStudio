@@ -172,6 +172,7 @@ constexpr std::array kRawMethodOptions = {
     EditorParameterOption{"default", "Auto"},
     EditorParameterOption{"legacy", "Legacy"},
     EditorParameterOption{"neural_engine", "Neural"},
+    EditorParameterOption{"lmmse", "LMMSE"},
 };
 
 constexpr std::array kRawDecodeProperties = {

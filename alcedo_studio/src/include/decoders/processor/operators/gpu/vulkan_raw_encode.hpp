@@ -60,6 +60,16 @@ void EncodeLinearizeRgb(VulkanBackend& backend, VulkanCommandContext& command_co
                         const RawRgbLinearizationParams& params);
 
 /**
+ * @brief The parameter record of the kernels that linearize U16 CFA samples (the OpenCL
+ * `MakeLinearizeParams` of opencl_encode.cpp): the black, the white, and the white balance of
+ * @p linearization, and the CFA of @p width x @p height with @p pattern.
+ */
+[[nodiscard]] auto MakeToLinearRefParameters(const RawLinearizationParams& linearization,
+                                             const RawCfaPattern& pattern, std::uint32_t width,
+                                             std::uint32_t height)
+    -> raw_core_kernels::ToLinearRefParameters;
+
+/**
  * @brief U16 CFA samples to linear F32 samples: black (with the pattern black), white, and the
  * relative as-shot white balance of the color of each sample.
  *

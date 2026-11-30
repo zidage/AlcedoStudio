@@ -19,7 +19,9 @@
 #include "decoders/processor/nn/demosaicnet_preprocess_common.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 #include "decoders/processor/nn/vulkan_demosaicnet.hpp"
+#include "decoders/processor/operators/gpu/vulkan_lmmse_demosaic.hpp"
 #include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
+#include "decoders/processor/raw_demosaic_method.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/develop_raster_input.hpp"
@@ -336,11 +338,73 @@ void EncodeNeural(VulkanRenderDevice& device, const PreparedRawInput& input, boo
   }
 }
 
-/// CFA input: the legacy demosaic (RCD for Bayer, the X-Trans interpolation of VK4), or the Neural
-/// Engine demosaic when @p neural_module is set.
+/// The LMMSE demosaic of a Bayer CFA (vulkan_lmmse_demosaic.hpp). The uploaded samples become the
+/// CFA code in place, and the difference words are a quarter of a plane, so the demosaic holds
+/// three quarters of a plane next to the output image. Without highlight reconstruction the last
+/// kernel writes the output image and no plane of the photo size exists.
+void EncodeBayerLmmse(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
+                      StageOutput& output) {
+  auto&       backend      = device.Workspace().Device();
+  auto&       context      = device.CommandContext();
+  const auto  width        = input.host_extent.width;
+  const auto  height       = input.host_extent.height;
+  const auto& pattern      = input.cfa_pattern.bayer_pattern;
+  // Without highlight reconstruction each sample is clamped to 1 (the rule of the CFA clamp).
+  const float sample_limit = vulkan::raw::LmmseSampleLimit(input.linearization, !hlr);
+  const auto  code_bytes   = vulkan::raw::LmmseCfaCodeBytes(width, height);
+
+  auto        cfa          = backend.CreateBuffer(code_bytes);
+  auto        parameters   = backend.CreateBuffer(vulkan::raw::kToLinearRefParameterBytes);
+  {
+    diag::PreviewSubStageInterval upload(diag::PreviewSubStageKind::Upload);
+    backend.UploadBufferRange(cfa, 0, input.pixels.Span(), context);
+  }
+  {
+    diag::PreviewSubStageInterval linearize(diag::PreviewSubStageKind::Linearize);
+    vulkan::raw::EncodeLmmseCfaCode(backend, context, {&cfa, 0}, {&parameters, 0}, width, height,
+                                    input.linearization, input.cfa_pattern, sample_limit);
+  }
+
+  diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::FullFrame);
+  diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
+  auto difference = backend.CreateBuffer(vulkan::raw::LmmseDifferenceBytes(width, height));
+  vulkan::raw::EncodeLmmseDifference(backend, context, {&cfa, 0}, {&difference, 0}, pattern, width,
+                                     height);
+  const RectI crop = CropOrFull(input, width, height);
+  if (!hlr) {
+    vulkan::raw::EncodeLmmsePackCropInverseOrient(
+        backend, context, {&cfa, 0}, {&difference, 0}, output.Texture(), crop, pattern, width,
+        height, sample_limit, input.linearization.cam_mul, input.sensor.orientation_flip);
+    return;
+  }
+  // The highlight reconstruction reads R, G, B planes.
+  const auto plane_bytes = PlaneBytes(width, height);
+  auto       r           = backend.CreateBuffer(plane_bytes);
+  auto       g           = backend.CreateBuffer(plane_bytes);
+  auto       b           = backend.CreateBuffer(plane_bytes);
+  vulkan::raw::EncodeLmmsePlanes(backend, context, {&cfa, 0}, {&difference, 0}, {&r, 0}, {&g, 0},
+                                 {&b, 0}, pattern, width, height, sample_limit);
+  cfa.Reset();
+  difference.Reset();
+  CompleteStage(device, code_bytes + vulkan::raw::LmmseDifferenceBytes(width, height));
+  auto& decoded   = output.Texture();
+  auto  highlight = CreateHighlightBuffers(backend, static_cast<std::uint32_t>(crop.width),
+                                           static_cast<std::uint32_t>(crop.height));
+  vulkan::raw::EncodeHighlightReconstructPlanarAndPack(
+      backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded, highlight.Scratch(),
+      input.linearization.cam_mul, crop, width, height, input.sensor.orientation_flip);
+}
+
+/// CFA input: the method @p method of a Bayer CFA (RCD for Legacy, or LMMSE), the X-Trans
+/// interpolation of VK4, or the Neural Engine demosaic when @p neural_module is set.
 void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
-                    StageOutput& output, const std::optional<NeuralRequest>& neural,
-                    const VulkanDemosaicNet* neural_module) {
+                    StageOutput& output, RawDemosaicMethod method,
+                    const std::optional<NeuralRequest>& neural,
+                    const VulkanDemosaicNet*            neural_module) {
+  if (method == RawDemosaicMethod::Lmmse) {
+    EncodeBayerLmmse(device, input, hlr, output);
+    return;
+  }
   auto&      backend     = device.Workspace().Device();
   auto&      context     = device.CommandContext();
   const auto width       = input.host_extent.width;
@@ -520,7 +584,9 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
              plan.source.kind == DevelopInputKind::DirectRgb) {
     EncodeRgbInput(device, input, hlr, output);
   } else {
-    EncodeCfaInput(device, input, hlr, output, neural, neural_module);
+    const auto method =
+        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
+    EncodeCfaInput(device, input, hlr, output, method, neural, neural_module);
   }
   if (input.dng_warp_rectilinear.has_value() || plan.Contains(GpuPassKind::Lens)) {
     // The scratch of the input stage (about one full-resolution image or more) goes before the

@@ -446,16 +446,18 @@ TEST(EditorParameterCatalogTest, RawDecodeDefaultsMatchPreviousPanelDefaults) {
 
   // The panel lists the method options in menu order.
   ASSERT_EQ(entry->properties.size(), 2U);
-  ASSERT_EQ(entry->properties[0].options.size(), 3U);
+  ASSERT_EQ(entry->properties[0].options.size(), 4U);
   EXPECT_EQ(entry->properties[0].options[0].value, "default");
   EXPECT_EQ(entry->properties[0].options[0].label, "Auto");
   EXPECT_EQ(entry->properties[0].options[2].value, "neural_engine");
   EXPECT_EQ(entry->properties[0].options[2].label, "Neural");
+  EXPECT_EQ(entry->properties[0].options[3].value, "lmmse");
+  EXPECT_EQ(entry->properties[0].options[3].label, "LMMSE");
 
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson("raw_decode", {{"method", "ahd"}}, current,
                                                    &error)
                    .has_value());
-  EXPECT_EQ(error, "raw_decode.method must be one of: default, legacy, neural_engine");
+  EXPECT_EQ(error, "raw_decode.method must be one of: default, legacy, neural_engine, lmmse");
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson("raw_decode", {{"backend", "cuda"}}, current,
                                                    &error)
                    .has_value());

@@ -47,6 +47,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS rcd_init_and_vh rcd_green_at_rb rcd_pq_dir rcd_rb_at_rb rcd_rb_at_g
     INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
 )
+# The LMMSE Bayer demosaic (Zhang and Wu, 2005), written from the paper: the CFA code in place,
+# the difference words, and the two output kernels.
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP demosaic_lmmse
+    SOURCE "${_alcedo_vulkan_raw_shader_dir}/demosaic_lmmse.slang"
+    KERNELS lmmse_encode_cfa lmmse_estimate_difference lmmse_pack_crop_inverse_orient
+            lmmse_rgb_planes
+)
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP xtrans_interpolate
     SOURCE "${_alcedo_vulkan_raw_shader_dir}/xtrans_interpolate.slang"

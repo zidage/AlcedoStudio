@@ -641,6 +641,10 @@ void ExecuteOpenClDevelop(OpenClRenderDevice& device, const ExecutionPlan& plan,
 
     const auto method =
         ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
+    if (method == RawDemosaicMethod::Lmmse) {
+      throw std::runtime_error(
+          "ExecuteOpenClDevelop: the LMMSE demosaic has no OpenCL implementation");
+    }
     if (method == RawDemosaicMethod::NeuralEngine) {
       diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
       TraceDevelopStage("neural begin");

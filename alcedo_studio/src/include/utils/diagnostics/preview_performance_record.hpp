@@ -98,7 +98,7 @@ enum class PreviewDecodeRes : std::uint8_t { Full = 0, Half, Quarter, Eighth };
 
 enum class PreviewCfaKind : std::uint8_t { Bayer = 0, XTrans, DirectRgb };
 
-enum class PreviewDemosaicMethod : std::uint8_t { Legacy = 0, NeuralEngine };
+enum class PreviewDemosaicMethod : std::uint8_t { Legacy = 0, NeuralEngine, Lmmse };
 
 enum class PreviewDevelopLayout : std::uint8_t { Unknown = 0, FullFrame, Tiled, UploadRgb };
 
@@ -406,6 +406,8 @@ struct PreviewGpuSampleTarget {
       return "legacy";
     case PreviewDemosaicMethod::NeuralEngine:
       return "neural_engine";
+    case PreviewDemosaicMethod::Lmmse:
+      return "lmmse";
   }
   return "legacy";
 }

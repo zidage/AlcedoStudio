@@ -27,10 +27,13 @@
 #include <vector>
 
 #include "../input/prepared_raw_test_support.hpp"
+#include "decoders/processor/operators/gpu/vulkan_lmmse_demosaic.hpp"
+#include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/input/raw_input_loader.hpp"
+#include "edit/runtime/develop_demosaic.hpp"
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/pass_kind.hpp"
@@ -72,10 +75,11 @@ auto LoadEncoded(const std::filesystem::path& path) -> std::shared_ptr<const Pre
   return input;
 }
 
-auto MakeDocument(bool highlights_reconstruct) -> PipelineDocument {
+auto MakeDocument(bool highlights_reconstruct, const char* demosaic_method = "legacy")
+    -> PipelineDocument {
   auto document                  = CreateDefaultPipelineDocument();
   auto payload                   = document.Develop()->Params().Params();
-  payload.demosaic_method        = "legacy";
+  payload.demosaic_method        = demosaic_method;
   payload.highlights_reconstruct = highlights_reconstruct;
   document.Develop()->Params().ReplaceParams(std::move(payload));
   return document;
@@ -326,6 +330,153 @@ TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop)
   device.WaitIdle();
   EXPECT_EQ(backend.TextureCreateCount(), 1U) << "the second Develop creates no output texture";
   EXPECT_EQ(DownloadImage(device, plan.sensor_linear_output), first);
+}
+
+// ---- The LMMSE demosaic ------------------------------------------------------------------------
+
+/// The LMMSE demosaic of @p input with the encode functions of vulkan_lmmse_demosaic.hpp and the
+/// crop, the orientation, and the highlight reconstruction of the Develop: the image that the
+/// Develop with the method `lmmse` must give.
+auto LmmseWithTheEncodeFunctions(const PreparedRawInput& input, bool hlr) -> std::vector<float> {
+  const auto  width   = input.host_extent.width;
+  const auto  height  = input.host_extent.height;
+  const auto& pattern = input.cfa_pattern.bayer_pattern;
+  const float limit   = vulkan::raw::LmmseSampleLimit(input.linearization, !hlr);
+  const int   flip    = input.sensor.orientation_flip;
+  RectI       crop{0, 0, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height)};
+  if (input.demosaic_output_crop.width > 0 && input.demosaic_output_crop.height > 0) {
+    crop = input.demosaic_output_crop;
+  }
+  const bool         turned = flip == 5 || flip == 6;
+  VulkanRenderDevice device;
+  auto&              backend = device.Workspace().Device();
+  auto&              context = device.CommandContext();
+  auto               cfa     = backend.CreateBuffer(vulkan::raw::LmmseCfaCodeBytes(width, height));
+  auto               parameters = backend.CreateBuffer(vulkan::raw::kToLinearRefParameterBytes);
+  auto difference  = backend.CreateBuffer(vulkan::raw::LmmseDifferenceBytes(width, height));
+  auto destination = backend.CreateTexture2D(
+      static_cast<std::uint32_t>(turned ? crop.height : crop.width),
+      static_cast<std::uint32_t>(turned ? crop.width : crop.height), TextureFormat::Rgba32f);
+  backend.UploadBufferRange(cfa, 0, input.pixels.Span(), context);
+  vulkan::raw::EncodeLmmseCfaCode(backend, context, {&cfa, 0}, {&parameters, 0}, width, height,
+                                  input.linearization, input.cfa_pattern, limit);
+  vulkan::raw::EncodeLmmseDifference(backend, context, {&cfa, 0}, {&difference, 0}, pattern, width,
+                                     height);
+  std::vector<float> rgba(static_cast<std::size_t>(crop.width) * crop.height * 4);
+  if (!hlr) {
+    vulkan::raw::EncodeLmmsePackCropInverseOrient(backend, context, {&cfa, 0}, {&difference, 0},
+                                                  destination, crop, pattern, width, height, limit,
+                                                  input.linearization.cam_mul, flip);
+    backend.DownloadTexture2D(destination, std::as_writable_bytes(std::span<float>(rgba)), context);
+    return rgba;
+  }
+  const std::size_t plane_bytes = static_cast<std::size_t>(width) * height * sizeof(float);
+  auto              r           = backend.CreateBuffer(plane_bytes);
+  auto              g           = backend.CreateBuffer(plane_bytes);
+  auto              b           = backend.CreateBuffer(plane_bytes);
+  vulkan::raw::EncodeLmmsePlanes(backend, context, {&cfa, 0}, {&difference, 0}, {&r, 0}, {&g, 0},
+                                 {&b, 0}, pattern, width, height, limit);
+  const auto mask_bytes = vulkan::raw::HighlightMaskBytes(static_cast<std::uint32_t>(crop.width),
+                                                          static_cast<std::uint32_t>(crop.height));
+  auto       mask       = backend.CreateBuffer(mask_bytes);
+  auto       dilated    = backend.CreateBuffer(mask_bytes);
+  auto       statistics = backend.CreateBuffer(vulkan::raw::kHighlightStatisticsBytes);
+  vulkan::raw::EncodeHighlightReconstructPlanarAndPack(
+      backend, context, {&r, 0}, {&g, 0}, {&b, 0}, destination,
+      {.mask = {&mask, 0}, .dilated = {&dilated, 0}, .statistics = {&statistics, 0}},
+      input.linearization.cam_mul, crop, width, height, flip);
+  backend.DownloadTexture2D(destination, std::as_writable_bytes(std::span<float>(rgba)), context);
+  return rgba;
+}
+
+TEST_F(VulkanDevelopTest, LmmseDevelopOfABayerRawEqualsTheLmmseEncodeFunctions) {
+  const auto input = RequireSample(kClippedBayerRaw);
+  ASSERT_NE(input, nullptr);
+  const std::uint32_t width = DevelopWidth(*input);
+  for (const bool hlr : {false, true}) {
+    const auto document = MakeDocument(hlr, "lmmse");
+    // The same kernels with the same parameters give the same bits. The highlight reconstruction
+    // adds its statistics in the order of the invocations, which changes the last bit of a sum.
+    ExpectEqualToReference(hlr ? "LMMSE, highlight reconstruction" : "LMMSE",
+                           LmmseWithTheEncodeFunctions(*input, hlr), RenderVulkan(document, *input),
+                           width, Uniform(hlr ? 1.0e-6 : 0.0), "the LMMSE encode functions");
+  }
+  // The method changes the image: the Develop does not run RCD for it.
+  const auto lmmse  = RenderVulkan(MakeDocument(false, "lmmse"), *input);
+  const auto legacy = RenderVulkan(MakeDocument(false), *input);
+  EXPECT_GT(Compare(legacy, lmmse, Uniform(1.0e-3)).above, 0U);
+}
+
+TEST_F(VulkanDevelopTest, LmmseDevelopHoldsLessThanAPlaneOfScratchBesideTheOutput) {
+  constexpr std::uint32_t kWidth  = 1024;
+  constexpr std::uint32_t kHeight = 768;
+  const auto              pattern = gpu_dag_test::MakeRggbPattern();
+  const auto              input =
+      RawInputLoader::FromUnpackedCfa(gpu_dag_test::MakeU16CfaPlane(kWidth, kHeight, pattern),
+                                      pattern, gpu_dag_test::DefaultLinearization(),
+                                      gpu_dag_test::FullSensor(kWidth, kHeight), DecodeRes::FULL);
+  const std::size_t plane_bytes    = static_cast<std::size_t>(kWidth) * kHeight * sizeof(float);
+  const std::size_t output_bytes   = plane_bytes * 4;
+
+  // The device memory that a Develop holds when its last command is recorded and nothing is
+  // complete: the output image and every scratch range of the method.
+  const auto        recorded_bytes = [&](const char* method, std::uint32_t* buffers) {
+    const auto document = MakeDocument(false, method);
+    const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
+    VulkanRenderDevice device;
+    auto&              backend = device.Workspace().Device();
+    const auto         before  = backend.AllocationTotals();
+    backend.ResetCounters();
+    device.BeginRender();
+    ExecuteVulkanDevelop(device, plan, input, document);
+    const auto bytes = backend.AllocationTotals().live_bytes - before.live_bytes;
+    *buffers         = static_cast<std::uint32_t>(backend.BufferCreateCount());
+    device.EndRender();
+    device.WaitIdle();
+    return bytes;
+  };
+  std::uint32_t     lmmse_buffers  = 0;
+  std::uint32_t     legacy_buffers = 0;
+  const std::size_t lmmse          = recorded_bytes("lmmse", &lmmse_buffers);
+  const std::size_t legacy         = recorded_bytes("legacy", &legacy_buffers);
+  std::printf(
+      "[%u x %u] recorded bytes beside the output of %zu: LMMSE %zu (%u buffers), RCD %zu "
+      "(%u buffers); one plane is %zu\n",
+      kWidth, kHeight, output_bytes, lmmse - output_bytes, lmmse_buffers, legacy - output_bytes,
+      legacy_buffers, plane_bytes);
+  // The CFA code, the parameters, and the difference words.
+  EXPECT_EQ(lmmse_buffers, 3U);
+  EXPECT_LT(lmmse - output_bytes, plane_bytes);
+  // RCD: the CFA upload, the linear plane, and five planes.
+  EXPECT_GT(legacy - output_bytes, plane_bytes * 6);
+}
+
+TEST_F(VulkanDevelopTest, LmmseDevelopOnTheReferenceBackendFailsWithTheMethodName) {
+  // The reference backend (OpenCL or Metal) has no LMMSE demosaic and no other demosaic runs in
+  // its place.
+  const auto pattern = gpu_dag_test::MakeRggbPattern();
+  const auto input   = RawInputLoader::FromUnpackedCfa(
+      gpu_dag_test::MakeU16CfaPlane(96, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
+      gpu_dag_test::FullSensor(96, 64), DecodeRes::FULL);
+  try {
+    (void)RenderReference(MakeDocument(false, "lmmse"), input);
+    ADD_FAILURE() << "the reference backend rendered the LMMSE method";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("LMMSE"), std::string::npos) << error.what();
+  }
+}
+
+TEST(DevelopDemosaicMethodTest, LmmseIsABayerMethodOfTheFullSize) {
+  DevelopPayload payload;
+  payload.demosaic_method = "lmmse";
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0),
+            RawDemosaicMethod::Lmmse);
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0),
+            RawDemosaicMethod::Legacy);
+  // A reduced-resolution input uses Legacy for every method.
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1),
+            RawDemosaicMethod::Legacy);
+  EXPECT_EQ(RawDemosaicMethodToString(RawDemosaicMethod::Lmmse), "lmmse");
 }
 
 // The Neural Engine method runs since phase VK16 (vulkan_neural_develop_test.cpp).

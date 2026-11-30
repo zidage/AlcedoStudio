@@ -17,7 +17,8 @@ namespace alcedo {
  * @brief Resolve the product demosaic method from Develop params and CFA.
  *
  * Reduced-resolution inputs (downsample_passes != 0) always use Legacy.
- * Default is Legacy on Bayer and Neural Engine on X-Trans.
+ * Default is Legacy on Bayer and Neural Engine on X-Trans. LMMSE is a Bayer method: an X-Trans
+ * CFA with it uses Legacy.
  */
 [[nodiscard]] inline auto ResolveDevelopDemosaicMethod(const DevelopPayload& params,
                                                        RawCfaKind cfa_kind,
@@ -27,6 +28,9 @@ namespace alcedo {
     return RawDemosaicMethod::Legacy;
   }
   const auto parsed = RawDemosaicMethodFromString(params.demosaic_method);
+  if (parsed == RawDemosaicMethod::Lmmse && cfa_kind == RawCfaKind::XTrans6x6) {
+    return RawDemosaicMethod::Legacy;
+  }
   if (parsed != RawDemosaicMethod::Default) {
     return parsed;
   }

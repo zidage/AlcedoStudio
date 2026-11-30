@@ -105,40 +105,6 @@ auto PackParams(const char* operation, const VulkanBackend::Texture2D& destinati
   return params;
 }
 
-/// The OpenCL `MakeLinearizeParams` of opencl_encode.cpp.
-auto MakeToLinearRefParameters(const RawLinearizationParams& linearization,
-                               const RawCfaPattern& pattern, std::uint32_t width,
-                               std::uint32_t height) -> raw_core_kernels::ToLinearRefParameters {
-  raw_core_kernels::ToLinearRefParameters record{};
-  auto&                                   wb = record.wb;
-  for (int c = 0; c < 4; ++c) {
-    wb.black_level[c]    = linearization.black_level[c];
-    wb.white_level[c]    = linearization.white_level[c];
-    wb.wb_multipliers[c] = linearization.cam_mul[c];
-  }
-  wb.apply_white_balance = linearization.apply_as_shot_wb != 0 ? 1 : 0;
-  wb.black_tile_width    = linearization.black_tile_width;
-  wb.black_tile_height   = linearization.black_tile_height;
-  std::copy(std::begin(linearization.pattern_black), std::end(linearization.pattern_black),
-            std::begin(wb.pattern_black));
-
-  auto& cfa  = record.pattern;
-  cfa.width  = static_cast<std::int32_t>(width);
-  cfa.height = static_cast<std::int32_t>(height);
-  if (pattern.kind == RawCfaKind::XTrans6x6) {
-    cfa.tile_width  = 6;
-    cfa.tile_height = 6;
-    std::copy(std::begin(pattern.xtrans_pattern.raw_fc), std::end(pattern.xtrans_pattern.raw_fc),
-              std::begin(cfa.raw_fc));
-  } else {
-    cfa.tile_width  = 2;
-    cfa.tile_height = 2;
-    std::copy(std::begin(pattern.bayer_pattern.raw_fc), std::end(pattern.bayer_pattern.raw_fc),
-              std::begin(cfa.raw_fc));
-  }
-  return record;
-}
-
 constexpr float kHilightMagic = 0.987F;
 constexpr float kChromaRingLo = 0.2F;
 
@@ -193,6 +159,39 @@ void ClearHighlightStatistics(VulkanBackend& backend, VulkanCommandContext& comm
 }
 
 }  // namespace
+
+auto MakeToLinearRefParameters(const RawLinearizationParams& linearization,
+                               const RawCfaPattern& pattern, std::uint32_t width,
+                               std::uint32_t height) -> raw_core_kernels::ToLinearRefParameters {
+  raw_core_kernels::ToLinearRefParameters record{};
+  auto&                                   wb = record.wb;
+  for (int c = 0; c < 4; ++c) {
+    wb.black_level[c]    = linearization.black_level[c];
+    wb.white_level[c]    = linearization.white_level[c];
+    wb.wb_multipliers[c] = linearization.cam_mul[c];
+  }
+  wb.apply_white_balance = linearization.apply_as_shot_wb != 0 ? 1 : 0;
+  wb.black_tile_width    = linearization.black_tile_width;
+  wb.black_tile_height   = linearization.black_tile_height;
+  std::copy(std::begin(linearization.pattern_black), std::end(linearization.pattern_black),
+            std::begin(wb.pattern_black));
+
+  auto& cfa  = record.pattern;
+  cfa.width  = static_cast<std::int32_t>(width);
+  cfa.height = static_cast<std::int32_t>(height);
+  if (pattern.kind == RawCfaKind::XTrans6x6) {
+    cfa.tile_width  = 6;
+    cfa.tile_height = 6;
+    std::copy(std::begin(pattern.xtrans_pattern.raw_fc), std::end(pattern.xtrans_pattern.raw_fc),
+              std::begin(cfa.raw_fc));
+  } else {
+    cfa.tile_width  = 2;
+    cfa.tile_height = 2;
+    std::copy(std::begin(pattern.bayer_pattern.raw_fc), std::end(pattern.bayer_pattern.raw_fc),
+              std::begin(cfa.raw_fc));
+  }
+  return record;
+}
 
 void EncodeLinearizeRgb(VulkanBackend& backend, VulkanCommandContext& command_context,
                         VulkanBufferView rgba, std::uint32_t width, std::uint32_t height,

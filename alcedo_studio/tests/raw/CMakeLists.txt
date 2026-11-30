@@ -55,6 +55,19 @@ if(ALCEDO_CUDA_ENABLED AND ALCEDO_OPENCL_ENABLED)
   alcedo_register_test_target(OpenClCudaFullPipelineBenchmark raw gpu)
 endif()
 
+# The Vulkan LMMSE Bayer demosaic against a host form of its equations, and its error against RCD.
+if(ALCEDO_VULKAN_ENABLED)
+  add_executable(VulkanLmmseDemosaicTest ${ALCEDO_TEST_ROOT}/raw/vulkan_lmmse_demosaic_test.cpp)
+  target_include_directories(VulkanLmmseDemosaicTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanLmmseDemosaicTest PRIVATE
+    GTest::gtest_main RawProcessorOpVulkan EditInput)
+  add_dependencies(VulkanLmmseDemosaicTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanLmmseDemosaicTest TEST_PREFIX "VulkanLmmseDemosaicTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;raw;vulkan")
+  alcedo_register_test_target(VulkanLmmseDemosaicTest gpu)
+endif()
+
 # The Vulkan RAW encode functions against the OpenCL ones on the same GPU, on a real Bayer RAW and
 # a real X-Trans RAW (#1036, phase VK4, decision B9). The OpenCL side runs the product functions.
 if(ALCEDO_VULKAN_ENABLED AND ALCEDO_OPENCL_ENABLED)

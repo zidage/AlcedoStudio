@@ -310,6 +310,10 @@ void ExecuteCudaSensorDemosaicAndPack(CudaRenderDevice& device, const PreparedRa
   const bool hlr = params.highlights_reconstruct;
   const auto method =
       ResolveDevelopDemosaicMethod(params, input.cfa_pattern.kind, input.downsample_passes);
+  if (method == RawDemosaicMethod::Lmmse) {
+    throw std::runtime_error(
+        "ExecuteCudaSensorDemosaicAndPack: the LMMSE demosaic has no CUDA implementation");
+  }
   if (method == RawDemosaicMethod::NeuralEngine) {
     diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
     DemosaicNeuralEngine(device, input, linear, packed, hlr, stream);

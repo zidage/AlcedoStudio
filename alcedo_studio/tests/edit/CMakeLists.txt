@@ -210,7 +210,7 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   add_executable(VulkanDevelopTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_develop_test.cpp)
   target_include_directories(VulkanDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
+    GTest::gtest_main EditRuntimeVulkanPasses RawProcessorOpVulkan EditInput EditGraph)
   if(ALCEDO_OPENCL_ENABLED)
     target_link_libraries(VulkanDevelopTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
   else()

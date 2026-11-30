@@ -61,7 +61,9 @@ endif()
 # src/vulkan/CMakeLists.txt.
 if(ALCEDO_VULKAN_ENABLED)
     def_library(RawProcessorOpVulkan
-        SOURCES ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_raw_encode.cpp
+        SOURCES
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_raw_encode.cpp
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_lmmse_demosaic.cpp
         PUBLIC_DEPS EditRuntimeVulkan
     )
 endif()

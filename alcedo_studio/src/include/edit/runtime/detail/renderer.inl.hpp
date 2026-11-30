@@ -314,7 +314,8 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
                                                                   prepared.CompileSource());
     develop.demosaic         = method == RawDemosaicMethod::NeuralEngine
                                    ? diag::PreviewDemosaicMethod::NeuralEngine
-                                   : diag::PreviewDemosaicMethod::Legacy;
+                               : method == RawDemosaicMethod::Lmmse ? diag::PreviewDemosaicMethod::Lmmse
+                                                                    : diag::PreviewDemosaicMethod::Legacy;
     develop.highlights_reconstruct =
         develop_node != nullptr && develop_node->Params().Params().highlights_reconstruct;
     develop.downsample_passes = prepared.downsample_passes;
