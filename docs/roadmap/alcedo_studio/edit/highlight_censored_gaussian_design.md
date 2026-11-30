@@ -372,7 +372,9 @@ The allocation of three planes and the scratch takes 13.3 ms at 6064 x 4040 and 
 The Vulkan RCD demosaic takes most of the gap to Metal: `EncodeBayerRcd` alone takes 128.7 ms
 at 6064 x 4040 and 29.1 ms with plain float operations in place of `AlcedoExactMul` and
 `AlcedoExactAdd`; MoltenVK writes each `NoContraction` operation as a call to a helper marked
-`[[clang::optnone]]` (#1279). On the RTX 3080 Laptop GPU the same function takes 5.6 ms.
+`[[clang::optnone]]` (#1279). On the RTX 3080 Laptop GPU the same function takes 5.6 ms. RCD is to
+be deprecated (user decision 2026-11-30), so #1279 is closed without a change; the LMMSE kernels use
+plain float operations and run on MoltenVK at the speed of the table above.
 
 ## 6. Tests
 
