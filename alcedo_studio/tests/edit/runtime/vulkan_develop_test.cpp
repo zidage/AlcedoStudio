@@ -5,7 +5,9 @@
 // The Develop pass of the Vulkan backend against the Develop pass of a reference backend on the
 // same GPU (#1036, phase VK6, decision B9). The reference backend is OpenCL when the build has
 // OpenCL (Windows), else Metal (macOS, where the build has no OpenCL). Both sides run the product
-// functions on the same prepared input and compare `develop.sensor_linear`.
+// functions on the same prepared input and compare `develop.sensor_linear`. With highlight
+// reconstruction the Vulkan Develop has the method of #1275, which the reference backends do not
+// have: those cases compare the Develop with the chain of the Vulkan encode functions.
 
 #include <gtest/gtest.h>
 
@@ -27,12 +29,14 @@
 #include <vector>
 
 #include "../input/prepared_raw_test_support.hpp"
+#include "decoders/processor/operators/gpu/vulkan_highlight_reconstruct.hpp"
 #include "decoders/processor/operators/gpu/vulkan_lmmse_demosaic.hpp"
 #include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/input/raw_input_loader.hpp"
+#include "edit/runtime/develop_ai_denoise.hpp"
 #include "edit/runtime/develop_demosaic.hpp"
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
@@ -129,17 +133,13 @@ class VulkanDevelopTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
     return input;
   }
 
-  /// The Develop of @p input on both backends, with highlight reconstruction off and on.
-  static void ExpectBothHighlightModesEqual(const std::string& label, const PreparedRawInput& input,
-                                            const Tolerance& tolerance) {
-    const std::uint32_t width = DevelopWidth(input);
-    for (const bool hlr : {false, true}) {
-      const auto document = MakeDocument(hlr);
-      const auto vulkan   = RenderVulkan(document, input);
-      const auto expected = RenderReference(document, input);
-      ExpectEqualToReference(label + (hlr ? ", highlight reconstruction" : ""), expected, vulkan,
-                             width, tolerance);
-    }
+  /// The Develop of @p input without highlight reconstruction on both backends.
+  static void ExpectDevelopEqualsTheReferenceBackend(const std::string&      label,
+                                                     const PreparedRawInput& input,
+                                                     const Tolerance&        tolerance) {
+    const auto document = MakeDocument(false);
+    ExpectEqualToReference(label, RenderReference(document, input), RenderVulkan(document, input),
+                           DevelopWidth(input), tolerance);
   }
 };
 
@@ -179,21 +179,125 @@ TEST_F(VulkanDevelopTest, BayerRawEqualsTheReferenceBackend) {
   const auto input = RequireSample(kClippedBayerRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::Bayer2x2);
-  ExpectBothHighlightModesEqual("Bayer NEF", *input, DemosaicTolerance());
+  ExpectDevelopEqualsTheReferenceBackend("Bayer NEF", *input, DemosaicTolerance());
 }
 
 TEST_F(VulkanDevelopTest, XTransRawEqualsTheReferenceBackend) {
   const auto input = RequireSample(kXTransRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::XTrans6x6);
-  ExpectBothHighlightModesEqual("X-Trans RAF", *input, DemosaicTolerance());
+  ExpectDevelopEqualsTheReferenceBackend("X-Trans RAF", *input, DemosaicTolerance());
 }
 
 TEST_F(VulkanDevelopTest, LinearDngEqualsTheReferenceBackend) {
   const auto input = RequireSample(kLinearDng);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->input_kind, RawInputKind::DebayeredRgb);
-  ExpectBothHighlightModesEqual("linear DNG", *input, kDevelopTolerance);
+  ExpectDevelopEqualsTheReferenceBackend("linear DNG", *input, kDevelopTolerance);
+}
+
+// ---- Highlight reconstruction
+// --------------------------------------------------------------------
+
+auto CropOf(const PreparedRawInput& input) -> RectI {
+  if (input.demosaic_output_crop.width > 0 && input.demosaic_output_crop.height > 0) {
+    return input.demosaic_output_crop;
+  }
+  return RectI{0, 0, static_cast<std::int32_t>(input.host_extent.width),
+               static_cast<std::int32_t>(input.host_extent.height)};
+}
+
+/// The Develop of @p input with highlight reconstruction and the legacy demosaic, recorded with the
+/// encode functions: the linearization, the demosaic (RCD for Bayer, the X-Trans interpolation),
+/// and the reconstruction with the pack (vulkan_highlight_reconstruct.hpp).
+auto HighlightDevelopWithTheEncodeFunctions(const PreparedRawInput& input) -> std::vector<float> {
+  const auto         width  = input.host_extent.width;
+  const auto         height = input.host_extent.height;
+  const auto         count  = static_cast<std::size_t>(width) * height;
+  const RectI        crop   = CropOf(input);
+  const int          flip   = input.sensor.orientation_flip;
+  const bool         turned = flip == 5 || flip == 6;
+  VulkanRenderDevice device;
+  auto&              backend     = device.Workspace().Device();
+  auto&              context     = device.CommandContext();
+  auto               destination = backend.CreateTexture2D(
+      static_cast<std::uint32_t>(turned ? crop.height : crop.width),
+      static_cast<std::uint32_t>(turned ? crop.width : crop.height), TextureFormat::Rgba32f);
+  auto       scratch = backend.CreateBuffer(vulkan::raw::HighlightScratchBytes(
+      static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)));
+  const auto cam     = std::span<const float, 4>(input.linearization.cam_mul);
+  auto       upload  = backend.CreateBuffer(input.pixels.ByteCount());
+  backend.UploadBufferRange(upload, 0, input.pixels.Span(), context);
+  if (input.input_kind == RawInputKind::DebayeredRgb) {
+    EXPECT_TRUE(input.rgb_linearization.has_value());
+    vulkan::raw::EncodeLinearizeRgb(backend, context, {&upload, 0}, width, height,
+                                    DevelopRgbLinearization(input, true));
+    vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&upload, 0}, destination,
+                                            {&scratch, 0}, cam, crop, width, height, flip);
+  } else {
+    auto linear     = backend.CreateBuffer(count * sizeof(float));
+    auto parameters = backend.CreateBuffer(vulkan::raw::kToLinearRefParameterBytes);
+    vulkan::raw::EncodeToLinearRef(backend, context, {&upload, 0}, {&linear, 0}, {&parameters, 0},
+                                   width, height, input.linearization, input.cfa_pattern);
+    if (input.cfa_pattern.kind == RawCfaKind::XTrans6x6) {
+      auto green             = backend.CreateBuffer(count * sizeof(float));
+      auto rgba              = backend.CreateBuffer(count * 4 * sizeof(float));
+      auto xtrans_parameters = backend.CreateBuffer(vulkan::raw::kXTransParameterBytes);
+      vulkan::raw::EncodeXTrans(backend, context, {&linear, 0}, {&green, 0}, {&rgba, 0},
+                                {&xtrans_parameters, 0}, input.cfa_pattern.xtrans_pattern, width,
+                                height, input.downsample_passes == 0 ? 3 : 1);
+      vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, destination,
+                                              {&scratch, 0}, cam, crop, width, height, flip);
+      backend.SynchronizeRecordedWork(context);
+    } else {
+      auto r  = backend.CreateBuffer(count * sizeof(float));
+      auto g  = backend.CreateBuffer(count * sizeof(float));
+      auto b  = backend.CreateBuffer(count * sizeof(float));
+      auto vh = backend.CreateBuffer(count * sizeof(float));
+      auto pq = backend.CreateBuffer(count * sizeof(float));
+      vulkan::raw::EncodeBayerRcd(
+          backend, context, {&linear, 0},
+          vulkan::raw::RcdPlanes{
+              .r = {&r, 0}, .g = {&g, 0}, .b = {&b, 0}, .vh = {&vh, 0}, .pq = {&pq, 0}},
+          input.cfa_pattern.bayer_pattern, width, height);
+      vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0},
+                                                destination, {&scratch, 0}, cam, crop, width,
+                                                height, flip);
+      backend.SynchronizeRecordedWork(context);
+    }
+  }
+  std::vector<float> rgba(static_cast<std::size_t>(crop.width) * crop.height * 4);
+  backend.DownloadTexture2D(destination, std::as_writable_bytes(std::span<float>(rgba)), context);
+  return rgba;
+}
+
+/// The Develop of @p input with highlight reconstruction equals the encode functions: the same
+/// kernels with the same parameters give the same bits.
+void ExpectHighlightDevelopEqualsTheEncodeFunctions(const std::string&      label,
+                                                    const PreparedRawInput& input) {
+  ExpectEqualToReference(label + ", highlight reconstruction",
+                         HighlightDevelopWithTheEncodeFunctions(input),
+                         RenderVulkan(MakeDocument(true), input), DevelopWidth(input), Uniform(0.0),
+                         "the encode functions");
+}
+
+TEST_F(VulkanDevelopTest, HighlightDevelopOfABayerRawEqualsTheEncodeFunctions) {
+  const auto input = RequireSample(kClippedBayerRaw);
+  ASSERT_NE(input, nullptr);
+  ExpectHighlightDevelopEqualsTheEncodeFunctions("Bayer NEF", *input);
+}
+
+TEST_F(VulkanDevelopTest, HighlightDevelopOfAnXTransRawEqualsTheEncodeFunctions) {
+  const auto input = RequireSample(kXTransRaw);
+  ASSERT_NE(input, nullptr);
+  ExpectHighlightDevelopEqualsTheEncodeFunctions("X-Trans RAF", *input);
+}
+
+TEST_F(VulkanDevelopTest, HighlightDevelopOfALinearDngEqualsTheEncodeFunctions) {
+  const auto input = RequireSample(kLinearDng);
+  ASSERT_NE(input, nullptr);
+  ASSERT_EQ(input->input_kind, RawInputKind::DebayeredRgb);
+  ExpectHighlightDevelopEqualsTheEncodeFunctions("linear DNG", *input);
 }
 
 TEST_F(VulkanDevelopTest, DngWarpOfARealDngEqualsTheReferenceBackend) {
@@ -313,9 +417,9 @@ TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop)
   device.BeginRender();
   ExecuteVulkanDevelop(device, plan, input, document);
   // The output texture; the buffers: the CFA upload, the linear plane, the parameters, five RCD
-  // planes, two highlight masks, the statistics.
+  // planes, the highlight scratch.
   EXPECT_EQ(backend.TextureCreateCount(), 1U);
-  EXPECT_EQ(backend.BufferCreateCount(), 11U);
+  EXPECT_EQ(backend.BufferCreateCount(), 9U);
   // PlanExecutor waits after the Develop pass; then only the output is live.
   backend.SynchronizeRecordedWork(device.CommandContext());
   EXPECT_EQ(backend.RetiredResourceCount(), 0U);
@@ -376,15 +480,11 @@ auto LmmseWithTheEncodeFunctions(const PreparedRawInput& input, bool hlr) -> std
   auto              b           = backend.CreateBuffer(plane_bytes);
   vulkan::raw::EncodeLmmsePlanes(backend, context, {&cfa, 0}, {&difference, 0}, {&r, 0}, {&g, 0},
                                  {&b, 0}, pattern, width, height, limit);
-  const auto mask_bytes = vulkan::raw::HighlightMaskBytes(static_cast<std::uint32_t>(crop.width),
-                                                          static_cast<std::uint32_t>(crop.height));
-  auto       mask       = backend.CreateBuffer(mask_bytes);
-  auto       dilated    = backend.CreateBuffer(mask_bytes);
-  auto       statistics = backend.CreateBuffer(vulkan::raw::kHighlightStatisticsBytes);
-  vulkan::raw::EncodeHighlightReconstructPlanarAndPack(
-      backend, context, {&r, 0}, {&g, 0}, {&b, 0}, destination,
-      {.mask = {&mask, 0}, .dilated = {&dilated, 0}, .statistics = {&statistics, 0}},
-      input.linearization.cam_mul, crop, width, height, flip);
+  auto scratch = backend.CreateBuffer(vulkan::raw::HighlightScratchBytes(
+      static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)));
+  vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0},
+                                            destination, {&scratch, 0}, input.linearization.cam_mul,
+                                            crop, width, height, flip);
   backend.DownloadTexture2D(destination, std::as_writable_bytes(std::span<float>(rgba)), context);
   return rgba;
 }
@@ -395,11 +495,10 @@ TEST_F(VulkanDevelopTest, LmmseDevelopOfABayerRawEqualsTheLmmseEncodeFunctions) 
   const std::uint32_t width = DevelopWidth(*input);
   for (const bool hlr : {false, true}) {
     const auto document = MakeDocument(hlr, "lmmse");
-    // The same kernels with the same parameters give the same bits. The highlight reconstruction
-    // adds its statistics in the order of the invocations, which changes the last bit of a sum.
+    // The same kernels with the same parameters give the same bits.
     ExpectEqualToReference(hlr ? "LMMSE, highlight reconstruction" : "LMMSE",
                            LmmseWithTheEncodeFunctions(*input, hlr), RenderVulkan(document, *input),
-                           width, Uniform(hlr ? 1.0e-6 : 0.0), "the LMMSE encode functions");
+                           width, Uniform(0.0), "the LMMSE encode functions");
   }
   // The method changes the image: the Develop does not run RCD for it.
   const auto lmmse  = RenderVulkan(MakeDocument(false, "lmmse"), *input);

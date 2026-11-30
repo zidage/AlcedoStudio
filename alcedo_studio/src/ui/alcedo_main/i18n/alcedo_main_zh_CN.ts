@@ -188,6 +188,10 @@
         <translation>神经网络去马赛克</translation>
     </message>
     <message>
+        <source>Highlight reconstruction</source>
+        <translation>高光重建</translation>
+    </message>
+    <message>
         <source>Inpaint-opposed highlight reconstruction</source>
         <translation>Inpaint-opposed 高光重建</translation>
     </message>

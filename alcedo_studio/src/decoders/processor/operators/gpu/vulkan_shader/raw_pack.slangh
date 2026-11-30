@@ -3,9 +3,9 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The pack parameters and the orientation rule of opencl_shader/cvt_ref_space.cl, shared by the
-// pack kernels of raw_pack.slang (phase VK4) and the planar highlight kernel of
-// highlight_reconstruct.slang (phase VK5). The host struct is raw_pack_kernels::PackOrientParams
-// of include/vulkan/vulkan_raw_pack_kernels.hpp.
+// pack kernels of raw_pack.slang (phase VK4), demosaic_lmmse.slang, and the highlight kernel of
+// highlight_censored_gaussian.slang. The host struct is raw_pack_kernels::PackOrientParams of
+// include/vulkan/vulkan_raw_pack_kernels.hpp.
 
 #pragma once
 

@@ -99,7 +99,7 @@ void EncodeLmmsePackCropInverseOrient(VulkanBackend& backend, VulkanCommandConte
 
 /**
  * @brief Writes the demosaic result as white balanced linear R, G, B planes of the CFA size, the
- * input of `EncodeHighlightReconstructPlanarAndPack`. One dispatch.
+ * input of `EncodeHighlightPlanesAndPack`. One dispatch.
  *
  * @param r, g, b width * height float values each (4-byte aligned).
  */

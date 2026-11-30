@@ -1831,6 +1831,10 @@ the comparison support of real RAW inputs). VK3 (`RecordKernelDispatch`, `Encode
   | `dng_warp` | `warp_rectilinear_rgba32f` | `vulkan_dng_warp_kernels.hpp` |
   | `lens_calib` | `edit_geometry_lens_vignetting_rgba32f`, `edit_geometry_lens_warp_rgba32f` | `vulkan_lens_calib_kernels.hpp` |
 
+- Replaced 2026-11-30 (#1275): the Vulkan Develop now uses the highlight reconstruction of
+  `highlight_censored_gaussian_design.md` (group `highlight_censored_gaussian`). The group
+  `highlight_reconstruct`, its header, and `VulkanHighlightReconstructTest` moved unchanged to
+  `alcedo_studio/deprecated/opposed_highlight_reconstruction/`. The record below is the VK5 state.
 - Tests: `tests/raw/vulkan_highlight_reconstruct_test.cpp` (`VulkanHighlightReconstructTest`),
   `tests/edit/runtime/vulkan_lens_calib_test.cpp` (`VulkanLensCalibTest`, with
   `lens_warp_test_support.hpp`), and `tests/edit/runtime/vulkan_dng_warp_test.cpp`

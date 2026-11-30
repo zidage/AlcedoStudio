@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](docs/supported_raw_formats.md) and [supported cameras](docs/supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
 
-It offers two demosaicing methods. RCD is the default for Bayer sensors, and the Neural Engine, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction based on an improved inpaint-opposed method from darktable and RawTherapee, lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+It offers two demosaicing methods. RCD is the default for Bayer sensors, and the Neural Engine, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004) on the Vulkan and Metal backends (the deprecated OpenCL and CUDA backends use an improved inpaint-opposed method from darktable and RawTherapee), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
 
 ### Scene-Referred Color Pipeline
 
@@ -200,7 +200,8 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - AI Masks use [SAM 2.1](https://github.com/facebookresearch/sam2) (Hiera tiny) for point, path, and box selection, and [S3OD](https://github.com/KupynOrest/s3od) ([s3od-synth weights](https://huggingface.co/okupyn/s3od-synth), with a [DINOv3](https://github.com/facebookresearch/dinov3) image encoder) for Subject matting.
 - Camera color matrices from [rawtoaces-data](https://github.com/AcademySoftwareFoundation/rawtoaces-data).
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
-- Inpaint-opposed highlight reconstruction adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
+- Highlight reconstruction of the Vulkan and Metal backends written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
+- Inpaint-opposed highlight reconstruction of the deprecated OpenCL and CUDA backends adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
 - RCD demosaicing adapted from [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing).
 - OpenDRT ported from Jed Smith's [open-display-transform](https://github.com/jedypod/open-display-transform).
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).

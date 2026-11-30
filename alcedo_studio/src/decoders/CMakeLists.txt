@@ -56,14 +56,16 @@ if(ALCEDO_OPENCL_ENABLED)
 endif()
 
 # --- RawProcessorOpVulkan: the Vulkan RAW encode functions (#1036, phases VK4 and VK5) ---
-# The Vulkan forms of the OpenCL RAW encode functions of the Develop pass. The kernels are the
-# groups raw_core, debayer_rcd, xtrans_interpolate, raw_pack, and highlight_reconstruct of
+# The Vulkan forms of the OpenCL RAW encode functions of the Develop pass, the LMMSE demosaic, and
+# the highlight reconstruction of #1275. The kernels are the groups raw_core, debayer_rcd,
+# demosaic_lmmse, xtrans_interpolate, raw_pack, and highlight_censored_gaussian of
 # src/vulkan/CMakeLists.txt.
 if(ALCEDO_VULKAN_ENABLED)
     def_library(RawProcessorOpVulkan
         SOURCES
             ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_raw_encode.cpp
             ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_lmmse_demosaic.cpp
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_highlight_reconstruct.cpp
         PUBLIC_DEPS EditRuntimeVulkan
     )
 endif()

@@ -6,6 +6,7 @@
 
 #ifdef HAVE_METAL
 
+#include <cstddef>
 #include <cstdint>
 
 #include "decoders/dng_default_crop.hpp"
@@ -38,9 +39,17 @@ void EncodeXTrans(void* command_buffer, void* linear_cfa, void* green, void* rgb
                   const XTransPattern6x6& pattern, std::uint32_t width, std::uint32_t height,
                   int passes);
 
-void EncodeHighlightReconstruct(void* command_buffer, void* src_rgba, void* dst_rgba,
-                                void* stats_buffer, std::uint32_t stats_offset,
-                                const float* cam_mul, std::uint32_t width, std::uint32_t height);
+/// Bytes of the scratch of @ref EncodeHighlightReconstruct for a @p width x @p height region:
+/// the moment pyramid and the combined pyramid of the method of #1275.
+[[nodiscard]] auto HighlightScratchBytes(std::uint32_t width, std::uint32_t height) -> std::size_t;
+
+/// The highlight reconstruction by a local censored Gaussian estimate (#1275,
+/// highlight_censored_gaussian.metal) of the RGBA32F texture @p src_rgba into @p dst_rgba, with the
+/// whole texture as the region. @p scratch_buffer holds @ref HighlightScratchBytes at
+/// @p scratch_offset; the kernels write it before they read it. Alpha is copied.
+void               EncodeHighlightReconstruct(void* command_buffer, void* src_rgba, void* dst_rgba,
+                                              void* scratch_buffer, std::uint32_t scratch_offset,
+                                              const float* cam_mul, std::uint32_t width, std::uint32_t height);
 
 void EncodePackPlanesCropInverseOrient(void* command_buffer, void* r, void* g, void* b,
                                        void* dst_rgba, RectI crop, const float* cam_mul, int flip);

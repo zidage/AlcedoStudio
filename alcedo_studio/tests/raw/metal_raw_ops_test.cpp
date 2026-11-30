@@ -142,10 +142,9 @@ TEST(MetalRawOpsTest, EncodedHighlightReconstructRaisesClippedChannelInPartialGr
   auto* queue  = MetalContext::Instance().Queue();
   ASSERT_NE(device, nullptr);
   ASSERT_NE(queue, nullptr);
-  auto stats =
-      NS::TransferPtr(device->newBuffer(6 * sizeof(float), MTL::ResourceStorageModeShared));
+  auto stats = NS::TransferPtr(
+      device->newBuffer(metal::HighlightScratchBytes(cols, rows), MTL::ResourceStorageModePrivate));
   ASSERT_TRUE(stats);
-  std::memset(stats->contents(), 0, stats->length());
   auto command_buffer = NS::RetainPtr(queue->commandBuffer());
   ASSERT_TRUE(command_buffer);
   ASSERT_NO_THROW(metal::EncodeHighlightReconstruct(

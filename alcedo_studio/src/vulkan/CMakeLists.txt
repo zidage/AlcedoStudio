@@ -55,6 +55,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS lmmse_encode_cfa lmmse_estimate_difference lmmse_pack_crop_inverse_orient
             lmmse_rgb_planes
 )
+# The highlight reconstruction by a local censored Gaussian estimate (#1275), written from the
+# paper of Zhang and Brainard (2004): the cell moments, the two pyramids, and the reconstruction.
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP highlight_censored_gaussian
+    SOURCE "${_alcedo_vulkan_raw_shader_dir}/highlight_censored_gaussian.slang"
+    KERNELS hcg_cell_statistics hcg_reduce hcg_combine hcg_reconstruct_pack
+    INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
+)
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP xtrans_interpolate
     SOURCE "${_alcedo_vulkan_raw_shader_dir}/xtrans_interpolate.slang"
@@ -66,17 +74,9 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS pack_planes_crop_inverse_orient copy_rgba_crop_inverse_orient
 )
 
-# Phase VK5: the highlight reconstruction (OpenCL program raw_processor_highlight), the DNG
-# WarpRectilinear kernel of the OpenCL program opencl_dag_geometry_camera, and the lens calibration
-# (OpenCL program edit_geometry_lens_calib).
-alcedo_add_slang_kernels(AlcedoVulkanKernels
-    GROUP highlight_reconstruct
-    SOURCE "${_alcedo_vulkan_raw_shader_dir}/highlight_reconstruct.slang"
-    KERNELS hlr_build_mask hlr_dilate_mask hlr_chrominance_contrib hlr_reconstruct_from_stats
-            hlr_build_mask_planar hlr_chrominance_contrib_planar
-            hlr_reconstruct_from_stats_planar_pack
-    INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
-)
+# Phase VK5: the DNG WarpRectilinear kernel of the OpenCL program opencl_dag_geometry_camera and
+# the lens calibration (OpenCL program edit_geometry_lens_calib). The opposed highlight
+# reconstruction of VK5 is archived in alcedo_studio/deprecated/opposed_highlight_reconstruction.
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP dng_warp
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/dng_warp.slang"

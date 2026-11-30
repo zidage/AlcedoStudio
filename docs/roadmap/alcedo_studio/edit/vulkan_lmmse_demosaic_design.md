@@ -130,7 +130,7 @@ the recorded work completes.
 | --- | --- | --- |
 | Demosaic, before the output image | upload 0.5, linear 1, R, G, B, VH, PQ 5: 6.5 | code 0.5, difference 0.25: 0.75 |
 | Output, highlight reconstruction off | R, G, B 3, output 4: 7 | code 0.5, difference 0.25, output 4: 4.75 |
-| Output, highlight reconstruction on | R, G, B 3, two masks 2, output 4: 9 | R, G, B 3, two masks 2, output 4: 9 |
+| Output, highlight reconstruction on | R, G, B 3, scratch 0.42, output 4: 7.42 | R, G, B 3, scratch 0.42, output 4: 7.42 |
 
 Bytes for three sizes, highlight reconstruction off:
 
@@ -144,8 +144,8 @@ Bytes for three sizes, highlight reconstruction off:
 memory of a 1024 x 768 Develop: 0.72 plane for LMMSE and 6.47 planes for RCD.
 
 With highlight reconstruction the largest total is the total of the reconstruction, which reads
-R, G, B planes and two mask ranges of 4 bytes for each texel. The demosaic part before it holds
-3.75 planes (RCD: 6.5).
+R, G, B planes and holds the two statistics pyramids of #1275 (0.42 plane,
+highlight_censored_gaussian_design.md). The demosaic part before it holds 3.75 planes (RCD: 6.5).
 
 ## 6. Measurements
 
@@ -202,7 +202,7 @@ result.
 3. `EncodeLmmseDifference`: the difference words.
 4. Highlight reconstruction off: `EncodeLmmsePackCropInverseOrient` into the output image.
 5. Highlight reconstruction on: `EncodeLmmsePlanes`, the release of the two ranges,
-   `EncodeHighlightReconstructPlanarAndPack`.
+   `EncodeHighlightPlanesAndPack` (#1275).
 
 Failure: each encode function checks its views, the pattern, and the size before it records, and
 throws `std::invalid_argument` with the function and the values.
@@ -210,6 +210,6 @@ throws `std::invalid_argument` with the function and the values.
 ## 9. Next steps that this design makes possible
 
 - The highlight reconstruction can read red, green, and blue of a texel from the CFA code and
-  the difference words in place of the R, G, B planes. Its largest total then goes from 9 planes
-  to 6.75.
+  the difference words in place of the R, G, B planes. Its largest total then goes from 7.42
+  planes to 5.17.
 - A Metal form of the four kernels gives macOS the method.

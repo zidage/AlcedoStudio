@@ -157,7 +157,11 @@ License text file: third_party_licenses/aces-core-LICENSE.md
 Upstream: https://github.com/darktable-org/darktable
 License: GPL-3.0
 License text file: third_party_licenses/darktable-LICENSE
-Usage note: highlight reconstruction implementation in this project is marked as adapted from darktable.
+Usage note: the opposed highlight reconstruction of the deprecated OpenCL and CUDA backends is
+adapted from darktable. The Vulkan and Metal backends use a highlight reconstruction written from
+the paper of Zhang and Brainard (JOSA A, 2004) with no darktable code (#1275); the earlier Vulkan
+and Metal forms of the opposed method are kept, outside the build, in
+alcedo_studio/deprecated/opposed_highlight_reconstruction/.
 
 24) aces-looks
 Upstream: https://github.com/priikone/aces-looks
@@ -177,8 +181,13 @@ Usage note: debayer RCD implementations are marked as adapted from this source.
 
 C) File-level adaptation pointers in this repository
 
-- alcedo/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
-  Includes darktable GPL notice and adaptation note.
+- alcedo_studio/src/decoders/processor/operators/gpu/opencl_shader/highlight_reconstruct.cl
+- alcedo_studio/src/decoders/processor/operators/gpu/cuda_highlight_reconstruct.cu
+  The opposed highlight reconstruction of the deprecated OpenCL and CUDA backends (darktable).
+- alcedo_studio/deprecated/legacy_pipeline/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
+  Archived, outside the build. Includes darktable GPL notice and adaptation note.
+- alcedo_studio/deprecated/opposed_highlight_reconstruction/
+  Archived, outside the build: the Vulkan and Metal forms of the opposed method.
 
 - alcedo/src/decoders/processor/operators/cpu/debayer_rcd.cpp
   Includes adaptation note pointing to RCD-Demosaicing.

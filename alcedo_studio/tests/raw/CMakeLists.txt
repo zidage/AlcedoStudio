@@ -66,6 +66,20 @@ if(ALCEDO_VULKAN_ENABLED)
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;raw;vulkan")
   alcedo_register_test_target(VulkanLmmseDemosaicTest gpu)
+
+  # The highlight reconstruction by a local censored Gaussian estimate (#1275) against the host
+  # form of its equations, and its properties on synthetic and real RAW data.
+  add_executable(VulkanHighlightCensoredGaussianTest
+    ${ALCEDO_TEST_ROOT}/raw/vulkan_highlight_censored_gaussian_test.cpp)
+  target_include_directories(VulkanHighlightCensoredGaussianTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanHighlightCensoredGaussianTest PRIVATE
+    GTest::gtest_main RawProcessorOpVulkan EditInput)
+  add_dependencies(VulkanHighlightCensoredGaussianTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanHighlightCensoredGaussianTest
+    TEST_PREFIX "VulkanHighlightCensoredGaussianTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;raw;vulkan")
+  alcedo_register_test_target(VulkanHighlightCensoredGaussianTest gpu)
 endif()
 
 # The Vulkan RAW encode functions against the OpenCL ones on the same GPU, on a real Bayer RAW and
@@ -80,16 +94,4 @@ if(ALCEDO_VULKAN_ENABLED AND ALCEDO_OPENCL_ENABLED)
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;raw;vulkan;opencl")
   alcedo_register_test_target(VulkanRawOperatorsTest gpu)
-
-  # Phase VK5: the highlight reconstruction against the product OpenCL functions.
-  add_executable(VulkanHighlightReconstructTest
-    ${ALCEDO_TEST_ROOT}/raw/vulkan_highlight_reconstruct_test.cpp)
-  target_include_directories(VulkanHighlightReconstructTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(VulkanHighlightReconstructTest PRIVATE
-    GTest::gtest_main RawProcessorOpVulkan RawProcessorOp OpenClProgramLibrary EditInput)
-  add_dependencies(VulkanHighlightReconstructTest AlcedoVulkanKernels)
-  gtest_discover_tests(VulkanHighlightReconstructTest TEST_PREFIX "VulkanHighlightReconstructTest."
-    DISCOVERY_TIMEOUT 60
-    PROPERTIES LABELS "gpu;raw;vulkan;opencl")
-  alcedo_register_test_target(VulkanHighlightReconstructTest gpu)
 endif()
