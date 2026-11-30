@@ -4,6 +4,8 @@
 
 #include "ui/editor_rhi/editor_startup.hpp"
 
+#include "ui/editor_rhi/vblank_update_gate.hpp"
+
 // The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
 #if defined(_WIN32) && defined(HAVE_VULKAN)
 // clang-format off
@@ -183,6 +185,12 @@ auto EditorVulkanInstance() -> QVulkanInstance* {
 }
 #endif
 
+/// ALCEDO_VULKAN_VBLANK_UPDATES=0 leaves the frame rate to the swapchain, for measurements of
+/// the two pacing forms (#1263).
+auto VulkanVblankUpdateGateEnabled() -> bool {
+  return qEnvironmentVariable("ALCEDO_VULKAN_VBLANK_UPDATES") != QLatin1String("0");
+}
+
 auto PrepareVulkanEditorContext() -> std::string {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
   auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
@@ -306,6 +314,9 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
     case EditorBackend::Vulkan: {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
       QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+      if (VulkanVblankUpdateGateEnabled()) {
+        PrepareVblankUpdateGate();
+      }
       if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
         result.error = "Vulkan editor startup failed: " + error;
         return result;
@@ -375,6 +386,9 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
         context.PhysicalDevice(), context.DisplayQueue().device,
         static_cast<int>(context.DisplayQueue().family_index),
         static_cast<int>(context.DisplayQueue().queue_index)));
+    if (VulkanVblankUpdateGateEnabled()) {
+      InstallVblankUpdateGate(window);
+    }
   }
 #endif
 #if defined(_WIN32) && defined(HAVE_CUDA)

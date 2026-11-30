@@ -16,6 +16,8 @@ set(EDITOR_RHI_BACKEND_TYPE_SRCS
 )
 set(EDITOR_RHI_STARTUP_SRCS
     "${ALCEDO_EDITOR_RHI_ROOT}/editor_startup.cpp"
+    "${ALCEDO_EDITOR_RHI_ROOT}/vblank_update_gate.cpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vblank_update_gate.hpp"
 )
 if(WIN32 AND ALCEDO_CUDA_ENABLED)
     list(APPEND EDITOR_RHI_STARTUP_SRCS

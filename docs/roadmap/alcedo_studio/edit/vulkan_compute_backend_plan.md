@@ -5285,6 +5285,46 @@ display latency, and slider drags in the editor felt slower than with CUDA. The 
 created after the pipeline device again, with the low latency and the uneven frame periods above;
 the pan judder stays open in #1263. The case `production-pan-latency` stays for the next attempt.
 
+**Result 2026-11-29: cause of the pan judder and of the low drag rate (#1263, #1041).** Both come
+from the place where Qt Quick waits for the display. On Direct3D, Qt's DXGI thread reports each
+vertical blank and `QWindow::requestUpdate()` starts the frame then (`QDxgiVSyncService`, Qt 6.7
+and later); no thread waits inside a frame. On Vulkan Qt has no such thread: an update request
+starts a frame 5 ms later, and the FIFO swapchain limits the rate by a wait in `beginFrame`. Qt
+calls `beginFrame` before the scene graph synchronization, with the GUI thread locked, so the GUI
+thread loses the wait: about 11 ms of each frame in the even state, about 20 ms of each second
+frame in the uneven state (two frames 5 ms apart, then the wait). The editor issues a preview
+request from the GUI thread, so in a drag each request waits for the display frame before it, and
+the pipeline has no request for 6 to 10 ms of each period; a frame that misses a short period is
+replaced before it is shown. The editor log of a drag shows it: `blockedForSync` 6 to 34 ms each
+frame, one request per GUI frame, 67 of 252 frames replaced.
+
+Two controls confirm the cause (pan case, same computer):
+
+| Run | GUI pan steps of 2000 | `beginFrame` to sync p50 | Step to frame end p50 |
+| --- | --- | --- | --- |
+| Direct3D 11 | 1999 | 0.01 ms | 2.4 ms |
+| Direct3D 11, `QT_D3D_NO_VBLANK_THREAD=1` | 1085 | 11.4 ms | 13.7 ms |
+| Vulkan, FIFO swapchain | 1014 to 1087 | 0.7 ms (uneven) or 11.4 ms (even) | 4.4 ms or 13.6 ms |
+| Vulkan, `QSG_NO_VSYNC=1` | 1999 | 0.02 ms | 1.6 ms (frame period 8 ms) |
+
+**Change 2026-11-29: update requests at the vertical blank.** `InstallVblankUpdateGate`
+(`vblank_update_gate.cpp`) gives the Vulkan window the Direct3D form: swap interval 0 (Qt presents
+without a wait), `QT_QPA_UPDATE_IDLE_TIME=0`, and an event filter that holds each
+`QEvent::UpdateRequest` until `IDXGIOutput::WaitForVBlank` of the monitor of the window returns.
+`ALCEDO_VULKAN_VBLANK_UPDATES=0` gives the swapchain pacing back for measurements.
+
+| Case (Vulkan, RTX 3080) | Swapchain pacing | Update requests at the vertical blank | Direct3D 11 |
+| --- | --- | --- | --- |
+| Pan: frame period p50 / p95 | 9.3 / 29.8 ms | 16.7 / 17.4 ms (3 of 3 runs) | 16.7 / 17.2 ms |
+| Pan: jitter p50 | 19.7 ms | 0.8 ms | 0.8 ms |
+| Pan: step to frame end p50 / p95 | 5.3 / 24.6 ms | 2.6 / 4.6 ms | 2.5 / 4.4 ms |
+| Pan: GUI timer block p95 | 20.8 ms | 0.5 ms | 0.5 ms |
+| Resize: latency p50 / p95 | 17.0 / 35.3 ms | 7.0 / 11.8 ms | 12.1 / 29.5 ms |
+| Update rate: displayed, 20 copies | 59.1 /s | 54.3 /s | not run |
+
+The other `production-*` cases pass. The drag in the editor, a 240 Hz monitor, and the Iris Xe
+(#1040) are not measured yet.
+
 **Items outside this record.** Interactive resizing with the mouse; a monitor with HDR on (both
 outputs report SDR); device loss (VX5); `preferredExtensionsForImportedDevice` was not enabled in
 the experiment (Qt pretends that the extensions are present; no validation error resulted).
