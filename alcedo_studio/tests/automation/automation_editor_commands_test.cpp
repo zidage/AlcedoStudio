@@ -100,7 +100,8 @@ TEST(AutomationEditorCommandsTest, EditorCatalogListsEveryFieldInUiUnits) {
   const QJsonObject method = raw.value("properties").toArray().first().toObject();
   EXPECT_EQ(method.value("name").toString(), QStringLiteral("method"));
   EXPECT_EQ(method.value("type").toString(), QStringLiteral("option"));
-  EXPECT_EQ(method.value("options").toArray().size(), 3);
+  // Auto, Legacy, Neural, LMMSE.
+  EXPECT_EQ(method.value("options").toArray().size(), 4);
 }
 
 TEST(AutomationEditorCommandsTest, EditorCatalogRejectsUnknownParameter) {

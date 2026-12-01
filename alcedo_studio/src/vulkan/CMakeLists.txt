@@ -76,7 +76,7 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
 
 # Phase VK5: the DNG WarpRectilinear kernel of the OpenCL program opencl_dag_geometry_camera and
 # the lens calibration (OpenCL program edit_geometry_lens_calib). The opposed highlight
-# reconstruction of VK5 is archived in alcedo_studio/deprecated/opposed_highlight_reconstruction.
+# reconstruction of VK5 is archived (opposed_highlight_reconstruction in the legacy archive).
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP dng_warp
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/dng_warp.slang"
