@@ -5994,6 +5994,9 @@ photo of each run left out:
   the rest of the queue (tile loop 0.68 s against 0.49 s on CUDA, render 1432 to 1598 ms). No
   allocation goes above the budget.
 - A queue from 24 MP to 45 MP creates the session twice at the change.
+- Each CUDA run of the benchmark with AI Denoise ends with exit code 0xC0000409 after its last
+  photo (all photos are measured), before and after this change. CUDA is archived after Vulkan,
+  so no issue is open for it.
 - Evidence: `build/tmp/export_1283/`: `i1287_base_*` (before), `i1287_fix_*`, `i1287_fix45_*`
   (reserve without the held tile size), `i1287_fix45c_vulkan`, `i1287_fixc_vulkan` (final).
 
