@@ -4997,6 +4997,21 @@ screen of the user (repository rule), and `EditorPreviewPresentTrajectoryTest` s
 `main.cpp` uses the functions of the tests above (`QtGraphicsApiOf`,
 `ApplyEditorBackendBeforeWindow`, `BindEditorGraphicsToWindow`).
 
+**Start with the Settings choice (2026-11-30, user report after the first GUI start).** On macOS,
+a Vulkan choice in Settings did not take effect after a restart: only `--editor-backend=vulkan`
+started Vulkan. The Settings page writes with `QSettings{}`, and on macOS Qt names that file after
+the organization domain (`alcedo.app` -> `com.alcedo-app.Alcedo.plist`). `main.cpp` read before
+`QApplication` with the explicit organization name `Alcedo`, which gives
+`com.alcedo.Alcedo.plist`, a file that nothing writes. The start found no saved value and used the
+default Metal. The read now uses `QSettings{}` after `main` sets the organization name, the domain,
+and the application name. On Windows both forms give `HKCU\Software\Alcedo\Alcedo`. A Qt program on
+the M4 shows both reads before `QApplication`:
+
+| Read | File | Value |
+| --- | --- | --- |
+| Explicit organization `Alcedo` (before) | `com.alcedo.Alcedo.plist` | empty |
+| `QSettings{}` (now) | `com.alcedo-app.Alcedo.plist` | `vulkan` |
+
 **Primary call chains.**
 
 ```text

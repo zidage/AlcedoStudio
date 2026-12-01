@@ -64,10 +64,6 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 namespace {
 
 constexpr auto kAcceleratorBackendSettingsKey = "gpu/acceleratorBackend";
-// Hard-coded so pre-QApplication reads hit the same registry/ini path ProjectModule
-// writes after QApplication exists. Do not rely on QSettings{} alone before QApp.
-constexpr auto kSettingsOrganization = "Alcedo";
-constexpr auto kSettingsApplication  = "Alcedo";
 
 [[nodiscard]] auto HasFlag(int argc, char** argv, std::string_view flag) -> bool {
   for (int i = 1; i < argc; ++i) {
@@ -121,13 +117,15 @@ auto ParseStoredEditorBackendToken(const QString& raw)
   return parsed;
 }
 
-// Explicit org/app so this works before QApplication (and matches ProjectModule writes).
+// Reads the file that the Settings page writes with QSettings{}. It must be QSettings{} too: on
+// macOS Qt names the preferences file after the organization domain ("alcedo.app" ->
+// com.alcedo-app.Alcedo.plist), and an explicit organization name gives another file
+// (com.alcedo.Alcedo.plist), so the start did not see the choice of the Settings page.
 // The Vulkan default of VK19 (#1036) moves the "opencl" value that earlier releases wrote as
 // their first-start default to "vulkan", once for each settings file.
+// @pre main() has set the organization name, the organization domain, and the application name.
 auto ReadConfiguredEditorBackend() -> std::optional<alcedo::editor_rhi::EditorBackend> {
-  QSettings     settings(QSettings::NativeFormat, QSettings::UserScope,
-                           QLatin1String(kSettingsOrganization),
-                           QLatin1String(kSettingsApplication));
+  QSettings     settings;
   const QString stored_value = alcedo::editor_rhi::ReadSavedBackendWithVulkanDefault(
       settings, kAcceleratorBackendSettingsKey);
   qCInfo(alcedo::diag::appLog, "editor.backend.settings key=%s value=\"%s\" file=%s",
