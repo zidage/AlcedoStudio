@@ -184,8 +184,9 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
   if (input.pixels.stride_bytes != width * sizeof(std::uint16_t)) {
     throw Fail("CFA plane must be tightly packed");
   }
-  const auto method = ResolveDevelopDemosaicMethod(develop->Params().Params(),
-                                                   input.cfa_pattern.kind, input.downsample_passes);
+  const auto method = ResolveDevelopDemosaicMethod(
+      develop->Params().Params(), input.cfa_pattern.kind, input.downsample_passes,
+      DevelopDemosaicSupportOf<VulkanBackend>());
   if (method != RawDemosaicMethod::NeuralEngine) {
     return std::nullopt;
   }
@@ -553,7 +554,8 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
     EncodeRgbInput(device, input, hlr, output);
   } else {
     const auto method =
-        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
+        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes,
+                                     DevelopDemosaicSupportOf<VulkanBackend>());
     EncodeCfaInput(device, input, hlr, output, method, neural, neural_module);
   }
   if (input.dng_warp_rectilinear.has_value() || plan.Contains(GpuPassKind::Lens)) {

@@ -351,10 +351,11 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
         break;
     }
     const auto* develop_node = document.Develop();
-    const auto  method       = develop_node == nullptr
-                                   ? RawDemosaicMethod::Legacy
-                                   : ResolveDevelopDemosaicMethod(develop_node->Params().Params(),
-                                                                  prepared.CompileSource());
+    const auto  method =
+        develop_node == nullptr
+            ? RawDemosaicMethod::Legacy
+            : ResolveDevelopDemosaicMethod(develop_node->Params().Params(), prepared.CompileSource(),
+                                           DevelopDemosaicSupportOf<Backend>());
     develop.demosaic         = method == RawDemosaicMethod::NeuralEngine
                                    ? diag::PreviewDemosaicMethod::NeuralEngine
                                : method == RawDemosaicMethod::Lmmse ? diag::PreviewDemosaicMethod::Lmmse

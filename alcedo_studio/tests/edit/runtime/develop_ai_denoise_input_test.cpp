@@ -171,7 +171,8 @@ TEST(DevelopAiDenoiseInputTest, DenoisedInputCompilesTheRgbUploadWithHighlightRe
   // The demosaic method resolves to Legacy, so no demosaic model runs.
   auto payload            = document.Develop()->Params().Params();
   payload.demosaic_method = "neural_engine";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, denoised.CompileSource()),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, denoised.CompileSource(),
+                                         DevelopDemosaicSupport{.lmmse = true}),
             RawDemosaicMethod::Legacy);
 }
 

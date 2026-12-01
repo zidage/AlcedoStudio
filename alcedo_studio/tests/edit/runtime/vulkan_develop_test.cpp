@@ -550,32 +550,73 @@ TEST_F(VulkanDevelopTest, LmmseDevelopHoldsLessThanAPlaneOfScratchBesideTheOutpu
   EXPECT_GT(legacy - output_bytes, plane_bytes * 6);
 }
 
-TEST_F(VulkanDevelopTest, LmmseDevelopOnTheReferenceBackendFailsWithTheMethodName) {
-  // The reference backend (OpenCL or Metal) has no LMMSE demosaic and no other demosaic runs in
-  // its place.
-  const auto pattern = gpu_dag_test::MakeRggbPattern();
-  const auto input   = RawInputLoader::FromUnpackedCfa(
-      gpu_dag_test::MakeU16CfaPlane(96, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
-      gpu_dag_test::FullSensor(96, 64), DecodeRes::FULL);
-  try {
-    (void)RenderReference(MakeDocument(false, "lmmse"), input);
-    ADD_FAILURE() << "the reference backend rendered the LMMSE method";
-  } catch (const std::runtime_error& error) {
-    EXPECT_NE(std::string(error.what()).find("LMMSE"), std::string::npos) << error.what();
+TEST_F(VulkanDevelopTest, BayerRawWithoutASavedMethodDevelopsWithLmmse) {
+  // #1282: the Bayer default of the Vulkan backend is LMMSE.
+  const auto input = RequireSample(kClippedBayerRaw);
+  ASSERT_NE(input, nullptr);
+  const std::uint32_t width = DevelopWidth(*input);
+  for (const bool hlr : {false, true}) {
+    ExpectEqualToReference(hlr ? "default, highlight reconstruction" : "default",
+                           RenderVulkan(MakeDocument(hlr, "lmmse"), *input),
+                           RenderVulkan(MakeDocument(hlr, "default"), *input), width, Uniform(0.0),
+                           "the LMMSE method");
   }
 }
 
+TEST_F(VulkanDevelopTest, ReferenceBackendDevelopsABayerRawWithRcdForDefaultAndLmmse) {
+  // The reference backend (OpenCL or Metal) has no LMMSE demosaic. Its Bayer default stays RCD,
+  // and a photo with the saved method `lmmse` renders with that default, without an error
+  // (#1282).
+  const auto input = RequireSample(kClippedBayerRaw);
+  ASSERT_NE(input, nullptr);
+  const std::uint32_t width  = DevelopWidth(*input);
+  const auto          legacy = RenderReference(MakeDocument(false, "legacy"), *input);
+  ExpectEqualToReference("default", legacy, RenderReference(MakeDocument(false, "default"), *input),
+                         width, Uniform(0.0), "the Legacy method");
+  ExpectEqualToReference("lmmse", legacy, RenderReference(MakeDocument(false, "lmmse"), *input),
+                         width, Uniform(0.0), "the Legacy method");
+}
+
 TEST(DevelopDemosaicMethodTest, LmmseIsABayerMethodOfTheFullSize) {
-  DevelopPayload payload;
+  constexpr DevelopDemosaicSupport kWithLmmse{.lmmse = true};
+  DevelopPayload                   payload;
   payload.demosaic_method = "lmmse";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
             RawDemosaicMethod::Lmmse);
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0, kWithLmmse),
             RawDemosaicMethod::Legacy);
   // A reduced-resolution input uses Legacy for every method.
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1, kWithLmmse),
             RawDemosaicMethod::Legacy);
   EXPECT_EQ(RawDemosaicMethodToString(RawDemosaicMethod::Lmmse), "lmmse");
+}
+
+TEST(DevelopDemosaicMethodTest, DefaultFollowsTheLmmseSupportOfTheBackend) {
+  // #1282: LMMSE is the Bayer default of a backend with LMMSE; the other backends keep Legacy
+  // (RCD) and render a saved `lmmse` with it.
+  constexpr DevelopDemosaicSupport kWithLmmse{.lmmse = true};
+  constexpr DevelopDemosaicSupport kWithoutLmmse{};
+  static_assert(DevelopDemosaicSupportOf<VulkanBackend>().lmmse);
+  DevelopPayload payload;
+  EXPECT_EQ(payload.demosaic_method, "default");
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
+            RawDemosaicMethod::Lmmse);
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithoutLmmse),
+            RawDemosaicMethod::Legacy);
+  // X-Trans and reduced-resolution inputs keep their rule on each backend.
+  for (const auto support : {kWithLmmse, kWithoutLmmse}) {
+    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0, support),
+              RawDemosaicMethod::NeuralEngine);
+    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1, support),
+              RawDemosaicMethod::Legacy);
+  }
+  payload.demosaic_method = "lmmse";
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithoutLmmse),
+            RawDemosaicMethod::Legacy);
+  // A saved method stays as saved.
+  payload.demosaic_method = "legacy";
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
+            RawDemosaicMethod::Legacy);
 }
 
 // The Neural Engine method runs since phase VK16 (vulkan_neural_develop_test.cpp).

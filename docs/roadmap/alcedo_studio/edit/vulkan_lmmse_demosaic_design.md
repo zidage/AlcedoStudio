@@ -186,12 +186,25 @@ result.
 ## 7. Product behavior
 
 - The demosaic method has the new value `lmmse` (`RawDemosaicMethod::Lmmse`); the RAW panel shows
-  it as `LMMSE`. `Auto` stays Legacy for a Bayer CFA.
+  it as `LMMSE`.
+- `Auto` (the method `default`) resolves from the CFA and the backend at render time (#1282):
+
+  | Input | Vulkan | OpenCL, CUDA, Metal |
+  | --- | --- | --- |
+  | Bayer, full resolution | LMMSE | Legacy (RCD) |
+  | X-Trans, full resolution | Neural Engine | Neural Engine |
+  | Reduced resolution | Legacy | Legacy |
+
+  The resolved method is not written into the document, so the root id of an unedited photo
+  stays the same. `ResolveDevelopDemosaicMethod` takes a `DevelopDemosaicSupport`; a backend
+  class with `kHasLmmseDemosaic` (`VulkanBackend`) has LMMSE. RCD stays selectable as `Legacy`
+  for comparisons.
 - An X-Trans CFA with `lmmse` uses Legacy: LMMSE is a Bayer method. A reduced-resolution input
   uses Legacy, as for each other method.
-- OpenCL, CUDA, and Metal have no LMMSE demosaic. A Develop with `lmmse` on them fails with an
-  error that names the method and the backend. `AGENTS.md` asks for a Metal implementation of a
-  new GPU operator; the user limited this work to the Vulkan backend (2026-11-30).
+- OpenCL, CUDA, and Metal have no LMMSE demosaic. A Develop with `lmmse` on them renders with the
+  `Auto` method of that backend, for example a photo edited on Vulkan that opens after the
+  OpenCL fallback of the Vulkan start. `AGENTS.md` asks for a Metal implementation of a new GPU
+  operator; the user limited this work to the Vulkan backend (2026-11-30).
 
 ## 8. Call chain
 

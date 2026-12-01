@@ -513,12 +513,9 @@ void ExecuteMetalDevelop(MetalRenderDevice& device, const ExecutionPlan& plan,
       metal::EncodeCfaClamp01(command_buffer, Native(linear), width, height);
     }
 
-    const auto method =
-        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
-    if (method == RawDemosaicMethod::Lmmse) {
-      throw std::runtime_error(
-          "ExecuteMetalDevelop: the LMMSE demosaic has no Metal implementation");
-    }
+    const auto method = ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind,
+                                                     input.downsample_passes,
+                                                     DevelopDemosaicSupport{});
     if (method == RawDemosaicMethod::NeuralEngine) {
       diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
       diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);

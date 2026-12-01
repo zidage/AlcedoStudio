@@ -118,6 +118,12 @@ void ApplyEdits(PipelineDocument& document) {
   set(type_ids::Saturation(), "saturation", 15.0);
 }
 
+void SetDemosaicMethod(PipelineDocument& document, const char* method) {
+  auto payload            = document.Develop()->Params().Params();
+  payload.demosaic_method = method;
+  document.Develop()->Params().ReplaceParams(std::move(payload));
+}
+
 auto MakeExportRequest() -> PipelineApplyRequest {
   PipelineApplyRequest request;
   request.role                         = ExecutorRole::Batch;
@@ -206,8 +212,10 @@ class VulkanExportTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
 #endif
   }
 
-  void ExpectExportEqualsReference(const std::filesystem::path& relative, bool edited) {
+  void ExpectExportEqualsReference(const std::filesystem::path& relative, bool edited,
+                                   const char* demosaic_method = "default") {
     auto input = LoadExportInput(relative);
+    SetDemosaicMethod(*input.document, demosaic_method);
     if (edited) {
       ApplyEdits(*input.document);
       ASSERT_FALSE(HasFatalFailure());
@@ -245,11 +253,28 @@ class VulkanExportTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
 };
 
 TEST_F(VulkanExportTest, BayerExportEqualsTheReferenceBackend) {
-  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", false);
+  // The Bayer default differs between the backends (LMMSE on Vulkan, RCD on the reference,
+  // #1282); the comparison uses the method that both have.
+  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", false, "legacy");
 }
 
 TEST_F(VulkanExportTest, EditedBayerExportEqualsTheReferenceBackend) {
-  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", true);
+  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", true, "legacy");
+}
+
+TEST_F(VulkanExportTest, BayerExportWithoutASavedMethodUsesLmmse) {
+  // #1282: the export resolves the Bayer default of the Vulkan backend, as the editor does.
+  auto defaulted = LoadExportInput("raw/street/_DSC0155.NEF");
+  ASSERT_EQ(defaulted.document->Develop()->Params().Params().demosaic_method, "default");
+  auto lmmse = LoadExportInput("raw/street/_DSC0155.NEF");
+  SetDemosaicMethod(*lmmse.document, "lmmse");
+
+  PipelineExecutor vulkan(ExecutorRole::Batch);
+  vulkan.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
+  const cv::Mat defaulted_pixels = Render(vulkan, defaulted, MakeExportRequest());
+  const cv::Mat lmmse_pixels     = Render(vulkan, lmmse, MakeExportRequest());
+  ASSERT_EQ(defaulted_pixels.size(), lmmse_pixels.size());
+  EXPECT_EQ(Compare(lmmse_pixels, defaulted_pixels).largest, 0.0);
 }
 
 TEST_F(VulkanExportTest, XTransExportEqualsTheReferenceBackend) {
