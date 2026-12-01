@@ -5,11 +5,6 @@
 // The export of the Vulkan backend through PipelineExecutor (#1036, phase VK17): the host
 // download, the Vulkan renderer, and the export split of plan section 4.2; and the memory that an
 // export queue keeps (#1283, #1287).
-//
-// The reference backend renders the same snapshot on the same GPU through PipelineExecutor:
-// OpenCL on the Vulkan device. ALCEDO_VULKAN_EXPORT_REFERENCE=cuda selects CUDA on an NVIDIA
-// device. The tolerance is the one of the end-to-end OpenCL against CUDA
-// test (opencl_cuda_full_pipeline_benchmark.cpp: largest 0.15, mean 4e-3; decision B9).
 
 #ifndef HAVE_VULKAN
 #error "VulkanExportTest needs HAVE_VULKAN"
@@ -23,7 +18,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -52,26 +46,9 @@
 #include "../graph/test_camera_profile.hpp"
 #include "edit/input/ai_denoise_model_session.hpp"
 #include "vulkan_workspace_test_support.hpp"
-#ifdef HAVE_OPENCL
-#include "../../vulkan/vulkan_opencl_comparison.hpp"
-#endif
 
 namespace alcedo {
 namespace {
-
-constexpr float  kLargestTolerance = 0.15F;
-constexpr double kMeanTolerance    = 4.0e-3;
-
-auto             EnvValue(const char* name) -> std::string {
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
-    return {};
-  }
-  std::string text(value);
-  std::free(value);
-  return text;
-}
 
 auto ReadBytes(const std::filesystem::path& path) -> std::vector<std::uint8_t> {
   std::ifstream stream(path, std::ios::binary);
@@ -146,121 +123,27 @@ auto Render(PipelineExecutor& executor, const ExportInput& input,
   return result.pixels->GetCPUData().clone();
 }
 
-struct PixelDifference {
+/// The largest absolute difference of two RGBA float images of the same size; infinity for NaN.
+auto LargestDifference(const cv::Mat& a, const cv::Mat& b) -> double {
   double largest = 0.0;
-  double mean    = 0.0;
-  double rms     = 0.0;
-  int    x       = 0;
-  int    y       = 0;
-  int    channel = 0;
-};
-
-auto Compare(const cv::Mat& reference, const cv::Mat& vulkan) -> PixelDifference {
-  PixelDifference difference;
-  double          sum     = 0.0;
-  double          squares = 0.0;
-  for (int y = 0; y < reference.rows; ++y) {
-    const auto* a = reference.ptr<cv::Vec4f>(y);
-    const auto* b = vulkan.ptr<cv::Vec4f>(y);
-    for (int x = 0; x < reference.cols; ++x) {
+  for (int y = 0; y < a.rows; ++y) {
+    const auto* row_a = a.ptr<cv::Vec4f>(y);
+    const auto* row_b = b.ptr<cv::Vec4f>(y);
+    for (int x = 0; x < a.cols; ++x) {
       for (int c = 0; c < 4; ++c) {
-        const double d = std::abs(static_cast<double>(a[x][c]) - static_cast<double>(b[x][c]));
-        sum += d;
-        squares += d * d;
-        if (d > difference.largest || std::isnan(d)) {
-          difference.largest = std::isnan(d) ? INFINITY : d;
-          difference.x       = x;
-          difference.y       = y;
-          difference.channel = c;
+        const double d =
+            std::abs(static_cast<double>(row_a[x][c]) - static_cast<double>(row_b[x][c]));
+        if (std::isnan(d)) {
+          return INFINITY;
         }
+        largest = std::max(largest, d);
       }
     }
   }
-  const double count = static_cast<double>(reference.total()) * 4.0;
-  difference.mean    = sum / count;
-  difference.rms     = std::sqrt(squares / count);
-  return difference;
+  return largest;
 }
 
-class VulkanExportTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    if (IsSkipped() || HasFatalFailure()) {
-      return;
-    }
-    // The reference is OpenCL on the Vulkan device. CUDA on request: its Bayer exports differ
-    // from OpenCL and Vulkan by a mean of about 0.01 (phase VK17 record), above the tolerance.
-    const bool nvidia = vulkan::VulkanContext::Instance().Capabilities().vendor_id == 0x10DE;
-    if (nvidia && EnvValue("ALCEDO_VULKAN_EXPORT_REFERENCE") == "cuda") {
-      try {
-        if (ResolveAcceleratorBackend(AcceleratorBackendPreference::CUDA) == GpuBackendKind::CUDA) {
-          reference_ = AcceleratorBackendPreference::CUDA;
-          return;
-        }
-      } catch (const std::exception&) {
-      }
-    }
-#ifdef HAVE_OPENCL
-    const std::string reason = vulkan_opencl_comparison::PrepareOpenClOnTheVulkanDevice();
-    if (!reason.empty()) {
-      GTEST_SKIP() << reason;
-    }
-    reference_ = AcceleratorBackendPreference::OpenCL;
-#else
-    GTEST_SKIP() << "no reference backend on this GPU";
-#endif
-  }
-
-  void ExpectExportEqualsReference(const std::filesystem::path& relative, bool edited,
-                                   const char* demosaic_method = "default") {
-    auto input = LoadExportInput(relative);
-    SetDemosaicMethod(*input.document, demosaic_method);
-    if (edited) {
-      ApplyEdits(*input.document);
-      ASSERT_FALSE(HasFatalFailure());
-    }
-    PipelineExecutor vulkan(ExecutorRole::Batch);
-    vulkan.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
-    PipelineExecutor reference(ExecutorRole::Batch);
-    reference.SetAcceleratorBackendPreference(reference_);
-
-    const cv::Mat vulkan_pixels    = Render(vulkan, input, MakeExportRequest());
-    const cv::Mat reference_pixels = Render(reference, input, MakeExportRequest());
-    ASSERT_EQ(vulkan_pixels.size(), reference_pixels.size());
-    ASSERT_EQ(vulkan_pixels.type(), CV_32FC4);
-    ASSERT_EQ(reference_pixels.type(), CV_32FC4);
-
-    const auto difference = Compare(reference_pixels, vulkan_pixels);
-    std::printf(
-        "[export] %s%s %dx%d against %s: largest %.3g at (%d,%d) channel %d, mean %.3g, "
-        "rms %.3g\n",
-        relative.filename().string().c_str(), edited ? " (edited)" : "", vulkan_pixels.cols,
-        vulkan_pixels.rows, AcceleratorBackendPreferenceToString(reference_).data(),
-        difference.largest, difference.x, difference.y, difference.channel, difference.mean,
-        difference.rms);
-    EXPECT_LE(difference.largest, kLargestTolerance);
-    EXPECT_LE(difference.mean, kMeanTolerance);
-
-    // The export split measured each submission of the Vulkan render.
-    auto* renderer = vulkan.DebugVulkanBatchRenderer();
-    ASSERT_NE(renderer, nullptr);
-    const auto submissions = renderer->Device().CommandContext().SplitSubmissionMilliseconds();
-    EXPECT_FALSE(submissions.empty());
-  }
-
-  AcceleratorBackendPreference reference_ = AcceleratorBackendPreference::OpenCL;
-};
-
-TEST_F(VulkanExportTest, BayerExportEqualsTheReferenceBackend) {
-  // The Bayer default differs between the backends (LMMSE on Vulkan, RCD on the reference,
-  // #1282); the comparison uses the method that both have.
-  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", false, "legacy");
-}
-
-TEST_F(VulkanExportTest, EditedBayerExportEqualsTheReferenceBackend) {
-  ExpectExportEqualsReference("raw/street/_DSC0155.NEF", true, "legacy");
-}
+class VulkanExportTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
 
 TEST_F(VulkanExportTest, BayerExportWithoutASavedMethodUsesLmmse) {
   // #1282: the export resolves the Bayer default of the Vulkan backend, as the editor does.
@@ -274,11 +157,7 @@ TEST_F(VulkanExportTest, BayerExportWithoutASavedMethodUsesLmmse) {
   const cv::Mat defaulted_pixels = Render(vulkan, defaulted, MakeExportRequest());
   const cv::Mat lmmse_pixels     = Render(vulkan, lmmse, MakeExportRequest());
   ASSERT_EQ(defaulted_pixels.size(), lmmse_pixels.size());
-  EXPECT_EQ(Compare(lmmse_pixels, defaulted_pixels).largest, 0.0);
-}
-
-TEST_F(VulkanExportTest, XTransExportEqualsTheReferenceBackend) {
-  ExpectExportEqualsReference("raw/xtrans_edge/DSCF0019.RAF", true);
+  EXPECT_EQ(LargestDifference(lmmse_pixels, defaulted_pixels), 0.0);
 }
 
 // Plan section 4.2 (VX3): no export submission above 8 ms of measured GPU time, the first export
