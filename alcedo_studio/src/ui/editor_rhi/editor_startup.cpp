@@ -12,7 +12,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include <QVulkanInstance>
 // clang-format on
-#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#elif defined(HAVE_VULKAN)
 #include "vulkan/vulkan_context.hpp"
 #endif
 
@@ -30,6 +30,7 @@
 #include <QQuickGraphicsDevice>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QSurfaceFormat>
 #include <QVersionNumber>
 #include <exception>
@@ -258,6 +259,25 @@ auto PrepareVulkanEditorContext() -> std::string {
   return {};
 #else
   return "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
+#endif
+}
+
+void ConfigureVulkanPipelineCacheFolder() {
+#if defined(HAVE_VULKAN)
+  const QString cache_folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+  if (cache_folder.isEmpty()) {
+    return;
+  }
+  alcedo::vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(
+      std::filesystem::path(cache_folder.toStdU16String()) / "vulkan_pipelines");
+#endif
+}
+
+void StoreVulkanPipelineCache() {
+#if defined(HAVE_VULKAN)
+  if (alcedo::vulkan::VulkanContext::IsCreated()) {
+    alcedo::vulkan::VulkanContext::Instance().StorePipelineCache();
+  }
 #endif
 }
 

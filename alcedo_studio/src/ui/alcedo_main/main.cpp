@@ -195,6 +195,8 @@ int main(int argc, char* argv[]) {
   QCoreApplication::setOrganizationDomain(QStringLiteral("alcedo.app"));
   QCoreApplication::setApplicationName(QStringLiteral("Alcedo"));
   QCoreApplication::setApplicationVersion(QStringLiteral(ALCEDO_APP_VERSION));
+  // Before the first Vulkan context: the editor start and the render executors create it (#1289).
+  alcedo::editor_rhi::ConfigureVulkanPipelineCacheFolder();
 
   // The headless automation host runs without a GUI application, QML, or a window.
   if (alcedo::automation::IsHeadlessHostRequested(argc, argv)) {
@@ -459,6 +461,8 @@ int main(int argc, char* argv[]) {
     // The QML engine owns the editor viewport and its frame sink, and it is destroyed before
     // app_modules. Shut the modules down (and drain the in-flight editor frame) while it lives.
     app_modules.Shutdown();
+    // The renders have ended; the next start reads the compiled Vulkan pipelines (#1289).
+    alcedo::editor_rhi::StoreVulkanPipelineCache();
     qCInfo(alcedo::diag::appLog) << "app.exit code=" << exit_code;
   }
   // The modules are destroyed above, after the QML engine. The host destructor removes the

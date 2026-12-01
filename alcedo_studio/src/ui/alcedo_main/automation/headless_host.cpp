@@ -23,6 +23,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
+#include "ui/editor_rhi/editor_startup.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -403,7 +404,10 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
 
   const QString session_dir =
       options.session_dir.isEmpty() ? DefaultAutomationSessionDir() : options.session_dir;
-  return finish(RunHostSession(app, options, *backend, session_dir));
+  const int exit_code = RunHostSession(app, options, *backend, session_dir);
+  // The host has shut down; the next start reads the compiled Vulkan pipelines (#1289).
+  editor_rhi::StoreVulkanPipelineCache();
+  return finish(exit_code);
 }
 
 }  // namespace alcedo::automation

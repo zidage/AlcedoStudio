@@ -62,6 +62,18 @@ struct EditorStartupResult {
 // calls it too. Returns the error, or an empty string.
 [[nodiscard]] auto PrepareVulkanEditorContext() -> std::string;
 
+// Gives every Vulkan context of this process the pipeline cache folder of the application:
+// QStandardPaths::CacheLocation / vulkan_pipelines (#1289). The first render of a later start then
+// reads the compiled pipelines of this device and driver from the file, also when the shader cache
+// of the driver is cold. Call after main() has set the organization and application names and
+// before a Vulkan context exists. Needs no QCoreApplication. No effect without HAVE_VULKAN.
+void               ConfigureVulkanPipelineCacheFolder();
+
+// Writes the pipeline cache file of the Vulkan context of the process, when the context exists and
+// created a pipeline that the file does not have (#1289). Call at exit, after the renders have
+// ended. A failure is a log warning. No effect without HAVE_VULKAN.
+void               StoreVulkanPipelineCache();
+
 // Apply QQuickWindow::setGraphicsApi and optional QQuickGraphicsDevice adapter binding.
 // Call immediately before creating/showing the first QQuickWindow. window may be null
 // when only the process-wide API is needed; adapter binding requires a QQuickWindow*.

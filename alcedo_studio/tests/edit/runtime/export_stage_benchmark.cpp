@@ -21,6 +21,8 @@
 //   the decode column then includes the model run.
 //   [--gpu-debug-log]: the debug lines of alcedo.gpu (a Debug build writes the bands of each
 //   export submission above the budget).
+//   [--pipeline-cache-folder <folder>]: the Vulkan pipeline cache folder of the application
+//   (#1289); the run reads the file of the device at start and writes it at the end.
 // The photos render in list order; the first row of each backend shows the start cost.
 
 #include <libraw/libraw.h>
@@ -60,6 +62,7 @@
 #include "utils/logging/log.hpp"
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
+#include "vulkan/vulkan_context.hpp"
 #endif
 
 namespace alcedo {
@@ -260,6 +263,7 @@ struct Options {
   std::filesystem::path editor_photo;
   std::filesystem::path ai_denoise_graph;
   bool                  gpu_debug_log = false;
+  std::filesystem::path pipeline_cache_folder;
 };
 
 auto ParseOptions(int argc, char** argv) -> Options {
@@ -292,6 +296,8 @@ auto ParseOptions(int argc, char** argv) -> Options {
       options.ai_denoise_graph = next();
     } else if (word == "--gpu-debug-log") {
       options.gpu_debug_log = true;
+    } else if (word == "--pipeline-cache-folder") {
+      options.pipeline_cache_folder = next();
     } else {
       throw std::invalid_argument("unknown argument " + word);
     }
@@ -344,6 +350,9 @@ auto Run(const Options& options) -> int {
         [graph = options.ai_denoise_graph] { return AiDenoiseGraphLookup{graph, {}}; });
     g_ai_denoise_version = session->InstalledModelVersion();
   }
+#ifdef HAVE_VULKAN
+  vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(options.pipeline_cache_folder);
+#endif
   const auto photos = ReadList(options.list);
   if (options.encode) {
     std::filesystem::create_directories(options.encode_dir);
@@ -439,6 +448,11 @@ auto Run(const Options& options) -> int {
       ++index;
     }
   }
+#ifdef HAVE_VULKAN
+  if (vulkan::VulkanContext::IsCreated()) {
+    vulkan::VulkanContext::Instance().StorePipelineCache();
+  }
+#endif
   return 0;
 }
 

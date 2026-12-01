@@ -26,13 +26,14 @@
 #if defined(__APPLE__)
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#endif
 
 #include <filesystem>
-#endif
 
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_selection.hpp"
+#include "vulkan/vulkan_pipeline_cache_store.hpp"
 #include "vulkan/vulkan_requirements.hpp"
 #include "vulkan/vulkan_result.hpp"
 
@@ -47,6 +48,17 @@ namespace alcedo::vulkan {
 namespace {
 
 constexpr const char* kValidationLayerName = "VK_LAYER_KHRONOS_validation";
+
+/// The folder of `SetProcessPipelineCacheFolder`.
+struct ProcessPipelineCacheFolder {
+  std::mutex            mutex;
+  std::filesystem::path folder;
+};
+
+auto PipelineCacheFolderOfProcess() -> ProcessPipelineCacheFolder& {
+  static ProcessPipelineCacheFolder value;
+  return value;
+}
 // The Win32 names: volk is built without VK_USE_PLATFORM_WIN32_KHR, so the Win32 extension
 // headers and their name macros are not included.
 constexpr const char* kWin32SurfaceExtensionName        = "VK_KHR_win32_surface";
@@ -226,7 +238,16 @@ auto VulkanInitializationOptions::FromEnvironment() -> VulkanInitializationOptio
 #else
   options.enable_validation_layer = false;
 #endif
+  auto&           process = PipelineCacheFolderOfProcess();
+  std::lock_guard lock(process.mutex);
+  options.pipeline_cache_folder = process.folder;
   return options;
+}
+
+void VulkanInitializationOptions::SetProcessPipelineCacheFolder(std::filesystem::path folder) {
+  auto&           process = PipelineCacheFolderOfProcess();
+  std::lock_guard lock(process.mutex);
+  process.folder = std::move(folder);
 }
 
 auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
@@ -842,8 +863,40 @@ void VulkanContext::CreateKernelObjects(const VulkanInitializationOptions& optio
   device.identity.device_id           = capabilities_.device_id;
   device.identity.pipeline_cache_uuid = capabilities_.pipeline_cache_uuid;
   device.max_push_constant_bytes      = capabilities_.limits.maxPushConstantsSize;
-  compute_pipelines_ = std::make_unique<VulkanComputePipelineCache>(device, *shader_modules_,
-                                                                    options.pipeline_cache_file);
+
+  auto cache_file                     = options.pipeline_cache_file;
+  if (cache_file.empty() && !options.pipeline_cache_folder.empty()) {
+    cache_file = options.pipeline_cache_folder / PipelineCacheFileName(device.identity);
+    if (const auto removed =
+            RemoveOtherDriverPipelineCacheFiles(options.pipeline_cache_folder, device.identity);
+        removed > 0) {
+      ALCEDO_LOG_INFO(Gpu) << "Vulkan: removed " << removed
+                           << " pipeline cache file(s) of an earlier driver of this device.";
+    }
+  }
+  compute_pipelines_ =
+      std::make_unique<VulkanComputePipelineCache>(device, *shader_modules_, cache_file);
+  if (!cache_file.empty()) {
+    ALCEDO_LOG_INFO(Gpu) << "Vulkan: pipeline cache file " << cache_file.string() << " ("
+                         << VulkanStoredPipelineCacheStatusName(
+                                compute_pipelines_->StoredDataStatus())
+                         << ")";
+  }
+}
+
+void VulkanContext::StorePipelineCache() noexcept {
+  if (!compute_pipelines_) {
+    return;
+  }
+  try {
+    if (compute_pipelines_->StoreToDisk()) {
+      ALCEDO_LOG_INFO(Gpu) << "Vulkan: stored the pipeline cache file "
+                           << compute_pipelines_->CacheFile().string();
+    }
+  } catch (const std::exception& error) {
+    // The next process compiles the missing pipelines again; no result is lost.
+    ALCEDO_LOG_WARN(Gpu) << "Vulkan: the pipeline cache data is not stored: " << error.what();
+  }
 }
 
 void VulkanContext::SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence fence) {
@@ -865,15 +918,8 @@ void VulkanContext::Release() noexcept {
     // A failure here (device lost) leaves nothing to wait for; the objects are destroyed anyway.
     (void)pipeline_device_functions_.vkDeviceWaitIdle(pipeline_queue_.device);
   }
-  if (compute_pipelines_) {
-    try {
-      compute_pipelines_->StoreToDisk();
-    } catch (const std::exception& error) {
-      // The next process starts with an empty pipeline cache; no result is lost.
-      ALCEDO_LOG_WARN(Gpu) << "Vulkan: the pipeline cache data is not stored: " << error.what();
-    }
-    compute_pipelines_.reset();
-  }
+  StorePipelineCache();
+  compute_pipelines_.reset();
   shader_modules_.reset();
   if (pipeline_allocator_ != VK_NULL_HANDLE) {
     vmaDestroyAllocator(pipeline_allocator_);

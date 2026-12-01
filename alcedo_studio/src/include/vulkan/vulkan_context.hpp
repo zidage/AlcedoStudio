@@ -35,9 +35,14 @@ struct VulkanInitializationOptions {
   bool                      enable_validation_layer = false;
   /// The folders of the kernel modules. Empty: `VulkanKernelFolderCandidatesOfThisProcess()`.
   std::optional<VulkanKernelFolderCandidates> kernel_folders;
-  /// The file of the `VkPipelineCache` data (plan section 4.1: in the application cache folder).
-  /// Empty: the pipeline cache is not read from or written to a file.
+  /// The file of the `VkPipelineCache` data. Empty: the file is `pipeline_cache_folder` /
+  /// `PipelineCacheFileName` of the selected device, or none without a folder.
   std::filesystem::path                       pipeline_cache_file;
+  /// The folder of the pipeline cache files (plan section 4.1: the application cache folder). The
+  /// context reads and writes the file of the selected device and driver in it, and removes the
+  /// files of earlier drivers of that device (#1289). Empty with `pipeline_cache_file` empty: the
+  /// pipeline cache is not read from or written to a file.
+  std::filesystem::path                       pipeline_cache_folder;
   /// The editor display. Windows: creates the display device of plan decision B5 for the Qt Quick
   /// window of the editor (phase VK18): the instance gets the window surface extensions, and both
   /// devices get the Win32 external memory extension for the frame images
@@ -51,9 +56,14 @@ struct VulkanInitializationOptions {
   std::vector<std::string>                    display_device_extensions;
 
   /// The options of the application: `device_name_filter` from the environment variable
-  /// `ALCEDO_VULKAN_DEVICE`, and the validation layer in a debug build (`NDEBUG` not defined).
-  /// `pipeline_cache_file` stays empty: the application gives its cache folder.
+  /// `ALCEDO_VULKAN_DEVICE`, the validation layer in a debug build (`NDEBUG` not defined), and
+  /// `pipeline_cache_folder` from `SetProcessPipelineCacheFolder`.
   [[nodiscard]] static auto FromEnvironment() -> VulkanInitializationOptions;
+
+  /// The pipeline cache folder that `FromEnvironment` gives from now on in this process. The
+  /// application sets it at start, before a context exists: the editor start and the render
+  /// executors create the context, and the first one decides its options. Empty: no file.
+  static void SetProcessPipelineCacheFolder(std::filesystem::path folder);
 };
 
 /// The queue of the pipeline device. The render devices submit to @ref queue only through
@@ -240,11 +250,19 @@ class VulkanContext {
   }
   /// The shader modules of the pipeline device (kernel folder of the options).
   [[nodiscard]] auto ShaderModules() -> VulkanShaderModuleRegistry& { return *shader_modules_; }
-  /// The compute pipelines of the pipeline device. `Destroy` writes its data to the
-  /// `pipeline_cache_file` of the options.
+  /// The compute pipelines of the pipeline device. `StorePipelineCache` and `Destroy` write its
+  /// data to the pipeline cache file.
   [[nodiscard]] auto ComputePipelines() -> VulkanComputePipelineCache& {
     return *compute_pipelines_;
   }
+  /**
+   * @brief Writes the pipeline cache data to the pipeline cache file when a pipeline was created
+   * after the file was read or last written. The application calls it at exit, after its renders
+   * have ended: the context of the application is not destroyed at exit (see `Destroy`), so
+   * `Destroy` does not write the file then. A failure is a log warning; the next start compiles
+   * the missing pipelines again. Thread safety: as `VulkanComputePipelineCache::StoreToDisk`.
+   */
+  void StorePipelineCache() noexcept;
 
  private:
   VulkanContext() = default;
