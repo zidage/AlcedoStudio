@@ -423,6 +423,150 @@ TEST_F(VulkanWorkspaceFixture, ReleasedTextureStaysAliveUntilItsBatchIsComplete)
   EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start);
 }
 
+// #1283: with SetKeepFreedMemory the memory of a resource given back stays, and the next resource
+// that fits it takes it (an export queue takes no new memory that Windows clears first).
+TEST_F(VulkanWorkspaceFixture, KeptMemoryHoldsTheNextResourceThatFitsIt) {
+  VulkanRenderDevice    device;
+  auto&                 backend       = device.Workspace().Device();
+  auto&                 commands      = device.CommandContext();
+  const auto            live_at_start = backend.AllocationTotals().live_allocations;
+  constexpr std::size_t kBufferBytes  = std::size_t{4} << 20;
+  backend.SetKeepFreedMemory(true);
+
+  backend.CreateBuffer(kBufferBytes).Reset();
+  EXPECT_GE(backend.KeptMemoryBytes(), kBufferBytes);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start + 1);
+
+  backend.ResetCounters();
+  auto again = backend.CreateBuffer(kBufferBytes);
+  EXPECT_FALSE(again.Empty());
+  EXPECT_NE(again.DeviceAddress(), 0U);
+  EXPECT_EQ(again.Bytes(), kBufferBytes);
+  EXPECT_EQ(backend.MallocCount(), 0U);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 1U);
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+
+  // A request above the kept memory, or below half of it, takes new memory.
+  again.Reset();
+  auto larger = backend.CreateBuffer(kBufferBytes * 2);
+  EXPECT_EQ(backend.MallocCount(), 1U);
+  auto smaller = backend.CreateBuffer(kBufferBytes / 4);
+  EXPECT_EQ(backend.MallocCount(), 2U);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 1U);
+
+  // The memory of a landscape image holds the portrait image of the same size. The image is a new
+  // resource: its first use moves it to GENERAL, and its texels upload and download as those of a
+  // new image (the fixture checks the validation layer).
+  backend.CreateTexture2D(1024, 512, TextureFormat::Rgba32f).Reset();
+  const auto mallocs = backend.MallocCount();
+  auto       rotated = backend.CreateTexture2D(512, 1024, TextureFormat::Rgba32f);
+  EXPECT_EQ(backend.MallocCount(), mallocs);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 2U);
+  const auto texels = RampRgba32f(512, 1024, 1.0F);
+  backend.UploadTexture2D(rotated, AsBytes(texels), commands);
+  std::vector<float> downloaded(texels.size());
+  backend.DownloadTexture2D(rotated, AsWritableBytes(downloaded), commands);
+  EXPECT_EQ(downloaded, texels);
+
+  // A buffer takes the memory of an image too.
+  rotated.Reset();
+  backend.Wait(commands);
+  auto image_memory = backend.CreateBuffer(std::size_t{512} * 1024 * 16);
+  EXPECT_EQ(backend.MallocCount(), mallocs);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 3U);
+}
+
+TEST_F(VulkanWorkspaceFixture, KeptMemoryIsReleasedWhenTheKeepEnds) {
+  VulkanRenderDevice    device;
+  auto&                 backend       = device.Workspace().Device();
+  const auto            live_at_start = backend.AllocationTotals().live_allocations;
+  constexpr std::size_t kBufferBytes  = std::size_t{2} << 20;
+
+  backend.SetKeepFreedMemory(true);
+  backend.CreateBuffer(kBufferBytes).Reset();
+  backend.CreateTexture2D(512, 512, TextureFormat::Rgba32f).Reset();
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start + 2);
+  backend.ReleaseKeptMemory();
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start);
+  EXPECT_TRUE(backend.KeepsFreedMemory());
+
+  backend.CreateBuffer(kBufferBytes).Reset();
+  EXPECT_GT(backend.KeptMemoryBytes(), 0U);
+  backend.SetKeepFreedMemory(false);
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start);
+
+  // Without the keep a resource given back is destroyed.
+  backend.CreateBuffer(kBufferBytes).Reset();
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start);
+}
+
+// A use (one export) keeps what it gives back for the next use only: a queue of photos of other
+// sizes does not add the memory of each size.
+TEST_F(VulkanWorkspaceFixture, KeptMemoryThatTheNextUseDoesNotTakeIsReleasedAtTheUseAfter) {
+  VulkanRenderDevice    device;
+  auto&                 backend       = device.Workspace().Device();
+  const auto            live_at_start = backend.AllocationTotals().live_allocations;
+  constexpr std::size_t kFirstBytes   = std::size_t{2} << 20;
+  constexpr std::size_t kSecondBytes  = std::size_t{3} << 20;
+
+  backend.SetKeepFreedMemory(true);  // use 1
+  backend.CreateBuffer(kFirstBytes).Reset();
+  backend.CreateBuffer(kSecondBytes).Reset();
+  backend.SetKeepFreedMemory(true);  // use 2 takes the second size only
+  auto second = backend.CreateBuffer(kSecondBytes);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start + 2);
+  second.Reset();
+  backend.SetKeepFreedMemory(true);  // use 3: the first size of use 1 goes
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, live_at_start + 1);
+  const auto reuses = backend.KeptMemoryReuseCount();
+  auto       third  = backend.CreateBuffer(kSecondBytes);
+  EXPECT_FALSE(third.Empty());
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), reuses + 1);
+}
+
+// An allocation that finds no kept resource of its size and would go above a limit releases the
+// kept memory first; it does not fail because of memory that nothing uses.
+TEST_F(VulkanWorkspaceFixture, AllocationAboveTheApplicationLimitReleasesTheKeptMemoryFirst) {
+  VulkanRenderDevice device;
+  auto&              backend = device.Workspace().Device();
+  backend.SetMemoryLimitBytes(std::size_t{10} << 20);
+  backend.SetKeepFreedMemory(true);
+  backend.CreateBuffer(std::size_t{8} << 20).Reset();
+  ASSERT_GT(backend.KeptMemoryBytes(), 0U);
+
+  // 3 MiB does not fit the kept 8 MiB (more than twice its size), and 11 MiB are above the limit.
+  auto other = backend.CreateBuffer(std::size_t{3} << 20);
+  EXPECT_FALSE(other.Empty());
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, 1U);
+}
+
+// The export split downloads in bands of rows; the host copies a band while the device copies the
+// next one (#1283). Every row arrives at its place.
+TEST_F(VulkanWorkspaceFixture, BandedDownloadOfTheExportSplitKeepsEveryRow) {
+  VulkanRenderDevice      device;
+  auto&                   backend  = device.Workspace().Device();
+  auto&                   commands = device.CommandContext();
+  constexpr std::uint32_t kWidth   = 256;
+  constexpr std::uint32_t kHeight  = 1000;  // not a multiple of the band rows
+  auto                    image  = backend.CreateTexture2D(kWidth, kHeight, TextureFormat::Rgba32f);
+  const auto              texels = RampRgba32f(kWidth, kHeight, 1.0F);
+  backend.UploadTexture2D(image, AsBytes(texels), commands);
+  backend.Wait(commands);
+
+  commands.SetExportSplit(true);
+  for (int run = 0; run < 2; ++run) {
+    std::vector<float> downloaded(texels.size(), -1.0F);
+    backend.DownloadTexture2D(image, AsWritableBytes(downloaded), commands);
+    EXPECT_EQ(downloaded, texels) << "run " << run;
+    EXPECT_GT(commands.SplitSubmissionMilliseconds().size(), 1U) << "run " << run;
+  }
+  commands.SetExportSplit(false);
+}
+
 TEST_F(VulkanWorkspaceFixture, AllocationAboveTheBudgetReportsSizeAndBudget) {
   VulkanRenderDevice device;
   auto&              backend = device.Workspace().Device();

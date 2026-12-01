@@ -305,6 +305,50 @@ TEST_F(VulkanExportTest, ThumbnailRenderIsNotSplit) {
   EXPECT_EQ(context.SplitSubmissionMilliseconds().size(), before);
 }
 
+// #1283: an export keeps the device memory it gives back, the next export of the same size takes
+// it instead of new memory, and the release of the binding at the end of the queue gives it back.
+// A render of another quality gives it back at its start.
+TEST_F(VulkanExportTest, ExportKeepsItsMemoryForTheNextExportUntilTheBindingIsReleased) {
+  const auto       input = LoadExportInput("raw/street/_DSC0155.NEF");
+  PipelineExecutor executor(ExecutorRole::Batch);
+  executor.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
+  const cv::Mat first   = Render(executor, input, MakeExportRequest());
+  auto&         backend = executor.DebugVulkanBatchRenderer()->Device().Workspace().Device();
+  EXPECT_TRUE(backend.KeepsFreedMemory());
+  const auto kept = backend.KeptMemoryBytes();
+  EXPECT_GT(kept, std::size_t{0});
+
+  // The first export allocated its memory (the device was created for it).
+  const auto first_allocations = backend.MallocCount();
+  backend.ResetCounters();
+  const cv::Mat second = Render(executor, input, MakeExportRequest());
+  std::printf(
+      "[keep] kept %zu bytes; first export %llu allocations; second export %llu "
+      "allocations, %llu reuses\n",
+      kept, static_cast<unsigned long long>(first_allocations),
+      static_cast<unsigned long long>(backend.MallocCount()),
+      static_cast<unsigned long long>(backend.KeptMemoryReuseCount()));
+  EXPECT_GT(backend.KeptMemoryReuseCount(), 0U);
+  EXPECT_LT(backend.MallocCount() * 4, first_allocations);
+  ASSERT_EQ(first.size(), second.size());
+  EXPECT_EQ(cv::norm(first, second, cv::NORM_INF), 0.0);
+
+  {
+    std::unique_lock lock(executor.GetRenderLock());
+    executor.ReleaseBinding();
+  }
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+
+  (void)Render(executor, input, MakeExportRequest());
+  EXPECT_GT(backend.KeptMemoryBytes(), std::size_t{0});
+  auto thumbnail                         = MakeExportRequest();
+  thumbnail.geometry.resolution.max_edge = 512;
+  thumbnail.geometry.resolution.quality  = RenderQuality::Preview;
+  (void)Render(executor, input, thumbnail);
+  EXPECT_FALSE(backend.KeepsFreedMemory());
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+}
+
 // From phase VK18 a Vulkan render presents into the Vulkan frame image of the sink. A sink without
 // one fails the render with that error: no frame is published, and no host or other backend path
 // presents in its place (decision B8).

@@ -487,6 +487,23 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanExportTest gpu)
 
+  # The stage times of a full-resolution export on Vulkan, CUDA, or OpenCL (#1283). A
+  # measurement tool for the Release build with its own arguments; not a ctest test.
+  add_executable(ExportStageBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/export_stage_benchmark.cpp)
+  target_include_directories(ExportStageBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(ExportStageBenchmark PRIVATE
+    EditPipeline AcceleratorBackend EditRuntimeVulkanPasses EditInput EditGraph Image ImageWriter
+    ExportRecipe)
+  add_dependencies(ExportStageBenchmark AlcedoVulkanKernels)
+  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    add_custom_command(TARGET ExportStageBenchmark POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
+        "$<TARGET_FILE_DIR:ExportStageBenchmark>/config/film_print"
+      VERBATIM)
+  endif()
+  alcedo_register_test_target(ExportStageBenchmark gpu)
+
   # The Vulkan scope analyzer against the OpenCL scope analyzer on the same GPU (#1036, phase VK17).
   if(ALCEDO_OPENCL_ENABLED)
     add_executable(VulkanScopeAnalyzerTest

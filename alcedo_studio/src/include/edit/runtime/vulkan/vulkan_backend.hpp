@@ -18,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -469,6 +470,44 @@ class VulkanBackend {
   /// Resources that are given back and wait for their batches.
   [[nodiscard]] auto RetiredResourceCount() const -> std::size_t { return retired_.size(); }
 
+  /**
+   * @brief Keep the device memory of the resources given back from now on, for the next
+   *        resources (#1283). Off by default; turning it off releases the kept memory.
+   *
+   * Windows clears new device memory before the first submission that uses it: about 40 ms for
+   * a 45 megapixel RGBA32F image on the RTX 3080 Laptop GPU. An export renders the photos of its
+   * queue one after the other with about the same sizes, so a render that takes the memory of the
+   * previous one has no clear.
+   *
+   * With the keep on, a buffer or an image is created on memory of its own requirements (not a
+   * dedicated allocation of the resource), so the memory can hold another resource after it: a
+   * portrait photo takes the memory of the images of a landscape photo. A creation takes the
+   * smallest kept memory of a compatible memory type and the same memory priority that holds
+   * its requirements and is at most twice their size; with none it allocates new memory. A
+   * resource created with the keep off is destroyed with its memory as before.
+   *
+   * The kept memory counts in the heap usage and in the live bytes. A creation that finds no
+   * kept memory for it and would take the heap usage above the memory limit, or the live bytes
+   * above the application limit, releases the kept memory first.
+   *
+   * Each call with true starts a new use (the renderer calls it at the start of each export):
+   * memory kept in the use before the last one that no creation took since is released, so a
+   * queue holds about the memory of one render.
+   */
+  void               SetKeepFreedMemory(bool keep);
+  [[nodiscard]] auto KeepsFreedMemory() const -> bool { return keep_freed_memory_; }
+  /// Releases the kept memory; the setting of @ref SetKeepFreedMemory stays.
+  void               ReleaseKeptMemory() noexcept;
+  /// Bytes of the kept memory.
+  [[nodiscard]] auto KeptMemoryBytes() const -> std::size_t { return kept_bytes_; }
+  /// Creations that took kept memory since the last @ref ResetCounters.
+  [[nodiscard]] auto KeptMemoryReuseCount() const -> std::uint64_t { return kept_reuse_count_; }
+  /// New memory of a resource with the keep on of at least this size gets headroom of
+  /// 1 / @ref kKeptMemoryHeadroomDivisor of its size, in whole MiB, for a resource of about its
+  /// size later (the image of a photo of the other orientation has other padding).
+  static constexpr VkDeviceSize kKeptMemoryHeadroomMinBytes = VkDeviceSize{16} << 20;
+  static constexpr VkDeviceSize kKeptMemoryHeadroomDivisor  = 64;
+
   // ---- Counters and test hooks -------------------------------------------------------------
 
   void               NoteHostToDeviceBegin() { last_h2d_ranges_.clear(); }
@@ -514,7 +553,18 @@ class VulkanBackend {
   void               NoteRecordingClosed(CommandContext& command_context) noexcept;
 
   void               Retire(RetiredResource resource, std::uint64_t image_resource_id) noexcept;
+  /// Destroys @p resource, and its memory unless @ref SetKeepFreedMemory keeps it.
   void               DestroyResource(RetiredResource& resource) noexcept;
+  /// Memory for a resource of @p requirements with the keep on: kept memory, or new memory.
+  [[nodiscard]] auto AcquireKeepableMemory(const VkMemoryRequirements& requirements, float priority,
+                                           const char* operation) -> VmaAllocation;
+  /// Frees @p allocation of @ref AcquireKeepableMemory whose resource was not created; null is
+  /// ignored.
+  void               FreeKeepableMemory(VmaAllocation allocation) noexcept;
+  /// Frees @p allocation and removes it from the live bytes.
+  void               FreeAllocation(VmaAllocation allocation) noexcept;
+  /// Releases the kept memory when a new allocation of @p bytes would go above a limit.
+  void               MakeRoomForAllocation(std::size_t bytes) noexcept;
   /// Destroys each retired resource whose last batch is complete.
   void               DestroyCompletedRetired() noexcept;
   /// Submits the open recording of @p command_context as a batch.
@@ -571,6 +621,25 @@ class VulkanBackend {
 
   std::unordered_set<std::uint64_t> initialized_images_;
   std::vector<RetiredResource>      retired_;
+
+  /// Memory of a resource that is given back, kept for the next resources (#1283).
+  struct KeptMemory {
+    VmaAllocation allocation  = VK_NULL_HANDLE;
+    std::size_t   size        = 0;
+    VkDeviceSize  offset      = 0;
+    std::uint32_t memory_type = 0;
+    float         priority    = 0.0F;
+    /// The use of @ref SetKeepFreedMemory in which it was kept.
+    std::uint64_t generation  = 0;
+  };
+  std::vector<KeptMemory>                  kept_;
+  /// The memory of the live resources created with the keep on, with its memory priority.
+  std::unordered_map<VmaAllocation, float> keepable_;
+  std::size_t                              kept_bytes_              = 0;
+  bool                                     keep_freed_memory_       = false;
+  /// Counts the calls of @ref SetKeepFreedMemory with true.
+  std::uint64_t                            kept_generation_         = 0;
+  std::uint64_t                            kept_reuse_count_        = 0;
   CommandContext*                   recording_context_       = nullptr;
   std::uint64_t                     issued_batch_            = 0;
   std::uint64_t                     completed_batch_         = 0;

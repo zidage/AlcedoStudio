@@ -171,6 +171,15 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     device_->CommandContext().SetExportSplit(
         !interactive && request.geometry.resolution.quality == RenderQuality::Export);
   }
+  if constexpr (requires(RenderDevice& device) {
+                  device.Workspace().Device().SetKeepFreedMemory(true);
+                }) {
+    // Vulkan (#1283): an export keeps the device memory it gives back for the next export of the
+    // queue, which then takes no new memory that Windows clears first. The owner of the queue
+    // gives it back with ReleaseBinding when the queue ends; any other render gives it back now.
+    device_->Workspace().Device().SetKeepFreedMemory(
+        !interactive && request.geometry.resolution.quality == RenderQuality::Export);
+  }
 
   std::optional<PreparedSourceCache::Lease> prepared_lease;
   std::shared_ptr<const PreparedRawInput>   batch_prepared;

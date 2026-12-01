@@ -377,6 +377,16 @@ VulkanContext                      process owner of instance, pipeline device, d
   and writes `gpu.alloc.above_budget` once: a slow render is better than no render on a GPU with
   little memory (2026-11-29, #1271; the first form of the rule refused it).
   `vkAllocateMemory` does not fail at the budget (VX5).
+- An export keeps the device memory that it gives back for the next export of its queue
+  (2026-12-01, #1283): Windows clears new device memory before the first submission that uses it,
+  about 40 ms for one 45 megapixel RGBA32F image (section 9.6). With the keep on, the backend
+  creates each buffer and image on memory of its own requirements, so the memory of a landscape
+  image holds the portrait image of the next photo. A creation takes the smallest kept memory of a
+  compatible type and the same priority that holds it and is at most twice its size. The memory
+  kept in one export that the next export does not take is released at the start of the export
+  after it. An allocation that finds no kept memory and would go above the memory limit releases
+  the kept memory first. Every render other than an export releases it at its start, and the
+  export service releases it when its queue ends (`BatchExecutorPool::ReleaseBindings`).
 - Allocations use `VK_EXT_memory_priority`: 0.2 for cache entries (`GraphImageCache`,
   `NodeResultCache`, `MaskTextureCache`), 0.8 for the images of the render in progress and for the
   frame image ring. Windows moves low-priority memory out first (VX5). The device does not enable
@@ -5858,6 +5868,104 @@ lost display device; the Windows reset with the default `TdrDelay` of 2 s; a fau
 allocation above the budget on Iris Xe; a new allocation after the free phase (whether it gets
 video memory); priorities of the frame image ring against the cache entries during a drag.
 
+### 9.6 Export time against CUDA (#1283)
+
+Current state: on the RTX 3080 Laptop GPU a Vulkan export of a Bayer 24 MP, Bayer 45 MP, or
+X-Trans 26 MP photo takes 25 to 30 % less time than a CUDA export, with the editor closed and with a
+photo open in the editor. Two changes made this: an export keeps the device memory it gives back
+for the next export of its queue (section 4.2), and the host copies a download band while the
+device copies the next band, in four parts on as many threads. A Vulkan export with AI Denoise is
+0.8 to 1.0 s slower than CUDA for each photo, because the model session is created again for each
+photo (follow-up #1287). The user asked for the comparison with CUDA only; OpenCL is not measured.
+
+#### 2026-12-01: stage times of the export, Vulkan against CUDA
+
+**Setup.**
+
+| Item | Value |
+| --- | --- |
+| Source | branch `perf/vulkan-export-stages-1283` on #1281 (`9132d2ef0`) |
+| Program | `ExportStageBenchmark` (`tests/edit/runtime/export_stage_benchmark.cpp`, Release build): the export render of `ExportService` (Batch role, Export quality, no size limit, the output color of the DRT) through `PipelineExecutor`, then `ImageWriter` to JPEG (quality 95) and to 16-bit TIFF (no compression). The document is the Default document of the camera with Exposure 0.4, Contrast 20, Shadows 40, Highlights -30, Saturation 15. The progress of the render (DN14) gives the stage limits: a batch render waits for the device at the end of each Develop group. Each photo renders a second time without the host download; the download time is the difference of the two ends |
+| Photos | Bayer 24 MP: 20 Sony A7 III ARW (5992 x 3992, 9 portrait). Bayer 45 MP: 20 Nikon Z8 NEF and DNG (5512 x 8272 and 8272 x 5512). X-Trans 26 MP: X-S20, X-T4, and X100V RAF, 7 times each (20 photos) |
+| Runs | Vulkan and CUDA in one process each, the 60 photos in the list order; two rounds in alternating order. The first photo of each run is left out of the medians and reported as the start cost |
+| Editor open | `--editor-photo`: an Interactive executor of the same backend renders the Quality Base frame of the Z8 `DSC_2230.NEF` first and stays alive during the export |
+| Devices | RTX 3080 Laptop GPU, driver 610.62, `VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation`; the run script waits for an idle GPU |
+| Evidence | `build/tmp/export_1283/`: `base1`, `base2` (before), `final_c`, `final_d`, `editor2`, `denoise`, `ab_*`, `abe_*` (kept memory on and off), `start_cold`, `start_warm`; `summarize.py`, `run_bench.ps1` |
+
+**Result: stage times before the changes (median ms).** Decode is the RAW unpack and the plan
+compile; Develop is the Sensor group (upload, linearization, demosaic, highlight reconstruction);
+geometry and color are the lens, geometry, and camera-to-AP1 groups; DRT includes the diffusion
+filter and the release of the batch resources.
+
+| Input | Backend | Decode | Develop | Geometry and color | Grade | DRT | Download | Render | JPEG | TIFF 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bayer 24 MP | CUDA | 116 | 63 | 14 | 30 | 23 | 76 | 325 | 366 | 315 |
+| Bayer 24 MP | Vulkan | 115 | 74 | 25 | 35 | 25 | 100 | 376 | 367 | 305 |
+| Bayer 45 MP | CUDA | 354 | 145 | 27 | 54 | 43 | 150 | 753 | 624 | 515 |
+| Bayer 45 MP | Vulkan | 344 | 185 | 50 | 61 | 49 | 201 | 862 | 620 | 521 |
+| X-Trans 26 MP | CUDA | 307 | 224 | 16 | 33 | 25 | 85 | 693 | 412 | 317 |
+| X-Trans 26 MP | Vulkan | 304 | 186 | 27 | 37 | 27 | 116 | 700 | 403 | 319 |
+
+**Result: where the Vulkan time went.** A host probe (not kept) timed the waits, copies,
+allocations, and each submission of a 45 MP export. The fence waits were 286 to 500 ms for 144 ms
+of GPU time in the timestamps. Six submissions waited 14 to 43 ms each for less than 1 ms of work,
+each after a new image or buffer: Windows clears new device memory before the first submission that
+uses it (about 140 ms for each 45 MP export). The render gives all its memory back at its end
+(#1271), so each photo of the queue took new memory. The download copied each band of rows on the
+device, waited, and then copied it on the host (131 ms at 5.5 GB/s for 727 MiB, bound by the page
+faults of the new host image); the two copies did not overlap. The other host costs were small:
+submissions 2 to 5 ms, timestamp reads below 1 ms, the destruction of 48 resources 39 to 47 ms per
+render. The probes of work of no known time run only for the first photo of a size.
+
+**Result: after the changes (median ms, rounds `final_c` and `final_d`).**
+
+| Input | Backend | Decode | Develop | Geometry and color | Grade | DRT | Download | Render | JPEG | TIFF 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bayer 24 MP | CUDA | 115 | 62 | 14 | 30 | 24 | 74 | 321 | 363 | 311 |
+| Bayer 24 MP | Vulkan | 115 | 29 | 3 | 17 | 15 | 47 | 229 | 362 | 307 |
+| Bayer 45 MP | CUDA | 345 | 157 | 27 | 54 | 43 | 153 | 769 | 610 | 520 |
+| Bayer 45 MP | Vulkan | 341 | 72 | 5 | 41 | 23 | 105 | 556 | 625 | 512 |
+| X-Trans 26 MP | CUDA | 301 | 225 | 16 | 32 | 25 | 85 | 686 | 403 | 324 |
+| X-Trans 26 MP | Vulkan | 293 | 132 | 3 | 14 | 13 | 57 | 518 | 416 | 322 |
+
+With a 45 MP photo open in the editor (round `editor2`), the render medians are 228, 661, and 539 ms
+on Vulkan against 324, 738, and 689 ms on CUDA. In that round the Vulkan 45 MP geometry and color
+(32 ms) and Grade (63 ms) are above CUDA (28 and 55 ms): the heap holds the editor (about 1.7 GB)
+and the kept memory (about 4.4 GB), 6.3 GB of the 7.2 GB budget, and more new memory is taken. The
+kept memory on and off with the editor open (`abe_*`, 45 MP, 12 renders each): 519 to 538 ms
+against 659 to 660 ms.
+
+Encode and file write do not depend on the backend. `ExportService` renders one photo at a time and
+encodes on four threads, so the render time sets the rate of the queue while the encode of a photo
+takes less than four render times.
+
+**Result: start cost.** The first export of a process (Bayer 24 MP): 426 to 472 ms on Vulkan against
+378 to 402 ms on CUDA; it takes new memory and probes the work of the size. With the NVIDIA shader
+disk cache off (`__GL_SHADER_DISK_CACHE=0`), the first Vulkan export takes 558 ms against 453 ms.
+The application gives no pipeline cache file to `VulkanContext` (section 4.1), so the pipeline
+creation relies on the driver cache; the first export after a kernel change took 2.5 s. Follow-up
+#1289.
+
+**Result: submission budget.** The kept memory does not change the largest submission: 45 MP, 12
+renders each, the largest submission above 8 ms only in the first render with and without it
+(`ab_*`, `abe_*`). In the runs of the 60 photos, a change of the photo size makes new work of no
+known time; 15 to 18 of 60 renders have a submission above 8 ms (6 before the changes, with the
+same list), the largest 23 to 53 ms. These are the probes and the first bands of a new size
+(`vulkan.split.over_budget` in a debug build lists bands of the RCD, highlight, Grade, and diffusion
+kernels at 3 to 12 times their estimate). In `VulkanExportTest`, the first export of the Z8 photo
+has one submission of 8.2 to 11.4 ms with the kept memory on and off: the bands of
+`hcg_cell_statistics` run at 1.8 times the estimate of their one-unit probe, because the cost of a
+unit depends on the clipped pixels of its rows. Follow-up #1290.
+
+**Result: AI Denoise (`denoise`, 4 photos of each Bayer class, model `alcedo-ai-denoise-v1`, tiles
+of 1536).** Unpack and model: 24 MP 1462 ms on Vulkan against 644 ms on CUDA; 45 MP 2266 ms against
+1212 ms. Vulkan releases the session after each run (#1271), so each photo creates it again (0.36 to
+0.40 s) and runs its first tile loop cold (0.67 s against 0.35 s at 24 MP). Follow-up #1287.
+
+**Decision.** The export keeps its memory between the photos of a queue, with the rules of section
+4.2, and the download overlaps the host copy with the device copy of the next band. Both apply to
+Vulkan only; CUDA, OpenCL, and Metal are unchanged.
+
 ## 10. Risks and stop conditions
 
 | Id | Risk | Detection | Response |
@@ -5983,6 +6091,8 @@ Remaining defects or unavailable platforms:
 | Slowdown limit | Largest factor of measured over estimated time applied to the estimates | 4 | phase VK17 |
 | Upload band | Unit of a banded upload; an upload up to this size is one command | 1 MiB | phase VK17 |
 | Download band | Unit of a banded download | 16 rows | phase VK17 |
+| Download host copy | Parts of the host copy of one download band, on as many threads; a band below two parts of 8 MiB is one copy | 4 | #1283 (section 9.6) |
+| Kept memory fit | Largest size of kept export memory that a creation takes, relative to its requirements | 2 times | #1283 (section 9.6) |
 | Timestamp queries | Queries of one recording (two for each band) | 256 | phase VK17 |
 | Export tolerance | Largest and mean difference of a Vulkan export from OpenCL on the same GPU | 0.15; 4e-3 | `opencl_cuda_full_pipeline_benchmark.cpp`; phase VK17 (measured 7.0e-4 and 3.7e-7 on the RTX 3080) |
 | Export submission limit, Iris Xe | Largest measured export submission in the test on Intel | 16 ms | phase VK17 (measured up to 10.0 ms; #1253) |
