@@ -69,15 +69,15 @@ TEST(EditorBackendParseTest, RejectsUnknownBackendToken) {
   EXPECT_FALSE(result.error.empty());
 }
 
-// The Vulkan editor is a Windows backend of builds with ALCEDO_ENABLE_VULKAN; macOS renders with
-// Metal only (user decision 2026-11-28).
-TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
-#if defined(_WIN32)
+// The Vulkan editor is a backend of Windows and macOS builds with ALCEDO_ENABLE_VULKAN (macOS:
+// user decision 2026-11-30, phase VK24).
+TEST(EditorBackendParseTest, VulkanIsAvailableInWindowsAndMacOsVulkanBuilds) {
+#if defined(_WIN32) || defined(__APPLE__)
   EXPECT_TRUE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
 #else
   EXPECT_FALSE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
 #endif
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__APPLE__)) && defined(HAVE_VULKAN)
   EXPECT_TRUE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
 #else
   EXPECT_FALSE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
@@ -85,7 +85,12 @@ TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
 }
 
 TEST(FramePresentationLeaseTest, VulkanLeaseNamesTheDisplayImageAndThePipelineTarget) {
+#if defined(__APPLE__)
+  // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
+  EXPECT_EQ(LeaseHandleKindForBackend(EditorBackend::Vulkan), LeaseNativeHandleKind::MetalTexture);
+#else
   EXPECT_EQ(LeaseHandleKindForBackend(EditorBackend::Vulkan), LeaseNativeHandleKind::VulkanImage);
+#endif
   EXPECT_EQ(LeaseWritableKindForBackend(EditorBackend::Vulkan),
             LeaseWritableResourceKind::VulkanImage);
   EXPECT_STREQ(ToString(LeaseNativeHandleKind::VulkanImage), "vulkan_image");
@@ -96,7 +101,12 @@ TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupSelection) {
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Cuda), "Direct3D11");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::OpenCl), "OpenGL");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Metal), "Metal");
+#if defined(__APPLE__)
+  // The Qt of macOS has no Vulkan: Qt Quick displays the Vulkan frames with Metal (phase VK24).
+  EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Metal");
+#else
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Vulkan");
+#endif
 }
 
 // Vulkan is the Windows default from VK19 (user decision 2026-11-29, #1036).
@@ -112,13 +122,16 @@ TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
 #endif
 }
 
-// This release falls back from Vulkan to OpenCL for a saved or default choice; a command line
-// choice reports the Vulkan error.
+// This release falls back from Vulkan to OpenCL (Metal on macOS) for a saved or default choice; a
+// command line choice reports the Vulkan error.
 TEST(EditorBackendDefaultTest, VulkanFallsBackToOpenClExceptForTheCommandLine) {
   EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::CommandLine).has_value());
 #if defined(_WIN32) && defined(HAVE_OPENCL)
   EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Settings), EditorBackend::OpenCl);
   EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Default), EditorBackend::OpenCl);
+#elif defined(__APPLE__) && defined(HAVE_METAL)
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Settings), EditorBackend::Metal);
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Default), EditorBackend::Metal);
 #else
   EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Settings).has_value());
   EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Default).has_value());

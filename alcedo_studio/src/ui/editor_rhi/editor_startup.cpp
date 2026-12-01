@@ -12,6 +12,8 @@
 #include "vulkan/vulkan_context.hpp"
 #include <QVulkanInstance>
 // clang-format on
+#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#include "vulkan/vulkan_context.hpp"
 #endif
 
 #include <QtGui/rhi/qrhi.h>
@@ -185,6 +187,40 @@ auto EditorVulkanInstance() -> QVulkanInstance* {
 }
 #endif
 
+#if defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+namespace {
+// Written once on the GUI thread by ApplyEditorBackendBeforeWindow(Vulkan), before any window.
+auto VulkanMetalDisplaySlot() -> EditorVulkanMetalDisplay& {
+  static EditorVulkanMetalDisplay display;
+  return display;
+}
+}  // namespace
+
+auto EditorVulkanMetalDisplayObjects() -> EditorVulkanMetalDisplay {
+  return VulkanMetalDisplaySlot();
+}
+#endif
+
+auto QtGraphicsApiOf(EditorBackend backend) -> QSGRendererInterface::GraphicsApi {
+  switch (backend) {
+    case EditorBackend::Cuda:
+      return QSGRendererInterface::Direct3D11;
+    case EditorBackend::OpenCl:
+      return QSGRendererInterface::OpenGL;
+    case EditorBackend::Metal:
+      return QSGRendererInterface::Metal;
+    case EditorBackend::Vulkan:
+#if defined(__APPLE__)
+      // The Qt of macOS has no Vulkan (QT_FEATURE_vulkan off); Qt Quick displays with Metal and
+      // samples the frame images as Metal textures (phase VK24).
+      return QSGRendererInterface::Metal;
+#else
+      return QSGRendererInterface::Vulkan;
+#endif
+  }
+  return QSGRendererInterface::Unknown;
+}
+
 /// ALCEDO_VULKAN_VBLANK_UPDATES=0 leaves the frame rate to the swapchain, for measurements of
 /// the two pacing forms (#1263).
 auto VulkanVblankUpdateGateEnabled() -> bool {
@@ -207,8 +243,21 @@ auto PrepareVulkanEditorContext() -> std::string {
     return error.what();
   }
   return {};
+#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+  auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
+  options.create_display_device = true;
+  try {
+    const auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    if (!context.HasEditorDisplay()) {
+      return "device " + context.Capabilities().name +
+             " exports no MTLDevice (VK_EXT_metal_objects); the editor display needs it";
+    }
+  } catch (const std::exception& error) {
+    return error.what();
+  }
+  return {};
 #else
-  return "Vulkan backend requires Windows + HAVE_VULKAN";
+  return "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
 #endif
 }
 
@@ -348,8 +397,41 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       result.ok = true;
       SetActiveEditorBackend(backend);
       return result;
+#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+      QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+      if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
+        result.error = "Vulkan editor startup failed: " + error;
+        return result;
+      }
+      try {
+        auto& context = alcedo::vulkan::VulkanContext::Instance();
+        auto& display = VulkanMetalDisplaySlot();
+        if (display.queue == nullptr) {
+          // Qt Quick gets a command queue of its own: the pipeline queue of MoltenVK would order
+          // every display frame after the running render.
+          auto*              device = static_cast<MTL::Device*>(context.MetalDevice());
+          MTL::CommandQueue* queue  = device->newCommandQueue();
+          if (queue == nullptr) {
+            result.error = "Vulkan editor startup failed: no Metal command queue on " +
+                           context.Capabilities().name;
+            return result;
+          }
+          display.device = device;
+          display.queue  = queue;
+        }
+        result.diagnostics.adapter_description = context.Capabilities().name;
+      } catch (const std::exception& error) {
+        result.error = std::string("Vulkan editor startup failed: ") + error.what();
+        return result;
+      }
+      result.diagnostics.notes =
+          "Vulkan pipeline device (MoltenVK); Qt Quick renders with Metal on its MTLDevice and "
+          "samples the frame images as Metal textures";
+      result.ok = true;
+      SetActiveEditorBackend(backend);
+      return result;
 #else
-      result.error = "Vulkan backend requires Windows + HAVE_VULKAN";
+      result.error = "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
       return result;
 #endif
     }
@@ -396,6 +478,17 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
     const LUID& luid = startup.cuda_adapter->luid;
     window->setGraphicsDevice(QQuickGraphicsDevice::fromAdapter(
         static_cast<quint32>(luid.LowPart), static_cast<qint32>(luid.HighPart)));
+  }
+#endif
+#if defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+  if (startup.diagnostics.backend == EditorBackend::Vulkan) {
+    // Qt Quick renders with Metal on the MTLDevice of the Vulkan context (phase VK24).
+    const auto display = EditorVulkanMetalDisplayObjects();
+    if (display.device != nullptr && display.queue != nullptr) {
+      window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndCommandQueue(
+          reinterpret_cast<MTLDevice*>(display.device),
+          reinterpret_cast<MTLCommandQueue*>(display.queue)));
+    }
   }
 #endif
 #if defined(__APPLE__) && defined(HAVE_METAL)

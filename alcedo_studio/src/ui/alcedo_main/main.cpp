@@ -271,14 +271,9 @@ int main(int argc, char* argv[]) {
   // QApp for adapter init; doing both keeps OpenCL from silently landing on D3D11.
   if (editor_backend == alcedo::editor_rhi::EditorBackend::OpenCl) {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-  } else if (editor_backend == alcedo::editor_rhi::EditorBackend::Cuda) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-  } else if (editor_backend == alcedo::editor_rhi::EditorBackend::Metal) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
-  } else if (editor_backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
   }
+  // Vulkan displays with Vulkan on Windows and with Metal on macOS (#1036, phase VK24).
+  QQuickWindow::setGraphicsApi(alcedo::editor_rhi::QtGraphicsApiOf(editor_backend));
 
   alcedo::TimeProvider::Refresh();
   Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::error);

@@ -1599,6 +1599,19 @@ Alcedo uses OpenCL instead.</source>
 Alcedo 改用 OpenCL。</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <source>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses Metal instead.</source>
+        <translation>本机无法启动 Vulkan。
+
+%1
+
+Alcedo 改用 Metal。</translation>
+    </message>
+    <message>
         <location line="+3"/>
         <source>Unknown accelerator backend.</source>
         <translation>未知的加速后端。</translation>

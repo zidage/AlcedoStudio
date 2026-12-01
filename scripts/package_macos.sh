@@ -12,6 +12,7 @@ bundle_name="AlcedoStudio"
 jobs="8"
 qt_prefix=""
 require_metal_assets=1
+require_vulkan_assets=1
 codesign_identity="-"
 codesign_options=""
 codesign_options_set=0
@@ -40,6 +41,7 @@ Options:
   --no-codesign              Disable bundle signing
   --jobs N                   Parallel build jobs (default: 8)
   --skip-metal-asset-check   Do not require Metal metallib assets in verification
+  --skip-vulkan-asset-check  Do not require MoltenVK and the Vulkan kernels in verification
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
   --film-print-resource-dir PATH
@@ -100,6 +102,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-metal-asset-check)
       require_metal_assets=0
+      shift
+      ;;
+    --skip-vulkan-asset-check)
+      require_vulkan_assets=0
       shift
       ;;
     --film-print-resource-dir)
@@ -297,6 +303,9 @@ verify_args=(
 if [[ "$require_metal_assets" -eq 0 ]]; then
   verify_args+=(--skip-metal-asset-check)
 fi
+if [[ "$require_vulkan_assets" -eq 0 ]]; then
+  verify_args+=(--skip-vulkan-asset-check)
+fi
 "${script_dir}/verify_macos_install_tree.sh" "${verify_args[@]}"
 
 echo
@@ -330,6 +339,9 @@ if [[ -d "$staging_root" ]]; then
     if [[ "$require_metal_assets" -eq 0 ]]; then
       staged_verify_args+=(--skip-metal-asset-check)
     fi
+    if [[ "$require_vulkan_assets" -eq 0 ]]; then
+      staged_verify_args+=(--skip-vulkan-asset-check)
+    fi
     "${script_dir}/verify_macos_install_tree.sh" "${staged_verify_args[@]}"
   done < <(find "$staging_root" -name "${bundle_name}.app" -type d -print0)
 fi
@@ -343,6 +355,9 @@ mkdir -p "${package_verify_dir}/zip" "${package_verify_dir}/dmg"
 package_verify_args=(--bundle-name "$bundle_name" ${film_print_verify_args[@]+"${film_print_verify_args[@]}"})
 if [[ "$require_metal_assets" -eq 0 ]]; then
   package_verify_args+=(--skip-metal-asset-check)
+fi
+if [[ "$require_vulkan_assets" -eq 0 ]]; then
+  package_verify_args+=(--skip-vulkan-asset-check)
 fi
 
 echo

@@ -36,6 +36,13 @@
 #include "vulkan/vulkan_requirements.hpp"
 #include "vulkan/vulkan_result.hpp"
 
+#if defined(__APPLE__)
+// The structures and function types of VK_EXT_metal_objects. volk.h (through vulkan_context.hpp)
+// comes first: included before it, this header would add the Metal functions to the volk device
+// table of this file only.
+#include <vulkan/vulkan_metal.h>
+#endif
+
 namespace alcedo::vulkan {
 namespace {
 
@@ -44,31 +51,64 @@ constexpr const char* kValidationLayerName = "VK_LAYER_KHRONOS_validation";
 // headers and their name macros are not included.
 constexpr const char* kWin32SurfaceExtensionName        = "VK_KHR_win32_surface";
 constexpr const char* kExternalMemoryWin32ExtensionName = "VK_KHR_external_memory_win32";
+/// Export of the Metal objects behind Vulkan objects (MoltenVK, phase VK24).
+[[maybe_unused]] constexpr const char* kMetalObjectsExtensionName = "VK_EXT_metal_objects";
 /// `vkGetPhysicalDeviceWin32PresentationSupportKHR` of `VK_KHR_win32_surface`.
 using GetWin32PresentationSupport = VkBool32(VKAPI_PTR*)(VkPhysicalDevice, uint32_t);
 
 #if defined(__APPLE__)
-/// The Vulkan loader files that macOS can have outside the dlopen search path: the loader of an
-/// application bundle (Contents/Frameworks) and the Homebrew loader (Apple silicon, then Intel).
-/// dlopen of a bare file name searches neither folder, so volkInitialize does not find them.
-auto MacVulkanLoaderCandidates() -> std::vector<std::filesystem::path> {
-  std::vector<std::filesystem::path> candidates;
-  uint32_t                           size = 0;
+/// The MoltenVK library of an application bundle: Contents/Frameworks/libMoltenVK.dylib next to
+/// Contents/MacOS. The macOS package has no Vulkan loader: MoltenVK is the driver, and it exports
+/// `vkGetInstanceProcAddr` as a loader does (phase VK24). Empty outside a bundle.
+auto BundledMoltenVk() -> std::filesystem::path {
+  uint32_t size = 0;
   _NSGetExecutablePath(nullptr, &size);
   std::string executable(size, '\0');
-  if (size > 0 && _NSGetExecutablePath(executable.data(), &size) == 0) {
-    executable.resize(std::char_traits<char>::length(executable.c_str()));
-    candidates.push_back(std::filesystem::path(executable).parent_path() / ".." / "Frameworks" /
-                         "libvulkan.1.dylib");
+  if (size == 0 || _NSGetExecutablePath(executable.data(), &size) != 0) {
+    return {};
   }
-  candidates.emplace_back("/opt/homebrew/lib/libvulkan.1.dylib");
-  candidates.emplace_back("/usr/local/lib/libvulkan.1.dylib");
-  return candidates;
+  executable.resize(std::char_traits<char>::length(executable.c_str()));
+  std::error_code ec;
+  const auto      library =
+      std::filesystem::path(executable).parent_path() / ".." / "Frameworks" / "libMoltenVK.dylib";
+  return std::filesystem::is_regular_file(library, ec) ? library : std::filesystem::path{};
+}
+
+/// The Vulkan loader files that macOS can have outside the dlopen search path: the Homebrew
+/// loader (Apple silicon, then Intel). dlopen of a bare file name does not search them, so
+/// volkInitialize does not find them.
+auto MacVulkanLoaderCandidates() -> std::vector<std::filesystem::path> {
+  return {"/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libvulkan.1.dylib"};
+}
+
+/// Loads @p library and gives its `vkGetInstanceProcAddr` to volk. False when either fails. The
+/// library stays loaded for the lifetime of the process, as the loader that volkInitialize loads
+/// does until volkFinalize.
+auto LoadVulkanLibraryIntoVolk(const std::filesystem::path& library) -> bool {
+  void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (handle == nullptr) {
+    return false;
+  }
+  auto* get_instance_proc_addr =
+      reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(handle, "vkGetInstanceProcAddr"));
+  if (get_instance_proc_addr == nullptr) {
+    dlclose(handle);
+    return false;
+  }
+  volkInitializeCustom(get_instance_proc_addr);
+  return true;
 }
 #endif
 
 /// Loads the Vulkan loader into volk. Throws with the names that were tried when no loader loads.
 void InitializeVulkanLoader() {
+#if defined(__APPLE__)
+  // A package uses its own MoltenVK, so a Vulkan SDK of the computer does not change the driver.
+  if (const auto bundled = BundledMoltenVk();
+      !bundled.empty() && LoadVulkanLibraryIntoVolk(bundled)) {
+    return;
+  }
+#endif
   const VkResult result = volkInitialize();
   if (result == VK_SUCCESS) {
     return;
@@ -77,20 +117,9 @@ void InitializeVulkanLoader() {
   std::string tried = "the dlopen search path";
   for (const auto& candidate : MacVulkanLoaderCandidates()) {
     tried += ", " + candidate.string();
-    // The library stays loaded for the lifetime of the process, as the loader that volkInitialize
-    // loads does until volkFinalize.
-    void* library = dlopen(candidate.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (library == nullptr) {
-      continue;
+    if (LoadVulkanLibraryIntoVolk(candidate)) {
+      return;
     }
-    auto* get_instance_proc_addr =
-        reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
-    if (get_instance_proc_addr == nullptr) {
-      dlclose(library);
-      continue;
-    }
-    volkInitializeCustom(get_instance_proc_addr);
-    return;
   }
   throw std::runtime_error("Vulkan: no Vulkan loader was found (tried " + tried + ").");
 #else
@@ -207,9 +236,13 @@ auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
   context->CreateInstance(options);
   context->SelectPhysicalDevice(options);
   context->CreatePipelineDevice(options.create_display_device);
+#if !defined(__APPLE__)
+  // macOS has no display device: Qt Quick displays with Metal and imports the frame images of the
+  // pipeline device as Metal textures (phase VK24).
   if (options.create_display_device) {
     context->CreateDisplayDevice(options);
   }
+#endif
   context->CreatePipelineAllocator();
   context->CreateKernelObjects(options);
 
@@ -327,8 +360,10 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
         extensions.push_back(name);
       }
     }
+#elif defined(__APPLE__)
+    // Qt Quick displays with Metal (phase VK24): the instance needs no window surface.
 #else
-    throw std::runtime_error("Vulkan: the display device of the editor is Windows only.");
+    throw std::runtime_error("Vulkan: the editor display is available on Windows and macOS only.");
 #endif
   }
   if (IsInstanceExtensionAvailable(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
@@ -356,6 +391,13 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
     layer_settings.pNext = create_info.pNext;
     create_info.pNext    = &layer_settings;
   }
+  // The export of the MTLDevice of the pipeline device (VK_EXT_metal_objects, phase VK24) must be
+  // named at the creation of the instance (VUID-VkExportMetalObjectsInfoEXT-pNext-06791).
+  VkExportMetalObjectCreateInfoEXT export_device{};
+  export_device.sType            = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT;
+  export_device.exportObjectType = VK_EXPORT_METAL_OBJECT_TYPE_METAL_DEVICE_BIT_EXT;
+  export_device.pNext            = create_info.pNext;
+  create_info.pNext              = &export_device;
 #endif
   create_info.enabledLayerCount       = static_cast<uint32_t>(layers.size());
   create_info.ppEnabledLayerNames     = layers.data();
@@ -423,6 +465,19 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   if (capabilities_.HasExtension(kPortabilitySubsetExtensionName)) {
     pipeline_device_extensions_.emplace_back(kPortabilitySubsetExtensionName);
   }
+#if defined(__APPLE__)
+  // The frame images of the editor are Metal textures of Qt Quick (phase VK24). The extension is
+  // enabled whenever the device has it: the export or the thumbnails can create the context before
+  // the editor does, and the extension costs nothing until an object is exported.
+  const bool metal_objects = capabilities_.HasExtension(kMetalObjectsExtensionName);
+  if (metal_objects) {
+    pipeline_device_extensions_.emplace_back(kMetalObjectsExtensionName);
+  } else if (external_memory) {
+    throw std::runtime_error("Vulkan: device " + capabilities_.name + " has no " +
+                             kMetalObjectsExtensionName +
+                             "; the editor display needs it for the frame images.");
+  }
+#else
   if (external_memory) {
     // The frame images of the editor are exported to the display device (decision B5).
     if (!capabilities_.HasExtension(kExternalMemoryWin32ExtensionName)) {
@@ -432,6 +487,7 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
     }
     pipeline_device_extensions_.emplace_back(kExternalMemoryWin32ExtensionName);
   }
+#endif
   std::sort(pipeline_device_extensions_.begin(), pipeline_device_extensions_.end());
   std::vector<const char*> extension_names;
   extension_names.reserve(pipeline_device_extensions_.size());
@@ -482,6 +538,30 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   pipeline_queue_.family_index = *family;
   pipeline_queue_.queue_index  = 0;
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
+
+#if defined(__APPLE__)
+  if (metal_objects) {
+    // The MTLDevice of the physical device: Qt Quick renders on it, so that it samples the Metal
+    // textures of the frame images (phase VK24).
+    const auto export_objects = reinterpret_cast<PFN_vkExportMetalObjectsEXT>(
+        vkGetDeviceProcAddr(device, "vkExportMetalObjectsEXT"));
+    if (export_objects == nullptr) {
+      throw std::runtime_error("Vulkan: vkExportMetalObjectsEXT is absent on " +
+                               capabilities_.name + ".");
+    }
+    VkExportMetalDeviceInfoEXT device_info{};
+    device_info.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_DEVICE_INFO_EXT;
+    VkExportMetalObjectsInfoEXT objects{};
+    objects.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+    objects.pNext = &device_info;
+    export_objects(device, &objects);
+    if (device_info.mtlDevice == nullptr) {
+      throw std::runtime_error("Vulkan: " + capabilities_.name + " exported no MTLDevice.");
+    }
+    export_metal_objects_ = reinterpret_cast<PFN_vkVoidFunction>(export_objects);
+    metal_device_         = device_info.mtlDevice;
+  }
+#endif
 
   if (calibrated_khr || calibrated_ext) {
     // The EXT functions are aliases of the KHR ones (same parameters).
@@ -687,6 +767,40 @@ auto VulkanContext::FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags pro
 
 auto VulkanContext::PipelineMemoryPriorityEnabled() const -> bool {
   return capabilities_.features.memory_priority;
+}
+
+auto VulkanContext::HasEditorDisplay() const -> bool {
+#if defined(__APPLE__)
+  return metal_device_ != nullptr;
+#else
+  return HasDisplayDevice();
+#endif
+}
+
+auto VulkanContext::ExportMetalTexture(VkImage image) const -> void* {
+#if defined(__APPLE__)
+  if (export_metal_objects_ == nullptr) {
+    throw std::runtime_error("Vulkan: the pipeline device of " + capabilities_.name + " has no " +
+                             kMetalObjectsExtensionName + ".");
+  }
+  VkExportMetalTextureInfoEXT texture_info{};
+  texture_info.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_TEXTURE_INFO_EXT;
+  texture_info.image = image;
+  // The plane of a single-plane color image.
+  texture_info.plane = VK_IMAGE_ASPECT_PLANE_0_BIT;
+  VkExportMetalObjectsInfoEXT objects{};
+  objects.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+  objects.pNext = &texture_info;
+  reinterpret_cast<PFN_vkExportMetalObjectsEXT>(export_metal_objects_)(pipeline_queue_.device,
+                                                                       &objects);
+  if (texture_info.mtlTexture == nullptr) {
+    throw std::runtime_error("Vulkan: the frame image exported no MTLTexture.");
+  }
+  return texture_info.mtlTexture;
+#else
+  (void)image;
+  throw std::runtime_error("Vulkan: Metal textures exist on macOS only.");
+#endif
 }
 
 void VulkanContext::CreatePipelineAllocator() {

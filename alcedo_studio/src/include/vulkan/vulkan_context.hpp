@@ -38,9 +38,12 @@ struct VulkanInitializationOptions {
   /// The file of the `VkPipelineCache` data (plan section 4.1: in the application cache folder).
   /// Empty: the pipeline cache is not read from or written to a file.
   std::filesystem::path                       pipeline_cache_file;
-  /// Creates the display device of plan decision B5 for the Qt Quick window of the editor (phase
-  /// VK18, Windows): the instance gets the window surface extensions, and both devices get the
-  /// Win32 external memory extension for the frame images (`CreateVulkanSharedFrameImage`).
+  /// The editor display. Windows: creates the display device of plan decision B5 for the Qt Quick
+  /// window of the editor (phase VK18): the instance gets the window surface extensions, and both
+  /// devices get the Win32 external memory extension for the frame images
+  /// (`CreateVulkanSharedFrameImage`). macOS (phase VK24): no display device; the pipeline device
+  /// must have `VK_EXT_metal_objects`, because Qt Quick displays with Metal and imports the frame
+  /// images as Metal textures.
   bool                                        create_display_device = false;
   /// Extensions that the display device enables when the device has them, in addition to
   /// `VK_KHR_swapchain` and `VK_KHR_external_memory_win32`. The editor passes
@@ -187,6 +190,21 @@ class VulkanContext {
       -> uint32_t;
   /// True when the pipeline device has `VK_EXT_memory_priority` enabled.
   [[nodiscard]] auto PipelineMemoryPriorityEnabled() const -> bool;
+  /// True when the editor can display the frames of this context: the display device on Windows
+  /// (phase VK18), the exported `MTLDevice` on macOS (phase VK24).
+  [[nodiscard]] auto HasEditorDisplay() const -> bool;
+  /// macOS: the `MTLDevice` (`id<MTLDevice>`) of the pipeline device, exported with
+  /// `VK_EXT_metal_objects`; Qt Quick renders on it (phase VK24). Null elsewhere and on a device
+  /// without the extension. The context keeps it valid.
+  [[nodiscard]] auto MetalDevice() const -> void* { return metal_device_; }
+  /**
+   * @brief macOS: the `MTLTexture` (`id<MTLTexture>`) of @p image, an image of the pipeline device
+   * created with `VkExportMetalObjectCreateInfoEXT` and bound to its memory (phase VK24).
+   * The texture is valid while the image is; it is not retained for the caller.
+   * @throws std::runtime_error Without `VK_EXT_metal_objects`, on another platform, or when the
+   *         image exports no texture.
+   */
+  [[nodiscard]] auto ExportMetalTexture(VkImage image) const -> void*;
   /// A timestamp of the pipeline device and the time of `std::chrono::steady_clock` at one moment.
   struct PipelineClockSample {
     std::uint64_t device_ticks = 0;
@@ -264,6 +282,9 @@ class VulkanContext {
   VulkanDisplayQueue       display_queue_;
   VolkDeviceTable          display_device_functions_{};
   std::vector<std::string> display_device_extensions_;
+  /// macOS: the exported MTLDevice and `vkExportMetalObjectsEXT` of the pipeline device.
+  void*                    metal_device_         = nullptr;
+  PFN_vkVoidFunction       export_metal_objects_ = nullptr;
   VmaAllocator             pipeline_allocator_ = VK_NULL_HANDLE;
   std::unique_ptr<VulkanShaderModuleRegistry> shader_modules_;
   std::unique_ptr<VulkanComputePipelineCache> compute_pipelines_;

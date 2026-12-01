@@ -82,6 +82,21 @@ TEST(VulkanKernelInventoryTest, BuildFolderHasTheInventoryOfTheTestFillGroup) {
   EXPECT_EQ(entry.module_sha256.size(), 64U);
 }
 
+// The packaged folder of a process is "vulkan" next to its executable, on Windows and on macOS
+// (Contents/MacOS of a bundle; phase VK24 found the macOS candidate empty).
+TEST(VulkanKernelInventoryTest, PackagedFolderCandidateIsNextToTheExecutable) {
+  const auto candidates = VulkanKernelFolderCandidatesOfThisProcess();
+  ASSERT_EQ(candidates.packaged_folders.size(), 1U);
+  const auto& packaged = candidates.packaged_folders.front();
+  EXPECT_EQ(packaged.filename(), "vulkan");
+#if defined(_WIN32)
+  const auto executable = packaged.parent_path() / "VulkanShaderModuleRegistryTest.exe";
+#else
+  const auto executable = packaged.parent_path() / "VulkanShaderModuleRegistryTest";
+#endif
+  EXPECT_TRUE(std::filesystem::is_regular_file(executable)) << executable.string();
+}
+
 TEST(VulkanKernelInventoryTest, PackagedFolderWithAssetListIsSelectedBeforeTheBuildFolder) {
   TemporaryFolder packaged("folder_rule_packaged");
   TemporaryFolder build("folder_rule_build");

@@ -17,6 +17,10 @@ alcedo_register_test_target(VulkanRequirementsTest core)
 add_executable(VulkanContextTest ${ALCEDO_TEST_ROOT}/vulkan/vulkan_context_test.cpp)
 target_include_directories(VulkanContextTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(VulkanContextTest PRIVATE GTest::gtest_main VulkanContext volk::volk)
+if(APPLE AND TARGET alcedo::metal_cpp)
+    # The Metal texture of a frame image (phase VK24).
+    target_link_libraries(VulkanContextTest PRIVATE alcedo::metal_cpp)
+endif()
 gtest_discover_tests(VulkanContextTest TEST_PREFIX "VulkanContextTest.")
 alcedo_register_test_target(VulkanContextTest gpu)
 

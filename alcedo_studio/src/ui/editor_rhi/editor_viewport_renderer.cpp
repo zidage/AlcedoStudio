@@ -31,6 +31,12 @@ auto BackendForRhi(QRhi* rhi) -> EditorBackend {
     case QRhi::OpenGLES2:
       return EditorBackend::OpenCl;
     case QRhi::Metal:
+#if defined(__APPLE__)
+      // The Vulkan editor displays with Metal on macOS (#1036, phase VK24).
+      if (ActiveEditorBackend() == EditorBackend::Vulkan) {
+        return EditorBackend::Vulkan;
+      }
+#endif
       return EditorBackend::Metal;
     case QRhi::Vulkan:
       return EditorBackend::Vulkan;
@@ -250,11 +256,19 @@ void EditorViewportRenderer::initialize(QRhiCommandBuffer* /*command_buffer*/) {
       target_error_ = std::string("RHI/backend mismatch: active=") + ToString(active) +
                       " rhi=" + ToString(from_rhi);
     }
-    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != QRhi::Vulkan) {
+#if defined(__APPLE__)
+    // Qt Quick displays the Vulkan frames with Metal on macOS (phase VK24).
+    constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Metal;
+#else
+    constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Vulkan;
+#endif
+    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != kVulkanDisplayRhi) {
       qCWarning(editorPresentLog,
-                "[EditorPresent] Vulkan present selected but Qt RHI is not Vulkan (api=%d).",
-                static_cast<int>(rhi_->backend()));
-      target_error_ = "Vulkan present requires a Vulkan QRhi; graphics API selection failed";
+                "[EditorPresent] Vulkan present selected but Qt RHI is not %s (api=%d).",
+                QtGraphicsApiName(EditorBackend::Vulkan), static_cast<int>(rhi_->backend()));
+      target_error_ = std::string("Vulkan present requires a ") +
+                      QtGraphicsApiName(EditorBackend::Vulkan) +
+                      " QRhi; graphics API selection failed";
     }
     if (backend_ == EditorBackend::OpenCl && rhi_->backend() != QRhi::OpenGLES2) {
       qCWarning(editorPresentLog,

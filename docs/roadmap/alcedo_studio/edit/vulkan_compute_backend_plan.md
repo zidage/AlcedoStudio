@@ -22,7 +22,9 @@ VK19 is complete (2026-11-29, #1259): the user decided on 2026-11-29 that Vulkan
 default and not an experimental option, that this release falls back to OpenCL when Vulkan cannot
 start, that CUDA and OpenCL are deprecated, and that operators that this release adds can have a
 Vulkan and a Metal implementation only (A8). The user added on 2026-11-29 that `Auto` was a test
-value only; it is renamed `TestDefault` (A9).
+value only; it is renamed `TestDefault` (A9). VK24 is complete (2026-11-30, #1280): the user
+turned the Vulkan build option and the Settings entry on for macOS; the Vulkan pipeline runs on
+MoltenVK and Qt Quick displays its frames with Metal (section 1.4).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -81,7 +83,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 | Id | Decision | Reason |
 | --- | --- | --- |
-| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision) and `OFF` on macOS and Linux. The release preset `win_release` sets it explicitly from VK19. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
+| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision), on macOS from 2026-11-30 (user decision, VK24), and `OFF` on Linux. The release presets `win_release` (VK19) and `macos_release` (VK24) set it explicitly. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
 | B2 | The worktree branch holds experiment code only. Experiment code does not merge. Its findings go into section 9. | Experiment code answers a question. It does not follow the structure rules of the product code. |
 | B3 | The kernel language is Slang. The build compiles each kernel group to SPIR-V with `slangc`. VX1 confirmed this decision (section 9.1). | Slang includes the shared math headers, `film_print_math.h` included, with a macro layer of 28 lines. GLSL has no pointer syntax and cannot include that header. One Slang source can also give Metal Shading Language. |
 | B4 | The minimum is Vulkan 1.3. | Vulkan 1.3 includes dynamic rendering, synchronization2, and maintenance4 in the core. The two devices of the development computer report 1.4. |
@@ -95,13 +97,13 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 ### 1.4 Exclusions
 
-- macOS. The Metal backend keeps its kernels and its display path. MoltenVK is not a product
-  path. The compute phases VK6 to VK16 also ran on an Apple M4 with MoltenVK as a development check
-  (user request 2026-11-27, VK6); the reference backend of the comparison tests there was Metal.
-  The user confirmed on 2026-11-28 (VK16) that the product keeps two backends: Vulkan on Windows
-  and Metal on macOS. User decision 2026-11-28 (VK17): macOS renders with Metal only, and the
-  Vulkan backend is not enabled on macOS in later phases either. `ResolveAcceleratorBackend` refuses
-  Vulkan on macOS; the phases from VK17 have no Mac check.
+- macOS until VK24. The compute phases VK6 to VK16 also ran on an Apple M4 with MoltenVK as a
+  development check (user request 2026-11-27, VK6); the reference backend of the comparison tests
+  there was Metal. User decision 2026-11-28 (VK17): macOS renders with Metal only, so VK17 to VK19
+  ran on Windows only. User decision 2026-11-30 (#1275, #1280): one backend later, because two
+  backends keep breaking ("以后统一比较好，不然两套后端还是容易出问题"); the build option and the
+  Settings entry are on for macOS, and phase VK24 does the macOS part of VK18 and VK19. Metal keeps
+  its kernels and its display path and stays the macOS default.
 - Linux packaging and a Linux editor backend. The Vulkan code must compile without a Windows API
   outside the window surface, but this plan adds no Linux target.
 - The Rust sidecar and its ONNX Runtime (A6).
@@ -664,6 +666,7 @@ test of its kernels (B9).
 | VK21 | The open items of the Vulkan default: the resize design (#1040), the GUI thread wait (#1041), the scenario record of time and memory, the removal of `TestDefault` (#488) | `editor_rhi`, `pipeline_accelerator` | VK19 | 200 to 400 | planned |
 | VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | planned |
 | VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | planned |
+| VK24 | macOS: build option, Settings entry, editor display with Qt Quick on Metal, package with MoltenVK | `VulkanContext`, `ui/editor_rhi/`, Settings, CMake, `scripts/` | VK19, user decision 2026-11-30 | 900 to 1300 | complete (#1280) |
 
 Split reason: one OpenCL pass with its kernels and tests is 1000 to 2200 lines (section 3.2), so
 each pass group is one phase, and the three largest groups (RAW operators, primary grade, film) are
@@ -4906,6 +4909,122 @@ tests 80, scripts and CMake 110), and this plan section.
 VK21, as are the scenario record and the removal of `TestDefault` (#488). The GUI start with a fallback
 and the automation E2E suites on the Vulkan default did not run (above).
 
+### Phase VK24: macOS build option, Settings entry, editor display, and package
+
+**Objective and deliverables.** A macOS build has the Vulkan backend (MoltenVK) by default, the
+Settings list of macOS has a Vulkan entry next to the default Metal, the editor displays the frames
+of the Vulkan pipeline, and the macOS package holds MoltenVK and the kernel folder with its asset
+list. Issue #1280.
+
+The user decided on 2026-11-30 (section 1.4): one backend later, because two backends keep
+breaking. VK17 to VK19 ran on Windows only; this phase does their macOS part.
+
+**Source audit of the VK24 entry (2026-11-30).**
+
+| Entry | Current state | VK24 decision |
+| --- | --- | --- |
+| `ALCEDO_ENABLE_VULKAN` | `ON` on Windows, `OFF` on macOS | `ON` on Windows and macOS. On macOS Homebrew gives volk, the loader, MoltenVK, and spirv-tools; `scripts/install_vulkan_tools_macos.sh` gives Slang 2025.17.2 and VulkanMemoryAllocator 3.3.0 (pinned SHA-256) in `ALCEDO_VULKAN_TOOLS_DIR`. `macos_release` sets both |
+| Qt Quick on Vulkan | Qt 6.9.3 of macOS has `QT_FEATURE_vulkan` -1 | Qt Quick displays with Metal on the `MTLDevice` of the Vulkan physical device; the frame images are Metal textures (`VK_EXT_metal_objects`, MoltenVK 1.4.2) |
+| Display device (B5) | Windows only | None on macOS: Qt's `vkDeviceWaitIdle` of the swapchain resize (the reason of B5) does not exist with Qt Quick on Metal, and Qt Quick has a Metal command queue of its own |
+| `ResolveAcceleratorBackend` | Refuses Vulkan on macOS | Accepts it; CUDA and OpenCL stay refused |
+| `IsBackendSupportedOnThisPlatform` | macOS: Metal | macOS: Metal and Vulkan. `QtGraphicsApiOf` / `QtGraphicsApiName` of Vulkan is Metal on macOS |
+| Fallback of a start (B8, A8) | OpenCL | macOS: Metal, for a saved or default choice; `--editor-backend=vulkan` reports the error. The notice "Vulkan cannot start on this computer ... Alcedo uses Metal instead." |
+| Saved value move of VK19 | Every build with Vulkan | Windows only: Metal stays the macOS default |
+| Settings list (macOS) | Metal | Metal, Vulkan |
+| Kernel folder of a process | `ExecutableFolder()` empty outside Windows | `_NSGetExecutablePath` on macOS (`/proc/self/exe` on Linux): `Contents/MacOS/vulkan` of the bundle |
+| Vulkan loader of a package | `Contents/Frameworks/libvulkan.1.dylib`, never installed | `Contents/Frameworks/libMoltenVK.dylib` (install name `@rpath/libMoltenVK.dylib`), loaded first; no loader in the package. The Homebrew loader (minimum macOS 27.0 on this Mac) does not fit the deployment target 13.3; MoltenVK has 12.0 |
+| Install check | Metal kernels | Also MoltenVK, `MacOS/vulkan/runtime-assets.sha256`, `*.spv`, `*.kernels`, and `alcedo-gpu-check --vulkan` from the packaged folder (`--skip-vulkan-asset-check`) |
+| macOS CI | Metal only | Installs the Vulkan tools and builds the Vulkan code; the test labels stay `ci_*` |
+
+**Design.**
+
+- `VulkanContext` on macOS: the instance names the export of the device
+  (`VkExportMetalObjectCreateInfoEXT`, device type), the pipeline device enables
+  `VK_EXT_metal_objects` whenever it has it (the export or the thumbnails can create the context
+  before the editor), and the context exports its `MTLDevice` (`MetalDevice`, `HasEditorDisplay`,
+  `ExportMetalTexture`).
+- `CreateVulkanSharedFrameImage` on macOS: the pipeline image with
+  `VkExportMetalObjectCreateInfoEXT` (texture type), a dedicated allocation (priority 0.8), and its
+  `id<MTLTexture>` (`metal_texture`).
+- `VulkanLeaseAdapter` on macOS (`vulkan_metal_lease_adapter.cpp`): a target is the pipeline image
+  and its texture; `native_handle` is the texture (kind `MetalTexture`, layout 0); the import needs
+  no acquire, because the producer waits on the host for its copy (`PresentTexture2D`). Reuse:
+  after each QRhi frame (`afterFrameEnd`) the adapter commits an empty command buffer on the queue of
+  Qt Quick; its completion handler advances a frame counter. A released target records the last
+  submitted frame, and `ProducerAcquireWritable` waits for the counter (5 s), as the timeline
+  semaphore does on Windows. The command buffers of one Metal queue complete in commit order;
+  MoltenVK's `vkQueueWaitIdle` uses the same rule.
+- Editor start on macOS: `ApplyEditorBackendBeforeWindow(Vulkan)` selects Metal, creates the context
+  with the editor display, and creates a Metal command queue for Qt Quick on the exported device;
+  `BindEditorGraphicsToWindow` gives both to the window (`fromDeviceAndCommandQueue`). The renderer
+  accepts a Metal QRhi for the Vulkan backend on macOS; the composite pass needs no Y flip.
+
+**Results.**
+
+Apple M4, MoltenVK 1.4.2, debug build `build/macos-debug` with the Homebrew validation layer:
+
+| Command | Tests | Result |
+| --- | --- | --- |
+| `ctest -R "VulkanShaderModuleRegistryTest\|VulkanKernelInventoryTest\|VulkanContextTest\|EditorRhiBackendTypesTest\|EditorBackend\|FramePresentationLease\|PipelineAcceleratorTest\|(MaskCoveragePresentationTest\|ViewportCoverageCompositeTest\|MaskRangeCoverageProbeTest)\.(Vulkan\|Metal)\." -j 1` | 101 | all pass |
+| The three presentation tests run directly with `ALCEDO_TEST_EDITOR_BACKEND=vulkan` (full output) | 30 | all pass, no validation message; `PresentedPhotoEqualsTheDownloadedPixels` passes (the presented photo equals the downloaded pixels of the same render) |
+
+The first run found two defects that the Windows phases could not show: the instance did not name
+the export of the device (VUID-VkExportMetalObjectsInfoEXT-pNext-06791, one validation error for
+each context), and `ExecutableFolder()` was empty on macOS, so the installed `alcedo-gpu-check`
+read the build folder. Both are fixed; `VulkanKernelInventoryTest.PackagedFolderCandidateIsNextToTheExecutable`
+covers the second.
+
+Windows (RTX 3080 Laptop GPU, debug build, validation layer):
+
+| Command | Tests | Result |
+| --- | --- | --- |
+| `ctest -R "VulkanContextTest\|EditorRhiBackendTypesTest\|PipelineAcceleratorTest\|(MaskCoveragePresentationTest\|ViewportCoverageCompositeTest)\.(Vulkan\|Cuda\|OpenCl)\." -j 1` | 101 | all pass; 3 skips by design (a build without Vulkan, and two macOS tests) |
+| `ctest -R "VulkanShaderModuleRegistryTest\|VulkanKernelInventoryTest" -j 1` | 12 | all pass |
+
+Package (Apple M4, `build/macos-release` with `ALCEDO_ENABLE_VULKAN=ON`, `cmake --install
+--component Unspecified` into `build/install`, ad hoc signature):
+
+| Check | Result |
+| --- | --- |
+| `Contents/Frameworks/libMoltenVK.dylib` | present, install name `@rpath/libMoltenVK.dylib`, dependencies in `/System/Library` and `/usr/lib` only; no Vulkan loader in the bundle |
+| `Contents/MacOS/vulkan` | 57 files (28 kernel groups, 2 files each, and the asset list) |
+| `verify_macos_install_tree.sh` | exit 0; `gpu.kernels.ok=metal libraries=17 kernels=118`; `Vulkan device=Apple M4 api=1.3.357 kernels=.../AlcedoStudio.app/Contents/MacOS/vulkan`, `gpu.kernels.ok=vulkan kernels=102` |
+| `codesign --verify --deep --strict` | passes |
+| First run, before the `ExecutableFolder()` fix | `alcedo-gpu-check --vulkan` read `build/macos-release/shaders/vulkan`; the check of the script failed as designed |
+
+The GUI start of the application on macOS did not run: it opens the application window on the
+screen of the user (repository rule), and `EditorPreviewPresentTrajectoryTest` shows a window too.
+`main.cpp` uses the functions of the tests above (`QtGraphicsApiOf`,
+`ApplyEditorBackendBeforeWindow`, `BindEditorGraphicsToWindow`).
+
+**Primary call chains.**
+
+```text
+main (macOS, saved "vulkan")
+  -> PrepareVulkanEditorContext -> VulkanContext::InstanceOrCreate(create_display_device)
+     -> InitializeVulkanLoader (bundled libMoltenVK.dylib first)
+     -> vkCreateInstance (export of the device named) -> CreatePipelineDevice (VK_EXT_metal_objects)
+     -> vkExportMetalObjectsEXT (MTLDevice)
+     failure -> VulkanFallbackBackend(Settings) = Metal -> RecordVulkanFallback
+  -> QQuickWindow::setGraphicsApi(QtGraphicsApiOf(Vulkan) = Metal)
+  -> ApplyEditorBackendBeforeWindow(Vulkan) -> newCommandQueue on the MTLDevice
+  -> BindEditorGraphicsToWindow -> fromDeviceAndCommandQueue
+EditorViewportRenderer::fulfillTargetRequests -> VulkanLeaseAdapter::CreateTarget (Metal QRhi)
+  -> CreateVulkanSharedFrameImage -> ExportMetalTexture
+Renderer<VulkanBackend>::RenderImage -> FramePresenter<VulkanBackend>::Present
+  -> ProducerAcquireWritable -> VulkanProducerWaitReusable (frame counter >= release stamp)
+  -> VulkanBackend::PresentTexture2D (copy, host wait)
+EditorViewportRenderer::consumeDirectFrames -> QRhiTexture::createFrom(MTLTexture, layout 0)
+QQuickWindow::afterFrameEnd -> NoteRendererFrameSubmitted -> empty command buffer, completion
+  handler -> MetalFrameClock::Complete(frame)
+cmake --install -> alcedo_install_vulkan_kernels(Contents/MacOS) + alcedo_install_moltenvk
+verify_macos_install_tree.sh -> alcedo-gpu-check --vulkan -> Contents/MacOS/vulkan
+```
+
+**Remaining gaps:** the measures of the Vulkan editor on macOS against Metal (preview time, memory)
+belong to the scenario record of VK21. MoltenVK is slower than Metal on the M4 for the neural
+Develop (VK16 record), so Metal stays the macOS default.
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -4930,6 +5049,7 @@ the entry before the implementation.
 | VK17 | Detailed section above | | |
 | VK18 | Detailed section above | | |
 | VK19 | Detailed section above | | |
+| VK24 | Detailed section above | | |
 | VK20 | UtNet2 forward code on the layers of VK15, or the DirectML path with resource import (VX4 decides) | AI Denoise plan, phase for the OpenCL forward code | Output equals the expected outputs of the lab release in its tolerance. |
 | VK21 | The default moved to VK19 (A8). VK21 keeps the resize design (#1040), the GUI thread wait (#1041), and the record of the time and memory of Vulkan against CUDA and OpenCL for the scenarios of section 12 of the OpenCL plan. `TestDefault` (formerly `Auto`) is removed (#488): each test names its backend. | `pipeline_accelerator.cpp`, `editor_rhi` | Each scenario time is in the record. No caller uses `TestDefault`. |
 | VK22 | Move the OpenCL backend, its tests, and the OpenGL pairing to `alcedo_studio/deprecated/`. Remove `ALCEDO_ENABLE_OPENCL` from the build. The comparison tests of B9 change their second backend to CUDA before this phase, or to stored statistics that the phase plan defines. | G10 plan | The build has no OpenCL symbol. |

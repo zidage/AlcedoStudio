@@ -20,6 +20,11 @@
 #include <vector>
 
 #include "vulkan/vulkan_requirements.hpp"
+#include "vulkan/vulkan_shared_frame_image.hpp"
+
+#if defined(__APPLE__)
+#include <alcedo/metal/Metal.hpp>
+#endif
 
 namespace alcedo::vulkan {
 namespace {
@@ -287,6 +292,40 @@ TEST_F(VulkanContextTest, SecondCreateThrowsAndKeepsTheFirstContext) {
   EXPECT_EQ(&VulkanContext::InstanceOrCreate(OptionsWithValidation("no-such-vulkan-device")),
             &first);
   EXPECT_EQ(VulkanContext::Instance().PipelineQueue().device, device);
+}
+
+// macOS (phase VK24): the editor display is the MTLDevice of the pipeline device, and a frame
+// image is a Metal texture of that device with the size and the format of the image, which Qt
+// Quick on Metal imports.
+TEST_F(VulkanContextTest, MacOsEditorDisplayExportsTheDeviceAndTheFrameImageTexture) {
+#if !defined(__APPLE__)
+  GTEST_SKIP() << "The Metal export is the macOS editor display.";
+#else
+  auto options                  = OptionsOfThisRun();
+  options.create_display_device = true;
+  VulkanContext& context        = VulkanContext::Create(options);
+  ASSERT_TRUE(context.HasEditorDisplay());
+  EXPECT_FALSE(context.HasDisplayDevice());
+  ASSERT_NE(context.MetalDevice(), nullptr);
+  const auto& extensions = context.PipelineDeviceExtensions();
+  EXPECT_NE(std::find(extensions.begin(), extensions.end(), "VK_EXT_metal_objects"),
+            extensions.end());
+
+  auto image = CreateVulkanSharedFrameImage(context, 37, 21);
+  ASSERT_NE(image.pipeline_image, VK_NULL_HANDLE);
+  EXPECT_EQ(image.display_image, VK_NULL_HANDLE);
+  ASSERT_NE(image.metal_texture, nullptr);
+  auto* texture = static_cast<MTL::Texture*>(image.metal_texture);
+  EXPECT_EQ(texture->width(), 37U);
+  EXPECT_EQ(texture->height(), 21U);
+  EXPECT_EQ(texture->pixelFormat(), MTL::PixelFormatRGBA32Float);
+  EXPECT_EQ(static_cast<void*>(texture->device()), context.MetalDevice());
+  EXPECT_NE(texture->usage() & MTL::TextureUsageShaderRead, 0U);
+  // A second export of the same image gives the same texture.
+  EXPECT_EQ(context.ExportMetalTexture(image.pipeline_image), image.metal_texture);
+  DestroyVulkanSharedFrameImage(context, image);
+  EXPECT_EQ(image.pipeline_image, VK_NULL_HANDLE);
+#endif
 }
 
 }  // namespace

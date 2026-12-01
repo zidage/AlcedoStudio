@@ -277,6 +277,22 @@ License text file: third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
 Usage note: trained on the Raw Natural Image Noise Dataset (https://doi.org/10.14428/DVN/DEQCIM,
 CC BY-SA 4.0); exported as an FP16 ONNX graph; see the NOTICE.txt of the package.
 
+36) volk (the Vulkan function loader of the Vulkan backend, compiled into the program)
+Upstream: https://github.com/zeux/volk
+License: MIT
+License text file: third_party_licenses/volk-LICENSE.md
+
+37) Vulkan Memory Allocator 3.3.0 (the allocator of the Vulkan backend, compiled into the program)
+Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+License: MIT
+License text file: third_party_licenses/VulkanMemoryAllocator-LICENSE.txt
+
+38) MoltenVK 1.4.2 (macOS: Contents/Frameworks/libMoltenVK.dylib, the Vulkan driver of the Vulkan
+backend on Metal)
+Upstream: https://github.com/KhronosGroup/MoltenVK
+License: Apache-2.0
+License text file: third_party_licenses/MoltenVK-LICENSE.txt
+
 E) Redistribution reminder
 
 - Keep this notice, the root LICENSE, the root NOTICE, and all files in third_party_licenses/ when redistributing source/binaries.

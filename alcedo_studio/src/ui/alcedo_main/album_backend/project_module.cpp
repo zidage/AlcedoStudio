@@ -380,6 +380,17 @@ void ProjectModule::InitializeAcceleratorSettings() {
 
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
+  // Vulkan through MoltenVK is an option next to the default Metal (user decision 2026-11-30,
+  // #1036 phase VK24). As on Windows, the check creates no Vulkan context.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
+  // A saved Vulkan choice that cannot start uses Metal; the notice names the Vulkan error once.
+  if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
+    accelerator_warning_id_ = QStringLiteral("vulkan-unavailable");
+    accelerator_warning_text_ =
+        PL_TEXT("Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses Metal instead.",
+                QString::fromStdString(vulkan_error));
+  }
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
@@ -486,8 +497,13 @@ void ProjectModule::InitializeAcceleratorSettings() {
 void ProjectModule::RebuildAcceleratorOptions() {
   QVariantList options;
 #if defined(__APPLE__)
+  // Metal stays the macOS default (the first option); Vulkan through MoltenVK is the second
+  // (#1036 phase VK24). The Vulkan entry stays after a fallback, so a later start tries again.
   if (metal_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
+  }
+  if (vulkan_backend_available_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
   }
 #else
   // Vulkan is the Windows default from VK19 (#1036): the first option and the first-launch

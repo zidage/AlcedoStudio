@@ -2679,9 +2679,10 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST MaskCoveragePresentationMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
-if(ALCEDO_VULKAN_ENABLED AND WIN32)
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
-    # display device.
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
     target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeVulkanPasses)
     add_dependencies(MaskCoveragePresentationTest AlcedoVulkanKernels)
     alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
@@ -2824,9 +2825,10 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST ViewportCoverageCompositeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
-if(ALCEDO_VULKAN_ENABLED AND WIN32)
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
-    # display device.
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
     target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeVulkanPasses)
     add_dependencies(ViewportCoverageCompositeTest AlcedoVulkanKernels)
     alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
@@ -2884,9 +2886,10 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST MaskRangeCoverageProbeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
-if(ALCEDO_VULKAN_ENABLED AND WIN32)
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
-    # display device.
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
     target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeVulkanPasses)
     add_dependencies(MaskRangeCoverageProbeTest AlcedoVulkanKernels)
     alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
@@ -3482,8 +3485,9 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED)
   )
 endif()
 
-if(WIN32 AND ALCEDO_VULKAN_ENABLED)
-  # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan.
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
+  # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan (Qt Quick
+  # Metal on macOS, phase VK24). The test shows a window.
   add_test(NAME EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped
     COMMAND ${CMAKE_COMMAND} -E env
       ALCEDO_TEST_EDITOR_BACKEND=vulkan

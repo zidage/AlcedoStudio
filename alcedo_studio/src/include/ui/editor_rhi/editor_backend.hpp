@@ -50,10 +50,11 @@ struct EditorBackendParseResult {
 // CUDA (#1036, VK19). macOS: Metal. Linux: OpenCL. No GPU backend means no default.
 [[nodiscard]] auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend>;
 
-// The backend that a start uses when Vulkan cannot start: OpenCL when this build has it and the
-// Vulkan choice came from the saved setting or the default. A --editor-backend=vulkan start has
-// no fallback and reports the Vulkan error. The fallback is a rule of this release only (user
-// decision 2026-11-29, #1036 VK19); the archive of OpenCL (VK22) removes it.
+// The backend that a start uses when Vulkan cannot start: OpenCL on Windows (Metal on macOS) when
+// this build has it and the Vulkan choice came from the saved setting or the default. A
+// --editor-backend=vulkan start has no fallback and reports the Vulkan error. On Windows the
+// fallback is a rule of this release only (user decision 2026-11-29, #1036 VK19); the archive of
+// OpenCL (VK22) removes it. On macOS Metal is the default and Vulkan an option (VK24).
 [[nodiscard]] auto VulkanFallbackBackend(EditorBackendSource source)
     -> std::optional<EditorBackend>;
 
@@ -68,7 +69,8 @@ inline constexpr const char* kVulkanDefaultAppliedSettingsKey = "gpu/vulkanDefau
 // The saved backend value after the Vulkan default of VK19, applied once for each settings file
 // (kVulkanDefaultAppliedSettingsKey). Releases before VK19 wrote "opencl" as the first-start
 // default, so "opencl" becomes "vulkan" in builds with Vulkan on Windows. Every other value,
-// "cuda" included, stays. Returns @p stored when nothing changes.
+// "cuda" included, and every value on other platforms stays. Returns @p stored when nothing
+// changes.
 [[nodiscard]] auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string;
 
 // Reads @p key of @p settings and applies StoredBackendAfterVulkanDefault once: a changed value

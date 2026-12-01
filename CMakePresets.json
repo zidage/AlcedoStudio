@@ -206,6 +206,8 @@
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
         "ALCEDO_QT_PREFIX": "/Users/zidage/Qt/6.9.3/macos",
+        "ALCEDO_ENABLE_VULKAN": "ON",
+        "ALCEDO_VULKAN_TOOLS_DIR": "/Users/zidage/Projects/vulkan_tools",
         "PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF": "ON",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"

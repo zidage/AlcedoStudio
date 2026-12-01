@@ -2,8 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Vulkan pairing of the editor viewport (#1036, phase VK18). The volk headers come first:
-// QRhi includes the Vulkan headers with VK_NO_PROTOTYPES as volk needs.
+// The Vulkan pairing of the editor viewport on Windows (#1036, phase VK18; the macOS form of
+// phase VK24 is vulkan_metal_lease_adapter.cpp). The volk headers come first: QRhi includes the
+// Vulkan headers with VK_NO_PROTOTYPES as volk needs.
 #ifdef HAVE_VULKAN
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_present_target.hpp"
@@ -28,7 +29,7 @@
 
 namespace alcedo::editor_rhi {
 
-#ifdef HAVE_VULKAN
+#if defined(HAVE_VULKAN) && !defined(__APPLE__)
 namespace {
 
 /// The longest host wait of a producer for the QRhi frames that sample a target.
@@ -477,7 +478,9 @@ auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
          completed >= value;
 }
 
-#else
+#elif !(defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL))
+// A build without Vulkan, or macOS without Metal. macOS with both has the adapter of
+// vulkan_metal_lease_adapter.cpp (phase VK24).
 
 struct VulkanLeaseAdapter::State {};
 

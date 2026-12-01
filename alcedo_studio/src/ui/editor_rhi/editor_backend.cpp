@@ -36,6 +36,16 @@ auto ToLowerAscii(std::string_view in) -> std::string {
   return out;
 }
 
+/// True when the saved "opencl" of an earlier release moves to "vulkan": Windows builds with
+/// Vulkan, where Vulkan is the default (VK19).
+auto VulkanDefaultMovesSavedValue() -> bool {
+#if defined(_WIN32)
+  return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
+#else
+  return false;
+#endif
+}
+
 auto FindArgValue(int argc, char** argv, std::string_view option_name)
     -> std::optional<std::string_view> {
   const std::string opt_eq = std::string(option_name) + "=";
@@ -115,20 +125,25 @@ auto QtGraphicsApiName(EditorBackend backend) -> const char* {
     case EditorBackend::Metal:
       return "Metal";
     case EditorBackend::Vulkan:
+#if defined(__APPLE__)
+      // Qt Quick displays the frames of the Vulkan pipeline with Metal (#1036, phase VK24).
+      return "Metal";
+#else
       return "Vulkan";
+#endif
   }
   return "unknown";
 }
 
 auto IsBackendSupportedOnThisPlatform(EditorBackend backend) -> bool {
 #if defined(_WIN32)
-  // Vulkan is a Windows backend; macOS renders with Metal only (user decision 2026-11-28, #1036).
   return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl ||
          backend == EditorBackend::Vulkan;
 #elif defined(__linux__)
   return backend == EditorBackend::OpenCl;
 #elif defined(__APPLE__)
-  return backend == EditorBackend::Metal;
+  // Vulkan on macOS through MoltenVK (user decision 2026-11-30, #1036 phase VK24).
+  return backend == EditorBackend::Metal || backend == EditorBackend::Vulkan;
 #else
   (void)backend;
   return false;
@@ -203,10 +218,16 @@ auto VulkanFallbackBackend(EditorBackendSource source) -> std::optional<EditorBa
   if (source == EditorBackendSource::CommandLine) {
     return std::nullopt;
   }
-  if (!IsBackendAvailableInThisBuild(EditorBackend::OpenCl)) {
+#if defined(__APPLE__)
+  // macOS keeps Metal as its default; a saved Vulkan choice that cannot start uses it (VK24).
+  constexpr EditorBackend kFallback = EditorBackend::Metal;
+#else
+  constexpr EditorBackend kFallback = EditorBackend::OpenCl;
+#endif
+  if (!IsBackendAvailableInThisBuild(kFallback)) {
     return std::nullopt;
   }
-  return EditorBackend::OpenCl;
+  return kFallback;
 }
 
 void RecordVulkanFallback(std::string reason) {
@@ -220,7 +241,8 @@ auto VulkanFallbackReason() -> std::string {
 }
 
 auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string {
-  if (!IsBackendAvailableInThisBuild(EditorBackend::Vulkan)) {
+  // The move belongs to the Windows default of VK19; macOS keeps Metal as its default.
+  if (!VulkanDefaultMovesSavedValue()) {
     return std::string(stored);
   }
   std::string_view trimmed = stored;
@@ -239,7 +261,7 @@ auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string {
 auto ReadSavedBackendWithVulkanDefault(QSettings& settings, const char* key) -> QString {
   QString stored = settings.value(QLatin1String(key)).toString();
   const auto applied_key = QLatin1String(kVulkanDefaultAppliedSettingsKey);
-  if (!IsBackendAvailableInThisBuild(EditorBackend::Vulkan) || settings.value(applied_key).toBool()) {
+  if (!VulkanDefaultMovesSavedValue() || settings.value(applied_key).toBool()) {
     return stored;
   }
   const QByteArray encoded = stored.toUtf8();
