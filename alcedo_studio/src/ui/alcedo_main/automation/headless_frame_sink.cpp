@@ -7,9 +7,16 @@
 #include <QDebug>
 #include <cstddef>
 
+#if defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
+#include "utils/diagnostics/app_logging.hpp"
+#endif
 #ifdef HAVE_OPENCL
 #include "opencl/opencl_context.hpp"
-#include "utils/diagnostics/app_logging.hpp"
+#endif
+#ifdef HAVE_VULKAN
+#include <exception>
+
+#include "vulkan/vulkan_context.hpp"
 #endif
 
 namespace alcedo::automation {
@@ -22,6 +29,7 @@ constexpr std::size_t kChannels = 4;
 HeadlessFrameSink::~HeadlessFrameSink() {
   std::lock_guard lock(mutex_);
   ReleaseOpenClImage();
+  ReleaseVulkanImage();
 }
 
 void HeadlessFrameSink::EnsureSize(int width, int height) {
@@ -34,6 +42,7 @@ void HeadlessFrameSink::EnsureSize(int width, int height) {
   host_pixels_.assign(
       static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * kChannels, 0.0F);
   ReleaseOpenClImage();
+  ReleaseVulkanImage();
 }
 
 auto HeadlessFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain)
@@ -66,6 +75,29 @@ auto HeadlessFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain)
     mapping.data          = reinterpret_cast<void*>(opencl_image_);
     mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
     mapping.target_type   = FrameWriteTargetType::OpenClImage;
+    return mapping;
+#else
+    return mapping;
+#endif
+  }
+
+  if (preferred_domain == FrameMemoryDomain::VulkanDevice) {
+#ifdef HAVE_VULKAN
+    if (vulkan_image_.pipeline_image == VK_NULL_HANDLE) {
+      try {
+        vulkan_image_ = vulkan::CreateVulkanPipelineFrameImage(vulkan::VulkanContext::Instance(),
+                                                               static_cast<std::uint32_t>(width_),
+                                                               static_cast<std::uint32_t>(height_));
+      } catch (const std::exception& error) {
+        qCWarning(alcedo::diag::gpuLog, "HeadlessFrameSink: Vulkan frame image %dx%d: %s", width_,
+                  height_, error.what());
+        return mapping;
+      }
+      vulkan_target_ = {vulkan_image_.pipeline_image, vulkan_image_.width, vulkan_image_.height};
+    }
+    mapping.image_array   = &vulkan_target_;
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
     return mapping;
 #else
     return mapping;
@@ -108,6 +140,17 @@ void HeadlessFrameSink::ReleaseOpenClImage() {
     clReleaseMemObject(opencl_image_);
     opencl_image_ = nullptr;
   }
+#endif
+}
+
+void HeadlessFrameSink::ReleaseVulkanImage() {
+#ifdef HAVE_VULKAN
+  // A context destroyed before the sink has destroyed its device and the image with it.
+  if (vulkan_image_.pipeline_image != VK_NULL_HANDLE && vulkan::VulkanContext::IsCreated()) {
+    vulkan::DestroyVulkanSharedFrameImage(vulkan::VulkanContext::Instance(), vulkan_image_);
+  }
+  vulkan_image_  = {};
+  vulkan_target_ = {};
 #endif
 }
 

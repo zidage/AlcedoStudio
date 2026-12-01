@@ -53,6 +53,18 @@ struct VulkanSharedFrameImage {
 [[nodiscard]] auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width,
                                                 std::uint32_t height) -> VulkanSharedFrameImage;
 
+/**
+ * @brief Creates a frame image of @p width x @p height on the pipeline device only, for a frame
+ * target that no display reads: the headless automation host (#1292). The image has the usage and
+ * the start layout of `CreateVulkanSharedFrameImage`, a dedicated device-local allocation, no
+ * external memory, and no Metal texture. @ref VulkanSharedFrameImage::display_image stays empty.
+ * The context needs no editor display.
+ * @throws std::runtime_error For an empty size. @throws VulkanError When a Vulkan call fails;
+ *         every object that the call created is destroyed.
+ */
+[[nodiscard]] auto CreateVulkanPipelineFrameImage(VulkanContext& context, std::uint32_t width,
+                                                  std::uint32_t height) -> VulkanSharedFrameImage;
+
 /// Destroys the images and the allocations of @p image. @pre No device and no Metal command
 /// buffer uses them.
 void DestroyVulkanSharedFrameImage(VulkanContext& context, VulkanSharedFrameImage& image) noexcept;

@@ -266,7 +266,7 @@ auto ParseHeadlessHostOptions(const QStringList& arguments, HeadlessHostOptions*
       if (!take_value(&value)) return false;
       options->editor_backend = ParseBackendToken(value);
       if (!options->editor_backend.has_value()) {
-        *error = QStringLiteral("--editor-backend must be cuda, opencl, or metal");
+        *error = QStringLiteral("--editor-backend must be vulkan, cuda, opencl, or metal");
         return false;
       }
     } else if (argument == QLatin1String("--mount-watcher")) {

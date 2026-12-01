@@ -48,7 +48,61 @@ auto FrameImageCreateInfo(std::uint32_t width, std::uint32_t height, const void*
   return info;
 }
 
+/// Creates @ref VulkanSharedFrameImage::pipeline_image with @p create_next in its create info, and
+/// binds it to a dedicated device-local allocation (memory priority 0.8 when the device has it).
+/// On failure the caller destroys @p image.
+void CreateBoundPipelineImage(VulkanContext& context, VulkanSharedFrameImage& image,
+                              const void* create_next) {
+  const auto&    pipeline        = context.PipelineDeviceFunctions();
+  const VkDevice pipeline_device = context.PipelineQueue().device;
+  const auto     create          = FrameImageCreateInfo(image.width, image.height, create_next);
+  ThrowIfVulkanError(
+      pipeline.vkCreateImage(pipeline_device, &create, nullptr, &image.pipeline_image),
+      "vkCreateImage (frame image, pipeline device)");
+  VkMemoryRequirements requirements{};
+  pipeline.vkGetImageMemoryRequirements(pipeline_device, image.pipeline_image, &requirements);
+  image.bytes = requirements.size;
+
+  VkMemoryDedicatedAllocateInfo dedicated{};
+  dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
+  dedicated.image = image.pipeline_image;
+  VkMemoryPriorityAllocateInfoEXT priority{};
+  priority.sType    = VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT;
+  priority.pNext    = &dedicated;
+  priority.priority = 0.8F;
+  VkMemoryAllocateInfo allocate{};
+  allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+  allocate.pNext = context.PipelineMemoryPriorityEnabled() ? static_cast<const void*>(&priority)
+                                                           : static_cast<const void*>(&dedicated);
+  allocate.allocationSize = requirements.size;
+  allocate.memoryTypeIndex =
+      context.FindMemoryType(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  ThrowIfVulkanError(
+      pipeline.vkAllocateMemory(pipeline_device, &allocate, nullptr, &image.pipeline_memory),
+      "vkAllocateMemory (frame image, " + std::to_string(requirements.size) + " bytes)");
+  ThrowIfVulkanError(
+      pipeline.vkBindImageMemory(pipeline_device, image.pipeline_image, image.pipeline_memory, 0),
+      "vkBindImageMemory (frame image, pipeline device)");
+}
+
 }  // namespace
+
+auto CreateVulkanPipelineFrameImage(VulkanContext& context, std::uint32_t width,
+                                    std::uint32_t height) -> VulkanSharedFrameImage {
+  if (width == 0 || height == 0) {
+    throw std::runtime_error("Vulkan frame image: the size is empty.");
+  }
+  VulkanSharedFrameImage image;
+  image.width  = width;
+  image.height = height;
+  try {
+    CreateBoundPipelineImage(context, image, nullptr);
+  } catch (...) {
+    DestroyVulkanSharedFrameImage(context, image);
+    throw;
+  }
+  return image;
+}
 
 auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, std::uint32_t height)
     -> VulkanSharedFrameImage {
@@ -59,8 +113,6 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     throw std::runtime_error("Vulkan frame image: the size is empty.");
   }
 #if defined(__APPLE__)
-  const auto&            pipeline        = context.PipelineDeviceFunctions();
-  const VkDevice         pipeline_device = context.PipelineQueue().device;
   VulkanSharedFrameImage image;
   image.width  = width;
   image.height = height;
@@ -69,34 +121,7 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     VkExportMetalObjectCreateInfoEXT export_texture{};
     export_texture.sType            = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT;
     export_texture.exportObjectType = VK_EXPORT_METAL_OBJECT_TYPE_METAL_TEXTURE_BIT_EXT;
-    const auto create               = FrameImageCreateInfo(width, height, &export_texture);
-    ThrowIfVulkanError(
-        pipeline.vkCreateImage(pipeline_device, &create, nullptr, &image.pipeline_image),
-        "vkCreateImage (frame image, pipeline device)");
-    VkMemoryRequirements requirements{};
-    pipeline.vkGetImageMemoryRequirements(pipeline_device, image.pipeline_image, &requirements);
-    image.bytes = requirements.size;
-
-    VkMemoryDedicatedAllocateInfo dedicated{};
-    dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
-    dedicated.image = image.pipeline_image;
-    VkMemoryPriorityAllocateInfoEXT priority{};
-    priority.sType    = VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT;
-    priority.pNext    = &dedicated;
-    priority.priority = 0.8F;
-    VkMemoryAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate.pNext = context.PipelineMemoryPriorityEnabled() ? static_cast<const void*>(&priority)
-                                                             : static_cast<const void*>(&dedicated);
-    allocate.allocationSize = requirements.size;
-    allocate.memoryTypeIndex =
-        context.FindMemoryType(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    ThrowIfVulkanError(
-        pipeline.vkAllocateMemory(pipeline_device, &allocate, nullptr, &image.pipeline_memory),
-        "vkAllocateMemory (frame image, " + std::to_string(requirements.size) + " bytes)");
-    ThrowIfVulkanError(
-        pipeline.vkBindImageMemory(pipeline_device, image.pipeline_image, image.pipeline_memory, 0),
-        "vkBindImageMemory (frame image, pipeline device)");
+    CreateBoundPipelineImage(context, image, &export_texture);
     // MoltenVK creates the texture at the bind: the export comes after it.
     image.metal_texture = context.ExportMetalTexture(image.pipeline_image);
   } catch (...) {

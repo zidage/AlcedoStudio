@@ -290,7 +290,8 @@ TEST_P(AutomationHeadlessSessionBackendTest, EditorOpenReachesInteractiveWithHea
 INSTANTIATE_TEST_SUITE_P(EditorBackends, AutomationHeadlessSessionBackendTest,
                          ::testing::Values(editor_rhi::EditorBackend::Cuda,
                                            editor_rhi::EditorBackend::OpenCl,
-                                           editor_rhi::EditorBackend::Metal),
+                                           editor_rhi::EditorBackend::Metal,
+                                           editor_rhi::EditorBackend::Vulkan),
                          [](const ::testing::TestParamInfo<editor_rhi::EditorBackend>& info) {
                            return std::string(editor_rhi::ToString(info.param));
                          });
