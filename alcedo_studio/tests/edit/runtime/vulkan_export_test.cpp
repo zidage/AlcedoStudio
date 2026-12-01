@@ -3,7 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The export of the Vulkan backend through PipelineExecutor (#1036, phase VK17): the host
-// download, the Vulkan renderer, and the export split of plan section 4.2.
+// download, the Vulkan renderer, and the export split of plan section 4.2; and the memory that an
+// export queue keeps (#1283, #1287).
 //
 // The reference backend renders the same snapshot on the same GPU through PipelineExecutor:
 // OpenCL on the Vulkan device. ALCEDO_VULKAN_EXPORT_REFERENCE=cuda selects CUDA on an NVIDIA
@@ -29,6 +30,7 @@
 #include <memory>
 #include <mutex>
 #include <opencv2/core.hpp>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,6 +48,9 @@
 #include "image/image_buffer.hpp"
 #include "image/metadata_extractor.hpp"
 #include "vulkan/vulkan_context.hpp"
+#include "../../ai_denoise/ai_denoise_test_support.hpp"
+#include "../graph/test_camera_profile.hpp"
+#include "edit/input/ai_denoise_model_session.hpp"
 #include "vulkan_workspace_test_support.hpp"
 #ifdef HAVE_OPENCL
 #include "../../vulkan/vulkan_opencl_comparison.hpp"
@@ -347,6 +352,78 @@ TEST_F(VulkanExportTest, ExportKeepsItsMemoryForTheNextExportUntilTheBindingIsRe
   (void)Render(executor, input, thumbnail);
   EXPECT_FALSE(backend.KeepsFreedMemory());
   EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+}
+
+// #1287: an export keeps the AI Denoise session for the next export of its queue as kept memory of
+// the device, and the end of the queue (the release of the binding) gives it back. An export that
+// creates the session gives back the kept memory of the device first. A render that is not an
+// export gives the session back after its run (#1271). The model runs on a test platform.
+class VulkanExportAiDenoiseTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
+
+TEST_F(VulkanExportAiDenoiseTest, ExportKeepsTheSessionForTheNextExportOfItsQueue) {
+  const ai_denoise_test::TestModelFolder folder("vulkan_export_session");
+  const auto record  = std::make_shared<ai_denoise_test::TestPlatformRecord>();
+  const auto session = ai_denoise_test::MakeTestModelSession(record, folder);
+  auto       document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  gpu_dag_test::EnsureTestCameraProfile(*document);
+  document->Develop()->Params().ApplyAiDenoiseUpdate(DevelopAiDenoise{std::string(64, 'c')});
+  const auto snapshot = PipelineGraphSnapshot::Preview(
+      document->Freeze(), 1, PipelineLineageId::Next(), transaction_chain_hash_t{});
+  const auto image  = std::make_shared<ImageBuffer>(std::vector<std::uint8_t>(256, 7));
+  const auto unpack = [](std::span<const std::byte>, DecodeRes) {
+    return ai_denoise_test::MakeBayerInput(96, 64, ai_denoise_test::BayerPattern("RGGB"));
+  };
+  const auto render = [&](VulkanRenderer& renderer, const PipelineApplyRequest& request) {
+    const auto pixels = renderer.Render(*snapshot, image, request);
+    EXPECT_TRUE(pixels && pixels->cpu_data_valid_);
+  };
+
+  VulkanRenderer renderer(ExecutorRole::Batch, unpack, nullptr, nullptr, session);
+  render(renderer, MakeExportRequest());
+  auto& backend = renderer.Device().Workspace().Device();
+  EXPECT_TRUE(session->IsSessionLoaded());
+  EXPECT_TRUE(backend.KeepsMemoryOutsideTheDevice());
+  render(renderer, MakeExportRequest());
+  EXPECT_EQ(session->Stats().denoise_runs, 2U);
+  EXPECT_EQ(record->sessions_created.load(), 1);
+
+  // The editor gave the session back: the next export creates it with no kept device memory.
+  session->Release();
+  ASSERT_GT(backend.KeptMemoryBytes(), std::size_t{0});
+  backend.ResetCounters();
+  render(renderer, MakeExportRequest());
+  EXPECT_EQ(record->sessions_created.load(), 2);
+  const auto allocations_with_new_session = backend.MallocCount();
+  EXPECT_GT(allocations_with_new_session, 0U);
+  // With the session loaded, the next export takes the kept memory.
+  backend.ResetCounters();
+  render(renderer, MakeExportRequest());
+  EXPECT_EQ(record->sessions_created.load(), 2);
+  EXPECT_LT(backend.MallocCount(), allocations_with_new_session);
+
+  renderer.ReleaseBinding();
+  EXPECT_FALSE(session->IsSessionLoaded());
+  EXPECT_FALSE(backend.KeepsMemoryOutsideTheDevice());
+
+  // A render of another quality gives it back after its run.
+  render(renderer, MakeExportRequest());
+  EXPECT_TRUE(session->IsSessionLoaded());
+  auto preview                         = MakeExportRequest();
+  preview.geometry.resolution.max_edge = 512;
+  preview.geometry.resolution.quality  = RenderQuality::Preview;
+  render(renderer, preview);
+  EXPECT_FALSE(session->IsSessionLoaded());
+  EXPECT_FALSE(backend.KeepsMemoryOutsideTheDevice());
+
+  // The editor gives it back after its run.
+  VulkanRenderer editor(ExecutorRole::Interactive, unpack, nullptr, nullptr, session);
+  auto           interactive = MakeExportRequest();
+  interactive.role           = ExecutorRole::Interactive;
+  interactive.geometry.resolution.quality = RenderQuality::Preview;
+  const auto runs = session->Stats().denoise_runs;
+  render(editor, interactive);
+  EXPECT_EQ(session->Stats().denoise_runs, runs + 1);
+  EXPECT_FALSE(session->IsSessionLoaded());
 }
 
 // From phase VK18 a Vulkan render presents into the Vulkan frame image of the sink. A sink without

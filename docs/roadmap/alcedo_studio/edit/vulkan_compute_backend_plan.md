@@ -371,7 +371,8 @@ VulkanContext                      process owner of instance, pipeline device, d
   process on the adapter: the pipeline device, the display device, and the Direct3D 12 memory of
   ONNX Runtime DirectML count in them (VX5: equal to the DXGI values). The runtime gives memory
   back at fixed points before a Develop allocates its full-resolution images: the Develop results
-  of the old revision, the AI Denoise session after its run, and the scratch of a Develop stage
+  of the old revision, the AI Denoise session after the run of an editor render (an export keeps
+  it, below), and the scratch of a Develop stage
   of 256 MiB or more (#1271). An allocation whose size alone is above the limit fails (section
   2.4). An allocation that takes the heap usage above the limit goes on, as on CUDA and OpenCL,
   and writes `gpu.alloc.above_budget` once: a slow render is better than no render on a GPU with
@@ -387,6 +388,18 @@ VulkanContext                      process owner of instance, pipeline device, d
   after it. An allocation that finds no kept memory and would go above the memory limit releases
   the kept memory first. Every render other than an export releases it at its start, and the
   export service releases it when its queue ends (`BatchExecutorPool::ReleaseBindings`).
+- An export also keeps the AI Denoise session after its run (2026-12-01, #1287), in place of the
+  release of #1271: a new session costs 0.4 to 0.6 s and a cold first tile loop. The session is
+  kept memory of the device (`VulkanBackend::KeepMemoryOutsideTheDevice`), so the release of the
+  kept memory releases it: at the end of the queue, at a render that is not an export, and before
+  an allocation that would go above the memory limit. An export that must create the session
+  releases the kept memory of the device first, so that the model has room for its tiles, and the
+  tile size selection leaves that much memory and the reserve of the memory limit free for the
+  Develop after the run (`SelectUtNet2TileSize` with a reserve; with no tile size that leaves
+  it, the smallest that fits). A kept session runs no larger tiles than its memory holds
+  (`keep_held_tile_size`). A queue of photos too large for both settles on a smaller tile size
+  with the session and the kept memory of the device held (section 9.6: 45 MP on 8 GB, tiles of
+  1024 from the third photo).
 - Allocations use `VK_EXT_memory_priority`: 0.2 for cache entries (`GraphImageCache`,
   `NodeResultCache`, `MaskTextureCache`), 0.8 for the images of the render in progress and for the
   frame image ring. Windows moves low-priority memory out first (VX5). The device does not enable
@@ -5961,6 +5974,29 @@ of 1536).** Unpack and model: 24 MP 1462 ms on Vulkan against 644 ms on CUDA; 45
 1212 ms. Vulkan releases the session after each run (#1271), so each photo creates it again (0.36 to
 0.40 s) and runs its first tile loop cold (0.67 s against 0.35 s at 24 MP). Follow-up #1287.
 
+**Result 2026-12-01: AI Denoise session of an export queue (#1287).** Same machine, Release
+build, `run_1287.ps1` (4 photos of each Bayer class, `dn8.tsv`; 45 MP queue of 12 photos,
+`b45x4.tsv` three times). Other processes held 1.4 to 2.7 GB of the 8 GB. Render times, the first
+photo of each run left out:
+
+| Queue | CUDA | Vulkan before | Vulkan after |
+| --- | --- | --- | --- |
+| Bayer 24 MP | 841 to 867 ms | 2160 to 2345 ms | 720 to 737 ms |
+| Bayer 45 MP, 12 photos (mean of photos 5 to 12) | 1575 ms | fails at photo 3 | 1546 ms |
+
+- Before: the export kept the memory of its Develop (#1283) and created the session at each
+  photo. At the third 45 MP photo the model had no room: "not enough device memory: tiles of 768
+  packed px need 736 MiB, 656 MiB are free", and the export failed.
+- After, 24 MP: the session is created once, holds tiles of 1536 (heap usage 4481 MiB of 7248
+  with 1771 MiB of kept memory), and the tile loop takes 0.31 to 0.34 s as on CUDA.
+- After, 45 MP: the first session (tiles of 1536) is given back by an allocation of the Develop
+  above the limit; the second, created with 4166 MiB reserved, runs tiles of 1024 and stays for
+  the rest of the queue (tile loop 0.68 s against 0.49 s on CUDA, render 1432 to 1598 ms). No
+  allocation goes above the budget.
+- A queue from 24 MP to 45 MP creates the session twice at the change.
+- Evidence: `build/tmp/export_1283/`: `i1287_base_*` (before), `i1287_fix_*`, `i1287_fix45_*`
+  (reserve without the held tile size), `i1287_fix45c_vulkan`, `i1287_fixc_vulkan` (final).
+
 **Decision.** The export keeps its memory between the photos of a queue, with the rules of section
 4.2, and the download overlaps the host copy with the device copy of the next band. Both apply to
 Vulkan only; CUDA, OpenCL, and Metal are unchanged.
@@ -6092,6 +6128,7 @@ Remaining defects or unavailable platforms:
 | Download band | Unit of a banded download | 16 rows | phase VK17 |
 | Download host copy | Parts of the host copy of one download band, on as many threads; a band below two parts of 8 MiB is one copy | 4 | #1283 (section 9.6) |
 | Kept memory fit | Largest size of kept export memory that a creation takes, relative to its requirements | 2 times | #1283 (section 9.6) |
+| AI Denoise reserve of an export | Device memory that the tile size of a new session of an export leaves free | the kept memory of the device plus 512 MiB | #1287 (section 9.6) |
 | Timestamp queries | Queries of one recording (two for each band) | 256 | phase VK17 |
 | Export tolerance | Largest and mean difference of a Vulkan export from OpenCL on the same GPU | 0.15; 4e-3 | `opencl_cuda_full_pipeline_benchmark.cpp`; phase VK17 (measured 7.0e-4 and 3.7e-7 on the RTX 3080) |
 | Export submission limit, Iris Xe | Largest measured export submission in the test on Intel | 16 ms | phase VK17 (measured up to 10.0 ms; #1253) |

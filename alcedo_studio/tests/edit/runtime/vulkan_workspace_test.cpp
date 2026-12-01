@@ -544,6 +544,49 @@ TEST_F(VulkanWorkspaceFixture, AllocationAboveTheApplicationLimitReleasesTheKept
   EXPECT_EQ(backend.AllocationTotals().live_allocations, 1U);
 }
 
+// #1287: memory outside the device (the AI Denoise session of an export) is kept memory too. Its
+// release runs once, with the release of the kept memory of the device.
+TEST_F(VulkanWorkspaceFixture, MemoryKeptOutsideTheDeviceIsReleasedWithTheKeptMemory) {
+  VulkanRenderDevice device;
+  auto&              backend  = device.Workspace().Device();
+  int                releases = 0;
+  const auto         keep     = [&] { backend.KeepMemoryOutsideTheDevice([&] { ++releases; }); };
+
+  backend.SetKeepFreedMemory(true);
+  keep();
+  EXPECT_TRUE(backend.KeepsMemoryOutsideTheDevice());
+  backend.SetKeepFreedMemory(true);  // the next export of the queue keeps it
+  EXPECT_EQ(releases, 0);
+  backend.ReleaseKeptMemory();  // the end of the queue
+  EXPECT_EQ(releases, 1);
+  EXPECT_FALSE(backend.KeepsMemoryOutsideTheDevice());
+  backend.ReleaseKeptMemory();
+  EXPECT_EQ(releases, 1);
+
+  // A render without the keep gives it back.
+  keep();
+  backend.SetKeepFreedMemory(false);
+  EXPECT_EQ(releases, 2);
+
+  // A later keep replaces the release without calling it.
+  backend.SetKeepFreedMemory(true);
+  int replaced = 0;
+  backend.KeepMemoryOutsideTheDevice([&] { ++replaced; });
+  keep();
+  backend.ReleaseKeptMemory();
+  EXPECT_EQ(replaced, 0);
+  EXPECT_EQ(releases, 3);
+
+  // An allocation above a limit gives it back first, also when the device keeps no memory.
+  backend.SetMemoryLimitBytes(std::size_t{10} << 20);
+  keep();
+  ASSERT_EQ(backend.KeptMemoryBytes(), 0U);
+  auto first = backend.CreateBuffer(std::size_t{4} << 20);
+  EXPECT_EQ(releases, 3);
+  EXPECT_THROW((void)backend.CreateBuffer(std::size_t{8} << 20), std::runtime_error);
+  EXPECT_EQ(releases, 4);
+}
+
 // The export split downloads in bands of rows; the host copies a band while the device copies the
 // next one (#1283). Every row arrives at its place.
 TEST_F(VulkanWorkspaceFixture, BandedDownloadOfTheExportSplitKeepsEveryRow) {

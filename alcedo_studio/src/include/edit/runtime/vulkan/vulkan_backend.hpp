@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -93,7 +94,8 @@ class VulkanBackend {
   /// An allocation above the memory limit fails (plan section 4.2), and the limit counts every
   /// owner of the process on the heap. The runtime therefore gives back device memory that it
   /// does not need before a Develop allocates its full-resolution images (#1271): the Develop
-  /// results that the Develop replaces, and the session of AI Denoise after its run.
+  /// results that the Develop replaces, and the session of AI Denoise after its run. An export
+  /// keeps the session as kept memory instead (#1287).
   static constexpr bool          kEnforcesDeviceMemoryLimit = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
@@ -488,7 +490,8 @@ class VulkanBackend {
    *
    * The kept memory counts in the heap usage and in the live bytes. A creation that finds no
    * kept memory for it and would take the heap usage above the memory limit, or the live bytes
-   * above the application limit, releases the kept memory first.
+   * above the application limit, releases the kept memory first, with the memory that
+   * @ref KeepMemoryOutsideTheDevice keeps.
    *
    * Each call with true starts a new use (the renderer calls it at the start of each export):
    * memory kept in the use before the last one that no creation took since is released, so a
@@ -496,8 +499,24 @@ class VulkanBackend {
    */
   void               SetKeepFreedMemory(bool keep);
   [[nodiscard]] auto KeepsFreedMemory() const -> bool { return keep_freed_memory_; }
-  /// Releases the kept memory; the setting of @ref SetKeepFreedMemory stays.
+  /// Releases the kept memory, and calls the release of @ref KeepMemoryOutsideTheDevice; the
+  /// setting of @ref SetKeepFreedMemory stays.
   void               ReleaseKeptMemory() noexcept;
+  /**
+   * @brief Keeps memory of the process outside this device on the heap of this device as kept
+   *        memory (#1287): the AI Denoise session that an export keeps for the next export of its
+   *        queue.
+   *
+   * @ref ReleaseKeptMemory calls @p release once and forgets it: at the end of the queue, at a
+   * render without the keep (@ref SetKeepFreedMemory with false), and before a creation that would
+   * go above a limit. A later call replaces @p release without calling it. @p release must not
+   * throw.
+   */
+  void               KeepMemoryOutsideTheDevice(std::function<void()> release);
+  /// True while @ref KeepMemoryOutsideTheDevice has a release that was not called.
+  [[nodiscard]] auto KeepsMemoryOutsideTheDevice() const -> bool {
+    return static_cast<bool>(kept_outside_release_);
+  }
   /// Bytes of the kept memory.
   [[nodiscard]] auto KeptMemoryBytes() const -> std::size_t { return kept_bytes_; }
   /// Creations that took kept memory since the last @ref ResetCounters.
@@ -636,6 +655,8 @@ class VulkanBackend {
   /// The memory of the live resources created with the keep on, with its memory priority.
   std::unordered_map<VmaAllocation, float> keepable_;
   std::size_t                              kept_bytes_              = 0;
+  /// The release of the memory that @ref KeepMemoryOutsideTheDevice keeps; empty for none.
+  std::function<void()>                    kept_outside_release_;
   bool                                     keep_freed_memory_       = false;
   /// Counts the calls of @ref SetKeepFreedMemory with true.
   std::uint64_t                            kept_generation_         = 0;

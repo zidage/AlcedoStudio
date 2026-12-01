@@ -465,9 +465,12 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   alcedo_register_test_target(VulkanFilmGrainTest gpu)
 
   # The export of the Vulkan backend through PipelineExecutor against the reference backend of the
-  # same GPU, and the export split of plan section 4.2 (#1036, phase VK17).
+  # same GPU, the export split of plan section 4.2 (#1036, phase VK17), and the AI Denoise session
+  # of an export queue (#1287, a test platform).
   add_executable(VulkanExportTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_export_test.cpp)
   target_include_directories(VulkanExportTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_compile_definitions(VulkanExportTest PRIVATE
+    ALCEDO_AI_DENOISE_TEST_TEMP_ROOT="${CMAKE_SOURCE_DIR}/build/tmp/vulkan-export-ai-denoise-test")
   target_link_libraries(VulkanExportTest PRIVATE
     GTest::gtest_main EditPipeline AcceleratorBackend EditRuntimeVulkanPasses EditInput EditGraph
     Image)

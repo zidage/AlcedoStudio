@@ -723,10 +723,19 @@ void VulkanBackend::ReleaseKeptMemory() noexcept {
   }
   kept_.clear();
   kept_bytes_ = 0;
+  if (kept_outside_release_) {
+    const auto release = std::move(kept_outside_release_);
+    kept_outside_release_ = nullptr;
+    release();
+  }
+}
+
+void VulkanBackend::KeepMemoryOutsideTheDevice(std::function<void()> release) {
+  kept_outside_release_ = std::move(release);
 }
 
 void VulkanBackend::MakeRoomForAllocation(std::size_t bytes) noexcept {
-  if (kept_.empty()) {
+  if (kept_.empty() && !kept_outside_release_) {
     return;
   }
   const bool above_application_limit =

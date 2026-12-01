@@ -335,7 +335,8 @@ void Renderer<Backend>::ReleaseDeviceResources() {
   if constexpr (requires(RenderDevice& device) {
                   device.Workspace().Device().ReleaseKeptMemory();
                 }) {
-    // Vulkan (#1283): the memory that the exports of a queue kept for the next export.
+    // Vulkan (#1283): the memory that the exports of a queue kept for the next export, with the
+    // AI Denoise session (#1287).
     device_->Workspace().Device().ReleaseKeptMemory();
   }
 }

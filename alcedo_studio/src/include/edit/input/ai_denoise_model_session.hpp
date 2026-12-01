@@ -38,12 +38,25 @@ struct DenoiseModelSessionStats {
   double        last_input_gain  = 1.0;
 };
 
+/// The device memory rules of one run for the tile size selection (`nn::UtNet2TileLoopOptions`).
+/// An export on Vulkan keeps the session for the next export of its queue and leaves room for its
+/// Develop (#1287); the other runs use the defaults.
+struct DenoiseRunMemory {
+  /// Device memory that the selection leaves free for the work after the run
+  /// (`nn::SelectUtNet2TileSize`).
+  std::uint64_t reserve_bytes       = 0;
+  /// A loaded session runs tiles no larger than its memory arena holds.
+  bool          keep_held_tile_size = false;
+};
+
 /**
  * @brief The process-wide owner of the AI Denoise platform session (integration plan, 2.3, DN6).
  *
  * The editor render and the export call @ref Denoise one run at a time (a mutex). The platform
  * session is created at the first run and kept until @ref Release (the editor GPU release, the
- * editor close). A run error releases it, so that a removed device is not used again. A
+ * editor close). On Vulkan an editor render releases it after its run (#1271), and an export
+ * queue at its end or before a Develop allocation above the memory limit (#1287). A run error
+ * releases it, so that a removed device is not used again. A
  * slow-device result is kept for the device until the process ends; a later run on that device
  * throws at once and creates no session.
  *
@@ -90,12 +103,14 @@ class DenoiseModelSession {
    * Runs the input preparation, the tile loop with the gain match sums, the gain match, and the
    * plane assembly. Waits while another run is in progress. @p xyz_to_camera is the camera matrix
    * of the render at D65 (ResolveDevelopXyzToCameraD65); the gain match weights come from it.
-   * @p on_tile (it can be empty) gets tile k of n after each tile of the loop.
+   * @p on_tile (it can be empty) gets tile k of n after each tile of the loop. @p memory gives
+   * the tile size selection its device memory rules (@ref DenoiseRunMemory).
    * @throws AiDenoiseError of each kind; no partial result.
    */
   [[nodiscard]] auto Denoise(const PreparedRawInput& cfa, std::string_view model_version,
                              const std::array<double, 9>& xyz_to_camera,
-                             const TileProgress&          on_tile = {}) -> PreparedRawInput;
+                             const TileProgress& on_tile = {}, const DenoiseRunMemory& memory = {})
+      -> PreparedRawInput;
 
   /// Ends the platform session and frees its device memory. Waits for a run in progress. The
   /// slow-device results stay.
