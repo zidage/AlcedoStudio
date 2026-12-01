@@ -13,9 +13,12 @@
 //
 // The source is the crop of R, G, B planes or of an RGBA buffer, white balanced and linear. All
 // estimation runs on the natural log of the values. Data of the method:
-// - The moment pyramid: for each cell of 4 x 4 texels of the crop, 10 float values: the weight W,
-//   the weighted sums of the log values of R, G, B, and the weighted sums of the products RR, GG,
-//   BB, RG, RB, GB. Each next level has 2 x 2 cells of the level below in one cell.
+// - The moment pyramid: for each cell of 4 x 4 texels of the crop, 12 float values. Values 0 to 5
+//   are the chroma moments of the texels with no censored channel: the weight W, the weighted
+//   sums of u = ln R - ln G and v = ln B - ln G, and the weighted sums of u u, v v, u v. Values
+//   6 to 11 are, for the pairs (R, G), (R, B), (G, B), the weight and the weighted sum of the log
+//   ratio (first less second) of the texels where the third channel is censored and the pair is
+//   not. Each next level has 2 x 2 cells of the level below in one cell.
 // - The combined pyramid: the same layout; level k is the 3 x 3 binomial blur of moment level k
 //   plus the level weight times the bilinear sample of combined level k + 1.
 // The last kernel samples combined level 0 at each texel with a censored channel.
@@ -25,7 +28,13 @@
 
 static const uint kCellSize     = 4u;
 static const uint kGuardDistance = 2u;
-static const uint kMomentCount  = 10u;
+static const uint kMomentCount  = 12u;
+// The first value of the pair ratios in a cell, and the channels of each pair.
+static const uint kPairMomentOffset = 6u;
+static const uint kPairFirst[3]     = {0u, 0u, 1u};
+static const uint kPairSecond[3]    = {1u, 2u, 2u};
+// The weight of a texel of a pair ratio is its base squared this number of times (power 32).
+static const uint kPairWeightSquarings = 5u;
 // The window of the statistics kernel: a cell and the guard distance on each side (8 texels).
 static const uint kWindowSize   = kCellSize + 2u * kGuardDistance;
 
@@ -122,16 +131,15 @@ static float CensorWeight(float value, float clip, float censor_start) {
   return t * t * (3.0f - 2.0f * t);
 }
 
-static bool AnyCensored(float3 value, float3 clip, float censor_start) {
-  return value.x >= censor_start * clip.x || value.y >= censor_start * clip.y ||
-         value.z >= censor_start * clip.z;
-}
-
 // ---- Statistics ---------------------------------------------------------------------------------
 
-// The moments of one 4 x 4 cell of the crop. A texel adds when every channel is above min_value,
-// no channel is censored, and no texel within the guard distance has a censored channel. Its
-// weight is the square of its largest channel relative to the clip level.
+// The moments of one 4 x 4 cell of the crop. A channel of a texel is usable when it is above
+// min_value and no texel within the guard distance has this channel censored.
+// - Chroma moments: the texels with three usable channels, with the weight of the square of the
+//   largest channel relative to its clip level.
+// - Pair ratios: for each pair of channels, the texels where the pair is usable and the third
+//   channel is censored, with the weight (b / censor_start) ^ 32, where b is the larger value of
+//   the pair relative to its clip level.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void hcg_cell_statistics(uint3 id: SV_DispatchThreadID, uniform HcgStatisticsPushConstants push) {
@@ -144,12 +152,12 @@ void hcg_cell_statistics(uint3 id: SV_DispatchThreadID, uniform HcgStatisticsPus
   const int    x0   = int(id.x * kCellSize) - int(kGuardDistance);
   const int    y0   = int(id.y * kCellSize) - int(kGuardDistance);
 
-  // One bit for each texel of the 8 x 8 window that has a censored channel, dilated along the
-  // row by the guard distance.
-  uint near_censored[kWindowSize];
+  // For channel c and row r of the 8 x 8 window, element c * 8 + r has one bit for each texel
+  // that has the channel censored, dilated along the row by the guard distance.
+  uint near_censored[3u * kWindowSize];
   for (uint row = 0u; row < kWindowSize; ++row) {
-    const int y    = y0 + int(row);
-    uint      bits = 0u;
+    const int y       = y0 + int(row);
+    uint      bits[3] = {0u, 0u, 0u};
     if (y >= 0 && y < int(push.height)) {
       for (uint column = 0u; column < kWindowSize; ++column) {
         const int x = x0 + int(column);
@@ -157,13 +165,18 @@ void hcg_cell_statistics(uint3 id: SV_DispatchThreadID, uniform HcgStatisticsPus
           const float3 value = Sanitize(LoadSource(push.r, push.g, push.b, push.rgba, push.stride,
                                                    push.crop_x + uint(x), push.crop_y + uint(y))
                                             .xyz);
-          if (AnyCensored(value, clip, push.censor_start)) {
-            bits |= 1u << column;
+          for (uint c = 0u; c < 3u; ++c) {
+            if (value[c] >= push.censor_start * clip[c]) {
+              bits[c] |= 1u << column;
+            }
           }
         }
       }
     }
-    near_censored[row] = (bits | (bits << 1u) | (bits << 2u) | (bits >> 1u) | (bits >> 2u)) & 0xffu;
+    for (uint c = 0u; c < 3u; ++c) {
+      near_censored[c * kWindowSize + row] =
+          (bits[c] | (bits[c] << 1u) | (bits[c] << 2u) | (bits[c] >> 1u) | (bits[c] >> 2u)) & 0xffu;
+    }
   }
 
   float moments[kMomentCount];
@@ -175,35 +188,54 @@ void hcg_cell_statistics(uint3 id: SV_DispatchThreadID, uniform HcgStatisticsPus
     if (y >= push.height) {
       break;
     }
-    const uint guard = near_censored[row] | near_censored[row + 1u] | near_censored[row + 2u] |
-                       near_censored[row + 3u] | near_censored[row + 4u];
+    uint guard[3];
+    for (uint c = 0u; c < 3u; ++c) {
+      const uint first = c * kWindowSize + row;
+      guard[c] = near_censored[first] | near_censored[first + 1u] | near_censored[first + 2u] |
+                 near_censored[first + 3u] | near_censored[first + 4u];
+    }
     for (uint column = 0u; column < kCellSize; ++column) {
       const uint x = id.x * kCellSize + column;
       if (x >= push.width) {
         break;
       }
-      if ((guard & (1u << (column + kGuardDistance))) != 0u) {
-        continue;
-      }
+      const uint   bit   = 1u << (column + kGuardDistance);
       const float3 value = Sanitize(LoadSource(push.r, push.g, push.b, push.rgba, push.stride,
                                                push.crop_x + x, push.crop_y + y)
                                         .xyz);
-      if (value.x <= push.min_value || value.y <= push.min_value || value.z <= push.min_value) {
-        continue;
+      bool  usable[3];
+      float l[3];
+      for (uint c = 0u; c < 3u; ++c) {
+        usable[c] = value[c] > push.min_value && (guard[c] & bit) == 0u;
+        l[c]      = usable[c] ? AlcedoLog(value[c]) : 0.0f;
       }
-      const float  brightness = max(value.x / clip.x, max(value.y / clip.y, value.z / clip.z));
-      const float  weight     = brightness * brightness;
-      const float3 l = float3(AlcedoLog(value.x), AlcedoLog(value.y), AlcedoLog(value.z));
-      moments[0] += weight;
-      moments[1] += weight * l.x;
-      moments[2] += weight * l.y;
-      moments[3] += weight * l.z;
-      moments[4] += weight * l.x * l.x;
-      moments[5] += weight * l.y * l.y;
-      moments[6] += weight * l.z * l.z;
-      moments[7] += weight * l.x * l.y;
-      moments[8] += weight * l.x * l.z;
-      moments[9] += weight * l.y * l.z;
+      if (usable[0] && usable[1] && usable[2]) {
+        const float brightness = max(value.x / clip.x, max(value.y / clip.y, value.z / clip.z));
+        const float weight     = brightness * brightness;
+        const float u          = l[0] - l[1];
+        const float v          = l[2] - l[1];
+        moments[0] += weight;
+        moments[1] += weight * u;
+        moments[2] += weight * v;
+        moments[3] += weight * u * u;
+        moments[4] += weight * v * v;
+        moments[5] += weight * u * v;
+      }
+      for (uint pair = 0u; pair < 3u; ++pair) {
+        const uint j     = kPairFirst[pair];
+        const uint k     = kPairSecond[pair];
+        const uint third = 3u - j - k;
+        if (!usable[j] || !usable[k] || value[third] < push.censor_start * clip[third]) {
+          continue;
+        }
+        float weight = max(value[j] / clip[j], value[k] / clip[k]) / push.censor_start;
+        for (uint i = 0u; i < kPairWeightSquarings; ++i) {
+          weight *= weight;
+        }
+        const uint first = kPairMomentOffset + 2u * pair;
+        moments[first] += weight;
+        moments[first + 1u] += weight * (l[j] - l[k]);
+      }
     }
   }
   const uint base = (id.y * cell_width + id.x) * kMomentCount;
@@ -313,11 +345,30 @@ void hcg_combine(uint3 id: SV_DispatchThreadID, uniform HcgCombinePushConstants 
 
 // ---- Estimate -----------------------------------------------------------------------------------
 
-// The local Gaussian of the log values: the means and the covariance (symmetric, 3 x 3).
+// The local statistics of a texel: the Gaussian of the chroma (u = ln R - ln G, v = ln B - ln G)
+// and the mean log ratio of each pair of channels (first less second).
 struct LocalGaussian {
-  float mean[3];
-  float cov[9];
+  float mean_u;
+  float mean_v;
+  float var_u;
+  float var_v;
+  float cov_uv;
+  float pair_ratio[3];
 };
+
+// ln(channel c) - ln(channel a) as a combination of u (x) and v (y).
+static float2 ChannelDifference(uint c, uint a) {
+  const float2 chroma[3] = {float2(1.0f, 0.0f), float2(0.0f, 0.0f), float2(0.0f, 1.0f)};
+  return chroma[c] - chroma[a];
+}
+
+static float MeanOf(LocalGaussian model, float2 p) {
+  return p.x * model.mean_u + p.y * model.mean_v;
+}
+
+static float CovarianceOf(LocalGaussian model, float2 p, float2 q) {
+  return p.x * q.x * model.var_u + (p.x * q.y + p.y * q.x) * model.cov_uv + p.y * q.y * model.var_v;
+}
 
 // The moments of combined level 0 at texel (x, y) of the crop: the bilinear sample at the
 // position of the texel in cell units, clamped to the edge.
@@ -349,62 +400,59 @@ static void SampleCombined(float* combined, uint x, uint y, uint width, uint hei
   }
 }
 
-// The Gaussian of the moments with the prior (weight `prior_weight`, mean 0, variance
-// `prior_variance`), `variance_floor` added to each variance, and each covariance limited so that
-// the correlation stays inside (-1, 1).
+// The statistics of the moments. The chroma moments take the prior (weight `prior_weight`, mean
+// 0, variance `prior_variance` on each channel) and `variance_floor` on each channel: twice on the
+// variance of u and of v, once on their covariance. The covariance is limited so that the
+// correlation stays inside (-1, 1). A pair ratio takes the ratio of the chroma moments as its
+// prior, with the weight `prior_weight`.
 static LocalGaussian GaussianOfMoments(float moments[kMomentCount], float prior_weight,
                                        float prior_variance, float variance_floor) {
   LocalGaussian model;
   const float   weight = max(moments[0], 0.0f) + prior_weight;
   const float   prior  = prior_weight * prior_variance;
-  for (uint c = 0u; c < 3u; ++c) {
-    model.mean[c] = moments[1u + c] / weight;
-  }
-  float variance[3];
-  for (uint c = 0u; c < 3u; ++c) {
-    variance[c] = max((moments[4u + c] + prior) / weight - model.mean[c] * model.mean[c], 0.0f) +
-                  variance_floor;
-    model.cov[c * 3u + c] = variance[c];
-  }
-  // RG, RB, GB.
-  const uint first[3]  = {0u, 0u, 1u};
-  const uint second[3] = {1u, 2u, 2u};
-  for (uint p = 0u; p < 3u; ++p) {
-    const uint  i     = first[p];
-    const uint  j     = second[p];
-    const float limit = 0.999f * sqrt(variance[i] * variance[j]);
-    const float value = clamp(moments[7u + p] / weight - model.mean[i] * model.mean[j], -limit,
-                              limit);
-    model.cov[i * 3u + j] = value;
-    model.cov[j * 3u + i] = value;
+  model.mean_u         = moments[1] / weight;
+  model.mean_v         = moments[2] / weight;
+  model.var_u = max((moments[3] + 2.0f * prior) / weight - model.mean_u * model.mean_u, 0.0f) +
+                2.0f * variance_floor;
+  model.var_v = max((moments[4] + 2.0f * prior) / weight - model.mean_v * model.mean_v, 0.0f) +
+                2.0f * variance_floor;
+  const float limit = 0.999f * sqrt(model.var_u * model.var_v);
+  model.cov_uv = clamp((moments[5] + prior) / weight - model.mean_u * model.mean_v + variance_floor,
+                       -limit, limit);
+  for (uint pair = 0u; pair < 3u; ++pair) {
+    const uint  first = kPairMomentOffset + 2u * pair;
+    const float full  = MeanOf(model, ChannelDifference(kPairFirst[pair], kPairSecond[pair]));
+    model.pair_ratio[pair] =
+        (moments[first + 1u] + prior_weight * full) / (max(moments[first], 0.0f) + prior_weight);
   }
   return model;
 }
 
-// The estimate of the log value of channel c from known channel a: the regression coefficient is
-// 1 (the only coefficient that sums to 1), so the estimate keeps the local ratio of c to a.
-static float PredictFromOne(LocalGaussian model, uint c, uint a, float z[3]) {
-  return model.mean[c] + (z[a] - model.mean[a]);
+// The mean of ln(channel c) - ln(channel a) of the pair statistics.
+static float PairRatio(LocalGaussian model, uint c, uint a) {
+  const float ratio = model.pair_ratio[c + a - 1u];
+  return c < a ? ratio : -ratio;
 }
 
-// The estimate of the log value of channel c from known channels a and b: the conditional mean of
-// the Gaussian with the coefficients that minimize the residual variance under the condition
-// that they sum to 1.
+// The estimate of the log value of channel c from known channel a: the regression coefficient is
+// 1 (the only coefficient that sums to 1), so the estimate keeps the ratio of c to a of the texels
+// where the third channel is censored.
+static float PredictFromOne(LocalGaussian model, uint c, uint a, float z[3]) {
+  return z[a] + PairRatio(model, c, a);
+}
+
+// The estimate of the log value of channel c from known channels a and b: the coefficients beta
+// and 1 - beta that minimize the residual variance. With the differences d_a = x_c - x_a and
+// d_b = x_c - x_b the residual is beta d_a + (1 - beta) d_b less its mean, so
+// beta = (var d_b - cov(d_a, d_b)) / var(d_a - d_b).
 static float PredictFromTwo(LocalGaussian model, uint c, uint a, uint b, float z[3]) {
-  const float s_aa = model.cov[a * 3u + a];
-  const float s_bb = model.cov[b * 3u + b];
-  const float s_ab = model.cov[a * 3u + b];
-  const float s_ca = model.cov[c * 3u + a];
-  const float s_cb = model.cov[c * 3u + b];
-  const float det  = s_aa * s_bb - s_ab * s_ab;
-  // The unconstrained coefficients, then the move along inverse(S) * (1, 1) that makes the sum 1.
-  const float beta_a = (s_ca * s_bb - s_cb * s_ab) / det;
-  const float beta_b = (s_cb * s_aa - s_ca * s_ab) / det;
-  const float move_a = s_bb - s_ab;
-  const float move_b = s_aa - s_ab;
-  const float step   = (1.0f - beta_a - beta_b) / (move_a + move_b);
-  return model.mean[c] + (beta_a + move_a * step) * (z[a] - model.mean[a]) +
-         (beta_b + move_b * step) * (z[b] - model.mean[b]);
+  const float2 p      = ChannelDifference(c, a);
+  const float2 q      = ChannelDifference(c, b);
+  const float  var_a  = CovarianceOf(model, p, p);
+  const float  var_b  = CovarianceOf(model, q, q);
+  const float  cov_ab = CovarianceOf(model, p, q);
+  const float  beta   = (var_b - cov_ab) / (var_a + var_b - 2.0f * cov_ab);
+  return beta * (z[a] + MeanOf(model, p)) + (1.0f - beta) * (z[b] + MeanOf(model, q));
 }
 
 // The estimate of channel c from the known channels (bit k of `known` for channel k), with the
@@ -474,11 +522,13 @@ static void ReconstructSequential(LocalGaussian model, float3 value, float t[3],
 // its observed value.
 static float3 ReconstructAllCensored(LocalGaussian model, float3 value, float t[3], float z[3],
                                      float chroma_keep) {
-  const float centre = (model.mean[0] + model.mean[1] + model.mean[2]) / 3.0f;
+  // The log value of each channel less the mean of the three channels.
+  const float centre  = (model.mean_u + model.mean_v) / 3.0f;
+  const float mean[3] = {model.mean_u - centre, -centre, model.mean_v - centre};
   float       chroma[3];
   float       level = -AlcedoInfinity();
   for (uint k = 0u; k < 3u; ++k) {
-    chroma[k] = chroma_keep * (model.mean[k] - centre);
+    chroma[k] = chroma_keep * mean[k];
     level     = max(level, z[k] - chroma[k]);
   }
   float result[3];

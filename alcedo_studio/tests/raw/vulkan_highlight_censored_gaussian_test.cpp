@@ -504,6 +504,79 @@ TEST_F(VulkanHighlightCensoredGaussianTest, ThreeCensoredChannelsKeepHalfOfTheLo
   EXPECT_GT(checked, 300U);
 }
 
+/// Planes of 192 x 128 texels with a brightness bump and a chroma that depends on the brightness:
+/// (0.6, 1, 1.4) below a brightness of 0.7 and neutral above 0.95. Green clips first and blue
+/// second, so the texels with no censored channel have another chroma than the ring of texels
+/// where only green is censored.
+struct RingChromaScene {
+  static constexpr std::uint32_t kWidth     = 192;
+  static constexpr std::uint32_t kHeight    = 128;
+  static constexpr host::Rgb     kSurround  = {0.6F, 1.0F, 1.4F};
+  static constexpr float         kCamMul[4] = {2.0F, 1.0F, 1.5F, 1.0F};
+
+  HostSource                     clipped;
+  std::vector<host::Rgb>         truth;
+
+  RingChromaScene() {
+    const auto clip = hcg::ClipLevels(std::span<const float, 4>(kCamMul));
+    clipped.width   = kWidth;
+    clipped.height  = kHeight;
+    for (std::uint32_t y = 0; y < kHeight; ++y) {
+      for (std::uint32_t x = 0; x < kWidth; ++x) {
+        const float dx      = (static_cast<float>(x) - 96.0F) / 40.0F;
+        const float dy      = (static_cast<float>(y) - 64.0F) / 30.0F;
+        const float texture = 1.0F + 0.1F * std::sin(0.7F * static_cast<float>(x)) *
+                                         std::cos(0.5F * static_cast<float>(y));
+        const float level   = (0.3F + 2.0F * std::exp(-(dx * dx + dy * dy))) * texture;
+        const float t       = std::clamp((level - 0.7F) / (0.95F - 0.7F), 0.0F, 1.0F);
+        const float neutral = t * t * (3.0F - 2.0F * t);
+        host::Rgb   value{};
+        for (int c = 0; c < 3; ++c) {
+          value[c] = level * (kSurround[c] + neutral * (1.0F - kSurround[c]));
+        }
+        truth.push_back(value);
+        clipped.r.push_back(std::min(value[0], clip[0]));
+        clipped.g.push_back(std::min(value[1], clip[1]));
+        clipped.b.push_back(std::min(value[2], clip[2]));
+      }
+    }
+  }
+};
+
+TEST_F(VulkanHighlightCensoredGaussianTest, TwoCensoredChannelsTakeTheRatioOfTheRingAroundThem) {
+  const RingChromaScene scene;
+  const auto            cam   = std::span<const float, 4>(RingChromaScene::kCamMul);
+  const auto            clip  = hcg::ClipLevels(cam);
+  const auto            scale = InverseScale(cam);
+  const RectI           crop{0, 0, RingChromaScene::kWidth, RingChromaScene::kHeight};
+  const auto            result  = ReconstructOnVulkan(scene.clipped, cam, crop, 0);
+
+  // The texels with green and blue above the clip level and red below it, without the soft ramp
+  // of a channel. Blue comes from red alone there: with the ratio of the ring (neutral) the
+  // result is the truth; with the ratio of the texels with no censored channel it is 0.5 too high.
+  std::size_t           checked = 0;
+  double                largest = 0.0;
+  for (std::size_t i = 0; i < scene.truth.size(); ++i) {
+    const auto& truth   = scene.truth[i];
+    bool        in_ramp = false;
+    for (int c = 0; c < 3; ++c) {
+      in_ramp = in_ramp || (truth[c] > hcg::kCensorStart * clip[c] && truth[c] < 1.05F * clip[c]);
+    }
+    if (in_ramp || truth[0] > clip[0] || truth[1] <= clip[1] || truth[2] <= clip[2]) {
+      continue;
+    }
+    ++checked;
+    for (int c = 0; c < 3; ++c) {
+      const double error = std::abs(std::log(result[i * 4 + c] / scale[c] / truth[c]));
+      largest            = std::max(largest, error);
+      ASSERT_LT(error, 0.05) << "texel " << i << " channel " << c;
+    }
+  }
+  std::printf("[ring chroma] %zu texels with green and blue censored, largest log error %.3g\n",
+              checked, largest);
+  EXPECT_GT(checked, 500U);
+}
+
 TEST_F(VulkanHighlightCensoredGaussianTest,
        UncensoredTexelsKeepTheirValueAndCensoredOnesDoNotFall) {
   const auto raw = RequireRaw(kClippedBayerRaw);

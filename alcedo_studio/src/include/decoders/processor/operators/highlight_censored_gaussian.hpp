@@ -22,18 +22,23 @@
  *   X. Zhang and D. H. Brainard, "Estimation of saturated pixel values in digital color imaging",
  *   Journal of the Optical Society of America A 21 (12), 2004.
  * It works on white balanced R, G, B values after the demosaic, in the log domain:
- * 1. Statistics: the weighted moments (weight, 3 means, 6 second moments) of the texels that have
- *    every channel below the censoring threshold and no censored texel near them, on a grid of
- *    4 x 4 texel cells.
+ * 1. Statistics on a grid of 4 x 4 texel cells, two kinds:
+ *    - The chroma moments (weight, 2 means, 3 second moments of u = ln R - ln G and
+ *      v = ln B - ln G) of the texels that have every channel below the censoring threshold and
+ *      no censored texel near them.
+ *    - For each pair of channels, the weight and the mean log ratio of the texels where the third
+ *      channel is censored and the pair is not, with a weight that rises steeply towards the clip
+ *      level of the pair. These texels are the ring around a region with two censored channels.
  * 2. A pyramid of the cell moments (2 x 2 sums) and a combination of its levels from the coarsest
  *    level down: each level adds its blurred moments to the combination of the coarser level,
  *    with the coarser level at @ref kHighlightLevelWeight. The window that results has a heavy
  *    tail, so the statistics reach the inner part of a large clipped region.
- * 3. For each texel with a censored channel: the channels one at a time, the least censored
- *    channel first, each estimated from the known channels by the conditional mean of the local
- *    Gaussian with regression coefficients that sum to 1. An estimate is at or above the observed
- *    value. A texel with every channel censored takes the local chroma moved towards neutral,
- *    scaled to the smallest value at or above every observed value.
+ * 3. For each texel with a censored channel: the channels one at a time, each estimated from the
+ *    known channels with regression coefficients that sum to 1. Two known channels use the chroma
+ *    moments; one known channel uses the ratio of its pair, so the estimate is continuous with
+ *    the values of the ring. An estimate is at or above the observed value. A texel with every
+ *    channel censored takes the local chroma moved towards neutral, scaled to the smallest value
+ *    at or above every observed value.
  * The design and the measurements are in
  * docs/roadmap/alcedo_studio/edit/highlight_censored_gaussian_design.md.
  */
@@ -55,19 +60,32 @@ inline constexpr float         kHighlightLevelWeight  = 0.125F;
 /// The smallest channel value of a texel of the statistics, and the smallest value in a log.
 inline constexpr float         kMinValue              = 1.0e-5F;
 /// The prior of the local moments: its weight, with mean 0 (neutral chroma) and a variance of
-/// @ref kPriorVariance on each channel. It decides only where the image has no statistics.
+/// @ref kPriorVariance on each channel. It decides only where the image has no statistics. The
+/// same weight is the prior of a pair ratio; its mean is the ratio of the chroma moments.
 inline constexpr float         kPriorWeight           = 1.0e-6F;
 inline constexpr float         kPriorVariance         = 1.0e-2F;
-/// Added to each variance of the local covariance: it keeps the covariance positive definite
-/// and moves the regression coefficients of two known channels towards equal weights.
+/// Added to the variance of each channel (so twice to the variance of a log ratio): it keeps the
+/// covariance positive definite and moves the regression coefficients of two known channels
+/// towards equal weights.
 inline constexpr float         kVarianceFloor         = 1.0e-3F;
 /// The fraction of the local chroma (log difference from the channel mean) that a texel with
 /// every channel censored keeps; 0 is neutral.
 inline constexpr float         kAllCensoredChromaKeep = 0.5F;
 
-/// The values of one statistics cell: the weight, the weighted sums of the log values of R, G,
-/// B, and the weighted sums of their products RR, GG, BB, RG, RB, GB.
-inline constexpr std::uint32_t kMomentCount           = 10;
+/// The weight of a texel of a pair ratio is (b / @ref kCensorStart) to the power of 2 to the
+/// power of this value (32), where b is the larger value of the pair relative to its clip level:
+/// the texels nearest to the clip level of the pair decide the ratio. The kernels square the
+/// base this number of times.
+inline constexpr std::uint32_t kPairWeightSquarings   = 5;
+
+/// The values of one statistics cell. Values 0 to 5 are the chroma moments of the texels with
+/// no censored channel: the weight, the weighted sums of u = ln R - ln G and v = ln B - ln G,
+/// and the weighted sums of u u, v v, u v. Values 6 to 11 are, for the pairs (R, G), (R, B),
+/// (G, B) in this order, the weight and the weighted sum of the log ratio (first less second)
+/// of the texels where the third channel is censored.
+inline constexpr std::uint32_t kMomentCount           = 12;
+/// The first value of the pair ratios in a cell.
+inline constexpr std::uint32_t kPairMomentOffset      = 6;
 
 /// The clip level of each channel for the white balance @p cam_mul (R, G, B, G2 gains): green at
 /// @ref kClipMargin, red and blue at the margin times their gain relative to green, limited to

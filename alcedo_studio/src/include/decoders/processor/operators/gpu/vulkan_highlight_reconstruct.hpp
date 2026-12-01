@@ -31,7 +31,7 @@
 namespace alcedo::vulkan::raw {
 
 /// Bytes of the scratch of one reconstruction of a crop of @p width x @p height: the moment
-/// pyramid and the combined pyramid (10 float values for each 4 x 4 texel cell of each level).
+/// pyramid and the combined pyramid (12 float values for each 4 x 4 texel cell of each level).
 [[nodiscard]] auto HighlightScratchBytes(std::uint32_t width, std::uint32_t height) -> std::size_t;
 
 /**

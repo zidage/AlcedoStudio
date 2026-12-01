@@ -1,6 +1,8 @@
 # Highlight reconstruction by a local censored Gaussian estimate: design
 
-Status: implemented on the Vulkan and Metal backends (2026-11-30). Issue: #1275.
+Status: implemented on the Vulkan and Metal backends (2026-11-30). Issue: #1275. The statistics
+of sections 3.2, 3.4, and 3.5 have the form of the second change of 2026-11-30 (section 5.7): the
+ratio of a channel pair comes from the texels where the third channel is censored.
 
 ## 1. Goal
 
@@ -67,16 +69,32 @@ takes them in without a hard edge.
 
 ### 3.2 Statistics
 
-A texel adds to the statistics when every channel is above the smallest value `v_min`, no channel
-is censored, and no texel within the guard distance `d` (on both axes) has a censored channel.
-The guard keeps out the texels that the demosaic mixed with clipped samples. Its weight is
+A channel of a texel is usable when it is above the smallest value `v_min` and no texel within
+the guard distance `d` (on both axes) has this channel censored. The guard keeps out the values
+that the demosaic mixed with clipped samples. The statistics have two parts, both in the log
+domain. They use the chroma `u = x_R - x_G` and `v = x_B - x_G`: every estimate of section 3.5
+has coefficients that sum to 1, so it needs only the differences of the log values.
+
+**Chroma moments.** A texel with three usable channels adds with the weight
 
     w = b^2,  b = max_k (v_k / c_k)
 
-so that the bright texels, which are nearest to the clipped ones in brightness, count most.
+so that the bright texels, which are nearest to the clipped ones in brightness, count most. For
+each cell of `n x n` texels the kernel adds 6 values: `W = sum w`, `M_u = sum w u`,
+`M_v = sum w v`, `S_uu = sum w u u`, `S_vv = sum w v v`, and `S_uv = sum w u v`.
 
-For each cell of `n x n` texels the kernel adds 10 moments: `W = sum w`, `M_k = sum w x_k`, and
-`S_jk = sum w x_j x_k` for the pairs RR, GG, BB, RG, RB, GB.
+**Pair ratios.** For each pair of channels `(j, k)` = (R, G), (R, B), (G, B), a texel adds when
+`j` and `k` are usable and the third channel is censored. These texels are the ring around a
+region with two censored channels: one channel is clipped there, and the two other channels hold
+scene values. Its weight is
+
+    w_jk = (max(v_j / c_j, v_k / c_k) / s)^32
+
+so that the texels where the pair is nearest to its clip level decide the ratio: they are the
+texels at the edge of the region where the next channel clips. The kernel adds 2 values for each
+pair: `W_jk = sum w_jk` and `D_jk = sum w_jk (x_j - x_k)`.
+
+A cell has 12 values.
 
 ### 3.3 Window
 
@@ -94,33 +112,45 @@ distance `r` from the samples the window then falls as `r^-3`, so the statistics
 image reach the inner part of a large clipped region, and the near statistics decide where they
 exist.
 
-### 3.4 Local Gaussian
+### 3.4 Local statistics
 
 At a texel with a censored channel, the combined level 0 is sampled bilinearly at the position of
-the texel. With the prior of weight `p_w`, mean 0 (neutral chroma), and variance `p_v`:
+the texel. With the prior of weight `p_w`, mean 0 (neutral chroma), and variance `p_v` on each
+channel, and the variance floor `f` on each channel:
 
-    mu_k  = M_k / (W + p_w)
-    s_kk  = (S_kk + p_w p_v) / (W + p_w) - mu_k^2 + f
-    s_jk  = S_jk / (W + p_w) - mu_j mu_k,  limited to 0.999 sqrt(s_jj s_kk)
+    mu_u  = M_u / (W + p_w),  mu_v = M_v / (W + p_w)
+    s_uu  = (S_uu + 2 p_w p_v) / (W + p_w) - mu_u^2 + 2 f
+    s_vv  = (S_vv + 2 p_w p_v) / (W + p_w) - mu_v^2 + 2 f
+    s_uv  = (S_uv + p_w p_v) / (W + p_w) - mu_u mu_v + f,  limited to 0.999 sqrt(s_uu s_vv)
 
-The variance floor `f` keeps the covariance positive definite. The prior decides only where the
-image has no statistics.
+A variance of `p_v` or `f` on each of R, G, B is `2 p_v` or `2 f` on `u` and on `v` and `p_v` or
+`f` on their covariance (green is in both). The floor keeps the covariance positive definite.
+The prior decides only where the image has no statistics.
+
+The ratio of the pair `(j, k)` is
+
+    r_jk = (D_jk + p_w m_jk) / (W_jk + p_w),  r_kj = -r_jk
+
+where `m_jk` is the mean of `x_j - x_k` of the chroma moments (`mu_u`, `mu_u - mu_v`, or `-mu_v`).
+The chroma moments decide only where the image has no ring texel of the pair.
 
 ### 3.5 Estimate of a channel
 
-The estimate of channel `c` from known channels is the conditional mean of the Gaussian with the
-regression coefficients `beta` that minimize the residual variance under the condition
-`sum beta = 1`:
+The estimate of channel `c` from known channels has regression coefficients that sum to 1. This
+condition makes the estimate scale with the exposure: a texel twice as bright gets an estimate
+twice as large.
 
-- One known channel `a`: `beta_a = 1`, so `e_c = mu_c + (x_a - mu_a)`: the local ratio of `c` to
-  `a`.
-- Two known channels `a, b`: `beta* = S_cK S_KK^-1` (the unconstrained coefficients), then
-  `beta = beta* + S_KK^-1 1 (1 - 1^T beta*) / (1^T S_KK^-1 1)`.
+- One known channel `a`: the coefficient is 1, so `e_c = x_a + r_ca`: the ratio of `c` to `a` of
+  the ring texels. At the edge of the region where `c` clips, the ring texels have `c` at its
+  clip level, so the estimate starts at the clip level and the result has no step there.
+- Two known channels `a, b`: `e_c = beta (x_a + m_ca) + (1 - beta) (x_b + m_cb)`, where `beta`
+  minimizes the variance of the residual. With `d_a = x_c - x_a` and `d_b = x_c - x_b` the
+  residual is `beta d_a + (1 - beta) d_b` less its mean, so
+  `beta = (var d_b - cov(d_a, d_b)) / var(d_a - d_b)`. The variances come from `s_uu`, `s_vv`,
+  and `s_uv`: each difference is a combination of `u` and `v`.
 
-The condition `sum beta = 1` makes the estimate scale with the exposure: a texel twice as bright
-gets an estimate twice as large. An unknown channel `o` with `0 < t_o < 1` adds to the estimate
-at its observed value with the weight `1 - t_o`:
-`e_c = e_c(K) + (1 - t_o) (e_c(K + o) - e_c(K))`.
+An unknown channel `o` with `0 < t_o < 1` adds to the estimate at its observed value with the
+weight `1 - t_o`: `e_c = e_c(K) + (1 - t_o) (e_c(K + o) - e_c(K))`.
 
 ### 3.6 Order and lower limit
 
@@ -141,8 +171,9 @@ level and left green at its own estimate.
 ### 3.7 Every channel censored
 
 With every channel censored, the local chroma `d_k = q (mu_k - mean(mu))`, with the chroma
-fraction `q`, goes to the smallest level `L = max_k (x_k - d_k)` where every channel is at or
-above its observed value: `e_k = L + d_k`. The result is blended with the sequential estimate
+fraction `q` and the channel means of the chroma moments (`mu_R - mu_G = mu_u`,
+`mu_B - mu_G = mu_v`), goes to the smallest level `L = max_k (x_k - d_k)` where every channel
+is at or above its observed value: `e_k = L + d_k`. The result is blended with the sequential estimate
 from the least censored channel (section 3.6 with that channel known) by its censoring weight,
 so the rule is continuous with the rule of two censored channels.
 
@@ -152,20 +183,21 @@ Vulkan kernel group `highlight_censored_gaussian`, workgroups of 16 x 16:
 
 | Kernel | Invocations | Work |
 | --- | --- | --- |
-| `hcg_cell_statistics` | one for each cell | reads the 8 x 8 window of the cell, the guard as bit masks, the 10 moments |
+| `hcg_cell_statistics` | one for each cell | reads the 8 x 8 window of the cell, the guard of each channel as bit masks, the 12 values |
 | `hcg_reduce` | one for each cell of level `l + 1` | 2 x 2 sums |
 | `hcg_combine` | one for each cell of level `l` | 3 x 3 blur and the coarser level |
 | `hcg_reconstruct_pack` | one for each texel of the crop | sections 3.4 to 3.7, then the pack with the inverse white balance and the orientation |
 
 A crop of `W x H` has about `log2(max(W, H) / 4) + 1` levels (13 for 45 MP) and
 `2 * levels + 1` dispatches.
-The scratch is one buffer: the moment pyramid, then the combined pyramid, 40 bytes for each cell
-(`HighlightScratchBytes`). About 6.7 bytes for each texel of the crop (0.42 plane):
+The scratch is one buffer: the moment pyramid, then the combined pyramid, 48 bytes for each cell
+(`HighlightScratchBytes`). 8 bytes for each texel of the crop (0.5 plane), the size of the two
+masks of the opposed method:
 
 | Photo | Opposed (two masks) | This method |
 | --- | --- | --- |
-| 24.5 MP | 196 MB | 163 MB |
-| 45 MP | 360 MB | 300 MB |
+| 24.5 MP | 196 MB | 196 MB |
+| 45 MP | 360 MB | 360 MB |
 
 The reconstruction reads only its own texel of the source and writes the output image, so the
 RGBA paths (X-Trans, Neural Engine, decoded RGB) also lose the reconstructed RGBA copy and the
@@ -257,17 +289,20 @@ gives them a neutral white and keeps the local color of the edges.
 
 | Form | Data | Largest relative difference to the host form |
 | --- | --- | --- |
-| Vulkan, LMMSE planes | `street/_DSC0155.NEF`, 384 x 256 window, 65 525 censored texels | 3.7e-6 |
-| Vulkan, X-Trans RGBA | `xtrans_edge/DSCF0019.RAF`, 384 x 256 window, 14 978 censored texels | 3.8e-6 |
-| Metal, Apple M4 | synthetic 257 x 181 scene, 14 748 changed channels | 3.7e-6 |
+| Vulkan, LMMSE planes | `street/_DSC0155.NEF`, 384 x 256 window, 65 525 censored texels | 1.1e-6 |
+| Vulkan, X-Trans RGBA | `xtrans_edge/DSCF0019.RAF`, 384 x 256 window, 14 978 censored texels | 3.1e-7 |
+| Metal, Apple M4 | synthetic 257 x 181 scene with 3 391, 3 135, and 3 705 texels of one, two, and three censored channels; 16 136 changed channels | 1.2e-6 |
 
-The Metal value comes from a standalone harness with the four kernels in the dispatch order of
-`metal_encode.cpp`. On the same Mac, `MetalRawOpsTest` and the Vulkan suites on MoltenVK 1.4.2
+These values belong to the statistics of section 5.7; the first form of the statistics had
+3.7e-6, 3.8e-6, and 3.7e-6. The Metal value comes from a standalone harness with the four kernels
+in the dispatch order of `metal_encode.cpp`. With the first form of the statistics, on the same
+Mac, `MetalRawOpsTest` and the Vulkan suites on MoltenVK 1.4.2
 (`VulkanHighlightCensoredGaussianTest`, `VulkanLmmseDemosaicTest`, `VulkanDevelopTest`, the
-catalog tests) pass with the validation layer on.
+catalog tests) passed with the validation layer on; they were not run again with the statistics
+of section 5.7.
 
 **The Metal Develop against the Vulkan Develop on the Apple M4** (temporary test, the Develop
-output of both backends, color channels):
+output of both backends, color channels; the first form of the statistics):
 
 | Photo | Reconstruction | Largest difference | RMS | Values above 1e-2 |
 | --- | --- | --- | --- | --- |
@@ -376,6 +411,75 @@ at 6064 x 4040 and 29.1 ms with plain float operations in place of `AlcedoExactM
 be deprecated (user decision 2026-11-30), so #1279 is closed without a change; the LMMSE kernels use
 plain float operations and run on MoltenVK at the speed of the table above.
 
+### 5.7 The edge of a region with two censored channels (2026-11-30)
+
+**Finding.** `edge_case/_DSC4071.ARW` and `edge_case/_DSC4049.ARW` (clouds with green clipped on
+large areas and blue clipped inside them): the areas with green and blue clipped had a hard edge
+and a blue cast.
+
+**Cause.** With green and blue censored, blue comes from red alone with the local ratio of blue
+to red. The statistics had only the texels with no censored channel. The cloud texels around the
+area have green clipped, so they were not in the statistics, and the ratio came from far texels:
+the darker cloud parts and the blue sky. The estimate of blue at the edge of the area was above
+the clip level of blue, and the censoring ramp made the step.
+
+**Change.** The ratio of a pair of channels comes from the texels where the third channel is
+censored and the pair is not (section 3.2), with a weight that takes the texels nearest to the
+clip level of the pair. The statistics of the texels with no censored channel take the chroma
+form: 6 values in place of 10, the same estimate of two known channels (the difference of the
+two forms on the two photos is 5e-6, from float rounding). A cell has 12 values in place of 10.
+
+**Step at the edge.** For the blue values inside the censoring ramp (`0.2 < t < 0.8`) of the
+texels with two censored channels, `ln(estimate / observed value)`; 0 is a result with no step.
+The LMMSE planes of the product (the top 2200 rows of each photo, from a temporary test); this
+form is the result of the Vulkan kernels, the earlier form is a numpy port of the earlier host
+form on the same planes:
+
+| Photo | Texels | Earlier form, mean / 99 % | This form, mean / 99 % |
+| --- | --- | --- | --- |
+| `_DSC4049.ARW` | 93 924 | 0.142 / 0.233 | 0.009 / 0.025 |
+| `_DSC4071.ARW` | 58 047 | 0.100 / 0.305 | 0.009 / 0.043 |
+
+The step of green with one censored channel is 0.001 and 0.003 with both forms. In the view of
+the two photos the hard edges and the blue cast are gone. On the planes of the LibRaw AHD
+demosaic the values are 0.128 to 0.008 and 0.093 to 0.009.
+
+**Simulated clipping.** The method of section 5.1 on the LibRaw AHD demosaic (not the product
+demosaic): 16 Bayer files, the mosaic clipped at a quantile of green. Chroma error (mean over the
+files, and the median over the files in brackets) / tint:
+
+| Quantile | Channels | Files | Earlier form | This form |
+| --- | --- | --- | --- | --- |
+| 90 % | 1 | 16 | 0.093 (0.063) / +0.005 | 0.093 (0.063) / +0.005 |
+| 90 % | 2 | 16 | 0.157 (0.102) / -0.013 | 0.121 (0.092) / +0.004 |
+| 90 % | 3 | 11 | 0.162 (0.105) / +0.028 | 0.161 (0.101) / +0.029 |
+| 97 % | 1 | 15 | 0.056 (0.027) / +0.010 | 0.056 (0.027) / +0.010 |
+| 97 % | 2 | 10 | 0.109 (0.104) / +0.021 | 0.122 (0.109) / +0.029 |
+| 97 % | 3 | 2 | 0.372 / +0.150 | 0.392 / +0.177 |
+
+One censored channel is the same estimate. With two censored channels at the 90 % quantile, 11
+of 16 files have a lower error (`daylight/3224436375.rw2`: 0.168 to 0.026;
+`night/1867769480.rw2`: 0.884 to 0.380). The files with a higher error have the two channels
+clipped together on a colored subject, so that the ring is thin or far
+(`showcase/DSC_7169.NEF`: 0.306 to 0.411 at 90 %, 0.274 to 0.328 at 97 %;
+`item/_DSC0915.ARW` at 97 %: 0.045 to 0.217 on 1 014 texels).
+
+**Variants that were measured and not taken** (LibRaw AHD planes; step = mean of the two
+photos; chroma = two censored channels at the 90 % quantile):
+
+| Variant | Step | Chroma |
+| --- | --- | --- |
+| Ratio from every texel where the pair is usable (the third channel censored or not), power 2 | 0.021 | 0.171 |
+| The same, power 8 | 0.013 | 0.190 (the night photo with colored lamps: 0.884 to 1.576) |
+| Third channel censored, power 2, 8, 16 | | 0.126, 0.124, 0.122 |
+| Third channel censored, power 32 (taken) | 0.009 | 0.118 to 0.121 |
+| Third channel censored, power 64, 128 | 0.008 (64) | 0.128, 0.145 |
+| Power 32 with the chroma moments as a prior of a fixed weight 0.01, 0.1 | 0.012, 0.027 | 0.145, 0.149 |
+| Power 32 with the chroma moments as a prior of 0.02, 0.1, 0.5 of their weight | 0.010, 0.014, 0.026 | 0.148, 0.148, 0.150 |
+
+The times of sections 5.5 and 5.6 are those of the first form of the statistics (10 values for
+each cell); they were not measured again.
+
 ## 6. Tests
 
 `VulkanHighlightCensoredGaussianTest`:
@@ -385,6 +489,8 @@ plain float operations and run on MoltenVK at the speed of the table above.
 - `OneOrTwoCensoredChannelsGetTheLocalChromaBack`: a scene with one chroma; one and two censored
   channels come back within 1 %.
 - `ThreeCensoredChannelsKeepHalfOfTheLocalChroma`: section 3.7 on the same scene.
+- `TwoCensoredChannelsTakeTheRatioOfTheRingAroundThem`: a scene where the texels with no censored
+  channel have another chroma than the ring; green and blue censored come back within 5 %.
 - `UncensoredTexelsKeepTheirValueAndCensoredOnesDoNotFall`: a real Bayer RAW.
 - `ReconstructionRecordsIntoOneRecordingWithoutASubmission`, `InvalidRequestIsRejectedBeforeACommand`.
 
@@ -397,12 +503,13 @@ of encode functions for Bayer, X-Trans, and a linear DNG, bit for bit.
 | --- | --- | --- | --- | --- | --- |
 | `m` | `kClipMargin` | clip level of green relative to the white level | ratio | 0.987 | the clip margin of the earlier method |
 | `s` | `kCensorStart` | start of the censoring ramp relative to the clip level | ratio | 0.95 | study of #1275 (demosaic values below the clip level) |
-| `n` | `kCellSize` | side of a statistics cell | texel | 4 | memory: 0.42 plane |
+| `n` | `kCellSize` | side of a statistics cell | texel | 4 | memory: 0.5 plane |
 | `d` | `kGuardDistance` | distance from a censored texel that keeps a texel out of the statistics | texel | 2 | study of #1275 |
-| `w` | | weight of a texel of the statistics | ratio | `b^2` | study of #1275; section 5.2 |
+| `w` | | weight of a texel of the chroma moments | ratio | `b^2` | study of #1275; section 5.2 |
+| `w_jk` | `kPairWeightSquarings` | weight of a texel of a pair ratio: its base squared 5 times | ratio | `(b_jk / s)^32` | section 5.7 |
 | `a` | `kHighlightLevelWeight` | weight of a coarser pyramid level | ratio | 0.125 | decay 0.5 for each level (0.25 to 0.5 equal in the study) divided by the area ratio 4 |
 | `v_min` | `kMinValue` | smallest value of a texel of the statistics and of a log | linear | 1e-5 | the zero border of the RCD planes spoiled the statistics (study of #1275) |
-| `p_w` | `kPriorWeight` | weight of the prior of the moments | weight | 1e-6 | below the weight of one texel at the coarsest level |
+| `p_w` | `kPriorWeight` | weight of the prior of the chroma moments and of a pair ratio | weight | 1e-6 | below the weight of one texel at the coarsest level |
 | `p_v` | `kPriorVariance` | variance of the prior | log^2 | 0.01 | inferred |
-| `f` | `kVarianceFloor` | floor added to each variance | log^2 | 1e-3 | inferred |
+| `f` | `kVarianceFloor` | floor added to the variance of each channel | log^2 | 1e-3 | inferred |
 | `q` | `kAllCensoredChromaKeep` | fraction of the local chroma of a texel with every channel censored | ratio | 0.5 | study of #1275; section 5.2 |

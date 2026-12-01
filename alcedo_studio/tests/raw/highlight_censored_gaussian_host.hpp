@@ -53,14 +53,15 @@ inline auto CensorWeight(float value, float clip) -> float {
   return t * t * (3.0F - 2.0F * t);
 }
 
+inline auto Censored(float value, float clip) -> bool { return value >= hcg::kCensorStart * clip; }
+
 inline auto AnyCensored(const Rgb& value, const Rgb& clip) -> bool {
-  for (int c = 0; c < 3; ++c) {
-    if (value[c] >= hcg::kCensorStart * clip[c]) {
-      return true;
-    }
-  }
-  return false;
+  return Censored(value[0], clip[0]) || Censored(value[1], clip[1]) || Censored(value[2], clip[2]);
 }
+
+/// The pairs of channels of the pair ratios, in the order of the cell values.
+inline constexpr std::array<int, 3> kPairFirst  = {0, 0, 1};
+inline constexpr std::array<int, 3> kPairSecond = {1, 2, 2};
 
 /// Level 0 of the moment pyramid (`hcg_cell_statistics`).
 inline auto CellStatistics(const HostImage& image, const Rgb& clip, const hcg::PyramidLevel& level)
@@ -68,12 +69,22 @@ inline auto CellStatistics(const HostImage& image, const Rgb& clip, const hcg::P
   constexpr int        kGuard = static_cast<int>(hcg::kGuardDistance);
   constexpr int        kCell  = static_cast<int>(hcg::kCellSize);
   std::vector<Moments> cells(level.Cells(), Moments{});
-  const auto           censored = [&](int x, int y) {
-    if (x < 0 || y < 0 || x >= static_cast<int>(image.width) ||
-        y >= static_cast<int>(image.height)) {
-      return false;
+  // True when a texel within the guard distance of (x, y) has channel c censored.
+  const auto           near_censored = [&](int x, int y, int c) {
+    for (int dy = -kGuard; dy <= kGuard; ++dy) {
+      for (int dx = -kGuard; dx <= kGuard; ++dx) {
+        const int sx = x + dx;
+        const int sy = y + dy;
+        if (sx < 0 || sy < 0 || sx >= static_cast<int>(image.width) ||
+            sy >= static_cast<int>(image.height)) {
+          continue;
+        }
+        if (Censored(SanitizeChannel(image.At(sx, sy)[c]), clip[c])) {
+          return true;
+        }
+      }
     }
-    return AnyCensored(Sanitize(image.At(x, y)), clip);
+    return false;
   };
   for (std::uint32_t cy = 0; cy < level.height; ++cy) {
     for (std::uint32_t cx = 0; cx < level.width; ++cx) {
@@ -88,34 +99,43 @@ inline auto CellStatistics(const HostImage& image, const Rgb& clip, const hcg::P
           if (x >= static_cast<int>(image.width)) {
             break;
           }
-          bool guarded = false;
-          for (int dy = -kGuard; dy <= kGuard && !guarded; ++dy) {
-            for (int dx = -kGuard; dx <= kGuard && !guarded; ++dx) {
-              guarded = censored(x + dx, y + dy);
+          const Rgb           value = Sanitize(image.At(x, y));
+          // A channel can add to the statistics when it is above the smallest value and no texel
+          // within the guard distance has this channel censored.
+          std::array<bool, 3> usable{};
+          Rgb                 l{};
+          for (int c = 0; c < 3; ++c) {
+            usable[c] = value[c] > hcg::kMinValue && !near_censored(x, y, c);
+            l[c]      = usable[c] ? std::log(value[c]) : 0.0F;
+          }
+          if (usable[0] && usable[1] && usable[2]) {
+            const float brightness =
+                std::max(value[0] / clip[0], std::max(value[1] / clip[1], value[2] / clip[2]));
+            const float weight = brightness * brightness;
+            const float u      = l[0] - l[1];
+            const float v      = l[2] - l[1];
+            moments[0] += weight;
+            moments[1] += weight * u;
+            moments[2] += weight * v;
+            moments[3] += weight * u * u;
+            moments[4] += weight * v * v;
+            moments[5] += weight * u * v;
+          }
+          for (int pair = 0; pair < 3; ++pair) {
+            const int j     = kPairFirst[pair];
+            const int k     = kPairSecond[pair];
+            const int third = 3 - j - k;
+            if (!usable[j] || !usable[k] || !Censored(value[third], clip[third])) {
+              continue;
             }
+            float weight = std::max(value[j] / clip[j], value[k] / clip[k]) / hcg::kCensorStart;
+            for (std::uint32_t i = 0; i < hcg::kPairWeightSquarings; ++i) {
+              weight *= weight;
+            }
+            const std::size_t base = hcg::kPairMomentOffset + 2 * static_cast<std::size_t>(pair);
+            moments[base] += weight;
+            moments[base + 1] += weight * (l[j] - l[k]);
           }
-          if (guarded) {
-            continue;
-          }
-          const Rgb value = Sanitize(image.At(x, y));
-          if (value[0] <= hcg::kMinValue || value[1] <= hcg::kMinValue ||
-              value[2] <= hcg::kMinValue) {
-            continue;
-          }
-          const float brightness =
-              std::max(value[0] / clip[0], std::max(value[1] / clip[1], value[2] / clip[2]));
-          const float weight = brightness * brightness;
-          const Rgb   l      = {std::log(value[0]), std::log(value[1]), std::log(value[2])};
-          moments[0] += weight;
-          moments[1] += weight * l[0];
-          moments[2] += weight * l[1];
-          moments[3] += weight * l[2];
-          moments[4] += weight * l[0] * l[0];
-          moments[5] += weight * l[1] * l[1];
-          moments[6] += weight * l[2] * l[2];
-          moments[7] += weight * l[0] * l[1];
-          moments[8] += weight * l[0] * l[2];
-          moments[9] += weight * l[1] * l[2];
         }
       }
     }
@@ -235,57 +255,79 @@ inline auto CombinedLevel0(const HostImage& image, const Rgb& clip) -> std::vect
   return combined;
 }
 
+/// The local statistics of a texel: the Gaussian of the chroma (u = ln R - ln G,
+/// v = ln B - ln G) and the mean log ratio of each pair of channels (first less second).
 struct LocalGaussian {
-  std::array<float, 3> mean{};
-  std::array<float, 9> cov{};
+  float                mean_u = 0.0F;
+  float                mean_v = 0.0F;
+  float                var_u  = 0.0F;
+  float                var_v  = 0.0F;
+  float                cov_uv = 0.0F;
+  std::array<float, 3> pair_ratio{};
 };
+
+/// The log difference of two channels as a combination of u and v.
+struct ChromaVector {
+  float u = 0.0F;
+  float v = 0.0F;
+};
+
+/// ln(channel c) - ln(channel a) in u and v.
+inline auto ChannelDifference(int c, int a) -> ChromaVector {
+  constexpr std::array<float, 3> kU = {1.0F, 0.0F, 0.0F};
+  constexpr std::array<float, 3> kV = {0.0F, 0.0F, 1.0F};
+  return {kU[c] - kU[a], kV[c] - kV[a]};
+}
+
+inline auto MeanOf(const LocalGaussian& model, ChromaVector p) -> float {
+  return p.u * model.mean_u + p.v * model.mean_v;
+}
+
+inline auto CovarianceOf(const LocalGaussian& model, ChromaVector p, ChromaVector q) -> float {
+  return p.u * q.u * model.var_u + (p.u * q.v + p.v * q.u) * model.cov_uv + p.v * q.v * model.var_v;
+}
 
 inline auto GaussianOfMoments(const Moments& moments) -> LocalGaussian {
   LocalGaussian model;
   const float   weight = std::max(moments[0], 0.0F) + hcg::kPriorWeight;
   const float   prior  = hcg::kPriorWeight * hcg::kPriorVariance;
-  for (int c = 0; c < 3; ++c) {
-    model.mean[c] = moments[1 + c] / weight;
-  }
-  std::array<float, 3> variance{};
-  for (int c = 0; c < 3; ++c) {
-    variance[c] =
-        std::max((moments[4 + c] + prior) / weight - model.mean[c] * model.mean[c], 0.0F) +
-        hcg::kVarianceFloor;
-    model.cov[c * 3 + c] = variance[c];
-  }
-  constexpr std::array<int, 3> kFirst  = {0, 0, 1};
-  constexpr std::array<int, 3> kSecond = {1, 2, 2};
-  for (int p = 0; p < 3; ++p) {
-    const int   i     = kFirst[p];
-    const int   j     = kSecond[p];
-    const float limit = 0.999F * std::sqrt(variance[i] * variance[j]);
-    const float value =
-        std::clamp(moments[7 + p] / weight - model.mean[i] * model.mean[j], -limit, limit);
-    model.cov[i * 3 + j] = value;
-    model.cov[j * 3 + i] = value;
+  model.mean_u         = moments[1] / weight;
+  model.mean_v         = moments[2] / weight;
+  model.var_u = std::max((moments[3] + 2.0F * prior) / weight - model.mean_u * model.mean_u, 0.0F) +
+                2.0F * hcg::kVarianceFloor;
+  model.var_v = std::max((moments[4] + 2.0F * prior) / weight - model.mean_v * model.mean_v, 0.0F) +
+                2.0F * hcg::kVarianceFloor;
+  const float limit = 0.999F * std::sqrt(model.var_u * model.var_v);
+  model.cov_uv =
+      std::clamp((moments[5] + prior) / weight - model.mean_u * model.mean_v + hcg::kVarianceFloor,
+                 -limit, limit);
+  for (int pair = 0; pair < 3; ++pair) {
+    const std::size_t base = hcg::kPairMomentOffset + 2 * static_cast<std::size_t>(pair);
+    const float       full = MeanOf(model, ChannelDifference(kPairFirst[pair], kPairSecond[pair]));
+    model.pair_ratio[pair] = (moments[base + 1] + hcg::kPriorWeight * full) /
+                             (std::max(moments[base], 0.0F) + hcg::kPriorWeight);
   }
   return model;
 }
 
+/// The mean of ln(channel c) - ln(channel a) of the pair statistics.
+inline auto PairRatio(const LocalGaussian& model, int c, int a) -> float {
+  const float ratio = model.pair_ratio[c + a - 1];
+  return c < a ? ratio : -ratio;
+}
+
 inline auto PredictFromOne(const LocalGaussian& model, int c, int a, const Rgb& z) -> float {
-  return model.mean[c] + (z[a] - model.mean[a]);
+  return z[a] + PairRatio(model, c, a);
 }
 
 inline auto PredictFromTwo(const LocalGaussian& model, int c, int a, int b, const Rgb& z) -> float {
-  const float s_aa   = model.cov[a * 3 + a];
-  const float s_bb   = model.cov[b * 3 + b];
-  const float s_ab   = model.cov[a * 3 + b];
-  const float s_ca   = model.cov[c * 3 + a];
-  const float s_cb   = model.cov[c * 3 + b];
-  const float det    = s_aa * s_bb - s_ab * s_ab;
-  const float beta_a = (s_ca * s_bb - s_cb * s_ab) / det;
-  const float beta_b = (s_cb * s_aa - s_ca * s_ab) / det;
-  const float move_a = s_bb - s_ab;
-  const float move_b = s_aa - s_ab;
-  const float step   = (1.0F - beta_a - beta_b) / (move_a + move_b);
-  return model.mean[c] + (beta_a + move_a * step) * (z[a] - model.mean[a]) +
-         (beta_b + move_b * step) * (z[b] - model.mean[b]);
+  const ChromaVector p      = ChannelDifference(c, a);
+  const ChromaVector q      = ChannelDifference(c, b);
+  const float        var_a  = CovarianceOf(model, p, p);
+  const float        var_b  = CovarianceOf(model, q, q);
+  const float        cov_ab = CovarianceOf(model, p, q);
+  const float        beta   = (var_b - cov_ab) / (var_a + var_b - 2.0F * cov_ab);
+  return beta * (z[a] + MeanOf(model, p)) + (1.0F - beta) * (z[b] + MeanOf(model, q));
 }
 
 inline auto PredictChannel(const LocalGaussian& model, int c, unsigned known, const Rgb& z,
@@ -342,11 +384,13 @@ inline void ReconstructSequential(const LocalGaussian& model, const Rgb& value, 
 
 inline auto ReconstructAllCensored(const LocalGaussian& model, const Rgb& value, const Rgb& t,
                                    const Rgb& z) -> Rgb {
-  const float centre = (model.mean[0] + model.mean[1] + model.mean[2]) / 3.0F;
+  // The log value of each channel less the mean of the three channels.
+  const float centre = (model.mean_u + model.mean_v) / 3.0F;
+  const Rgb   mean   = {model.mean_u - centre, -centre, model.mean_v - centre};
   Rgb         chroma{};
   float       level = -std::numeric_limits<float>::infinity();
   for (int k = 0; k < 3; ++k) {
-    chroma[k] = hcg::kAllCensoredChromaKeep * (model.mean[k] - centre);
+    chroma[k] = hcg::kAllCensoredChromaKeep * mean[k];
     level     = std::max(level, z[k] - chroma[k]);
   }
   Rgb result{};
