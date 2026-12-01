@@ -14,7 +14,9 @@
 #include "ui/welcome_project_test_support.hpp"
 
 #include <QDate>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <algorithm>
@@ -38,6 +40,7 @@
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/model_download_controller.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 #include "../support/storage_test_access.hpp"
 
 namespace alcedo::ui::test {
@@ -127,7 +130,12 @@ TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
 
   EXPECT_EQ(backend.project()->accelerator_preference(),
             AcceleratorBackendPreference::OpenCL);
-  EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
+  if (backend.project()->AcceleratorChoiceIsFallback()) {
+    // The list names the fallback of the Vulkan start; the backend in use is separate (#1284).
+    EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("OpenCL (Deprecated)"));
+  } else {
+    EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
+  }
 
   ASSERT_TRUE(
       backend.project()->CreateProjectInFolderNamed(PathToQString(temp_dir_), "opencl_project"));
@@ -138,6 +146,56 @@ TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
   ASSERT_NE(pipeline_service, nullptr);
   EXPECT_EQ(pipeline_service->GetAcceleratorBackendPreference(),
             AcceleratorBackendPreference::OpenCL);
+}
+
+// Windows with Vulkan starts every session on Vulkan (#1284): Settings lists the fallback
+// backends, shows the backend in use, and does not rewrite the saved value.
+TEST_F(ProjectTests, AcceleratorSettingsListFallbackBackendsAndKeepTheSavedValue) {
+  if (!editor_rhi::VulkanStartsEverySession()) {
+    GTEST_SKIP() << "Only Windows builds with Vulkan start every session on Vulkan.";
+  }
+  // QSettings{} of ProjectModule reads an INI file in the temp directory of this test.
+  const QSettings::Format previous_format = QSettings::defaultFormat();
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, PathToQString(temp_dir_));
+  struct RestoreFormat {
+    QSettings::Format format;
+    ~RestoreFormat() { QSettings::setDefaultFormat(format); }
+  } restore_format{previous_format};
+  constexpr auto kKey = "gpu/acceleratorBackend";
+
+  for (const QString& saved : {QStringLiteral("vulkan"), QStringLiteral("opencl"), QString{}}) {
+    SCOPED_TRACE(saved.toStdString());
+    {
+      QSettings settings;
+      settings.clear();
+      if (!saved.isEmpty()) {
+        settings.setValue(QLatin1String(kKey), saved);
+      }
+      settings.sync();
+    }
+
+    ApplicationModuleHost backend;
+    backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
+    EXPECT_TRUE(backend.project()->AcceleratorChoiceIsFallback());
+    EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("Vulkan"));
+    QStringList option_values;
+    for (const QVariant& option : backend.project()->AcceleratorOptions()) {
+      option_values.push_back(option.toMap().value(QStringLiteral("value")).toString());
+    }
+    EXPECT_FALSE(option_values.contains(QStringLiteral("vulkan")));
+    if (option_values.contains(QStringLiteral("opencl"))) {
+      // No saved value and "vulkan" fall back to OpenCL.
+      EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
+    }
+
+    const QSettings settings;
+    if (saved.isEmpty()) {
+      EXPECT_FALSE(settings.contains(QLatin1String(kKey)));
+    } else {
+      EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), saved);
+    }
+  }
 }
 
 // ── Create project — happy path ────────────────────────────────────────────

@@ -1041,13 +1041,41 @@ Dialog {
                                         Layout.fillWidth: true
                                         spacing: 10
 
+                                        // Windows starts every session on Vulkan; the list below
+                                        // chooses the fallback backend (#1284).
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 16
+                                            visible: appModules.project.acceleratorChoiceIsFallback
+
+                                            Label {
+                                                Layout.preferredWidth: 160
+                                                text: qsTr("In use")
+                                                color: dialog.textColor
+                                                font.pixelSize: appTheme.fontSizeTitle
+                                                font.weight: appTheme.fontWeightStrong
+                                            }
+
+                                            Label {
+                                                objectName: "settingsAcceleratorInUse"
+                                                Layout.fillWidth: true
+                                                text: appModules.project.acceleratorBackendInUse
+                                                elide: Text.ElideRight
+                                                color: dialog.textColor
+                                                font.pixelSize: appTheme.fontSizeBody
+                                                font.weight: appTheme.fontWeightRegular
+                                            }
+                                        }
+
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 16
 
                                             Label {
                                                 Layout.preferredWidth: 160
-                                                text: qsTr("Backend")
+                                                text: appModules.project.acceleratorChoiceIsFallback
+                                                      ? qsTr("Fallback backend")
+                                                      : qsTr("Backend")
                                                 color: dialog.textColor
                                                 font.pixelSize: appTheme.fontSizeTitle
                                                 font.weight: appTheme.fontWeightStrong

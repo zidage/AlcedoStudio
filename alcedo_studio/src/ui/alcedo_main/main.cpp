@@ -121,13 +121,12 @@ auto ParseStoredEditorBackendToken(const QString& raw)
 // macOS Qt names the preferences file after the organization domain ("alcedo.app" ->
 // com.alcedo-app.Alcedo.plist), and an explicit organization name gives another file
 // (com.alcedo.Alcedo.plist), so the start did not see the choice of the Settings page.
-// The Vulkan default of VK19 (#1036) moves the "opencl" value that earlier releases wrote as
-// their first-start default to "vulkan", once for each settings file.
+// The start only reads the value (#1284).
 // @pre main() has set the organization name, the organization domain, and the application name.
 auto ReadConfiguredEditorBackend() -> std::optional<alcedo::editor_rhi::EditorBackend> {
-  QSettings     settings;
-  const QString stored_value = alcedo::editor_rhi::ReadSavedBackendWithVulkanDefault(
-      settings, kAcceleratorBackendSettingsKey);
+  const QSettings settings;
+  const QString   stored_value =
+      settings.value(QLatin1String(kAcceleratorBackendSettingsKey)).toString();
   qCInfo(alcedo::diag::appLog, "editor.backend.settings key=%s value=\"%s\" file=%s",
          kAcceleratorBackendSettingsKey, qPrintable(stored_value), qPrintable(settings.fileName()));
   return ParseStoredEditorBackendToken(stored_value);
@@ -219,43 +218,45 @@ int main(int argc, char* argv[]) {
     return VerifyQuickQanavaQmlImport(engine);
   }
 
-  // Priority matches the old manual override model:
-  //   1) --editor-backend (debug/force, same as before)
-  //   2) QSettings gpu/acceleratorBackend (Settings → Acceleration)
-  //   3) platform default
+  // ChooseEditorBackendForStart (#1284):
+  //   1) --editor-backend, used as given
+  //   2) Windows with Vulkan: Vulkan; QSettings gpu/acceleratorBackend (Settings > Acceleration)
+  //      names the fallback backend
+  //   3) other platforms: the saved choice, then the platform default
   const auto backend_parse = alcedo::editor_rhi::ParseEditorBackendArgs(argc, argv);
   if (backend_parse.present && !backend_parse.error.empty()) {
     qCCritical(alcedo::diag::appLog, "Invalid --editor-backend: %s", backend_parse.error.c_str());
     return 1;
   }
 
-  alcedo::editor_rhi::EditorBackend       editor_backend;
-  alcedo::editor_rhi::EditorBackendSource source;
-  const char*                             backend_source = "default";
-  if (backend_parse.backend.has_value()) {
-    editor_backend = *backend_parse.backend;
-    source         = alcedo::editor_rhi::EditorBackendSource::CommandLine;
-    backend_source = "cli";
-  } else if (const auto configured = ReadConfiguredEditorBackend(); configured.has_value()) {
-    editor_backend = *configured;
-    source         = alcedo::editor_rhi::EditorBackendSource::Settings;
-    backend_source = "settings";
-  } else if (const auto def = alcedo::editor_rhi::DefaultEditorBackendForPlatform()) {
-    editor_backend = *def;
-    source         = alcedo::editor_rhi::EditorBackendSource::Default;
-    backend_source = "default";
-  } else {
+  const auto start_choice = alcedo::editor_rhi::ChooseEditorBackendForStart(
+      backend_parse.backend,
+      backend_parse.backend.has_value() ? std::nullopt : ReadConfiguredEditorBackend());
+  if (!start_choice.has_value()) {
     qCCritical(alcedo::diag::appLog, "No editor backend available for this platform/build");
     return 1;
   }
+  alcedo::editor_rhi::EditorBackend editor_backend = start_choice->backend;
+  const char*                       backend_source = "default";
+  switch (start_choice->source) {
+    case alcedo::editor_rhi::EditorBackendSource::CommandLine:
+      backend_source = "cli";
+      break;
+    case alcedo::editor_rhi::EditorBackendSource::Settings:
+      backend_source = "settings";
+      break;
+    case alcedo::editor_rhi::EditorBackendSource::Default:
+      backend_source = "default";
+      break;
+  }
 
-  // This release falls back from Vulkan to OpenCL when Vulkan cannot start (user decision
-  // 2026-11-29, #1036 VK19). The Vulkan context is created here, before QApplication, because the
-  // OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application exists.
+  // A Vulkan start that cannot create its context uses the fallback backend (#1284). The Vulkan
+  // context is created here, before QApplication, because the OpenCL pairing needs
+  // Qt::AA_ShareOpenGLContexts before the application exists.
   if (editor_backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
     if (const std::string vulkan_error = alcedo::editor_rhi::PrepareVulkanEditorContext();
         !vulkan_error.empty()) {
-      if (const auto fallback = alcedo::editor_rhi::VulkanFallbackBackend(source)) {
+      if (const auto fallback = start_choice->vulkan_fallback) {
         qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback backend=%s error=%s",
                   alcedo::editor_rhi::ToString(*fallback), vulkan_error.c_str());
         alcedo::editor_rhi::RecordVulkanFallback(vulkan_error);
@@ -310,9 +311,13 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   qCInfo(alcedo::diag::appLog).noquote()
-      << QStringLiteral("editor.backend=%1 source=%2 qt_api=%3 adapter=%4")
+      << QStringLiteral("editor.backend=%1 source=%2 vulkan_fallback=%3 qt_api=%4 adapter=%5")
              .arg(QString::fromStdString(startup.diagnostics.backend_name),
                   QString::fromUtf8(backend_source),
+                  QString::fromUtf8(
+                      start_choice->vulkan_fallback
+                          ? alcedo::editor_rhi::ToString(*start_choice->vulkan_fallback)
+                          : "none"),
                   QString::fromStdString(startup.diagnostics.qt_graphics_api),
                   QString::fromStdString(startup.diagnostics.adapter_description.empty()
                                              ? startup.diagnostics.notes

@@ -4,8 +4,6 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-#include <QByteArray>
-#include <QSettings>
 #include <atomic>
 #include <cctype>
 #include <cstring>
@@ -34,16 +32,6 @@ auto ToLowerAscii(std::string_view in) -> std::string {
     out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
   }
   return out;
-}
-
-/// True when the saved "opencl" of an earlier release moves to "vulkan": Windows builds with
-/// Vulkan, where Vulkan is the default (VK19).
-auto VulkanDefaultMovesSavedValue() -> bool {
-#if defined(_WIN32)
-  return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
-#else
-  return false;
-#endif
 }
 
 auto FindArgValue(int argc, char** argv, std::string_view option_name)
@@ -214,20 +202,61 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #endif
 }
 
-auto VulkanFallbackBackend(EditorBackendSource source) -> std::optional<EditorBackend> {
-  if (source == EditorBackendSource::CommandLine) {
-    return std::nullopt;
-  }
+auto VulkanStartsEverySession() -> bool {
+#if defined(_WIN32)
+  return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
+#else
+  return false;
+#endif
+}
+
+auto VulkanFallbackBackend(std::optional<EditorBackend> saved) -> std::optional<EditorBackend> {
 #if defined(__APPLE__)
   // macOS keeps Metal as its default; a saved Vulkan choice that cannot start uses it (VK24).
-  constexpr EditorBackend kFallback = EditorBackend::Metal;
+  (void)saved;
+  if (IsBackendAvailableInThisBuild(EditorBackend::Metal)) {
+    return EditorBackend::Metal;
+  }
+  return std::nullopt;
 #else
-  constexpr EditorBackend kFallback = EditorBackend::OpenCl;
+  // The saved CUDA or OpenCL choice is the fallback (#1284); a saved Vulkan choice or no saved
+  // value falls back to OpenCL.
+  if (saved.has_value() && (*saved == EditorBackend::Cuda || *saved == EditorBackend::OpenCl) &&
+      IsBackendAvailableInThisBuild(*saved)) {
+    return saved;
+  }
+  for (const EditorBackend candidate : {EditorBackend::OpenCl, EditorBackend::Cuda}) {
+    if (IsBackendAvailableInThisBuild(candidate)) {
+      return candidate;
+    }
+  }
+  return std::nullopt;
 #endif
-  if (!IsBackendAvailableInThisBuild(kFallback)) {
+}
+
+auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
+                                 std::optional<EditorBackend> saved)
+    -> std::optional<EditorBackendStartChoice> {
+  if (command_line.has_value()) {
+    return EditorBackendStartChoice{*command_line, EditorBackendSource::CommandLine, std::nullopt};
+  }
+  EditorBackendStartChoice choice{};
+  if (VulkanStartsEverySession()) {
+    choice.backend = EditorBackend::Vulkan;
+    choice.source  = EditorBackendSource::Default;
+  } else if (saved.has_value()) {
+    choice.backend = *saved;
+    choice.source  = EditorBackendSource::Settings;
+  } else if (const auto def = DefaultEditorBackendForPlatform()) {
+    choice.backend = *def;
+    choice.source  = EditorBackendSource::Default;
+  } else {
     return std::nullopt;
   }
-  return kFallback;
+  if (choice.backend == EditorBackend::Vulkan) {
+    choice.vulkan_fallback = VulkanFallbackBackend(saved);
+  }
+  return choice;
 }
 
 void RecordVulkanFallback(std::string reason) {
@@ -238,41 +267,6 @@ void RecordVulkanFallback(std::string reason) {
 auto VulkanFallbackReason() -> std::string {
   const std::lock_guard lock(VulkanFallbackMutex());
   return VulkanFallbackReasonStorage();
-}
-
-auto StoredBackendAfterVulkanDefault(std::string_view stored) -> std::string {
-  // The move belongs to the Windows default of VK19; macOS keeps Metal as its default.
-  if (!VulkanDefaultMovesSavedValue()) {
-    return std::string(stored);
-  }
-  std::string_view trimmed = stored;
-  while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())) != 0) {
-    trimmed.remove_prefix(1);
-  }
-  while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())) != 0) {
-    trimmed.remove_suffix(1);
-  }
-  if (ToLowerAscii(trimmed) == "opencl") {
-    return ToString(EditorBackend::Vulkan);
-  }
-  return std::string(stored);
-}
-
-auto ReadSavedBackendWithVulkanDefault(QSettings& settings, const char* key) -> QString {
-  QString stored = settings.value(QLatin1String(key)).toString();
-  const auto applied_key = QLatin1String(kVulkanDefaultAppliedSettingsKey);
-  if (!VulkanDefaultMovesSavedValue() || settings.value(applied_key).toBool()) {
-    return stored;
-  }
-  const QByteArray encoded = stored.toUtf8();
-  const QString    moved   = QString::fromStdString(StoredBackendAfterVulkanDefault(
-      std::string_view(encoded.constData(), static_cast<std::size_t>(encoded.size()))));
-  if (moved != stored) {
-    settings.setValue(QLatin1String(key), moved);
-  }
-  settings.setValue(applied_key, true);
-  settings.sync();
-  return moved;
 }
 
 void SetActiveEditorBackend(EditorBackend backend) {

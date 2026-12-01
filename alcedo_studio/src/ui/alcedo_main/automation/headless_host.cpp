@@ -54,11 +54,10 @@ auto ParseBackendToken(const QString& token) -> std::optional<editor_rhi::Editor
 }
 
 /// The saved Settings > Acceleration choice, read with the default settings format so that
-/// `--settings-dir` applies.
+/// `--settings-dir` applies. The start only reads the value (#1284).
 auto ReadConfiguredBackend() -> std::optional<editor_rhi::EditorBackend> {
-  QSettings     settings;
-  const QString stored =
-      editor_rhi::ReadSavedBackendWithVulkanDefault(settings, kAcceleratorBackendSettingsKey);
+  const QSettings settings;
+  const QString   stored = settings.value(QLatin1String(kAcceleratorBackendSettingsKey)).toString();
   if (stored.trimmed().isEmpty()) {
     return std::nullopt;
   }
@@ -355,25 +354,20 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
     return code;
   };
 
-  std::optional<editor_rhi::EditorBackend> backend = options.editor_backend;
-  auto source = editor_rhi::EditorBackendSource::CommandLine;
-  if (!backend.has_value()) {
-    backend = ReadConfiguredBackend();
-    source  = editor_rhi::EditorBackendSource::Settings;
-  }
-  if (!backend.has_value()) {
-    backend = editor_rhi::DefaultEditorBackendForPlatform();
-    source  = editor_rhi::EditorBackendSource::Default;
-  }
-  if (!backend.has_value()) {
+  // The start rule of the GUI start (#1284): --editor-backend as given; on Windows Vulkan with the
+  // saved choice as its fallback.
+  const auto start_choice = editor_rhi::ChooseEditorBackendForStart(
+      options.editor_backend,
+      options.editor_backend.has_value() ? std::nullopt : ReadConfiguredBackend());
+  if (!start_choice.has_value()) {
     ReportFailure(QStringLiteral("no editor backend is available for this platform and build"));
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }
-  QString backend_error = StartHeadlessEditorBackend(*backend);
-  // This release falls back from Vulkan to OpenCL when Vulkan cannot start, as the GUI start does
-  // (user decision 2026-11-29, #1036 VK19). --editor-backend vulkan has no fallback.
+  std::optional<editor_rhi::EditorBackend> backend       = start_choice->backend;
+  QString                                  backend_error = StartHeadlessEditorBackend(*backend);
+  // --editor-backend vulkan has no fallback.
   if (!backend_error.isEmpty() && *backend == editor_rhi::EditorBackend::Vulkan) {
-    if (const auto fallback = editor_rhi::VulkanFallbackBackend(source)) {
+    if (const auto fallback = start_choice->vulkan_fallback) {
       qCWarning(diag::appLog).noquote()
           << QStringLiteral("editor.backend.vulkan_fallback backend=%1 error=%2")
                  .arg(QLatin1String(editor_rhi::ToString(*fallback)), backend_error);

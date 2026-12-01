@@ -10,10 +10,12 @@
 #if defined(_WIN32) && defined(HAVE_VULKAN)
 // clang-format off
 #include "vulkan/vulkan_context.hpp"
+#include "vulkan/vulkan_shader_module_registry.hpp"
 #include <QVulkanInstance>
 // clang-format on
 #elif defined(HAVE_VULKAN)
 #include "vulkan/vulkan_context.hpp"
+#include "vulkan/vulkan_shader_module_registry.hpp"
 #endif
 
 #include <QtGui/rhi/qrhi.h>
@@ -228,6 +230,23 @@ auto VulkanVblankUpdateGateEnabled() -> bool {
   return qEnvironmentVariable("ALCEDO_VULKAN_VBLANK_UPDATES") != QLatin1String("0");
 }
 
+#if defined(HAVE_VULKAN)
+namespace {
+/// Reads the kernel inventory of @p context, so that a start without readable kernels uses the
+/// fallback backend (#1284). The kernel modules themselves load at their first use. Throws on an
+/// inventory that cannot be read.
+[[maybe_unused]] auto CheckVulkanKernelInventory(alcedo::vulkan::VulkanContext& context)
+    -> std::string {
+  auto& modules = context.ShaderModules();
+  if (modules.KernelNames().empty()) {
+    return "no Vulkan kernel inventory in the kernel folder \"" + modules.Folder().folder.string() +
+           "\"";
+  }
+  return {};
+}
+}  // namespace
+#endif
+
 auto PrepareVulkanEditorContext() -> std::string {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
   auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
@@ -236,27 +255,27 @@ auto PrepareVulkanEditorContext() -> std::string {
     options.display_device_extensions.push_back(name.toStdString());
   }
   try {
-    const auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
     if (!context.HasDisplayDevice()) {
       return "the Vulkan context was created before the editor without a display device";
     }
+    return CheckVulkanKernelInventory(context);
   } catch (const std::exception& error) {
     return error.what();
   }
-  return {};
 #elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
   auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
   options.create_display_device = true;
   try {
-    const auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
     if (!context.HasEditorDisplay()) {
       return "device " + context.Capabilities().name +
              " exports no MTLDevice (VK_EXT_metal_objects); the editor display needs it";
     }
+    return CheckVulkanKernelInventory(context);
   } catch (const std::exception& error) {
     return error.what();
   }
-  return {};
 #else
   return "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
 #endif

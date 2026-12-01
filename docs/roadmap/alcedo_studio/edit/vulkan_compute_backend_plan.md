@@ -152,6 +152,29 @@ applies at the next start, as for the other backends.
 | `--editor-backend=vulkan` and Vulkan cannot start | The start fails with the Vulkan error. |
 | `AcceleratorBackendPreference::TestDefault` (formerly `Auto`, A9) | OpenCL, then CUDA, as before: the value of an executor or a service that a test creates without a backend. The application never selects it (#488). |
 
+#### 2.2.1 Start of each session on Vulkan (#1284, 2026-12-01)
+
+On Windows builds with Vulkan, every start without `--editor-backend` uses Vulkan. The saved
+Settings value names the backend of a start where Vulkan cannot start. This replaces the
+`opencl` to `vulkan` move and the `cuda` row of 2.2: the start reads the saved value and writes
+nothing. The GUI start, the headless host, and `alcedo-cli` sessions use one rule,
+`editor_rhi::ChooseEditorBackendForStart`.
+
+| Saved value | Start | When Vulkan cannot start |
+| --- | --- | --- |
+| none or `vulkan` | Vulkan | OpenCL |
+| `cuda` | Vulkan | CUDA |
+| `opencl` | Vulkan | OpenCL |
+| `--editor-backend` | the given backend | none: the start fails with the error |
+
+| Entry | Result |
+| --- | --- |
+| Settings, Acceleration (Windows) | `In use` shows the backend of this process. `Fallback backend` lists `OpenCL (Deprecated)` and `CUDA (Deprecated)`; CUDA appears only when its runtime is supported. No saved value and `vulkan` show OpenCL. |
+| Vulkan start fails | The log has `editor.backend.vulkan_fallback backend=<fallback> error=<Vulkan error>`; the Settings page shows the error one time and names the fallback. The line `editor.backend=` has `vulkan_fallback=<backend>`. |
+| Test of the fallback | `ALCEDO_VULKAN_DEVICE=no-such-device` makes the Vulkan start fail. |
+| Default demosaic | Follows the backend in use (#1282): LMMSE on Vulkan, RCD after a fallback. |
+| macOS | Unchanged (VK24): Metal is the default, a saved `vulkan` falls back to Metal. |
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -6084,8 +6107,8 @@ Remaining defects or unavailable platforms:
 | `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `ON` on Windows (default from 2026-11-28, explicit in `win_release` from VK19), `OFF` on macOS and Linux | this plan (B1) |
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
-| `gpu/acceleratorBackend` | QSettings key of the backend preference | adds `vulkan`; the Windows first-start value from VK19 | current source |
-| `gpu/vulkanDefaultApplied` | QSettings key: the saved value `opencl` was moved to `vulkan` (VK19) | `true` after the first start of a VK19 build | VK19 |
+| `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
+| `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |
 | Image formats | Formats of pipeline images | RGBA32F, R32F, R8 | current OpenCL backend |
