@@ -1235,6 +1235,43 @@ the detail is the raw error text in full.
 | `viewportAlertSecondaryTextColor` | `textColor` at 170/255 | Icon, message, Show Details, Copy |
 | `viewportAlertDetailFillColor` | black at 97/255 | Detail well |
 
+### Backend error dialog
+
+An error record with the backend scope (#1299) opens `BackendErrorDialog.qml`
+from `AppDialogs.qml`: a modal popup over the blurred window. ErrorRecordService
+shows one dialog for each category in a session. The dialog blocks the
+application (#1300): it has no Close.
+
+| Part | Tokens |
+| --- | --- |
+| Popup | `viewportAlertWidth` + 2 x `spaceLg` wide, at most the window width less 2 x `spaceLg`; `spaceLg` padding; `bgPanelColor`, `panelRadius`; the modal layer blurs `blurSource` and dims with `overlayColor` |
+| Title | One translated sentence that names the condition: `headlineFontFamily`, `fontSizeHeadline`, `fontWeightHeading`, `textColor`, wraps |
+| Show Details | As the viewport render alert; `spaceMd` above |
+| Detail | The detail well of the viewport render alert without its Copy icon |
+| Buttons | `DialogActionButton`, `viewportAlertButtonHeight`, `controlRadiusSmall`, `fontSizeBody`, at the right, in this order; `spaceLg` above |
+| Copy Details | `normal`; reads "Copied" for `viewportAlertCopiedMs` |
+| Retry | `normal`; only for a record with a possible retry; closes the dialog, and the category can show again |
+| Quit | `normal`; `light` when the session has no other backend; closes the main window through its close check; not for a start record |
+| Use <backend> and Restart | `light`, the main action; only for a session on Vulkan with a fallback backend (`appModules.backendStart.otherBackendName`); writes the Vulkan start override, closes the main window through its close check, and starts the application again; not for a start record |
+| Try Vulkan Again | `normal`; only for a start record (`backendErrorAtStart`); removes the Vulkan start override, closes the main window through its close check, and starts the application again |
+| Continue | `light`, the main action; only for a start record; closes the dialog, and the session goes on on the fallback backend |
+
+A start record is a record that the start reports after it chose the fallback
+backend instead of Vulkan (`IsStartFallbackCategory`): `start_check_failed`
+(#1302) and `previous_session_crashed` (#1303). The session of such a record
+runs, so the dialog has Continue in place of Quit.
+
+Settings > Acceleration shows a stored Vulkan start override as one row under
+the backend list: "Vulkan", the title of the error category that wrote it, and
+a `normal` Try Vulkan Again button (36 px high). After Try Vulkan Again the row
+goes away and the restart line of the backend list shows.
+
+An error record of the function scope that no task entry shows reaches the user
+as the error notice: `NotificationSnackbar.showError` puts the message in an
+`AlertBadge` inside the snackbar. A record of the photo scope shows on the
+photo: the thumbnail error state, or a `ViewportRenderAlert` in the editor with
+the title of the record and its detail.
+
 ### Viewport render progress
 
 A render of the open photo that reads the RAW file or runs the AI Denoise model

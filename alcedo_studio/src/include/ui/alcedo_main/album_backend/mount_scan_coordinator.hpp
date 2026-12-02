@@ -25,6 +25,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/mount_directory_watcher.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo::ui {
 
@@ -172,6 +173,10 @@ struct MountScanCoordinatorDependencies {
   std::function<void(mount_id_t, const MountScanResult&)> on_scan_ended;
   /// The volume identity of a mount point for IsArrivedVolumeAt; empty takes ReadVolumeIdentity.
   std::function<std::string(const std::filesystem::path&)> read_volume_identity;
+  /// Called on the UI thread with the error record of a scan that could not store its changes
+  /// (`storage_failed`) or save the project (`project_save_failed`); the task entry shows it
+  /// (#1304). Can be empty.
+  std::function<void(const ErrorRecord&)>                  report_error;
 };
 
 /**
@@ -487,6 +492,7 @@ class MountScanCoordinator final : public QObject {
   std::chrono::milliseconds                               volume_arrival_delay_;
   std::function<void(mount_id_t)>                         on_batch_stored_;
   std::function<void(mount_id_t, const MountScanResult&)> on_scan_ended_;
+  std::function<void(const ErrorRecord&)>                  report_error_;
   std::function<std::string(const std::filesystem::path&)> read_volume_identity_;
 
   std::shared_ptr<MountScanPort>                          port_;

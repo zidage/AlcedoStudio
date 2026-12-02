@@ -41,8 +41,26 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
 - CUDA and OpenCL are deprecated (archive phases VK23 and VK22); Settings shows them as
   `CUDA (Deprecated)` and `OpenCL (Deprecated)`. OpenCL stays as the start fallback of Vulkan in
   this release. This start fallback is the only authorized backend fallback:
-  a saved or default Vulkan choice starts on OpenCL when the Vulkan context cannot be created.
-  `--editor-backend=vulkan` and every render failure report the real error.
+  a saved or default Vulkan choice starts on the Settings fallback when the Vulkan start fails
+  (the context check, or a device start after it), and on the other fallback backend of the build
+  when that one cannot start either (#1301). `--editor-backend=vulkan` and every render failure
+  report the real error.
+- The only authorized render retry: a Vulkan render that fails out of device memory releases the
+  GPU caches of its renderer and runs one more time with the same request (#1301). Its second
+  failure reports the real error.
+- A backend error record opens the backend error dialog (#1299, #1300). Its "Use <backend> and
+  Restart" is the user's choice, not a fallback: it writes the Vulkan start override, and the
+  starts without `--editor-backend` use the Settings fallback until the GPU driver or the
+  application version changes, or until "Try Vulkan Again" in Settings > Acceleration.
+- The Vulkan start check (#1302) is part of the start fallback: before the first Vulkan start of a
+  GPU driver and application version, `alcedo-gpu-check --vulkan` runs in a child process. A
+  crash, the 30 s time limit, or a failed test writes the Vulkan start override with the category
+  `start_check_failed` and starts on the fallback backend; no second fallback path exists.
+- The Vulkan session marker (#1303) is part of the start fallback: a GUI start on Vulkan writes
+  it before the Vulkan context, and the first editor frame or a clean exit without a photo removes
+  it. A start that finds it writes the Vulkan start override with the category
+  `previous_session_crashed` and starts on the fallback backend. The headless host and
+  `alcedo-cli` sessions write no marker.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
   on Windows). The application always passes the backend of the start. It is to be removed (#488);

@@ -1240,6 +1240,138 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>GPU kernels are missing</source>
+        <translation>缺少 GPU 内核</translation>
+    </message>
+    <message>
+        <source>The GPU driver cannot compile a kernel</source>
+        <translation>GPU 驱动无法编译内核</translation>
+    </message>
+    <message>
+        <source>The GPU device cannot be started</source>
+        <translation>无法启动 GPU 设备</translation>
+    </message>
+    <message>
+        <source>The GPU device was lost</source>
+        <translation>GPU 设备已丢失</translation>
+    </message>
+    <message>
+        <source>The GPU is out of memory</source>
+        <translation>GPU 显存不足</translation>
+    </message>
+    <message>
+        <source>The computer is out of memory</source>
+        <translation>计算机内存不足</translation>
+    </message>
+    <message>
+        <source>A GPU operation failed</source>
+        <translation>GPU 操作失败</translation>
+    </message>
+    <message>
+        <source>The last session ended unexpectedly</source>
+        <translation>上次会话意外结束</translation>
+    </message>
+    <message>
+        <source>The GPU start check failed</source>
+        <translation>GPU 启动检查失败</translation>
+    </message>
+    <message>
+        <source>Alcedo cannot start a GPU backend.</source>
+        <translation>Alcedo 无法启动 GPU 后端。</translation>
+    </message>
+    <message>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>AI Denoise model not installed</source>
+        <translation>未安装 AI 降噪模型</translation>
+    </message>
+    <message>
+        <source>This GPU is too slow for AI Denoise</source>
+        <translation>此 GPU 运行 AI 降噪太慢</translation>
+    </message>
+    <message>
+        <source>AI Denoise failed</source>
+        <translation>AI 降噪失败</translation>
+    </message>
+    <message>
+        <source>AI Denoise does not support this sensor</source>
+        <translation>AI 降噪不支持此传感器</translation>
+    </message>
+    <message>
+        <source>The color profile of this photo cannot be applied</source>
+        <translation>无法应用此照片的色彩配置文件</translation>
+    </message>
+    <message>
+        <source>The mounted folder cannot be reached</source>
+        <translation>无法访问已挂载的文件夹</translation>
+    </message>
+    <message>
+        <source>The folder operation cannot be done</source>
+        <translation>无法执行此文件夹操作</translation>
+    </message>
+    <message>
+        <source>The project storage failed</source>
+        <translation>项目存储失败</translation>
+    </message>
+    <message>
+        <source>The project file cannot be opened</source>
+        <translation>无法打开项目文件</translation>
+    </message>
+    <message>
+        <source>The package list cannot be checked</source>
+        <translation>无法检查包列表</translation>
+    </message>
+    <message>
+        <source>The package cannot be installed</source>
+        <translation>无法安装此包</translation>
+    </message>
+    <message>
+        <source>The package cannot be removed</source>
+        <translation>无法移除此包</translation>
+    </message>
+    <message>
+        <source>The AI runtime cannot start</source>
+        <translation>无法启动 AI 运行时</translation>
+    </message>
+    <message>
+        <source>AI Mask failed</source>
+        <translation>AI 蒙版失败</translation>
+    </message>
+    <message>
+        <source>AI labels cannot be generated</source>
+        <translation>无法生成 AI 标签</translation>
+    </message>
+    <message>
+        <source>The import cannot start</source>
+        <translation>无法开始导入</translation>
+    </message>
+    <message>
+        <source>Some files cannot be imported</source>
+        <translation>部分文件无法导入</translation>
+    </message>
+    <message>
+        <source>The project cannot be saved</source>
+        <translation>无法保存项目</translation>
+    </message>
+    <message>
+        <source>The source file of this photo is missing</source>
+        <translation>此照片的源文件缺失</translation>
+    </message>
+    <message>
+        <source>The photo cannot be exported</source>
+        <translation>无法导出此照片</translation>
+    </message>
+    <message>
+        <source>The output file cannot be written</source>
+        <translation>无法写入输出文件</translation>
+    </message>
+    <message>
+        <source>This photo cannot be rendered</source>
+        <translation>无法渲染此照片</translation>
+    </message>
+    <message>
         <source>Export Version</source>
         <translation>导出版本</translation>
     </message>
@@ -5453,22 +5585,6 @@ Refresh the library afterwards; they are listed under the User category. Import 
 <context>
     <name>EditorAiDenoiseErrorCard</name>
     <message>
-        <source>AI Denoise model not installed</source>
-        <translation>未安装 AI 降噪模型</translation>
-    </message>
-    <message>
-        <source>This GPU is too slow for AI Denoise</source>
-        <translation>此 GPU 运行 AI 降噪太慢</translation>
-    </message>
-    <message>
-        <source>AI Denoise does not support this sensor</source>
-        <translation>AI 降噪不支持此传感器</translation>
-    </message>
-    <message>
-        <source>AI Denoise failed</source>
-        <translation>AI 降噪失败</translation>
-    </message>
-    <message>
         <source>Manage</source>
         <translation>管理</translation>
     </message>
@@ -5491,6 +5607,45 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>The model stopped while processing this photo.</source>
         <translation>模型处理此照片时出错。</translation>
+    </message>
+</context>
+<context>
+    <name>BackendErrorDialog</name>
+    <message>
+        <source>Hide Details</source>
+        <translation>隐藏详细信息</translation>
+    </message>
+    <message>
+        <source>Show Details</source>
+        <translation>显示详细信息</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>Copy Details</source>
+        <translation>复制详细信息</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
+    <message>
+        <source>Use %1 and Restart</source>
+        <translation>使用 %1 并重启</translation>
+    </message>
+    <message>
+        <source>Try Vulkan Again</source>
+        <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>继续</translation>
     </message>
 </context>
 <context>
@@ -6490,22 +6645,6 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Max edge (px)</source>
         <translation>最长边（像素）</translation>
-    </message>
-    <message>
-        <source>AI Denoise model not installed</source>
-        <translation>未安装 AI 降噪模型</translation>
-    </message>
-    <message>
-        <source>This GPU is too slow for AI Denoise</source>
-        <translation>此 GPU 运行 AI 降噪太慢</translation>
-    </message>
-    <message>
-        <source>AI Denoise does not support this sensor</source>
-        <translation>AI 降噪不支持此传感器</translation>
-    </message>
-    <message>
-        <source>AI Denoise failed</source>
-        <translation>AI 降噪失败</translation>
     </message>
     <message>
         <source>Manage</source>
@@ -7658,11 +7797,6 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>The package check failed: %1</source>
-        <translation>包检查失败：%1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Package list checked. Downloads start only when you choose one.</source>
         <translation>包列表已检查。只有在你选择某个包后才会开始下载。</translation>
     </message>
@@ -7941,12 +8075,6 @@ Create a new layer above it and draw the Mask there?</source>
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <location filename="../album_backend/thumbnail_manager.cpp" line="+153"/>
-        <location line="+106"/>
-        <source>Source file was moved or deleted: %1</source>
-        <translation>源文件已被移动或删除：%1</translation>
-    </message>
     <message>
         <location line="+6"/>
         <location filename="../album_backend/search_controller.cpp" line="+698"/>
@@ -8668,6 +8796,14 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <location line="+21"/>
         <source>Restart Alcedo yourself to apply this backend change.</source>
         <translation>请自行重启 Alcedo，以使此后端更改生效。</translation>
+    </message>
+    <message>
+        <source>Vulkan</source>
+        <translation>Vulkan</translation>
+    </message>
+    <message>
+        <source>Try Vulkan Again</source>
+        <translation>重新尝试 Vulkan</translation>
     </message>
     <message>
         <source>Language / Theme</source>
@@ -10159,10 +10295,6 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Editor Models</source>
         <translation>编辑器模型</translation>
-    </message>
-    <message>
-        <source>The AI model check failed: %1</source>
-        <translation>AI 模型检查失败：%1</translation>
     </message>
     <message>
         <source>AI Mask and AI Denoise model downloads are not available in this build.</source>

@@ -268,7 +268,7 @@ void EditorSessionRenderController::RouteSuspendedRefresh(const EditorSessionIde
   }
   if (full_frame) {
     // Re-render the current state as a QualityBase; its Ready result routes
-    // the refused detail patch (QualityBase gates every detail refresh). A
+    // the refused detail patch (each detail refresh waits for a QualityBase). A
     // detail deferred after the refusal is newer and is kept instead.
     if (detail.has_value()) {
       std::scoped_lock lock(mutex_);
@@ -469,8 +469,18 @@ void EditorSessionRenderController::NotifyRenderResult(
     if (denoise_failed) {
       SetAiDenoiseError(std::move(denoise_error), identity, state);
     }
-    if (state == EditorSessionState::Loading &&
-        MatchesActiveFirstFrame(render_result, identity, image_load_request)) {
+    // The record of the error (#1299); the controller selects the display position from its
+    // scope. A text that no conversion knows stops the photo only when it is the first frame:
+    // a later frame that fails so (an admission rejection, a stale request, a detail patch)
+    // leaves the frame on screen, as before.
+    const bool first_frame = state == EditorSessionState::Loading &&
+                             MatchesActiveFirstFrame(render_result, identity, image_load_request);
+    auto record = ErrorRecordFromMessage(
+        render_result.message.empty() ? "Render failed" : render_result.message, ErrorScope::Photo);
+    if (first_frame || record.category != ErrorCategory::Unclassified) {
+      SetRenderError(std::move(record), identity, state);
+    }
+    if (first_frame) {
       if (denoise_failed) {
         CompleteFirstFrame();
         return;
@@ -488,6 +498,7 @@ void EditorSessionRenderController::NotifyRenderResult(
 
   if (render_result.kind == EditorRenderResultKind::FrameReady) {
     SetAiDenoiseError(std::nullopt, identity, state);
+    SetRenderError(std::nullopt, identity, state);
   }
 
   if (MatchesActiveFirstFrame(render_result, identity, image_load_request)) {
@@ -598,6 +609,7 @@ void EditorSessionRenderController::ResetForNewImage() {
   first_frame_time_ms_ = -1.0;
   // The error belongs to the photo; the session publishes the new image with its state change.
   ai_denoise_error_.reset();
+  render_error_.reset();
   render_progress_.reset();
 }
 
@@ -674,6 +686,28 @@ auto EditorSessionRenderController::ai_denoise_error() const
     -> std::optional<AiDenoiseRenderError> {
   std::scoped_lock lock(mutex_);
   return ai_denoise_error_;
+}
+
+void EditorSessionRenderController::SetRenderError(std::optional<ErrorRecord>   error,
+                                                   const EditorSessionIdentity& identity,
+                                                   EditorSessionState           state) {
+  {
+    std::scoped_lock lock(mutex_);
+    if (render_error_ == error) {
+      return;
+    }
+    render_error_ = std::move(error);
+  }
+  EditorRenderEvent event;
+  event.kind     = EditorRenderEventKind::RenderErrorChanged;
+  event.state    = state;
+  event.identity = identity;
+  EmitEvent(std::move(event));
+}
+
+auto EditorSessionRenderController::render_error() const -> std::optional<ErrorRecord> {
+  std::scoped_lock lock(mutex_);
+  return render_error_;
 }
 
 void EditorSessionRenderController::TryEnterInteractiveFromFirstFrame(

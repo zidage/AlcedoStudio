@@ -196,11 +196,19 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::filesystem::path(alcedo::ConfiguredSemanticModelDirectory().toStdWString()));
     return alcedo::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
   });
+  // The service message of a function error record goes to the project status (#1299).
+  error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
+  RecordConstruction("ErrorRecordService", error_records_.get());
+  project_->SetErrorRecordService(error_records_.get());
+  backend_start_ = std::make_unique<BackendStartService>(error_records_.get(), this);
+  RecordConstruction("BackendStartService", backend_start_.get());
   library_ = std::make_unique<LibraryModule>(project_.get(), this);
   RecordConstruction("LibraryModule", library_.get());
+  library_->SetErrorRecordService(error_records_.get());
   folders_ =
       std::make_unique<FolderController>(project_.get(), library_.get(), project_.get(), this);
   RecordConstruction("FolderController", folders_.get());
+  folders_->SetErrorRecordService(error_records_.get());
   images_ = std::make_unique<ImageController>(project_.get(), library_.get(), folders_.get(),
                                               project_.get(), this);
   RecordConstruction("ImageController", images_.get());
@@ -232,6 +240,22 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::make_unique<alcedo::AiModelPackageService>(std::move(ai_model_options));
   }
   RecordConstruction("AiModelPackageService", ai_model_packages_.get());
+  // The package rows and the check badge show the errors; the service logs their records and
+  // opens the dialog of a backend record (#1304).
+  {
+    const auto sink =
+        [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+          if (records != nullptr) {
+            records->Report(record, FunctionErrorDisplay::ReportingPath);
+          }
+        };
+    if (lut_packages_) {
+      lut_packages_->SetErrorRecordSink(sink);
+    }
+    if (ai_model_packages_) {
+      ai_model_packages_->SetErrorRecordSink(sink);
+    }
+  }
   // One download statement covers the CLIP models and the AI Mask model set (plan P8).
   model_download_->SetDownloadStatementCheck(
       [packages = ai_model_packages_.get()] { return packages->download_statement_accepted(); });
@@ -253,11 +277,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       project_.get(), library_.get(), model_download_.get(), background_tasks_.get(),
       project_.get(), this);
   RecordConstruction("SemanticGenerationController", semantic_generation_.get());
+  semantic_generation_->SetErrorRecordService(error_records_.get());
   import_export_ =
       std::make_unique<ImportExportHandler>(project_.get(), library_.get(), folders_.get(),
                                             project_.get(), this);
   RecordConstruction("ImportExportHandler", import_export_.get());
   import_export_->SetInteractionPolicy(interaction_policy_.get());
+  import_export_->SetErrorRecordService(error_records_.get());
   export_queue_ = std::make_unique<ExportQueue>(project_.get(), import_export_.get(), this);
   RecordConstruction("ExportQueue", export_queue_.get());
   export_recipe_ = std::make_unique<ExportRecipeBuilder>(import_export_.get(), this);
@@ -560,6 +586,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                    [session = editor_session_.get()] { session->NotifyLutResourcesChanged(); });
   editor_session_->SetInteractionPolicy(interaction_policy_.get());
   editor_session_->SetAlbumCatalog(library_.get());
+  editor_session_->SetErrorRecordService(error_records_.get());
   // control.acquire waits while the user drags a slider: the pending input of the editor has a
   // sequence that no Release or Cancel boundary sealed. Every session result and state change
   // can end that state, so the waiting acquires are tried again on both.
@@ -772,6 +799,12 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // rows with no photo change.
     folders->RefreshImageCounts();
   };
+  mount_scan_dependencies.report_error =
+      [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+        if (records != nullptr) {
+          records->Report(record, FunctionErrorDisplay::ReportingPath);
+        }
+      };
   mount_scans_ = std::make_unique<MountScanCoordinator>(std::move(mount_scan_dependencies));
   RecordConstruction("MountScanCoordinator", mount_scans_.get());
   folders_->BindMountScans(mount_scans_.get());
@@ -1147,6 +1180,8 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   destroy(images_, "ImageController");
   destroy(folders_, "FolderController");
   destroy(library_, "LibraryModule");
+  destroy(backend_start_, "BackendStartService");
+  destroy(error_records_, "ErrorRecordService");
   const auto project_services = WatchProjectServices(project_.get());
   destroy(project_, "ProjectModule");
   ReportSurvivingProjectServices(project_services);

@@ -62,6 +62,15 @@ struct EditorStartupResult {
 // calls it too. Returns the error, or an empty string.
 [[nodiscard]] auto PrepareVulkanEditorContext() -> std::string;
 
+// The part of the start of @p backend that needs no QGuiApplication (#1301), so a start can choose
+// the next backend while it can still set the attributes of QApplication (OpenCL needs
+// Qt::AA_ShareOpenGLContexts before the application exists):
+// - Vulkan: PrepareVulkanEditorContext;
+// - CUDA (Windows): the CUDA adapter discovery and its DXGI adapter;
+// - OpenCL and Metal: nothing; their start needs the application.
+// Returns the error, or an empty string. ApplyEditorBackendBeforeWindow repeats the checks.
+[[nodiscard]] auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string;
+
 // Gives every Vulkan context of this process the pipeline cache folder of the application:
 // QStandardPaths::CacheLocation / vulkan_pipelines (#1289). The first render of a later start then
 // reads the compiled pipelines of this device and driver from the file, also when the shader cache

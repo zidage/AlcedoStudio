@@ -191,6 +191,7 @@ auto CompareLutPackage(const LutPackageDescriptor& descriptor, const LutLibraryS
 LutPackageService::LutPackageService(LutPackageServiceOptions options, LutLibraryService& library,
                                      QObject* parent)
     : QObject(parent), options_(std::move(options)), library_(library) {
+  connect(this, &LutPackageService::StateChanged, this, [this] { ReportErrors(); });
   if (!options_.preferences) {
     options_.preferences = std::make_unique<SettingsLutPackagePreferences>();
   }
@@ -269,7 +270,13 @@ auto LutPackageService::packages() const -> QVariantList {
          package.comparison.local_verification_complete},
         {QStringLiteral("progress"), package.progress},
         {QStringLiteral("error"),
-         package.error.isEmpty() ? removal_error(package.descriptor.id) : package.error}});
+         package.error.isEmpty() ? removal_error(package.descriptor.id) : package.error},
+        {QStringLiteral("errorCategory"),
+         !package.error.isEmpty()
+             ? PackageErrorCategoryToken(ErrorCategory::PackageInstallFailed)
+             : (removal_error(package.descriptor.id).isEmpty()
+                    ? QString()
+                    : PackageErrorCategoryToken(ErrorCategory::PackageRemoveFailed))}});
   }
   // Installed packages the feed does not list stay removable without a feed check.
   for (const LutPackageReceipt& receipt : receipts) {
@@ -292,7 +299,11 @@ auto LutPackageService::packages() const -> QVariantList {
                     {QStringLiteral("removable"), can_remove},
                     {QStringLiteral("localVerificationComplete"), false},
                     {QStringLiteral("progress"), 0.0},
-                    {QStringLiteral("error"), removal_error(id)}});
+                    {QStringLiteral("error"), removal_error(id)},
+                    {QStringLiteral("errorCategory"),
+                     removal_error(id).isEmpty()
+                         ? QString()
+                         : PackageErrorCategoryToken(ErrorCategory::PackageRemoveFailed)}});
   }
   return list;
 }
@@ -366,6 +377,17 @@ void LutPackageService::FetchSmallFile(const QUrl& url, qint64 maximum_bytes,
                   }
                   done(std::move(result.bytes), std::move(error));
                 });
+}
+
+void LutPackageService::ReportErrors() {
+  std::vector<PackageErrorRecords::Error> errors{
+      {QStringLiteral("check"), ErrorCategory::PackageCheckFailed, last_error_}};
+  for (const PackageState& package : packages_) {
+    errors.push_back({package.descriptor.id, ErrorCategory::PackageInstallFailed, package.error});
+  }
+  errors.push_back({QStringLiteral("remove:") + removal_error_package_id_,
+                    ErrorCategory::PackageRemoveFailed, removal_error_});
+  error_records_.Update(errors);
 }
 
 void LutPackageService::FailCheck(QString message) {

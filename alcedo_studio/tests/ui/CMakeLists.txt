@@ -638,6 +638,14 @@ alcedo_register_test_target(MountScanCoordinatorTest ui)
 def_ui_test(AgentControlOwnerTest agent_control_owner_test.cpp "interaction_policy")
 alcedo_register_test_target(AgentControlOwnerTest ui)
 
+# The place that receives the error records and selects their display position (#1299).
+def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
+alcedo_register_test_target(ErrorRecordServiceTest ui)
+
+# "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
+def_ui_test(BackendStartServiceTest backend_start_service_test.cpp)
+alcedo_register_test_target(BackendStartServiceTest ui)
+
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 
@@ -702,6 +710,58 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 )
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
+
+# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage. The
+# Vulkan session marker of the GUI start (#1303).
+add_executable(EditorBackendStartOverrideTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
+)
+target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(EditorBackendStartOverrideTest PRIVATE
+    EditorBackendStartOverride
+    GTest::gtest_main
+    Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorBackendStartOverrideTest
+    TEST_PREFIX "EditorBackendStartOverrideTest.")
+alcedo_register_test_target(EditorBackendStartOverrideTest ui)
+
+# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, the start
+# override of a failure, and the child run with a shell child.
+add_executable(VulkanStartCheckTest
+    ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_test.cpp
+)
+target_include_directories(VulkanStartCheckTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(VulkanStartCheckTest PRIVATE
+    EditorBackendStartCheck
+    ErrorRecord
+    GTest::gtest_main
+    Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(VulkanStartCheckTest TEST_PREFIX "VulkanStartCheckTest.")
+alcedo_register_test_target(VulkanStartCheckTest ui)
+
+# The same check with alcedo-gpu-check on the GPU: the pass, the pipeline cache file, and the test
+# switch of the child (crash, hang, wrong image).
+if(TARGET alcedo_gpu_check AND ALCEDO_VULKAN_ENABLED)
+  add_executable(VulkanStartCheckGpuTest
+      ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_gpu_test.cpp
+  )
+  target_include_directories(VulkanStartCheckGpuTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanStartCheckGpuTest PRIVATE
+      EditorBackendStartCheck
+      ErrorRecord
+      GTest::gtest_main
+      Qt6::Core
+  )
+  target_compile_definitions(VulkanStartCheckGpuTest PRIVATE
+      ALCEDO_GPU_CHECK_PATH="$<TARGET_FILE:alcedo_gpu_check>")
+  add_dependencies(VulkanStartCheckGpuTest alcedo_gpu_check)
+  alcedo_ui_gtest_discover_tests(VulkanStartCheckGpuTest TEST_PREFIX "VulkanStartCheckGpuTest."
+      PROPERTIES LABELS "gpu;vulkan")
+  alcedo_register_test_target(VulkanStartCheckGpuTest gpu)
+endif()
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)

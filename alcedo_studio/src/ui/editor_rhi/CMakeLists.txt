@@ -39,6 +39,34 @@ if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
 endif()
 
+# The Vulkan start override of "Use <backend> and Restart" (#1300): its settings storage and the
+# GPU driver identity that ends it. One version define, so every reader and the writer agree.
+# The Vulkan session marker of the GUI start (#1303) writes the same override.
+def_library(EditorBackendStartOverride
+    SOURCES
+        "${ALCEDO_EDITOR_RHI_ROOT}/editor_backend_start_override.cpp"
+        "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_session_marker.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/editor_backend_start_override.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_session_marker.hpp"
+    PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes
+    PRIVATE_DEPS ErrorRecord
+)
+target_compile_definitions(EditorBackendStartOverride PRIVATE
+    ALCEDO_APP_VERSION="${PROJECT_VERSION}"
+)
+if(WIN32)
+    target_link_libraries(EditorBackendStartOverride PRIVATE dxgi)
+endif()
+
+# The Vulkan start check in a child process (#1302): the child run, the saved pass, and the folder
+# of the Vulkan pipeline cache file that the check and the application share.
+def_library(EditorBackendStartCheck
+    SOURCES
+        "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_start_check.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_start_check.hpp"
+    PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes EditorBackendStartOverride
+)
+
 set(EDITOR_RHI_UNIFIED_VIEWPORT_SRCS
     ${EDITOR_RHI_STARTUP_SRCS}
     "${ALCEDO_EDITOR_RHI_ROOT}/lease_target_adapters.cpp"
@@ -102,7 +130,7 @@ def_library(EditorRhiViewport
         Qt6::OpenGL
         Qt6::ShaderTools
         opencv_core
-    PRIVATE_DEPS AppDiagnostics
+    PRIVATE_DEPS AppDiagnostics EditorBackendStartCheck
 )
 if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_CUDA)
@@ -174,6 +202,7 @@ def_library(EditorRhiHarnessLib
         Qt6::Quick
         Qt6::OpenGL
         Qt6::ShaderTools
+    PRIVATE_DEPS EditorBackendStartCheck
 )
 if(APPLE)
     set_source_files_properties(

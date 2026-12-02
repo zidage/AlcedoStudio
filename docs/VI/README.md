@@ -725,10 +725,16 @@ a recommendation row, a recent search, and a photo click.
 
 ### `EditorAiDenoiseErrorCard.qml`
 
-- Maps the AI Denoise error kind to the title and the message of
-  `ViewportRenderAlert` and passes the raw error text as the detail. Model not
-  installed: Manage (main) and Turn Off AI Denoise. Every other kind: Turn Off
-  AI Denoise.
+- Shows the `ai_denoise_*` error records of `editorSession.renderError`
+  (#1304): the record title, the message of the category, and the raw error
+  text as the detail of `ViewportRenderAlert`. Model not installed: Manage
+  (main) and Turn Off AI Denoise. Every other category: Turn Off AI Denoise.
+
+### `EditorWorkspace.qml` render error alert (#1299)
+
+- A render error record of the photo scope (`editorSession.renderError`) shows
+  in a second `ViewportRenderAlert` with the title of the record and its detail;
+  no message line and no buttons. The AI Denoise card takes precedence.
 
 ### Manual review
 
@@ -736,3 +742,39 @@ In Alcedo and Classic themes, English and Chinese: each AI Denoise kind over a
 light and a dark photo, and over a viewport with no frame yet; the minimum
 window (960 x 640) and a wide window; Show Details closed and open with a long
 error (the well scrolls), Copy, and a narrow viewport where the title wraps.
+
+## Backend error dialog and error notice (#1299)
+
+### `BackendErrorDialog.qml`
+
+- A modal popup over the blurred window, the size of the viewport alert column
+  plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`: the title
+  (one sentence that names the condition), Show Details with the detail well of
+  the viewport alert (no Copy icon in the well), and the buttons at the right
+  (#1300): Copy Details (`normal`), Retry (`normal`, a record with a possible
+  retry only), Quit (`normal`), and Use <backend> and Restart (`light`, the
+  main action, a session on Vulkan only). Without another backend Quit is
+  `light`. The dialog has no Close.
+- A start record (#1302: the Vulkan start check failed, and the session runs on
+  the fallback backend) has Copy Details, Try Vulkan Again (`normal`), and
+  Continue (`light`, the main action) in place of Quit and Use <backend> and
+  Restart.
+- Settings > Acceleration: a stored Vulkan start override shows as one row,
+  "Vulkan", the title of its error category, and Try Vulkan Again (`normal`).
+- `appModules.errorRecords` opens it: one dialog for each category in a
+  session; a second category shows after the first closes.
+
+### `NotificationSnackbar.qml`
+
+- `showError` shows the message in an `AlertBadge` inside the snackbar: the
+  notice of an error record of the function scope. `show` keeps the neutral
+  text.
+
+### Manual review
+
+In Alcedo and Classic themes, English and Chinese: the dialog with a short and
+a long detail (the well scrolls), Copy Details, and the narrow window; two
+backend categories one after the other; the error notice over the Library and
+over the editor. `alcedo_main --test-error-record=device_lost` opens the dialog
+with Use <backend> and Restart (#1300); the restart comes up on the fallback
+backend, and Settings > Acceleration shows the override row.

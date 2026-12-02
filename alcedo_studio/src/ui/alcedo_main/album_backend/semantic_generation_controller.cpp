@@ -371,6 +371,10 @@ bool SemanticGenerationController::ActivateModel(const QString& profileId) {
               const QString detail = QString::fromUtf8(message.c_str());
               text                 = detail.isEmpty() ? PL_TEXT("Semantic model activation failed.")
                                                       : PL_TEXT("Semantic model activation failed: %1", detail);
+              // The model row and the task entry show it (#1304).
+              self->ReportRecord(ErrorRecordFromMessageOr(text.Render().toStdString(),
+                                                          ErrorCategory::SemanticLabelsFailed),
+                                 FunctionErrorDisplay::ReportingPath);
             }
             self->model_download_->SetModelMessage(profile_id, text, !ok);
             if (!self->model_activation_task_id_.isEmpty()) {
@@ -730,18 +734,21 @@ void SemanticGenerationController::ContinueGenerationForItems(bool forceRegenera
   auto project   = project_->handler().project();
   auto pipelines = project_->handler().pipeline_service();
   if (!project || !pipelines) {
-    EndStart(PL_TEXT("Semantic generation is unavailable without an open project."), false);
+    EndStart(PL_TEXT("Semantic generation is unavailable without an open project."), false,
+             ErrorCategory::SemanticLabelsFailed);
     return;
   }
 
   auto runtime = project->GetAiSidecarRuntimeService();
   if (!runtime) {
-    EndStart(PL_TEXT("Semantic runtime service is unavailable."), false);
+    EndStart(PL_TEXT("Semantic runtime service is unavailable."), false,
+             ErrorCategory::AiRuntimeUnavailable);
     return;
   }
   sidecar_lease_ = runtime->AcquireLease();
   if (!sidecar_lease_) {
-    EndStart(PL_TEXT("Semantic runtime service is unavailable."), false);
+    EndStart(PL_TEXT("Semantic runtime service is unavailable."), false,
+             ErrorCategory::AiRuntimeUnavailable);
     return;
   }
   if (model_download_->FindProfile(ActiveModelProfileId()) == nullptr) {
@@ -779,8 +786,9 @@ void SemanticGenerationController::ContinueAfterEditorGpuRelease(bool           
     return;
   }
   if (!released) {
-    EndStart(PL_TEXT("Releasing the editor GPU resources failed: %1", QString::fromStdString(error)),
-             false);
+    EndStart(
+        PL_TEXT("Releasing the editor GPU resources failed: %1", QString::fromStdString(error)),
+        false, ErrorCategory::SemanticLabelsFailed);
     return;
   }
   if (start_canceled_) {
@@ -792,7 +800,8 @@ void SemanticGenerationController::ContinueAfterEditorGpuRelease(bool           
   auto pipelines = project_->handler().pipeline_service();
   auto runtime   = project ? project->GetAiSidecarRuntimeService() : nullptr;
   if (!project || !pipelines || !runtime) {
-    EndStart(PL_TEXT("Semantic generation is unavailable without an open project."), false);
+    EndStart(PL_TEXT("Semantic generation is unavailable without an open project."), false,
+             ErrorCategory::SemanticLabelsFailed);
     return;
   }
 
@@ -819,7 +828,7 @@ void SemanticGenerationController::ContinueAfterEditorGpuRelease(bool           
       const QString message = QString::fromStdString(runtime_status.message);
       EndStart(message.isEmpty() ? PL_TEXT("Semantic runtime failed to start.")
                                  : PL_TEXT("Semantic runtime failed to start: %1", message),
-               false);
+               false, ErrorCategory::AiRuntimeUnavailable);
       return;
     }
 
@@ -827,10 +836,9 @@ void SemanticGenerationController::ContinueAfterEditorGpuRelease(bool           
     if (runtime_status.state != AiSidecarRuntimeState::kReady ||
         !runtime_status.model_info.has_value()) {
       const QString message = QString::fromStdString(runtime_status.message);
-      EndStart(message.isEmpty()
-                   ? PL_TEXT("Semantic runtime did not report model information.")
-                   : PL_TEXT("Semantic runtime is not ready: %1", message),
-               false);
+      EndStart(message.isEmpty() ? PL_TEXT("Semantic runtime did not report model information.")
+                                 : PL_TEXT("Semantic runtime is not ready: %1", message),
+               false, ErrorCategory::AiRuntimeUnavailable);
       return;
     }
   }
@@ -854,7 +862,7 @@ void SemanticGenerationController::ContinueAfterEditorGpuRelease(bool           
           &registration_error)) {
     EndStart(PL_TEXT("Semantic model registration failed: %1",
                      QString::fromStdString(registration_error)),
-             false);
+             false, ErrorCategory::SemanticLabelsFailed);
     return;
   }
 
@@ -1014,6 +1022,13 @@ void SemanticGenerationController::Finish(std::vector<SemanticGenerationItemResu
     QString ignored_error;
     (void)project_->handler().PackageCurrentProjectFiles(&ignored_error);
   }
+  const bool generation_failed = canceled == 0 && embedded == 0 && !all_labeled && failed > 0;
+  if (generation_failed) {
+    ReportRecord(
+        MakeErrorRecord(ErrorCategory::SemanticLabelsFailed, status_text_.Render().toStdString()),
+        background_task_id_.isEmpty() ? FunctionErrorDisplay::ServiceMessage
+                                      : FunctionErrorDisplay::ReportingPath);
+  }
   if (!background_task_id_.isEmpty()) {
     const BackgroundTaskState final_state =
         canceled > 0 ? BackgroundTaskState::Canceled
@@ -1065,13 +1080,21 @@ void SemanticGenerationController::UpdateRemainingTimeEstimate(
                                 static_cast<double>(std::numeric_limits<int>::max())));
 }
 
-void SemanticGenerationController::EndStart(i18n::LocalizedText status, bool canceled) {
+void SemanticGenerationController::EndStart(i18n::LocalizedText status, bool canceled,
+                                            std::optional<ErrorCategory> fallback) {
   running_        = false;
   start_canceled_ = false;
   pending_items_.clear();
   sidecar_lease_.reset();
   ResumeEditorGpu();
   status_text_ = std::move(status);
+  if (fallback.has_value()) {
+    // The task entry shows the failure of a registered task; an earlier failure has no entry
+    // and goes to the error notice (#1304).
+    ReportRecord(ErrorRecordFromMessageOr(status_text_.Render().toStdString(), *fallback),
+                 background_task_id_.isEmpty() ? FunctionErrorDisplay::ServiceMessage
+                                               : FunctionErrorDisplay::ReportingPath);
+  }
   if (!background_task_id_.isEmpty()) {
     background_tasks_->FinishTask(
         background_task_id_, canceled ? BackgroundTaskState::Canceled : BackgroundTaskState::Failed,
@@ -1081,6 +1104,13 @@ void SemanticGenerationController::EndStart(i18n::LocalizedText status, bool can
   status_->SetTaskState(status_text_, 0, false);
   RefreshAlbumSummary();
   emit StateChanged();
+}
+
+void SemanticGenerationController::ReportRecord(const ErrorRecord&   record,
+                                                FunctionErrorDisplay display) {
+  if (error_records_ != nullptr) {
+    error_records_->Report(record, display);
+  }
 }
 
 void SemanticGenerationController::ResumeEditorGpu() {

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "edit/input/ai_denoise_error.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo::automation {
 
@@ -150,6 +151,14 @@ auto ResolveAutomationElementRows(ProjectService& project, const QJsonObject& pa
 
 auto AutomationOwnerErrorData(const QString& message) -> QJsonObject {
   QJsonObject data{{"reason", message}};
+  // The category of the error record is the stable key of the answer (#1299).
+  const ErrorRecord record   = ErrorRecordFromMessage(message.toStdString());
+  const auto        category = ErrorCategoryToken(record.category);
+  const auto        scope    = ErrorScopeToken(record.scope);
+  data.insert("category",
+              QString::fromUtf8(category.data(), static_cast<qsizetype>(category.size())));
+  data.insert("scope", QString::fromUtf8(scope.data(), static_cast<qsizetype>(scope.size())));
+  data.insert("retry_possible", record.retry_possible);
   if (const auto denoise = ParseAiDenoiseRenderError(message.toStdString())) {
     const auto kind = AiDenoiseErrorKindToken(denoise->kind);
     data.insert("ai_denoise_error",

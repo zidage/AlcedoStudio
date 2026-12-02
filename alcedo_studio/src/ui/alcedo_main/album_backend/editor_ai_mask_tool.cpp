@@ -22,6 +22,7 @@
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/edit_viewer/ai_mask_prompt_geometry.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -130,7 +131,7 @@ void EditorAiMaskTool::Shutdown() {
   QObject::disconnect(state_connection_);
   QObject::disconnect(coverage_again_connection_);
   if (active_) {
-    Close({});
+    Close();
   }
   // The worker can wait in a blocking queued call to the GUI thread (sidecar start, lease), so
   // the GUI thread keeps processing events until the worker drained its queue and stopped.
@@ -148,7 +149,7 @@ void EditorAiMaskTool::open() { OpenFor(std::nullopt); }
 void EditorAiMaskTool::openSelectedMask() {
   auto* adapter = session_ != nullptr ? session_->mask_creation() : nullptr;
   if (adapter == nullptr || adapter->selected_mask_id().isEmpty()) {
-    ShowError(tr("Select an AI Mask in the Mask list first."));
+    ShowNotice(tr("Select an AI Mask in the Mask list first."));
     return;
   }
   OpenFor(MaskId{adapter->selected_mask_id().toStdString()});
@@ -158,14 +159,25 @@ auto EditorAiMaskTool::model_set_state() const -> QString {
   return ModelSetStateName(model_set_availability_);
 }
 
-void EditorAiMaskTool::ShowError(QString error) {
+void EditorAiMaskTool::ShowNotice(QString notice) {
   if (active_ || shut_down_) {
     return;
   }
   ++serial_;
   active_ = true;
   ready_  = false;
-  Fail(std::move(error));
+  Refuse(std::move(notice));
+}
+
+auto EditorAiMaskTool::error() const -> QVariantMap {
+  return error_.has_value() ? ErrorRecordVariant(*error_) : QVariantMap{};
+}
+
+auto EditorAiMaskTool::preview_error() const -> QVariantMap {
+  if (preview_.error.empty()) {
+    return {};
+  }
+  return ErrorRecordVariant(ErrorRecordFromMessageOr(preview_.error, ErrorCategory::AiMaskFailed));
 }
 
 void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
@@ -179,7 +191,7 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
   commit_operation_id_    = 0;
   stage_                  = AiMaskToolStage::None;
   model_set_availability_ = AiMaskModelSetAvailability::kReady;
-  error_text_.clear();
+  error_.reset();
   notice_text_.clear();
   view_     = {};
   preview_  = {};
@@ -193,7 +205,7 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
   emit busyChanged();
   emit liveInputChanged();
   if (Backend() == nullptr || session_ == nullptr || !session_->has_image()) {
-    Fail(tr("Open an image in the editor first."));
+    Refuse(tr("Open an image in the editor first."));
     return;
   }
   if (mask_id_.has_value()) {
@@ -202,7 +214,7 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
     grade_id_ = SelectedGradeId();
   }
   if (grade_id_.Empty()) {
-    Fail(tr("Select a Color Grade node first."));
+    Refuse(tr("Select a Color Grade node first."));
     return;
   }
   // AI Models plan, AM5: only a complete installed set of a supported version loads. Otherwise
@@ -223,7 +235,8 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
   request.serial  = serial_;
   request.runtime = services_.runtime ? services_.runtime() : nullptr;
   if (!request.runtime) {
-    Fail(tr("The AI sidecar runtime is not available. Open a project first."));
+    Fail(ErrorCategory::AiRuntimeUnavailable,
+         tr("The AI sidecar runtime is not available. Open a project first."));
     return;
   }
   if (services_.runtime_options) {
@@ -267,14 +280,14 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
                           Qt::QueuedConnection);
                     });
                 if (rendered.kind == EditorSessionResultKind::Rejected) {
-                  self->Fail(ToQString(rendered.message));
+                  self->Fail(ErrorCategory::AiMaskFailed, ToQString(rendered.message));
                 }
               }
             },
             Qt::QueuedConnection);
       });
   if (submitted.kind == EditorSessionResultKind::Rejected) {
-    Fail(ToQString(submitted.message));
+    Fail(ErrorCategory::AiMaskFailed, ToQString(submitted.message));
   }
 }
 
@@ -283,7 +296,8 @@ void EditorAiMaskTool::OnOpened(std::uint64_t serial, EditorAiMaskEditOpenResult
     return;
   }
   if (opened.result.kind != EditorSessionResultKind::Accepted) {
-    Fail(tr("The AI Mask edit did not open: %1").arg(ToQString(opened.result.message)));
+    Fail(ErrorCategory::AiMaskFailed,
+         tr("The AI Mask edit did not open: %1").arg(ToQString(opened.result.message)));
     return;
   }
   lease_open_ = true;
@@ -299,7 +313,8 @@ void EditorAiMaskTool::OnAnalysisRendered(std::uint64_t serial, EditorAiMaskAnal
     return;
   }
   if (analysis.status != EditorAiMaskAnalysisStatus::Completed) {
-    Fail(tr("The AI Mask analysis image failed: %1").arg(ToQString(analysis.message)));
+    Fail(ErrorCategory::AiMaskFailed,
+         tr("The AI Mask analysis image failed: %1").arg(ToQString(analysis.message)));
     return;
   }
   SetStage(AiMaskToolStage::StartingSidecar);
@@ -312,13 +327,13 @@ void EditorAiMaskTool::OnAnalysisRendered(std::uint64_t serial, EditorAiMaskAnal
 
 void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartRequest request) {
   const auto serial = request.serial;
-  const auto fail   = [this, serial](QString message) {
+  const auto fail   = [this, serial](QString message, ErrorCategory category) {
     qCWarning(alcedo::diag::maskLog).noquote() << "[AI Mask]" << message;
     QMetaObject::invokeMethod(
         this,
-        [this, serial, message] {
+        [this, serial, message, category] {
           if (serial == serial_ && active_) {
-            Fail(message);
+            Fail(category, message);
           }
         },
         Qt::QueuedConnection);
@@ -332,7 +347,7 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
   // The lease keeps the process running from now until the service closes.
   auto       lease   = runtime->AcquireLease();
   if (!lease) {
-    fail(tr("The AI sidecar lease is not available."));
+    fail(tr("The AI sidecar lease is not available."), ErrorCategory::AiRuntimeUnavailable);
     return;
   }
   if (runtime->Status().state != AiSidecarRuntimeState::kReady) {
@@ -341,7 +356,8 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
     options.require_model_info = false;
     options.startup_timeout    = kSidecarStartupTimeout;
     if (!runtime->StartAndWaitInteractive(options)) {
-      fail(tr("The AI sidecar did not start: %1").arg(ToQString(runtime->Status().message)));
+      fail(tr("The AI sidecar did not start: %1").arg(ToQString(runtime->Status().message)),
+           ErrorCategory::AiRuntimeUnavailable);
       return;
     }
   }
@@ -355,13 +371,15 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
   const auto loaded     = service->LoadModels(request.model_directory);
   if (!loaded.ok) {
     fail(tr("The AI Mask models could not be loaded from %1: %2")
-             .arg(PathText(request.model_directory), ToQString(loaded.error)));
+             .arg(PathText(request.model_directory), ToQString(loaded.error)),
+         ErrorCategory::AiRuntimeUnavailable);
     return;
   }
   const auto load_ms = ElapsedMs(load_start);
   const auto models  = service->Status();
   if (!models.status.ok) {
-    fail(tr("The AI Mask model status could not be read: %1").arg(ToQString(models.status.error)));
+    fail(tr("The AI Mask model status could not be read: %1").arg(ToQString(models.status.error)),
+         ErrorCategory::AiRuntimeUnavailable);
     return;
   }
 
@@ -369,7 +387,8 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
   const auto image_start = std::chrono::steady_clock::now();
   const auto started     = service->StartImage(analysis.image, analysis.image_key);
   if (!started.status.ok) {
-    fail(tr("The segmentation session did not start: %1").arg(ToQString(started.status.error)));
+    fail(tr("The segmentation session did not start: %1").arg(ToQString(started.status.error)),
+         ErrorCategory::AiMaskFailed);
     return;
   }
   const auto         image_ms = ElapsedMs(image_start);
@@ -392,7 +411,8 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
       worker_.session = std::make_unique<AiMaskEditSession>(*service, image);
     }
   } catch (const std::exception& error) {
-    fail(tr("The AI Mask session did not start: %1").arg(QString::fromUtf8(error.what())));
+    fail(tr("The AI Mask session did not start: %1").arg(QString::fromUtf8(error.what())),
+         ErrorCategory::AiMaskFailed);
     return;
   }
   worker_.service = std::move(service);
@@ -458,7 +478,7 @@ void EditorAiMaskTool::setPromptTool(const QString& tool) {
 void EditorAiMaskTool::addTask(const QString& task) {
   const auto kind = TaskKindFromName(task);
   if (!kind.has_value()) {
-    Fail(tr("Unknown AI Mask task: %1").arg(task));
+    Fail(ErrorCategory::AiMaskFailed, tr("Unknown AI Mask task: %1").arg(task));
     return;
   }
   const auto operation =
@@ -574,7 +594,8 @@ void EditorAiMaskTool::OnStepFinished(AiMaskStepResult result, SessionView view)
       view_ = std::move(view);
       break;
     case AiMaskStepStatus::Failed:
-      error_text_ = ToQString(result.message);
+      error_ = ErrorRecordFromMessageOr(result.message, ErrorCategory::AiMaskFailed);
+      ReportRecord(*error_);
       break;
     case AiMaskStepStatus::NotFound:
     case AiMaskStepStatus::Rejected:
@@ -689,6 +710,7 @@ void EditorAiMaskTool::PresentCandidate(const MaskCoverageCandidateSelection& ca
   if (submitted.kind == EditorSessionResultKind::Rejected) {
     preview_.status = EditorMaskCoveragePreviewStatus::Previous;
     preview_.error  = submitted.message;
+    ReportRecord(ErrorRecordFromMessageOr(preview_.error, ErrorCategory::AiMaskFailed));
   } else if (session_ != nullptr) {
     // The candidate replaces the range coverage of the stored Mask (D11).
     session_->mask_creation()->OnRangeCoverageReplaced();
@@ -707,6 +729,9 @@ void EditorAiMaskTool::OnCoveragePresented(EditorMaskCoverageResult result) {
   preview_ = result.state;
   if (result.outcome == EditorMaskCoverageOutcome::Rejected && preview_.error.empty()) {
     preview_.error = result.message;
+  }
+  if (!preview_.error.empty()) {
+    ReportRecord(ErrorRecordFromMessageOr(preview_.error, ErrorCategory::AiMaskFailed));
   }
   if (result.outcome == EditorMaskCoverageOutcome::Failed) {
     qCWarning(alcedo::diag::maskLog).noquote()
@@ -768,7 +793,8 @@ void EditorAiMaskTool::commit() {
           }
           auto* backend = Backend();
           if (!payload->has_value() || backend == nullptr) {
-            Fail(error.isEmpty() ? tr("The editor session is not available.") : error);
+            Fail(ErrorCategory::AiMaskFailed,
+                 error.isEmpty() ? tr("The editor session is not available.") : error);
             return;
           }
           EditorAiMaskCommit commit;
@@ -779,7 +805,7 @@ void EditorAiMaskTool::commit() {
           const auto queued = backend->CommitAiMaskEdit(std::move(commit));
           if (queued.kind == EditorSessionResultKind::Rejected ||
               queued.kind == EditorSessionResultKind::Failed) {
-            Fail(ToQString(queued.message));
+            Fail(ErrorCategory::AiMaskFailed, ToQString(queued.message));
             return;
           }
           // The result of the queued Commit arrives through the session result observer.
@@ -797,7 +823,8 @@ void EditorAiMaskTool::OnSessionResult(const EditorSessionResult& result) {
       result.kind == EditorSessionResultKind::Failed) {
     // The session stays open: the asset write or the history publication failed (SM9.3).
     commit_operation_id_ = 0;
-    Fail(tr("The AI Mask was not committed: %1").arg(ToQString(result.message)));
+    Fail(ErrorCategory::AiMaskFailed,
+         tr("The AI Mask was not committed: %1").arg(ToQString(result.message)));
     return;
   }
   auto* backend = Backend();
@@ -805,7 +832,7 @@ void EditorAiMaskTool::OnSessionResult(const EditorSessionResult& result) {
     commit_operation_id_ = 0;
     lease_open_          = false;
     qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask] committed:" << ToQString(result.message);
-    Close({});
+    Close();
   }
 }
 
@@ -818,17 +845,17 @@ void EditorAiMaskTool::OnSessionStateChanged() {
     // The editor ended the edit (image change or close) and released the lease.
     lease_open_ = false;
     qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask] the editor ended the AI Mask edit";
-    Close({});
+    Close();
   }
 }
 
 void EditorAiMaskTool::cancel() {
   if (active_) {
-    Close({});
+    Close();
   }
 }
 
-void EditorAiMaskTool::Close(QString error) {
+void EditorAiMaskTool::Close() {
   // Results of this Open that are still queued carry the old serial and are ignored.
   ++serial_;
   if (auto* backend = Backend(); backend != nullptr && (lease_open_ || busy())) {
@@ -852,7 +879,7 @@ void EditorAiMaskTool::Close(QString error) {
   commit_operation_id_    = 0;
   stage_                  = AiMaskToolStage::None;
   model_set_availability_ = AiMaskModelSetAvailability::kReady;
-  error_text_             = std::move(error);
+  error_.reset();
   notice_text_.clear();
   view_               = {};
   preview_            = {};
@@ -871,12 +898,27 @@ void EditorAiMaskTool::Close(QString error) {
   emit liveInputChanged();
 }
 
-void EditorAiMaskTool::Fail(QString error) {
-  qCWarning(alcedo::diag::maskLog).noquote() << "[AI Mask]" << error;
-  error_text_ = std::move(error);
+void EditorAiMaskTool::Fail(ErrorCategory fallback, QString detail) {
+  qCWarning(alcedo::diag::maskLog).noquote() << "[AI Mask]" << detail;
+  error_ = ErrorRecordFromMessageOr(detail.toStdString(), fallback);
+  ReportRecord(*error_);
   ClearPending();
   emit messageChanged();
   SetStage(AiMaskToolStage::None);
+}
+
+void EditorAiMaskTool::Refuse(QString notice) {
+  qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask]" << notice;
+  notice_text_ = std::move(notice);
+  ClearPending();
+  emit messageChanged();
+  SetStage(AiMaskToolStage::None);
+}
+
+void EditorAiMaskTool::ReportRecord(const ErrorRecord& record) {
+  if (session_ != nullptr && session_->error_records() != nullptr) {
+    session_->error_records()->Report(record, FunctionErrorDisplay::ReportingPath);
+  }
 }
 
 void EditorAiMaskTool::SetStage(AiMaskToolStage stage) {
@@ -904,10 +946,10 @@ void EditorAiMaskTool::SetNotice(QString notice) {
 }
 
 void EditorAiMaskTool::ClearMessages() {
-  if (error_text_.isEmpty() && notice_text_.isEmpty()) {
+  if (!error_.has_value() && notice_text_.isEmpty()) {
     return;
   }
-  error_text_.clear();
+  error_.reset();
   notice_text_.clear();
   emit messageChanged();
 }
@@ -977,7 +1019,7 @@ void EditorAiMaskTool::handleRelease(qreal x, qreal y, int /*button*/) {
 
 void EditorAiMaskTool::RunPointerInput(const PointerInput& input) {
   if (interaction_ == nullptr) {
-    Fail(tr("The viewport is not bound to the AI Mask tool."));
+    Fail(ErrorCategory::AiMaskFailed, tr("The viewport is not bound to the AI Mask tool."));
     return;
   }
   const auto       mapping = interaction_->maskEditViewMapping();

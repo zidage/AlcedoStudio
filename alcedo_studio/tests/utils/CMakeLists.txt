@@ -10,6 +10,13 @@ target_link_libraries(CudaDriverRequirementsTest PRIVATE GTest::gtest_main)
 gtest_discover_tests(CudaDriverRequirementsTest TEST_PREFIX "CudaDriverRequirementsTest.")
 alcedo_register_test_target(CudaDriverRequirementsTest core)
 
+# The error record of a backend error and the rule that selects its display position (#1299).
+add_executable(ErrorRecordTest ${ALCEDO_TEST_ROOT}/utils/error_record_test.cpp)
+target_include_directories(ErrorRecordTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ErrorRecordTest PRIVATE ErrorRecord GTest::gtest_main)
+gtest_discover_tests(ErrorRecordTest TEST_PREFIX "ErrorRecordTest.")
+alcedo_register_test_target(ErrorRecordTest core)
+
 # Qt-free logging interface (#822): compile-time floor, enabled flags, one handler call per line.
 add_executable(AlcedoLogTest
     ${ALCEDO_TEST_ROOT}/utils/alcedo_log_test.cpp

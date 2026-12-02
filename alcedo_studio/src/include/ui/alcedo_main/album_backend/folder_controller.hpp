@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
@@ -23,6 +24,7 @@
 #include "app/mount_service.hpp"
 #include "storage/store/sleeve/element_store.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
@@ -41,6 +43,10 @@ using MountCommandDone = std::function<void(std::exception_ptr error)>;
 
 /// The text of a mount command error for the status line and the automation answer.
 auto                   MountCommandErrorText(std::exception_ptr error) -> QString;
+/// The error record of a failed mount command (#1304): an unreachable folder is
+/// `mount_folder_unreachable`, a storage failure `storage_failed`, every other refusal
+/// `mount_operation_refused`; the detail is MountCommandErrorText.
+[[nodiscard]] auto     MountCommandErrorRecord(std::exception_ptr error) -> ErrorRecord;
 
 /// Why a folder edit of FolderController changed nothing (#1190). kNone: the edit is applied.
 enum class FolderEditRefusal : std::uint8_t {
@@ -100,6 +106,8 @@ class FolderController final : public QObject {
   Q_PROPERTY(QVariantMap arrivedVolume READ ArrivedVolume NOTIFY ArrivedVolumeChanged)
 
  public:
+  /// The service that receives the records of the mount command failures (#1304).
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   FolderController(ProjectModule* project, LibraryModule* library, IUiStatusSink* status,
                    QObject* parent = nullptr);
   /// Waits for a running photo count read and tree read, which post their results to this object.
@@ -374,12 +382,17 @@ class FolderController final : public QObject {
   void               ApplyMountSummaries(std::vector<MountSummary> summaries);
   /// The refusal text of a mount command, or empty when the project takes one.
   [[nodiscard]] auto MountCommandRefusal() const -> QString;
-  /// Report the end of a mount command through the status sink.
+  /// Report the end of a mount command through the status sink, and the record of a failure.
   void               ReportMountCommand(std::exception_ptr error, const i18n::LocalizedText& done);
+  /// A mount command that does not run: @p text to the status sink and its record of
+  /// @p category to the error notice (#1304).
+  void                  FailMountCommand(ErrorCategory category, const i18n::LocalizedText& text);
+  void                  ReportMountRecord(const ErrorRecord& record);
 
   ProjectModule*        project_       = nullptr;
   LibraryModule*        library_       = nullptr;
   IUiStatusSink*        status_        = nullptr;
+  QPointer<ErrorRecordService>                                error_records_;
   StatsEngine*          stats_         = nullptr;
   SearchController*     search_        = nullptr;
   ImportExportHandler*  import_export_ = nullptr;

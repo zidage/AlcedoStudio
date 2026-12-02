@@ -20,6 +20,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_capabilities.hpp"
 #include "vulkan/vulkan_result.hpp"
+#include "vulkan/vulkan_test_fault.hpp"
 
 namespace alcedo {
 namespace {
@@ -299,9 +300,17 @@ void VulkanBackend::ThrowAllocationFailure(const char* operation, std::size_t by
 }
 
 void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) const {
+  // The messages name VK_ERROR_OUT_OF_DEVICE_MEMORY, so the error record of the text is
+  // out_of_device_memory (#1301) and the renderer runs the render again after the cache release.
+  if (vulkan::ConsumeVulkanTestFault(ErrorCategory::OutOfDeviceMemory)) {
+    std::ostringstream message;
+    message << operation << " failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (test fault): " << bytes
+            << " bytes";
+    ThrowAllocationFailure(operation, bytes, message.str());
+  }
   if (memory_limit_bytes_ != 0 && live_bytes_ + bytes > memory_limit_bytes_) {
     std::ostringstream message;
-    message << operation << ": " << bytes
+    message << operation << " failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (memory limit): " << bytes
             << " bytes are above the application memory limit: " << live_bytes_
             << " bytes are live of the limit " << memory_limit_bytes_;
     ThrowAllocationFailure(operation, bytes, message.str());
@@ -312,7 +321,7 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
   if (bytes > limit) {
     // No state of the heap can hold this allocation in device memory.
     std::ostringstream message;
-    message << operation << ": " << bytes
+    message << operation << " failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (memory limit): " << bytes
             << " bytes are above the memory limit: the device-local heap has " << budget.usage
             << " bytes in use of the limit " << limit << " (budget " << budget.budget
             << " minus a reserve of " << kBudgetReserveBytes << ")";

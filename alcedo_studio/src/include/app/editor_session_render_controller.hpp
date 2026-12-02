@@ -19,6 +19,7 @@
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "type/type.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo {
 
@@ -33,6 +34,8 @@ enum class EditorRenderEventKind : std::uint8_t {
   BusyChanged,
   /// The AI Denoise error of the open photo was set or cleared (integration plan, DN7).
   AiDenoiseErrorChanged,
+  /// The error record of the last frame of the open photo was set or cleared (#1299).
+  RenderErrorChanged,
 };
 
 struct EditorRenderEvent {
@@ -159,6 +162,16 @@ class EditorSessionRenderController final {
    */
   [[nodiscard]] auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError>;
 
+  /**
+   * @brief The error record of the last frame of the open photo (#1299).
+   *
+   * A failed frame sets it from its message (`ErrorRecordFromMessage`). A text that no
+   * conversion knows sets it, with the photo scope, only for the first frame of the photo; a later
+   * frame that fails so keeps the frame on screen. A ready frame of the photo and the load of
+   * another photo clear it. Each change emits `RenderErrorChanged`.
+   */
+  [[nodiscard]] auto render_error() const -> std::optional<ErrorRecord>;
+
   /// Coordinator diagnostics pass-through.
   [[nodiscard]] auto render_diagnostics() const -> EditorRenderCoordinatorDiagnostics;
 
@@ -196,6 +209,9 @@ class EditorSessionRenderController final {
   /// Set or clear @ref ai_denoise_error_; emits `AiDenoiseErrorChanged` when it changes.
   void                SetAiDenoiseError(std::optional<AiDenoiseRenderError> error,
                                         const EditorSessionIdentity& identity, EditorSessionState state);
+  /// Set or clear @ref render_error_; emits `RenderErrorChanged` when it changes.
+  void SetRenderError(std::optional<ErrorRecord> error, const EditorSessionIdentity& identity,
+                      EditorSessionState state);
   /// Check if a render result matches the active first-frame request and the
   /// provided identity.
   [[nodiscard]] auto  MatchesActiveFirstFrame(const EditorRenderResult&    render_result,
@@ -250,6 +266,7 @@ class EditorSessionRenderController final {
   std::optional<std::chrono::steady_clock::time_point> first_frame_route_time_{};
   double                                               first_frame_time_ms_ = -1.0;
   std::optional<AiDenoiseRenderError>                  ai_denoise_error_;
+  std::optional<ErrorRecord>                           render_error_;
   std::atomic<bool>                                    geometry_overlay_active_{false};
   mutable std::mutex                                   probe_source_mutex_;
   std::function<std::optional<MaskCoverageProbe>()>    probe_source_;

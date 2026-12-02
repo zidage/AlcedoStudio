@@ -320,6 +320,10 @@ void EditorSessionController::SetCopiedPackageAvailable(bool available) {
   ApplyActionAvailability();
 }
 
+void EditorSessionController::SetErrorRecordService(ErrorRecordService* records) {
+  error_records_ = records;
+}
+
 void EditorSessionController::SetAlbumCatalog(IAlbumCatalog* album_catalog) {
   album_catalog_ = album_catalog;
 }
@@ -405,7 +409,7 @@ void EditorSessionController::OnBackendChanged() {
   }
   SyncIdentityFromBackend();
   SyncViewportIdentity();
-  SyncAiDenoiseError();
+  SyncRenderError();
   SyncRenderProgress();
   ApplyActionAvailability();
 
@@ -482,20 +486,27 @@ void EditorSessionController::OnBackendChanged() {
   }
 }
 
-void EditorSessionController::SyncAiDenoiseError() {
+void EditorSessionController::SyncRenderError() {
+  const auto  current = session_backend_ ? session_backend_->render_error() : std::nullopt;
   QVariantMap error;
-  if (const auto current = session_backend_ ? session_backend_->ai_denoise_error() : std::nullopt;
-      current.has_value()) {
-    const auto kind = alcedo::AiDenoiseErrorKindToken(current->kind);
-    error.insert(QStringLiteral("kind"),
-                 QString::fromUtf8(kind.data(), static_cast<qsizetype>(kind.size())));
-    error.insert(QStringLiteral("text"), QString::fromStdString(current->text));
+  if (current.has_value()) {
+    error = ErrorRecordVariant(*current);
   }
-  if (error == ai_denoise_error_) {
+  if (error == render_error_) {
     return;
   }
-  ai_denoise_error_ = std::move(error);
-  emit AiDenoiseErrorChanged();
+  render_error_ = std::move(error);
+  emit RenderErrorChanged();
+  if (current.has_value() && error_records_ != nullptr) {
+    // The AI Denoise alert of the viewport shows the AI Denoise records itself (DN7).
+    const auto category   = current->category;
+    const bool ai_denoise = category == alcedo::ErrorCategory::AiDenoiseModelNotInstalled ||
+                            category == alcedo::ErrorCategory::AiDenoiseDeviceTooSlow ||
+                            category == alcedo::ErrorCategory::AiDenoiseRunFailed ||
+                            category == alcedo::ErrorCategory::AiDenoiseSensorNotSupported;
+    error_records_->Report(*current, ai_denoise ? FunctionErrorDisplay::ReportingPath
+                                                : FunctionErrorDisplay::ServiceMessage);
+  }
 }
 
 void EditorSessionController::SyncRenderProgress() {

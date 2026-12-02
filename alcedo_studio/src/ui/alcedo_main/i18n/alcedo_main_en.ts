@@ -5358,12 +5358,6 @@ Create a new layer above it and draw the Mask there?</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../album_backend/thumbnail_manager.cpp" line="+153"/>
-        <location line="+106"/>
-        <source>Source file was moved or deleted: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+6"/>
         <location filename="../album_backend/search_controller.cpp" line="+698"/>
         <location line="+4"/>

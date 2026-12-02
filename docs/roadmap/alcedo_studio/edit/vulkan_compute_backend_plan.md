@@ -175,6 +175,135 @@ nothing. The GUI start, the headless host, and `alcedo-cli` sessions use one rul
 | Default demosaic | Follows the backend in use (#1282): LMMSE on Vulkan, RCD after a fallback. |
 | macOS | Unchanged (VK24): Metal is the default, a saved `vulkan` falls back to Metal. |
 
+#### 2.2.2 Vulkan start override (#1300, 2026-12-01)
+
+"Use <backend> and Restart" of the backend error dialog writes the Vulkan start override. While it
+is active, a start without `--editor-backend` whose rule of 2.2.1 gives Vulkan starts on the
+fallback backend of that rule (OpenCL or the saved CUDA on Windows, Metal on macOS). The rule is
+the fourth step of `editor_rhi::ChooseEditorBackendForStart`; the GUI start, the headless host,
+and `alcedo-cli` sessions read the override with `ResolveVulkanStartOverrideForStart`.
+
+| Case | Result |
+| --- | --- |
+| Override active | The start uses the fallback backend. `editor.backend=` has `source=start-override`. |
+| GPU driver identity changed | The start removes the override and uses Vulkan. Log: `editor.backend.start_override state=ended_by_driver`. |
+| Application version changed | The start removes the override and uses Vulkan. Log: `state=ended_by_app_version`. |
+| Try Vulkan Again (Settings > Acceleration) | Removes the override; the next start uses Vulkan. |
+| `--editor-backend` | Used as given; the override stays for the next start without the option. |
+| Restart of "Use <backend> and Restart" | After the window closed through its close check: the same program and arguments without `--editor-backend` and `--test-error-record`. |
+| Test of the dialog | `alcedo_main --test-error-record=device_lost` reports a `device_lost` record after the window shows. |
+
+Driver identity: Windows lists each hardware DXGI adapter with its description, vendor and device
+id, and user-mode driver version; the query creates no Vulkan object. macOS uses the kernel version:
+the GPU drivers come with the system.
+
+#### 2.2.3 Vulkan fatal conditions as backend errors (#1301, 2026-12-01)
+
+Each condition that stops all work of the Vulkan backend gives an error record with the `backend`
+scope (#1299), so the backend error dialog of #1300 shows it from each path that reports it.
+
+| Condition | Record | Result |
+| --- | --- | --- |
+| A kernel module is absent or cannot be loaded | `kernel_missing` | The render fails; the dialog shows. |
+| A pipeline does not compile on the driver | `pipeline_compile_failed` | The render fails; the dialog shows. |
+| A device start fails after the context check (`QVulkanInstance::create`, the Qt Quick device on the display device) | `device_create_failed` | The start uses the next backend, as a failure of the context check does. |
+| Device lost during a session | `device_lost` | The render fails; the dialog shows. |
+| Out of device memory (`VK_ERROR_OUT_OF_DEVICE_MEMORY`, and the memory limit of 4.2) | `out_of_device_memory` | The renderer releases its GPU caches and runs the render one more time. A second failure of a full-size render: `function` scope with Retry. A second failure at the smallest preview size (`DecodeRes::EIGHTH`): `backend` scope. |
+| The saved fallback cannot start either | `device_create_failed` for each backend | The start tries the other fallback backend of the build; when no backend starts, a native message box shows each error and the log file, and the start exits with code 1. |
+
+Start order (`editor_rhi::EditorBackendStartCandidates`): Vulkan, the fallback of 2.2.1, then the
+other fallback backend of the build (OpenCL after CUDA, CUDA after OpenCL). A start override of
+2.2.2 tries its fallback, then the other one. `--editor-backend` has no other candidate.
+
+| Step | Rule |
+| --- | --- |
+| Before QApplication | `ProbeEditorBackendBeforeApplication`: the Vulkan context check, the CUDA adapter discovery. The first backend whose probe passes selects the attributes of QApplication. |
+| After QApplication | `ApplyEditorBackendBeforeWindow` of that backend; a failure goes to the next candidate in the same process. OpenCL needs `Qt::AA_ShareOpenGLContexts` before QApplication, so the start runs again in a new process with the failures in `ALCEDO_EDITOR_BACKEND_START_FAILURES`. |
+| Qt Quick device of the window | `QQuickWindow::sceneGraphError`: the process shuts down and starts again on the next candidate; without one, the message box. |
+| Headless host | The same order, in the same process. |
+| Log | `editor.backend.start_failed backend=<backend> error_record category=...` for each failure; `editor.backend.vulkan_fallback` as in 2.2.1. |
+
+Test switch: `ALCEDO_VULKAN_TEST_FAULT=<category>` (`pipeline_compile_failed`,
+`device_create_failed`, `device_lost`, `out_of_device_memory`) makes the Vulkan call of the
+category fail with the error of the real condition (`vulkan/vulkan_test_fault.hpp`). A kernel
+folder without one module gives `kernel_missing`. `VulkanBackendErrorTest` finds the record of
+each render condition.
+
+#### 2.2.4 Vulkan start check in a child process (#1302, 2026-12-01)
+
+A start whose rule of 2.2.1 gives Vulkan with a fallback backend runs `alcedo-gpu-check --vulkan
+--pipeline-cache-folder <folder>` in a child process before it creates the Vulkan context. The
+child creates the device, compiles the pipeline of each catalog kernel, renders the built-in
+256 x 256 Bayer image through the Develop pass with LMMSE and highlight reconstruction, reads
+`develop.sensor_linear` back, and tests it. Then it writes the pipeline cache file of #1289. The
+GUI start and the headless host use one function, `editor_rhi::RunVulkanStartCheckForStart`.
+
+| Case | Result |
+| --- | --- |
+| Child passes | The pass is saved under `gpu/vulkanStartCheck/` with the driver identity of 2.2.2 and the application version. The start uses Vulkan. |
+| Pass saved for this driver identity and application version | No child. Log `result=saved ms=0`. |
+| Child crashes, reaches the time limit, or fails a test | The start writes the Vulkan start override with the category `start_check_failed` and the child output as detail, and uses the fallback backend (`source=start-check`). The GUI reports the record after the window shows; the headless host logs it. The next starts use the fallback through the override until the driver or the application version changes, or until Try Vulkan Again. |
+| Check program absent | Failure, as a crash. The installer has the program next to `alcedo_main`. |
+| `--editor-backend=vulkan`, an active override | No check: the first has no fallback, the second starts on the fallback. |
+| Backend error dialog of the record | Copy Details, Try Vulkan Again (removes the override and restarts), Continue (the session goes on on the fallback). |
+| Log line | `vulkan.start_check result=<saved\|passed\|failed> gpu="<device>" driver="<version>" ms=<time>`, with `reason="..."` after a failure. A child that did not print its device gives the driver identity as the GPU. |
+
+Test of the image: each value finite; the mean of each channel in the ramp area within 10 % of the
+raw value over the white level (`develop.sensor_linear` is camera RGB before the white balance);
+the mean in the highlight band within a factor of 2, with the clipped samples at 1. On the RTX 3080
+and on Iris Xe the means are equal: ramp 0.1340, 0.2679, 0.1786 against 0.1375, 0.2750, 0.1833
+(2.6 % below in each channel), band 0.2313, 0.4610, 0.3056 against 0.2323, 0.3814, 0.2806.
+
+Start times, release build, headless session start until the session is ready, with a warm driver
+cache and a pipeline cache file present (2026-12-01):
+
+| GPU | First start, with the check | Check | Second start, saved pass |
+| --- | --- | --- | --- |
+| NVIDIA GeForce RTX 3080 Laptop GPU, driver 610.62 | 2.03 s | 973 ms | 0.92 s |
+| Intel Iris Xe Graphics, driver 101.7092 (`ALCEDO_VULKAN_DEVICE=Intel`) | 1.25 s | 531 ms | 0.68 s |
+
+The debug build checks in 2.6 s on both GPUs (validation layer on).
+
+Limits: the child renders without a window, so a defect of the swapchain or of the Qt display path
+is outside the check (#1303 covers the crashes and hangs there). The saved pass belongs to the
+driver identity of all adapters, not to the Vulkan device that `ALCEDO_VULKAN_DEVICE` selects.
+
+Found 2026-12-01: a local build tree that still has the `.spv` and `.kernels` of a removed kernel
+group fails the check ("Vulkan kernel has no descriptor in VulkanKernelCatalog"). The installed
+kernel folder has an asset list and no such files; a clean build tree has none either.
+
+#### 2.2.5 Vulkan session marker (#1303, 2026-12-01)
+
+A GUI start on Vulkan writes the session marker to the settings before it creates the Vulkan
+context. The marker guards the part of the session up to the first editor frame in the window: a
+crash or a hang of the driver there ends the process, and the start check of #1302 renders without
+a window, so it does not see the display path. One module holds the rule,
+`editor_rhi::ResolveVulkanSessionMarker` (`ui/editor_rhi/vulkan_session_marker.cpp`); `main.cpp`
+calls it after `ChooseEditorBackendForStart` and before the start check of 2.2.4.
+
+| Case | Result |
+| --- | --- |
+| Marker of this driver identity and application version, start without `--editor-backend` that gives Vulkan with a fallback | The start writes the Vulkan start override of 2.2.2 with the category `previous_session_crashed` and the start time, process id, driver identity, and version of the marker as detail, removes the marker, and uses the fallback backend (`source=previous-session-crashed`). The window reports the record; the backend error dialog has Copy Details, Try Vulkan Again, and Continue. The next starts use the fallback through the override. |
+| Order with the start check of 2.2.4 | The marker rule runs first. A start that it moves to the fallback backend runs no check. A start whose first candidate of 2.2.3 is still Vulkan writes its marker after the check, because the check runs in a child process; a failed check writes no marker. |
+| First composed editor frame reaches the window | The session removes the marker (`QQuickWindow::frameSwapped` after `DirectPresentQueue` composed a frame; log `editor.backend.session_marker.removed reason=first_frame`). |
+| Exit code 0 of a session that opened no photo | The session removes the marker (`reason=clean_exit`). A session that opened a photo and showed no frame keeps it. |
+| Vulkan cannot start, next candidate of 2.2.3 (before or after QApplication, or in a new process) | The start removes the marker (`reason=vulkan_fallback`). |
+| Start error before the window (no candidate starts, XMP toolkit), or a Qt Quick device error of the window | The start removes the marker (`reason=start_failed`): the error is reported. |
+| GPU driver identity or application version changed | The start removes the marker and uses Vulkan. Log `state=ended_by_driver` or `state=ended_by_app_version`. |
+| Start on an active override or on a saved backend that is not Vulkan | The start removes the marker: that start is not on Vulkan. |
+| `--editor-backend` | The marker stays for the next start without the option; a Vulkan start writes its own marker over it. |
+| Headless host, `alcedo-cli` sessions | No marker: a script can stop them at any time. A stored marker stays for the next GUI start. |
+| Log line of a stored marker | `editor.backend.session_marker state=<crashed\|ended_by_driver\|ended_by_app_version> action=<use_fallback\|removed\|kept> started_at=<time> pid=<id> driver="..." stored_driver="..." app=<version> stored_app=<version>`. |
+
+The dialog rule of a start record (`IsStartFallbackCategory`: `start_check_failed` and
+`previous_session_crashed`, buttons Continue and Try Vulkan Again) comes from #1302.
+
+Checked 2026-12-01 with the debug build on the RTX 3080 Laptop GPU: a GUI start ended with
+`taskkill /F` six seconds after the marker, before a photo opened; the next start came up on CUDA
+(the saved fallback) with `source=previous-session-crashed`, the override
+`category=previous_session_crashed`, no marker, and the dialog "上次会话意外结束" with 重新尝试 Vulkan
+and 继续. Continue closed the dialog, and the session ended with exit code 0.
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -6107,7 +6236,16 @@ Remaining defects or unavailable platforms:
 | `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `ON` on Windows (default from 2026-11-28, explicit in `win_release` from VK19), `OFF` on macOS and Linux | this plan (B1) |
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
+| `ALCEDO_VULKAN_TEST_FAULT` | Environment variable. Test switch of a Vulkan fatal condition (2.2.3) | `pipeline_compile_failed`, `device_create_failed`, `device_lost`, `out_of_device_memory` | #1301 |
+| `ALCEDO_EDITOR_BACKEND_START_FAILURES` | Environment variable that a GUI start gives the process it starts again on the next backend (2.2.3); the start removes it | one line `<backend>\t<error>` for each failed backend | #1301 |
+| Out of device memory retry | Renders of a backend with a device memory limit that run again after the GPU cache release | 1 | #1301 |
 | `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
+| `gpu/vulkanStartOverride/category`, `detail`, `driverIdentity`, `appVersion` | QSettings keys of the Vulkan start override (#1300): the error category token and text that wrote it, and the driver identity and application version that end it | written by Use <backend> and Restart, by a failed start check (#1302), and by a start that finds the session marker (#1303); removed when it ends | #1300 |
+| `gpu/vulkanStartCheck/driverIdentity`, `appVersion`, `device`, `driver`, `elapsedMs` | QSettings keys of the saved pass of the Vulkan start check (#1302); a start with the same driver identity and application version runs no child | written by a passed check; removed by a failed one | #1302 |
+| Start check time limit | The longest wait of the start for the check child; then the child is stopped | 30 s | #1302: all pipelines compiled in less than 1 s on the RTX 3080 with a cold driver cache; the limit must hold for a slow integrated GPU |
+| Start check image | The built-in image of the check | 256 x 256 RGGB Bayer: a ramp, a band at 0.25 with a disc clipped in each channel and one clipped in green | #1302: small for each GPU, large enough for the 2x2 cells and the highlight regions |
+| `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang`, `wrong_image` | #1302 |
+| `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303 |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |

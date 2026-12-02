@@ -276,9 +276,17 @@ auto PrintResponse(const CliOptions& options, const AutomationResponse& response
       }
       WriteOut(ToJsonText(QJsonObject{{"error", object}}, QJsonDocument::Compact) + '\n');
     } else {
+      // An owner error names the category of its error record (#1299): `failed (device_lost)`.
+      QString name = automation::AutomationErrorName(error.code);
+      if (error.data.isObject()) {
+        const QString category = error.data.toObject().value("category").toString();
+        if (!category.isEmpty()) {
+          name += QStringLiteral(" (%1)").arg(category);
+        }
+      }
       QString text = QStringLiteral("error %1 %2: %3\n")
                          .arg(static_cast<int>(error.code))
-                         .arg(automation::AutomationErrorName(error.code), error.message);
+                         .arg(name, error.message);
       if (!error.data.isUndefined()) {
         text += ToJsonText(error.data, QJsonDocument::Indented) + '\n';
       }

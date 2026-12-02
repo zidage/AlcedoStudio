@@ -77,12 +77,19 @@ VulkanError::VulkanError(std::string_view operation, VkResult result)
     : std::runtime_error(std::string(operation) +
                          " failed: " + std::string(VulkanResultName(result)) + " (" +
                          std::to_string(static_cast<int>(result)) + ")"),
-      result_(result) {}
+      result_(result),
+      operation_(operation) {}
 
 void ThrowIfVulkanError(VkResult result, std::string_view operation) {
   if (result < 0) {
     throw VulkanError(operation, result);
   }
+}
+
+auto ToErrorRecord(const VulkanError& error) -> ErrorRecord {
+  return MakeErrorRecord(
+      ErrorCategoryForVulkanResult(error.Operation(), VulkanResultName(error.Result())),
+      error.what());
 }
 
 }  // namespace alcedo::vulkan

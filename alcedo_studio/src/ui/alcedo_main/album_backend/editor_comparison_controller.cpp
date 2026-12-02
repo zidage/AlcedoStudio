@@ -69,7 +69,12 @@ auto EditorComparisonController::status() const -> QString {
 
 auto EditorComparisonController::error_text() const -> QString {
   if (state_.status == alcedo::EditorComparisonStatus::Failed) {
-    return QString::fromStdString(state_.error);
+    // The title of the record of the failure (#1304); the detail is in the log line of the
+    // record that Refresh reports.
+    return ErrorRecordVariant(
+               alcedo::ErrorRecordFromMessage(state_.error, alcedo::ErrorScope::Photo))
+        .value(QStringLiteral("title"))
+        .toString();
   }
   if (state_.status == alcedo::EditorComparisonStatus::Ready && failed_pair_id_ != 0 &&
       failed_pair_id_ == state_.pair_id) {
@@ -211,6 +216,18 @@ void EditorComparisonController::Refresh() {
       emit ComparisonChanged();
     }
     return;
+  }
+  // A pair that fails reports the record of its error (#1299). The view shows the error
+  // itself; a backend record also opens the backend error dialog.
+  const bool newly_failed =
+      next.status == alcedo::EditorComparisonStatus::Failed &&
+      (state_.status != alcedo::EditorComparisonStatus::Failed || state_.pair_id != next.pair_id ||
+       state_.operation_id != next.operation_id);
+  if (newly_failed && session_ != nullptr) {
+    if (auto* records = session_->error_records()) {
+      records->Report(alcedo::ErrorRecordFromMessage(next.error, alcedo::ErrorScope::Photo),
+                      FunctionErrorDisplay::ReportingPath);
+    }
   }
   if (next.operation_id != state_.operation_id) {
     // A new comparison: fresh view defaults and the Version list of the image now open.

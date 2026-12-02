@@ -162,7 +162,7 @@ void ExportQueue::ApplyExportState(quint64 run_id, const QVariantMap& statuses) 
         return false;
       }
       const QString status = statuses.value(StatusKey(entry)).toString();
-      return status == QStringLiteral("succeeded") || status == QStringLiteral("failed");
+      return status == QStringLiteral("succeeded");
     });
     changed = changed || erased > 0;
   }
