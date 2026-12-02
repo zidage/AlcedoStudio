@@ -98,7 +98,7 @@ enum class PreviewDecodeRes : std::uint8_t { Full = 0, Half, Quarter, Eighth };
 
 enum class PreviewCfaKind : std::uint8_t { Bayer = 0, XTrans, DirectRgb };
 
-enum class PreviewDemosaicMethod : std::uint8_t { Legacy = 0, NeuralEngine };
+enum class PreviewDemosaicMethod : std::uint8_t { Legacy = 0, NeuralEngine, Lmmse };
 
 enum class PreviewDevelopLayout : std::uint8_t { Unknown = 0, FullFrame, Tiled, UploadRgb };
 
@@ -181,6 +181,14 @@ struct PreviewCpuStageTimes {
   std::int64_t wait_ns         = 0;
 };
 
+struct PreviewTextureAllocation {
+  std::uint32_t width  = 0;
+  std::uint32_t height = 0;
+  std::string   format;
+  std::uint8_t  pass_index = 0;
+  std::uint32_t count      = 0;
+};
+
 /**
  * @brief One assembled request after present or a terminal outcome.
  *
@@ -219,6 +227,7 @@ struct PreviewRequestRecord {
   std::uint32_t              render_height      = 0;
   PreviewCpuStageTimes       cpu{};
   std::vector<PreviewPassRecord> passes;
+  std::vector<PreviewTextureAllocation> texture_allocations;
   bool                       has_develop_decode = false;
   PreviewDevelopDecodeParams develop{};
   bool                       has_resources      = false;
@@ -397,6 +406,8 @@ struct PreviewGpuSampleTarget {
       return "legacy";
     case PreviewDemosaicMethod::NeuralEngine:
       return "neural_engine";
+    case PreviewDemosaicMethod::Lmmse:
+      return "lmmse";
   }
   return "legacy";
 }

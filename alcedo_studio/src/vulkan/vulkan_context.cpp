@@ -5,7 +5,9 @@
 #include "vulkan/vulkan_context.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <mutex>
 #include <stdexcept>
@@ -14,51 +16,111 @@
 #include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #if defined(__APPLE__)
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
-
-#include <filesystem>
 #endif
 
+#include <filesystem>
+
 #include "utils/logging/log.hpp"
+#include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_selection.hpp"
+#include "vulkan/vulkan_pipeline_cache_store.hpp"
 #include "vulkan/vulkan_requirements.hpp"
 #include "vulkan/vulkan_result.hpp"
+
+#if defined(__APPLE__)
+// The structures and function types of VK_EXT_metal_objects. volk.h (through vulkan_context.hpp)
+// comes first: included before it, this header would add the Metal functions to the volk device
+// table of this file only.
+#include <vulkan/vulkan_metal.h>
+#endif
 
 namespace alcedo::vulkan {
 namespace {
 
 constexpr const char* kValidationLayerName = "VK_LAYER_KHRONOS_validation";
+
+/// The folder of `SetProcessPipelineCacheFolder`.
+struct ProcessPipelineCacheFolder {
+  std::mutex            mutex;
+  std::filesystem::path folder;
+};
+
+auto PipelineCacheFolderOfProcess() -> ProcessPipelineCacheFolder& {
+  static ProcessPipelineCacheFolder value;
+  return value;
+}
 // The Win32 names: volk is built without VK_USE_PLATFORM_WIN32_KHR, so the Win32 extension
 // headers and their name macros are not included.
 constexpr const char* kWin32SurfaceExtensionName        = "VK_KHR_win32_surface";
 constexpr const char* kExternalMemoryWin32ExtensionName = "VK_KHR_external_memory_win32";
+/// Export of the Metal objects behind Vulkan objects (MoltenVK, phase VK24).
+[[maybe_unused]] constexpr const char* kMetalObjectsExtensionName = "VK_EXT_metal_objects";
 /// `vkGetPhysicalDeviceWin32PresentationSupportKHR` of `VK_KHR_win32_surface`.
 using GetWin32PresentationSupport = VkBool32(VKAPI_PTR*)(VkPhysicalDevice, uint32_t);
 
 #if defined(__APPLE__)
-/// The Vulkan loader files that macOS can have outside the dlopen search path: the loader of an
-/// application bundle (Contents/Frameworks) and the Homebrew loader (Apple silicon, then Intel).
-/// dlopen of a bare file name searches neither folder, so volkInitialize does not find them.
-auto MacVulkanLoaderCandidates() -> std::vector<std::filesystem::path> {
-  std::vector<std::filesystem::path> candidates;
-  uint32_t                           size = 0;
+/// The MoltenVK library of an application bundle: Contents/Frameworks/libMoltenVK.dylib next to
+/// Contents/MacOS. The macOS package has no Vulkan loader: MoltenVK is the driver, and it exports
+/// `vkGetInstanceProcAddr` as a loader does (phase VK24). Empty outside a bundle.
+auto BundledMoltenVk() -> std::filesystem::path {
+  uint32_t size = 0;
   _NSGetExecutablePath(nullptr, &size);
   std::string executable(size, '\0');
-  if (size > 0 && _NSGetExecutablePath(executable.data(), &size) == 0) {
-    executable.resize(std::char_traits<char>::length(executable.c_str()));
-    candidates.push_back(std::filesystem::path(executable).parent_path() / ".." / "Frameworks" /
-                         "libvulkan.1.dylib");
+  if (size == 0 || _NSGetExecutablePath(executable.data(), &size) != 0) {
+    return {};
   }
-  candidates.emplace_back("/opt/homebrew/lib/libvulkan.1.dylib");
-  candidates.emplace_back("/usr/local/lib/libvulkan.1.dylib");
-  return candidates;
+  executable.resize(std::char_traits<char>::length(executable.c_str()));
+  std::error_code ec;
+  const auto      library =
+      std::filesystem::path(executable).parent_path() / ".." / "Frameworks" / "libMoltenVK.dylib";
+  return std::filesystem::is_regular_file(library, ec) ? library : std::filesystem::path{};
+}
+
+/// The Vulkan loader files that macOS can have outside the dlopen search path: the Homebrew
+/// loader (Apple silicon, then Intel). dlopen of a bare file name does not search them, so
+/// volkInitialize does not find them.
+auto MacVulkanLoaderCandidates() -> std::vector<std::filesystem::path> {
+  return {"/opt/homebrew/lib/libvulkan.1.dylib", "/usr/local/lib/libvulkan.1.dylib"};
+}
+
+/// Loads @p library and gives its `vkGetInstanceProcAddr` to volk. False when either fails. The
+/// library stays loaded for the lifetime of the process, as the loader that volkInitialize loads
+/// does until volkFinalize.
+auto LoadVulkanLibraryIntoVolk(const std::filesystem::path& library) -> bool {
+  void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (handle == nullptr) {
+    return false;
+  }
+  auto* get_instance_proc_addr =
+      reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(handle, "vkGetInstanceProcAddr"));
+  if (get_instance_proc_addr == nullptr) {
+    dlclose(handle);
+    return false;
+  }
+  volkInitializeCustom(get_instance_proc_addr);
+  return true;
 }
 #endif
 
 /// Loads the Vulkan loader into volk. Throws with the names that were tried when no loader loads.
 void InitializeVulkanLoader() {
+#if defined(__APPLE__)
+  // A package uses its own MoltenVK, so a Vulkan SDK of the computer does not change the driver.
+  if (const auto bundled = BundledMoltenVk();
+      !bundled.empty() && LoadVulkanLibraryIntoVolk(bundled)) {
+    return;
+  }
+#endif
   const VkResult result = volkInitialize();
   if (result == VK_SUCCESS) {
     return;
@@ -67,20 +129,9 @@ void InitializeVulkanLoader() {
   std::string tried = "the dlopen search path";
   for (const auto& candidate : MacVulkanLoaderCandidates()) {
     tried += ", " + candidate.string();
-    // The library stays loaded for the lifetime of the process, as the loader that volkInitialize
-    // loads does until volkFinalize.
-    void* library = dlopen(candidate.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (library == nullptr) {
-      continue;
+    if (LoadVulkanLibraryIntoVolk(candidate)) {
+      return;
     }
-    auto* get_instance_proc_addr =
-        reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr"));
-    if (get_instance_proc_addr == nullptr) {
-      dlclose(library);
-      continue;
-    }
-    volkInitializeCustom(get_instance_proc_addr);
-    return;
   }
   throw std::runtime_error("Vulkan: no Vulkan loader was found (tried " + tried + ").");
 #else
@@ -187,7 +238,16 @@ auto VulkanInitializationOptions::FromEnvironment() -> VulkanInitializationOptio
 #else
   options.enable_validation_layer = false;
 #endif
+  auto&           process = PipelineCacheFolderOfProcess();
+  std::lock_guard lock(process.mutex);
+  options.pipeline_cache_folder = process.folder;
   return options;
+}
+
+void VulkanInitializationOptions::SetProcessPipelineCacheFolder(std::filesystem::path folder) {
+  auto&           process = PipelineCacheFolderOfProcess();
+  std::lock_guard lock(process.mutex);
+  process.folder = std::move(folder);
 }
 
 auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
@@ -197,9 +257,13 @@ auto VulkanContext::CreateUnlocked(const VulkanInitializationOptions& options)
   context->CreateInstance(options);
   context->SelectPhysicalDevice(options);
   context->CreatePipelineDevice(options.create_display_device);
+#if !defined(__APPLE__)
+  // macOS has no display device: Qt Quick displays with Metal and imports the frame images of the
+  // pipeline device as Metal textures (phase VK24).
   if (options.create_display_device) {
     context->CreateDisplayDevice(options);
   }
+#endif
   context->CreatePipelineAllocator();
   context->CreateKernelObjects(options);
 
@@ -317,8 +381,10 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
         extensions.push_back(name);
       }
     }
+#elif defined(__APPLE__)
+    // Qt Quick displays with Metal (phase VK24): the instance needs no window surface.
 #else
-    throw std::runtime_error("Vulkan: the display device of the editor is Windows only.");
+    throw std::runtime_error("Vulkan: the editor display is available on Windows and macOS only.");
 #endif
   }
   if (IsInstanceExtensionAvailable(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
@@ -346,6 +412,13 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
     layer_settings.pNext = create_info.pNext;
     create_info.pNext    = &layer_settings;
   }
+  // The export of the MTLDevice of the pipeline device (VK_EXT_metal_objects, phase VK24) must be
+  // named at the creation of the instance (VUID-VkExportMetalObjectsInfoEXT-pNext-06791).
+  VkExportMetalObjectCreateInfoEXT export_device{};
+  export_device.sType            = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT;
+  export_device.exportObjectType = VK_EXPORT_METAL_OBJECT_TYPE_METAL_DEVICE_BIT_EXT;
+  export_device.pNext            = create_info.pNext;
+  create_info.pNext              = &export_device;
 #endif
   create_info.enabledLayerCount       = static_cast<uint32_t>(layers.size());
   create_info.ppEnabledLayerNames     = layers.data();
@@ -396,6 +469,16 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   if (enable_memory_priority) {
     pipeline_device_extensions_.emplace_back(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
   }
+  // Host times of pipeline timestamps for the preview diagnostics (#1269); optional.
+  const bool calibrated_khr =
+      capabilities_.HasExtension(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  const bool calibrated_ext =
+      !calibrated_khr && capabilities_.HasExtension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  if (calibrated_khr) {
+    pipeline_device_extensions_.emplace_back(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  } else if (calibrated_ext) {
+    pipeline_device_extensions_.emplace_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+  }
   // The specification requires the portability subset to be enabled on a device that lists it
   // (MoltenVK).
   // (MoltenVK). The name macro is in the beta extension header, so the name is written here.
@@ -403,6 +486,19 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   if (capabilities_.HasExtension(kPortabilitySubsetExtensionName)) {
     pipeline_device_extensions_.emplace_back(kPortabilitySubsetExtensionName);
   }
+#if defined(__APPLE__)
+  // The frame images of the editor are Metal textures of Qt Quick (phase VK24). The extension is
+  // enabled whenever the device has it: the export or the thumbnails can create the context before
+  // the editor does, and the extension costs nothing until an object is exported.
+  const bool metal_objects = capabilities_.HasExtension(kMetalObjectsExtensionName);
+  if (metal_objects) {
+    pipeline_device_extensions_.emplace_back(kMetalObjectsExtensionName);
+  } else if (external_memory) {
+    throw std::runtime_error("Vulkan: device " + capabilities_.name + " has no " +
+                             kMetalObjectsExtensionName +
+                             "; the editor display needs it for the frame images.");
+  }
+#else
   if (external_memory) {
     // The frame images of the editor are exported to the display device (decision B5).
     if (!capabilities_.HasExtension(kExternalMemoryWin32ExtensionName)) {
@@ -412,6 +508,7 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
     }
     pipeline_device_extensions_.emplace_back(kExternalMemoryWin32ExtensionName);
   }
+#endif
   std::sort(pipeline_device_extensions_.begin(), pipeline_device_extensions_.end());
   std::vector<const char*> extension_names;
   extension_names.reserve(pipeline_device_extensions_.size());
@@ -462,6 +559,131 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   pipeline_queue_.family_index = *family;
   pipeline_queue_.queue_index  = 0;
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
+
+#if defined(__APPLE__)
+  if (metal_objects) {
+    // The MTLDevice of the physical device: Qt Quick renders on it, so that it samples the Metal
+    // textures of the frame images (phase VK24).
+    const auto export_objects = reinterpret_cast<PFN_vkExportMetalObjectsEXT>(
+        vkGetDeviceProcAddr(device, "vkExportMetalObjectsEXT"));
+    if (export_objects == nullptr) {
+      throw std::runtime_error("Vulkan: vkExportMetalObjectsEXT is absent on " +
+                               capabilities_.name + ".");
+    }
+    VkExportMetalDeviceInfoEXT device_info{};
+    device_info.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_DEVICE_INFO_EXT;
+    VkExportMetalObjectsInfoEXT objects{};
+    objects.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+    objects.pNext = &device_info;
+    export_objects(device, &objects);
+    if (device_info.mtlDevice == nullptr) {
+      throw std::runtime_error("Vulkan: " + capabilities_.name + " exported no MTLDevice.");
+    }
+    export_metal_objects_ = reinterpret_cast<PFN_vkVoidFunction>(export_objects);
+    metal_device_         = device_info.mtlDevice;
+  }
+#endif
+
+  if (calibrated_khr || calibrated_ext) {
+    // The EXT functions are aliases of the KHR ones (same parameters).
+    const auto get_domains =
+        calibrated_khr ? vkGetPhysicalDeviceCalibrateableTimeDomainsKHR
+                       : reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR>(
+                             vkGetPhysicalDeviceCalibrateableTimeDomainsEXT);
+    const auto get_timestamps = calibrated_khr
+                                    ? pipeline_device_functions_.vkGetCalibratedTimestampsKHR
+                                    : reinterpret_cast<PFN_vkGetCalibratedTimestampsKHR>(
+                                          pipeline_device_functions_.vkGetCalibratedTimestampsEXT);
+#if defined(_WIN32)
+    constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_KHR;
+#else
+    constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
+#endif
+    std::uint32_t domain_count = 0;
+    if (get_domains != nullptr && get_timestamps != nullptr &&
+        get_domains(physical_device_, &domain_count, nullptr) == VK_SUCCESS) {
+      std::vector<VkTimeDomainKHR> domains(domain_count);
+      if (get_domains(physical_device_, &domain_count, domains.data()) == VK_SUCCESS) {
+        domains.resize(domain_count);
+        const auto has = [&](VkTimeDomainKHR domain) {
+          return std::find(domains.begin(), domains.end(), domain) != domains.end();
+        };
+        if (has(VK_TIME_DOMAIN_DEVICE_KHR) && has(kHostDomain)) {
+          calibrated_timestamps_ = get_timestamps;
+          host_time_domain_      = kHostDomain;
+        }
+      }
+    }
+  }
+}
+
+void VulkanContext::EnableQueueTrace() noexcept {
+  queue_trace_enabled_.store(true, std::memory_order_relaxed);
+}
+
+auto VulkanContext::QueueTraceEnabled() const noexcept -> bool {
+  return queue_trace_enabled_.load(std::memory_order_relaxed);
+}
+
+void VulkanContext::NoteQueueBatch(const QueueBatchTrace& batch) {
+  constexpr std::size_t       kKept = 256;
+  std::lock_guard<std::mutex> lock(queue_trace_mutex_);
+  if (queue_trace_.size() < kKept) {
+    queue_trace_.push_back(batch);
+    return;
+  }
+  queue_trace_[queue_trace_next_] = batch;
+  queue_trace_next_               = (queue_trace_next_ + 1) % kKept;
+}
+
+auto VulkanContext::QueueBatchesBetween(std::int64_t from_ns, std::int64_t to_ns) const
+    -> std::vector<QueueBatchTrace> {
+  std::vector<QueueBatchTrace> found;
+  {
+    std::lock_guard<std::mutex> lock(queue_trace_mutex_);
+    for (const auto& batch : queue_trace_) {
+      if (batch.end_ns > from_ns && batch.start_ns < to_ns) {
+        found.push_back(batch);
+      }
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const QueueBatchTrace& a, const QueueBatchTrace& b) {
+    return a.start_ns < b.start_ns;
+  });
+  return found;
+}
+
+auto VulkanContext::SamplePipelineClock() const -> std::optional<PipelineClockSample> {
+  if (calibrated_timestamps_ == nullptr) {
+    return std::nullopt;
+  }
+  std::array<VkCalibratedTimestampInfoKHR, 2> infos{};
+  infos[0].sType      = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR;
+  infos[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR;
+  infos[1].sType      = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR;
+  infos[1].timeDomain = host_time_domain_;
+  std::array<std::uint64_t, 2> values{};
+  std::uint64_t                deviation = 0;
+  if (calibrated_timestamps_(pipeline_queue_.device, 2, infos.data(), values.data(), &deviation) !=
+      VK_SUCCESS) {
+    return std::nullopt;
+  }
+  PipelineClockSample sample;
+  sample.device_ticks = values[0];
+#if defined(_WIN32)
+  // The scaling of std::chrono::steady_clock in MSVC (QueryPerformanceCounter ticks to ns).
+  static const std::int64_t frequency = [] {
+    LARGE_INTEGER value{};
+    QueryPerformanceFrequency(&value);
+    return static_cast<std::int64_t>(value.QuadPart);
+  }();
+  const auto counter = static_cast<std::int64_t>(values[1]);
+  sample.host_ns =
+      (counter / frequency) * 1'000'000'000LL + (counter % frequency) * 1'000'000'000LL / frequency;
+#else
+  sample.host_ns = static_cast<std::int64_t>(values[1]);
+#endif
+  return sample;
 }
 
 void VulkanContext::CreateDisplayDevice(const VulkanInitializationOptions& options) {
@@ -568,6 +790,40 @@ auto VulkanContext::PipelineMemoryPriorityEnabled() const -> bool {
   return capabilities_.features.memory_priority;
 }
 
+auto VulkanContext::HasEditorDisplay() const -> bool {
+#if defined(__APPLE__)
+  return metal_device_ != nullptr;
+#else
+  return HasDisplayDevice();
+#endif
+}
+
+auto VulkanContext::ExportMetalTexture(VkImage image) const -> void* {
+#if defined(__APPLE__)
+  if (export_metal_objects_ == nullptr) {
+    throw std::runtime_error("Vulkan: the pipeline device of " + capabilities_.name + " has no " +
+                             kMetalObjectsExtensionName + ".");
+  }
+  VkExportMetalTextureInfoEXT texture_info{};
+  texture_info.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_TEXTURE_INFO_EXT;
+  texture_info.image = image;
+  // The plane of a single-plane color image.
+  texture_info.plane = VK_IMAGE_ASPECT_PLANE_0_BIT;
+  VkExportMetalObjectsInfoEXT objects{};
+  objects.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+  objects.pNext = &texture_info;
+  reinterpret_cast<PFN_vkExportMetalObjectsEXT>(export_metal_objects_)(pipeline_queue_.device,
+                                                                       &objects);
+  if (texture_info.mtlTexture == nullptr) {
+    throw std::runtime_error("Vulkan: the frame image exported no MTLTexture.");
+  }
+  return texture_info.mtlTexture;
+#else
+  (void)image;
+  throw std::runtime_error("Vulkan: Metal textures exist on macOS only.");
+#endif
+}
+
 void VulkanContext::CreatePipelineAllocator() {
   VmaAllocatorCreateInfo create_info{};
   create_info.flags =
@@ -584,6 +840,14 @@ void VulkanContext::CreatePipelineAllocator() {
   ThrowIfVulkanError(vmaImportVulkanFunctionsFromVolk(&create_info, &functions),
                      "vmaImportVulkanFunctionsFromVolk");
   create_info.pVulkanFunctions = &functions;
+  // Device memory blocks that VMA takes from and returns to the driver (Vulkan API counters).
+  VmaDeviceMemoryCallbacks memory_callbacks{};
+  memory_callbacks.pfnAllocate = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize size,
+                                    void*) { NoteVulkanMemoryAllocation(size); };
+  memory_callbacks.pfnFree     = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void*) {
+    NoteVulkanMemoryFree();
+  };
+  create_info.pDeviceMemoryCallbacks = &memory_callbacks;
   ThrowIfVulkanError(vmaCreateAllocator(&create_info, &pipeline_allocator_), "vmaCreateAllocator");
 }
 
@@ -599,8 +863,40 @@ void VulkanContext::CreateKernelObjects(const VulkanInitializationOptions& optio
   device.identity.device_id           = capabilities_.device_id;
   device.identity.pipeline_cache_uuid = capabilities_.pipeline_cache_uuid;
   device.max_push_constant_bytes      = capabilities_.limits.maxPushConstantsSize;
-  compute_pipelines_ = std::make_unique<VulkanComputePipelineCache>(device, *shader_modules_,
-                                                                    options.pipeline_cache_file);
+
+  auto cache_file                     = options.pipeline_cache_file;
+  if (cache_file.empty() && !options.pipeline_cache_folder.empty()) {
+    cache_file = options.pipeline_cache_folder / PipelineCacheFileName(device.identity);
+    if (const auto removed =
+            RemoveOtherDriverPipelineCacheFiles(options.pipeline_cache_folder, device.identity);
+        removed > 0) {
+      ALCEDO_LOG_INFO(Gpu) << "Vulkan: removed " << removed
+                           << " pipeline cache file(s) of an earlier driver of this device.";
+    }
+  }
+  compute_pipelines_ =
+      std::make_unique<VulkanComputePipelineCache>(device, *shader_modules_, cache_file);
+  if (!cache_file.empty()) {
+    ALCEDO_LOG_INFO(Gpu) << "Vulkan: pipeline cache file " << cache_file.string() << " ("
+                         << VulkanStoredPipelineCacheStatusName(
+                                compute_pipelines_->StoredDataStatus())
+                         << ")";
+  }
+}
+
+void VulkanContext::StorePipelineCache() noexcept {
+  if (!compute_pipelines_) {
+    return;
+  }
+  try {
+    if (compute_pipelines_->StoreToDisk()) {
+      ALCEDO_LOG_INFO(Gpu) << "Vulkan: stored the pipeline cache file "
+                           << compute_pipelines_->CacheFile().string();
+    }
+  } catch (const std::exception& error) {
+    // The next process compiles the missing pipelines again; no result is lost.
+    ALCEDO_LOG_WARN(Gpu) << "Vulkan: the pipeline cache data is not stored: " << error.what();
+  }
 }
 
 void VulkanContext::SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence fence) {
@@ -622,15 +918,8 @@ void VulkanContext::Release() noexcept {
     // A failure here (device lost) leaves nothing to wait for; the objects are destroyed anyway.
     (void)pipeline_device_functions_.vkDeviceWaitIdle(pipeline_queue_.device);
   }
-  if (compute_pipelines_) {
-    try {
-      compute_pipelines_->StoreToDisk();
-    } catch (const std::exception& error) {
-      // The next process starts with an empty pipeline cache; no result is lost.
-      ALCEDO_LOG_WARN(Gpu) << "Vulkan: the pipeline cache data is not stored: " << error.what();
-    }
-    compute_pipelines_.reset();
-  }
+  StorePipelineCache();
+  compute_pipelines_.reset();
   shader_modules_.reset();
   if (pipeline_allocator_ != VK_NULL_HANDLE) {
     vmaDestroyAllocator(pipeline_allocator_);

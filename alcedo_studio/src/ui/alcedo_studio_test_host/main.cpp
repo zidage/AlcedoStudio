@@ -186,16 +186,12 @@ auto StartProject(alcedo::ui::ApplicationModuleHost& modules,
 auto ConfigureGraphicsApi(alcedo::editor_rhi::EditorBackend backend) -> bool {
   if (backend == alcedo::editor_rhi::EditorBackend::OpenCl) {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-  } else if (backend == alcedo::editor_rhi::EditorBackend::Cuda) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-  } else if (backend == alcedo::editor_rhi::EditorBackend::Metal) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
-  } else if (backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
-  } else {
+  }
+  const auto api = alcedo::editor_rhi::QtGraphicsApiOf(backend);
+  if (api == QSGRendererInterface::Unknown) {
     return false;
   }
+  QQuickWindow::setGraphicsApi(api);
   return true;
 }
 

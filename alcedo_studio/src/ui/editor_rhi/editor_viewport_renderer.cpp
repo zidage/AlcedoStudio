@@ -31,6 +31,12 @@ auto BackendForRhi(QRhi* rhi) -> EditorBackend {
     case QRhi::OpenGLES2:
       return EditorBackend::OpenCl;
     case QRhi::Metal:
+#if defined(__APPLE__)
+      // The Vulkan editor displays with Metal on macOS (#1036, phase VK24).
+      if (ActiveEditorBackend() == EditorBackend::Vulkan) {
+        return EditorBackend::Vulkan;
+      }
+#endif
       return EditorBackend::Metal;
     case QRhi::Vulkan:
       return EditorBackend::Vulkan;
@@ -137,7 +143,7 @@ void EditorViewportRenderer::releaseLayer(LayerState& layer) {
   // before destroying a layer texture so a view-driven stale-detail release is
   // safe even when no replacement frame is available yet.
   composite_.ForgetTexture(layer.texture);
-  // OpenCL/GL: the three-slot queue recycles this native texture on the next
+  // OpenCL/GL: the slot queue recycles this native texture on the next
   // producer write (second node switch, or Add Mask releasing an auxiliary
   // layer). CompleteRendererRead only drops the CPU import; glFinish waits for
   // the previous scene-graph sample before OpenCL may acquire the texture.
@@ -250,11 +256,19 @@ void EditorViewportRenderer::initialize(QRhiCommandBuffer* /*command_buffer*/) {
       target_error_ = std::string("RHI/backend mismatch: active=") + ToString(active) +
                       " rhi=" + ToString(from_rhi);
     }
-    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != QRhi::Vulkan) {
+#if defined(__APPLE__)
+    // Qt Quick displays the Vulkan frames with Metal on macOS (phase VK24).
+    constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Metal;
+#else
+    constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Vulkan;
+#endif
+    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != kVulkanDisplayRhi) {
       qCWarning(editorPresentLog,
-                "[EditorPresent] Vulkan present selected but Qt RHI is not Vulkan (api=%d).",
-                static_cast<int>(rhi_->backend()));
-      target_error_ = "Vulkan present requires a Vulkan QRhi; graphics API selection failed";
+                "[EditorPresent] Vulkan present selected but Qt RHI is not %s (api=%d).",
+                QtGraphicsApiName(EditorBackend::Vulkan), static_cast<int>(rhi_->backend()));
+      target_error_ = std::string("Vulkan present requires a ") +
+                      QtGraphicsApiName(EditorBackend::Vulkan) +
+                      " QRhi; graphics API selection failed";
     }
     if (backend_ == EditorBackend::OpenCl && rhi_->backend() != QRhi::OpenGLES2) {
       qCWarning(editorPresentLog,
@@ -333,7 +347,7 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     // The old QRhiWidget presenter kept one active full-frame slot and made the
     // other direct-present slots writable. The first QML port retained one slot
     // for every layer, so Interactive + Quality + Detail could consume all
-    // three slots and force the next FAST_PREVIEW to wait for a scene-graph
+    // three of the slots and force the next FAST_PREVIEW to wait for a scene-graph
     // pass. Keep the currently visible primary but release stale auxiliary
     // layers before the producer starts its next frame.
     const LayerState* visible_primary = selectedPrimaryLayer();
@@ -354,11 +368,11 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
   if (next_session_epoch == session_epoch_ && next_image_identity == image_identity_) {
     auto&      detail   = layers_[layerIndex(LayerId::DetailPatch)];
     const auto next_roi = BuildNormalizedRoi(next_view.snapshot.viewport_render_region_cache);
-    // A consumed detail frame owns one of the queue's three slots until its
+    // A consumed detail frame owns one of the queue slots until its
     // layer is released. Once the view ROI changes it can no longer contribute
     // to the image, so release it immediately. Waiting to release it when the
     // replacement DetailPatch is consumed deadlocks: primary + quality + old
-    // detail already occupy all three slots, leaving no writable target for
+    // detail occupy their slots, and a full queue leaves no writable target for
     // that replacement.
     if (detail.valid && (!next_view.allow_detail_patch || !next_roi.has_value() ||
                          !SameRoi(detail.preview_metadata.source_roi_norm, *next_roi))) {
@@ -429,8 +443,10 @@ void EditorViewportRenderer::fulfillTargetRequests() {
 
   for (const auto& request : unique) {
     // Match the proven QRhiWidget path: allocate the selected slot lazily.
+    // The role picks the stale image that the producer chose to replace; no Ready frame is
+    // superseded here.
     auto prepare    = present_queue_->PrepareWrite(request.width, request.height, session_epoch_,
-                                                   image_identity_);
+                                                   image_identity_, request.frame_role, false);
     int  slot_index = prepare.slot_index;
     if (slot_index < 0) {
       slot_index = request.preferred_slot >= 0 ? request.preferred_slot : 0;

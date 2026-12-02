@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// Support of VulkanRawOperatorsTest and VulkanHighlightReconstructTest (plan phases VK4 and VK5):
+// Support of VulkanRawOperatorsTest (plan phase VK4):
 // the real RAW inputs of the test run, the OpenCL stages that give the input of a Vulkan stage,
 // OpenCL buffers and images for the product OpenCL encode functions, and Vulkan buffers for the
 // Vulkan encode functions. Each stage gets the same host input on both backends.

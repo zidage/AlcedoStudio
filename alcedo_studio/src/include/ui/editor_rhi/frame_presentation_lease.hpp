@@ -207,7 +207,12 @@ struct MetalSharedTextureLeasePayload {
     case EditorBackend::Metal:
       return LeaseNativeHandleKind::MetalTexture;
     case EditorBackend::Vulkan:
+#if defined(__APPLE__)
+      // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
+      return LeaseNativeHandleKind::MetalTexture;
+#else
       return LeaseNativeHandleKind::VulkanImage;
+#endif
   }
   return LeaseNativeHandleKind::None;
 }

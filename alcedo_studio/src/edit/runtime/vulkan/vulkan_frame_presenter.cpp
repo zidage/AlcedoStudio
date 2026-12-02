@@ -6,9 +6,12 @@
 
 #include "edit/runtime/vulkan/vulkan_frame_presenter.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <opencv2/core.hpp>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -16,6 +19,9 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "image/image_buffer.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
+#include "utils/logging/log.hpp"
+#include "vulkan/vulkan_api_counters.hpp"
+#include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_present_target.hpp"
 
 namespace alcedo {
@@ -48,12 +54,19 @@ void FramePresenter<VulkanBackend>::Present(VulkanRenderDevice& device,
   }
   const int width  = static_cast<int>(texture.Width());
   const int height = static_cast<int>(texture.Height());
+  auto&      context        = device.CommandContext();
+  const auto timing_request = context.PreviewTimingRequest();
+  const auto now            = [timing_request] {
+    return timing_request != 0 ? diag::PreviewPerformance::NowNs() : 0;
+  };
   diag::PreviewPerformance::NoteSinkSubmit(submission.metadata.presentation_request_id);
+  const auto size_start = now();
   sink.BindFrameSubmission(submission);
   sink.EnsureSize(width, height);
 
   bool resource_mapped = false;
   try {
+    const auto map_start = now();
     const auto mapping = sink.MapResourceForWrite(FrameMemoryDomain::VulkanDevice);
     resource_mapped    = true;
     if (!mapping && mapping.presentation_suspended) {
@@ -64,8 +77,10 @@ void FramePresenter<VulkanBackend>::Present(VulkanRenderDevice& device,
     if (target == nullptr) {
       throw std::runtime_error("VulkanRenderer: sink did not provide a Vulkan RGBA32F frame image");
     }
+    const auto present_start = now();
     device.Workspace().Device().PresentTexture2D(texture, target->image, target->width,
-                                                 target->height, device.CommandContext());
+                                                 target->height, context);
+    const auto copy_complete = now();
     sink.UnmapResource();
     resource_mapped = false;
 
@@ -87,7 +102,60 @@ void FramePresenter<VulkanBackend>::Present(VulkanRenderDevice& device,
         FinalDisplayFrameView{image_handle, width, height, FramePixelFormat::RGBA32F,
                               display_config, AnalysisDomain::DisplayEncoded, GpuSignalHandle{}, 0,
                               0, 0, submission.metadata.presentation_request_id});
+    const auto ready = now();
     sink.NotifyFrameReady(submission);
+    if (timing_request != 0) {
+      const auto&        gpu = context.PreviewTimings();
+      std::ostringstream line;
+      line << "vulkan.preview request=" << timing_request << " size=" << width << 'x' << height
+           << " size_ms=" << (map_start - size_start) * 1.0e-6
+           << " map_ms=" << (present_start - map_start) * 1.0e-6
+           << " copy_wait_ms=" << (copy_complete - present_start) * 1.0e-6
+           << " pipeline_gpu_ms=" << gpu.pipeline_ms << " pipeline_batches=" << gpu.pipeline_batches
+           << " copy_gpu_ms=" << gpu.display_copy_ms << " copy_batches=" << gpu.display_copy_batches
+           << " unmap_scope_ms=" << (ready - copy_complete) * 1.0e-6;
+      // Host timeline of the request from the submission of the render (#1269): when the GPU
+      // starts and ends each batch, and when the fence wait returns.
+      if (gpu.pipeline_submit_ns != 0 && gpu.copy_submit_ns != 0) {
+        const auto at = [&](std::int64_t ns) { return (ns - gpu.pipeline_submit_ns) * 1.0e-6; };
+        line << " t_pipe_start=" << at(gpu.pipeline_start_ns)
+             << " t_pipe_end=" << at(gpu.pipeline_end_ns)
+             << " t_copy_submit=" << at(gpu.copy_submit_ns)
+             << " t_copy_start=" << at(gpu.copy_start_ns) << " t_copy_end=" << at(gpu.copy_end_ns)
+             << " t_wait_return=" << at(gpu.wait_return_ns);
+        // Batches of any context that held the queue between the submission and the start.
+        const auto ahead = vulkan::VulkanContext::Instance().QueueBatchesBetween(
+            gpu.pipeline_submit_ns, gpu.pipeline_start_ns);
+        double ahead_ms = 0.0;
+        for (const auto& batch : ahead) {
+          ahead_ms += (std::min(batch.end_ns, gpu.pipeline_start_ns) -
+                       std::max(batch.start_ns, gpu.pipeline_submit_ns)) *
+                      1.0e-6;
+        }
+        line << " ahead_n=" << ahead.size() << " ahead_ms=" << ahead_ms << " ahead=";
+        for (std::size_t i = 0; i < ahead.size() && i < 6; ++i) {
+          line << (i == 0 ? "" : ",") << ahead[i].source << '@' << at(ahead[i].submit_ns) << '/'
+               << at(ahead[i].start_ns) << '-' << at(ahead[i].end_ns);
+        }
+      }
+      // Vulkan API work of the process since the previous preview line.
+      thread_local vulkan::VulkanApiCounters last_counters = vulkan::ReadVulkanApiCounters();
+      const auto                             counters      = vulkan::ReadVulkanApiCounters();
+      const auto delta = vulkan::VulkanApiCounterDelta(last_counters, counters);
+      last_counters    = counters;
+      line << " api_submits=" << delta.submits << " api_waits=" << delta.waits
+           << " api_buffers=" << delta.buffer_creations << " api_images=" << delta.image_creations
+           << " api_destroyed=" << delta.destroyed_resources
+           << " api_upload_kb=" << delta.upload_bytes / 1024
+           << " api_download_kb=" << delta.download_bytes / 1024
+           << " api_pipelines=" << delta.pipeline_creations
+           << " api_buffer_kb=" << delta.buffer_bytes / 1024
+           << " api_mem_allocs=" << delta.memory_allocations
+           << " api_mem_kb=" << delta.memory_bytes / 1024
+           << " api_mem_frees=" << delta.memory_frees;
+      ALCEDO_LOG_INFO(Gpu) << line.str();
+      context.SetPreviewTimingRequest(0);
+    }
   } catch (...) {
     if (resource_mapped) {
       try {

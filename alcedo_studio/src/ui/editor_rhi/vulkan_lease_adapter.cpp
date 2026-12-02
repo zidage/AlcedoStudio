@@ -2,8 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Vulkan pairing of the editor viewport (#1036, phase VK18). The volk headers come first:
-// QRhi includes the Vulkan headers with VK_NO_PROTOTYPES as volk needs.
+// The Vulkan pairing of the editor viewport on Windows (#1036, phase VK18; the macOS form of
+// phase VK24 is vulkan_metal_lease_adapter.cpp). The volk headers come first: QRhi includes the
+// Vulkan headers with VK_NO_PROTOTYPES as volk needs.
 #ifdef HAVE_VULKAN
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_present_target.hpp"
@@ -24,10 +25,11 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
+#include "utils/diagnostics/preview_performance.hpp"
 
 namespace alcedo::editor_rhi {
 
-#ifdef HAVE_VULKAN
+#if defined(HAVE_VULKAN) && !defined(__APPLE__)
 namespace {
 
 /// The longest host wait of a producer for the QRhi frames that sample a target.
@@ -438,8 +440,18 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
   wait.semaphoreCount   = 1;
   wait.pSemaphores      = &target->display_frames;
   wait.pValues          = &value;
+  using diag::PreviewPerformance;
+  const auto request =
+      diag::PreviewPerformanceEnabled() ? PreviewPerformance::CurrentRequestId() : 0;
+  const auto     start  = request != 0 ? PreviewPerformance::NowNs() : 0;
   const VkResult result = target->display_functions->vkWaitSemaphores(target->display_device, &wait,
                                                                       kReuseWaitNanoseconds);
+  if (request != 0) {
+    qCDebug(diag::editorPresentLog,
+            "vulkan.preview_reuse request=%llu display_frame=%llu wait_ms=%.4f",
+            static_cast<unsigned long long>(request), static_cast<unsigned long long>(value),
+            (PreviewPerformance::NowNs() - start) * 1.0e-6);
+  }
   if (result != VK_SUCCESS) {
     qCWarning(alcedo::diag::editorPresentLog,
               "[EditorPresent] Vulkan frame image is still sampled by display frame %llu: %s",
@@ -449,7 +461,26 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
   return true;
 }
 
-#else
+auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
+  if (writable_resource == 0) {
+    return true;
+  }
+  const auto* target = static_cast<const VulkanTarget*>(
+      reinterpret_cast<const vulkan::VulkanPresentTarget*>(writable_resource));
+  const std::uint64_t value = target->reuse_after_frame.load(std::memory_order_acquire);
+  if (value == 0) {
+    return true;
+  }
+  std::uint64_t completed = 0;
+  // A failed query reads as busy: the write then takes the wait, which reports the failure.
+  return target->display_functions->vkGetSemaphoreCounterValue(
+             target->display_device, target->display_frames, &completed) == VK_SUCCESS &&
+         completed >= value;
+}
+
+#elif !(defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL))
+// A build without Vulkan, or macOS without Metal. macOS with both has the adapter of
+// vulkan_metal_lease_adapter.cpp (phase VK24).
 
 struct VulkanLeaseAdapter::State {};
 
@@ -467,6 +498,7 @@ auto VulkanLeaseAdapter::NoteRendererImport(std::uintptr_t) -> bool { return fal
 void VulkanLeaseAdapter::NoteRendererRelease(std::uintptr_t) {}
 void VulkanLeaseAdapter::NoteRendererFrameSubmitted() {}
 auto VulkanProducerWaitReusable(std::uintptr_t) -> bool { return false; }
+auto VulkanProducerWritableIdle(std::uintptr_t) -> bool { return true; }
 
 #endif
 

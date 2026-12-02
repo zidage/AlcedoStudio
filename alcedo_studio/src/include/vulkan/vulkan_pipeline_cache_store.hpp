@@ -73,4 +73,21 @@ void               WriteStoredPipelineCacheData(const std::filesystem::path& pat
 [[nodiscard]] auto ReadPipelineCacheDataIdentity(std::span<const std::byte> data)
     -> std::optional<VulkanPipelineCacheIdentity>;
 
+/// The name of the pipeline cache file of @p identity in a cache folder:
+/// `vulkan_pipelines_<vendor>_<device>_<cache UUID>.bin`, in lower-case hexadecimal. Each device
+/// and driver has a file of its own, so a computer with two GPUs keeps the data of both.
+[[nodiscard]] auto PipelineCacheFileName(const VulkanPipelineCacheIdentity& identity)
+    -> std::string;
+
+/**
+ * @brief Removes the pipeline cache files in @p folder of the vendor and device of @p identity
+ * with another cache UUID: the data of an earlier driver of this device, which no driver reads
+ * again. Files of other devices and other names stay. A file that cannot be removed stays; the
+ * next start tries again.
+ * @return The number of removed files.
+ */
+auto RemoveOtherDriverPipelineCacheFiles(const std::filesystem::path&       folder,
+                                         const VulkanPipelineCacheIdentity& identity)
+    -> std::size_t;
+
 }  // namespace alcedo::vulkan

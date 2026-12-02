@@ -15,13 +15,19 @@
 #include <CL/cl.h>
 #endif
 
+#ifdef HAVE_VULKAN
+#include "vulkan/vulkan_present_target.hpp"
+#include "vulkan/vulkan_shared_frame_image.hpp"
+#endif
+
 namespace alcedo::automation {
 
 /// Presentation target of the headless host. It replaces the QML viewport so that the editor
 /// session can present frames and reach Interactive without a window.
 ///
 /// CUDA writes the frame into a host-visible RGBA32F buffer. OpenCL writes into an OpenCL
-/// RGBA32F image of the active OpenCL context. Metal hands over its texture through
+/// RGBA32F image of the active OpenCL context. Vulkan writes into an RGBA32F frame image of the
+/// pipeline device (`CreateVulkanPipelineFrameImage`, #1292). Metal hands over its texture through
 /// `SubmitMetalFrame`, which the sink does not keep. Render workers call the sink; the GUI
 /// thread reads the size and the frame count. A mutex guards the buffers.
 class HeadlessFrameSink final : public IFrameSink {
@@ -34,8 +40,9 @@ class HeadlessFrameSink final : public IFrameSink {
 
   void EnsureSize(int width, int height) override;
   /// `CudaDevice` and `HostVisible` get the host buffer. `OpenClDevice` gets the OpenCL image.
-  /// An empty mapping means that the sink cannot serve the domain; the renderer then fails with
-  /// its own error.
+  /// `VulkanDevice` gets the Vulkan frame image (`FrameWriteTargetType::VulkanImage`). An empty
+  /// mapping means that the sink cannot serve the domain; the renderer then fails with its own
+  /// error.
   auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
       -> FrameWriteMapping override;
   void               UnmapResource() override {}
@@ -55,6 +62,7 @@ class HeadlessFrameSink final : public IFrameSink {
 
  private:
   void               ReleaseOpenClImage();
+  void               ReleaseVulkanImage();
 
   mutable std::mutex mutex_;
   int                width_  = 0;
@@ -63,6 +71,12 @@ class HeadlessFrameSink final : public IFrameSink {
   Extent2D           presented_source_extent_{};
 #ifdef HAVE_OPENCL
   cl_mem opencl_image_ = nullptr;
+#endif
+#ifdef HAVE_VULKAN
+  /// The frame image and the target that a `VulkanDevice` mapping points to. The present copy
+  /// waits for its submission, so the image is free when the size changes.
+  vulkan::VulkanSharedFrameImage vulkan_image_;
+  vulkan::VulkanPresentTarget    vulkan_target_;
 #endif
   std::atomic<std::uint64_t> ready_frame_count_ = 0;
 };

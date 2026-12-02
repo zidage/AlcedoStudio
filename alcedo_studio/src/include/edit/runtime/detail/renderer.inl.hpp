@@ -171,18 +171,41 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     device_->CommandContext().SetExportSplit(
         !interactive && request.geometry.resolution.quality == RenderQuality::Export);
   }
+  if constexpr (requires(RenderDevice& device) {
+                  device.Workspace().Device().SetKeepFreedMemory(true);
+                }) {
+    // Vulkan (#1283): an export keeps the device memory it gives back for the next export of the
+    // queue, which then takes no new memory that Windows clears first, and the AI Denoise session
+    // (#1287). The owner of the queue gives it back with ReleaseBinding when the queue ends; any
+    // other render gives it back now.
+    device_->Workspace().Device().SetKeepFreedMemory(
+        !interactive && request.geometry.resolution.quality == RenderQuality::Export);
+  }
 
   std::optional<PreparedSourceCache::Lease> prepared_lease;
   std::shared_ptr<const PreparedRawInput>   batch_prepared;
   ExecutionPlan                             plan;
   RenderDevice* const                       render_device = device_.get();
   struct BoundPreviewRequest {
-    explicit BoundPreviewRequest(std::uint64_t request_id) {
+    BoundPreviewRequest(RenderDevice& render_device, std::uint64_t request_id, bool present)
+        : device(render_device) {
       diag::PreviewPerformance::BindCurrentRequest(request_id);
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(request_id); }) {
+        device.CommandContext().SetPreviewTimingRequest(
+            present && diag::PreviewPerformanceEnabled() ? request_id : 0);
+      }
     }
-    ~BoundPreviewRequest() { diag::PreviewPerformance::ClearCurrentRequest(); }
+    ~BoundPreviewRequest() {
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(0); }) {
+        device.CommandContext().SetPreviewTimingRequest(0);
+      }
+      diag::PreviewPerformance::ClearCurrentRequest();
+    }
+    RenderDevice& device;
   };
-  BoundPreviewRequest bound_request(request.submission.metadata.presentation_request_id);
+  BoundPreviewRequest    bound_request(*render_device,
+                                       request.submission.metadata.presentation_request_id,
+                                       interactive && request.sink != nullptr);
   // The steps of the render (DN14): only a render that reads the RAW file or runs the model
   // reports them; a render that reads the caches reports nothing.
   RenderProgressReporter progress;
@@ -190,9 +213,49 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
   const auto denoise_with_progress = [&](const PreparedRawInput& cfa, std::string_view version,
                                          const std::array<double, 9>& camera) {
     progress.AiDenoiseTiles(0, 0);
-    return ai_denoise_->Denoise(cfa, version, camera, [&](int completed, int total) {
-      progress.AiDenoiseTiles(completed, total);
-    });
+    DenoiseRunMemory run_memory;
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      auto& backend = render_device->Workspace().Device();
+      if (backend.KeepsFreedMemory()) {
+        // An export (#1287) keeps the tile size of a loaded session: a larger one would take the
+        // memory of the Develop after the run.
+        run_memory.keep_held_tile_size = true;
+        if (!ai_denoise_->IsSessionLoaded()) {
+          // An export that creates the session: the device gives back the memory that it kept
+          // for this Develop, so that the session has room for its tiles, and the tile size
+          // leaves that much free for the Develop after the run, with the reserve of the memory
+          // limit of the device. A session that the Develop then keeps stays for the next photos
+          // of the queue with their kept memory.
+          run_memory.reserve_bytes = backend.KeptMemoryBytes() + Backend::kBudgetReserveBytes;
+          backend.ReleaseKeptMemory();
+        }
+      }
+    }
+    auto denoised = ai_denoise_->Denoise(
+        cfa, version, camera,
+        [&](int completed, int total) { progress.AiDenoiseTiles(completed, total); },
+        run_memory);
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      // The session keeps its memory arena for the next run (up to 2.7 GB with tiles of 1536),
+      // on the heap that the Develop of this render allocates from next (#1271).
+      auto& backend = render_device->Workspace().Device();
+      if (backend.KeepsFreedMemory()) {
+        // An export keeps the session for the next export of its queue, which then creates no
+        // session and compiles no tile shape (#1287). The session is kept memory of the device:
+        // the device releases it with its own kept memory at the end of the queue, and before a
+        // Develop allocation that would go above the memory limit.
+        backend.KeepMemoryOutsideTheDevice([session = ai_denoise_]() noexcept {
+          try {
+            session->Release();
+          } catch (...) {
+          }
+        });
+      } else {
+        // The next run creates the session again.
+        ai_denoise_->Release();
+      }
+    }
+    return denoised;
   };
   if (interactive) {
     if (run_ai_denoise) {
@@ -288,13 +351,15 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
         break;
     }
     const auto* develop_node = document.Develop();
-    const auto  method       = develop_node == nullptr
-                                   ? RawDemosaicMethod::Legacy
-                                   : ResolveDevelopDemosaicMethod(develop_node->Params().Params(),
-                                                                  prepared.CompileSource());
+    const auto  method =
+        develop_node == nullptr
+            ? RawDemosaicMethod::Legacy
+            : ResolveDevelopDemosaicMethod(develop_node->Params().Params(), prepared.CompileSource(),
+                                           DevelopDemosaicSupportOf<Backend>());
     develop.demosaic         = method == RawDemosaicMethod::NeuralEngine
                                    ? diag::PreviewDemosaicMethod::NeuralEngine
-                                   : diag::PreviewDemosaicMethod::Legacy;
+                               : method == RawDemosaicMethod::Lmmse ? diag::PreviewDemosaicMethod::Lmmse
+                                                                    : diag::PreviewDemosaicMethod::Legacy;
     develop.highlights_reconstruct =
         develop_node != nullptr && develop_node->Params().Params().highlights_reconstruct;
     develop.downsample_passes = prepared.downsample_passes;

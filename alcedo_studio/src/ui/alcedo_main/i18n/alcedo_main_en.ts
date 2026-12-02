@@ -1219,12 +1219,12 @@ Alcedo will use %1 instead.</translation>
 
 %1
 
-Alcedo uses OpenCL instead.</source>
+Alcedo uses %2 instead.</source>
         <translation>Vulkan cannot start on this computer.
 
 %1
 
-Alcedo uses OpenCL instead.</translation>
+Alcedo uses %2 instead.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -5765,6 +5765,16 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+15"/>
+        <source>In use</source>
+        <translation>In use</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Fallback backend</source>
+        <translation>Fallback backend</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Backend</source>
         <translation>Backend</translation>
     </message>

@@ -115,9 +115,11 @@ class VulkanComputePipelineCache {
   [[nodiscard]] auto Pipeline(const VulkanKernelDescriptor& descriptor)
       -> const VulkanComputePipeline&;
 
-  /// Writes the `VkPipelineCache` data to the cache file. No effect without a cache file.
+  /// Writes the `VkPipelineCache` data to the cache file when this cache created a pipeline after
+  /// the file was read or last written. No effect without a cache file.
+  /// @return True when the file was written.
   /// @throws VulkanError Or std::runtime_error With the path when a step fails.
-  void               StoreToDisk();
+  auto               StoreToDisk() -> bool;
 
   /// What the constructor found in the cache file.
   [[nodiscard]] auto StoredDataStatus() const -> VulkanStoredPipelineCacheStatus {
@@ -148,6 +150,8 @@ class VulkanComputePipelineCache {
   VulkanStoredPipelineCacheStatus  stored_data_status_ = VulkanStoredPipelineCacheStatus::NoFile;
   VkPipelineCache                  pipeline_cache_     = VK_NULL_HANDLE;
   std::mutex                       mutex_;
+  /// Pipelines created after the cache file was read or last written.
+  std::size_t                      created_since_store_ = 0;
   std::map<Key, std::unique_ptr<Entry>>            entries_;
   /// The layout of each kernel that has a pipeline.
   std::map<std::string, KernelLayout, std::less<>> kernel_layouts_;

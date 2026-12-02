@@ -4,9 +4,8 @@
 
 #include <gtest/gtest.h>
 
-#include <QSettings>
-#include <QTemporaryDir>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -69,15 +68,15 @@ TEST(EditorBackendParseTest, RejectsUnknownBackendToken) {
   EXPECT_FALSE(result.error.empty());
 }
 
-// The Vulkan editor is a Windows backend of builds with ALCEDO_ENABLE_VULKAN; macOS renders with
-// Metal only (user decision 2026-11-28).
-TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
-#if defined(_WIN32)
+// The Vulkan editor is a backend of Windows and macOS builds with ALCEDO_ENABLE_VULKAN (macOS:
+// user decision 2026-11-30, phase VK24).
+TEST(EditorBackendParseTest, VulkanIsAvailableInWindowsAndMacOsVulkanBuilds) {
+#if defined(_WIN32) || defined(__APPLE__)
   EXPECT_TRUE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
 #else
   EXPECT_FALSE(IsBackendSupportedOnThisPlatform(EditorBackend::Vulkan));
 #endif
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__APPLE__)) && defined(HAVE_VULKAN)
   EXPECT_TRUE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
 #else
   EXPECT_FALSE(IsBackendAvailableInThisBuild(EditorBackend::Vulkan));
@@ -85,7 +84,12 @@ TEST(EditorBackendParseTest, VulkanIsAvailableOnlyInWindowsVulkanBuilds) {
 }
 
 TEST(FramePresentationLeaseTest, VulkanLeaseNamesTheDisplayImageAndThePipelineTarget) {
+#if defined(__APPLE__)
+  // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
+  EXPECT_EQ(LeaseHandleKindForBackend(EditorBackend::Vulkan), LeaseNativeHandleKind::MetalTexture);
+#else
   EXPECT_EQ(LeaseHandleKindForBackend(EditorBackend::Vulkan), LeaseNativeHandleKind::VulkanImage);
+#endif
   EXPECT_EQ(LeaseWritableKindForBackend(EditorBackend::Vulkan),
             LeaseWritableResourceKind::VulkanImage);
   EXPECT_STREQ(ToString(LeaseNativeHandleKind::VulkanImage), "vulkan_image");
@@ -96,7 +100,12 @@ TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupSelection) {
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Cuda), "Direct3D11");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::OpenCl), "OpenGL");
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Metal), "Metal");
+#if defined(__APPLE__)
+  // The Qt of macOS has no Vulkan: Qt Quick displays the Vulkan frames with Metal (phase VK24).
+  EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Metal");
+#else
   EXPECT_STREQ(QtGraphicsApiName(EditorBackend::Vulkan), "Vulkan");
+#endif
 }
 
 // Vulkan is the Windows default from VK19 (user decision 2026-11-29, #1036).
@@ -112,16 +121,83 @@ TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
 #endif
 }
 
-// This release falls back from Vulkan to OpenCL for a saved or default choice; a command line
-// choice reports the Vulkan error.
-TEST(EditorBackendDefaultTest, VulkanFallsBackToOpenClExceptForTheCommandLine) {
-  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::CommandLine).has_value());
-#if defined(_WIN32) && defined(HAVE_OPENCL)
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Settings), EditorBackend::OpenCl);
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackendSource::Default), EditorBackend::OpenCl);
+// The fallback of a failed Vulkan start (#1284): on Windows the saved CUDA or OpenCL choice, else
+// OpenCL; on macOS Metal (VK24).
+TEST(EditorBackendDefaultTest, VulkanFallbackIsTheSavedChoice) {
+#if defined(_WIN32) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Cuda), EditorBackend::Cuda);
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::OpenCl), EditorBackend::OpenCl);
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Vulkan), EditorBackend::OpenCl);
+  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::OpenCl);
+#elif defined(_WIN32) && defined(HAVE_OPENCL)
+  // A saved CUDA choice that this build cannot host is not a fallback.
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Cuda), EditorBackend::OpenCl);
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::OpenCl), EditorBackend::OpenCl);
+  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::OpenCl);
+#elif defined(__APPLE__) && defined(HAVE_METAL)
+  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Vulkan), EditorBackend::Metal);
+  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::Metal);
 #else
-  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Settings).has_value());
-  EXPECT_FALSE(VulkanFallbackBackend(EditorBackendSource::Default).has_value());
+  GTEST_SKIP() << "No fallback backend in this build.";
+#endif
+}
+
+// Windows with Vulkan: every start without --editor-backend uses Vulkan, and the saved choice is
+// its fallback (#1284).
+TEST(EditorBackendDefaultTest, WindowsStartsVulkanWithTheSavedChoiceAsFallback) {
+#if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
+  ASSERT_TRUE(VulkanStartsEverySession());
+  struct Case {
+    std::optional<EditorBackend> saved;
+    EditorBackend                fallback;
+  };
+  const Case cases[] = {
+      {std::nullopt, EditorBackend::OpenCl},
+      {EditorBackend::Vulkan, EditorBackend::OpenCl},
+      {EditorBackend::Cuda, EditorBackend::Cuda},
+      {EditorBackend::OpenCl, EditorBackend::OpenCl},
+  };
+  for (const Case& c : cases) {
+    const auto choice = ChooseEditorBackendForStart(std::nullopt, c.saved);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(choice->backend, EditorBackend::Vulkan);
+    EXPECT_EQ(choice->source, EditorBackendSource::Default);
+    EXPECT_EQ(choice->vulkan_fallback, c.fallback);
+  }
+#else
+  GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
+#endif
+}
+
+// A command line backend is used as given, with no fallback, also against a saved choice.
+TEST(EditorBackendDefaultTest, CommandLineBackendIsUsedAsGiven) {
+  for (const EditorBackend given :
+       {EditorBackend::Vulkan, EditorBackend::OpenCl, EditorBackend::Cuda, EditorBackend::Metal}) {
+    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::OpenCl);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(choice->backend, given);
+    EXPECT_EQ(choice->source, EditorBackendSource::CommandLine);
+    EXPECT_FALSE(choice->vulkan_fallback.has_value());
+  }
+}
+
+// macOS keeps Metal as the default and Vulkan as a saved option that falls back to Metal (VK24).
+TEST(EditorBackendDefaultTest, MacosStartsTheSavedChoice) {
+#if defined(__APPLE__) && defined(HAVE_METAL) && defined(HAVE_VULKAN)
+  EXPECT_FALSE(VulkanStartsEverySession());
+  const auto by_default = ChooseEditorBackendForStart(std::nullopt, std::nullopt);
+  ASSERT_TRUE(by_default.has_value());
+  EXPECT_EQ(by_default->backend, EditorBackend::Metal);
+  EXPECT_EQ(by_default->source, EditorBackendSource::Default);
+  EXPECT_FALSE(by_default->vulkan_fallback.has_value());
+
+  const auto saved_vulkan = ChooseEditorBackendForStart(std::nullopt, EditorBackend::Vulkan);
+  ASSERT_TRUE(saved_vulkan.has_value());
+  EXPECT_EQ(saved_vulkan->backend, EditorBackend::Vulkan);
+  EXPECT_EQ(saved_vulkan->source, EditorBackendSource::Settings);
+  EXPECT_EQ(saved_vulkan->vulkan_fallback, EditorBackend::Metal);
+#else
+  GTEST_SKIP() << "Needs a macOS build with Metal and Vulkan.";
 #endif
 }
 
@@ -130,44 +206,6 @@ TEST(EditorBackendDefaultTest, RecordedVulkanFallbackReasonIsReadable) {
   EXPECT_EQ(VulkanFallbackReason(), "no Vulkan 1.3 device");
   RecordVulkanFallback({});
   EXPECT_TRUE(VulkanFallbackReason().empty());
-}
-
-// Releases before VK19 wrote "opencl" as the first-start default; it moves to "vulkan". An
-// explicit CUDA choice and every other value stay.
-TEST(EditorBackendDefaultTest, StoredOpenClMovesToVulkanAndOtherValuesStay) {
-#if defined(_WIN32) && defined(HAVE_VULKAN)
-  EXPECT_EQ(StoredBackendAfterVulkanDefault("opencl"), "vulkan");
-  EXPECT_EQ(StoredBackendAfterVulkanDefault(" OpenCL "), "vulkan");
-#else
-  EXPECT_EQ(StoredBackendAfterVulkanDefault("opencl"), "opencl");
-#endif
-  EXPECT_EQ(StoredBackendAfterVulkanDefault("cuda"), "cuda");
-  EXPECT_EQ(StoredBackendAfterVulkanDefault("vulkan"), "vulkan");
-  EXPECT_EQ(StoredBackendAfterVulkanDefault("auto"), "auto");
-  EXPECT_EQ(StoredBackendAfterVulkanDefault(""), "");
-}
-
-TEST(EditorBackendDefaultTest, SavedOpenClMovesOnceAndALaterOpenClChoiceStays) {
-  QTemporaryDir directory;
-  ASSERT_TRUE(directory.isValid());
-  QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-  constexpr const char* kKey = "gpu/acceleratorBackend";
-  settings.setValue(QLatin1String(kKey), QStringLiteral("opencl"));
-
-  const QString first = ReadSavedBackendWithVulkanDefault(settings, kKey);
-#if defined(_WIN32) && defined(HAVE_VULKAN)
-  EXPECT_EQ(first, QStringLiteral("vulkan"));
-  EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), QStringLiteral("vulkan"));
-  EXPECT_TRUE(settings.value(QLatin1String(kVulkanDefaultAppliedSettingsKey)).toBool());
-
-  // The user selects OpenCL in Settings after the move: the value stays.
-  settings.setValue(QLatin1String(kKey), QStringLiteral("opencl"));
-  EXPECT_EQ(ReadSavedBackendWithVulkanDefault(settings, kKey), QStringLiteral("opencl"));
-  EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), QStringLiteral("opencl"));
-#else
-  EXPECT_EQ(first, QStringLiteral("opencl"));
-  EXPECT_FALSE(settings.contains(QLatin1String(kVulkanDefaultAppliedSettingsKey)));
-#endif
 }
 
 TEST(EditorBackendActiveTest, SetActiveEditorBackendIsReadable) {

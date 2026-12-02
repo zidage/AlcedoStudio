@@ -16,6 +16,8 @@ set(EDITOR_RHI_BACKEND_TYPE_SRCS
 )
 set(EDITOR_RHI_STARTUP_SRCS
     "${ALCEDO_EDITOR_RHI_ROOT}/editor_startup.cpp"
+    "${ALCEDO_EDITOR_RHI_ROOT}/vblank_update_gate.cpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vblank_update_gate.hpp"
 )
 if(WIN32 AND ALCEDO_CUDA_ENABLED)
     list(APPEND EDITOR_RHI_STARTUP_SRCS
@@ -41,6 +43,7 @@ set(EDITOR_RHI_UNIFIED_VIEWPORT_SRCS
     ${EDITOR_RHI_STARTUP_SRCS}
     "${ALCEDO_EDITOR_RHI_ROOT}/lease_target_adapters.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_lease_adapter.cpp"
+    "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_metal_lease_adapter.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/direct_present_queue.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/direct_frame_sink.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/viewport_mask_coverage_sink.cpp"
@@ -122,8 +125,9 @@ if(ALCEDO_METAL_ENABLED)
     target_link_libraries(EditorRhiViewport PUBLIC MetalContext alcedo::metal_cpp)
 endif()
 if(ALCEDO_VULKAN_ENABLED)
-    # The Vulkan pairing of the editor (#1036, phase VK18): the display device of VulkanContext,
-    # the shared frame images, and Qt Quick on Vulkan.
+    # The Vulkan pairing of the editor (#1036): the display device of VulkanContext, the shared
+    # frame images, and Qt Quick on Vulkan (Windows, phase VK18); the frame images as Metal
+    # textures of Qt Quick on Metal (macOS, phase VK24, with MetalContext and metal-cpp above).
     target_link_libraries(EditorRhiViewport PUBLIC VulkanContext)
 endif()
 if(APPLE)

@@ -447,6 +447,8 @@ void ExportService::ExportAll(
         }
       }
       if (finished == queue_size) {
+        // The Vulkan exports of the queue kept their device memory for the next export (#1283).
+        executors_.ReleaseBindings();
         try {
           callback(results);
         } catch (...) {

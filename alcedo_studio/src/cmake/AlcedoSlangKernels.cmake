@@ -97,7 +97,8 @@ function(alcedo_add_slang_kernels target)
 
     # Plan section 4.3 (VX1): SPIR-V 1.6, scalar layout, the kernel name as the entry point name.
     add_custom_command(
-        # The slangc depfile names the intermediate module, so it is an output of the rule too.
+        # The module is the first output: ninja expects the depfile to name it, and the inventory
+        # script rewrites the slangc depfile to name it.
         OUTPUT "${_module}" "${_inventory}" "${_work_module}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_work_dir}" "${_output_dir}"
         COMMAND "${ALCEDO_SLANGC_EXECUTABLE}" "${_source}"
@@ -111,6 +112,7 @@ function(alcedo_add_slang_kernels target)
                 "-DALCEDO_SLANG_GROUP=${ARG_GROUP}"
                 "-DALCEDO_SLANG_KERNELS=${_kernel_list}"
                 "-DALCEDO_SLANG_OUTPUT_DIR=${_output_dir}"
+                "-DALCEDO_SLANG_DEPFILE=${_depfile}"
                 -P "${_ALCEDO_SLANG_KERNELS_DIR}/write_slang_kernel_inventory.cmake"
         MAIN_DEPENDENCY "${_source}"
         DEPENDS "${_ALCEDO_SLANG_KERNELS_DIR}/write_slang_kernel_inventory.cmake"

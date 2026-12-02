@@ -5,10 +5,12 @@
 #include "vulkan/vulkan_pipeline_cache_store.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 #include <system_error>
 
 #include "utils/hash/sha256.hpp"
@@ -54,7 +56,48 @@ auto HexOf(std::span<const uint8_t> bytes) -> std::string {
   return text;
 }
 
+/// @p value as 8 lower-case hexadecimal digits.
+auto HexOf(uint32_t value) -> std::string {
+  const std::array<uint8_t, 4> bytes = {
+      static_cast<uint8_t>(value >> 24U), static_cast<uint8_t>(value >> 16U),
+      static_cast<uint8_t>(value >> 8U), static_cast<uint8_t>(value)};
+  return HexOf(std::span<const uint8_t>(bytes));
+}
+
+/// `vulkan_pipelines_<vendor>_<device>_`: the start of the file names of one device.
+auto DeviceFilePrefix(const VulkanPipelineCacheIdentity& identity) -> std::string {
+  return "vulkan_pipelines_" + HexOf(identity.vendor_id) + "_" + HexOf(identity.device_id) + "_";
+}
+
+constexpr std::string_view kFileExtension = ".bin";
+
 }  // namespace
+
+auto PipelineCacheFileName(const VulkanPipelineCacheIdentity& identity) -> std::string {
+  return DeviceFilePrefix(identity) + HexOf(identity.pipeline_cache_uuid) +
+         std::string(kFileExtension);
+}
+
+auto RemoveOtherDriverPipelineCacheFiles(const std::filesystem::path&       folder,
+                                         const VulkanPipelineCacheIdentity& identity)
+    -> std::size_t {
+  const std::string prefix  = DeviceFilePrefix(identity);
+  const std::string current = PipelineCacheFileName(identity);
+  std::error_code   ec;
+  std::size_t       removed = 0;
+  for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end;
+       it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (name == current || !name.starts_with(prefix) || !name.ends_with(kFileExtension)) {
+      continue;
+    }
+    std::error_code remove_error;
+    if (std::filesystem::remove(it->path(), remove_error) && !remove_error) {
+      ++removed;
+    }
+  }
+  return removed;
+}
 
 auto VulkanStoredPipelineCacheStatusName(VulkanStoredPipelineCacheStatus status) -> const char* {
   switch (status) {

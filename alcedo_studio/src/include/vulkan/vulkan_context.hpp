@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -34,12 +35,20 @@ struct VulkanInitializationOptions {
   bool                      enable_validation_layer = false;
   /// The folders of the kernel modules. Empty: `VulkanKernelFolderCandidatesOfThisProcess()`.
   std::optional<VulkanKernelFolderCandidates> kernel_folders;
-  /// The file of the `VkPipelineCache` data (plan section 4.1: in the application cache folder).
-  /// Empty: the pipeline cache is not read from or written to a file.
+  /// The file of the `VkPipelineCache` data. Empty: the file is `pipeline_cache_folder` /
+  /// `PipelineCacheFileName` of the selected device, or none without a folder.
   std::filesystem::path                       pipeline_cache_file;
-  /// Creates the display device of plan decision B5 for the Qt Quick window of the editor (phase
-  /// VK18, Windows): the instance gets the window surface extensions, and both devices get the
-  /// Win32 external memory extension for the frame images (`CreateVulkanSharedFrameImage`).
+  /// The folder of the pipeline cache files (plan section 4.1: the application cache folder). The
+  /// context reads and writes the file of the selected device and driver in it, and removes the
+  /// files of earlier drivers of that device (#1289). Empty with `pipeline_cache_file` empty: the
+  /// pipeline cache is not read from or written to a file.
+  std::filesystem::path                       pipeline_cache_folder;
+  /// The editor display. Windows: creates the display device of plan decision B5 for the Qt Quick
+  /// window of the editor (phase VK18): the instance gets the window surface extensions, and both
+  /// devices get the Win32 external memory extension for the frame images
+  /// (`CreateVulkanSharedFrameImage`). macOS (phase VK24): no display device; the pipeline device
+  /// must have `VK_EXT_metal_objects`, because Qt Quick displays with Metal and imports the frame
+  /// images as Metal textures.
   bool                                        create_display_device = false;
   /// Extensions that the display device enables when the device has them, in addition to
   /// `VK_KHR_swapchain` and `VK_KHR_external_memory_win32`. The editor passes
@@ -47,9 +56,14 @@ struct VulkanInitializationOptions {
   std::vector<std::string>                    display_device_extensions;
 
   /// The options of the application: `device_name_filter` from the environment variable
-  /// `ALCEDO_VULKAN_DEVICE`, and the validation layer in a debug build (`NDEBUG` not defined).
-  /// `pipeline_cache_file` stays empty: the application gives its cache folder.
+  /// `ALCEDO_VULKAN_DEVICE`, the validation layer in a debug build (`NDEBUG` not defined), and
+  /// `pipeline_cache_folder` from `SetProcessPipelineCacheFolder`.
   [[nodiscard]] static auto FromEnvironment() -> VulkanInitializationOptions;
+
+  /// The pipeline cache folder that `FromEnvironment` gives from now on in this process. The
+  /// application sets it at start, before a context exists: the editor start and the render
+  /// executors create the context, and the first one decides its options. Empty: no file.
+  static void SetProcessPipelineCacheFolder(std::filesystem::path folder);
 };
 
 /// The queue of the pipeline device. The render devices submit to @ref queue only through
@@ -186,17 +200,69 @@ class VulkanContext {
       -> uint32_t;
   /// True when the pipeline device has `VK_EXT_memory_priority` enabled.
   [[nodiscard]] auto PipelineMemoryPriorityEnabled() const -> bool;
+  /// True when the editor can display the frames of this context: the display device on Windows
+  /// (phase VK18), the exported `MTLDevice` on macOS (phase VK24).
+  [[nodiscard]] auto HasEditorDisplay() const -> bool;
+  /// macOS: the `MTLDevice` (`id<MTLDevice>`) of the pipeline device, exported with
+  /// `VK_EXT_metal_objects`; Qt Quick renders on it (phase VK24). Null elsewhere and on a device
+  /// without the extension. The context keeps it valid.
+  [[nodiscard]] auto MetalDevice() const -> void* { return metal_device_; }
+  /**
+   * @brief macOS: the `MTLTexture` (`id<MTLTexture>`) of @p image, an image of the pipeline device
+   * created with `VkExportMetalObjectCreateInfoEXT` and bound to its memory (phase VK24).
+   * The texture is valid while the image is; it is not retained for the caller.
+   * @throws std::runtime_error Without `VK_EXT_metal_objects`, on another platform, or when the
+   *         image exports no texture.
+   */
+  [[nodiscard]] auto ExportMetalTexture(VkImage image) const -> void*;
+  /// A timestamp of the pipeline device and the time of `std::chrono::steady_clock` at one moment.
+  struct PipelineClockSample {
+    std::uint64_t device_ticks = 0;
+    std::int64_t  host_ns      = 0;
+  };
+  /**
+   * @brief Samples the device clock of the pipeline device and the host clock together
+   * (`VK_KHR_calibrated_timestamps` or `VK_EXT_calibrated_timestamps`), so timestamps of the
+   * pipeline queue map to host time. The preview diagnostics use it (#1269).
+   * @return None without the extension, without a host time domain, or when the call fails.
+   */
+  [[nodiscard]] auto SamplePipelineClock() const -> std::optional<PipelineClockSample>;
+
+  /// One finished batch of the pipeline queue, in steady_clock ns (preview diagnostics, #1269).
+  struct QueueBatchTrace {
+    /// The name its command context gave (`VulkanCommandContext::SetQueueTraceSource`).
+    const char*  source    = "";
+    std::int64_t submit_ns = 0;
+    std::int64_t start_ns  = 0;
+    std::int64_t end_ns    = 0;
+  };
+  /// From the first call on, every command context timestamps each of its batches.
+  void               EnableQueueTrace() noexcept;
+  [[nodiscard]] auto QueueTraceEnabled() const noexcept -> bool;
+  /// Keeps @p batch among the last 256 finished batches.
+  void               NoteQueueBatch(const QueueBatchTrace& batch);
+  /// The kept batches whose GPU time overlaps [@p from_ns, @p to_ns), in start order.
+  [[nodiscard]] auto QueueBatchesBetween(std::int64_t from_ns, std::int64_t to_ns) const
+      -> std::vector<QueueBatchTrace>;
   /// True when the instance has `VK_LAYER_KHRONOS_validation`.
   [[nodiscard]] auto ValidationLayerEnabled() const -> bool {
     return debug_messenger_ != VK_NULL_HANDLE;
   }
   /// The shader modules of the pipeline device (kernel folder of the options).
   [[nodiscard]] auto ShaderModules() -> VulkanShaderModuleRegistry& { return *shader_modules_; }
-  /// The compute pipelines of the pipeline device. `Destroy` writes its data to the
-  /// `pipeline_cache_file` of the options.
+  /// The compute pipelines of the pipeline device. `StorePipelineCache` and `Destroy` write its
+  /// data to the pipeline cache file.
   [[nodiscard]] auto ComputePipelines() -> VulkanComputePipelineCache& {
     return *compute_pipelines_;
   }
+  /**
+   * @brief Writes the pipeline cache data to the pipeline cache file when a pipeline was created
+   * after the file was read or last written. The application calls it at exit, after its renders
+   * have ended: the context of the application is not destroyed at exit (see `Destroy`), so
+   * `Destroy` does not write the file then. A failure is a log warning; the next start compiles
+   * the missing pipelines again. Thread safety: as `VulkanComputePipelineCache::StoreToDisk`.
+   */
+  void StorePipelineCache() noexcept;
 
  private:
   VulkanContext() = default;
@@ -222,10 +288,21 @@ class VulkanContext {
   std::mutex               pipeline_queue_mutex_;
   VolkDeviceTable          pipeline_device_functions_{};
   std::vector<std::string> pipeline_device_extensions_;
+  /// `vkGetCalibratedTimestampsKHR` (or the EXT form) of the pipeline device; null without it.
+  PFN_vkGetCalibratedTimestampsKHR calibrated_timestamps_ = nullptr;
+  /// The host time domain of @ref calibrated_timestamps_ (the clock of `steady_clock`).
+  VkTimeDomainKHR                  host_time_domain_      = VK_TIME_DOMAIN_DEVICE_KHR;
+  std::atomic<bool>                queue_trace_enabled_{false};
+  mutable std::mutex               queue_trace_mutex_;
+  std::vector<QueueBatchTrace>     queue_trace_;
+  std::size_t                      queue_trace_next_ = 0;
   std::vector<std::string> instance_extensions_;
   VulkanDisplayQueue       display_queue_;
   VolkDeviceTable          display_device_functions_{};
   std::vector<std::string> display_device_extensions_;
+  /// macOS: the exported MTLDevice and `vkExportMetalObjectsEXT` of the pipeline device.
+  void*                    metal_device_         = nullptr;
+  PFN_vkVoidFunction       export_metal_objects_ = nullptr;
   VmaAllocator             pipeline_allocator_ = VK_NULL_HANDLE;
   std::unique_ptr<VulkanShaderModuleRegistry> shader_modules_;
   std::unique_ptr<VulkanComputePipelineCache> compute_pipelines_;

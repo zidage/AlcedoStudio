@@ -53,6 +53,9 @@ ColumnLayout {
         { subject: qsTr("Neural demosaicing"), links: [
             { name: "mgharbi/demosaicnet", url: "https://github.com/mgharbi/demosaicnet" },
             { name: "Gharbi et al., 2016", url: "https://groups.csail.mit.edu/graphics/demosaicnet/" } ] },
+        { subject: qsTr("Highlight reconstruction"), links: [
+            { name: "Zhang and Brainard, 2004", detail: "JOSA A",
+              url: "https://doi.org/10.1364/JOSAA.21.002301" } ] },
         { subject: qsTr("Inpaint-opposed highlight reconstruction"), links: [
             { name: "darktable",
               url: "https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c" },

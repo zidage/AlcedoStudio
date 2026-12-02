@@ -8,11 +8,14 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <future>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 
+#include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_device_capabilities.hpp"
@@ -61,6 +64,43 @@ auto PackedImageRegion(VkDeviceSize buffer_offset, std::int32_t x, std::int32_t 
 void FlushStaging(VmaAllocator allocator, const VulkanStagingRange& range) {
   ThrowIfVulkanError(vmaFlushAllocation(allocator, range.allocation, range.offset, range.bytes),
                      "vmaFlushAllocation");
+}
+
+/**
+ * Copies @p bytes from staging memory to the host in up to kDownloadCopyParts parts on as many
+ * threads (#1283): the copy into new host memory is bound by its page faults, which the parts
+ * take in parallel. A copy below two parts of kDownloadCopyPartBytes is one memcpy.
+ */
+void CopyFromStaging(std::byte* destination, const std::byte* source, std::size_t bytes) {
+  constexpr std::size_t kDownloadCopyParts     = 4;
+  constexpr std::size_t kDownloadCopyPartBytes = std::size_t{8} << 20;
+  const std::size_t     parts = std::min(kDownloadCopyParts, bytes / kDownloadCopyPartBytes);
+  if (parts < 2) {
+    std::memcpy(destination, source, bytes);
+    return;
+  }
+  const std::size_t part = (bytes / parts + 4095) & ~std::size_t{4095};
+  std::array<std::future<void>, kDownloadCopyParts> others;
+  std::size_t                                       copied = part;
+  for (std::size_t index = 1; index < parts && copied < bytes; ++index) {
+    const std::size_t begin = copied;
+    const std::size_t size  = std::min(part, bytes - begin);
+    try {
+      others[index] = std::async(std::launch::async, [destination, source, begin, size] {
+        std::memcpy(destination + begin, source + begin, size);
+      });
+    } catch (const std::system_error&) {
+      // No thread for the part: this thread copies it.
+      std::memcpy(destination + begin, source + begin, size);
+    }
+    copied += size;
+  }
+  std::memcpy(destination, source, std::min(part, bytes));
+  for (auto& other : others) {
+    if (other.valid()) {
+      other.get();
+    }
+  }
 }
 
 }  // namespace
@@ -215,10 +255,12 @@ VulkanBackend::~VulkanBackend() {
   dummy_lut_.Reset();
   dummy_rgba32f_image_.Reset();
   dummy_r8_image_.Reset();
+  keep_freed_memory_ = false;
   for (auto& resource : retired_) {
     DestroyResource(resource);
   }
   retired_.clear();
+  ReleaseKeptMemory();
 }
 
 auto VulkanBackend::MaxSlabBytes() const -> std::size_t {
@@ -267,7 +309,8 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
   const VmaBudget budget = ReadHeapBudget();
   const auto      limit =
       budget.budget > kBudgetReserveBytes ? budget.budget - kBudgetReserveBytes : VkDeviceSize{0};
-  if (budget.usage + bytes > limit) {
+  if (bytes > limit) {
+    // No state of the heap can hold this allocation in device memory.
     std::ostringstream message;
     message << operation << ": " << bytes
             << " bytes are above the memory limit: the device-local heap has " << budget.usage
@@ -275,6 +318,14 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
             << " minus a reserve of " << kBudgetReserveBytes << ")";
     ThrowAllocationFailure(operation, bytes, message.str());
   }
+  // Above the limit with the memory in use the allocation goes on: Windows moves a part of the
+  // process to shared memory, which is slow and still renders the photo (#1271; CUDA and OpenCL
+  // have no check either). One line marks each time the heap goes above the limit.
+  const bool above = budget.usage + bytes > limit;
+  if (above && !above_budget_) {
+    gpu_memory_log::AboveBudget(kName, operation, bytes, QueryDeviceMemory(), AllocationTotals());
+  }
+  above_budget_ = above;
 }
 
 void VulkanBackend::NoteAllocation(std::size_t bytes) {
@@ -311,7 +362,9 @@ auto VulkanBackend::CreateBufferWithPriority(std::size_t bytes, float priority) 
     return {};
   }
   constexpr const char* kOperation = "VulkanBackend::CreateBuffer";
-  CheckMemoryLimit(kOperation, bytes);
+  if (!keep_freed_memory_) {
+    CheckMemoryLimit(kOperation, bytes);
+  }
   if (bytes > MaxSlabBytes()) {
     std::ostringstream message;
     message << kOperation << ": size " << bytes << " exceeds the device max buffer size "
@@ -325,27 +378,44 @@ auto VulkanBackend::CreateBufferWithPriority(std::size_t bytes, float priority) 
   buffer_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                       VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                       VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-  VmaAllocationCreateInfo allocation_info{};
-  allocation_info.usage        = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-  allocation_info.priority     = priority;
-  VkBuffer          buffer     = VK_NULL_HANDLE;
-  VmaAllocation     allocation = VK_NULL_HANDLE;
-  VmaAllocationInfo result{};
-  if (const VkResult status = vmaCreateBuffer(allocator_, &buffer_info, &allocation_info, &buffer,
-                                              &allocation, &result);
-      status != VK_SUCCESS) {
-    std::ostringstream message;
-    message << kOperation << ": vmaCreateBuffer failed: " << vulkan::VulkanResultName(status)
-            << " size=" << bytes;
-    ThrowAllocationFailure(kOperation, bytes, message.str());
+  VkBuffer      buffer     = VK_NULL_HANDLE;
+  VmaAllocation allocation = VK_NULL_HANDLE;
+  if (keep_freed_memory_) {
+    ThrowIfVulkanError(functions_->vkCreateBuffer(device_, &buffer_info, nullptr, &buffer),
+                       "vkCreateBuffer");
+    try {
+      VkMemoryRequirements requirements{};
+      functions_->vkGetBufferMemoryRequirements(device_, buffer, &requirements);
+      allocation = AcquireKeepableMemory(requirements, priority, kOperation);
+      ThrowIfVulkanError(vmaBindBufferMemory(allocator_, allocation, buffer),
+                         "vmaBindBufferMemory");
+    } catch (...) {
+      functions_->vkDestroyBuffer(device_, buffer, nullptr);
+      FreeKeepableMemory(allocation);
+      throw;
+    }
+  } else {
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage    = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+    allocation_info.priority = priority;
+    VmaAllocationInfo result{};
+    if (const VkResult status = vmaCreateBuffer(allocator_, &buffer_info, &allocation_info, &buffer,
+                                                &allocation, &result);
+        status != VK_SUCCESS) {
+      std::ostringstream message;
+      message << kOperation << ": vmaCreateBuffer failed: " << vulkan::VulkanResultName(status)
+              << " size=" << bytes;
+      ThrowAllocationFailure(kOperation, bytes, message.str());
+    }
+    NoteAllocation(static_cast<std::size_t>(result.size));
   }
   VkBufferDeviceAddressInfo address_info{};
   address_info.sType  = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
   address_info.buffer = buffer;
   const auto address  = functions_->vkGetBufferDeviceAddress(device_, &address_info);
-  NoteAllocation(static_cast<std::size_t>(result.size));
   ++buffer_create_count_;
   vulkan::NoteVulkanBufferCreation();
+  vulkan::NoteVulkanBufferBytes(bytes);
   return Buffer{this, buffer, allocation, address, bytes, next_resource_id_++};
 }
 
@@ -365,11 +435,17 @@ auto VulkanBackend::CreateTexture2DWithPriority(std::uint32_t width, std::uint32
   if (bytes == 0) {
     return {};
   }
+  const auto allocation_start =
+      diag::PreviewPerformanceEnabled() && diag::PreviewPerformance::CurrentRequestId() != 0
+          ? diag::PreviewPerformance::NowNs()
+          : 0;
   if (ConsumeInjectedFailure(allocations_before_failure_)) {
     throw std::runtime_error("VulkanBackend::CreateTexture2D: injected failure");
   }
   constexpr const char* kOperation = "VulkanBackend::CreateTexture2D";
-  CheckMemoryLimit(kOperation, bytes);
+  if (!keep_freed_memory_) {
+    CheckMemoryLimit(kOperation, bytes);
+  }
   if (width > max_image_dimension_ || height > max_image_dimension_) {
     std::ostringstream message;
     message << kOperation << ": " << width << "x" << height
@@ -398,19 +474,36 @@ auto VulkanBackend::CreateTexture2DWithPriority(std::uint32_t width, std::uint32
                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   image_info.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
   image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-  VmaAllocationCreateInfo allocation_info{};
-  allocation_info.usage        = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-  allocation_info.priority     = priority;
-  VkImage           image      = VK_NULL_HANDLE;
-  VmaAllocation     allocation = VK_NULL_HANDLE;
-  VmaAllocationInfo result{};
-  if (const VkResult status =
-          vmaCreateImage(allocator_, &image_info, &allocation_info, &image, &allocation, &result);
-      status != VK_SUCCESS) {
-    std::ostringstream message;
-    message << kOperation << ": vmaCreateImage failed: " << vulkan::VulkanResultName(status)
-            << " size=" << width << "x" << height << " format=" << TextureFormatName(format);
-    ThrowAllocationFailure(kOperation, bytes, message.str());
+  VkImage       image      = VK_NULL_HANDLE;
+  VmaAllocation allocation = VK_NULL_HANDLE;
+  const bool    keepable   = keep_freed_memory_;
+  if (keepable) {
+    ThrowIfVulkanError(functions_->vkCreateImage(device_, &image_info, nullptr, &image),
+                       "vkCreateImage");
+    try {
+      VkMemoryRequirements requirements{};
+      functions_->vkGetImageMemoryRequirements(device_, image, &requirements);
+      allocation = AcquireKeepableMemory(requirements, priority, kOperation);
+      ThrowIfVulkanError(vmaBindImageMemory(allocator_, allocation, image), "vmaBindImageMemory");
+    } catch (...) {
+      functions_->vkDestroyImage(device_, image, nullptr);
+      FreeKeepableMemory(allocation);
+      throw;
+    }
+  } else {
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage    = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+    allocation_info.priority = priority;
+    VmaAllocationInfo result{};
+    if (const VkResult status =
+            vmaCreateImage(allocator_, &image_info, &allocation_info, &image, &allocation, &result);
+        status != VK_SUCCESS) {
+      std::ostringstream message;
+      message << kOperation << ": vmaCreateImage failed: " << vulkan::VulkanResultName(status)
+              << " size=" << width << "x" << height << " format=" << TextureFormatName(format);
+      ThrowAllocationFailure(kOperation, bytes, message.str());
+    }
+    NoteAllocation(static_cast<std::size_t>(result.size));
   }
 
   VkImageViewCreateInfo view_info{};
@@ -422,12 +515,21 @@ auto VulkanBackend::CreateTexture2DWithPriority(std::uint32_t width, std::uint32
   VkImageView view           = VK_NULL_HANDLE;
   if (const VkResult status = functions_->vkCreateImageView(device_, &view_info, nullptr, &view);
       status != VK_SUCCESS) {
-    vmaDestroyImage(allocator_, image, allocation);
+    if (keepable) {
+      functions_->vkDestroyImage(device_, image, nullptr);
+      FreeKeepableMemory(allocation);
+    } else {
+      vmaDestroyImage(allocator_, image, allocation);
+    }
     ThrowIfVulkanError(status, "vkCreateImageView");
   }
-  NoteAllocation(static_cast<std::size_t>(result.size));
   ++texture_create_count_;
   vulkan::NoteVulkanImageCreation();
+  if (allocation_start != 0) {
+    diag::PreviewPerformance::NoteTextureAllocation(
+        width, height, TextureFormatName(format),
+        diag::PreviewPerformance::NowNs() - allocation_start);
+  }
   return Texture2D{this,  image,  view,   allocation,          bytes,
                    width, height, format, next_resource_id_++, priority};
 }
@@ -460,6 +562,39 @@ void VulkanBackend::Retire(RetiredResource resource, std::uint64_t image_resourc
 }
 
 void VulkanBackend::DestroyResource(RetiredResource& resource) noexcept {
+  if (const auto keepable = keepable_.find(resource.allocation); keepable != keepable_.end()) {
+    // The resource has memory of its own requirements (SetKeepFreedMemory): the memory can stay
+    // for another resource.
+    if (resource.view != VK_NULL_HANDLE) {
+      functions_->vkDestroyImageView(device_, resource.view, nullptr);
+    }
+    if (resource.image != VK_NULL_HANDLE) {
+      functions_->vkDestroyImage(device_, resource.image, nullptr);
+    } else {
+      functions_->vkDestroyBuffer(device_, resource.buffer, nullptr);
+    }
+    vulkan::NoteVulkanResourceDestruction();
+    const float priority = keepable->second;
+    keepable_.erase(keepable);
+    bool kept = false;
+    if (keep_freed_memory_) {
+      try {
+        VmaAllocationInfo info{};
+        vmaGetAllocationInfo(allocator_, resource.allocation, &info);
+        kept_.push_back(KeptMemory{resource.allocation, static_cast<std::size_t>(info.size),
+                                   info.offset, info.memoryType, priority, kept_generation_});
+        kept_bytes_ += static_cast<std::size_t>(info.size);
+        kept = true;
+      } catch (...) {
+        // Without memory for the list entry the memory is freed.
+      }
+    }
+    if (!kept) {
+      FreeAllocation(resource.allocation);
+    }
+    resource = {};
+    return;
+  }
   VmaAllocationInfo info{};
   vmaGetAllocationInfo(allocator_, resource.allocation, &info);
   if (resource.view != VK_NULL_HANDLE) {
@@ -487,6 +622,130 @@ void VulkanBackend::DestroyCompletedRetired() noexcept {
     }
   }
   retired_.erase(keep, retired_.end());
+}
+
+auto VulkanBackend::AcquireKeepableMemory(const VkMemoryRequirements& requirements, float priority,
+                                          const char* operation) -> VmaAllocation {
+  // The smallest kept memory that holds the requirements and is at most twice their size.
+  auto best = kept_.end();
+  for (auto it = kept_.begin(); it != kept_.end(); ++it) {
+    const bool fits = it->priority == priority &&
+                      (requirements.memoryTypeBits & (1U << it->memory_type)) != 0 &&
+                      it->size >= requirements.size && it->size <= 2 * requirements.size &&
+                      it->offset % requirements.alignment == 0;
+    if (fits && (best == kept_.end() || it->size < best->size)) {
+      best = it;
+    }
+  }
+  if (best != kept_.end()) {
+    const VmaAllocation allocation = best->allocation;
+    keepable_.emplace(allocation, priority);
+    kept_bytes_ -= std::min(kept_bytes_, best->size);
+    kept_.erase(best);
+    ++kept_reuse_count_;
+    return allocation;
+  }
+  // A large allocation has room for a resource of about its size: the image of a photo of the
+  // other orientation has other padding, and it fits the memory of this one later.
+  VkMemoryRequirements allocated = requirements;
+  if (allocated.size >= kKeptMemoryHeadroomMinBytes) {
+    constexpr VkDeviceSize kMiB = VkDeviceSize{1} << 20;
+    allocated.size =
+        (allocated.size + allocated.size / kKeptMemoryHeadroomDivisor + kMiB - 1) / kMiB * kMiB;
+  }
+  const auto bytes = static_cast<std::size_t>(allocated.size);
+  MakeRoomForAllocation(bytes);
+  CheckMemoryLimit(operation, bytes);
+  VmaAllocationCreateInfo allocation_info{};
+  allocation_info.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  allocation_info.priority      = priority;
+  VmaAllocation     allocation  = VK_NULL_HANDLE;
+  VmaAllocationInfo result{};
+  if (const VkResult status =
+          vmaAllocateMemory(allocator_, &allocated, &allocation_info, &allocation, &result);
+      status != VK_SUCCESS) {
+    std::ostringstream message;
+    message << operation << ": vmaAllocateMemory failed: " << vulkan::VulkanResultName(status)
+            << " size=" << bytes;
+    ThrowAllocationFailure(operation, bytes, message.str());
+  }
+  try {
+    keepable_.emplace(allocation, priority);
+  } catch (...) {
+    vmaFreeMemory(allocator_, allocation);
+    throw;
+  }
+  NoteAllocation(static_cast<std::size_t>(result.size));
+  return allocation;
+}
+
+void VulkanBackend::FreeKeepableMemory(VmaAllocation allocation) noexcept {
+  if (allocation == VK_NULL_HANDLE) {
+    return;
+  }
+  keepable_.erase(allocation);
+  FreeAllocation(allocation);
+}
+
+void VulkanBackend::FreeAllocation(VmaAllocation allocation) noexcept {
+  VmaAllocationInfo info{};
+  vmaGetAllocationInfo(allocator_, allocation, &info);
+  vmaFreeMemory(allocator_, allocation);
+  live_bytes_ -= std::min(live_bytes_, static_cast<std::size_t>(info.size));
+  --live_allocations_;
+  ++free_count_;
+}
+
+void VulkanBackend::SetKeepFreedMemory(bool keep) {
+  keep_freed_memory_ = keep;
+  if (!keep) {
+    ReleaseKeptMemory();
+    return;
+  }
+  // A new use starts: memory kept in the use before the last one that no creation took since
+  // has a size that the photos of the queue no longer need.
+  ++kept_generation_;
+  auto stays = kept_.begin();
+  for (auto& memory : kept_) {
+    if (memory.generation + 1 < kept_generation_) {
+      kept_bytes_ -= std::min(kept_bytes_, memory.size);
+      FreeAllocation(memory.allocation);
+    } else {
+      *stays++ = memory;
+    }
+  }
+  kept_.erase(stays, kept_.end());
+}
+
+void VulkanBackend::ReleaseKeptMemory() noexcept {
+  for (const auto& memory : kept_) {
+    FreeAllocation(memory.allocation);
+  }
+  kept_.clear();
+  kept_bytes_ = 0;
+  if (kept_outside_release_) {
+    const auto release = std::move(kept_outside_release_);
+    kept_outside_release_ = nullptr;
+    release();
+  }
+}
+
+void VulkanBackend::KeepMemoryOutsideTheDevice(std::function<void()> release) {
+  kept_outside_release_ = std::move(release);
+}
+
+void VulkanBackend::MakeRoomForAllocation(std::size_t bytes) noexcept {
+  if (kept_.empty() && !kept_outside_release_) {
+    return;
+  }
+  const bool above_application_limit =
+      memory_limit_bytes_ != 0 && live_bytes_ + bytes > memory_limit_bytes_;
+  const VmaBudget budget = ReadHeapBudget();
+  const auto      limit =
+      budget.budget > kBudgetReserveBytes ? budget.budget - kBudgetReserveBytes : VkDeviceSize{0};
+  if (above_application_limit || budget.usage + bytes > limit) {
+    ReleaseKeptMemory();
+  }
 }
 
 void VulkanBackend::NoteRecordingOpened(CommandContext& command_context) {
@@ -763,6 +1022,7 @@ void VulkanBackend::PresentTexture2D(const Texture2D& src, VkImage target,
   barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
   functions_->vkCmdPipelineBarrier2(command_buffer, &dependency);
   command_context.NoteWrite();
+  command_context.preview_display_copy_ = true;
   SynchronizeRecordedWork(command_context);
 }
 
@@ -770,10 +1030,31 @@ void VulkanBackend::DownloadTexture2DInBands(const Texture2D& texture, std::span
                                              CommandContext& command_context) {
   // The export split (plan section 4.2): each band of rows is a copy, a submission, and a wait
   // of its own, so the copy of a full-resolution image over the bus stays in the budget.
+  // The host copies a band out of its staging memory while the device copies the next band
+  // (#1283): one submission is still in flight, and the staging memory of a band is recycled
+  // only after the host copy of the band.
   const std::size_t   row_bytes = out.size() / texture.Height();
   const std::uint32_t units =
       (texture.Height() + kVulkanDownloadBandRows - 1) / kVulkanDownloadBandRows;
   const VulkanBandKey key{VulkanBandKind::Download, row_bytes, texture.Width()};
+  struct CompletedBand {
+    std::size_t        offset = 0;
+    std::size_t        bytes  = 0;
+    VulkanStagingRange staging;
+    std::uint64_t      serial = 0;
+  };
+  std::optional<CompletedBand> completed;
+
+  const auto                   copy_completed = [&] {
+    const VulkanStagingRange& staging = completed->staging;
+    ThrowIfVulkanError(
+        vmaInvalidateAllocation(allocator_, staging.allocation, staging.offset, staging.bytes),
+        "vmaInvalidateAllocation");
+    CopyFromStaging(out.data() + completed->offset, staging.mapped, completed->bytes);
+    vulkan::NoteVulkanDownload(completed->bytes);
+    command_context.RecycleStaging(completed->serial);
+    completed.reset();
+  };
   for (std::uint32_t first = 0; first < units;) {
     const VulkanBandPlan plan = command_context.PlanBand(*this, key, units - first);
     const std::uint32_t  row  = first * kVulkanDownloadBandRows;
@@ -792,16 +1073,17 @@ void VulkanBackend::DownloadTexture2DInBands(const Texture2D& texture, std::span
     command_context.NoteWrite();
     command_context.EndBand(*this, command_buffer, key, plan, false, "download");
     SubmitRecording(command_context);
+    if (completed.has_value()) {
+      copy_completed();
+    }
     const std::uint64_t serial = command_context.WaitSubmittedBatches();
     completed_batch_           = std::max(completed_batch_, serial);
     ++wait_count_;
-    ThrowIfVulkanError(
-        vmaInvalidateAllocation(allocator_, staging.allocation, staging.offset, staging.bytes),
-        "vmaInvalidateAllocation");
-    std::memcpy(out.data() + row * row_bytes, staging.mapped, bytes);
-    vulkan::NoteVulkanDownload(bytes);
-    command_context.RecycleStaging(serial);
+    completed = CompletedBand{row * row_bytes, bytes, staging, serial};
     first += plan.units;
+  }
+  if (completed.has_value()) {
+    copy_completed();
   }
   DestroyCompletedRetired();
 }
@@ -1053,6 +1335,7 @@ void VulkanBackend::ResetCounters() {
   h2d_bytes_            = 0;
   d2h_copy_count_       = 0;
   lut_upload_bytes_     = 0;
+  kept_reuse_count_     = 0;
   last_h2d_ranges_.clear();
   last_texture_rectangles_.clear();
 }

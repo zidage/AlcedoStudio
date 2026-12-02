@@ -308,8 +308,9 @@ void ExecuteCudaSensorDemosaicAndPack(CudaRenderDevice& device, const PreparedRa
                                       const DevelopPayload& params, cv::cuda::GpuMat linear,
                                       cv::cuda::GpuMat packed, cv::cuda::Stream& stream) {
   const bool hlr = params.highlights_reconstruct;
-  const auto method =
-      ResolveDevelopDemosaicMethod(params, input.cfa_pattern.kind, input.downsample_passes);
+  const auto method = ResolveDevelopDemosaicMethod(params, input.cfa_pattern.kind,
+                                                   input.downsample_passes,
+                                                   DevelopDemosaicSupport{});
   if (method == RawDemosaicMethod::NeuralEngine) {
     diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
     DemosaicNeuralEngine(device, input, linear, packed, hlr, stream);

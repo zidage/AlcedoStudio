@@ -188,6 +188,10 @@
         <translation>神经网络去马赛克</translation>
     </message>
     <message>
+        <source>Highlight reconstruction</source>
+        <translation>高光重建</translation>
+    </message>
+    <message>
         <source>Inpaint-opposed highlight reconstruction</source>
         <translation>Inpaint-opposed 高光重建</translation>
     </message>
@@ -1587,12 +1591,12 @@ Alcedo 将改用 %1。</translation>
 
 %1
 
-Alcedo uses OpenCL instead.</source>
+Alcedo uses %2 instead.</source>
         <translation>本机无法启动 Vulkan。
 
 %1
 
-Alcedo 改用 OpenCL。</translation>
+Alcedo 改用 %2。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -8647,6 +8651,16 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+15"/>
+        <source>In use</source>
+        <translation>当前使用</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Fallback backend</source>
+        <translation>备用后端</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Backend</source>
         <translation>后端</translation>
     </message>

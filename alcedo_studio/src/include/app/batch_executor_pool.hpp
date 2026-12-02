@@ -30,8 +30,9 @@ namespace alcedo {
  * Executors are created on first take with the accelerator preference captured at construction; a
  * preference whose backend is unavailable fails that render with the real error. Each batch render
  * releases its resources when it ends (ExecutorRole::Batch), so an idle executor holds only its
- * device. Every executor resolves Color Grade LUT references and reads AI Mask assets through
- * the resolver and the reader given here.
+ * device, and on Vulkan the memory that an export keeps for the next export of its queue until
+ * the owner calls ReleaseBindings (#1283). Every executor resolves Color Grade LUT references and
+ * reads AI Mask assets through the resolver and the reader given here.
  *
  * Thread: Take and Return are safe to call from any thread.
  */
@@ -74,6 +75,34 @@ class BatchExecutorPool {
       idle_[index] = true;
     }
     cv_.notify_one();
+  }
+
+  /**
+   * @brief Release the binding of each created executor (PipelineExecutor::ReleaseBinding), with
+   *        the device memory that the Vulkan exports of a queue keep for the next export (#1283).
+   *
+   * The owner calls it when its queue ends. Each executor is taken in turn, so the call waits for
+   * a render in progress on it. A release error is not reported: the next render releases again.
+   */
+  void ReleaseBindings() {
+    for (std::size_t index = 0; index < slots_.size(); ++index) {
+      std::shared_ptr<PipelineExecutor> executor;
+      {
+        std::unique_lock lock(mutex_);
+        cv_.wait(lock, [&] { return static_cast<bool>(idle_[index]); });
+        if (!slots_[index]) {
+          continue;
+        }
+        idle_[index] = false;
+        executor     = slots_[index];
+      }
+      try {
+        std::unique_lock render_lock(executor->GetRenderLock());
+        executor->ReleaseBinding();
+      } catch (...) {
+      }
+      Return(index);
+    }
   }
 
  private:

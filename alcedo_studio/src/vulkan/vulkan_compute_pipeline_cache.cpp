@@ -208,6 +208,7 @@ auto VulkanComputePipelineCache::Pipeline(const VulkanKernelDescriptor& descript
     throw;
   }
   NoteVulkanPipelineCreation();
+  ++created_since_store_;
   if (layout == kernel_layouts_.end()) {
     kernel_layouts_.emplace(key.kernel,
                             KernelLayout{std::move(bindings), descriptor.push_constant_bytes});
@@ -216,12 +217,15 @@ auto VulkanComputePipelineCache::Pipeline(const VulkanKernelDescriptor& descript
   return inserted->second->pipeline;
 }
 
-void VulkanComputePipelineCache::StoreToDisk() {
+auto VulkanComputePipelineCache::StoreToDisk() -> bool {
   if (cache_file_.empty()) {
-    return;
+    return false;
   }
   std::lock_guard lock(mutex_);
-  std::size_t     size = 0;
+  if (created_since_store_ == 0) {
+    return false;
+  }
+  std::size_t size = 0;
   ThrowIfVulkanError(
       device_.functions->vkGetPipelineCacheData(device_.device, pipeline_cache_, &size, nullptr),
       "vkGetPipelineCacheData");
@@ -231,6 +235,8 @@ void VulkanComputePipelineCache::StoreToDisk() {
                      "vkGetPipelineCacheData");
   data.resize(size);
   WriteStoredPipelineCacheData(cache_file_, data);
+  created_since_store_ = 0;
+  return true;
 }
 
 }  // namespace alcedo::vulkan

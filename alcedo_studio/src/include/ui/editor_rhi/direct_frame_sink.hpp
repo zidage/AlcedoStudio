@@ -23,7 +23,7 @@ class EditorViewportItem;
 // Production IFrameSink for the unified QML editor.
 //
 // CUDA / OpenCL: EnsureSize → MapResourceForWrite → GPU write → UnmapResource →
-// NotifyFrameReady against the fixed three-slot DirectPresentQueue.
+// NotifyFrameReady against the fixed four-slot DirectPresentQueue.
 // OpenCL readback: SubmitHostFrame queues a shared host-memory frame for
 // QRhi texture upload on the scene-graph thread.
 //

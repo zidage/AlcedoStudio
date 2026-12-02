@@ -323,6 +323,81 @@ TEST_F(VulkanComputePipelineCacheTest, DamagedCacheFileIsReportedAndNotUsed) {
             VK_NULL_HANDLE);
 }
 
+// --- Pipeline cache folder of the application (#1289) -----------------------------------------
+
+TEST_F(VulkanComputePipelineCacheTest, CacheFolderKeepsTheFileOfThisDeviceAndDriver) {
+  TemporaryFolder folder("pipeline_cache_folder");
+  auto            options       = OptionsOfThisRun();
+  options.pipeline_cache_folder = folder.Path();
+  auto&      context            = VulkanContext::Create(options);
+  const auto identity           = IdentityOf(context);
+  const auto expected_file      = folder.Path() / PipelineCacheFileName(identity);
+  EXPECT_EQ(context.ComputePipelines().CacheFile(), expected_file);
+  EXPECT_EQ(context.ComputePipelines().StoredDataStatus(), VulkanStoredPipelineCacheStatus::NoFile);
+
+  // No pipeline yet: nothing to write.
+  EXPECT_FALSE(context.ComputePipelines().StoreToDisk());
+  EXPECT_FALSE(std::filesystem::exists(expected_file));
+
+  (void)context.ComputePipelines().Pipeline(test_fill_kernels::FillBufferDescriptor());
+  context.StorePipelineCache();
+  const auto stored = ReadStoredPipelineCacheData(expected_file, identity);
+  ASSERT_EQ(stored.status, VulkanStoredPipelineCacheStatus::Loaded) << stored.detail;
+  // The file has each pipeline of the cache: a second store writes nothing.
+  EXPECT_FALSE(context.ComputePipelines().StoreToDisk());
+  VulkanContext::Destroy();
+
+  // The next context of this device reads the file.
+  auto& next = VulkanContext::Create(options);
+  EXPECT_EQ(next.ComputePipelines().StoredDataStatus(), VulkanStoredPipelineCacheStatus::Loaded);
+}
+
+TEST_F(VulkanComputePipelineCacheTest, CacheFolderRemovesTheFilesOfAnEarlierDriverOfThisDevice) {
+  TemporaryFolder folder("pipeline_cache_earlier_driver");
+  auto            identity = IdentityOf(CreateContext());
+  VulkanContext::Destroy();
+
+  auto earlier_driver = identity;
+  earlier_driver.pipeline_cache_uuid[0] ^= 0xFFU;
+  auto other_device = identity;
+  other_device.device_id ^= 0xFFFFU;
+  const auto earlier_file = folder.Path() / PipelineCacheFileName(earlier_driver);
+  const auto other_file   = folder.Path() / PipelineCacheFileName(other_device);
+  const auto unrelated    = folder.Path() / "notes.bin";
+  WriteStoredPipelineCacheData(earlier_file, PipelineCacheDataOf(earlier_driver));
+  WriteStoredPipelineCacheData(other_file, PipelineCacheDataOf(other_device));
+  WriteStoredPipelineCacheData(unrelated, PipelineCacheDataOf(earlier_driver));
+
+  auto options                  = OptionsOfThisRun();
+  options.pipeline_cache_folder = folder.Path();
+  auto& context                 = VulkanContext::Create(options);
+  EXPECT_EQ(context.ComputePipelines().StoredDataStatus(), VulkanStoredPipelineCacheStatus::NoFile);
+  EXPECT_FALSE(std::filesystem::exists(earlier_file));
+  EXPECT_TRUE(std::filesystem::exists(other_file)) << "the file of another GPU stays";
+  EXPECT_TRUE(std::filesystem::exists(unrelated));
+}
+
+TEST(VulkanPipelineCacheStoreTest, FileNameHasTheVendorTheDeviceAndTheCacheUuid) {
+  VulkanPipelineCacheIdentity identity;
+  identity.vendor_id = 0x10DE;
+  identity.device_id = 0x249C;
+  for (std::size_t i = 0; i < identity.pipeline_cache_uuid.size(); ++i) {
+    identity.pipeline_cache_uuid[i] = static_cast<uint8_t>(i * 17);
+  }
+  EXPECT_EQ(PipelineCacheFileName(identity),
+            "vulkan_pipelines_000010de_0000249c_00112233445566778899aabbccddeeff.bin");
+}
+
+TEST(VulkanPipelineCacheStoreTest, FromEnvironmentGivesTheProcessPipelineCacheFolder) {
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "alcedo_pc";
+  VulkanInitializationOptions::SetProcessPipelineCacheFolder(folder);
+  const auto with_folder = VulkanInitializationOptions::FromEnvironment();
+  VulkanInitializationOptions::SetProcessPipelineCacheFolder({});
+  EXPECT_EQ(with_folder.pipeline_cache_folder, folder);
+  EXPECT_TRUE(with_folder.pipeline_cache_file.empty());
+  EXPECT_TRUE(VulkanInitializationOptions::FromEnvironment().pipeline_cache_folder.empty());
+}
+
 TEST(VulkanPipelineCacheStoreTest, AbsentFileGivesNoFileAndNoData) {
   TemporaryFolder folder("pipeline_cache_absent");
   const auto      stored = ReadStoredPipelineCacheData(folder.Path() / "absent.bin", {});

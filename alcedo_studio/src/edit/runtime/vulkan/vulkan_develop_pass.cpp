@@ -19,7 +19,10 @@
 #include "decoders/processor/nn/demosaicnet_preprocess_common.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 #include "decoders/processor/nn/vulkan_demosaicnet.hpp"
+#include "decoders/processor/operators/gpu/vulkan_highlight_reconstruct.hpp"
+#include "decoders/processor/operators/gpu/vulkan_lmmse_demosaic.hpp"
 #include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
+#include "decoders/processor/raw_demosaic_method.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/develop_raster_input.hpp"
@@ -59,6 +62,45 @@ auto AcquireRgba(VulkanRenderWorkspace& workspace, const GraphValueId& id, std::
   return workspace.AcquireImageForWrite(id, {width, height, TextureFormat::Rgba32f});
 }
 
+/// The scratch size from which a stage completes the recorded work before the next stage.
+constexpr std::size_t kStageScratchBytes = std::size_t{256} << 20;
+
+/// Completes the work recorded so far when a stage gave back @p scratch_bytes of at least
+/// @ref kStageScratchBytes. The backend destroys a buffer that was given back only when every
+/// batch that can use it is complete, so without this the scratch of a stage stays allocated
+/// while the next stage allocates its own (#1271: a 45 MP Develop then holds about twice the
+/// memory that any one stage needs). A small Develop stays one recording.
+void                  CompleteStage(VulkanRenderDevice& device, std::size_t scratch_bytes) {
+  if (scratch_bytes >= kStageScratchBytes) {
+    device.Workspace().Device().SynchronizeRecordedWork(device.CommandContext());
+  }
+}
+
+/// The output image of the input stage, acquired at its first use. The image is as large as four
+/// planes of the photo and only the last step of the stage writes it, so a stage acquires it
+/// after its largest scratch is gone (#1271: the RCD planes of a 100 MP photo and the output
+/// together do not fit an 8 GB GPU).
+class StageOutput {
+ public:
+  StageOutput(VulkanRenderWorkspace& workspace, GraphValueId id, std::uint32_t width,
+              std::uint32_t height)
+      : workspace_(workspace), id_(std::move(id)), width_(width), height_(height) {}
+
+  auto Texture() -> VulkanBackend::Texture2D& {
+    if (lease_ == nullptr) {
+      lease_ = &AcquireRgba(workspace_, id_, width_, height_);
+    }
+    return lease_->Texture();
+  }
+
+ private:
+  VulkanRenderWorkspace&        workspace_;
+  GraphValueId                  id_;
+  std::uint32_t                 width_  = 0;
+  std::uint32_t                 height_ = 0;
+  ResourceLease<VulkanBackend>* lease_  = nullptr;
+};
+
 auto CropOrFull(const PreparedRawInput& input, std::uint32_t width, std::uint32_t height) -> RectI {
   if (input.demosaic_output_crop.width > 0 && input.demosaic_output_crop.height > 0) {
     return input.demosaic_output_crop;
@@ -70,25 +112,10 @@ auto PlaneBytes(std::uint32_t width, std::uint32_t height) -> std::size_t {
   return static_cast<std::size_t>(width) * height * sizeof(float);
 }
 
-/// The buffers of a highlight reconstruction of a @p width x @p height region.
-struct HighlightBuffers {
-  VulkanBackend::Buffer mask;
-  VulkanBackend::Buffer dilated;
-  VulkanBackend::Buffer statistics;
-
-  [[nodiscard]] auto    Scratch() -> vulkan::raw::HighlightScratch {
-    return {.mask = {&mask, 0}, .dilated = {&dilated, 0}, .statistics = {&statistics, 0}};
-  }
-};
-
-auto CreateHighlightBuffers(VulkanBackend& backend, std::uint32_t width, std::uint32_t height)
-    -> HighlightBuffers {
-  const std::size_t mask_bytes = vulkan::raw::HighlightMaskBytes(width, height);
-  return HighlightBuffers{
-      .mask       = backend.CreateBuffer(mask_bytes),
-      .dilated    = backend.CreateBuffer(mask_bytes),
-      .statistics = backend.CreateBuffer(vulkan::raw::kHighlightStatisticsBytes),
-  };
+/// The scratch of a highlight reconstruction of @p crop (vulkan_highlight_reconstruct.hpp).
+auto CreateHighlightScratch(VulkanBackend& backend, RectI crop) -> VulkanBackend::Buffer {
+  return backend.CreateBuffer(vulkan::raw::HighlightScratchBytes(
+      static_cast<std::uint32_t>(crop.width), static_cast<std::uint32_t>(crop.height)));
 }
 
 /// The Neural Engine demosaic of a CFA input: the aligned lattice and the model variant.
@@ -157,8 +184,9 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
   if (input.pixels.stride_bytes != width * sizeof(std::uint16_t)) {
     throw Fail("CFA plane must be tightly packed");
   }
-  const auto method = ResolveDevelopDemosaicMethod(develop->Params().Params(),
-                                                   input.cfa_pattern.kind, input.downsample_passes);
+  const auto method = ResolveDevelopDemosaicMethod(
+      develop->Params().Params(), input.cfa_pattern.kind, input.downsample_passes,
+      DevelopDemosaicSupportOf<VulkanBackend>());
   if (method != RawDemosaicMethod::NeuralEngine) {
     return std::nullopt;
   }
@@ -166,9 +194,10 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
 }
 
 /// `DebayeredRgb`, `DenoisedRgb` (the AI Denoise input), and `DirectRgb`: the upload is linearized
-/// in place, then optionally reconstructed, then cropped and oriented into @p decoded.
+/// in place, then cropped and oriented into @p decoded, with the highlight reconstruction of the
+/// crop when it is on.
 void EncodeRgbInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
-                    VulkanBackend::Texture2D& decoded) {
+                    StageOutput& output) {
   auto&      backend = device.Workspace().Device();
   auto&      context = device.CommandContext();
   const auto width   = input.host_extent.width;
@@ -185,17 +214,14 @@ void EncodeRgbInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   }
   const RectI crop = CropOrFull(input, width, height);
   if (hlr && input.rgb_linearization.has_value()) {
-    auto reconstructed = backend.CreateBuffer(input.pixels.ByteCount());
-    auto highlight     = CreateHighlightBuffers(backend, width, height);
-    vulkan::raw::EncodeHighlightReconstruct(backend, context, {&source, 0}, {&reconstructed, 0},
-                                            highlight.Scratch(), input.linearization.cam_mul, width,
-                                            height);
-    vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&reconstructed, 0}, decoded,
-                                                 crop, width, height, input.linearization.cam_mul,
-                                                 input.sensor.orientation_flip);
+    auto highlight = CreateHighlightScratch(backend, crop);
+    vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&source, 0}, output.Texture(),
+                                            {&highlight, 0}, input.linearization.cam_mul, crop,
+                                            width, height, input.sensor.orientation_flip);
     return;
   }
   const std::array<float, 4> identity{1.0F, 1.0F, 1.0F, 1.0F};
+  auto&                      decoded = output.Texture();
   vulkan::raw::EncodeCopyRgbaCropInverseOrient(
       backend, context, {&source, 0}, decoded, crop, width, height,
       input.rgb_linearization.has_value() ? std::span<const float, 4>(input.linearization.cam_mul)
@@ -206,7 +232,7 @@ void EncodeRgbInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
 /// `RasterRgb` (phase VK7): the upload at native depth, `LinearizeRaster` to RGBA32F, then the
 /// crop and the orientation into @p decoded.
 void EncodeRasterInput(VulkanRenderDevice& device, const PreparedRawInput& input,
-                       const PipelineDocument& document, VulkanBackend::Texture2D& decoded) {
+                       const PipelineDocument& document, StageOutput& output) {
   auto&      backend = device.Workspace().Device();
   auto&      context = device.CommandContext();
   const auto width   = input.host_extent.width;
@@ -229,19 +255,19 @@ void EncodeRasterInput(VulkanRenderDevice& device, const PreparedRawInput& input
                                 {&parameters, 0}, params.size(), {&linear, 0});
   }
   const std::array<float, 4> identity{1.0F, 1.0F, 1.0F, 1.0F};
-  vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&linear, 0}, decoded,
+  vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&linear, 0}, output.Texture(),
                                                CropOrFull(input, width, height), width, height,
                                                identity, input.sensor.orientation_flip);
 }
 
 /// The Neural Engine demosaic of the linear CFA plane @p linear (phase VK16, the OpenCL
 /// `EncodeNeural`). With highlight reconstruction: the DemosaicNet tiles into the aligned RGBA
-/// canvas, the reconstruction of the whole canvas, then the neural output crop and the orientation
-/// into @p decoded. Without it the tiles write the crop into @p decoded at once (the same values
+/// canvas, then the reconstruction of the neural output crop with the orientation into
+/// @p decoded. Without it the tiles write the crop into @p decoded at once (the same values
 /// without the canvas and its copy). @p linear is given back after the tiles.
 void EncodeNeural(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
                   const NeuralRequest& request, const VulkanDemosaicNet& module,
-                  VulkanBackend::Buffer& linear, VulkanBackend::Texture2D& decoded) {
+                  VulkanBackend::Buffer& linear, StageOutput& output) {
   auto&                  backend   = device.Workspace().Device();
   auto&                  context   = device.CommandContext();
   const auto             aligned_w = static_cast<std::uint32_t>(request.geometry.aligned_width);
@@ -265,7 +291,8 @@ void EncodeNeural(VulkanRenderDevice& device, const PreparedRawInput& input, boo
   }
   const RectI crop = input.neural_output_crop;
   if (!hlr) {
-    frame.output = &decoded;
+    auto& decoded = output.Texture();
+    frame.output  = &decoded;
     vulkan::raw::MakeCropInverseOrientParams(decoded, crop, aligned_w, aligned_h,
                                              input.linearization.cam_mul,
                                              input.sensor.orientation_flip, frame.output_params);
@@ -280,23 +307,78 @@ void EncodeNeural(VulkanRenderDevice& device, const PreparedRawInput& input, boo
   (void)RecordVulkanDemosaicNetTiles(backend, context, module,
                                      VulkanDemosaicNetWorkspace::Of(backend), frame);
   linear.Reset();
-  {
-    auto reconstructed = backend.CreateBuffer(canvas.Bytes());
-    auto highlight     = CreateHighlightBuffers(backend, aligned_w, aligned_h);
-    vulkan::raw::EncodeHighlightReconstruct(backend, context, {&canvas, 0}, {&reconstructed, 0},
-                                            highlight.Scratch(), input.linearization.cam_mul,
-                                            aligned_w, aligned_h);
-    vulkan::raw::EncodeCopyRgbaCropInverseOrient(
-        backend, context, {&reconstructed, 0}, decoded, crop, aligned_w, aligned_h,
-        input.linearization.cam_mul, input.sensor.orientation_flip);
-  }
+  auto highlight = CreateHighlightScratch(backend, crop);
+  vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&canvas, 0}, output.Texture(),
+                                          {&highlight, 0}, input.linearization.cam_mul, crop,
+                                          aligned_w, aligned_h, input.sensor.orientation_flip);
 }
 
-/// CFA input: the legacy demosaic (RCD for Bayer, the X-Trans interpolation of VK4), or the Neural
-/// Engine demosaic when @p neural_module is set.
+/// The LMMSE demosaic of a Bayer CFA (vulkan_lmmse_demosaic.hpp). The uploaded samples become the
+/// CFA code in place, and the difference words are a quarter of a plane, so the demosaic holds
+/// three quarters of a plane next to the output image. Without highlight reconstruction the last
+/// kernel writes the output image and no plane of the photo size exists.
+void EncodeBayerLmmse(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
+                      StageOutput& output) {
+  auto&       backend      = device.Workspace().Device();
+  auto&       context      = device.CommandContext();
+  const auto  width        = input.host_extent.width;
+  const auto  height       = input.host_extent.height;
+  const auto& pattern      = input.cfa_pattern.bayer_pattern;
+  // Without highlight reconstruction each sample is clamped to 1 (the rule of the CFA clamp).
+  const float sample_limit = vulkan::raw::LmmseSampleLimit(input.linearization, !hlr);
+  const auto  code_bytes   = vulkan::raw::LmmseCfaCodeBytes(width, height);
+
+  auto        cfa          = backend.CreateBuffer(code_bytes);
+  auto        parameters   = backend.CreateBuffer(vulkan::raw::kToLinearRefParameterBytes);
+  {
+    diag::PreviewSubStageInterval upload(diag::PreviewSubStageKind::Upload);
+    backend.UploadBufferRange(cfa, 0, input.pixels.Span(), context);
+  }
+  {
+    diag::PreviewSubStageInterval linearize(diag::PreviewSubStageKind::Linearize);
+    vulkan::raw::EncodeLmmseCfaCode(backend, context, {&cfa, 0}, {&parameters, 0}, width, height,
+                                    input.linearization, input.cfa_pattern, sample_limit);
+  }
+
+  diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::FullFrame);
+  diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
+  auto difference = backend.CreateBuffer(vulkan::raw::LmmseDifferenceBytes(width, height));
+  vulkan::raw::EncodeLmmseDifference(backend, context, {&cfa, 0}, {&difference, 0}, pattern, width,
+                                     height);
+  const RectI crop = CropOrFull(input, width, height);
+  if (!hlr) {
+    vulkan::raw::EncodeLmmsePackCropInverseOrient(
+        backend, context, {&cfa, 0}, {&difference, 0}, output.Texture(), crop, pattern, width,
+        height, sample_limit, input.linearization.cam_mul, input.sensor.orientation_flip);
+    return;
+  }
+  // The highlight reconstruction reads R, G, B planes.
+  const auto plane_bytes = PlaneBytes(width, height);
+  auto       r           = backend.CreateBuffer(plane_bytes);
+  auto       g           = backend.CreateBuffer(plane_bytes);
+  auto       b           = backend.CreateBuffer(plane_bytes);
+  vulkan::raw::EncodeLmmsePlanes(backend, context, {&cfa, 0}, {&difference, 0}, {&r, 0}, {&g, 0},
+                                 {&b, 0}, pattern, width, height, sample_limit);
+  cfa.Reset();
+  difference.Reset();
+  CompleteStage(device, code_bytes + vulkan::raw::LmmseDifferenceBytes(width, height));
+  auto& decoded   = output.Texture();
+  auto  highlight = CreateHighlightScratch(backend, crop);
+  vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded,
+                                            {&highlight, 0}, input.linearization.cam_mul, crop,
+                                            width, height, input.sensor.orientation_flip);
+}
+
+/// CFA input: the method @p method of a Bayer CFA (RCD for Legacy, or LMMSE), the X-Trans
+/// interpolation of VK4, or the Neural Engine demosaic when @p neural_module is set.
 void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
-                    VulkanBackend::Texture2D& decoded, const std::optional<NeuralRequest>& neural,
-                    const VulkanDemosaicNet* neural_module) {
+                    StageOutput& output, RawDemosaicMethod method,
+                    const std::optional<NeuralRequest>& neural,
+                    const VulkanDemosaicNet*            neural_module) {
+  if (method == RawDemosaicMethod::Lmmse) {
+    EncodeBayerLmmse(device, input, hlr, output);
+    return;
+  }
   auto&      backend     = device.Workspace().Device();
   auto&      context     = device.CommandContext();
   const auto width       = input.host_extent.width;
@@ -328,7 +410,7 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   if (neural.has_value() && neural_module != nullptr) {
     diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
     diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
-    EncodeNeural(device, input, hlr, *neural, *neural_module, linear, decoded);
+    EncodeNeural(device, input, hlr, *neural, *neural_module, linear, output);
     return;
   }
 
@@ -344,15 +426,13 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
                               input.downsample_passes == 0 ? 3 : 1);
     linear.Reset();
     green.Reset();
+    CompleteStage(device, plane_bytes * 2);
+    auto& decoded = output.Texture();
     if (hlr) {
-      auto reconstructed = backend.CreateBuffer(plane_bytes * 4);
-      auto highlight     = CreateHighlightBuffers(backend, width, height);
-      vulkan::raw::EncodeHighlightReconstruct(backend, context, {&rgba, 0}, {&reconstructed, 0},
-                                              highlight.Scratch(), input.linearization.cam_mul,
-                                              width, height);
-      vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&reconstructed, 0}, decoded,
-                                                   crop, width, height, input.linearization.cam_mul,
-                                                   input.sensor.orientation_flip);
+      auto highlight = CreateHighlightScratch(backend, crop);
+      vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, decoded,
+                                              {&highlight, 0}, input.linearization.cam_mul, crop,
+                                              width, height, input.sensor.orientation_flip);
       return;
     }
     vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&rgba, 0}, decoded, crop, width,
@@ -374,12 +454,14 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   linear.Reset();
   vh.Reset();
   pq.Reset();
+  // The linear plane and the two direction planes go before the output image comes.
+  CompleteStage(device, plane_bytes * 3);
+  auto& decoded = output.Texture();
   if (hlr) {
-    auto highlight = CreateHighlightBuffers(backend, static_cast<std::uint32_t>(crop.width),
-                                            static_cast<std::uint32_t>(crop.height));
-    vulkan::raw::EncodeHighlightReconstructPlanarAndPack(
-        backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded, highlight.Scratch(),
-        input.linearization.cam_mul, crop, width, height, input.sensor.orientation_flip);
+    auto highlight = CreateHighlightScratch(backend, crop);
+    vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded,
+                                              {&highlight, 0}, input.linearization.cam_mul, crop,
+                                              width, height, input.sensor.orientation_flip);
     return;
   }
   vulkan::raw::EncodePackPlanesCropInverseOrient(
@@ -463,15 +545,23 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                        ? GraphValueId{NodeId{"develop"}, PortId{"sensor_unwarped"}}
                                        : sensor_id;
 
-  auto&              decoded     = AcquireRgba(workspace, demosaic_id, out_w, out_h);
+  StageOutput        output(workspace, demosaic_id, out_w, out_h);
   if (input.input_kind == RawInputKind::RasterRgb) {
-    EncodeRasterInput(device, input, document, decoded.Texture());
+    EncodeRasterInput(device, input, document, output);
   } else if (input.input_kind == RawInputKind::DebayeredRgb ||
              input.input_kind == RawInputKind::DenoisedRgb ||
              plan.source.kind == DevelopInputKind::DirectRgb) {
-    EncodeRgbInput(device, input, hlr, decoded.Texture());
+    EncodeRgbInput(device, input, hlr, output);
   } else {
-    EncodeCfaInput(device, input, hlr, decoded.Texture(), neural, neural_module);
+    const auto method =
+        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes,
+                                     DevelopDemosaicSupportOf<VulkanBackend>());
+    EncodeCfaInput(device, input, hlr, output, method, neural, neural_module);
+  }
+  if (input.dng_warp_rectilinear.has_value() || plan.Contains(GpuPassKind::Lens)) {
+    // The scratch of the input stage (about one full-resolution image or more) goes before the
+    // warp and the lens calibration allocate their full-resolution images.
+    CompleteStage(device, PlaneBytes(out_w, out_h) * 4);
   }
 
   if (input.dng_warp_rectilinear.has_value()) {

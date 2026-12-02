@@ -605,9 +605,13 @@ void EditorViewportItem::resetWindowDisplayConfig() {
   if (!attached_window_ || thread() != QThread::currentThread()) {
     return;
   }
-  const auto native_handle = reinterpret_cast<void*>(attached_window_->winId());
-  if (native_handle) {
-    (void)ColorManager::ApplyWindowColorSpace(native_handle, ViewerDisplayConfig{});
+  // A window without a native handle has no color space to reset. winId() would create a new
+  // native window, and ~QQuickWindow detaches this item after its native window is gone.
+  if (attached_window_->handle() != nullptr) {
+    const auto native_handle = reinterpret_cast<void*>(attached_window_->winId());
+    if (native_handle) {
+      (void)ColorManager::ApplyWindowColorSpace(native_handle, ViewerDisplayConfig{});
+    }
   }
   const bool previous = window_color_space_applied_.exchange(false, std::memory_order_acq_rel);
   if (previous) {

@@ -135,6 +135,14 @@ class OpenClOpenGlLeaseAdapter final : public ILeaseTargetAdapter {
  * Threads: every member function runs on the thread of the QRhi (the scene-graph render thread),
  * the only thread that submits to the display queue. The producer thread reads a target only
  * through `ProducerAcquireWritable`.
+ *
+ * macOS (phase VK24, vulkan_metal_lease_adapter.cpp): Qt Quick renders with Metal on the
+ * `MTLDevice` of the Vulkan context, and the QRhi is a Metal QRhi. A target is the pipeline image
+ * with its Metal texture (`VulkanSharedFrameImage::metal_texture`); `native_handle` is the
+ * `id<MTLTexture>` (handle kind `MetalTexture`), imported with layout 0. The producer waits on the
+ * host for its copy, so an import needs no acquire. Reuse: after each QRhi frame the adapter
+ * commits an empty command buffer on the queue of Qt Quick; its completion handler advances a
+ * frame counter, which `ProducerAcquireWritable` waits for, as the timeline semaphore on Windows.
  */
 class VulkanLeaseAdapter final : public ILeaseTargetAdapter {
  public:
@@ -189,6 +197,12 @@ class UnsupportedLeaseTargetAdapter final : public ILeaseTargetAdapter {
 // Vulkan: waits on the host until the QRhi frames that sampled the target of @p writable_resource
 // (a VulkanLeaseAdapter target) are complete, at most 5 s. Called by ProducerAcquireWritable.
 [[nodiscard]] auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool;
+// True when ProducerAcquireWritable would not wait for display frames: the frames that sampled
+// a Vulkan target are complete. Every other kind is idle. Does not block. DirectPresentQueue
+// prefers an idle target for the next write (#1267).
+[[nodiscard]] auto ProducerWritableIdle(LeaseWritableResourceKind kind,
+                                        std::uintptr_t            writable_resource) -> bool;
+[[nodiscard]] auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool;
 
 // OpenCL/GL sharing: every GL command that samples or deletes a shared texture
 // must complete before the next clEnqueueAcquireGLObjects. Call on the render

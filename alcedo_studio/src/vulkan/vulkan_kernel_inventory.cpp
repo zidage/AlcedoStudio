@@ -18,6 +18,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+
+#include <cstdint>
 #endif
 
 namespace alcedo::vulkan {
@@ -43,6 +47,22 @@ auto ExecutableFolder() -> std::filesystem::path {
     }
     buffer.resize(buffer.size() * 2);
   }
+#elif defined(__APPLE__)
+  // The folder of a macOS package is Contents/MacOS of the bundle (phase VK24).
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string executable(size, '\0');
+  if (size == 0 || _NSGetExecutablePath(executable.data(), &size) != 0) {
+    return {};
+  }
+  executable.resize(std::char_traits<char>::length(executable.c_str()));
+  std::error_code ec;
+  const auto      canonical = std::filesystem::weakly_canonical(executable, ec);
+  return (ec ? std::filesystem::path(executable) : canonical).parent_path();
+#elif defined(__linux__)
+  std::error_code ec;
+  const auto      executable = std::filesystem::read_symlink("/proc/self/exe", ec);
+  return ec ? std::filesystem::path{} : executable.parent_path();
 #else
   return {};
 #endif

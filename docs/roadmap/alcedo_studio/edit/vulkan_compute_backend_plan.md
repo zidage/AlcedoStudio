@@ -22,7 +22,9 @@ VK19 is complete (2026-11-29, #1259): the user decided on 2026-11-29 that Vulkan
 default and not an experimental option, that this release falls back to OpenCL when Vulkan cannot
 start, that CUDA and OpenCL are deprecated, and that operators that this release adds can have a
 Vulkan and a Metal implementation only (A8). The user added on 2026-11-29 that `Auto` was a test
-value only; it is renamed `TestDefault` (A9).
+value only; it is renamed `TestDefault` (A9). VK24 is complete (2026-11-30, #1280): the user
+turned the Vulkan build option and the Settings entry on for macOS; the Vulkan pipeline runs on
+MoltenVK and Qt Quick displays its frames with Metal (section 1.4).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -81,7 +83,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 | Id | Decision | Reason |
 | --- | --- | --- |
-| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision) and `OFF` on macOS and Linux. The release preset `win_release` sets it explicitly from VK19. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
+| B1 | Vulkan is a fourth backend on `main` behind the build option `ALCEDO_ENABLE_VULKAN`. The option is `ON` by default on Windows from 2026-11-28 (user decision), on macOS from 2026-11-30 (user decision, VK24), and `OFF` on Linux. The release presets `win_release` (VK19) and `macos_release` (VK24) set it explicitly. | A long-lived fork must merge each new kernel and each interface change of `main`. An added backend does not touch the three current backends, so A2 is true without a fork. |
 | B2 | The worktree branch holds experiment code only. Experiment code does not merge. Its findings go into section 9. | Experiment code answers a question. It does not follow the structure rules of the product code. |
 | B3 | The kernel language is Slang. The build compiles each kernel group to SPIR-V with `slangc`. VX1 confirmed this decision (section 9.1). | Slang includes the shared math headers, `film_print_math.h` included, with a macro layer of 28 lines. GLSL has no pointer syntax and cannot include that header. One Slang source can also give Metal Shading Language. |
 | B4 | The minimum is Vulkan 1.3. | Vulkan 1.3 includes dynamic rendering, synchronization2, and maintenance4 in the core. The two devices of the development computer report 1.4. |
@@ -95,13 +97,13 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 
 ### 1.4 Exclusions
 
-- macOS. The Metal backend keeps its kernels and its display path. MoltenVK is not a product
-  path. The compute phases VK6 to VK16 also ran on an Apple M4 with MoltenVK as a development check
-  (user request 2026-11-27, VK6); the reference backend of the comparison tests there was Metal.
-  The user confirmed on 2026-11-28 (VK16) that the product keeps two backends: Vulkan on Windows
-  and Metal on macOS. User decision 2026-11-28 (VK17): macOS renders with Metal only, and the
-  Vulkan backend is not enabled on macOS in later phases either. `ResolveAcceleratorBackend` refuses
-  Vulkan on macOS; the phases from VK17 have no Mac check.
+- macOS until VK24. The compute phases VK6 to VK16 also ran on an Apple M4 with MoltenVK as a
+  development check (user request 2026-11-27, VK6); the reference backend of the comparison tests
+  there was Metal. User decision 2026-11-28 (VK17): macOS renders with Metal only, so VK17 to VK19
+  ran on Windows only. User decision 2026-11-30 (#1275, #1280): one backend later, because two
+  backends keep breaking ("以后统一比较好，不然两套后端还是容易出问题"); the build option and the
+  Settings entry are on for macOS, and phase VK24 does the macOS part of VK18 and VK19. Metal keeps
+  its kernels and its display path and stays the macOS default.
 - Linux packaging and a Linux editor backend. The Vulkan code must compile without a Windows API
   outside the window surface, but this plan adds no Linux target.
 - The Rust sidecar and its ONNX Runtime (A6).
@@ -150,6 +152,29 @@ applies at the next start, as for the other backends.
 | `--editor-backend=vulkan` and Vulkan cannot start | The start fails with the Vulkan error. |
 | `AcceleratorBackendPreference::TestDefault` (formerly `Auto`, A9) | OpenCL, then CUDA, as before: the value of an executor or a service that a test creates without a backend. The application never selects it (#488). |
 
+#### 2.2.1 Start of each session on Vulkan (#1284, 2026-12-01)
+
+On Windows builds with Vulkan, every start without `--editor-backend` uses Vulkan. The saved
+Settings value names the backend of a start where Vulkan cannot start. This replaces the
+`opencl` to `vulkan` move and the `cuda` row of 2.2: the start reads the saved value and writes
+nothing. The GUI start, the headless host, and `alcedo-cli` sessions use one rule,
+`editor_rhi::ChooseEditorBackendForStart`.
+
+| Saved value | Start | When Vulkan cannot start |
+| --- | --- | --- |
+| none or `vulkan` | Vulkan | OpenCL |
+| `cuda` | Vulkan | CUDA |
+| `opencl` | Vulkan | OpenCL |
+| `--editor-backend` | the given backend | none: the start fails with the error |
+
+| Entry | Result |
+| --- | --- |
+| Settings, Acceleration (Windows) | `In use` shows the backend of this process. `Fallback backend` lists `OpenCL (Deprecated)` and `CUDA (Deprecated)`; CUDA appears only when its runtime is supported. No saved value and `vulkan` show OpenCL. |
+| Vulkan start fails | The log has `editor.backend.vulkan_fallback backend=<fallback> error=<Vulkan error>`; the Settings page shows the error one time and names the fallback. The line `editor.backend=` has `vulkan_fallback=<backend>`. |
+| Test of the fallback | `ALCEDO_VULKAN_DEVICE=no-such-device` makes the Vulkan start fail. |
+| Default demosaic | Follows the backend in use (#1282): LMMSE on Vulkan, RCD after a fallback. |
+| macOS | Unchanged (VK24): Metal is the default, a saved `vulkan` falls back to Metal. |
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -161,7 +186,7 @@ entry, and the OpenCL fallback of the start does not exist.
 | --- | --- |
 | No Vulkan 1.3 device, or a required feature is absent | Start fails with the device name and the name of the absent feature. |
 | Shader module absent or pipeline creation fails | The render fails with the kernel name and the `VkResult`. |
-| Allocation above the memory limit (section 4.2) | The render fails with the requested size, the limit, and the budget. No frame is published. The pool does not call `vkAllocateMemory` above the limit: Windows places such memory in shared system memory at about 1/300 of the speed and does not move it back (VX5). |
+| Allocation above the memory limit (section 4.2) | An allocation whose size alone is above the limit fails with the requested size, the limit, and the budget; no frame is published. An allocation that takes the heap usage above the limit goes on and writes `gpu.alloc.above_budget` (2026-11-29, #1271): Windows places such memory in shared system memory at about 1/300 of the speed and does not move it back (VX5), and the photo still renders. |
 | A fence wait of the pipeline device returns `VK_TIMEOUT` | The render fails with a device stall error. A stall lasts until the Windows GPU timeout resets the GPU; a device loss follows (VX5). |
 | `VK_ERROR_DEVICE_LOST` | The render fails with the error. The editor shows the error and does not publish a frame. `VulkanContext` restores the device (section 9.5, restore procedure). |
 
@@ -367,9 +392,37 @@ VulkanContext                      process owner of instance, pipeline device, d
   pool reads the budget before each new allocation, because the budget changes with the memory use
   of other processes (VX5: from 7248 MiB to 3.9 GiB). The budget and the usage are values of the
   process on the adapter: the pipeline device, the display device, and the Direct3D 12 memory of
-  ONNX Runtime DirectML count in them (VX5: equal to the DXGI values). Above the limit the pool
-  frees cache entries; when no cache entry is left, the allocation fails (section 2.4).
-  `vkAllocateMemory` does not fail at the budget, so the limit is a check of the pool (VX5).
+  ONNX Runtime DirectML count in them (VX5: equal to the DXGI values). The runtime gives memory
+  back at fixed points before a Develop allocates its full-resolution images: the Develop results
+  of the old revision, the AI Denoise session after the run of an editor render (an export keeps
+  it, below), and the scratch of a Develop stage
+  of 256 MiB or more (#1271). An allocation whose size alone is above the limit fails (section
+  2.4). An allocation that takes the heap usage above the limit goes on, as on CUDA and OpenCL,
+  and writes `gpu.alloc.above_budget` once: a slow render is better than no render on a GPU with
+  little memory (2026-11-29, #1271; the first form of the rule refused it).
+  `vkAllocateMemory` does not fail at the budget (VX5).
+- An export keeps the device memory that it gives back for the next export of its queue
+  (2026-12-01, #1283): Windows clears new device memory before the first submission that uses it,
+  about 40 ms for one 45 megapixel RGBA32F image (section 9.6). With the keep on, the backend
+  creates each buffer and image on memory of its own requirements, so the memory of a landscape
+  image holds the portrait image of the next photo. A creation takes the smallest kept memory of a
+  compatible type and the same priority that holds it and is at most twice its size. The memory
+  kept in one export that the next export does not take is released at the start of the export
+  after it. An allocation that finds no kept memory and would go above the memory limit releases
+  the kept memory first. Every render other than an export releases it at its start, and the
+  export service releases it when its queue ends (`BatchExecutorPool::ReleaseBindings`).
+- An export also keeps the AI Denoise session after its run (2026-12-01, #1287), in place of the
+  release of #1271: a new session costs 0.4 to 0.6 s and a cold first tile loop. The session is
+  kept memory of the device (`VulkanBackend::KeepMemoryOutsideTheDevice`), so the release of the
+  kept memory releases it: at the end of the queue, at a render that is not an export, and before
+  an allocation that would go above the memory limit. An export that must create the session
+  releases the kept memory of the device first, so that the model has room for its tiles, and the
+  tile size selection leaves that much memory and the reserve of the memory limit free for the
+  Develop after the run (`SelectUtNet2TileSize` with a reserve; with no tile size that leaves
+  it, the smallest that fits). A kept session runs no larger tiles than its memory holds
+  (`keep_held_tile_size`). A queue of photos too large for both settles on a smaller tile size
+  with the session and the kept memory of the device held (section 9.6: 45 MP on 8 GB, tiles of
+  1024 from the third photo).
 - Allocations use `VK_EXT_memory_priority`: 0.2 for cache entries (`GraphImageCache`,
   `NodeResultCache`, `MaskTextureCache`), 0.8 for the images of the render in progress and for the
   frame image ring. Windows moves low-priority memory out first (VX5). The device does not enable
@@ -659,6 +712,7 @@ test of its kernels (B9).
 | VK21 | The open items of the Vulkan default: the resize design (#1040), the GUI thread wait (#1041), the scenario record of time and memory, the removal of `TestDefault` (#488) | `editor_rhi`, `pipeline_accelerator` | VK19 | 200 to 400 | planned |
 | VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | planned |
 | VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | planned |
+| VK24 | macOS: build option, Settings entry, editor display with Qt Quick on Metal, package with MoltenVK | `VulkanContext`, `ui/editor_rhi/`, Settings, CMake, `scripts/` | VK19, user decision 2026-11-30 | 900 to 1300 | complete (#1280) |
 
 Split reason: one OpenCL pass with its kernels and tests is 1000 to 2200 lines (section 3.2), so
 each pass group is one phase, and the three largest groups (RAW operators, primary grade, film) are
@@ -981,7 +1035,7 @@ form. Each one agrees with A1 to A7 and B1 to B11.
 | Pipeline key | Kernel name, binding list, specialization values | Key = kernel name and the specialization values sorted by constant id. The binding list and the push constant size are properties of the kernel: another value for a known kernel throws `std::logic_error`. A binding of a buffer type, a binding number or constant id used two times, and a push constant size that is not a multiple of 4 or above `maxPushConstantsSize` throw `std::invalid_argument` before a Vulkan call. | Section 4.2: one set of images, buffers as device addresses. A wrong layout is an error of the caller, not a second pipeline. |
 | Pipeline form | none | `VK_PIPELINE_CREATE_DISPATCH_BASE_BIT` on each pipeline. The descriptor set layout has `VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`; a kernel without bindings has no set layout. | Section 4.2: an export dispatch is divided into row bands with `vkCmdDispatchBase`. |
 | Disk store | `StoreToDisk()` and `LoadFromDisk()` | The constructor reads the file (a `VkPipelineCache` gets its data at creation) and `StoredDataStatus()` reports `NoFile`, `Loaded`, `DifferentDriver`, or `Damaged`. `StoreToDisk()` writes it; `VulkanContext::Destroy` calls it (a failure is a log warning). File: a header of the application (magic, format version, data size, SHA-256 of the data), then the data of `vkGetPipelineCacheData`. The data is given to the driver only when the file is complete and its `VkPipelineCacheHeaderVersionOne` has the vendor, the device, and the `pipelineCacheUUID` of the device. The write goes to a temporary file and a rename. | Some drivers do not check the data that they get. `VulkanDeviceCapabilities` gets `pipeline_cache_uuid` for the comparison. |
-| Cache file path | "the application cache folder" | `VulkanInitializationOptions::pipeline_cache_file`. `FromEnvironment` leaves it empty, so no file is read or written. The application path that creates the context (VK17 `PipelineExecutor`, VK18 `main`) sets it to a file in `QStandardPaths::AppLocalDataLocation`. | `VulkanContext` has no Qt dependency. No application path creates the context before VK17. |
+| Cache file path | "the application cache folder" | `VulkanInitializationOptions::pipeline_cache_file` (tests), or `pipeline_cache_folder`: the context uses `<folder>/vulkan_pipelines_<vendor>_<device>_<cache UUID>.bin` of the selected device and removes the files of earlier drivers of that device. `main` sets the folder of the process (`SetProcessPipelineCacheFolder`, `QStandardPaths::CacheLocation/vulkan_pipelines`) before a context exists, and `FromEnvironment` gives it to each context creator (editor start, `PipelineExecutor`). The GUI host and the headless host write the file at exit (`VulkanContext::StorePipelineCache`), only when a pipeline was created after the file was read (#1289). | `VulkanContext` has no Qt dependency. The application context is not destroyed at exit, so `Destroy` does not write the file there. One file per device and driver keeps the data of two GPUs. |
 | Counters | Model `opencl_api_counters.cpp` | `VulkanApiCounters` with `ReadVulkanApiCounters` and `VulkanApiCounterDelta`. Always on (relaxed atomic increments), no enable flag. VK1 notes module loads, pipeline creations, and cache hits; the dispatch, transfer, submit, and wait counters are for the backend of VK2. | The counted calls cost much more than an increment, and the tests of section 4.2 need the counts in every build. |
 | Test kernel | One kernel `test_fill.slang` | Group `test_fill` with two kernels: `test_fill` (a buffer through its device address, specialization constant 0 adds a value) and `test_fill_image` (an RGBA32F storage image at binding 0). Names, binding, and push constant structs are in `vulkan_test_fill_kernels.hpp`. | The image kernel proves the push descriptor path that each image pass of VK3 and later uses; the specialization constant proves the second cache key. |
 | Kernel list of the check tool | "loads each packaged kernel and creates its pipeline" | `VulkanKernelCatalog()` (`vulkan_kernel_catalog.hpp`) has the descriptor of each kernel. `alcedo-gpu-check --vulkan` requires that the inventory and the catalog have the same kernels, creates each pipeline, and requires no validation error. It checks `runtime-assets.sha256` when the packaged folder has it. | A pipeline needs the layout of its kernel, and the layout comes from the group header. A new kernel group adds its descriptors to the catalog. |
@@ -1067,8 +1121,7 @@ which the tests need until the backend of VK2 exists, and the build rule test pr
 The largest file is `vulkan_compute_pipeline_cache_test.cpp` (334 lines).
 
 **Remaining gaps:** none for VK1. The install of the kernel folder and its asset list is VK19
-(section 7). The application path that gives `pipeline_cache_file` comes with the first
-application path that creates the context (VK17).
+(section 7). The application gives the pipeline cache folder since #1289 (row "Cache file path").
 
 ### Phase VK2: `VulkanBackend`, `VulkanCommandContext`, render workspace
 
@@ -1826,6 +1879,10 @@ the comparison support of real RAW inputs). VK3 (`RecordKernelDispatch`, `Encode
   | `dng_warp` | `warp_rectilinear_rgba32f` | `vulkan_dng_warp_kernels.hpp` |
   | `lens_calib` | `edit_geometry_lens_vignetting_rgba32f`, `edit_geometry_lens_warp_rgba32f` | `vulkan_lens_calib_kernels.hpp` |
 
+- Replaced 2026-11-30 (#1275): the Vulkan Develop now uses the highlight reconstruction of
+  `highlight_censored_gaussian_design.md` (group `highlight_censored_gaussian`). The group
+  `highlight_reconstruct`, its header, and `VulkanHighlightReconstructTest` moved unchanged to
+  `alcedo_studio/deprecated/opposed_highlight_reconstruction/`. The record below is the VK5 state.
 - Tests: `tests/raw/vulkan_highlight_reconstruct_test.cpp` (`VulkanHighlightReconstructTest`),
   `tests/edit/runtime/vulkan_lens_calib_test.cpp` (`VulkanLensCalibTest`, with
   `lens_warp_test_support.hpp`), and `tests/edit/runtime/vulkan_dng_warp_test.cpp`
@@ -4897,6 +4954,137 @@ tests 80, scripts and CMake 110), and this plan section.
 VK21, as are the scenario record and the removal of `TestDefault` (#488). The GUI start with a fallback
 and the automation E2E suites on the Vulkan default did not run (above).
 
+### Phase VK24: macOS build option, Settings entry, editor display, and package
+
+**Objective and deliverables.** A macOS build has the Vulkan backend (MoltenVK) by default, the
+Settings list of macOS has a Vulkan entry next to the default Metal, the editor displays the frames
+of the Vulkan pipeline, and the macOS package holds MoltenVK and the kernel folder with its asset
+list. Issue #1280.
+
+The user decided on 2026-11-30 (section 1.4): one backend later, because two backends keep
+breaking. VK17 to VK19 ran on Windows only; this phase does their macOS part.
+
+**Source audit of the VK24 entry (2026-11-30).**
+
+| Entry | Current state | VK24 decision |
+| --- | --- | --- |
+| `ALCEDO_ENABLE_VULKAN` | `ON` on Windows, `OFF` on macOS | `ON` on Windows and macOS. On macOS Homebrew gives volk, the loader, MoltenVK, and spirv-tools; `scripts/install_vulkan_tools_macos.sh` gives Slang 2025.17.2 and VulkanMemoryAllocator 3.3.0 (pinned SHA-256) in `ALCEDO_VULKAN_TOOLS_DIR`. `macos_release` sets both |
+| Qt Quick on Vulkan | Qt 6.9.3 of macOS has `QT_FEATURE_vulkan` -1 | Qt Quick displays with Metal on the `MTLDevice` of the Vulkan physical device; the frame images are Metal textures (`VK_EXT_metal_objects`, MoltenVK 1.4.2) |
+| Display device (B5) | Windows only | None on macOS: Qt's `vkDeviceWaitIdle` of the swapchain resize (the reason of B5) does not exist with Qt Quick on Metal, and Qt Quick has a Metal command queue of its own |
+| `ResolveAcceleratorBackend` | Refuses Vulkan on macOS | Accepts it; CUDA and OpenCL stay refused |
+| `IsBackendSupportedOnThisPlatform` | macOS: Metal | macOS: Metal and Vulkan. `QtGraphicsApiOf` / `QtGraphicsApiName` of Vulkan is Metal on macOS |
+| Fallback of a start (B8, A8) | OpenCL | macOS: Metal, for a saved or default choice; `--editor-backend=vulkan` reports the error. The notice "Vulkan cannot start on this computer ... Alcedo uses Metal instead." |
+| Saved value move of VK19 | Every build with Vulkan | Windows only: Metal stays the macOS default |
+| Settings list (macOS) | Metal | Metal, Vulkan |
+| Kernel folder of a process | `ExecutableFolder()` empty outside Windows | `_NSGetExecutablePath` on macOS (`/proc/self/exe` on Linux): `Contents/MacOS/vulkan` of the bundle |
+| Vulkan loader of a package | `Contents/Frameworks/libvulkan.1.dylib`, never installed | `Contents/Frameworks/libMoltenVK.dylib` (install name `@rpath/libMoltenVK.dylib`), loaded first; no loader in the package. The Homebrew loader (minimum macOS 27.0 on this Mac) does not fit the deployment target 13.3; MoltenVK has 12.0 |
+| Install check | Metal kernels | Also MoltenVK, `MacOS/vulkan/runtime-assets.sha256`, `*.spv`, `*.kernels`, and `alcedo-gpu-check --vulkan` from the packaged folder (`--skip-vulkan-asset-check`) |
+| macOS CI | Metal only | Installs the Vulkan tools and builds the Vulkan code; the test labels stay `ci_*` |
+
+**Design.**
+
+- `VulkanContext` on macOS: the instance names the export of the device
+  (`VkExportMetalObjectCreateInfoEXT`, device type), the pipeline device enables
+  `VK_EXT_metal_objects` whenever it has it (the export or the thumbnails can create the context
+  before the editor), and the context exports its `MTLDevice` (`MetalDevice`, `HasEditorDisplay`,
+  `ExportMetalTexture`).
+- `CreateVulkanSharedFrameImage` on macOS: the pipeline image with
+  `VkExportMetalObjectCreateInfoEXT` (texture type), a dedicated allocation (priority 0.8), and its
+  `id<MTLTexture>` (`metal_texture`).
+- `VulkanLeaseAdapter` on macOS (`vulkan_metal_lease_adapter.cpp`): a target is the pipeline image
+  and its texture; `native_handle` is the texture (kind `MetalTexture`, layout 0); the import needs
+  no acquire, because the producer waits on the host for its copy (`PresentTexture2D`). Reuse:
+  after each QRhi frame (`afterFrameEnd`) the adapter commits an empty command buffer on the queue of
+  Qt Quick; its completion handler advances a frame counter. A released target records the last
+  submitted frame, and `ProducerAcquireWritable` waits for the counter (5 s), as the timeline
+  semaphore does on Windows. The command buffers of one Metal queue complete in commit order;
+  MoltenVK's `vkQueueWaitIdle` uses the same rule.
+- Editor start on macOS: `ApplyEditorBackendBeforeWindow(Vulkan)` selects Metal, creates the context
+  with the editor display, and creates a Metal command queue for Qt Quick on the exported device;
+  `BindEditorGraphicsToWindow` gives both to the window (`fromDeviceAndCommandQueue`). The renderer
+  accepts a Metal QRhi for the Vulkan backend on macOS; the composite pass needs no Y flip.
+
+**Results.**
+
+Apple M4, MoltenVK 1.4.2, debug build `build/macos-debug` with the Homebrew validation layer:
+
+| Command | Tests | Result |
+| --- | --- | --- |
+| `ctest -R "VulkanShaderModuleRegistryTest\|VulkanKernelInventoryTest\|VulkanContextTest\|EditorRhiBackendTypesTest\|EditorBackend\|FramePresentationLease\|PipelineAcceleratorTest\|(MaskCoveragePresentationTest\|ViewportCoverageCompositeTest\|MaskRangeCoverageProbeTest)\.(Vulkan\|Metal)\." -j 1` | 101 | all pass |
+| The three presentation tests run directly with `ALCEDO_TEST_EDITOR_BACKEND=vulkan` (full output) | 30 | all pass, no validation message; `PresentedPhotoEqualsTheDownloadedPixels` passes (the presented photo equals the downloaded pixels of the same render) |
+
+The first run found two defects that the Windows phases could not show: the instance did not name
+the export of the device (VUID-VkExportMetalObjectsInfoEXT-pNext-06791, one validation error for
+each context), and `ExecutableFolder()` was empty on macOS, so the installed `alcedo-gpu-check`
+read the build folder. Both are fixed; `VulkanKernelInventoryTest.PackagedFolderCandidateIsNextToTheExecutable`
+covers the second.
+
+Windows (RTX 3080 Laptop GPU, debug build, validation layer):
+
+| Command | Tests | Result |
+| --- | --- | --- |
+| `ctest -R "VulkanContextTest\|EditorRhiBackendTypesTest\|PipelineAcceleratorTest\|(MaskCoveragePresentationTest\|ViewportCoverageCompositeTest)\.(Vulkan\|Cuda\|OpenCl)\." -j 1` | 101 | all pass; 3 skips by design (a build without Vulkan, and two macOS tests) |
+| `ctest -R "VulkanShaderModuleRegistryTest\|VulkanKernelInventoryTest" -j 1` | 12 | all pass |
+
+Package (Apple M4, `build/macos-release` with `ALCEDO_ENABLE_VULKAN=ON`, `cmake --install
+--component Unspecified` into `build/install`, ad hoc signature):
+
+| Check | Result |
+| --- | --- |
+| `Contents/Frameworks/libMoltenVK.dylib` | present, install name `@rpath/libMoltenVK.dylib`, dependencies in `/System/Library` and `/usr/lib` only; no Vulkan loader in the bundle |
+| `Contents/MacOS/vulkan` | 57 files (28 kernel groups, 2 files each, and the asset list) |
+| `verify_macos_install_tree.sh` | exit 0; `gpu.kernels.ok=metal libraries=17 kernels=118`; `Vulkan device=Apple M4 api=1.3.357 kernels=.../AlcedoStudio.app/Contents/MacOS/vulkan`, `gpu.kernels.ok=vulkan kernels=102` |
+| `codesign --verify --deep --strict` | passes |
+| First run, before the `ExecutableFolder()` fix | `alcedo-gpu-check --vulkan` read `build/macos-release/shaders/vulkan`; the check of the script failed as designed |
+
+The GUI start of the application on macOS did not run: it opens the application window on the
+screen of the user (repository rule), and `EditorPreviewPresentTrajectoryTest` shows a window too.
+`main.cpp` uses the functions of the tests above (`QtGraphicsApiOf`,
+`ApplyEditorBackendBeforeWindow`, `BindEditorGraphicsToWindow`).
+
+**Start with the Settings choice (2026-11-30, user report after the first GUI start).** On macOS,
+a Vulkan choice in Settings did not take effect after a restart: only `--editor-backend=vulkan`
+started Vulkan. The Settings page writes with `QSettings{}`, and on macOS Qt names that file after
+the organization domain (`alcedo.app` -> `com.alcedo-app.Alcedo.plist`). `main.cpp` read before
+`QApplication` with the explicit organization name `Alcedo`, which gives
+`com.alcedo.Alcedo.plist`, a file that nothing writes. The start found no saved value and used the
+default Metal. The read now uses `QSettings{}` after `main` sets the organization name, the domain,
+and the application name. On Windows both forms give `HKCU\Software\Alcedo\Alcedo`. A Qt program on
+the M4 shows both reads before `QApplication`:
+
+| Read | File | Value |
+| --- | --- | --- |
+| Explicit organization `Alcedo` (before) | `com.alcedo.Alcedo.plist` | empty |
+| `QSettings{}` (now) | `com.alcedo-app.Alcedo.plist` | `vulkan` |
+
+**Primary call chains.**
+
+```text
+main (macOS, saved "vulkan")
+  -> PrepareVulkanEditorContext -> VulkanContext::InstanceOrCreate(create_display_device)
+     -> InitializeVulkanLoader (bundled libMoltenVK.dylib first)
+     -> vkCreateInstance (export of the device named) -> CreatePipelineDevice (VK_EXT_metal_objects)
+     -> vkExportMetalObjectsEXT (MTLDevice)
+     failure -> VulkanFallbackBackend(Settings) = Metal -> RecordVulkanFallback
+  -> QQuickWindow::setGraphicsApi(QtGraphicsApiOf(Vulkan) = Metal)
+  -> ApplyEditorBackendBeforeWindow(Vulkan) -> newCommandQueue on the MTLDevice
+  -> BindEditorGraphicsToWindow -> fromDeviceAndCommandQueue
+EditorViewportRenderer::fulfillTargetRequests -> VulkanLeaseAdapter::CreateTarget (Metal QRhi)
+  -> CreateVulkanSharedFrameImage -> ExportMetalTexture
+Renderer<VulkanBackend>::RenderImage -> FramePresenter<VulkanBackend>::Present
+  -> ProducerAcquireWritable -> VulkanProducerWaitReusable (frame counter >= release stamp)
+  -> VulkanBackend::PresentTexture2D (copy, host wait)
+EditorViewportRenderer::consumeDirectFrames -> QRhiTexture::createFrom(MTLTexture, layout 0)
+QQuickWindow::afterFrameEnd -> NoteRendererFrameSubmitted -> empty command buffer, completion
+  handler -> MetalFrameClock::Complete(frame)
+cmake --install -> alcedo_install_vulkan_kernels(Contents/MacOS) + alcedo_install_moltenvk
+verify_macos_install_tree.sh -> alcedo-gpu-check --vulkan -> Contents/MacOS/vulkan
+```
+
+**Remaining gaps:** the measures of the Vulkan editor on macOS against Metal (preview time, memory)
+belong to the scenario record of VK21. MoltenVK is slower than Metal on the M4 for the neural
+Develop (VK16 record), so Metal stays the macOS default.
+
 ### Phases VK3 to VK23: scope of each phase
 
 Each entry gives the objective, the OpenCL model, and the main tests. The detailed section replaces
@@ -4921,6 +5109,7 @@ the entry before the implementation.
 | VK17 | Detailed section above | | |
 | VK18 | Detailed section above | | |
 | VK19 | Detailed section above | | |
+| VK24 | Detailed section above | | |
 | VK20 | UtNet2 forward code on the layers of VK15, or the DirectML path with resource import (VX4 decides) | AI Denoise plan, phase for the OpenCL forward code | Output equals the expected outputs of the lab release in its tolerance. |
 | VK21 | The default moved to VK19 (A8). VK21 keeps the resize design (#1040), the GUI thread wait (#1041), and the record of the time and memory of Vulkan against CUDA and OpenCL for the scenarios of section 12 of the OpenCL plan. `TestDefault` (formerly `Auto`) is removed (#488): each test names its backend. | `pipeline_accelerator.cpp`, `editor_rhi` | Each scenario time is in the record. No caller uses `TestDefault`. |
 | VK22 | Move the OpenCL backend, its tests, and the OpenGL pairing to `alcedo_studio/deprecated/`. Remove `ALCEDO_ENABLE_OPENCL` from the build. The comparison tests of B9 change their second backend to CUDA before this phase, or to stored statistics that the phase plan defines. | G10 plan | The build has no OpenCL symbol. |
@@ -5256,6 +5445,93 @@ Screen recording and overlay drawing were inactive in these runs, so R7 keeps it
 `VK_LAYER_VALVE_steam_fossilize` wrote two pipeline cache files (`fossilize.<hash>.<n>.foz`) into
 the working directory of the process; the application sets its working directory to a folder of
 its own before it creates the instance.
+
+**Result 2026-11-29: pan pacing (#1263).** The case `EditorRhiHarness --case=production-pan-latency`
+shows a 3840 x 2560 frame at zoom 3 in a 1600 x 1000 window and moves the pan with a 4 ms GUI
+timer for 8 s (RTX 3080, LG ULTRAFINE, release build). Jitter is the time between the pan values
+of two consecutive frames minus their frame period.
+
+| Display device | Frame period p50 / p95 | Jitter p50 | GUI timer block p95 | Even runs |
+| --- | --- | --- | --- | --- |
+| Direct3D 11 (reference) | 16.7 / 18 ms | 0.9 ms | 0.5 ms | 3 of 3 |
+| Created after the pipeline device | 12 / 31 ms | 20 ms | 21 ms | 1 of 20 |
+| Created after the pipeline device and an idle spacer device | 16.8 / 21 ms | 1.5 ms | 12 ms | 9 of 9 |
+
+An uneven run alternates frame periods of about 5 ms and 28 ms (`beginFrame` returns at once,
+then waits about 20 ms), so two frames sample the pan 5 ms apart. A presenting device created
+while two other devices of the process are alive runs evenly: Qt's own device, a device made just
+before the window, and the display device after a spacer device. Device features, extensions,
+queue priority, the creating thread, a delay, the order of the pipeline and display devices,
+the frame import, the frame end signal of `VulkanLeaseAdapter`, and `VK_LAYER_NV_present` leave
+the uneven state. A spacer destroyed at once gives 1 even run of 3. `VulkanContext` keeps an idle
+spacer device on NVIDIA from before the display device to the end of the context. The resize case
+then has the latency of an even FIFO swapchain: p50 30 ms (13.8 ms without the spacer, in the
+uneven state; Direct3D 11 13.9 ms). The GUI wait of `beginFrame` stays #1041. The Iris Xe is not
+measured.
+
+**Change 2026-11-29: the spacer device is removed.** The even state costs about one frame of
+display latency, and slider drags in the editor felt slower than with CUDA. The display device is
+created after the pipeline device again, with the low latency and the uneven frame periods above;
+the pan judder stays open in #1263. The case `production-pan-latency` stays for the next attempt.
+
+**Result 2026-11-29: cause of the pan judder and of the low drag rate (#1263, #1041).** Both come
+from the place where Qt Quick waits for the display. On Direct3D, Qt's DXGI thread reports each
+vertical blank and `QWindow::requestUpdate()` starts the frame then (`QDxgiVSyncService`, Qt 6.7
+and later); no thread waits inside a frame. On Vulkan Qt has no such thread: an update request
+starts a frame 5 ms later, and the FIFO swapchain limits the rate by a wait in `beginFrame`. Qt
+calls `beginFrame` before the scene graph synchronization, with the GUI thread locked, so the GUI
+thread loses the wait: about 11 ms of each frame in the even state, about 20 ms of each second
+frame in the uneven state (two frames 5 ms apart, then the wait). The editor issues a preview
+request from the GUI thread, so in a drag each request waits for the display frame before it, and
+the pipeline has no request for 6 to 10 ms of each period; a frame that misses a short period is
+replaced before it is shown. The editor log of a drag shows it: `blockedForSync` 6 to 34 ms each
+frame, one request per GUI frame, 67 of 252 frames replaced.
+
+Two controls confirm the cause (pan case, same computer):
+
+| Run | GUI pan steps of 2000 | `beginFrame` to sync p50 | Step to frame end p50 |
+| --- | --- | --- | --- |
+| Direct3D 11 | 1999 | 0.01 ms | 2.4 ms |
+| Direct3D 11, `QT_D3D_NO_VBLANK_THREAD=1` | 1085 | 11.4 ms | 13.7 ms |
+| Vulkan, FIFO swapchain | 1014 to 1087 | 0.7 ms (uneven) or 11.4 ms (even) | 4.4 ms or 13.6 ms |
+| Vulkan, `QSG_NO_VSYNC=1` | 1999 | 0.02 ms | 1.6 ms (frame period 8 ms) |
+
+**Change 2026-11-29: update requests at the vertical blank.** `InstallVblankUpdateGate`
+(`vblank_update_gate.cpp`) gives the Vulkan window the Direct3D form: swap interval 0 (Qt presents
+without a wait), `QT_QPA_UPDATE_IDLE_TIME=0`, and an event filter that holds each
+`QEvent::UpdateRequest` until `IDXGIOutput::WaitForVBlank` of the monitor of the window returns.
+`ALCEDO_VULKAN_VBLANK_UPDATES=0` gives the swapchain pacing back for measurements.
+
+| Case (Vulkan, RTX 3080) | Swapchain pacing | Update requests at the vertical blank | Direct3D 11 |
+| --- | --- | --- | --- |
+| Pan: frame period p50 / p95 | 9.3 / 29.8 ms | 16.7 / 17.4 ms (3 of 3 runs) | 16.7 / 17.2 ms |
+| Pan: jitter p50 | 19.7 ms | 0.8 ms | 0.8 ms |
+| Pan: step to frame end p50 / p95 | 5.3 / 24.6 ms | 2.6 / 4.6 ms | 2.5 / 4.4 ms |
+| Pan: GUI timer block p95 | 20.8 ms | 0.5 ms | 0.5 ms |
+| Resize: latency p50 / p95 | 17.0 / 35.3 ms | 7.0 / 11.8 ms | 12.1 / 29.5 ms |
+| Update rate: displayed, 20 copies | 59.1 /s | 54.3 /s | not run |
+
+The other `production-*` cases pass. The drag in the editor, a 240 Hz monitor, and the Iris Xe
+(#1040) are not measured yet.
+
+**Result 2026-11-29: large photos at the memory limit (#1271).** Editor logs of the RTX 3080
+Laptop GPU (8 GB, budget 6.7 to 7.6 GB). One plane of a photo is 4 bytes for each pixel; an
+RGBA32F image is four planes.
+
+| Photo | Failing allocation | Pipeline live | Heap usage of the process | Limit |
+| --- | --- | --- | --- | --- |
+| 45 MP after AI Denoise (tiles of 1536) | 715 MB image | 1.38 GB | 5.78 GB | 6.30 GB |
+| 45 MP after AI Denoise (tiles of 1024) | 715 MB image | 3.32 GB | 6.19 GB | 6.21 GB |
+| 102 MP, RCD, no AI Denoise | 408 MB plane | 3.96 GB | 6.67 GB | 7.06 GB |
+
+The 102 MP Develop asked for its output image (four planes) first, then the CFA upload, the
+linear plane, and the five RCD planes: about 10.5 planes (4.3 GB) at the fifth RCD plane. The
+changes of 2026-11-29: the three fixed release points of section 4.2; the output image of the
+input stage is acquired at its first use (`StageOutput`), after the linear plane and the two
+direction planes are destroyed, so the RCD stage holds 6 planes and then 7 (2.9 GB at 102 MP);
+and the heap usage above the limit no longer fails the allocation. The 2.7 GB of heap usage
+outside the pipeline at the 102 MP failure are not attributed yet. An RCD form with fewer planes
+or a Develop in row bands is the next step for GPUs with less memory.
 
 **Items outside this record.** Interactive resizing with the mouse; a monitor with HDR on (both
 outputs report SDR); device loss (VX5); `preferredExtensionsForImportedDevice` was not enabled in
@@ -5627,6 +5903,130 @@ lost display device; the Windows reset with the default `TdrDelay` of 2 s; a fau
 allocation above the budget on Iris Xe; a new allocation after the free phase (whether it gets
 video memory); priorities of the frame image ring against the cache entries during a drag.
 
+### 9.6 Export time against CUDA (#1283)
+
+Current state: on the RTX 3080 Laptop GPU a Vulkan export of a Bayer 24 MP, Bayer 45 MP, or
+X-Trans 26 MP photo takes 25 to 30 % less time than a CUDA export, with the editor closed and with a
+photo open in the editor. Two changes made this: an export keeps the device memory it gives back
+for the next export of its queue (section 4.2), and the host copies a download band while the
+device copies the next band, in four parts on as many threads. A Vulkan export with AI Denoise is
+0.8 to 1.0 s slower than CUDA for each photo, because the model session is created again for each
+photo (follow-up #1287). The user asked for the comparison with CUDA only; OpenCL is not measured.
+
+#### 2026-12-01: stage times of the export, Vulkan against CUDA
+
+**Setup.**
+
+| Item | Value |
+| --- | --- |
+| Source | branch `perf/vulkan-export-stages-1283` on #1281 (`9132d2ef0`) |
+| Program | `ExportStageBenchmark` (`tests/edit/runtime/export_stage_benchmark.cpp`, Release build): the export render of `ExportService` (Batch role, Export quality, no size limit, the output color of the DRT) through `PipelineExecutor`, then `ImageWriter` to JPEG (quality 95) and to 16-bit TIFF (no compression). The document is the Default document of the camera with Exposure 0.4, Contrast 20, Shadows 40, Highlights -30, Saturation 15. The progress of the render (DN14) gives the stage limits: a batch render waits for the device at the end of each Develop group. Each photo renders a second time without the host download; the download time is the difference of the two ends |
+| Photos | Bayer 24 MP: 20 Sony A7 III ARW (5992 x 3992, 9 portrait). Bayer 45 MP: 20 Nikon Z8 NEF and DNG (5512 x 8272 and 8272 x 5512). X-Trans 26 MP: X-S20, X-T4, and X100V RAF, 7 times each (20 photos) |
+| Runs | Vulkan and CUDA in one process each, the 60 photos in the list order; two rounds in alternating order. The first photo of each run is left out of the medians and reported as the start cost |
+| Editor open | `--editor-photo`: an Interactive executor of the same backend renders the Quality Base frame of the Z8 `DSC_2230.NEF` first and stays alive during the export |
+| Devices | RTX 3080 Laptop GPU, driver 610.62, `VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation`; the run script waits for an idle GPU |
+| Evidence | `build/tmp/export_1283/`: `base1`, `base2` (before), `final_c`, `final_d`, `editor2`, `denoise`, `ab_*`, `abe_*` (kept memory on and off), `start_cold`, `start_warm`; `summarize.py`, `run_bench.ps1` |
+
+**Result: stage times before the changes (median ms).** Decode is the RAW unpack and the plan
+compile; Develop is the Sensor group (upload, linearization, demosaic, highlight reconstruction);
+geometry and color are the lens, geometry, and camera-to-AP1 groups; DRT includes the diffusion
+filter and the release of the batch resources.
+
+| Input | Backend | Decode | Develop | Geometry and color | Grade | DRT | Download | Render | JPEG | TIFF 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bayer 24 MP | CUDA | 116 | 63 | 14 | 30 | 23 | 76 | 325 | 366 | 315 |
+| Bayer 24 MP | Vulkan | 115 | 74 | 25 | 35 | 25 | 100 | 376 | 367 | 305 |
+| Bayer 45 MP | CUDA | 354 | 145 | 27 | 54 | 43 | 150 | 753 | 624 | 515 |
+| Bayer 45 MP | Vulkan | 344 | 185 | 50 | 61 | 49 | 201 | 862 | 620 | 521 |
+| X-Trans 26 MP | CUDA | 307 | 224 | 16 | 33 | 25 | 85 | 693 | 412 | 317 |
+| X-Trans 26 MP | Vulkan | 304 | 186 | 27 | 37 | 27 | 116 | 700 | 403 | 319 |
+
+**Result: where the Vulkan time went.** A host probe (not kept) timed the waits, copies,
+allocations, and each submission of a 45 MP export. The fence waits were 286 to 500 ms for 144 ms
+of GPU time in the timestamps. Six submissions waited 14 to 43 ms each for less than 1 ms of work,
+each after a new image or buffer: Windows clears new device memory before the first submission that
+uses it (about 140 ms for each 45 MP export). The render gives all its memory back at its end
+(#1271), so each photo of the queue took new memory. The download copied each band of rows on the
+device, waited, and then copied it on the host (131 ms at 5.5 GB/s for 727 MiB, bound by the page
+faults of the new host image); the two copies did not overlap. The other host costs were small:
+submissions 2 to 5 ms, timestamp reads below 1 ms, the destruction of 48 resources 39 to 47 ms per
+render. The probes of work of no known time run only for the first photo of a size.
+
+**Result: after the changes (median ms, rounds `final_c` and `final_d`).**
+
+| Input | Backend | Decode | Develop | Geometry and color | Grade | DRT | Download | Render | JPEG | TIFF 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bayer 24 MP | CUDA | 115 | 62 | 14 | 30 | 24 | 74 | 321 | 363 | 311 |
+| Bayer 24 MP | Vulkan | 115 | 29 | 3 | 17 | 15 | 47 | 229 | 362 | 307 |
+| Bayer 45 MP | CUDA | 345 | 157 | 27 | 54 | 43 | 153 | 769 | 610 | 520 |
+| Bayer 45 MP | Vulkan | 341 | 72 | 5 | 41 | 23 | 105 | 556 | 625 | 512 |
+| X-Trans 26 MP | CUDA | 301 | 225 | 16 | 32 | 25 | 85 | 686 | 403 | 324 |
+| X-Trans 26 MP | Vulkan | 293 | 132 | 3 | 14 | 13 | 57 | 518 | 416 | 322 |
+
+With a 45 MP photo open in the editor (round `editor2`), the render medians are 228, 661, and 539 ms
+on Vulkan against 324, 738, and 689 ms on CUDA. In that round the Vulkan 45 MP geometry and color
+(32 ms) and Grade (63 ms) are above CUDA (28 and 55 ms): the heap holds the editor (about 1.7 GB)
+and the kept memory (about 4.4 GB), 6.3 GB of the 7.2 GB budget, and more new memory is taken. The
+kept memory on and off with the editor open (`abe_*`, 45 MP, 12 renders each): 519 to 538 ms
+against 659 to 660 ms.
+
+Encode and file write do not depend on the backend. `ExportService` renders one photo at a time and
+encodes on four threads, so the render time sets the rate of the queue while the encode of a photo
+takes less than four render times.
+
+**Result: start cost.** The first export of a process (Bayer 24 MP): 426 to 472 ms on Vulkan against
+378 to 402 ms on CUDA; it takes new memory and probes the work of the size. With the NVIDIA shader
+disk cache off (`__GL_SHADER_DISK_CACHE=0`), the first Vulkan export takes 558 ms against 453 ms.
+The application gives no pipeline cache file to `VulkanContext` (section 4.1), so the pipeline
+creation relies on the driver cache; the first export after a kernel change took 2.5 s. Follow-up
+#1289.
+
+**Result: submission budget.** The kept memory does not change the largest submission: 45 MP, 12
+renders each, the largest submission above 8 ms only in the first render with and without it
+(`ab_*`, `abe_*`). In the runs of the 60 photos, a change of the photo size makes new work of no
+known time; 15 to 18 of 60 renders have a submission above 8 ms (6 before the changes, with the
+same list), the largest 23 to 53 ms. These are the probes and the first bands of a new size
+(`vulkan.split.over_budget` in a debug build lists bands of the RCD, highlight, Grade, and diffusion
+kernels at 3 to 12 times their estimate). In `VulkanExportTest`, the first export of the Z8 photo
+has one submission of 8.2 to 11.4 ms with the kept memory on and off: the bands of
+`hcg_cell_statistics` run at 1.8 times the estimate of their one-unit probe, because the cost of a
+unit depends on the clipped pixels of its rows. Follow-up #1290.
+
+**Result: AI Denoise (`denoise`, 4 photos of each Bayer class, model `alcedo-ai-denoise-v1`, tiles
+of 1536).** Unpack and model: 24 MP 1462 ms on Vulkan against 644 ms on CUDA; 45 MP 2266 ms against
+1212 ms. Vulkan releases the session after each run (#1271), so each photo creates it again (0.36 to
+0.40 s) and runs its first tile loop cold (0.67 s against 0.35 s at 24 MP). Follow-up #1287.
+
+**Result 2026-12-01: AI Denoise session of an export queue (#1287).** Same machine, Release
+build, `run_1287.ps1` (4 photos of each Bayer class, `dn8.tsv`; 45 MP queue of 12 photos,
+`b45x4.tsv` three times). Other processes held 1.4 to 2.7 GB of the 8 GB. Render times, the first
+photo of each run left out:
+
+| Queue | CUDA | Vulkan before | Vulkan after |
+| --- | --- | --- | --- |
+| Bayer 24 MP | 841 to 867 ms | 2160 to 2345 ms | 720 to 737 ms |
+| Bayer 45 MP, 12 photos (mean of photos 5 to 12) | 1575 ms | fails at photo 3 | 1546 ms |
+
+- Before: the export kept the memory of its Develop (#1283) and created the session at each
+  photo. At the third 45 MP photo the model had no room: "not enough device memory: tiles of 768
+  packed px need 736 MiB, 656 MiB are free", and the export failed.
+- After, 24 MP: the session is created once, holds tiles of 1536 (heap usage 4481 MiB of 7248
+  with 1771 MiB of kept memory), and the tile loop takes 0.31 to 0.34 s as on CUDA.
+- After, 45 MP: the first session (tiles of 1536) is given back by an allocation of the Develop
+  above the limit; the second, created with 4166 MiB reserved, runs tiles of 1024 and stays for
+  the rest of the queue (tile loop 0.68 s against 0.49 s on CUDA, render 1432 to 1598 ms). No
+  allocation goes above the budget.
+- A queue from 24 MP to 45 MP creates the session twice at the change.
+- Each CUDA run of the benchmark with AI Denoise ends with exit code 0xC0000409 after its last
+  photo (all photos are measured), before and after this change. CUDA is archived after Vulkan,
+  so no issue is open for it.
+- Evidence: `build/tmp/export_1283/`: `i1287_base_*` (before), `i1287_fix_*`, `i1287_fix45_*`
+  (reserve without the held tile size), `i1287_fix45c_vulkan`, `i1287_fixc_vulkan` (final).
+
+**Decision.** The export keeps its memory between the photos of a queue, with the rules of section
+4.2, and the download overlaps the host copy with the device copy of the next band. Both apply to
+Vulkan only; CUDA, OpenCL, and Metal are unchanged.
+
 ## 10. Risks and stop conditions
 
 | Id | Risk | Detection | Response |
@@ -5707,8 +6107,8 @@ Remaining defects or unavailable platforms:
 | `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `ON` on Windows (default from 2026-11-28, explicit in `win_release` from VK19), `OFF` on macOS and Linux | this plan (B1) |
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
-| `gpu/acceleratorBackend` | QSettings key of the backend preference | adds `vulkan`; the Windows first-start value from VK19 | current source |
-| `gpu/vulkanDefaultApplied` | QSettings key: the saved value `opencl` was moved to `vulkan` (VK19) | `true` after the first start of a VK19 build | VK19 |
+| `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
+| `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |
 | Image formats | Formats of pipeline images | RGBA32F, R32F, R8 | current OpenCL backend |
@@ -5752,6 +6152,9 @@ Remaining defects or unavailable platforms:
 | Slowdown limit | Largest factor of measured over estimated time applied to the estimates | 4 | phase VK17 |
 | Upload band | Unit of a banded upload; an upload up to this size is one command | 1 MiB | phase VK17 |
 | Download band | Unit of a banded download | 16 rows | phase VK17 |
+| Download host copy | Parts of the host copy of one download band, on as many threads; a band below two parts of 8 MiB is one copy | 4 | #1283 (section 9.6) |
+| Kept memory fit | Largest size of kept export memory that a creation takes, relative to its requirements | 2 times | #1283 (section 9.6) |
+| AI Denoise reserve of an export | Device memory that the tile size of a new session of an export leaves free | the kept memory of the device plus 512 MiB | #1287 (section 9.6) |
 | Timestamp queries | Queries of one recording (two for each band) | 256 | phase VK17 |
 | Export tolerance | Largest and mean difference of a Vulkan export from OpenCL on the same GPU | 0.15; 4e-3 | `opencl_cuda_full_pipeline_benchmark.cpp`; phase VK17 (measured 7.0e-4 and 3.7e-7 on the RTX 3080) |
 | Export submission limit, Iris Xe | Largest measured export submission in the test on Intel | 16 ms | phase VK17 (measured up to 10.0 ms; #1253) |

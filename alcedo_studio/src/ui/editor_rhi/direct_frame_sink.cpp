@@ -122,7 +122,14 @@ auto DirectFrameSink::ReserveWritableSlot(int width, int height) -> std::optiona
     return std::nullopt;
   }
 
-  auto       prepare        = queue->PrepareWrite(width, height, session_epoch, image_identity);
+  std::optional<FrameRole> frame_role;
+  {
+    std::lock_guard lock(mutex_);
+    if (bound_submission_valid_) {
+      frame_role = bound_submission_.metadata.frame_role;
+    }
+  }
+  auto prepare = queue->PrepareWrite(width, height, session_epoch, image_identity, frame_role);
 
   DirectPresentQueue::SizeRequest request;
   {
@@ -137,6 +144,14 @@ auto DirectFrameSink::ReserveWritableSlot(int width, int height) -> std::optiona
 
   if (prepare.ok && !prepare.need_create) {
     return prepare.slot_index;
+  }
+  if (prepare.ok && prepare.reuse_slot >= 0) {
+    // A display frame still reads every compatible image (Vulkan, #1267). This frame writes the
+    // one released first and waits for it at Map; the render thread adds an image so the next
+    // frames do not wait. Neither thread waits for the other here.
+    queue->NoteSizeRequest(request);
+    item_->requestPresentUpdate();
+    return prepare.reuse_slot;
   }
 
   // Legacy BlockingQueuedConnection resize equivalent for QQuickRhiItem:

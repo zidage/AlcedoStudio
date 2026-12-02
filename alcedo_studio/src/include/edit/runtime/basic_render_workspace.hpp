@@ -223,9 +223,20 @@ class BasicRenderWorkspace {
    * allocates new scratch. Results whose required revision still matches stay so
    * ordinary downstream edits can skip Develop. Extra TexturePool leases, such as
    * a still-displayed frame, keep those textures alive.
+   *
+   * A backend with a device memory limit (`kEnforcesDeviceMemoryLimit`) also drops the published
+   * results of the node of @p rewritten: no render can read them again (their revision is the
+   * old one), and the rewrite needs the memory for its own full-resolution images (#1271). The
+   * display keeps its own copy of the last frame, so a failed rewrite still shows it.
    */
-  void ReleaseStalePublishedImagesAndIdleTextures() {
+  void ReleaseStalePublishedImagesAndIdleTextures(const GraphValueId& rewritten) {
     DropUnusablePublishedImages();
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      images_.DropStalePublished(
+          [&rewritten](const GraphValueId& id, RuntimeRevision, const ResultRepresentation&) {
+            return id.producer != rewritten.producer;
+          });
+    }
     textures_.ReleaseUnleased();
     develop_rewrite_in_render_ = true;
   }

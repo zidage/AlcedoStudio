@@ -83,13 +83,6 @@ auto ViewportMaskCoverageSink::ReserveSlot(const MaskCoveragePresentation& prese
   if (prepare.ok && !prepare.need_create) {
     return prepare.slot_index;
   }
-  // The render thread creates the native target; a GUI-thread producer would block the frame
-  // that services the request.
-  if (item_->thread() == QThread::currentThread()) {
-    qCWarning(editorPresentLog, "[EditorPresent] coverage target %dx%d requested on the GUI thread",
-              width, height);
-    return std::nullopt;
-  }
   DirectPresentQueue::SizeRequest request;
   request.width            = width;
   request.height           = height;
@@ -97,6 +90,20 @@ auto ViewportMaskCoverageSink::ReserveSlot(const MaskCoveragePresentation& prese
   request.session_epoch    = identity.session_epoch;
   request.image_identity   = identity.image_identity;
   request.layer_generation = identity.request_id;
+  if (prepare.ok && prepare.reuse_slot >= 0) {
+    // Every compatible image is still read by a display frame (#1267): write the one released
+    // first now, and let the render thread add an image for the next frames.
+    queue_->NoteSizeRequest(request);
+    item_->requestPresentUpdate();
+    return prepare.reuse_slot;
+  }
+  // The render thread creates the native target; a GUI-thread producer would block the frame
+  // that services the request.
+  if (item_->thread() == QThread::currentThread()) {
+    qCWarning(editorPresentLog, "[EditorPresent] coverage target %dx%d requested on the GUI thread",
+              width, height);
+    return std::nullopt;
+  }
   queue_->NoteSizeRequest(request);
   item_->requestPresentUpdate();
   if (!queue_->DiagnosticsSnapshot().consumer_available &&

@@ -33,8 +33,8 @@ TEST(PipelineAcceleratorTest, TestDefaultOnWindowsDoesNotResolveToVulkan) {
 }
 
 TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
-#if defined(HAVE_VULKAN) || defined(__APPLE__)
-  GTEST_SKIP() << "This build has Vulkan (ALCEDO_ENABLE_VULKAN=ON), or it is macOS.";
+#if defined(HAVE_VULKAN)
+  GTEST_SKIP() << "This build has Vulkan (ALCEDO_ENABLE_VULKAN=ON).";
 #else
   EXPECT_FALSE(IsCompiledGpuBackend(GpuBackendKind::Vulkan));
   try {
@@ -46,22 +46,29 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
 #endif
 }
 
-TEST(PipelineAcceleratorTest, VulkanPreferenceIsUnavailableOnMacOs) {
+// macOS renders with Metal or Vulkan (user decision 2026-11-30, #1036 phase VK24).
+TEST(PipelineAcceleratorTest, CudaAndOpenClPreferencesAreUnavailableOnMacOs) {
 #if !defined(__APPLE__)
-  GTEST_SKIP() << "macOS rule (user decision 2026-11-28: Metal only).";
+  GTEST_SKIP() << "macOS rule.";
 #else
-  try {
-    (void)ResolveAcceleratorBackend(AcceleratorBackendPreference::Vulkan);
-    FAIL() << "ResolveAcceleratorBackend(Vulkan) did not throw on macOS.";
-  } catch (const std::runtime_error& error) {
-    EXPECT_EQ(std::string(error.what()), "Requested accelerator backend is unavailable: vulkan.");
+  for (const auto preference :
+       {AcceleratorBackendPreference::CUDA, AcceleratorBackendPreference::OpenCL}) {
+    try {
+      (void)ResolveAcceleratorBackend(preference);
+      FAIL() << "ResolveAcceleratorBackend(" << AcceleratorBackendPreferenceToString(preference)
+             << ") did not throw on macOS.";
+    } catch (const std::runtime_error& error) {
+      EXPECT_EQ(std::string(error.what()),
+                "Requested accelerator backend is unavailable: " +
+                    std::string(AcceleratorBackendPreferenceToString(preference)) + ".");
+    }
   }
 #endif
 }
 
 TEST(PipelineAcceleratorTest, VulkanPreferenceResolvesToVulkanAndCreatesTheContext) {
-#if !defined(HAVE_VULKAN) || defined(__APPLE__)
-  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF), or it is macOS.";
+#if !defined(HAVE_VULKAN)
+  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF).";
 #else
   ASSERT_FALSE(vulkan::VulkanContext::IsCreated());
 

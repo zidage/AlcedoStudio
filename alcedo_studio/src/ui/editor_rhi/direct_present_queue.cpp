@@ -5,6 +5,8 @@
 #include "ui/editor_rhi/direct_present_queue.hpp"
 
 #include <algorithm>
+
+#include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/render_e2e_timing.hpp"
 
@@ -35,16 +37,73 @@ auto SelectDirectPresentWriteSlotGeneric(const DirectPresentSlotInfo* slot_infos
   auto reusable = [width, height](const DirectPresentSlotInfo& slot) {
     return !slot.unavailable && slot.has_resource && slot.width == width && slot.height == height;
   };
+  auto idle = [&](const DirectPresentSlotInfo& slot) {
+    return reusable(slot) && !slot.write_pending;
+  };
 
   int selected_slot = is_valid_index(preferred_slot) ? preferred_slot : 0;
-  if (reusable(slot_infos[selected_slot])) {
+  if (idle(slot_infos[selected_slot])) {
     return {selected_slot, false};
   }
 
   for (std::size_t i = 0; i < slot_count; ++i) {
-    if (reusable(slot_infos[i])) {
+    if (idle(slot_infos[i])) {
       return {static_cast<int>(i), false};
     }
+  }
+
+  // A producer that outruns the display finds the displayed image, its own last frame (Ready),
+  // and the image released by the newest display frame. The Ready frame was never displayed and
+  // the new frame supersedes it, so its image is written instead of waiting for that display
+  // frame (#1267). The slot is busy only for the display copy.
+  //
+  // The write is chosen when the render of the new frame starts, so the Ready frame is lost a
+  // whole render before its successor exists. A producer in step with the display (one render in
+  // each display period) would lose every frame that way (#1263). A slot without an image
+  // therefore gets one, as does a stale image: from the next frame on an idle image exists and
+  // the Ready frame stays until the display takes it.
+  for (std::size_t i = 0; i < slot_count; ++i) {
+    const auto& slot = slot_infos[i];
+    if (slot.supersedable && slot.has_resource && !slot.write_pending && slot.width == width &&
+        slot.height == height) {
+      for (std::size_t j = 0; j < slot_count; ++j) {
+        if (!slot_infos[j].unavailable && !slot_infos[j].has_resource) {
+          return {static_cast<int>(j), true, static_cast<int>(i), true};
+        }
+      }
+      for (std::size_t j = 0; j < slot_count; ++j) {
+        if (!slot_infos[j].unavailable && slot_infos[j].stale_image) {
+          return {static_cast<int>(j), true, static_cast<int>(i), true};
+        }
+      }
+      return {static_cast<int>(i), false, -1, true};
+    }
+  }
+
+  // Every compatible image is still read by a display frame (#1267). The image released first
+  // has the shortest wait. A slot without an image gets one, so later frames do not wait, and so
+  // does a stale image (#1269). Another image of another size stays, since frames of that size
+  // (a detail patch, a settled frame) still use it.
+  int pending = -1;
+  for (std::size_t i = 0; i < slot_count; ++i) {
+    if (reusable(slot_infos[i]) &&
+        (pending < 0 ||
+         slot_infos[i].release_order < slot_infos[static_cast<std::size_t>(pending)].release_order)) {
+      pending = static_cast<int>(i);
+    }
+  }
+  if (pending >= 0) {
+    for (std::size_t i = 0; i < slot_count; ++i) {
+      if (!slot_infos[i].unavailable && !slot_infos[i].has_resource) {
+        return {static_cast<int>(i), true, pending};
+      }
+    }
+    for (std::size_t i = 0; i < slot_count; ++i) {
+      if (!slot_infos[i].unavailable && slot_infos[i].stale_image) {
+        return {static_cast<int>(i), true, pending};
+      }
+    }
+    return {pending, false};
   }
 
   if (!slot_infos[selected_slot].unavailable) {
@@ -117,24 +176,46 @@ void DirectPresentQueue::RecycleSlotLocked(int index, bool queue_native_release)
     slot.height           = 0;
     slot.session_epoch = 0;
     slot.image_identity   = 0;
+    slot.image_role.reset();
   }
   if (mapped_slot_idx_ == index) {
     mapped_slot_idx_ = -1;
   }
 }
 
-auto DirectPresentQueue::SelectWriteSlotLocked(int width, int height) -> PrepareResult {
+auto DirectPresentQueue::SelectWriteSlotLocked(int width, int height,
+                                               std::optional<FrameRole> frame_role,
+                                               bool may_supersede) -> PrepareResult {
   std::array<DirectPresentSlotInfo, kSlotCount> infos{};
   for (int i = 0; i < kSlotCount; ++i) {
-    const auto& slot                   = slots_[static_cast<std::size_t>(i)];
-    infos[static_cast<std::size_t>(i)] = DirectPresentSlotInfo{
-        slot.width, slot.height, slot.native.valid(), SlotUnavailableLocked(i)};
+    const auto& slot = slots_[static_cast<std::size_t>(i)];
+    auto&       info = infos[static_cast<std::size_t>(i)];
+    info = DirectPresentSlotInfo{slot.width, slot.height, slot.native.valid(),
+                                 SlotUnavailableLocked(i)};
+    info.release_order = slot.release_order;
+    info.supersedable = may_supersede && frame_role.has_value() && slot.state == SlotState::Ready &&
+                        slot.preview_metadata.frame_role == *frame_role;
+    info.stale_image = frame_role.has_value() && !info.unavailable && info.has_resource &&
+                       (slot.width != width || slot.height != height) &&
+                       slot.image_role == frame_role;
+    // Ask only for an image that this write could use.
+    if ((!info.unavailable || info.supersedable) && info.has_resource && slot.width == width &&
+        slot.height == height) {
+      info.write_pending =
+          !ProducerWritableIdle(slot.native.writable_kind, slot.native.writable_resource);
+    }
   }
   const auto selection =
       SelectDirectPresentWriteSlotGeneric(infos.data(), infos.size(), write_idx_, width, height);
   PrepareResult result;
   result.slot_index  = selection.slot_index;
   result.need_create = selection.need_create;
+  result.reuse_slot  = selection.reuse_slot;
+  result.superseded  = selection.supersede;
+  if (selection.supersede) {
+    result.ok = true;
+    return result;
+  }
   result.ok          = IsValidSlot(selection.slot_index) &&
               (!infos[static_cast<std::size_t>(selection.slot_index)].unavailable ||
                !selection.need_create);
@@ -162,21 +243,48 @@ auto DirectPresentQueue::MatchesSizeRequestLocked(const SizeRequest& request, in
 }
 
 auto DirectPresentQueue::PrepareWrite(int width, int height, std::uint64_t session_epoch,
-                                      std::uint64_t image_identity) -> PrepareResult {
+                                      std::uint64_t            image_identity,
+                                      std::optional<FrameRole> frame_role, bool may_supersede)
+    -> PrepareResult {
   std::lock_guard lock(mutex_);
   if (shutdown_ || width <= 0 || height <= 0) {
     return {};
   }
-  auto result = SelectWriteSlotLocked(width, height);
+  auto result = SelectWriteSlotLocked(width, height, frame_role, may_supersede);
   if (!result.ok) {
     return result;
   }
+  if (result.superseded) {
+    // The new frame replaces the Ready frame, as NotifyReady would supersede it. With
+    // need_create the Ready frame is in reuse_slot, and slot_index receives a new image.
+    const int ready_index = IsValidSlot(result.reuse_slot) ? result.reuse_slot : result.slot_index;
+    auto&     ready       = slots_[static_cast<std::size_t>(ready_index)];
+    diag::NoteRenderE2eTerminal(ready.preview_metadata.presentation_request_id,
+                                "superseded-present-queue");
+    ++dropped_stale_frame_count_;
+    RecycleSlotLocked(ready_index, false);
+  }
+  if (result.need_create && IsValidSlot(result.reuse_slot)) {
+    // The producer writes reuse_slot now; the render thread creates slot_index for later frames.
+    write_idx_  = result.reuse_slot;
+    auto& reuse = slots_[static_cast<std::size_t>(result.reuse_slot)];
+    reuse.session_epoch  = session_epoch;
+    reuse.image_identity = image_identity;
+    if (frame_role.has_value()) {
+      reuse.image_role = frame_role;
+    }
+    return result;
+  }
+  result.reuse_slot = -1;
   write_idx_ = result.slot_index;
   auto& slot = slots_[static_cast<std::size_t>(result.slot_index)];
   if (!result.need_create && slot.native.valid() && slot.width == width && slot.height == height) {
     // Reusable exact-size target: stamp session identity for stale rejection.
     slot.session_epoch = session_epoch;
     slot.image_identity   = image_identity;
+    if (frame_role.has_value()) {
+      slot.image_role = frame_role;
+    }
   } else {
     result.need_create = true;
   }
@@ -309,6 +417,8 @@ auto DirectPresentQueue::PublishCreatedSlot(int slot_index, int width, int heigh
   slot.presentation_mode = FramePresentationMode::FullFrame;
   slot.preview_metadata  = {};
   slot.sequence          = 0;
+  slot.release_order     = 0;
+  slot.image_role.reset();
   write_idx_             = slot_index;
   wake_.notify_all();
   return true;
@@ -535,6 +645,7 @@ void DirectPresentQueue::CompleteRendererRead(int slot_index) {
   }
   // Keep the native resource; slot returns to Available for reuse at same size.
   RecycleSlotLocked(slot_index, false);
+  slot.release_order = ++release_count_;
   wake_.notify_all();
 }
 

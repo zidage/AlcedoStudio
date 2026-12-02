@@ -294,6 +294,7 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     }
     backend_ = std::make_unique<VulkanBackend>();
     context_ = std::make_unique<VulkanCommandContext>();
+    context_->SetQueueTraceSource("scope");
     return true;
   }
 

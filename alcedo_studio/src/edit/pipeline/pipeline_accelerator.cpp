@@ -77,10 +77,10 @@ void PrepareExplicitVulkanRuntime() {
 
 auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBackendKind {
 #if defined(__APPLE__)
-  // macOS renders with Metal only (user decision 2026-11-28, plan #1036 section 1.4).
+  // macOS renders with Metal or with Vulkan through MoltenVK (user decision 2026-11-30, plan
+  // #1036 phase VK24).
   if (preference == AcceleratorBackendPreference::CUDA ||
-      preference == AcceleratorBackendPreference::OpenCL ||
-      preference == AcceleratorBackendPreference::Vulkan) {
+      preference == AcceleratorBackendPreference::OpenCL) {
     ThrowUnavailableBackend(AcceleratorBackendPreferenceToString(preference));
   }
 #endif

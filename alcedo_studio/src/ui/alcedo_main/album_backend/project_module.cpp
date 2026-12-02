@@ -147,6 +147,21 @@ auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QStr
   return Tr("CPU");
 }
 
+/// The product name of an editor backend, for the notice of a Vulkan fallback.
+auto EditorBackendName(editor_rhi::EditorBackend backend) -> QString {
+  switch (backend) {
+    case editor_rhi::EditorBackend::Cuda:
+      return QStringLiteral("CUDA");
+    case editor_rhi::EditorBackend::OpenCl:
+      return QStringLiteral("OpenCL");
+    case editor_rhi::EditorBackend::Metal:
+      return QStringLiteral("Metal");
+    case editor_rhi::EditorBackend::Vulkan:
+      return QStringLiteral("Vulkan");
+  }
+  return {};
+}
+
 auto AcceleratorPreferenceFromKey(const QString& key)
     -> std::optional<AcceleratorBackendPreference> {
   const QString normalized = key.trimmed().toLower();
@@ -248,14 +263,23 @@ void ProjectModule::SetRuntimeAcceleratorPreference(const AcceleratorBackendPref
   // The RHI backend selected by main.cpp is the process-wide source of truth.
   // QSettings is only the next-launch request and may differ when a command-line
   // override is active or when settings changed during the previous process.
-  accelerator_preference_  = preference;
-  accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
+  accelerator_preference_ = preference;
+  // A list of fallback backends keeps the saved choice (#1284); the backend in use is
+  // acceleratorBackendInUse.
+  if (!accelerator_choice_is_fallback_) {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
+  }
+  emit AcceleratorStateChanged();
   // OpenCL kernel registration/compile used to run when the user selected the
   // backend (pre PR #72). Backend is now locked before QApplication; kick the
   // same warm-up here so programs are registered and compiled even if QML never
   // reaches ProjectLaunchController.start(). The QML timer remains a no-op once
   // accelerator_prepare_started_ is set.
   StartOpenClPreparationIfNeeded();
+}
+
+QString ProjectModule::AcceleratorBackendInUse() const {
+  return AcceleratorPreferenceLabel(accelerator_preference_);
 }
 
 void ProjectModule::SetServiceMessage(const i18n::LocalizedText& message) {
@@ -380,19 +404,23 @@ void ProjectModule::InitializeAcceleratorSettings() {
 
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
+  // Vulkan through MoltenVK is an option next to the default Metal (user decision 2026-11-30,
+  // #1036 phase VK24). As on Windows, the check creates no Vulkan context.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
-  // Vulkan is the Windows default from VK19 (#1036). The entry stays in the list when this start
-  // fell back to OpenCL, so a later start tries Vulkan again (for example after a driver update).
   // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
   vulkan_backend_available_ =
       editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
+  // Windows with Vulkan starts every session on Vulkan; the list chooses the fallback (#1284).
+  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
 #if defined(_WIN32) && defined(HAVE_CUDA)
   const auto cuda_support = cuda::CheckDriverSupport();
   // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
-  // choice only.
-  if (!cuda_backend_available_ && stored_cuda_preference) {
+  // choice only. A saved CUDA fallback of a Vulkan start is not offered when CUDA is unavailable.
+  if (!cuda_backend_available_ && stored_cuda_preference && !accelerator_choice_is_fallback_) {
     const QString fallback_backend =
         opencl_backend_available_ ? QStringLiteral("OpenCL")
                                   : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
@@ -451,49 +479,60 @@ void ProjectModule::InitializeAcceleratorSettings() {
     }
   }
 #endif
-  // This release falls back from Vulkan to OpenCL (user decision 2026-11-29, #1036 VK19); the
+#endif
+  // A Vulkan start that cannot start uses the fallback backend (#1284; Metal on macOS, VK24); the
   // notice names the Vulkan error once.
   if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
     accelerator_warning_id_   = QStringLiteral("vulkan-unavailable");
     accelerator_warning_text_ = PL_TEXT(
-        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses OpenCL instead.",
-        QString::fromStdString(vulkan_error));
+        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses %2 instead.",
+        QString::fromStdString(vulkan_error), EditorBackendName(editor_rhi::ActiveEditorBackend()));
   }
-#endif
 
   RebuildAcceleratorOptions();
 
-  if (stored_preference.has_value() &&
-      FindOptionIndex(accelerator_options_, AcceleratorPreferenceKey(*stored_preference)) >= 0) {
-    accelerator_preference_  = *stored_preference;
-    accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
-    return;
+  const bool stored_is_listed =
+      stored_preference.has_value() &&
+      FindOptionIndex(accelerator_options_, AcceleratorPreferenceKey(*stored_preference)) >= 0;
+  if (stored_is_listed) {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(*stored_preference);
+  } else if (!accelerator_options_.isEmpty()) {
+    accelerator_backend_key_ =
+        accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
+  } else {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(AcceleratorBackendPreference::CPU);
   }
 
-  if (!accelerator_options_.isEmpty()) {
-    const QString first_key =
-        accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
-    accelerator_preference_ =
-        AcceleratorPreferenceFromKey(first_key).value_or(AcceleratorBackendPreference::CPU);
-    accelerator_backend_key_ = first_key;
-  } else {
-    accelerator_preference_  = AcceleratorBackendPreference::CPU;
-    accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
+  if (accelerator_choice_is_fallback_) {
+    // Every start uses Vulkan; the start sets the backend in use (SetRuntimeAcceleratorPreference).
+    // The saved value stays as it is (#1284): no value and "vulkan" show OpenCL, the first entry
+    // and their fallback.
+    accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
+    return;
   }
-  QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  accelerator_preference_ = AcceleratorPreferenceFromKey(accelerator_backend_key_)
+                                .value_or(AcceleratorBackendPreference::CPU);
+  if (!stored_is_listed) {
+    QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  }
 }
 
 void ProjectModule::RebuildAcceleratorOptions() {
   QVariantList options;
 #if defined(__APPLE__)
+  // Metal stays the macOS default (the first option); Vulkan through MoltenVK is the second
+  // (#1036 phase VK24). The Vulkan entry stays after a fallback, so a later start tries again.
   if (metal_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
   }
-#else
-  // Vulkan is the Windows default from VK19 (#1036): the first option and the first-launch
-  // default. OpenCL stays selectable (and is the fallback of this release). CUDA is deprecated
-  // and offered only when its runtime supports it.
   if (vulkan_backend_available_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
+#else
+  // Windows with Vulkan starts every session on Vulkan (#1284), so the list holds the fallback
+  // backends only: OpenCL first (the fallback without a saved choice), then CUDA. CUDA is
+  // deprecated and offered only when its runtime supports it.
+  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
   }
   if (opencl_backend_available_) {

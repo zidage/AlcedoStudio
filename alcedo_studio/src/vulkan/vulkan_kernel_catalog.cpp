@@ -17,16 +17,17 @@
 #include "vulkan/vulkan_film_print_scan_kernels.hpp"
 #include "vulkan/vulkan_geometry_camera_kernels.hpp"
 #include "vulkan/vulkan_geometry_kernels.hpp"
-#include "vulkan/vulkan_highlight_kernels.hpp"
+#include "vulkan/vulkan_highlight_censored_gaussian_kernels.hpp"
 #include "vulkan/vulkan_lens_calib_kernels.hpp"
+#include "vulkan/vulkan_lmmse_kernels.hpp"
 #include "vulkan/vulkan_local_tone_kernels.hpp"
 #include "vulkan/vulkan_mask_kernels.hpp"
-#include "vulkan/vulkan_scope_kernels.hpp"
 #include "vulkan/vulkan_nn_conv_kernels.hpp"
 #include "vulkan/vulkan_primary_grade_kernels.hpp"
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
 #include "vulkan/vulkan_raw_core_kernels.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
+#include "vulkan/vulkan_scope_kernels.hpp"
 #include "vulkan/vulkan_test_fill_kernels.hpp"
 #include "vulkan/vulkan_xtrans_kernels.hpp"
 
@@ -46,7 +47,6 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
       xtrans_kernels::RgbaDescriptor(),
       raw_pack_kernels::PackPlanesDescriptor(),
       raw_pack_kernels::CopyRgbaDescriptor(),
-      highlight_kernels::ReconstructPlanarPackDescriptor(),
       dng_warp_kernels::WarpRectilinearDescriptor(),
       lens_calib_kernels::VignettingDescriptor(),
       lens_calib_kernels::WarpDescriptor(),
@@ -93,14 +93,14 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
   for (auto& kernel : scope_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
   }
+  for (auto& kernel : lmmse_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
+  for (auto& kernel : highlight_gaussian_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
   for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {
     catalog.push_back(debayer_rcd_kernels::Descriptor(kernel));
-  }
-  for (const auto kernel : highlight_kernels::kRgbaKernels) {
-    catalog.push_back(highlight_kernels::RgbaDescriptor(kernel));
-  }
-  for (const auto kernel : highlight_kernels::kPlanarKernels) {
-    catalog.push_back(highlight_kernels::PlanarDescriptor(kernel));
   }
   return catalog;
 }

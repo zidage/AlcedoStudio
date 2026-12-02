@@ -20,6 +20,10 @@ std::atomic<uint64_t> g_waits{0};
 std::atomic<uint64_t> g_buffer_creations{0};
 std::atomic<uint64_t> g_image_creations{0};
 std::atomic<uint64_t> g_destroyed_resources{0};
+std::atomic<uint64_t> g_buffer_bytes{0};
+std::atomic<uint64_t> g_memory_allocations{0};
+std::atomic<uint64_t> g_memory_bytes{0};
+std::atomic<uint64_t> g_memory_frees{0};
 
 void                  Add(std::atomic<uint64_t>& counter, uint64_t value) noexcept {
   counter.fetch_add(value, std::memory_order_relaxed);
@@ -44,6 +48,10 @@ auto ReadVulkanApiCounters() noexcept -> VulkanApiCounters {
   counters.buffer_creations    = Load(g_buffer_creations);
   counters.image_creations     = Load(g_image_creations);
   counters.destroyed_resources = Load(g_destroyed_resources);
+  counters.buffer_bytes        = Load(g_buffer_bytes);
+  counters.memory_allocations  = Load(g_memory_allocations);
+  counters.memory_bytes        = Load(g_memory_bytes);
+  counters.memory_frees        = Load(g_memory_frees);
   return counters;
 }
 
@@ -61,6 +69,10 @@ auto VulkanApiCounterDelta(const VulkanApiCounters& before, const VulkanApiCount
   delta.buffer_creations    = after.buffer_creations - before.buffer_creations;
   delta.image_creations     = after.image_creations - before.image_creations;
   delta.destroyed_resources = after.destroyed_resources - before.destroyed_resources;
+  delta.buffer_bytes        = after.buffer_bytes - before.buffer_bytes;
+  delta.memory_allocations  = after.memory_allocations - before.memory_allocations;
+  delta.memory_bytes        = after.memory_bytes - before.memory_bytes;
+  delta.memory_frees        = after.memory_frees - before.memory_frees;
   return delta;
 }
 
@@ -75,5 +87,11 @@ void NoteVulkanWait() noexcept { Add(g_waits, 1); }
 void NoteVulkanBufferCreation() noexcept { Add(g_buffer_creations, 1); }
 void NoteVulkanImageCreation() noexcept { Add(g_image_creations, 1); }
 void NoteVulkanResourceDestruction() noexcept { Add(g_destroyed_resources, 1); }
+void NoteVulkanBufferBytes(uint64_t bytes) noexcept { Add(g_buffer_bytes, bytes); }
+void NoteVulkanMemoryAllocation(uint64_t bytes) noexcept {
+  Add(g_memory_allocations, 1);
+  Add(g_memory_bytes, bytes);
+}
+void NoteVulkanMemoryFree() noexcept { Add(g_memory_frees, 1); }
 
 }  // namespace alcedo::vulkan

@@ -14,10 +14,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -63,11 +65,13 @@ struct VulkanLutBinding {
  * - `SceneWorkImage`: an RGBA32F row-major buffer, as in the OpenCL backend.
  *
  * Memory (plan section 4.2): each allocation is in the device-local heap through VMA. Before each
- * allocation the backend reads the `VK_EXT_memory_budget` values of the heap. An allocation fails
- * with its size and the limit when the heap usage of the process plus the size is above the
- * budget minus @ref kBudgetReserveBytes, or when the live bytes of this backend plus the size are
- * above the application limit (@ref SetMemoryLimitBytes). The allocations have the memory
- * priority @ref kWorkingSetPriority.
+ * allocation the backend reads the `VK_EXT_memory_budget` values of the heap. The memory limit is
+ * the budget minus @ref kBudgetReserveBytes. An allocation fails with its size and the limit when
+ * its size alone is above the memory limit, or when the live bytes of this backend plus the size
+ * are above the application limit (@ref SetMemoryLimitBytes). An allocation that takes the heap
+ * usage of the process above the memory limit goes on and writes `gpu.alloc.above_budget` once:
+ * Windows then keeps a part of the process in shared memory (#1271). The allocations have the
+ * memory priority @ref kWorkingSetPriority.
  *
  * Lifetime of a released resource: `Reset` of a buffer or a texture gives its Vulkan objects back
  * to the backend. The backend destroys them when every batch that can use them is complete: the
@@ -87,6 +91,14 @@ class VulkanBackend {
  public:
   static constexpr std::uint32_t kCapabilityVersion    = kVulkanDagBackendCapabilityVersion;
   static constexpr const char*   kName                 = "Vulkan";
+  /// An allocation above the memory limit fails (plan section 4.2), and the limit counts every
+  /// owner of the process on the heap. The runtime therefore gives back device memory that it
+  /// does not need before a Develop allocates its full-resolution images (#1271): the Develop
+  /// results that the Develop replaces, and the session of AI Denoise after its run. An export
+  /// keeps the session as kept memory instead (#1287).
+  static constexpr bool          kEnforcesDeviceMemoryLimit = true;
+  /// The LMMSE Bayer demosaic runs on this backend; it is the Bayer default here (#1282).
+  static constexpr bool          kHasLmmseDemosaic     = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
   /// `VK_EXT_memory_priority` value of the allocations of this backend (plan section 4.2, VX5).
@@ -462,6 +474,61 @@ class VulkanBackend {
   /// Resources that are given back and wait for their batches.
   [[nodiscard]] auto RetiredResourceCount() const -> std::size_t { return retired_.size(); }
 
+  /**
+   * @brief Keep the device memory of the resources given back from now on, for the next
+   *        resources (#1283). Off by default; turning it off releases the kept memory.
+   *
+   * Windows clears new device memory before the first submission that uses it: about 40 ms for
+   * a 45 megapixel RGBA32F image on the RTX 3080 Laptop GPU. An export renders the photos of its
+   * queue one after the other with about the same sizes, so a render that takes the memory of the
+   * previous one has no clear.
+   *
+   * With the keep on, a buffer or an image is created on memory of its own requirements (not a
+   * dedicated allocation of the resource), so the memory can hold another resource after it: a
+   * portrait photo takes the memory of the images of a landscape photo. A creation takes the
+   * smallest kept memory of a compatible memory type and the same memory priority that holds
+   * its requirements and is at most twice their size; with none it allocates new memory. A
+   * resource created with the keep off is destroyed with its memory as before.
+   *
+   * The kept memory counts in the heap usage and in the live bytes. A creation that finds no
+   * kept memory for it and would take the heap usage above the memory limit, or the live bytes
+   * above the application limit, releases the kept memory first, with the memory that
+   * @ref KeepMemoryOutsideTheDevice keeps.
+   *
+   * Each call with true starts a new use (the renderer calls it at the start of each export):
+   * memory kept in the use before the last one that no creation took since is released, so a
+   * queue holds about the memory of one render.
+   */
+  void               SetKeepFreedMemory(bool keep);
+  [[nodiscard]] auto KeepsFreedMemory() const -> bool { return keep_freed_memory_; }
+  /// Releases the kept memory, and calls the release of @ref KeepMemoryOutsideTheDevice; the
+  /// setting of @ref SetKeepFreedMemory stays.
+  void               ReleaseKeptMemory() noexcept;
+  /**
+   * @brief Keeps memory of the process outside this device on the heap of this device as kept
+   *        memory (#1287): the AI Denoise session that an export keeps for the next export of its
+   *        queue.
+   *
+   * @ref ReleaseKeptMemory calls @p release once and forgets it: at the end of the queue, at a
+   * render without the keep (@ref SetKeepFreedMemory with false), and before a creation that would
+   * go above a limit. A later call replaces @p release without calling it. @p release must not
+   * throw.
+   */
+  void               KeepMemoryOutsideTheDevice(std::function<void()> release);
+  /// True while @ref KeepMemoryOutsideTheDevice has a release that was not called.
+  [[nodiscard]] auto KeepsMemoryOutsideTheDevice() const -> bool {
+    return static_cast<bool>(kept_outside_release_);
+  }
+  /// Bytes of the kept memory.
+  [[nodiscard]] auto KeptMemoryBytes() const -> std::size_t { return kept_bytes_; }
+  /// Creations that took kept memory since the last @ref ResetCounters.
+  [[nodiscard]] auto KeptMemoryReuseCount() const -> std::uint64_t { return kept_reuse_count_; }
+  /// New memory of a resource with the keep on of at least this size gets headroom of
+  /// 1 / @ref kKeptMemoryHeadroomDivisor of its size, in whole MiB, for a resource of about its
+  /// size later (the image of a photo of the other orientation has other padding).
+  static constexpr VkDeviceSize kKeptMemoryHeadroomMinBytes = VkDeviceSize{16} << 20;
+  static constexpr VkDeviceSize kKeptMemoryHeadroomDivisor  = 64;
+
   // ---- Counters and test hooks -------------------------------------------------------------
 
   void               NoteHostToDeviceBegin() { last_h2d_ranges_.clear(); }
@@ -507,7 +574,18 @@ class VulkanBackend {
   void               NoteRecordingClosed(CommandContext& command_context) noexcept;
 
   void               Retire(RetiredResource resource, std::uint64_t image_resource_id) noexcept;
+  /// Destroys @p resource, and its memory unless @ref SetKeepFreedMemory keeps it.
   void               DestroyResource(RetiredResource& resource) noexcept;
+  /// Memory for a resource of @p requirements with the keep on: kept memory, or new memory.
+  [[nodiscard]] auto AcquireKeepableMemory(const VkMemoryRequirements& requirements, float priority,
+                                           const char* operation) -> VmaAllocation;
+  /// Frees @p allocation of @ref AcquireKeepableMemory whose resource was not created; null is
+  /// ignored.
+  void               FreeKeepableMemory(VmaAllocation allocation) noexcept;
+  /// Frees @p allocation and removes it from the live bytes.
+  void               FreeAllocation(VmaAllocation allocation) noexcept;
+  /// Releases the kept memory when a new allocation of @p bytes would go above a limit.
+  void               MakeRoomForAllocation(std::size_t bytes) noexcept;
   /// Destroys each retired resource whose last batch is complete.
   void               DestroyCompletedRetired() noexcept;
   /// Submits the open recording of @p command_context as a batch.
@@ -520,7 +598,9 @@ class VulkanBackend {
 
   /**
    * @brief Checks @p bytes against the memory limit of plan section 4.2 and the application
-   * limit. Writes `gpu.alloc.failed` and throws std::runtime_error with the size and the limit.
+   * limit. A size above either limit on its own writes `gpu.alloc.failed` and throws
+   * std::runtime_error with the size and the limit; a heap usage that goes above the memory
+   * limit writes `gpu.alloc.above_budget`.
    */
   void               CheckMemoryLimit(const char* operation, std::size_t bytes) const;
   /// Counts a successful allocation of @p bytes; the first one writes gpu.alloc.first.
@@ -550,6 +630,8 @@ class VulkanBackend {
   VkDevice               device_;
   VmaAllocator           allocator_;
   std::uint32_t          heap_index_          = 0;
+  /// The heap usage was above the memory limit at the last allocation.
+  mutable bool           above_budget_        = false;
   std::size_t            heap_bytes_          = 0;
   std::size_t            max_buffer_bytes_    = 0;
   std::uint32_t          max_image_dimension_ = 0;
@@ -560,6 +642,27 @@ class VulkanBackend {
 
   std::unordered_set<std::uint64_t> initialized_images_;
   std::vector<RetiredResource>      retired_;
+
+  /// Memory of a resource that is given back, kept for the next resources (#1283).
+  struct KeptMemory {
+    VmaAllocation allocation  = VK_NULL_HANDLE;
+    std::size_t   size        = 0;
+    VkDeviceSize  offset      = 0;
+    std::uint32_t memory_type = 0;
+    float         priority    = 0.0F;
+    /// The use of @ref SetKeepFreedMemory in which it was kept.
+    std::uint64_t generation  = 0;
+  };
+  std::vector<KeptMemory>                  kept_;
+  /// The memory of the live resources created with the keep on, with its memory priority.
+  std::unordered_map<VmaAllocation, float> keepable_;
+  std::size_t                              kept_bytes_              = 0;
+  /// The release of the memory that @ref KeepMemoryOutsideTheDevice keeps; empty for none.
+  std::function<void()>                    kept_outside_release_;
+  bool                                     keep_freed_memory_       = false;
+  /// Counts the calls of @ref SetKeepFreedMemory with true.
+  std::uint64_t                            kept_generation_         = 0;
+  std::uint64_t                            kept_reuse_count_        = 0;
   CommandContext*                   recording_context_       = nullptr;
   std::uint64_t                     issued_batch_            = 0;
   std::uint64_t                     completed_batch_         = 0;

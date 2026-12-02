@@ -100,6 +100,7 @@ struct PendingSample {
   std::uint32_t              render_width        = 0;
   std::uint32_t              render_height       = 0;
   PreviewCpuStageTimes       cpu{};
+  std::vector<PreviewTextureAllocation> texture_allocations;
   std::uint8_t               pass_count         = 0;
   PendingPass                passes[kMaxPassesPerRequest]{};
   std::uint8_t               open_count         = 0;
@@ -419,6 +420,7 @@ struct State {
     record.render_width        = sample.render_width;
     record.render_height       = sample.render_height;
     record.cpu                = sample.cpu;
+    record.texture_allocations    = std::move(sample.texture_allocations);
     record.has_develop_decode = sample.has_develop_decode;
     record.develop            = sample.develop;
     record.has_resources      = sample.has_resources;
@@ -1167,6 +1169,36 @@ void PreviewPerformance::NoteResourceSnapshot(const PreviewResourceSnapshot& sna
   }
   sample->has_resources = true;
   sample->resources     = snapshot;
+}
+
+void PreviewPerformance::NoteTextureAllocation(std::uint32_t width, std::uint32_t height,
+                                               std::string_view format, std::int64_t elapsed_ns) {
+  auto&           state = Global();
+  std::lock_guard lock(state.mutex);
+  auto*           sample = state.CurrentSampleLocked();
+  if (sample == nullptr) {
+    return;
+  }
+  sample->cpu.allocation_ns += elapsed_ns;
+  auto pass = std::numeric_limits<std::uint8_t>::max();
+  for (std::uint8_t i = sample->open_count; i > 0; --i) {
+    const auto& frame = sample->open[i - 1];
+    if (frame.kind == OpenKind::Pass || frame.kind == OpenKind::Sub) {
+      pass = frame.pass_index;
+      break;
+    }
+  }
+  for (auto& entry : sample->texture_allocations) {
+    if (entry.width == width && entry.height == height && entry.format == format &&
+        entry.pass_index == pass) {
+      ++entry.count;
+      return;
+    }
+  }
+  constexpr std::size_t kMaxTextureAllocationGroups = 32;
+  if (sample->texture_allocations.size() < kMaxTextureAllocationGroups) {
+    sample->texture_allocations.push_back({width, height, std::string(format), pass, 1});
+  }
 }
 
 auto PreviewPerformance::CurrentGpuSampleTarget() -> PreviewGpuSampleTarget {

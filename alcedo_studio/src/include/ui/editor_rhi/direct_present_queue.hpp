@@ -20,9 +20,15 @@
 
 namespace alcedo::editor_rhi {
 
-// Fixed three-slot direct-present queue restored from the pre-unified-QML
+// Fixed four-slot direct-present queue restored from the pre-unified-QML
 // The direct-presentation path owns each slot exclusively; there is no
 // application-wide lease protocol or dual-sided completion map.
+//
+// Slots get a native target lazily, on the first write that needs one. On Vulkan a released
+// image stays in use until the display frames that sampled it complete, about two display
+// frames after its release. A producer that outruns the display then finds the displayed image
+// and two released images that are both still in use; the fourth slot gives it an image that
+// is not, so it does not wait for the display (#1267).
 //
 // Slot states:
 //   Available        -> free for prepare/write
@@ -34,7 +40,7 @@ namespace alcedo::editor_rhi {
 // Render path:   create requested natives -> ConsumeNewestReady -> draw -> Recycle
 class DirectPresentQueue final {
  public:
-  static constexpr int kSlotCount = 3;
+  static constexpr int kSlotCount = 4;
 
   enum class SlotState : std::uint8_t {
     Available = 0,
@@ -117,6 +123,12 @@ class DirectPresentQueue final {
     int  slot_index  = -1;
     bool need_create = false;
     bool ok          = false;
+    /// Set with need_create: a compatible slot that the producer writes at once. Its image is
+    /// still read by a display frame, so the write waits for that frame; the new image in
+    /// slot_index lets later frames skip the wait (#1267). -1: none.
+    int  reuse_slot  = -1;
+    /// The write replaced the Ready frame of slot_index, which the new frame supersedes.
+    bool superseded  = false;
   };
 
   explicit DirectPresentQueue(EditorBackend backend);
@@ -126,8 +138,16 @@ class DirectPresentQueue final {
   // Producer: select a write slot (legacy SelectDirectPresentWriteSlot rules).
   // Does not block. When need_create is true, the producer must NoteSizeRequest
   // and WaitForWritableSlot after requesting a render-thread update.
+  // @p frame_role: the role of the frame to write. When every image of this size is read by a
+  // display frame, an idle image of another size that last held a frame of this role gets a new
+  // image of this size: frames of that role no longer use the old size (#1269).
+  // @p may_supersede: also, when no Available image is free of display frames, a Ready frame of
+  // @p frame_role gives up its image: the new frame supersedes it at NotifyReady anyway (#1267).
+  // The render thread passes false.
   [[nodiscard]] auto PrepareWrite(int width, int height, std::uint64_t session_epoch,
-                                  std::uint64_t image_identity) -> PrepareResult;
+                                  std::uint64_t            image_identity,
+                                  std::optional<FrameRole> frame_role    = std::nullopt,
+                                  bool                     may_supersede = true) -> PrepareResult;
 
   void               NoteSizeRequest(const SizeRequest& request);
   void               FailSizeRequest(const SizeRequest& request);
@@ -210,6 +230,10 @@ class DirectPresentQueue final {
     std::uint64_t         session_epoch  = 0;
     std::uint64_t         image_identity = 0;
     std::uint64_t         sequence       = 0;
+    /// Order of the last CompleteRendererRead of the slot; 0: the renderer never read it.
+    std::uint64_t         release_order  = 0;
+    /// The role of the last frame written into the image; none for a new image.
+    std::optional<FrameRole> image_role;
   };
 
   [[nodiscard]] auto IsValidSlot(int index) const -> bool;
@@ -217,7 +241,9 @@ class DirectPresentQueue final {
   void               RecycleSlotLocked(int index, bool queue_native_release);
   void               InvalidateTargetsLocked(bool bump_target_generation);
   [[nodiscard]] auto SlotUnavailableLocked(int index) const -> bool;
-  [[nodiscard]] auto SelectWriteSlotLocked(int width, int height) -> PrepareResult;
+  [[nodiscard]] auto SelectWriteSlotLocked(int width, int height,
+                                           std::optional<FrameRole> frame_role, bool may_supersede)
+      -> PrepareResult;
   [[nodiscard]] auto MatchesSizeRequestLocked(const SizeRequest& request, int slot_index) const
       -> bool;
 
@@ -237,6 +263,7 @@ class DirectPresentQueue final {
   std::uint64_t                last_composed_request_id_    = 0;
   std::uint64_t                composed_frame_count_        = 0;
   std::uint64_t                dropped_stale_frame_count_   = 0;
+  std::uint64_t                release_count_               = 0;
   int                          write_idx_                   = 1;
   int                          active_idx_                  = 0;
   int                          mapped_slot_idx_             = -1;
@@ -249,15 +276,31 @@ class DirectPresentQueue final {
 // Platform-agnostic slot selection (also used by OpenCL). Mirrors the helpers
 // historically gated behind CUDA-only headers.
 struct DirectPresentSlotInfo {
-  int  width        = 0;
-  int  height       = 0;
-  bool has_resource = false;
-  bool unavailable  = false;
+  int           width         = 0;
+  int           height        = 0;
+  bool          has_resource  = false;
+  bool          unavailable   = false;
+  /// A display frame still reads the image: a write waits for it (Vulkan, #1267).
+  bool          write_pending = false;
+  /// Order of the last renderer release; a lower value was released earlier.
+  std::uint64_t release_order = 0;
+  /// Ready with a frame of the role of the new frame, which supersedes it at NotifyReady anyway.
+  /// The renderer never imported that frame, so the write may replace it (#1267).
+  bool          supersedable  = false;
+  /// Available with an image of another size that last held a frame of the role of the new
+  /// frame. Frames of that role now have the new size, so none uses the image again (#1269).
+  bool          stale_image   = false;
 };
 
 struct DirectPresentWriteSelection {
   int  slot_index  = 0;
   bool need_create = false;
+  /// Set with need_create when every compatible slot is write_pending: the slot that is
+  /// written meanwhile, while slot_index receives a new image. -1: none.
+  int  reuse_slot  = -1;
+  /// The write replaces a supersedable Ready frame: the one of slot_index, or with need_create
+  /// the one of reuse_slot while slot_index receives a new image for the next frames.
+  bool supersede   = false;
 };
 
 [[nodiscard]] auto SelectDirectPresentWriteSlotGeneric(const DirectPresentSlotInfo* slot_infos,

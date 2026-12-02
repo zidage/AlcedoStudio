@@ -104,6 +104,15 @@ jobs:
           # grpc + protobuf: required by the semantic search proto codegen under
           # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
           brew install cmake ninja qt opencv opencolorio exiv2 glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
+          # The Vulkan backend through MoltenVK (#1036, VK24); ALCEDO_ENABLE_VULKAN is ON by default.
+          brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
+
+      - name: Install Vulkan tools
+        # Slang and VulkanMemoryAllocator, pinned by version and SHA-256 in the script.
+        run: |
+          set -euo pipefail
+          bash scripts/install_vulkan_tools_macos.sh "${RUNNER_TEMP}/vulkan_tools"
+          echo "ALCEDO_VULKAN_TOOLS_DIR=${RUNNER_TEMP}/vulkan_tools" >> "$GITHUB_ENV"
 
       - name: Install DuckDB
         # Pinned official release instead of Homebrew duckdb. Homebrew duckdb 2.0.0 reports its

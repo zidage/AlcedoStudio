@@ -32,6 +32,10 @@ struct VulkanApiCounters {
   uint64_t buffer_creations    = 0;  ///< `VkBuffer` objects that the render backend created
   uint64_t image_creations     = 0;  ///< `VkImage` objects that the render backend created
   uint64_t destroyed_resources = 0;  ///< buffers and images that the render backend destroyed
+  uint64_t buffer_bytes        = 0;  ///< bytes of the buffers that the render backend created
+  uint64_t memory_allocations  = 0;  ///< `vkAllocateMemory` of the pipeline allocator (VMA)
+  uint64_t memory_bytes        = 0;  ///< bytes of those allocations
+  uint64_t memory_frees        = 0;  ///< `vkFreeMemory` of the pipeline allocator
 };
 
 /// The counters of the process since its start. Thread safe.
@@ -51,6 +55,9 @@ void NoteVulkanDownload(uint64_t bytes) noexcept;
 void NoteVulkanSubmit() noexcept;
 void NoteVulkanWait() noexcept;
 void NoteVulkanBufferCreation() noexcept;
+void NoteVulkanBufferBytes(uint64_t bytes) noexcept;
+void NoteVulkanMemoryAllocation(uint64_t bytes) noexcept;
+void NoteVulkanMemoryFree() noexcept;
 void NoteVulkanImageCreation() noexcept;
 void NoteVulkanResourceDestruction() noexcept;
 
