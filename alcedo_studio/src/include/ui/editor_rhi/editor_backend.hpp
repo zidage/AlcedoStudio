@@ -23,6 +23,7 @@ enum class EditorBackendSource {
   CommandLine,  // --editor-backend
   Settings,     // QSettings gpu/acceleratorBackend
   Default,      // DefaultEditorBackendForPlatform, or the Vulkan start of every session (#1284)
+  StartOverride,  // the Vulkan start override of "Use <backend> and Restart" (#1300)
 };
 
 struct EditorBackendParseResult {
@@ -71,16 +72,57 @@ struct EditorBackendStartChoice {
 };
 
 // The start rule shared by the GUI start, the headless host, and alcedo-cli sessions.
-// 1) @p command_line (--editor-backend) is used as given, with no fallback.
+// 1) @p command_line (--editor-backend) is used as given, with no fallback, also with an active
+//    Vulkan start override.
 // 2) VulkanStartsEverySession(): Vulkan, falling back to VulkanFallbackBackend(@p saved). The saved
 //    value is not rewritten (#1284).
 // 3) Otherwise @p saved, then DefaultEditorBackendForPlatform(); a Vulkan choice falls back to
 //    VulkanFallbackBackend(@p saved).
+// 4) @p vulkan_start_override (an active override of "Use <backend> and Restart", #1300): a Vulkan
+//    choice of 2) or 3) starts on VulkanFallbackBackend(@p saved) instead, with the source
+//    StartOverride. Without a fallback backend in this build the choice stays Vulkan.
 // @p saved is the parsed saved choice that this build can host. Returns nullopt when this build has
 // no backend at all.
 [[nodiscard]] auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
-                                               std::optional<EditorBackend> saved)
+                                               std::optional<EditorBackend> saved,
+                                               bool vulkan_start_override)
     -> std::optional<EditorBackendStartChoice>;
+
+// The backend that "Use <backend> and Restart" of the backend error dialog names (#1300): for a
+// session on Vulkan, VulkanFallbackBackend(@p saved); nullopt for a session on another backend.
+[[nodiscard]] auto OtherBackendForSession(EditorBackend                active,
+                                          std::optional<EditorBackend> saved)
+    -> std::optional<EditorBackend>;
+
+// The Vulkan start override (#1300). "Use <backend> and Restart" writes it; while it is active,
+// starts without --editor-backend use the fallback backend instead of Vulkan. It ends when the GPU
+// driver identity or the application version differs from the values it was written with, and
+// when the user selects "Try Vulkan Again" in Settings > Acceleration.
+struct VulkanStartOverride {
+  // The error category token of the record that wrote it, for example "device_lost".
+  std::string category;
+  // The original error text of that record.
+  std::string detail;
+  // CurrentGpuDriverIdentity() and the application version when it was written.
+  std::string driver_identity;
+  std::string app_version;
+};
+
+enum class VulkanStartOverrideState {
+  None,                // no override is stored
+  Active,              // the next start uses the fallback backend
+  EndedByDriver,       // the GPU driver identity changed: the override is removed
+  EndedByAppVersion,   // the application version changed: the override is removed
+};
+
+// The state of the stored @p stored override for the current driver identity and application
+// version. A driver change is checked first.
+[[nodiscard]] auto EvaluateVulkanStartOverride(const std::optional<VulkanStartOverride>& stored,
+                                               std::string_view current_driver_identity,
+                                               std::string_view current_app_version)
+    -> VulkanStartOverrideState;
+
+[[nodiscard]] auto ToString(VulkanStartOverrideState state) -> const char*;
 
 // The Vulkan error of a start that used the Vulkan fallback; empty when no fallback happened.
 // The Settings page shows it once.

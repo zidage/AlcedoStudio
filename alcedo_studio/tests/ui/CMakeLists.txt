@@ -642,6 +642,10 @@ alcedo_register_test_target(AgentControlOwnerTest ui)
 def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
 alcedo_register_test_target(ErrorRecordServiceTest ui)
 
+# "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
+def_ui_test(BackendStartServiceTest backend_start_service_test.cpp)
+alcedo_register_test_target(BackendStartServiceTest ui)
+
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 
@@ -706,6 +710,20 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 )
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
+
+# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage.
+add_executable(EditorBackendStartOverrideTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
+)
+target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(EditorBackendStartOverrideTest PRIVATE
+    EditorBackendStartOverride
+    GTest::gtest_main
+    Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorBackendStartOverrideTest
+    TEST_PREFIX "EditorBackendStartOverrideTest.")
+alcedo_register_test_target(EditorBackendStartOverrideTest ui)
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)

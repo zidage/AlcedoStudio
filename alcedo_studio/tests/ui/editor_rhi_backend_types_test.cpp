@@ -158,7 +158,7 @@ TEST(EditorBackendDefaultTest, WindowsStartsVulkanWithTheSavedChoiceAsFallback) 
       {EditorBackend::OpenCl, EditorBackend::OpenCl},
   };
   for (const Case& c : cases) {
-    const auto choice = ChooseEditorBackendForStart(std::nullopt, c.saved);
+    const auto choice = ChooseEditorBackendForStart(std::nullopt, c.saved, false);
     ASSERT_TRUE(choice.has_value());
     EXPECT_EQ(choice->backend, EditorBackend::Vulkan);
     EXPECT_EQ(choice->source, EditorBackendSource::Default);
@@ -173,7 +173,7 @@ TEST(EditorBackendDefaultTest, WindowsStartsVulkanWithTheSavedChoiceAsFallback) 
 TEST(EditorBackendDefaultTest, CommandLineBackendIsUsedAsGiven) {
   for (const EditorBackend given :
        {EditorBackend::Vulkan, EditorBackend::OpenCl, EditorBackend::Cuda, EditorBackend::Metal}) {
-    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::OpenCl);
+    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::OpenCl, false);
     ASSERT_TRUE(choice.has_value());
     EXPECT_EQ(choice->backend, given);
     EXPECT_EQ(choice->source, EditorBackendSource::CommandLine);
@@ -185,13 +185,14 @@ TEST(EditorBackendDefaultTest, CommandLineBackendIsUsedAsGiven) {
 TEST(EditorBackendDefaultTest, MacosStartsTheSavedChoice) {
 #if defined(__APPLE__) && defined(HAVE_METAL) && defined(HAVE_VULKAN)
   EXPECT_FALSE(VulkanStartsEverySession());
-  const auto by_default = ChooseEditorBackendForStart(std::nullopt, std::nullopt);
+  const auto by_default = ChooseEditorBackendForStart(std::nullopt, std::nullopt, false);
   ASSERT_TRUE(by_default.has_value());
   EXPECT_EQ(by_default->backend, EditorBackend::Metal);
   EXPECT_EQ(by_default->source, EditorBackendSource::Default);
   EXPECT_FALSE(by_default->vulkan_fallback.has_value());
 
-  const auto saved_vulkan = ChooseEditorBackendForStart(std::nullopt, EditorBackend::Vulkan);
+  const auto saved_vulkan =
+      ChooseEditorBackendForStart(std::nullopt, EditorBackend::Vulkan, false);
   ASSERT_TRUE(saved_vulkan.has_value());
   EXPECT_EQ(saved_vulkan->backend, EditorBackend::Vulkan);
   EXPECT_EQ(saved_vulkan->source, EditorBackendSource::Settings);

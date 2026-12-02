@@ -122,6 +122,14 @@ void ErrorRecordService::dismissBackendError() {
   }
 }
 
+void ErrorRecordService::retryBackendError() {
+  if (!shown_backend_.has_value() || !shown_backend_->retry_possible) {
+    return;
+  }
+  reported_backend_categories_.erase(shown_backend_->category);
+  dismissBackendError();
+}
+
 void ErrorRecordService::ShowNextBackendError() {
   if (waiting_backend_.empty()) {
     return;

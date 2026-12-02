@@ -4,20 +4,30 @@ import QtQuick.Controls.impl
 import QtQuick.Effects
 import QtQuick.Layouts
 
-// The backend error dialog (#1299, DESIGN.md "Backend error dialog"). An error record with the
-// backend scope opens it from each path that reports it; ErrorRecordService shows one dialog for
-// each category in a session. The title is one sentence that names the condition; Show Details
-// opens the original error text. Copy Details copies that text; Close dismisses the record.
+// The backend error dialog (#1299, #1300, DESIGN.md "Backend error dialog"). An error record with
+// the backend scope opens it from each path that reports it; ErrorRecordService shows one dialog
+// for each category in a session. The title is one sentence that names the condition; Show Details
+// opens the original error text. The dialog blocks the application: Use <backend> and Restart
+// writes the Vulkan start override and restarts on the fallback backend of Settings, Retry (a
+// category with a possible retry) closes the dialog, Copy Details copies the text, Quit closes the
+// main window.
 Popup {
     id: root
     objectName: "backendErrorDialog"
 
     property Item blurSource: null
     property var records: appModules.errorRecords
+    property var backendStart: appModules.backendStart
     property bool detailsOpen: false
 
     readonly property string title: records ? records.backendErrorTitle : ""
     readonly property string detail: records ? records.backendErrorDetail : ""
+    readonly property bool retryPossible: records ? records.backendErrorRetryPossible : false
+    readonly property string otherBackend: backendStart ? backendStart.otherBackendName : ""
+
+    // The host closes the main window; restartRequested restarts the application after the close.
+    signal quitRequested()
+    signal restartRequested()
 
     function copyDetail() {
         clipboardText.selectAll()
@@ -205,16 +215,44 @@ Popup {
             }
 
             DialogActionButton {
-                objectName: "backendErrorDialogCloseButton"
-                kind: "light"
-                text: qsTr("Close")
+                objectName: "backendErrorDialogRetryButton"
+                kind: "normal"
+                visible: root.retryPossible
+                text: qsTr("Retry")
                 buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
                 buttonHeight: appTheme.viewportAlertButtonHeight
                 buttonRadius: appTheme.controlRadiusSmall
                 font.pixelSize: appTheme.fontSizeBody
                 onClicked: {
                     if (root.records) {
-                        root.records.dismissBackendError()
+                        root.records.retryBackendError()
+                    }
+                }
+            }
+
+            DialogActionButton {
+                objectName: "backendErrorDialogQuitButton"
+                kind: root.otherBackend.length > 0 ? "normal" : "light"
+                text: qsTr("Quit")
+                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
+                buttonHeight: appTheme.viewportAlertButtonHeight
+                buttonRadius: appTheme.controlRadiusSmall
+                font.pixelSize: appTheme.fontSizeBody
+                onClicked: root.quitRequested()
+            }
+
+            DialogActionButton {
+                objectName: "backendErrorDialogUseOtherBackendButton"
+                kind: "light"
+                visible: root.otherBackend.length > 0
+                text: qsTr("Use %1 and Restart").arg(root.otherBackend)
+                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
+                buttonHeight: appTheme.viewportAlertButtonHeight
+                buttonRadius: appTheme.controlRadiusSmall
+                font.pixelSize: appTheme.fontSizeBody
+                onClicked: {
+                    if (root.backendStart && root.backendStart.useOtherBackend()) {
+                        root.restartRequested()
                     }
                 }
             }

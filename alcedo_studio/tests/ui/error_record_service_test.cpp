@@ -137,5 +137,29 @@ TEST(ErrorRecordServiceTest, PhotoRecordStaysOnThePhoto) {
   EXPECT_FALSE(service.backend_error_visible());
 }
 
+// Retry (#1300): a backend record with a possible retry closes and can show again; a record
+// without one stays.
+TEST(ErrorRecordServiceTest, RetryLetsTheCategoryShowAgain) {
+  ErrorRecordService service(nullptr);
+  ErrorRecord        record = MakeErrorRecord(ErrorCategory::DeviceLost, "device lost");
+  service.retryBackendError();  // no dialog: no effect
+  service.Report(record);
+  ASSERT_TRUE(service.backend_error_visible());
+  ASSERT_FALSE(service.backend_error_retry_possible());
+  service.retryBackendError();
+  EXPECT_TRUE(service.backend_error_visible());
+  service.dismissBackendError();
+
+  record.category       = ErrorCategory::StartCheckFailed;
+  record.retry_possible = true;
+  service.Report(record);
+  ASSERT_TRUE(service.backend_error_visible());
+  service.retryBackendError();
+  EXPECT_FALSE(service.backend_error_visible());
+  service.Report(record);
+  EXPECT_TRUE(service.backend_error_visible());
+  EXPECT_EQ(service.backend_error_category(), QStringLiteral("start_check_failed"));
+}
+
 }  // namespace
 }  // namespace alcedo::ui

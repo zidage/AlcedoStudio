@@ -175,6 +175,28 @@ nothing. The GUI start, the headless host, and `alcedo-cli` sessions use one rul
 | Default demosaic | Follows the backend in use (#1282): LMMSE on Vulkan, RCD after a fallback. |
 | macOS | Unchanged (VK24): Metal is the default, a saved `vulkan` falls back to Metal. |
 
+#### 2.2.2 Vulkan start override (#1300, 2026-12-01)
+
+"Use <backend> and Restart" of the backend error dialog writes the Vulkan start override. While it
+is active, a start without `--editor-backend` whose rule of 2.2.1 gives Vulkan starts on the
+fallback backend of that rule (OpenCL or the saved CUDA on Windows, Metal on macOS). The rule is
+the fourth step of `editor_rhi::ChooseEditorBackendForStart`; the GUI start, the headless host,
+and `alcedo-cli` sessions read the override with `ResolveVulkanStartOverrideForStart`.
+
+| Case | Result |
+| --- | --- |
+| Override active | The start uses the fallback backend. `editor.backend=` has `source=start-override`. |
+| GPU driver identity changed | The start removes the override and uses Vulkan. Log: `editor.backend.start_override state=ended_by_driver`. |
+| Application version changed | The start removes the override and uses Vulkan. Log: `state=ended_by_app_version`. |
+| Try Vulkan Again (Settings > Acceleration) | Removes the override; the next start uses Vulkan. |
+| `--editor-backend` | Used as given; the override stays for the next start without the option. |
+| Restart of "Use <backend> and Restart" | After the window closed through its close check: the same program and arguments without `--editor-backend` and `--test-error-record`. |
+| Test of the dialog | `alcedo_main --test-error-record=device_lost` reports a `device_lost` record after the window shows. |
+
+Driver identity: Windows lists each hardware DXGI adapter with its description, vendor and device
+id, and user-mode driver version; the query creates no Vulkan object. macOS uses the kernel version:
+the GPU drivers come with the system.
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -6108,6 +6130,7 @@ Remaining defects or unavailable platforms:
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
 | `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
+| `gpu/vulkanStartOverride/category`, `detail`, `driverIdentity`, `appVersion` | QSettings keys of the Vulkan start override (#1300): the error category token and text that wrote it, and the driver identity and application version that end it | written by Use <backend> and Restart; removed when it ends | #1300 |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |

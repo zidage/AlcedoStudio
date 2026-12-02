@@ -1239,7 +1239,8 @@ the detail is the raw error text in full.
 
 An error record with the backend scope (#1299) opens `BackendErrorDialog.qml`
 from `AppDialogs.qml`: a modal popup over the blurred window. ErrorRecordService
-shows one dialog for each category in a session.
+shows one dialog for each category in a session. The dialog blocks the
+application (#1300): it has no Close.
 
 | Part | Tokens |
 | --- | --- |
@@ -1247,7 +1248,16 @@ shows one dialog for each category in a session.
 | Title | One translated sentence that names the condition: `headlineFontFamily`, `fontSizeHeadline`, `fontWeightHeading`, `textColor`, wraps |
 | Show Details | As the viewport render alert; `spaceMd` above |
 | Detail | The detail well of the viewport render alert without its Copy icon |
-| Buttons | `DialogActionButton`, `viewportAlertButtonHeight`, `controlRadiusSmall`, `fontSizeBody`, at the right; Copy Details `normal` (reads "Copied" for `viewportAlertCopiedMs`), Close `light`; `spaceLg` above |
+| Buttons | `DialogActionButton`, `viewportAlertButtonHeight`, `controlRadiusSmall`, `fontSizeBody`, at the right, in this order; `spaceLg` above |
+| Copy Details | `normal`; reads "Copied" for `viewportAlertCopiedMs` |
+| Retry | `normal`; only for a record with a possible retry; closes the dialog, and the category can show again |
+| Quit | `normal`; `light` when the session has no other backend; closes the main window through its close check |
+| Use <backend> and Restart | `light`, the main action; only for a session on Vulkan with a fallback backend (`appModules.backendStart.otherBackendName`); writes the Vulkan start override, closes the main window through its close check, and starts the application again |
+
+Settings > Acceleration shows a stored Vulkan start override as one row under
+the backend list: "Vulkan", the title of the error category that wrote it, and
+a `normal` Try Vulkan Again button (36 px high). After Try Vulkan Again the row
+goes away and the restart line of the backend list shows.
 
 An error record of the function scope that no task entry shows reaches the user
 as the error notice: `NotificationSnackbar.showError` puts the message in an

@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <exception>
 #include <exiv2/error.hpp>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -23,6 +24,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
+#include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/diagnostics/app_logging.hpp"
@@ -354,11 +356,22 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
     return code;
   };
 
-  // The start rule of the GUI start (#1284): --editor-backend as given; on Windows Vulkan with the
-  // saved choice as its fallback.
+  // The start rule of the GUI start (#1284, #1300): --editor-backend as given; on Windows Vulkan
+  // with the saved choice as its fallback; an active Vulkan start override starts on that fallback.
+  bool start_override_active = false;
+  {
+    QSettings  settings;
+    const auto resolution = editor_rhi::ResolveVulkanStartOverrideForStart(settings);
+    start_override_active = resolution.state == editor_rhi::VulkanStartOverrideState::Active;
+    if (const std::string line = editor_rhi::VulkanStartOverrideLogLine(resolution);
+        !line.empty()) {
+      qCInfo(diag::appLog).noquote() << QString::fromStdString(line);
+    }
+  }
   const auto start_choice = editor_rhi::ChooseEditorBackendForStart(
       options.editor_backend,
-      options.editor_backend.has_value() ? std::nullopt : ReadConfiguredBackend());
+      options.editor_backend.has_value() ? std::nullopt : ReadConfiguredBackend(),
+      start_override_active);
   if (!start_choice.has_value()) {
     ReportFailure(QStringLiteral("no editor backend is available for this platform and build"));
     return finish(Exit(HeadlessHostExitCode::BackendError));

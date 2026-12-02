@@ -348,6 +348,9 @@ ApplicationWindow {
     // install hand-off.
     property bool allowApplicationClose: false
     property bool updateInstallPending: false
+    // "Use <backend> and Restart" of the backend error dialog (#1300): the accepted close asks
+    // main() to start the application again.
+    property bool backendRestartPending: false
 
     // A scroll anchor names occurrences of one project's result.
     Connections {
@@ -399,6 +402,7 @@ ApplicationWindow {
 
     function cancelEditorCloseConfirm() {
         appModules.applicationClose.Cancel()
+        root.backendRestartPending = false
         if (root.updateInstallPending) {
             root.updateInstallPending = false
             appModules.updates.CancelInstall()
@@ -425,6 +429,7 @@ ApplicationWindow {
     }
 
     function abortEditorCloseSave(messageText) {
+        root.backendRestartPending = false
         if (root.updateInstallPending) {
             root.updateInstallPending = false
             appModules.updates.CancelInstall()
@@ -463,6 +468,10 @@ ApplicationWindow {
                     close.accepted = false
                     root.showSnackbar(appModules.updates.errorText)
                 }
+            }
+            if (close.accepted && root.backendRestartPending) {
+                root.backendRestartPending = false
+                appModules.backendStart.requestRestart()
             }
             return
         }

@@ -5572,8 +5572,16 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>复制详细信息</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>关闭</translation>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
+    <message>
+        <source>Use %1 and Restart</source>
+        <translation>使用 %1 并重启</translation>
     </message>
 </context>
 <context>
@@ -8751,6 +8759,14 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <location line="+21"/>
         <source>Restart Alcedo yourself to apply this backend change.</source>
         <translation>请自行重启 Alcedo，以使此后端更改生效。</translation>
+    </message>
+    <message>
+        <source>Vulkan</source>
+        <translation>Vulkan</translation>
+    </message>
+    <message>
+        <source>Try Vulkan Again</source>
+        <translation>重新尝试 Vulkan</translation>
     </message>
     <message>
         <source>Language / Theme</source>

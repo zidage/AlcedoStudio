@@ -235,7 +235,7 @@ auto VulkanFallbackBackend(std::optional<EditorBackend> saved) -> std::optional<
 }
 
 auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
-                                 std::optional<EditorBackend> saved)
+                                 std::optional<EditorBackend> saved, bool vulkan_start_override)
     -> std::optional<EditorBackendStartChoice> {
   if (command_line.has_value()) {
     return EditorBackendStartChoice{*command_line, EditorBackendSource::CommandLine, std::nullopt};
@@ -255,8 +255,51 @@ auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
   }
   if (choice.backend == EditorBackend::Vulkan) {
     choice.vulkan_fallback = VulkanFallbackBackend(saved);
+    // "Use <backend> and Restart" (#1300): the fallback backend is the backend of the start.
+    if (vulkan_start_override && choice.vulkan_fallback.has_value()) {
+      choice.backend         = *choice.vulkan_fallback;
+      choice.source          = EditorBackendSource::StartOverride;
+      choice.vulkan_fallback = std::nullopt;
+    }
   }
   return choice;
+}
+
+auto OtherBackendForSession(EditorBackend active, std::optional<EditorBackend> saved)
+    -> std::optional<EditorBackend> {
+  if (active != EditorBackend::Vulkan) {
+    return std::nullopt;
+  }
+  return VulkanFallbackBackend(saved);
+}
+
+auto EvaluateVulkanStartOverride(const std::optional<VulkanStartOverride>& stored,
+                                 std::string_view                          current_driver_identity,
+                                 std::string_view current_app_version) -> VulkanStartOverrideState {
+  if (!stored.has_value()) {
+    return VulkanStartOverrideState::None;
+  }
+  if (stored->driver_identity != current_driver_identity) {
+    return VulkanStartOverrideState::EndedByDriver;
+  }
+  if (stored->app_version != current_app_version) {
+    return VulkanStartOverrideState::EndedByAppVersion;
+  }
+  return VulkanStartOverrideState::Active;
+}
+
+auto ToString(VulkanStartOverrideState state) -> const char* {
+  switch (state) {
+    case VulkanStartOverrideState::None:
+      return "none";
+    case VulkanStartOverrideState::Active:
+      return "active";
+    case VulkanStartOverrideState::EndedByDriver:
+      return "ended_by_driver";
+    case VulkanStartOverrideState::EndedByAppVersion:
+      return "ended_by_app_version";
+  }
+  return "unknown";
 }
 
 void RecordVulkanFallback(std::string reason) {

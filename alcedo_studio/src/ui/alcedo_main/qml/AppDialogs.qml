@@ -371,9 +371,25 @@ Item {
     }
 
     // An error record with the backend scope (#1299): one dialog for each category in a session.
+    // Quit and Use <backend> and Restart close the main window through its close check (#1300).
+    // z 35: over Welcome and Settings (30), which a backend error at the start would otherwise hide,
+    // and under the editor close check (40) that Quit and Restart can open.
     BackendErrorDialog {
         id: backendErrorDialogObj
+        z: 35
         blurSource: root.blurSource
+        onQuitRequested: {
+            if (root.host) {
+                root.host.backendRestartPending = false
+                root.host.close()
+            }
+        }
+        onRestartRequested: {
+            if (root.host) {
+                root.host.backendRestartPending = true
+                root.host.close()
+            }
+        }
     }
 
     BackgroundTasksDialog {

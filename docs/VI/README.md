@@ -750,9 +750,13 @@ error (the well scrolls), Copy, and a narrow viewport where the title wraps.
 - A modal popup over the blurred window, the size of the viewport alert column
   plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`: the title
   (one sentence that names the condition), Show Details with the detail well of
-  the viewport alert (no Copy icon in the well), and two buttons at the right:
-  Copy Details (`normal`) and Close (`light`). #1300 adds Use <backend> and Restart as the main action, and
-  Retry and Quit.
+  the viewport alert (no Copy icon in the well), and the buttons at the right
+  (#1300): Copy Details (`normal`), Retry (`normal`, a record with a possible
+  retry only), Quit (`normal`), and Use <backend> and Restart (`light`, the
+  main action, a session on Vulkan only). Without another backend Quit is
+  `light`. The dialog has no Close.
+- Settings > Acceleration: a stored Vulkan start override shows as one row,
+  "Vulkan", the title of its error category, and Try Vulkan Again (`normal`).
 - `appModules.errorRecords` opens it: one dialog for each category in a
   session; a second category shows after the first closes.
 
@@ -767,4 +771,6 @@ error (the well scrolls), Copy, and a narrow viewport where the title wraps.
 In Alcedo and Classic themes, English and Chinese: the dialog with a short and
 a long detail (the well scrolls), Copy Details, and the narrow window; two
 backend categories one after the other; the error notice over the Library and
-over the editor.
+over the editor. `alcedo_main --test-error-record=device_lost` opens the dialog
+with Use <backend> and Restart (#1300); the restart comes up on the fallback
+backend, and Settings > Acceleration shows the override row.

@@ -41,7 +41,8 @@ enum class FunctionErrorDisplay : std::uint8_t {
  *   the category of the last notice within @ref kFunctionNoticeRepeatMs of it is logged only:
  *   500 thumbnails that fail with one condition give one notice;
  * - backend: the backend error dialog. The dialog shows one time for each category in a session,
- *   from each path that reports it; a second category waits until the first dialog closes.
+ *   from each path that reports it; a second category waits until the first dialog closes. Retry
+ *   of a record with a possible retry lets its category show again.
  *
  * The service message receives records with the function scope only.
  *
@@ -73,6 +74,11 @@ class ErrorRecordService final : public QObject {
 
   /// Closes the shown backend dialog; the next waiting category, if any, shows.
   Q_INVOKABLE void   dismissBackendError();
+  /// Retry of a record with a possible retry (#1300): closes the shown backend dialog as
+  /// @ref dismissBackendError, and a later record of its category shows the dialog again. The
+  /// path of the failed work runs it again at its next request. No effect on a record without a
+  /// possible retry.
+  Q_INVOKABLE void   retryBackendError();
 
   [[nodiscard]] auto backend_error_visible() const -> bool { return shown_backend_.has_value(); }
   [[nodiscard]] auto backend_error_category() const -> QString;

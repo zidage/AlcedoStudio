@@ -43,6 +43,10 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
   this release. This start fallback is the only authorized backend fallback:
   a saved or default Vulkan choice starts on OpenCL when the Vulkan context cannot be created.
   `--editor-backend=vulkan` and every render failure report the real error.
+- A backend error record opens the backend error dialog (#1299, #1300). Its "Use <backend> and
+  Restart" is the user's choice, not a fallback: it writes the Vulkan start override, and the
+  starts without `--editor-backend` use the Settings fallback until the GPU driver or the
+  application version changes, or until "Try Vulkan Again" in Settings > Acceleration.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
   on Windows). The application always passes the backend of the start. It is to be removed (#488);

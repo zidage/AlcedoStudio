@@ -21,7 +21,9 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QWindow>
+#include <QProcess>
 #include <QSettings>
+#include <QTimer>
 #include <QString>
 #include <QtGlobal>
 
@@ -36,6 +38,7 @@
 #include <string_view>
 
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
+#include "ui/alcedo_main/album_backend/backend_start_service.hpp"
 #include "alcedo_version.hpp"
 #include "automation/automation_session_file.hpp"
 #include "image/exiv2_xmp_toolkit_scope.hpp"
@@ -46,9 +49,11 @@
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 #include "ui/alcedo_main/language_manager.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
+#include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "utils/diagnostics/app_logging.hpp"
+#include "utils/diagnostics/error_record.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/clock/time_provider.hpp"
 
@@ -218,20 +223,37 @@ int main(int argc, char* argv[]) {
     return VerifyQuickQanavaQmlImport(engine);
   }
 
-  // ChooseEditorBackendForStart (#1284):
+  // ChooseEditorBackendForStart (#1284, #1300):
   //   1) --editor-backend, used as given
   //   2) Windows with Vulkan: Vulkan; QSettings gpu/acceleratorBackend (Settings > Acceleration)
   //      names the fallback backend
   //   3) other platforms: the saved choice, then the platform default
+  //   4) an active Vulkan start override ("Use <backend> and Restart") starts a Vulkan choice of
+  //      2) or 3) on the fallback backend
   const auto backend_parse = alcedo::editor_rhi::ParseEditorBackendArgs(argc, argv);
   if (backend_parse.present && !backend_parse.error.empty()) {
     qCCritical(alcedo::diag::appLog, "Invalid --editor-backend: %s", backend_parse.error.c_str());
     return 1;
   }
 
+  // An override that ended (new GPU driver, new application version) is removed here, also on a
+  // start with --editor-backend.
+  std::string start_override_log;
+  bool        start_override_active = false;
+  {
+    QSettings  settings;
+    const auto resolution = alcedo::editor_rhi::ResolveVulkanStartOverrideForStart(settings);
+    start_override_active = resolution.state == alcedo::editor_rhi::VulkanStartOverrideState::Active;
+    start_override_log    = alcedo::editor_rhi::VulkanStartOverrideLogLine(resolution);
+    if (!start_override_log.empty()) {
+      qCInfo(alcedo::diag::appLog, "%s", start_override_log.c_str());
+    }
+  }
+
   const auto start_choice = alcedo::editor_rhi::ChooseEditorBackendForStart(
       backend_parse.backend,
-      backend_parse.backend.has_value() ? std::nullopt : ReadConfiguredEditorBackend());
+      backend_parse.backend.has_value() ? std::nullopt : ReadConfiguredEditorBackend(),
+      start_override_active);
   if (!start_choice.has_value()) {
     qCCritical(alcedo::diag::appLog, "No editor backend available for this platform/build");
     return 1;
@@ -247,6 +269,9 @@ int main(int argc, char* argv[]) {
       break;
     case alcedo::editor_rhi::EditorBackendSource::Default:
       backend_source = "default";
+      break;
+    case alcedo::editor_rhi::EditorBackendSource::StartOverride:
+      backend_source = "start-override";
       break;
   }
 
@@ -326,6 +351,10 @@ int main(int argc, char* argv[]) {
     // The warning before QApplication reached stderr only; the log file starts above.
     qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback error=%s", reason.c_str());
   }
+  if (!start_override_log.empty()) {
+    // The line before QApplication reached stderr only.
+    qCInfo(alcedo::diag::appLog, "%s", start_override_log.c_str());
+  }
 
   // Platform window / taskbar fallback icon.
   // Windows: multi-res ICO (running-app taskbar + Alt-Tab) from Qt RCC.
@@ -373,7 +402,9 @@ int main(int argc, char* argv[]) {
   // backgrounds; Basic leaves those custom surfaces alone.
   QQuickStyle::setStyle("Basic");
 
-  int exit_code = 0;
+  int         exit_code = 0;
+  // "Use <backend> and Restart" (#1300): the arguments of the next process, set at the exit.
+  std::optional<QStringList> restart_arguments;
   {
     alcedo::ui::ApplicationModuleHost app_modules;
     app_modules.project()->SetRuntimeAcceleratorPreference(
@@ -459,7 +490,28 @@ int main(int argc, char* argv[]) {
       }
     }
 
+    // A test entry point of the backend error dialog (#1300): --test-error-record=<category>
+    // reports a record of that category after the window shows, for example device_lost. The
+    // restart of "Use <backend> and Restart" leaves the switch out.
+    if (const auto token = FindArgValue(argc, argv, alcedo::ui::kTestErrorRecordArgument);
+        token.has_value()) {
+      if (const auto category = alcedo::ErrorCategoryFromToken(*token)) {
+        QTimer::singleShot(0, &app, [&app_modules, category = *category]() {
+          app_modules.error_records()->Report(alcedo::MakeErrorRecord(
+              category, std::string("Test error record (--test-error-record=") +
+                            std::string(alcedo::ErrorCategoryToken(category)) + ")"));
+        });
+      } else {
+        qCWarning(alcedo::diag::appLog, "Unknown --test-error-record category: %.*s",
+                  static_cast<int>(token->size()), token->data());
+      }
+    }
+
     exit_code = app.exec();
+    if (app_modules.backend_start()->restart_requested()) {
+      restart_arguments =
+          alcedo::ui::BackendStartService::RestartArguments(QCoreApplication::arguments());
+    }
     if (automation_session.has_value()) {
       automation_session->Stop();
     }
@@ -469,6 +521,19 @@ int main(int argc, char* argv[]) {
     // The renders have ended; the next start reads the compiled Vulkan pipelines (#1289).
     alcedo::editor_rhi::StoreVulkanPipelineCache();
     qCInfo(alcedo::diag::appLog) << "app.exit code=" << exit_code;
+  }
+  // The project is closed and the modules are destroyed: the next process starts on the backend of
+  // the start override (#1300).
+  if (restart_arguments.has_value()) {
+    const QString program = QCoreApplication::applicationFilePath();
+    if (QProcess::startDetached(program, *restart_arguments)) {
+      qCInfo(alcedo::diag::appLog).noquote()
+          << QStringLiteral("app.restart program=%1 arguments=%2")
+                 .arg(program, restart_arguments->join(QLatin1Char(' ')));
+    } else {
+      qCCritical(alcedo::diag::appLog).noquote()
+          << QStringLiteral("app.restart.failed program=%1").arg(program);
+    }
   }
   // The modules are destroyed above, after the QML engine. The host destructor removes the
   // runtime workspace and writes a removal failure with qWarning, so logging stays up until then.
