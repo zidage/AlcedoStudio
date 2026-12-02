@@ -4,6 +4,7 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstring>
@@ -263,6 +264,99 @@ auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
     }
   }
   return choice;
+}
+
+auto OtherFallbackBackend(EditorBackend fallback) -> std::optional<EditorBackend> {
+#if defined(__APPLE__)
+  (void)fallback;
+  return std::nullopt;
+#else
+  std::optional<EditorBackend> other;
+  if (fallback == EditorBackend::Cuda) {
+    other = EditorBackend::OpenCl;
+  } else if (fallback == EditorBackend::OpenCl) {
+    other = EditorBackend::Cuda;
+  }
+  if (other.has_value() && !IsBackendAvailableInThisBuild(*other)) {
+    return std::nullopt;
+  }
+  return other;
+#endif
+}
+
+auto EditorBackendStartCandidates(const EditorBackendStartChoice& choice)
+    -> std::vector<EditorBackend> {
+  std::vector<EditorBackend> candidates{choice.backend};
+  std::optional<EditorBackend> fallback;
+  if (choice.backend == EditorBackend::Vulkan && choice.vulkan_fallback.has_value()) {
+    fallback = choice.vulkan_fallback;
+    candidates.push_back(*fallback);
+  } else if (choice.source == EditorBackendSource::StartOverride) {
+    fallback = choice.backend;
+  }
+  if (fallback.has_value()) {
+    if (const auto other = OtherFallbackBackend(*fallback)) {
+      candidates.push_back(*other);
+    }
+  }
+  return candidates;
+}
+
+auto StartFirstEditorBackend(const std::vector<EditorBackend>&                 candidates,
+                             const std::function<std::string(EditorBackend)>& try_start)
+    -> EditorBackendStartResult {
+  EditorBackendStartResult result;
+  for (const EditorBackend candidate : candidates) {
+    std::string error = try_start(candidate);
+    if (error.empty()) {
+      result.backend = candidate;
+      return result;
+    }
+    result.failures.push_back({candidate, std::move(error)});
+  }
+  return result;
+}
+
+auto EncodeEditorBackendStartFailures(const std::vector<EditorBackendStartFailure>& failures)
+    -> std::string {
+  std::string text;
+  for (const auto& failure : failures) {
+    text += ToString(failure.backend);
+    text += '\t';
+    for (const char c : failure.error) {
+      text += (c == '\t' || c == '\n' || c == '\r') ? ' ' : c;
+    }
+    text += '\n';
+  }
+  return text;
+}
+
+auto DecodeEditorBackendStartFailures(std::string_view text)
+    -> std::vector<EditorBackendStartFailure> {
+  std::vector<EditorBackendStartFailure> failures;
+  while (!text.empty()) {
+    const auto line_end = text.find('\n');
+    const auto line     = text.substr(0, line_end);
+    text = line_end == std::string_view::npos ? std::string_view{} : text.substr(line_end + 1);
+    const auto tab      = line.find('\t');
+    if (tab == std::string_view::npos) {
+      continue;
+    }
+    if (const auto backend = ParseEditorBackendToken(line.substr(0, tab))) {
+      failures.push_back({*backend, std::string(line.substr(tab + 1))});
+    }
+  }
+  return failures;
+}
+
+auto WithoutFailedEditorBackends(std::vector<EditorBackend>                    candidates,
+                                 const std::vector<EditorBackendStartFailure>& failures)
+    -> std::vector<EditorBackend> {
+  std::erase_if(candidates, [&failures](EditorBackend candidate) {
+    return std::any_of(failures.begin(), failures.end(),
+                       [candidate](const auto& failure) { return failure.backend == candidate; });
+  });
+  return candidates;
 }
 
 auto OtherBackendForSession(EditorBackend active, std::optional<EditorBackend> saved)

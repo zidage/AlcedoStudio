@@ -68,7 +68,9 @@ struct VulkanLutBinding {
  * allocation the backend reads the `VK_EXT_memory_budget` values of the heap. The memory limit is
  * the budget minus @ref kBudgetReserveBytes. An allocation fails with its size and the limit when
  * its size alone is above the memory limit, or when the live bytes of this backend plus the size
- * are above the application limit (@ref SetMemoryLimitBytes). An allocation that takes the heap
+ * are above the application limit (@ref SetMemoryLimitBytes); its text names
+ * `VK_ERROR_OUT_OF_DEVICE_MEMORY`, so its error record is `out_of_device_memory` and the renderer
+ * runs the render again after the cache release (#1301). An allocation that takes the heap
  * usage of the process above the memory limit goes on and writes `gpu.alloc.above_budget` once:
  * Windows then keeps a part of the process in shared memory (#1271). The allocations have the
  * memory priority @ref kWorkingSetPriority.

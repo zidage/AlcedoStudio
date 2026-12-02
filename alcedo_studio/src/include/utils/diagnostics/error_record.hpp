@@ -130,6 +130,19 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
                                                 std::string_view result_name) -> ErrorCategory;
 
 /**
+ * @brief The text that the renderer appends to an out of device memory error of a render at the
+ *        smallest preview size after its second try (#1301).
+ *
+ * The renderer of a backend with a device memory limit releases its GPU caches after an out of
+ * device memory error and runs the render one more time. When the second try of a render at the
+ * smallest preview size (`DecodeRes::EIGHTH`, the 256 px thumbnail) fails so too, the backend
+ * cannot render a photo: @ref ErrorRecordFromMessage gives the record of this text the backend
+ * scope. A full-size render keeps the function scope and its Retry.
+ */
+inline constexpr std::string_view kSmallestRenderOutOfDeviceMemoryText =
+    " (out of device memory at the smallest preview size after a release of the GPU caches)";
+
+/**
  * @brief The record of an error that reaches the UI as text.
  *
  * The render scheduler, the render coordinator, the thumbnail service, and the export pass an
@@ -140,6 +153,9 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
  * - the kernel module and kernel inventory errors of the Vulkan shader module registry;
  * - `AiDenoiseError`: `AI Denoise error (<kind token>): <text>`;
  * - the Develop color transform error: `Develop color transform failed (<token>)`.
+ *
+ * An `out_of_device_memory` record whose text has @ref kSmallestRenderOutOfDeviceMemoryText has
+ * the backend scope, no retry, and the actions of a backend record.
  *
  * Other text gives an `unclassified` record with @p unclassified_scope: the reporting path knows
  * the part that its unknown errors stop (the thumbnail path and the editor render: the photo).
@@ -155,6 +171,17 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
 [[nodiscard]] auto ErrorRecordFromException(const std::exception& error,
                                             ErrorScope unclassified_scope = ErrorScope::Function)
     -> ErrorRecord;
+
+/**
+ * @brief The record of a backend that cannot start (#1301): the start of the editor backend, or
+ *        a start failure that the next start reads.
+ *
+ * @ref ErrorRecordFromMessage of @p error, with the category `device_create_failed` for every
+ * category other than `kernel_missing` and `pipeline_compile_failed`: the text of a failed start
+ * (no Vulkan device, `QVulkanInstance::create`, CUDA adapter discovery) names no `VkResult`. The
+ * scope is always the backend.
+ */
+[[nodiscard]] auto ErrorRecordForBackendStartFailure(std::string_view error) -> ErrorRecord;
 
 /// The display position of a record (#1299): the one rule that maps a scope to a position.
 enum class ErrorDisplayPosition : std::uint8_t {

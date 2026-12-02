@@ -1276,6 +1276,14 @@
         <translation>GPU 启动检查失败</translation>
     </message>
     <message>
+        <source>Alcedo cannot start a GPU backend.</source>
+        <translation>Alcedo 无法启动 GPU 后端。</translation>
+    </message>
+    <message>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
+    </message>
+    <message>
         <source>AI Denoise model not installed</source>
         <translation>未安装 AI 降噪模型</translation>
     </message>

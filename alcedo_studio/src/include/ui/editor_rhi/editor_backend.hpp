@@ -4,9 +4,11 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace alcedo::editor_rhi {
 
@@ -87,6 +89,60 @@ struct EditorBackendStartChoice {
                                                std::optional<EditorBackend> saved,
                                                bool vulkan_start_override)
     -> std::optional<EditorBackendStartChoice>;
+
+// The other fallback backend of the build for the fallback backend @p fallback (#1301): on Windows
+// and Linux OpenCL for CUDA and CUDA for OpenCL, when this build has it. nullopt for Vulkan and
+// Metal, and on macOS.
+[[nodiscard]] auto OtherFallbackBackend(EditorBackend fallback) -> std::optional<EditorBackend>;
+
+// The backends that a start tries, in order (#1301):
+// - a Vulkan choice with a fallback: Vulkan, its fallback, then OtherFallbackBackend(fallback);
+// - a StartOverride choice: its backend, then OtherFallbackBackend(backend);
+// - a command line choice and every other choice: its backend only, so --editor-backend and a
+//   saved non-Vulkan backend report their own error.
+[[nodiscard]] auto EditorBackendStartCandidates(const EditorBackendStartChoice& choice)
+    -> std::vector<EditorBackend>;
+
+// One backend that did not start, with the error of its start.
+struct EditorBackendStartFailure {
+  EditorBackend backend;
+  std::string   error;
+
+  friend auto operator==(const EditorBackendStartFailure&, const EditorBackendStartFailure&)
+      -> bool = default;
+};
+
+struct EditorBackendStartResult {
+  // The first candidate whose start succeeded; nullopt when each one failed.
+  std::optional<EditorBackend>           backend;
+  // The candidates before it, in order.
+  std::vector<EditorBackendStartFailure> failures;
+};
+
+// Calls @p try_start for each of @p candidates in order until one returns an empty error.
+[[nodiscard]] auto StartFirstEditorBackend(
+    const std::vector<EditorBackend>&                 candidates,
+    const std::function<std::string(EditorBackend)>& try_start) -> EditorBackendStartResult;
+
+// The environment variable that carries the start failures of a GUI start to the process that it
+// starts again on the next backend (#1301): a failure after QApplication, when the next backend
+// needs a setting before QApplication (OpenCL: Qt::AA_ShareOpenGLContexts), and a failure of the
+// Qt Quick device of the window (QQuickWindow::sceneGraphError). The start reads it and removes it
+// from its environment.
+inline constexpr const char* kEditorBackendStartFailuresVariable =
+    "ALCEDO_EDITOR_BACKEND_START_FAILURES";
+
+// One line for each failure: `<backend token>\t<error>`; tabs and line ends in the error become
+// spaces.
+[[nodiscard]] auto EncodeEditorBackendStartFailures(
+    const std::vector<EditorBackendStartFailure>& failures) -> std::string;
+// The failures of @p text; a line without a known backend token is skipped.
+[[nodiscard]] auto DecodeEditorBackendStartFailures(std::string_view text)
+    -> std::vector<EditorBackendStartFailure>;
+// @p candidates without the backends of @p failures, in order.
+[[nodiscard]] auto WithoutFailedEditorBackends(std::vector<EditorBackend>                    candidates,
+                                               const std::vector<EditorBackendStartFailure>& failures)
+    -> std::vector<EditorBackend>;
 
 // The backend that "Use <backend> and Restart" of the backend error dialog names (#1300): for a
 // session on Vulkan, VulkanFallbackBackend(@p saved); nullopt for a session on another backend.

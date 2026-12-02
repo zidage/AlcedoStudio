@@ -36,6 +36,7 @@
 #include "vulkan/vulkan_pipeline_cache_store.hpp"
 #include "vulkan/vulkan_requirements.hpp"
 #include "vulkan/vulkan_result.hpp"
+#include "vulkan/vulkan_test_fault.hpp"
 
 #if defined(__APPLE__)
 // The structures and function types of VK_EXT_metal_objects. volk.h (through vulkan_context.hpp)
@@ -900,6 +901,11 @@ void VulkanContext::StorePipelineCache() noexcept {
 }
 
 void VulkanContext::SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence fence) {
+  if (ConsumeVulkanTestFault(ErrorCategory::DeviceLost)) {
+    // The test switch of #1301: the device is lost before the submission, as a real loss makes
+    // the next submission fail.
+    throw VulkanError("vkQueueSubmit2", VK_ERROR_DEVICE_LOST);
+  }
   std::lock_guard lock(pipeline_queue_mutex_);
   ThrowIfVulkanError(
       pipeline_device_functions_.vkQueueSubmit2(pipeline_queue_.queue, 1, &submit, fence),

@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -27,6 +28,7 @@
 #include "edit/runtime/result_persistence.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 #include "image/image_buffer.hpp"
+#include "utils/diagnostics/error_record.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 
@@ -110,6 +112,43 @@ template <class Backend>
 auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot,
                                     const std::shared_ptr<ImageBuffer>& input,
                                     const PipelineApplyRequest& request) -> RenderedPipelineImage {
+  if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+    // Out of device memory (#1301): the render gives back the GPU caches of this renderer (the
+    // published results, the transients, the kept memory, and the AI Denoise session) and runs one
+    // more time. The prepared sources and plans are host memory and stay.
+    try {
+      return RenderImageOnce(snapshot, input, request);
+    } catch (const std::exception& error) {
+      if (ErrorRecordFromException(error).category != ErrorCategory::OutOfDeviceMemory) {
+        throw;
+      }
+      ALCEDO_LOG_WARN(Render) << Backend::kName
+                              << " render is out of device memory; the GPU caches are released and "
+                                 "the render runs again: "
+                              << error.what();
+      ReleaseDeviceResources();
+    }
+    try {
+      return RenderImageOnce(snapshot, input, request);
+    } catch (const std::exception& error) {
+      // The smallest preview size failed too: the record of the text gets the backend scope.
+      if (request.decode_res == DecodeRes::EIGHTH &&
+          ErrorRecordFromException(error).category == ErrorCategory::OutOfDeviceMemory) {
+        throw std::runtime_error(std::string(error.what()) +
+                                 std::string(kSmallestRenderOutOfDeviceMemoryText));
+      }
+      throw;
+    }
+  } else {
+    return RenderImageOnce(snapshot, input, request);
+  }
+}
+
+template <class Backend>
+auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snapshot,
+                                        const std::shared_ptr<ImageBuffer>& input,
+                                        const PipelineApplyRequest&         request)
+    -> RenderedPipelineImage {
   if (request.role != role_) {
     throw std::invalid_argument("Renderer: request role does not match the renderer role");
   }

@@ -41,8 +41,13 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
 - CUDA and OpenCL are deprecated (archive phases VK23 and VK22); Settings shows them as
   `CUDA (Deprecated)` and `OpenCL (Deprecated)`. OpenCL stays as the start fallback of Vulkan in
   this release. This start fallback is the only authorized backend fallback:
-  a saved or default Vulkan choice starts on OpenCL when the Vulkan context cannot be created.
-  `--editor-backend=vulkan` and every render failure report the real error.
+  a saved or default Vulkan choice starts on the Settings fallback when the Vulkan start fails
+  (the context check, or a device start after it), and on the other fallback backend of the build
+  when that one cannot start either (#1301). `--editor-backend=vulkan` and every render failure
+  report the real error.
+- The only authorized render retry: a Vulkan render that fails out of device memory releases the
+  GPU caches of its renderer and runs one more time with the same request (#1301). Its second
+  failure reports the real error.
 - A backend error record opens the backend error dialog (#1299, #1300). Its "Use <backend> and
   Restart" is the user's choice, not a fallback: it writes the Vulkan start override, and the
   starts without `--editor-backend` use the Settings fallback until the GPU driver or the

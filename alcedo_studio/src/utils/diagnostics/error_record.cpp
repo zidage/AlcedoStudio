@@ -230,8 +230,16 @@ auto ErrorRecordFromMessage(std::string_view message, ErrorScope unclassified_sc
     return MakeErrorRecord(*ai_denoise, std::move(detail));
   }
   if (const auto vulkan = FindVulkanErrorText(message)) {
-    return MakeErrorRecord(ErrorCategoryForVulkanResult(vulkan->operation, vulkan->result_name),
-                           std::move(detail));
+    auto record = MakeErrorRecord(
+        ErrorCategoryForVulkanResult(vulkan->operation, vulkan->result_name), std::move(detail));
+    if (record.category == ErrorCategory::OutOfDeviceMemory &&
+        Contains(message, kSmallestRenderOutOfDeviceMemoryText)) {
+      // The smallest render failed after the cache release: the backend renders no photo (#1301).
+      record.scope          = ErrorScope::Backend;
+      record.retry_possible = false;
+      record.actions        = {ErrorAction::UseOtherBackend, ErrorAction::CopyDetails};
+    }
+    return record;
   }
   for (const auto text : kKernelMissingTexts) {
     if (Contains(message, text)) {
@@ -249,6 +257,15 @@ auto ErrorRecordFromMessage(std::string_view message, ErrorScope unclassified_sc
 auto ErrorRecordFromException(const std::exception& error, ErrorScope unclassified_scope)
     -> ErrorRecord {
   return ErrorRecordFromMessage(error.what(), unclassified_scope);
+}
+
+auto ErrorRecordForBackendStartFailure(std::string_view error) -> ErrorRecord {
+  auto category = ErrorRecordFromMessage(error).category;
+  if (category != ErrorCategory::KernelMissing &&
+      category != ErrorCategory::PipelineCompileFailed) {
+    category = ErrorCategory::DeviceCreateFailed;
+  }
+  return MakeErrorRecord(category, std::string(error));
 }
 
 auto ErrorDisplayPositionForScope(ErrorScope scope) -> ErrorDisplayPosition {

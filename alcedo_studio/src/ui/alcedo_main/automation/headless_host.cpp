@@ -10,6 +10,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QSettings>
+#include <QStringList>
 #include <clocale>
 #include <cstdio>
 #include <exception>
@@ -28,6 +29,7 @@
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/diagnostics/app_logging.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 #ifdef HAVE_METAL
 #include "metal/metal_context.hpp"
@@ -376,23 +378,36 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
     ReportFailure(QStringLiteral("no editor backend is available for this platform and build"));
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }
-  std::optional<editor_rhi::EditorBackend> backend       = start_choice->backend;
-  QString                                  backend_error = StartHeadlessEditorBackend(*backend);
-  // --editor-backend vulkan has no fallback.
-  if (!backend_error.isEmpty() && *backend == editor_rhi::EditorBackend::Vulkan) {
-    if (const auto fallback = start_choice->vulkan_fallback) {
+  // The backends of the start in order (#1284, #1301): Vulkan, its fallback, then the other
+  // fallback backend of the build. --editor-backend has no fallback.
+  const auto start = editor_rhi::StartFirstEditorBackend(
+      editor_rhi::EditorBackendStartCandidates(*start_choice),
+      [](editor_rhi::EditorBackend candidate) {
+        return StartHeadlessEditorBackend(candidate).toStdString();
+      });
+  for (const auto& failure : start.failures) {
+    qCWarning(diag::gpuLog).noquote()
+        << QStringLiteral("editor.backend.start_failed backend=%1 %2")
+               .arg(QLatin1String(editor_rhi::ToString(failure.backend)),
+                    QString::fromStdString(
+                        ErrorRecordLogLine(ErrorRecordForBackendStartFailure(failure.error))));
+    if (failure.backend == editor_rhi::EditorBackend::Vulkan && start.backend.has_value()) {
       qCWarning(diag::appLog).noquote()
           << QStringLiteral("editor.backend.vulkan_fallback backend=%1 error=%2")
-                 .arg(QLatin1String(editor_rhi::ToString(*fallback)), backend_error);
-      editor_rhi::RecordVulkanFallback(backend_error.toStdString());
-      backend       = fallback;
-      backend_error = StartHeadlessEditorBackend(*backend);
+                 .arg(QLatin1String(editor_rhi::ToString(*start.backend)),
+                      QString::fromStdString(failure.error));
+      editor_rhi::RecordVulkanFallback(failure.error);
     }
   }
-  if (!backend_error.isEmpty()) {
-    ReportFailure(backend_error);
+  if (!start.backend.has_value()) {
+    QStringList errors;
+    for (const auto& failure : start.failures) {
+      errors.push_back(QString::fromStdString(failure.error));
+    }
+    ReportFailure(errors.join(QStringLiteral("; ")));
     return finish(Exit(HeadlessHostExitCode::BackendError));
   }
+  const std::optional<editor_rhi::EditorBackend> backend = start.backend;
   if (options.batch_backend.has_value()) {
     // The batch backend must start now; a render does not choose another one later.
     try {

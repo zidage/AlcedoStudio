@@ -14,6 +14,7 @@
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_result.hpp"
+#include "vulkan/vulkan_test_fault.hpp"
 
 namespace alcedo::vulkan {
 namespace {
@@ -199,9 +200,13 @@ auto VulkanComputePipelineCache::Pipeline(const VulkanKernelDescriptor& descript
     pipeline_info.stage.pName               = key.kernel.c_str();
     pipeline_info.stage.pSpecializationInfo = map_entries.empty() ? nullptr : &specialization;
     pipeline_info.layout                    = entry->pipeline.layout;
+    // The test switch of #1301 fails the creation as a driver that cannot compile the kernel.
     ThrowIfVulkanError(
-        functions.vkCreateComputePipelines(device_.device, pipeline_cache_, 1, &pipeline_info,
-                                           nullptr, &entry->pipeline.pipeline),
+        ConsumeVulkanTestFault(ErrorCategory::PipelineCompileFailed)
+            ? VK_ERROR_INITIALIZATION_FAILED
+            : functions.vkCreateComputePipelines(device_.device, pipeline_cache_, 1,
+                                                 &pipeline_info, nullptr,
+                                                 &entry->pipeline.pipeline),
         "vkCreateComputePipelines (" + key.kernel + ")");
   } catch (...) {
     DestroyEntry(*entry);

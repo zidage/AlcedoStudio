@@ -12,6 +12,7 @@
 
 #include "utils/diagnostics/error_record.hpp"
 #include "vulkan/vulkan_result.hpp"
+#include "vulkan/vulkan_test_fault.hpp"
 
 namespace alcedo::vulkan {
 namespace {
@@ -63,6 +64,28 @@ TEST(VulkanErrorRecordTest, TypedAndTextConversionGiveTheSameRecord) {
               ToErrorRecord(error).category)
         << "prefixed: " << error.what();
   }
+}
+
+// The test switch of the Vulkan fatal conditions (#1301): a fault fires for its category only,
+// for the given number of calls.
+TEST(VulkanTestFaultTest, FaultFiresForItsCategoryAndCount) {
+  ClearVulkanTestFault();
+  EXPECT_FALSE(ActiveVulkanTestFault().has_value());
+  EXPECT_FALSE(ConsumeVulkanTestFault(ErrorCategory::DeviceLost));
+
+  SetVulkanTestFault(ErrorCategory::DeviceLost, 2);
+  EXPECT_EQ(ActiveVulkanTestFault(), ErrorCategory::DeviceLost);
+  EXPECT_FALSE(ConsumeVulkanTestFault(ErrorCategory::OutOfDeviceMemory));
+  EXPECT_TRUE(ConsumeVulkanTestFault(ErrorCategory::DeviceLost));
+  EXPECT_TRUE(ConsumeVulkanTestFault(ErrorCategory::DeviceLost));
+  EXPECT_FALSE(ConsumeVulkanTestFault(ErrorCategory::DeviceLost));
+
+  SetVulkanTestFault(ErrorCategory::OutOfDeviceMemory);
+  for (int call = 0; call < 5; ++call) {
+    EXPECT_TRUE(ConsumeVulkanTestFault(ErrorCategory::OutOfDeviceMemory));
+  }
+  ClearVulkanTestFault();
+  EXPECT_FALSE(ConsumeVulkanTestFault(ErrorCategory::OutOfDeviceMemory));
 }
 
 }  // namespace

@@ -142,6 +142,54 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());
 }
 
+// #1301: the renderer runs an out of device memory render one more time after the cache release.
+// A full-size render that fails again keeps the function scope and its Retry; the smallest preview
+// size gives the backend scope.
+TEST(ErrorRecordTest, SmallestRenderOutOfDeviceMemoryHasTheBackendScope) {
+  const std::string memory_limit =
+      "VulkanBackend::CreateTexture2D failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (memory limit): "
+      "715000000 bytes are above the memory limit";
+  const ErrorRecord full_size = ErrorRecordFromMessage("Render failed: " + memory_limit);
+  EXPECT_EQ(full_size.category, ErrorCategory::OutOfDeviceMemory);
+  EXPECT_EQ(full_size.scope, ErrorScope::Function);
+  EXPECT_TRUE(full_size.retry_possible);
+  EXPECT_EQ(full_size.actions, (std::vector{ErrorAction::Retry, ErrorAction::CopyDetails}));
+
+  const std::string smallest = memory_limit + std::string(kSmallestRenderOutOfDeviceMemoryText);
+  const ErrorRecord record   = ErrorRecordFromMessage(smallest, ErrorScope::Photo);
+  EXPECT_EQ(record.category, ErrorCategory::OutOfDeviceMemory);
+  EXPECT_EQ(record.scope, ErrorScope::Backend);
+  EXPECT_FALSE(record.retry_possible);
+  EXPECT_EQ(record.actions, (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+  EXPECT_EQ(record.detail, smallest);
+}
+
+// #1301: a backend that cannot start gives a backend record; a start text without a VkResult is
+// device_create_failed, a missing kernel stays kernel_missing.
+TEST(ErrorRecordTest, BackendStartFailureIsADeviceCreationFailure) {
+  for (const std::string& error :
+       {std::string("no Vulkan device matches ALCEDO_VULKAN_DEVICE=no-such-device"),
+        std::string("QVulkanInstance::create failed for the Vulkan instance of Alcedo"),
+        std::string("CUDA adapter discovery failed"),
+        std::string("vkCreateDevice (display device, Intel(R) Iris(R) Xe Graphics) failed: "
+                    "VK_ERROR_EXTENSION_NOT_PRESENT (-7)"),
+        std::string("vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)")}) {
+    const ErrorRecord record = ErrorRecordForBackendStartFailure(error);
+    EXPECT_EQ(record.category, ErrorCategory::DeviceCreateFailed) << error;
+    EXPECT_EQ(record.scope, ErrorScope::Backend) << error;
+    EXPECT_EQ(record.detail, error);
+  }
+  EXPECT_EQ(ErrorRecordForBackendStartFailure(
+                "Vulkan: cannot read the kernel inventory C:/bin/vulkan/a.kernels")
+                .category,
+            ErrorCategory::KernelMissing);
+  EXPECT_EQ(ErrorRecordForBackendStartFailure(
+                "vkCreateComputePipelines (lmmse_interpolate) failed: "
+                "VK_ERROR_INITIALIZATION_FAILED (-3)")
+                .category,
+            ErrorCategory::PipelineCompileFailed);
+}
+
 TEST(ErrorRecordTest, LogLineStartsWithTheCategoryKey) {
   const ErrorRecord record = MakeErrorRecord(ErrorCategory::DeviceLost, "lost");
   EXPECT_EQ(ErrorRecordLogLine(record),

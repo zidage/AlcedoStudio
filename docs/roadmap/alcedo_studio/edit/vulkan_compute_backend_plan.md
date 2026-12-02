@@ -197,6 +197,38 @@ Driver identity: Windows lists each hardware DXGI adapter with its description, 
 id, and user-mode driver version; the query creates no Vulkan object. macOS uses the kernel version:
 the GPU drivers come with the system.
 
+#### 2.2.3 Vulkan fatal conditions as backend errors (#1301, 2026-12-01)
+
+Each condition that stops all work of the Vulkan backend gives an error record with the `backend`
+scope (#1299), so the backend error dialog of #1300 shows it from each path that reports it.
+
+| Condition | Record | Result |
+| --- | --- | --- |
+| A kernel module is absent or cannot be loaded | `kernel_missing` | The render fails; the dialog shows. |
+| A pipeline does not compile on the driver | `pipeline_compile_failed` | The render fails; the dialog shows. |
+| A device start fails after the context check (`QVulkanInstance::create`, the Qt Quick device on the display device) | `device_create_failed` | The start uses the next backend, as a failure of the context check does. |
+| Device lost during a session | `device_lost` | The render fails; the dialog shows. |
+| Out of device memory (`VK_ERROR_OUT_OF_DEVICE_MEMORY`, and the memory limit of 4.2) | `out_of_device_memory` | The renderer releases its GPU caches and runs the render one more time. A second failure of a full-size render: `function` scope with Retry. A second failure at the smallest preview size (`DecodeRes::EIGHTH`): `backend` scope. |
+| The saved fallback cannot start either | `device_create_failed` for each backend | The start tries the other fallback backend of the build; when no backend starts, a native message box shows each error and the log file, and the start exits with code 1. |
+
+Start order (`editor_rhi::EditorBackendStartCandidates`): Vulkan, the fallback of 2.2.1, then the
+other fallback backend of the build (OpenCL after CUDA, CUDA after OpenCL). A start override of
+2.2.2 tries its fallback, then the other one. `--editor-backend` has no other candidate.
+
+| Step | Rule |
+| --- | --- |
+| Before QApplication | `ProbeEditorBackendBeforeApplication`: the Vulkan context check, the CUDA adapter discovery. The first backend whose probe passes selects the attributes of QApplication. |
+| After QApplication | `ApplyEditorBackendBeforeWindow` of that backend; a failure goes to the next candidate in the same process. OpenCL needs `Qt::AA_ShareOpenGLContexts` before QApplication, so the start runs again in a new process with the failures in `ALCEDO_EDITOR_BACKEND_START_FAILURES`. |
+| Qt Quick device of the window | `QQuickWindow::sceneGraphError`: the process shuts down and starts again on the next candidate; without one, the message box. |
+| Headless host | The same order, in the same process. |
+| Log | `editor.backend.start_failed backend=<backend> error_record category=...` for each failure; `editor.backend.vulkan_fallback` as in 2.2.1. |
+
+Test switch: `ALCEDO_VULKAN_TEST_FAULT=<category>` (`pipeline_compile_failed`,
+`device_create_failed`, `device_lost`, `out_of_device_memory`) makes the Vulkan call of the
+category fail with the error of the real condition (`vulkan/vulkan_test_fault.hpp`). A kernel
+folder without one module gives `kernel_missing`. `VulkanBackendErrorTest` finds the record of
+each render condition.
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -6129,6 +6161,9 @@ Remaining defects or unavailable platforms:
 | `ALCEDO_ENABLE_VULKAN` | CMake option that adds the Vulkan backend to the build | `ON` on Windows (default from 2026-11-28, explicit in `win_release` from VK19), `OFF` on macOS and Linux | this plan (B1) |
 | `HAVE_VULKAN` | Compile definition of the option | set by the option | this plan |
 | `ALCEDO_VULKAN_DEVICE` | Environment variable. Part of a device name that selects the device. | text | this plan, model `ALCEDO_OPENCL_DEVICE` |
+| `ALCEDO_VULKAN_TEST_FAULT` | Environment variable. Test switch of a Vulkan fatal condition (2.2.3) | `pipeline_compile_failed`, `device_create_failed`, `device_lost`, `out_of_device_memory` | #1301 |
+| `ALCEDO_EDITOR_BACKEND_START_FAILURES` | Environment variable that a GUI start gives the process it starts again on the next backend (2.2.3); the start removes it | one line `<backend>\t<error>` for each failed backend | #1301 |
+| Out of device memory retry | Renders of a backend with a device memory limit that run again after the GPU cache release | 1 | #1301 |
 | `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
 | `gpu/vulkanStartOverride/category`, `detail`, `driverIdentity`, `appVersion` | QSettings keys of the Vulkan start override (#1300): the error category token and text that wrote it, and the driver identity and application version that end it | written by Use <backend> and Restart; removed when it ends | #1300 |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |

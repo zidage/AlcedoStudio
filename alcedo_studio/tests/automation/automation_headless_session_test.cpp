@@ -135,6 +135,49 @@ TEST_F(AutomationHeadlessSessionTest, StartPingStopRemovesSessionFile) {
   EXPECT_FALSE(QFile::exists(session_file));
 }
 
+// #1301: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device), the saved fallback is CUDA,
+// and CUDA cannot start (CUDA_VISIBLE_DEVICES=-1): the host tries the other fallback backend and
+// comes up on OpenCL.
+TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAfterVulkan) {
+#if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString settings_dir = dir.filePath(QStringLiteral("settings"));
+  ASSERT_TRUE(QDir().mkpath(settings_dir + QStringLiteral("/Alcedo")));
+  {
+    QFile settings(settings_dir + QStringLiteral("/Alcedo/Alcedo.ini"));
+    ASSERT_TRUE(settings.open(QIODevice::WriteOnly));
+    settings.write("[gpu]\nacceleratorBackend=cuda\n");
+  }
+  const QString     log_path = dir.filePath(QStringLiteral("host.log"));
+  const QStringList session_options{"--session-dir", dir.filePath(QStringLiteral("sessions")),
+                                    "--session", "ci-chain", "--json"};
+  // alcedo-cli and the host inherit the environment of this process.
+  qputenv("ALCEDO_VULKAN_DEVICE", "no-such-device");
+  qputenv("CUDA_VISIBLE_DEVICES", "-1");
+  const CliRun start = RunCli(
+      session_options +
+      QStringList{"session", "start", "--headless", "--create", dir.path() + ",chain_project",
+                  "--settings-dir", settings_dir, "--log-file", log_path, "--host-binary",
+                  QStringLiteral(ALCEDO_MAIN_PATH)});
+  qunsetenv("ALCEDO_VULKAN_DEVICE");
+  qunsetenv("CUDA_VISIBLE_DEVICES");
+  ASSERT_EQ(start.exit_code, 0) << start.stderr_text.toStdString();
+  EXPECT_EQ(RunCli(session_options + QStringList{"session", "stop"}).exit_code, 0);
+
+  const QString log = ReadText(log_path);
+  EXPECT_TRUE(log.contains(QStringLiteral("editor.backend=opencl"))) << log.toStdString();
+  EXPECT_TRUE(log.contains(QRegularExpression(QStringLiteral(
+      "editor\\.backend\\.start_failed backend=vulkan error_record category=device_create_failed"))))
+      << log.toStdString();
+  EXPECT_TRUE(log.contains(QRegularExpression(QStringLiteral(
+      "editor\\.backend\\.start_failed backend=cuda error_record category=device_create_failed"))))
+      << log.toStdString();
+#else
+  GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
+#endif
+}
+
 /// Encode a 24x16 JPEG whose pixels depend on @p seed at @p path.
 void WriteJpeg(const QString& path, int seed) {
   ASSERT_TRUE(QDir().mkpath(QFileInfo(path).absolutePath()));

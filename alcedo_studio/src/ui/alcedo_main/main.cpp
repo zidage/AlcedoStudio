@@ -21,7 +21,9 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QWindow>
+#include <QMessageBox>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QSettings>
 #include <QTimer>
 #include <QString>
@@ -30,12 +32,14 @@
 #include <QuickQanava>
 
 #include <exiv2/error.hpp>
+#include <algorithm>
 #include <clocale>
 #include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/backend_start_service.hpp"
@@ -47,6 +51,7 @@
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 #include "ui/alcedo_main/automation/headless_host.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
+#include "ui/alcedo_main/i18n.hpp"
 #include "ui/alcedo_main/language_manager.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_backend_start_override.hpp"
@@ -61,6 +66,10 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
 #ifdef Q_OS_WIN
 #include "windows_frameless_window.hpp"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 #ifdef Q_OS_MACOS
 #include "macos_frameless_window.hpp"
@@ -150,6 +159,73 @@ auto ToAcceleratorPreference(alcedo::editor_rhi::EditorBackend backend)
       return alcedo::AcceleratorBackendPreference::Vulkan;
   }
   return alcedo::AcceleratorBackendPreference::CPU;
+}
+
+/// The error record line of each failed backend of the start (#1301), with the category as the key.
+void LogBackendStartFailures(
+    const std::vector<alcedo::editor_rhi::EditorBackendStartFailure>& failures) {
+  for (const auto& failure : failures) {
+    const auto record = alcedo::ErrorRecordForBackendStartFailure(failure.error);
+    qCWarning(alcedo::diag::gpuLog).noquote()
+        << QStringLiteral("editor.backend.start_failed backend=%1 %2")
+               .arg(QLatin1String(alcedo::editor_rhi::ToString(failure.backend)),
+                    QString::fromStdString(alcedo::ErrorRecordLogLine(record)));
+  }
+}
+
+/// The message of a start that cannot start any backend (#1301): a native message box with the
+/// error of each backend and the log file. A GUI automation session writes the log only.
+void ShowBackendStartFailure(
+    const std::vector<alcedo::editor_rhi::EditorBackendStartFailure>& failures,
+    const QString&                                                     log_path) {
+  QString text = alcedo::ui::Tr("Alcedo cannot start a GPU backend.");
+  for (const auto& failure : failures) {
+    text += QStringLiteral("\n\n%1: %2").arg(
+        QLatin1String(alcedo::editor_rhi::ToString(failure.backend)),
+        QString::fromStdString(failure.error));
+  }
+  text += QStringLiteral("\n\n") + alcedo::ui::Tr("Log file: %1").arg(log_path);
+  qCCritical(alcedo::diag::appLog).noquote() << "editor.backend.start_failed_all" << text;
+  if (alcedo::automation::IsGuiAutomationServerEnabled()) {
+    return;
+  }
+#ifdef Q_OS_WIN
+  MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(text.utf16()), L"Alcedo",
+              MB_OK | MB_ICONERROR | MB_TASKMODAL);
+#else
+  QMessageBox::critical(nullptr, QStringLiteral("Alcedo"), text);
+#endif
+}
+
+/// Starts this program again with its arguments and @p failures in
+/// kEditorBackendStartFailuresVariable, so the new process starts the next backend (#1301).
+/// Returns the exit code of this process.
+auto StartAgainOnTheNextBackend(
+    const std::vector<alcedo::editor_rhi::EditorBackendStartFailure>& failures,
+    const QString&                                                     log_path) -> int {
+  QProcess process;
+  process.setProgram(QCoreApplication::applicationFilePath());
+  process.setArguments(QCoreApplication::arguments().mid(1));
+  QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+  environment.insert(
+      QString::fromLatin1(alcedo::editor_rhi::kEditorBackendStartFailuresVariable),
+      QString::fromStdString(alcedo::editor_rhi::EncodeEditorBackendStartFailures(failures)));
+  process.setProcessEnvironment(environment);
+  int exit_code = 0;
+  if (process.startDetached()) {
+    qCInfo(alcedo::diag::appLog).noquote()
+        << QStringLiteral("editor.backend.start_again program=%1 failed=%2")
+               .arg(process.program())
+               .arg(failures.size());
+  } else {
+    qCCritical(alcedo::diag::appLog).noquote()
+        << QStringLiteral("editor.backend.start_again.failed program=%1").arg(process.program());
+    ShowBackendStartFailure(failures, log_path);
+    exit_code = 1;
+  }
+  alcedo::diag::PreviewPerformance::Shutdown();
+  alcedo::diag::ShutdownApplicationLogging();
+  return exit_code;
 }
 
 constexpr char kQuickQanavaImportProbeQml[] = R"qml(
@@ -275,20 +351,32 @@ int main(int argc, char* argv[]) {
       break;
   }
 
-  // A Vulkan start that cannot create its context uses the fallback backend (#1284). The Vulkan
-  // context is created here, before QApplication, because the OpenCL pairing needs
-  // Qt::AA_ShareOpenGLContexts before the application exists.
-  if (editor_backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
-    if (const std::string vulkan_error = alcedo::editor_rhi::PrepareVulkanEditorContext();
-        !vulkan_error.empty()) {
-      if (const auto fallback = start_choice->vulkan_fallback) {
-        qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback backend=%s error=%s",
-                  alcedo::editor_rhi::ToString(*fallback), vulkan_error.c_str());
-        alcedo::editor_rhi::RecordVulkanFallback(vulkan_error);
-        editor_backend = *fallback;
-        backend_source = "vulkan-fallback";
-      }
-      // Without a fallback ApplyEditorBackendBeforeWindow reports the Vulkan error.
+  // The backends of the start in order (#1284, #1301): Vulkan, its fallback, then the other
+  // fallback backend of the build. A process that an earlier process of this start started again
+  // reads the failures of that process and skips their backends.
+  std::vector<alcedo::editor_rhi::EditorBackendStartFailure> start_failures =
+      alcedo::editor_rhi::DecodeEditorBackendStartFailures(
+          qgetenv(alcedo::editor_rhi::kEditorBackendStartFailuresVariable).toStdString());
+  qunsetenv(alcedo::editor_rhi::kEditorBackendStartFailuresVariable);
+  // Before QApplication: the first backend whose probe passes. The Vulkan context is created
+  // here, because the OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application
+  // exists.
+  std::vector<alcedo::editor_rhi::EditorBackend> start_candidates =
+      alcedo::editor_rhi::WithoutFailedEditorBackends(
+          alcedo::editor_rhi::EditorBackendStartCandidates(*start_choice), start_failures);
+  {
+    auto probe = alcedo::editor_rhi::StartFirstEditorBackend(
+        start_candidates, alcedo::editor_rhi::ProbeEditorBackendBeforeApplication);
+    for (auto& failure : probe.failures) {
+      // The log file starts after QApplication; this line reaches stderr.
+      qCWarning(alcedo::diag::appLog, "editor.backend.start_failed backend=%s error=%s",
+                alcedo::editor_rhi::ToString(failure.backend), failure.error.c_str());
+      start_failures.push_back(std::move(failure));
+    }
+    start_candidates =
+        alcedo::editor_rhi::WithoutFailedEditorBackends(std::move(start_candidates), start_failures);
+    if (probe.backend.has_value()) {
+      editor_backend = *probe.backend;
     }
   }
 
@@ -324,17 +412,52 @@ int main(int argc, char* argv[]) {
   }
   qCInfo(alcedo::diag::appLog).noquote()
       << QStringLiteral("app.start log_path=%1").arg(log_path);
+  // Before the backend start: the message of a start that cannot start a backend is translated.
+  alcedo::ui::LanguageManager language_manager(&app);
 
   // After QApplication, before any QQuickWindow / QML load: select graphics API
-  // and initialize CUDA adapter or OpenCL/GL sharing.
-  const auto startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(editor_backend);
-  if (!startup.ok) {
-    qCCritical(alcedo::diag::appLog, "Editor backend startup failed (%s): %s",
-               alcedo::editor_rhi::ToString(editor_backend), startup.error.c_str());
+  // and initialize CUDA adapter or OpenCL/GL sharing. A backend that fails here gives the next
+  // candidate its start (#1301).
+  alcedo::editor_rhi::EditorStartupResult      startup;
+  std::optional<alcedo::editor_rhi::EditorBackend> started_backend;
+  for (const auto candidate : start_candidates) {
+    if (candidate == alcedo::editor_rhi::EditorBackend::OpenCl &&
+        !QCoreApplication::testAttribute(Qt::AA_ShareOpenGLContexts)) {
+      // OpenCL needs Qt::AA_ShareOpenGLContexts before QApplication: the start runs again in a
+      // new process, which skips the failed backends.
+      return StartAgainOnTheNextBackend(start_failures, log_path);
+    }
+    startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(candidate);
+    if (startup.ok) {
+      started_backend = candidate;
+      break;
+    }
+    start_failures.push_back({candidate, startup.error});
+  }
+  LogBackendStartFailures(start_failures);
+  if (!started_backend.has_value()) {
+    ShowBackendStartFailure(start_failures, log_path);
     alcedo::diag::PreviewPerformance::Shutdown();
     alcedo::diag::ShutdownApplicationLogging();
     return 1;
   }
+  editor_backend = *started_backend;
+  if (editor_backend != start_choice->backend) {
+    backend_source = start_choice->backend == alcedo::editor_rhi::EditorBackend::Vulkan
+                         ? "vulkan-fallback"
+                         : "start-fallback";
+  }
+  // The Settings page shows the Vulkan error of a start on the fallback backend one time.
+  for (const auto& failure : start_failures) {
+    if (failure.backend == alcedo::editor_rhi::EditorBackend::Vulkan) {
+      alcedo::editor_rhi::RecordVulkanFallback(failure.error);
+    }
+  }
+  // The candidates after the backend of this process: a failure of the Qt Quick device of the
+  // window starts the next one (#1301).
+  const std::vector<alcedo::editor_rhi::EditorBackend> later_candidates(
+      std::find(start_candidates.begin(), start_candidates.end(), editor_backend) + 1,
+      start_candidates.end());
   qCInfo(alcedo::diag::appLog).noquote()
       << QStringLiteral("editor.backend=%1 source=%2 vulkan_fallback=%3 qt_api=%4 adapter=%5")
              .arg(QString::fromStdString(startup.diagnostics.backend_name),
@@ -348,8 +471,8 @@ int main(int argc, char* argv[]) {
                                              ? startup.diagnostics.notes
                                              : startup.diagnostics.adapter_description));
   if (const std::string reason = alcedo::editor_rhi::VulkanFallbackReason(); !reason.empty()) {
-    // The warning before QApplication reached stderr only; the log file starts above.
-    qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback error=%s", reason.c_str());
+    qCWarning(alcedo::diag::appLog, "editor.backend.vulkan_fallback backend=%s error=%s",
+              alcedo::editor_rhi::ToString(editor_backend), reason.c_str());
   }
   if (!start_override_log.empty()) {
     // The line before QApplication reached stderr only.
@@ -388,7 +511,6 @@ int main(int argc, char* argv[]) {
   } else if (const auto env = qEnvironmentVariable("ALCEDO_FONT_PATH"); !env.isEmpty()) {
     alcedo::ui::AppTheme::TryRegisterUiFontOverride(env);
   }
-  alcedo::ui::LanguageManager language_manager(&app);
   alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   alcedo::ui::AppTheme::ApplyApplicationFont(app);
   QObject::connect(&language_manager, &alcedo::ui::LanguageManager::EffectiveLanguageCodeChanged,
@@ -405,6 +527,9 @@ int main(int argc, char* argv[]) {
   int         exit_code = 0;
   // "Use <backend> and Restart" (#1300): the arguments of the next process, set at the exit.
   std::optional<QStringList> restart_arguments;
+  // The Qt Quick device of the window failed (#1301): the start failures for the process of the
+  // next backend, set by the scene graph error.
+  std::optional<std::vector<alcedo::editor_rhi::EditorBackendStartFailure>> next_backend_failures;
   {
     alcedo::ui::ApplicationModuleHost app_modules;
     app_modules.project()->SetRuntimeAcceleratorPreference(
@@ -457,6 +582,30 @@ int main(int argc, char* argv[]) {
                     "Could not install the native macOS traffic-light integration");
         }
 #endif
+        // Qt Quick cannot create its device on the backend of this process (for example on
+        // the display device of the Vulkan context): the next backend of the start, or the
+        // start failure message (#1301). Without a connection Qt ends the process.
+        QObject::connect(
+            window, &QQuickWindow::sceneGraphError, &app,
+            [&app, &start_failures, &next_backend_failures, &later_candidates, &log_path,
+             editor_backend](QQuickWindow::SceneGraphError, const QString& message) {
+              if (next_backend_failures.has_value()) {
+                return;
+              }
+              auto failures = start_failures;
+              failures.push_back(
+                  {editor_backend, "Qt Quick cannot create its graphics device: " +
+                                       message.toStdString()});
+              LogBackendStartFailures({failures.back()});
+              if (later_candidates.empty()) {
+                ShowBackendStartFailure(failures, log_path);
+                app.exit(1);
+                return;
+              }
+              next_backend_failures = std::move(failures);
+              app.exit(0);
+            },
+            Qt::QueuedConnection);
         alcedo::editor_rhi::BindEditorGraphicsToWindow(window, startup);
         app_modules.AttachDisplayWindow(window);
         window->setProperty("nativeFrameReady", true);
@@ -521,6 +670,12 @@ int main(int argc, char* argv[]) {
     // The renders have ended; the next start reads the compiled Vulkan pipelines (#1289).
     alcedo::editor_rhi::StoreVulkanPipelineCache();
     qCInfo(alcedo::diag::appLog) << "app.exit code=" << exit_code;
+  }
+  // The project is closed and the modules are destroyed: the next process starts on the next
+  // backend of the start (#1301).
+  if (next_backend_failures.has_value()) {
+    (void)StartAgainOnTheNextBackend(*next_backend_failures, log_path);
+    return 0;
   }
   // The project is closed and the modules are destroyed: the next process starts on the backend of
   // the start override (#1300).

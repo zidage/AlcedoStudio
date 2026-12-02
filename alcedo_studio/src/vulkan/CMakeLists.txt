@@ -251,6 +251,7 @@ set(_alcedo_vulkan_context_sources
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_result.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_shader_module_registry.cpp"
     "${ALCEDO_SRC_ROOT}/vulkan/vulkan_shared_frame_image.cpp"
+    "${ALCEDO_SRC_ROOT}/vulkan/vulkan_test_fault.cpp"
 )
 
 # VulkanContext is a process singleton. When the first-party CUDA targets are DLLs

@@ -11,6 +11,7 @@
 // clang-format off
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_shader_module_registry.hpp"
+#include "vulkan/vulkan_test_fault.hpp"
 #include <QVulkanInstance>
 // clang-format on
 #elif defined(HAVE_VULKAN)
@@ -281,6 +282,33 @@ auto PrepareVulkanEditorContext() -> std::string {
 #endif
 }
 
+auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string {
+  if (!IsBackendSupportedOnThisPlatform(backend) || !IsBackendAvailableInThisBuild(backend)) {
+    // ApplyEditorBackendBeforeWindow gives the error text.
+    return {};
+  }
+  switch (backend) {
+    case EditorBackend::Vulkan:
+      return PrepareVulkanEditorContext();
+    case EditorBackend::Cuda: {
+#if defined(_WIN32) && defined(HAVE_CUDA)
+      const auto discovery = DiscoverCudaAdapters();
+      if (!discovery.ok || !discovery.preferred.has_value()) {
+        return discovery.error.empty() ? "CUDA adapter discovery failed" : discovery.error;
+      }
+      if (!FindDxgiAdapterForLuid(discovery.preferred->luid).has_value()) {
+        return "CUDA preferred device LUID has no matching DXGI adapter";
+      }
+#endif
+      return {};
+    }
+    case EditorBackend::OpenCl:
+    case EditorBackend::Metal:
+      return {};
+  }
+  return {};
+}
+
 void ConfigureVulkanPipelineCacheFolder() {
 #if defined(HAVE_VULKAN)
   const QString cache_folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -407,6 +435,13 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       }
       if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
         result.error = "Vulkan editor startup failed: " + error;
+        return result;
+      }
+      if (alcedo::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
+        // The test switch of #1301: a device start that fails after the context check.
+        result.error =
+            "QVulkanInstance::create failed for the Vulkan instance of Alcedo (test fault "
+            "ALCEDO_VULKAN_TEST_FAULT=device_create_failed)";
         return result;
       }
       try {

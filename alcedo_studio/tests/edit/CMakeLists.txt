@@ -487,6 +487,20 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanExportTest gpu)
 
+  # The Vulkan fatal conditions of a render and their error records (#1301): a kernel folder
+  # without one module, the test switch of each other condition, and the second try of a render
+  # that is out of device memory.
+  add_executable(VulkanBackendErrorTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_backend_error_test.cpp)
+  target_include_directories(VulkanBackendErrorTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanBackendErrorTest PRIVATE
+    GTest::gtest_main EditPipeline EditRuntimeVulkanPasses EditInput EditGraph Image)
+  add_dependencies(VulkanBackendErrorTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanBackendErrorTest TEST_PREFIX "VulkanBackendErrorTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
+  alcedo_register_test_target(VulkanBackendErrorTest gpu)
+
   # The stage times of a full-resolution export on Vulkan, CUDA, or OpenCL (#1283). A
   # measurement tool for the Release build with its own arguments; not a ctest test.
   add_executable(ExportStageBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/export_stage_benchmark.cpp)
