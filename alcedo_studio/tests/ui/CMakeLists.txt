@@ -638,6 +638,10 @@ alcedo_register_test_target(MountScanCoordinatorTest ui)
 def_ui_test(AgentControlOwnerTest agent_control_owner_test.cpp "interaction_policy")
 alcedo_register_test_target(AgentControlOwnerTest ui)
 
+# The place that receives the error records and selects their display position (#1299).
+def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
+alcedo_register_test_target(ErrorRecordServiceTest ui)
+
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 

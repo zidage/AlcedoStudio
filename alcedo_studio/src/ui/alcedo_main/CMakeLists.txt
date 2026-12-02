@@ -109,6 +109,15 @@ def_library(BackgroundTaskController
     PUBLIC_DEPS Qt6::Core
 )
 
+# The place that receives the error records and selects their display position (#1299).
+def_library(ErrorRecordService
+    SOURCES
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/error_record_service.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/error_record_service.hpp"
+    PUBLIC_DEPS Qt6::Core UiLocalization ErrorRecord
+    PRIVATE_DEPS AppDiagnostics
+)
+
 # The change notifications of the mounted directories (mounted_folder_plan.md, MF7, P11).
 set(MOUNT_DIRECTORY_WATCHER_SRCS
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/mount_directory_watcher_qt.cpp"
@@ -424,6 +433,7 @@ target_link_libraries(AlbumBackendLib
     PUBLIC
         UiLocalization
         BackgroundTaskController
+        ErrorRecordService
         AgentControlOwner
         MountScanCoordinator
         DisplayProfileReadout
@@ -997,6 +1007,7 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailLayoutAnimation.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/JustifiedThumbnailTile.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTaskBar.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/BackendErrorDialog.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTasksDialog.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/AgentSessionCard.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/RotatingTaskBorder.qml"

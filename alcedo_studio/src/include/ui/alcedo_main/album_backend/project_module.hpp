@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -21,6 +22,7 @@
 #include "app/semantic_generation_service.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "edit/runtime/lut_resource_resolver.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/project_handler.hpp"
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 #include "ui/alcedo_main/i18n.hpp"
@@ -110,6 +112,8 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   }
   /// LUT resolver (the application LUT library) that projects opened later pass to their
   /// render executors. Set once by the application module host before any project opens.
+  /// The receiver of the error record of a failed accelerator preparation (#1299).
+  void         SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   void         SetLutResources(std::shared_ptr<const LutResourceResolver> resources) {
     lut_resources_ = std::move(resources);
   }
@@ -246,6 +250,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   ProjectLifecycleHooks        lifecycle_hooks_{};
 
   i18n::LocalizedText          service_message_text_{};
+  QPointer<ErrorRecordService> error_records_;
   bool                         service_ready_ = false;
   QVariantList                 recent_projects_{};
   QString                      welcome_project_path_{};

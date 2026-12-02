@@ -1235,6 +1235,26 @@ the detail is the raw error text in full.
 | `viewportAlertSecondaryTextColor` | `textColor` at 170/255 | Icon, message, Show Details, Copy |
 | `viewportAlertDetailFillColor` | black at 97/255 | Detail well |
 
+### Backend error dialog
+
+An error record with the backend scope (#1299) opens `BackendErrorDialog.qml`
+from `AppDialogs.qml`: a modal popup over the blurred window. ErrorRecordService
+shows one dialog for each category in a session.
+
+| Part | Tokens |
+| --- | --- |
+| Popup | `viewportAlertWidth` + 2 x `spaceLg` wide, at most the window width less 2 x `spaceLg`; `spaceLg` padding; `bgPanelColor`, `panelRadius`; the modal layer blurs `blurSource` and dims with `overlayColor` |
+| Title | One translated sentence that names the condition: `headlineFontFamily`, `fontSizeHeadline`, `fontWeightHeading`, `textColor`, wraps |
+| Show Details | As the viewport render alert; `spaceMd` above |
+| Detail | The detail well of the viewport render alert without its Copy icon |
+| Buttons | `DialogActionButton`, `viewportAlertButtonHeight`, `controlRadiusSmall`, `fontSizeBody`, at the right; Copy Details `normal` (reads "Copied" for `viewportAlertCopiedMs`), Close `light`; `spaceLg` above |
+
+An error record of the function scope that no task entry shows reaches the user
+as the error notice: `NotificationSnackbar.showError` puts the message in an
+`AlertBadge` inside the snackbar. A record of the photo scope shows on the
+photo: the thumbnail error state, or a `ViewportRenderAlert` in the editor with
+the title of the record and its detail.
+
 ### Viewport render progress
 
 A render of the open photo that reads the RAW file or runs the AI Denoise model

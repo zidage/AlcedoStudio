@@ -1240,6 +1240,66 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>GPU kernels are missing</source>
+        <translation>缺少 GPU 内核</translation>
+    </message>
+    <message>
+        <source>The GPU driver cannot compile a kernel</source>
+        <translation>GPU 驱动无法编译内核</translation>
+    </message>
+    <message>
+        <source>The GPU device cannot be started</source>
+        <translation>无法启动 GPU 设备</translation>
+    </message>
+    <message>
+        <source>The GPU device was lost</source>
+        <translation>GPU 设备已丢失</translation>
+    </message>
+    <message>
+        <source>The GPU is out of memory</source>
+        <translation>GPU 显存不足</translation>
+    </message>
+    <message>
+        <source>The computer is out of memory</source>
+        <translation>计算机内存不足</translation>
+    </message>
+    <message>
+        <source>A GPU operation failed</source>
+        <translation>GPU 操作失败</translation>
+    </message>
+    <message>
+        <source>The last session ended unexpectedly</source>
+        <translation>上次会话意外结束</translation>
+    </message>
+    <message>
+        <source>The GPU start check failed</source>
+        <translation>GPU 启动检查失败</translation>
+    </message>
+    <message>
+        <source>AI Denoise model not installed</source>
+        <translation>未安装 AI 降噪模型</translation>
+    </message>
+    <message>
+        <source>This GPU is too slow for AI Denoise</source>
+        <translation>此 GPU 运行 AI 降噪太慢</translation>
+    </message>
+    <message>
+        <source>AI Denoise failed</source>
+        <translation>AI 降噪失败</translation>
+    </message>
+    <message>
+        <source>AI Denoise does not support this sensor</source>
+        <translation>AI 降噪不支持此传感器</translation>
+    </message>
+    <message>
+        <source>The color profile of this photo cannot be applied</source>
+        <translation>无法应用此照片的色彩配置文件</translation>
+    </message>
+    <message>
+        <source>This photo cannot be rendered</source>
+        <translation>无法渲染此照片</translation>
+    </message>
+    <message>
         <source>Export Version</source>
         <translation>导出版本</translation>
     </message>
@@ -5491,6 +5551,29 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>The model stopped while processing this photo.</source>
         <translation>模型处理此照片时出错。</translation>
+    </message>
+</context>
+<context>
+    <name>BackendErrorDialog</name>
+    <message>
+        <source>Hide Details</source>
+        <translation>隐藏详细信息</translation>
+    </message>
+    <message>
+        <source>Show Details</source>
+        <translation>显示详细信息</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>Copy Details</source>
+        <translation>复制详细信息</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
     </message>
 </context>
 <context>

@@ -370,6 +370,12 @@ Item {
         onExitRequested: appModules.nikonHeRecovery.ExitNikonHeRecovery()
     }
 
+    // An error record with the backend scope (#1299): one dialog for each category in a session.
+    BackendErrorDialog {
+        id: backendErrorDialogObj
+        blurSource: root.blurSource
+    }
+
     BackgroundTasksDialog {
         id: backgroundTasksDialogObj
         controller: appModules.backgroundTasks
@@ -480,6 +486,7 @@ Item {
                || adjustmentTransferDialogObj.opened
                || applyPresetDialogObj.opened
                || nikonHeRecoveryDialogObj.opened
+               || backendErrorDialogObj.opened
                || semanticGenerationDialogObj.opened
                || backgroundTasksDialogObj.opened
                || deleteConfirmDialogObj.opened

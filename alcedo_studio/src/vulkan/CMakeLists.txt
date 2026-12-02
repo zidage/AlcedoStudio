@@ -261,7 +261,7 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED AND ALCEDO_BUILD_CUDA_DLLS)
     def_library(VulkanContext
         TYPE SHARED
         SOURCES ${_alcedo_vulkan_context_sources}
-        PUBLIC_DEPS volk::volk_headers GPUOpen::VulkanMemoryAllocator
+        PUBLIC_DEPS volk::volk_headers GPUOpen::VulkanMemoryAllocator ErrorRecord
         PRIVATE_DEPS volk::volk AlcedoLog Sha256Digest
     )
     set_target_properties(VulkanContext PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -273,7 +273,7 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED AND ALCEDO_BUILD_CUDA_DLLS)
 else()
     def_library(VulkanContext
         SOURCES ${_alcedo_vulkan_context_sources}
-        PUBLIC_DEPS volk::volk_headers GPUOpen::VulkanMemoryAllocator
+        PUBLIC_DEPS volk::volk_headers GPUOpen::VulkanMemoryAllocator ErrorRecord
         PRIVATE_DEPS volk::volk AlcedoLog Sha256Digest
     )
 endif()

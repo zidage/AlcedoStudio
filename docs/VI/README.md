@@ -730,9 +730,41 @@ a recommendation row, a recent search, and a photo click.
   installed: Manage (main) and Turn Off AI Denoise. Every other kind: Turn Off
   AI Denoise.
 
+### `EditorWorkspace.qml` render error alert (#1299)
+
+- A render error record of the photo scope (`editorSession.renderError`) shows
+  in a second `ViewportRenderAlert` with the title of the record and its detail;
+  no message line and no buttons. The AI Denoise card takes precedence.
+
 ### Manual review
 
 In Alcedo and Classic themes, English and Chinese: each AI Denoise kind over a
 light and a dark photo, and over a viewport with no frame yet; the minimum
 window (960 x 640) and a wide window; Show Details closed and open with a long
 error (the well scrolls), Copy, and a narrow viewport where the title wraps.
+
+## Backend error dialog and error notice (#1299)
+
+### `BackendErrorDialog.qml`
+
+- A modal popup over the blurred window, the size of the viewport alert column
+  plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`, as in the
+  mock of #1299: the title (one sentence that names the condition), Show Details with the detail well of the viewport alert (no Copy
+  icon in the well), and two buttons at the right: Copy Details (`normal`) and
+  Close (`light`). #1300 adds Use <backend> and Restart as the main action, and
+  Retry and Quit.
+- `appModules.errorRecords` opens it: one dialog for each category in a
+  session; a second category shows after the first closes.
+
+### `NotificationSnackbar.qml`
+
+- `showError` shows the message in an `AlertBadge` inside the snackbar: the
+  notice of an error record of the function scope. `show` keeps the neutral
+  text.
+
+### Manual review
+
+In Alcedo and Classic themes, English and Chinese: the dialog with a short and
+a long detail (the well scrolls), Copy Details, and the narrow window; two
+backend categories one after the other; the error notice over the Library and
+over the editor.

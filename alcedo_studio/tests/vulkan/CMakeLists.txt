@@ -12,6 +12,13 @@ target_link_libraries(VulkanRequirementsTest PRIVATE GTest::gtest_main VulkanCon
 gtest_discover_tests(VulkanRequirementsTest TEST_PREFIX "VulkanRequirementsTest.")
 alcedo_register_test_target(VulkanRequirementsTest core)
 
+# The conversion of VulkanError to the error record (#1299); no GPU.
+add_executable(VulkanErrorRecordTest ${ALCEDO_TEST_ROOT}/vulkan/vulkan_error_record_test.cpp)
+target_include_directories(VulkanErrorRecordTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(VulkanErrorRecordTest PRIVATE GTest::gtest_main VulkanContext)
+gtest_discover_tests(VulkanErrorRecordTest TEST_PREFIX "VulkanErrorRecordTest.")
+alcedo_register_test_target(VulkanErrorRecordTest core)
+
 # VulkanContext on the local GPUs. volk::volk gives the test an instance of its own to list the
 # devices.
 add_executable(VulkanContextTest ${ALCEDO_TEST_ROOT}/vulkan/vulkan_context_test.cpp)

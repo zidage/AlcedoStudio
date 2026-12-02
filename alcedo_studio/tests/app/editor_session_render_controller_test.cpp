@@ -143,6 +143,43 @@ TEST_F(EditorSessionRenderControllerTest, FirstReadyFrameEntersInteractiveState)
   EXPECT_TRUE(saw_first_frame);
 }
 
+// #1299: each failed frame gives the error record of its message, and a ready frame clears it.
+TEST_F(EditorSessionRenderControllerTest, FailedFrameSetsRenderErrorRecordAndReadyFrameClearsIt) {
+  OpenImage();
+  PresentFirstFrame();
+  lifecycle_->MarkFirstFrameReady();
+  const auto count_changes = [this] {
+    return std::count_if(events_.begin(), events_.end(), [](const EditorRenderEvent& event) {
+      return event.kind == EditorRenderEventKind::RenderErrorChanged;
+    });
+  };
+  const auto render_settled_edit = [this](bool success, const std::string& message) {
+    const auto request_id = render_->RouteInitialRender(
+        MakeCommand(EditorRenderReason::SettledAdjustment), lifecycle_->identity(),
+        lifecycle_->active_image_load_request());
+    ASSERT_NE(request_id, 0u);
+    coordinator_->NotifySchedulerCompleted(request_id, success, message);
+  };
+  EXPECT_FALSE(render_->render_error().has_value());
+
+  render_settled_edit(false, "vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::DeviceLost);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Backend);
+  EXPECT_EQ(count_changes(), 1);
+
+  // An unclassified render error stops the open photo.
+  render_settled_edit(false, "LibRaw: data corrupted");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::Unclassified);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Photo);
+  EXPECT_EQ(count_changes(), 2);
+
+  render_settled_edit(true, {});
+  EXPECT_FALSE(render_->render_error().has_value());
+  EXPECT_EQ(count_changes(), 3);
+}
+
 TEST_F(EditorSessionRenderControllerTest, QualityBaseFollowsInteractivePrimaryFirstFrame) {
   OpenImage();
   PresentFirstFrame();

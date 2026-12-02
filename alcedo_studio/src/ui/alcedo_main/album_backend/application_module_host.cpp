@@ -196,8 +196,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::filesystem::path(alcedo::ConfiguredSemanticModelDirectory().toStdWString()));
     return alcedo::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
   });
+  // The service message of a function error record goes to the project status (#1299).
+  error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
+  RecordConstruction("ErrorRecordService", error_records_.get());
+  project_->SetErrorRecordService(error_records_.get());
   library_ = std::make_unique<LibraryModule>(project_.get(), this);
   RecordConstruction("LibraryModule", library_.get());
+  library_->SetErrorRecordService(error_records_.get());
   folders_ =
       std::make_unique<FolderController>(project_.get(), library_.get(), project_.get(), this);
   RecordConstruction("FolderController", folders_.get());
@@ -560,6 +565,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                    [session = editor_session_.get()] { session->NotifyLutResourcesChanged(); });
   editor_session_->SetInteractionPolicy(interaction_policy_.get());
   editor_session_->SetAlbumCatalog(library_.get());
+  editor_session_->SetErrorRecordService(error_records_.get());
   // control.acquire waits while the user drags a slider: the pending input of the editor has a
   // sequence that no Release or Cancel boundary sealed. Every session result and state change
   // can end that state, so the waiting acquires are tried again on both.
@@ -1147,6 +1153,7 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   destroy(images_, "ImageController");
   destroy(folders_, "FolderController");
   destroy(library_, "LibraryModule");
+  destroy(error_records_, "ErrorRecordService");
   const auto project_services = WatchProjectServices(project_.get());
   destroy(project_, "ProjectModule");
   ReportSurvivingProjectServices(project_services);

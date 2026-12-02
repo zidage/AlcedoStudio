@@ -401,6 +401,24 @@ Item {
                         }
                     }
 
+                    // A render error record of the photo scope (#1299): the frame of the open
+                    // photo cannot be rendered. The AI Denoise card above shows the AI Denoise
+                    // records; a record of the backend or the function scope shows in the backend
+                    // error dialog or the notice. It stays until a frame of the photo is ready.
+                    ViewportRenderAlert {
+                        id: renderErrorAlert
+                        objectName: "editorRenderErrorAlert"
+                        readonly property var record: root.hasImage && root.editorSession
+                                                      ? root.editorSession.renderError : ({})
+                        readonly property bool shown: !aiDenoiseErrorCard.visible
+                                                      && record.scope === "photo"
+                        anchors.fill: parent
+                        blurSource: editorViewportItem
+                        title: shown && record.title !== undefined ? String(record.title) : ""
+                        detail: shown && record.detail !== undefined ? String(record.detail) : ""
+                        z: 4
+                    }
+
                     // Crop rotation label (text overlay, not QSG).
                     Rectangle {
                         id: cropAngleBadge

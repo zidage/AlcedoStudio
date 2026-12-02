@@ -368,6 +368,16 @@ ApplicationWindow {
         }
     }
 
+    // A function error record that no task entry shows reaches the user as an error notice
+    // (#1299). The backend error dialog of AppDialogs shows the backend records.
+    Connections {
+        target: appModules.errorRecords
+
+        function onFunctionErrorReported(text) {
+            notificationSnackbar.showError(text)
+        }
+    }
+
     Connections {
         target: appModules.applicationClose
 

@@ -905,6 +905,11 @@ class IEditorSessionBackend {
   [[nodiscard]] virtual auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError> {
     return std::nullopt;
   }
+  /// The error record of the last frame of the open photo (#1299); a change notifies the change
+  /// notifier. Default fakes have none.
+  [[nodiscard]] virtual auto render_error() const -> std::optional<ErrorRecord> {
+    return std::nullopt;
+  }
   /// The step of the render of the open photo that reads the RAW file or runs the AI Denoise
   /// model (AI Denoise plan, DN14); a change notifies the render progress observer. Default
   /// fakes have none.
@@ -1223,6 +1228,9 @@ class EditorSessionService final : public IEditorSessionBackend {
   }
   [[nodiscard]] auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError> override {
     return render_.ai_denoise_error();
+  }
+  [[nodiscard]] auto render_error() const -> std::optional<ErrorRecord> override {
+    return render_.render_error();
   }
   [[nodiscard]] auto render_progress() const -> std::optional<RenderProgress> override {
     return render_.render_progress();

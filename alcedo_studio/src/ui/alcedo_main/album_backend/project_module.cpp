@@ -384,8 +384,13 @@ void ProjectModule::StartOpenClPreparationIfNeeded() {
           self->accelerator_prepare_started_ = false;
           self->SetAcceleratorPreparationState(
               false, PL_TEXT("OpenCL preparation failed: %1", error_text));
-          self->SetServiceMessageForCurrentProject(
-              PL_TEXT("OpenCL preparation failed: %1", error_text));
+          // The backend cannot start: a backend record, which shows in the backend error dialog
+          // and not in the service message (#1299).
+          if (self->error_records_ != nullptr) {
+            self->error_records_->Report(
+                MakeErrorRecord(ErrorCategory::DeviceCreateFailed,
+                                "OpenCL preparation failed: " + error_text.toStdString()));
+          }
         },
         Qt::QueuedConnection);
   });

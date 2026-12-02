@@ -356,6 +356,13 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
             self->thumbs().FinishThumbnailRequest(key, is_active);
             self->thumbs().UpdateThumbnailState(elementId, QString(), false, missing_source,
                                               error_text);
+            // The tile shows the error on the photo; the service logs the record and shows a
+            // record of the function or the backend scope at its position (#1299).
+            if (!missing_source && !result.message.empty()) {
+              if (auto* records = self->error_records()) {
+                records->Report(ErrorRecordFromMessage(result.message, ErrorScope::Photo));
+              }
+            }
           }
           if (self && !self->thumbs().IsThumbnailPinned(key)) {
             try {

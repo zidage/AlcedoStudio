@@ -583,7 +583,7 @@ def_library(EditorSessionRenderController
     SOURCES
         "${ALCEDO_APP_ROOT}/editor_session_render_controller.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/editor_session_render_controller.hpp"
-    PUBLIC_DEPS xxHash JSON ${ALCEDO_OPENCV_CORE_DEPS}
+    PUBLIC_DEPS xxHash JSON ${ALCEDO_OPENCV_CORE_DEPS} ErrorRecord
 )
 
 # Session headers pull image_buffer.hpp -> metal_image.hpp under HAVE_METAL.

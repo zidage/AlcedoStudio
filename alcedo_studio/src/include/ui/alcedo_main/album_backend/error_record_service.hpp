@@ -1,0 +1,101 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <deque>
+#include <optional>
+#include <set>
+
+#include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
+#include "ui/alcedo_main/i18n.hpp"
+#include "utils/diagnostics/error_record.hpp"
+
+namespace alcedo::ui {
+
+/// The translated title of @p record: one sentence that names the condition. An unclassified
+/// record has no title of its own; its title is empty and the caller shows the detail.
+[[nodiscard]] auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText;
+
+/// Whether the path that reports a record shows a record with the function scope itself (the
+/// export task entry, the AI Denoise alert of the editor), or leaves it to the service message.
+enum class FunctionErrorDisplay : std::uint8_t {
+  ServiceMessage,
+  ReportingPath,
+};
+
+/**
+ * @brief The one place that receives error records and selects their display position (#1299).
+ *
+ * Each record is written to the log with its category as the key (@ref ErrorRecordLogLine). The
+ * display position comes from the scope (@ref ErrorDisplayPositionForScope):
+ *
+ * - photo: the reporting path shows it on the photo (thumbnail icon, editor viewport alert);
+ * - function: the reporting path shows it in its task entry, or the service shows it as the
+ *   service message (@ref functionErrorReported carries the text for the notice);
+ * - backend: the backend error dialog. The dialog shows one time for each category in a session,
+ *   from each path that reports it; a second category waits until the first dialog closes.
+ *
+ * The service message receives records with the function scope only.
+ *
+ * Thread: the GUI thread. The reporting paths queue their results to it before they report.
+ */
+class ErrorRecordService final : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool backendErrorVisible READ backend_error_visible NOTIFY BackendErrorChanged)
+  Q_PROPERTY(QString backendErrorCategory READ backend_error_category NOTIFY BackendErrorChanged)
+  Q_PROPERTY(QString backendErrorTitle READ backend_error_title NOTIFY BackendErrorChanged)
+  Q_PROPERTY(QString backendErrorDetail READ backend_error_detail NOTIFY BackendErrorChanged)
+  Q_PROPERTY(
+      bool backendErrorRetryPossible READ backend_error_retry_possible NOTIFY BackendErrorChanged)
+
+ public:
+  /// @p status receives the service message of a function record; it can be null (tests).
+  explicit ErrorRecordService(IUiStatusSink* status, QObject* parent = nullptr);
+
+  /**
+   * @brief Logs @p record and shows it at the position of its scope.
+   * @return The display position of the record.
+   */
+  auto Report(const ErrorRecord&   record,
+              FunctionErrorDisplay function_display = FunctionErrorDisplay::ServiceMessage)
+      -> ErrorDisplayPosition;
+
+  /// Closes the shown backend dialog; the next waiting category, if any, shows.
+  Q_INVOKABLE void   dismissBackendError();
+
+  [[nodiscard]] auto backend_error_visible() const -> bool { return shown_backend_.has_value(); }
+  [[nodiscard]] auto backend_error_category() const -> QString;
+  [[nodiscard]] auto backend_error_title() const -> QString;
+  [[nodiscard]] auto backend_error_detail() const -> QString;
+  [[nodiscard]] auto backend_error_retry_possible() const -> bool;
+
+  /// The record of the shown backend dialog, or null.
+  [[nodiscard]] auto shown_backend_record() const -> const ErrorRecord* {
+    return shown_backend_ ? &*shown_backend_ : nullptr;
+  }
+  /// The backend categories that waited for the shown dialog.
+  [[nodiscard]] auto waiting_backend_count() const -> std::size_t {
+    return waiting_backend_.size();
+  }
+
+ signals:
+  void BackendErrorChanged();
+  /// A function record went to the service message; @p text is the message. Lower case: QML
+  /// runs no handler for a C++ signal whose name starts upper case.
+  void functionErrorReported(const QString& text);
+
+ private:
+  void                       ShowNextBackendError();
+
+  IUiStatusSink*             status_ = nullptr;
+  /// The categories that showed or wait in this session; each shows one time.
+  std::set<ErrorCategory>    reported_backend_categories_;
+  std::optional<ErrorRecord> shown_backend_;
+  std::deque<ErrorRecord>    waiting_backend_;
+};
+
+}  // namespace alcedo::ui

@@ -1,0 +1,125 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// The place that receives the error records and selects their display position (#1299).
+
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QSignalSpy>
+#include <QString>
+#include <QStringList>
+#include <string>
+
+namespace alcedo::ui {
+namespace {
+
+/// Records the service messages that the service sets.
+class RecordingStatusSink final : public IUiStatusSink {
+ public:
+  void SetServiceMessage(const i18n::LocalizedText& message) override {
+    messages.push_back(message.Render());
+  }
+  void        SetTaskState(const i18n::LocalizedText& /*status*/, int /*progress*/,
+                           bool /*cancelVisible*/) override {}
+  void        ScheduleIdleTaskStateReset(int /*delayMs*/) override {}
+
+  QStringList messages;
+};
+
+auto ThumbnailRecord(const std::string& message) -> ErrorRecord {
+  return ErrorRecordFromMessage(message, ErrorScope::Photo);
+}
+
+TEST(ErrorRecordServiceTest, FiveHundredThumbnailReportsOfOneBackendErrorShowOneDialog) {
+  RecordingStatusSink status;
+  ErrorRecordService  service(&status);
+  QSignalSpy          dialog_changes(&service, &ErrorRecordService::BackendErrorChanged);
+
+  for (int i = 0; i < 500; ++i) {
+    const auto position = service.Report(ThumbnailRecord(
+        "Thumbnail render failed: vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4) #" +
+        std::to_string(i)));
+    EXPECT_EQ(position, ErrorDisplayPosition::BackendDialog);
+  }
+
+  EXPECT_EQ(dialog_changes.count(), 1);
+  EXPECT_TRUE(service.backend_error_visible());
+  EXPECT_EQ(service.backend_error_category(), QStringLiteral("device_lost"));
+  EXPECT_TRUE(service.backend_error_detail().endsWith(QStringLiteral("#0")));
+  EXPECT_FALSE(service.backend_error_title().isEmpty());
+  EXPECT_EQ(service.waiting_backend_count(), 0U);
+  // A backend record never reaches the service message.
+  EXPECT_TRUE(status.messages.isEmpty());
+
+  // Closed, the category does not show again in the session.
+  service.dismissBackendError();
+  EXPECT_FALSE(service.backend_error_visible());
+  service.Report(ThumbnailRecord("vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)"));
+  EXPECT_FALSE(service.backend_error_visible());
+}
+
+TEST(ErrorRecordServiceTest, SecondBackendCategoryWaitsForTheFirstDialog) {
+  ErrorRecordService service(nullptr);
+  service.Report(MakeErrorRecord(ErrorCategory::KernelMissing, "kernel"));
+  service.Report(MakeErrorRecord(ErrorCategory::DeviceLost, "lost"));
+  service.Report(MakeErrorRecord(ErrorCategory::KernelMissing, "kernel again"));
+
+  ASSERT_TRUE(service.backend_error_visible());
+  EXPECT_EQ(service.backend_error_category(), QStringLiteral("kernel_missing"));
+  EXPECT_EQ(service.waiting_backend_count(), 1U);
+
+  service.dismissBackendError();
+  ASSERT_TRUE(service.backend_error_visible());
+  EXPECT_EQ(service.backend_error_category(), QStringLiteral("device_lost"));
+  EXPECT_EQ(service.backend_error_detail(), QStringLiteral("lost"));
+
+  service.dismissBackendError();
+  EXPECT_FALSE(service.backend_error_visible());
+  EXPECT_EQ(service.waiting_backend_count(), 0U);
+}
+
+TEST(ErrorRecordServiceTest, FunctionRecordGoesToServiceMessageUnlessThePathShowsIt) {
+  RecordingStatusSink status;
+  ErrorRecordService  service(&status);
+  QSignalSpy          notices(&service, &ErrorRecordService::functionErrorReported);
+
+  const auto          out_of_memory =
+      ErrorRecordFromMessage("vmaCreateImage failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)");
+  EXPECT_EQ(service.Report(out_of_memory), ErrorDisplayPosition::TaskOrServiceMessage);
+  ASSERT_EQ(status.messages.size(), 1);
+  EXPECT_EQ(status.messages.front(), ErrorRecordTitle(out_of_memory).Render());
+  ASSERT_EQ(notices.count(), 1);
+  EXPECT_EQ(notices.front().front().toString(), status.messages.front());
+
+  // The export task entry and the AI Denoise alert show their records themselves.
+  service.Report(out_of_memory, FunctionErrorDisplay::ReportingPath);
+  EXPECT_EQ(status.messages.size(), 1);
+  EXPECT_EQ(notices.count(), 1);
+
+  // An unclassified function record has no title: the message is its detail.
+  service.Report(ErrorRecordFromMessage("Export target folder is read-only."));
+  ASSERT_EQ(status.messages.size(), 2);
+  EXPECT_EQ(status.messages.back(), QStringLiteral("Export target folder is read-only."));
+  EXPECT_FALSE(service.backend_error_visible());
+}
+
+TEST(ErrorRecordServiceTest, PhotoRecordStaysOnThePhoto) {
+  RecordingStatusSink status;
+  ErrorRecordService  service(&status);
+  QSignalSpy          notices(&service, &ErrorRecordService::functionErrorReported);
+
+  EXPECT_EQ(service.Report(ThumbnailRecord("LibRaw: unsupported file format")),
+            ErrorDisplayPosition::OnPhoto);
+  EXPECT_EQ(service.Report(ErrorRecordFromMessage(
+                "Develop color transform failed (singular_camera_matrix): singular camera matrix")),
+            ErrorDisplayPosition::OnPhoto);
+  EXPECT_TRUE(status.messages.isEmpty());
+  EXPECT_EQ(notices.count(), 0);
+  EXPECT_FALSE(service.backend_error_visible());
+}
+
+}  // namespace
+}  // namespace alcedo::ui

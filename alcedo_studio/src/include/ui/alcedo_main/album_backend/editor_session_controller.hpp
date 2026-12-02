@@ -37,6 +37,7 @@
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
@@ -160,6 +161,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // {kind, text} with kind model_not_installed, device_too_slow, run_failed, or
   // sensor_not_supported; empty after a ready frame. The viewport error card reads it.
   Q_PROPERTY(QVariantMap aiDenoiseError READ ai_denoise_error NOTIFY AiDenoiseErrorChanged)
+  // #1299: the error record of the last frame of the open photo, {category, scope, title,
+  // detail}; empty after a ready frame. The viewport alert shows a record of the photo scope.
+  Q_PROPERTY(QVariantMap renderError READ render_error NOTIFY RenderErrorChanged)
   // AI Denoise integration plan, DN14: the step of the render of the open photo that reads the
   // RAW file or runs the model (RenderProgressToVariant); empty when no such render runs. The
   // viewport pill and bar read it.
@@ -188,6 +192,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SetCopiedPackageAvailable(bool available);
   /// Album catalog used to mirror ODT HDR EOTF into the library HDR badge.
   void                     SetAlbumCatalog(IAlbumCatalog* album_catalog);
+  /// The receiver of the error records of the editor renders (#1299); null in tests.
+  void                     SetErrorRecordService(ErrorRecordService* records);
   void SetMaskThumbnailService(std::shared_ptr<alcedo::MaskThumbnailService> service);
   /// A LUT resource the open document may reference changed: the LUT library published a new
   /// inventory or root. Requests one Quality render of the current document without an edit;
@@ -253,6 +259,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] double      first_frame_time_ms() const;
   [[nodiscard]] QVariantMap render_diagnostics() const;
   [[nodiscard]] QVariantMap ai_denoise_error() const { return ai_denoise_error_; }
+  [[nodiscard]] QVariantMap render_error() const { return render_error_; }
   [[nodiscard]] QVariantMap render_progress() const { return render_progress_; }
   // Phase 7A R4: typed result of the last history/Version operation, owned by
   // EditorHistoryOperationPublisher (not ad-hoc controller fields).
@@ -518,6 +525,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void RenderBusyChanged();
   void RenderDiagnosticsChanged();
   void AiDenoiseErrorChanged();
+  void RenderErrorChanged();
   void RenderProgressChanged();
   // Phase 6C-7: emitted when the backend adjustment snapshot is published.
   void AdjustmentSnapshotChanged();
@@ -559,6 +567,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SyncViewportIdentity();
   /// Publish the AI Denoise error of the backend when it changed (DN7).
   void                     SyncAiDenoiseError();
+  /// Publish the render error record of the backend when it changed and report a new record to
+  /// the error record service (#1299).
+  void                     SyncRenderError();
   /// Publish renderProgress from the backend when it changed (DN14).
   void                     SyncRenderProgress();
   void                     SyncViewportDisplayConfig();
@@ -667,6 +678,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                 auto_lens_make_;
   /// The last published AI Denoise error, for the change signal of the property.
   QVariantMap             ai_denoise_error_;
+  /// The last published render error record, for the change signal of the property.
+  QVariantMap                  render_error_;
+  QPointer<ErrorRecordService> error_records_;
   QVariantMap             render_progress_;
   QString                 auto_lens_model_;
   QString                 camera_make_;
