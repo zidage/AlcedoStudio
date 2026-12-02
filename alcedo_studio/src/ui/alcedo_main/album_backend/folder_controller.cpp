@@ -939,6 +939,11 @@ bool FolderController::TakeArrivedVolume() {
   // A volume that replaced the one of the card at the same mount point has other files.
   if (mount_scans_ == nullptr || !mount_scans_->IsArrivedVolumeAt(mount_point, identity)) {
     status_->SetTaskState(PL_TEXT("%1 is no longer connected.", shown), 0, false);
+    if (error_records_ != nullptr) {
+      error_records_->Report(
+          MakeErrorRecord(ErrorCategory::MountFolderUnreachable,
+                          PL_TEXT("%1 is no longer connected.", shown).Render().toStdString()));
+    }
     return false;
   }
   return true;

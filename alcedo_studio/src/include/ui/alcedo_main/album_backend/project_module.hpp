@@ -82,7 +82,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
       QString projectLoadEntryMode READ ProjectLoadEntryMode NOTIFY ProjectLoadStateChanged)
   Q_PROPERTY(QString welcomeProjectPath READ WelcomeProjectPath NOTIFY WelcomeProjectChanged)
   Q_PROPERTY(QVariantMap projectOverview READ ProjectOverview NOTIFY WelcomeProjectChanged)
-  Q_PROPERTY(QString previewErrorMessage READ PreviewErrorMessage NOTIFY WelcomeProjectChanged)
+  /// The error record of the last failed preview load (`project_file_unreadable`, or the
+  /// category of a known text; ErrorRecordVariant, #1304); empty without one.
+  Q_PROPERTY(QVariantMap previewError READ PreviewError NOTIFY WelcomeProjectChanged)
   Q_PROPERTY(QString taskStatus READ TaskStatus NOTIFY TaskStateChanged)
   Q_PROPERTY(int taskProgress READ TaskProgress NOTIFY TaskStateChanged)
   Q_PROPERTY(bool taskCancelVisible READ TaskCancelVisible NOTIFY TaskStateChanged)
@@ -149,6 +151,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   QVariantMap ProjectOverview() const;
   /// Error text of the last failed preview load; cleared by the next PreviewProject.
   QString PreviewErrorMessage() const { return preview_error_message_; }
+  QVariantMap PreviewError() const;
   QString TaskStatus() const { return task_status_text_.Render(); }
   int     TaskProgress() const { return task_progress_; }
   bool    TaskCancelVisible() const { return task_cancel_visible_; }
@@ -176,7 +179,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   /// Returns false and changes nothing when a load runs or a project switch is blocked. When
   /// the project is already loaded and not entered, only sets the welcome project path.
   /// A pre-check failure or a load failure removes the recent entry and sets
-  /// previewErrorMessage; the loaded project stays loaded.
+  /// previewError; the loaded project stays loaded.
   Q_INVOKABLE bool   PreviewProject(const QString& projectUrlOrPath);
   /// Enters the previewed project (ProjectHandler::RequestEnterLoadedProject).
   Q_INVOKABLE bool   EnterLoadedProject();
@@ -251,6 +254,8 @@ class ProjectModule final : public QObject, public IUiStatusSink {
 
   i18n::LocalizedText          service_message_text_{};
   QPointer<ErrorRecordService> error_records_;
+  /// Reports the record of the preview error to the service (#1304).
+  void                         ReportPreviewError();
   bool                         service_ready_ = false;
   QVariantList                 recent_projects_{};
   QString                      welcome_project_path_{};

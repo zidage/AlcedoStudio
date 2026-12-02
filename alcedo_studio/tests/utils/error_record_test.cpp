@@ -155,7 +155,11 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
                               ErrorCategory::SemanticLabelsFailed,
                               ErrorCategory::PackageCheckFailed,
                               ErrorCategory::PackageInstallFailed,
-                              ErrorCategory::PackageRemoveFailed}) {
+                              ErrorCategory::PackageRemoveFailed,
+                              ErrorCategory::MountFolderUnreachable,
+                              ErrorCategory::MountOperationRefused,
+                              ErrorCategory::StorageFailed,
+                              ErrorCategory::ProjectFileUnreadable}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());

@@ -63,6 +63,13 @@ constexpr std::array kCategoryRows{
                 true},
     CategoryRow{ErrorCategory::PackageRemoveFailed, "package_remove_failed", ErrorScope::Function,
                 true},
+    CategoryRow{ErrorCategory::MountFolderUnreachable, "mount_folder_unreachable",
+                ErrorScope::Function, true},
+    CategoryRow{ErrorCategory::MountOperationRefused, "mount_operation_refused",
+                ErrorScope::Function, false},
+    CategoryRow{ErrorCategory::StorageFailed, "storage_failed", ErrorScope::Function, true},
+    CategoryRow{ErrorCategory::ProjectFileUnreadable, "project_file_unreadable",
+                ErrorScope::Function, false},
 };
 
 auto RowOf(ErrorCategory category) -> const CategoryRow& {

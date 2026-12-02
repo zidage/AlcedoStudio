@@ -1304,6 +1304,22 @@
         <translation>无法应用此照片的色彩配置文件</translation>
     </message>
     <message>
+        <source>The mounted folder cannot be reached</source>
+        <translation>无法访问已挂载的文件夹</translation>
+    </message>
+    <message>
+        <source>The folder operation cannot be done</source>
+        <translation>无法执行此文件夹操作</translation>
+    </message>
+    <message>
+        <source>The project storage failed</source>
+        <translation>项目存储失败</translation>
+    </message>
+    <message>
+        <source>The project file cannot be opened</source>
+        <translation>无法打开项目文件</translation>
+    </message>
+    <message>
         <source>The package list cannot be checked</source>
         <translation>无法检查包列表</translation>
     </message>
@@ -8059,12 +8075,6 @@ Create a new layer above it and draw the Mask there?</source>
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <location filename="../album_backend/thumbnail_manager.cpp" line="+153"/>
-        <location line="+106"/>
-        <source>Source file was moved or deleted: %1</source>
-        <translation>源文件已被移动或删除：%1</translation>
-    </message>
     <message>
         <location line="+6"/>
         <location filename="../album_backend/search_controller.cpp" line="+698"/>

@@ -208,6 +208,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   folders_ =
       std::make_unique<FolderController>(project_.get(), library_.get(), project_.get(), this);
   RecordConstruction("FolderController", folders_.get());
+  folders_->SetErrorRecordService(error_records_.get());
   images_ = std::make_unique<ImageController>(project_.get(), library_.get(), folders_.get(),
                                               project_.get(), this);
   RecordConstruction("ImageController", images_.get());
@@ -798,6 +799,12 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // rows with no photo change.
     folders->RefreshImageCounts();
   };
+  mount_scan_dependencies.report_error =
+      [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+        if (records != nullptr) {
+          records->Report(record, FunctionErrorDisplay::ReportingPath);
+        }
+      };
   mount_scans_ = std::make_unique<MountScanCoordinator>(std::move(mount_scan_dependencies));
   RecordConstruction("MountScanCoordinator", mount_scans_.get());
   folders_->BindMountScans(mount_scans_.get());

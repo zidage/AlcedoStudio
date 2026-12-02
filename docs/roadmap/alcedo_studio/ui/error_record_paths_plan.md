@@ -112,3 +112,14 @@ text and report through a sink that the host connects to `ErrorRecordService`.
 | Host | The sink reports with `ReportingPath`: the card and the check badge show the record. |
 | `ErrorRecordService.title(category, detail)` | The record title of a category token, for a path that keeps the category next to the text. |
 | Settings pages | The check badge and the package card show the record title with the detail as the tooltip (`PackageCard.errorDetail`, `AlertBadge.detail`). The texts "The package check failed: %1" and "The AI model check failed: %1" are removed. |
+### Part 6: mounted folders, missing source files, Welcome preview (2026-12-02)
+
+| Place | Change |
+| --- | --- |
+| Mount commands (`FolderController`) | Mount, Synchronize, Unmount, Locate Folder, Remove Missing Photos, Locate Photo, and Show in File Manager had their failure texts in `taskStatus` only, which the window does not show. Each failure now reports a record to the error notice: `MountCommandErrorRecord` gives `mount_folder_unreachable` for an unreachable folder, `storage_failed` for a storage failure, and `mount_operation_refused` for every other refusal. A volume card whose volume is gone reports `mount_folder_unreachable`. `taskStatus` keeps the text for automation. |
+| Mount scans (`MountScanCoordinator`) | A scan that cannot store its changes reports `storage_failed` with the storage error; a scan whose project save fails reports `project_save_failed`. The task entry shows them (`ReportingPath`). An offline mount is a state, not an error. |
+| Missing source file | The thumbnail text is the title of `source_file_missing` ("The source file of this photo is missing"). The tile shows the missing source icon, as before. The export queue row uses the same record (part 2). |
+| Welcome preview | `previewError` (`ErrorRecordVariant`: `project_file_unreadable`, or the category of a known text) replaces the `previewErrorMessage` property; the overview shows the title with the detail as the tooltip. `PreviewErrorMessage()` stays as a C++ accessor. |
+
+Found while testing this part (2026-12-02): `ProjectTests.DataSummary_WarnsOnTamperedMetadata` and
+`DataSummary_WarnsOnDbChanged` fail without the changes of #1304; #1173 tracks them.

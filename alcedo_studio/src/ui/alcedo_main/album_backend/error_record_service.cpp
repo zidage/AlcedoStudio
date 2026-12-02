@@ -68,6 +68,14 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("The package cannot be installed");
     case ErrorCategory::PackageRemoveFailed:
       return PL_TEXT("The package cannot be removed");
+    case ErrorCategory::MountFolderUnreachable:
+      return PL_TEXT("The mounted folder cannot be reached");
+    case ErrorCategory::MountOperationRefused:
+      return PL_TEXT("The folder operation cannot be done");
+    case ErrorCategory::StorageFailed:
+      return PL_TEXT("The project storage failed");
+    case ErrorCategory::ProjectFileUnreadable:
+      return PL_TEXT("The project file cannot be opened");
     case ErrorCategory::Unclassified:
       break;
   }

@@ -75,6 +75,14 @@ enum class ErrorCategory : std::uint8_t {
   PackageInstallFailed,
   /// LUT and AI model packages: a removal failed (#1304).
   PackageRemoveFailed,
+  /// Mounted folders: the folder of a mount command cannot be reached (#1304).
+  MountFolderUnreachable,
+  /// Mounted folders: a mount command is refused, for example a nested mount (#1304).
+  MountOperationRefused,
+  /// The project storage cannot store a change, for example of a mount scan (#1304).
+  StorageFailed,
+  /// The project file of the Welcome preview is missing or damaged (#1304).
+  ProjectFileUnreadable,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.

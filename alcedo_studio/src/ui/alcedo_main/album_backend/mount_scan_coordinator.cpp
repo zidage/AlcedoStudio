@@ -253,10 +253,11 @@ MountScanCoordinator::MountScanCoordinator(MountScanCoordinatorDependencies depe
       volume_arrival_delay_(dependencies.volume_arrival_delay),
       on_batch_stored_(std::move(dependencies.on_batch_stored)),
       on_scan_ended_(std::move(dependencies.on_scan_ended)),
-      read_volume_identity_(dependencies.read_volume_identity
-                                ? std::move(dependencies.read_volume_identity)
-                                : std::function<std::string(const std::filesystem::path&)>(
-                                      &ReadVolumeIdentity)) {
+      report_error_(std::move(dependencies.report_error)),
+      read_volume_identity_(
+          dependencies.read_volume_identity
+              ? std::move(dependencies.read_volume_identity)
+              : std::function<std::string(const std::filesystem::path&)>(&ReadVolumeIdentity)) {
   if (tasks_ == nullptr || !clock_ || !watcher_) {
     throw std::invalid_argument(
         "MountScanCoordinator: the task list, the clock, and the watcher are required");
@@ -912,6 +913,11 @@ void MountScanCoordinator::ReportScanEnd(const RunningScan& run, const MountStat
       task_id = RegisterTask(run.mount_id, state, QString(), -1);
     }
     tasks_->FinishTask(task_id, BackgroundTaskState::Failed, Tr("The project could not be saved."));
+    if (report_error_) {
+      report_error_(MakeErrorRecord(ErrorCategory::ProjectSaveFailed,
+                                    "The project could not be saved after the scan of the mount " +
+                                        std::to_string(run.mount_id) + "."));
+    }
     return;
   }
   switch (result.status) {
@@ -944,6 +950,12 @@ void MountScanCoordinator::ReportScanEnd(const RunningScan& run, const MountStat
       }
       tasks_->FinishTask(task_id, BackgroundTaskState::Failed,
                          Tr("The changes could not be stored."));
+      if (report_error_) {
+        report_error_(MakeErrorRecord(
+            ErrorCategory::StorageFailed,
+            result.error.empty() ? std::string("The changes of the mount scan could not be stored.")
+                                 : result.error));
+      }
       return;
   }
 }

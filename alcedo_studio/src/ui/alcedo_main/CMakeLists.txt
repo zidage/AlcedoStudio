@@ -158,6 +158,7 @@ def_library(MountScanCoordinator
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
     PUBLIC_DEPS
         Qt6::Core
+        ErrorRecord
         BackgroundTaskController
         MountDirectoryWatcher
         MountService

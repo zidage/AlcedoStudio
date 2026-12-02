@@ -57,6 +57,14 @@ auto IsRetryableEmptyThumbnailResult(const ThumbnailRequestResult& result) -> bo
          result.message.find("produced no thumbnail buffer") != std::string::npos;
 }
 
+/// The tile text of a missing source file: the title of its record (#1304). The tile shows the
+/// missing source icon; the text is its accessible name and tooltip.
+auto MissingSourceTitle() -> QString {
+  return ErrorRecordVariant(MakeErrorRecord(ErrorCategory::SourceFileMissing, {}))
+      .value(QStringLiteral("title"))
+      .toString();
+}
+
 }  // namespace
 
 auto ThumbnailManager::PathExists(const std::filesystem::path& path) -> bool {
@@ -192,9 +200,7 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
     if (item != nullptr && item->thumb_missing_source) {
       const auto source_path = ResolveThumbnailSourcePath(elementId, imageId);
       if (!source_path.empty() && !PathExists(source_path)) {
-        UpdateThumbnailState(elementId, QString(), false, true,
-                             QObject::tr("Source file was moved or deleted: %1")
-                                 .arg(album_util::PathToQString(source_path)));
+        UpdateThumbnailState(elementId, QString(), false, true, MissingSourceTitle());
         return;
       }
     }
@@ -350,8 +356,7 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
                 ErrorScope::Photo);
             const QString error_text =
                 missing_source
-                    ? QObject::tr("Source file was moved or deleted: %1")
-                          .arg(album_util::PathToQString(source_path))
+                    ? MissingSourceTitle()
                     : ErrorRecordVariant(record).value(QStringLiteral("title")).toString();
             self->thumbs().FinishThumbnailRequest(key, is_active);
             self->thumbs().UpdateThumbnailState(elementId, QString(), false, missing_source,

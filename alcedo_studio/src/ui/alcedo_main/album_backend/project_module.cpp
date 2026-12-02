@@ -298,7 +298,25 @@ void ProjectModule::HandlePreviewLoadFailed(const std::filesystem::path& project
   RemoveRecentProject(projectPath);
   welcome_project_path_  = NormalizeRecentProjectPath(projectPath);
   preview_error_message_ = errorMessage;
+  ReportPreviewError();
   emit WelcomeProjectChanged();
+}
+
+auto ProjectModule::PreviewError() const -> QVariantMap {
+  if (preview_error_message_.isEmpty()) {
+    return {};
+  }
+  return ErrorRecordVariant(ErrorRecordFromMessageOr(preview_error_message_.toStdString(),
+                                                     ErrorCategory::ProjectFileUnreadable));
+}
+
+void ProjectModule::ReportPreviewError() {
+  // The Welcome overview shows the record (#1304).
+  if (error_records_ != nullptr && !preview_error_message_.isEmpty()) {
+    error_records_->Report(ErrorRecordFromMessageOr(preview_error_message_.toStdString(),
+                                                    ErrorCategory::ProjectFileUnreadable),
+                           FunctionErrorDisplay::ReportingPath);
+  }
 }
 
 auto ProjectModule::ProjectLoadEntryMode() const -> QString {
@@ -708,6 +726,7 @@ bool ProjectModule::PreviewProject(const QString& projectUrlOrPath) {
     HandlePreviewLoadFailed(*project_path_opt, error.Render());
   } else {
     preview_error_message_ = error.Render();
+    ReportPreviewError();
     emit WelcomeProjectChanged();
   }
   return false;
