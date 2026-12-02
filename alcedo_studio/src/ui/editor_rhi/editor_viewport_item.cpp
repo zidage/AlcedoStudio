@@ -168,6 +168,11 @@ void EditorViewportItem::setDisplayConfig(const ViewerDisplayConfig& config) {
 }
 
 void EditorViewportItem::setImageIdentity(qulonglong identity) {
+  if (identity != 0) {
+    // A clean exit after an opened photo keeps the Vulkan session marker until a frame shows
+    // (#1303).
+    NoteEditorPhotoOpened();
+  }
   const auto previous = image_identity_.exchange(identity, std::memory_order_acq_rel);
   if (previous == identity) {
     return;
@@ -500,9 +505,19 @@ void EditorViewportItem::attachWindow(QQuickWindow* window) {
   after_rendering_connection_ = connect(
       attached_window_, &QQuickWindow::afterRendering, this,
       [this] { continueInteractivePresentLoop(); }, Qt::QueuedConnection);
+  // frameSwapped runs on the render thread after the frame went to the swap chain. The first swap
+  // after a composed editor frame removes the Vulkan session marker (#1303) on the GUI thread.
   frame_swapped_connection_ = connect(
       attached_window_, &QQuickWindow::frameSwapped, this,
-      [] { diag::NoteRenderE2eFrameSwapped(); }, Qt::DirectConnection);
+      [this] {
+        diag::NoteRenderE2eFrameSwapped();
+        if (!frame_shown_noted_.load(std::memory_order_acquire) &&
+            present_queue_->DiagnosticsSnapshot().composed_frame_count > 0 &&
+            !frame_shown_noted_.exchange(true, std::memory_order_acq_rel)) {
+          QMetaObject::invokeMethod(this, [] { NoteEditorFrameShown(); }, Qt::QueuedConnection);
+        }
+      },
+      Qt::DirectConnection);
   after_frame_end_connection_ = connect(
       attached_window_, &QQuickWindow::afterFrameEnd, this, [] { diag::NoteRenderE2eFrameEnd(); },
       Qt::DirectConnection);

@@ -711,9 +711,11 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
 
-# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage.
+# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage. The
+# Vulkan session marker of the GUI start (#1303).
 add_executable(EditorBackendStartOverrideTest
     ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
 )
 target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(EditorBackendStartOverrideTest PRIVATE

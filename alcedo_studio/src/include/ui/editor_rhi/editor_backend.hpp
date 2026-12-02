@@ -185,6 +185,17 @@ enum class VulkanStartOverrideState {
 void RecordVulkanFallback(std::string reason);
 [[nodiscard]] auto VulkanFallbackReason() -> std::string;
 
+// The display events of the editor in this process, for the Vulkan session marker (#1303). The
+// editor viewport reports them on the GUI thread; the GUI start installs the handler of the first
+// frame. The headless host installs none.
+// - NoteEditorPhotoOpened: a photo session starts in an editor viewport.
+// - NoteEditorFrameShown: a composed editor frame reached the window (frameSwapped). The first call
+//   after SetEditorFrameShownHandler runs the handler; later calls do nothing.
+void               NoteEditorPhotoOpened();
+[[nodiscard]] auto EditorPhotoOpened() -> bool;
+void               NoteEditorFrameShown();
+void               SetEditorFrameShownHandler(std::function<void()> handler);
+
 // Process-wide backend selected by ApplyEditorBackendBeforeWindow / production
 // main. EditorViewportItem and DirectPresentQueue must use this value so
 // the lease pool matches the active QRhi and pipeline backend.

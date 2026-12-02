@@ -41,11 +41,15 @@ endif()
 
 # The Vulkan start override of "Use <backend> and Restart" (#1300): its settings storage and the
 # GPU driver identity that ends it. One version define, so every reader and the writer agree.
+# The Vulkan session marker of the GUI start (#1303) writes the same override.
 def_library(EditorBackendStartOverride
     SOURCES
         "${ALCEDO_EDITOR_RHI_ROOT}/editor_backend_start_override.cpp"
+        "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_session_marker.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/editor_backend_start_override.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_session_marker.hpp"
     PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes
+    PRIVATE_DEPS ErrorRecord
 )
 target_compile_definitions(EditorBackendStartOverride PRIVATE
     ALCEDO_APP_VERSION="${PROJECT_VERSION}"

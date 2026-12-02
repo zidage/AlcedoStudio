@@ -26,6 +26,18 @@ auto VulkanFallbackReasonStorage() -> std::string& {
   return reason;
 }
 
+std::atomic<bool> g_editor_photo_opened{false};
+
+struct EditorFrameShownState {
+  std::mutex            mutex;
+  std::function<void()> handler;
+};
+
+auto FrameShownState() -> EditorFrameShownState& {
+  static EditorFrameShownState state;
+  return state;
+}
+
 auto ToLowerAscii(std::string_view in) -> std::string {
   std::string out;
   out.reserve(in.size());
@@ -404,6 +416,28 @@ void RecordVulkanFallback(std::string reason) {
 auto VulkanFallbackReason() -> std::string {
   const std::lock_guard lock(VulkanFallbackMutex());
   return VulkanFallbackReasonStorage();
+}
+
+void NoteEditorPhotoOpened() { g_editor_photo_opened.store(true, std::memory_order_release); }
+
+auto EditorPhotoOpened() -> bool { return g_editor_photo_opened.load(std::memory_order_acquire); }
+
+void NoteEditorFrameShown() {
+  std::function<void()> handler;
+  {
+    EditorFrameShownState& state = FrameShownState();
+    const std::lock_guard  lock(state.mutex);
+    handler = std::exchange(state.handler, nullptr);
+  }
+  if (handler) {
+    handler();
+  }
+}
+
+void SetEditorFrameShownHandler(std::function<void()> handler) {
+  EditorFrameShownState& state = FrameShownState();
+  const std::lock_guard  lock(state.mutex);
+  state.handler = std::move(handler);
 }
 
 void SetActiveEditorBackend(EditorBackend backend) {

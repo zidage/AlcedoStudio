@@ -57,6 +57,7 @@
 #include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/vulkan_session_marker.hpp"
 #include "ui/editor_rhi/vulkan_start_check.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
@@ -317,11 +318,16 @@ int main(int argc, char* argv[]) {
   // start with --editor-backend.
   std::string start_override_log;
   bool        start_override_active = false;
+  // The GPU driver identity and the application version of this start (the session marker too).
+  std::string gpu_driver_identity;
+  std::string app_version;
   {
     QSettings  settings;
     const auto resolution = alcedo::editor_rhi::ResolveVulkanStartOverrideForStart(settings);
     start_override_active = resolution.state == alcedo::editor_rhi::VulkanStartOverrideState::Active;
     start_override_log    = alcedo::editor_rhi::VulkanStartOverrideLogLine(resolution);
+    gpu_driver_identity   = resolution.driver_identity;
+    app_version           = resolution.app_version;
     if (!start_override_log.empty()) {
       qCInfo(alcedo::diag::appLog, "%s", start_override_log.c_str());
     }
@@ -362,15 +368,38 @@ int main(int argc, char* argv[]) {
   std::vector<alcedo::editor_rhi::EditorBackend> start_candidates =
       alcedo::editor_rhi::WithoutFailedEditorBackends(
           alcedo::editor_rhi::EditorBackendStartCandidates(*start_choice), start_failures);
+  const auto vulkan_is_candidate = [&start_candidates]() {
+    return std::find(start_candidates.begin(), start_candidates.end(),
+                     alcedo::editor_rhi::EditorBackend::Vulkan) != start_candidates.end();
+  };
 
+  // The Vulkan session marker (#1303): the marker of a Vulkan session that ended without a clean
+  // exit before its first editor frame writes the start override, and this start leaves Vulkan out;
+  // the window reports the record. A Vulkan start writes its own marker before it creates the
+  // Vulkan context, so a crash or a hang of the driver from here on is seen by the next start.
+  std::string                session_marker_log;
+  std::optional<std::string> previous_session_crash;
+  {
+    QSettings  settings;
+    const auto marker = alcedo::editor_rhi::ResolveVulkanSessionMarker(
+        settings, *start_choice, gpu_driver_identity, app_version);
+    session_marker_log =
+        alcedo::editor_rhi::VulkanSessionMarkerLogLine(marker, gpu_driver_identity, app_version);
+    if (!session_marker_log.empty()) {
+      qCInfo(alcedo::diag::appLog, "%s", session_marker_log.c_str());
+    }
+    if (marker.action == alcedo::editor_rhi::VulkanSessionMarkerAction::UseFallback) {
+      previous_session_crash = marker.written_override->detail;
+      std::erase(start_candidates, alcedo::editor_rhi::EditorBackend::Vulkan);
+    }
+  }
   // The Vulkan start check in a child process (#1302): a Vulkan start with a fallback backend runs
   // it unless a pass is saved for this GPU driver and application version. A failure writes the
   // start override and removes Vulkan from the candidates; the window reports the record.
+  // A start that the session marker moved off Vulkan runs no check.
   std::string                start_check_log;
   std::optional<std::string> start_check_failure;
-  if (alcedo::editor_rhi::VulkanStartCheckApplies(*start_choice) &&
-      std::find(start_candidates.begin(), start_candidates.end(),
-                alcedo::editor_rhi::EditorBackend::Vulkan) != start_candidates.end()) {
+  if (alcedo::editor_rhi::VulkanStartCheckApplies(*start_choice) && vulkan_is_candidate()) {
     QSettings  settings;
     const auto check = alcedo::editor_rhi::RunVulkanStartCheckForStart(settings);
     start_check_log  = alcedo::editor_rhi::VulkanStartCheckLogLine(
@@ -382,6 +411,26 @@ int main(int argc, char* argv[]) {
       std::erase(start_candidates, alcedo::editor_rhi::EditorBackend::Vulkan);
     }
   }
+  // The marker is written after the start check: the check runs in a child process.
+  bool session_marker_written = false;
+  if (!start_candidates.empty() &&
+      start_candidates.front() == alcedo::editor_rhi::EditorBackend::Vulkan) {
+    QSettings settings;
+    alcedo::editor_rhi::WriteVulkanSessionMarker(
+        settings,
+        alcedo::editor_rhi::VulkanSessionMarkerForThisProcess(gpu_driver_identity, app_version));
+    session_marker_written = true;
+  }
+  // A start that leaves Vulkan before the window, or fails with a reported error, did not crash.
+  const auto remove_session_marker = [&session_marker_written](const char* reason) {
+    if (!session_marker_written) {
+      return;
+    }
+    QSettings settings;
+    alcedo::editor_rhi::ClearVulkanSessionMarker(settings);
+    session_marker_written = false;
+    qCInfo(alcedo::diag::appLog, "editor.backend.session_marker.removed reason=%s", reason);
+  };
 
   // Before QApplication: the first backend whose probe passes. The Vulkan context is created
   // here, because the OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application
@@ -397,6 +446,9 @@ int main(int argc, char* argv[]) {
     }
     start_candidates =
         alcedo::editor_rhi::WithoutFailedEditorBackends(std::move(start_candidates), start_failures);
+    if (!vulkan_is_candidate()) {
+      remove_session_marker("vulkan_fallback");
+    }
     if (probe.backend.has_value()) {
       editor_backend = *probe.backend;
     }
@@ -417,6 +469,7 @@ int main(int argc, char* argv[]) {
   const alcedo::Exiv2XmpToolkitScope xmp_toolkit;
   if (!xmp_toolkit.initialized()) {
     qCCritical(alcedo::diag::appLog, "The Exiv2 XMP toolkit cannot be initialized");
+    remove_session_marker("start_failed");
     return 1;
   }
 
@@ -447,6 +500,7 @@ int main(int argc, char* argv[]) {
         !QCoreApplication::testAttribute(Qt::AA_ShareOpenGLContexts)) {
       // OpenCL needs Qt::AA_ShareOpenGLContexts before QApplication: the start runs again in a
       // new process, which skips the failed backends.
+      remove_session_marker("vulkan_fallback");
       return StartAgainOnTheNextBackend(start_failures, log_path);
     }
     startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(candidate);
@@ -458,13 +512,19 @@ int main(int argc, char* argv[]) {
   }
   LogBackendStartFailures(start_failures);
   if (!started_backend.has_value()) {
+    remove_session_marker("start_failed");
     ShowBackendStartFailure(start_failures, log_path);
     alcedo::diag::PreviewPerformance::Shutdown();
     alcedo::diag::ShutdownApplicationLogging();
     return 1;
   }
   editor_backend = *started_backend;
-  if (start_check_failure.has_value()) {
+  if (editor_backend != alcedo::editor_rhi::EditorBackend::Vulkan) {
+    remove_session_marker("vulkan_fallback");
+  }
+  if (previous_session_crash.has_value()) {
+    backend_source = "previous-session-crashed";
+  } else if (start_check_failure.has_value()) {
     backend_source = "start-check";
   } else if (editor_backend != start_choice->backend) {
     backend_source = start_choice->backend == alcedo::editor_rhi::EditorBackend::Vulkan
@@ -504,6 +564,18 @@ int main(int argc, char* argv[]) {
   }
   if (!start_check_log.empty()) {
     qCInfo(alcedo::diag::appLog, "%s", start_check_log.c_str());
+  }
+  if (!session_marker_log.empty()) {
+    qCInfo(alcedo::diag::appLog, "%s", session_marker_log.c_str());
+  }
+  if (session_marker_written) {
+    qCInfo(alcedo::diag::appLog, "editor.backend.session_marker.written");
+    // The first editor frame in the window ends the part of the session that the marker guards.
+    alcedo::editor_rhi::SetEditorFrameShownHandler([]() {
+      QSettings settings;
+      alcedo::editor_rhi::ClearVulkanSessionMarker(settings);
+      qCInfo(alcedo::diag::appLog, "editor.backend.session_marker.removed reason=first_frame");
+    });
   }
 
   // Platform window / taskbar fallback icon.
@@ -615,6 +687,7 @@ int main(int argc, char* argv[]) {
         QObject::connect(
             window, &QQuickWindow::sceneGraphError, &app,
             [&app, &start_failures, &next_backend_failures, &later_candidates, &log_path,
+             &remove_session_marker,
              editor_backend](QQuickWindow::SceneGraphError, const QString& message) {
               if (next_backend_failures.has_value()) {
                 return;
@@ -624,6 +697,8 @@ int main(int argc, char* argv[]) {
                   {editor_backend, "Qt Quick cannot create its graphics device: " +
                                        message.toStdString()});
               LogBackendStartFailures({failures.back()});
+              // A reported start failure, not a crash of the session (#1303).
+              remove_session_marker("start_failed");
               if (later_candidates.empty()) {
                 ShowBackendStartFailure(failures, log_path);
                 app.exit(1);
@@ -675,6 +750,15 @@ int main(int argc, char* argv[]) {
       });
     }
 
+    // The Vulkan session marker of a crashed session (#1303): the backend error dialog, with the
+    // start time and the driver of that session as the detail.
+    if (previous_session_crash.has_value()) {
+      QTimer::singleShot(0, &app, [&app_modules, detail = *previous_session_crash]() {
+        app_modules.error_records()->Report(
+            alcedo::MakeErrorRecord(alcedo::ErrorCategory::PreviousSessionCrashed, detail));
+      });
+    }
+
     // A test entry point of the backend error dialog (#1300): --test-error-record=<category>
     // reports a record of that category after the window shows, for example device_lost. The
     // restart of "Use <backend> and Restart" leaves the switch out.
@@ -693,6 +777,14 @@ int main(int argc, char* argv[]) {
     }
 
     exit_code = app.exec();
+    if (session_marker_written) {
+      alcedo::editor_rhi::SetEditorFrameShownHandler(nullptr);
+      QSettings settings;
+      if (alcedo::editor_rhi::ClearVulkanSessionMarkerAtExit(
+              settings, exit_code, alcedo::editor_rhi::EditorPhotoOpened())) {
+        qCInfo(alcedo::diag::appLog, "editor.backend.session_marker.removed reason=clean_exit");
+      }
+    }
     if (app_modules.backend_start()->restart_requested()) {
       restart_arguments =
           alcedo::ui::BackendStartService::RestartArguments(QCoreApplication::arguments());

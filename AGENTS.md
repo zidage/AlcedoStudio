@@ -56,6 +56,11 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
   GPU driver and application version, `alcedo-gpu-check --vulkan` runs in a child process. A
   crash, the 30 s time limit, or a failed test writes the Vulkan start override with the category
   `start_check_failed` and starts on the fallback backend; no second fallback path exists.
+- The Vulkan session marker (#1303) is part of the start fallback: a GUI start on Vulkan writes
+  it before the Vulkan context, and the first editor frame or a clean exit without a photo removes
+  it. A start that finds it writes the Vulkan start override with the category
+  `previous_session_crashed` and starts on the fallback backend. The headless host and
+  `alcedo-cli` sessions write no marker.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
   on Windows). The application always passes the backend of the start. It is to be removed (#488);
