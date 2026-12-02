@@ -51,6 +51,12 @@ enum class ErrorCategory : std::uint8_t {
   AiDenoiseSensorNotSupported,
   /// The Develop color transform of a photo cannot be resolved (`ColorTransformError`).
   ColorTransformFailed,
+  /// The photo is not in the project, or its source file does not exist (#1304).
+  SourceFileMissing,
+  /// Export: a photo cannot be exported for a reason that no other category names (#1304).
+  ExportFailed,
+  /// An output file cannot be prepared, encoded, checked, or moved to its place (#1304).
+  FileWriteFailed,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.
@@ -109,9 +115,11 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
  *
  * - backend, no retry: `kernel_missing`, `pipeline_compile_failed`, `device_create_failed`,
  *   `device_lost`, `previous_session_crashed`, `start_check_failed`;
- * - function, retry: `out_of_device_memory`, `out_of_host_memory`;
+ * - function, retry: `out_of_device_memory`, `out_of_host_memory`, `export_failed`,
+ *   `file_write_failed`;
  * - function, no retry: `gpu_call_failed`, `ai_denoise_*` (except the sensor), `unclassified`;
- * - photo, no retry: `ai_denoise_sensor_not_supported`, `color_transform_failed`.
+ * - photo, no retry: `ai_denoise_sensor_not_supported`, `color_transform_failed`,
+ *   `source_file_missing`.
  *
  * A backend record has the actions UseOtherBackend and CopyDetails; a record with a possible retry
  * starts with Retry; each record has CopyDetails.

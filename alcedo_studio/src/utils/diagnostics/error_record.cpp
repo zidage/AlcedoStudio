@@ -44,6 +44,9 @@ constexpr std::array kCategoryRows{
                 ErrorScope::Photo, false},
     CategoryRow{ErrorCategory::ColorTransformFailed, "color_transform_failed", ErrorScope::Photo,
                 false},
+    CategoryRow{ErrorCategory::SourceFileMissing, "source_file_missing", ErrorScope::Photo, false},
+    CategoryRow{ErrorCategory::ExportFailed, "export_failed", ErrorScope::Function, true},
+    CategoryRow{ErrorCategory::FileWriteFailed, "file_write_failed", ErrorScope::Function, true},
 };
 
 auto RowOf(ErrorCategory category) -> const CategoryRow& {

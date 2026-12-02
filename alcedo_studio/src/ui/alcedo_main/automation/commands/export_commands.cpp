@@ -125,18 +125,29 @@ auto ExportCounts(const ui::ImportExportHandler& import_export) -> QJsonObject {
 }
 
 /// The photos of the last export run and their state (queued, running, succeeded, failed,
-/// missing, ai_denoise: an AI Denoise render error, integration plan DN8).
+/// missing, ai_denoise: an AI Denoise render error, integration plan DN8). A photo that failed
+/// has `error`: the category, scope, retry, and detail of its error record (#1304).
 auto ExportItems(const ui::ImportExportHandler& import_export) -> QJsonArray {
   QJsonArray items;
   const auto statuses = import_export.ExportItemStatuses();
+  const auto errors   = import_export.ExportItemErrors();
   for (auto it = statuses.cbegin(); it != statuses.cend(); ++it) {
     const QStringList ids = it.key().split(QLatin1Char(':'));
     if (ids.size() != 2) {
       continue;
     }
-    items.push_back(QJsonObject{{"element_id", ids.at(0).toDouble()},
-                                {"image_id", ids.at(1).toDouble()},
-                                {"state", it.value().toString()}});
+    QJsonObject item{{"element_id", ids.at(0).toDouble()},
+                     {"image_id", ids.at(1).toDouble()},
+                     {"state", it.value().toString()}};
+    if (const QVariantMap error = errors.value(it.key()).toMap(); !error.isEmpty()) {
+      item.insert(
+          "error",
+          QJsonObject{{"category", error.value(QStringLiteral("category")).toString()},
+                      {"scope", error.value(QStringLiteral("scope")).toString()},
+                      {"retry_possible", error.value(QStringLiteral("retryPossible")).toBool()},
+                      {"detail", error.value(QStringLiteral("detail")).toString()}});
+    }
+    items.push_back(item);
   }
   return items;
 }

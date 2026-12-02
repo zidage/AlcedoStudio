@@ -265,6 +265,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                                             project_.get(), this);
   RecordConstruction("ImportExportHandler", import_export_.get());
   import_export_->SetInteractionPolicy(interaction_policy_.get());
+  import_export_->SetErrorRecordService(error_records_.get());
   export_queue_ = std::make_unique<ExportQueue>(project_.get(), import_export_.get(), this);
   RecordConstruction("ExportQueue", export_queue_.get());
   export_recipe_ = std::make_unique<ExportRecipeBuilder>(import_export_.get(), this);

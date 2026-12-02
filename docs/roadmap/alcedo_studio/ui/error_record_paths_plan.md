@@ -66,3 +66,13 @@ Each pull request adds the categories of its path.
 | Comparison view | `EditorComparisonController.errorText` of a failed pair is the record title. The image load failure of the view keeps its own text. |
 
 The missing source text of the thumbnail tile changes in part 6.
+
+### Part 2: export queue (2026-12-02)
+
+| Place | Change |
+| --- | --- |
+| `ExportErrorRecord` (`app/export_service.hpp`) | The record of a failed export task: a missing photo or source file is `source_file_missing` (photo); a Vulkan or AI Denoise text keeps its category; another text is `file_write_failed` in the stages `prepare-output`, `encode`, `verify`, `commit`, and `export_failed` in the others. `ExportProgress::task_failed_stage_` carries the stage. |
+| `ImportExportHandler` | Each failed photo reports its record with `ReportingPath`; a backend record opens the backend error dialog. `exportItemErrors` (status key to `ErrorRecordVariant`) replaces `exportItemAiDenoiseErrors` and `exportErrorSummary`. A run in which no photo renders (no task queued, or the GPU release failed) reports one record to the error notice. |
+| `ExportQueue` | A failed photo stays in the queue with its record, as a missing and an AI Denoise photo do, and joins the next run. |
+| Export panel | The status line of a failed row is the record title, with the detail as its tooltip. Manage shows for `ai_denoise_model_not_installed`. The red summary label is removed. |
+| Automation | `export.status` items of a failed photo have `error` (`category`, `scope`, `retry_possible`, `detail`). `error_summary` is the details of the records of the run, at most 8. |

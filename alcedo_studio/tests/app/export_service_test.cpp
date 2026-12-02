@@ -566,6 +566,38 @@ TEST_F(ExportServiceTests, DISABLED_Manual_KeepExportFiles) {
   std::cout << "[Manual Export] Kept export outputs under: " << export_dir_.string() << std::endl;
 }
 
+// #1304: the record of a failed export task. A missing source is a photo record; a Vulkan or AI
+// Denoise text keeps its category; another text is a write failure in the output stages and an
+// export failure in the others. The detail is the task message.
+TEST(ExportErrorRecordTest, CategoryFollowsTheSourceTheKnownTextAndTheStage) {
+  const ErrorRecord missing =
+      ExportErrorRecord(true, "load-source", "ExportService: the source file a.arw does not exist");
+  EXPECT_EQ(missing.category, ErrorCategory::SourceFileMissing);
+  EXPECT_EQ(missing.scope, ErrorScope::Photo);
+  EXPECT_EQ(missing.detail, "ExportService: the source file a.arw does not exist");
+
+  EXPECT_EQ(ExportErrorRecord(false, "render", "vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)")
+                .category,
+            ErrorCategory::DeviceLost);
+  EXPECT_EQ(ExportErrorRecord(false, "render",
+                              "AI Denoise error (model_not_installed): the model is not installed")
+                .category,
+            ErrorCategory::AiDenoiseModelNotInstalled);
+
+  for (const char* stage : {"prepare-output", "encode", "verify", "commit"}) {
+    const ErrorRecord write =
+        ExportErrorRecord(false, stage, "ExportService: output file already exists");
+    EXPECT_EQ(write.category, ErrorCategory::FileWriteFailed) << stage;
+    EXPECT_EQ(write.scope, ErrorScope::Function) << stage;
+    EXPECT_TRUE(write.retry_possible) << stage;
+  }
+  for (const char* stage : {"prepare-name", "prepare-recipe", "render", ""}) {
+    EXPECT_EQ(ExportErrorRecord(false, stage, "Unknown export error").category,
+              ErrorCategory::ExportFailed)
+        << stage;
+  }
+}
+
 // Enqueue needs a recipe and a committed history; an explicit output color that is not valid is
 // refused. A refused task is not queued.
 TEST_F(ExportServiceTests, EnqueueRefusesTasksThatCannotResolveTheirCommittedState) {

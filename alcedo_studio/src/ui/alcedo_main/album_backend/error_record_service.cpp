@@ -44,6 +44,12 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("AI Denoise does not support this sensor");
     case ErrorCategory::ColorTransformFailed:
       return PL_TEXT("The color profile of this photo cannot be applied");
+    case ErrorCategory::SourceFileMissing:
+      return PL_TEXT("The source file of this photo is missing");
+    case ErrorCategory::ExportFailed:
+      return PL_TEXT("The photo cannot be exported");
+    case ErrorCategory::FileWriteFailed:
+      return PL_TEXT("The output file cannot be written");
     case ErrorCategory::Unclassified:
       break;
   }

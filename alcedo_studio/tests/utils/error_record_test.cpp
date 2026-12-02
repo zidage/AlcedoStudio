@@ -136,7 +136,9 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
         ErrorCategory::GpuCallFailed, ErrorCategory::PreviousSessionCrashed,
         ErrorCategory::StartCheckFailed, ErrorCategory::AiDenoiseModelNotInstalled,
         ErrorCategory::AiDenoiseDeviceTooSlow, ErrorCategory::AiDenoiseRunFailed,
-        ErrorCategory::AiDenoiseSensorNotSupported, ErrorCategory::ColorTransformFailed}) {
+        ErrorCategory::AiDenoiseSensorNotSupported, ErrorCategory::ColorTransformFailed,
+        ErrorCategory::SourceFileMissing, ErrorCategory::ExportFailed,
+        ErrorCategory::FileWriteFailed}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());
