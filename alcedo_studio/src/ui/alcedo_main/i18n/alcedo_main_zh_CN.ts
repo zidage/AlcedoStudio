@@ -1304,6 +1304,18 @@
         <translation>无法应用此照片的色彩配置文件</translation>
     </message>
     <message>
+        <source>The package list cannot be checked</source>
+        <translation>无法检查包列表</translation>
+    </message>
+    <message>
+        <source>The package cannot be installed</source>
+        <translation>无法安装此包</translation>
+    </message>
+    <message>
+        <source>The package cannot be removed</source>
+        <translation>无法移除此包</translation>
+    </message>
+    <message>
         <source>The AI runtime cannot start</source>
         <translation>无法启动 AI 运行时</translation>
     </message>
@@ -7769,11 +7781,6 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>The package check failed: %1</source>
-        <translation>包检查失败：%1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Package list checked. Downloads start only when you choose one.</source>
         <translation>包列表已检查。只有在你选择某个包后才会开始下载。</translation>
     </message>
@@ -10278,10 +10285,6 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Editor Models</source>
         <translation>编辑器模型</translation>
-    </message>
-    <message>
-        <source>The AI model check failed: %1</source>
-        <translation>AI 模型检查失败：%1</translation>
     </message>
     <message>
         <source>AI Mask and AI Denoise model downloads are not available in this build.</source>

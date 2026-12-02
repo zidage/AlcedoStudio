@@ -100,3 +100,15 @@ another text gets the category of the path.
 | --- | --- |
 | AI Mask tool | `error` (`ErrorRecordVariant`) replaces `errorText`, and `previewError` is a record too. The sidecar lease, the sidecar start, the model load, and the model status give `ai_runtime_unavailable`; the analysis image, the edit open, a failed step, the preview, and the commit give `ai_mask_failed`, or the category of a known text (a Vulkan error opens the backend error dialog). Each record is reported with `ReportingPath`; the panel badge shows the title with the detail as its tooltip (`AlertBadge.detail`). A missing precondition of Open (no image, no Color Grade node, no selected AI Mask) is a notice, not an error. |
 | Semantic labels | A start that does not run reports `ai_runtime_unavailable` (the runtime service, the runtime start, a runtime that is not ready) or `semantic_labels_failed` (no project, the GPU release, the model registration). A generation that labels no photo and has failures, and a failed model activation, report `semantic_labels_failed`. The task entry shows a record of a registered task; a failure before the task exists goes to the error notice. A cancel and "Activate an AI model" are not errors. |
+### Part 5: LUT packages and AI model packages (2026-12-02)
+
+The package services are in the app layer, so they keep the category of each error next to its
+text and report through a sink that the host connects to `ErrorRecordService`.
+
+| Place | Change |
+| --- | --- |
+| `PackageErrorRecords` (`app/package_error_records.hpp`) | Each state change passes the errors of the feed check and of each package; an error whose text differs from the last report of its key is reported one time. |
+| `LutPackageService`, `AiModelPackageService` | `lastErrorCategory` (`package_check_failed`) next to `lastError`; each package row has `errorCategory`: `package_install_failed` for a download or installation error, `package_remove_failed` for a removal error. |
+| Host | The sink reports with `ReportingPath`: the card and the check badge show the record. |
+| `ErrorRecordService.title(category, detail)` | The record title of a category token, for a path that keeps the category next to the text. |
+| Settings pages | The check badge and the package card show the record title with the detail as the tooltip (`PackageCard.errorDetail`, `AlertBadge.detail`). The texts "The package check failed: %1" and "The AI model check failed: %1" are removed. |

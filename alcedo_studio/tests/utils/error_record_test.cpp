@@ -152,7 +152,10 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
                               ErrorCategory::ProjectSaveFailed,
                               ErrorCategory::AiRuntimeUnavailable,
                               ErrorCategory::AiMaskFailed,
-                              ErrorCategory::SemanticLabelsFailed}) {
+                              ErrorCategory::SemanticLabelsFailed,
+                              ErrorCategory::PackageCheckFailed,
+                              ErrorCategory::PackageInstallFailed,
+                              ErrorCategory::PackageRemoveFailed}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());

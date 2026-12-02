@@ -239,6 +239,22 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::make_unique<alcedo::AiModelPackageService>(std::move(ai_model_options));
   }
   RecordConstruction("AiModelPackageService", ai_model_packages_.get());
+  // The package rows and the check badge show the errors; the service logs their records and
+  // opens the dialog of a backend record (#1304).
+  {
+    const auto sink =
+        [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+          if (records != nullptr) {
+            records->Report(record, FunctionErrorDisplay::ReportingPath);
+          }
+        };
+    if (lut_packages_) {
+      lut_packages_->SetErrorRecordSink(sink);
+    }
+    if (ai_model_packages_) {
+      ai_model_packages_->SetErrorRecordSink(sink);
+    }
+  }
   // One download statement covers the CLIP models and the AI Mask model set (plan P8).
   model_download_->SetDownloadStatementCheck(
       [packages = ai_model_packages_.get()] { return packages->download_statement_accepted(); });

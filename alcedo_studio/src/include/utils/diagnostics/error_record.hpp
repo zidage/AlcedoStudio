@@ -69,6 +69,12 @@ enum class ErrorCategory : std::uint8_t {
   AiMaskFailed,
   /// Semantic labels: the generation or the model activation failed (#1304).
   SemanticLabelsFailed,
+  /// LUT and AI model packages: the signed feed cannot be fetched or verified (#1304).
+  PackageCheckFailed,
+  /// LUT and AI model packages: a download or an installation failed (#1304).
+  PackageInstallFailed,
+  /// LUT and AI model packages: a removal failed (#1304).
+  PackageRemoveFailed,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.

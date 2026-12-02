@@ -57,6 +57,12 @@ constexpr std::array kCategoryRows{
     CategoryRow{ErrorCategory::AiMaskFailed, "ai_mask_failed", ErrorScope::Function, true},
     CategoryRow{ErrorCategory::SemanticLabelsFailed, "semantic_labels_failed", ErrorScope::Function,
                 true},
+    CategoryRow{ErrorCategory::PackageCheckFailed, "package_check_failed", ErrorScope::Function,
+                true},
+    CategoryRow{ErrorCategory::PackageInstallFailed, "package_install_failed", ErrorScope::Function,
+                true},
+    CategoryRow{ErrorCategory::PackageRemoveFailed, "package_remove_failed", ErrorScope::Function,
+                true},
 };
 
 auto RowOf(ErrorCategory category) -> const CategoryRow& {

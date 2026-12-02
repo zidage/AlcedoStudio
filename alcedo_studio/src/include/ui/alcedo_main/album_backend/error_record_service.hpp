@@ -85,6 +85,11 @@ class ErrorRecordService final : public QObject {
               FunctionErrorDisplay function_display = FunctionErrorDisplay::ServiceMessage)
       -> ErrorDisplayPosition;
 
+  /// The title of the record of the category token @p category with @p detail
+  /// (ErrorRecordVariant, #1304): for a path that keeps the category of its error next to the
+  /// text, such as the package rows. An unknown token gives @p detail.
+  Q_INVOKABLE QString title(const QString& category, const QString& detail) const;
+
   /// Closes the shown backend dialog; the next waiting category, if any, shows.
   Q_INVOKABLE void   dismissBackendError();
   /// Retry of a record with a possible retry (#1300): closes the shown backend dialog as

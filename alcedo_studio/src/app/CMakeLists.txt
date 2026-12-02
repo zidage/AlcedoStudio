@@ -171,7 +171,7 @@ def_library(LutPackageService
         "${ALCEDO_APP_ROOT}/lut_package_service.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/lut_package_service.hpp"
     PUBLIC_DEPS LutLibraryService LutPackageManifest PackageArchiveDownload SignedFeedFetch
-        DownloadService Qt6::Core Qt6::Network
+        DownloadService ErrorRecord Qt6::Core Qt6::Network
 )
 target_compile_definitions(LutPackageService PRIVATE
     ALCEDO_LUT_PACKAGE_FEED_URL="${ALCEDO_LUT_PACKAGE_FEED_URL}"
@@ -204,7 +204,7 @@ def_library(AiModelPackageService
         "${ALCEDO_APP_ROOT}/ai_model_package_service.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/ai_model_package_service.hpp"
     PUBLIC_DEPS AiModelPackageInstall AiModelPackageManifest PackageArchiveDownload
-        SignedFeedFetch Qt6::Core Qt6::Network
+        SignedFeedFetch ErrorRecord Qt6::Core Qt6::Network
     PRIVATE_DEPS PackageArchive
 )
 target_compile_definitions(AiModelPackageService PRIVATE

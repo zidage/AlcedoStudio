@@ -62,6 +62,12 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("AI Mask failed");
     case ErrorCategory::SemanticLabelsFailed:
       return PL_TEXT("AI labels cannot be generated");
+    case ErrorCategory::PackageCheckFailed:
+      return PL_TEXT("The package list cannot be checked");
+    case ErrorCategory::PackageInstallFailed:
+      return PL_TEXT("The package cannot be installed");
+    case ErrorCategory::PackageRemoveFailed:
+      return PL_TEXT("The package cannot be removed");
     case ErrorCategory::Unclassified:
       break;
   }
@@ -145,6 +151,16 @@ auto ErrorRecordService::Report(const ErrorRecord& record, FunctionErrorDisplay 
     }
   }
   return position;
+}
+
+auto ErrorRecordService::title(const QString& category, const QString& detail) const -> QString {
+  const auto parsed = ErrorCategoryFromToken(category.toStdString());
+  if (!parsed.has_value()) {
+    return detail;
+  }
+  return ErrorRecordVariant(MakeErrorRecord(*parsed, detail.toStdString()))
+      .value(QStringLiteral("title"))
+      .toString();
 }
 
 void ErrorRecordService::dismissBackendError() {
