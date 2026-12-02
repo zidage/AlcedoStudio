@@ -725,10 +725,10 @@ a recommendation row, a recent search, and a photo click.
 
 ### `EditorAiDenoiseErrorCard.qml`
 
-- Maps the AI Denoise error kind to the title and the message of
-  `ViewportRenderAlert` and passes the raw error text as the detail. Model not
-  installed: Manage (main) and Turn Off AI Denoise. Every other kind: Turn Off
-  AI Denoise.
+- Shows the `ai_denoise_*` error records of `editorSession.renderError`
+  (#1304): the record title, the message of the category, and the raw error
+  text as the detail of `ViewportRenderAlert`. Model not installed: Manage
+  (main) and Turn Off AI Denoise. Every other category: Turn Off AI Denoise.
 
 ### `EditorWorkspace.qml` render error alert (#1299)
 

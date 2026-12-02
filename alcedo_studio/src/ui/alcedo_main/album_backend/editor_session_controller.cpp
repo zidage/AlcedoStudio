@@ -409,7 +409,6 @@ void EditorSessionController::OnBackendChanged() {
   }
   SyncIdentityFromBackend();
   SyncViewportIdentity();
-  SyncAiDenoiseError();
   SyncRenderError();
   SyncRenderProgress();
   ApplyActionAvailability();
@@ -487,34 +486,11 @@ void EditorSessionController::OnBackendChanged() {
   }
 }
 
-void EditorSessionController::SyncAiDenoiseError() {
-  QVariantMap error;
-  if (const auto current = session_backend_ ? session_backend_->ai_denoise_error() : std::nullopt;
-      current.has_value()) {
-    const auto kind = alcedo::AiDenoiseErrorKindToken(current->kind);
-    error.insert(QStringLiteral("kind"),
-                 QString::fromUtf8(kind.data(), static_cast<qsizetype>(kind.size())));
-    error.insert(QStringLiteral("text"), QString::fromStdString(current->text));
-  }
-  if (error == ai_denoise_error_) {
-    return;
-  }
-  ai_denoise_error_ = std::move(error);
-  emit AiDenoiseErrorChanged();
-}
-
 void EditorSessionController::SyncRenderError() {
   const auto  current = session_backend_ ? session_backend_->render_error() : std::nullopt;
   QVariantMap error;
   if (current.has_value()) {
-    const auto category = alcedo::ErrorCategoryToken(current->category);
-    const auto scope    = alcedo::ErrorScopeToken(current->scope);
-    error.insert(QStringLiteral("category"),
-                 QString::fromUtf8(category.data(), static_cast<qsizetype>(category.size())));
-    error.insert(QStringLiteral("scope"),
-                 QString::fromUtf8(scope.data(), static_cast<qsizetype>(scope.size())));
-    error.insert(QStringLiteral("title"), ErrorRecordTitle(*current).Render());
-    error.insert(QStringLiteral("detail"), QString::fromStdString(current->detail));
+    error = ErrorRecordVariant(*current);
   }
   if (error == render_error_) {
     return;

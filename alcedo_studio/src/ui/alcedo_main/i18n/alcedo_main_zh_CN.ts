@@ -5521,22 +5521,6 @@ Refresh the library afterwards; they are listed under the User category. Import 
 <context>
     <name>EditorAiDenoiseErrorCard</name>
     <message>
-        <source>AI Denoise model not installed</source>
-        <translation>未安装 AI 降噪模型</translation>
-    </message>
-    <message>
-        <source>This GPU is too slow for AI Denoise</source>
-        <translation>此 GPU 运行 AI 降噪太慢</translation>
-    </message>
-    <message>
-        <source>AI Denoise does not support this sensor</source>
-        <translation>AI 降噪不支持此传感器</translation>
-    </message>
-    <message>
-        <source>AI Denoise failed</source>
-        <translation>AI 降噪失败</translation>
-    </message>
-    <message>
         <source>Manage</source>
         <translation>管理</translation>
     </message>

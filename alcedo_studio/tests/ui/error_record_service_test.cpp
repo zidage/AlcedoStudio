@@ -176,5 +176,28 @@ TEST(ErrorRecordServiceTest, StartFallbackRecordIsMarkedAtStart) {
   EXPECT_FALSE(service.backend_error_at_start());
 }
 
+// #1304: the QML form of a record has the tokens, the title of its category, the detail, and the
+// retry. An unclassified record of the function scope has no title of its own and uses its detail.
+TEST(ErrorRecordServiceTest, VariantHasTheTitleOfTheCategoryOrTheDetail) {
+  const QVariantMap memory = ErrorRecordVariant(
+      ErrorRecordFromMessage("vkAllocateMemory failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)"));
+  EXPECT_EQ(memory.value(QStringLiteral("category")).toString(),
+            QStringLiteral("out_of_device_memory"));
+  EXPECT_EQ(memory.value(QStringLiteral("scope")).toString(), QStringLiteral("function"));
+  EXPECT_EQ(memory.value(QStringLiteral("title")).toString(),
+            QStringLiteral("The GPU is out of memory"));
+  EXPECT_TRUE(memory.value(QStringLiteral("retryPossible")).toBool());
+
+  const QVariantMap unknown = ErrorRecordVariant(ErrorRecordFromMessage("disk read failed"));
+  EXPECT_EQ(unknown.value(QStringLiteral("title")).toString(), QStringLiteral("disk read failed"));
+  EXPECT_EQ(unknown.value(QStringLiteral("detail")).toString(), QStringLiteral("disk read failed"));
+
+  const QVariantMap photo =
+      ErrorRecordVariant(ErrorRecordFromMessage("disk read failed", ErrorScope::Photo));
+  EXPECT_EQ(photo.value(QStringLiteral("title")).toString(),
+            QStringLiteral("This photo cannot be rendered"));
+  EXPECT_EQ(photo.value(QStringLiteral("detail")).toString(), QStringLiteral("disk read failed"));
+}
+
 }  // namespace
 }  // namespace alcedo::ui

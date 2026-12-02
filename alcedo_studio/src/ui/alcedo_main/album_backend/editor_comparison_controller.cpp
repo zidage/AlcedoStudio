@@ -69,7 +69,12 @@ auto EditorComparisonController::status() const -> QString {
 
 auto EditorComparisonController::error_text() const -> QString {
   if (state_.status == alcedo::EditorComparisonStatus::Failed) {
-    return QString::fromStdString(state_.error);
+    // The title of the record of the failure (#1304); the detail is in the log line of the
+    // record that Refresh reports.
+    return ErrorRecordVariant(
+               alcedo::ErrorRecordFromMessage(state_.error, alcedo::ErrorScope::Photo))
+        .value(QStringLiteral("title"))
+        .toString();
   }
   if (state_.status == alcedo::EditorComparisonStatus::Ready && failed_pair_id_ != 0 &&
       failed_pair_id_ == state_.pair_id) {

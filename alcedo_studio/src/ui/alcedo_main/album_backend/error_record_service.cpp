@@ -53,6 +53,24 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
   return {};
 }
 
+auto ErrorRecordVariant(const ErrorRecord& record) -> QVariantMap {
+  const auto token = [](std::string_view text) {
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+  };
+  const QString detail = QString::fromStdString(record.detail);
+  QString       title  = ErrorRecordTitle(record).Render();
+  if (title.isEmpty()) {
+    title = detail;
+  }
+  return {
+      {QStringLiteral("category"), token(ErrorCategoryToken(record.category))},
+      {QStringLiteral("scope"), token(ErrorScopeToken(record.scope))},
+      {QStringLiteral("title"), title},
+      {QStringLiteral("detail"), detail},
+      {QStringLiteral("retryPossible"), record.retry_possible},
+  };
+}
+
 ErrorRecordService::ErrorRecordService(IUiStatusSink* status, QObject* parent)
     : QObject(parent), status_(status) {
   // The dialog title is translated at each read; a language change reads it again.

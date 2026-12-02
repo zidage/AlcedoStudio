@@ -343,24 +343,24 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
 
             const auto source_path = self->thumbs().ResolveThumbnailSourcePath(elementId, imageId);
             const bool missing_source = !source_path.empty() && !PathExists(source_path);
-            const QString error_text = [&]() {
-              if (missing_source) {
-                return QObject::tr("Source file was moved or deleted: %1")
-                    .arg(album_util::PathToQString(source_path));
-              }
-              if (!result.message.empty()) {
-                return QString::fromUtf8(result.message);
-              }
-              return QObject::tr("Thumbnail render returned no image.");
-            }();
+            // The record of the failure (#1299); the tile shows its title, and the detail is in
+            // the log line of the record (#1304).
+            const ErrorRecord record  = ErrorRecordFromMessage(
+                result.message.empty() ? "Thumbnail render returned no image." : result.message,
+                ErrorScope::Photo);
+            const QString error_text =
+                missing_source
+                    ? QObject::tr("Source file was moved or deleted: %1")
+                          .arg(album_util::PathToQString(source_path))
+                    : ErrorRecordVariant(record).value(QStringLiteral("title")).toString();
             self->thumbs().FinishThumbnailRequest(key, is_active);
             self->thumbs().UpdateThumbnailState(elementId, QString(), false, missing_source,
                                               error_text);
             // The tile shows the error on the photo; the service logs the record and shows a
             // record of the function or the backend scope at its position (#1299).
-            if (!missing_source && !result.message.empty()) {
+            if (!missing_source) {
               if (auto* records = self->error_records()) {
-                records->Report(ErrorRecordFromMessage(result.message, ErrorScope::Photo));
+                records->Report(record);
               }
             }
           }

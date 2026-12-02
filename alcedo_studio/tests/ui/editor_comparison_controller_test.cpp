@@ -322,14 +322,21 @@ TEST_F(EditorComparisonControllerTest, ConversionAndImageLoadFailuresShowTheErro
   EXPECT_EQ(comparison_->error_text(), QStringLiteral("The comparison images could not be loaded."));
   EXPECT_EQ(store_->ImageCount(), 0);
 
-  // A render failure in the backend shows its real error.
+  // A render failure in the backend shows the title of its error record (#1304): an unknown text
+  // is a photo that cannot be rendered, a known one names its condition.
   backend_.Publish([] {
     auto state  = OpenState(7, EditorComparisonStatus::Failed, 0);
     state.error = "CUDA download failed";
     return state;
   }());
   EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));
-  EXPECT_EQ(comparison_->error_text(), QStringLiteral("CUDA download failed"));
+  EXPECT_EQ(comparison_->error_text(), QStringLiteral("This photo cannot be rendered"));
+  backend_.Publish([] {
+    auto state  = OpenState(7, EditorComparisonStatus::Failed, 0);
+    state.error = "vkAllocateMemory failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)";
+    return state;
+  }());
+  EXPECT_EQ(comparison_->error_text(), QStringLiteral("The GPU is out of memory"));
 }
 
 TEST_F(EditorComparisonControllerTest, SourceChoicesComeFromTheVersionListAndMapToBackendSources) {

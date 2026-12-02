@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QVariantMap>
 #include <deque>
 #include <optional>
 #include <set>
@@ -20,6 +21,15 @@ namespace alcedo::ui {
 /// The translated title of @p record: one sentence that names the condition. An unclassified
 /// record has no title of its own; its title is empty and the caller shows the detail.
 [[nodiscard]] auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText;
+
+/**
+ * @brief The form of @p record that a path with its own display place gives QML (#1304).
+ *
+ * Keys: `category`, `scope` (the tokens), `title` (@ref ErrorRecordTitle, or the detail for an
+ * unclassified record without a title), `detail`, and `retryPossible`. Each path shows a record
+ * from this map, so a condition has one title in each place.
+ */
+[[nodiscard]] auto ErrorRecordVariant(const ErrorRecord& record) -> QVariantMap;
 
 /// Whether the path that reports a record shows a record with the function scope itself (the
 /// AI Denoise alert of the editor, the comparison view, and the task entries of #1304), or leaves

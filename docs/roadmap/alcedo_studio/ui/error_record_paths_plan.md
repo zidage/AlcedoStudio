@@ -1,0 +1,68 @@
+# Error record for the remaining error paths (#1304)
+
+Tracking issue: #1298. The error record and ErrorRecordService came in #1299; the backend error
+dialog in #1300 to #1303. This plan moves the other error paths of the application to the same
+record, one path in each pull request.
+
+## Rule for each path
+
+1. The path converts each error to an `ErrorRecord` (`utils/diagnostics/error_record.hpp`) at the
+   boundary to the UI. A text that `ErrorRecordFromMessage` knows (a Vulkan result, a kernel module,
+   AI Denoise, the Develop color transform) keeps its category, so a backend error of any path opens
+   the backend error dialog. Other errors get a category of the path.
+2. The path reports the record to `ErrorRecordService::Report`. The service writes the log line and
+   selects the display position from the scope.
+3. A path with its own display place (a queue row, a panel, a card, a task entry) reports with
+   `FunctionErrorDisplay::ReportingPath` and shows the record through `ErrorRecordVariant`: the
+   title of the category and the detail. A path without one leaves a function record to the red
+   error notice.
+4. The path has no error text property of its own that QML shows as is.
+
+The red error notice shows records of the function scope only (#1299).
+
+## Categories
+
+Appended to `ErrorCategory`; a token never changes once it is in a release.
+
+| Token | Scope | Retry | Paths | Title |
+| --- | --- | --- | --- | --- |
+| `source_file_missing` | photo | no | export, mounted folders | The source file of this photo is missing |
+| `export_failed` | function | yes | export | The photo cannot be exported |
+| `file_write_failed` | function | yes | export | The output file cannot be written |
+| `import_failed` | function | yes | import | The import cannot start |
+| `import_files_failed` | function | no | import | Some files cannot be imported |
+| `project_save_failed` | function | yes | import, mounted folders | The project cannot be saved |
+| `ai_runtime_unavailable` | function | yes | AI Mask, semantic labels | The AI runtime cannot start |
+| `ai_mask_failed` | function | yes | AI Mask | AI Mask failed |
+| `semantic_labels_failed` | function | yes | semantic labels | AI labels cannot be generated |
+| `package_check_failed` | function | yes | LUT packages, AI model packages | The package list cannot be checked |
+| `package_install_failed` | function | yes | LUT packages, AI model packages | The package cannot be installed |
+| `package_remove_failed` | function | yes | LUT packages, AI model packages | The package cannot be removed |
+| `mount_folder_unreachable` | function | yes | mounted folders | The mounted folder cannot be reached |
+| `mount_operation_refused` | function | no | mounted folders | The folder operation cannot be done |
+| `storage_failed` | function | yes | mounted folders | The project storage failed |
+| `project_file_unreadable` | function | no | Welcome preview | The project file cannot be opened |
+
+Each pull request adds the categories of its path.
+
+## Pull requests
+
+| Part | Path | Display place |
+| --- | --- | --- |
+| 1 | Thumbnail and editor render errors | Thumbnail tile, editor viewport alert, AI Denoise card, comparison view |
+| 2 | Export queue | Export queue row |
+| 3 | Import | Red error notice |
+| 4 | AI Denoise, AI Mask, semantic labels | Export queue row, AI Mask panel, task entry |
+| 5 | LUT packages and AI model packages | Package card and check badge |
+| 6 | Mounted folders and missing source files | Red error notice, thumbnail tile, Welcome preview |
+
+### Part 1: thumbnail and editor render errors (2026-12-02)
+
+| Place | Change |
+| --- | --- |
+| `ErrorRecordVariant` (`error_record_service.hpp`) | The one QML form of a record: `category`, `scope`, `title`, `detail`, `retryPossible`. An unclassified function record uses its detail as the title. |
+| Editor | `EditorSessionController.renderError` is the variant of the render record. `aiDenoiseError` (`{kind, text}`) is removed: `EditorAiDenoiseErrorCard` shows the `ai_denoise_*` records of `renderError` with the record title; the message of each category stays in the card. |
+| Thumbnail tile | The tile text of a failed thumbnail is the record title, for example "The GPU is out of memory" or "This photo cannot be rendered". The detail is in the log line of the record. A thumbnail without an image and without a message reports a record too. |
+| Comparison view | `EditorComparisonController.errorText` of a failed pair is the record title. The image load failure of the view keeps its own text. |
+
+The missing source text of the thumbnail tile changes in part 6.

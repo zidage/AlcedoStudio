@@ -157,12 +157,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // Aggregate coordinator diagnostics (reason, replace/cancel counts, last
   // rejection, last submitted role). Never includes pipeline task pointers.
   Q_PROPERTY(QVariantMap renderDiagnostics READ render_diagnostics NOTIFY RenderDiagnosticsChanged)
-  // AI Denoise integration plan, DN7: the model error of the last frame of the open photo,
-  // {kind, text} with kind model_not_installed, device_too_slow, run_failed, or
-  // sensor_not_supported; empty after a ready frame. The viewport error card reads it.
-  Q_PROPERTY(QVariantMap aiDenoiseError READ ai_denoise_error NOTIFY AiDenoiseErrorChanged)
-  // #1299: the error record of the last frame of the open photo, {category, scope, title,
-  // detail}; empty after a ready frame. The viewport alert shows a record of the photo scope.
+  // #1299: the error record of the last frame of the open photo (ErrorRecordVariant); empty
+  // after a ready frame. The viewport alert shows a record of the photo scope; the AI Denoise card
+  // shows the ai_denoise_* records (DN7, #1304).
   Q_PROPERTY(QVariantMap renderError READ render_error NOTIFY RenderErrorChanged)
   // AI Denoise integration plan, DN14: the step of the render of the open photo that reads the
   // RAW file or runs the model (RenderProgressToVariant); empty when no such render runs. The
@@ -260,7 +257,6 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] QString     last_error() const;
   [[nodiscard]] double      first_frame_time_ms() const;
   [[nodiscard]] QVariantMap render_diagnostics() const;
-  [[nodiscard]] QVariantMap ai_denoise_error() const { return ai_denoise_error_; }
   [[nodiscard]] QVariantMap render_error() const { return render_error_; }
   [[nodiscard]] QVariantMap render_progress() const { return render_progress_; }
   // Phase 7A R4: typed result of the last history/Version operation, owned by
@@ -526,7 +522,6 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void HistoryChanged();
   void RenderBusyChanged();
   void RenderDiagnosticsChanged();
-  void AiDenoiseErrorChanged();
   void RenderErrorChanged();
   void RenderProgressChanged();
   // Phase 6C-7: emitted when the backend adjustment snapshot is published.
@@ -567,8 +562,6 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     ApplyOpenLocal(uint elementId, uint imageId);
   void                     ApplyCloseLocal();
   void                     SyncViewportIdentity();
-  /// Publish the AI Denoise error of the backend when it changed (DN7).
-  void                     SyncAiDenoiseError();
   /// Publish the render error record of the backend when it changed and report a new record to
   /// the error record service (#1299).
   void                     SyncRenderError();
@@ -677,9 +670,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                 exif_iso_text_      = QString::fromUtf8("\xE2\x80\x94");
   QString                 exif_aperture_text_ = QString::fromUtf8("\xE2\x80\x94");
   QString                 exif_focal_text_    = QString::fromUtf8("\xE2\x80\x94");
-  QString                 auto_lens_make_;
-  /// The last published AI Denoise error, for the change signal of the property.
-  QVariantMap             ai_denoise_error_;
+  QString                      auto_lens_make_;
   /// The last published render error record, for the change signal of the property.
   QVariantMap                  render_error_;
   QPointer<ErrorRecordService> error_records_;
