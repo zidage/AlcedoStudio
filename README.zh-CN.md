@@ -198,6 +198,19 @@ alcedo-cli session stop
 - **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新），使用 Metal。
 - 内存至少 8 GB，大型图库建议 16 GB 或以上。
 
+## 常见功能需求（FAF）
+
+以下是用户最常提出的功能需求，每项都对应一个 issue。欢迎在 issue 中点 👍 或留言，说明你的使用场景。
+
+| 功能 | Issue |
+| --- | --- |
+| 在编辑界面为当前照片评分 | [#1321](https://github.com/zidage/AlcedoStudio/issues/1321) |
+| 白平衡吸管、HSL 吸管，以及 HSL 的橙色通道 | [#1323](https://github.com/zidage/AlcedoStudio/issues/1323) |
+| 一键重置照片的全部调整 | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
+| 对比视图支持缩放和平移 | [#1326](https://github.com/zidage/AlcedoStudio/issues/1326) |
+| 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
+| 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+
 ## 文档
 
 用户指南和开发者说明请见[文档网站](https://zidage.github.io/AlcedoStudio_docs/docs/intro)。从源码构建请参阅 [docs/build_from_source.md](docs/build_from_source.md)，各版本的更新说明位于 [docs/changelog/](docs/changelog/)。如需从终端、脚本或 AI 智能体控制 Alcedo Studio，请参阅 [alcedo-cli 文档](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md)（英文）。该文档属于 [alcedo-skills](https://github.com/zidage/alcedo-skills) 仓库中的智能体技能。

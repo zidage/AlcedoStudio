@@ -198,6 +198,19 @@ Paired with the `alcedo` skill in [alcedo-skills](https://github.com/zidage/alce
 - **macOS**: 13.3 or later, Apple Silicon (M1 or newer), using Metal.
 - Minimum 8 GB RAM; 16 GB or more recommended for large libraries.
 
+## Frequently Asked Features
+
+Features that users ask for most often. Each one has an issue: add a 👍 or a comment there to support it or to describe your use.
+
+| Feature | Issue |
+| --- | --- |
+| Rate the open photo in the editor | [#1321](https://github.com/zidage/AlcedoStudio/issues/1321) |
+| White balance eyedropper, HSL eyedropper, and an Orange HSL band | [#1323](https://github.com/zidage/AlcedoStudio/issues/1323) |
+| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
+| Zoom and pan in the comparison view | [#1326](https://github.com/zidage/AlcedoStudio/issues/1326) |
+| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
+| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+
 ## Documentation
 
 User guides and developer notes are available on the [documentation site](https://zidage.github.io/AlcedoStudio_docs/docs/intro). For building from source, see [docs/build_from_source.md](docs/build_from_source.md). Release notes are located in [docs/changelog/](docs/changelog/). To control Alcedo Studio from scripts, terminals, or AI agents, refer to the [alcedo-cli documentation](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md).
