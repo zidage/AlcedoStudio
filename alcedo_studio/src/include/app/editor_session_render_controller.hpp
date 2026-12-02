@@ -165,9 +165,10 @@ class EditorSessionRenderController final {
   /**
    * @brief The error record of the last frame of the open photo (#1299).
    *
-   * Each failed frame sets it from its message (`ErrorRecordFromMessage`, an unclassified text
-   * stops the photo); a ready frame of the photo and the load of another photo clear it. Each
-   * change emits `RenderErrorChanged`.
+   * A failed frame sets it from its message (`ErrorRecordFromMessage`). A text that no
+   * conversion knows sets it, with the photo scope, only for the first frame of the photo; a later
+   * frame that fails so keeps the frame on screen. A ready frame of the photo and the load of
+   * another photo clear it. Each change emits `RenderErrorChanged`.
    */
   [[nodiscard]] auto render_error() const -> std::optional<ErrorRecord>;
 

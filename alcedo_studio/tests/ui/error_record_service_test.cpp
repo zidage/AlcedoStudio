@@ -94,7 +94,7 @@ TEST(ErrorRecordServiceTest, FunctionRecordGoesToServiceMessageUnlessThePathShow
   ASSERT_EQ(notices.count(), 1);
   EXPECT_EQ(notices.front().front().toString(), status.messages.front());
 
-  // The export task entry and the AI Denoise alert show their records themselves.
+  // The AI Denoise alert and the comparison view show their records themselves.
   service.Report(out_of_memory, FunctionErrorDisplay::ReportingPath);
   EXPECT_EQ(status.messages.size(), 1);
   EXPECT_EQ(notices.count(), 1);
@@ -104,6 +104,22 @@ TEST(ErrorRecordServiceTest, FunctionRecordGoesToServiceMessageUnlessThePathShow
   ASSERT_EQ(status.messages.size(), 2);
   EXPECT_EQ(status.messages.back(), QStringLiteral("Export target folder is read-only."));
   EXPECT_FALSE(service.backend_error_visible());
+}
+
+TEST(ErrorRecordServiceTest, BurstOfOneFunctionCategoryGivesOneNotice) {
+  RecordingStatusSink status;
+  ErrorRecordService  service(&status);
+  QSignalSpy          notices(&service, &ErrorRecordService::functionErrorReported);
+
+  for (int i = 0; i < 500; ++i) {
+    service.Report(ThumbnailRecord("vmaCreateImage failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)"));
+  }
+  EXPECT_EQ(notices.count(), 1);
+  EXPECT_EQ(status.messages.size(), 1);
+
+  // Another category gives its own notice.
+  service.Report(ThumbnailRecord("vkResetFences failed: VK_ERROR_UNKNOWN (-13)"));
+  EXPECT_EQ(notices.count(), 2);
 }
 
 TEST(ErrorRecordServiceTest, PhotoRecordStaysOnThePhoto) {

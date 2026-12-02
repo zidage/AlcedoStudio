@@ -66,6 +66,12 @@ TEST(ErrorRecordTest, KernelModuleAndInventoryTextsGiveKernelMissing) {
            std::string("Render failed: Vulkan: the kernel lmmse_interpolate is not in the kernel "
                        "inventory. Kernel folder: C:/bin/vulkan. Searched folders: C:/bin/vulkan."),
            std::string("Vulkan: cannot read the kernel inventory C:/bin/vulkan/lmmse.inventory"),
+           std::string("Vulkan: the kernel name lmmse_interpolate is in lmmse.inventory and in "
+                       "demosaic.inventory of C:/bin/vulkan; a kernel name must be unique."),
+           std::string("Vulkan: the file is not a SPIR-V module (no SPIR-V magic number). "
+                       "Module: C:/bin/vulkan/lmmse.spv"),
+           std::string("Vulkan: the SPIR-V module has an instruction with a wrong word count at "
+                       "word 5. Module: C:/bin/vulkan/lmmse.spv"),
        }) {
     const ErrorRecord record = ErrorRecordFromMessage(message);
     EXPECT_EQ(record.category, ErrorCategory::KernelMissing) << message;

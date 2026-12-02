@@ -268,7 +268,7 @@ void EditorSessionRenderController::RouteSuspendedRefresh(const EditorSessionIde
   }
   if (full_frame) {
     // Re-render the current state as a QualityBase; its Ready result routes
-    // the refused detail patch (QualityBase gates every detail refresh). A
+    // the refused detail patch (each detail refresh waits for a QualityBase). A
     // detail deferred after the refusal is newer and is kept instead.
     if (detail.has_value()) {
       std::scoped_lock lock(mutex_);
@@ -469,14 +469,18 @@ void EditorSessionRenderController::NotifyRenderResult(
     if (denoise_failed) {
       SetAiDenoiseError(std::move(denoise_error), identity, state);
     }
-    // Every failed frame gives the record of its error (#1299); the controller selects the
-    // display position from its scope.
-    SetRenderError(ErrorRecordFromMessage(
-                       render_result.message.empty() ? "Render failed" : render_result.message,
-                       ErrorScope::Photo),
-                   identity, state);
-    if (state == EditorSessionState::Loading &&
-        MatchesActiveFirstFrame(render_result, identity, image_load_request)) {
+    // The record of the error (#1299); the controller selects the display position from its
+    // scope. A text that no conversion knows stops the photo only when it is the first frame:
+    // a later frame that fails so (an admission rejection, a stale request, a detail patch)
+    // leaves the frame on screen, as before.
+    const bool first_frame = state == EditorSessionState::Loading &&
+                             MatchesActiveFirstFrame(render_result, identity, image_load_request);
+    auto record = ErrorRecordFromMessage(
+        render_result.message.empty() ? "Render failed" : render_result.message, ErrorScope::Photo);
+    if (first_frame || record.category != ErrorCategory::Unclassified) {
+      SetRenderError(std::move(record), identity, state);
+    }
+    if (first_frame) {
       if (denoise_failed) {
         CompleteFirstFrame();
         return;

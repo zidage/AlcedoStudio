@@ -102,9 +102,13 @@ auto FindVulkanErrorText(std::string_view message) -> std::optional<VulkanErrorT
 // The texts of the kernel module and kernel inventory errors of the Vulkan shader module
 // registry and the kernel inventory (vulkan/vulkan_shader_module_registry.cpp,
 // vulkan/vulkan_kernel_inventory.cpp).
-constexpr std::array<std::string_view, 6> kKernelMissingTexts{
+constexpr std::array<std::string_view, 10> kKernelMissingTexts{
     "Vulkan: cannot read the kernel module ",
     "Vulkan: malformed kernel inventory line ",
+    "Vulkan: the kernel name ",
+    "Vulkan: the file is not a SPIR-V module",
+    "Vulkan: a SPIR-V entry point name has no end",
+    "Vulkan: the SPIR-V module has an instruction with a wrong word count",
     "Vulkan: the kernel module ",
     " is not in the kernel inventory.",
     "Vulkan: cannot read the kernel inventory ",

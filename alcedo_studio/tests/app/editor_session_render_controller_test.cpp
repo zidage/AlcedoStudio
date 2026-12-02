@@ -168,16 +168,42 @@ TEST_F(EditorSessionRenderControllerTest, FailedFrameSetsRenderErrorRecordAndRea
   EXPECT_EQ(render_->render_error()->scope, ErrorScope::Backend);
   EXPECT_EQ(count_changes(), 1);
 
-  // An unclassified render error stops the open photo.
-  render_settled_edit(false, "LibRaw: data corrupted");
+  // A later frame that fails with a text that no conversion knows (here an admission
+  // rejection) keeps the frame on screen and the record.
+  render_settled_edit(false, "Scheduler rejected the request");
   ASSERT_TRUE(render_->render_error().has_value());
-  EXPECT_EQ(render_->render_error()->category, ErrorCategory::Unclassified);
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::DeviceLost);
+  EXPECT_EQ(count_changes(), 1);
+
+  // A known error of the photo replaces it.
+  render_settled_edit(false,
+                      "ExecuteVulkanCameraColor: Develop color transform failed "
+                      "(singular_camera_matrix): singular camera matrix");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::ColorTransformFailed);
   EXPECT_EQ(render_->render_error()->scope, ErrorScope::Photo);
   EXPECT_EQ(count_changes(), 2);
 
   render_settled_edit(true, {});
   EXPECT_FALSE(render_->render_error().has_value());
   EXPECT_EQ(count_changes(), 3);
+}
+
+// #1299: a first frame that fails with an unknown text stops the photo: the record has the
+// photo scope, so the viewport alert shows it.
+TEST_F(EditorSessionRenderControllerTest, FailedFirstFrameWithUnknownTextGivesPhotoRecord) {
+  OpenImage();
+  auto* sched = dynamic_cast<EditorSessionBootstrapSchedulerPort*>(scheduler_.get());
+  ASSERT_NE(sched, nullptr);
+  ASSERT_FALSE(sched->scheduled().empty());
+  coordinator_->NotifySchedulerCompleted(sched->scheduled().front().request_id, false,
+                                         "LibRaw: data corrupted");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::Unclassified);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Photo);
+  EXPECT_TRUE(std::any_of(events_.begin(), events_.end(), [](const EditorRenderEvent& event) {
+    return event.kind == EditorRenderEventKind::RenderFailed;
+  }));
 }
 
 TEST_F(EditorSessionRenderControllerTest, QualityBaseFollowsInteractivePrimaryFirstFrame) {

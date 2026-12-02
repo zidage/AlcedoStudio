@@ -110,10 +110,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   void SetRuntimeBatchAcceleratorPreference(std::optional<AcceleratorBackendPreference> preference) {
     batch_accelerator_preference_ = preference;
   }
-  /// LUT resolver (the application LUT library) that projects opened later pass to their
-  /// render executors. Set once by the application module host before any project opens.
   /// The receiver of the error record of a failed accelerator preparation (#1299).
   void         SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
+  /// LUT resolver (the application LUT library) that projects opened later pass to their
+  /// render executors. Set once by the application module host before any project opens.
   void         SetLutResources(std::shared_ptr<const LutResourceResolver> resources) {
     lut_resources_ = std::move(resources);
   }

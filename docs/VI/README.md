@@ -748,10 +748,10 @@ error (the well scrolls), Copy, and a narrow viewport where the title wraps.
 ### `BackendErrorDialog.qml`
 
 - A modal popup over the blurred window, the size of the viewport alert column
-  plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`, as in the
-  mock of #1299: the title (one sentence that names the condition), Show Details with the detail well of the viewport alert (no Copy
-  icon in the well), and two buttons at the right: Copy Details (`normal`) and
-  Close (`light`). #1300 adds Use <backend> and Restart as the main action, and
+  plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`: the title
+  (one sentence that names the condition), Show Details with the detail well of
+  the viewport alert (no Copy icon in the well), and two buttons at the right:
+  Copy Details (`normal`) and Close (`light`). #1300 adds Use <backend> and Restart as the main action, and
   Retry and Quit.
 - `appModules.errorRecords` opens it: one dialog for each category in a
   session; a second category shows after the first closes.

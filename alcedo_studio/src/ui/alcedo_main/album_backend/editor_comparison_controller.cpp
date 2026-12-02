@@ -212,6 +212,18 @@ void EditorComparisonController::Refresh() {
     }
     return;
   }
+  // A pair that fails reports the record of its error (#1299). The view shows the error
+  // itself; a backend record also opens the backend error dialog.
+  const bool newly_failed =
+      next.status == alcedo::EditorComparisonStatus::Failed &&
+      (state_.status != alcedo::EditorComparisonStatus::Failed || state_.pair_id != next.pair_id ||
+       state_.operation_id != next.operation_id);
+  if (newly_failed && session_ != nullptr) {
+    if (auto* records = session_->error_records()) {
+      records->Report(alcedo::ErrorRecordFromMessage(next.error, alcedo::ErrorScope::Photo),
+                      FunctionErrorDisplay::ReportingPath);
+    }
+  }
   if (next.operation_id != state_.operation_id) {
     // A new comparison: fresh view defaults and the Version list of the image now open.
     ClearPair();

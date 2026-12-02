@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <deque>
@@ -21,7 +22,8 @@ namespace alcedo::ui {
 [[nodiscard]] auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText;
 
 /// Whether the path that reports a record shows a record with the function scope itself (the
-/// export task entry, the AI Denoise alert of the editor), or leaves it to the service message.
+/// AI Denoise alert of the editor, the comparison view, and the task entries of #1304), or leaves
+/// it to the service message.
 enum class FunctionErrorDisplay : std::uint8_t {
   ServiceMessage,
   ReportingPath,
@@ -35,7 +37,9 @@ enum class FunctionErrorDisplay : std::uint8_t {
  *
  * - photo: the reporting path shows it on the photo (thumbnail icon, editor viewport alert);
  * - function: the reporting path shows it in its task entry, or the service shows it as the
- *   service message (@ref functionErrorReported carries the text for the notice);
+ *   service message (@ref functionErrorReported carries the text for the notice). A record of
+ *   the category of the last notice within @ref kFunctionNoticeRepeatMs of it is logged only:
+ *   500 thumbnails that fail with one condition give one notice;
  * - backend: the backend error dialog. The dialog shows one time for each category in a session,
  *   from each path that reports it; a second category waits until the first dialog closes.
  *
@@ -53,6 +57,9 @@ class ErrorRecordService final : public QObject {
       bool backendErrorRetryPossible READ backend_error_retry_possible NOTIFY BackendErrorChanged)
 
  public:
+  /// The time after a notice in which a function record of the same category is logged only.
+  static constexpr qint64 kFunctionNoticeRepeatMs = 5000;
+
   /// @p status receives the service message of a function record; it can be null (tests).
   explicit ErrorRecordService(IUiStatusSink* status, QObject* parent = nullptr);
 
@@ -96,6 +103,9 @@ class ErrorRecordService final : public QObject {
   std::set<ErrorCategory>    reported_backend_categories_;
   std::optional<ErrorRecord> shown_backend_;
   std::deque<ErrorRecord>    waiting_backend_;
+  /// The category and the time of the last function notice.
+  std::optional<ErrorCategory> last_function_category_;
+  QElapsedTimer                last_function_notice_;
 };
 
 }  // namespace alcedo::ui

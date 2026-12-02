@@ -81,6 +81,12 @@ auto ErrorRecordService::Report(const ErrorRecord& record, FunctionErrorDisplay 
       if (function_display == FunctionErrorDisplay::ReportingPath) {
         break;
       }
+      if (last_function_category_ == record.category && last_function_notice_.isValid() &&
+          last_function_notice_.elapsed() < kFunctionNoticeRepeatMs) {
+        break;
+      }
+      last_function_category_ = record.category;
+      last_function_notice_.start();
       i18n::LocalizedText message = ErrorRecordTitle(record);
       if (message.IsEmpty()) {
         message = PL_TEXT("%1", record.detail);

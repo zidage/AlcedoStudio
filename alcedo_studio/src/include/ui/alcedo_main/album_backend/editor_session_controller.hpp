@@ -194,6 +194,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SetAlbumCatalog(IAlbumCatalog* album_catalog);
   /// The receiver of the error records of the editor renders (#1299); null in tests.
   void                     SetErrorRecordService(ErrorRecordService* records);
+  /// The receiver of the error records of the editor and its comparison view; null in tests.
+  [[nodiscard]] auto       error_records() const -> ErrorRecordService* { return error_records_; }
   void SetMaskThumbnailService(std::shared_ptr<alcedo::MaskThumbnailService> service);
   /// A LUT resource the open document may reference changed: the LUT library published a new
   /// inventory or root. Requests one Quality render of the current document without an edit;

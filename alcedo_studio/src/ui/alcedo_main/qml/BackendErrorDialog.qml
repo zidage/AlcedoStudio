@@ -26,7 +26,7 @@ Popup {
         copiedTimer.restart()
     }
 
-    visible: records !== null && records.backendErrorVisible
+    visible: records ? records.backendErrorVisible : false
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
