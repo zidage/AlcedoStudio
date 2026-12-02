@@ -1304,6 +1304,18 @@
         <translation>无法应用此照片的色彩配置文件</translation>
     </message>
     <message>
+        <source>The AI runtime cannot start</source>
+        <translation>无法启动 AI 运行时</translation>
+    </message>
+    <message>
+        <source>AI Mask failed</source>
+        <translation>AI 蒙版失败</translation>
+    </message>
+    <message>
+        <source>AI labels cannot be generated</source>
+        <translation>无法生成 AI 标签</translation>
+    </message>
+    <message>
         <source>The import cannot start</source>
         <translation>无法开始导入</translation>
     </message>

@@ -73,11 +73,13 @@ class EditorAiMaskTool final : public QObject {
   /// 1-based Open stage; 0 for an operation without stages.
   Q_PROPERTY(int busyStep READ busy_step NOTIFY busyChanged)
   Q_PROPERTY(int busyStepCount READ busy_step_count NOTIFY busyChanged)
-  Q_PROPERTY(QString errorText READ error_text NOTIFY messageChanged)
+  /// The error record of the last failure (ErrorRecordVariant, #1304); empty without one.
+  Q_PROPERTY(QVariantMap error READ error NOTIFY messageChanged)
   /// Why the last Open did not start: "notInstalled", "updateRequired", "needsNewerApplication",
   /// or "repairRequired" (the installed AI Mask model set); "" otherwise.
   Q_PROPERTY(QString modelSetState READ model_set_state NOTIFY toolChanged)
-  /// Why the last input made no step (Rejected or NotFound); not an error.
+  /// Why the last input made no step (Rejected or NotFound), or why Open did not start (no
+  /// image, no Color Grade node, no selected AI Mask); not an error.
   Q_PROPERTY(QString noticeText READ notice_text NOTIFY messageChanged)
   Q_PROPERTY(bool ownsLeftButton READ owns_left_button NOTIFY toolChanged)
   Q_PROPERTY(bool editingStoredMask READ editing_stored_mask NOTIFY toolChanged)
@@ -105,7 +107,8 @@ class EditorAiMaskTool final : public QObject {
   /// format, normalized analysis image coordinates).
   Q_PROPERTY(QVariantList promptSteps READ prompt_steps NOTIFY toolChanged)
   Q_PROPERTY(QString previewStatus READ preview_status NOTIFY previewChanged)
-  Q_PROPERTY(QString previewError READ preview_error NOTIFY previewChanged)
+  /// The error record of the last preview (ErrorRecordVariant, #1304); empty without one.
+  Q_PROPERTY(QVariantMap previewError READ preview_error NOTIFY previewChanged)
   /// The input that the pointer draws, or that waits for its model step (item coordinates,
   /// AiMaskInputOverlayItem map format); empty when there is none.
   Q_PROPERTY(QVariantMap liveInput READ live_input NOTIFY liveInputChanged)
@@ -169,7 +172,7 @@ class EditorAiMaskTool final : public QObject {
   [[nodiscard]] auto        busy_stage() const -> QString;
   [[nodiscard]] auto        busy_step() const -> int;
   [[nodiscard]] auto        busy_step_count() const -> int;
-  [[nodiscard]] auto error_text() const -> QString { return error_text_; }
+  [[nodiscard]] auto        error() const -> QVariantMap;
   [[nodiscard]] auto        model_set_state() const -> QString;
   [[nodiscard]] auto        notice_text() const -> QString { return notice_text_; }
   [[nodiscard]] auto        owns_left_button() const -> bool { return active_ && ready_; }
@@ -192,9 +195,7 @@ class EditorAiMaskTool final : public QObject {
   [[nodiscard]] auto prompt_steps() const -> QVariantList { return view_.prompt_steps; }
   [[nodiscard]] auto highlighted_person_box() const -> QRectF;
   [[nodiscard]] auto preview_status() const -> QString;
-  [[nodiscard]] auto preview_error() const -> QString {
-    return QString::fromStdString(preview_.error);
-  }
+  [[nodiscard]] auto preview_error() const -> QVariantMap;
   [[nodiscard]] auto live_input() const -> QVariantMap;
 
  signals:
@@ -279,8 +280,11 @@ class EditorAiMaskTool final : public QObject {
   using SessionOperation = std::function<AiMaskStepResult(AiMaskEditSession& session)>;
 
   void OpenFor(std::optional<MaskId> mask_id);
-  /// Shows the tool with @p error and no open edit, so Close dismisses it.
-  void ShowError(QString error);
+  /// Shows the tool with @p notice and no open edit, so Close dismisses it.
+  void               ShowNotice(QString notice);
+  /// Stops an Open that cannot start with @p notice (#1304): a missing precondition, not an
+  /// error.
+  void               Refuse(QString notice);
   void OnOpened(std::uint64_t serial, EditorAiMaskEditOpenResult opened);
   void OnAnalysisRendered(std::uint64_t serial, EditorAiMaskAnalysisResult analysis,
                           StartRequest request);
@@ -295,8 +299,12 @@ class EditorAiMaskTool final : public QObject {
   void OnSessionResult(const EditorSessionResult& result);
   void OnSessionStateChanged();
   /// Ends the tool: unloads the models on the worker and clears the GUI state.
-  void Close(QString error);
-  void Fail(QString error);
+  void               Close();
+  /// Stops the running operation with the record of @p detail (ErrorRecordFromMessageOr with
+  /// @p fallback) and reports it; the panel shows it (#1304).
+  void               Fail(ErrorCategory fallback, QString detail);
+  /// Reports @p record to the error record service of the editor; the panel shows it.
+  void               ReportRecord(const ErrorRecord& record);
   void               SetStage(AiMaskToolStage stage);
   /// Sets @p stage of the Open with @p serial from the worker thread.
   void               PostStage(std::uint64_t serial, AiMaskToolStage stage);
@@ -331,7 +339,7 @@ class EditorAiMaskTool final : public QObject {
   NodeId                                            grade_id_;
   std::optional<MaskId>                             mask_id_;
   AiMaskToolStage                                   stage_ = AiMaskToolStage::None;
-  QString                                           error_text_;
+  std::optional<ErrorRecord>                        error_;
   QString                                           notice_text_;
   /// Availability of the installed model set that stopped the last Open; kReady otherwise.
   AiMaskModelSetAvailability model_set_availability_ = AiMaskModelSetAvailability::kReady;

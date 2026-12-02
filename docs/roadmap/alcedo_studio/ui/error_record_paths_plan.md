@@ -90,3 +90,13 @@ after the import state change, so the notice replaces the import end message.
 | The project state or package cannot be saved after the import | `project_save_failed` with the exception or package text |
 
 `importStatus` and the task text keep their content for automation.
+### Part 4: AI Denoise, AI Mask, semantic labels (2026-12-02)
+
+AI Denoise render errors moved in part 1 (editor) and part 2 (export queue row). This part adds
+`ErrorRecordFromMessageOr(text, fallback)` (`error_record.hpp`): a known text keeps its category,
+another text gets the category of the path.
+
+| Path | Change |
+| --- | --- |
+| AI Mask tool | `error` (`ErrorRecordVariant`) replaces `errorText`, and `previewError` is a record too. The sidecar lease, the sidecar start, the model load, and the model status give `ai_runtime_unavailable`; the analysis image, the edit open, a failed step, the preview, and the commit give `ai_mask_failed`, or the category of a known text (a Vulkan error opens the backend error dialog). Each record is reported with `ReportingPath`; the panel badge shows the title with the detail as its tooltip (`AlertBadge.detail`). A missing precondition of Open (no image, no Color Grade node, no selected AI Mask) is a notice, not an error. |
+| Semantic labels | A start that does not run reports `ai_runtime_unavailable` (the runtime service, the runtime start, a runtime that is not ready) or `semantic_labels_failed` (no project, the GPU release, the model registration). A generation that labels no photo and has failures, and a failed model activation, report `semantic_labels_failed`. The task entry shows a record of a registered task; a failure before the task exists goes to the error notice. A cancel and "Activate an AI model" are not errors. |

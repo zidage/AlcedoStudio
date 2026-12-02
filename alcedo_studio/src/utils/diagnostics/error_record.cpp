@@ -52,6 +52,11 @@ constexpr std::array kCategoryRows{
                 false},
     CategoryRow{ErrorCategory::ProjectSaveFailed, "project_save_failed", ErrorScope::Function,
                 true},
+    CategoryRow{ErrorCategory::AiRuntimeUnavailable, "ai_runtime_unavailable", ErrorScope::Function,
+                true},
+    CategoryRow{ErrorCategory::AiMaskFailed, "ai_mask_failed", ErrorScope::Function, true},
+    CategoryRow{ErrorCategory::SemanticLabelsFailed, "semantic_labels_failed", ErrorScope::Function,
+                true},
 };
 
 auto RowOf(ErrorCategory category) -> const CategoryRow& {
@@ -260,6 +265,14 @@ auto ErrorRecordFromMessage(std::string_view message, ErrorScope unclassified_sc
   auto record  = MakeErrorRecord(ErrorCategory::Unclassified, std::move(detail));
   record.scope = unclassified_scope;
   return record;
+}
+
+auto ErrorRecordFromMessageOr(std::string_view message, ErrorCategory fallback) -> ErrorRecord {
+  ErrorRecord record = ErrorRecordFromMessage(message);
+  if (record.category != ErrorCategory::Unclassified) {
+    return record;
+  }
+  return MakeErrorRecord(fallback, std::string(message));
 }
 
 auto ErrorRecordFromException(const std::exception& error, ErrorScope unclassified_scope)

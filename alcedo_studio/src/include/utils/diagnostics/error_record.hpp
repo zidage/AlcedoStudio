@@ -63,6 +63,12 @@ enum class ErrorCategory : std::uint8_t {
   ImportFilesFailed,
   /// The project state or the project package cannot be saved (#1304).
   ProjectSaveFailed,
+  /// The AI sidecar runtime cannot start, or its models cannot be loaded (#1304).
+  AiRuntimeUnavailable,
+  /// AI Mask: a step, the analysis image, the preview, or the commit failed (#1304).
+  AiMaskFailed,
+  /// Semantic labels: the generation or the model activation failed (#1304).
+  SemanticLabelsFailed,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.
@@ -186,6 +192,17 @@ inline constexpr std::string_view kSmallestRenderOutOfDeviceMemoryText =
  */
 [[nodiscard]] auto ErrorRecordFromMessage(std::string_view message,
                                           ErrorScope unclassified_scope = ErrorScope::Function)
+    -> ErrorRecord;
+
+/**
+ * @brief The record of an error text of a path that has its own category (#1304):
+ *        @ref ErrorRecordFromMessage of @p message, and the record of @p fallback with
+ *        @p message as its detail when no conversion knows the text.
+ *
+ * A Vulkan text keeps its category, so a backend error of any path opens the backend error
+ * dialog.
+ */
+[[nodiscard]] auto ErrorRecordFromMessageOr(std::string_view message, ErrorCategory fallback)
     -> ErrorRecord;
 
 /// The record of @p error: @ref ErrorRecordFromMessage of its `what()` text. A `VulkanError`

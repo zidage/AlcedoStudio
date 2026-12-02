@@ -5,12 +5,14 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariantList>
 #include <chrono>
 #include <cstddef>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +22,7 @@
 #include "sleeve/storage.hpp"
 #include "storage/store/semantic/semantic_label_config.hpp"
 #include "ui/alcedo_main/album_backend/editor_gpu_resource_release.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
 namespace alcedo::ui {
@@ -70,6 +73,8 @@ class SemanticGenerationController final : public QObject {
                                QObject* parent = nullptr);
 
   void BindCollaborators(NikonHeRecoveryController* nikon);
+  /// The service that receives the error records of the generation and the activation (#1304).
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   /// Editor GPU release of the semantic generation holder. A generation calls `release` after its
   /// checks and before the sidecar boot and the job, continues from the release completion, and
   /// calls `resume` once when it ends: finished, cancelled, failed to start, or release failed.
@@ -150,7 +155,11 @@ class SemanticGenerationController final : public QObject {
   // Ends a start that did not reach the job with @p status: no running generation, no pending
   // items, no sidecar lease, the background task (when registered) finished as Canceled when
   // @p canceled and as Failed otherwise, and the editor GPU resumed.
-  void EndStart(i18n::LocalizedText status, bool canceled);
+  /// Ends a start that did not run. @p fallback: the category of the record of a failure
+  /// (ErrorRecordFromMessageOr of @p status, #1304); none for a cancel or a precondition.
+  void EndStart(i18n::LocalizedText status, bool canceled,
+                std::optional<ErrorCategory> fallback = std::nullopt);
+  void ReportRecord(const ErrorRecord& record, FunctionErrorDisplay display);
   // Calls the `resume` hook once when this generation holds the editor GPU release.
   void ResumeEditorGpu();
   void UpdateProgress(const SemanticGenerationProgress& progress);
@@ -186,6 +195,7 @@ class SemanticGenerationController final : public QObject {
   ModelDownloadController*                  model_download_   = nullptr;
   BackgroundTaskController*                 background_tasks_ = nullptr;
   IUiStatusSink*                            status_           = nullptr;
+  QPointer<ErrorRecordService>              error_records_;
   NikonHeRecoveryController*                nikon_            = nullptr;
   EditorGpuResourceReleaseHooks             editor_gpu_release_{};
   // True from the `release` call of a generation until its `resume` call.

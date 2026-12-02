@@ -149,7 +149,10 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
                               ErrorCategory::FileWriteFailed,
                               ErrorCategory::ImportFailed,
                               ErrorCategory::ImportFilesFailed,
-                              ErrorCategory::ProjectSaveFailed}) {
+                              ErrorCategory::ProjectSaveFailed,
+                              ErrorCategory::AiRuntimeUnavailable,
+                              ErrorCategory::AiMaskFailed,
+                              ErrorCategory::SemanticLabelsFailed}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());
@@ -208,6 +211,22 @@ TEST(ErrorRecordTest, StartFallbackCategoriesAreTheStartCheckAndTheCrashMarker) 
   EXPECT_TRUE(IsStartFallbackCategory(ErrorCategory::PreviousSessionCrashed));
   EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceLost));
   EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceCreateFailed));
+}
+
+// #1304: a path with its own category keeps a known text in its category (a backend error opens
+// the dialog from every path) and gives its own category to another text.
+TEST(ErrorRecordTest, FromMessageOrUsesTheFallbackForAnUnknownTextOnly) {
+  const ErrorRecord lost = ErrorRecordFromMessageOr(
+      "AI Mask: vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)", ErrorCategory::AiMaskFailed);
+  EXPECT_EQ(lost.category, ErrorCategory::DeviceLost);
+  EXPECT_EQ(lost.scope, ErrorScope::Backend);
+
+  const ErrorRecord other = ErrorRecordFromMessageOr("The segmentation sidecar is not running",
+                                                     ErrorCategory::AiMaskFailed);
+  EXPECT_EQ(other.category, ErrorCategory::AiMaskFailed);
+  EXPECT_EQ(other.scope, ErrorScope::Function);
+  EXPECT_TRUE(other.retry_possible);
+  EXPECT_EQ(other.detail, "The segmentation sidecar is not running");
 }
 
 TEST(ErrorRecordTest, LogLineStartsWithTheCategoryKey) {

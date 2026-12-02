@@ -260,6 +260,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       project_.get(), library_.get(), model_download_.get(), background_tasks_.get(),
       project_.get(), this);
   RecordConstruction("SemanticGenerationController", semantic_generation_.get());
+  semantic_generation_->SetErrorRecordService(error_records_.get());
   import_export_ =
       std::make_unique<ImportExportHandler>(project_.get(), library_.get(), folders_.get(),
                                             project_.get(), this);

@@ -56,6 +56,12 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("Some files cannot be imported");
     case ErrorCategory::ProjectSaveFailed:
       return PL_TEXT("The project cannot be saved");
+    case ErrorCategory::AiRuntimeUnavailable:
+      return PL_TEXT("The AI runtime cannot start");
+    case ErrorCategory::AiMaskFailed:
+      return PL_TEXT("AI Mask failed");
+    case ErrorCategory::SemanticLabelsFailed:
+      return PL_TEXT("AI labels cannot be generated");
     case ErrorCategory::Unclassified:
       break;
   }
