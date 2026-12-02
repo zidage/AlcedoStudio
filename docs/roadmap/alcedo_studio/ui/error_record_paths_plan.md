@@ -76,3 +76,17 @@ The missing source text of the thumbnail tile changes in part 6.
 | `ExportQueue` | A failed photo stays in the queue with its record, as a missing and an AI Denoise photo do, and joins the next run. |
 | Export panel | The status line of a failed row is the record title, with the detail as its tooltip. Manage shows for `ai_denoise_model_not_installed`. The red summary label is removed. |
 | Automation | `export.status` items of a failed photo have `error` (`category`, `scope`, `retry_possible`, `detail`). `error_summary` is the details of the records of the run, at most 8. |
+### Part 3: import (2026-12-02)
+
+The import has no task entry, and its failure texts went to `taskStatus` and `serviceMessage`,
+which the window does not show. Each error is now a record for the red error notice, reported
+after the import state change, so the notice replaces the import end message.
+
+| Error | Record |
+| --- | --- |
+| The import cannot start (`ImportToFolder` throws, for example a mounted destination folder) | `import_failed` with the exception text |
+| The import ends without a log snapshot | `import_failed` |
+| Files that cannot be read (`ImportLogSnapshot::metadata_failed_` without the unsupported, not selected, canceled, and Nikon HE files) | One `import_files_failed` record (`ImportFilesFailedRecord`, `app/import_service.hpp`); the detail names the count, then each file with its error text, at most 20 |
+| The project state or package cannot be saved after the import | `project_save_failed` with the exception or package text |
+
+`importStatus` and the task text keep their content for automation.

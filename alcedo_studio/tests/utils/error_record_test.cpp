@@ -129,16 +129,27 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::DeviceLost), "device_lost");
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::DeviceCreateFailed), "device_create_failed");
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::PreviousSessionCrashed), "previous_session_crashed");
-  for (const auto category :
-       {ErrorCategory::Unclassified, ErrorCategory::KernelMissing,
-        ErrorCategory::PipelineCompileFailed, ErrorCategory::DeviceCreateFailed,
-        ErrorCategory::DeviceLost, ErrorCategory::OutOfDeviceMemory, ErrorCategory::OutOfHostMemory,
-        ErrorCategory::GpuCallFailed, ErrorCategory::PreviousSessionCrashed,
-        ErrorCategory::StartCheckFailed, ErrorCategory::AiDenoiseModelNotInstalled,
-        ErrorCategory::AiDenoiseDeviceTooSlow, ErrorCategory::AiDenoiseRunFailed,
-        ErrorCategory::AiDenoiseSensorNotSupported, ErrorCategory::ColorTransformFailed,
-        ErrorCategory::SourceFileMissing, ErrorCategory::ExportFailed,
-        ErrorCategory::FileWriteFailed}) {
+  for (const auto category : {ErrorCategory::Unclassified,
+                              ErrorCategory::KernelMissing,
+                              ErrorCategory::PipelineCompileFailed,
+                              ErrorCategory::DeviceCreateFailed,
+                              ErrorCategory::DeviceLost,
+                              ErrorCategory::OutOfDeviceMemory,
+                              ErrorCategory::OutOfHostMemory,
+                              ErrorCategory::GpuCallFailed,
+                              ErrorCategory::PreviousSessionCrashed,
+                              ErrorCategory::StartCheckFailed,
+                              ErrorCategory::AiDenoiseModelNotInstalled,
+                              ErrorCategory::AiDenoiseDeviceTooSlow,
+                              ErrorCategory::AiDenoiseRunFailed,
+                              ErrorCategory::AiDenoiseSensorNotSupported,
+                              ErrorCategory::ColorTransformFailed,
+                              ErrorCategory::SourceFileMissing,
+                              ErrorCategory::ExportFailed,
+                              ErrorCategory::FileWriteFailed,
+                              ErrorCategory::ImportFailed,
+                              ErrorCategory::ImportFilesFailed,
+                              ErrorCategory::ProjectSaveFailed}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());

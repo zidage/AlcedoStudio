@@ -1304,6 +1304,18 @@
         <translation>无法应用此照片的色彩配置文件</translation>
     </message>
     <message>
+        <source>The import cannot start</source>
+        <translation>无法开始导入</translation>
+    </message>
+    <message>
+        <source>Some files cannot be imported</source>
+        <translation>部分文件无法导入</translation>
+    </message>
+    <message>
+        <source>The project cannot be saved</source>
+        <translation>无法保存项目</translation>
+    </message>
+    <message>
         <source>The source file of this photo is missing</source>
         <translation>此照片的源文件缺失</translation>
     </message>

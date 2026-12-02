@@ -306,10 +306,16 @@ class ImportExportHandler final : public QObject {
 
   /// Result of writing a finished import to the project on finalize_thread_.
   struct ImportFinalizeOutcome {
-    bool    state_saved_   = true;
-    bool    package_saved_ = true;
-    QString package_error_{};
+    bool        state_saved_   = true;
+    bool        package_saved_ = true;
+    QString     package_error_{};
+    /// The error text of a failed state save; empty when the save gave no text.
+    std::string state_error_{};
   };
+
+  /// Reports @p record to the error notice (#1304): the import has no task entry. After the
+  /// import state change, so the notice replaces the import end message.
+  void              ReportImportRecord(const ErrorRecord& record);
 
   void              StartImportResolvedPaths(std::vector<image_path_t> paths, bool preserveTarget,
                                              ImportCategoryMask allowedCategories,

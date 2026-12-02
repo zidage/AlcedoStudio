@@ -531,6 +531,13 @@ void ImportExportHandler::SubmitImportJob(const std::shared_ptr<ImportJob>& job,
     emit ImportStateChanged();
     emit importStateChanged();
     status_->SetTaskState(import_status_text_, 0, false);
+    ReportImportRecord(MakeErrorRecord(ErrorCategory::ImportFailed, e.what()));
+  }
+}
+
+void ImportExportHandler::ReportImportRecord(const ErrorRecord& record) {
+  if (error_records_ != nullptr) {
+    error_records_->Report(record);
   }
 }
 
@@ -921,6 +928,8 @@ void ImportExportHandler::FinishImport(const ImportResult& result) {
     emit ImportStateChanged();
     emit importStateChanged();
     status_->SetTaskState(import_status_text_, 0, false);
+    ReportImportRecord(MakeErrorRecord(ErrorCategory::ImportFailed,
+                                       "Import finished but no log snapshot is available."));
     return;
   }
 
@@ -962,6 +971,9 @@ void ImportExportHandler::FinishImport(const ImportResult& result) {
         project->GetSleeveService()->Sync();
         project->GetImagePoolService()->SyncWithStorage();
       }
+    } catch (const std::exception& e) {
+      outcome.state_saved_ = false;
+      outcome.state_error_ = e.what();
     } catch (...) {
       outcome.state_saved_ = false;
     }
@@ -1022,13 +1034,6 @@ void ImportExportHandler::CompleteImport(const ImportResult&                    
         result.imported_, result.duplicates_skipped, result.canceled_, result.excluded_type_,
         result.unsupported_, errors);
   }
-  if (!outcome.state_saved_) {
-    status_->SetServiceMessage(PL_TEXT("Import finished, but saving project state failed."));
-  } else if (!outcome.package_saved_) {
-    status_->SetServiceMessage(outcome.package_error_.isEmpty()
-                                   ? PL_TEXT("Import finished, but project packing failed.")
-                                   : PL_TEXT("%1", outcome.package_error_));
-  }
   import_running_     = false;
   import_canceling_   = false;
   import_phase_       = ImportPhaseState::Idle;
@@ -1048,6 +1053,24 @@ void ImportExportHandler::CompleteImport(const ImportResult&                    
 
   status_->SetTaskState(task_text, 100, false);
   status_->ScheduleIdleTaskStateReset(1800);
+
+  // The errors of the import go to the error notice (#1304), after the import end message.
+  if (!outcome.state_saved_) {
+    ReportImportRecord(MakeErrorRecord(
+        ErrorCategory::ProjectSaveFailed,
+        outcome.state_error_.empty()
+            ? std::string("Import finished, but saving project state failed.")
+            : "Import finished, but saving project state failed: " + outcome.state_error_));
+  } else if (!outcome.package_saved_) {
+    ReportImportRecord(
+        MakeErrorRecord(ErrorCategory::ProjectSaveFailed,
+                        outcome.package_error_.isEmpty()
+                            ? std::string("Import finished, but project packing failed.")
+                            : outcome.package_error_.toStdString()));
+  }
+  if (auto files_failed = ImportFilesFailedRecord(*snapshot)) {
+    ReportImportRecord(*files_failed);
+  }
 
   // Only files whose metadata import succeeded are in the library. Failed entries were
   // deleted by SyncImports, and unsupported Nikon HE files wait for recovery.

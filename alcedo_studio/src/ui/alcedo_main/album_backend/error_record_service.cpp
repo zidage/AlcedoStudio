@@ -50,6 +50,12 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("The photo cannot be exported");
     case ErrorCategory::FileWriteFailed:
       return PL_TEXT("The output file cannot be written");
+    case ErrorCategory::ImportFailed:
+      return PL_TEXT("The import cannot start");
+    case ErrorCategory::ImportFilesFailed:
+      return PL_TEXT("Some files cannot be imported");
+    case ErrorCategory::ProjectSaveFailed:
+      return PL_TEXT("The project cannot be saved");
     case ErrorCategory::Unclassified:
       break;
   }

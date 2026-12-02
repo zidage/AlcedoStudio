@@ -57,6 +57,12 @@ enum class ErrorCategory : std::uint8_t {
   ExportFailed,
   /// An output file cannot be prepared, encoded, checked, or moved to its place (#1304).
   FileWriteFailed,
+  /// Import: the import cannot start or cannot finish (#1304).
+  ImportFailed,
+  /// Import: files of an import cannot be read; the detail lists them (#1304).
+  ImportFilesFailed,
+  /// The project state or the project package cannot be saved (#1304).
+  ProjectSaveFailed,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.
