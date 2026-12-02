@@ -2650,6 +2650,10 @@ Original source files on disk will be kept.</source>
             <numerusform>%n stars</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Clear rating</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EditorFilmstripThumbnailCard</name>

@@ -67,6 +67,14 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   add(shortcut_id::kEditorRedo, "Redo", {Chord(Qt::Key_R, Qt::ControlModifier)});
   add(shortcut_id::kEditorSaveCurrentImage, "Save current image",
       {Chord(Qt::Key_S, Qt::ControlModifier)});
+  // Rating of the open photo (#1321). The bare digits 0 and 1 zoom the viewport and Ctrl+0
+  // fits the Nodes graph, so the rating keys take Alt.
+  add(shortcut_id::kEditorClearRating, "Clear rating", {Chord(Qt::Key_0, Qt::AltModifier)});
+  add(shortcut_id::kEditorRate1, "Rate 1 star", {Chord(Qt::Key_1, Qt::AltModifier)});
+  add(shortcut_id::kEditorRate2, "Rate 2 stars", {Chord(Qt::Key_2, Qt::AltModifier)});
+  add(shortcut_id::kEditorRate3, "Rate 3 stars", {Chord(Qt::Key_3, Qt::AltModifier)});
+  add(shortcut_id::kEditorRate4, "Rate 4 stars", {Chord(Qt::Key_4, Qt::AltModifier)});
+  add(shortcut_id::kEditorRate5, "Rate 5 stars", {Chord(Qt::Key_5, Qt::AltModifier)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

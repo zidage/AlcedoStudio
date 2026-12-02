@@ -322,6 +322,7 @@ ApplicationWindow {
         objectName: "imageActionsController"
         host: root
     }
+    readonly property alias editorImageRatingRevision: imageActionsController.editorImageRatingRevision
     readonly property alias projectLoadingOverlayVisible: projectLaunchController.projectLoadingOverlayVisible
     readonly property alias projectLaunchBusy: projectLaunchController.projectLaunchBusy
 
@@ -689,6 +690,10 @@ ApplicationWindow {
         imageActionsController.requestSetCardImageRating(item, rating)
     }
 
+    function requestSetOpenEditorImageRating(rating) {
+        imageActionsController.requestSetOpenEditorImageRating(rating)
+    }
+
     function requestSaveFocusedDescription(caption) {
         imageActionsController.requestSaveFocusedDescription(caption)
     }
@@ -1052,6 +1057,26 @@ ApplicationWindow {
                         && appModules.editorSession.closeInFlight !== true
         suppressWhileEditing: false
         onActivated: appModules.editorSession.PersistCurrentImage()
+    }
+
+    // Rating of the open photo (#1321): Clear rating, then Rate 1 to 5 stars. The index of a
+    // command is its rating.
+    Repeater {
+        model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
+                "editor.rate4", "editor.rate5"]
+
+        delegate: RegisteredShortcut {
+            required property int index
+            required property string modelData
+
+            objectName: "editorRatingShortcut" + index
+            commandId: modelData
+            activeScope: root.activeShortcutScope
+            commandEnabled: !appDialogs.anyDialogOpened()
+                            && appModules.editorSession
+                            && appModules.editorSession.hasImage === true
+            onActivated: root.requestSetOpenEditorImageRating(index)
+        }
     }
 
     // ── Accelerator preparation overlay ───────────────────────────────

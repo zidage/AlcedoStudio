@@ -4347,6 +4347,10 @@ Original source files on disk will be kept.</source>
         <source>Current image, not in this list</source>
         <translation>当前图像，不在此列表中</translation>
     </message>
+    <message>
+        <source>Clear rating</source>
+        <translation>清除评分</translation>
+    </message>
 </context>
 <context>
     <name>EditorFilmstripThumbnailCard</name>
