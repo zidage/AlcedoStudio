@@ -119,6 +119,15 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
 [[nodiscard]] auto MakeErrorRecord(ErrorCategory category, std::string detail) -> ErrorRecord;
 
 /**
+ * @brief True for a category that a start reports after it chose the fallback backend instead of
+ *        Vulkan: `start_check_failed` (#1302) and `previous_session_crashed` (#1303).
+ *
+ * The session of such a record runs on the fallback backend, so the backend error dialog offers
+ * Continue and Try Vulkan Again instead of Quit and Use <backend> and Restart.
+ */
+[[nodiscard]] auto IsStartFallbackCategory(ErrorCategory category) -> bool;
+
+/**
  * @brief The category of a failed Vulkan call from its operation and the name of its `VkResult`.
  *
  * The one mapping of Vulkan results; `vulkan::ToErrorRecord` (vulkan/vulkan_result.hpp) and

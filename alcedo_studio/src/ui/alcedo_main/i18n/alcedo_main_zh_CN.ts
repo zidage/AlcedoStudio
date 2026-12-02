@@ -5591,6 +5591,14 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <source>Use %1 and Restart</source>
         <translation>使用 %1 并重启</translation>
     </message>
+    <message>
+        <source>Try Vulkan Again</source>
+        <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>继续</translation>
+    </message>
 </context>
 <context>
     <name>ViewportRenderAlert</name>

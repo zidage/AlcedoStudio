@@ -229,6 +229,49 @@ category fail with the error of the real condition (`vulkan/vulkan_test_fault.hp
 folder without one module gives `kernel_missing`. `VulkanBackendErrorTest` finds the record of
 each render condition.
 
+#### 2.2.4 Vulkan start check in a child process (#1302, 2026-12-01)
+
+A start whose rule of 2.2.1 gives Vulkan with a fallback backend runs `alcedo-gpu-check --vulkan
+--pipeline-cache-folder <folder>` in a child process before it creates the Vulkan context. The
+child creates the device, compiles the pipeline of each catalog kernel, renders the built-in
+256 x 256 Bayer image through the Develop pass with LMMSE and highlight reconstruction, reads
+`develop.sensor_linear` back, and tests it. Then it writes the pipeline cache file of #1289. The
+GUI start and the headless host use one function, `editor_rhi::RunVulkanStartCheckForStart`.
+
+| Case | Result |
+| --- | --- |
+| Child passes | The pass is saved under `gpu/vulkanStartCheck/` with the driver identity of 2.2.2 and the application version. The start uses Vulkan. |
+| Pass saved for this driver identity and application version | No child. Log `result=saved ms=0`. |
+| Child crashes, reaches the time limit, or fails a test | The start writes the Vulkan start override with the category `start_check_failed` and the child output as detail, and uses the fallback backend (`source=start-check`). The GUI reports the record after the window shows; the headless host logs it. The next starts use the fallback through the override until the driver or the application version changes, or until Try Vulkan Again. |
+| Check program absent | Failure, as a crash. The installer has the program next to `alcedo_main`. |
+| `--editor-backend=vulkan`, an active override | No check: the first has no fallback, the second starts on the fallback. |
+| Backend error dialog of the record | Copy Details, Try Vulkan Again (removes the override and restarts), Continue (the session goes on on the fallback). |
+| Log line | `vulkan.start_check result=<saved\|passed\|failed> gpu="<device>" driver="<version>" ms=<time>`, with `reason="..."` after a failure. A child that did not print its device gives the driver identity as the GPU. |
+
+Test of the image: each value finite; the mean of each channel in the ramp area within 10 % of the
+raw value over the white level (`develop.sensor_linear` is camera RGB before the white balance);
+the mean in the highlight band within a factor of 2, with the clipped samples at 1. On the RTX 3080
+and on Iris Xe the means are equal: ramp 0.1340, 0.2679, 0.1786 against 0.1375, 0.2750, 0.1833
+(2.6 % below in each channel), band 0.2313, 0.4610, 0.3056 against 0.2323, 0.3814, 0.2806.
+
+Start times, release build, headless session start until the session is ready, with a warm driver
+cache and a pipeline cache file present (2026-12-01):
+
+| GPU | First start, with the check | Check | Second start, saved pass |
+| --- | --- | --- | --- |
+| NVIDIA GeForce RTX 3080 Laptop GPU, driver 610.62 | 2.03 s | 973 ms | 0.92 s |
+| Intel Iris Xe Graphics, driver 101.7092 (`ALCEDO_VULKAN_DEVICE=Intel`) | 1.25 s | 531 ms | 0.68 s |
+
+The debug build checks in 2.6 s on both GPUs (validation layer on).
+
+Limits: the child renders without a window, so a defect of the swapchain or of the Qt display path
+is outside the check (#1303 covers the crashes and hangs there). The saved pass belongs to the
+driver identity of all adapters, not to the Vulkan device that `ALCEDO_VULKAN_DEVICE` selects.
+
+Found 2026-12-01: a local build tree that still has the `.spv` and `.kernels` of a removed kernel
+group fails the check ("Vulkan kernel has no descriptor in VulkanKernelCatalog"). The installed
+kernel folder has an asset list and no such files; a clean build tree has none either.
+
 ### 2.3 Visible result at VK21 and later
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
@@ -6165,7 +6208,11 @@ Remaining defects or unavailable platforms:
 | `ALCEDO_EDITOR_BACKEND_START_FAILURES` | Environment variable that a GUI start gives the process it starts again on the next backend (2.2.3); the start removes it | one line `<backend>\t<error>` for each failed backend | #1301 |
 | Out of device memory retry | Renders of a backend with a device memory limit that run again after the GPU cache release | 1 | #1301 |
 | `gpu/acceleratorBackend` | QSettings key of the backend preference; on Windows with Vulkan the fallback backend of the Vulkan start (#1284) | `vulkan`, `opencl`, `cuda` (Windows); `metal`, `vulkan` (macOS) | current source, #1284 |
-| `gpu/vulkanStartOverride/category`, `detail`, `driverIdentity`, `appVersion` | QSettings keys of the Vulkan start override (#1300): the error category token and text that wrote it, and the driver identity and application version that end it | written by Use <backend> and Restart; removed when it ends | #1300 |
+| `gpu/vulkanStartOverride/category`, `detail`, `driverIdentity`, `appVersion` | QSettings keys of the Vulkan start override (#1300): the error category token and text that wrote it, and the driver identity and application version that end it | written by Use <backend> and Restart, and by a failed start check (#1302); removed when it ends | #1300 |
+| `gpu/vulkanStartCheck/driverIdentity`, `appVersion`, `device`, `driver`, `elapsedMs` | QSettings keys of the saved pass of the Vulkan start check (#1302); a start with the same driver identity and application version runs no child | written by a passed check; removed by a failed one | #1302 |
+| Start check time limit | The longest wait of the start for the check child; then the child is stopped | 30 s | #1302: all pipelines compiled in less than 1 s on the RTX 3080 with a cold driver cache; the limit must hold for a slow integrated GPU |
+| Start check image | The built-in image of the check | 256 x 256 RGGB Bayer: a ramp, a band at 0.25 with a disc clipped in each channel and one clipped in green | #1302: small for each GPU, large enough for the 2x2 cells and the highlight regions |
+| `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang`, `wrong_image` | #1302 |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |

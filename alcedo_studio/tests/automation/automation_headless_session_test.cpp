@@ -32,6 +32,8 @@
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/alcedo_main/automation/headless_host.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
 
 #ifndef ALCEDO_MAIN_PATH
 #error "ALCEDO_MAIN_PATH must name the alcedo_main program"
@@ -137,7 +139,7 @@ TEST_F(AutomationHeadlessSessionTest, StartPingStopRemovesSessionFile) {
 
 // #1301: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device), the saved fallback is CUDA,
 // and CUDA cannot start (CUDA_VISIBLE_DEVICES=-1): the host tries the other fallback backend and
-// comes up on OpenCL.
+// comes up on OpenCL. The start check of #1302 runs first and takes Vulkan out of the start.
 TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAfterVulkan) {
 #if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
   QTemporaryDir dir;
@@ -167,8 +169,7 @@ TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAft
 
   const QString log = ReadText(log_path);
   EXPECT_TRUE(log.contains(QStringLiteral("editor.backend=opencl"))) << log.toStdString();
-  EXPECT_TRUE(log.contains(QRegularExpression(QStringLiteral(
-      "editor\\.backend\\.start_failed backend=vulkan error_record category=device_create_failed"))))
+  EXPECT_TRUE(log.contains(QStringLiteral("error_record category=start_check_failed")))
       << log.toStdString();
   EXPECT_TRUE(log.contains(QRegularExpression(QStringLiteral(
       "editor\\.backend\\.start_failed backend=cuda error_record category=device_create_failed"))))
@@ -176,6 +177,85 @@ TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAft
 #else
   GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
 #endif
+}
+
+/// Starts a headless session without --editor-backend in the settings folder of @p dir, stops it,
+/// and returns its log (the headless log is written at the exit). @p fault: the test switch of the
+/// Vulkan start check child, or null.
+auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, const char* fault)
+    -> QString {
+  const QString     session_dir = dir.filePath(QStringLiteral("sessions"));
+  const QString     log_path    = dir.filePath(log_name);
+  const QStringList session_options{"--session-dir", session_dir, "--session", "ci", "--json"};
+  const QStringList host_options{"--settings-dir", dir.filePath(QStringLiteral("settings")),
+                                 "--log-file",     log_path,
+                                 "--host-binary",  QStringLiteral(ALCEDO_MAIN_PATH)};
+  if (fault != nullptr) {
+    qputenv(editor_rhi::kVulkanStartCheckTestFaultVariable, fault);
+  }
+  const CliRun start = RunCli(
+      session_options +
+      QStringList{"session", "start", "--headless", "--create", dir.path() + ",check_project"} +
+      host_options);
+  qunsetenv(editor_rhi::kVulkanStartCheckTestFaultVariable);
+  EXPECT_EQ(start.exit_code, 0) << start.stderr_text.toStdString();
+  EXPECT_EQ(RunCli(session_options + QStringList{"session", "stop"}).exit_code, 0);
+  return ReadText(log_path);
+}
+
+auto BackendLine(editor_rhi::EditorBackend backend) -> QString {
+  return QStringLiteral("editor.backend=") + QLatin1String(editor_rhi::ToString(backend));
+}
+
+// #1302: a Vulkan start check child that crashes or returns a wrong image gives the fallback
+// backend and the start_check_failed record; the next start uses the fallback through the start
+// override and starts no child.
+TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckStartsOnTheFallbackBackend) {
+  const auto fallback = editor_rhi::VulkanFallbackBackend(std::nullopt);
+  if (!editor_rhi::VulkanStartsEverySession() || !fallback.has_value()) {
+    GTEST_SKIP() << "this build starts no session on Vulkan with a fallback backend";
+  }
+  for (const char* fault : {"crash", "wrong_image"}) {
+    SCOPED_TRACE(fault);
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString first = StartAndStopReadLog(dir, QStringLiteral("first.log"), fault);
+    EXPECT_TRUE(first.contains(QStringLiteral("vulkan.start_check result=failed")))
+        << first.toStdString();
+    EXPECT_TRUE(first.contains(QStringLiteral("error_record category=start_check_failed")))
+        << first.toStdString();
+    EXPECT_TRUE(first.contains(BackendLine(*fallback))) << first.toStdString();
+
+    const QString second = StartAndStopReadLog(dir, QStringLiteral("second.log"), nullptr);
+    EXPECT_TRUE(second.contains(
+        QStringLiteral("editor.backend.start_override state=active category=start_check_failed")))
+        << second.toStdString();
+    EXPECT_FALSE(second.contains(QStringLiteral("vulkan.start_check"))) << second.toStdString();
+    EXPECT_TRUE(second.contains(BackendLine(*fallback))) << second.toStdString();
+  }
+}
+
+// #1302: a passed check is saved; the second start with the same GPU driver and application
+// version starts no child and uses Vulkan.
+TEST_F(AutomationHeadlessSessionTest, PassedVulkanStartCheckIsSavedForTheNextStart) {
+  if (!editor_rhi::VulkanStartsEverySession() ||
+      !editor_rhi::VulkanFallbackBackend(std::nullopt).has_value()) {
+    GTEST_SKIP() << "this build starts no session on Vulkan with a fallback backend";
+  }
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString first = StartAndStopReadLog(dir, QStringLiteral("first.log"), nullptr);
+  EXPECT_TRUE(first.contains(QStringLiteral("vulkan.start_check result=passed")))
+      << first.toStdString();
+  EXPECT_TRUE(first.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+      << first.toStdString();
+
+  const QString second = StartAndStopReadLog(dir, QStringLiteral("second.log"), nullptr);
+  EXPECT_TRUE(second.contains(QStringLiteral("vulkan.start_check result=saved")))
+      << second.toStdString();
+  EXPECT_TRUE(second.contains(QStringLiteral(" ms=0"))) << second.toStdString();
+  EXPECT_TRUE(second.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+      << second.toStdString();
 }
 
 /// Encode a 24x16 JPEG whose pixels depend on @p seed at @p path.

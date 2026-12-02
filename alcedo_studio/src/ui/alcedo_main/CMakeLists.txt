@@ -124,6 +124,7 @@ def_library(BackendStartService
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/backend_start_service.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/backend_start_service.hpp"
     PUBLIC_DEPS Qt6::Core ErrorRecordService EditorRhiBackendTypes EditorBackendStartOverride
+                EditorBackendStartCheck
     PRIVATE_DEPS AppDiagnostics
 )
 

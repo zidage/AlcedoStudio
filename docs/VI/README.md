@@ -755,6 +755,10 @@ error (the well scrolls), Copy, and a narrow viewport where the title wraps.
   retry only), Quit (`normal`), and Use <backend> and Restart (`light`, the
   main action, a session on Vulkan only). Without another backend Quit is
   `light`. The dialog has no Close.
+- A start record (#1302: the Vulkan start check failed, and the session runs on
+  the fallback backend) has Copy Details, Try Vulkan Again (`normal`), and
+  Continue (`light`, the main action) in place of Quit and Use <backend> and
+  Restart.
 - Settings > Acceleration: a stored Vulkan start override shows as one row,
   "Vulkan", the title of its error category, and Try Vulkan Again (`normal`).
 - `appModules.errorRecords` opens it: one dialog for each category in a

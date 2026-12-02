@@ -190,6 +190,13 @@ TEST(ErrorRecordTest, BackendStartFailureIsADeviceCreationFailure) {
             ErrorCategory::PipelineCompileFailed);
 }
 
+TEST(ErrorRecordTest, StartFallbackCategoriesAreTheStartCheckAndTheCrashMarker) {
+  EXPECT_TRUE(IsStartFallbackCategory(ErrorCategory::StartCheckFailed));
+  EXPECT_TRUE(IsStartFallbackCategory(ErrorCategory::PreviousSessionCrashed));
+  EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceLost));
+  EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceCreateFailed));
+}
+
 TEST(ErrorRecordTest, LogLineStartsWithTheCategoryKey) {
   const ErrorRecord record = MakeErrorRecord(ErrorCategory::DeviceLost, "lost");
   EXPECT_EQ(ErrorRecordLogLine(record),

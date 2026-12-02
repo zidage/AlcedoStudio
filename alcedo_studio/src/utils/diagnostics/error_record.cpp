@@ -268,6 +268,11 @@ auto ErrorRecordForBackendStartFailure(std::string_view error) -> ErrorRecord {
   return MakeErrorRecord(category, std::string(error));
 }
 
+auto IsStartFallbackCategory(ErrorCategory category) -> bool {
+  return category == ErrorCategory::StartCheckFailed ||
+         category == ErrorCategory::PreviousSessionCrashed;
+}
+
 auto ErrorDisplayPositionForScope(ErrorScope scope) -> ErrorDisplayPosition {
   switch (scope) {
     case ErrorScope::Photo:

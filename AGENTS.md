@@ -52,6 +52,10 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
   Restart" is the user's choice, not a fallback: it writes the Vulkan start override, and the
   starts without `--editor-backend` use the Settings fallback until the GPU driver or the
   application version changes, or until "Try Vulkan Again" in Settings > Acceleration.
+- The Vulkan start check (#1302) is part of the start fallback: before the first Vulkan start of a
+  GPU driver and application version, `alcedo-gpu-check --vulkan` runs in a child process. A
+  crash, the 30 s time limit, or a failed test writes the Vulkan start override with the category
+  `start_check_failed` and starts on the fallback backend; no second fallback path exists.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
   on Windows). The application always passes the backend of the start. It is to be removed (#488);

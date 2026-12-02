@@ -57,6 +57,7 @@
 #include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
@@ -358,12 +359,33 @@ int main(int argc, char* argv[]) {
       alcedo::editor_rhi::DecodeEditorBackendStartFailures(
           qgetenv(alcedo::editor_rhi::kEditorBackendStartFailuresVariable).toStdString());
   qunsetenv(alcedo::editor_rhi::kEditorBackendStartFailuresVariable);
-  // Before QApplication: the first backend whose probe passes. The Vulkan context is created
-  // here, because the OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application
-  // exists.
   std::vector<alcedo::editor_rhi::EditorBackend> start_candidates =
       alcedo::editor_rhi::WithoutFailedEditorBackends(
           alcedo::editor_rhi::EditorBackendStartCandidates(*start_choice), start_failures);
+
+  // The Vulkan start check in a child process (#1302): a Vulkan start with a fallback backend runs
+  // it unless a pass is saved for this GPU driver and application version. A failure writes the
+  // start override and removes Vulkan from the candidates; the window reports the record.
+  std::string                start_check_log;
+  std::optional<std::string> start_check_failure;
+  if (alcedo::editor_rhi::VulkanStartCheckApplies(*start_choice) &&
+      std::find(start_candidates.begin(), start_candidates.end(),
+                alcedo::editor_rhi::EditorBackend::Vulkan) != start_candidates.end()) {
+    QSettings  settings;
+    const auto check = alcedo::editor_rhi::RunVulkanStartCheckForStart(settings);
+    start_check_log  = alcedo::editor_rhi::VulkanStartCheckLogLine(
+        check, alcedo::editor_rhi::CurrentGpuDriverIdentity());
+    // The log file starts after QApplication; this line reaches stderr.
+    qCInfo(alcedo::diag::appLog, "%s", start_check_log.c_str());
+    if (check.state == alcedo::editor_rhi::VulkanStartCheckResult::State::Failed) {
+      start_check_failure = check.detail;
+      std::erase(start_candidates, alcedo::editor_rhi::EditorBackend::Vulkan);
+    }
+  }
+
+  // Before QApplication: the first backend whose probe passes. The Vulkan context is created
+  // here, because the OpenCL pairing needs Qt::AA_ShareOpenGLContexts before the application
+  // exists.
   {
     auto probe = alcedo::editor_rhi::StartFirstEditorBackend(
         start_candidates, alcedo::editor_rhi::ProbeEditorBackendBeforeApplication);
@@ -442,7 +464,9 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   editor_backend = *started_backend;
-  if (editor_backend != start_choice->backend) {
+  if (start_check_failure.has_value()) {
+    backend_source = "start-check";
+  } else if (editor_backend != start_choice->backend) {
     backend_source = start_choice->backend == alcedo::editor_rhi::EditorBackend::Vulkan
                          ? "vulkan-fallback"
                          : "start-fallback";
@@ -477,6 +501,9 @@ int main(int argc, char* argv[]) {
   if (!start_override_log.empty()) {
     // The line before QApplication reached stderr only.
     qCInfo(alcedo::diag::appLog, "%s", start_override_log.c_str());
+  }
+  if (!start_check_log.empty()) {
+    qCInfo(alcedo::diag::appLog, "%s", start_check_log.c_str());
   }
 
   // Platform window / taskbar fallback icon.
@@ -637,6 +664,15 @@ int main(int argc, char* argv[]) {
             << "automation.session.start.failed" << session_error;
         automation_session.reset();
       }
+    }
+
+    // The failed Vulkan start check of this start (#1302): the backend error dialog, with the
+    // output of the child as the detail.
+    if (start_check_failure.has_value()) {
+      QTimer::singleShot(0, &app, [&app_modules, detail = *start_check_failure]() {
+        app_modules.error_records()->Report(
+            alcedo::MakeErrorRecord(alcedo::ErrorCategory::StartCheckFailed, detail));
+      });
     }
 
     // A test entry point of the backend error dialog (#1300): --test-error-record=<category>

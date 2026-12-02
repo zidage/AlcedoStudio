@@ -14,9 +14,17 @@ if(ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED OR ALCEDO_VULKAN_ENABLED)
             ALCEDO_OPENCL_SHADER_SOURCE_ROOT="${ALCEDO_SRC_ROOT}")
     endif()
     if(ALCEDO_VULKAN_ENABLED)
-        # --vulkan reads the build kernel folder when no packaged folder exists.
-        target_link_libraries(alcedo_gpu_check PRIVATE VulkanContext)
+        # --vulkan reads the build kernel folder when no packaged folder exists. It renders the
+        # built-in Bayer image of the Vulkan start check through the Develop pass (#1302).
+        target_sources(alcedo_gpu_check PRIVATE vulkan_develop_check.cpp vulkan_develop_check.hpp)
+        target_link_libraries(alcedo_gpu_check PRIVATE
+            VulkanContext EditRuntimeVulkanPasses EditInput EditGraph)
         add_dependencies(alcedo_gpu_check AlcedoVulkanKernels)
+        # The Vulkan start check of the application runs this program from the folder of
+        # alcedo_main, so a build of the application builds it too.
+        if(TARGET alcedo_main)
+            add_dependencies(alcedo_main alcedo_gpu_check)
+        endif()
     endif()
     if(ALCEDO_METAL_ENABLED)
         target_link_libraries(alcedo_gpu_check PRIVATE MetalContext alcedo::metal_cpp)

@@ -1251,8 +1251,15 @@ application (#1300): it has no Close.
 | Buttons | `DialogActionButton`, `viewportAlertButtonHeight`, `controlRadiusSmall`, `fontSizeBody`, at the right, in this order; `spaceLg` above |
 | Copy Details | `normal`; reads "Copied" for `viewportAlertCopiedMs` |
 | Retry | `normal`; only for a record with a possible retry; closes the dialog, and the category can show again |
-| Quit | `normal`; `light` when the session has no other backend; closes the main window through its close check |
-| Use <backend> and Restart | `light`, the main action; only for a session on Vulkan with a fallback backend (`appModules.backendStart.otherBackendName`); writes the Vulkan start override, closes the main window through its close check, and starts the application again |
+| Quit | `normal`; `light` when the session has no other backend; closes the main window through its close check; not for a start record |
+| Use <backend> and Restart | `light`, the main action; only for a session on Vulkan with a fallback backend (`appModules.backendStart.otherBackendName`); writes the Vulkan start override, closes the main window through its close check, and starts the application again; not for a start record |
+| Try Vulkan Again | `normal`; only for a start record (`backendErrorAtStart`); removes the Vulkan start override, closes the main window through its close check, and starts the application again |
+| Continue | `light`, the main action; only for a start record; closes the dialog, and the session goes on on the fallback backend |
+
+A start record is a record that the start reports after it chose the fallback
+backend instead of Vulkan (`IsStartFallbackCategory`): `start_check_failed`
+(#1302) and `previous_session_crashed` (#1303). The session of such a record
+runs, so the dialog has Continue in place of Quit.
 
 Settings > Acceleration shows a stored Vulkan start override as one row under
 the backend list: "Vulkan", the title of the error category that wrote it, and

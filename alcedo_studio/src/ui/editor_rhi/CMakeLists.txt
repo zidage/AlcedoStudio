@@ -54,6 +54,15 @@ if(WIN32)
     target_link_libraries(EditorBackendStartOverride PRIVATE dxgi)
 endif()
 
+# The Vulkan start check in a child process (#1302): the child run, the saved pass, and the folder
+# of the Vulkan pipeline cache file that the check and the application share.
+def_library(EditorBackendStartCheck
+    SOURCES
+        "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_start_check.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_start_check.hpp"
+    PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes EditorBackendStartOverride
+)
+
 set(EDITOR_RHI_UNIFIED_VIEWPORT_SRCS
     ${EDITOR_RHI_STARTUP_SRCS}
     "${ALCEDO_EDITOR_RHI_ROOT}/lease_target_adapters.cpp"
@@ -117,7 +126,7 @@ def_library(EditorRhiViewport
         Qt6::OpenGL
         Qt6::ShaderTools
         opencv_core
-    PRIVATE_DEPS AppDiagnostics
+    PRIVATE_DEPS AppDiagnostics EditorBackendStartCheck
 )
 if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_CUDA)
@@ -189,6 +198,7 @@ def_library(EditorRhiHarnessLib
         Qt6::Quick
         Qt6::OpenGL
         Qt6::ShaderTools
+    PRIVATE_DEPS EditorBackendStartCheck
 )
 if(APPLE)
     set_source_files_properties(

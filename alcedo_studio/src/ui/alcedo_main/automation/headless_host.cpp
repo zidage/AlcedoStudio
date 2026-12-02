@@ -27,6 +27,7 @@
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
@@ -380,9 +381,23 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
   }
   // The backends of the start in order (#1284, #1301): Vulkan, its fallback, then the other
   // fallback backend of the build. --editor-backend has no fallback.
+  std::vector<editor_rhi::EditorBackend> start_candidates =
+      editor_rhi::EditorBackendStartCandidates(*start_choice);
+  // The Vulkan start check of the GUI start (#1302); a failure writes the start override and
+  // removes Vulkan from the candidates of this start.
+  if (editor_rhi::VulkanStartCheckApplies(*start_choice)) {
+    QSettings  settings;
+    const auto check = editor_rhi::RunVulkanStartCheckForStart(settings);
+    qCInfo(diag::appLog).noquote() << QString::fromStdString(editor_rhi::VulkanStartCheckLogLine(
+        check, editor_rhi::CurrentGpuDriverIdentity()));
+    if (check.state == editor_rhi::VulkanStartCheckResult::State::Failed) {
+      qCWarning(diag::gpuLog).noquote() << QString::fromStdString(ErrorRecordLogLine(
+          MakeErrorRecord(ErrorCategory::StartCheckFailed, check.detail)));
+      std::erase(start_candidates, editor_rhi::EditorBackend::Vulkan);
+    }
+  }
   const auto start = editor_rhi::StartFirstEditorBackend(
-      editor_rhi::EditorBackendStartCandidates(*start_choice),
-      [](editor_rhi::EditorBackend candidate) {
+      start_candidates, [](editor_rhi::EditorBackend candidate) {
         return StartHeadlessEditorBackend(candidate).toStdString();
       });
   for (const auto& failure : start.failures) {

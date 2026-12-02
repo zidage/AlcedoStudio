@@ -5,6 +5,7 @@
 #include "ui/editor_rhi/editor_startup.hpp"
 
 #include "ui/editor_rhi/vblank_update_gate.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
 
 // The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
 #if defined(_WIN32) && defined(HAVE_VULKAN)
@@ -311,12 +312,12 @@ auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string {
 
 void ConfigureVulkanPipelineCacheFolder() {
 #if defined(HAVE_VULKAN)
-  const QString cache_folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-  if (cache_folder.isEmpty()) {
+  // The Vulkan start check passes the same folder to its child (#1302).
+  const std::filesystem::path cache_folder = VulkanPipelineCacheFolder();
+  if (cache_folder.empty()) {
     return;
   }
-  alcedo::vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(
-      std::filesystem::path(cache_folder.toStdU16String()) / "vulkan_pipelines");
+  alcedo::vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(cache_folder);
 #endif
 }
 

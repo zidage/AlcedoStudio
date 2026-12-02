@@ -159,4 +159,8 @@ auto ErrorRecordService::backend_error_retry_possible() const -> bool {
   return shown_backend_.has_value() && shown_backend_->retry_possible;
 }
 
+auto ErrorRecordService::backend_error_at_start() const -> bool {
+  return shown_backend_.has_value() && IsStartFallbackCategory(shown_backend_->category);
+}
+
 }  // namespace alcedo::ui

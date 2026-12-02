@@ -10,7 +10,8 @@ import QtQuick.Layouts
 // opens the original error text. The dialog blocks the application: Use <backend> and Restart
 // writes the Vulkan start override and restarts on the fallback backend of Settings, Retry (a
 // category with a possible retry) closes the dialog, Copy Details copies the text, Quit closes the
-// main window.
+// main window. A record of a start that already runs on the fallback backend (#1302) has Continue,
+// which closes the dialog, and Try Vulkan Again, which removes the override and restarts.
 Popup {
     id: root
     objectName: "backendErrorDialog"
@@ -24,6 +25,9 @@ Popup {
     readonly property string detail: records ? records.backendErrorDetail : ""
     readonly property bool retryPossible: records ? records.backendErrorRetryPossible : false
     readonly property string otherBackend: backendStart ? backendStart.otherBackendName : ""
+    // A record of a start that runs on the fallback backend (#1302, #1303): Continue and Try Vulkan
+    // Again instead of Quit and Use <backend> and Restart.
+    readonly property bool atStart: records ? records.backendErrorAtStart : false
 
     // The host closes the main window; restartRequested restarts the application after the close.
     signal quitRequested()
@@ -231,8 +235,42 @@ Popup {
             }
 
             DialogActionButton {
+                objectName: "backendErrorDialogTryVulkanAgainButton"
+                kind: "normal"
+                visible: root.atStart
+                text: qsTr("Try Vulkan Again")
+                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
+                buttonHeight: appTheme.viewportAlertButtonHeight
+                buttonRadius: appTheme.controlRadiusSmall
+                font.pixelSize: appTheme.fontSizeBody
+                onClicked: {
+                    if (root.backendStart) {
+                        root.backendStart.tryVulkanAgain()
+                        root.restartRequested()
+                    }
+                }
+            }
+
+            DialogActionButton {
+                objectName: "backendErrorDialogContinueButton"
+                kind: "light"
+                visible: root.atStart
+                text: qsTr("Continue")
+                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
+                buttonHeight: appTheme.viewportAlertButtonHeight
+                buttonRadius: appTheme.controlRadiusSmall
+                font.pixelSize: appTheme.fontSizeBody
+                onClicked: {
+                    if (root.records) {
+                        root.records.dismissBackendError()
+                    }
+                }
+            }
+
+            DialogActionButton {
                 objectName: "backendErrorDialogQuitButton"
                 kind: root.otherBackend.length > 0 ? "normal" : "light"
+                visible: !root.atStart
                 text: qsTr("Quit")
                 buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
                 buttonHeight: appTheme.viewportAlertButtonHeight
@@ -244,7 +282,7 @@ Popup {
             DialogActionButton {
                 objectName: "backendErrorDialogUseOtherBackendButton"
                 kind: "light"
-                visible: root.otherBackend.length > 0
+                visible: root.otherBackend.length > 0 && !root.atStart
                 text: qsTr("Use %1 and Restart").arg(root.otherBackend)
                 buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceMd
                 buttonHeight: appTheme.viewportAlertButtonHeight
