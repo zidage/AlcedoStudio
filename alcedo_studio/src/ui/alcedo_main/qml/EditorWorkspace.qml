@@ -876,11 +876,14 @@ Item {
                             if (!root.viewportInputEnabled) {
                                 return
                             }
-                            if (event.key === Qt.Key_0 || event.key === Qt.Key_Home) {
+                            // The bare digits rate the open photo (editor.rate1 and the others
+                            // in Main), so the zoom keys are Home and Ctrl+1.
+                            if (event.key === Qt.Key_Home) {
                                 editorInteraction.resetView()
                                 event.accepted = true
-                            } else if (event.key === Qt.Key_1) {
-                                // 1:1 (actual pixels). Pro-editor convention.
+                            } else if (event.key === Qt.Key_1
+                                       && (event.modifiers & Qt.ControlModifier)) {
+                                // 1:1 (actual pixels).
                                 editorInteraction.zoomToActualPixels()
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

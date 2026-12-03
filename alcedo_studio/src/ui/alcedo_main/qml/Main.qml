@@ -1059,6 +1059,26 @@ ApplicationWindow {
         onActivated: appModules.editorSession.PersistCurrentImage()
     }
 
+    // Rating of the open photo (#1321): Clear rating, then Rate 1 to 5 stars. The index of a
+    // command is its rating.
+    Repeater {
+        model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
+                "editor.rate4", "editor.rate5"]
+
+        delegate: RegisteredShortcut {
+            required property int index
+            required property string modelData
+
+            objectName: "editorRatingShortcut" + index
+            commandId: modelData
+            activeScope: root.activeShortcutScope
+            commandEnabled: !appDialogs.anyDialogOpened()
+                            && appModules.editorSession
+                            && appModules.editorSession.hasImage === true
+            onActivated: root.requestSetOpenEditorImageRating(index)
+        }
+    }
+
     // ── Accelerator preparation overlay ───────────────────────────────
     AcceleratorPreparationOverlay {
         visible: appModules.project.acceleratorPreparing
