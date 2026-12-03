@@ -36,6 +36,8 @@ enum class ODTMethod : int {
   ACES_2_0   = 0,
   OPEN_DRT   = 1,
   FILM_PRINT = 2,
+  /// The Alcedo display transform (aldrt_display_transform_plan.md). Vulkan only.
+  ALDRT      = 3,
 };
 
 enum class EOTF : int {
@@ -154,6 +156,9 @@ inline auto ODTMethodFromString(std::string_view method_str) -> ODTMethod {
   if (method_str == "film_print") {
     return ODTMethod::FILM_PRINT;
   }
+  if (method_str == "aldrt") {
+    return ODTMethod::ALDRT;
+  }
   return ODTMethod::OPEN_DRT;
 }
 
@@ -165,6 +170,8 @@ inline auto ODTMethodToString(ODTMethod method) -> std::string {
       return "open_drt";
     case ODTMethod::FILM_PRINT:
       return "film_print";
+    case ODTMethod::ALDRT:
+      return "aldrt";
     default:
       return "open_drt";
   }
@@ -508,6 +515,34 @@ struct OpenDRTParams {
   float ts_s1_          = 0.0f;
 };
 
+/**
+ * @brief The resolved runtime of ALDRT for one display (aldrt::ResolveRuntime).
+ *
+ * Every value is equal for all pixels. The host reference (aldrt::RenderPixel) reads the values in
+ * double precision; the Vulkan parameter block holds them as floats. Each matrix is row major and
+ * maps a column vector.
+ */
+struct AldrtParams {
+  double                contrast       = 1.20;   ///< g: slope of the tone curve below the shoulder
+  double                mid_grey_out   = 0.10;   ///< display output of scene 0.18
+  double                purity         = 1.28;   ///< purity factor before the dye coupling
+  double                rolloff        = 1.90;   ///< power on the dye coupling
+  double                coupling       = 1.00;   ///< part of the dye coupling that is applied
+  double                hue_flow       = 0.80;   ///< rate of the hue flow in the shoulder
+  double                hue_flow_gamut = 0.70;   ///< rate of the hue flow from the display gamut
+  double                headroom       = 1.0;    ///< h: peak / reference white
+  double                tone_a         = 1.0;    ///< a of N' = a u / (u + b): the asymptote h
+  double                tone_b         = 9.0;    ///< b = h / mid_grey_out - 1
+  std::array<double, 9> ap1_to_render{};         ///< linear AP1 to the rendering basis
+  std::array<double, 9> render_to_norm{};        ///< rendering basis to the norm basis BT.2020
+  std::array<double, 9> render_to_display{};     ///< rendering basis to the display primaries
+  std::array<double, 3> plane_yellow{};          ///< unit vector of the log-ratio plane (575 nm)
+  std::array<double, 3> plane_green{};           ///< unit vector perpendicular to it (505 nm side)
+  /// cos and sin of half of each zero of the hue flow field.
+  std::array<double, 4> half_zero_cos{};
+  std::array<double, 4> half_zero_sin{};
+};
+
 struct TO_OUTPUT_Params {
   ODTMethod        method_               = ODTMethod::OPEN_DRT;
   ColorSpace       encoding_space_       = ColorSpace::REC709;
@@ -516,6 +551,8 @@ struct TO_OUTPUT_Params {
   float            display_linear_scale_ = 1.0f;
   ODTParams        aces_params_          = {};
   OpenDRTParams    open_drt_params_      = {};
+  /// Set when @ref method_ is @ref ODTMethod::ALDRT.
+  AldrtParams      aldrt_params_         = {};
   cv::Matx33f      limit_to_display_matx_ = cv::Matx33f::eye();
 };
 

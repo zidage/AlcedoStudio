@@ -316,6 +316,30 @@ class OpenClDrtFixture : public ::testing::Test {
   std::unique_ptr<OpenClRenderDevice> device_;
 };
 
+// ALDRT has a Vulkan implementation only (aldrt_display_transform_plan.md, section 2.6).
+TEST_F(OpenClDrtFixture, OpenClDrtReportsThatAldrtIsNotImplemented) {
+  auto params   = document_.Drt()->Params().Params();
+  params.method = DrtMethod::Aldrt;
+  document_.Drt()->Params().ReplaceParams(params);
+  plan_ = GraphCompiler::Compile(document_, input_.CompileSource(), RenderRequest{});
+  try {
+    (void)Render();
+    FAIL() << "OpenCL rendered a document with ALDRT";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on OpenCL."),
+              std::string::npos)
+        << error.what();
+  }
+  EXPECT_FALSE(device_->Workspace().IsRendering());
+  // The device renders the next document; the failure left no state behind.
+  params.method = DrtMethod::Aces20;
+  document_.Drt()->Params().ReplaceParams(params);
+  plan_             = GraphCompiler::Compile(document_, input_.CompileSource(), RenderRequest{});
+  const auto pixels = Download(*device_, Render());
+  ASSERT_FALSE(pixels.empty());
+  EXPECT_TRUE(AllFinite(pixels));
+}
+
 TEST_F(OpenClDrtFixture, FilmPrintMatchesCudaReferenceWithinTolerance) {
 #ifndef HAVE_CUDA
   GTEST_SKIP() << "CUDA reference is not enabled in this build.";

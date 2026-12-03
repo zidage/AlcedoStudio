@@ -5,8 +5,9 @@
 #define ALCEDO_VULKAN_DRT_LAYOUT_H
 
 // The 32-bit word positions of the DRT parameter block of the Vulkan display transform (plan
-// #1036, phase VK12). The block has the bytes of `OpenClToOutputParams` (11 096 bytes,
-// opencl_drt_gpu_params.hpp): `PackVulkanDrtParams` writes it, the Slang kernels of the group
+// #1036, phase VK12). The block starts with the bytes of `OpenClToOutputParams` (11 096 bytes,
+// opencl_drt_gpu_params.hpp); the ALDRT words follow them (aldrt_display_transform_plan.md, phase
+// AL1, Vulkan only). `PackVulkanDrtParams` writes it, the Slang kernels of the group
 // `drt` read it by device address. The kernels read each value by its word position (no buffer
 // record with struct members: the Intel pipeline rule of phase VK4).
 //
@@ -42,7 +43,7 @@
 #define ALCEDO_VK_DRT_TS_WORDS            11
 
 // --- The block ---
-#define ALCEDO_VK_DRT_METHOD              0  // int: 0 ACES 2.0, else OpenDRT
+#define ALCEDO_VK_DRT_METHOD              0  // int: 0 ACES 2.0, 3 ALDRT, else OpenDRT
 #define ALCEDO_VK_DRT_EOTF                1  // int: CE_TF_* of the display encoding
 #define ALCEDO_VK_DRT_ACES                2  // the ACES 2.0 parameters
 
@@ -162,6 +163,31 @@
 // The display encoding, from the block start.
 #define ALCEDO_VK_DRT_LIMIT_TO_DISPLAY    ALCEDO_VK_DRT_ODRT_END  // 9 floats, row major
 #define ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE (ALCEDO_VK_DRT_LIMIT_TO_DISPLAY + 9)
-#define ALCEDO_VK_DRT_WORDS               (ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE + 1)
+// The end of the words of OpenClToOutputParams.
+#define ALCEDO_VK_DRT_OPENCL_WORDS        (ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE + 1)
+
+// The ALDRT parameters (aldrt::ResolveRuntime), from the block start: floats. Each matrix is 9
+// floats, row major, out = M in.
+#define ALCEDO_VK_DRT_ALDRT               ALCEDO_VK_DRT_OPENCL_WORDS
+#define ALCEDO_VK_DRT_ALDRT_AP1_TO_RENDER (ALCEDO_VK_DRT_ALDRT + 0)
+#define ALCEDO_VK_DRT_ALDRT_RENDER_TO_NORM (ALCEDO_VK_DRT_ALDRT + 9)
+#define ALCEDO_VK_DRT_ALDRT_RENDER_TO_DISPLAY (ALCEDO_VK_DRT_ALDRT + 18)
+#define ALCEDO_VK_DRT_ALDRT_PLANE_YELLOW  (ALCEDO_VK_DRT_ALDRT + 27)  // 3 floats
+#define ALCEDO_VK_DRT_ALDRT_PLANE_GREEN   (ALCEDO_VK_DRT_ALDRT + 30)  // 3 floats
+#define ALCEDO_VK_DRT_ALDRT_HALF_ZERO_COS (ALCEDO_VK_DRT_ALDRT + 33)  // 4 floats
+#define ALCEDO_VK_DRT_ALDRT_HALF_ZERO_SIN (ALCEDO_VK_DRT_ALDRT + 37)  // 4 floats
+#define ALCEDO_VK_DRT_ALDRT_CONTRAST      (ALCEDO_VK_DRT_ALDRT + 41)  // g
+#define ALCEDO_VK_DRT_ALDRT_TONE_OFFSET   (ALCEDO_VK_DRT_ALDRT + 42)  // -g log2(0.18)
+#define ALCEDO_VK_DRT_ALDRT_TONE_A        (ALCEDO_VK_DRT_ALDRT + 43)
+#define ALCEDO_VK_DRT_ALDRT_TONE_B        (ALCEDO_VK_DRT_ALDRT + 44)
+#define ALCEDO_VK_DRT_ALDRT_HEADROOM      (ALCEDO_VK_DRT_ALDRT + 45)
+#define ALCEDO_VK_DRT_ALDRT_PURITY        (ALCEDO_VK_DRT_ALDRT + 46)
+#define ALCEDO_VK_DRT_ALDRT_ROLLOFF       (ALCEDO_VK_DRT_ALDRT + 47)
+#define ALCEDO_VK_DRT_ALDRT_COUPLING      (ALCEDO_VK_DRT_ALDRT + 48)
+#define ALCEDO_VK_DRT_ALDRT_HUE_FLOW      (ALCEDO_VK_DRT_ALDRT + 49)
+#define ALCEDO_VK_DRT_ALDRT_HUE_FLOW_GAMUT (ALCEDO_VK_DRT_ALDRT + 50)
+#define ALCEDO_VK_DRT_ALDRT_END           (ALCEDO_VK_DRT_ALDRT + 51)
+
+#define ALCEDO_VK_DRT_WORDS               ALCEDO_VK_DRT_ALDRT_END
 
 #endif

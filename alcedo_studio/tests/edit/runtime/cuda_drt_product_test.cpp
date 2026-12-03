@@ -365,6 +365,28 @@ TEST_F(CudaDrtProductFixture, ChangingDrtPeakLuminanceKeepsDevelopCacheAndReexec
             nullptr);
 }
 
+// ALDRT has a Vulkan implementation only (aldrt_display_transform_plan.md, section 2.6).
+TEST_F(CudaDrtProductFixture, CudaDrtReportsThatAldrtIsNotImplemented) {
+  auto document = CreateDefaultPipelineDocument();
+  gpu_dag_test::EnsureTestCameraProfile(document);
+  auto params   = document.Drt()->Params().Params();
+  params.method = DrtMethod::Aldrt;
+  document.Drt()->Params().ReplaceParams(params);
+  const auto plan = GraphCompiler::Compile(document, input_.CompileSource(), RenderRequest{});
+  try {
+    (void)device_.Execute(plan, input_, document);
+    FAIL() << "CUDA rendered a document with ALDRT";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on CUDA."),
+              std::string::npos)
+        << error.what();
+  }
+  EXPECT_FALSE(device_.Workspace().IsRendering());
+  params.method = DrtMethod::Aces20;
+  document.Drt()->Params().ReplaceParams(params);
+  EXPECT_FALSE(Render(document).empty());
+}
+
 TEST_F(CudaDrtProductFixture, CudaBackendFailureDoesNotEnterCpuImageProcessing) {
   auto document = CreateDefaultPipelineDocument();
   gpu_dag_test::EnsureTestCameraProfile(document);

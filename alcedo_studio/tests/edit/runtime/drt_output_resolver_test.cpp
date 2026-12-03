@@ -12,6 +12,7 @@
 #include <tuple>
 
 #include "edit/graph/drt_node_model.hpp"
+#include "edit/runtime/drt/aldrt_constants.hpp"
 
 namespace alcedo {
 namespace {
@@ -303,6 +304,76 @@ TEST(DrtOutputResolver, ResolveNodeThrowsWithCallerPrefixAndReadsNodeParameters)
   EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::OPEN_DRT);
   EXPECT_EQ(resolved.eotf_, ColorUtils::EOTF::HLG);
   EXPECT_EQ(resolved.peak_luminance_, 400.0f);
+}
+
+TEST(DrtOutputResolver, ResolveFillsTheAldrtRuntimeInThePrimariesOfTheEncodingSpace) {
+  DrtPayload payload;
+  payload.method         = DrtMethod::Aldrt;
+  payload.encoding_space = DrtColorSpace::P3D65;
+  payload.encoding_eotf  = DrtEotf::St2084;
+  // The limiting space is for ACES 2.0 only.
+  payload.limiting_space = DrtColorSpace::Rec709;
+  payload.peak_luminance = 1000.0f;
+  payload.aldrt.contrast = 1.5f;
+  ColorUtils::TO_OUTPUT_Params resolved;
+  std::string                  error;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &resolved, &error)) << error;
+  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::ALDRT);
+  EXPECT_EQ(resolved.encoding_space_, ColorUtils::ColorSpace::P3_D65);
+  EXPECT_EQ(resolved.display_linear_scale_, 203.0f);
+  EXPECT_EQ(resolved.limit_to_display_matx_, cv::Matx33f::eye());
+  const auto& aldrt = resolved.aldrt_params_;
+  EXPECT_EQ(aldrt.render_to_display, aldrt::kRenderToP3D65);
+  EXPECT_EQ(aldrt.ap1_to_render, aldrt::kAp1ToRender);
+  EXPECT_EQ(aldrt.render_to_norm, aldrt::kRenderToBt2020);
+  EXPECT_DOUBLE_EQ(aldrt.contrast, 1.5);
+  EXPECT_DOUBLE_EQ(aldrt.headroom, 1000.0 / 203.0);
+
+  // An export override replaces the encoding: Rec.709 sRGB is SDR.
+  const ExportColorProfileConfig srgb{ColorUtils::ColorSpace::REC709,
+                                      ColorUtils::EOTF::SRGB_PIECEWISE, 100.0f};
+  ASSERT_TRUE(DrtOutputResolver::Resolve(payload, &srgb, &resolved, &error)) << error;
+  EXPECT_EQ(resolved.aldrt_params_.render_to_display, aldrt::kRenderToRec709);
+  EXPECT_DOUBLE_EQ(resolved.aldrt_params_.headroom, 1.0);
+  EXPECT_EQ(resolved.display_linear_scale_, 1.0f);
+}
+
+TEST(DrtOutputResolver, AldrtWithoutRoomForMidGreyFailsAndKeepsTheOutput) {
+  DrtPayload payload;
+  payload.method         = DrtMethod::Aldrt;
+  payload.encoding_eotf  = DrtEotf::Linear;
+  payload.peak_luminance = 5.0f;
+  auto        output     = SentinelOutput();
+  std::string error;
+  EXPECT_FALSE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error));
+  EXPECT_NE(error.find("ALDRT: mid_grey_out"), std::string::npos) << error;
+  ExpectUnchanged(output);
+}
+
+TEST(DrtOutputResolver, ResolveNodeMethodGivesTheMethodOfTheDisplayTransform) {
+  auto node    = DrtNodeModel::MakeDefault(NodeId{"drt"});
+  auto payload = node->Params().Params();
+  for (const auto& [method, expected] :
+       {std::pair{DrtMethod::Aldrt, ColorUtils::ODTMethod::ALDRT},
+        std::pair{DrtMethod::Aces20, ColorUtils::ODTMethod::ACES_2_0},
+        std::pair{DrtMethod::OpenDrt, ColorUtils::ODTMethod::OPEN_DRT},
+        std::pair{DrtMethod::FilmPrint, ColorUtils::ODTMethod::FILM_PRINT}}) {
+    payload.method = method;
+    node->Params().ReplaceParams(payload);
+    EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"), expected);
+    EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"),
+              DrtOutputResolver::ResolveNode(*node, std::nullopt, "test").method_);
+  }
+  // Negative Scan shows its linear AP1 with the display transform of the resolver.
+  payload.method                    = DrtMethod::FilmPrint;
+  payload.film_print.print_material = "negative_scan";
+  node->Params().ReplaceParams(payload);
+  EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"),
+            DrtOutputResolver::ResolveNode(*node, std::nullopt, "test").method_);
+
+  payload.method = static_cast<DrtMethod>(9);
+  node->Params().ReplaceParams(payload);
+  EXPECT_THROW((void)DrtOutputResolver::ResolveNodeMethod(*node, "test"), std::runtime_error);
 }
 
 }  // namespace

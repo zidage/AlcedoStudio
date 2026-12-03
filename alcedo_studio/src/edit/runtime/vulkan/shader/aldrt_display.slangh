@@ -1,0 +1,212 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+// ALDRT, the Alcedo display transform, for one pixel (aldrt_display_transform_plan.md, phase AL1,
+// section 5.3). The stages are those of the host reference aldrt::RenderPixel
+// (edit/runtime/drt/aldrt_runtime.cpp); this form is an algebraic rewrite of it for speed:
+//
+// - The logarithms and exponentials are base 2 (the GLSL.std.450 exp2 and log2). The log ratios of
+//   the purity and hue stages are in log2 units, so the fade radius of the hue flow is divided by
+//   ln 2. The kernel test compares the result with the host reference.
+// - Each constant integer power is a chain of multiplications; each root 1/n is exp2(log2(x) / n).
+// - The hue flow field takes the half angle of the log-ratio point from its coordinates, with no
+//   atan2: the field is a product of four sines of half angles, each linear in the unit vector
+//   (cos(theta/2), sin(theta/2)), so the sign of that vector does not change the product.
+// - The smooth cap has the form that does not overflow: L min(r, 1) / (1 + min(r, 1/r)^n)^(1/n).
+//
+// The pixel path has no loop, no table read, and no branch on a pixel value (only selects). The
+// parameters are the ALDRT words of edit/runtime/vulkan/vulkan_drt_layout.h, read by device
+// address and word position.
+
+#pragma once
+
+#include "edit/runtime/vulkan/vulkan_drt_layout.h"
+#include "vulkan/shader/math.slangh"
+
+static const float kAldrtEpsilon        = 1e-10f;
+static const float kAldrtTiny           = 1e-30f;
+static const float kAldrtReachLimit     = 0.995f;          // 1 - the reach floor 0.005
+static const float kAldrtHueFlowGain    = 3.14159265358979f;  // 180 degrees
+static const float kAldrtDepthFloorLog2 = 1.4426950409e-4f;   // 1e-4 / ln 2
+static const float kAldrtFade2Log2      = 0.0468308022f;       // (0.15 / ln 2)^2
+
+static float AldrtF(uint64_t block, int word) { return *((float*)(block + uint64_t(word) * 4u)); }
+
+// M v of a row-major matrix of nine words from `word`.
+static float3 AldrtMul(uint64_t block, int word, float3 v) {
+  return float3(AldrtF(block, word + 0) * v.x + AldrtF(block, word + 1) * v.y +
+                    AldrtF(block, word + 2) * v.z,
+                AldrtF(block, word + 3) * v.x + AldrtF(block, word + 4) * v.y +
+                    AldrtF(block, word + 5) * v.z,
+                AldrtF(block, word + 6) * v.x + AldrtF(block, word + 7) * v.y +
+                    AldrtF(block, word + 8) * v.z);
+}
+
+static float3 AldrtWord3(uint64_t block, int word) {
+  return float3(AldrtF(block, word), AldrtF(block, word + 1), AldrtF(block, word + 2));
+}
+
+static float AldrtMax3(float3 v) { return max(v.x, max(v.y, v.z)); }
+static float AldrtMin3(float3 v) { return min(v.x, min(v.y, v.z)); }
+
+static float3 AldrtPow4(float3 x) {
+  const float3 x2 = x * x;
+  return x2 * x2;
+}
+static float AldrtPow4(float x) {
+  const float x2 = x * x;
+  return x2 * x2;
+}
+static float3 AldrtPow8(float3 x) {
+  const float3 x4 = AldrtPow4(x);
+  return x4 * x4;
+}
+static float3 AldrtPow16(float3 x) {
+  const float3 x8 = AldrtPow8(x);
+  return x8 * x8;
+}
+static float AldrtPow16(float x) {
+  const float x4 = AldrtPow4(x);
+  const float x8 = x4 * x4;
+  return x8 * x8;
+}
+static float3 AldrtPow32(float3 x) {
+  const float3 x16 = AldrtPow16(x);
+  return x16 * x16;
+}
+static float3 AldrtPow64(float3 x) {
+  const float3 x32 = AldrtPow32(x);
+  return x32 * x32;
+}
+
+// cap(x, L, n) = x / (1 + (x / L)^n)^(1/n) for x >= 0, in the form that does not overflow:
+// with r = x / L, L min(r, 1) / (1 + min(r, 1/r)^n)^(1/n).
+static float3 AldrtSoftCap32(float3 x, float limit) {
+  const float3 r = max(x, 0.0f) / limit;
+  const float3 s = min(r, 1.0f / r);
+  return limit * min(r, 1.0f) / exp2(log2(1.0f + AldrtPow32(s)) * (1.0f / 32.0f));
+}
+static float3 AldrtSoftCap16(float3 x) {
+  const float3 r = max(x, 0.0f);
+  const float3 s = min(r, 1.0f / r);
+  return min(r, 1.0f) / exp2(log2(1.0f + AldrtPow16(s)) * (1.0f / 16.0f));
+}
+static float AldrtSoftCap16(float x) {
+  const float r = max(x, 0.0f);
+  const float s = min(r, 1.0f / r);
+  return min(r, 1.0f) / exp2(log2(1.0f + AldrtPow16(s)) * (1.0f / 16.0f));
+}
+static float AldrtSoftCap4(float x) {
+  const float r = max(x, 0.0f);
+  const float s = min(r, 1.0f / r);
+  return min(r, 1.0f) / sqrt(sqrt(1.0f + AldrtPow4(s)));
+}
+
+// The brilliance: power mean (p 16) of the channels in the norm basis.
+static float AldrtBrilliance(uint64_t block, float3 render) {
+  const float3 b = AldrtMul(block, ALCEDO_VK_DRT_ALDRT_RENDER_TO_NORM, render);
+  const float  m = max(AldrtMax3(b), kAldrtEpsilon);
+  const float3 p = AldrtPow16(max(b, 0.0f) / m);
+  return m * exp2(log2((p.x + p.y + p.z) * (1.0f / 3.0f)) * (1.0f / 16.0f));
+}
+
+// The smooth minimum (p 8) of the dye coupling.
+static float AldrtSmoothMin(float3 v) {
+  const float  m = max(AldrtMin3(v), kAldrtEpsilon);
+  const float3 p = AldrtPow8(m / max(v, kAldrtEpsilon));
+  return m * exp2(log2((p.x + p.y + p.z) * (1.0f / 3.0f)) * (-1.0f / 8.0f));
+}
+
+// The p-norm (p 64) of non-negative values.
+static float AldrtNorm64(float3 v) {
+  const float  m = max(AldrtMax3(v), kAldrtEpsilon);
+  const float3 p = AldrtPow64(v / m);
+  return m * exp2(log2(p.x + p.y + p.z) * (1.0f / 64.0f));
+}
+
+// Display-linear RGB of one pixel of linear AP1: the display primaries, 1.0 = reference white.
+static float3 AldrtDisplayPixel(float3 ap1, uint64_t block) {
+  const float g = AldrtF(block, ALCEDO_VK_DRT_ALDRT_CONTRAST);
+  const float a = AldrtF(block, ALCEDO_VK_DRT_ALDRT_TONE_A);
+  const float b = AldrtF(block, ALCEDO_VK_DRT_ALDRT_TONE_B);
+  const float h = AldrtF(block, ALCEDO_VK_DRT_ALDRT_HEADROOM);
+
+  // 1. Reach: every channel at least 0.005 of the largest channel.
+  const float3 input   = AldrtMul(block, ALCEDO_VK_DRT_ALDRT_AP1_TO_RENDER, ap1);
+  const float  top_raw = AldrtMax3(input);
+  const float  top     = max(top_raw, kAldrtEpsilon);
+  const float3 R       = top * (1.0f - AldrtSoftCap32((top - input) / top, kAldrtReachLimit));
+
+  // 2. Brilliance and its tone curve N' = a u / (u + b), u = 2^(g log2 N + offset).
+  const float N     = AldrtBrilliance(block, R);
+  const float l_N   = log2(max(N, kAldrtEpsilon));
+  const float l_u   = g * l_N + AldrtF(block, ALCEDO_VK_DRT_ALDRT_TONE_OFFSET);
+  const float u     = exp2(l_u);
+  const float ub    = u + b;
+  const float N_out = a * u / ub;
+  const float t     = u / ub;
+  // 1 - t^2 = (1 - t)(1 + t) with 1 - t = b / (u + b).
+  const float one_minus_t2 = (b / ub) * (1.0f + t);
+
+  // 3. Purity: the secant of log2 of the tone curve between the smallest channel and N.
+  const float3 l_R      = log2(max(R, kAldrtEpsilon));
+  const float  low      = AldrtSmoothMin(R);
+  const float  depth    = max(l_N - log2(max(low, kAldrtEpsilon)), kAldrtDepthFloorLog2);
+  const float  g_depth  = g * depth;
+  const float  u_low    = exp2(l_u - g_depth);
+  const float  secant   = 1.0f - (log2(ub) - log2(u_low + b)) / g_depth;
+  const float  coupled  = 1.0f - AldrtF(block, ALCEDO_VK_DRT_ALDRT_COUPLING) * (1.0f - secant);
+  const float  k        = AldrtF(block, ALCEDO_VK_DRT_ALDRT_PURITY) *
+                    exp2(AldrtF(block, ALCEDO_VK_DRT_ALDRT_ROLLOFF) * log2(max(coupled, kAldrtTiny)));
+
+  // 3b. Hue flow. cp: the log ratios (log2 units) in the plane perpendicular to (1, 1, 1).
+  const float3 yellow  = AldrtWord3(block, ALCEDO_VK_DRT_ALDRT_PLANE_YELLOW);
+  const float3 green   = AldrtWord3(block, ALCEDO_VK_DRT_ALDRT_PLANE_GREEN);
+  const float3 cp      = l_R - (l_R.x + l_R.y + l_R.z) * (1.0f / 3.0f);
+  const float  pa      = dot(cp, yellow);
+  const float  pb      = dot(cp, green);
+  const float  radius2 = pa * pa + pb * pb;
+  // The unit vector (cos(theta/2), sin(theta/2)) up to its sign: (r + pa, pb) or (pb, r - pa),
+  // the one without cancellation.
+  const float  radius  = sqrt(radius2);
+  const float2 half_v  = pa >= 0.0f ? float2(radius + pa, pb) : float2(pb, radius - pa);
+  const float2 half_u  = half_v / max(length(half_v), kAldrtTiny);
+  float        field   = kAldrtHueFlowGain;
+  [ForceUnroll]
+  for (int i = 0; i < 4; ++i) {
+    field *= half_u.y * AldrtF(block, ALCEDO_VK_DRT_ALDRT_HALF_ZERO_COS + i) -
+             half_u.x * AldrtF(block, ALCEDO_VK_DRT_ALDRT_HALF_ZERO_SIN + i);
+  }
+  // The part of the purity that the display gamut stage keeps, from the colour before the flow.
+  const float3 c0    = k * cp;
+  const float3 r0    = exp2(c0 - AldrtMax3(c0));
+  const float3 d0    = AldrtMul(block, ALCEDO_VK_DRT_ALDRT_RENDER_TO_DISPLAY,
+                                r0 * (N_out / AldrtBrilliance(block, r0)));
+  const float  g0    = max(N_out, kAldrtEpsilon);
+  const float  D0    = AldrtNorm64(max((g0 - d0) / g0, 0.0f));
+  const float  q     = AldrtSoftCap16(D0) / max(D0, kAldrtEpsilon);
+  const float  keep  = exp2(AldrtF(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW) *
+                               log2(max(one_minus_t2, kAldrtTiny)) +
+                           AldrtF(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW_GAMUT) *
+                               log2(max(q, kAldrtTiny)));
+  const float  shift = (1.0f - keep) * field * radius2 / (radius2 + kAldrtFade2Log2);
+  const float  cs    = AlcedoCos(shift);
+  const float  sn    = AlcedoSin(shift);
+  const float3 c2    = k * ((pa * cs - pb * sn) * yellow + (pa * sn + pb * cs) * green);
+  const float3 rho2  = exp2(c2 - AldrtMax3(c2));
+  const float3 R2    = rho2 * (N_out / AldrtBrilliance(block, rho2));
+
+  // 4. Display gamut: each channel below the grey of equal brilliance takes the cap. Then the
+  //    peak limiter keeps the part phi of the excess that the room below the peak permits.
+  const float3 d_in   = AldrtMul(block, ALCEDO_VK_DRT_ALDRT_RENDER_TO_DISPLAY, R2);
+  const float  grey   = max(N_out, kAldrtEpsilon);
+  const float3 d      = grey * (1.0f - AldrtSoftCap16(max((grey - d_in) / grey, 0.0f))) +
+                   max(d_in - grey, 0.0f);
+  const float  E      = AldrtNorm64(max((d - grey) / grey, 0.0f));
+  const float  room   = max(h / grey - 1.0f, 0.0f);
+  const float  phi    = AldrtSoftCap4(room / max(E, kAldrtEpsilon));
+  const float3 result = d * ((1.0f + E * phi) / (1.0f + E));
+  // A colour with no positive channel in the rendering basis, or with no brilliance, is black.
+  return (top_raw > 0.0f && N > kAldrtEpsilon) ? result : float3(0.0f);
+}

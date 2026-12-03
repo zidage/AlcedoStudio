@@ -30,6 +30,8 @@ auto MethodToString(DrtMethod method) -> const char* {
       return "aces_2_0";
     case DrtMethod::FilmPrint:
       return "film_print";
+    case DrtMethod::Aldrt:
+      return "aldrt";
     case DrtMethod::OpenDrt:
     default:
       return "open_drt";
@@ -42,6 +44,9 @@ auto MethodFromString(std::string_view text) -> DrtMethod {
   }
   if (text == "film_print") {
     return DrtMethod::FilmPrint;
+  }
+  if (text == "aldrt") {
+    return DrtMethod::Aldrt;
   }
   return DrtMethod::OpenDrt;
 }
@@ -515,7 +520,7 @@ auto DrtParamsModel::IsDefault() const -> bool {
            payload.encoding_space == DrtColorSpace::Rec709 &&
            payload.encoding_eotf == DrtEotf::Gamma22 && payload.peak_luminance == 100.0f &&
            payload.diffusion_strength == kDiffusionStrengthMin &&
-           payload.film_format == FilmFormat::Film35mm;
+           payload.film_format == FilmFormat::Film35mm && payload.aldrt == AldrtParams{};
   });
 }
 
@@ -577,6 +582,20 @@ auto DrtParamsModel::FilmPrint() const -> FilmPrintParams {
 
 auto DrtParamsModel::FilmFormat() const -> alcedo::FilmFormat {
   return Read([](const DrtPayload& payload) { return payload.film_format; });
+}
+
+auto DrtParamsModel::Aldrt() const -> AldrtParams {
+  return Read([](const DrtPayload& payload) { return payload.aldrt; });
+}
+
+void DrtParamsModel::ApplyAldrtValue(AldrtField field, float value) {
+  // Validate before the Model lock: a rejected value changes nothing.
+  auto checked = AldrtParams{};
+  (void)SetAldrtFieldValue(checked, field, value);
+  MutateWithDirtyFields([field, value](DrtPayload& payload) {
+    return SetAldrtFieldValue(payload.aldrt, field, value) ? DirtyFieldMask{DrtDirty::Aldrt}
+                                                           : DirtyFieldMask{};
+  });
 }
 
 void DrtParamsModel::ApplyFilmFormat(alcedo::FilmFormat format) {
@@ -735,6 +754,9 @@ auto DrtParamsModel::ToJson() const -> nlohmann::json {
   if (format != alcedo::FilmFormat::Film35mm) {
     json["film_format"] = std::string{FilmFormatId(format)};
   }
+  if (auto aldrt = AldrtParamsToJson(Aldrt()); !aldrt.empty()) {
+    json["aldrt"] = std::move(aldrt);
+  }
   return json;
 }
 
@@ -766,6 +788,7 @@ void DrtParamsModel::LoadJson(const nlohmann::json& json) {
   auto       film_print         = ReadFilmPrint(json);
   const auto film_format        = ReadFilmFormat(json);
   const auto peak_luminance     = ReadPeakLuminance(json, PeakLuminance());
+  const auto aldrt              = ReadAldrtParams(json);
   Mutate(DrtDirty::All, [&](DrtPayload& payload) {
     payload.method = MethodFromString(json_util::ReadString(json, "method", "open_drt"));
     payload.encoding_space =
@@ -796,6 +819,7 @@ void DrtParamsModel::LoadJson(const nlohmann::json& json) {
     payload.diffusion_strength = diffusion_strength;
     payload.film_print         = std::move(film_print);
     payload.film_format        = film_format;
+    payload.aldrt              = aldrt;
   });
 }
 

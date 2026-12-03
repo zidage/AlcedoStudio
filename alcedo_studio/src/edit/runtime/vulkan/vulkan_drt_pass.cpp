@@ -87,6 +87,9 @@ struct VulkanDrtOps : VulkanNeighborOps {
   /// The film print of a print and a light table (phase VK13), Negative Scan and the grain of the
   /// negative (phase VK14).
   static constexpr bool        kImplementsFilmPrint = true;
+  /// ALDRT has a Vulkan implementation only (aldrt_display_transform_plan.md, phase AL1).
+  static constexpr bool        kImplementsAldrt     = true;
+  static constexpr const char* kBackendName         = "Vulkan";
 
   /// The DRT/Post Film Grain of ACES 2.0 and OpenDRT (phase VK14).
   static void DispatchFilmGrain(VulkanRenderDevice& device, const FrameSceneBinding& src,

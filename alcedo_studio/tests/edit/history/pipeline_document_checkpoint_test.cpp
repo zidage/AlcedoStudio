@@ -456,6 +456,63 @@ TEST(PipelineDocumentCheckpointFormat,
   }
 }
 
+TEST(PipelineDocumentCheckpointFormat, ExistingRootBytesStayAfterTheAldrtFields) {
+  // Each stored root and checkpoint was written before the ALDRT values existed
+  // (aldrt_display_transform_plan.md, phase AL1): it decodes with the ALDRT defaults, encodes to
+  // its bytes, keeps its root id, and has no key `aldrt`.
+  std::vector<std::pair<std::string, nlohmann::json>> roots;
+  std::vector<std::pair<std::string, nlohmann::json>> checkpoints;
+  for (const char* name : {"pipeline_root.json", "raw_root_before_raster_input.json",
+                           "curve_root_before_channel_curves.json",
+                           "lmt_root_before_lut_encoding.json"}) {
+    roots.emplace_back(name, nlohmann::json::parse(LoadExpectedBytes(name)));
+  }
+  for (const char* name : {"pipeline_checkpoint.json", "raw_checkpoint_before_raster_input.json",
+                           "lmt_checkpoint_before_lut_encoding.json"}) {
+    checkpoints.emplace_back(name, nlohmann::json::parse(LoadExpectedBytes(name)));
+  }
+  const auto film_roots =
+      nlohmann::json::parse(LoadExpectedBytes("drt_film_grain_root_before_film_format.json"));
+  const auto film_checkpoints =
+      nlohmann::json::parse(LoadExpectedBytes("drt_film_grain_checkpoint_before_film_format.json"));
+  for (const char* name : {"film_print", "open_drt"}) {
+    roots.emplace_back(std::string{"film grain root "} + name, film_roots.at(name));
+    checkpoints.emplace_back(std::string{"film grain checkpoint "} + name,
+                             film_checkpoints.at(name));
+  }
+  for (const auto& [name, json] : roots) {
+    SCOPED_TRACE(name);
+    const auto root = DecodePipelineRootState(json);
+    EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+              json.dump());
+    ASSERT_NE(root.document.Drt(), nullptr);
+    EXPECT_EQ(root.document.Drt()->Params().Aldrt(), AldrtParams{});
+    EXPECT_FALSE(root.document.Drt()->Params().ToJson().contains("aldrt"));
+  }
+  for (const auto& [name, json] : checkpoints) {
+    SCOPED_TRACE(name);
+    const auto checkpoint = DecodePipelineDocumentCheckpoint(json);
+    EXPECT_EQ(EncodePipelineDocumentCheckpoint(checkpoint.root_id, checkpoint.head_commit_hash,
+                                               checkpoint.transaction_chain_hash,
+                                               checkpoint.document)
+                  .dump(),
+              json.dump());
+    ASSERT_NE(checkpoint.document.Drt(), nullptr);
+    EXPECT_EQ(checkpoint.document.Drt()->Params().Aldrt(), AldrtParams{});
+  }
+  // The stored root ids: each root still hashes to the id of its checkpoint.
+  for (const auto& [root_name, checkpoint_name] :
+       {std::pair{"raw_root_before_raster_input.json", "raw_checkpoint_before_raster_input.json"},
+        std::pair{"lmt_root_before_lut_encoding.json", "lmt_checkpoint_before_lut_encoding.json"}}) {
+    SCOPED_TRACE(root_name);
+    const auto root = DecodePipelineRootState(nlohmann::json::parse(LoadExpectedBytes(root_name)));
+    const auto checkpoint =
+        DecodePipelineDocumentCheckpoint(nlohmann::json::parse(LoadExpectedBytes(checkpoint_name)));
+    EXPECT_EQ(ComputeRootId(root.element_id, root.document, root.raw_color_context),
+              checkpoint.root_id);
+  }
+}
+
 TEST(PipelineDocumentCheckpointFormat, ExistingFilmGrainHistoryReplaysAfterFormatChange) {
   // Each stored entry must apply to the stored root: its before value equals the current Model
   // JSON. Replay gives the checkpoint document, and undo and redo give the root and the head.

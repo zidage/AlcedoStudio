@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "color/color_encoding_math.h"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/adjustment_ownership.hpp"
 #include "edit/graph/diffusion_filter_model.hpp"
 #include "edit/graph/film_format.hpp"
@@ -29,6 +30,8 @@ enum class DrtMethod : int {
   Aces20    = 0,
   OpenDrt   = 1,
   FilmPrint = 2,
+  /// The Alcedo display transform (aldrt_display_transform_plan.md). Stored string `aldrt`.
+  Aldrt     = 3,
 };
 
 enum class DrtColorSpace : int {
@@ -136,6 +139,9 @@ struct DrtPayload {
   /// The film format of the frame. Every method reads it. Key `film_format`, written only when the
   /// value is not @ref FilmFormat::Film35mm, so a document made before the field keeps its bytes.
   FilmFormat            film_format = FilmFormat::Film35mm;
+  /// The ALDRT values. Key `aldrt`, written only for a value that differs from its default, so a
+  /// document made before the field keeps its bytes. Every method keeps them.
+  AldrtParams           aldrt{};
 };
 
 enum class DrtDirty : std::uint32_t {
@@ -159,8 +165,10 @@ enum class DrtDirty : std::uint32_t {
   /// The film format. It sets the size and the strength of the grain on the film. A format change
   /// also marks @ref FilmExposure.
   FilmFormat   = 1U << 9,
+  /// The 7 ALDRT values (@ref AldrtParams).
+  Aldrt        = 1U << 10,
   All          = Method | Encoding | OpenDrt | Diffusion | FilmExposure | FilmHalation | FilmFlare |
-        FilmScan | FilmScanner | FilmFormat,
+        FilmScan | FilmScanner | FilmFormat | Aldrt,
 };
 
 /**
@@ -234,6 +242,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto DiffusionStrength() const -> float;
   [[nodiscard]] auto FilmPrint() const -> FilmPrintParams;
   [[nodiscard]] auto FilmFormat() const -> alcedo::FilmFormat;
+  [[nodiscard]] auto Aldrt() const -> AldrtParams;
 
   /**
    * @brief Apply validated DRT/ODT fields atomically and mark changed groups dirty.
@@ -262,6 +271,16 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   void               ApplyFilmFormat(alcedo::FilmFormat format);
 
   /**
+   * @brief Set one ALDRT value. A change marks @ref DrtDirty::Aldrt; an equal value changes
+   *        nothing and marks nothing.
+   *
+   * @throws std::invalid_argument that names the key, the value, and the range for a non-finite
+   *         value, a value outside the range of @ref kAldrtFieldSpecs, or a field outside the enum.
+   *         No field changes.
+   */
+  void               ApplyAldrtValue(AldrtField field, float value);
+
+  /**
    * @brief Output-transform fields only (method, encoding, OpenDRT, and `film_print` when the
    *        method is the film print). Excludes the diffusion filter and the film format, which the
    *        editor writes through their own `diffusion` and `film_format` fields.
@@ -269,15 +288,19 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto OutputTransformJson() const -> nlohmann::json;
 
   /**
-   * @brief @ref OutputTransformJson plus `diffusion.strength` when the strength is not 0, and
-   *        `film_format` when the format is not `35mm`.
+   * @brief @ref OutputTransformJson plus `diffusion.strength` when the strength is not 0,
+   *        `film_format` when the format is not `35mm`, and `aldrt` with each ALDRT value that
+   *        differs from its default.
    *
-   * A document without the filter and with the format `35mm` keeps its previous serialized bytes.
+   * A document without the filter, with the format `35mm`, and with the ALDRT defaults keeps its
+   * previous serialized bytes.
    */
   [[nodiscard]] auto ToJson() const -> nlohmann::json override;
   /**
-   * @throws std::runtime_error that names the key for an invalid `diffusion`, `film_print`, or
-   *         `film_format` value. No field changes. A missing object or key reads as its default.
+   * @throws std::runtime_error that names the key for an invalid `diffusion`, `film_print`,
+   *         `film_format`, or `aldrt` value (an ALDRT value also names the value and its range,
+   *         and an unknown key of `aldrt` is invalid). No field changes. A missing object or key
+   *         reads as its default.
    */
   void               LoadJson(const nlohmann::json& json) override;
 

@@ -6,7 +6,10 @@
 
 #include "edit/runtime/vulkan/vulkan_drt_params.hpp"
 
+#include "edit/runtime/drt/aldrt_runtime.hpp"
+
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -137,6 +140,42 @@ void PutOpenDrt(VulkanDrtParamBlock& block, const ColorUtils::OpenDRTParams& s) 
   }
 }
 
+/// A row-major matrix of the ALDRT runtime (out = M in), as floats.
+void PutRowMajor(VulkanDrtParamBlock& block, int word, const std::array<double, 9>& matrix) {
+  for (int index = 0; index < 9; ++index) {
+    PutFloat(block, word + index, static_cast<float>(matrix[static_cast<std::size_t>(index)]));
+  }
+}
+
+template <std::size_t N>
+void PutVector(VulkanDrtParamBlock& block, int word, const std::array<double, N>& values) {
+  for (std::size_t index = 0; index < N; ++index) {
+    PutFloat(block, word + static_cast<int>(index), static_cast<float>(values[index]));
+  }
+}
+
+void PutAldrt(VulkanDrtParamBlock& block, const ColorUtils::AldrtParams& s) {
+  PutRowMajor(block, ALCEDO_VK_DRT_ALDRT_AP1_TO_RENDER, s.ap1_to_render);
+  PutRowMajor(block, ALCEDO_VK_DRT_ALDRT_RENDER_TO_NORM, s.render_to_norm);
+  PutRowMajor(block, ALCEDO_VK_DRT_ALDRT_RENDER_TO_DISPLAY, s.render_to_display);
+  PutVector(block, ALCEDO_VK_DRT_ALDRT_PLANE_YELLOW, s.plane_yellow);
+  PutVector(block, ALCEDO_VK_DRT_ALDRT_PLANE_GREEN, s.plane_green);
+  PutVector(block, ALCEDO_VK_DRT_ALDRT_HALF_ZERO_COS, s.half_zero_cos);
+  PutVector(block, ALCEDO_VK_DRT_ALDRT_HALF_ZERO_SIN, s.half_zero_sin);
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_CONTRAST, static_cast<float>(s.contrast));
+  // u = (N / 0.18)^g = 2^(g log2 N + offset): the kernel takes one logarithm of N.
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_TONE_OFFSET,
+           static_cast<float>(-s.contrast * std::log2(aldrt::kMidGreyIn)));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_TONE_A, static_cast<float>(s.tone_a));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_TONE_B, static_cast<float>(s.tone_b));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_HEADROOM, static_cast<float>(s.headroom));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_PURITY, static_cast<float>(s.purity));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_ROLLOFF, static_cast<float>(s.rolloff));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_COUPLING, static_cast<float>(s.coupling));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW, static_cast<float>(s.hue_flow));
+  PutFloat(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW_GAMUT, static_cast<float>(s.hue_flow_gamut));
+}
+
 }  // namespace
 
 auto PackVulkanDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved) -> VulkanDrtParamBlock {
@@ -147,6 +186,9 @@ auto PackVulkanDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved) -> Vulkan
   PutOpenDrt(block, resolved.open_drt_params_);
   PutMatrix(block, ALCEDO_VK_DRT_LIMIT_TO_DISPLAY, resolved.limit_to_display_matx_);
   PutFloat(block, ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE, resolved.display_linear_scale_);
+  if (resolved.method_ == ColorUtils::ODTMethod::ALDRT) {
+    PutAldrt(block, resolved.aldrt_params_);
+  }
   return block;
 }
 

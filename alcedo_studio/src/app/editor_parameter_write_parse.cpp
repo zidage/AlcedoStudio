@@ -717,6 +717,9 @@ auto ParseDrtMethod(std::string_view value) -> DrtMethod {
   if (value == "film_print") {
     return DrtMethod::FilmPrint;
   }
+  if (value == "aldrt") {
+    return DrtMethod::Aldrt;
+  }
   throw std::invalid_argument("Unknown odt.method: " + std::string{value});
 }
 

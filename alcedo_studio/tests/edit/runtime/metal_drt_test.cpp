@@ -194,6 +194,25 @@ class MetalDrtFixture : public ::testing::Test {
   ExecutionPlan      plan_;
 };
 
+// ALDRT has a Vulkan implementation only (aldrt_display_transform_plan.md, section 2.6).
+TEST_F(MetalDrtFixture, MetalDrtReportsThatAldrtIsNotImplemented) {
+  auto params   = document_.Drt()->Params().Params();
+  params.method = DrtMethod::Aldrt;
+  document_.Drt()->Params().ReplaceParams(params);
+  try {
+    (void)Render();
+    FAIL() << "Metal rendered a document with ALDRT";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on Metal."),
+              std::string::npos)
+        << error.what();
+  }
+  EXPECT_FALSE(device_.Workspace().IsRendering());
+  params.method = DrtMethod::Aces20;
+  document_.Drt()->Params().ReplaceParams(params);
+  EXPECT_NO_THROW((void)Render());
+}
+
 TEST_F(MetalDrtFixture, MetalDrtOpenDrtMatchesCudaReferenceWithinTolerance) {
   const auto output = Render();
   auto& work = device_.Workspace().SceneWork().Member(SceneWorkMember::Member0);

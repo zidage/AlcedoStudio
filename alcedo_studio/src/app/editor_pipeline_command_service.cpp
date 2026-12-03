@@ -294,6 +294,7 @@ auto MethodOfOdtJson(const nlohmann::json& odt) -> DrtMethod {
   const auto method = odt.value("method", std::string{});
   if (method == "aces_2_0") return DrtMethod::Aces20;
   if (method == "film_print") return DrtMethod::FilmPrint;
+  if (method == "aldrt") return DrtMethod::Aldrt;
   return DrtMethod::OpenDrt;
 }
 

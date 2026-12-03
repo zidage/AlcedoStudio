@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 
-Status: **Planned.** No phase has implementation evidence.
+Status: **AL1 complete** (2026-12-03; see its completion record). AL2 to AL5 are planned.
 
 Tracking: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343). Section 12 lists the phase issues.
 
@@ -87,7 +87,7 @@ The JSON object is `params.aldrt` of the DRT node. `DrtParamsModel` owns the val
 | Mid Grey | `mid_grey_out` | `aldrt_mid_grey` | 0.100 | 0.060 to 0.180 | 0.001 | Display output of scene 0.18, relative to the reference white |
 | Purity | `purity` | `aldrt_purity` | 1.28 | 0.50 to 2.00 | 0.01 | Purity factor before the dye coupling |
 | Highlight Roll-off | `rolloff` | `aldrt_rolloff` | 1.90 | 0.50 to 3.00 | 0.01 | Power on the dye coupling: a larger value takes purity from the highlights earlier |
-| Dye Coupling | `coupling` | `aldrt_coupling` | 1.00 | 0.00 to 1.00 | 0.01 | Part of the dye coupling that is applied |
+| Dye Coupling | `coupling` | `aldrt_coupling` | 1.00 | 0.80 to 1.00 | 0.01 | Part of the dye coupling that is applied |
 | Hue Flow | `hue_flow` | `aldrt_hue_flow` | 0.80 | 0.00 to 2.00 | 0.01 | Rate of the hue flow under shoulder compression |
 | Gamut Hue Flow | `hue_flow_gamut` | `aldrt_gamut_hue_flow` | 0.70 | 0.00 to 2.00 | 0.01 | Rate of the hue flow from the purity that the display gamut removes |
 
@@ -99,6 +99,9 @@ The JSON object is `params.aldrt` of the DRT node. `DrtParamsModel` owns the val
 - `LoadJson` rejects a non-finite value and a value outside its range with the real error.
 - Phase AL1 proves each range with the host reference (finite output, luminance that rises with the exposure).
   When a range end fails, AL1 narrows the range and records the new value here.
+- Range proof of AL1 (2026-12-03): Dye Coupling was 0.00 to 1.00. Below 0.55 the luminance of a pale BT.2020
+  colour falls with the exposure near the peak (0.0057 of the peak at 0.00); with Highlight Roll-off 0.50 it falls
+  below 0.80. The range is 0.80 to 1.00. Each other range end passes alone and with Dye Coupling 0.80.
 - ALDRT has no look preset, no tone curve preset, and no creative white.
 
 ### 2.3 Stored OpenDRT documents
@@ -301,7 +304,9 @@ No new consistency mechanism is added. The existing `Revision()` of `DrtParamsMo
   a pixel value.
 - The host computes each value that is equal for all pixels (`a`, `b`, the products of the matrices, the sines
   and cosines of the zeros of the hue flow).
-- The parameter words of ALDRT follow the ACES block in `vulkan_drt_layout.h`. AL5 removes the OpenDRT words.
+- The parameter words of ALDRT follow the words of `OpenClToOutputParams` (after the display encoding words) in
+  `vulkan_drt_layout.h`, so that the OpenCL bytes stay a prefix of the block and the OpenCL byte test keeps its
+  comparison. AL5 removes the OpenDRT words.
 
 ---
 
@@ -312,7 +317,7 @@ phase can land as several pull requests in one GitHub stack; the split is the de
 
 | Phase | Result | Main modules | Dependency | Expected diff | Status |
 | --- | --- | --- | --- | ---: | --- |
-| AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Planned |
+| AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Complete |
 | AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Planned |
 | AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Planned |
 | AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Planned |
@@ -427,15 +432,136 @@ table.
 
 **Exit criteria**
 
-- [ ] The named tests pass in the debug build; the Vulkan tests have 0 validation messages.
-- [ ] Each existing expected serialized document decodes and encodes to its bytes.
-- [ ] The error tests pass on each other backend that the development computers can run. An unavailable backend
+- [x] The named tests pass in the debug build; the Vulkan tests have 0 validation messages.
+- [x] Each existing expected serialized document decodes and encodes to its bytes.
+- [x] The error tests pass on each other backend that the development computers can run. An unavailable backend
       is recorded as not run.
-- [ ] The speed record has the three methods, 8 rows, the GPU, the driver, and the build. No user GPU job ran
+- [x] The speed record has the three methods, 8 rows, the GPU, the driver, and the build. No user GPU job ran
       during the measurement.
-- [ ] Each ALDRT row meets the target, or the issue has the user decision.
+- [x] Each ALDRT row meets the target, or the issue has the user decision.
 
 **Expected diff:** 2600 to 4000 lines.
+
+##### Phase AL1 completion record (2026-12-03)
+
+**Status:** complete. ALDRT renders on Vulkan at 0.37 to 0.48 of the OpenDRT time; Metal, OpenCL, and CUDA report
+the named error. No UI change; the default method stays OpenDRT.
+
+Source revision and branch: `feature/aldrt-al1-vulkan` on `docs/aldrt-display-transform-plan` (#1357), base
+`cc4154892`. Lab revision `70fbf11`.
+
+**Implemented behavior**
+
+- `DrtMethod::Aldrt` (3, stored `aldrt`), `DrtParamsModel::ApplyAldrtValue`, `DrtDirty::Aldrt`, and the module
+  `edit/graph/aldrt_params`: `AldrtParams` (7 floats), `AldrtField`, the table `kAldrtFieldSpecs` (key, default,
+  range), `SetAldrtFieldValue`, `ReadAldrtParams`, `AldrtParamsToJson`. `ToJson` writes `aldrt` with each
+  value that differs from its default; `OutputTransformJson` (the `odt` field) does not hold it. `LoadJson`
+  rejects an unknown key, a non-number, and a value outside the range with
+  `DRT params: aldrt.<key> is <value>, outside [<min>, <max>]`; the range check is in single precision, so a value
+  written from a float range end reads back.
+- `aldrt::ResolveRuntime`, `aldrt::RenderPixel` (double), `NeutralResponse`, `InverseNeutralResponse`,
+  `DisplayLinearScale` (`edit/runtime/drt/aldrt_runtime.cpp`). The headroom follows the EOTF of section 2.4 (SDR
+  1; ST 2084 and HLG `max(1, peak / 203)`; Linear `peak / 100`); the display scale is 203 cd/m^2 for ST 2084 and
+  0.203 of the 1000-nit HLG reference peak for HLG.
+- The design constants are generated by `scripts/generate_aldrt_constants.py` from the lab code into
+  `include/edit/runtime/drt/aldrt_constants.hpp`. Decision of AL1: the display and norm bases are built from their
+  primaries and D65. The lab takes the sRGB matrix of colour-science, the rounded matrix of IEC 61966-2-1, whose
+  white is 1.7e-4 away from D65; with it a neutral leaves the neutral axis by 1.7e-4, against stage 0 of the
+  design.
+- The host reference has no final clip to [0, h]. On the AL1 sweeps the clip of the lab changed no value, and the
+  host reference stays inside [0, h] without it (test below). A clip would hide a NaN.
+- `DrtOutputResolver`: the ALDRT branch (the primaries of the encoding space; the limiting space is not read) and
+  `ResolveNodeMethod`, the method of the display transform without a precompute.
+- `ProfileToneNeutralResponse` for ALDRT: the closed form tone curve; its inverse table is the closed form inverse
+  below the peak, and 65504 (the top of the ACEScc domain) at the peak, the asymptote of the curve.
+- Vulkan: 51 ALDRT words after the OpenCL words (`ALCEDO_VK_DRT_ALDRT_*`), packed for method ALDRT and zero for the
+  other methods; `AldrtDisplayPixel` in `aldrt_display.slangh`; `DrtDisplayPixel` takes it for method 3 without
+  the entry ACES gamut compression (ALDRT has its own reach stage). The kernel uses the GLSL exp2 and log2, power
+  chains of multiplications, the precise `AlcedoSin`/`AlcedoCos` for the hue rotation, and the half angle of the
+  log-ratio point from its coordinates (no atan2).
+- Metal, OpenCL, CUDA: `DrtPostExecutor` checks `Ops::kImplementsAldrt` before any GPU start and throws
+  `<prefix>: ALDRT is not implemented on <backend>.`. The Negative Scan pass runs inside the executor, so the check
+  covers it when AL3 makes Negative Scan resolve as ALDRT.
+- App: the method string `aldrt` in `ParseDrtMethod`, the panel projection, the profile curve method of an `odt`
+  value, and the transfer item name, so that an `odt` history value of an ALDRT document replays.
+
+**Primary success call chain**
+
+```text
+DrtNodeModel::FromJson -> DrtParamsModel::LoadJson (method aldrt, params.aldrt)
+  -> ExecuteVulkanDrt -> DrtPostExecutor<VulkanDrtOps>::Execute -> VulkanDrtOps::BindDisplayParams
+  -> DrtOutputResolver::ResolveNode -> aldrt::ResolveRuntime -> PackVulkanDrtParams (ALDRT words)
+  -> drt_display_scene_rgba32f -> DrtDisplayPixel (method 3) -> AldrtDisplayPixel -> DrtDisplayEncoding
+```
+
+**Primary failure call chains**
+
+```text
+LoadJson with aldrt.contrast 5 -> ReadAldrt throws "DRT params: aldrt.contrast is 5, outside [0.8, 1.8]"
+  before Mutate -> the model keeps its bytes and its revision
+ExecuteOpenClDrt with method ALDRT -> DrtPostExecutor<OpenClDrtOps>::Execute
+  -> ResolveNodeMethod == ALDRT -> "ExecuteOpenClDrt: ALDRT is not implemented on OpenCL." before any GPU start
+  -> the device is not rendering; the next document renders
+```
+
+**Tests** (debug build `build/debug`, run directly; logs in `build/tmp/aldrt_al1/`)
+
+| Test | Binary | Result |
+| --- | --- | --- |
+| `AldrtMidGreyRendersToMidGreyOut`, `AldrtSdrNeutralIsTheClosedFormMapOfTheHdrNeutral`, `AldrtNeutralStaysNeutral`, `AldrtOutputStaysInsideTheDisplayGamutAndBelowThePeak`, `AldrtLuminanceRisesWithExposureAtEachRangeEnd`, `AldrtOutputIsFiniteAtEachRangeEnd`, `InverseNeutralResponseIsTheInverseOfTheToneCurve`, `ResolveRuntimeRejectsADisplayWithoutRoomForMidGrey`, `HeadroomAndDisplayScaleFollowTheEotf` | `GpuDagModelGraphTest` (`AldrtRuntime.*`) | PASS |
+| `AldrtValuesAtDefaultWriteNoJsonKey`, `EachAldrtValueWriteChangesOneJsonKeyAndReturnsToTheDefaultBytes`, `AnEqualAldrtValueChangesNothing`, `AldrtDocumentLoadsAndWritesTheSameBytes`, `AldrtRangeEndsRoundTripThroughJson`, `AldrtValueOutsideItsRangeIsRejected`, `MethodAldrtKeepsTheOtherFieldsOfTheDocument` | `GpuDagModelGraphTest` (`DrtAldrtModel.*`) | PASS |
+| `ResolveFillsTheAldrtRuntimeInThePrimariesOfTheEncodingSpace`, `AldrtWithoutRoomForMidGreyFailsAndKeepsTheOutput`, `ResolveNodeMethodGivesTheMethodOfTheDisplayTransform` | `GpuDagModelGraphTest` (`DrtOutputResolver.*`) | PASS |
+| `ExistingRootBytesStayAfterTheAldrtFields` | `PipelineDocumentCheckpointTest` | PASS |
+| `ProfileToneNeutralResponseResolvesAldrt` | `ProfileToneReferenceTest` | PASS |
+| `ParameterBlockHoldsTheResolvedAldrtTransform`, `ParameterBlockHoldsTheResolvedTransform` (ALDRT words zero, OpenCL bytes a prefix) | `VulkanDrtTest` | PASS |
+| `AldrtKernelEqualsTheHostReferenceOnExposureHueAndPuritySweeps`: largest difference 5.8e-6 (Rec.709 sRGB) and 1.7e-5 (Rec.2020 ST 2084 1000 nits) of the peak, limit 2e-4 | `VulkanDrtTest` | PASS |
+| `AldrtKernelEqualsTheHostReferenceAtEachRangeEnd` (14 range ends, both displays), `AldrtStableRenderPacksOnceAndCreatesNothing` | `VulkanDrtTest` | PASS |
+| `OpenClDrtReportsThatAldrtIsNotImplemented` | `GpuDagOpenClDrtProductTest` | PASS |
+| `CudaDrtReportsThatAldrtIsNotImplemented` | `GpuDagCudaDrtProductTest` | PASS |
+| `MetalDrtReportsThatAldrtIsNotImplemented` | `MetalDrtTest` | Not run: no Metal device on the Windows development computer |
+| `AldrtOdtHistoryValueReplaysToTheSameModelJson` | `EditorPanelProjectionTest` | PASS |
+
+Caller suites: `GpuDagModelGraphTest` 232/232, `VulkanDrtTest` 26/26, `VulkanFilmPrintTest` 15/15 (0
+validation messages in both Vulkan suites), `ProfileToneReferenceTest` 11/11 (1 skipped: user folder),
+`GpuDagOpenClDrtProductTest` 34/34, `GpuDagCudaDrtProductTest` 125/125 (`CudaFilmGrainPostTest` stops in its
+suite setup: the local film print resources have schema 12, not 11; unrelated), `EditorPanelProjectionTest` 16/16,
+`PipelineDocumentCheckpointTest` 22/25: the 3 `Existing*Root*` tests that build a fresh default document fail on
+the base revision as well (the HLS defaults, #553).
+
+Command: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 8 --target <targets>`, then each
+binary with `build/debug/vcpkg_installed/x64-windows/debug/bin` on `PATH`.
+
+**Host reference against the lab.** A development harness (`build/tmp/aldrt_al1/compare_lab.py`, not a test)
+rendered the AL1 sweep (41 stops, 36 hues, 8 chromas) with `aldrt::RenderPixel` and with the lab
+`transform.render` (display bases from the primaries, as above), for the defaults and five range ends, on both
+displays: largest difference 9.8e-8 (SDR) and 5.6e-7 (HDR), the rounding of the 7 values to float.
+
+**Speed record** (`DrtDisplayBenchmark`, `win_release_test`, median of 200 timed dispatches after 20 untimed and
+a discarded warm-up row; NVIDIA GeForce RTX 3080 Laptop GPU, driver 610.62, Vulkan 1.4.341; no compute job of the
+user ran; CSV `build/tmp/aldrt_al1/drt_speed_release.csv`)
+
+| Image | Encoding | ALDRT ms | OpenDRT ms | ACES 2.0 ms | ALDRT / OpenDRT |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2560 x 1707 | Rec.709 sRGB | 0.495 | 1.293 | 1.376 | 0.383 |
+| 2560 x 1707 | Rec.2020 ST 2084 1000 | 0.758 | 1.574 | 1.667 | 0.481 |
+| 3840 x 2560 | Rec.709 sRGB | 1.102 | 2.905 | 3.075 | 0.379 |
+| 3840 x 2560 | Rec.2020 ST 2084 1000 | 1.708 | 3.545 | 3.754 | 0.482 |
+| 6000 x 4000 | Rec.709 sRGB | 2.673 | 7.133 | 7.617 | 0.375 |
+| 6000 x 4000 | Rec.2020 ST 2084 1000 | 4.197 | 8.782 | 9.275 | 0.478 |
+| 8256 x 5504 | Rec.709 sRGB | 5.154 | 13.742 | 14.679 | 0.375 |
+| 8256 x 5504 | Rec.2020 ST 2084 1000 | 8.172 | 17.252 | 19.034 | 0.474 |
+
+**Lab deliverables.** L1 (a tagged revision with final defaults) does not exist: AL1 uses the defaults of
+`70fbf11`, as section 2.2 states; a later lab default follows the risk row of section 10. L3: the kernel equals
+the host reference (above), and the host reference equals the NumPy form to 5.6e-7. L4: the range study of AL1
+(section 2.2).
+
+**Not implemented in AL1:** step 10 (the M4 times with MoltenVK) waits for decision D1. The Metal error test is
+written and not run.
+
+**LOC:** about 2840 changed lines in 43 files. The ALDRT value object, its table of keys, defaults, and ranges, and
+its JSON codec are the module `edit/graph/aldrt_params.{hpp,cpp}`, so that `drt_node_model.cpp` stays at 990
+lines.
 
 ### AL2: free pairs of encoding space and EOTF
 

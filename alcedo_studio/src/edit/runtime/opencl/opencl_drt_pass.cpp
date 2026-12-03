@@ -109,6 +109,10 @@ struct OpenClDrtOps {
 
   static constexpr const char* kErrorPrefix = "ExecuteOpenClDrt";
   static constexpr bool        kImplementsFilmPrint = true;
+  /// ALDRT has a Vulkan implementation only: a document with ALDRT (or Negative Scan through
+  /// ALDRT) fails with "ALDRT is not implemented on OpenCL." before any GPU start.
+  static constexpr bool        kImplementsAldrt     = false;
+  static constexpr const char* kBackendName         = "OpenCL";
 
   static void DispatchFilmGrain(OpenClRenderDevice& device, const FrameSceneBinding& src,
                                 const FrameSceneBinding& dst, const FilmGrainPlan& grain,

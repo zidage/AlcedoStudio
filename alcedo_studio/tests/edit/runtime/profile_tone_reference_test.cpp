@@ -28,6 +28,8 @@
 #include "edit/runtime/aces2_reference_math.h"
 #include "edit/runtime/dng_profile_gpu_data.hpp"
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
+#include "edit/runtime/drt/drt_output_resolver.hpp"
 #include "edit/runtime/profile_tone_curve_import.hpp"
 #include "image/dng_tone_curve.hpp"
 
@@ -137,6 +139,38 @@ TEST(ProfileToneReferenceTest, ResolveBuildsEachMethodOnceAndRejectsFilmPrint) {
   EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::OpenDrt)->Method(), DrtMethod::OpenDrt);
   EXPECT_THROW((void)ProfileToneNeutralResponse::Resolve(DrtMethod::FilmPrint),
                std::invalid_argument);
+}
+
+TEST(ProfileToneReferenceTest, ProfileToneNeutralResponseResolvesAldrt) {
+  const auto response = ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt);
+  ASSERT_EQ(response, ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt));
+  EXPECT_EQ(response->Method(), DrtMethod::Aldrt);
+  // The ALDRT defaults on the SDR reference display.
+  DrtPayload payload;
+  payload.method = DrtMethod::Aldrt;
+  ColorUtils::TO_OUTPUT_Params resolved;
+  std::string                  error;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &resolved, &error)) << error;
+  const auto& runtime = resolved.aldrt_params_;
+  // Forward is the neutral of the host reference: mid grey goes to 0.10.
+  EXPECT_NEAR(response->Forward(0.18f), 0.10f, 1e-6f);
+  for (float stop = -10.0f; stop <= 10.0f; stop += 0.5f) {
+    const float  scene = 0.18f * std::exp2(stop);
+    const double pixel = aldrt::RenderPixel(runtime, {scene, scene, scene})[1];
+    EXPECT_NEAR(response->Forward(scene), pixel, 1e-6 * std::max(pixel, 1e-3)) << stop;
+  }
+  // The inverse table is the closed form inverse below the peak; the peak, the asymptote of the
+  // curve, holds the largest scene value of ACEScc.
+  const auto table = response->InverseTable();
+  EXPECT_EQ(table.front(), 0.0f);
+  EXPECT_EQ(response->SceneAtBlack(), 0.0f);
+  EXPECT_EQ(response->SceneAtPeak(), 65504.0f);
+  EXPECT_EQ(table.back(), 65504.0f);
+  for (std::size_t i = 1; i < table.size(); ++i) {
+    ASSERT_GT(table[i], table[i - 1]) << i;
+  }
+  EXPECT_NEAR(response->Inverse(0.10f) / 0.18f, 1.0f, 1e-4f);
+  EXPECT_NEAR(response->Forward(response->Inverse(0.5f)), 0.5f, 1e-4f);
 }
 
 // ---------------------------------------------------------------------------------------------

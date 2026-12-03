@@ -63,7 +63,9 @@ class DrtPostExecutor {
    * runs Ops::DispatchFilmGrain with the grain plan of this render; the other writes run the
    * neighborhood kernels. The film print skips the Film Grain write, and Ops::DispatchFilmPrint
    * receives the stored strength of Film Grain (0 when it is disabled) for the grain of its
-   * negative (decision U4).
+   * negative (decision U4). A backend with `Ops::kImplementsAldrt` false throws
+   * `<prefix>: ALDRT is not implemented on <Ops::kBackendName>.` before any GPU start when the
+   * display transform of @p document is ALDRT; no other method is substituted.
    */
   static auto Execute(Device& device, const ExecutionPlan& plan, const PipelineDocument& document,
                       const FrameSceneBinding& scene) -> DrtPostExecutionResult {
@@ -74,6 +76,13 @@ class DrtPostExecutor {
     const auto* drt = document.Drt();
     if (drt == nullptr) {
       throw std::runtime_error(std::string{Ops::kErrorPrefix} + ": missing DRT endpoint");
+    }
+    if constexpr (!Ops::kImplementsAldrt) {
+      if (DrtOutputResolver::ResolveNodeMethod(*drt, Ops::kErrorPrefix) ==
+          ColorUtils::ODTMethod::ALDRT) {
+        throw std::runtime_error(std::string{Ops::kErrorPrefix} + ": ALDRT is not implemented on " +
+                                 Ops::kBackendName + ".");
+      }
     }
     const auto method = drt->Params().Method();
     if constexpr (!Ops::kImplementsFilmPrint) {

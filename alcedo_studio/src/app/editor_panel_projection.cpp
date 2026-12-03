@@ -144,6 +144,8 @@ auto DrtMethodText(DrtMethod method) -> const char* {
       return "aces_2_0";
     case DrtMethod::FilmPrint:
       return "film_print";
+    case DrtMethod::Aldrt:
+      return "aldrt";
     case DrtMethod::OpenDrt:
     default:
       return "open_drt";
