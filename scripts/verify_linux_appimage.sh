@@ -53,6 +53,7 @@ required_files=(
   "${bin_dir}/alcedo_main"
   "${bin_dir}/alcedo-cli"
   "${bin_dir}/alcedo-gpu-check"
+  "${bin_dir}/aria2c"
   "${bin_dir}/fonts/main_Inter.ttf"
   "${bin_dir}/fonts/main_NotoSans_zh.ttf"
   "${bin_dir}/config/icc/rec709_gamma22.icc"
@@ -99,6 +100,10 @@ if ! grep -qF "kernels=${bin_dir}/vulkan" <<<"$vulkan_output"; then
   fail "the Vulkan kernel check did not use the packaged kernel folder: ${vulkan_output}"
 fi
 grep -E 'Vulkan device=|gpu.kernels.ok|gpu.start_check.ok' <<<"$vulkan_output" || true
+
+# aria2c of the build computer must start with the libraries of the AppImage.
+aria2c_output="$(run_in_appdir "${bin_dir}/aria2c" --version 2>&1)" ||
+  fail "packaged aria2c does not start: ${aria2c_output}"
 
 # Through AppRun, as a user starts the AppImage: the Qt plugins and the QML modules must load from
 # the AppImage with no Qt path in the environment.
