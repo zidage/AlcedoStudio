@@ -425,8 +425,8 @@ ModelDownloadController::ModelDownloadController(alcedo::ModelDownloadService& s
             // Each StateChanged gives the page a new model list (#1322): within one phase, at
             // most one per interval. The next notification publishes the stored state.
             const auto now = std::chrono::steady_clock::now();
-            if (!phase_changed && model_download_progress_ < 100 &&
-                now - last_progress_notify_ < kProgressNotifyInterval) {
+            if (!phase_changed && model_download_progress_ < 100 && last_progress_notify_ &&
+                now - *last_progress_notify_ < kProgressNotifyInterval) {
               return;
             }
             last_progress_notify_ = now;
@@ -578,7 +578,7 @@ void ModelDownloadController::ResetDownloadProgress() {
   model_download_files_total_ = 0;
   download_speed_ema_         = 0.0;
   download_speed_primed_      = false;
-  last_progress_notify_       = {};
+  last_progress_notify_.reset();
 }
 
 void ModelDownloadController::UpdateDownloadSpeed(const alcedo::ModelDownloadProgress& progress) {

@@ -552,8 +552,8 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
   active_request_    = std::move(request);
   package->progress  = 0.0;
   package->error.clear();
-  last_progress_notify_ = {};
-  const bool started    = options_.downloader->Start(
+  last_progress_notify_.reset();
+  const bool started = options_.downloader->Start(
       download,
       [this, package_id](qint64 downloaded, qint64 total) {
         PackageState* current = MutablePackage(package_id);
@@ -564,8 +564,8 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
         // interval. The next notification, or the stage change after the download, publishes
         // the stored progress.
         const auto now = std::chrono::steady_clock::now();
-        if (current->progress < 1.0 &&
-            now - last_progress_notify_ < options_.progress_notify_interval) {
+        if (current->progress < 1.0 && last_progress_notify_ &&
+            now - *last_progress_notify_ < options_.progress_notify_interval) {
           return;
         }
         last_progress_notify_ = now;

@@ -290,8 +290,8 @@ class AiModelPackageService final : public QObject {
   /// Model directory and the request of the running installation, fixed when it starts.
   std::filesystem::path                       active_model_directory_;
   std::optional<AiModelPackageInstallRequest> active_request_;
-  /// Time of the last progress notification of the running download.
-  std::chrono::steady_clock::time_point       last_progress_notify_{};
+  /// Time of the last progress notification of the running download; empty before its first.
+  std::optional<std::chrono::steady_clock::time_point> last_progress_notify_;
   bool                                        installing_ = false;
   bool                                        removing_   = false;
   bool                                        checking_   = false;
