@@ -54,7 +54,7 @@ Decisions of this plan that follow from the user decisions:
 
 | Id | Decision | Recommendation | Closes before |
 | --- | --- | --- | --- |
-| D1 | Metal is one of "the other backends": ALDRT has no Metal kernel, and macOS starts on Vulkan (MoltenVK, VK24) by default. | Yes. With Metal as the macOS default, each new document fails on macOS. | AL9 |
+| D1 | Metal is one of "the other backends": ALDRT has no Metal kernel, and macOS starts on Vulkan (MoltenVK, VK24) by default. | Yes. With Metal as the macOS default, each new document fails on macOS. | AL4 |
 
 Rejected work that must not return: a port of OpenDRT parameters to ALDRT parameters, an OpenDRT method that
 stays for old documents, an ALDRT kernel for Metal, OpenCL, or CUDA, a list of EOTF values for each encoding
@@ -74,7 +74,7 @@ space, and one `odt` history row for an ALDRT slider.
 | Film Print, Negative Scan form | `FilmPrint` = 2 | `film_print` | Vulkan (it shows through ALDRT) |
 
 The value 1 and the string `open_drt` are a stored spelling only (section 2.3). The runtime enum
-`ColorUtils::ODTMethod` gets `ALDRT = 3`, and AL11 removes `OPEN_DRT`.
+`ColorUtils::ODTMethod` gets `ALDRT = 3`, and AL5 removes `OPEN_DRT`.
 
 ### 2.2 ALDRT parameters
 
@@ -131,7 +131,7 @@ Rules:
 7. A transfer package or preset file of before applies as an ALDRT document with the default ALDRT values: the
    planner writes the method, the encoding fields, and each ALDRT field whose target value differs.
 8. A library thumbnail of a stored OpenDRT document shows the ALDRT rendering after the first start of the new
-   version. AL8 selects the operation from the owner of the thumbnail cache key (`ThumbnailService`).
+   version. AL4 selects the operation from the owner of the thumbnail cache key (`ThumbnailService`).
 9. `kPipelineDocumentFormatVersion` (7) does not change. An application of before reads the string `aldrt` as
    OpenDRT and rejects the root of such a document, as for each other new method value.
 
@@ -221,7 +221,7 @@ Excluded:
 - The design of ALDRT, its defaults, and its HDR review. The lab repository owns them (section 5.1).
 - An inverse form of ALDRT. The LMT stage keeps the fixed ACES 2.0 inverse.
 - The archive of the complete OpenCL and CUDA backends. Phases VK22 and VK23 of the Vulkan plan own it.
-- The removal of `AcceleratorBackendPreference::TestDefault` (#488). AL10 only moves the tests that it must.
+- The removal of `AcceleratorBackendPreference::TestDefault` (#488). AL4 only moves the tests that it must.
 
 ---
 
@@ -244,8 +244,8 @@ Excluded:
 | Transfer and presets | `app/adjustment_transfer_package_builder.cpp:151`, `app/document_transfer_planner.cpp:257`, `app/preset_file.cpp:205,321` | A package stores `DrtParamsModel::ToJson()`; the planner splits it into `odt`, `diffusion`, `film_format` | Rule 7 of section 2.3; 7 more fields |
 | Export profile | `io/image/export_icc_profile_resolver.cpp:77-121,259-285` | 10 pairs have a file; each other pair returns no bytes, and the file has no profile | Section 2.4 |
 | Root id | `edit/history/pipeline_document_checkpoint.cpp:105,124`, `app/pipeline_root_state.cpp:34-57` | Hash of the serialized document; a mismatch rejects the root | No change; section 2.3 keeps the bytes |
-| DRT speed evidence | `tests/edit/runtime/export_stage_benchmark.cpp`, `include/edit/runtime/gpu_node_pass_stats.hpp` | A tool for stage times; no DRT-specific measurement | AL3 |
-| Licence notes | `NOTICE:36-37`, `README.md:231,238`, `AboutPage.qml:66-68`, `config/DRTs/OpenDRT.dctl` | Name the OpenDRT port | AL12 |
+| DRT speed evidence | `tests/edit/runtime/export_stage_benchmark.cpp`, `include/edit/runtime/gpu_node_pass_stats.hpp` | A tool for stage times; no DRT-specific measurement | AL1 |
+| Licence notes | `NOTICE:36-37`, `README.md:231,238`, `AboutPage.qml:66-68`, `config/DRTs/OpenDRT.dctl` | Name the OpenDRT port | AL5 |
 
 Tests that name OpenDRT are in `tests/edit/runtime/` (`drt_output_resolver_test.cpp`, `vulkan_drt_test.cpp`,
 `metal_drt_test.cpp`, `opencl_drt_product_test.cpp`, `cuda_drt_product_test.cpp`,
@@ -254,7 +254,7 @@ Tests that name OpenDRT are in `tests/edit/runtime/` (`drt_output_resolver_test.
 `tests/ui/editor_display_transform_snapshot_qml_test.cpp`.
 
 Inference, not verified in the source: the thumbnail cache key does not change when the rendering code changes
-(rule 8 of section 2.3). AL8 verifies it first.
+(rule 8 of section 2.3). AL4 verifies it first.
 
 ---
 
@@ -262,13 +262,13 @@ Inference, not verified in the source: the thumbnail cache key does not change w
 
 ### 5.1 Lab deliverables
 
-The lab repository delivers these items. They are prerequisites, tracked by the issue of AL0.
+The lab repository delivers these items. They are prerequisites of the phases in the last column. The lab repository tracks them.
 
 | Item | Content | Needed by |
 | --- | --- | --- |
 | L1 | A tagged reference revision with the final defaults (lab steps 6 and 7: `mid_grey_out`, the toe decision, the red-light hue) and a corrected `docs/design.md` (its section "Known limits" still names a search of 16 steps in the gamut stage, and stage 4 is a closed form) | AL1 |
-| L2 | The HDR review of the user on an HDR display (ST 2084, 1000 nits) | AL4 |
-| L3 | The Slang reference file of lab step 8, equal to the NumPy form to 1e-5 | AL2 |
+| L2 | The HDR review of the user on an HDR display (ST 2084, 1000 nits) | AL2 |
+| L3 | The Slang reference file of lab step 8, equal to the NumPy form to 1e-5 | AL1 |
 | L4 | A range study: for each range of section 2.2, the largest step change on the exposure, hue, and purity sweeps | AL1 |
 
 ### 5.2 Owners and data flow
@@ -301,30 +301,25 @@ No new consistency mechanism is added. The existing `Revision()` of `DrtParamsMo
   a pixel value.
 - The host computes each value that is equal for all pixels (`a`, `b`, the products of the matrices, the sines
   and cosines of the zeros of the hue flow).
-- The parameter words of ALDRT follow the ACES block in `vulkan_drt_layout.h`. AL11 removes the OpenDRT words.
+- The parameter words of ALDRT follow the ACES block in `vulkan_drt_layout.h`. AL5 removes the OpenDRT words.
 
 ---
 
 ## 6. Phase summary
 
+User decision of 2026-12-03: the plan has 5 phases. A phase can pass the 2000-line value of the plan skill. A
+phase can land as several pull requests in one GitHub stack; the split is the decision of the implementer.
+
 | Phase | Result | Main modules | Dependency | Expected diff | Status |
 | --- | --- | --- | --- | ---: | --- |
-| AL0 | Lab deliverables L1 to L4 | Lab repository | None | Lab | Planned |
-| AL1 | ALDRT model, JSON, host reference, resolver | `edit/graph`, `edit/runtime/drt` | L1, L4 | 1200 to 1700 | Planned |
-| AL2 | Vulkan kernel; named error on the other backends | `edit/runtime/vulkan`, `vulkan` | AL1, L3 | 1100 to 1600 | Planned |
-| AL3 | Speed measurement and the speed target | `tests/edit/runtime`, kernel | AL2 | 300 to 700 | Planned |
-| AL4 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL2, L2 | 900 to 1400 | Planned |
-| AL5 | 7 editor fields in the app layer | `app` | AL1 | 1100 to 1600 | Planned |
-| AL6 | Panel, history labels, translations, automation | `ui/alcedo_main` | AL4, AL5 | 900 to 1400 | Planned |
-| AL7 | Negative Scan shows through ALDRT | resolver, `film_print_scan.slang`, panel | AL2, AL6 | 500 to 900 | Planned |
-| AL8 | Stored OpenDRT documents open as ALDRT | `edit/graph`, `app` | AL3, AL6, AL7, AL9 | 1000 to 1600 | Planned |
-| AL9 | macOS starts on Vulkan by default (D1) | `app`, Settings, `AGENTS.md` | D1, AL2 | 300 to 600 | Planned |
-| AL10 | ALDRT is the default of a new document | `edit/graph`, `app`, tests | AL8 (one stack) | 900 to 1700 | Planned |
-| AL11 | Archive of OpenDRT: host and Vulkan | `edit/runtime/drt`, Vulkan | AL10 | 800 to 1500 | Planned |
-| AL12 | Archive of OpenDRT: Metal, OpenCL, CUDA, notices | other backends, docs | AL11 | 900 to 1600 | Planned |
+| AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Planned |
+| AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Planned |
+| AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Planned |
+| AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Planned |
+| AL5 | Archive of the OpenDRT code | all backends, docs | AL4 | 1700 to 3100 | Planned |
 
-A moved file counts by its changed lines, not by its length. AL5 and AL6 are separate because the app layer and
-the QML layer together pass 2000 lines. AL11 and AL12 are separate for the same reason.
+A moved file counts by its changed lines, not by its length. The lab deliverables of section 5.1 are
+prerequisites, not a phase.
 
 ---
 
@@ -333,21 +328,13 @@ the QML layer together pass 2000 lines. AL11 and AL12 are separate for the same 
 The build and run commands of each phase are in section 9. Each phase ends with the completion record of
 section 11.
 
-### AL0: lab deliverables
-
-**Objective.** The lab delivers L1 to L4 of section 5.1. The product phases copy no number from an untagged lab
-revision.
-
-**Exit criteria**
-
-- [ ] The lab has a tag for the product reference, and section 2.2 of this plan has its defaults.
-- [ ] The lab findings have the HDR review and the range study.
-- [ ] The lab has the Slang reference file and its difference from the NumPy form.
-
-### AL1: model, JSON, host reference, resolver
+### AL1: ALDRT on Vulkan
 
 **Objective and deliverables.** The document model holds method ALDRT and its 7 values. The host resolves the
-runtime constants and evaluates one pixel. No UI and no kernel change. The default method does not change.
+runtime constants and evaluates one pixel. Vulkan renders a document with method ALDRT at the speed of OpenDRT.
+Metal, OpenCL, and CUDA report the named error. No UI change. The default method does not change.
+
+**Inputs and prerequisites.** Lab items L1, L3, and L4.
 
 **Modules, files, and APIs**
 
@@ -362,11 +349,31 @@ runtime constants and evaluates one pixel. No UI and no kernel change. The defau
   `TO_OUTPUT_Params::aldrt_params_`.
 - `edit/runtime/drt/drt_output_resolver.cpp`: the ALDRT branch.
 - `edit/runtime/profile_tone_reference.cpp`: the ALDRT neutral response (`N' = a u / (u + b)`).
+- `edit/runtime/vulkan/shader/aldrt_display.slangh` (proposed): `AldrtDisplayPixel`.
+- `edit/runtime/vulkan/shader/drt_display.slangh`: `DrtDisplayPixel` selects ALDRT by the method word.
+- `include/edit/runtime/vulkan/vulkan_drt_layout.h`, `vulkan_drt_params.cpp`: the ALDRT words and their pack.
+- `edit/runtime/{metal,opencl,cuda}/*_drt_pass.*` and their Negative Scan passes: the check before the bind of
+  the parameters.
+- `tests/edit/runtime/drt_display_benchmark.cpp` (proposed): a Release measurement tool, not a ctest, as
+  `export_stage_benchmark.cpp`. It fills a scene image with the wide-gamut exposure sweep of the lab, runs the
+  DRT dispatch alone, and measures with Vulkan timestamp queries. It prints one line for each row and method.
+- `AGENTS.md`, section "GPU backends": "ALDRT has a Vulkan implementation only" and the error text.
 
 **Data rules and invariants**
 
 - Section 2.2. A document without the key `aldrt` serializes to the bytes of before.
 - `ApplyAldrtValue` validates before it changes the value, and reports no change for an equal value.
+- The kernel rules of section 5.3.
+
+**Speed target.** `t(ALDRT) <= 1.05 * t(OpenDRT)` for the median of 200 dispatches, on the same device, for each
+row:
+
+| Image | Encoding |
+| --- | --- |
+| 2560 x 1707 (preview) | Rec.709 sRGB; Rec.2020 ST 2084 at 1000 nits |
+| 3840 x 2560 (settled view) | The same two |
+| 6000 x 4000 (24 MP) | The same two |
+| 8256 x 5504 (45 MP) | The same two |
 
 **Implementation steps**
 
@@ -375,15 +382,34 @@ runtime constants and evaluates one pixel. No UI and no kernel change. The defau
 2. Write `aldrt_runtime.cpp` from the lab design at the tag of L1. Result: `RenderPixel` gives the lab values.
 3. Add the resolver branch and the neutral response. Result: `Resolve` fills `aldrt_params_`.
 4. Run the range proof. Result: section 2.2 has the proven ranges.
+5. Add the parameter words and `PackVulkanDrtParams`. Result: `ParameterBlockHoldsTheResolvedTransform` reads
+   them back.
+6. Write the kernel by the rules of section 5.3. Result: the kernel output equals `aldrt::RenderPixel`.
+7. Add the named error to the three other DRT passes and to their Negative Scan passes. Change `AGENTS.md`.
+8. Add the measurement tool. Record the OpenDRT and ACES 2.0 times of the development GPU (AL5 removes the
+   OpenDRT code, so this record is the only base value).
+9. Measure ALDRT. When a row fails, change the kernel within section 5.3 (fewer transcendental calls, shared
+   logarithms, host constants) and keep the test tolerance.
+10. Record the times of an Apple M4 with MoltenVK when D1 is yes. Issue #1279 (`NoContraction` as helper calls
+    in MSL) applies to exact-math helpers; the ALDRT kernel does not use them.
 
-**Primary success call chain:** `DrtNodeModel::FromJson` -> `DrtParamsModel::LoadJson` ->
-`DrtOutputResolver::Resolve` -> `aldrt::ResolveRuntime` -> `TO_OUTPUT_Params`.
+**Speed failure rule.** When a row stays above the target after the kernel work, the phase stops and reports the
+numbers in its issue. The user decides. The phase does not lower the precision of a stage and does not add a
+table.
 
-**Primary failure call chain:** `LoadJson` with `contrast` 5.0 -> exception that names the key, the value, and
-the range -> the caller reports the load error; the model has no partial state.
+**Primary success call chain:** `DrtNodeModel::FromJson` -> `DrtParamsModel::LoadJson` -> `ExecuteVulkanDrt` ->
+`DrtOutputResolver::ResolveNode` -> `aldrt::ResolveRuntime` -> `PackVulkanDrtParams` -> dispatch
+`drt_display_scene_rgba32f` -> `AldrtDisplayPixel` -> `DrtDisplayEncoding`.
 
-**Tests and evidence** (`tests/edit/runtime/aldrt_runtime_test.cpp`, proposed; `drt_film_print_model_test.cpp`;
-`drt_output_resolver_test.cpp`; `pipeline_document_checkpoint_test.cpp`)
+**Primary failure call chains**
+
+- `LoadJson` with `contrast` 5.0 -> exception that names the key, the value, and the range -> the caller reports
+  the load error; the model has no partial state.
+- `ExecuteOpenClDrt` with method ALDRT -> exception `ALDRT is not implemented on OpenCL.` -> catch of
+  `PlanExecutor` -> error record -> backend error dialog. No image is published.
+
+**Tests and evidence** (`tests/edit/runtime/aldrt_runtime_test.cpp`, proposed; `vulkan_drt_test.cpp`;
+`drt_film_print_model_test.cpp`; `drt_output_resolver_test.cpp`; `pipeline_document_checkpoint_test.cpp`)
 
 - `AldrtMidGreyRendersToMidGreyOut`: scene 0.18 neutral gives `mid_grey_out`, SDR and HDR.
 - `AldrtSdrNeutralIsTheClosedFormMapOfTheHdrNeutral`: `T1 = C(T2)` of the design to 1e-6.
@@ -394,100 +420,28 @@ the range -> the caller reports the load error; the model has no partial state.
   `ExistingRootBytesStayAfterTheAldrtFields` (the expected serialized files of
   `tests/edit/history/expected_serialized/`).
 - `ProfileToneNeutralResponseResolvesAldrt`.
-
-**Exit criteria**
-
-- [ ] The named tests pass in the debug build.
-- [ ] Each existing expected serialized document decodes and encodes to its bytes.
-
-**Expected diff:** 1200 to 1700 lines.
-
-### AL2: Vulkan kernel
-
-**Objective and deliverables.** Vulkan renders a document with method ALDRT. Metal, OpenCL, and CUDA report the
-named error. `AGENTS.md` states the new backend rule for this operator.
-
-**Modules, files, and APIs**
-
-- `edit/runtime/vulkan/shader/aldrt_display.slangh` (proposed): `AldrtDisplayPixel`.
-- `edit/runtime/vulkan/shader/drt_display.slangh`: `DrtDisplayPixel` selects ALDRT by the method word.
-- `include/edit/runtime/vulkan/vulkan_drt_layout.h`, `vulkan_drt_params.cpp`: the ALDRT words and their pack.
-- `edit/runtime/{metal,opencl,cuda}/*_drt_pass.*`: the check before the bind of the parameters.
-- `AGENTS.md`, section "GPU backends": "ALDRT has a Vulkan implementation only" and the error text.
-
-**Implementation steps**
-
-1. Add the words and `PackVulkanDrtParams`. Result: `ParameterBlockHoldsTheResolvedTransform` reads them back.
-2. Write the kernel by the rules of section 5.3. Result: the kernel output equals `aldrt::RenderPixel`.
-3. Add the named error to the three other DRT passes and to their Negative Scan passes.
-4. Change `AGENTS.md`.
-
-**Primary success call chain:** `ExecuteVulkanDrt` -> `VulkanDrtOps::BindDisplayParams` ->
-`PackVulkanDrtParams` -> dispatch `drt_display_scene_rgba32f` -> `AldrtDisplayPixel` -> `DrtDisplayEncoding`.
-
-**Primary failure call chain:** `ExecuteOpenClDrt` with method ALDRT -> exception `ALDRT is not implemented on
-OpenCL.` -> catch of `PlanExecutor` -> error record -> backend error dialog. No image is published.
-
-**Tests and evidence** (`tests/edit/runtime/vulkan_drt_test.cpp`)
-
 - `AldrtKernelEqualsTheHostReferenceOnExposureHueAndPuritySweeps`: largest absolute difference of the
   display-linear value at most 2e-4 of the peak, for SDR Rec.709 and for Rec.2020 ST 2084 at 1000 nits.
-- `AldrtKernelEqualsTheHostReferenceAtEachRangeEnd`.
-- `AldrtStableRenderPacksOnceAndCreatesNothing`.
+- `AldrtKernelEqualsTheHostReferenceAtEachRangeEnd`, `AldrtStableRenderPacksOnceAndCreatesNothing`.
 - `OpenClDrtReportsThatAldrtIsNotImplemented`, and the same test for CUDA and Metal in their suites.
 
 **Exit criteria**
 
-- [ ] The Vulkan tests pass with 0 validation messages.
+- [ ] The named tests pass in the debug build; the Vulkan tests have 0 validation messages.
+- [ ] Each existing expected serialized document decodes and encodes to its bytes.
 - [ ] The error tests pass on each other backend that the development computers can run. An unavailable backend
       is recorded as not run.
-
-**Expected diff:** 1100 to 1600 lines.
-
-### AL3: speed
-
-**Objective and deliverables.** A measurement tool gives the GPU time of the DRT dispatch for each method. The
-ALDRT time meets the target.
-
-**Target.** `t(ALDRT) <= 1.05 * t(OpenDRT)` for the median of 200 dispatches, on the same device, for each row:
-
-| Image | Encoding |
-| --- | --- |
-| 2560 x 1707 (preview) | Rec.709 sRGB; Rec.2020 ST 2084 at 1000 nits |
-| 3840 x 2560 (settled view) | The same two |
-| 6000 x 4000 (24 MP) | The same two |
-| 8256 x 5504 (45 MP) | The same two |
-
-**Modules, files, and APIs**
-
-- `tests/edit/runtime/drt_display_benchmark.cpp` (proposed): a Release measurement tool, not a ctest, as
-  `export_stage_benchmark.cpp`. It fills a scene image with the wide-gamut exposure sweep of the lab, runs the
-  DRT dispatch alone, and measures with Vulkan timestamp queries. It prints one line for each row and method.
-
-**Implementation steps**
-
-1. Add the tool. Record the OpenDRT and ACES 2.0 times of the development GPU (the OpenDRT code is removed in
-   AL11, so this record is the only base value).
-2. Measure ALDRT. When a row fails, change the kernel within section 5.3 (fewer transcendental calls, shared
-   logarithms, host constants) and keep the test tolerance of AL2.
-3. Record the times of an Apple M4 with MoltenVK when D1 is yes. Issue #1279 (`NoContraction` as helper calls in
-   MSL) applies to exact-math helpers; the ALDRT kernel does not use them.
-
-**Failure rule.** When a row stays above the target after the kernel work, the phase stops and reports the
-numbers in its issue. The user decides. The phase does not lower the precision of a stage and does not add a
-table.
-
-**Exit criteria**
-
-- [ ] The record has the three methods, 8 rows, the GPU, the driver, and the build.
+- [ ] The speed record has the three methods, 8 rows, the GPU, the driver, and the build. No user GPU job ran
+      during the measurement.
 - [ ] Each ALDRT row meets the target, or the issue has the user decision.
-- [ ] No user GPU job ran during the measurement.
 
-**Expected diff:** 300 to 700 lines.
+**Expected diff:** 2600 to 4000 lines.
 
-### AL4: free pairs of encoding space and EOTF
+### AL2: free pairs of encoding space and EOTF
 
 **Objective and deliverables.** Section 2.4 for ALDRT and ACES 2.0: catalog, resolver, viewport, export.
+
+**Inputs and prerequisites.** AL1; lab item L2 for the HDR rows.
 
 **Modules, files, and APIs**
 
@@ -499,6 +453,7 @@ table.
   `image_writer.cpp:271` and `ultra_hdr_writer.cpp:163`.
 - `include/edit/runtime/drt_display.hpp`, the frame presenters, `ui/edit_viewer/color_manager.mm`: audit of each
   pair in the viewport colour management; a pair that a presenter cannot show is an error with its name.
+- `EditorDisplayTransformPanel.qml`: the single EOTF list and the Peak Luminance rule.
 - `ui/alcedo_main/automation/commands/editor_commands.cpp`: the catalog output.
 
 **Implementation steps**
@@ -515,11 +470,11 @@ No file is written.
 **Tests and evidence**
 
 - `EachEncodingSpaceResolvesWithEachEotfForAldrtAndAces` (24 pairs, 2 methods).
-- `OdtWriteAcceptsRec709WithSt2084`, `CatalogListsOneEotfListForAllSpaces`.
+- `OdtWriteAcceptsRec709WithSt2084`, `CatalogListsOneEotfListForAllSpaces`,
+  `EotfListIsEqualForEachEncodingSpace` (panel).
 - `BuiltIccProfileHasThePrimariesAndTheCurveOfItsPair` (read back with LittleCMS; 14 built pairs),
   `BundledIccProfileBytesStayForTheirPairs`, `HdrPairProfileHasTheCicpTag`.
-- `ExportWithNoProfileForItsPairFails`.
-- `PeakLuminanceIsNotReadForAnSdrEotf`.
+- `ExportWithNoProfileForItsPairFails`, `PeakLuminanceIsNotReadForAnSdrEotf`.
 
 **Exit criteria**
 
@@ -528,16 +483,19 @@ No file is written.
 
 **Expected diff:** 900 to 1400 lines.
 
-### AL5: editor fields in the app layer
+### AL3: sliders and Negative Scan
 
-**Objective and deliverables.** 7 editor fields with catalog entries, typed writes, history values, transfer, and
-the panel projection. No QML change.
+**Objective and deliverables.** Section 2.5: 7 editor fields with catalog entries, typed writes, history rows,
+transfer, the panel section "ALDRT", translations, and automation. Negative Scan resolves as ALDRT with the
+ALDRT values and the encoding of the document. The method entry "OpenDRT" stays in the list until AL4, and
+ALDRT is selectable beside it.
 
 **Modules, files, and APIs**
 
 - `include/app/editor_adjustment_pipeline.hpp`, `app/editor_adjustment_pipeline.cpp`: 7 values of
   `EditorAdjustmentField` (`AldrtContrast` to `AldrtGamutHueFlow`) and their keys.
-- `app/editor_parameter_catalog.cpp`: 7 scalar entries on page `display`, as the entry of `diffusion` (`:1592`).
+- `app/editor_parameter_catalog.cpp`: 7 scalar entries on page `display`, as the entry of `diffusion` (`:1592`);
+  a Negative Scan write carries the encoding fields only (`:881-893`).
 - `app/editor_parameter_write.cpp:240-262`, `app/editor_parameter_write_parse.cpp`: one branch that maps the
   field to `AldrtField` and calls `ApplyAldrtValue`.
 - `app/editor_pipeline_command_service.cpp:160-182,450`, `app/editor_adjustment_context.cpp:238-321`: read-back
@@ -545,9 +503,25 @@ the panel projection. No QML change.
 - `app/editor_panel_projection.cpp:373,559`: `EditorPanelOdtValue` gets the 7 values.
 - `app/document_transfer_planner.cpp:257`, `app/adjustment_transfer_catalog.cpp:247`: 7 rows.
 - `app/editor_history_commit_presentation.cpp:670`: the labels of section 2.2.
+- `ui/alcedo_main/qml/EditorDisplayTransformPanel.qml`: the section "ALDRT" with 7 `EditorAdjustmentValueModel`
+  rows, each with its own `fieldKey`; the method entry "ALDRT"; the section with Negative Scan.
+- `ui/alcedo_main/album_backend/editor_panel_presentation.cpp:126-165`: the snapshot map.
+- `ui/alcedo_main/automation/commands/editor_commands.cpp:305-340,490-590`.
+- `ui/alcedo_main/i18n/alcedo_main_zh_CN.ts`, `alcedo_main_en.ts`: edited by hand.
+- `edit/runtime/drt/drt_output_resolver.cpp:202-209`: Negative Scan switches to `ALDRT`.
+- `edit/runtime/vulkan/shader/film_print_scan.slang`, `vulkan_film_print_pass.cpp:743-752`: the ALDRT block at
+  `kScanDrtOffset`.
+- `docs/roadmap/alcedo_studio/edit/film_print_drt_plan.md`, section 3.4, and
+  `film_simulation/film_simulation_explained.md`.
+- The `alcedo-cli` documents of the skills repository: a separate pull request there.
 
-**Data rules:** one table `kAldrtFields` (field, `AldrtField`, key, label, range, step) is the single source of
-the 7 rows for the catalog, the parse, the transfer, and the labels.
+**Data rules and invariants**
+
+- One table `kAldrtFields` (field, `AldrtField`, key, label, range, step) is the single source of the 7 rows for
+  the catalog, the parse, the transfer, and the labels.
+- The `alcedo-qml-ui` skill; `loadFromSnapshot` of the panel restores the 7 sliders; no explanatory text in the
+  panel.
+- The input of the Negative Scan display step is linear AP1 with 0.18 as mid grey, as before.
 
 **Primary success call chain:** `IEditorAdjustmentSubmitter` write `aldrt_purity` 1.4 ->
 `ParseEditorParameterWrite` -> `DrtParamsModel::ApplyAldrtValue` -> history commit with field `aldrt_purity`,
@@ -556,87 +530,58 @@ before 1.28, after 1.4 -> Undo applies 1.28 through the same parse.
 **Primary failure call chain:** write `aldrt_purity` 9 -> the parse returns the range error -> no history
 commit; the model value stays.
 
-**Tests and evidence** (`tests/app/`)
+**Tests and evidence**
 
-- `EachAldrtFieldWriteChangesOneJsonKey`, `AldrtFieldWriteMakesOneHistoryRowWithItsLabel`.
-- `UndoOfAnAldrtFieldRestoresTheEarlierValueAndTheDocumentBytes`.
-- `AldrtFieldValueOutsideItsRangeIsRejectedAndTheModelStays`.
-- `TransferPlanWritesOnlyTheAldrtFieldsThatDiffer`.
-- `CatalogHasTheSevenAldrtFieldsWithRangesAndDefaults`.
+- `tests/app/`: `EachAldrtFieldWriteChangesOneJsonKey`, `AldrtFieldWriteMakesOneHistoryRowWithItsLabel`,
+  `UndoOfAnAldrtFieldRestoresTheEarlierValueAndTheDocumentBytes`,
+  `AldrtFieldValueOutsideItsRangeIsRejectedAndTheModelStays`, `TransferPlanWritesOnlyTheAldrtFieldsThatDiffer`,
+  `CatalogHasTheSevenAldrtFieldsWithRangesAndDefaults`.
+- `tests/ui/editor_display_transform_snapshot_qml_test.cpp`: `AldrtSlidersSubmitTheirOwnFieldKeys`,
+  `SnapshotRestoresTheSevenAldrtValues`. QML tests can pass with no assertion (#526): each test asserts through
+  the C++ submitter double.
+- `tests/automation/automation_editor_e2e_test.cpp`: `AutomationWritesAnAldrtFieldAndReadsItBack`.
+- `tests/edit/runtime/vulkan_film_print_test.cpp`, `drt_output_resolver_test.cpp`:
+  `NegativeScanResolvesAsAldrtWithTheDocumentEncoding`, `NegativeScanMidGreyEqualsTheAldrtMidGrey` (a frame
+  whose scan result is 0.18 renders to the ALDRT value of 0.18),
+  `NegativeScanAldrtSliderChangesTheScanRendering`, `NegativeScanOnOpenClReportsThatAldrtIsNotImplemented`.
+- Manual check by the user: slider drag, history rows, reset, the look on the sample RAW files, and Negative
+  Scan on the sample negatives.
 
 **Exit criteria**
 
 - [ ] The named tests pass.
+- [ ] The user accepts the panel and the look of Negative Scan.
 
-**Expected diff:** 1100 to 1600 lines.
+**Expected diff:** 2500 to 3900 lines.
 
-### AL6: panel, translations, automation
+### AL4: stored OpenDRT documents and the default
 
-**Objective and deliverables.** Section 2.5. The automation catalog and its commands have the 7 fields.
+**Objective and deliverables.** Section 2.3. A new RAW document and a new scene-linear raster document have
+method ALDRT. The method list has ALDRT, ACES 2.0, Film Print. With decision D1, the default backend of macOS is
+Vulkan. The phase lands on `main` in one operation (one pull request or one GitHub stack), so `main` has no
+state in which a new document gets a method that reads as another method.
 
-**Modules, files, and APIs**
-
-- `ui/alcedo_main/qml/EditorDisplayTransformPanel.qml`: the section "ALDRT" with 7 `EditorAdjustmentValueModel`
-  rows, each with its own `fieldKey`; the single EOTF list; the Peak Luminance rule; the method entry "ALDRT".
-- `ui/alcedo_main/album_backend/editor_panel_presentation.cpp:126-165`: the snapshot map.
-- `ui/alcedo_main/automation/commands/editor_commands.cpp:305-340,490-590`.
-- `ui/alcedo_main/i18n/alcedo_main_zh_CN.ts`, `alcedo_main_en.ts`: edited by hand.
-- The `alcedo-cli` documents of the skills repository: a separate pull request there.
-
-**Rules:** the `alcedo-qml-ui` skill; `loadFromSnapshot` of the panel restores the 7 sliders; no explanatory
-text in the panel; the method entry "OpenDRT" stays in the list until AL10, and ALDRT is selectable beside it.
-
-**Tests and evidence**
-
-- `tests/ui/editor_display_transform_snapshot_qml_test.cpp`: `AldrtSlidersSubmitTheirOwnFieldKeys`,
-  `EotfListIsEqualForEachEncodingSpace`, `SnapshotRestoresTheSevenAldrtValues`. QML tests can pass with no
-  assertion (#526): each test asserts through the C++ submitter double.
-- `tests/automation/automation_editor_e2e_test.cpp`: `AutomationWritesAnAldrtFieldAndReadsItBack`.
-- Manual check by the user: slider drag, history rows, reset, Negative Scan layout.
-
-**Expected diff:** 900 to 1400 lines.
-
-### AL7: Negative Scan shows through ALDRT
-
-**Objective and deliverables.** Negative Scan resolves as ALDRT with the ALDRT values and the encoding of the
-document. Its input is linear AP1 with 0.18 as mid grey, as before.
-
-**Modules, files, and APIs**
-
-- `edit/runtime/drt/drt_output_resolver.cpp:202-209`: the switch to `ALDRT`.
-- `edit/runtime/vulkan/shader/film_print_scan.slang`, `vulkan_film_print_pass.cpp:743-752`: the ALDRT block at
-  `kScanDrtOffset`.
-- `app/editor_parameter_catalog.cpp:881-893`: a Negative Scan write carries the encoding fields only.
-- `EditorDisplayTransformPanel.qml`: the section "ALDRT" with Negative Scan.
-- `docs/roadmap/alcedo_studio/edit/film_print_drt_plan.md`, section 3.4, and
-  `film_simulation/film_simulation_explained.md`.
-
-**Tests and evidence** (`tests/edit/runtime/vulkan_film_print_test.cpp`, `drt_output_resolver_test.cpp`)
-
-- `NegativeScanResolvesAsAldrtWithTheDocumentEncoding`.
-- `NegativeScanMidGreyEqualsTheAldrtMidGrey`: a frame whose scan result is 0.18 renders to the ALDRT value of
-  0.18.
-- `NegativeScanAldrtSliderChangesTheScanRendering`.
-- `NegativeScanOnOpenClReportsThatAldrtIsNotImplemented`.
-- Manual check by the user: the look of Negative Scan on the sample negatives.
-
-**Expected diff:** 500 to 900 lines.
-
-### AL8: stored OpenDRT documents
-
-**Objective and deliverables.** Section 2.3. AL8 and AL10 are one GitHub stack and land on `main` in one
-operation, so `main` has no state in which a new document gets a method that reads as another method.
+**Inputs and prerequisites.** AL3; decision D1; the speed record of AL1 on the M4.
 
 **Modules, files, and APIs**
 
 - `drt_node_model.{hpp,cpp}`: `stored_open_drt_json`; the read and write rules; `MethodFromString` reads
-  `open_drt` as `Aldrt`.
-- `app/editor_parameter_write_parse.cpp:861`: `ParseDrtUpdate` carries the stored object; `ParseDetailedDrtParameters`
-  (`:748`) is not called for a value that reads as ALDRT.
+  `open_drt` as `Aldrt`; `DrtPayload::method = DrtMethod::Aldrt` (`:119`).
+- `app/editor_parameter_write_parse.cpp:861`: `ParseDrtUpdate` carries the stored object;
+  `ParseDetailedDrtParameters` (`:748`) is not called for a value that reads as ALDRT.
 - `app/document_transfer_planner.cpp`, `app/preset_file.cpp`: rule 7.
-- `app/raw_import_look_settings.cpp`: `open_drt` reads as `aldrt`.
+- `app/raw_import_look_settings.cpp`, `raw_import_look_settings_model.{hpp,cpp}`,
+  `RawImportLookSettingsSection.qml`: `open_drt` reads as `aldrt`; the list "OpenDRT look" removed.
 - `include/ui/alcedo_main/album_backend/editor_behavior_preferences.hpp:43,72`: remembered film print JSON.
 - `app/thumbnail_service.cpp`: rule 8.
+- `include/edit/graph/pipeline_document.hpp:199-241`, `pipeline_document.cpp:448-544`:
+  `kDefaultPipelineDrtMethod = DrtMethod::Aldrt`; `RawImportLook` without `open_drt_look_preset`;
+  `RawImportOpenDrtLookPresets()` removed.
+- `EditorDisplayTransformPanel.qml`: the entry and the section "OpenDRT" removed.
+- macOS (D1): the backend default and the Settings list of `app/` and `ui/alcedo_main/` (the owners of VK24),
+  the label `Metal (Deprecated)`, Metal as the start fallback; `AGENTS.md`; `vulkan_compute_backend_plan.md`
+  (rows A and B, the platform table).
+- Tests: each test that renders a default RAW document on a backend without ALDRT.
 
 **Implementation steps**
 
@@ -647,6 +592,13 @@ operation, so `main` has no state in which a new document gets a method that rea
 3. Change the parse of history values and the transfer rules.
 4. Add a stored project of version 0.3.8 with OpenDRT documents (an Arriba look, a custom tonescale, an HDR
    encoding, and history rows of field `odt`) to `tests/resources/compat/`.
+5. Change the macOS default backend.
+6. List the tests that render the default RAW document through `TestDefault`, OpenCL, CUDA, or Metal. Record the
+   list in the phase issue before the change.
+7. For each test: pass the Vulkan backend when the test checks the pipeline, or set ACES 2.0 when the test
+   checks a stage in front of the DRT. A test that compares stored pixels of the DRT loses that comparison and
+   keeps its other assertions.
+8. Change the defaults and the lists.
 
 **Primary success call chain:** project open -> `TryDecodeRootState` -> `DrtParamsModel::LoadJson` (method
 `Aldrt`, stored object kept) -> `ComputeRootId` equals the stored id -> render with the default ALDRT values and
@@ -657,112 +609,62 @@ returns the error of today; the reinterpretation adds no new failure.
 
 **Tests and evidence**
 
-- `StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId`.
-- `StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak`.
+- `StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId`, `StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak`.
 - `StoredOpenDrtParametersDoNotChangeTheResolvedTransform`: two documents that differ only in `open_drt` resolve
   to equal `TO_OUTPUT_Params`.
-- `FirstOdtWriteRemovesTheStoredObjectAndUndoRestoresIt`.
-- `AldrtSliderWriteKeepsTheStoredObject`.
-- `UndoAndRedoAcrossStoredOdtHistoryRowsKeepTheDocumentBytes`.
-- `PresetOfBeforeAppliesAsAldrtWithDefaultValues`, `ImportLookOpenDrtReadsAsAldrt`.
-- `ThumbnailOfAStoredOpenDrtDocumentIsRenderedAgain`.
-
-**Expected diff:** 1000 to 1600 lines.
-
-### AL9: macOS starts on Vulkan by default
-
-**Objective and deliverables.** With decision D1: the default backend of macOS is Vulkan, Metal is the start
-fallback and has the label `Metal (Deprecated)` in Settings. `AGENTS.md` and the Vulkan plan (rows A and B, the
-platform table) state it.
-
-**Modules:** the backend default and the Settings list of `app/` and `ui/alcedo_main/` (the owners of VK24);
-`AGENTS.md`; `vulkan_compute_backend_plan.md`.
-
-**Tests and evidence:** `MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal`; on the Mac, the editor opens a
-RAW file on Vulkan and the first frame shows; the times of AL3 on the M4.
-
-**Expected diff:** 300 to 600 lines.
-
-### AL10: ALDRT is the default
-
-**Objective and deliverables.** A new RAW document and a new scene-linear raster document have method ALDRT.
-The method list has ALDRT, ACES 2.0, Film Print.
-
-**Modules, files, and APIs**
-
-- `include/edit/graph/pipeline_document.hpp:199-241`, `pipeline_document.cpp:448-544`:
-  `kDefaultPipelineDrtMethod = DrtMethod::Aldrt`; `RawImportLook` without `open_drt_look_preset`;
-  `RawImportOpenDrtLookPresets()` removed.
-- `drt_node_model.hpp:119`: `DrtPayload::method = DrtMethod::Aldrt`.
-- `RawImportLookSettingsSection.qml`, `raw_import_look_settings_model.{hpp,cpp}`.
-- `EditorDisplayTransformPanel.qml`: the entry and the section "OpenDRT" removed.
-- Tests: each test that renders a default RAW document on a backend without ALDRT.
-
-**Implementation steps**
-
-1. List the tests that render the default RAW document through `TestDefault`, OpenCL, CUDA, or Metal. Record the
-   list in the phase issue before the change.
-2. For each test: pass the Vulkan backend when the test checks the pipeline, or set ACES 2.0 when the test
-   checks a stage in front of the DRT. A test that compares stored pixels of the DRT loses that comparison and
-   keeps its other assertions.
-3. Change the defaults and the lists.
-
-**Stop condition.** When the list of step 1 needs more than 2000 changed lines, the test move becomes its own
-phase in front of AL10.
-
-**Tests and evidence**
-
+- `FirstOdtWriteRemovesTheStoredObjectAndUndoRestoresIt`, `AldrtSliderWriteKeepsTheStoredObject`,
+  `UndoAndRedoAcrossStoredOdtHistoryRowsKeepTheDocumentBytes`.
+- `PresetOfBeforeAppliesAsAldrtWithDefaultValues`, `ImportLookOpenDrtReadsAsAldrt`,
+  `ThumbnailOfAStoredOpenDrtDocumentIsRenderedAgain`.
 - `DefaultPipelineDocumentHasAldrtAndLensCorrectionOff`, `SceneLinearRasterDocumentHasAldrt`,
-  `DisplayReferredRasterDocumentKeepsAces20`.
-- `MethodListHasAldrtAcesAndFilmPrint`.
-- The record has the list of step 1 with the selected change of each test.
+  `DisplayReferredRasterDocumentKeepsAces20`, `MethodListHasAldrtAcesAndFilmPrint`.
+- `MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal`; on the Mac, the editor opens a RAW file on Vulkan and
+  the first frame shows.
+- The record has the list of step 6 with the selected change of each test.
 
-**Expected diff:** 900 to 1700 lines.
+**Exit criteria**
 
-### AL11: archive of OpenDRT, host and Vulkan
+- [ ] The named tests pass.
+- [ ] The 0.3.8 project opens with each root id valid.
+- [ ] The user confirms the macOS start.
 
-**Objective and deliverables.** The build has no OpenDRT host code and no OpenDRT Vulkan code.
+**Expected diff:** 2200 to 3900 lines.
+
+### AL5: archive of OpenDRT
+
+**Objective and deliverables.** The build has no OpenDRT code on any backend. The notices name ALDRT.
 
 **Rules:** move a complete OpenDRT file to `alcedo_studio/deprecated/open_drt/` with `git mv`. In a file that
 also holds ACES 2.0 or shared code, remove the OpenDRT functions by their names (`DrtOdrt*`,
 `DrtOpenDrtTransformFwd`, `ALCEDO_VK_DRT_ODRT_*`) and copy them to one archive file. The archive has a README
 with the source revision and the licence note.
 
-**Modules:** `open_drt_runtime.{hpp,cpp}`; `drt_display.slangh`; `vulkan_drt_layout.h`; `vulkan_drt_params.cpp`;
-`color_utils.hpp` (`OpenDRTParams`, `ODTMethod::OPEN_DRT`); `drt_node_model` (`OpenDrtDetailedParams`, the
-OpenDRT fields of `DrtPayload`, `DrtDirty::OpenDrt`, `DetailedToJson`); `editor_parameter_catalog.cpp:545-582`;
-`ParseDetailedDrtParameters`; `profile_tone_reference.cpp:36,52`; the OpenDRT tests of the Vulkan and host
-suites.
+**Modules**
+
+- Host and Vulkan: `open_drt_runtime.{hpp,cpp}`; `drt_display.slangh`; `vulkan_drt_layout.h`;
+  `vulkan_drt_params.cpp`; `color_utils.hpp` (`OpenDRTParams`, `ODTMethod::OPEN_DRT`); `drt_node_model`
+  (`OpenDrtDetailedParams`, the OpenDRT fields of `DrtPayload`, `DrtDirty::OpenDrt`, `DetailedToJson`);
+  `editor_parameter_catalog.cpp:545-582`; `ParseDetailedDrtParameters`; `profile_tone_reference.cpp:36,52`.
+- Metal: `drt_opendrt.metal`, the OpenDRT part of `drt.metal`, `MetalDrtOpenParams`, `film_print_scan.metal`.
+- OpenCL: the OpenDRT part of `cst.cl`, `drt_params.cl`, `OpenClOpenDRTParams`, `film_print_scan.cl`.
+- CUDA: `open_drt_funcs.cuh`, `open_drt_const.cuh`, `CudaDrtOpenDrtParams`, the Negative Scan part of
+  `cuda_film_print_pass.cu`.
+- `config/DRTs/OpenDRT.dctl`; `NOTICE:36-37`; `README.md:231,238`; `AboutPage.qml:66-68` (a credit of ALDRT with
+  its sources of section "Sources of the parts" of the lab design).
+- The OpenDRT tests and stored parameter bytes of each backend.
 
 **Tests and evidence**
 
 - `VulkanDrtParamBlockHasNoOpenDrtWords` (the size of the block is recorded).
-- The tests of AL8 pass with the OpenDRT fields removed: the stored object is the only OpenDRT data.
+- The tests of AL4 pass with the OpenDRT fields removed: the stored object is the only OpenDRT data.
+- Each backend builds, and its ACES 2.0 and print-form tests pass on the computers that can run them. The
+  parameter byte tests of Metal and CUDA lose the OpenDRT bytes and keep the ACES bytes.
 - A search of `alcedo_studio/src` for `OpenDrt`, `open_drt`, `ODRT`, and `OpenDRT` gives only the stored
-  spelling of section 2.3, the other backends (AL12), and their comments.
+  spelling of section 2.3.
 - A removed kernel group leaves stale `.spv` files in the build folder: delete them before the catalog test.
-
-**Expected diff:** 800 to 1500 changed lines without the moved files.
-
-### AL12: archive of OpenDRT, other backends and notices
-
-**Objective and deliverables.** Metal, OpenCL, and CUDA have no OpenDRT code. The notices name ALDRT.
-
-**Modules:** `drt_opendrt.metal`, the OpenDRT part of `drt.metal` and `MetalDrtOpenParams`; the OpenDRT part of
-`cst.cl`, `drt_params.cl`, `OpenClOpenDRTParams`; `open_drt_funcs.cuh`, `open_drt_const.cuh`,
-`CudaDrtOpenDrtParams`; `film_print_scan.{metal,cl}` and the Negative Scan part of `cuda_film_print_pass.cu`
-(Negative Scan has the named error there since AL2); `config/DRTs/OpenDRT.dctl`; `NOTICE:36-37`;
-`README.md:231,238`; `AboutPage.qml:66-68` (a credit of ALDRT with its sources of section "Sources of the parts"
-of the lab design); the OpenDRT tests and stored parameter bytes of the three backends.
-
-**Tests and evidence**
-
-- Each backend builds, and its ACES 2.0 and print-form tests pass on the computers that can run them.
-- `MetalDrtParameterBytes...` and `CudaDrtParameterBytes...` tests lose the OpenDRT bytes and keep the ACES bytes.
 - Issue #1235 (Metal OpenDRT gives black for a neutral input) closes with a link to this phase.
-- The search of AL11 gives only the stored spelling.
 
-**Expected diff:** 900 to 1600 changed lines without the moved files.
+**Expected diff:** 1700 to 3100 changed lines without the moved files.
 
 ---
 
@@ -770,28 +672,28 @@ of the lab design); the OpenDRT tests and stored parameter bytes of the three ba
 
 | Behavior | Expected result | Phase |
 | --- | --- | --- |
-| New RAW document | Method ALDRT, 7 defaults, Rec.709 with Gamma 2.2 | AL10 |
-| Slider drag and release | One history row with the label of the slider; the viewport shows the value during the drag | AL5, AL6 |
-| Value at a range end | Finite image; luminance rises with the exposure | AL1, AL2 |
-| Value outside the range (automation) | Range error; no history row | AL5 |
-| Project of 0.3.8 with OpenDRT documents | Opens; each root id is valid; the rendering is ALDRT with the stored encoding | AL8 |
-| Undo across the first `odt` write of such a document | The document bytes of before return | AL8 |
-| Close and open again after an ALDRT slider change | The value and the history row return | AL5, AL8 |
-| Rec.2020 with sRGB, Rec.709 with ST 2084 | Renders, shows, exports with a profile | AL4 |
-| Export of a pair with no profile | Export error; no file | AL4 |
-| Negative Scan | ALDRT rendering; the 7 sliders act | AL7 |
-| ALDRT on OpenCL, CUDA, Metal | Named error; no substitute image | AL2 |
-| 45 MP export time of the DRT dispatch | At most 1.05 of the OpenDRT time | AL3 |
-| Paste of adjustments between two versions | Only the ALDRT fields that differ are written | AL5 |
-| Preset file of before | Applies as ALDRT with defaults | AL8 |
+| New RAW document | Method ALDRT, 7 defaults, Rec.709 with Gamma 2.2 | AL4 |
+| Slider drag and release | One history row with the label of the slider; the viewport shows the value during the drag | AL3 |
+| Value at a range end | Finite image; luminance rises with the exposure | AL1 |
+| Value outside the range (automation) | Range error; no history row | AL3 |
+| Project of 0.3.8 with OpenDRT documents | Opens; each root id is valid; the rendering is ALDRT with the stored encoding | AL4 |
+| Undo across the first `odt` write of such a document | The document bytes of before return | AL4 |
+| Close and open again after an ALDRT slider change | The value and the history row return | AL3, AL4 |
+| Rec.2020 with sRGB, Rec.709 with ST 2084 | Renders, shows, exports with a profile | AL2 |
+| Export of a pair with no profile | Export error; no file | AL2 |
+| Negative Scan | ALDRT rendering; the 7 sliders act | AL3 |
+| ALDRT on OpenCL, CUDA, Metal | Named error; no substitute image | AL1 |
+| 45 MP export time of the DRT dispatch | At most 1.05 of the OpenDRT time | AL1 |
+| Paste of adjustments between two versions | Only the ALDRT fields that differ are written | AL3 |
+| Preset file of before | Applies as ALDRT with defaults | AL4 |
 
 ---
 
 ## 9. Build and evidence rules
 
 - Windows: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4` from the PowerShell tool, with
-  the targets of the phase. Tests use the debug build. The measurement tool of AL3 uses `win_release`.
-- macOS (AL3, AL9, AL12): `macos_debug` with `-DALCEDO_BUILD_TESTS=ON` in `build/macos-debug`.
+  the targets of the phase. Tests use the debug build. The measurement tool of AL1 uses `win_release`.
+- macOS (AL1, AL4, AL5): `macos_debug` with `-DALCEDO_BUILD_TESTS=ON` in `build/macos-debug`.
 - Before a test run on Windows, add `build/debug/vcpkg_installed/x64-windows/debug/bin` to `PATH`. Run GPU
   tests with `ctest -j 1`. Confirm that `ctest -N -R '<pattern>'` lists the tests before a run.
 - Run the suites of the changed code and of its direct callers. The full suite is not run.
@@ -800,8 +702,8 @@ of the lab design); the OpenDRT tests and stored parameter bytes of the three ba
 - A test does not compare with stored pixels. The kernel is compared with `aldrt::RenderPixel`, and the host
   reference with the properties of the lab design.
 - Record an unavailable backend or display as unavailable, not as a pass.
-- Manual checks by the user: the look on the sample RAW files (AL6), Negative Scan (AL7), HDR output on an HDR
-  display (AL4), macOS (AL9).
+- Manual checks by the user: the look on the sample RAW files and Negative Scan (AL3), HDR output on an HDR
+  display (AL2), macOS (AL4).
 
 ---
 
@@ -809,17 +711,16 @@ of the lab design); the OpenDRT tests and stored parameter bytes of the three ba
 
 | Risk | Detection | Response |
 | --- | --- | --- |
-| The ALDRT kernel is slower than OpenDRT | AL3 rows | Kernel work within section 5.3; then the failure rule of AL3 |
-| A lab default changes after AL1 | A new lab tag | Change the default before AL10 ships; after that, a format decision by the user |
+| The ALDRT kernel is slower than OpenDRT | AL1 rows | Kernel work within section 5.3; then the failure rule of AL1 |
+| A lab default changes after AL1 | A new lab tag | Change the default before AL4 ships; after that, a format decision by the user |
 | The stored object does not serialize to the bytes of before (number format) | `StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId` on the 0.3.8 project | Keep the source text of the object in place of the parsed value |
-| Many tests render the default document on OpenCL | Step 1 of AL10 | The stop condition of AL10 |
-| ACES 2.0 cannot encode a pair | Step 1 of AL4 | Correct the precompute; ACES 2.0 is first-party code |
-| LittleCMS of the build has no `cicp` tag support | AL4 build | Write the tag bytes through the raw tag API; record it |
-| MoltenVK compiles the kernel to slow MSL | AL3 on the M4 | Read the MSL (`MVK_CONFIG_SHADER_DUMP_DIR`); change the Slang form |
-| D1 is "no" | Before AL9 | Stop. The plan needs a Metal kernel phase and a second speed target; update the plan first |
+| Many tests render the default document on OpenCL | Step 6 of AL4 | The test move lands as its own pull request of the AL4 stack |
+| ACES 2.0 cannot encode a pair | Step 1 of AL2 | Correct the precompute; ACES 2.0 is first-party code |
+| LittleCMS of the build has no `cicp` tag support | AL2 build | Write the tag bytes through the raw tag API; record it |
+| MoltenVK compiles the kernel to slow MSL | AL1 on the M4 | Read the MSL (`MVK_CONFIG_SHADER_DUMP_DIR`); change the Slang form |
+| D1 is "no" | Before AL4 | Stop. The plan needs a Metal kernel phase and a second speed target; update the plan first |
 
-Stop a phase and update this plan when the source audit does not agree with the branch, when a phase can pass
-2000 lines, when an owner API of section 4 does not exist, or when an operation needs a fallback.
+Stop a phase and update this plan when the source audit does not agree with the branch, when an owner API of section 4 does not exist, or when an operation needs a fallback.
 
 ---
 
@@ -849,16 +750,8 @@ Tracking issue: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343).
 
 | Phase | Issue |
 | --- | --- |
-| AL0 | #1344 |
 | AL1 | #1345 |
 | AL2 | #1346 |
 | AL3 | #1347 |
 | AL4 | #1348 |
 | AL5 | #1349 |
-| AL6 | #1350 |
-| AL7 | #1351 |
-| AL8 | #1352 |
-| AL9 | #1353 |
-| AL10 | #1354 |
-| AL11 | #1355 |
-| AL12 | #1356 |
