@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -69,6 +70,10 @@ struct AiModelPackageServiceOptions {
   std::unique_ptr<PackageArchiveDownloader>  downloader;
   /// Defaults to SettingsAiModelPackagePreferences.
   std::unique_ptr<AiModelPackagePreferences> preferences;
+  /// Shortest time between two state notifications of download progress (#1322). A tick within
+  /// it stores the progress without a notification; the tick that completes the download always
+  /// notifies.
+  std::chrono::milliseconds                  progress_notify_interval{200};
 
   /// Feed URL, key, and platform from this build's compile definitions.
   [[nodiscard]] static auto FromBuildConfiguration() -> AiModelPackageServiceOptions;
@@ -285,6 +290,8 @@ class AiModelPackageService final : public QObject {
   /// Model directory and the request of the running installation, fixed when it starts.
   std::filesystem::path                       active_model_directory_;
   std::optional<AiModelPackageInstallRequest> active_request_;
+  /// Time of the last progress notification of the running download.
+  std::chrono::steady_clock::time_point       last_progress_notify_{};
   bool                                        installing_ = false;
   bool                                        removing_   = false;
   bool                                        checking_   = false;
