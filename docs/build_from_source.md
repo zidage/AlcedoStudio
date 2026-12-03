@@ -221,6 +221,23 @@ python scripts\amd_opencl\amd_opencl_check.py check --program edit_geometry_lens
 python scripts\amd_opencl\amd_opencl_check.py list           # programs read from the OpenClProgramDescriptor registrations
 ```
 
+### 5.2 AMD Vulkan pipeline check (Windows) / AMD Vulkan 管线检查（Windows）
+
+| English | 中文 |
+| --- | --- |
+| AMD's Windows Vulkan driver (`amdvlk64.dll`) creates null devices when `AMDVLK_NULL_GPU` is set. After changing a `.slang` kernel, and before a release, create the compute pipeline of each catalog kernel with the pipeline compiler of the AMD driver. No AMD GPU is needed. | 设置 `AMDVLK_NULL_GPU` 后，AMD 的 Windows Vulkan 驱动（`amdvlk64.dll`）会创建空设备。修改 `.slang` 内核后以及发布前，用 AMD 驱动的管线编译器为内核目录中的每个内核创建计算管线。不需要 AMD 显卡。 |
+| A null device compiles pipelines and cannot run a render: the check finds compiler crashes and pipeline errors, not wrong pixels. `alcedo-vulkan-pipeline-probe` creates the pipelines with the shader module registry and the pipeline cache of the product. The script starts it again after a crash and reports the kernel. | 空设备可以编译管线，但不能渲染：这项检查能发现编译器崩溃和管线错误，不能发现像素错误。`alcedo-vulkan-pipeline-probe` 使用产品的着色器模块注册表和管线缓存创建管线。编译器崩溃后，脚本会重新启动它并报告出错的内核。 |
+| The driver comes from the Adrenalin package of section 5.1 and goes to `.amd_opencl/vulkan/`. The package has two driver branches: `<version>` (RDNA3, RDNA4, current Ryzen iGPUs) and `<version>-legacy` (RDNA1, RDNA2, older Ryzen iGPUs). | 驱动取自 5.1 节下载的 Adrenalin 驱动包，解压到 `.amd_opencl/vulkan/`。驱动包含两个驱动分支：`<version>`（RDNA3、RDNA4、当前的 Ryzen 核显）和 `<version>-legacy`（RDNA1、RDNA2、较早的 Ryzen 核显）。 |
+
+```powershell
+python scripts\amd_opencl\amd_opencl_check.py fetch 26.10.2     # the package of section 5.1
+python scripts\amd_opencl\amd_vulkan_check.py extract 26.10.2   # amdvlk64.dll of both driver branches
+cmd /c scripts\msvc_env.cmd --build build/release --target alcedo_vulkan_pipeline_probe
+python scripts\amd_opencl\amd_vulkan_check.py check             # each null device x each catalog kernel
+python scripts\amd_opencl\amd_vulkan_check.py check --kernels build\install\bin\vulkan   # the installed kernel folder
+python scripts\amd_opencl\amd_vulkan_check.py check --device NAVI48 PHOENIX1              # some devices only
+```
+
 ## 6) Formatting and Tidy / 格式化与静态检查
 
 Windows:
