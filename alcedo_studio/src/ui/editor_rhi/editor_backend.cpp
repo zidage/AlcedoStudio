@@ -141,7 +141,8 @@ auto IsBackendSupportedOnThisPlatform(EditorBackend backend) -> bool {
   return backend == EditorBackend::Cuda || backend == EditorBackend::OpenCl ||
          backend == EditorBackend::Vulkan;
 #elif defined(__linux__)
-  return backend == EditorBackend::OpenCl;
+  // Vulkan on Linux: Qt Quick on Vulkan, as on Windows (#1036).
+  return backend == EditorBackend::OpenCl || backend == EditorBackend::Vulkan;
 #elif defined(__APPLE__)
   // Vulkan on macOS through MoltenVK (user decision 2026-11-30, #1036 phase VK24).
   return backend == EditorBackend::Metal || backend == EditorBackend::Vulkan;
@@ -187,7 +188,7 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
 auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
   // Routing follows the user's explicit selection (CLI > QSettings). This
   // default only applies before any selection exists. Windows uses Vulkan from VK19 (user
-  // decision 2026-11-29, #1036); Linux uses OpenCL when built.
+  // decision 2026-11-29, #1036); Linux uses Vulkan when built, else OpenCL.
 #if defined(_WIN32)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
@@ -205,7 +206,9 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
   return std::nullopt;
 #endif
 #elif defined(__linux__)
-#if defined(HAVE_OPENCL)
+#if defined(HAVE_VULKAN)
+  return EditorBackend::Vulkan;
+#elif defined(HAVE_OPENCL)
   return EditorBackend::OpenCl;
 #else
   return std::nullopt;
@@ -216,7 +219,7 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 }
 
 auto VulkanStartsEverySession() -> bool {
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__linux__)
   return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
 #else
   return false;

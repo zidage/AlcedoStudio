@@ -14,6 +14,8 @@
 #include <windows.h>
 // volk.h defines VK_NO_PROTOTYPES: the header gives the structures and the function types only.
 #include <vulkan/vulkan_win32.h>
+#elif defined(__linux__)
+#include <unistd.h>
 #endif
 
 #include "vulkan/vulkan_result.hpp"
@@ -26,8 +28,21 @@
 namespace alcedo::vulkan {
 namespace {
 
+// The handle of the frame image memory that the pipeline device exports and the display device
+// imports: a Win32 handle on Windows, a file descriptor on Linux.
+#if defined(_WIN32)
 [[maybe_unused]] constexpr VkExternalMemoryHandleTypeFlagBits kHandleType =
     VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+using FrameMemoryHandle = HANDLE;
+constexpr FrameMemoryHandle kNoFrameMemoryHandle = nullptr;
+void CloseFrameMemoryHandle(FrameMemoryHandle handle) { CloseHandle(handle); }
+#elif defined(__linux__)
+[[maybe_unused]] constexpr VkExternalMemoryHandleTypeFlagBits kHandleType =
+    VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+using FrameMemoryHandle = int;
+constexpr FrameMemoryHandle kNoFrameMemoryHandle = -1;
+void CloseFrameMemoryHandle(FrameMemoryHandle handle) { ::close(handle); }
+#endif
 
 auto FrameImageCreateInfo(std::uint32_t width, std::uint32_t height, const void* external)
     -> VkImageCreateInfo {
@@ -129,15 +144,15 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     throw;
   }
   return image;
-#elif defined(_WIN32)
+#elif defined(_WIN32) || defined(__linux__)
   const auto&            pipeline        = context.PipelineDeviceFunctions();
   const auto&            display         = context.DisplayDeviceFunctions();
   const VkDevice         pipeline_device = context.PipelineQueue().device;
   const VkDevice         display_device  = context.DisplayQueue().device;
   VulkanSharedFrameImage image;
-  image.width   = width;
-  image.height  = height;
-  HANDLE handle = nullptr;
+  image.width              = width;
+  image.height             = height;
+  FrameMemoryHandle handle = kNoFrameMemoryHandle;
   try {
     VkExternalMemoryImageCreateInfo external{};
     external.sType       = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
@@ -177,6 +192,7 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
         pipeline.vkBindImageMemory(pipeline_device, image.pipeline_image, image.pipeline_memory, 0),
         "vkBindImageMemory (frame image, pipeline device)");
 
+#if defined(_WIN32)
     const auto get_handle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(
         vkGetDeviceProcAddr(pipeline_device, "vkGetMemoryWin32HandleKHR"));
     if (get_handle == nullptr) {
@@ -188,6 +204,19 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     handle_info.handleType = kHandleType;
     ThrowIfVulkanError(get_handle(pipeline_device, &handle_info, &handle),
                        "vkGetMemoryWin32HandleKHR (frame image)");
+#else
+    const auto get_handle = reinterpret_cast<PFN_vkGetMemoryFdKHR>(
+        vkGetDeviceProcAddr(pipeline_device, "vkGetMemoryFdKHR"));
+    if (get_handle == nullptr) {
+      throw std::runtime_error("Vulkan frame image: vkGetMemoryFdKHR is absent.");
+    }
+    VkMemoryGetFdInfoKHR handle_info{};
+    handle_info.sType      = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
+    handle_info.memory     = image.pipeline_memory;
+    handle_info.handleType = kHandleType;
+    ThrowIfVulkanError(get_handle(pipeline_device, &handle_info, &handle),
+                       "vkGetMemoryFdKHR (frame image)");
+#endif
 
     ThrowIfVulkanError(
         display.vkCreateImage(display_device, &create, nullptr, &image.display_image),
@@ -198,11 +227,19 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     VkMemoryDedicatedAllocateInfo display_dedicated{};
     display_dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
     display_dedicated.image = image.display_image;
+#if defined(_WIN32)
     VkImportMemoryWin32HandleInfoKHR import_info{};
     import_info.sType      = VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR;
     import_info.pNext      = &display_dedicated;
     import_info.handleType = kHandleType;
     import_info.handle     = handle;
+#else
+    VkImportMemoryFdInfoKHR import_info{};
+    import_info.sType      = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR;
+    import_info.pNext      = &display_dedicated;
+    import_info.handleType = kHandleType;
+    import_info.fd         = handle;
+#endif
     VkMemoryAllocateInfo display_allocate{};
     display_allocate.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     display_allocate.pNext           = &import_info;
@@ -212,22 +249,27 @@ auto CreateVulkanSharedFrameImage(VulkanContext& context, std::uint32_t width, s
     ThrowIfVulkanError(
         display.vkAllocateMemory(display_device, &display_allocate, nullptr, &image.display_memory),
         "vkAllocateMemory (frame image import, display device)");
+#if defined(_WIN32)
+    // An OPAQUE_WIN32 import does not take the handle: the application closes it.
+    CloseFrameMemoryHandle(handle);
+#endif
+    // An OPAQUE_FD import that succeeds takes the file descriptor: the application must not
+    // close it.
+    handle = kNoFrameMemoryHandle;
     ThrowIfVulkanError(
         display.vkBindImageMemory(display_device, image.display_image, image.display_memory, 0),
         "vkBindImageMemory (frame image, display device)");
-    // An OPAQUE_WIN32 import does not take the handle: the application closes it.
-    CloseHandle(handle);
-    handle = nullptr;
   } catch (...) {
-    if (handle != nullptr) {
-      CloseHandle(handle);
+    if (handle != kNoFrameMemoryHandle) {
+      CloseFrameMemoryHandle(handle);
     }
     DestroyVulkanSharedFrameImage(context, image);
     throw;
   }
   return image;
 #else
-  throw std::runtime_error("Vulkan frame image: the editor display is Windows and macOS only.");
+  throw std::runtime_error(
+      "Vulkan frame image: the editor display is Windows, macOS, and Linux only.");
 #endif
 }
 

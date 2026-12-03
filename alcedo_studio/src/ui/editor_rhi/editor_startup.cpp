@@ -8,7 +8,7 @@
 #include "ui/editor_rhi/vulkan_start_check.hpp"
 
 // The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
 // clang-format off
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_shader_module_registry.hpp"
@@ -183,7 +183,7 @@ auto SharedOpenClGlBootstrap() -> OpenClGlSharingBootstrap& {
 
 }  // namespace
 
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
 // Every editor window keeps a pointer to the instance, and the VkInstance is not destroyed before
 // exit either, so the instance is never deleted.
 auto EditorVulkanInstance() -> QVulkanInstance* {
@@ -250,7 +250,7 @@ namespace {
 #endif
 
 auto PrepareVulkanEditorContext() -> std::string {
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
   auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
   options.create_display_device = true;
   for (const QByteArray& name : QRhiVulkanInitParams::preferredExtensionsForImportedDevice()) {
@@ -279,7 +279,7 @@ auto PrepareVulkanEditorContext() -> std::string {
     return error.what();
   }
 #else
-  return "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
+  return "Vulkan backend requires Windows, Linux, or macOS (with Metal) + HAVE_VULKAN";
 #endif
 }
 
@@ -429,7 +429,7 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
 #endif
     }
     case EditorBackend::Vulkan: {
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
       QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
       if (VulkanVblankUpdateGateEnabled()) {
         PrepareVblankUpdateGate();
@@ -506,7 +506,8 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       SetActiveEditorBackend(backend);
       return result;
 #else
-      result.error = "Vulkan backend requires Windows or macOS (with Metal) + HAVE_VULKAN";
+      result.error =
+          "Vulkan backend requires Windows, Linux, or macOS (with Metal) + HAVE_VULKAN";
       return result;
 #endif
     }
@@ -534,7 +535,7 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
   if (!window || !startup.ok) {
     return;
   }
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
   if (startup.diagnostics.backend == EditorBackend::Vulkan) {
     // Qt Quick renders on the display device of the Vulkan context (decision B5).
     const auto& context = alcedo::vulkan::VulkanContext::Instance();

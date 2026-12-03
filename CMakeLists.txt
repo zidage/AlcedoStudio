@@ -475,7 +475,7 @@ set(ALCEDO_VULKAN_TOOLS_DIR "$ENV{ALCEDO_VULKAN_TOOLS_DIR}" CACHE PATH
     "macOS: folder of scripts/install_vulkan_tools_macos.sh (slang/ and vma/).")
 set(ALCEDO_VULKAN_ENABLED OFF)
 if(ALCEDO_ENABLE_VULKAN)
-    if(APPLE AND ALCEDO_VULKAN_TOOLS_DIR)
+    if(NOT WIN32 AND ALCEDO_VULKAN_TOOLS_DIR)
         list(APPEND CMAKE_PREFIX_PATH "${ALCEDO_VULKAN_TOOLS_DIR}/vma")
         list(APPEND CMAKE_PROGRAM_PATH "${ALCEDO_VULKAN_TOOLS_DIR}/slang/bin")
     endif()
@@ -487,7 +487,7 @@ endif()
 # The Vulkan editor: Qt Quick on Vulkan on Windows (VK18), Qt Quick on Metal with the frame images
 # as Metal textures on macOS (VK24, needs the Metal build for metal-cpp).
 set(ALCEDO_VULKAN_EDITOR_ENABLED OFF)
-if(ALCEDO_VULKAN_ENABLED AND (WIN32 OR (APPLE AND ALCEDO_ENABLE_METAL)))
+if(ALCEDO_VULKAN_ENABLED AND (WIN32 OR (APPLE AND ALCEDO_ENABLE_METAL) OR (UNIX AND NOT APPLE)))
     set(ALCEDO_VULKAN_EDITOR_ENABLED ON)
 endif()
 

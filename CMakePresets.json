@@ -118,6 +118,24 @@
       }
     },
     {
+      "name": "linux_release",
+      "displayName": "Linux Release",
+      "description": "Linux x86_64 release: Vulkan compute with Qt Quick Vulkan presentation",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
+        "ALCEDO_ENABLE_CUDA": "OFF",
+        "ALCEDO_ENABLE_METAL": "OFF",
+        "ALCEDO_ENABLE_OPENCL": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
+        "ALCEDO_BUILD_TESTS": "OFF",
+        "ALCEDO_BUILD_ARIA2C_FETCH": "OFF",
+        "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
+      }
+    },
+    {
       "name": "macos_debug",
       "displayName": "macOS Debug",
       "description": "macOS: Metal-enabled app build without the legacy OpenGL editor",
@@ -263,6 +281,10 @@
       "targets": [
         "alcedo_main"
       ]
+    },
+    {
+      "name": "linux_release",
+      "configurePreset": "linux_release"
     },
     {
       "name": "macos_debug",
