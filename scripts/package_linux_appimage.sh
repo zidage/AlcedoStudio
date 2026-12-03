@@ -14,6 +14,7 @@ package_out_dir="${repo_root}/build/linux-release/package"
 tools_dir="${repo_root}/build/linux-release/appimage-tools"
 vulkan_tools_dir="${ALCEDO_VULKAN_TOOLS_DIR:-}"
 film_print_resource_dir="${ALCEDO_FILM_PRINT_RESOURCE_DIR:-}"
+aria2c_binary="${ALCEDO_ARIA2C_BINARY:-}"
 jobs="$(nproc)"
 skip_build=0
 
@@ -33,6 +34,8 @@ Options:
   --film-print-resource-dir PATH
                              Film print resources (or set ALCEDO_FILM_PRINT_RESOURCE_DIR, or the
                              directory of the CMake cache of the build directory)
+  --aria2c PATH              aria2c for the model downloads (or set ALCEDO_ARIA2C_BINARY;
+                             default: aria2c of PATH)
   --jobs N                   Parallel build jobs (default: the processor count)
   --skip-build               Package the build directory as it is
   -h, --help                 Show this help
@@ -46,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     --tools-dir) tools_dir="$2"; shift 2 ;;
     --vulkan-tools-dir) vulkan_tools_dir="$2"; shift 2 ;;
     --film-print-resource-dir) film_print_resource_dir="$2"; shift 2 ;;
+    --aria2c) aria2c_binary="$2"; shift 2 ;;
     --jobs) jobs="$2"; shift 2 ;;
     --skip-build) skip_build=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -66,6 +70,17 @@ fi
 if [[ -z "$vulkan_tools_dir" ]]; then
   vulkan_tools_dir="$(cache_value ALCEDO_VULKAN_TOOLS_DIR)"
 fi
+# The application starts aria2c from its own folder for the model downloads. aria2 has no Linux
+# release file, so the package takes aria2c of the build computer, and linuxdeploy copies its
+# shared libraries.
+if [[ -z "$aria2c_binary" ]]; then
+  aria2c_binary="$(command -v aria2c || true)"
+fi
+if [[ -z "$aria2c_binary" || ! -x "$aria2c_binary" ]]; then
+  echo "aria2c is required: install aria2, or pass --aria2c PATH or set ALCEDO_ARIA2C_BINARY." >&2
+  exit 2
+fi
+aria2c_binary="$(readlink -f "$aria2c_binary")"
 cmake "-DALCEDO_FILM_PRINT_RESOURCE_DIR=${film_print_resource_dir}" \
   -P "${script_dir}/cmake/verify_film_print_resources.cmake"
 
@@ -83,6 +98,7 @@ if [[ "$skip_build" -eq 0 ]]; then
     --preset "$preset"
     -B "$build_dir"
     "-DALCEDO_FILM_PRINT_RESOURCE_DIR=${film_print_resource_dir}"
+    "-DALCEDO_ARIA2C_BINARY=${aria2c_binary}"
   )
   if [[ -n "$vulkan_tools_dir" ]]; then
     configure_args+=("-DALCEDO_VULKAN_TOOLS_DIR=${vulkan_tools_dir}")
@@ -156,7 +172,8 @@ APPRUN
 chmod +x "$apprun_file"
 deploy_args=(--appdir "$app_dir" --desktop-file "$desktop_file" --icon-file "$icon_file"
   --custom-apprun "$apprun_file" --plugin qt --output appimage)
-for executable in alcedo_main alcedo-cli alcedo-gpu-check alcedo_mind alcedo_update_installer; do
+for executable in alcedo_main alcedo-cli alcedo-gpu-check alcedo_mind alcedo_update_installer \
+  aria2c; do
   if [[ -x "${app_dir}/usr/bin/${executable}" ]]; then
     deploy_args+=(--executable "${app_dir}/usr/bin/${executable}")
   fi
