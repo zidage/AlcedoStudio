@@ -93,7 +93,7 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
 // The Vulkan editor displays with Vulkan on Windows and with Metal on macOS (phase VK24).
 [[nodiscard]] auto QtGraphicsApiOf(EditorBackend backend) -> QSGRendererInterface::GraphicsApi;
 
-#if defined(_WIN32) && defined(HAVE_VULKAN)
+#if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
 // The QVulkanInstance of the Alcedo VkInstance that the Vulkan editor windows use. It lives for the
 // process. Valid after a successful ApplyEditorBackendBeforeWindow(EditorBackend::Vulkan); tests
 // create their QRhi on it and on the display device of the Vulkan context.
