@@ -47,6 +47,12 @@ inline constexpr const char* kLibrarySaveProject            = "library.saveProje
 inline constexpr const char* kEditorUndo                    = "editor.undo";
 inline constexpr const char* kEditorRedo                    = "editor.redo";
 inline constexpr const char* kEditorSaveCurrentImage        = "editor.saveCurrentImage";
+inline constexpr const char* kEditorClearRating             = "editor.clearRating";
+inline constexpr const char* kEditorRate1                   = "editor.rate1";
+inline constexpr const char* kEditorRate2                   = "editor.rate2";
+inline constexpr const char* kEditorRate3                   = "editor.rate3";
+inline constexpr const char* kEditorRate4                   = "editor.rate4";
+inline constexpr const char* kEditorRate5                   = "editor.rate5";
 
 inline constexpr const char* kFilmstripPreviousImage        = "filmstrip.previousImage";
 inline constexpr const char* kFilmstripNextImage            = "filmstrip.nextImage";

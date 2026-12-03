@@ -164,6 +164,31 @@ TEST_F(ShortcutRegistryTest, RegisteredDefaultsResolveOnlyInsideTheirDeclaredSco
   EXPECT_EQ(registry->commandIdForKey(filmstrip, Qt::Key_Up, Qt::NoModifier), QString());
 }
 
+TEST_F(ShortcutRegistryTest, EditorRatingTakesTheBareDigits) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString nodes  = QLatin1String(shortcut_scope::kEditorNodes);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_0, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorClearRating));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate1));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_2, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate2));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_3, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate3));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_4, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate4));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_5, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate5));
+
+  // Ctrl+1 stays free for the viewport zoom; Ctrl+0 stays with the Nodes graph.
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::ControlModifier), QString());
+  EXPECT_EQ(registry->commandIdForKey(nodes, Qt::Key_0, Qt::ControlModifier),
+            QLatin1String(shortcut_id::kNodesFitGraph));
+}
+
 TEST_F(ShortcutRegistryTest, DisjointScopesMayShareOneBinding) {
   auto registry = MakeRegistry();
   EXPECT_TRUE(registry->FinalizeRegistration().isEmpty());
