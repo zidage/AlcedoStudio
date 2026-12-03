@@ -670,10 +670,10 @@ Item {
         }
     }
 
-    // Rates the photo open in the editor (#1321): the stars of the filmstrip header and the editor
-    // rating shortcuts. The checks and the write are those of a star click on a Library card. The
-    // revision tells the filmstrip to read the stored rating again: a photo outside the Library
-    // list has no list row whose change would show the new rating.
+    // Rates the photo open in the editor (#1321) from the stars of the filmstrip header. The checks
+    // and the write are those of a star click on a Library card. The revision tells the filmstrip
+    // to read the stored rating again: a photo outside the Library list has no list row whose
+    // change would show the new rating.
     property int editorImageRatingRevision: 0
     function requestSetOpenEditorImageRating(rating) {
         const session = appModules.editorSession

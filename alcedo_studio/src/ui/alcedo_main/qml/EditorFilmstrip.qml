@@ -226,7 +226,7 @@ Item {
                 : 0
     }
 
-    // A click on the header stars; the editor rating shortcuts take the same path in Main.
+    // A click on the header stars rates the open photo.
     function rateOpenImage(rating) {
         if (host && host.requestSetOpenEditorImageRating) {
             host.requestSetOpenEditorImageRating(rating)
@@ -930,12 +930,9 @@ Item {
                         if (star <= 0) {
                             return ""
                         }
-                        if (star === openRatingStars.clampedRating) {
-                            return ShortcutRegistry.decorateTooltip(qsTr("Clear rating"),
-                                                                    "editor.clearRating")
-                        }
-                        return ShortcutRegistry.decorateTooltip(qsTr("%n star(s)", "", star),
-                                                                "editor.rate" + star)
+                        return star === openRatingStars.clampedRating
+                                ? qsTr("Clear rating")
+                                : qsTr("%n star(s)", "", star)
                     }
 
                     onAllowedChanged: {
