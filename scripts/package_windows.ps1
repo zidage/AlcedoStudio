@@ -23,16 +23,30 @@ param(
     [ValidateSet('stable','beta')][string]$Channel = 'stable',
     # Output directory of build_product_resources.py of alcedo-film-lab. Required: the editor can
     # select the film print, and a render stops with an error when the resources are missing.
+    # Default: ALCEDO_FILM_PRINT_RESOURCE_DIR, then the directory in the CMake cache of -BuildDir.
     [string]$FilmPrintResourceDir = $env:ALCEDO_FILM_PRINT_RESOURCE_DIR
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $FilmPrintResourceDir) {
-    throw "Film print resources are required: pass -FilmPrintResourceDir DIR or set ALCEDO_FILM_PRINT_RESOURCE_DIR. build_product_resources.py of alcedo-film-lab makes the directory."
-}
 $repoRoot = Resolve-Path "$PSScriptRoot\.."
 $BuildDir = [IO.Path]::GetFullPath($BuildDir)
 $PackageOutDir = [IO.Path]::GetFullPath($PackageOutDir)
+if (-not $FilmPrintResourceDir) {
+    # The directory of the last configure of this build tree. The verification below reads its
+    # schema, so an outdated directory stops the script.
+    $cachePath = Join-Path $BuildDir 'CMakeCache.txt'
+    if (Test-Path -LiteralPath $cachePath) {
+        $cacheLine = Select-String -LiteralPath $cachePath `
+            -Pattern '^ALCEDO_FILM_PRINT_RESOURCE_DIR:[A-Z]+=(.+)$' | Select-Object -First 1
+        if ($cacheLine) {
+            $FilmPrintResourceDir = $cacheLine.Matches[0].Groups[1].Value.Trim()
+            Write-Host "Film print resources of the CMake cache of ${BuildDir}: $FilmPrintResourceDir"
+        }
+    }
+}
+if (-not $FilmPrintResourceDir) {
+    throw "Film print resources are required: pass -FilmPrintResourceDir DIR or set ALCEDO_FILM_PRINT_RESOURCE_DIR. build_product_resources.py of alcedo-film-lab makes the directory."
+}
 Set-Location -LiteralPath $repoRoot
 
 & (Join-Path $repoRoot 'scripts\msvc_env.cmd') "-DALCEDO_FILM_PRINT_RESOURCE_DIR=$FilmPrintResourceDir" `

@@ -1817,6 +1817,20 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE AND TARGET ${ALCEDO_MAIN_BIN})
         "
     )
 
+    # alcedo-gpu-check links libraries of Homebrew through the Develop pass of the Vulkan start
+    # check (#1302). macdeployqt changes the library paths of the bundle executable only, so this
+    # step points the same libraries of the helper at Contents/Frameworks. It runs before the
+    # bundle is signed.
+    if(TARGET alcedo_gpu_check)
+        install(CODE
+            "set(ALCEDO_HELPER_EXECUTABLE
+                 \"\${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app/Contents/MacOS/alcedo-gpu-check\")
+             set(ALCEDO_FRAMEWORKS_DIR
+                 \"\${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app/Contents/Frameworks\")"
+        )
+        install(SCRIPT "${CMAKE_SOURCE_DIR}/scripts/cmake/bundle_macos_helper_dependencies.cmake")
+    endif()
+
     if(ALCEDO_MACOS_VERIFY_BUNDLE_DEPS)
         install(CODE
             "set(_alcedo_app_path \"\${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app\")

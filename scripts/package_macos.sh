@@ -45,8 +45,9 @@ Options:
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
   --film-print-resource-dir PATH
-                             Required (or set ALCEDO_FILM_PRINT_RESOURCE_DIR). Ship the film print
-                             resources of this directory, and require them in each verification.
+                             Ship the film print resources of this directory, and require them in
+                             each verification. Default: ALCEDO_FILM_PRINT_RESOURCE_DIR, then the
+                             directory in the CMake cache of the build directory.
                              Made by build_product_resources.py of alcedo-film-lab.
   -h, --help                 Show this help
 USAGE
@@ -140,6 +141,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -z "$film_print_resource_dir" && -f "${build_dir}/CMakeCache.txt" ]]; then
+  # The directory of the last configure of this build tree. The verification below reads its
+  # schema, so an outdated directory stops the script.
+  film_print_resource_dir="$(sed -n 's/^ALCEDO_FILM_PRINT_RESOURCE_DIR:[A-Z]*=\(.*\)$/\1/p' \
+    "${build_dir}/CMakeCache.txt" | head -n1)"
+  if [[ -n "$film_print_resource_dir" ]]; then
+    echo "Film print resources of the CMake cache of ${build_dir}: ${film_print_resource_dir}"
+  fi
+fi
 if [[ -z "$film_print_resource_dir" ]]; then
   echo "Film print resources are required: pass --film-print-resource-dir DIR or set ALCEDO_FILM_PRINT_RESOURCE_DIR." >&2
   exit 2
