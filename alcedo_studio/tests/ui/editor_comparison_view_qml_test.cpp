@@ -263,6 +263,57 @@ TEST(EditorComparisonViewQmlTest, LayoutAndDividerChangesDoNotSubmitRenderJobs) 
   EXPECT_EQ(load_failures.count(), 0);
 }
 
+// Issue #1325: left/right -> top/bottom -> left/right -> top/bottom left the second caption
+// stretched over the whole view height at the top-left, and the stage under it had no height.
+TEST(EditorComparisonViewQmlTest, RepeatedOrientationChangesKeepCaptionsAndStageInPlace) {
+  ComparisonQmlHarness harness(kViewHost, "EditorComparisonViewHost.qml");
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  harness.root()->setProperty("aLabel", QStringLiteral("Unadjusted"));
+  harness.root()->setProperty("bLabel", QStringLiteral("Current"));
+  (void)harness.PublishPair(71, MakeFilledRenderedImage(FullGeometry(), cv::Scalar(1, 0, 0, 1)),
+                            MakeFilledRenderedImage(FullGeometry(), cv::Scalar(0, 1, 0, 1)));
+  ASSERT_TRUE(WaitUntil([&] { return harness.PairReady(); }));
+
+  auto* root   = harness.root();
+  auto* first  = harness.find(QStringLiteral("editorComparisonFirstCaption"));
+  auto* second = harness.find(QStringLiteral("editorComparisonSecondCaption"));
+  auto* stage  = harness.find(QStringLiteral("editorComparisonStage"));
+  ASSERT_NE(first, nullptr);
+  ASSERT_NE(second, nullptr);
+  ASSERT_NE(stage, nullptr);
+  // The first caption keeps its anchored place in every layout; its offset is the margin.
+  const double margin = first->x();
+  ASSERT_GT(first->height(), 0.0);
+
+  for (const auto* mode : {"complete", "divider"}) {
+    harness.root()->setProperty("displayMode", QString::fromLatin1(mode));
+    for (int round = 0; round < 3; ++round) {
+      for (const auto* orientation : {"horizontal", "vertical"}) {
+        root->setProperty("orientation", QString::fromLatin1(orientation));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        SCOPED_TRACE(std::string(mode) + " " + orientation + " round " + std::to_string(round));
+
+        EXPECT_DOUBLE_EQ(first->x(), margin);
+        EXPECT_DOUBLE_EQ(first->y(), margin);
+        // Both captions are one line of the same font.
+        EXPECT_DOUBLE_EQ(second->height(), first->height());
+        if (QString::fromLatin1(orientation) == "horizontal") {
+          EXPECT_DOUBLE_EQ(second->x() + second->width(), root->width() - margin);
+          EXPECT_DOUBLE_EQ(second->y(), margin);
+          EXPECT_DOUBLE_EQ(stage->y() + stage->height(), root->height() - margin);
+        } else {
+          EXPECT_DOUBLE_EQ(second->x(), margin);
+          EXPECT_DOUBLE_EQ(second->y() + second->height(), root->height() - margin);
+          // The stage fills the space between the two caption rows.
+          EXPECT_DOUBLE_EQ(stage->y() + stage->height(), second->y() - margin);
+        }
+        EXPECT_GT(stage->height(), root->height() / 2);
+        EXPECT_GT(stage->property("fitScale").toDouble(), 0.0);
+      }
+    }
+  }
+}
+
 TEST(EditorComparisonViewQmlTest, BothDividerOrientationsRevealTheSameReferencePoint) {
   ComparisonQmlHarness harness(kViewHost, "EditorComparisonViewHost.qml");
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();

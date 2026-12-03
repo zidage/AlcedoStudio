@@ -123,14 +123,15 @@ Item {
         sourceLabel: root.swapped ? root.bLabel : root.aLabel
         maximumLabelWidth: root.width / 2 - appTheme.spaceXl
     }
+    // Placed with x/y, not with anchors switched by bindings: QML gives no order for those
+    // bindings, so a layout change could anchor the caption top and bottom at once for a moment.
+    // That stretches the Row to the full view height, the stretched height stays on the item,
+    // and the stage below collapses to nothing in the next top/bottom layout.
     SideCaption {
         id: secondCaption
         objectName: "editorComparisonSecondCaption"
-        anchors.margins: appTheme.spaceSm
-        anchors.right: root.horizontal ? parent.right : undefined
-        anchors.left: root.horizontal ? undefined : parent.left
-        anchors.top: root.horizontal ? parent.top : undefined
-        anchors.bottom: root.horizontal ? undefined : parent.bottom
+        x: root.horizontal ? root.width - width - appTheme.spaceSm : appTheme.spaceSm
+        y: root.horizontal ? appTheme.spaceSm : root.height - height - appTheme.spaceSm
         layoutDirection: root.horizontal ? Qt.RightToLeft : Qt.LeftToRight
         sideName: root.swapped ? qsTr("A") : qsTr("B")
         sourceLabel: root.swapped ? root.aLabel : root.bLabel
