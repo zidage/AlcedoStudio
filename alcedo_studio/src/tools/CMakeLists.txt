@@ -31,3 +31,18 @@ if(ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED OR ALCEDO_VULKAN_ENABLED)
     endif()
     alcedo_copy_linked_runtime_dlls(alcedo_gpu_check)
 endif()
+
+# Creates each catalog pipeline on a device that VulkanContext cannot use for a render: the null
+# devices of the AMD Windows driver and of Mesa (scripts/gpu_driver_check/vulkan_driver_check.py).
+# A developer tool; it is not installed.
+if(ALCEDO_VULKAN_ENABLED)
+    add_executable(alcedo_vulkan_pipeline_probe vulkan_pipeline_probe.cpp)
+    set_target_properties(alcedo_vulkan_pipeline_probe PROPERTIES
+        OUTPUT_NAME "alcedo-vulkan-pipeline-probe"
+        RUNTIME_OUTPUT_DIRECTORY "${ALCEDO_BINARY_ROOT}"
+        EXCLUDE_FROM_ALL TRUE)
+    target_include_directories(alcedo_vulkan_pipeline_probe PRIVATE "${ALCEDO_INCLUDE_ROOT}")
+    target_link_libraries(alcedo_vulkan_pipeline_probe PRIVATE VulkanContext volk::volk)
+    add_dependencies(alcedo_vulkan_pipeline_probe AlcedoVulkanKernels)
+    alcedo_copy_linked_runtime_dlls(alcedo_vulkan_pipeline_probe)
+endif()
