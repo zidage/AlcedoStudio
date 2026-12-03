@@ -15,9 +15,9 @@ import Alcedo.Main 1.0
 // start, and the encodings). An info glyph explains the panel and each film print setting with a special
 // function. All models share fieldKey
 // "odt" with a panel-level paramsBuilder that collects the complete state so
-// every partial edit carries the full ODT JSON. The option lists, the EOTF
-// choices of each encoding space, the peak range, and the parameter object
-// come from the editor parameter catalog.
+// every partial edit carries the full ODT JSON. The option lists (one EOTF list
+// for each encoding space), the EOTF class that enables Peak Luminance, the peak
+// range, and the parameter object come from the editor parameter catalog.
 Item {
     id: root
     objectName: "editorAdjustmentPanel_display"
@@ -175,10 +175,11 @@ Item {
         return odt["film_as_shot_available"] === true
     }
 
-    /// EOTF choices of the display transform for an encoding space.
-    function eotfOptionsForSpace(spaceValue) {
-        return root.translatedEntries(parameterCatalog.odtEotfOptions(String(spaceValue)))
-    }
+    /// True when the selected EOTF is of class HDR: the display transform reads Peak Luminance.
+    /// With an SDR EOTF the control is disabled and keeps its stored value.
+    readonly property bool peakLuminanceRead: parameterCatalog.odtEotfReadsPeakLuminance(
+        root.selectedValue(encodingEotfModel, "encoding_eotf"))
+    onPeakLuminanceReadChanged: wireEnabled()
 
     function defaultIndexOf(entries, name) {
         return Math.max(0, root.indexOfValue(entries, root.odtDefaults[name]))
@@ -251,7 +252,7 @@ Item {
         methodModel.enabled = on
         encodingSpaceModel.enabled = on
         encodingEotfModel.enabled = on
-        peakLuminanceModel.enabled = on
+        peakLuminanceModel.enabled = on && root.peakLuminanceRead
         acesLimitingSpaceModel.enabled = on
         openDrtLookModel.enabled = on
         openDrtTonescaleModel.enabled = on
@@ -313,7 +314,6 @@ Item {
         filmScannerBlueModel.value = filmScannerBlueModel.defaultValue
         filmScannerWidthModel.value = filmScannerWidthModel.defaultValue
         filmFormatModel.currentIndex = filmFormatModel.defaultIndex
-        updateEotfOptions()
     }
 
     /// Load-only enum write. Enum models have no dragActive; peak uses it below.
@@ -388,9 +388,6 @@ Item {
         root.filmAsShotAvailable = root.snapshotAsShotAvailable(snapshot)
         setEnumFromSnapshot(methodModel, odt["method"])
         setEnumFromSnapshot(encodingSpaceModel, odt["encoding_space"])
-
-        // EOTF entries depend on encoding space; rebuild then restore.
-        updateEotfOptions()
         setEnumFromSnapshot(encodingEotfModel, odt["encoding_eotf"])
 
         setValueFromSnapshot(peakLuminanceModel, odt["peak_luminance"])
@@ -477,24 +474,6 @@ Item {
             filmFormatModel.currentIndex = index
     }
 
-    /// Rebuild EOTF entries based on current encoding space, preserving EOTF
-    /// selection when the value exists in the new options.
-    function updateEotfOptions() {
-        var prevValue = ""
-        if (encodingEotfModel.entries && encodingEotfModel.entries.length > 0) {
-            var pe = encodingEotfModel.entries[encodingEotfModel.currentIndex]
-            if (pe)
-                prevValue = String(pe["value"] !== undefined ? pe["value"] : pe.value)
-        }
-        const spaceVal = root.selectedValue(encodingSpaceModel, "encoding_space")
-        encodingEotfModel.entries = root.eotfOptionsForSpace(spaceVal)
-        var newIdx = indexOfValue(encodingEotfModel.entries, prevValue)
-        if (newIdx < 0)
-            newIdx = 0
-        if (newIdx !== encodingEotfModel.currentIndex)
-            encodingEotfModel.currentIndex = newIdx
-    }
-
     // ── Models ──────────────────────────────────────────────────────────────
     EditorAdjustmentEnumModel {
         id: methodModel
@@ -523,7 +502,7 @@ Item {
         objectName: "displayEncodingEotfModel"
         fieldKey: "odt"
         label: qsTr("Encoding EOTF")
-        entries: root.eotfOptionsForSpace(root.odtDefaults.encoding_space)
+        entries: root.catalogEntries("encoding_eotf")
         defaultIndex: root.defaultIndexOf(entries, "encoding_eotf")
         submitter: root.editorSession
         paramsBuilder: root.buildOdtParams
@@ -895,14 +874,6 @@ Item {
         function onCurrentIndexChanged() {
             const film = root.selectedValue(filmNegativeModel, "negative")
             root.lastFilmOfProcess[parameterCatalog.filmIsReversal(film) ? "reversal" : "negative"] = film
-        }
-    }
-
-    // Encoding space drives the EOTF option table (user select + snapshot load).
-    Connections {
-        target: encodingSpaceModel
-        function onCurrentIndexChanged() {
-            root.updateEotfOptions()
         }
     }
 

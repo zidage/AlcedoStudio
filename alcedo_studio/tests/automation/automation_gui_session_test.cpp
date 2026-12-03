@@ -402,8 +402,9 @@ TEST_F(AutomationGuiSessionTest, UserEditSendsHistoryChangedToWatchingClient) {
 }
 
 // When the render of an agent commit fails, editor.set and editor.batch_set answer at once with
-// the render error and the head commit; the commit stays (#367). The user writes an OpenDRT
-// encoding pair that the catalog does not offer, so every later frame fails to render.
+// the render error and the head commit; the commit stays (#367). The user writes method ALDRT,
+// which this session's backend (OpenCL or Metal) does not implement, so every later frame fails to
+// render.
 TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTimeout) {
   int failed_frames = 0;
   QObject::connect(host_->editor_session(), &ui::EditorSessionController::SessionResultObserved,
@@ -415,10 +416,10 @@ TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTim
   ASSERT_TRUE(host_->editor_session()->submitPatch(
       QStringLiteral("odt"),
       QStringLiteral(
-          R"({"odt":{"method":"open_drt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
+          R"({"odt":{"method":"aldrt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
       true));
   ASSERT_TRUE(WaitUntil([&] { return failed_frames > 0; }, std::chrono::seconds(60)))
-      << "the unsupported OpenDRT output did not fail the render";
+      << "method ALDRT on a backend without ALDRT did not fail the render";
   ASSERT_TRUE(Result(QStringLiteral("control.acquire"), QJsonObject{{"holder_name", "test-agent"}})
                   .value("held")
                   .toBool());
@@ -434,7 +435,8 @@ TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTim
   ASSERT_TRUE(set.has_value());
   ASSERT_TRUE(set->error.has_value()) << "the frame of the commit cannot render";
   EXPECT_EQ(set->error->code, AutomationErrorCode::Failed);
-  EXPECT_TRUE(error_data(set).value("reason").toString().contains(QStringLiteral("OpenDRT")))
+  EXPECT_TRUE(error_data(set).value("reason").toString().contains(
+      QStringLiteral("ALDRT is not implemented on")))
       << error_data(set).value("reason").toString().toStdString();
   EXPECT_EQ(commits(), commits_before + 1) << "the commit stays";
   EXPECT_EQ(error_data(set).value("head_commit"), head());

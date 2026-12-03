@@ -86,10 +86,12 @@ auto ResolveUhdrColorGamut(ColorUtils::ColorSpace color_space) -> uhdr_color_gam
   }
 }
 
+/// The encoding of the SDR base image: the primaries of the export and the sRGB curve of
+/// BuildSdrBaseRgb8 (EncodeSrgb) and of the libultrahdr SDR intent (UHDR_CT_SRGB).
 auto MakeSdrBaseColorProfile(const ExportColorProfileConfig& color_profile)
     -> ExportColorProfileConfig {
   ExportColorProfileConfig base_profile = color_profile;
-  base_profile.encoding_eotf            = ColorUtils::EOTF::GAMMA_2_2;
+  base_profile.encoding_eotf            = ColorUtils::EOTF::SRGB_PIECEWISE;
   base_profile.peak_luminance           = kSdrWhiteNits;
   return base_profile;
 }
@@ -159,11 +161,12 @@ auto BuildSdrBaseRgb8(const cv::Mat& linear_rgba32f, bool dither_enabled) -> cv:
 }
 
 void ApplyBaseJpegColorProfile(ImageSpec& spec, const ExportColorProfileConfig& color_profile) {
+  // libultrahdr reads the gamut of the base image from the colorants of its profile and accepts
+  // only its own colorant values (tolerance 0.001); the bundled Display P3 profile is outside it.
+  // The LittleCMS profile of the primaries is inside it for each space, on each platform. A
+  // failure throws, and the export writes no file.
   const std::vector<uint8_t> icc_bytes =
-      ExportIccProfileResolver::ResolveIccProfileBytes(color_profile);
-  if (icc_bytes.empty()) {
-    return;
-  }
+      ExportIccProfileResolver::BuildDisplayIccProfile(color_profile);
 
   spec.attribute("oiio:ColorSpace",
                  ColorUtils::ColorSpaceToString(color_profile.encoding_space) + ":uhdr-base");

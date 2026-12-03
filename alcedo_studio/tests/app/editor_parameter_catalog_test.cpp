@@ -713,51 +713,96 @@ TEST(EditorParameterCatalogTest, PortraitAspectFlipFollowsOrientation) {
   EXPECT_NEAR(FramePixelAspect(*wide, 4000.0, 3000.0), 16.0 / 9.0, 1e-3);
 }
 
-TEST(EditorParameterCatalogTest, InvalidEotfForSpaceIsRejectedWithValidList) {
-  // An EOTF of another encoding space: the error lists the EOTFs of the selected space.
-  std::string error;
-  EXPECT_FALSE(EditorParameterCatalog::ToModelJson(
-                   "odt", {{"encoding_space", "rec2020"}, {"encoding_eotf", "bt1886"}},
-                   nlohmann::json{}, &error)
-                   .has_value());
-  EXPECT_EQ(error, "odt.encoding_eotf must be one of: st2084, hlg for encoding_space rec2020");
+TEST(EditorParameterCatalogTest, InvalidEotfOrSpaceIsRejectedWithValidList) {
   // A value that is no EOTF: the error lists every EOTF.
+  std::string error;
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson(
                    "odt", {{"encoding_space", "rec2020"}, {"encoding_eotf", "gamma_9"}},
                    nlohmann::json{}, &error)
                    .has_value());
   EXPECT_EQ(error,
-            "odt.encoding_eotf must be one of: bt1886, gamma_2_2, srgb_piecewise, st2084, hlg");
+            "odt.encoding_eotf must be one of: srgb_piecewise, gamma_2_2, bt1886, gamma_2_6, "
+            "gamma_1_8, st2084, hlg, linear");
   // An encoding space that the display transform Model does not have.
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson("odt", {{"encoding_space", "p3_dci"}},
                                                    nlohmann::json{}, &error)
                    .has_value());
   EXPECT_EQ(error, "odt.encoding_space must be one of: rec709, p3_d65, rec2020");
+}
 
-  // The panel rule: a space change keeps a valid EOTF, else it selects the first EOTF.
-  auto model = EditorParameterCatalog::ToModelJson("odt", {{"encoding_space", "p3_d65"}},
+TEST(EditorParameterCatalogTest, OdtWriteAcceptsRec709WithSt2084) {
+  std::string error;
+  for (const auto& method : {"aces_2_0", "open_drt"}) {
+    auto model = EditorParameterCatalog::ToModelJson(
+        "odt",
+        {{"method", method},
+         {"encoding_space", "rec709"},
+         {"encoding_eotf", "st2084"},
+         {"peak_luminance", 1000.0}},
+        nlohmann::json{}, &error);
+    ASSERT_TRUE(model.has_value()) << method << ": " << error;
+    EXPECT_EQ(model->at("odt").at("encoding_space"), "rec709") << method;
+    EXPECT_EQ(model->at("odt").at("encoding_eotf"), "st2084") << method;
+    const auto write = ParseEditorParameterWrite("odt", *model, &error);
+    ASSERT_TRUE(write.has_value()) << error;
+    const auto* drt = std::get_if<DrtParameterUpdate>(&*write);
+    ASSERT_NE(drt, nullptr);
+    ASSERT_TRUE(drt->encoding_space.has_value());
+    EXPECT_EQ(*drt->encoding_space, DrtColorSpace::Rec709);
+    ASSERT_TRUE(drt->encoding_eotf.has_value());
+    EXPECT_EQ(*drt->encoding_eotf, DrtEotf::St2084);
+    ASSERT_TRUE(drt->peak_luminance.has_value());
+    EXPECT_EQ(*drt->peak_luminance, 1000.0f);
+  }
+
+  // A space change keeps the EOTF, also an SDR EOTF on Rec.2020.
+  auto model = EditorParameterCatalog::ToModelJson("odt", {{"encoding_space", "rec2020"}},
                                                    nlohmann::json{}, &error);
   ASSERT_TRUE(model.has_value()) << error;
   EXPECT_EQ(model->at("odt").at("encoding_eotf"), "gamma_2_2");
-  model = EditorParameterCatalog::ToModelJson("odt", {{"encoding_space", "rec2020"}},
-                                              nlohmann::json{}, &error);
-  ASSERT_TRUE(model.has_value()) << error;
-  EXPECT_EQ(model->at("odt").at("encoding_eotf"), "st2084");
-  const auto write = ParseEditorParameterWrite("odt", *model, &error);
-  ASSERT_TRUE(write.has_value()) << error;
-  const auto* drt = std::get_if<DrtParameterUpdate>(&*write);
-  ASSERT_NE(drt, nullptr);
-  ASSERT_TRUE(drt->encoding_space.has_value());
-  EXPECT_EQ(*drt->encoding_space, DrtColorSpace::Rec2020);
-  ASSERT_TRUE(drt->encoding_eotf.has_value());
-  EXPECT_EQ(*drt->encoding_eotf, DrtEotf::St2084);
+}
 
-  // editor.catalog lists the EOTFs of each space.
+TEST(EditorParameterCatalogTest, CatalogListsOneEotfListForAllSpaces) {
   const auto entry = EditorParameterCatalog::EntryJson(*EditorParameterCatalog::Find("odt"));
-  EXPECT_EQ(entry.at("encoding_eotf_by_space").at("rec2020"),
-            nlohmann::json::array({"st2084", "hlg"}));
-  EXPECT_EQ(entry.at("encoding_eotf_by_space").at("rec709"),
-            nlohmann::json::array({"bt1886", "gamma_2_2", "srgb_piecewise"}));
+  EXPECT_FALSE(entry.contains("encoding_eotf_by_space"));
+  nlohmann::json eotfs;
+  for (const auto& property : entry.at("properties")) {
+    if (property.at("name") == "encoding_eotf") {
+      for (const auto& option : property.at("options")) {
+        eotfs.push_back(option.at("value"));
+      }
+    }
+  }
+  EXPECT_EQ(eotfs, nlohmann::json::array({"srgb_piecewise", "gamma_2_2", "bt1886", "gamma_2_6",
+                                          "gamma_1_8", "st2084", "hlg", "linear"}));
+  EXPECT_EQ(entry.at("peak_luminance_eotfs"), nlohmann::json::array({"st2084", "hlg", "linear"}));
+  for (const auto& eotf : eotfs) {
+    const auto value = eotf.get<std::string>();
+    EXPECT_EQ(EditorParameterCatalog::OdtEotfReadsPeakLuminance(value),
+              value == "st2084" || value == "hlg" || value == "linear")
+        << value;
+  }
+}
+
+TEST(EditorParameterCatalogTest, PeakLuminanceWriteWithAnSdrEotfIsRejected) {
+  // Peak Luminance is read for an HDR EOTF only, so changing it with an SDR EOTF has no effect.
+  std::string error;
+  EXPECT_FALSE(EditorParameterCatalog::ToModelJson(
+                   "odt", {{"encoding_eotf", "gamma_2_6"}, {"peak_luminance", 600.0}},
+                   nlohmann::json{}, &error)
+                   .has_value());
+  EXPECT_EQ(error,
+            "odt.peak_luminance needs encoding_eotf st2084, hlg, or linear; encoding_eotf is "
+            "gamma_2_6");
+  // With an HDR EOTF the write is accepted, and a later SDR EOTF keeps the stored value.
+  auto model = EditorParameterCatalog::ToModelJson(
+      "odt", {{"encoding_eotf", "linear"}, {"peak_luminance", 600.0}}, nlohmann::json{}, &error);
+  ASSERT_TRUE(model.has_value()) << error;
+  model = EditorParameterCatalog::ToModelJson("odt", {{"encoding_eotf", "srgb_piecewise"}}, *model,
+                                              &error);
+  ASSERT_TRUE(model.has_value()) << error;
+  EXPECT_EQ(model->at("odt").at("encoding_eotf"), "srgb_piecewise");
+  EXPECT_EQ(model->at("odt").at("peak_luminance"), 600.0);
 }
 
 TEST(EditorParameterCatalogTest, OdtWriteHoldsTheControlsOfTheSelectedMethod) {
@@ -1190,6 +1235,12 @@ TEST(EditorParameterCatalogTest, FilmPrintRejectsAnotherOutputAndFieldsOfOtherMe
       EditorParameterCatalog::ToModelJson(
           "odt", {{"method", "film_print"}, {"encoding_eotf", "st2084"}}, nlohmann::json{}, &error)
           .has_value());
+  EXPECT_EQ(error, "odt.encoding_eotf must be an SDR EOTF with method film_print");
+  // Each SDR EOTF is valid with the film print.
+  const auto gamma_2_6 = EditorParameterCatalog::ToModelJson(
+      "odt", {{"method", "film_print"}, {"encoding_eotf", "gamma_2_6"}}, nlohmann::json{}, &error);
+  ASSERT_TRUE(gamma_2_6.has_value()) << error;
+  EXPECT_EQ(gamma_2_6->at("odt").at("encoding_eotf"), "gamma_2_6");
   EXPECT_FALSE(
       EditorParameterCatalog::ToModelJson(
           "odt", {{"method", "film_print"}, {"peak_luminance", 1000.0}}, nlohmann::json{}, &error)

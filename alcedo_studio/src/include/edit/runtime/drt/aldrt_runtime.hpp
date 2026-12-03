@@ -47,7 +47,7 @@ inline constexpr double kSdrReferenceWhiteNits = 100.0;
 /// Reference white of ST 2084 and HLG, in nits (ITU-R BT.2408).
 inline constexpr double kHdrReferenceWhiteNits = 203.0;
 /// Peak of the HLG reference display, in nits: display light 1.0 of the HLG encoding.
-inline constexpr double kHlgReferencePeakNits  = 1000.0;
+inline constexpr double kHlgReferencePeakNits  = ColorUtils::kHlgReferenceDisplayPeakNits;
 
 /**
  * @brief Resolve the values of ALDRT that are equal for all pixels.

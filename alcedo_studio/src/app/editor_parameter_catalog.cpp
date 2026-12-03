@@ -516,31 +516,21 @@ constexpr std::array kOdtLimitingSpaceOptions = {
     EditorParameterOption{"p3_d65", "P3-D65"},
 };
 
-// Every EOTF of the per-space lists below.
+// The DrtEotf values of the display transform Model (ParseDrtEotf). Each encoding space is valid
+// with each EOTF (ALDRT plan, section 2.4): the SDR EOTFs, then the HDR EOTFs.
 constexpr std::array kOdtEotfOptions = {
-    EditorParameterOption{"bt1886", "BT.1886"},
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
     EditorParameterOption{"srgb_piecewise", "sRGB"},
+    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
+    EditorParameterOption{"bt1886", "BT.1886"},
+    EditorParameterOption{"gamma_2_6", "Gamma 2.6"},
+    EditorParameterOption{"gamma_1_8", "Gamma 1.8"},
     EditorParameterOption{"st2084", "ST 2084 (PQ)"},
     EditorParameterOption{"hlg", "HLG"},
+    EditorParameterOption{"linear", "Linear"},
 };
 
-constexpr std::array kOdtEotfRec709Options = {
-    EditorParameterOption{"bt1886", "BT.1886"},
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
-    EditorParameterOption{"srgb_piecewise", "sRGB"},
-};
-
-constexpr std::array kOdtEotfP3D65Options = {
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
-    EditorParameterOption{"srgb_piecewise", "sRGB"},
-    EditorParameterOption{"st2084", "ST 2084 (PQ)"},
-};
-
-constexpr std::array kOdtEotfRec2020Options = {
-    EditorParameterOption{"st2084", "ST 2084 (PQ)"},
-    EditorParameterOption{"hlg", "HLG"},
-};
+// The EOTFs of class HDR: the display transform reads the peak luminance for them only.
+constexpr std::array<std::string_view, 3> kOdtPeakLuminanceEotfs = {"st2084", "hlg", "linear"};
 
 constexpr std::array kOdtLookOptions = {
     EditorParameterOption{"standard", "Standard"},
@@ -756,22 +746,6 @@ auto OdtIsNegativeScan(const json& ui_value) -> bool {
                             ui_value.at("print_material").get_ref<const std::string&>());
 }
 
-auto OptionsText(std::span<const EditorParameterOption> options) -> std::string {
-  std::string text;
-  for (const auto& option : options) {
-    if (!text.empty()) {
-      text += ", ";
-    }
-    text += option.value;
-  }
-  return text;
-}
-
-auto HasOption(std::span<const EditorParameterOption> options, std::string_view value) -> bool {
-  return std::any_of(options.begin(), options.end(),
-                     [value](const EditorParameterOption& option) { return option.value == value; });
-}
-
 auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<json> {
   const auto& odt = UnwrapObject(model_json, "odt");
   if (!RequireObject(odt, "odt", error)) {
@@ -854,11 +828,11 @@ auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<j
   return ui;
 }
 
-/// The film print has Rec. 709 SDR output only: an EOTF of Rec. 709 stays, another EOTF reads as
-/// the default.
+/// The film print has Rec. 709 SDR output only: an SDR EOTF stays, an HDR EOTF reads as the
+/// default.
 auto OdtFilmPrintEotf(const json& ui_value) -> std::string {
   const auto& eotf = ui_value.at("encoding_eotf").get_ref<const std::string&>();
-  return HasOption(EditorParameterCatalog::OdtEotfOptions(kOdtFilmPrintEncodingSpace), eotf)
+  return !EditorParameterCatalog::OdtEotfReadsPeakLuminance(eotf)
              ? eotf
              : OdtUiDefault().at("encoding_eotf").get<std::string>();
 }
@@ -950,23 +924,28 @@ auto OdtConstrain(const json& merged_ui, const json& ui_change, const json& curr
       SetError(error, "odt.peak_luminance must be 100 with method film_print");
       return std::nullopt;
     }
+    if (ChangesValue(ui_change, current_ui, "encoding_eotf") &&
+        EditorParameterCatalog::OdtEotfReadsPeakLuminance(
+            ui_change.at("encoding_eotf").get_ref<const std::string&>())) {
+      SetError(error, "odt.encoding_eotf must be an SDR EOTF with method film_print");
+      return std::nullopt;
+    }
     ui["encoding_space"] = kOdtFilmPrintEncodingSpace;
     ui["peak_luminance"] = kOdtFilmPrintPeakLuminance;
     if (!ChangesValue(ui_change, current_ui, "encoding_eotf")) {
       ui["encoding_eotf"] = OdtFilmPrintEotf(ui);
     }
-  }
-  const auto& space = ui.at("encoding_space").get_ref<const std::string&>();
-  const auto  eotfs = EditorParameterCatalog::OdtEotfOptions(space);
-  if (!HasOption(eotfs, ui.at("encoding_eotf").get_ref<const std::string&>())) {
-    if (ui_change.contains("encoding_eotf")) {
-      SetError(error, "odt.encoding_eotf must be one of: " + OptionsText(eotfs) +
-                          " for encoding_space " + space);
+  } else {
+    // Each encoding space is valid with each EOTF. Peak Luminance is read for an HDR EOTF only,
+    // so a write that changes it with an SDR EOTF has no effect and is rejected.
+    const auto& eotf = ui.at("encoding_eotf").get_ref<const std::string&>();
+    if (ChangesValue(ui_change, current_ui, "peak_luminance") &&
+        !EditorParameterCatalog::OdtEotfReadsPeakLuminance(eotf)) {
+      SetError(error,
+               "odt.peak_luminance needs encoding_eotf st2084, hlg, or linear; encoding_eotf is " +
+                   eotf);
       return std::nullopt;
     }
-    // The panel rule: a new encoding space keeps the EOTF when the space has it, else it
-    // selects the first EOTF of the space.
-    ui["encoding_eotf"] = std::string{eotfs.front().value};
   }
   // The Model write holds the controls of the selected method only, so a change of the other
   // method controls is not written.
@@ -2077,18 +2056,9 @@ auto EditorParameterCatalog::ConstrainCrop(const json& crop_ui, EditorCropDriver
   return ui;
 }
 
-auto EditorParameterCatalog::OdtEotfOptions(std::string_view encoding_space)
-    -> std::span<const EditorParameterOption> {
-  if (encoding_space == "rec709") {
-    return kOdtEotfRec709Options;
-  }
-  if (encoding_space == "p3_d65") {
-    return kOdtEotfP3D65Options;
-  }
-  if (encoding_space == "rec2020") {
-    return kOdtEotfRec2020Options;
-  }
-  return {};
+auto EditorParameterCatalog::OdtEotfReadsPeakLuminance(std::string_view encoding_eotf) -> bool {
+  return std::find(kOdtPeakLuminanceEotfs.begin(), kOdtPeakLuminanceEotfs.end(), encoding_eotf) !=
+         kOdtPeakLuminanceEotfs.end();
 }
 
 auto EditorParameterCatalog::FilmGrainAfterMethodChange(std::string_view previous_method,
@@ -2130,15 +2100,11 @@ auto EditorParameterCatalog::EntryJson(const EditorParameterCatalogEntry& entry)
     result["properties"] = std::move(properties);
     result["ui_default"] = entry.ui_default();
     if (entry.field == "odt") {
-      json by_space = json::object();
-      for (const auto& space : kOdtEncodingSpaceOptions) {
-        json values = json::array();
-        for (const auto& eotf : OdtEotfOptions(space.value)) {
-          values.push_back(std::string{eotf.value});
-        }
-        by_space[std::string{space.value}] = std::move(values);
+      json eotfs = json::array();
+      for (const auto eotf : kOdtPeakLuminanceEotfs) {
+        eotfs.push_back(std::string{eotf});
       }
-      result["encoding_eotf_by_space"] = std::move(by_space);
+      result["peak_luminance_eotfs"] = std::move(eotfs);
     }
   } else {
     result["ui_min"]      = entry.range.minimum;

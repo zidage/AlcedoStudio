@@ -61,6 +61,29 @@ static_assert(static_cast<int>(EOTF::GAMMA_2_2) == CE_TF_GAMMA_2_2);
 static_assert(static_cast<int>(EOTF::GAMMA_1_8) == CE_TF_GAMMA_1_8);
 static_assert(static_cast<int>(EOTF::SRGB_PIECEWISE) == CE_TF_SRGB);
 
+/// Peak luminance of an SDR display, in nits: the rendering peak of each SDR EOTF.
+inline constexpr float kSdrDisplayPeakNits         = 100.0f;
+/// Peak of the HLG reference display, in nits (ITU-R BT.2100): display light 1.0 of the HLG
+/// encoding stage.
+inline constexpr float kHlgReferenceDisplayPeakNits = 1000.0f;
+
+/**
+ * @brief True for the EOTF class HDR: ST 2084, HLG, and Linear.
+ *
+ * The class of the ALDRT plan, section 2.4. Each display transform reads the peak luminance of
+ * the document for an HDR EOTF only; an SDR EOTF renders for @ref kSdrDisplayPeakNits, and the
+ * Peak Luminance control is disabled for it.
+ */
+constexpr auto IsHdrDisplayEotf(EOTF eotf) -> bool {
+  return eotf == EOTF::ST2084 || eotf == EOTF::HLG || eotf == EOTF::LINEAR;
+}
+
+/// The peak luminance that a display transform renders for: @p peak_luminance for an HDR EOTF,
+/// @ref kSdrDisplayPeakNits for an SDR EOTF.
+constexpr auto RenderedPeakLuminance(EOTF eotf, float peak_luminance) -> float {
+  return IsHdrDisplayEotf(eotf) ? peak_luminance : kSdrDisplayPeakNits;
+}
+
 /// The catalog gamut of @p cs. The enum keeps the DRT node's serialized values.
 inline auto ColorSpaceToGamutId(ColorSpace cs) -> color::ColorGamutId {
   switch (cs) {

@@ -25,6 +25,7 @@
 #include <QVariantMap>
 #include <QWheelEvent>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -375,7 +376,15 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceListsTheModelSpaces) {
   EXPECT_EQ(entries[2].toMap().value("value").toString().toStdString(), "rec2020");
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceChangeSelectsAnEotfOfTheSpace) {
+auto EntryValues(const QObject* model) -> std::vector<std::string> {
+  std::vector<std::string> values;
+  for (const auto& entry : model->property("entries").toList()) {
+    values.push_back(entry.toMap().value("value").toString().toStdString());
+  }
+  return values;
+}
+
+TEST(EditorDisplayTransformSnapshotQmlTest, EotfListIsEqualForEachEncodingSpace) {
   auto                    snapshot = MakeOpenDrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
@@ -387,22 +396,56 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceChangeSelectsAnEotfOfTh
   ASSERT_NE(space_model, nullptr);
   ASSERT_NE(eotf_model, nullptr);
 
-  space_model->selectIndex(2);  // rec2020
-  QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  const std::vector<std::string> all_eotfs = {"srgb_piecewise", "gamma_2_2", "bt1886",
+                                              "gamma_2_6",      "gamma_1_8", "st2084",
+                                              "hlg",            "linear"};
+  EXPECT_EQ(EntryValues(eotf_model), all_eotfs);
 
-  const auto entries = eotf_model->property("entries").toList();
-  ASSERT_EQ(entries.size(), 2);
-  EXPECT_EQ(entries[0].toMap().value("value").toString().toStdString(), "st2084");
-  EXPECT_EQ(entries[1].toMap().value("value").toString().toStdString(), "hlg");
-  EXPECT_EQ(eotf_model->property("currentValue").toString().toStdString(), "st2084");
+  const std::array<alcedo::DrtColorSpace, 3> spaces = {
+      alcedo::DrtColorSpace::Rec709, alcedo::DrtColorSpace::P3D65, alcedo::DrtColorSpace::Rec2020};
+  for (int index : {2, 1, 0}) {
+    space_model->selectIndex(index);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    EXPECT_EQ(EntryValues(eotf_model), all_eotfs) << index;
+    // A space change keeps the EOTF of the document.
+    EXPECT_EQ(eotf_model->property("currentValue").toString().toStdString(), "gamma_2_2") << index;
+    ASSERT_GE(session.submitCount(), 1);
+    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    ASSERT_NE(drt, nullptr);
+    ASSERT_TRUE(drt->encoding_space.has_value());
+    EXPECT_EQ(*drt->encoding_space, spaces[index]);
+    ASSERT_TRUE(drt->encoding_eotf.has_value());
+    EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::Gamma22);
+  }
+}
 
-  ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
-  ASSERT_NE(drt, nullptr);
-  ASSERT_TRUE(drt->encoding_space.has_value());
-  EXPECT_EQ(*drt->encoding_space, alcedo::DrtColorSpace::Rec2020);
-  ASSERT_TRUE(drt->encoding_eotf.has_value());
-  EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::St2084);
+TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceIsEnabledForAnHdrEotfOnly) {
+  auto                    snapshot = MakeOpenDrtSnapshot(/*peak=*/600.0, QStringLiteral("rec709"),
+                                                         QStringLiteral("st2084"));
+  DisplayTransformSession session(snapshot, 0);
+  AdjustmentStackHarness  harness(&session);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+
+  auto* eotf_model =
+      harness.findModel<EditorAdjustmentEnumModel>(QStringLiteral("displayEncodingEotfModel"));
+  auto* peak_model = harness.findModel<QObject>(QStringLiteral("displayPeakLuminanceModel"));
+  ASSERT_NE(eotf_model, nullptr);
+  ASSERT_NE(peak_model, nullptr);
+  EXPECT_TRUE(peak_model->property("enabled").toBool());
+
+  const auto values = EntryValues(eotf_model);
+  for (std::size_t index = 0; index < values.size(); ++index) {
+    eotf_model->selectIndex(static_cast<int>(index));
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const bool hdr = values[index] == "st2084" || values[index] == "hlg" || values[index] == "linear";
+    EXPECT_EQ(peak_model->property("enabled").toBool(), hdr) << values[index];
+    // The disabled control keeps the stored value, and each write carries it.
+    EXPECT_DOUBLE_EQ(peak_model->property("value").toDouble(), 600.0) << values[index];
+    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    ASSERT_NE(drt, nullptr);
+    ASSERT_TRUE(drt->peak_luminance.has_value());
+    EXPECT_EQ(*drt->peak_luminance, 600.0f) << values[index];
+  }
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceRangeIsCorrect) {

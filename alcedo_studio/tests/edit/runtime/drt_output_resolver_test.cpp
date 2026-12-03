@@ -6,13 +6,16 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/runtime/drt/aldrt_constants.hpp"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
 
 namespace alcedo {
 namespace {
@@ -65,6 +68,7 @@ TEST(DrtOutputResolver, DrtOutputResolverRejectsUnknownMethodAndColorSpaces) {
 
 TEST(DrtOutputResolver, DrtOutputResolverRejectsNonPositivePeakLuminance) {
   DrtPayload payload;
+  payload.encoding_eotf  = DrtEotf::St2084;
   payload.peak_luminance = 0.0f;
   auto        output     = SentinelOutput();
   std::string error;
@@ -72,25 +76,161 @@ TEST(DrtOutputResolver, DrtOutputResolverRejectsNonPositivePeakLuminance) {
   EXPECT_EQ(error, "DrtOutputResolver: peak_luminance must be positive.");
   ExpectUnchanged(output);
 
-  ExportColorProfileConfig export_encoding;
-  export_encoding.peak_luminance = -1.0f;
-  payload.peak_luminance         = 100.0f;
+  ExportColorProfileConfig export_encoding{ColorUtils::ColorSpace::REC2020, ColorUtils::EOTF::HLG,
+                                           -1.0f};
+  payload.peak_luminance = 100.0f;
   EXPECT_FALSE(DrtOutputResolver::Resolve(payload, &export_encoding, &output, &error));
   ExpectUnchanged(output);
 }
 
-TEST(DrtOutputResolver, DrtOutputResolverRejectsUnsupportedOpenDrtEncodingPair) {
-  DrtPayload payload;
-  payload.method         = DrtMethod::OpenDrt;
-  payload.encoding_space = DrtColorSpace::Rec709;
-  payload.encoding_eotf  = DrtEotf::Hlg;
-  auto        output     = SentinelOutput();
-  std::string error;
-  EXPECT_FALSE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error));
-  EXPECT_EQ(error,
-            "DrtOutputResolver: ResolveOpenDRTRuntime: unsupported OpenDRT output combination for "
-            "encoding_space=\"rec709\" and encoding_eotf=\"hlg\".");
-  ExpectUnchanged(output);
+constexpr std::array kDrtSpaces = {DrtColorSpace::Rec709, DrtColorSpace::P3D65,
+                                   DrtColorSpace::Rec2020};
+constexpr std::array kDrtEotfs  = {DrtEotf::SrgbPiecewise, DrtEotf::Gamma22, DrtEotf::Bt1886,
+                                   DrtEotf::Gamma26,       DrtEotf::Gamma18, DrtEotf::St2084,
+                                   DrtEotf::Hlg,           DrtEotf::Linear};
+
+auto ToColorUtilsSpace(DrtColorSpace space) -> ColorUtils::ColorSpace {
+  switch (space) {
+    case DrtColorSpace::P3D65:
+      return ColorUtils::ColorSpace::P3_D65;
+    case DrtColorSpace::Rec2020:
+      return ColorUtils::ColorSpace::REC2020;
+    default:
+      return ColorUtils::ColorSpace::REC709;
+  }
+}
+
+auto PairLabel(DrtColorSpace space, DrtEotf eotf) -> std::string {
+  return std::to_string(static_cast<int>(space)) + "/" + std::to_string(static_cast<int>(eotf));
+}
+
+/// The display-linear scale of each EOTF, in its output units: ST 2084 takes cd/m^2 of reference
+/// white, HLG takes 1.0 at the 1000-nit peak of the HLG reference display, each other EOTF takes
+/// the output as it is.
+auto ExpectedAcesScale(ColorUtils::EOTF eotf) -> float {
+  switch (eotf) {
+    case ColorUtils::EOTF::ST2084:
+      return 100.0f;
+    case ColorUtils::EOTF::HLG:
+      return 0.1f;
+    default:
+      return 1.0f;
+  }
+}
+
+TEST(DrtOutputResolver, EachEncodingSpaceResolvesWithEachEotfForAldrtAndAces) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
+    for (const auto space : kDrtSpaces) {
+      for (const auto eotf : kDrtEotfs) {
+        const std::string label = std::to_string(static_cast<int>(method)) + " " +
+                                  PairLabel(space, eotf);
+        DrtPayload        payload;
+        payload.method         = method;
+        payload.encoding_space = space;
+        payload.encoding_eotf  = eotf;
+        payload.peak_luminance = 1000.0f;
+        auto        output     = SentinelOutput();
+        std::string error;
+        ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error))
+            << label << ": " << error;
+        EXPECT_EQ(output.encoding_space_, ToColorUtilsSpace(space)) << label;
+        EXPECT_EQ(static_cast<int>(output.eotf_), static_cast<int>(eotf)) << label;
+        const bool hdr = ColorUtils::IsHdrDisplayEotf(output.eotf_);
+        EXPECT_EQ(output.peak_luminance_, hdr ? 1000.0f : 100.0f) << label;
+        if (method == DrtMethod::Aldrt) {
+          EXPECT_EQ(output.method_, ColorUtils::ODTMethod::ALDRT) << label;
+          EXPECT_EQ(output.display_linear_scale_, aldrt::DisplayLinearScale(output.eotf_)) << label;
+          EXPECT_GT(output.aldrt_params_.headroom, output.aldrt_params_.mid_grey_out) << label;
+        } else {
+          EXPECT_EQ(output.method_, ColorUtils::ODTMethod::ACES_2_0) << label;
+          EXPECT_FLOAT_EQ(output.display_linear_scale_, ExpectedAcesScale(output.eotf_)) << label;
+          EXPECT_NE(output.aces_params_.table_hues_, nullptr) << label;
+        }
+      }
+    }
+  }
+}
+
+TEST(DrtOutputResolver, EachEncodingSpaceResolvesWithEachEotfForOpenDrt) {
+  // OpenDRT stays until AL5; its gamut follows the space and its tone intent follows the EOTF.
+  for (const auto [space, display_gamut] :
+       {std::pair{DrtColorSpace::Rec709, 0}, std::pair{DrtColorSpace::P3D65, 1},
+        std::pair{DrtColorSpace::Rec2020, 2}}) {
+    for (const auto eotf : kDrtEotfs) {
+      const std::string label = PairLabel(space, eotf);
+      DrtPayload        payload;
+      payload.method         = DrtMethod::OpenDrt;
+      payload.encoding_space = space;
+      payload.encoding_eotf  = eotf;
+      payload.peak_luminance = 1000.0f;
+      ColorUtils::TO_OUTPUT_Params output;
+      std::string                  error;
+      ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error))
+          << label << ": " << error;
+      EXPECT_EQ(output.open_drt_params_.display_gamut_, display_gamut) << label;
+      // Display light 1.0 is 100 nits for SDR (rendered for 100 nits) and Linear, and 1000 nits
+      // for HLG; ST 2084 takes units of 100 nits.
+      const float expected_dsc = eotf == DrtEotf::St2084 ? 0.01f
+                                 : eotf == DrtEotf::Hlg  ? 0.1f
+                                                         : 1.0f;
+      EXPECT_FLOAT_EQ(output.open_drt_params_.ts_dsc_, expected_dsc) << label;
+    }
+  }
+}
+
+TEST(DrtOutputResolver, PeakLuminanceIsNotReadForAnSdrEotf) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20, DrtMethod::OpenDrt}) {
+    for (const auto eotf : {DrtEotf::SrgbPiecewise, DrtEotf::Gamma22, DrtEotf::Bt1886,
+                            DrtEotf::Gamma26, DrtEotf::Gamma18}) {
+      const std::string label = std::to_string(static_cast<int>(method)) + " " +
+                                std::to_string(static_cast<int>(eotf));
+      DrtPayload        sdr;
+      sdr.method         = method;
+      sdr.encoding_space = DrtColorSpace::Rec2020;
+      sdr.encoding_eotf  = eotf;
+      sdr.peak_luminance = 100.0f;
+      DrtPayload stored_peak     = sdr;
+      // The stored value of the disabled control, and a value that no peak can have.
+      ColorUtils::TO_OUTPUT_Params reference;
+      std::string                  error;
+      ASSERT_TRUE(DrtOutputResolver::Resolve(sdr, nullptr, &reference, &error)) << label << error;
+      for (const float peak : {1000.0f, 0.0f}) {
+        stored_peak.peak_luminance = peak;
+        ColorUtils::TO_OUTPUT_Params output;
+        ASSERT_TRUE(DrtOutputResolver::Resolve(stored_peak, nullptr, &output, &error))
+            << label << " peak " << peak << ": " << error;
+        EXPECT_EQ(output.peak_luminance_, 100.0f) << label;
+        EXPECT_EQ(output.display_linear_scale_, reference.display_linear_scale_) << label;
+        EXPECT_EQ(output.aldrt_params_.headroom, reference.aldrt_params_.headroom) << label;
+        EXPECT_EQ(output.aces_params_.ts_params_.forward_limit_,
+                  reference.aces_params_.ts_params_.forward_limit_)
+            << label;
+        EXPECT_EQ(output.open_drt_params_.ts_s1_, reference.open_drt_params_.ts_s1_) << label;
+        EXPECT_EQ(output.open_drt_params_.ts_dsc_, reference.open_drt_params_.ts_dsc_) << label;
+      }
+    }
+  }
+}
+
+TEST(DrtOutputResolver, HlgDisplayScaleIsTheSt2084ScaleOverTheHlgReferencePeak) {
+  // ST 2084 takes the output in cd/m^2; HLG takes the same light with 1.0 at the 1000-nit peak of
+  // the HLG reference display. Before AL2 the ACES HLG scale was 1, which clipped HLG at 100 nits.
+  for (const auto method : {DrtMethod::Aces20, DrtMethod::Aldrt}) {
+    DrtPayload payload;
+    payload.method         = method;
+    payload.encoding_space = DrtColorSpace::Rec709;
+    payload.peak_luminance = 1000.0f;
+    payload.encoding_eotf  = DrtEotf::St2084;
+    ColorUtils::TO_OUTPUT_Params pq;
+    std::string                  error;
+    ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &pq, &error)) << error;
+    payload.encoding_eotf = DrtEotf::Hlg;
+    ColorUtils::TO_OUTPUT_Params hlg;
+    ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &hlg, &error)) << error;
+    EXPECT_FLOAT_EQ(hlg.display_linear_scale_,
+                    pq.display_linear_scale_ / ColorUtils::kHlgReferenceDisplayPeakNits)
+        << static_cast<int>(method);
+  }
 }
 
 TEST(DrtOutputResolver, OpenDrtResolvesSrgbPiecewiseForRec709AndP3D65) {

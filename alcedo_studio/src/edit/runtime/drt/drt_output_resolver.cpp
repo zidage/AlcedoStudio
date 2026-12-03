@@ -4,6 +4,7 @@
 
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -137,6 +138,23 @@ auto CheckFilmPrintEncoding(ColorUtils::ColorSpace requested_space, ColorUtils::
   return true;
 }
 
+/**
+ * @brief The display-linear scale of the ACES 2.0 output for the encoding stage.
+ *
+ * The ACES output has 1.0 at 100 nits. ST 2084 takes cd/m^2 (x 100); HLG takes 1.0 at the peak
+ * of the HLG reference display (x 100 / 1000); each other EOTF takes the output as it is.
+ */
+auto AcesDisplayLinearScale(ColorUtils::EOTF eotf) -> float {
+  switch (eotf) {
+    case ColorUtils::EOTF::ST2084:
+      return ColorUtils::ref_lum;
+    case ColorUtils::EOTF::HLG:
+      return ColorUtils::ref_lum / ColorUtils::kHlgReferenceDisplayPeakNits;
+    default:
+      return 1.0f;
+  }
+}
+
 auto ToOpenDrtDetail(const OpenDrtDetailedParams& p) -> odt_cpu::OpenDRTDetailedSettings {
   odt_cpu::OpenDRTDetailedSettings d;
   d.tn_con_       = p.tn_con;
@@ -251,10 +269,14 @@ auto DrtOutputResolver::Resolve(const DrtPayload&               payload,
           encoding_eotf, error)) {
     return false;
   }
-  if (peak_luminance <= 0.0f) {
+  // Each encoding space is valid with each EOTF (ALDRT plan, section 2.4). An SDR EOTF renders for
+  // the SDR peak, so the stored value of the disabled Peak Luminance control is not read.
+  if (ColorUtils::IsHdrDisplayEotf(encoding_eotf) &&
+      !(std::isfinite(peak_luminance) && peak_luminance > 0.0f)) {
     SetError(error, "DrtOutputResolver: peak_luminance must be positive.");
     return false;
   }
+  peak_luminance = ColorUtils::RenderedPeakLuminance(encoding_eotf, peak_luminance);
 
   ColorUtils::TO_OUTPUT_Params resolved{};
   resolved.method_         = method;
@@ -262,14 +284,13 @@ auto DrtOutputResolver::Resolve(const DrtPayload&               payload,
   resolved.eotf_           = encoding_eotf;
   resolved.peak_luminance_ = peak_luminance;
   // The ACES, OpenDRT, and ALDRT precompute reject inputs they cannot resolve, for example an
-  // OpenDRT encoding space and EOTF pair that has no display encoding.
+  // ALDRT display without room for mid grey.
   try {
     if (method == ColorUtils::ODTMethod::ACES_2_0) {
       resolved.aces_params_ = odt_cpu::ResolveACESODTRuntime(limiting_space, peak_luminance);
       resolved.limit_to_display_matx_ =
           ColorUtils::RGB_TO_XYZ_f33(limiting_space) * ColorUtils::XYZ_TO_RGB_f33(encoding_space);
-      resolved.display_linear_scale_ =
-          (encoding_eotf == ColorUtils::EOTF::ST2084) ? ColorUtils::ref_lum : 1.0f;
+      resolved.display_linear_scale_ = AcesDisplayLinearScale(encoding_eotf);
     } else if (method == ColorUtils::ODTMethod::FILM_PRINT) {
       resolved.limit_to_display_matx_ = cv::Matx33f::eye();
       resolved.display_linear_scale_  = 1.0f;

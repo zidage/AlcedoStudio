@@ -3866,6 +3866,14 @@ Original source files on disk will be kept.</source>
         <translation>伽马 2.6</translation>
     </message>
     <message>
+        <source>Gamma 1.8</source>
+        <translation>伽马 1.8</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>线性</translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>HLG</source>
         <translation>HLG</translation>

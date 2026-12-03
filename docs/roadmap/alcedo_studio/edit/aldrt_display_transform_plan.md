@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 
-Status: **AL1 complete** (2026-12-03; see its completion record). AL2 to AL5 are planned.
+Status: **AL1 and AL2 complete** (2026-12-03; see their completion records). AL3 to AL5 are planned.
 
 Tracking: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343). Section 12 lists the phase issues.
 
@@ -318,7 +318,7 @@ phase can land as several pull requests in one GitHub stack; the split is the de
 | Phase | Result | Main modules | Dependency | Expected diff | Status |
 | --- | --- | --- | --- | ---: | --- |
 | AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Complete |
-| AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Planned |
+| AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Complete |
 | AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Planned |
 | AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Planned |
 | AL5 | Archive of the OpenDRT code | all backends, docs | AL4 | 1700 to 3100 | Planned |
@@ -604,10 +604,123 @@ No file is written.
 
 **Exit criteria**
 
-- [ ] The named tests pass.
-- [ ] The record lists the viewport result of each pair on each platform, with unavailable displays named.
+- [x] The named tests pass.
+- [x] The record lists the viewport result of each pair on each platform, with unavailable displays named.
 
 **Expected diff:** 900 to 1400 lines.
+
+##### Phase AL2 completion record (2026-12-03)
+
+**Status:** complete. Each of the 3 encoding spaces is valid with each of the 8 EOTFs for ALDRT, ACES
+2.0, and (until AL5) OpenDRT; each pair exports with an ICC profile; Peak Luminance follows the EOTF class.
+The HDR review of lab item L2 is the manual check of the user (section 9) and is not part of this record.
+
+Source revision and branch: `feature/aldrt-al2-encoding-pairs` on `feature/aldrt-al1-vulkan` (#1358).
+
+**Implemented behavior**
+
+- `ColorUtils::IsHdrDisplayEotf` (ST 2084, HLG, Linear) and `RenderedPeakLuminance`: the single EOTF class of
+  section 2.4 for the host code. `aldrt_runtime.cpp` uses it in place of its own SDR test.
+- `DrtOutputResolver::Resolve`: an SDR EOTF renders for 100 nits for each method, so the stored value of the
+  disabled control is not read (`peak_luminance_` of the result is 100); the positive-peak check applies to
+  an HDR EOTF only. ACES 2.0 HLG takes `ref_lum / 1000` as its display scale (#1359).
+- Catalog: one list `encoding_eotf` of 8 values (SDR first: sRGB, Gamma 2.2, BT.1886, Gamma 2.6, Gamma 1.8;
+  then ST 2084, HLG, Linear). `OdtEotfOptions(space)` and `encoding_eotf_by_space` are removed;
+  `OdtEotfReadsPeakLuminance` and the `editor.catalog` key `peak_luminance_eotfs` replace them.
+  `OdtConstrain`: a write that changes `peak_luminance` with an SDR EOTF is rejected
+  (`odt.peak_luminance needs encoding_eotf st2084, hlg, or linear; encoding_eotf is <eotf>`); the film
+  print keeps Rec.709 and accepts each SDR EOTF, and a write of an HDR EOTF with it is rejected
+  (`odt.encoding_eotf must be an SDR EOTF with method film_print`).
+- Panel: the EOTF list is the catalog list for each space; a space change keeps the EOTF. Peak Luminance is
+  enabled for an HDR EOTF only (`peakLuminanceRead`, adapter `odtEotfReadsPeakLuminance`) and keeps its
+  stored value; each write carries it. `zh_CN.ts`: "Gamma 1.8", "Linear" (edited by hand).
+- Automation: the catalog schema has `peak_luminance_eotfs`; `scripts/automation/generate_cli_reference.py`
+  writes one line for it. The `alcedo-cli` documents of the skills repository are regenerated with AL3.
+- Export: `ExportIccProfileResolver::BuildDisplayIccProfile` writes an ICC v4.4 `mntr` matrix and curve profile
+  with LittleCMS: the primaries and white of the space, the decode curve of the EOTF (parametric for the
+  power curves and sRGB, 4096 entries for ST 2084 and HLG with the 1.2 system gamma, as the bundled
+  files), and the `cicp` tag for ST 2084 and HLG. `ResolveIccProfileBytes`: macOS named space, then the
+  bundled file of the pair (a bundled pair whose file cannot be read is an error), then the built profile.
+  A failure throws `No ICC profile for <space> / <eotf>: <reason>`; the writers no longer skip an empty
+  profile, so no untagged file is written.
+- Ultra HDR: the SDR base image declares the sRGB curve of its pixels (before: Gamma 2.2, and no profile
+  for Rec.2020) and carries the built profile of its space, because libultrahdr reads the gamut from the
+  colorants (tolerance 0.001) and rejects the colorants of the bundled Display P3 profile (#1360).
+- macOS viewport (`color_manager.mm`): a pair without an exact named color space takes the export profile,
+  which now exists for each pair; a resolver error is logged and the layer keeps the closest named space,
+  as before.
+
+**Decisions of AL2**
+
+- OpenDRT resolves each pair until AL5 archives it: its display gamut follows the space and its tone intent
+  (surround, display EOTF id) follows the EOTF; Gamma 1.8 takes the intent of Gamma 2.2, Linear takes id 0
+  with display light 1.0 at 100 nits (`ts_dsc` 1), as ACES 2.0 and ALDRT. Reason: the default method is
+  OpenDRT until AL4, and the single EOTF list of the panel would otherwise give documents that fail to
+  render between AL2 and AL4. The new code reads no OpenDRT source for ALDRT (section 1).
+- Built pairs: 16 of the 24, not 14. The 8 bundled pairs are Rec.709 BT.1886, Gamma 2.2, sRGB; P3-D65
+  Gamma 2.2, ST 2084, sRGB; Rec.2020 ST 2084, HLG.
+- The failure chain of this section named Rec.2020 with Gamma 2.2; that pair builds. Each of the 24 pairs
+  has a profile. The resolver fails for an HDR EOTF with an export space that has no `cicp` primaries code
+  (for example P3-D60 with ST 2084), and the image writer rejects an HDR EOTF outside Ultra HDR before the
+  profile. `ExportWithNoProfileForItsPairFails` therefore tests the resolver.
+- Peak Luminance rule of `OdtConstrain`: a write is rejected, not silently kept, when it changes the peak
+  with an SDR EOTF; the panel never writes such a change (the control is disabled).
+
+**Primary success call chain**
+
+```text
+panel EOTF select (Rec.709, ST 2084) -> EditorDisplayTransformPanel.buildOdtParams
+  -> EditorParameterCatalog::UiStateToModelJson -> ParseEditorParameterWrite -> DrtParamsModel
+  -> DrtOutputResolver::Resolve (HDR class: peak read; ACES scale ref_lum, ALDRT 203)
+  -> Vulkan DRT pass -> viewport
+export -> ExportService::EnqueueExportTask (ExportColorProfileFromDrt) -> ImageWriter::WriteImageToPath
+  -> ApplyExportColorProfile -> ExportIccProfileResolver::ResolveIccProfileBytes
+  -> bundled file, or BuildDisplayIccProfile (primaries, curve, cicp) -> ICCProfile attribute
+```
+
+**Primary failure call chain**
+
+```text
+export with P3-D60 / ST 2084 -> ResolveIccProfileBytes -> BuildDisplayIccProfile -> WriteCicpTag throws
+  -> "No ICC profile for p3_d60 / st2084: the encoding space has no cicp colour primaries code"
+  -> ImageWriter throws before ImageOutput::create -> ExportService result failed; no file
+editor.set odt {encoding_eotf: gamma_2_6, peak_luminance: 600} -> OdtConstrain -> range error;
+  no history commit
+```
+
+**Viewport audit (step 4)**
+
+| Pairs | Windows (display ICC path) | macOS (EDR path) |
+| --- | --- | --- |
+| 5 SDR EOTFs and Linear, each space (18) | Converted to the monitor profile by the LittleCMS table of the pair (`EachSdrAndLinearEncodingPairHasAViewportDisplayTable`) | sRGB on Rec.709 and P3-D65: named space; each other pair: the export profile of the pair (bundled or built); Linear: the named linear space of the space. Code audit; not run (no Mac GUI run in this phase) |
+| ST 2084 and HLG, each space (6) | No conversion: the behavior of before, decision D5 of the Windows display ICC plan; the same for the new pairs Rec.709 and P3-D65 HLG and Rec.709 ST 2084 | Named PQ and HLG spaces of each of the 3 spaces with EDR metadata. Code audit; not run |
+
+No pair is unshowable, so no presenter error was added. Unavailable: an HDR display on the development
+computer (Windows HDR presentation is not part of this plan), and the Mac.
+
+**Tests** (debug build `build/debug`, run directly; logs in `build/tmp/aldrt_al2/`)
+
+| Test | Binary | Result |
+| --- | --- | --- |
+| `EachEncodingSpaceResolvesWithEachEotfForAldrtAndAces`, `EachEncodingSpaceResolvesWithEachEotfForOpenDrt`, `PeakLuminanceIsNotReadForAnSdrEotf`, `HlgDisplayScaleIsTheSt2084ScaleOverTheHlgReferencePeak`, `DrtOutputResolverRejectsNonPositivePeakLuminance` (HDR EOTF) | `GpuDagModelGraphTest` (`DrtOutputResolver.*`) | PASS |
+| `OdtWriteAcceptsRec709WithSt2084`, `CatalogListsOneEotfListForAllSpaces`, `PeakLuminanceWriteWithAnSdrEotfIsRejected`, `InvalidEotfOrSpaceIsRejectedWithValidList`, `FilmPrintRejectsAnotherOutputAndFieldsOfOtherMethods` | `EditorParameterCatalogTest` | PASS |
+| `EachEncodingPairResolvesToAnRgbDisplayProfile` (24), `BuiltIccProfileHasThePrimariesAndTheCurveOfItsPair` (16), `BundledIccProfileBytesStayForTheirPairs` (8), `HdrPairProfileHasTheCicpTag`, `ExportWithNoProfileForItsPairFails` | `ExportIccProfileResolverTest` | PASS |
+| `ExportedJpegEmbedsTheProfileOfAPairWithNoBundledFile`, `UltraHdrBaseImageProfileHasTheSrgbCurveOfItsPixels` (3 spaces, ST 2084 and HLG) | `ImageWriterTest` | PASS |
+| `EotfListIsEqualForEachEncodingSpace`, `PeakLuminanceIsEnabledForAnHdrEotfOnly` | `EditorDisplayTransformSnapshotQmlTest` | PASS |
+| `EachSdrAndLinearEncodingPairHasAViewportDisplayTable` | `DisplayColorTransformTest` | PASS |
+| `FailedRenderOfCommitAnswersWithoutWaitingForTimeout` (now fails the render with method ALDRT on OpenCL) | `AutomationGuiSessionTest` | PASS |
+
+Suite totals: `GpuDagModelGraphTest` 235/235, `EditorParameterCatalogTest` 55/55,
+`ExportIccProfileResolverTest` 8/8, `ImageWriterTest` 33/33,
+`EditorDisplayTransformSnapshotQmlTest` 39/39, `DisplayColorTransformTest` 11/11, `EditorPanelProjectionTest` 16/16,
+`AutomationGuiSessionTest` 9/9 (OpenCL).
+
+Command: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 8 --target <targets>`, then each
+binary with `build/debug/vcpkg_installed/x64-windows/debug/bin` on `PATH`.
+
+**Issues found:** #1359 (ACES 2.0 HLG clipped at 100 nits) and #1360 (Ultra HDR base profile), both fixed here.
+
+**LOC:** about 1010 added and 310 removed lines in 28 files, tests included.
 
 ### AL3: sliders and Negative Scan
 

@@ -85,11 +85,6 @@ auto RenderToDisplay(ColorUtils::ColorSpace space) -> const Mat3& {
   }
 }
 
-auto IsSdr(ColorUtils::EOTF eotf) -> bool {
-  return eotf != ColorUtils::EOTF::ST2084 && eotf != ColorUtils::EOTF::HLG &&
-         eotf != ColorUtils::EOTF::LINEAR;
-}
-
 auto Headroom(ColorUtils::EOTF eotf, double peak) -> double {
   switch (eotf) {
     case ColorUtils::EOTF::ST2084:
@@ -108,7 +103,7 @@ auto ResolveRuntime(const alcedo::AldrtParams& params, ColorUtils::ColorSpace en
                     ColorUtils::EOTF eotf, float peak_luminance) -> ColorUtils::AldrtParams {
   ColorUtils::AldrtParams runtime;
   runtime.render_to_display = RenderToDisplay(encoding_space);
-  if (!IsSdr(eotf) && (!std::isfinite(peak_luminance) || peak_luminance <= 0.0f)) {
+  if (ColorUtils::IsHdrDisplayEotf(eotf) && (!std::isfinite(peak_luminance) || peak_luminance <= 0.0f)) {
     throw std::runtime_error("ALDRT: the peak luminance " + std::to_string(peak_luminance) +
                              " is not a positive number.");
   }
