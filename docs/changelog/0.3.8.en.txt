@@ -1,0 +1,59 @@
+Alcedo Studio 0.3.8
+
+Preview build: read this before you update
+------------------------------------------
+- This is an early build of 0.3.8 for testing. The final 0.3.8 release comes
+  later with more changes. Stay on 0.3.7 if you need a proven version for
+  your work.
+- Windows now renders with Vulkan. This backend is new and experimental.
+  CUDA and OpenCL are marked as deprecated and a later version removes them.
+  Update your GPU driver before the first start. The first start checks
+  Vulkan on your GPU and can take some seconds longer.
+- If Vulkan cannot start, Alcedo Studio starts with OpenCL and shows the
+  reason. If a render fails, the error dialog offers "Use OpenCL and
+  Restart". To use Vulkan again, click "Try Vulkan Again" in Settings >
+  Acceleration.
+- Bayer RAW photos use a new demosaic method (LMMSE) on Vulkan. Clipped
+  highlights use a new reconstruction method on Vulkan and Metal. Photos
+  that you edited before can look different in fine detail and in clipped
+  highlights. The earlier demosaic stays available as Legacy in RAW Decode.
+- If you find a problem, send the files of the log folder with your report.
+  Settings > About opens the folder.
+
+Moving away from GPLv3 code
+---------------------------
+- The new demosaic and the new highlight reconstruction are written from
+  published papers (Zhang and Wu, 2005; Zhang and Brainard, 2004), without
+  code from other projects. They replace the RCD demosaic and the opposed
+  highlight method, which came from GPLv3 projects.
+- This is the first step of the work to replace the GPLv3 code of other
+  projects in the image pipeline with our own code. This version of
+  Alcedo Studio stays under GPL-3.0.
+
+New
+---
+- Rate the open photo in the editor: click the stars in the filmstrip
+  header, or press 1 to 5, and 0 to clear the rating. Actual pixels moves to
+  Ctrl+1 and fit moves to Home.
+- Import skips the files that a collection already has, and the import
+  summary shows the skipped count. Turn this off with "Skip duplicate
+  imports" in Settings > Default Behavior > Import.
+- Errors show in one notice with the cause and details that you can copy:
+  backend and render errors, failed export photos on their queue rows,
+  import and save failures, and AI Mask, AI label, LUT, AI model, and
+  mounted folder errors.
+- macOS: Vulkan through MoltenVK is an optional backend in Settings >
+  Acceleration. Metal stays the default.
+- alcedo-cli adds folder commands, library.link, and mount commands for
+  Locate, Remove Missing Photos, and scan cancel.
+- Linux source builds can show the editor on Wayland with OpenCL.
+
+Improvements and fixes
+----------------------
+- Export on Vulkan keeps GPU memory and the AI Denoise session between the
+  photos of a queue, so a queue with many photos exports faster.
+- The sidebar folder tree loads faster, and large mounted folders use less
+  memory.
+- Dropdown lists in Settings open above the dialog. The AI model cards stay
+  in place while a model downloads. The comparison view keeps the top/bottom
+  layout. A project switch closes the database of the previous project.
