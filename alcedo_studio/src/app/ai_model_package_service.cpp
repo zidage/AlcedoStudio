@@ -552,6 +552,7 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
   active_request_    = std::move(request);
   package->progress  = 0.0;
   package->error.clear();
+  last_progress_notify_.reset();
   const bool started = options_.downloader->Start(
       download,
       [this, package_id](qint64 downloaded, qint64 total) {
@@ -559,6 +560,15 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
         if (shut_down_ || current == nullptr || total <= 0) return;
         current->progress =
             std::clamp(static_cast<double>(downloaded) / static_cast<double>(total), 0.0, 1.0);
+        // Each notification gives the page a new package list (#1322): at most one per
+        // interval. The next notification, or the stage change after the download, publishes
+        // the stored progress.
+        const auto now = std::chrono::steady_clock::now();
+        if (current->progress < 1.0 && last_progress_notify_ &&
+            now - *last_progress_notify_ < options_.progress_notify_interval) {
+          return;
+        }
+        last_progress_notify_ = now;
         emit PackageChanged(package_id);
         emit StateChanged();
       },

@@ -314,6 +314,8 @@ class LocalArchiveDownloader final : public PackageArchiveDownloader {
     int                             starts = 0;
     bool                            hold   = false;
     FinishedCallback                pending;
+    /// The progress callback of the held transfer.
+    ProgressCallback                progress;
   };
   explicit LocalArchiveDownloader(std::shared_ptr<State> state) : state_(std::move(state)) {}
 
@@ -324,7 +326,8 @@ class LocalArchiveDownloader final : public PackageArchiveDownloader {
     const DownloadItem item   = request.items.front();
     const auto         source = state_->sources.find(item.url.toString().toStdString());
     if (state_->hold) {
-      state_->pending = std::move(on_finished);
+      state_->pending  = std::move(on_finished);
+      state_->progress = std::move(on_progress);
       return true;
     }
     QTimer::singleShot(
@@ -450,6 +453,12 @@ class AiModelPackageServiceTest : public ::testing::Test {
 
   void StartService(std::unique_ptr<PackageArchiveDownloader> downloader = nullptr) {
     service_ = std::make_unique<AiModelPackageService>(MakeOptions(std::move(downloader)));
+  }
+
+  void StartServiceWithProgressInterval(std::chrono::milliseconds interval) {
+    AiModelPackageServiceOptions options = MakeOptions();
+    options.progress_notify_interval     = interval;
+    service_ = std::make_unique<AiModelPackageService>(std::move(options));
   }
 
   /// Build a package, register its archive with the downloader, and return it.
@@ -961,6 +970,41 @@ TEST_F(AiModelPackageServiceTest, CanceledDownloadKeepsInstalledSet) {
   EXPECT_NE(State().error.indexOf(QStringLiteral("canceled")), -1) << State().error.toStdString();
   EXPECT_EQ(InstalledFiles(1), r1.files);
   EXPECT_EQ(Receipt(1)->revision, "r1");
+}
+
+// Each state notification gives the AI Models page a new package list (#1322).
+TEST_F(AiModelPackageServiceTest, DownloadProgressNotifiesAtMostOncePerInterval) {
+  StartServiceWithProgressInterval(std::chrono::hours(1));
+  const BuiltPackage v1 = Publish(1, "r1", 0);
+  ServeFeed({&v1});
+  Check();
+
+  downloads_->hold = true;
+  ASSERT_TRUE(service_->InstallPackage(kId));
+  ASSERT_TRUE(downloads_->progress);
+  QSignalSpy state(service_.get(), &AiModelPackageService::StateChanged);
+  QSignalSpy package(service_.get(), &AiModelPackageService::PackageChanged);
+
+  // The first tick of a download notifies.
+  downloads_->progress(10, 100);
+  EXPECT_EQ(state.count(), 1);
+  EXPECT_EQ(package.count(), 1);
+  EXPECT_DOUBLE_EQ(Row().value(QStringLiteral("progress")).toDouble(), 0.1);
+
+  // A tick within the interval stores the progress without a notification.
+  downloads_->progress(50, 100);
+  EXPECT_EQ(state.count(), 1);
+  EXPECT_EQ(package.count(), 1);
+  EXPECT_DOUBLE_EQ(State().progress, 0.5);
+
+  // The tick that completes the download always notifies.
+  downloads_->progress(100, 100);
+  EXPECT_EQ(state.count(), 2);
+  EXPECT_EQ(package.count(), 2);
+  EXPECT_DOUBLE_EQ(Row().value(QStringLiteral("progress")).toDouble(), 1.0);
+
+  ASSERT_TRUE(service_->CancelInstall(kId));
+  ASSERT_TRUE(WaitUntil([&] { return State().status != AiModelPackageStatus::kDownloading; }));
 }
 
 TEST_F(AiModelPackageServiceTest, CanceledInstallKeepsInstalledSetAndDownloadedArchive) {
