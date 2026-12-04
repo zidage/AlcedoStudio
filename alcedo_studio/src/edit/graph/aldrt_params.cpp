@@ -88,8 +88,16 @@ auto SetAldrtFieldValue(AldrtParams& params, AldrtField field, float value) -> b
   return true;
 }
 
-auto ReadAldrtParams(const nlohmann::json& drt_params) -> AldrtParams {
+auto AldrtStoredDefaults() -> AldrtParams {
   AldrtParams params;
+  for (const auto& spec : kAldrtFieldSpecs) {
+    MutableAldrtValue(params, spec.field) = spec.stored_default;
+  }
+  return params;
+}
+
+auto ReadAldrtParams(const nlohmann::json& drt_params) -> AldrtParams {
+  auto params = AldrtStoredDefaults();
   if (!drt_params.contains("aldrt")) {
     return params;
   }
@@ -119,7 +127,7 @@ auto AldrtParamsToJson(const AldrtParams& params) -> nlohmann::json {
   nlohmann::json json = nlohmann::json::object();
   for (const auto& spec : kAldrtFieldSpecs) {
     const float value = AldrtFieldValue(params, spec.field);
-    if (value != spec.default_value) {
+    if (value != spec.stored_default) {
       json[std::string{spec.key}] = value;
     }
   }

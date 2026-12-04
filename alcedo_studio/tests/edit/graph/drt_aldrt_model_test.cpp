@@ -3,8 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The ALDRT values of the DRT node (aldrt_display_transform_plan.md, section 2.2, phase AL1). The
-// object `aldrt` holds each value that differs from its default, so a document made before the
-// field keeps its bytes.
+// object `aldrt` holds each value that differs from its stored default, so a document made before
+// the field keeps its bytes, and a new default of a value does not change a stored document.
 
 #include <gtest/gtest.h>
 
@@ -25,12 +25,16 @@ auto OtherValue(const AldrtFieldSpec& spec) -> float {
   return spec.default_value == spec.maximum ? spec.minimum : spec.maximum;
 }
 
-TEST(DrtAldrtModel, AldrtValuesAtDefaultWriteNoJsonKey) {
+TEST(DrtAldrtModel, NewDrtWritesOnlyTheValuesThatDifferFromTheStoredDefaults) {
   const auto document = CreateDefaultPipelineDocument();
   EXPECT_EQ(document.Drt()->Params().Aldrt(), AldrtParams{});
-  EXPECT_FALSE(document.Drt()->Params().ToJson().contains("aldrt"));
+  // The roll-off of a new DRT (1.28) is not its stored default (1.90).
+  EXPECT_EQ(document.Drt()->Params().ToJson().at("aldrt"), (nlohmann::json{{"rolloff", 1.28f}}));
   EXPECT_FALSE(document.Drt()->Params().OutputTransformJson().contains("aldrt"));
   EXPECT_TRUE(document.Drt()->Params().IsDefault());
+  const auto restored = PipelineDocument::FromJson(document.ToJson());
+  EXPECT_EQ(restored.Drt()->Params().Aldrt(), AldrtParams{});
+  EXPECT_EQ(restored.ToJson().dump(), document.ToJson().dump());
   // The defaults of section 2.2 of the plan.
   const AldrtParams defaults;
   EXPECT_EQ(defaults.contrast, 1.20f);
@@ -46,6 +50,27 @@ TEST(DrtAldrtModel, AldrtValuesAtDefaultWriteNoJsonKey) {
   }
 }
 
+// The stored defaults are part of the stored format and do not change: a document stored with a
+// value at its default of then has no key, and its history starts an edit of the value there.
+TEST(DrtAldrtModel, MissingKeyReadsAsTheStoredDefault) {
+  const auto stored = AldrtStoredDefaults();
+  EXPECT_EQ(stored.contrast, 1.20f);
+  EXPECT_EQ(stored.mid_grey_out, 0.100f);
+  EXPECT_EQ(stored.purity, 1.28f);
+  EXPECT_EQ(stored.rolloff, 1.90f);
+  EXPECT_EQ(stored.coupling, 1.00f);
+  EXPECT_EQ(stored.hue_flow, 0.80f);
+  EXPECT_EQ(stored.hue_flow_gamut, 0.70f);
+
+  DrtParamsModel model;
+  auto           json = model.ToJson();
+  json.erase("aldrt");
+  model.LoadJson(json);
+  EXPECT_EQ(model.Aldrt(), stored);
+  EXPECT_FALSE(model.IsDefault());
+  EXPECT_EQ(model.ToJson().dump(), json.dump());
+}
+
 TEST(DrtAldrtModel, EachAldrtValueWriteChangesOneJsonKeyAndReturnsToTheDefaultBytes) {
   for (const auto& spec : kAldrtFieldSpecs) {
     SCOPED_TRACE(std::string{spec.key});
@@ -58,7 +83,8 @@ TEST(DrtAldrtModel, EachAldrtValueWriteChangesOneJsonKeyAndReturnsToTheDefaultBy
     EXPECT_FALSE(params.IsDefault());
     const auto json = params.ToJson();
     ASSERT_TRUE(json.contains("aldrt"));
-    ASSERT_EQ(json.at("aldrt").size(), 1U);
+    // The other key is the roll-off of a new DRT.
+    ASSERT_EQ(json.at("aldrt").size(), spec.field == AldrtField::Rolloff ? 1U : 2U);
     EXPECT_FLOAT_EQ(json.at("aldrt").at(std::string{spec.key}).get<float>(), OtherValue(spec));
     // The output transform field `odt` does not hold the ALDRT values.
     EXPECT_FALSE(params.OutputTransformJson().contains("aldrt"));

@@ -194,6 +194,7 @@ TEST(DrtFilmPrintModelTest, OutputTransformJsonHoldsTheObjectAndExcludesDiffusio
   params.ApplyDiffusionStrength(0.5f);
   auto without = params.ToJson();
   without.erase("diffusion");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(params.OutputTransformJson(), without);
   EXPECT_TRUE(params.OutputTransformJson().contains("film_print"));
 }

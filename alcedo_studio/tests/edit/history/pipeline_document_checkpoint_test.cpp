@@ -497,7 +497,7 @@ TEST(PipelineDocumentCheckpointFormat, ExistingRootBytesStayAfterTheAldrtFields)
     EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
               json.dump());
     ASSERT_NE(root.document.Drt(), nullptr);
-    EXPECT_EQ(root.document.Drt()->Params().Aldrt(), AldrtParams{});
+    EXPECT_EQ(root.document.Drt()->Params().Aldrt(), AldrtStoredDefaults());
     EXPECT_FALSE(root.document.Drt()->Params().ToJson().contains("aldrt"));
   }
   for (const auto& [name, json] : checkpoints) {
@@ -509,7 +509,7 @@ TEST(PipelineDocumentCheckpointFormat, ExistingRootBytesStayAfterTheAldrtFields)
                   .dump(),
               json.dump());
     ASSERT_NE(checkpoint.document.Drt(), nullptr);
-    EXPECT_EQ(checkpoint.document.Drt()->Params().Aldrt(), AldrtParams{});
+    EXPECT_EQ(checkpoint.document.Drt()->Params().Aldrt(), AldrtStoredDefaults());
   }
   // The stored root ids: each root still hashes to the id of its checkpoint.
   for (const auto& [root_name, checkpoint_name] :

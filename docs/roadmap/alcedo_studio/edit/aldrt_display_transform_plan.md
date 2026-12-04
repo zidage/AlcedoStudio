@@ -86,6 +86,23 @@ so that skies and other bright colours keep their purity longer. The same review
 import look saturation +15 (was +30) and the Cl. Digit curve the shoulder of Kodak 2383
 (tone_curve_preset_study.md, section 4.6).
 
+The object holds each value that differs from its stored default, and a missing key reads as its
+stored default. The stored defaults are part of the stored format and do not change: they are the
+defaults above, except the roll-off, whose stored default stays 1.90. A document stored with the
+roll-off at 1.90 has no `rolloff` key, and its history stores the full value before each edit, so
+its first roll-off edit starts at 1.90 and its replay compares 1.90 with the root. A new DRT has
+roll-off 1.28 and writes `"rolloff": 1.28`.
+
+| JSON key | Stored default |
+| --- | ---: |
+| `contrast` | 1.20 |
+| `mid_grey_out` | 0.100 |
+| `purity` | 1.28 |
+| `rolloff` | 1.90 |
+| `coupling` | 1.00 |
+| `hue_flow` | 0.80 |
+| `hue_flow_gamut` | 0.70 |
+
 | Label | JSON key | Editor field key | Default | Range | Step | Function |
 | --- | --- | --- | ---: | --- | ---: | --- |
 | Contrast | `contrast` | `aldrt_contrast` | 1.20 | 0.80 to 1.80 | 0.01 | Slope of the tone curve below the shoulder |

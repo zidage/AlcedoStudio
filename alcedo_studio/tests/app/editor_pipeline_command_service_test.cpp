@@ -627,16 +627,19 @@ TEST(EditorPipelineCommandServiceTest, EachAldrtFieldWriteChangesOneJsonKey) {
     ASSERT_NE(spec.minimum, spec.default_value);
     ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.minimum}}, &error))
         << error;
-    auto after = document.Drt()->Params().ToJson();
+    // A new DRT writes the roll-off, which differs from its stored default.
+    auto expected_aldrt = before.at("aldrt");
+    expected_aldrt[key] = spec.minimum;
+    auto after          = document.Drt()->Params().ToJson();
     ASSERT_TRUE(after.contains("aldrt"));
-    EXPECT_EQ(after.at("aldrt"), (nlohmann::json{{key, spec.minimum}}));
-    after.erase("aldrt");
+    EXPECT_EQ(after.at("aldrt"), expected_aldrt);
+    after["aldrt"] = before.at("aldrt");
     EXPECT_EQ(after, before);
 
     nlohmann::json read;
     ASSERT_TRUE(ReadEditorParameterJson(document, *target, &read, &error)) << error;
     EXPECT_EQ(read, (nlohmann::json{{key, spec.minimum}}));
-    // The default value writes no key again.
+    // The default value writes the bytes of before again.
     ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.default_value}}, &error))
         << error;
     EXPECT_EQ(document.Drt()->Params().ToJson(), before);

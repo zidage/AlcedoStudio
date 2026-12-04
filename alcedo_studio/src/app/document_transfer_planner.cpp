@@ -273,9 +273,9 @@ void AppendDrtParameterChanges(const PipelineDocument& root, const TransferDrtPo
     // "odt" (output transform only), "diffusion" ({"strength"}), "film_format"
     // ({"film_format"}), and one field for each ALDRT value ({"<key of params.aldrt>"}), so each
     // field that differs gets its own change. A package made before the film format reads 35mm,
-    // and one made before ALDRT has the default ALDRT values. A package made before ALDRT applies
-    // as an ALDRT document: its method `open_drt` reads as ALDRT, and its OpenDRT object is not
-    // written, so the `odt` change writes `aldrt` (ALDRT plan, section 2.3, rules 5 and 7).
+    // and one made before ALDRT has the stored default ALDRT values. A package made before ALDRT
+    // applies as an ALDRT document: its method `open_drt` reads as ALDRT, and its OpenDRT object
+    // is not written, so the `odt` change writes `aldrt` (ALDRT plan, section 2.3, rules 5 and 7).
     DrtParamsModel package_params;
     package_params.LoadJson(*drt_post.params);
     DrtParameterUpdate without_stored_open_drt;

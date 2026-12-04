@@ -518,7 +518,8 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId)
 }
 
 // The committed head of the 0.3.8 document reads as ALDRT with the stored encoding and its stored
-// OpenDRT object, writes the bytes of 0.3.8, and renders on Vulkan with the default ALDRT values.
+// OpenDRT object, writes the bytes of 0.3.8, and renders on Vulkan with the stored default ALDRT
+// values.
 TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
@@ -534,7 +535,7 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPea
   EXPECT_EQ(drt.encoding_space, DrtColorSpace::Rec2020);
   EXPECT_EQ(drt.encoding_eotf, DrtEotf::St2084);
   EXPECT_FLOAT_EQ(drt.peak_luminance, 1000.0f);
-  EXPECT_EQ(drt.aldrt, AldrtParams{});
+  EXPECT_EQ(drt.aldrt, AldrtStoredDefaults());
   ASSERT_TRUE(drt.stored_open_drt_json.has_value());
   EXPECT_EQ(drt.stored_open_drt_json->at("look_preset"), "arriba");
   EXPECT_EQ(drt.stored_open_drt_json->at("tonescale_preset"), "custom");

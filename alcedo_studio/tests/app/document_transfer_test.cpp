@@ -977,8 +977,9 @@ TEST(DocumentTransferTest, TransferPlanWritesOnlyTheAldrtFieldsThatDiffer) {
 
 // ALDRT plan, section 2.3, rule 7: a preset or a transfer package made before ALDRT holds DRT
 // params with the method `open_drt` and the OpenDRT object. It applies as an ALDRT document with
-// the default ALDRT values: the plan writes the method and the encoding, and each ALDRT value of
-// the target that differs from its default. The `odt` change has no OpenDRT object.
+// the stored default ALDRT values: the plan writes the method and the encoding, and each ALDRT
+// value of the target that differs from its stored default (the purity set here, and the roll-off
+// of a new document). The `odt` change has no OpenDRT object.
 TEST(DocumentTransferTest, PresetOfBeforeAppliesAsAldrtWithDefaultValues) {
   auto source = CreateDefaultPipelineDocument();
   source.Drt()->Params().LoadJson(test::StoredOpenDrtParamsJson());
@@ -1003,12 +1004,12 @@ TEST(DocumentTransferTest, PresetOfBeforeAppliesAsAldrtWithDefaultValues) {
       EXPECT_FALSE(set->after_value.contains("open_drt"));
     }
   }
-  EXPECT_EQ(fields, (std::set<std::string>{"odt", "aldrt_purity"}));
+  EXPECT_EQ(fields, (std::set<std::string>{"odt", "aldrt_purity", "aldrt_rolloff"}));
 
   const auto working = ApplyPasteToClone(prepared, target);
   const auto drt     = working.Drt()->Params().Params();
   EXPECT_EQ(drt.method, DrtMethod::Aldrt);
-  EXPECT_EQ(drt.aldrt, AldrtParams{});
+  EXPECT_EQ(drt.aldrt, AldrtStoredDefaults());
   EXPECT_EQ(drt.encoding_space, DrtColorSpace::Rec2020);
   EXPECT_EQ(drt.encoding_eotf, DrtEotf::St2084);
   EXPECT_FLOAT_EQ(drt.peak_luminance, 1000.0f);

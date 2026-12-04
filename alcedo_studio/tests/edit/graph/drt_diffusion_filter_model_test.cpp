@@ -41,6 +41,7 @@ TEST(DrtDiffusionFilterModel, OutputTransformJsonExcludesDiffusionStrength) {
   document.Drt()->Params().ApplyDiffusionStrength(0.5f);
   auto without = document.Drt()->Params().ToJson();
   without.erase("diffusion");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(document.Drt()->Params().OutputTransformJson(), without);
 }
 

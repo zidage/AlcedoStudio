@@ -248,7 +248,8 @@ TEST(GpuDagModelGraph, DefaultPipelineDocumentHasAldrtAndLensCorrectionOff) {
   const auto json = document.Drt()->Params().ToJson();
   EXPECT_EQ(json.at("method"), "aldrt");
   EXPECT_FALSE(json.contains("open_drt"));
-  EXPECT_FALSE(json.contains("aldrt")) << "the default ALDRT values write no key";
+  // Only the roll-off (1.28) differs from its stored default (1.90).
+  EXPECT_EQ(json.at("aldrt"), (nlohmann::json{{"rolloff", 1.28f}}));
   EXPECT_FALSE(document.Develop()->Params().LensEnabled());
 }
 

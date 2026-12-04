@@ -33,8 +33,8 @@ TEST(DrtStoredOpenDrtModel, StoredOpenDrtDocumentReadsAsAldrtAndWritesItsBytes) 
   EXPECT_EQ(model.Method(), DrtMethod::Aldrt);
   ASSERT_TRUE(model.Params().stored_open_drt_json.has_value());
   EXPECT_EQ(*model.Params().stored_open_drt_json, stored.at("open_drt"));
-  // The OpenDRT values have no effect: the ALDRT values are the defaults.
-  EXPECT_EQ(model.Aldrt(), AldrtParams{});
+  // The OpenDRT values have no effect: the ALDRT values are the stored defaults.
+  EXPECT_EQ(model.Aldrt(), AldrtStoredDefaults());
   // The method string and the object stay, so the serialized document has the bytes of before.
   EXPECT_EQ(model.ToJson().dump(), stored.dump());
   EXPECT_EQ(model.OutputTransformJson().dump(), stored.dump());
