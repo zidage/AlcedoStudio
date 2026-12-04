@@ -5,6 +5,9 @@
 // Fixture for end-to-end tests through a real headless session: the tests run alcedo-cli, which
 // starts alcedo_main --headless and sends each command over the session socket. On failure the
 // session logs are copied to ALCEDO_AUTOMATION_FAILURE_DIR, which CI uploads.
+// A build with Vulkan starts the session on the Vulkan editor backend: a new document has ALDRT,
+// which renders on Vulkan only (ALDRT plan, phase AL4). The thumbnail and export renders use the
+// backend of the editor.
 
 #pragma once
 
@@ -26,6 +29,7 @@
 
 #include "type/supported_file_type.hpp"
 #include "ui/album_backend_test_fixture.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 
 #ifndef ALCEDO_MAIN_PATH
 #error "ALCEDO_MAIN_PATH must name the alcedo_main program"
@@ -66,6 +70,9 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
     root_        = ui::test::PathToQString(temp_dir_);
     session_dir_ = QDir(root_).filePath(QStringLiteral("sessions"));
     log_path_    = QDir(root_).filePath(QStringLiteral("host.log"));
+    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan)) {
+      extra_host_options_ = QStringList{"--editor-backend", "vulkan"};
+    }
   }
 
   void TearDown() override {
