@@ -156,7 +156,9 @@ inline void ExpectNegativeScanChannelCorrelationIsTheScanCorrelationOf660(const 
 }
 
 // The plan: with strength 0 the output equals the film print without grain, and no grain kernel
-// runs. In each form of FP6: the print, Negative Scan, and the light table.
+// runs. In each form of FP6: the print, Negative Scan, and the light table. Negative Scan shows
+// through ALDRT, which only Vulkan implements (ALDRT plan, phase AL3), so its form reads the linear
+// AP1 of the scan, after the grain.
 inline void ExpectStrengthZeroEqualsTheFilmPrintWithNoGrainKernel(const Render& render) {
   struct Form {
     const char* negative;
@@ -166,11 +168,12 @@ inline void ExpectStrengthZeroEqualsTheFilmPrintWithNoGrainKernel(const Render& 
        {Form{"kodak_5207", "kodak_2383"}, Form{"kodak_5207", std::string{kFilmNegativeScanId}},
         Form{"fuji_velvia_50", "kodak_2383"}}) {
     SCOPED_TRACE(std::string(form.negative) + " " + form.print_material);
+    const bool scan  = form.print_material == kFilmNegativeScanId;
     const auto zero  = Document(form.negative, form.print_material, 0.0f);
-    const auto plain = render(Plan(zero, 96), zero, 0.18f);
+    const auto plain = render(Plan(zero, 96, scan), zero, 0.18f);
     EXPECT_EQ(plain.grain_negative_passes, 0U);
     // The same document with no compiled DRT/Post adjustment: the film print of F4 and F10.
-    const auto none = render(Plan(zero, 96, false, false), zero, 0.18f);
+    const auto none = render(Plan(zero, 96, scan, false), zero, 0.18f);
     ASSERT_EQ(plain.pixels.size(), none.pixels.size());
     for (std::size_t i = 0; i < plain.pixels.size(); ++i) {
       ASSERT_EQ(plain.pixels[i].r, none.pixels[i].r) << i;
@@ -178,7 +181,7 @@ inline void ExpectStrengthZeroEqualsTheFilmPrintWithNoGrainKernel(const Render& 
       ASSERT_EQ(plain.pixels[i].b, none.pixels[i].b) << i;
     }
     const auto grain = Document(form.negative, form.print_material, 1.0f);
-    const auto with  = render(Plan(grain, 96), grain, 0.18f);
+    const auto with  = render(Plan(grain, 96, scan), grain, 0.18f);
     EXPECT_EQ(with.grain_negative_passes, 1U);
     bool different = false;
     for (std::size_t i = 0; i < with.pixels.size(); ++i) {

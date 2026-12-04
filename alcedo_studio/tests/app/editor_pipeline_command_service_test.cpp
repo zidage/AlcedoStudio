@@ -11,7 +11,9 @@
 #include <stdexcept>
 #include <string>
 
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_parameter_write.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/image_geometry_model.hpp"
@@ -603,6 +605,42 @@ TEST(EditorPipelineCommandServiceTest, MaskTargetWriteIsRejected) {
   EXPECT_FALSE(ApplyEditorParameterPatch(document, target, {{"exposure_ev", 3.0}}, &error));
   EXPECT_EQ(error, "Mask parameter targets are rejected until NM3");
   EXPECT_EQ(CanonicalPipelineDocumentJson(document), before);
+}
+
+TEST(EditorPipelineCommandServiceTest, EachAldrtFieldWriteChangesOneJsonKey) {
+  // Each ALDRT value is its own editor field (ALDRT plan, phase AL3). A write of one field targets
+  // the document DRT, changes one key of params.aldrt, and reads back as {"<key>": value}.
+  for (const auto& aldrt : kAldrtFields) {
+    SCOPED_TRACE(std::string{aldrt.field_key});
+    auto        document = CreateDefaultPipelineDocument();
+    std::string error;
+    const auto  target =
+        CompleteCurrentPanelParameterTarget(document, std::string{aldrt.field_key}, &error);
+    ASSERT_TRUE(target.has_value()) << error;
+    EXPECT_EQ(target->owner_kind, EditorParameterOwnerKind::DrtPost);
+    EXPECT_EQ(target->node_id, document.Drt()->Id());
+    EXPECT_TRUE(target->adjustment_instance_id.Empty());
+
+    const auto        before = document.Drt()->Params().ToJson();
+    const auto&       spec   = AldrtFieldSpecOf(aldrt.aldrt_field);
+    const std::string key{spec.key};
+    ASSERT_NE(spec.minimum, spec.default_value);
+    ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.minimum}}, &error))
+        << error;
+    auto after = document.Drt()->Params().ToJson();
+    ASSERT_TRUE(after.contains("aldrt"));
+    EXPECT_EQ(after.at("aldrt"), (nlohmann::json{{key, spec.minimum}}));
+    after.erase("aldrt");
+    EXPECT_EQ(after, before);
+
+    nlohmann::json read;
+    ASSERT_TRUE(ReadEditorParameterJson(document, *target, &read, &error)) << error;
+    EXPECT_EQ(read, (nlohmann::json{{key, spec.minimum}}));
+    // The default value writes no key again.
+    ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.default_value}}, &error))
+        << error;
+    EXPECT_EQ(document.Drt()->Params().ToJson(), before);
+  }
 }
 
 TEST(EditorPipelineCommandServiceTest, CompleteCurrentPanelRoutesClarityToDrtPost) {

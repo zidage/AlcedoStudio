@@ -81,6 +81,36 @@ TEST_F(AutomationEditorE2ETest, SetExposureCreatesOneCommitAndReadsBackUiValue) 
   Stop();
 }
 
+TEST_F(AutomationEditorE2ETest, AutomationWritesAnAldrtFieldAndReadsItBack) {
+  // Each ALDRT value is an editor field of its own (ALDRT plan, phase AL3): editor.set writes one
+  // commit, editor.get reads the value back, and a value outside the range is the range error of
+  // the catalog with no commit.
+  ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("aldrt_project")).isEmpty());
+  OpenPhoto();
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.28, 1e-6);
+  const qsizetype   commits_before = CommitCount();
+  const QJsonObject set            = Set(QStringLiteral("aldrt_purity"), 1.4);
+  EXPECT_NEAR(set.value("value").toDouble(), 1.4, 1e-6);
+  EXPECT_EQ(CommitCount(), commits_before + 1);
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.4, 1e-6);
+
+  const QJsonValue head = Head();
+  const CliRun     run =
+      Call(QStringLiteral("editor.set"), QJsonObject{{"field", "aldrt_purity"}, {"value", 9.0}});
+  EXPECT_EQ(run.exit_code, 1);
+  EXPECT_TRUE(run.json.value("error").toObject().value("message").toString().contains(
+      QStringLiteral("aldrt_purity must be in [0.5, 2]")))
+      << QJsonDocument(run.json).toJson().toStdString();
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(CommitCount(), commits_before + 1);
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.4, 1e-6);
+
+  // Undo restores the default.
+  (void)Result(QStringLiteral("editor.undo"));
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.28, 1e-6);
+  Stop();
+}
+
 TEST_F(AutomationEditorE2ETest, UndoRestoresPreviousUiValue) {
   ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("undo_project")).isEmpty());
   OpenPhoto();

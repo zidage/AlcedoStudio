@@ -4183,8 +4183,8 @@ Original source files on disk will be kept.</source>
         <translation>画幅</translation>
     </message>
     <message>
-        <source>The display transform changes the scene-linear image into the image on the display. ACES 2.0 and OpenDRT map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
-        <translation>显示变换把场景线性的图像变成显示器上的图像。ACES 2.0 和 OpenDRT 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
+        <source>The display transform changes the scene-linear image into the image on the display. ALDRT, ACES 2.0, and OpenDRT map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
+        <translation>显示变换把场景线性的图像变成显示器上的图像。ALDRT、ACES 2.0 和 OpenDRT 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
     </message>
     <message>
         <source>The film that records the scene. Its spectral sensitivity, characteristic curves, dyes, sharpness, and grain come from the published data of the film. A negative film makes a print or a scan; a reversal (slide) film shows on a light table.</source>
@@ -4199,8 +4199,8 @@ Original source files on disk will be kept.</source>
         <translation>胶片的颗粒，位于负片的染料中。100 % 是该胶片技术手册中的颗粒度。选择 Film Print 方法时颗粒打开为 100 %；选择其他方法时颗粒设为 0。</translation>
     </message>
     <message>
-        <source>The material that makes the positive image from the negative. A paper gives a print under D50 viewing light; a cinema print stock gives a projection in a dark theater. Both give Rec. 709 SDR. Negative Scan scans and inverts the negative, and OpenDRT shows the scan in SDR or HDR.</source>
-        <translation>从负片得到正像的材料。相纸在 D50 观看光下成为照片；电影拷贝片在暗的影院中放映。两者输出 Rec. 709 SDR。负片扫描把负片扫描并反相，再由 OpenDRT 以 SDR 或 HDR 显示扫描结果。</translation>
+        <source>The material that makes the positive image from the negative. A paper gives a print under D50 viewing light; a cinema print stock gives a projection in a dark theater. Both give Rec. 709 SDR. Negative Scan scans and inverts the negative, and ALDRT shows the scan in SDR or HDR.</source>
+        <translation>从负片得到正像的材料。相纸在 D50 观看光下成为照片；电影拷贝片在暗的影院中放映。两者输出 Rec. 709 SDR。负片扫描把负片扫描并反相，再由 ALDRT 以 SDR 或 HDR 显示扫描结果。</translation>
     </message>
     <message>
         <source>The light on the scene when the film is exposed. As Shot uses the color temperature of the RAW white balance. Reference uses the light that the film is balanced for. Another light gives the color cast of real film: a tungsten film turns cool in daylight, and a daylight film turns warm in tungsten light. The print timing or the scan settings set how much of the cast stays.</source>
@@ -4231,12 +4231,40 @@ Original source files on disk will be kept.</source>
         <translation>虚拟扫描仪的波段：红、绿、蓝通道的中心波长，一个带宽，以及扫描仪光源。默认值是一台理想扫描仪。修改后重新构建扫描仪表。</translation>
     </message>
     <message>
-        <source>The scan gives linear AP1 with 18 % gray at 0.18. OpenDRT shows it with these settings, which are the settings of method OpenDRT.</source>
-        <translation>扫描结果是线性 AP1，18 % 灰位于 0.18。OpenDRT 用这些设置显示它，这些设置就是 OpenDRT 方法的设置。</translation>
-    </message>
-    <message>
         <source>The color space, the transfer function (EOTF), and the peak luminance of the output. A print and a slide give Rec. 709 SDR, so Film Print shows this section only with Negative Scan.</source>
         <translation>输出的色域、传递函数（EOTF）和峰值亮度。照片和幻灯片输出 Rec. 709 SDR，所以 Film Print 只在负片扫描时显示这一节。</translation>
+    </message>
+    <message>
+        <source>ALDRT</source>
+        <translation>ALDRT</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>对比度</translation>
+    </message>
+    <message>
+        <source>Mid Grey</source>
+        <translation>中灰</translation>
+    </message>
+    <message>
+        <source>Purity</source>
+        <translation>纯度</translation>
+    </message>
+    <message>
+        <source>Highlight Roll-off</source>
+        <translation>高光滚降</translation>
+    </message>
+    <message>
+        <source>Dye Coupling</source>
+        <translation>染料耦合</translation>
+    </message>
+    <message>
+        <source>Hue Flow</source>
+        <translation>色相流</translation>
+    </message>
+    <message>
+        <source>Gamut Hue Flow</source>
+        <translation>色域色相流</translation>
     </message>
 </context>
 <context>

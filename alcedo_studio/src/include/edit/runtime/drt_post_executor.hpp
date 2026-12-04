@@ -65,7 +65,9 @@ class DrtPostExecutor {
    * receives the stored strength of Film Grain (0 when it is disabled) for the grain of its
    * negative (decision U4). A backend with `Ops::kImplementsAldrt` false throws
    * `<prefix>: ALDRT is not implemented on <Ops::kBackendName>.` before any GPU start when the
-   * display transform of @p document is ALDRT; no other method is substituted.
+   * display transform of @p document is ALDRT (method ALDRT, and the Negative Scan form of the film
+   * print); no other method is substituted. The linear AP1 test output of Negative Scan
+   * (`ExecutionPlan::film_scan_linear_output`) reads no display transform and runs.
    */
   static auto Execute(Device& device, const ExecutionPlan& plan, const PipelineDocument& document,
                       const FrameSceneBinding& scene) -> DrtPostExecutionResult {
@@ -78,8 +80,12 @@ class DrtPostExecutor {
       throw std::runtime_error(std::string{Ops::kErrorPrefix} + ": missing DRT endpoint");
     }
     if constexpr (!Ops::kImplementsAldrt) {
-      if (DrtOutputResolver::ResolveNodeMethod(*drt, Ops::kErrorPrefix) ==
-          ColorUtils::ODTMethod::ALDRT) {
+      // The linear AP1 of Negative Scan (the test output ExecutionPlan::film_scan_linear_output)
+      // ends before the display transform, so it reads no ALDRT; the scan stages run.
+      const bool scan_linear_output =
+          plan.film_scan_linear_output && drt->Params().Method() == DrtMethod::FilmPrint;
+      if (!scan_linear_output && DrtOutputResolver::ResolveNodeMethod(*drt, Ops::kErrorPrefix) ==
+                                     ColorUtils::ODTMethod::ALDRT) {
         throw std::runtime_error(std::string{Ops::kErrorPrefix} + ": ALDRT is not implemented on " +
                                  Ops::kBackendName + ".");
       }

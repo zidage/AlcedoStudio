@@ -77,6 +77,14 @@ inline constexpr std::array<AldrtFieldSpec, 7> kAldrtFieldSpecs = {{
 [[nodiscard]] auto AldrtFieldValue(const AldrtParams& params, AldrtField field) -> float;
 
 /**
+ * @brief The range check of @ref SetAldrtFieldValue without a change: the parse of an editor
+ *        write rejects a value before any model changes.
+ * @throws std::invalid_argument `aldrt.<key> is <value>, outside [<min>, <max>]` for a non-finite
+ *         value or a value outside the range, or for a field outside the enum.
+ */
+void               CheckAldrtFieldValue(AldrtField field, double value);
+
+/**
  * @brief Set @p field of @p params to @p value after the range check.
  * @return Whether the stored value changed. An equal value changes nothing.
  * @throws std::invalid_argument `aldrt.<key> is <value>, outside [<min>, <max>]` for a non-finite

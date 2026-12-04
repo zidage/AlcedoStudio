@@ -13,9 +13,11 @@
 #include <utility>
 
 #include "app/editor_adjustment_context.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_panel_projection.hpp"
 #include "edit/geometry/crop_frame.hpp"
 #include "edit/geometry/types.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_raster_input.hpp"
 #include "edit/graph/film_format.hpp"
 #include "edit/graph/film_print_model.hpp"
@@ -51,6 +53,24 @@ constexpr auto Scalar(std::string_view field, std::string_view alias,
     -> EditorParameterCatalogEntry {
   return EditorParameterCatalogEntry{field,     alias,      adjustment, EditorParameterValueKind::Scalar,
                                      panel,     model_key,  conversion, range};
+}
+
+/// The decimal of the float @p value at @p decimals places: the UI shows 0.1, not the double of the
+/// float 0.1f. The float of the decimal is the stored float again.
+auto DecimalOfFloat(float value, int decimals) -> double {
+  const double scale = std::pow(10.0, decimals);
+  return std::round(static_cast<double>(value) * scale) / scale;
+}
+
+/// The scalar entry of one ALDRT value: the Model value is the UI value (no unit conversion), with
+/// the default and the range of kAldrtFieldSpecs and the step of kAldrtFields.
+auto AldrtScalar(const EditorAldrtField& field) -> EditorParameterCatalogEntry {
+  const auto&               spec = AldrtFieldSpecOf(field.aldrt_field);
+  const EditorScalarUiRange range{
+      DecimalOfFloat(spec.minimum, field.decimals), DecimalOfFloat(spec.maximum, field.decimals),
+      DecimalOfFloat(spec.default_value, field.decimals), field.step, field.decimals};
+  return Scalar(field.field_key, {}, field.adjustment, "display", spec.key, Conversion::Identity,
+                range);
 }
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -497,10 +517,13 @@ auto SourceAspect(const EditorParameterSource& source) -> double {
 // ---------------------------------------------------------------------------------------------
 // odt: display transform. Method, output encoding, and the method presets.
 
+// ALDRT is the display transform of the ALDRT plan. Phase AL3 adds it after the methods of before,
+// so the stored menu positions do not move; phase AL4 removes OpenDRT and puts ALDRT first.
 constexpr std::array kOdtMethodOptions = {
     EditorParameterOption{"aces_2_0", "ACES 2.0"},
     EditorParameterOption{"open_drt", "OpenDRT"},
     EditorParameterOption{"film_print", "Film Print"},
+    EditorParameterOption{"aldrt", "ALDRT"},
 };
 
 // The DrtColorSpace values of the display transform Model (ParseDrtColorSpace).
@@ -738,8 +761,9 @@ auto OdtUiDefault() -> json {
 }
 
 /// True when the UI value selects the Negative Scan form: method film_print with print material
-/// Negative Scan and a negative. That form ends in linear AP1 that the OpenDRT of the document shows
-/// (issue 661), so it has the OpenDRT settings and encodings of method open_drt.
+/// Negative Scan and a negative. That form ends in linear AP1 that ALDRT shows with the ALDRT
+/// values and the encoding of the document (ALDRT plan, phase AL3), so it has the encodings of
+/// method aldrt. The ALDRT values are fields of their own.
 auto OdtIsNegativeScan(const json& ui_value) -> bool {
   return ui_value.at("method").get_ref<const std::string&>() == "film_print" &&
          IsFilmNegativeScan(ui_value.at("negative").get_ref<const std::string&>(),
@@ -853,17 +877,12 @@ auto OdtUiToModel(const json& ui_value) -> json {
       }
     }
     if (OdtIsNegativeScan(ui_value)) {
-      // Negative Scan writes the OpenDRT settings and the encoding of the panel, as method open_drt.
-      json open_drt = json::object();
-      for (const char* key : kOdtOpenDrtKeys) {
-        open_drt[key] = ui_value.at(key);
-      }
+      // Negative Scan writes the encoding of the panel, as method aldrt.
       return {{"odt",
                {{"method", "film_print"},
                 {"encoding_space", ui_value.at("encoding_space")},
                 {"encoding_eotf", ui_value.at("encoding_eotf")},
                 {"peak_luminance", ui_value.at("peak_luminance")},
-                {"open_drt", std::move(open_drt)},
                 {"film_print", std::move(film_print)}}}};
     }
     // The panel hides the encoding controls of a print, so a selection in an HDR or P3 document
@@ -881,9 +900,10 @@ auto OdtUiToModel(const json& ui_value) -> json {
               {"encoding_space", ui_value.at("encoding_space")},
               {"encoding_eotf", ui_value.at("encoding_eotf")},
               {"peak_luminance", ui_value.at("peak_luminance")}};
-  if (ui_value.at("method").get_ref<const std::string&>() == "aces_2_0") {
+  const auto& method = ui_value.at("method").get_ref<const std::string&>();
+  if (method == "aces_2_0") {
     odt["limiting_space"] = ui_value.at("limiting_space");
-  } else {
+  } else if (method == "open_drt") {
     json open_drt = json::object();
     for (const char* key : kOdtOpenDrtKeys) {
       open_drt[key] = ui_value.at(key);
@@ -954,12 +974,10 @@ auto OdtConstrain(const json& merged_ui, const json& ui_change, const json& curr
     SetError(error, "odt.limiting_space needs method aces_2_0");
     return std::nullopt;
   }
-  if (method != "open_drt" && !negative_scan) {
+  if (method != "open_drt") {
     for (const char* key : kOdtOpenDrtKeys) {
       if (ChangesValue(ui_change, current_ui, key)) {
-        SetError(error, std::string{"odt."} + key +
-                            " needs method open_drt, or film_print with print material "
-                            "negative_scan");
+        SetError(error, std::string{"odt."} + key + " needs method open_drt");
         return std::nullopt;
       }
     }
@@ -1548,10 +1566,10 @@ auto ModelEntry(std::string_view field, std::string_view alias, EditorAdjustment
 }
 
 // Values of the Tone, Look, LUT, Post Processing, RAW Decode, Geometry, and Display Transform
-// panels. The exposure default is the neutral reset value; the product Default document starts
-// at +1.5 EV.
-auto Table() -> const std::array<EditorParameterCatalogEntry, 25>& {
-  static const std::array<EditorParameterCatalogEntry, 25> entries = {
+// panels (the Display Transform panel: odt and the 7 ALDRT values). The exposure default is the
+// neutral reset value; the product Default document starts at +1.5 EV.
+auto Table() -> const std::array<EditorParameterCatalogEntry, 32>& {
+  static const std::array<EditorParameterCatalogEntry, 32> entries = {
       Scalar("exposure", {}, EditorAdjustmentField::Exposure, "tone", "exposure_ev",
              Conversion::Identity, kExposureRange),
       Scalar("contrast", {}, EditorAdjustmentField::Contrast, "tone", "contrast",
@@ -1591,6 +1609,13 @@ auto Table() -> const std::array<EditorParameterCatalogEntry, 25>& {
                   &CropUiDefault, &CropModelToUi, &CropUiToModel, &CropConstrain),
       ObjectEntry("odt", EditorAdjustmentField::Drt, "display", kOdtProperties, &OdtUiDefault,
                   &OdtModelToUi, &OdtUiToModel, &OdtConstrain),
+      AldrtScalar(kAldrtFields[0]),
+      AldrtScalar(kAldrtFields[1]),
+      AldrtScalar(kAldrtFields[2]),
+      AldrtScalar(kAldrtFields[3]),
+      AldrtScalar(kAldrtFields[4]),
+      AldrtScalar(kAldrtFields[5]),
+      AldrtScalar(kAldrtFields[6]),
       ObjectEntry("color_temp", EditorAdjustmentField::ColorTemperature, "raw", kColorTempProperties,
                   &ColorTempUiDefault, &ColorTempModelToUi, &ColorTempUiToModel,
                   &ColorTempConstrain),

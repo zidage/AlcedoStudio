@@ -15,15 +15,21 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "color/color_encoding_math.h"
+#include "edit/graph/aldrt_params.hpp"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
+#include "edit/runtime/drt/drt_output_resolver.hpp"
 #include "vulkan_film_print_test_support.hpp"
 
 namespace alcedo {
@@ -368,7 +374,7 @@ TEST_F(VulkanFilmPrintTest, HdrOutputAndARenderThatHasNotBegunFailBeforeACommand
   PreparedRawInput   empty;
 
   {
-    // A print has no HDR form; Negative Scan shows its linear AP1 through OpenDRT, which has one.
+    // A print has no HDR form; Negative Scan shows its linear AP1 through ALDRT, which has one.
     auto               document = FilmDocument();
     DrtParameterUpdate update;
     update.encoding_space = DrtColorSpace::Rec2020;
@@ -413,15 +419,95 @@ TEST_F(VulkanFilmPrintTest, HdrOutputAndARenderThatHasNotBegunFailBeforeACommand
 }
 
 // ---- Negative Scan (phase VK14) -----------------------------------------------------------------
+//
+// Negative Scan shows its linear AP1 through ALDRT with the ALDRT values and the encoding of the
+// document (aldrt_display_transform_plan.md, phase AL3). ALDRT has a Vulkan implementation only, so
+// a comparison with the reference backend reads the linear AP1 of the scan stages (the test output
+// `film_scan_linear_output`), and the display on Vulkan is compared with the host ALDRT
+// (aldrt::RenderPixel) of that linear AP1.
+
+/// The largest difference of the display-linear value from aldrt::RenderPixel, relative to the
+/// peak: the limit of the ALDRT kernel of phase AL1.
+constexpr double kScanAldrtTolerance = 2.0e-4;
+
+/// Display-linear light of one channel encoded with @p eotf: 1.0 = reference white.
+auto             DisplayLinear(ColorUtils::EOTF eotf, float code) -> double {
+  const double light = CeDecode(static_cast<int>(eotf), code);
+  if (eotf == ColorUtils::EOTF::ST2084) {
+    return light * CE_PQ_PEAK_NITS / aldrt::kHdrReferenceWhiteNits;
+  }
+  return light;
+}
+
+/// The linear AP1 (the test output before the display transform) and the display of one Negative
+/// Scan render on Vulkan.
+struct ScanRenders {
+  std::vector<float> linear;
+  std::vector<float> display;
+};
+
+/// Renders Negative Scan of @p document on @p device twice: the linear AP1, then the display.
+auto RenderScan(VulkanRenderDevice& device, const PipelineDocument& document, ExecutionPlan plan,
+                const std::vector<float>& field) -> ScanRenders {
+  ScanRenders renders;
+  plan.film_scan_linear_output = true;
+  renders.linear               = RenderFilm(device, plan, document, field);
+  plan.film_scan_linear_output = false;
+  renders.display              = RenderFilm(device, plan, document, field);
+  return renders;
+}
+
+/// The largest difference of the display of @p renders from the host ALDRT of its linear AP1, with
+/// the ALDRT values and the encoding of @p document, relative to the peak. Each display value is
+/// finite, and the alpha is that of the linear AP1.
+auto ScanDisplayDifferenceFromHostAldrt(const std::string& label, const PipelineDocument& document,
+                                        const ScanRenders& renders) -> double {
+  const auto resolved = DrtOutputResolver::ResolveNode(*document.Drt(), std::nullopt, label);
+  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::ALDRT) << label;
+  EXPECT_EQ(renders.linear.size(), renders.display.size()) << label;
+  const auto& runtime = resolved.aldrt_params_;
+  double      largest = 0.0;
+  for (std::size_t i = 0; i + 3 < renders.display.size() && i + 3 < renders.linear.size(); i += 4) {
+    const auto expected = aldrt::RenderPixel(runtime, {static_cast<double>(renders.linear[i]),
+                                                       static_cast<double>(renders.linear[i + 1]),
+                                                       static_cast<double>(renders.linear[i + 2])});
+    for (std::size_t c = 0; c < 3; ++c) {
+      const float code = renders.display[i + c];
+      if (!std::isfinite(code)) {
+        ADD_FAILURE() << label << ": a non-finite display value at texel " << i / 4;
+        return INFINITY;
+      }
+      largest = (std::max)(
+          largest, std::abs(DisplayLinear(resolved.eotf_, code) - expected[c]) / runtime.headroom);
+    }
+    EXPECT_EQ(renders.display[i + 3], renders.linear[i + 3]) << label;
+  }
+  return largest;
+}
+
+/// Expects the display of Negative Scan on Vulkan to be the host ALDRT of its linear AP1.
+void ExpectScanDisplayIsAldrtOfItsLinearAp1(const std::string&        label,
+                                            const PipelineDocument&   document,
+                                            const ExecutionPlan&      plan,
+                                            const std::vector<float>& field) {
+  VulkanRenderDevice device;
+  const auto         renders    = RenderScan(device, document, plan, field);
+  const double       difference = ScanDisplayDifferenceFromHostAldrt(label, document, renders);
+  std::printf("%s: display against the host ALDRT of the scan, largest %.3g of the peak\n",
+              label.c_str(), difference);
+  EXPECT_LE(difference, kScanAldrtTolerance) << label;
+}
 
 TEST_F(VulkanFilmPrintComparisonTest, NegativeScanPointStagesEqualTheReferenceBackend) {
   // One row has no image plane: FP1 without the entry compression, FP4, FP5, the scanner table,
-  // the scan form, and the OpenDRT of the document. Auto colour is off: a row has too few pixels
-  // for the prescan rule.
+  // and the scan form, compared as linear AP1; then ALDRT of the document on Vulkan. Auto colour
+  // is off: a row has too few pixels for the prescan rule.
   const auto    linear = PointInputs();
   const auto    width  = static_cast<std::uint32_t>(linear.size() / 4);
   ExecutionPlan plan;
   SetView(plan, {width, 1}, {width, 1});
+  ExecutionPlan linear_plan           = plan;
+  linear_plan.film_scan_linear_output = true;
   struct Case {
     std::string        label;
     std::string        negative;
@@ -452,21 +538,22 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanPointStagesEqualTheReferenceBa
     SCOPED_TRACE(c.label);
     auto document = ScanDocument(c.negative, "off", c.eotf);
     document.Drt()->Params().ApplyUpdate(c.update);
-    ExpectEqualRenders("scan point " + c.label, document, plan, linear);
+    ExpectEqualRenders("scan point linear AP1, " + c.label, document, linear_plan, linear);
+    ExpectScanDisplayIsAldrtOfItsLinearAp1("scan point " + c.label, document, plan, linear);
   }
-  // The linear AP1 of the form, before the display transform.
-  plan.film_scan_linear_output = true;
-  ExpectEqualRenders("scan point linear AP1", ScanDocument(), plan, linear);
 }
 
 TEST_F(VulkanFilmPrintComparisonTest, NegativeScanImagePlaneAndAutoColourEqualTheReferenceBackend) {
   // The image plane before FP6 is that of a print; FP6 reads the scanner table. Auto colour builds
-  // the prescan, and the host computes the shift from it on each backend.
+  // the prescan, and the host computes the shift from it on each backend. The comparison reads the
+  // linear AP1; the display on Vulkan is the host ALDRT of it.
   constexpr std::uint32_t kWidth  = 320;
   constexpr std::uint32_t kHeight = 200;
   const auto              linear  = PatchField(kWidth, kHeight, 150, 80, 12);
   ExecutionPlan           plan;
   SetView(plan, {kWidth, kHeight}, {kWidth, kHeight});
+  ExecutionPlan linear_plan           = plan;
+  linear_plan.film_scan_linear_output = true;
   struct Case {
     const char* negative;
     const char* auto_colour;
@@ -476,28 +563,27 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanImagePlaneAndAutoColourEqualTh
                         Case{"kodak_5207", "neutral", DrtEotf::SrgbPiecewise},
                         Case{"kodak_portra_400", "warm", DrtEotf::Gamma22},
                         Case{"kodak_5219", "cool", DrtEotf::SrgbPiecewise}}) {
-    const auto label = std::string("scan ") + c.negative + " auto " + c.auto_colour;
+    const auto label    = std::string("scan ") + c.negative + " auto " + c.auto_colour;
+    const auto document = ScanDocument(c.negative, c.auto_colour, c.eotf);
     SCOPED_TRACE(label);
-    ExpectEqualRenders(label, ScanDocument(c.negative, c.auto_colour, c.eotf), plan, linear);
+    ExpectEqualRenders(label + ", linear AP1", document, linear_plan, linear);
+    ExpectScanDisplayIsAldrtOfItsLinearAp1(label, document, plan, linear);
   }
   {
-    // Rec. 2020 ST 2084: the OpenDRT of the document gives Negative Scan an HDR form.
+    // Rec. 2020 ST 2084: ALDRT gives Negative Scan an HDR form.
     auto               document = ScanDocument("kodak_5207", "neutral");
     DrtParameterUpdate update;
     update.encoding_space = DrtColorSpace::Rec2020;
     update.encoding_eotf  = DrtEotf::St2084;
     update.peak_luminance = 1000.0f;
     document.Drt()->Params().ApplyUpdate(update);
-    ExpectEqualRenders("scan HDR", document, plan, linear);
+    ExpectScanDisplayIsAldrtOfItsLinearAp1("scan HDR", document, plan, linear);
   }
-  plan.film_scan_linear_output = true;
-  ExpectEqualRenders("scan linear AP1, auto neutral", ScanDocument("kodak_5207", "neutral"), plan,
-                     linear);
 }
 
 TEST_F(VulkanFilmPrintComparisonTest, NegativeScanRegionAfterAFullFrameEqualsTheReferenceBackend) {
   // A full frame publishes the Halation canvas and the prescan; the zoomed region samples both, so
-  // it has the shift of the full frame.
+  // it has the shift of the full frame. The comparison reads the linear AP1 of the scan.
   constexpr std::uint32_t kWidth   = 512;
   constexpr std::uint32_t kHeight  = 384;
   const auto              document = ScanDocument("kodak_5207", "neutral");
@@ -507,6 +593,7 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanRegionAfterAFullFrameEqualsThe
     Reference          reference_device;
     ExecutionPlan      full;
     SetView(full, {kWidth, kHeight}, {kWidth, kHeight});
+    full.film_scan_linear_output = true;
     (void)RenderFilm(vulkan_device, full, document, field);
     (void)RenderFilm(reference_device, full, document, field);
     const auto shift = vulkan_device.PassStats().film_scan_auto_shift;
@@ -521,7 +608,8 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanRegionAfterAFullFrameEqualsThe
 
     ExecutionPlan region;
     SetZoomedRightHalf(region, kWidth, kHeight);
-    const auto zoomed    = ZoomRightHalf(field, kWidth, kHeight);
+    region.film_scan_linear_output = true;
+    const auto zoomed              = ZoomRightHalf(field, kWidth, kHeight);
     const auto vulkan    = RenderFilm(vulkan_device, region, document, zoomed);
     const auto reference = RenderFilm(reference_device, region, document, zoomed);
     EXPECT_EQ(vulkan_device.PassStats().film_canvas_sample, 2U);
@@ -610,6 +698,88 @@ TEST_F(VulkanFilmPrintTest, NegativeScanWithAutoColourOffRecordsWithoutASubmissi
   device.EndRender();
   device.WaitIdle();
   device.PublishResults();
+}
+
+/// The grey of the scan of a grey frame at the balance light, against 0.18, and the display grey
+/// against the Mid Grey, relative. Phase AL3 measured a scan grey of 0.1829 (the balance of the
+/// scan form) and a display grey 1.4% above Mid Grey 0.10 and 1.5% above 0.14 (the slope of ALDRT
+/// at the scan grey); each tolerance is about twice the measured difference.
+constexpr double kScanGreyTolerance    = 0.006;
+constexpr double kDisplayGreyTolerance = 0.03;
+
+TEST_F(VulkanFilmPrintTest, NegativeScanMidGreyEqualsTheAldrtMidGrey) {
+  // A grey frame at the balance light of the stock scans to about 0.18 (the scan form puts the grey
+  // of the balance light at 0.18), and ALDRT renders scene 0.18 to its Mid Grey: the display-linear
+  // grey of the scan is the Mid Grey of the document, for the default and for another value.
+  constexpr std::uint32_t kWidth = 16;
+  std::vector<float>      field;
+  for (std::uint32_t x = 0; x < kWidth; ++x) {
+    field.insert(field.end(), {0.18f, 0.18f, 0.18f, 0.75f});
+  }
+  ExecutionPlan plan;
+  SetView(plan, {kWidth, 1}, {kWidth, 1});
+  for (const float mid_grey : {kAldrtFieldSpecs[1].default_value, 0.14f}) {
+    auto document = ScanDocument("kodak_5207", "off");
+    document.Drt()->Params().ApplyAldrtValue(AldrtField::MidGrey, mid_grey);
+    VulkanRenderDevice device;
+    const auto         renders = RenderScan(device, document, plan, field);
+    const auto         label   = "Mid Grey " + std::to_string(mid_grey);
+    EXPECT_LE(ScanDisplayDifferenceFromHostAldrt(label, document, renders), kScanAldrtTolerance);
+    double scan_grey    = 0.0;
+    double display_grey = 0.0;
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      for (std::size_t c = 0; c < 3; ++c) {
+        scan_grey += renders.linear[4 * x + c] / (3.0 * kWidth);
+        display_grey +=
+            DisplayLinear(ColorUtils::EOTF::SRGB_PIECEWISE, renders.display[4 * x + c]) /
+            (3.0 * kWidth);
+      }
+    }
+    std::printf("%s: scan grey %.6f, display grey %.6f\n", label.c_str(), scan_grey, display_grey);
+    EXPECT_NEAR(scan_grey, 0.18, kScanGreyTolerance) << label;
+    EXPECT_NEAR(display_grey, mid_grey, kDisplayGreyTolerance * mid_grey) << label;
+  }
+}
+
+TEST_F(VulkanFilmPrintTest, NegativeScanAldrtSliderChangesTheScanRendering) {
+  // An ALDRT value changes the display transform after the scan: the display changes and equals the
+  // host ALDRT with the new value; the linear AP1 of the scan does not change, and the render
+  // samples the kept Halation canvas.
+  constexpr std::uint32_t kWidth  = 128;
+  constexpr std::uint32_t kHeight = 96;
+  const auto              field   = PatchField(kWidth, kHeight, 40, 30, 12);
+  ExecutionPlan           plan;
+  SetView(plan, {kWidth, kHeight}, {kWidth, kHeight});
+  auto               document = ScanDocument("kodak_portra_400", "off");
+  VulkanRenderDevice device;
+  const auto         before = RenderScan(device, document, plan, field);
+  struct Change {
+    AldrtField field;
+    float      value;
+  };
+  for (const auto& change : {Change{AldrtField::Purity, 1.8f}, Change{AldrtField::Contrast, 1.5f},
+                             Change{AldrtField::MidGrey, 0.14f}}) {
+    const auto label =
+        std::string{AldrtFieldSpecOf(change.field).key} + " " + std::to_string(change.value);
+    SCOPED_TRACE(label);
+    auto changed = ScanDocument("kodak_portra_400", "off");
+    changed.Drt()->Params().ApplyAldrtValue(change.field, change.value);
+    const auto after = RenderScan(device, changed, plan, field);
+    EXPECT_EQ(device.PassStats().film_canvas_rebuild, 0U);
+    ASSERT_EQ(after.linear.size(), before.linear.size());
+    double linear_change  = 0.0;
+    double display_change = 0.0;
+    for (std::size_t i = 0; i < after.linear.size(); ++i) {
+      linear_change  = (std::max)(linear_change,
+                                 static_cast<double>(std::abs(after.linear[i] - before.linear[i])));
+      display_change = (std::max)(
+          display_change, static_cast<double>(std::abs(after.display[i] - before.display[i])));
+    }
+    std::printf("%s: largest display change %.4g\n", label.c_str(), display_change);
+    EXPECT_EQ(linear_change, 0.0);
+    EXPECT_GT(display_change, 0.01);
+    EXPECT_LE(ScanDisplayDifferenceFromHostAldrt(label, changed, after), kScanAldrtTolerance);
+  }
 }
 
 }  // namespace

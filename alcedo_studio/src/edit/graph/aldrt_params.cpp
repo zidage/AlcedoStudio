@@ -71,11 +71,15 @@ auto AldrtFieldValue(const AldrtParams& params, AldrtField field) -> float {
   return MutableAldrtValue(copy, field);
 }
 
-auto SetAldrtFieldValue(AldrtParams& params, AldrtField field, float value) -> bool {
+void CheckAldrtFieldValue(AldrtField field, double value) {
   const auto& spec = AldrtFieldSpecOf(field);
   if (!InRange(spec, value)) {
     throw std::invalid_argument(RangeMessage(spec, value));
   }
+}
+
+auto SetAldrtFieldValue(AldrtParams& params, AldrtField field, float value) -> bool {
+  CheckAldrtFieldValue(field, value);
   float& stored = MutableAldrtValue(params, field);
   if (stored == value) {
     return false;

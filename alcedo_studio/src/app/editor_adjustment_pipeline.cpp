@@ -14,7 +14,7 @@ namespace alcedo {
 namespace {
 
 // Every accepted field key, including the aliases that panels and older history rows use.
-constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 30> kFieldKeys = {{
+constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 37> kFieldKeys = {{
     {"exposure", EditorAdjustmentField::Exposure},
     {"contrast", EditorAdjustmentField::Contrast},
     {"white", EditorAdjustmentField::Whites},
@@ -45,6 +45,13 @@ constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 30> kFi
     {"camera_profile_file", EditorAdjustmentField::CameraProfileFile},
     {"diffusion", EditorAdjustmentField::Diffusion},
     {"film_format", EditorAdjustmentField::FilmFormat},
+    {"aldrt_contrast", EditorAdjustmentField::AldrtContrast},
+    {"aldrt_mid_grey", EditorAdjustmentField::AldrtMidGrey},
+    {"aldrt_purity", EditorAdjustmentField::AldrtPurity},
+    {"aldrt_rolloff", EditorAdjustmentField::AldrtRolloff},
+    {"aldrt_coupling", EditorAdjustmentField::AldrtCoupling},
+    {"aldrt_hue_flow", EditorAdjustmentField::AldrtHueFlow},
+    {"aldrt_gamut_hue_flow", EditorAdjustmentField::AldrtGamutHueFlow},
 }};
 
 void RenameJsonKeyIfAbsent(nlohmann::json& params, const char* from, const char* to) {

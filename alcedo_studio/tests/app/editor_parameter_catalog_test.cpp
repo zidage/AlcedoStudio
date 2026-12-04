@@ -104,8 +104,11 @@ auto FramePixelAspect(const nlohmann::json& crop_model, double source_w, double 
 
 TEST(EditorParameterCatalogTest, EveryScalarFieldIsAKnownFieldKey) {
   const std::set<std::string> expected = {
-      "exposure",   "contrast", "highlights", "shadows", "white",   "black",      "saturation",
-      "vibrance",   "clarity",  "sharpen",    "diffusion", "film_grain", "halation"};
+      "exposure", "contrast", "highlights", "shadows", "white", "black", "saturation", "vibrance",
+      "clarity", "sharpen", "diffusion", "film_grain", "halation",
+      // The 7 ALDRT values (ALDRT plan, phase AL3).
+      "aldrt_contrast", "aldrt_mid_grey", "aldrt_purity", "aldrt_rolloff", "aldrt_coupling",
+      "aldrt_hue_flow", "aldrt_gamut_hue_flow"};
   std::set<std::string> listed;
   for (const auto& entry : EditorParameterCatalog::Entries()) {
     if (!IsScalar(entry)) {
@@ -837,9 +840,7 @@ TEST(EditorParameterCatalogTest, OdtWriteHoldsTheControlsOfTheSelectedMethod) {
                    "odt", {{"method", "aces_2_0"}, {"look_preset", "umbra"}}, nlohmann::json{},
                    &error)
                    .has_value());
-  EXPECT_EQ(error,
-            "odt.look_preset needs method open_drt, or film_print with print material "
-            "negative_scan");
+  EXPECT_EQ(error, "odt.look_preset needs method open_drt");
   // The complete current value (for example from editor.get) writes without an error.
   EXPECT_TRUE(EditorParameterCatalog::ToModelJson(
                   "odt", EditorParameterCatalog::UiDefault(*EditorParameterCatalog::Find("odt")),
@@ -1040,9 +1041,9 @@ TEST(EditorParameterCatalogTest, NegativeScanPropertiesHaveTheRangesOfTheDocumen
   EXPECT_EQ(defaults.at("scene_light"), "as_shot");
 }
 
-TEST(EditorParameterCatalogTest, NegativeScanWritesTheOpenDrtSettingsAndTheEncodingOfThePanel) {
-  // An HDR document with OpenDRT settings: Negative Scan keeps them, as method open_drt (issue
-  // 661).
+TEST(EditorParameterCatalogTest, NegativeScanWritesTheEncodingOfThePanelAndNoOpenDrtSettings) {
+  // An HDR document: Negative Scan keeps its encoding, as method aldrt, and shows through ALDRT,
+  // whose values are fields of their own (ALDRT plan, phase AL3). The write has no OpenDRT object.
   const nlohmann::json hdr = {{"odt",
                                {{"method", "open_drt"},
                                 {"encoding_space", "rec2020"},
@@ -1058,10 +1059,8 @@ TEST(EditorParameterCatalogTest, NegativeScanWritesTheOpenDrtSettingsAndTheEncod
   EXPECT_EQ(odt.at("encoding_space"), "rec2020");
   EXPECT_EQ(odt.at("encoding_eotf"), "st2084");
   EXPECT_EQ(odt.at("peak_luminance"), 1000.0);
-  EXPECT_EQ(odt.at("open_drt").at("look_preset"), "arriba");
-  EXPECT_TRUE(odt.at("open_drt").contains("tonescale_preset"));
-  EXPECT_TRUE(odt.at("open_drt").contains("creative_white"));
-  // Method OpenDRT has no limiting space, so Negative Scan has none.
+  EXPECT_FALSE(odt.contains("open_drt"));
+  // ALDRT has no limiting space, so Negative Scan has none.
   EXPECT_FALSE(odt.contains("limiting_space"));
   // Selecting Negative Scan selects As Shot in the same write, and the scan settings are the
   // defaults of new settings (auto colour neutral at 0.5).
@@ -1079,20 +1078,24 @@ TEST(EditorParameterCatalogTest, NegativeScanWritesTheOpenDrtSettingsAndTheEncod
   ASSERT_TRUE(model.has_value()) << error;
   EXPECT_EQ(model->at("odt").at("film_print").at("scene_light"), "tungsten");
 
-  // With Negative Scan, the OpenDRT settings, the encodings, and the scan settings write.
+  // With Negative Scan, the encodings and the scan settings write; an OpenDRT setting needs method
+  // open_drt.
   auto scan = *EditorParameterCatalog::ToModelJson(
       "odt", {{"method", "film_print"}, {"print_material", "negative_scan"}}, nlohmann::json{},
       &error);
+  EXPECT_FALSE(EditorParameterCatalog::ToModelJson("odt", {{"tonescale_preset", "high_contrast"}},
+                                                   scan, &error)
+                   .has_value());
+  EXPECT_EQ(error, "odt.tonescale_preset needs method open_drt");
   model = EditorParameterCatalog::ToModelJson("odt",
-                                              {{"tonescale_preset", "high_contrast"},
-                                               {"encoding_space", "p3_d65"},
+                                              {{"encoding_space", "p3_d65"},
                                                {"auto", "neutral"},
                                                {"scan_exposure_stops", -0.5},
                                                {"scanner_width_nm", 60.0},
                                                {"scanner_light", "equal_energy"}},
                                               scan, &error);
   ASSERT_TRUE(model.has_value()) << error;
-  EXPECT_EQ(model->at("odt").at("open_drt").at("tonescale_preset"), "high_contrast");
+  EXPECT_FALSE(model->at("odt").contains("open_drt"));
   EXPECT_EQ(model->at("odt").at("encoding_space"), "p3_d65");
   const auto& film_print = model->at("odt").at("film_print");
   EXPECT_EQ(film_print.at("auto"), "neutral");
@@ -1855,6 +1858,78 @@ TEST(EditorParameterCatalogTest, LutPanelProjectionConvertsToModelJsonThatParses
   EXPECT_FALSE(
       EditorParameterCatalog::ToUiValue("lut", {{"referenceKind", "cloud"}}, &error).has_value());
   EXPECT_EQ(error, "lut Model JSON referenceKind 'cloud' is not a LUT reference kind");
+}
+
+TEST(EditorParameterCatalogTest, CatalogHasTheSevenAldrtFieldsWithRangesAndDefaults) {
+  // The 7 ALDRT values are scalar fields of the Display Transform panel (ALDRT plan, sections 2.2
+  // and 2.5). The UI value is the Model value; the range and the default are those of the Model,
+  // as decimals of the slider.
+  struct Expected {
+    std::string_view field;
+    std::string_view model_key;
+    double           minimum;
+    double           maximum;
+    double           default_value;
+    double           step;
+    int              decimals;
+  };
+  const std::array<Expected, 7> expected = {{
+      {"aldrt_contrast", "contrast", 0.8, 1.8, 1.2, 0.01, 2},
+      {"aldrt_mid_grey", "mid_grey_out", 0.06, 0.18, 0.1, 0.001, 3},
+      {"aldrt_purity", "purity", 0.5, 2.0, 1.28, 0.01, 2},
+      {"aldrt_rolloff", "rolloff", 0.5, 3.0, 1.9, 0.01, 2},
+      {"aldrt_coupling", "coupling", 0.8, 1.0, 1.0, 0.01, 2},
+      {"aldrt_hue_flow", "hue_flow", 0.0, 2.0, 0.8, 0.01, 2},
+      {"aldrt_gamut_hue_flow", "hue_flow_gamut", 0.0, 2.0, 0.7, 0.01, 2},
+  }};
+  for (const auto& want : expected) {
+    SCOPED_TRACE(std::string{want.field});
+    const auto* entry = EditorParameterCatalog::Find(want.field);
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->kind, EditorParameterValueKind::Scalar);
+    EXPECT_EQ(entry->panel, "display");
+    EXPECT_EQ(entry->model_key, want.model_key);
+    EXPECT_EQ(entry->conversion, EditorScalarUnitConversion::Identity);
+    EXPECT_DOUBLE_EQ(entry->range.minimum, want.minimum);
+    EXPECT_DOUBLE_EQ(entry->range.maximum, want.maximum);
+    EXPECT_DOUBLE_EQ(entry->range.default_value, want.default_value);
+    EXPECT_DOUBLE_EQ(entry->range.step, want.step);
+    EXPECT_EQ(entry->range.decimals, want.decimals);
+    EXPECT_EQ(entry->adjustment, *ResolveEditorAdjustmentField(std::string{want.field}));
+
+    // The write of the default and of a range end, and the error outside the range.
+    std::string error;
+    const auto  model =
+        EditorParameterCatalog::ToModelJson(want.field, want.maximum, nlohmann::json{}, &error);
+    ASSERT_TRUE(model.has_value()) << error;
+    EXPECT_EQ(*model, (nlohmann::json{{std::string{want.model_key}, want.maximum}}));
+    ASSERT_TRUE(ParseEditorParameterWrite(want.field, *model, &error).has_value()) << error;
+    EXPECT_FALSE(EditorParameterCatalog::ToModelJson(want.field, want.maximum + 0.5,
+                                                     nlohmann::json{}, &error)
+                     .has_value());
+    EXPECT_EQ(error.rfind(std::string{want.field} + " must be in [", 0), 0u) << error;
+    const auto ui = EditorParameterCatalog::ToUiValue(
+        want.field, nlohmann::json{{std::string{want.model_key}, want.minimum}}, &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_DOUBLE_EQ(ui->get<double>(), want.minimum);
+  }
+  // The method ALDRT follows the methods of before in the method list; OpenDRT stays until AL4.
+  const auto* odt = EditorParameterCatalog::Find("odt");
+  ASSERT_NE(odt, nullptr);
+  const auto method = std::find_if(odt->properties.begin(), odt->properties.end(),
+                                   [](const auto& property) { return property.name == "method"; });
+  ASSERT_NE(method, odt->properties.end());
+  ASSERT_EQ(method->options.size(), 4u);
+  EXPECT_EQ(method->options[3].value, "aldrt");
+  EXPECT_EQ(method->options[3].label, "ALDRT");
+  // A write of method aldrt writes the method and the encoding, and no OpenDRT object.
+  std::string error;
+  const auto  aldrt =
+      EditorParameterCatalog::ToModelJson("odt", {{"method", "aldrt"}}, nlohmann::json{}, &error);
+  ASSERT_TRUE(aldrt.has_value()) << error;
+  EXPECT_EQ(aldrt->at("odt").at("method"), "aldrt");
+  EXPECT_FALSE(aldrt->at("odt").contains("open_drt"));
+  EXPECT_FALSE(aldrt->at("odt").contains("limiting_space"));
 }
 
 TEST(EditorParameterCatalogTest, EveryCatalogFieldCoversEveryFieldKey) {

@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "app/dcp_camera_profile_binding.hpp"
+#include "app/editor_aldrt_fields.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
@@ -1030,6 +1032,13 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   }
   if (field == "diffusion") {
     return ParseScalarWrite(params, field, "strength");
+  }
+  if (const auto* aldrt = FindEditorAldrtField(field); aldrt != nullptr) {
+    // One ALDRT value: `{"<key of params.aldrt>": number}`. A value outside its range is the
+    // range error of the Model, before any Model changes.
+    auto write = ParseScalarWrite(params, field, EditorAldrtModelKey(*aldrt));
+    CheckAldrtFieldValue(aldrt->aldrt_field, write.value);
+    return write;
   }
   if (field == "film_format") {
     return ParseFilmFormatUpdate(params);

@@ -21,6 +21,7 @@
 #include "app/pipeline_history_applier.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/adjustment_ownership.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -934,6 +935,43 @@ TEST(DocumentTransferTest, DrtPasteFromSourceWith35mmSetsTargetFormatTo35mm) {
   const auto working = ApplyPasteToClone(PlanSelectivePaste(package, target), target);
   EXPECT_EQ(working.Drt()->Params().FilmFormat(), FilmFormat::Film35mm);
   EXPECT_FALSE(working.Drt()->Params().ToJson().contains("film_format"));
+}
+
+TEST(DocumentTransferTest, TransferPlanWritesOnlyTheAldrtFieldsThatDiffer) {
+  // Each ALDRT value is an editor field of its own (ALDRT plan, phase AL3): a paste writes one
+  // change for each value that differs from the target, and no change for an equal value.
+  auto source = CreateDefaultPipelineDocument();
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::Purity, 1.6f);
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::MidGrey, 0.12f);
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+
+  AdjustmentTransferSelection selection;
+  selection.nodes.push_back(
+      {source.Drt()->Id(), {{AdjustmentTransferItemKind::DrtParameters, std::nullopt}}});
+  const auto package = AdjustmentTransferPackageBuilder::Build(source, selection);
+
+  // The target has the contrast of the source already and another hue flow.
+  auto       target  = CreateDefaultPipelineDocument();
+  target.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+  target.Drt()->Params().ApplyAldrtValue(AldrtField::HueFlow, 1.5f);
+  const auto            prepared = PlanSelectivePaste(package, target);
+  std::set<std::string> fields;
+  for (const auto& change : prepared.batch.changes) {
+    if (const auto* set = std::get_if<SetParameterChange>(&change)) {
+      fields.insert(set->target.field_key);
+    }
+  }
+  EXPECT_EQ(fields, (std::set<std::string>{"aldrt_purity", "aldrt_mid_grey", "aldrt_hue_flow"}));
+  for (const auto& change : prepared.batch.changes) {
+    const auto* set = std::get_if<SetParameterChange>(&change);
+    if (set != nullptr && set->target.field_key == "aldrt_purity") {
+      EXPECT_EQ(set->before_value, (nlohmann::json{{"purity", 1.28f}}));
+      EXPECT_EQ(set->after_value, (nlohmann::json{{"purity", 1.6f}}));
+    }
+  }
+  const auto working = ApplyPasteToClone(prepared, target);
+  EXPECT_EQ(working.Drt()->Params().Aldrt(), source.Drt()->Params().Aldrt());
+  EXPECT_EQ(working.Drt()->Params().ToJson().dump(), source.Drt()->Params().ToJson().dump());
 }
 
 TEST(DocumentTransferTest, PartialDrtPasteKeepsUnselectedTargetRootValues) {

@@ -340,6 +340,39 @@ TEST_F(OpenClDrtFixture, OpenClDrtReportsThatAldrtIsNotImplemented) {
   EXPECT_TRUE(AllFinite(pixels));
 }
 
+TEST_F(OpenClDrtFixture, NegativeScanOnOpenClReportsThatAldrtIsNotImplemented) {
+  // The Negative Scan form of Film Print shows its linear AP1 through ALDRT (ALDRT plan, phase
+  // AL3), so OpenCL refuses it as it refuses method ALDRT.
+  if (!std::filesystem::exists(FilmPrintResourceDirectory() / "manifest.json")) {
+    GTEST_SKIP() << "No film print resources at " << FilmPrintResourceDirectory().string()
+                 << ". Configure with ALCEDO_FILM_PRINT_RESOURCE_DIR. This is not a pass.";
+  }
+  DrtParameterUpdate scan;
+  scan.method              = DrtMethod::FilmPrint;
+  scan.film_negative       = std::string{"kodak_5207"};
+  scan.film_print_material = std::string{kFilmNegativeScanId};
+  scan.film_scene_light    = std::string{"reference"};
+  document_.Drt()->Params().ApplyUpdate(scan);
+  plan_ = GraphCompiler::Compile(document_, input_.CompileSource(), RenderRequest{});
+  try {
+    (void)Render();
+    FAIL() << "OpenCL rendered a document with Negative Scan";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on OpenCL."),
+              std::string::npos)
+        << error.what();
+  }
+  EXPECT_FALSE(device_->Workspace().IsRendering());
+  // A print of the same negative renders: the failure left no state behind.
+  DrtParameterUpdate print;
+  print.film_print_material = std::string{"kodak_2383"};
+  document_.Drt()->Params().ApplyUpdate(print);
+  plan_             = GraphCompiler::Compile(document_, input_.CompileSource(), RenderRequest{});
+  const auto pixels = Download(*device_, Render());
+  ASSERT_FALSE(pixels.empty());
+  EXPECT_TRUE(AllFinite(pixels));
+}
+
 TEST_F(OpenClDrtFixture, FilmPrintMatchesCudaReferenceWithinTolerance) {
 #ifndef HAVE_CUDA
   GTEST_SKIP() << "CUDA reference is not enabled in this build.";
@@ -444,7 +477,9 @@ TEST_F(OpenClDrtFixture, NegativeScanFilmPrintMatchesCudaReferenceWithinToleranc
   // Negative Scan (issue 664) on a negative with both parts of the inhibition, one with no
   // inhibition, and a tungsten stock under a scene light that keeps its cast; auto colour off and
   // Neutral; As Shot at a colour temperature between grid lights; another scanner; and an HDR
-  // encoding of the OpenDRT after the scan.
+  // encoding. Negative Scan shows through ALDRT, which OpenCL and CUDA do not implement (ALDRT
+  // plan, phase AL3), so the comparison reads the linear AP1 of the scan stages; the encoding does
+  // not change it.
   struct Case {
     const char* negative;
     const char* light;
@@ -483,14 +518,15 @@ TEST_F(OpenClDrtFixture, NegativeScanFilmPrintMatchesCudaReferenceWithinToleranc
       update.film_scanner_light    = std::string{"equal_energy"};
     }
     document.Drt()->Params().ApplyUpdate(update);
-    const auto plan   = GraphCompiler::Compile(document, input_.CompileSource(), RenderRequest{});
-    const auto opencl = Download(*device_, device_->Execute(plan, input_, document));
+    auto plan = GraphCompiler::Compile(document, input_.CompileSource(), RenderRequest{});
+    plan.film_scan_linear_output = true;
+    const auto       opencl      = Download(*device_, device_->Execute(plan, input_, document));
     CudaRenderDevice cuda_device;
     const auto       cuda = Download(cuda_device, cuda_device.Execute(plan, input_, document));
     ASSERT_EQ(opencl.size(), cuda.size());
     ASSERT_TRUE(AllFinite(opencl));
     const auto largest = MaxAbsError(opencl, cuda);
-    std::cout << negative << " on Negative Scan, auto " << auto_colour
+    std::cout << negative << " on Negative Scan (linear AP1), auto " << auto_colour
               << ": OpenCL against CUDA, largest " << largest * 255.0f << " codes\n";
     EXPECT_LT(largest, 1.0f / 255.0f);
   }

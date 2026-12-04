@@ -504,16 +504,61 @@ TEST(DrtOutputResolver, ResolveNodeMethodGivesTheMethodOfTheDisplayTransform) {
     EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"),
               DrtOutputResolver::ResolveNode(*node, std::nullopt, "test").method_);
   }
-  // Negative Scan shows its linear AP1 with the display transform of the resolver.
+  // Negative Scan shows its linear AP1 with ALDRT, the display transform of the resolver.
   payload.method                    = DrtMethod::FilmPrint;
   payload.film_print.print_material = "negative_scan";
   node->Params().ReplaceParams(payload);
+  EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"), ColorUtils::ODTMethod::ALDRT);
   EXPECT_EQ(DrtOutputResolver::ResolveNodeMethod(*node, "test"),
             DrtOutputResolver::ResolveNode(*node, std::nullopt, "test").method_);
 
   payload.method = static_cast<DrtMethod>(9);
   node->Params().ReplaceParams(payload);
   EXPECT_THROW((void)DrtOutputResolver::ResolveNodeMethod(*node, "test"), std::runtime_error);
+}
+
+TEST(DrtOutputResolver, NegativeScanResolvesAsAldrtWithTheDocumentEncoding) {
+  // The Negative Scan form of Film Print: its linear AP1 shows through ALDRT with the ALDRT values
+  // and the encoding of the document (ALDRT plan, phase AL3), as method ALDRT resolves them.
+  DrtPayload scan;
+  scan.method                    = DrtMethod::FilmPrint;
+  scan.film_print.print_material = "negative_scan";
+  scan.encoding_space            = DrtColorSpace::Rec2020;
+  scan.encoding_eotf             = DrtEotf::St2084;
+  scan.peak_luminance            = 1000.0f;
+  scan.aldrt.purity              = 1.5f;
+  scan.aldrt.mid_grey_out        = 0.12f;
+  ColorUtils::TO_OUTPUT_Params resolved;
+  std::string                  error;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(scan, nullptr, &resolved, &error)) << error;
+
+  DrtPayload aldrt = scan;
+  aldrt.method     = DrtMethod::Aldrt;
+  ColorUtils::TO_OUTPUT_Params expected;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(aldrt, nullptr, &expected, &error)) << error;
+
+  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::ALDRT);
+  EXPECT_EQ(resolved.encoding_space_, ColorUtils::ColorSpace::REC2020);
+  EXPECT_EQ(resolved.eotf_, ColorUtils::EOTF::ST2084);
+  EXPECT_EQ(resolved.peak_luminance_, 1000.0f);
+  EXPECT_EQ(resolved.display_linear_scale_, expected.display_linear_scale_);
+  const auto& got  = resolved.aldrt_params_;
+  const auto& want = expected.aldrt_params_;
+  EXPECT_DOUBLE_EQ(got.purity, static_cast<double>(1.5f));
+  EXPECT_DOUBLE_EQ(got.mid_grey_out, static_cast<double>(0.12f));
+  EXPECT_DOUBLE_EQ(got.headroom, 1000.0 / 203.0);
+  EXPECT_EQ(got.tone_a, want.tone_a);
+  EXPECT_EQ(got.tone_b, want.tone_b);
+  EXPECT_EQ(got.render_to_display, want.render_to_display);
+  EXPECT_EQ(got.render_to_display, aldrt::kRenderToRec2020);
+
+  // A print form keeps its own method and the Rec. 709 SDR rule.
+  DrtPayload print                = scan;
+  print.film_print.print_material = "kodak_2383";
+  print.encoding_space            = DrtColorSpace::Rec709;
+  print.encoding_eotf             = DrtEotf::Gamma22;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(print, nullptr, &resolved, &error)) << error;
+  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::FILM_PRINT);
 }
 
 }  // namespace

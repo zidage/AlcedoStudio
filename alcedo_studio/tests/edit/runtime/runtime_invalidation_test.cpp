@@ -14,6 +14,7 @@
 #include "../graph/grade_owned_mask_support.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/raw_input_loader.hpp"
@@ -233,6 +234,18 @@ TEST(RuntimeInvalidation, ScanPrescanFollowsTheAmountsAndTheScannerAndNoRenderin
   expect_invalidates(false, [](DrtParameterUpdate& update) { update.film_scan_black = 0.5f; });
   expect_invalidates(false,
                      [](DrtParameterUpdate& update) { update.film_enlarger_flare = 0.02f; });
+
+  // An ALDRT value changes the display transform after the scan (ALDRT plan, phase AL3): the
+  // display output, and no film print result.
+  const auto halation = FilmHalationResultId(harness.plan.drt.node_id);
+  const auto before   = harness.Required(prescan);
+  const auto canvas   = harness.Required(halation);
+  const auto display  = harness.Required(harness.plan.display_output);
+  harness.document.Drt()->Params().ApplyAldrtValue(AldrtField::Purity, 1.6f);
+  harness.Collect();
+  EXPECT_EQ(harness.Required(prescan), before);
+  EXPECT_EQ(harness.Required(halation), canvas);
+  EXPECT_GT(harness.Required(harness.plan.display_output), display);
 }
 
 TEST(RuntimeInvalidation, FilmPrintResultsFollowANewDrtInput) {

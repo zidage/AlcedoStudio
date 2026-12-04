@@ -21,6 +21,7 @@
 #include "app/adjustment_transfer_service.hpp"
 #include "app/document_transfer_planner.hpp"
 #include "app/editor_adjustment_pipeline.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_history_types.hpp"
 #include "app/editor_mini_git_materializer.hpp"
 #include "app/editor_pipeline_command_service.hpp"
@@ -28,6 +29,7 @@
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
@@ -77,6 +79,23 @@ auto CommitSettled(EditorSessionHistoryPort& port, const alcedo::EditorHistoryGu
   alcedo::EditorAdjustmentPatch preview = WithColorGradeTarget({field, after_json, false});
   if (!port.CaptureAdjustmentBeforePreview(handle, preview, error)) return false;
   alcedo::EditorAdjustmentPatch settled = WithColorGradeTarget({field, after_json, true});
+  return port.CommitAdjustment(handle, settled, error);
+}
+
+/// One settled write of @p field of the document DRT node (an ALDRT value): a preview, then the
+/// settled write, as the panel slider submits them.
+auto CommitSettledDrt(EditorSessionHistoryPort&               port,
+                      const alcedo::EditorHistoryGuardHandle& handle, const std::string& field,
+                      const std::string& after_json, std::string* error) -> bool {
+  alcedo::EditorParameterTarget target;
+  target.owner_kind = alcedo::EditorParameterOwnerKind::DrtPost;
+  target.node_id    = alcedo::NodeId{"drt"};
+  target.field_key  = field;
+  auto preview      = alcedo::test::PatchFromJson(field, after_json, false);
+  preview.target    = target;
+  if (!port.CaptureAdjustmentBeforePreview(handle, preview, error)) return false;
+  auto settled   = alcedo::test::PatchFromJson(field, after_json, true);
+  settled.target = target;
   return port.CommitAdjustment(handle, settled, error);
 }
 
@@ -1152,6 +1171,81 @@ TEST_F(EditorSessionHistoryPortTest, HistoryProjectionPublishesDisplayNameBefore
   EXPECT_EQ(pres.before_text.toStdString(), "+0.35");
   EXPECT_EQ(pres.after_text.toStdString(), "+0.46");
   EXPECT_FALSE(pres.icon_key.isEmpty());
+}
+
+TEST_F(EditorSessionHistoryPortTest, AldrtFieldWriteMakesOneHistoryRowWithItsLabel) {
+  // Each ALDRT value is its own adjustment item (ALDRT plan, phase AL3): a settled slider write is
+  // one history row with the label of the slider, the value before, and the value after.
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  ASSERT_TRUE(CommitSettledDrt(history_, handle, "aldrt_purity", R"({"purity":1.4})", &error))
+      << error;
+
+  alcedo::EditorHistorySnapshot snapshot;
+  ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &snapshot, &error)) << error;
+  ASSERT_EQ(snapshot.commits.size(), 1u);
+  const auto& head = snapshot.commits.front();
+  EXPECT_EQ(head.field_key, "aldrt_purity");
+  EXPECT_NEAR(*ReadJsonNumber(head.before_value_json, "purity"), 1.28, 1e-6);
+  EXPECT_NEAR(*ReadJsonNumber(head.after_value_json, "purity"), 1.4, 1e-6);
+  const auto pres =
+      PresentEditorHistoryCommit(head.field_key, head.before_value_json, head.after_value_json,
+                                 head.before_enabled, head.after_enabled);
+  EXPECT_EQ(pres.display_name.toStdString(), "Purity");
+  EXPECT_EQ(pres.before_text.toStdString(), "1.28");
+  EXPECT_EQ(pres.after_text.toStdString(), "1.40");
+  EXPECT_EQ(pres.icon_key.toStdString(), ":/history_icons/monitor.svg");
+
+  // Each of the 7 fields presents with its own label and the decimals of its slider.
+  for (const auto& aldrt : alcedo::kAldrtFields) {
+    const std::string key{alcedo::EditorAldrtModelKey(aldrt)};
+    const auto        row =
+        PresentEditorHistoryCommit(std::string{aldrt.field_key}, nlohmann::json{{key, 0.1}}.dump(),
+                                   nlohmann::json{{key, 0.125}}.dump(), true, true);
+    EXPECT_EQ(row.display_name.toStdString(), std::string{aldrt.label}) << aldrt.field_key;
+    EXPECT_EQ(row.after_text, QString::number(0.125, 'f', aldrt.decimals)) << aldrt.field_key;
+  }
+}
+
+TEST_F(EditorSessionHistoryPortTest, UndoOfAnAldrtFieldRestoresTheEarlierValueAndTheDocumentBytes) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before_bytes = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_head  = Head();
+  ASSERT_TRUE(
+      CommitSettledDrt(history_, handle, "aldrt_mid_grey", R"({"mid_grey_out":0.12})", &error))
+      << error;
+  EXPECT_FLOAT_EQ(Working()->Document().Drt()->Params().Aldrt().mid_grey_out, 0.12f);
+  EXPECT_NE(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_bytes);
+
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Head(), before_head);
+  EXPECT_FLOAT_EQ(Working()->Document().Drt()->Params().Aldrt().mid_grey_out, 0.1f);
+  // The default writes no key, so the document has the bytes of before.
+  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_bytes);
+
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_FLOAT_EQ(Working()->Document().Drt()->Params().Aldrt().mid_grey_out, 0.12f);
+}
+
+TEST_F(EditorSessionHistoryPortTest, AldrtFieldValueOutsideItsRangeIsRejectedAndTheModelStays) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before_bytes = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  // The parse of the write is the range check of the Model, before any Model changes.
+  EXPECT_FALSE(
+      alcedo::ParseEditorParameterWrite("aldrt_purity", {{"purity", 9.0}}, &error).has_value());
+  EXPECT_EQ(error, "aldrt.purity is 9, outside [0.5, 2]");
+  EXPECT_FALSE(
+      alcedo::ParseEditorParameterWrite("aldrt_purity", {{"contrast", 1.0}}, &error).has_value());
+  EXPECT_FALSE(CommitSettledDrt(history_, handle, "aldrt_purity", R"({"purity":9.0})", &error));
+  alcedo::EditorHistorySnapshot snapshot;
+  ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &snapshot, &error)) << error;
+  EXPECT_TRUE(snapshot.commits.empty());
+  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_bytes);
 }
 
 TEST_F(EditorSessionHistoryPortTest,

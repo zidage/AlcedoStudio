@@ -33,9 +33,9 @@ class DrtOutputResolver {
    *                        the payload encoding fields. The live Model is not changed.
    * @param output          Receives the resolved transform. Unchanged on failure.
    * @param error           Receives the failure message. May be null.
-   * Method Film Print with print material Negative Scan resolves as method OpenDRT, because its
-   * form ends in linear AP1 that the OpenDRT of the document shows. The other film print forms
-   * encode Rec. 709 SDR only.
+   * Method Film Print with print material Negative Scan resolves as method ALDRT, because its
+   * form ends in linear AP1 that ALDRT shows with the ALDRT values and the encoding of the
+   * document. The other film print forms encode Rec. 709 SDR only.
    *
    * Method ALDRT resolves `aldrt_params_` (aldrt::ResolveRuntime) in the primaries of the
    * encoding space; the limiting space is not read.

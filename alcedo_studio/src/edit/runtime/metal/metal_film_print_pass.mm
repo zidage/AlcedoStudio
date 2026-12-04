@@ -753,8 +753,8 @@ void RecordMetalFilmPrint(MetalRenderDevice& device, const ExecutionPlan& plan,
       terms.scale[k]  = static_cast<float>(scan_terms->scale[k]);
       terms.floor[k]  = static_cast<float>(scan_terms->floor[k]);
     }
-    // The form ends in linear AP1: the OpenDRT of the document shows it, with the display transform
-    // of drt.metal. The resolver gives Negative Scan the transform of method OpenDRT. The DRT values
+    // The form ends in linear AP1. The resolver gives Negative Scan method ALDRT, which Metal does
+    // not implement: DrtPostExecutor reports the error before this pass records. The DRT values
     // are above the 4 KB of setBytes, so they go to the transient arena.
     const auto         drt_params = PackMetalDrtGpuParams(resolved);
     const auto         drt_bytes  = std::as_bytes(std::span(&drt_params, 1));

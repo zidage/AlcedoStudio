@@ -1198,8 +1198,8 @@ void RecordCudaFilmPrint(CudaRenderDevice& device, const ExecutionPlan& plan,
       terms.scale[k]  = static_cast<float>(scan_terms->scale[k]);
       terms.floor[k]  = static_cast<float>(scan_terms->floor[k]);
     }
-    // The form ends in linear AP1: the OpenDRT of the document shows it. The resolver gives
-    // Negative Scan the transform of method OpenDRT.
+    // The form ends in linear AP1. The resolver gives Negative Scan method ALDRT, which CUDA
+    // does not implement: DrtPostExecutor reports the error before this pass records.
     const ScanDisplayArgs scan_args{a,
                                     scene_pixels,
                                     output,

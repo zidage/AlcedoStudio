@@ -62,7 +62,8 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
   `previous_session_crashed` and starts on the fallback backend. The headless host and
   `alcedo-cli` sessions write no marker.
 - ALDRT has a Vulkan implementation only (plan `aldrt_display_transform_plan.md`, #1343). On
-  Metal, OpenCL, and CUDA a plan with ALDRT fails before any GPU start with the error
+  Metal, OpenCL, and CUDA a plan with ALDRT (method ALDRT, and the Negative Scan form of Film
+  Print, which shows through ALDRT) fails before any GPU start with the error
   `ALDRT is not implemented on <backend>.`; it does not render ACES 2.0 or another substitute.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA

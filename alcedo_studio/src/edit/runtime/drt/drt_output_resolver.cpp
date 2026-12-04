@@ -40,8 +40,8 @@ auto ToMethod(DrtMethod method, ColorUtils::ODTMethod* out) -> bool {
   return false;
 }
 
-/// Print material Negative Scan ends in linear AP1, and the OpenDRT of the document shows it with
-/// the settings and the encodings of method OpenDRT (issue 661). The film print pass applies it.
+/// Print material Negative Scan ends in linear AP1, and ALDRT shows it with the ALDRT values and
+/// the encodings of the document (ALDRT plan, phase AL3). The film print pass applies it.
 auto IsNegativeScan(DrtMethod method, const FilmPrintParams& film_print) -> bool {
   return method == DrtMethod::FilmPrint &&
          IsFilmNegativeScan(film_print.negative, film_print.print_material);
@@ -54,7 +54,7 @@ auto ToDisplayMethod(DrtMethod method, const FilmPrintParams& film_print,
     return false;
   }
   if (IsNegativeScan(method, film_print)) {
-    *out = ColorUtils::ODTMethod::OPEN_DRT;
+    *out = ColorUtils::ODTMethod::ALDRT;
   }
   return true;
 }

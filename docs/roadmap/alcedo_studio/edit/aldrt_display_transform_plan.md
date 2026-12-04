@@ -2,7 +2,7 @@
 
 Date: 2026-12-03
 
-Status: **AL1 and AL2 complete** (2026-12-03; see their completion records). AL3 to AL5 are planned.
+Status: **AL1, AL2, and AL3 complete** (2026-12-03; see their completion records). AL4 and AL5 are planned.
 
 Tracking: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343). Section 12 lists the phase issues.
 
@@ -319,7 +319,7 @@ phase can land as several pull requests in one GitHub stack; the split is the de
 | --- | --- | --- | --- | ---: | --- |
 | AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Complete |
 | AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Complete |
-| AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Planned |
+| AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Complete |
 | AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Planned |
 | AL5 | Archive of the OpenDRT code | all backends, docs | AL4 | 1700 to 3100 | Planned |
 
@@ -788,10 +788,135 @@ commit; the model value stays.
 
 **Exit criteria**
 
-- [ ] The named tests pass.
+- [x] The named tests pass (Metal not run; see the AL3 completion record).
 - [ ] The user accepts the panel and the look of Negative Scan.
 
 **Expected diff:** 2500 to 3900 lines.
+
+##### Phase AL3 completion record (2026-12-03)
+
+**Status:** complete. The 7 ALDRT values are 7 editor fields, each with its own history row, catalog entry,
+typed write, transfer change, panel slider, translation, and automation field. Negative Scan resolves as ALDRT
+with the ALDRT values and the encoding of the document, and shows the section "ALDRT" after "Scanner". The
+acceptance of the panel and of the Negative Scan look is the manual check of the user and is not part of this
+record.
+
+Source revision and branch: `feature/aldrt-al3-sliders` on `feature/aldrt-al2-encoding-pairs`.
+
+**Implemented behavior**
+
+- `include/app/editor_aldrt_fields.hpp`: the table `kAldrtFields` (field key, `EditorAdjustmentField`,
+  `AldrtField`, label, slider step, decimals) and its lookups. The range and the default come from
+  `kAldrtFieldSpecs` of `edit/graph`, so each value has one owner.
+- `EditorAdjustmentField` `AldrtContrast` to `AldrtGamutHueFlow` with the keys `aldrt_contrast`,
+  `aldrt_mid_grey`, `aldrt_purity`, `aldrt_rolloff`, `aldrt_coupling`, `aldrt_hue_flow`,
+  `aldrt_gamut_hue_flow`.
+- Catalog: 7 scalar entries on page `display` (identity conversion; range and default of the spec, rounded to
+  the decimals of the slider). The method list is `aces_2_0`, `open_drt`, `film_print`, `aldrt`.
+  `OdtUiToModel`: method `aldrt` and Negative Scan write the method and the encoding only; an OpenDRT key
+  (`look_preset`, `tonescale_preset`, `creative_white`, the detailed values) needs method `open_drt`
+  (`odt.<key> needs method open_drt`).
+- Parse and write: `ParseEditorParameterWrite` reads the value under the model key of the field and checks it
+  with `CheckAldrtFieldValue` (`aldrt.purity is 9, outside [0.5, 2]`); `ApplyEditorParameterWrite` calls
+  `DrtParamsModel::ApplyAldrtValue`. The read-back (the before and after value of the history row) is
+  `{<model key>: AldrtFieldValue(...)}`. The target is always the document DRT node, as for `diffusion` and
+  `film_format`.
+- Panel projection: 7 scalar adapters on page `display`; history labels and the monitor icon; the summary
+  formats before and after with the decimals of the field (`1.28 → 1.40`).
+- Transfer: `DocumentTransferPlanner` splits the DRT package into the 7 field changes; only a value that
+  differs from the target gives a change.
+- `DrtOutputResolver`: Negative Scan resolves as `ODTMethod::ALDRT`. The Vulkan scan kernel calls
+  `DrtDisplayPixel` with method ALDRT on the ALDRT block of `FilmScanDeviceData`. A change of an ALDRT value
+  changes the DRT revision only: the film canvases and the prescan stay.
+- `DrtPostExecutor`: Metal, OpenCL, and CUDA report `ALDRT is not implemented on <backend>.` for Negative Scan.
+  The test output `film_scan_linear_output` reads no display transform, so it skips the check; the
+  reference-backend and lab comparisons of the scan stages stay on each backend.
+- Panel: 7 `EditorAdjustmentValueModel` rows with their own `fieldKey`, the section "ALDRT" (method ALDRT, and
+  Negative Scan after "Scanner"); the OpenDRT section of Negative Scan and its info text are removed; the
+  limiting space shows for ACES 2.0 only. `alcedo_main_zh_CN.ts` edited by hand.
+- Automation: `editor.set` of an ALDRT field and `editor.get` read it back; a value outside the range answers
+  `-32602` (`aldrt_purity must be in [0.5, 2]`). The `alcedo-cli` documents of the skills repository
+  (`editor_catalog.json`, `editor_fields.md`, `film.md`) are updated in a pull request there.
+- Documents: `AGENTS.md`, `film_print_drt_plan.md` section 3.4, and `film_simulation_explained.md`.
+
+**Decisions of AL3**
+
+- Method list: ALDRT is the last entry in AL3, so the stored indices of the panel and of the tests stay; AL4
+  orders the list.
+- Projection: 7 scalar adapters, not 7 more values in `EditorPanelOdtValue`, so a settled write updates only
+  the projection of its own field.
+- Transfer catalog: one item "Display Transform", as for `diffusion` and `film_format`; the planner splits it.
+  `adjustment_transfer_catalog.cpp` is unchanged.
+- No section reset: no section of a panel has one, and the session has no group commit of several QML field
+  writes. Each slider has the double-click reset of one field. Issue #1363 proposes the section reset.
+- `alcedo_main_en.ts` is not edited: it has no entry for the strings of AL1 and AL2 either, and an empty
+  translation shows the source.
+- Test placement: the history, Undo, and range tests are in `EditorSessionHistoryPortTest`
+  (`tests/edit/history/`), which owns the history commit; `NegativeScanOnOpenClReportsThatAldrtIsNotImplemented`
+  has the siblings `NegativeScanOnCudaReportsThatAldrtIsNotImplemented` and
+  `NegativeScanOnMetalReportsThatAldrtIsNotImplemented`.
+- Vulkan comparisons of Negative Scan: the reference backend compares linear AP1, and the Vulkan display is
+  compared with the host `aldrt::RenderPixel` of the Vulkan linear AP1 (largest 1.4e-5 of the peak, HDR).
+  The point row of linear AP1 has its own tolerance (largest 5e-4, rms 1e-5): the point at input level 6 and
+  chroma 1.5 differs from CUDA by 2.5e-4 at 0.32 with the scan contrast 1.3; the image plane keeps 1e-4.
+
+**Primary success call chain**
+
+```text
+slider "Purity" release -> EditorAdjustmentValueModel (fieldKey aldrt_purity) -> IEditorAdjustmentSubmitter
+  -> EditorPipelineCommandService -> CompleteCurrentPanelParameterTarget (document DRT node)
+  -> ParseEditorParameterWrite -> CheckAldrtFieldValue -> ApplyEditorParameterWrite
+  -> DrtParamsModel::ApplyAldrtValue (DrtDirty::Aldrt, Revision + 1)
+  -> history commit: field aldrt_purity, before {purity: 1.28}, after {purity: 1.4}, label "Purity"
+  -> runtime: DRT revision changed -> Vulkan DRT block repacked -> display pass only -> viewport
+Undo -> history row before value -> the same parse and write -> purity 1.28, document bytes of before
+Negative Scan -> DrtOutputResolver::ToDisplayMethod (ALDRT) -> film_print_scan.slang ScanDisplayKernel
+  -> DrtDisplayPixel (method ALDRT, encoding of the document) -> viewport
+```
+
+**Primary failure call chain**
+
+```text
+editor.set aldrt_purity 9 -> catalog range check -> -32602 "aldrt_purity must be in [0.5, 2]"
+session write {purity: 9} -> ParseEditorParameterWrite -> CheckAldrtFieldValue throws
+  "aldrt.purity is 9, outside [0.5, 2]" -> no history commit; the model keeps 1.28
+Negative Scan on OpenCL, CUDA, or Metal -> DrtPostExecutor -> "ALDRT is not implemented on <backend>."
+  -> the render fails with this error (section 2.6); no other method renders in its place
+```
+
+**Tests** (debug build `build/debug`, run directly; logs in `build/tmp/aldrt_al3/`)
+
+| Test | Binary | Result |
+| --- | --- | --- |
+| `EachAldrtFieldWriteChangesOneJsonKey` | `EditorPipelineCommandServiceTest` | PASS |
+| `AldrtFieldWriteMakesOneHistoryRowWithItsLabel`, `UndoOfAnAldrtFieldRestoresTheEarlierValueAndTheDocumentBytes`, `AldrtFieldValueOutsideItsRangeIsRejectedAndTheModelStays` | `EditorSessionHistoryPortTest` | PASS |
+| `TransferPlanWritesOnlyTheAldrtFieldsThatDiffer` | `DocumentTransferTest` | PASS |
+| `CatalogHasTheSevenAldrtFieldsWithRangesAndDefaults`, `NegativeScanWritesTheEncodingOfThePanelAndNoOpenDrtSettings` | `EditorParameterCatalogTest` | PASS |
+| `AldrtSlidersSubmitTheirOwnFieldKeys`, `SnapshotRestoresTheSevenAldrtValues`, `NegativeScanShowsItsSettingsAndTheAldrtSection` | `EditorDisplayTransformSnapshotQmlTest` | PASS (no QTRY timeout in the log) |
+| `AutomationWritesAnAldrtFieldAndReadsItBack` | `AutomationEditorE2ETest` | PASS |
+| `NegativeScanResolvesAsAldrtWithTheDocumentEncoding`, `RuntimeInvalidation.ScanPrescanFollowsTheAmountsAndTheScannerAndNoRenderingSetting` (an ALDRT value) | `GpuDagModelGraphTest` | PASS |
+| `NegativeScanMidGreyEqualsTheAldrtMidGrey` (scan grey 0.1829; display 1.4% above Mid Grey 0.10, 1.5% above 0.14), `NegativeScanAldrtSliderChangesTheScanRendering` (display change 0.18, 0.12, 0.12; linear 0; canvas rebuild 0) | `VulkanFilmPrintTest` | PASS, Vulkan validation on, 0 messages |
+| `NegativeScanOnOpenClReportsThatAldrtIsNotImplemented` | `GpuDagOpenClDrtProductTest`, `GpuDagOpenClGradeTest` | PASS |
+| `NegativeScanOnCudaReportsThatAldrtIsNotImplemented` | `GpuDagCudaDrtProductTest` | PASS |
+| `NegativeScanOnMetalReportsThatAldrtIsNotImplemented` and the Metal scan stages | `metal_film_print_test.cpp` | Not run: no Mac in this phase |
+
+Suite totals: `EditorPipelineCommandServiceTest` 25/25, `EditorPanelProjectionTest` 16/16,
+`EditorParameterCatalogTest` 56/56, `EditorDisplayTransformSnapshotQmlTest` 41/41, `GpuDagModelGraphTest`
+236/236, `VulkanFilmPrintTest` 17/17, `GpuDagOpenClGradeTest` (`OpenClFilmPrintFixture.*`) 29/29,
+`GpuDagCudaDrtProductTest` (`CudaFilmPrintFixture.*`) 28/28, `AutomationEditorCommandsTest` 9/9,
+`AutomationEditorE2ETest` 18/18. Failures that this phase does not cause:
+`EditorSessionHistoryPortTest` 141/142 (`CheckoutAndPasteHashesAreUnchanged`, #555), `DocumentTransferTest`
+37/38 (`TransferPackageCarriesOnlyOwnedDevelopKeysAndNoCaches`, #554), `GpuDagOpenClDrtProductTest` 34/35
+(`OpenClDrtParameterBytesMatchStoredExpectedBytes`: the stored ACES 2.0 HLG bytes predate AL2, #1362),
+`VulkanFilmGrainTest` 21/22 and `GpuDagRawInputTest` `FilmGrainPlanLabTest` (local film resources of schema
+12). `AutomationReferenceDocsTest` fails until the skills pull request lands.
+
+Command: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 8 --target <targets>`, then each
+binary with `build/debug/vcpkg_installed/x64-windows/debug/bin` on `PATH`, the GPU binaries one at a time.
+
+**Issues found:** #1362 (stored ACES 2.0 HLG parameter bytes), #1363 (section reset as one history group).
+
+**LOC:** about 1310 added and 290 removed lines in 42 files; tests and documents 850 and 200 of them.
 
 ### AL4: stored OpenDRT documents and the default
 
