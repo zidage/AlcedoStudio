@@ -139,6 +139,10 @@ struct MetalDrtOps {
 
   static constexpr const char* kErrorPrefix = "ExecuteMetalDrt";
   static constexpr bool        kImplementsFilmPrint = true;
+  /// ALDRT has a Vulkan implementation only: a document with ALDRT (or Negative Scan through
+  /// ALDRT) fails with "ALDRT is not implemented on Metal." before any GPU start.
+  static constexpr bool        kImplementsAldrt     = false;
+  static constexpr const char* kBackendName         = "Metal";
 
   static void DispatchFilmGrain(MetalRenderDevice& device, const FrameSceneBinding& src,
                                 const FrameSceneBinding& dst, const FilmGrainPlan& grain,

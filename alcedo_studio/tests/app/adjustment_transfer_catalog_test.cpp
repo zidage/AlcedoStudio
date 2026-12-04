@@ -472,9 +472,9 @@ TEST(AdjustmentTransferCatalogTest, ReversalFilmItemNamesTheFilmOnly) {
 }
 
 TEST(AdjustmentTransferCatalogTest, OtherMethodItemsKeepTheMethodText) {
-  DrtParameterUpdate open_drt;
-  open_drt.method = DrtMethod::OpenDrt;
-  EXPECT_EQ(DisplayTransformText(open_drt), "OpenDRT");
+  DrtParameterUpdate aldrt;
+  aldrt.method = DrtMethod::Aldrt;
+  EXPECT_EQ(DisplayTransformText(aldrt), "ALDRT");
   DrtParameterUpdate aces;
   aces.method = DrtMethod::Aces20;
   EXPECT_EQ(DisplayTransformText(aces), "ACES 2.0");
@@ -499,7 +499,7 @@ TEST(AdjustmentTransferCatalogTest, CatalogBuildsDrtPostItemsFromCurrentOwners) 
   EXPECT_EQ(params.section, AdjustmentTransferItemSection::DisplayTransform);
   EXPECT_FALSE(params.adjustment_id.has_value());
   EXPECT_EQ(params.display_name, "Display Transform");
-  EXPECT_EQ(params.display_value, "OpenDRT");
+  EXPECT_EQ(params.display_value, "ALDRT");
 
   const std::array<OperatorTypeId, 4> expected_types{
       type_ids::Clarity(), type_ids::Sharpen(), type_ids::Halation(),

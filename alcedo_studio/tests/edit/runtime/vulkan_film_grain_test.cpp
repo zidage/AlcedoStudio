@@ -226,7 +226,7 @@ class VulkanFilmGrainComparisonTest : public VulkanFilmPrintComparisonTest {
       EXPECT_EQ(reference_device.PassStats().film_grain_negative, negative) << label;
       const bool film_print = document.Drt()->Params().Method() == DrtMethod::FilmPrint;
       if (film_print) {
-        ExpectDisplayRange(label, vulkan, 0.75f);
+        ExpectDisplayRange(label, vulkan, 0.75f, !plan.film_scan_linear_output);
       } else {
         ExpectPostGrainDisplay(label + " (" + name + ")", reference, 0.75f);
         ExpectPostGrainDisplay(label + " (Vulkan)", vulkan, 0.75f);
@@ -304,7 +304,11 @@ TEST_F(VulkanFilmGrainComparisonTest, GrainOfTheNegativeEqualsTheReferenceBacken
       update.film_scan_auto = c.auto_colour;
       document.Drt()->Params().ApplyUpdate(update);
     }
-    ExpectEqualGrainRenders(c.label, document, GrainPlan(document, kWidth, kHeight), linear, 1U);
+    auto plan                    = GrainPlan(document, kWidth, kHeight);
+    // Negative Scan shows through ALDRT, which the reference backend does not implement (ALDRT
+    // plan, phase AL3): the comparison reads the linear AP1 of the scan, after the grain.
+    plan.film_scan_linear_output = c.material == kFilmNegativeScanId;
+    ExpectEqualGrainRenders(c.label, document, plan, linear, 1U);
   }
 }
 

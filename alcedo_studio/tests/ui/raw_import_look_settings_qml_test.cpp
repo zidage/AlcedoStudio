@@ -7,7 +7,7 @@
 // through the section model (appModules.rawImportLook); offscreen pointer delivery into the
 // scrolled page of the dialog is not reliable (AGENTS.md). The test checks that the rows follow
 // the model, the sliders clamp to the hard range and reset on a double-click (resetRequested),
-// the OpenDRT Look row follows the method, the preview takes no input, and Done writes
+// the section has no OpenDRT Look row, the preview takes no input, and Done writes
 // the look that RawImportLookSettings::Read returns.
 
 #include <gtest/gtest.h>
@@ -182,7 +182,7 @@ TEST_F(RawImportLookSettingsQmlTest, RowsFollowTheModelAndDoneWritesTheLook) {
   EXPECT_DOUBLE_EQ(model()->saturation(), 55.0);
   QMetaObject::invokeMethod(saturation_slider, "resetRequested");
   ProcessEvents();
-  EXPECT_DOUBLE_EQ(model()->saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model()->saturation(), 15.0);
   ASSERT_TRUE(model()->setToneCurvePreset(QStringLiteral("linear")));
   QMetaObject::invokeMethod(item("rawImportToneCurveRow"), "resetRequested");
   ProcessEvents();
@@ -204,14 +204,10 @@ TEST_F(RawImportLookSettingsQmlTest, RowsFollowTheModelAndDoneWritesTheLook) {
   EXPECT_EQ(tone_curve_combo->property("currentIndex").toInt(), 3);
   EXPECT_EQ(curve_line->property("points").value<QList<QPointF>>(), model()->tone_curve_line());
 
-  // The OpenDRT Look row shows only while OpenDRT is selected.
-  auto* open_drt_look_row = item("rawImportOpenDrtLookRow");
-  ASSERT_NE(open_drt_look_row, nullptr);
-  EXPECT_TRUE(open_drt_look_row->isVisible());
-  ASSERT_TRUE(model()->setOpenDrtLookPreset(QStringLiteral("arriba")));
+  // The section has no OpenDRT Look row (ALDRT plan, section 2.5).
+  EXPECT_EQ(item("rawImportOpenDrtLookRow"), nullptr);
   ASSERT_TRUE(model()->setDrtMethod(QStringLiteral("aces_2_0")));
   ProcessEvents();
-  EXPECT_FALSE(open_drt_look_row->isVisible());
 
   QMetaObject::invokeMethod(item("rawImportExposureRow"), "resetRequested");
   ProcessEvents();
@@ -226,7 +222,6 @@ TEST_F(RawImportLookSettingsQmlTest, RowsFollowTheModelAndDoneWritesTheLook) {
   EXPECT_FALSE(QSettings().contains(RawImportLookSettings::Key(RawImportLookField::ExposureEv)));
   EXPECT_EQ(look.tone_curve_preset_id, "strong_contrast");
   EXPECT_EQ(look.drt_method, DrtMethod::Aces20);
-  EXPECT_EQ(look.open_drt_look_preset, "arriba");
   EXPECT_TRUE(warnings_.isEmpty()) << warnings_.join('\n').toStdString();
 }
 

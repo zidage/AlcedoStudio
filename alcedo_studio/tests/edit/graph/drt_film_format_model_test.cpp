@@ -60,6 +60,7 @@ TEST(DrtFilmFormatModel, OutputTransformJsonExcludesFilmFormat) {
   document.Drt()->Params().ApplyFilmFormat(FilmFormat::Film70mm);
   auto without = document.Drt()->Params().ToJson();
   without.erase("film_format");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(document.Drt()->Params().OutputTransformJson(), without);
 }
 

@@ -318,8 +318,8 @@ auto UploadDeviceData(VulkanRenderDevice& device, const NodeId& drt_id,
                            std::as_bytes(std::span<const FilmPrintDeviceData, 1>(&data, 1)));
 }
 
-/// The terms of Negative Scan and the OpenDRT block that shows its linear AP1, in one value
-/// buffer: the terms follow the auto colour of the prescan, so they are known only after it.
+/// The terms of Negative Scan and the DRT block (method ALDRT) that shows its linear AP1, in one
+/// value buffer: the terms follow the auto colour of the prescan, so they are known only after it.
 struct FilmScanDeviceData {
   FilmKernelNegativeScan terms;
   VulkanDrtParamBlock    drt;
@@ -740,8 +740,9 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
       scan_terms = film_negative_scan::MakeRenderTerms(scan_values, film.scan, result.shift);
       names.Mark("FP6 prescan read and auto colour on the host");
     }
-    // The form ends in linear AP1: the OpenDRT of the document shows it, with the transform of the
-    // group drt. The resolver gives Negative Scan the transform of method OpenDRT.
+    // The form ends in linear AP1: ALDRT shows it with the ALDRT values and the encoding of the
+    // document, through DrtDisplayPixel of the group drt. The resolver gives Negative Scan the
+    // transform of method ALDRT.
     FilmScanDeviceData scan_data{};
     for (std::size_t k = 0; k < 3; ++k) {
       scan_data.terms.slope[k]  = static_cast<float>(scan_terms->slope[k]);

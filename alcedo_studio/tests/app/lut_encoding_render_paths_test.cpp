@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/editor_working_document.hpp"
 #include "app/export_service.hpp"
 #include "app/pipeline_history_applier.hpp"
@@ -271,7 +272,8 @@ TEST_F(LutEncodingRenderPathsTest, StoredNonDefaultEncodingRendersAlikeInEditorT
   image_id_t      image_id   = 0;
   {
     ProjectService project(db_path, meta_path);
-    auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                     test::kDefaultDocumentRenderBackend);
     const auto     ids       = ImportLinearDng(project, pipelines);
     ASSERT_NE(ids.first, 0u);
     element_id         = ids.first;
@@ -293,7 +295,8 @@ TEST_F(LutEncodingRenderPathsTest, StoredNonDefaultEncodingRendersAlikeInEditorT
 
   // Reopen the project: every path reads the stored history.
   ProjectService project(db_path, meta_path);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     lease     = pipelines->AcquireEditorLease(element_id);
   ASSERT_NE(lease.document_, nullptr);
   const auto* stored_lmt = PrimaryLmt(*lease.document_);
@@ -305,6 +308,7 @@ TEST_F(LutEncodingRenderPathsTest, StoredNonDefaultEncodingRendersAlikeInEditorT
   const auto input = LoadEncodedInput(*project.GetImagePoolService(), image_id);
   ASSERT_NE(input, nullptr);
   PipelineExecutor editor(ExecutorRole::Interactive, pipelines->LutResources());
+  editor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto       editor_encoded =
       ToRgb8(RenderEditorPreview(editor, *lease.document_, element_id, input));
   auto default_document = ClonePipelineDocument(*lease.document_);

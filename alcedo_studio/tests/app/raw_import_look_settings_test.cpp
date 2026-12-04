@@ -71,7 +71,6 @@ TEST_F(RawImportLookSettingsTest, EachSetterWritesOneValueThatReadReturns) {
   settings.SetSaturationPercent(10.0);
   settings.SetToneCurvePreset("kodak_2383");
   settings.SetDrtMethod(DrtMethod::Aces20);
-  settings.SetOpenDrtLookPreset("sylvan");
   settings.SetLensCorrection(true);
 
   // A second object reads the same file.
@@ -80,7 +79,6 @@ TEST_F(RawImportLookSettingsTest, EachSetterWritesOneValueThatReadReturns) {
   EXPECT_FLOAT_EQ(look.saturation, 1.1f);
   EXPECT_EQ(look.tone_curve_preset_id, "kodak_2383");
   EXPECT_EQ(look.drt_method, DrtMethod::Aces20);
-  EXPECT_EQ(look.open_drt_look_preset, "sylvan");
   EXPECT_TRUE(look.lens_correction);
   EXPECT_TRUE(DescribeRawImportLookError(look).empty());
 }
@@ -88,13 +86,33 @@ TEST_F(RawImportLookSettingsTest, EachSetterWritesOneValueThatReadReturns) {
 TEST_F(RawImportLookSettingsTest, StoredProductDefaultValuesReadAsTheExactProductDefault) {
   RawImportLookSettings settings(settings_file_);
   settings.SetExposureEv(1.5);
-  settings.SetSaturationPercent(30.0);
+  settings.SetSaturationPercent(15.0);
   settings.SetToneCurvePreset("cl_digital");
-  settings.SetDrtMethod(DrtMethod::OpenDrt);
-  settings.SetOpenDrtLookPreset("standard");
+  settings.SetDrtMethod(DrtMethod::Aldrt);
   settings.SetLensCorrection(false);
-  // Exact equality: editor value +30 gives the float of kDefaultPipelineSaturation.
+  // Exact equality: editor value +15 gives the float of kDefaultPipelineSaturation.
   EXPECT_EQ(settings.Read(), RawImportLook{});
+}
+
+// A settings file of before ALDRT stores the method `open_drt` and an OpenDRT look: the method
+// reads as ALDRT, and the look key is not read (ALDRT plan, section 2.3, rule 1). ALDRT writes
+// `aldrt`.
+TEST_F(RawImportLookSettingsTest, ImportLookOpenDrtReadsAsAldrt) {
+  StoreRaw(RawImportLookField::DrtMethod, QStringLiteral("open_drt"));
+  {
+    QSettings raw(settings_file_, QSettings::IniFormat);
+    raw.setValue(QStringLiteral("import/look/openDrtLookPreset"), QStringLiteral("arriba"));
+  }
+  const auto look = RawImportLookSettings(settings_file_).Read();
+  EXPECT_EQ(look.drt_method, DrtMethod::Aldrt);
+  EXPECT_EQ(look, RawImportLook{});
+  EXPECT_EQ(CreateDefaultPipelineDocument(look).Drt()->Params().Method(), DrtMethod::Aldrt);
+
+  RawImportLookSettings settings(settings_file_);
+  settings.SetDrtMethod(DrtMethod::Aldrt);
+  QSettings raw(settings_file_, QSettings::IniFormat);
+  EXPECT_EQ(raw.value(RawImportLookSettings::Key(RawImportLookField::DrtMethod)).toString(),
+            QStringLiteral("aldrt"));
 }
 
 TEST_F(RawImportLookSettingsTest, SaturationPercentMapsTheEditorRangeToTheMultiplier) {
@@ -116,7 +134,7 @@ TEST_F(RawImportLookSettingsTest, SettersRejectValuesOutsideTheTableAndKeepTheSt
   EXPECT_THROW(settings.SetSaturationPercent(-101.0), std::invalid_argument);
   EXPECT_THROW(settings.SetToneCurvePreset("filmic"), std::invalid_argument);
   EXPECT_THROW(settings.SetDrtMethod(DrtMethod::FilmPrint), std::invalid_argument);
-  EXPECT_THROW(settings.SetOpenDrtLookPreset("custom"), std::invalid_argument);
+  EXPECT_THROW(settings.SetDrtMethod(DrtMethod::OpenDrt), std::invalid_argument);
   EXPECT_FLOAT_EQ(settings.Read().exposure_ev, 2.0f);
   EXPECT_FALSE(Contains(RawImportLookField::Saturation));
   EXPECT_FALSE(Contains(RawImportLookField::ToneCurvePreset));
@@ -127,7 +145,6 @@ TEST_F(RawImportLookSettingsTest, UnusableStoredValuesReadAsTheProductDefault) {
   StoreRaw(RawImportLookField::Saturation, 250.0);
   StoreRaw(RawImportLookField::ToneCurvePreset, QStringLiteral("filmic"));
   StoreRaw(RawImportLookField::DrtMethod, QStringLiteral("film_print"));
-  StoreRaw(RawImportLookField::OpenDrtLookPreset, QStringLiteral("custom"));
   StoreRaw(RawImportLookField::LensCorrection, QStringLiteral("yes"));
   EXPECT_EQ(RawImportLookSettings(settings_file_).Read(), RawImportLook{});
 
@@ -150,10 +167,9 @@ TEST_F(RawImportLookSettingsTest, ResetRemovesOneKeyAndResetAllRemovesEveryKey) 
   EXPECT_TRUE(look.lens_correction);
 
   settings.ResetAll();
-  for (const auto field :
-       {RawImportLookField::ExposureEv, RawImportLookField::Saturation,
-        RawImportLookField::ToneCurvePreset, RawImportLookField::DrtMethod,
-        RawImportLookField::OpenDrtLookPreset, RawImportLookField::LensCorrection}) {
+  for (const auto field : {RawImportLookField::ExposureEv, RawImportLookField::Saturation,
+                           RawImportLookField::ToneCurvePreset, RawImportLookField::DrtMethod,
+                           RawImportLookField::LensCorrection}) {
     EXPECT_FALSE(Contains(field));
   }
   EXPECT_EQ(settings.Read(), RawImportLook{});

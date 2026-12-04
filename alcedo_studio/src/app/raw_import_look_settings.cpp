@@ -6,8 +6,6 @@
 
 #include <QMetaType>
 #include <QVariant>
-
-#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
@@ -23,13 +21,15 @@ namespace {
 constexpr double kMinSaturationPercent = -100.0;
 constexpr double kMaxSaturationPercent = 100.0;
 
-constexpr std::string_view kAces20MethodText  = "aces_2_0";
+constexpr std::string_view   kAldrtMethodText      = "aldrt";
+constexpr std::string_view   kAces20MethodText     = "aces_2_0";
+/// The method of a settings file of before ALDRT; it reads as ALDRT (ALDRT plan, section 2.3).
 constexpr std::string_view kOpenDrtMethodText = "open_drt";
 
-constexpr RawImportLookField kAllFields[] = {
+constexpr RawImportLookField kAllFields[]          = {
     RawImportLookField::ExposureEv,      RawImportLookField::Saturation,
     RawImportLookField::ToneCurvePreset, RawImportLookField::DrtMethod,
-    RawImportLookField::OpenDrtLookPreset, RawImportLookField::LensCorrection,
+    RawImportLookField::LensCorrection,
 };
 
 auto InClosedRange(double value, double min, double max) -> bool {
@@ -37,7 +37,7 @@ auto InClosedRange(double value, double min, double max) -> bool {
 }
 
 /// The editor Saturation value as the multiplier of the Saturation Model. The sum runs in double,
-/// so +30 gives the float nearest 1.3, the value of @ref kDefaultPipelineSaturation.
+/// so +15 gives the float nearest 1.15, the value of @ref kDefaultPipelineSaturation.
 auto SaturationMultiplier(double percent) -> float {
   return static_cast<float>(1.0 + percent / 100.0);
 }
@@ -64,14 +64,9 @@ auto ToBool(const QVariant& value) -> std::optional<bool> {
 }
 
 auto MethodFromText(std::string_view text) -> std::optional<DrtMethod> {
+  if (text == kAldrtMethodText || text == kOpenDrtMethodText) return DrtMethod::Aldrt;
   if (text == kAces20MethodText) return DrtMethod::Aces20;
-  if (text == kOpenDrtMethodText) return DrtMethod::OpenDrt;
   return std::nullopt;
-}
-
-auto IsOpenDrtLookPreset(std::string_view preset) -> bool {
-  const auto presets = RawImportOpenDrtLookPresets();
-  return std::ranges::find(presets, preset) != presets.end();
 }
 
 }  // namespace
@@ -94,8 +89,6 @@ auto RawImportLookSettings::Key(RawImportLookField field) -> QString {
       return QStringLiteral("import/look/toneCurvePreset");
     case RawImportLookField::DrtMethod:
       return QStringLiteral("import/look/drtMethod");
-    case RawImportLookField::OpenDrtLookPreset:
-      return QStringLiteral("import/look/openDrtLookPreset");
     case RawImportLookField::LensCorrection:
       return QStringLiteral("import/look/lensCorrection");
   }
@@ -133,10 +126,6 @@ auto RawImportLookSettings::Read() const -> RawImportLook {
     const auto method = text ? MethodFromText(*text) : std::nullopt;
     if (method) look.drt_method = *method;
   }
-  if (const auto value = stored(RawImportLookField::OpenDrtLookPreset)) {
-    const auto text = ToText(*value);
-    if (text && IsOpenDrtLookPreset(*text)) look.open_drt_look_preset = *text;
-  }
   if (const auto value = stored(RawImportLookField::LensCorrection)) {
     if (const auto enabled = ToBool(*value)) look.lens_correction = *enabled;
   }
@@ -169,26 +158,17 @@ void RawImportLookSettings::SetToneCurvePreset(std::string_view preset_id) {
 void RawImportLookSettings::SetDrtMethod(DrtMethod method) {
   std::string_view text;
   switch (method) {
+    case DrtMethod::Aldrt:
+      text = kAldrtMethodText;
+      break;
     case DrtMethod::Aces20:
       text = kAces20MethodText;
       break;
-    case DrtMethod::OpenDrt:
-      text = kOpenDrtMethodText;
-      break;
     default:
-      throw std::invalid_argument("RAW import look DRT method must be ACES 2.0 or OpenDRT");
+      throw std::invalid_argument("RAW import look DRT method must be ALDRT or ACES 2.0");
   }
   Settings()->setValue(Key(RawImportLookField::DrtMethod),
                        QString::fromLatin1(text.data(), static_cast<qsizetype>(text.size())));
-}
-
-void RawImportLookSettings::SetOpenDrtLookPreset(std::string_view preset) {
-  if (!IsOpenDrtLookPreset(preset)) {
-    throw std::invalid_argument("RAW import look names an unknown OpenDRT look preset: " +
-                                std::string{preset});
-  }
-  Settings()->setValue(Key(RawImportLookField::OpenDrtLookPreset),
-                       QString::fromLatin1(preset.data(), static_cast<qsizetype>(preset.size())));
 }
 
 void RawImportLookSettings::SetLensCorrection(bool enabled) {

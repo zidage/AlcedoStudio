@@ -984,7 +984,6 @@ class CustomRawImportLookSource final : public RawImportLookSource {
     look.saturation           = 1.15f;
     look.tone_curve_preset_id = "medium_contrast";
     look.drt_method           = DrtMethod::Aces20;
-    look.open_drt_look_preset = "colorful";
     look.lens_correction      = true;
     return look;
   }

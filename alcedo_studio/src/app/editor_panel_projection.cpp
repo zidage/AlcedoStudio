@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -144,9 +146,9 @@ auto DrtMethodText(DrtMethod method) -> const char* {
       return "aces_2_0";
     case DrtMethod::FilmPrint:
       return "film_print";
-    case DrtMethod::OpenDrt:
+    case DrtMethod::Aldrt:
     default:
-      return "open_drt";
+      return "aldrt";
   }
 }
 
@@ -334,6 +336,26 @@ auto ReadDiffusion(const PipelineDocument& document, const EditorParameterTarget
   return FinishField(target, std::move(nested), out);
 }
 
+/// One ALDRT value of the document DRT: `{"<key of params.aldrt>": value}` under its field key.
+auto ReadAldrtValue(const PipelineDocument& document, const EditorParameterTarget& target,
+                    EditorPanelFieldPresentation* out, std::string* error) -> bool {
+  const auto* aldrt = FindEditorAldrtField(target.field_key);
+  if (aldrt == nullptr) {
+    return SetError(error, "Not an ALDRT panel field: " + target.field_key);
+  }
+  if (target.owner_kind != EditorParameterOwnerKind::DrtPost) {
+    return SetError(error, "ALDRT panel field requires a DRT target");
+  }
+  const auto* drt = document.Drt();
+  if (drt == nullptr || drt->Id() != target.node_id) {
+    return SetError(error, "DRT node is missing: " + std::string(target.node_id.Value()));
+  }
+  EditorPanelScalarValue value;
+  value.display_key = std::string{EditorAldrtModelKey(*aldrt)};
+  value.value       = AldrtFieldValue(drt->Params().Aldrt(), aldrt->aldrt_field);
+  return FinishField(target, std::move(value), out);
+}
+
 auto ReadFilmFormat(const PipelineDocument& document, const EditorParameterTarget& target,
                     EditorPanelFieldPresentation* out, std::string* error) -> bool {
   if (target.owner_kind != EditorParameterOwnerKind::DrtPost) {
@@ -381,16 +403,13 @@ auto ReadOdt(const PipelineDocument& document, const EditorParameterTarget& targ
   }
   const auto& params = drt->Params();
   EditorPanelOdtValue value;
-  value.method           = DrtMethodText(params.Method());
-  value.encoding_space   = DrtSpaceText(params.EncodingSpace());
-  value.encoding_eotf    = DrtEotfText(params.EncodingEotf());
-  value.limiting_space   = DrtSpaceText(params.LimitingSpace());
-  value.peak_luminance   = params.PeakLuminance();
-  value.look_preset      = params.LookPreset();
-  value.tonescale_preset = params.TonescalePreset();
-  value.creative_white   = params.CreativeWhite();
-  value.film_print       = params.FilmPrint();
-  const auto* develop    = document.Develop();
+  value.method         = DrtMethodText(params.Method());
+  value.encoding_space = DrtSpaceText(params.EncodingSpace());
+  value.encoding_eotf  = DrtEotfText(params.EncodingEotf());
+  value.limiting_space = DrtSpaceText(params.LimitingSpace());
+  value.peak_luminance = params.PeakLuminance();
+  value.film_print     = params.FilmPrint();
+  const auto* develop  = document.Develop();
   value.film_as_shot_available =
       develop != nullptr && RawWhiteBalanceCct(develop->Params().Params()).has_value();
   return FinishField(target, std::move(value), out);
@@ -557,6 +576,9 @@ auto EditorPanelAdapterTable::Production() -> EditorPanelAdapterTable {
     table.Add({"diffusion", "look", &ReadDiffusion});
     table.Add({"film_format", "look", &ReadFilmFormat});
     table.Add({"odt", "display", &ReadOdt});
+    for (const auto& aldrt : kAldrtFields) {
+      table.Add({aldrt.field_key, "display", &ReadAldrtValue});
+    }
     table.Add({"raw_decode", "raw", &ReadRawDecode});
     table.Add({"color_temp", "look", &ReadColorTemp});
     table.Add({"lens_calib", "raw", &ReadLens});

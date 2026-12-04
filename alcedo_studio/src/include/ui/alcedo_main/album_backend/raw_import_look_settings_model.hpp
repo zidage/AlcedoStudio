@@ -21,17 +21,16 @@ namespace alcedo::ui {
  * @brief Settings page model of the RAW import look (#920): the RAW Import section of
  *        Settings > Default Behavior.
  *
- * Owns one @ref alcedo::RawImportLookSettings and the pending values of the six rows. The page
+ * Owns one @ref alcedo::RawImportLookSettings and the pending values of the five rows. The page
  * edits the pending values; @ref apply writes them through the setters of the settings. Values are
  * in the units of the page:
  *
  * | Property | Unit and range | App default |
  * | --- | --- | --- |
  * | `exposureEv` | EV, -10 to +10, rounded to 0.01 | +1.50 |
- * | `saturation` | editor Saturation value, -100 to +100, rounded to 1 | +30 |
+ * | `saturation` | editor Saturation value, -100 to +100, rounded to 1 | +15 |
  * | `toneCurvePreset` | id of a Tone Curve preset (`alcedo::ToneCurvePresets`) | `cl_digital` |
- * | `drtMethod` | `aces_2_0` or `open_drt` | `open_drt` |
- * | `openDrtLookPreset` | one of `alcedo::RawImportOpenDrtLookPresets` | `standard` |
+ * | `drtMethod` | `aldrt` or `aces_2_0` | `aldrt` |
  * | `lensCorrection` | bool | false |
  *
  * The app default of each row is the value of a value-initialized `alcedo::RawImportLook`.
@@ -59,7 +58,6 @@ class RawImportLookSettingsModel final : public QObject {
   Q_PROPERTY(double saturation READ saturation NOTIFY pendingChanged)
   Q_PROPERTY(QString toneCurvePreset READ tone_curve_preset NOTIFY pendingChanged)
   Q_PROPERTY(QString drtMethod READ drt_method NOTIFY pendingChanged)
-  Q_PROPERTY(QString openDrtLookPreset READ open_drt_look_preset NOTIFY pendingChanged)
   Q_PROPERTY(bool lensCorrection READ lens_correction NOTIFY pendingChanged)
 
   /// True for a row whose pending value differs from its app default.
@@ -67,8 +65,6 @@ class RawImportLookSettingsModel final : public QObject {
   Q_PROPERTY(bool saturationModified READ saturation_modified NOTIFY pendingChanged)
   Q_PROPERTY(bool toneCurvePresetModified READ tone_curve_preset_modified NOTIFY pendingChanged)
   Q_PROPERTY(bool drtMethodModified READ drt_method_modified NOTIFY pendingChanged)
-  Q_PROPERTY(
-      bool openDrtLookPresetModified READ open_drt_look_preset_modified NOTIFY pendingChanged)
   Q_PROPERTY(bool lensCorrectionModified READ lens_correction_modified NOTIFY pendingChanged)
   /// True when any row differs from its app default.
   Q_PROPERTY(bool anyModified READ any_modified NOTIFY pendingChanged)
@@ -79,10 +75,8 @@ class RawImportLookSettingsModel final : public QObject {
   /// The Tone Curve presets in menu order: maps with `value` (id), `label` (translated name), and
   /// `group` (translated menu group; empty for Linear).
   Q_PROPERTY(QVariantList toneCurvePresets READ tone_curve_presets NOTIFY labelsChanged)
-  /// The DRT methods: maps with `value` (`aces_2_0`, `open_drt`) and `label`.
+  /// The DRT methods: maps with `value` (`aldrt`, `aces_2_0`) and `label`.
   Q_PROPERTY(QVariantList drtMethods READ drt_methods NOTIFY labelsChanged)
-  /// The OpenDRT look presets: maps with `value` (preset id) and `label`.
-  Q_PROPERTY(QVariantList openDrtLookPresets READ open_drt_look_presets NOTIFY labelsChanged)
 
   /// The RGB curve of the pending preset on the curve axis: the line of the editor curve
   /// (`curve::SampleCurveLine` of `curve::SolveCurveSpline`).
@@ -97,12 +91,12 @@ class RawImportLookSettingsModel final : public QObject {
   Q_PROPERTY(QString errorMessage READ error_message NOTIFY errorMessageChanged)
 
  public:
-  static constexpr double kMinExposureEv      = -10.0;
-  static constexpr double kMaxExposureEv      = 10.0;
-  static constexpr double kMinSaturation      = -100.0;
-  static constexpr double kMaxSaturation      = 100.0;
-  static constexpr auto   kAces20MethodValue  = "aces_2_0";
-  static constexpr auto   kOpenDrtMethodValue = "open_drt";
+  static constexpr double kMinExposureEv     = -10.0;
+  static constexpr double kMaxExposureEv     = 10.0;
+  static constexpr double kMinSaturation     = -100.0;
+  static constexpr double kMaxSaturation     = 100.0;
+  static constexpr auto   kAldrtMethodValue  = "aldrt";
+  static constexpr auto   kAces20MethodValue = "aces_2_0";
 
   /// @param settings_file INI file of the settings; empty selects the application QSettings.
   explicit RawImportLookSettingsModel(QString settings_file = {}, QObject* parent = nullptr);
@@ -111,14 +105,12 @@ class RawImportLookSettingsModel final : public QObject {
   [[nodiscard]] auto        saturation() const -> double { return pending_.saturation; }
   [[nodiscard]] auto        tone_curve_preset() const -> QString;
   [[nodiscard]] auto        drt_method() const -> QString;
-  [[nodiscard]] auto        open_drt_look_preset() const -> QString;
   [[nodiscard]] auto        lens_correction() const -> bool { return pending_.lens_correction; }
 
   [[nodiscard]] auto        exposure_ev_modified() const -> bool;
   [[nodiscard]] auto        saturation_modified() const -> bool;
   [[nodiscard]] auto        tone_curve_preset_modified() const -> bool;
   [[nodiscard]] auto        drt_method_modified() const -> bool;
-  [[nodiscard]] auto        open_drt_look_preset_modified() const -> bool;
   [[nodiscard]] auto        lens_correction_modified() const -> bool;
   [[nodiscard]] auto        any_modified() const -> bool;
   [[nodiscard]] static auto exposure_ev_default() -> double;
@@ -128,7 +120,6 @@ class RawImportLookSettingsModel final : public QObject {
 
   [[nodiscard]] static auto tone_curve_presets() -> QVariantList;
   [[nodiscard]] static auto drt_methods() -> QVariantList;
-  [[nodiscard]] static auto open_drt_look_presets() -> QVariantList;
   [[nodiscard]] auto        tone_curve_line() const -> QList<QPointF> { return curve_line_; }
   [[nodiscard]] auto        tone_curve_points() const -> QList<QPointF> { return curve_points_; }
   [[nodiscard]] static auto axis_grey() -> double;
@@ -144,7 +135,6 @@ class RawImportLookSettingsModel final : public QObject {
   Q_INVOKABLE bool          setSaturation(double saturation);
   Q_INVOKABLE bool          setToneCurvePreset(const QString& preset_id);
   Q_INVOKABLE bool          setDrtMethod(const QString& method);
-  Q_INVOKABLE bool          setOpenDrtLookPreset(const QString& preset);
   Q_INVOKABLE void          setLensCorrection(bool enabled);
 
   /// Set the pending value of the row @p row (a property name above, such as `exposureEv`) to
@@ -168,15 +158,14 @@ class RawImportLookSettingsModel final : public QObject {
   void errorMessageChanged();
 
  private:
-  /// The values of the six rows in page units. The model keeps two: the pending values that the
+  /// The values of the five rows in page units. The model keeps two: the pending values that the
   /// page edits, and the values that the last @ref load read, which decide the rows that
   /// @ref apply writes. Both live as long as the model and are replaced by @ref load.
   struct RowValues {
     double      exposure_ev = 0.0;
     double      saturation  = 0.0;
     std::string tone_curve_preset;
-    DrtMethod   drt_method = DrtMethod::OpenDrt;
-    std::string open_drt_look_preset;
+    DrtMethod   drt_method      = DrtMethod::Aldrt;
     bool        lens_correction = false;
   };
 

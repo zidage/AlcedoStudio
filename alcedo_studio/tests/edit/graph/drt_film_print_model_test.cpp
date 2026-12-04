@@ -51,9 +51,9 @@ void ExpectDefaultFilmPrint(const FilmPrintParams& film) {
   EXPECT_EQ(film.enlarger_flare, 0.01f);
 }
 
-TEST(DrtFilmPrintModelTest, DefaultDocumentKeepsOpenDrtAndTheDefaultFieldsOfThePlan) {
+TEST(DrtFilmPrintModelTest, DefaultDocumentHasAldrtAndTheDefaultFieldsOfThePlan) {
   const auto document = CreateDefaultPipelineDocument();
-  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(document.Drt()->Params().FilmPrint());
 }
 
@@ -194,6 +194,7 @@ TEST(DrtFilmPrintModelTest, OutputTransformJsonHoldsTheObjectAndExcludesDiffusio
   params.ApplyDiffusionStrength(0.5f);
   auto without = params.ToJson();
   without.erase("diffusion");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(params.OutputTransformJson(), without);
   EXPECT_TRUE(params.OutputTransformJson().contains("film_print"));
 }
@@ -214,7 +215,7 @@ TEST(DrtFilmPrintModelTest, LoadWithoutTheObjectReadsTheDefaultFields) {
   DrtParamsModel params;
   params.ApplyUpdate(FilmPrintUpdate());
   params.LoadJson(CreateDefaultPipelineDocument().Drt()->Params().ToJson());
-  EXPECT_EQ(params.Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(params.Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(params.FilmPrint());
 }
 

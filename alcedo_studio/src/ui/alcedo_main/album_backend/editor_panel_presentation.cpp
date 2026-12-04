@@ -124,10 +124,6 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           raw.insert(QStringLiteral("ai_denoise"), value.ai_denoise);
           map.insert(QStringLiteral("raw"), raw);
         } else if constexpr (std::is_same_v<T, alcedo::EditorPanelOdtValue>) {
-          QVariantMap open_drt;
-          open_drt.insert(QStringLiteral("look_preset"), String(value.look_preset));
-          open_drt.insert(QStringLiteral("tonescale_preset"), String(value.tonescale_preset));
-          open_drt.insert(QStringLiteral("creative_white"), String(value.creative_white));
           QVariantMap film_print;
           film_print.insert(QStringLiteral("negative"), String(value.film_print.negative));
           film_print.insert(QStringLiteral("print_material"),
@@ -159,7 +155,6 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           odt.insert(QStringLiteral("encoding_eotf"), String(value.encoding_eotf));
           odt.insert(QStringLiteral("limiting_space"), String(value.limiting_space));
           odt.insert(QStringLiteral("peak_luminance"), value.peak_luminance);
-          odt.insert(QStringLiteral("open_drt"), open_drt);
           odt.insert(QStringLiteral("film_print"), film_print);
           odt.insert(QStringLiteral("film_as_shot_available"), value.film_as_shot_available);
           map.insert(QStringLiteral("odt"), odt);

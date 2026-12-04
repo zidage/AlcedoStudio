@@ -28,6 +28,7 @@
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/browser_preview_render.hpp"
 #include "app/editor_working_document.hpp"
 #include "app/pipeline_history_applier.hpp"
@@ -131,7 +132,7 @@ auto OpenEditor(PipelineMgmtService& pipelines, sl_element_id_t id) -> EditorSta
   editor.id       = id;
   editor.lease    = pipelines.AcquireEditorLease(id);
   editor.working  = std::make_unique<EditorWorkingDocument>(id, editor.lease.document_);
-  editor.executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  editor.executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   return editor;
 }
 
@@ -265,7 +266,8 @@ TEST_F(ThumbnailCommittedRenderTest, StoredSnapshotEqualsTheDocumentTheEditorLoa
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -288,7 +290,8 @@ TEST_F(ThumbnailCommittedRenderTest, StoredSnapshotIsReusedUntilTheStoredHistory
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -347,7 +350,8 @@ TEST_F(ThumbnailCommittedRenderTest, ThumbnailRendersTheCommittedStateNotUncommi
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -404,7 +408,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnUneditedRawIsTheCameraPrev
     GTEST_SKIP() << "ARW fixtures missing under TEST_IMG_PATH/ci_rawfiles";
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportRawFile(project, pipelines, arw);
   ASSERT_NE(ids.first, 0u);
   ASSERT_FALSE(pipelines->AcquireCommittedSnapshot(ids.first)->Head().has_value());
@@ -427,7 +432,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnEditedRawRendersTheCommitt
     GTEST_SKIP() << "ARW fixtures missing under TEST_IMG_PATH/ci_rawfiles";
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportRawFile(project, pipelines, arw);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -455,7 +461,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputLeavesTheEditorLeaseAndWorking
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -482,7 +489,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputLeavesTheEditorLeaseAndWorking
 // An element that is not in the project fails with the real error and no image.
 TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnUnknownImageFailsWithTheRealError) {
   ProjectService            project(db_path_, meta_path_);
-  auto                      pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                              test::kDefaultDocumentRenderBackend);
   SemanticInputImageService inputs(project.GetImagePoolService(), pipelines, 256);
   const auto                result = RequestSemanticInput(inputs, 999999u, 999999u);
   EXPECT_EQ(result.status, SemanticInputImageStatus::kError);
@@ -495,7 +503,8 @@ TEST_F(ThumbnailCommittedRenderTest, DiskCacheEntriesAreLabelledWithTheRenderedC
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto       editor     = OpenEditor(*pipelines, ids.first);
@@ -561,7 +570,8 @@ TEST_F(ThumbnailCommittedRenderTest, LibraryPreviewRenderDoesNotWriteThumbnailCa
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto  committed = pipelines->AcquireCommittedSnapshot(ids.first);
@@ -644,7 +654,8 @@ TEST_F(ThumbnailCommittedRenderTest, ThumbnailRendersWhileTheEditorHoldsTheRende
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -690,7 +701,8 @@ TEST_F(ThumbnailCommittedRenderTest, EditorFrameLatencyStaysUnchangedWhileThumbn
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);

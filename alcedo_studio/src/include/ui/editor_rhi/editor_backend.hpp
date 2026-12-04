@@ -16,8 +16,8 @@ namespace alcedo::editor_rhi {
 enum class EditorBackend {
   Cuda,    // Windows: CUDA pipeline + Qt Quick Direct3D 11
   OpenCl,  // Windows/Linux: OpenCL pipeline + Qt Quick OpenGL
-  Metal,   // macOS: Metal pipeline + Qt Quick Metal
-  Vulkan,  // Windows (#1036): Vulkan pipeline + Qt Quick Vulkan; the Windows default from VK19
+  Metal,   // macOS: Metal pipeline + Qt Quick Metal; deprecated, the start fallback of Vulkan
+  Vulkan,  // Vulkan pipeline (#1036): the Windows default from VK19, the macOS default from AL4
 };
 
 // Where the editor backend of a start came from.
@@ -47,12 +47,13 @@ struct EditorBackendParseResult {
 [[nodiscard]] auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool;
 
 // Default when no flag and no saved choice exist. Windows: Vulkan when built, then OpenCL, then
-// CUDA (#1036, VK19). macOS: Metal. Linux: OpenCL. No GPU backend means no default.
+// CUDA (#1036, VK19). macOS: Vulkan when built, then Metal (ALDRT plan, decision D1). Linux: Vulkan
+// when built, then OpenCL. No GPU backend means no default.
 [[nodiscard]] auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend>;
 
 // True when every start without --editor-backend uses Vulkan and the saved Settings choice is only
-// the backend of a failed Vulkan start (#1284): Windows builds with Vulkan. macOS keeps Metal as
-// its default and Vulkan as an option (VK24); Linux has OpenCL only.
+// the backend of a failed Vulkan start (#1284): each build with Vulkan. On macOS the saved choice
+// is Metal, the start fallback (ALDRT plan, decision D1).
 [[nodiscard]] auto VulkanStartsEverySession() -> bool;
 
 // The backend that a start uses when Vulkan cannot start, for the saved Settings choice @p saved

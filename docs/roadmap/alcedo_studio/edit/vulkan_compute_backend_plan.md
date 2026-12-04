@@ -24,7 +24,9 @@ start, that CUDA and OpenCL are deprecated, and that operators that this release
 Vulkan and a Metal implementation only (A8). The user added on 2026-11-29 that `Auto` was a test
 value only; it is renamed `TestDefault` (A9). VK24 is complete (2026-11-30, #1280): the user
 turned the Vulkan build option and the Settings entry on for macOS; the Vulkan pipeline runs on
-MoltenVK and Qt Quick displays its frames with Metal (section 1.4).
+MoltenVK and Qt Quick displays its frames with Metal (section 1.4). From ALDRT phase AL4
+(2026-12-03, #1348, user decision D1 of the ALDRT plan) Vulkan is the macOS default and Metal is
+deprecated: ALDRT, the default display transform, has no Metal kernel (A10).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -75,6 +77,7 @@ These decisions come from the user (2026-11-22).
 | A6 | The mask models stay in the Rust sidecar. This plan does not change them. |
 | A7 | The CUDA libraries have little use in the product. Their absence in Vulkan is acceptable. |
 | A8 | (User, 2026-11-29, VK19.) Vulkan is the default backend on Windows, not an experimental option. To keep compatibility, this release falls back to OpenCL when Vulkan cannot start. CUDA and OpenCL are deprecated (Settings: `CUDA (Deprecated)`, `OpenCL (Deprecated)`). Operators that this release adds can have a Vulkan and a Metal implementation only. This decision moves the default change of VK21 into VK19 and changes B8 and B10. |
+| A10 | (User, 2026-12-03, decision D1 of `aldrt_display_transform_plan.md`, ALDRT phase AL4, #1348.) macOS starts on Vulkan (MoltenVK) every session. Metal is deprecated (Settings: `Metal (Deprecated)`) and is the start fallback of Vulkan on macOS; a saved Metal choice is that fallback only. ALDRT has a Vulkan implementation only, so a new document fails on Metal. This decision changes B1 for macOS, the exclusion of section 1.4, and the macOS row of section 2.2.1. |
 | A9 | (User, 2026-11-29, VK19.) `AcceleratorBackendPreference::Auto` is to be removed and serves tests only; its name made other developers think that the application has such a selection. It is renamed `TestDefault`, and the Settings key `auto` is not parsed any more (a saved `auto` is replaced by the first entry of the list, as before). |
 
 ### 1.3 Decisions of this plan
@@ -103,7 +106,8 @@ The plan author made these decisions. Each one agrees with A1 to A7.
   ran on Windows only. User decision 2026-11-30 (#1275, #1280): one backend later, because two
   backends keep breaking ("以后统一比较好，不然两套后端还是容易出问题"); the build option and the
   Settings entry are on for macOS, and phase VK24 does the macOS part of VK18 and VK19. Metal keeps
-  its kernels and its display path and stays the macOS default.
+  its kernels and its display path. From ALDRT phase AL4 (A10) Vulkan is the macOS default and
+  Metal is the start fallback.
 - Linux packaging and a Linux editor backend. The Vulkan code must compile without a Windows API
   outside the window surface, but this plan adds no Linux target.
 - The Rust sidecar and its ONNX Runtime (A6).
@@ -173,7 +177,7 @@ nothing. The GUI start, the headless host, and `alcedo-cli` sessions use one rul
 | Vulkan start fails | The log has `editor.backend.vulkan_fallback backend=<fallback> error=<Vulkan error>`; the Settings page shows the error one time and names the fallback. The line `editor.backend=` has `vulkan_fallback=<backend>`. |
 | Test of the fallback | `ALCEDO_VULKAN_DEVICE=no-such-device` makes the Vulkan start fail. |
 | Default demosaic | Follows the backend in use (#1282): LMMSE on Vulkan, RCD after a fallback. |
-| macOS | Unchanged (VK24): Metal is the default, a saved `vulkan` falls back to Metal. |
+| macOS | From ALDRT phase AL4 (A10): Vulkan starts every session, as on Windows; Metal is the start fallback. `In use` shows the backend of this process; `Fallback backend` lists `Metal (Deprecated)`. A saved `metal` is the fallback only. |
 
 #### 2.2.2 Vulkan start override (#1300, 2026-12-01)
 

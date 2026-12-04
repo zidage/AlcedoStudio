@@ -94,14 +94,11 @@ struct EditorPanelRawDecodeValue {
 };
 
 struct EditorPanelOdtValue {
-  std::string method           = "open_drt";
-  std::string encoding_space   = "rec709";
-  std::string encoding_eotf    = "gamma_2_2";
-  std::string limiting_space   = "rec709";
-  float       peak_luminance   = 100.0f;
-  std::string look_preset      = "standard";
-  std::string tonescale_preset = "use_look_preset";
-  std::string creative_white   = "use_look_preset";
+  std::string     method         = "aldrt";
+  std::string     encoding_space = "rec709";
+  std::string     encoding_eotf  = "gamma_2_2";
+  std::string     limiting_space = "rec709";
+  float           peak_luminance = 100.0f;
   FilmPrintParams film_print{};
   /// True when the document has a RAW white balance for scene light As Shot (`RawWhiteBalanceCct`
   /// has a value). The panel shows As Shot only then (issue 672). Not a Model field.

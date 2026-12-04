@@ -230,6 +230,31 @@ TEST(DisplayColorTransformTest, HdrEncodingIsRejected) {
       Encoding(ColorUtils::ColorSpace::REC2020, ColorUtils::EOTF::BT1886)));
 }
 
+// ALDRT plan, section 2.4: each encoding space is valid with each EOTF. On Windows the viewport
+// converts each SDR and Linear pair to the monitor; ST 2084 and HLG keep their behavior of before
+// (Windows display ICC plan, decision D5).
+TEST(DisplayColorTransformTest, EachSdrAndLinearEncodingPairHasAViewportDisplayTable) {
+  const auto display = SrgbDisplayProfile();
+  for (const auto space : {ColorUtils::ColorSpace::REC709, ColorUtils::ColorSpace::P3_D65,
+                           ColorUtils::ColorSpace::REC2020}) {
+    for (const auto eotf : {ColorUtils::EOTF::SRGB_PIECEWISE, ColorUtils::EOTF::GAMMA_2_2,
+                            ColorUtils::EOTF::BT1886, ColorUtils::EOTF::GAMMA_2_6,
+                            ColorUtils::EOTF::GAMMA_1_8, ColorUtils::EOTF::LINEAR}) {
+      const auto        config = Encoding(space, eotf);
+      const std::string label =
+          ColorUtils::ColorSpaceToString(space) + " / " + ColorUtils::EOTFToString(eotf);
+      ASSERT_TRUE(HasDisplayTransform(config)) << label;
+      DisplayTransformLut lut;
+      ASSERT_NO_THROW(lut = BuildDisplayTransformLut(config, display, 9)) << label;
+      // The white and the black of each D65 encoding are the white and the black of the monitor.
+      for (int channel = 0; channel < 3; ++channel) {
+        EXPECT_NEAR(Node(lut, 8, 8, 8)[channel], 1.0f, 2e-3) << label;
+        EXPECT_NEAR(Node(lut, 0, 0, 0)[channel], 0.0f, 2e-3) << label;
+      }
+    }
+  }
+}
+
 TEST(DisplayColorTransformTest, UnusableProfileReportsItsReason) {
   const auto config = Encoding(ColorUtils::ColorSpace::REC709, ColorUtils::EOTF::GAMMA_2_2);
   const auto message_of = [&](const std::vector<std::byte>& bytes) -> std::string {

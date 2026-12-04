@@ -54,17 +54,10 @@ auto MetalAvailable() -> bool {
 // and re-request behavior, not accelerator throughput. Pin an explicit backend
 // BEFORE the project pipeline captures the module preference so runs are
 // deterministic and do not depend on first-use OpenCL kernel compilation
-// latency (which can exceed the suite's wait windows). CUDA is used when the
-// runtime supports it (the suite's historical default); otherwise the module's
-// configured default stands.
+// latency (which can exceed the suite's wait windows). An imported RAW document has ALDRT, which
+// renders on Vulkan only (ALDRT plan, phase AL4), so the thumbnails render on Vulkan.
 void PinAcceleratorBeforeProjectOpen(ApplicationModuleHost& backend) {
-  try {
-    if (alcedo::ResolveAcceleratorBackend(AcceleratorBackendPreference::CUDA) ==
-        GpuBackendKind::CUDA) {
-      backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
-    }
-  } catch (...) {
-  }
+  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
 }
 
 void WaitForImportFinished(ApplicationModuleHost& backend, int timeoutMs = 30000) {

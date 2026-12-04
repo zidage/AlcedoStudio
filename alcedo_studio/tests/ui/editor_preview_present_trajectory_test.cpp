@@ -39,7 +39,10 @@
 namespace alcedo::ui::test {
 namespace {
 
-#ifdef __APPLE__
+// A RAW document has ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
+#if defined(HAVE_VULKAN)
+editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Vulkan;
+#elif defined(__APPLE__)
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
 #else
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;

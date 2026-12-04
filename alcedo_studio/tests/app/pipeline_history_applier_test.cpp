@@ -204,6 +204,36 @@ TEST(PipelineHistoryApplierTest, FilmFormatRoundTripsWithoutEnteringOdtHistoryJs
   EXPECT_EQ(document.Drt()->Params().FilmFormat(), FilmFormat::Film16mm);
 }
 
+TEST(PipelineHistoryApplierTest, RolloffEditOfARootWithoutAldrtKeysReplaysFromTheStoredDefault) {
+  // A root stored with each ALDRT value at its default of then has no `aldrt` object, and the
+  // first roll-off edit of its history starts at 1.90. The roll-off of a new DRT (1.28) does not
+  // change that start.
+  auto root_json = CreateDefaultPipelineDocument().ToJson();
+  for (auto& node : root_json.at("nodes")) {
+    if (node.at("id") == "drt") {
+      node.at("params").erase("aldrt");
+    }
+  }
+  auto        document = PipelineDocument::FromJson(root_json);
+  std::string error;
+  auto        target = CompleteCurrentPanelParameterTarget(document, "aldrt_rolloff", &error);
+  ASSERT_TRUE(target.has_value()) << error;
+  nlohmann::json current;
+  ASSERT_TRUE(ReadEditorParameterJson(document, *target, &current, &error)) << error;
+  EXPECT_EQ(current, (nlohmann::json{{"rolloff", 1.9f}}));
+
+  const auto start = CanonicalPipelineDocumentJson(document);
+  const auto batch = MakeSetParameterBatch(*target, nlohmann::json{{"rolloff", 1.9f}},
+                                           nlohmann::json{{"rolloff", 1.28f}}, true, true, "DRT");
+  ASSERT_TRUE(ApplyPipelineEditBatch(document, batch, PipelineEditApplyDirection::Forward, &error))
+      << error;
+  EXPECT_EQ(document.Drt()->Params().Aldrt().rolloff, 1.28f);
+  ASSERT_TRUE(ApplyPipelineEditBatch(document, batch, PipelineEditApplyDirection::Inverse, &error))
+      << error;
+  EXPECT_EQ(CanonicalPipelineDocumentJson(document), start);
+  EXPECT_EQ(document.ToJson().dump(), root_json.dump());
+}
+
 TEST(PipelineHistoryApplierTest, UndoOfABlueCurveEditRestoresTheEarlierBlueCurveAndKeepsTheRgbCurve) {
   // The Model JSON omits an identity channel curve, so the stored value of the first blue edit
   // has no "blue" key. Undo must still set the blue curve back to the identity.
@@ -330,7 +360,7 @@ TEST(PipelineHistoryApplierTest, NegativeScanChangesUndoAndRedoToEachStoredValue
   // A method change drops the film print object from the stored value; its undo restores it.
   nlohmann::json before;
   ASSERT_TRUE(ReadEditorParameterJson(document, *odt, &before, &error)) << error;
-  ASSERT_TRUE(ApplyEditorParameterPatch(document, *odt, {{"method", "open_drt"}}, &error)) << error;
+  ASSERT_TRUE(ApplyEditorParameterPatch(document, *odt, {{"method", "aldrt"}}, &error)) << error;
   nlohmann::json after;
   ASSERT_TRUE(ReadEditorParameterJson(document, *odt, &after, &error)) << error;
   EXPECT_FALSE(after.contains("film_print"));

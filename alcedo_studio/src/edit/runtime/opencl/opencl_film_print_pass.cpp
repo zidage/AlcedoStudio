@@ -768,8 +768,8 @@ void RecordOpenClFilmPrint(OpenClRenderDevice& device, const ExecutionPlan& plan
     };
     const auto terms_location =
         upload(std::as_bytes(std::span<const FilmKernelNegativeScan>(&terms, 1)));
-    // The form ends in linear AP1: the OpenDRT of the document shows it, with the kernel of the DRT
-    // program. The resolver gives Negative Scan the transform of method OpenDRT.
+    // The form ends in linear AP1. The resolver gives Negative Scan method ALDRT, which OpenCL
+    // does not implement: DrtPostExecutor reports the error before this pass records.
     const auto drt_params   = PackOpenClDrtParams(resolved);
     const auto drt_location = upload(std::as_bytes(
         std::span<const OpenCL::Pipeline::OpenClToOutputParams>(&drt_params, 1)));

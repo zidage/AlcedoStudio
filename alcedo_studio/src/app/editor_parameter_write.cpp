@@ -12,6 +12,7 @@
 
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_adjustment_types.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -253,6 +254,11 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
         if (target.field_key == "diffusion") {
           drt->Params().ApplyDiffusionStrength(
               RequireWrite<EditorScalarWrite>(write, target.field_key).value);
+          return true;
+        }
+        if (const auto* aldrt = FindEditorAldrtField(target.field_key); aldrt != nullptr) {
+          drt->Params().ApplyAldrtValue(
+              aldrt->aldrt_field, RequireWrite<EditorScalarWrite>(write, target.field_key).value);
           return true;
         }
         if (target.field_key == "film_format") {

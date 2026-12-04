@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoded_rgb_test_support.hpp"
@@ -319,18 +320,18 @@ auto ExpectNeuralPatchMatchesStoredMetalPixels(const std::filesystem::path& path
   ASSERT_GT(full.neural_output_crop.width, 0);
   ASSERT_GT(full.neural_output_crop.height, 0);
 
-  auto neural_doc = CreateDefaultPipelineDocument();
+  auto neural_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(neural_doc, "neural_engine", true);
   const auto neural_plan =
       GraphCompiler::Compile(neural_doc, full.CompileSource(), RenderRequest{});
   EXPECT_EQ(neural_plan.source.develop_output_extent, full.neural_output_extent);
 
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(legacy_doc, "legacy", true);
   const auto legacy_plan =
       GraphCompiler::Compile(legacy_doc, full.CompileSource(), RenderRequest{});
   EXPECT_EQ(legacy_plan.source.develop_output_extent, full.develop_output_extent);
-  auto default_doc = CreateDefaultPipelineDocument();
+  auto default_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(default_doc, "default", true);
   const auto default_plan =
       GraphCompiler::Compile(default_doc, full.CompileSource(), RenderRequest{});
@@ -361,7 +362,7 @@ auto ExpectNeuralPatchMatchesStoredMetalPixels(const std::filesystem::path& path
   sensor.height       = patch;
   const auto prepared = RawInputLoader::FromUnpackedCfa(plane, full.cfa_pattern, full.linearization,
                                                         sensor, DecodeRes::FULL);
-  auto       document = CreateDefaultPipelineDocument();
+  auto       document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "neural_engine", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   EXPECT_EQ(plan.source.develop_output_extent, prepared.neural_output_extent);
@@ -414,7 +415,7 @@ auto ExpectFullNeuralMatchesStoredMetalPixels(const std::filesystem::path& path,
   const auto encoded  = LoadEncodedFixture(path);
   const auto prepared = RawInputLoader::LoadEncoded(encoded, DecodeRes::FULL);
   ASSERT_EQ(prepared.cfa_pattern.kind, kind);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "neural_engine", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -485,10 +486,10 @@ TEST_F(MetalDevelopFixture, EnabledLensVignettingChangesDevelopSensorPixels) {
   prepared.color_context.focus_distance_m_    = 10.0f;
   prepared.color_context.crop_factor_hint_    = 1.534f;
 
-  auto       disabled_document                = CreateDefaultPipelineDocument();
+  auto       disabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto disabled                         = RenderDevelop(disabled_document, prepared);
 
-  auto       enabled_document                 = CreateDefaultPipelineDocument();
+  auto       enabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   auto       payload                          = enabled_document.Develop()->Params().Params();
   payload.lens_enabled                        = true;
   payload.apply_vignetting                    = true;
@@ -550,9 +551,9 @@ TEST_F(MetalDevelopFixture, MetalDevelopRcdOrderMatchesCudaDemosaicThenHighlight
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto on_doc = CreateDefaultPipelineDocument();
+  auto on_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(on_doc, "legacy", true);
-  auto off_doc = CreateDefaultPipelineDocument();
+  auto off_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(off_doc, "legacy", false);
   const auto on_plan  = GraphCompiler::Compile(on_doc, prepared.CompileSource(), RenderRequest{});
   const auto off_plan = GraphCompiler::Compile(off_doc, prepared.CompileSource(), RenderRequest{});
@@ -579,7 +580,7 @@ TEST_F(MetalDevelopFixture, MetalDevelopScratchResourcesReleaseAfterRecordedWork
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
 
@@ -614,7 +615,7 @@ TEST_F(MetalDevelopFixture, MetalPlanExecutorDoesNotReserveDevelopTransientArena
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -633,7 +634,7 @@ TEST_F(MetalDevelopFixture, MetalDevelopXTransMatchesCudaReferenceWithinToleranc
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   MetalRenderDevice device;
@@ -675,7 +676,7 @@ TEST_F(MetalDevelopFixture, MetalDevelopNeuralEngineFinishesWithoutReusingACommi
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "neural_engine", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -694,7 +695,7 @@ TEST_F(MetalDevelopFixture, MetalDevelopNeuralEngineFinishesWithoutReusingACommi
     EXPECT_NEAR(p.a, 1.0f, 1.0e-3f);
   }
 
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(legacy_doc);
   SetDevelopMethod(legacy_doc, "legacy", true);
   const auto legacy_plan =
@@ -736,7 +737,7 @@ TEST_F(MetalDevelopFixture, MetalDevelopNeuralUsesSessionWorkspaceAndDoesNotSele
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "neural_engine", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   MetalRenderDevice device;
@@ -774,7 +775,7 @@ TEST_F(MetalDevelopFixture, MetalGeometryUsesOneResampleForCropRotationViewportA
   ASSERT_EQ(geometry.decoded_extent, (Extent2D{64, 48}));
   ASSERT_EQ(geometry.render_extent, (Extent2D{40, 30}));
 
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto          prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(64, 48),
                                                          gpu_dag_test::FullSensor(64, 48));
@@ -816,7 +817,7 @@ TEST_F(MetalDevelopFixture, MetalGeometryUsesOneResampleForCropRotationViewportA
 TEST_F(MetalDevelopFixture, MetalCameraColorConsumesSharedDualIlluminantTransform) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   MetalRenderDevice device;
@@ -844,7 +845,7 @@ TEST_F(MetalDevelopFixture, MetalCameraColorConsumesSharedDualIlluminantTransfor
 TEST_F(MetalDevelopFixture, IdentityGeometryResampleAliasesSensorLinearWithoutASecondTexture) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   ASSERT_FALSE(plan.encode_geometry_resample);
@@ -866,7 +867,7 @@ TEST_F(MetalDevelopFixture, IdentityGeometryResampleAliasesSensorLinearWithoutAS
 TEST_F(MetalDevelopFixture, ViewportGeometryResampleAllocatesADistinctDisplaySizedTexture) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(32, 24),
                                                 gpu_dag_test::FullSensor(32, 24));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   RenderRequest request;
   request.view.visible_rect_in_edit_space = {0.0f, 0.0f, 1.0f, 1.0f};
@@ -892,7 +893,7 @@ TEST_F(MetalDevelopFixture, ViewportGeometryResampleAllocatesADistinctDisplaySiz
 TEST_F(MetalDevelopFixture, MetalCctEditReusesSensorAndGeometryResults) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   MetalRenderDevice device;
@@ -927,7 +928,7 @@ TEST_F(MetalDevelopFixture, MetalSecondDevelopRenderRunsNoSourceUploadOrDevelopP
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -954,7 +955,7 @@ TEST_F(MetalDevelopFixture, MetalSecondDevelopRenderRunsNoSourceUploadOrDevelopP
 TEST_F(MetalDevelopFixture, MetalDevelopPassesUseOneCommandBuffer) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   MetalRenderDevice device;

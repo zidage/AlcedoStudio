@@ -137,7 +137,8 @@ auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QStr
       // OpenCL is deprecated from VK19 (#1036): the start fallback of Vulkan; archive phase VK22.
       return Tr("OpenCL (Deprecated)");
     case AcceleratorBackendPreference::Metal:
-      return QStringLiteral("Metal");
+      // Metal is deprecated from ALDRT phase AL4 (decision D1): the start fallback of Vulkan.
+      return Tr("Metal (Deprecated)");
     case AcceleratorBackendPreference::Vulkan:
       return QStringLiteral("Vulkan");
     case AcceleratorBackendPreference::CPU:
@@ -427,10 +428,12 @@ void ProjectModule::InitializeAcceleratorSettings() {
 
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
-  // Vulkan through MoltenVK is an option next to the default Metal (user decision 2026-11-30,
-  // #1036 phase VK24). As on Windows, the check creates no Vulkan context.
+  // Vulkan through MoltenVK (#1036 phase VK24) starts every session from ALDRT phase AL4
+  // (decision D1); the list chooses the fallback, Metal. As on Windows, the check creates no
+  // Vulkan context.
   vulkan_backend_available_ =
       editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
+  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
@@ -543,13 +546,13 @@ void ProjectModule::InitializeAcceleratorSettings() {
 void ProjectModule::RebuildAcceleratorOptions() {
   QVariantList options;
 #if defined(__APPLE__)
-  // Metal stays the macOS default (the first option); Vulkan through MoltenVK is the second
-  // (#1036 phase VK24). The Vulkan entry stays after a fallback, so a later start tries again.
+  // macOS with Vulkan starts every session on Vulkan (ALDRT plan, decision D1), so the list holds
+  // the fallback backend only: Metal. A build without Vulkan lists Metal as its backend.
+  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
   if (metal_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
-  }
-  if (vulkan_backend_available_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
   }
 #else
   // Windows with Vulkan starts every session on Vulkan (#1284), so the list holds the fallback

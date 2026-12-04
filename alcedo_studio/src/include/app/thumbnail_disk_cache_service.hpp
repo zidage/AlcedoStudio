@@ -123,6 +123,10 @@ class ThumbnailDiskCacheService {
   void                         ClearProject(const std::string& project_uuid);
   void                         FlushMetadata();
 
+  /// The index key and the file name of the entry of @p key. Each field of @p key, the cache
+  /// schema included, is part of it.
+  static std::string           MakeKeyHashString(const ThumbnailDiskCacheKey& key);
+
  private:
   friend class ThumbnailService;
 
@@ -145,7 +149,6 @@ class ThumbnailDiskCacheService {
   struct State;
   std::unique_ptr<State> state_;
 
-  static std::string     MakeKeyHashString(const ThumbnailDiskCacheKey& key);
   std::filesystem::path  DeriveFilePath(const std::string&   key_hash,
                                         ThumbnailCacheFormat format) const;
   void                   WriterThreadLoop();

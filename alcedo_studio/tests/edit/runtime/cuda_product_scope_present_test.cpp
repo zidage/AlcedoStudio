@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -165,7 +166,8 @@ class CudaProductScopePresentFixture : public ::testing::Test {
     if (!HasCudaDevice()) {
       GTEST_SKIP() << "No CUDA device available.";
     }
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     gpu_dag_test::EnsureTestCameraProfile(*document_);
     source_   = std::make_unique<test::RenderSnapshotSource>(document_);
     renderer_ = std::make_unique<CudaProductRenderer>(ExecutorRole::Interactive, MakeUnpacker());

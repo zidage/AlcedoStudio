@@ -518,6 +518,15 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   endif()
   alcedo_register_test_target(ExportStageBenchmark gpu)
 
+  # The DRT dispatch times of ALDRT, OpenDRT, and ACES 2.0 on Vulkan (ALDRT plan, phase AL1). A
+  # measurement tool for the Release build with its own arguments; not a ctest test.
+  add_executable(DrtDisplayBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/drt_display_benchmark.cpp)
+  target_include_directories(DrtDisplayBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(DrtDisplayBenchmark PRIVATE
+    EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt)
+  add_dependencies(DrtDisplayBenchmark AlcedoVulkanKernels)
+  alcedo_register_test_target(DrtDisplayBenchmark gpu)
+
   # The Vulkan scope analyzer against the OpenCL scope analyzer on the same GPU (#1036, phase VK17).
   if(ALCEDO_OPENCL_ENABLED)
     add_executable(VulkanScopeAnalyzerTest
@@ -649,6 +658,8 @@ add_executable(GpuDagModelGraphTest
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_diffusion_filter_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_format_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_print_model_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/graph/drt_aldrt_model_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/graph/drt_stored_open_drt_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/lmt_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/color_wheel_tone_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/tone_curve_spline_test.cpp
@@ -659,6 +670,7 @@ add_executable(GpuDagModelGraphTest
   ${ALCEDO_TEST_ROOT}/edit/graph/develop_raster_input_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/develop_ai_denoise_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/drt_output_resolver_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/runtime/aldrt_runtime_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/aces_odt_numeric_stability_test.cpp)
 target_include_directories(GpuDagModelGraphTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(GpuDagModelGraphTest PRIVATE GTest::gtest_main EditGraph EditRuntime)

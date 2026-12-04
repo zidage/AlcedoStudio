@@ -83,13 +83,6 @@ auto PropertySchema() -> QJsonObject {
       QJsonArray{"name", "type"});
 }
 
-auto EotfBySpaceSchema() -> QJsonObject {
-  const QJsonObject values{{"type", "array"}, {"items", QJsonObject{{"type", "string"}}}};
-  return AutomationObjectSchema(
-      QJsonObject{{"rec709", values}, {"p3_d65", values}, {"rec2020", values}},
-      QJsonArray{"rec709", "p3_d65", "rec2020"});
-}
-
 auto CatalogEntrySchema() -> QJsonObject {
   const QJsonObject number{{"type", "number"}};
   return AutomationObjectSchema(
@@ -105,7 +98,8 @@ auto CatalogEntrySchema() -> QJsonObject {
           {"ui_decimals", QJsonObject{{"type", "integer"}}},
           {"properties", QJsonObject{{"type", "array"}, {"items", PropertySchema()}}},
           {"model_shape", QJsonObject{{"type", "string"}}},
-          {"encoding_eotf_by_space", EotfBySpaceSchema()},
+          {"peak_luminance_eotfs",
+           QJsonObject{{"type", "array"}, {"items", QJsonObject{{"type", "string"}}}}},
           {"aliases",
            QJsonObject{{"type", "array"}, {"items", QJsonObject{{"type", "string"}}}}}},
       QJsonArray{"field", "kind", "panel", "ui_default"});
@@ -635,9 +629,10 @@ auto RegisterAutomationEditorCatalogCommand(AutomationCommandRegistry& registry,
       "properties. A model field (curve, lut) takes its Model JSON, described in model_shape; a "
       "lut write gives the complete value, and a curve write gives one or more of its four "
       "curves. A Kelvin "
-      "property also has its slider position scale (ui_slider), and odt lists the valid "
-      "encoding_eotf values of each encoding_space. A value outside the range or the option "
-      "list is rejected; it is not clamped.");
+      "property also has its slider position scale (ui_slider). Each odt encoding_space is valid "
+      "with each encoding_eotf, and odt lists the encoding_eotf values for which the display "
+      "transform reads peak_luminance (peak_luminance_eotfs). A value outside the range or the "
+      "option list is rejected; it is not clamped.");
   catalog.params_schema = AutomationClosedParamsSchema();
   catalog.result_schema = AutomationObjectSchema(
       QJsonObject{{"fields", QJsonObject{{"type", "array"}, {"items", CatalogEntrySchema()}}}},

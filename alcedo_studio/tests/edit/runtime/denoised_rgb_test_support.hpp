@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoded_rgb_test_support.hpp"
@@ -67,7 +68,7 @@ auto MakeRgbaPlane(std::uint32_t width, std::uint32_t height, Value value) -> Ho
 }
 
 inline auto DenoiseDocument(bool highlights_reconstruct) -> PipelineDocument {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   EnsureTestCameraProfile(document);
   auto& develop = document.Develop()->Params();
   develop.ApplyAiDenoiseUpdate(DevelopAiDenoise{kDenoiseTestModelVersion});
@@ -274,7 +275,7 @@ void VerifyDenoisedExpectedCropKeepsTheLevelsAndLowersTheNoiseOfTheCfaRender() {
     EXPECT_TRUE(cv::checkRange(DownloadRgb(device, output_id)));
     return DownloadRgb(device, plan.sensor_linear_output);
   };
-  auto cfa_document = CreateDefaultPipelineDocument();
+  auto cfa_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   EnsureTestCameraProfile(cfa_document);
   const cv::Mat cfa_sensor      = render(cfa, cfa_document);
   const cv::Mat denoised_sensor = render(denoised, DenoiseDocument(true));

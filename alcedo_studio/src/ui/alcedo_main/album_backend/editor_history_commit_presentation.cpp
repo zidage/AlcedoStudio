@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "app/editor_adjustment_pipeline.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_history_types.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "edit/graph/film_print_model.hpp"
@@ -227,6 +228,16 @@ auto DisplayName(std::optional<EditorAdjustmentField> field) -> QString {
       return QStringLiteral("Film Format");
     case EditorAdjustmentField::CameraProfileFile:
       return QStringLiteral("Camera Profile");
+    case EditorAdjustmentField::AldrtContrast:
+    case EditorAdjustmentField::AldrtMidGrey:
+    case EditorAdjustmentField::AldrtPurity:
+    case EditorAdjustmentField::AldrtRolloff:
+    case EditorAdjustmentField::AldrtCoupling:
+    case EditorAdjustmentField::AldrtHueFlow:
+    case EditorAdjustmentField::AldrtGamutHueFlow: {
+      const auto* aldrt = FindEditorAldrtField(*field);
+      return QString::fromUtf8(aldrt->label.data(), static_cast<qsizetype>(aldrt->label.size()));
+    }
   }
   return QStringLiteral("Edit");
 }
@@ -283,6 +294,14 @@ auto IconResource(std::optional<EditorAdjustmentField> field) -> QString {
       return QStringLiteral(":/history_icons/swatch-book.svg");
     case EditorAdjustmentField::FilmFormat:
       return QStringLiteral(":/history_icons/scan-line.svg");
+    case EditorAdjustmentField::AldrtContrast:
+    case EditorAdjustmentField::AldrtMidGrey:
+    case EditorAdjustmentField::AldrtPurity:
+    case EditorAdjustmentField::AldrtRolloff:
+    case EditorAdjustmentField::AldrtCoupling:
+    case EditorAdjustmentField::AldrtHueFlow:
+    case EditorAdjustmentField::AldrtGamutHueFlow:
+      return QStringLiteral(":/history_icons/monitor.svg");
   }
   return QStringLiteral(":/history_icons/sliders-horizontal.svg");
 }
@@ -309,6 +328,25 @@ auto SignedScalar(const std::optional<double>& old_v, const std::optional<double
   const QString delta = before.isEmpty() ? QStringLiteral("Set to %1").arg(after)
                                          : QStringLiteral("%1 \u2192 %2").arg(before, after);
   return {before, after, delta};
+}
+
+/// Before and after of one ALDRT value (`{"<key of params.aldrt>": value}`), with the decimal
+/// places of its slider.
+auto SummarizeAldrtValue(const EditorAldrtField& aldrt, const nlohmann::json& after,
+                         const nlohmann::json& before) -> CommitSummary {
+  const std::string key       = std::string{EditorAldrtModelKey(aldrt)};
+  const auto        value     = JsonNumberAtPath(after, {key.c_str()});
+  const auto        old_value = JsonNumberAtPath(before, {key.c_str()});
+  if (!value.has_value()) {
+    return {};
+  }
+  const QString after_text = QString::number(*value, 'f', aldrt.decimals);
+  const QString before_text =
+      old_value.has_value() ? QString::number(*old_value, 'f', aldrt.decimals) : QString();
+  const QString delta = before_text.isEmpty()
+                            ? QStringLiteral("Set to %1").arg(after_text)
+                            : QStringLiteral("%1 \u2192 %2").arg(before_text, after_text);
+  return {before_text, after_text, delta};
 }
 
 auto LensName(const nlohmann::json& params) -> QString {
@@ -798,6 +836,14 @@ auto BuildSummary(std::optional<EditorAdjustmentField> field, const nlohmann::js
       return SummarizeOdt(after, before);
     case EditorAdjustmentField::CropRotate:
       return SummarizeCropRotate(after, before);
+    case EditorAdjustmentField::AldrtContrast:
+    case EditorAdjustmentField::AldrtMidGrey:
+    case EditorAdjustmentField::AldrtPurity:
+    case EditorAdjustmentField::AldrtRolloff:
+    case EditorAdjustmentField::AldrtCoupling:
+    case EditorAdjustmentField::AldrtHueFlow:
+    case EditorAdjustmentField::AldrtGamutHueFlow:
+      return SummarizeAldrtValue(*FindEditorAldrtField(*field), after, before);
     case EditorAdjustmentField::GradeWhiteBalance:
       break;
   }

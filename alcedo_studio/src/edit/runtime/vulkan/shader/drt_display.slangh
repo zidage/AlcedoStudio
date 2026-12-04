@@ -17,6 +17,7 @@
 
 #include "color/color_encoding_math.h"
 #include "edit/runtime/aces_reference_gamut_compression.h"
+#include "edit/runtime/vulkan/shader/aldrt_display.slangh"
 #include "edit/runtime/vulkan/vulkan_drt_layout.h"
 #include "vulkan/shader/math.slangh"
 
@@ -801,8 +802,13 @@ static float3 DrtOpenDrtTransformFwd(float3 input_color, uint64_t p) {
 // ---- DrtDisplayPixel of drt.cl -----------------------------------------------------------------
 
 // The display transform of one pixel of linear AP1 with the encoding of the output: the entry
-// ACES reference gamut compression, then ACES 2.0 or OpenDRT, then the display encoding.
+// ACES reference gamut compression, then ACES 2.0 or OpenDRT, then the display encoding. ALDRT
+// (method 3) has its own reach stage for the colours outside its rendering basis, so it reads the
+// linear AP1 without the entry compression. The method is equal for all pixels of a dispatch.
 static float3 DrtDisplayPixel(float3 ap1, uint64_t block) {
+  if (DrtI(block, ALCEDO_VK_DRT_METHOD) == 3) {
+    return DrtDisplayEncoding(AldrtDisplayPixel(ap1, block), block);
+  }
   const AcesRgcRgb compressed = AcesReferenceGamutCompress(ap1.x, ap1.y, ap1.z);
   const float3     scene      = float3(compressed.r, compressed.g, compressed.b);
   float3           display_linear;

@@ -46,6 +46,7 @@
 #include "edit/runtime/opencl/opencl_renderer.hpp"
 #include "opencl/opencl_runtime.hpp"
 #endif
+#include "../support/default_document_with_method.hpp"
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
@@ -62,7 +63,8 @@ using ai_denoise_test::TestPlatformRecord;
 const std::string kRecordedVersion(64, 'c');
 
 auto              DenoiseDocument(bool on) -> std::shared_ptr<PipelineDocument> {
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
   if (on) {
     document->Develop()->Params().ApplyAiDenoiseUpdate(DevelopAiDenoise{kRecordedVersion});

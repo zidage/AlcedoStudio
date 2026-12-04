@@ -188,7 +188,9 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
 auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
   // Routing follows the user's explicit selection (CLI > QSettings). This
   // default only applies before any selection exists. Windows uses Vulkan from VK19 (user
-  // decision 2026-11-29, #1036); Linux uses Vulkan when built, else OpenCL.
+  // decision 2026-11-29, #1036); macOS uses Vulkan through MoltenVK from ALDRT phase AL4 (user
+  // decision D1 of 2026-12-03: ALDRT has no Metal kernel); Linux uses Vulkan when built, else
+  // OpenCL.
 #if defined(_WIN32)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
@@ -200,7 +202,9 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
   return std::nullopt;
 #endif
 #elif defined(__APPLE__)
-#if defined(HAVE_METAL)
+#if defined(HAVE_VULKAN)
+  return EditorBackend::Vulkan;
+#elif defined(HAVE_METAL)
   return EditorBackend::Metal;
 #else
   return std::nullopt;
@@ -219,16 +223,14 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 }
 
 auto VulkanStartsEverySession() -> bool {
-#if defined(_WIN32) || defined(__linux__)
+  // macOS too from ALDRT phase AL4 (decision D1): a saved Metal choice is the fallback only, since
+  // a document with ALDRT, the default method, does not render on Metal.
   return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
-#else
-  return false;
-#endif
 }
 
 auto VulkanFallbackBackend(std::optional<EditorBackend> saved) -> std::optional<EditorBackend> {
 #if defined(__APPLE__)
-  // macOS keeps Metal as its default; a saved Vulkan choice that cannot start uses it (VK24).
+  // A macOS Vulkan start that cannot start uses Metal (VK24, ALDRT phase AL4).
   (void)saved;
   if (IsBackendAvailableInThisBuild(EditorBackend::Metal)) {
     return EditorBackend::Metal;

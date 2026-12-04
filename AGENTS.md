@@ -6,7 +6,7 @@ This file provides guidance to AI agents (Kimi, Claude, Codex, etc.) when workin
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated (Windows) and Metal-accelerated (macOS) image processing; OpenCL and CUDA are legacy Windows backends (see "GPU backends" below) and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
+**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated image processing (Windows, and macOS through MoltenVK); Metal on macOS and OpenCL and CUDA on Windows are legacy backends (see "GPU backends" below) and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
 
 ## Execution and Product Rules
 
@@ -32,15 +32,18 @@ If the requested path cannot be implemented, **fail with the real error** and st
 
 ### GPU backends
 
-Windows renders with Vulkan and macOS with Metal (user decisions 2026-11-28 and 2026-11-29,
-tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md`).
+Windows renders with Vulkan (user decisions 2026-11-28 and 2026-11-29, tracking issue #1036, plan
+`docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md`). macOS renders with Vulkan
+through MoltenVK from ALDRT phase AL4 (user decision D1 of 2026-12-03, #1348): ALDRT, the default
+display transform, has no Metal kernel.
 
-- A new GPU operator needs a Vulkan and a Metal implementation. A CUDA or OpenCL implementation is
+- A new GPU operator needs a Vulkan implementation. A Metal, CUDA, or OpenCL implementation is
   not required. On CUDA or OpenCL a plan that contains such an operator fails with an error that
   names the operator and the backend; it does not use a substitute.
 - CUDA and OpenCL are deprecated (archive phases VK23 and VK22); Settings shows them as
   `CUDA (Deprecated)` and `OpenCL (Deprecated)`. OpenCL stays as the start fallback of Vulkan in
-  this release. This start fallback is the only authorized backend fallback:
+  this release. On macOS Settings shows Metal as `Metal (Deprecated)`; it is the start fallback of
+  Vulkan there, and a saved Metal choice is the fallback only (Vulkan starts every session). This start fallback is the only authorized backend fallback:
   a saved or default Vulkan choice starts on the Settings fallback when the Vulkan start fails
   (the context check, or a device start after it), and on the other fallback backend of the build
   when that one cannot start either (#1301). `--editor-backend=vulkan` and every render failure
@@ -61,10 +64,17 @@ tracking issue #1036, plan `docs/roadmap/alcedo_studio/edit/vulkan_compute_backe
   it. A start that finds it writes the Vulkan start override with the category
   `previous_session_crashed` and starts on the fallback backend. The headless host and
   `alcedo-cli` sessions write no marker.
+- ALDRT has a Vulkan implementation only (plan `aldrt_display_transform_plan.md`, #1343). On
+  Metal, OpenCL, and CUDA a plan with ALDRT (method ALDRT, and the Negative Scan form of Film
+  Print, which shows through ALDRT) fails before any GPU start with the error
+  `ALDRT is not implemented on <backend>.`; it does not render ACES 2.0 or another substitute.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
   on Windows). The application always passes the backend of the start. It is to be removed (#488);
-  do not build new code or tests on it.
+  do not build new code or tests on it. A test that renders a default document (ALDRT) uses
+  `test::kDefaultDocumentRenderBackend` (Vulkan) from `tests/support/default_document_render_backend.hpp`;
+  a test of a backend without ALDRT renders a document from
+  `test::CreateDefaultPipelineDocumentWithMethod` (`tests/support/default_document_with_method.hpp`).
 
 ### Make implementation decisions; do not leave "open decisions"
 
@@ -349,7 +359,7 @@ cmd /c scripts\msvc_env.cmd --install build/release --prefix build/install
 cpack --config build/release/CPackConfig.cmake
 ```
 
-### macOS (Metal)
+### macOS
 
 ```bash
 cmake --preset macos_debug

@@ -31,9 +31,9 @@ namespace alcedo::ui::test {
 namespace {
 
 constexpr RawImportLookField kAllFields[] = {
-    RawImportLookField::ExposureEv,        RawImportLookField::Saturation,
-    RawImportLookField::ToneCurvePreset,   RawImportLookField::DrtMethod,
-    RawImportLookField::OpenDrtLookPreset, RawImportLookField::LensCorrection,
+    RawImportLookField::ExposureEv,      RawImportLookField::Saturation,
+    RawImportLookField::ToneCurvePreset, RawImportLookField::DrtMethod,
+    RawImportLookField::LensCorrection,
 };
 
 class RawImportLookSettingsModelTest : public ::testing::Test {
@@ -72,10 +72,9 @@ TEST_F(RawImportLookSettingsModelTest, WithoutStoredKeysTheRowsShowTheAppDefault
   RawImportLookSettingsModel model(settings_file_);
 
   EXPECT_DOUBLE_EQ(model.exposure_ev(), 1.5);
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_EQ(model.tone_curve_preset(), QStringLiteral("cl_digital"));
-  EXPECT_EQ(model.drt_method(), QStringLiteral("open_drt"));
-  EXPECT_EQ(model.open_drt_look_preset(), QStringLiteral("standard"));
+  EXPECT_EQ(model.drt_method(), QStringLiteral("aldrt"));
   EXPECT_FALSE(model.lens_correction());
   EXPECT_FALSE(model.any_modified());
   for (const auto field : kAllFields) EXPECT_FALSE(model.IsModified(field));
@@ -89,7 +88,6 @@ TEST_F(RawImportLookSettingsModelTest, LoadShowsStoredValuesIncludingOnesWritten
   other_writer.SetSaturationPercent(-40.0);
   other_writer.SetToneCurvePreset("kodak_2383");
   other_writer.SetDrtMethod(DrtMethod::Aces20);
-  other_writer.SetOpenDrtLookPreset("umbra");
   other_writer.SetLensCorrection(true);
   EXPECT_DOUBLE_EQ(model.exposure_ev(), 1.5);
 
@@ -101,7 +99,6 @@ TEST_F(RawImportLookSettingsModelTest, LoadShowsStoredValuesIncludingOnesWritten
   EXPECT_DOUBLE_EQ(model.saturation(), -40.0);
   EXPECT_EQ(model.tone_curve_preset(), QStringLiteral("kodak_2383"));
   EXPECT_EQ(model.drt_method(), QStringLiteral("aces_2_0"));
-  EXPECT_EQ(model.open_drt_look_preset(), QStringLiteral("umbra"));
   EXPECT_TRUE(model.lens_correction());
   for (const auto field : kAllFields) EXPECT_TRUE(model.IsModified(field));
   EXPECT_TRUE(model.any_modified());
@@ -113,14 +110,12 @@ TEST_F(RawImportLookSettingsModelTest, PendingEditsWriteNothingUntilApply) {
   EXPECT_TRUE(model.setSaturation(10));
   EXPECT_TRUE(model.setToneCurvePreset(QStringLiteral("linear")));
   EXPECT_TRUE(model.setDrtMethod(QStringLiteral("aces_2_0")));
-  EXPECT_TRUE(model.setOpenDrtLookPreset(QStringLiteral("sylvan")));
   model.setLensCorrection(true);
 
   EXPECT_TRUE(model.exposure_ev_modified());
   EXPECT_TRUE(model.saturation_modified());
   EXPECT_TRUE(model.tone_curve_preset_modified());
   EXPECT_TRUE(model.drt_method_modified());
-  EXPECT_TRUE(model.open_drt_look_preset_modified());
   EXPECT_TRUE(model.lens_correction_modified());
   EXPECT_EQ(StoredKeyCount(), 0);
   EXPECT_EQ(Settings().Read(), RawImportLook{});
@@ -132,7 +127,6 @@ TEST_F(RawImportLookSettingsModelTest, ApplyWritesTheChangedValuesThatTheNextImp
   ASSERT_TRUE(model.setSaturation(-20.4));  // Rounded to the page step of 1.
   ASSERT_TRUE(model.setToneCurvePreset(QStringLiteral("fuji_velvia_50")));
   ASSERT_TRUE(model.setDrtMethod(QStringLiteral("aces_2_0")));
-  ASSERT_TRUE(model.setOpenDrtLookPreset(QStringLiteral("aery")));
   model.setLensCorrection(true);
   EXPECT_DOUBLE_EQ(model.exposure_ev(), 0.73);
   EXPECT_DOUBLE_EQ(model.saturation(), -20.0);
@@ -144,7 +138,6 @@ TEST_F(RawImportLookSettingsModelTest, ApplyWritesTheChangedValuesThatTheNextImp
   EXPECT_FLOAT_EQ(look.saturation, 0.8f);
   EXPECT_EQ(look.tone_curve_preset_id, "fuji_velvia_50");
   EXPECT_EQ(look.drt_method, DrtMethod::Aces20);
-  EXPECT_EQ(look.open_drt_look_preset, "aery");
   EXPECT_TRUE(look.lens_correction);
   EXPECT_TRUE(DescribeRawImportLookError(look).empty());
   // The rows show what apply stored.
@@ -192,7 +185,7 @@ TEST_F(RawImportLookSettingsModelTest, RowResetReturnsThePendingValueAndApplyRem
   ASSERT_TRUE(model.saturation_modified());
 
   EXPECT_TRUE(model.resetRow(QStringLiteral("saturation")));
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_FALSE(model.saturation_modified());
   EXPECT_TRUE(model.lens_correction_modified());
   EXPECT_TRUE(Contains(RawImportLookField::Saturation));  // Pending until apply.
@@ -214,7 +207,6 @@ TEST_F(RawImportLookSettingsModelTest, ResetAllAndApplyRemoveEveryKey) {
   stored.SetSaturationPercent(0.0);
   stored.SetToneCurvePreset("strong_contrast");
   stored.SetDrtMethod(DrtMethod::Aces20);
-  stored.SetOpenDrtLookPreset("colorful");
   stored.SetLensCorrection(true);
   RawImportLookSettingsModel model(settings_file_);
   ASSERT_TRUE(model.any_modified());
@@ -228,16 +220,16 @@ TEST_F(RawImportLookSettingsModelTest, ResetAllAndApplyRemoveEveryKey) {
   EXPECT_EQ(Settings().Read(), RawImportLook{});
 }
 
-TEST_F(RawImportLookSettingsModelTest, TheOpenDrtLookStaysWhileAces20IsSelected) {
+// A settings file of before ALDRT reads as ALDRT, the app default (ALDRT plan, section 2.3).
+TEST_F(RawImportLookSettingsModelTest, StoredOpenDrtMethodShowsAldrt) {
+  {
+    QSettings raw(settings_file_, QSettings::IniFormat);
+    raw.setValue(RawImportLookSettings::Key(RawImportLookField::DrtMethod),
+                 QStringLiteral("open_drt"));
+  }
   RawImportLookSettingsModel model(settings_file_);
-  ASSERT_TRUE(model.setOpenDrtLookPreset(QStringLiteral("dystopic")));
-  ASSERT_TRUE(model.setDrtMethod(QStringLiteral("aces_2_0")));
-  EXPECT_EQ(model.open_drt_look_preset(), QStringLiteral("dystopic"));
-  ASSERT_TRUE(model.apply());
-
-  const auto look = Settings().Read();
-  EXPECT_EQ(look.drt_method, DrtMethod::Aces20);
-  EXPECT_EQ(look.open_drt_look_preset, "dystopic");
+  EXPECT_EQ(model.drt_method(), QStringLiteral("aldrt"));
+  EXPECT_FALSE(model.drt_method_modified());
 }
 
 TEST_F(RawImportLookSettingsModelTest, CurveLineIsTheEditorLineOfEachPreset) {
@@ -283,11 +275,10 @@ TEST_F(RawImportLookSettingsModelTest, ARejectedValueKeepsThePreviousValueAndNam
   EXPECT_FALSE(model.setSaturation(-101));
   EXPECT_FALSE(model.setToneCurvePreset(QStringLiteral("film_like")));
   EXPECT_FALSE(model.setDrtMethod(QStringLiteral("film_print")));
-  EXPECT_FALSE(model.setOpenDrtLookPreset(QStringLiteral("custom")));
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_FALSE(model.setDrtMethod(QStringLiteral("open_drt")));
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_EQ(model.tone_curve_preset(), QStringLiteral("cl_digital"));
-  EXPECT_EQ(model.drt_method(), QStringLiteral("open_drt"));
-  EXPECT_EQ(model.open_drt_look_preset(), QStringLiteral("standard"));
+  EXPECT_EQ(model.drt_method(), QStringLiteral("aldrt"));
 
   // An accepted edit clears the error; apply writes the last accepted value only.
   EXPECT_TRUE(model.setSaturation(-100));
@@ -312,23 +303,10 @@ TEST_F(RawImportLookSettingsModelTest, MenusListThePresetsAndMethodsInMenuOrder)
 
   const auto methods = RawImportLookSettingsModel::drt_methods();
   ASSERT_EQ(methods.size(), 2);
-  EXPECT_EQ(methods[0].toMap().value(QStringLiteral("value")), QStringLiteral("aces_2_0"));
-  EXPECT_EQ(methods[0].toMap().value(QStringLiteral("label")), QStringLiteral("ACES 2.0"));
-  EXPECT_EQ(methods[1].toMap().value(QStringLiteral("value")), QStringLiteral("open_drt"));
-  EXPECT_EQ(methods[1].toMap().value(QStringLiteral("label")), QStringLiteral("OpenDRT"));
-
-  const auto looks = RawImportLookSettingsModel::open_drt_look_presets();
-  ASSERT_EQ(looks.size(), static_cast<qsizetype>(RawImportOpenDrtLookPresets().size()));
-  const QStringList expected_labels = {
-      QStringLiteral("Standard"), QStringLiteral("Arriba"), QStringLiteral("Sylvan"),
-      QStringLiteral("Colorful"), QStringLiteral("Aery"),   QStringLiteral("Dystopic"),
-      QStringLiteral("Umbra"),
-  };
-  for (qsizetype i = 0; i < looks.size(); ++i) {
-    EXPECT_EQ(looks[i].toMap().value(QStringLiteral("value")).toString().toStdString(),
-              RawImportOpenDrtLookPresets()[static_cast<size_t>(i)]);
-    EXPECT_EQ(looks[i].toMap().value(QStringLiteral("label")).toString(), expected_labels[i]);
-  }
+  EXPECT_EQ(methods[0].toMap().value(QStringLiteral("value")), QStringLiteral("aldrt"));
+  EXPECT_EQ(methods[0].toMap().value(QStringLiteral("label")), QStringLiteral("ALDRT"));
+  EXPECT_EQ(methods[1].toMap().value(QStringLiteral("value")), QStringLiteral("aces_2_0"));
+  EXPECT_EQ(methods[1].toMap().value(QStringLiteral("label")), QStringLiteral("ACES 2.0"));
 }
 
 }  // namespace

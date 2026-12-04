@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "app/dcp_camera_profile_binding.hpp"
+#include "app/editor_aldrt_fields.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
@@ -707,15 +709,20 @@ auto ParseCat02Update(const nlohmann::json& params) -> Cat02WhiteBalanceUpdate {
   return update;
 }
 
+/// `open_drt`, the method string of a document made before ALDRT, reads as ALDRT (ALDRT plan,
+/// section 2.3, rule 1).
 auto ParseDrtMethod(std::string_view value) -> DrtMethod {
   if (value == "aces_2_0") {
     return DrtMethod::Aces20;
   }
   if (value == "open_drt") {
-    return DrtMethod::OpenDrt;
+    return DrtMethod::Aldrt;
   }
   if (value == "film_print") {
     return DrtMethod::FilmPrint;
+  }
+  if (value == "aldrt") {
+    return DrtMethod::Aldrt;
   }
   throw std::invalid_argument("Unknown odt.method: " + std::string{value});
 }
@@ -743,83 +750,6 @@ auto ParseDrtEotf(std::string_view value) -> DrtEotf {
   if (value == "srgb_piecewise") return DrtEotf::SrgbPiecewise;
   if (value == "gamma_2_2") return DrtEotf::Gamma22;
   throw std::invalid_argument("Unknown odt.encoding_eotf: " + std::string{value});
-}
-
-auto ParseDetailedDrtParameters(const nlohmann::json& value) -> OpenDrtDetailedParams {
-  const auto& object = RequireObject(value, "odt.open_drt.parameters");
-  RejectUnknownKeys(
-      object,
-      {"tn_con",      "tn_sh",      "tn_toe",    "tn_off",       "tn_hcon",     "tn_hcon_pv",
-       "tn_hcon_st",  "tn_lcon",    "tn_lcon_w", "cwp_lm",       "rs_sa",       "rs_rw",
-       "rs_bw",       "pt_lml",     "pt_lml_r",  "pt_lml_g",     "pt_lml_b",    "pt_lmh",
-       "pt_lmh_r",    "pt_lmh_b",   "ptl_c",     "ptl_m",        "ptl_y",       "ptm_low",
-       "ptm_low_rng", "ptm_low_st", "ptm_high",  "ptm_high_rng", "ptm_high_st", "brl",
-       "brl_r",       "brl_g",      "brl_b",     "brl_rng",      "brl_st",      "brlp",
-       "brlp_r",      "brlp_g",     "brlp_b",    "hc_r",         "hc_r_rng",    "hs_r",
-       "hs_r_rng",    "hs_g",       "hs_g_rng",  "hs_b",         "hs_b_rng",    "hs_c",
-       "hs_c_rng",    "hs_m",       "hs_m_rng",  "hs_y",         "hs_y_rng"},
-      "odt.open_drt.parameters");
-  OpenDrtDetailedParams result;
-#define ALCEDO_READ_REQUIRED_ODRT(field)                                    \
-  if (!object.contains(#field)) {                                           \
-    throw std::invalid_argument("Missing odt.open_drt.parameters." #field); \
-  }                                                                         \
-  result.field = ReadFiniteFloat(object.at(#field), "odt.open_drt.parameters." #field)
-  ALCEDO_READ_REQUIRED_ODRT(tn_con);
-  ALCEDO_READ_REQUIRED_ODRT(tn_sh);
-  ALCEDO_READ_REQUIRED_ODRT(tn_toe);
-  ALCEDO_READ_REQUIRED_ODRT(tn_off);
-  ALCEDO_READ_REQUIRED_ODRT(tn_hcon);
-  ALCEDO_READ_REQUIRED_ODRT(tn_hcon_pv);
-  ALCEDO_READ_REQUIRED_ODRT(tn_hcon_st);
-  ALCEDO_READ_REQUIRED_ODRT(tn_lcon);
-  ALCEDO_READ_REQUIRED_ODRT(tn_lcon_w);
-  ALCEDO_READ_REQUIRED_ODRT(cwp_lm);
-  ALCEDO_READ_REQUIRED_ODRT(rs_sa);
-  ALCEDO_READ_REQUIRED_ODRT(rs_rw);
-  ALCEDO_READ_REQUIRED_ODRT(rs_bw);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lml);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lml_r);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lml_g);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lml_b);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lmh);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lmh_r);
-  ALCEDO_READ_REQUIRED_ODRT(pt_lmh_b);
-  ALCEDO_READ_REQUIRED_ODRT(ptl_c);
-  ALCEDO_READ_REQUIRED_ODRT(ptl_m);
-  ALCEDO_READ_REQUIRED_ODRT(ptl_y);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_low);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_low_rng);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_low_st);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_high);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_high_rng);
-  ALCEDO_READ_REQUIRED_ODRT(ptm_high_st);
-  ALCEDO_READ_REQUIRED_ODRT(brl);
-  ALCEDO_READ_REQUIRED_ODRT(brl_r);
-  ALCEDO_READ_REQUIRED_ODRT(brl_g);
-  ALCEDO_READ_REQUIRED_ODRT(brl_b);
-  ALCEDO_READ_REQUIRED_ODRT(brl_rng);
-  ALCEDO_READ_REQUIRED_ODRT(brl_st);
-  ALCEDO_READ_REQUIRED_ODRT(brlp);
-  ALCEDO_READ_REQUIRED_ODRT(brlp_r);
-  ALCEDO_READ_REQUIRED_ODRT(brlp_g);
-  ALCEDO_READ_REQUIRED_ODRT(brlp_b);
-  ALCEDO_READ_REQUIRED_ODRT(hc_r);
-  ALCEDO_READ_REQUIRED_ODRT(hc_r_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_r);
-  ALCEDO_READ_REQUIRED_ODRT(hs_r_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_g);
-  ALCEDO_READ_REQUIRED_ODRT(hs_g_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_b);
-  ALCEDO_READ_REQUIRED_ODRT(hs_b_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_c);
-  ALCEDO_READ_REQUIRED_ODRT(hs_c_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_m);
-  ALCEDO_READ_REQUIRED_ODRT(hs_m_rng);
-  ALCEDO_READ_REQUIRED_ODRT(hs_y);
-  ALCEDO_READ_REQUIRED_ODRT(hs_y_rng);
-#undef ALCEDO_READ_REQUIRED_ODRT
-  return result;
 }
 
 /**
@@ -878,24 +808,14 @@ auto ParseDrtUpdate(const nlohmann::json& params) -> DrtParameterUpdate {
     update.limiting_space = ParseDrtColorSpace(*value, "limiting_space");
   }
   update.peak_luminance = ReadOptionalFloat(object, {"peak_luminance"}, "odt");
+  // The object `open_drt` of a history value of a document made before ALDRT is kept unchanged
+  // and is not read; a value without it removes the stored object (ALDRT plan, section 2.3, rules
+  // 4 and 5).
   if (object.contains("open_drt")) {
-    const auto& open_drt = RequireObject(object.at("open_drt"), "odt.open_drt");
-    RejectUnknownKeys(open_drt,
-                      {"look_preset", "tonescale_preset", "creative_white", "creative_white_limit",
-                       "display_grey_luminance", "hdr_grey_boost", "hdr_purity", "parameters"},
-                      "odt.open_drt");
-    update.look_preset      = ReadOptionalString(open_drt, {"look_preset"}, "odt.open_drt");
-    update.tonescale_preset = ReadOptionalString(open_drt, {"tonescale_preset"}, "odt.open_drt");
-    update.creative_white   = ReadOptionalString(open_drt, {"creative_white"}, "odt.open_drt");
-    update.creative_white_limit =
-        ReadOptionalFloat(open_drt, {"creative_white_limit"}, "odt.open_drt");
-    update.display_grey_luminance =
-        ReadOptionalFloat(open_drt, {"display_grey_luminance"}, "odt.open_drt");
-    update.hdr_grey_boost = ReadOptionalFloat(open_drt, {"hdr_grey_boost"}, "odt.open_drt");
-    update.hdr_purity     = ReadOptionalFloat(open_drt, {"hdr_purity"}, "odt.open_drt");
-    if (open_drt.contains("parameters")) {
-      update.parameters = ParseDetailedDrtParameters(open_drt.at("parameters"));
-    }
+    update.stored_open_drt_json =
+        std::optional<nlohmann::json>{RequireObject(object.at("open_drt"), "odt.open_drt")};
+  } else {
+    update.stored_open_drt_json = std::optional<nlohmann::json>{};
   }
   if (object.contains("film_print")) {
     const auto& film_print = RequireObject(object.at("film_print"), "odt.film_print");
@@ -1027,6 +947,13 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   }
   if (field == "diffusion") {
     return ParseScalarWrite(params, field, "strength");
+  }
+  if (const auto* aldrt = FindEditorAldrtField(field); aldrt != nullptr) {
+    // One ALDRT value: `{"<key of params.aldrt>": number}`. A value outside its range is the
+    // range error of the Model, before any Model changes.
+    auto write = ParseScalarWrite(params, field, EditorAldrtModelKey(*aldrt));
+    CheckAldrtFieldValue(aldrt->aldrt_field, write.value);
+    return write;
   }
   if (field == "film_format") {
     return ParseFilmFormatUpdate(params);

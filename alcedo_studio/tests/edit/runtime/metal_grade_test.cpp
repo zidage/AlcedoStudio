@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "color/color_encoding_math.h"
@@ -50,8 +51,8 @@
 #include "film_grain_colour_statistics.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 #include "oklab_contrast_reference.hpp"
-#include "tone_zone_reference.hpp"
 #include "tone_curve_test_curves.hpp"
+#include "tone_zone_reference.hpp"
 
 namespace alcedo {
 namespace {
@@ -298,7 +299,7 @@ class MetalGradeFixture : public ::testing::Test {
     (void)BindSystemDefaultMetalPresentationDevice();
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     ResetProductLookToIdentity(document_);
     plan_ = GraphCompiler::Compile(document_, prepared_.CompileSource(), RenderRequest{});

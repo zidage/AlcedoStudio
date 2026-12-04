@@ -359,8 +359,9 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
     return code;
   };
 
-  // The start rule of the GUI start (#1284, #1300): --editor-backend as given; on Windows Vulkan
-  // with the saved choice as its fallback; an active Vulkan start override starts on that fallback.
+  // The start rule of the GUI start (#1284, #1300): --editor-backend as given; in a build with
+  // Vulkan (Windows, and macOS since ALDRT phase AL4) Vulkan with the saved choice as its fallback;
+  // an active Vulkan start override starts on that fallback.
   bool start_override_active = false;
   {
     QSettings  settings;

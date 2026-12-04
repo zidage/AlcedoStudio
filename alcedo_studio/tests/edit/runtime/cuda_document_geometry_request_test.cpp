@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/geometry/render_request.hpp"
@@ -111,7 +112,8 @@ class CudaDocumentGeometryRequestFixture : public ::testing::Test {
     if (!HasCudaDevice()) {
       GTEST_SKIP() << "No CUDA device available.";
     }
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     gpu_dag_test::EnsureTestCameraProfile(*document_);
     document_->Geometry().SetCropRect({0.2f, 0.1f, 0.5f, 0.6f});
     document_->Geometry().SetRotationDegrees(7.0f);
@@ -182,7 +184,8 @@ TEST_F(CudaDocumentGeometryRequestFixture,
   EXPECT_EQ(stats.pass.geometry_execute, 1U);
 
   // Reference: a document with the same rotation and no crop. The preview ignores the crop.
-  auto rotated_only = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto rotated_only = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*rotated_only);
   rotated_only->Geometry().SetRotationDegrees(7.0f);
   CudaProductRenderer reference_renderer(ExecutorRole::Interactive, MakeUnpacker());
@@ -193,7 +196,8 @@ TEST_F(CudaDocumentGeometryRequestFixture,
   EXPECT_EQ(preview.size(), expected.size());
   EXPECT_FALSE(preview.size() == cropped.size());
   // The preview frames the whole rotated source, so it is larger than the uncropped source.
-  auto identity = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto identity = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*identity);
   CudaProductRenderer identity_renderer(ExecutorRole::Interactive, MakeUnpacker());
   const auto          uncropped =
@@ -224,7 +228,8 @@ TEST_F(CudaDocumentGeometryRequestFixture,
   EXPECT_EQ(stats.pass.source_h2d_count, 0U);
 
   // Reference: the same source without crop and rotation, in its own lineage.
-  auto identity = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto identity = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*identity);
   CudaProductRenderer identity_renderer(ExecutorRole::Interactive, MakeUnpacker());
   const auto          expected =
@@ -239,7 +244,8 @@ TEST_F(CudaDocumentGeometryRequestFixture,
 }
 
 TEST_F(CudaDocumentGeometryRequestFixture, RotatedFullFrameCropHasNoBorderCorners) {
-  auto rotated = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto rotated = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*rotated);
   rotated->Geometry().SetRotationDegrees(7.0f);
   CudaProductRenderer renderer(ExecutorRole::Interactive, MakeUnpacker());
@@ -247,7 +253,8 @@ TEST_F(CudaDocumentGeometryRequestFixture, RotatedFullFrameCropHasNoBorderCorner
       Render(renderer, *test::FreezeInNewLineage(*rotated), RenderRequest{});
   ASSERT_FALSE(pixels.empty());
   // The frame shrinks inside the rotated source, so the output is smaller than the source.
-  auto identity = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto identity = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*identity);
   CudaProductRenderer identity_renderer(ExecutorRole::Interactive, MakeUnpacker());
   const auto          uncropped =
@@ -283,7 +290,8 @@ TEST(GpuDagCudaDrtProduct, CancelRequestReachesRendererWithoutStageWrite) {
   }
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
   exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CUDA);
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
 
   bool cancel_calls_seen = false;

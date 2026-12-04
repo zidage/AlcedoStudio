@@ -11,7 +11,9 @@
 #include <stdexcept>
 #include <string>
 
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_parameter_write.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/image_geometry_model.hpp"
@@ -376,7 +378,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
   ASSERT_TRUE(ApplyEditorParameterPatch(
       document, odt,
       {{"odt",
-        {{"method", "open_drt"}, {"encoding_space", "p3_d65"}, {"encoding_eotf", "gamma_2_2"}}}},
+        {{"method", "aldrt"}, {"encoding_space", "p3_d65"}, {"encoding_eotf", "gamma_2_2"}}}},
       &error))
       << error;
   nlohmann::json before;
@@ -422,7 +424,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
 
   // Undo of the selection restores the method and the encoding.
   ASSERT_TRUE(ApplyEditorParameterPatch(document, odt, before, &error)) << error;
-  EXPECT_EQ(drt->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(drt->Params().Method(), DrtMethod::Aldrt);
   EXPECT_EQ(drt->Params().EncodingSpace(), DrtColorSpace::P3D65);
 
   // A value outside its range or an unknown identifier reports the error and changes nothing.
@@ -434,7 +436,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
   invalid["film_print"]["negative"] = "no_such_film";
   EXPECT_FALSE(ApplyEditorParameterPatch(document, odt, invalid, &error));
   EXPECT_NE(error.find("no_such_film"), std::string::npos) << error;
-  EXPECT_EQ(drt->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(drt->Params().Method(), DrtMethod::Aldrt);
   EXPECT_FLOAT_EQ(drt->Params().FilmPrint().halation, 3.0f);
 }
 
@@ -603,6 +605,45 @@ TEST(EditorPipelineCommandServiceTest, MaskTargetWriteIsRejected) {
   EXPECT_FALSE(ApplyEditorParameterPatch(document, target, {{"exposure_ev", 3.0}}, &error));
   EXPECT_EQ(error, "Mask parameter targets are rejected until NM3");
   EXPECT_EQ(CanonicalPipelineDocumentJson(document), before);
+}
+
+TEST(EditorPipelineCommandServiceTest, EachAldrtFieldWriteChangesOneJsonKey) {
+  // Each ALDRT value is its own editor field (ALDRT plan, phase AL3). A write of one field targets
+  // the document DRT, changes one key of params.aldrt, and reads back as {"<key>": value}.
+  for (const auto& aldrt : kAldrtFields) {
+    SCOPED_TRACE(std::string{aldrt.field_key});
+    auto        document = CreateDefaultPipelineDocument();
+    std::string error;
+    const auto  target =
+        CompleteCurrentPanelParameterTarget(document, std::string{aldrt.field_key}, &error);
+    ASSERT_TRUE(target.has_value()) << error;
+    EXPECT_EQ(target->owner_kind, EditorParameterOwnerKind::DrtPost);
+    EXPECT_EQ(target->node_id, document.Drt()->Id());
+    EXPECT_TRUE(target->adjustment_instance_id.Empty());
+
+    const auto        before = document.Drt()->Params().ToJson();
+    const auto&       spec   = AldrtFieldSpecOf(aldrt.aldrt_field);
+    const std::string key{spec.key};
+    ASSERT_NE(spec.minimum, spec.default_value);
+    ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.minimum}}, &error))
+        << error;
+    // A new DRT writes the roll-off, which differs from its stored default.
+    auto expected_aldrt = before.at("aldrt");
+    expected_aldrt[key] = spec.minimum;
+    auto after          = document.Drt()->Params().ToJson();
+    ASSERT_TRUE(after.contains("aldrt"));
+    EXPECT_EQ(after.at("aldrt"), expected_aldrt);
+    after["aldrt"] = before.at("aldrt");
+    EXPECT_EQ(after, before);
+
+    nlohmann::json read;
+    ASSERT_TRUE(ReadEditorParameterJson(document, *target, &read, &error)) << error;
+    EXPECT_EQ(read, (nlohmann::json{{key, spec.minimum}}));
+    // The default value writes the bytes of before again.
+    ASSERT_TRUE(ApplyEditorParameterPatch(document, *target, {{key, spec.default_value}}, &error))
+        << error;
+    EXPECT_EQ(document.Drt()->Params().ToJson(), before);
+  }
 }
 
 TEST(EditorPipelineCommandServiceTest, CompleteCurrentPanelRoutesClarityToDrtPost) {

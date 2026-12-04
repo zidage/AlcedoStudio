@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -14,10 +15,12 @@
 #include <vector>
 
 #include "app/document_transfer.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "edit/graph/adjustment_ownership.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
@@ -265,18 +268,31 @@ void AppendDrtParameterChanges(const PipelineDocument& root, const TransferDrtPo
   }
   std::string error;
   if (drt_post.params.has_value()) {
-    // The package holds the stored DRT params: the output transform, the diffusion strength, and
-    // the film format. History records them as three editor fields, "odt" (output transform
-    // only), "diffusion" ({"strength"}), and "film_format" ({"film_format"}), so each field gets
-    // its own change. A package made before the film format reads 35mm.
+    // The package holds the stored DRT params: the output transform, the diffusion strength, the
+    // film format, and the ALDRT values. History records them as editor fields of their own:
+    // "odt" (output transform only), "diffusion" ({"strength"}), "film_format"
+    // ({"film_format"}), and one field for each ALDRT value ({"<key of params.aldrt>"}), so each
+    // field that differs gets its own change. A package made before the film format reads 35mm,
+    // and one made before ALDRT has the stored default ALDRT values. A package made before ALDRT
+    // applies as an ALDRT document: its method `open_drt` reads as ALDRT, and its OpenDRT object
+    // is not written, so the `odt` change writes `aldrt` (ALDRT plan, section 2.3, rules 5 and 7).
     DrtParamsModel package_params;
     package_params.LoadJson(*drt_post.params);
-    const std::pair<std::string, nlohmann::json> fields[] = {
+    DrtParameterUpdate without_stored_open_drt;
+    without_stored_open_drt.stored_open_drt_json = std::optional<nlohmann::json>{};
+    package_params.ApplyUpdate(std::move(without_stored_open_drt));
+    std::vector<std::pair<std::string, nlohmann::json>> fields = {
         {"odt", package_params.OutputTransformJson()},
         {"diffusion", nlohmann::json{{"strength", package_params.DiffusionStrength()}}},
         {"film_format",
          nlohmann::json{{"film_format", std::string{FilmFormatId(package_params.FilmFormat())}}}},
     };
+    const AldrtParams package_aldrt = package_params.Aldrt();
+    for (const auto& aldrt : kAldrtFields) {
+      fields.emplace_back(std::string{aldrt.field_key},
+                          nlohmann::json{{std::string{EditorAldrtModelKey(aldrt)},
+                                          AldrtFieldValue(package_aldrt, aldrt.aldrt_field)}});
+    }
     for (const auto& [field_key, after_value] : fields) {
       EditorParameterTarget target;
       target.owner_kind = EditorParameterOwnerKind::DrtPost;

@@ -11,6 +11,7 @@
 #include <span>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "diffusion_filter_reference.hpp"
 #include "edit/graph/diffusion_filter_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -107,7 +108,8 @@ class OpenClDiffusionFilterFixture : public ::testing::Test {
   /// Run a full-frame render of @p linear with a new document at @p strength.
   auto Run(const std::vector<Rgb>& linear, std::uint32_t width, std::uint32_t height,
            float strength) -> std::vector<Rgba> {
-    auto document = CreateDefaultPipelineDocument();
+    auto document =
+        ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
     document.Drt()->Params().ApplyDiffusionStrength(strength);
     SetFullFrame(width, height);
     return Render(document, linear, false);
@@ -236,7 +238,8 @@ TEST_F(OpenClDiffusionFilterFixture, RoiRenderSamplesThePublishedFullFrameScatte
   constexpr std::uint32_t kRoiSize = 128;
   // The bright patch sits left of the ROI; its glow must still reach into the ROI.
   const auto              linear   = PatchField(kWidth, kHeight, 76, 90, 8);
-  auto                    document = CreateDefaultPipelineDocument();
+  auto                    document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(0.8f);
 
   SetFullFrame(kWidth, kHeight);
@@ -273,7 +276,8 @@ TEST_F(OpenClDiffusionFilterFixture, RoiRenderSamplesThePublishedFullFrameScatte
 TEST_F(OpenClDiffusionFilterFixture, RoiRenderWithoutPublishedScatterDoesNotPublishOne) {
   constexpr std::uint32_t kWidth   = 128;
   constexpr std::uint32_t kHeight  = 96;
-  auto                    document = CreateDefaultPipelineDocument();
+  auto                    document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(0.5f);
   const auto linear = PatchField(64, 64, 20, 20, 4);
   SetView({kWidth, kHeight}, {64, 64}, Matrix3x3::Translate(32.0f, 16.0f));
@@ -290,7 +294,8 @@ TEST_F(OpenClDiffusionFilterFixture, PreviewAndFullResolutionReadTheSameGlow) {
   constexpr std::uint32_t kHeight  = 192;
   // The patch is aligned to the 2 x 2 preview blocks, so the preview input is exact.
   const auto              linear   = PatchField(kWidth, kHeight, 124, 92, 8);
-  auto                    document = CreateDefaultPipelineDocument();
+  auto                    document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(1.0f);
 
   SetFullFrame(kWidth, kHeight);

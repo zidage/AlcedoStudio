@@ -8,11 +8,15 @@
 // tests/resources/compat/raw_project_abdb000c8.alcd was packed by build abdb000c8 (main before
 // raster input). It holds one CI RAW image with one exposure commit. The JSON beside it records
 // the committed document of that build and the render hash of
-// support/project_compat_render.hpp on the build that render_hash_commit names. The render
-// executor sets no backend, so it uses the default Auto preference (to be removed, issue #488),
-// which takes OpenCL first on Windows: the hash is an OpenCL render on the NVIDIA GeForce RTX
-// 3080 Laptop GPU of a Windows CUDA build, so only a CUDA build compares it. Every build checks
-// that the project opens with the same document and renders.
+// support/project_compat_render.hpp on the build that render_hash_commit names. That hash is an
+// OpenDRT render; the document reads as ALDRT from ALDRT phase AL4, so no build compares it any
+// more. Every build checks that the project opens with the same document and renders on Vulkan.
+//
+// tests/resources/compat/raw_project_0_3_8_open_drt.alcd was written by Alcedo Studio 0.3.8 (the
+// release install of main cc4154892, through alcedo-cli on Vulkan): it imported the same CI RAW
+// image and wrote five `odt` history rows on the import root: look Arriba, tonescale Custom,
+// Rec.2020 with ST 2084 at 1000 nits, method ACES 2.0, and method OpenDRT again
+// (aldrt_display_transform_plan.md, phase AL4, step 4).
 
 #include <duckdb.h>
 #include <gtest/gtest.h>
@@ -28,14 +32,19 @@
 #include <system_error>
 #include <vector>
 
+#include "../support/storage_test_access.hpp"
+#include "app/pipeline_root_state.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
+#include "edit/graph/aldrt_params.hpp"
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/edit_commit_attribution.hpp"
 #include "edit/history/mini_git_working_history.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/mask/mask_asset.hpp"
+#include "edit/pipeline/pipeline_accelerator.hpp"
 #include "image/color_label.hpp"
 #include "image/image.hpp"
 #include "json.hpp"
@@ -46,7 +55,6 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
-#include "../support/storage_test_access.hpp"
 
 namespace alcedo {
 namespace {
@@ -110,13 +118,12 @@ TEST(ProjectCompatibilityTest, ProjectWrittenByCurrentMainOpensAndRendersUnchang
     EXPECT_EQ(snapshot->Document().ToJson(), expected.at("committed_document"));
     EXPECT_FALSE(snapshot->Document().Develop()->Params().RasterInput().has_value());
 
-    const auto hash = test::RenderCommittedElementHash(pipelines, *project.GetImagePoolService(),
-                                                       element_id, image_id);
+#ifdef HAVE_VULKAN
+    // The document reads as ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
+    const auto hash =
+        test::RenderCommittedElementHash(pipelines, *project.GetImagePoolService(), element_id,
+                                         image_id, AcceleratorBackendPreference::Vulkan);
     EXPECT_NE(hash, 0u);
-#ifdef HAVE_CUDA
-    // The recorded hash is an OpenCL render (see the file comment); other backends and devices
-    // round differently.
-    EXPECT_EQ(std::to_string(hash), expected.at("render_hash").get<std::string>());
 #endif
   }
   std::filesystem::remove_all(workspace, ec);
@@ -441,6 +448,113 @@ TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds
     test::ExpectStorageInvariants(*project.GetStorage());
   }
   std::filesystem::remove_all(workspace, ec);
+}
+
+/// The DRT params of the node `drt` of @p document JSON.
+auto DrtParamsOf(const nlohmann::json& document) -> nlohmann::json {
+  for (const auto& node : document.at("nodes")) {
+    if (node.at("id") == "drt") return node.at("params");
+  }
+  ADD_FAILURE() << "the document has no node drt";
+  return {};
+}
+
+/// Unpack the 0.3.8 fixture to @p workspace and point its image at the CI RAW file.
+void UnpackVersion038Project(const std::filesystem::path& workspace, std::filesystem::path* db_path,
+                             std::filesystem::path* meta_path) {
+  std::error_code ec;
+  std::filesystem::remove_all(workspace, ec);
+  QString error;
+  ASSERT_TRUE(project_pack::UnpackProjectToWorkspace(
+      CompatDir() / "raw_project_0_3_8_open_drt.alcd", workspace, QStringLiteral("Compat"), db_path,
+      meta_path, &error))
+      << error.toStdString();
+  RewriteImagePath(*db_path, std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles" /
+                                 "tag @ryanbreitkreutz - free raws from @signatureeditsco "
+                                 "-_DSC0135.ARW");
+}
+
+constexpr sl_element_id_t kVersion038ElementId = 1;
+
+// ALDRT plan, section 2.3: the root of a 0.3.8 document (method `open_drt`) decodes with full
+// validation, its root id is the stored one, and it reads as ALDRT with its stored OpenDRT object.
+TEST(ProjectCompatibilityTest, StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId) {
+  const test::TestTempDirectory temp_dir;
+  TimeProvider::Refresh();
+  std::filesystem::path db_path;
+  std::filesystem::path meta_path;
+  UnpackVersion038Project(temp_dir.Path() / "alcedo_project_compat_038", &db_path, &meta_path);
+  const auto root_ids = QueryDatabaseFileText(db_path, kRootIdsSql);
+  const auto stored_root_id =
+      QueryDatabaseFileText(db_path, "SELECT root_id FROM ImageEditState WHERE element_id = " +
+                                         std::to_string(kVersion038ElementId));
+  ASSERT_FALSE(stored_root_id.empty());
+  {
+    ProjectService project(db_path, meta_path);
+    auto guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+    auto lock  = guard.Lock();
+    CommitGraphStore store(guard.conn_);
+    const auto       loaded = store.LoadGraph(kVersion038ElementId);
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->GetRootId().ToString(), stored_root_id);
+    const auto encoded =
+        store.GetRootSerializedPipelineState(kVersion038ElementId, loaded->GetRootId());
+    ASSERT_TRUE(encoded.has_value());
+    const auto root = TryDecodeRootState(*encoded, kVersion038ElementId, loaded->GetRootId());
+    ASSERT_TRUE(root.has_value()) << "the root does not serialize to its stored bytes";
+    const auto drt = root->document.Drt()->Params().Params();
+    EXPECT_EQ(drt.method, DrtMethod::Aldrt);
+    ASSERT_TRUE(drt.stored_open_drt_json.has_value());
+    EXPECT_EQ(drt.stored_open_drt_json->at("look_preset"), "standard");
+    EXPECT_EQ(DrtParamsOf(root->document.ToJson()).at("method"), "open_drt");
+    // The five history rows of field odt.
+    EXPECT_EQ(loaded->CommitCount(), 5u);
+  }
+  {
+    ProjectService project(db_path, meta_path);
+    project.SaveProject(meta_path);
+  }
+  EXPECT_EQ(QueryDatabaseFileText(db_path, kRootIdsSql), root_ids);
+}
+
+// The committed head of the 0.3.8 document reads as ALDRT with the stored encoding and its stored
+// OpenDRT object, writes the bytes of 0.3.8, and renders on Vulkan with the stored default ALDRT
+// values.
+TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak) {
+  const test::TestTempDirectory temp_dir;
+  TimeProvider::Refresh();
+  std::filesystem::path db_path;
+  std::filesystem::path meta_path;
+  UnpackVersion038Project(temp_dir.Path() / "alcedo_project_compat_038_head", &db_path, &meta_path);
+  ProjectService      project(db_path, meta_path);
+  PipelineMgmtService pipelines(project.GetStorage());
+  const auto          snapshot = pipelines.AcquireCommittedSnapshot(kVersion038ElementId);
+  ASSERT_NE(snapshot, nullptr);
+  const auto drt = snapshot->Document().Drt()->Params().Params();
+  EXPECT_EQ(drt.method, DrtMethod::Aldrt);
+  EXPECT_EQ(drt.encoding_space, DrtColorSpace::Rec2020);
+  EXPECT_EQ(drt.encoding_eotf, DrtEotf::St2084);
+  EXPECT_FLOAT_EQ(drt.peak_luminance, 1000.0f);
+  EXPECT_EQ(drt.aldrt, AldrtStoredDefaults());
+  ASSERT_TRUE(drt.stored_open_drt_json.has_value());
+  EXPECT_EQ(drt.stored_open_drt_json->at("look_preset"), "arriba");
+  EXPECT_EQ(drt.stored_open_drt_json->at("tonescale_preset"), "custom");
+  const auto params = DrtParamsOf(snapshot->Document().ToJson());
+  EXPECT_EQ(params.at("method"), "open_drt");
+  EXPECT_EQ(params.at("encoding_eotf"), "st2084");
+
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles" /
+                        "tag @ryanbreitkreutz - free raws from @signatureeditsco -_DSC0135.ARW";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "CI RAW fixture is missing (Git LFS): " << raw_path.string();
+  }
+#ifdef HAVE_VULKAN
+  const auto image_id = static_cast<image_id_t>(1);
+  EXPECT_NE(test::RenderCommittedElementHash(pipelines, *project.GetImagePoolService(),
+                                             kVersion038ElementId, image_id,
+                                             AcceleratorBackendPreference::Vulkan),
+            0u);
+#endif
 }
 
 /// Element ids of the comma-separated text of kElementIdsSql.

@@ -118,8 +118,8 @@ struct EditorEntryResetWrite {
  *        camera profile (#911, dcp_profile_tone_curve_study.md, section 11).
  *
  * The RGB curve follows a profile curve while the Develop reference is bound, its profile has a
- * `ProfileToneCurve`, `profile_tone` (the Tone Curve switch) is on, and the DRT method is ACES
- * 2.0 or OpenDRT; the followed points are ProfileToneCurvePoints of the curve and the method. An
+ * `ProfileToneCurve`, `profile_tone` (the Tone Curve switch) is on, and the DRT method is ALDRT
+ * or ACES 2.0; the followed points are ProfileToneCurvePoints of the curve and the method. An
  * edit of `camera_profile_file` or of the DRT method changes the followed curve:
  *
  * - Entry (no followed curve before, one after): the RGB curve takes the followed points, whatever
