@@ -682,9 +682,9 @@ TEST_F(AutomationEditorE2ETest, EditsPersistAfterSessionRestart) {
   ASSERT_FALSE(project_path.isEmpty());
   OpenPhoto();
   ASSERT_GT(std::abs(Value(QStringLiteral("exposure")) - 0.75), 0.1);
-  ASSERT_GT(std::abs(Value(QStringLiteral("saturation")) - 15), 1);
+  ASSERT_GT(std::abs(Value(QStringLiteral("saturation")) - 25), 1);
   Set(QStringLiteral("exposure"), 0.75);
-  Set(QStringLiteral("saturation"), 15);
+  Set(QStringLiteral("saturation"), 25);
   const QJsonObject history = Result(QStringLiteral("editor.history"));
   EXPECT_TRUE(Result(QStringLiteral("editor.close")).value("closed").toBool());
   Stop();
@@ -692,7 +692,7 @@ TEST_F(AutomationEditorE2ETest, EditsPersistAfterSessionRestart) {
   ASSERT_TRUE(StartWithProject(project_path));
   OpenPhoto();
   EXPECT_NEAR(Value(QStringLiteral("exposure")), 0.75, 1e-6);
-  EXPECT_NEAR(Value(QStringLiteral("saturation")), 15, 1e-4);
+  EXPECT_NEAR(Value(QStringLiteral("saturation")), 25, 1e-4);
   const QJsonObject reopened = Result(QStringLiteral("editor.history"));
   EXPECT_EQ(reopened.value("head_commit"), history.value("head_commit"));
   EXPECT_EQ(reopened.value("commits").toArray().size(), history.value("commits").toArray().size());
