@@ -1718,6 +1718,11 @@ Alcedo 将改用 %1。</translation>
         <translation>OpenCL（即将弃用）</translation>
     </message>
     <message>
+        <location line="+3"/>
+        <source>Metal (Deprecated)</source>
+        <translation>Metal（即将弃用）</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>Vulkan cannot start on this computer.
 
@@ -4183,8 +4188,8 @@ Original source files on disk will be kept.</source>
         <translation>画幅</translation>
     </message>
     <message>
-        <source>The display transform changes the scene-linear image into the image on the display. ALDRT, ACES 2.0, and OpenDRT map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
-        <translation>显示变换把场景线性的图像变成显示器上的图像。ALDRT、ACES 2.0 和 OpenDRT 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
+        <source>The display transform changes the scene-linear image into the image on the display. ALDRT and ACES 2.0 map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
+        <translation>显示变换把场景线性的图像变成显示器上的图像。ALDRT 和 ACES 2.0 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
     </message>
     <message>
         <source>The film that records the scene. Its spectral sensitivity, characteristic curves, dyes, sharpness, and grain come from the published data of the film. A negative film makes a print or a scan; a reversal (slide) film shows on a light table.</source>
@@ -10792,12 +10797,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>胶片</translation>
     </message>
     <message>
-        <source>ACES 2.0</source>
-        <translation>ACES 2.0</translation>
+        <source>ALDRT</source>
+        <translation>ALDRT</translation>
     </message>
     <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ACES 2.0</source>
+        <translation>ACES 2.0</translation>
     </message>
     <message>
         <source>Standard</source>
@@ -10840,8 +10845,8 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>没有 ID 为 %1 的色调曲线预设。</translation>
     </message>
     <message>
-        <source>The display transform must be ACES 2.0 or OpenDRT.</source>
-        <translation>显示变换必须是 ACES 2.0 或 OpenDRT。</translation>
+        <source>The display transform must be ALDRT or ACES 2.0.</source>
+        <translation>显示变换必须是 ALDRT 或 ACES 2.0。</translation>
     </message>
     <message>
         <source>No OpenDRT look preset has the id %1.</source>

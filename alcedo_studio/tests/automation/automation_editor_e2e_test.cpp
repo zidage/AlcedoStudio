@@ -358,13 +358,13 @@ TEST_F(AutomationFilmPrintE2ETest, LeavingFilmPrintSetsFilmGrainToZeroAndAStored
   commits = CommitCount();
   const QJsonObject leave =
       Result(QStringLiteral("editor.set"),
-             QJsonObject{{"field", "odt"}, {"value", QJsonObject{{"method", "open_drt"}}}});
+             QJsonObject{{"field", "odt"}, {"value", QJsonObject{{"method", "aldrt"}}}});
   EXPECT_DOUBLE_EQ(leave.value("values").toObject().value("film_grain").toDouble(-1), 0.0);
   EXPECT_EQ(CommitCount(), commits + 2);
   EXPECT_DOUBLE_EQ(Value(QStringLiteral("film_grain")), 0.0);
   EXPECT_EQ(DisplayTransformItemText(
                 Result(QStringLiteral("adjustments.items"), QJsonObject{{"element_id", element_}})),
-            QStringLiteral("OpenDRT"));
+            QStringLiteral("ALDRT"));
   Stop();
 }
 

@@ -68,7 +68,8 @@ TEST_F(OpenClNm2QualificationFixture, BackgroundMultiGradeRenderPreservesEditorC
 }
 
 TEST_F(OpenClNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) {
-  document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  document_ = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document_);
   multi_grade_test::ResetGradeLookToIdentity(*document_->PrimaryGrade());
   ResetRenderers();

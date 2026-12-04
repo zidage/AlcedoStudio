@@ -2,7 +2,8 @@
 
 Date: 2026-12-03
 
-Status: **AL1, AL2, and AL3 complete** (2026-12-03; see their completion records). AL4 and AL5 are planned.
+Status: **AL1, AL2, AL3, and AL4 complete** (2026-12-03; see their completion records; the macOS start of AL4
+waits for the confirmation of the user). AL5 is planned.
 
 Tracking: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343). Section 12 lists the phase issues.
 
@@ -320,7 +321,7 @@ phase can land as several pull requests in one GitHub stack; the split is the de
 | AL1 | ALDRT renders on Vulkan at the speed of OpenDRT | `edit/graph`, `edit/runtime/drt`, `edit/runtime/vulkan` | L1, L3, L4 | 2600 to 4000 | Complete |
 | AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Complete |
 | AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Complete |
-| AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Planned |
+| AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Complete |
 | AL5 | Archive of the OpenDRT code | all backends, docs | AL4 | 1700 to 3100 | Planned |
 
 A moved file counts by its changed lines, not by its length. The lab deliverables of section 5.1 are
@@ -988,11 +989,180 @@ returns the error of today; the reinterpretation adds no new failure.
 
 **Exit criteria**
 
-- [ ] The named tests pass.
-- [ ] The 0.3.8 project opens with each root id valid.
+- [x] The named tests pass (on Windows; the macOS test is for the Mac).
+- [x] The 0.3.8 project opens with each root id valid.
 - [ ] The user confirms the macOS start.
 
 **Expected diff:** 2200 to 3900 lines.
+
+##### Phase AL4 completion record (2026-12-03)
+
+**Status:** complete on Windows. A stored `open_drt` document reads as ALDRT in each reader, keeps its encoding
+fields, its bytes, and its root id, and renders with the default ALDRT values. A new RAW document and a new
+scene-linear raster document have method ALDRT; the method list is ALDRT, ACES 2.0, Film Print. macOS starts on
+Vulkan every session (decision D1). The macOS start and the Metal test files are not run in this phase (no Mac);
+the exit criterion "the user confirms the macOS start" stays open for the user.
+
+Source revision and branch: `feature/aldrt-al4-default` on `feature/aldrt-al3-sliders`.
+
+**Step 1: the thumbnail cache key (section 4).** The inference is true: the disk cache key of
+`ThumbnailService::BuildDiskCacheKey` is the project, the element, the resolution, the committed history label
+(`CommittedHistoryLabel`), and `kDiskCacheSchemaVersion`; no part of it changes with the rendering code. The
+history label of a stored OpenDRT document does not change in AL4 (rule 4), so the owner operation of rule 8 is
+the cache schema of `ThumbnailService`: `kDiskCacheSchemaVersion` 3 to 4. An entry of schema 3 does not serve; the
+first request of the new version renders and stores an entry of schema 4. The memory cache is per process.
+
+**Implemented behavior**
+
+- `DrtPayload::stored_open_drt_json` (`std::optional<nlohmann::json>`), documented at its definition (purpose,
+  owner, lifetime, no reads). `DrtPayload::method` defaults to `Aldrt`. `MethodFromString` reads `aces_2_0` and
+  `film_print` as themselves and every other string (`open_drt`, `aldrt`, missing, unknown) as `Aldrt`.
+  `LoadJson` keeps the object `open_drt` verbatim and reads no OpenDRT value into the payload.
+  `OutputTransformJson` writes the method string `open_drt` for `Aldrt` with a stored object, `aldrt` without
+  one, and the stored object unchanged under `open_drt`. nlohmann's `dump` is canonical (sorted keys, shortest
+  round-trip doubles), so a stored document serializes to its bytes.
+- `DrtParameterUpdate::stored_open_drt_json` (`std::optional<std::optional<json>>`: keep, set, or remove) and
+  the dirty bit `DrtDirty::StoredOpenDrt`. `ParseDrtUpdate` sets it from each `odt` value: the object of the
+  value, or none. An ALDRT slider write does not set it (rule 6). `ParseDetailedDrtParameters` and
+  `DetailedToJson` / `DetailedFromJson` are removed: their only input was the OpenDRT object, which is now kept
+  verbatim.
+- `DocumentTransferPlanner`: the DRT package of before loads as ALDRT, and its stored object is removed before
+  the `odt` change, so a package or preset of before writes `aldrt` and the encoding fields (rule 7). A preset
+  file applies through the planner; `preset_file.cpp` is unchanged.
+- Catalog and panel: method options `aldrt` (ALDRT, the default), `aces_2_0`, `film_print`. The OpenDRT
+  options (`look_preset`, `tonescale_preset`, `creative_white`), their projection, the panel section "OpenDRT",
+  and the snapshot keys are removed. `OdtModelToUi` shows each method other than ACES 2.0 and Film Print as
+  `aldrt`. The remembered film print JSON (`EditorBehaviorPreferences`) writes method `film_print` through the
+  catalog and needs no change.
+- Import look: `RawImportLook::open_drt_look_preset`, `RawImportOpenDrtLookPresets()`, the setting
+  `openDrtLookPreset`, and the row "OpenDRT Look" are removed. A stored `import/look/drtMethod` of `open_drt`
+  reads as ALDRT; the menu lists ALDRT and ACES 2.0. `kDefaultPipelineDrtMethod = DrtMethod::Aldrt`; a
+  scene-linear raster document has ALDRT, a display-referred one keeps ACES 2.0.
+- Labels: the adjustment transfer item and the history text say "ALDRT"; `alcedo_main_zh_CN.ts` has the new
+  strings ("Metal（即将弃用）", the info text, the import look error).
+- macOS (D1): `DefaultEditorBackendForPlatform` gives Vulkan when the build has Vulkan;
+  `VulkanStartsEverySession` is true when Vulkan is in the build (Windows, macOS, and Linux);
+  `VulkanFallbackBackend` gives Metal on macOS. Settings shows `Metal (Deprecated)`, lists the fallback only
+  (Metal) as on Windows, and keeps a saved Metal choice as the fallback. `AGENTS.md` and
+  `vulkan_compute_backend_plan.md` (A10, section 1.4, the macOS row of section 2.2.1) record it.
+- `ThumbnailDiskCacheService::MakeKeyHashString` is public, so the thumbnail test writes an index entry of
+  schema 3.
+
+**Step 6 and 7: the tests that render a default document.** The list of step 6 is in the phase issue
+(comment of 2026-12-03). The selected change of each test:
+
+| Change | Tests |
+| --- | --- |
+| Vulkan (`test::kDefaultDocumentRenderBackend`, `test::MakeDefaultDocumentRenderExecutor`) | `ThumbnailServiceTest`, `ThumbnailCommittedRenderTest`, `ExportServiceTest`, `LibraryHistoryAndExportTest`, `ExecutorSnapshotRenderTest`, `ExecutorIsolationTest`, `BackgroundRenderIsolationTest`, `LutEncodingRenderPathsTest`, `CiRawWorkflowTest`, `ImportPipelineDocumentTest`, `ProjectCompatibilityTest` (`RenderCommittedElementHash` takes the backend), `AlbumBackendThumbnailTest`, `EditorPreviewPresentTrajectoryTest` and `EditorRealRawGpuE2eTest` (default backend Vulkan), `AutomationEditorE2ETest` and the other editor E2E tests of its fixture (`--editor-backend vulkan`), `AutomationGuiSessionTest` (Vulkan first). The renderer visitors of the executor and isolation tests get a Vulkan branch. |
+| ACES 2.0 (`test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20)`): a stage in front of the DRT | the develop, grade, mask, multi-grade, diffusion, LLF, NM2, plan cache, result cache, scope, geometry request, and denoise fixtures of CUDA, OpenCL, and Metal; `PipelineDocumentRenderTest`; `AiDenoiseRenderTest`; `EditorSessionRenderSchedulerPortTest` (CUDA fixture); `EditorComparisonLargeRawPairTest`; the Metal full pipeline preview and the OpenCL/CUDA full pipeline benchmark |
+| `DrtMethod::OpenDrt` explicit: the OpenDRT kernel (AL5 archives these tests) | the OpenDRT output tests of `cuda_drt_product_test.cpp`, `opencl_drt_product_test.cpp`, `metal_drt_test.cpp` |
+| Stored render hash removed | `ProjectWrittenByCurrentMainOpensAndRendersUnchanged`: the stored hash was an OpenDRT render; the test renders on Vulkan and keeps its other assertions |
+| Registration removed | the ctest `EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped`: CUDA cannot render a RAW document; the Vulkan trajectory stays |
+| Own fixture | `FailedRenderOfCommitAnswersWithoutWaitingForTimeout`: `AutomationGuiSessionWithoutAldrtTest` opens on OpenCL, Metal, or CUDA with the import look ACES 2.0 (a temporary INI directory), so the first frame renders and the ALDRT write fails the later frames |
+| Expected values | `PipelineDocumentCheckpointTest` (a document of before applies `DefaultOpenDrtParamsOfBeforeJson`), `DrtFilmPrintModelTest`, `PipelineMapperTest`, `AdjustmentTransferCatalogTest`, `EditorPipelineCommandServiceTest`, `PipelineHistoryApplierTest`, the profile tone entry history tests, `EditorDisplayTransformSnapshotQmlTest`, `RawImportLookSettings*Test`, `ImportServiceTest`, `AutomationEditorE2ETest`, `AutomationGuiSessionTest` |
+
+**Primary success call chain**
+
+```text
+project open (0.3.8 package) -> PipelineMgmtService::LoadHistorySnapshot -> TryDecodeRootState
+  -> PipelineDocument load -> DrtParamsModel::LoadJson (method "open_drt" -> Aldrt; stored_open_drt_json =
+     the object; encoding_space, encoding_eotf, peak_luminance, limiting_space kept)
+  -> serialize -> OutputTransformJson ("open_drt" + the object verbatim) -> ComputeRootId equals the stored id
+  -> render: DrtOutputResolver::ResolveNode (ALDRT, default ALDRT values, the stored encoding)
+  -> Vulkan DRT pass (DrtDisplayPixel, method ALDRT) -> viewport / thumbnail / export
+first settled odt write -> ParseDrtUpdate (stored_open_drt_json = remove) -> ApplyUpdate (StoredOpenDrt)
+  -> document writes "aldrt"; history row before value has the object
+Undo -> ParseDrtUpdate (before value: the object) -> stored object back -> the document bytes of before
+RAW import -> RawImportLookSettings::Read ("aldrt" or "open_drt" -> Aldrt) -> CreateRawImportPipelineDocument
+  (kDefaultPipelineDrtMethod) -> ALDRT root
+thumbnail -> ThumbnailService::BuildDiskCacheKey (history label, schema 4) -> schema 3 entry misses -> render
+  -> entry of schema 4 stored -> next service hits
+macOS start -> ChooseEditorBackendForStart -> VulkanStartsEverySession -> Vulkan, fallback Metal
+  -> EditorBackendStartCandidates -> StartFirstEditorBackend
+```
+
+**Primary failure call chain**
+
+```text
+history value of odt with an invalid peak_luminance -> ParseDrtUpdate -> the error of before; no new failure
+odt write with look_preset -> catalog -> "look_preset" is not a key of odt -> rejected, no commit
+default document on OpenCL, CUDA, or Metal -> DrtPostExecutor -> "ALDRT is not implemented on <backend>."
+  -> the render fails with this error (section 2.6)
+macOS Vulkan start fails -> the start fallback Metal (A10) -> a new document fails with the error above
+```
+
+**Tests** (debug build `build/debug`, run directly; logs in `build/tmp/aldrt_al4/`)
+
+| Test | Binary | Result |
+| --- | --- | --- |
+| `StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId`, `StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak` (the 0.3.8 package `tests/resources/compat/raw_project_0_3_8_open_drt.alcd`: an Arriba look, a custom tonescale, Rec.2020 ST 2084 1000 nits, and 5 history rows of field `odt`) | `ProjectCompatibilityTest` | PASS |
+| `StoredOpenDrtDocumentReadsAsAldrtAndWritesItsBytes`, `StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak`, `AcesAndFilmPrintDocumentsOfBeforeKeepTheirObjectAndMethod`, `MissingOrUnknownMethodReadsAsAldrt`, `AldrtValueWriteKeepsTheStoredObjectAndTheMethodString`, `OdtUpdateReplacesTheStoredObjectAndMarksOnlyItsField` | `GpuDagModelGraphTest` | PASS |
+| `StoredOpenDrtParametersDoNotChangeTheResolvedTransform` | `GpuDagModelGraphTest` | PASS |
+| `FirstOdtWriteRemovesTheStoredObjectAndUndoRestoresIt`, `AldrtSliderWriteKeepsTheStoredObject`, `UndoAndRedoAcrossStoredOdtHistoryRowsKeepTheDocumentBytes` | `EditorSessionHistoryPortTest` | PASS |
+| `PresetOfBeforeAppliesAsAldrtWithDefaultValues` | `DocumentTransferTest` | PASS |
+| `ImportLookOpenDrtReadsAsAldrt`; `StoredOpenDrtMethodShowsAldrt` | `RawImportLookSettingsTest`; `RawImportLookSettingsModelTest` | PASS |
+| `ThumbnailOfAStoredOpenDrtDocumentIsRenderedAgain` (an entry of schema 3 misses, the new entry hits; Rec.2020 ST 2084 delivered) | `ThumbnailServiceTest` | PASS (Vulkan) |
+| `DefaultPipelineDocumentHasAldrtAndLensCorrectionOff`, `SceneLinearRasterDocumentHasAldrt`, `DisplayReferredRasterDocumentKeepsAces20` | `GpuDagModelGraphTest` | PASS |
+| `MethodListHasAldrtAcesAndFilmPrint`; `MethodModelDefaultIsAldrt` | `EditorParameterCatalogTest`; `EditorDisplayTransformSnapshotQmlTest` | PASS |
+| `MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal` | `EditorRhiBackendTypesTest` | skipped on Windows (macOS only); 21/21 others pass |
+| The macOS start: the editor opens a RAW file on Vulkan and the first frame shows | the Mac | not run: no Mac in this phase; for the user |
+
+Suite totals (Windows, after the change): `GpuDagModelGraphTest` 244/244, `EditorParameterCatalogTest` 57/57,
+`EditorPipelineCommandServiceTest` 25/25, `PipelineMapperTest` 36/36, `AdjustmentTransferCatalogTest` 13/13,
+`PipelineHistoryApplierTest` 15/15, `ProjectCompatibilityTest` 8/8, `ImportServiceTest` 19/19,
+`RawImportLookSettingsTest` 8/8, `RawImportLookSettingsModelTest` 12/12, `RawImportLookSettingsQmlTest` 1/1,
+`EditorRhiBackendTypesTest` 21/21, `EditorDisplayTransformSnapshotQmlTest` 40/40, `AutomationGuiSessionTest`
+9/9, `AutomationEditorE2ETest` 18/18, `ThumbnailServiceTest` 25/25 (without the fuzz and stress tests),
+`ThumbnailCommittedRenderTest` 13/13, `ExportServiceTest` 8/8, `LibraryHistoryAndExportTest` 11/11,
+`ExecutorSnapshotRenderTest` 8/8, `ExecutorIsolationTest` 6/6, `BackgroundRenderIsolationTest` 2/2,
+`LutEncodingRenderPathsTest` 1/1, `CiRawWorkflowTest` 3/3, `ImportPipelineDocumentTest` 2/2,
+`PipelineDocumentRenderTest` 13/13, `AlbumBackendThumbnailTest` 9/9, `EditorSessionRenderSchedulerPortTest`
+47/47, `EditorComparisonLargeRawPairTest` 1/1, `GpuDagCudaMaskTest` 31/31,
+`GpuDagCudaDocumentGeometryRequestTest` 6/6, `AiDenoiseRenderTest` 7/7, `AiDenoiseLoaderTest` 32/32,
+`VulkanExportTest` 8/8, `VulkanGeometryColorTest` 9/9, `VulkanLocalToneTest` 8/8, `VulkanMaskTest` 30/30,
+`VulkanPrimaryGradeTest` 9/9, `AutomationAdjustmentsE2ETest` 1/1, `AutomationExportE2ETest` 3/3, `AutomationSearchE2ETest` 1/1, `AutomationVersionsE2ETest` 3/3, `EditorPreviewPresentTrajectoryTest` 1/1 (Vulkan); `EditorRealRawGpuE2eTest` is skipped without its environment setting.
+
+Failures that this phase does not cause (each also fails with the fixture document on OpenDRT, the default of
+before; checked by a build of the fixture on `DrtMethod::OpenDrt`):
+
+- `GpuDagOpenClGradeTest` 136 pass: `OpenClMaskFixture` (3: expand, border margin, failed edge work) and
+  `OpenClMultiGradeFixture` (6).
+- `GpuDagCudaPrimaryGradeTest` 86 pass: `CudaNeighborGradeDetailPixelsAreUnchanged`, `CudaMultiGradeFixture` (6),
+  `CudaSceneWorkPairFixture` (2), `TwoLutGradesReportIndependentPassGpuTimes`.
+- `OpenClDrtParameterBytesMatchStoredExpectedBytes` and `CudaDrtParameterBytesMatchStoredExpectedBytes`: the
+  stored ACES 2.0 HLG bytes (#1362).
+- `GpuDagRawInputTest` 276 pass and the film grain suites: the local film resources of schema 12.
+- `EditorSessionHistoryPortTest` `CheckoutAndPasteHashesAreUnchanged` (#555), `DocumentTransferTest`
+  `TransferPackageCarriesOnlyOwnedDevelopKeysAndNoCaches` (#554), `PipelineDocumentCheckpointTest` (#553).
+
+CUDA and OpenCL are deprecated (A8); their failures get no issue. The tests changed after the first run:
+`DcpProfileMatchesScalarReference` (OpenCL, CUDA) measured the display change of a synthetic DCP with a limit of
+0.005 that OpenDRT passed; with ACES 2.0 the change is 0.0046, and the limit is now 0.002 (0 is an unchanged
+display). `CudaDrtRejectsUnknownEotfWithoutPublishingDisplay` and the NM2 multi-grade tests of CUDA and OpenCL
+build their own default document and now use ACES 2.0.
+
+Command: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 12 --target <targets>`, then each
+binary with `build/debug/vcpkg_installed/x64-windows/debug/bin` on `PATH`, the GPU binaries one at a time.
+
+**Not run:** the Metal test files (`metal_*_test.cpp`, `metal_full_pipeline_preview_test.cpp`) and the macOS
+start: no Mac in this phase; the macOS CI build compiles them. `MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal`
+is skipped on Windows. The CUDA and OpenCL runtime binaries run only the tests in their lists below.
+
+**Decisions of AL4**
+
+- The OpenDRT fields of `DrtPayload` (`look_preset`, `tonescale_preset`, `creative_white`, the detailed values)
+  and `DrtMethod::OpenDrt` stay until AL5: the OpenDRT kernel tests set the method explicitly, and no reader
+  writes those fields from a document.
+- `VulkanStartsEverySession` has no platform branch: a build with Vulkan starts on Vulkan, since a new document
+  renders on Vulkan only.
+- One pull request for the phase (section 7, "one operation"): the test move and the default change cannot be
+  separate states of `main`.
+- `README.md` keeps its OpenDRT text until AL5, which owns the documents and the licence notes (section 4).
+
+**Issues found:** zidage/alcedo-skills#36 (the skill reference documents OpenDRT and the method list of AL3).
+Failures that this phase does not cause: #553 (checkpoint HLS defaults), #554, #555, #1362.
+
+**LOC:** about 2050 added and 1430 removed lines in 109 files: source 270 and 720 in 26 files, tests 1730 and 690 in 80 files (with the 0.3.8 package in Git LFS), documents the rest.
 
 ### AL5: archive of OpenDRT
 

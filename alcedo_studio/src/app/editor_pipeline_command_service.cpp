@@ -295,13 +295,13 @@ auto FilmPrintEntryCurveTarget(const PipelineDocument& document,
 
 namespace {
 
-/// The DRT method of a DRT Model JSON (`odt`): the default OpenDRT without a known `method`.
+/// The DRT method of a DRT Model JSON (`odt`), as the Model reads it: `open_drt`, a missing
+/// method, and an unknown method read as ALDRT (ALDRT plan, section 2.3).
 auto MethodOfOdtJson(const nlohmann::json& odt) -> DrtMethod {
   const auto method = odt.value("method", std::string{});
   if (method == "aces_2_0") return DrtMethod::Aces20;
   if (method == "film_print") return DrtMethod::FilmPrint;
-  if (method == "aldrt") return DrtMethod::Aldrt;
-  return DrtMethod::OpenDrt;
+  return DrtMethod::Aldrt;
 }
 
 /// The fitted profile curve that the RGB curve follows for @p reference on the DRT @p method, or

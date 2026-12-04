@@ -7,15 +7,18 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
 
+#include "../../support/stored_open_drt_params.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/runtime/drt/aldrt_constants.hpp"
 #include "edit/runtime/drt/aldrt_runtime.hpp"
+#include "json.hpp"
 
 namespace alcedo {
 namespace {
@@ -441,7 +444,8 @@ TEST(DrtOutputResolver, ResolveNodeThrowsWithCallerPrefixAndReadsNodeParameters)
   payload.peak_luminance = 400.0f;
   node->Params().ReplaceParams(payload);
   const auto resolved = DrtOutputResolver::ResolveNode(*node, std::nullopt, "ExecuteTestDrt");
-  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::OPEN_DRT);
+  // ALDRT is the method of the default node (ALDRT plan, phase AL4).
+  EXPECT_EQ(resolved.method_, ColorUtils::ODTMethod::ALDRT);
   EXPECT_EQ(resolved.eotf_, ColorUtils::EOTF::HLG);
   EXPECT_EQ(resolved.peak_luminance_, 400.0f);
 }
@@ -515,6 +519,62 @@ TEST(DrtOutputResolver, ResolveNodeMethodGivesTheMethodOfTheDisplayTransform) {
   payload.method = static_cast<DrtMethod>(9);
   node->Params().ReplaceParams(payload);
   EXPECT_THROW((void)DrtOutputResolver::ResolveNodeMethod(*node, "test"), std::runtime_error);
+}
+
+/// Each resolved value that the ALDRT display pass reads.
+void ExpectEqualAldrtOutput(const ColorUtils::TO_OUTPUT_Params& lhs,
+                            const ColorUtils::TO_OUTPUT_Params& rhs) {
+  EXPECT_EQ(lhs.method_, rhs.method_);
+  EXPECT_EQ(lhs.encoding_space_, rhs.encoding_space_);
+  EXPECT_EQ(lhs.eotf_, rhs.eotf_);
+  EXPECT_EQ(lhs.peak_luminance_, rhs.peak_luminance_);
+  EXPECT_EQ(lhs.display_linear_scale_, rhs.display_linear_scale_);
+  EXPECT_EQ(lhs.limit_to_display_matx_, rhs.limit_to_display_matx_);
+  const auto& a = lhs.aldrt_params_;
+  const auto& b = rhs.aldrt_params_;
+  EXPECT_EQ(std::tie(a.contrast, a.mid_grey_out, a.purity, a.rolloff, a.coupling, a.hue_flow,
+                     a.hue_flow_gamut, a.headroom, a.tone_a, a.tone_b),
+            std::tie(b.contrast, b.mid_grey_out, b.purity, b.rolloff, b.coupling, b.hue_flow,
+                     b.hue_flow_gamut, b.headroom, b.tone_a, b.tone_b));
+  EXPECT_EQ(a.ap1_to_render, b.ap1_to_render);
+  EXPECT_EQ(a.render_to_norm, b.render_to_norm);
+  EXPECT_EQ(a.render_to_display, b.render_to_display);
+  EXPECT_EQ(a.plane_yellow, b.plane_yellow);
+  EXPECT_EQ(a.plane_green, b.plane_green);
+  EXPECT_EQ(a.half_zero_cos, b.half_zero_cos);
+  EXPECT_EQ(a.half_zero_sin, b.half_zero_sin);
+}
+
+// The stored OpenDRT object has no effect on the rendering (ALDRT plan, section 2.3, rule 3): two
+// documents that differ only in it, and a document with the same encoding and no object, resolve
+// to equal ALDRT output.
+TEST(DrtOutputResolver, StoredOpenDrtParametersDoNotChangeTheResolvedTransform) {
+  const auto stored                         = test::StoredOpenDrtParamsJson();
+  auto       other                          = stored;
+  other["open_drt"]["look_preset"]          = "umbra";
+  other["open_drt"]["tonescale_preset"]     = "high_contrast";
+  other["open_drt"]["parameters"]["tn_con"] = 2.0;
+  other["open_drt"]["creative_white"]       = "d50";
+  auto without_object                       = stored;
+  without_object.erase("open_drt");
+  without_object["method"] = "aldrt";
+
+  std::array<ColorUtils::TO_OUTPUT_Params, 3> outputs;
+  std::size_t                                 index = 0;
+  for (const nlohmann::json* json :
+       std::array<const nlohmann::json*, 3>{&stored, &other, &without_object}) {
+    auto node = DrtNodeModel::MakeDefault(NodeId{"drt"});
+    node->Params().LoadJson(*json);
+    outputs[index++] = DrtOutputResolver::ResolveNode(*node, std::nullopt, "test");
+  }
+  EXPECT_EQ(outputs[0].method_, ColorUtils::ODTMethod::ALDRT);
+  EXPECT_EQ(outputs[0].encoding_space_, ColorUtils::ColorSpace::REC2020);
+  EXPECT_EQ(outputs[0].eotf_, ColorUtils::EOTF::ST2084);
+  EXPECT_EQ(outputs[0].peak_luminance_, 1000.0f);
+  EXPECT_DOUBLE_EQ(outputs[0].aldrt_params_.contrast, static_cast<double>(AldrtParams{}.contrast));
+  EXPECT_DOUBLE_EQ(outputs[0].aldrt_params_.headroom, 1000.0 / 203.0);
+  ExpectEqualAldrtOutput(outputs[0], outputs[1]);
+  ExpectEqualAldrtOutput(outputs[0], outputs[2]);
 }
 
 TEST(DrtOutputResolver, NegativeScanResolvesAsAldrtWithTheDocumentEncoding) {

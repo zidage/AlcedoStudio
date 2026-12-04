@@ -51,9 +51,9 @@ void ExpectDefaultFilmPrint(const FilmPrintParams& film) {
   EXPECT_EQ(film.enlarger_flare, 0.01f);
 }
 
-TEST(DrtFilmPrintModelTest, DefaultDocumentKeepsOpenDrtAndTheDefaultFieldsOfThePlan) {
+TEST(DrtFilmPrintModelTest, DefaultDocumentHasAldrtAndTheDefaultFieldsOfThePlan) {
   const auto document = CreateDefaultPipelineDocument();
-  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(document.Drt()->Params().FilmPrint());
 }
 
@@ -214,7 +214,7 @@ TEST(DrtFilmPrintModelTest, LoadWithoutTheObjectReadsTheDefaultFields) {
   DrtParamsModel params;
   params.ApplyUpdate(FilmPrintUpdate());
   params.LoadJson(CreateDefaultPipelineDocument().Drt()->Params().ToJson());
-  EXPECT_EQ(params.Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(params.Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(params.FilmPrint());
 }
 

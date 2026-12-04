@@ -6,8 +6,7 @@ import Alcedo.Main 1.0
 // Phase 6E Display Transform panel: output color-space selection, CST/ODT,
 // ACES tone mapping, transfer function (EOTF), peak luminance, and HDR
 // display intent. Method-specific controls for ALDRT (the section "ALDRT": 7 sliders, each its own
-// field aldrt_*, ALDRT plan section 2.5), ACES 2.0 (limiting space),
-// OpenDRT (look/tonescale/creative-white presets), and the film print (process
+// field aldrt_*, ALDRT plan section 2.5), ACES 2.0 (limiting space), and the film print (process
 // switch, film browser, print material browser, then two folding sections (issue 716):
 // Style, open at start, with Format, Film Grain, and Halation, and Print Setting, folded at
 // start, with Scene Light, Light Spread, and Enlarger Flare; a print
@@ -222,9 +221,6 @@ Item {
             encoding_eotf: root.selectedValue(encodingEotfModel, "encoding_eotf"),
             peak_luminance: peakLuminanceModel.value,
             limiting_space: root.selectedValue(acesLimitingSpaceModel, "limiting_space"),
-            look_preset: root.selectedValue(openDrtLookModel, "look_preset"),
-            tonescale_preset: root.selectedValue(openDrtTonescaleModel, "tonescale_preset"),
-            creative_white: root.selectedValue(openDrtCreativeWhiteModel, "creative_white"),
             negative: root.selectedValue(filmNegativeModel, "negative"),
             print_material: root.selectedValue(filmPrintMaterialModel, "print_material"),
             scene_light: root.filmSceneLightKeepsAsShot
@@ -256,9 +252,6 @@ Item {
         encodingEotfModel.enabled = on
         peakLuminanceModel.enabled = on && root.peakLuminanceRead
         acesLimitingSpaceModel.enabled = on
-        openDrtLookModel.enabled = on
-        openDrtTonescaleModel.enabled = on
-        openDrtCreativeWhiteModel.enabled = on
         filmNegativeModel.enabled = on
         filmPrintMaterialModel.enabled = on
         filmSceneLightModel.enabled = on
@@ -293,9 +286,6 @@ Item {
         encodingEotfModel.currentIndex = encodingEotfModel.defaultIndex
         peakLuminanceModel.value = peakLuminanceModel.defaultValue
         acesLimitingSpaceModel.currentIndex = acesLimitingSpaceModel.defaultIndex
-        openDrtLookModel.currentIndex = openDrtLookModel.defaultIndex
-        openDrtTonescaleModel.currentIndex = openDrtTonescaleModel.defaultIndex
-        openDrtCreativeWhiteModel.currentIndex = openDrtCreativeWhiteModel.defaultIndex
         filmNegativeModel.currentIndex = filmNegativeModel.defaultIndex
         filmPrintMaterialModel.currentIndex = filmPrintMaterialModel.defaultIndex
         filmSceneLightModel.currentIndex = filmSceneLightModel.defaultIndex
@@ -357,8 +347,7 @@ Item {
     onControlsEnabledChanged: wireEnabled()
     Component.onCompleted: {
         const odtModels = [methodModel, encodingSpaceModel, encodingEotfModel, peakLuminanceModel,
-            acesLimitingSpaceModel, openDrtLookModel, openDrtTonescaleModel,
-            openDrtCreativeWhiteModel, filmNegativeModel, filmPrintMaterialModel,
+            acesLimitingSpaceModel, filmNegativeModel, filmPrintMaterialModel,
             filmSceneLightModel, filmLightSpreadModel, filmHalationModel, filmEnlargerFlareModel,
             filmScanAutoModel, filmScannerLightModel, filmScanAutoStrengthModel,
             filmScanAutoDensityModel, filmScanContrastModel, filmScanExposureModel,
@@ -404,9 +393,6 @@ Item {
         setValueFromSnapshot(peakLuminanceModel, odt["peak_luminance"])
 
         setEnumFromSnapshot(acesLimitingSpaceModel, odt["limiting_space"])
-        setEnumFromSnapshot(openDrtLookModel, odt["look_preset"])
-        setEnumFromSnapshot(openDrtTonescaleModel, odt["tonescale_preset"])
-        setEnumFromSnapshot(openDrtCreativeWhiteModel, odt["creative_white"])
         loadFilmValues(odt)
     }
 
@@ -596,39 +582,6 @@ Item {
         label: qsTr("Limiting Space")
         entries: root.catalogEntries("limiting_space")
         defaultIndex: root.defaultIndexOf(entries, "limiting_space")
-        submitter: root.editorSession
-        paramsBuilder: root.buildOdtParams
-    }
-
-    EditorAdjustmentEnumModel {
-        id: openDrtLookModel
-        objectName: "displayOpenDrtLookModel"
-        fieldKey: "odt"
-        label: qsTr("Look")
-        entries: root.catalogEntries("look_preset")
-        defaultIndex: root.defaultIndexOf(entries, "look_preset")
-        submitter: root.editorSession
-        paramsBuilder: root.buildOdtParams
-    }
-
-    EditorAdjustmentEnumModel {
-        id: openDrtTonescaleModel
-        objectName: "displayOpenDrtTonescaleModel"
-        fieldKey: "odt"
-        label: qsTr("Tonescale")
-        entries: root.catalogEntries("tonescale_preset")
-        defaultIndex: root.defaultIndexOf(entries, "tonescale_preset")
-        submitter: root.editorSession
-        paramsBuilder: root.buildOdtParams
-    }
-
-    EditorAdjustmentEnumModel {
-        id: openDrtCreativeWhiteModel
-        objectName: "displayOpenDrtCreativeWhiteModel"
-        fieldKey: "odt"
-        label: qsTr("Creative White")
-        entries: root.catalogEntries("creative_white")
-        defaultIndex: root.defaultIndexOf(entries, "creative_white")
         submitter: root.editorSession
         paramsBuilder: root.buildOdtParams
     }
@@ -913,10 +866,10 @@ Item {
         var _dep = methodModel.currentIndex
         return methodModel.currentValue ? String(methodModel.currentValue) : ""
     }
-    readonly property bool isOpenDrt: root.selectedMethodValue === "open_drt"
-        || (root.selectedMethodValue.length === 0)
     readonly property bool isFilmPrint: root.selectedMethodValue === "film_print"
+    // ALDRT is the default method.
     readonly property bool isAldrt: root.selectedMethodValue === "aldrt"
+        || (root.selectedMethodValue.length === 0)
     // A colour reversal film has no print material. The stored print material does not change.
     readonly property bool isReversalFilm: {
         var _dep = filmNegativeModel.currentIndex
@@ -948,7 +901,7 @@ Item {
     }
 
     // ── Explanations of the info glyphs (issue G8) ──────────────────────────
-    readonly property string panelInfoText: qsTr("The display transform changes the scene-linear image into the image on the display. ALDRT, ACES 2.0, and OpenDRT map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).")
+    readonly property string panelInfoText: qsTr("The display transform changes the scene-linear image into the image on the display. ALDRT and ACES 2.0 map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).")
     readonly property string filmInfoText: qsTr("The film that records the scene. Its spectral sensitivity, characteristic curves, dyes, sharpness, and grain come from the published data of the film. A negative film makes a print or a scan; a reversal (slide) film shows on a light table.")
     readonly property string formatInfoText: qsTr("The size of the film frame. The image fills the frame, so a smaller frame enlarges the grain, the light spread, and the halation in the image.")
     readonly property string grainInfoText: qsTr("The grain of the film, in the dyes of the negative. 100 % is the granularity in the datasheet of the film. Method Film Print turns it on at 100 %; another method sets it to 0.")
@@ -1104,30 +1057,6 @@ Item {
                         objectName: "displayAcesLimitingSpaceCombo"
                         Layout.fillWidth: true
                         model: acesLimitingSpaceModel
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: appTheme.spaceSm
-                    visible: root.isOpenDrt
-
-                    AdjustmentCombo {
-                        objectName: "displayOpenDrtLookCombo"
-                        Layout.fillWidth: true
-                        model: openDrtLookModel
-                    }
-
-                    AdjustmentCombo {
-                        objectName: "displayOpenDrtTonescaleCombo"
-                        Layout.fillWidth: true
-                        model: openDrtTonescaleModel
-                    }
-
-                    AdjustmentCombo {
-                        objectName: "displayOpenDrtCreativeWhiteCombo"
-                        Layout.fillWidth: true
-                        model: openDrtCreativeWhiteModel
                     }
                 }
 

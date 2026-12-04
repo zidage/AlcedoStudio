@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "drt_expected_data_support.hpp"
@@ -177,7 +178,7 @@ class MetalDrtFixture : public ::testing::Test {
       GTEST_SKIP() << "No Metal device available.";
     }
     (void)BindSystemDefaultMetalPresentationDevice();
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     input_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                            gpu_dag_test::FullSensor(16, 12));
@@ -262,7 +263,7 @@ TEST_F(MetalDrtFixture, MetalDrtAcesMatchesCudaReferenceWithinTolerance) {
   ASSERT_TRUE(AllFinite(display));
   EXPECT_NEAR(display.front().a, 1.0f, 1.0e-5f);
 
-  auto open_doc = CreateDefaultPipelineDocument();
+  auto open_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(open_doc);
   MetalRenderDevice open_device;
   const auto        open_plan = GraphCompiler::Compile(open_doc, input_.CompileSource(), RenderRequest{});
@@ -281,8 +282,8 @@ TEST_F(MetalDrtFixture, MetalDrtAcesMatchesCudaReferenceWithinTolerance) {
       RawInputLoader::FromDirectRgb(MakeConstantRgb(16, 12, 1.0f), gpu_dag_test::FullSensor(16, 12));
   PreparedRawInput high =
       RawInputLoader::FromDirectRgb(MakeConstantRgb(16, 12, 4.0f), gpu_dag_test::FullSensor(16, 12));
-  auto low_doc  = CreateDefaultPipelineDocument();
-  auto high_doc = CreateDefaultPipelineDocument();
+  auto low_doc  = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
+  auto high_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto aces     = low_doc.Drt()->Params().Params();
   aces.method   = DrtMethod::Aces20;
   low_doc.Drt()->Params().ReplaceParams(aces);
@@ -343,7 +344,7 @@ void ApplyUnmaskedReferencePostAndDrt(PipelineDocument& document) {
 
 TEST_F(MetalDrtFixture, DrtPostRunsAfterDisplayTransformAndChangesDisplayPixels) {
   MetalRenderDevice baseline_device;
-  auto              baseline_document = CreateDefaultPipelineDocument();
+  auto baseline_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(baseline_document);
   const auto baseline = Download(
       baseline_device,
@@ -366,14 +367,14 @@ TEST_F(MetalDrtFixture, DrtPostRunsAfterDisplayTransformAndChangesDisplayPixels)
   }
   EXPECT_TRUE(post_changes_display);
 
-  auto mix_off_clarity = CreateDefaultPipelineDocument();
+  auto mix_off_clarity = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(mix_off_clarity);
   mix_off_clarity.PrimaryGrade()->SetMix(0.0f);
   auto* on = dynamic_cast<ClarityModel*>(
       mix_off_clarity.Drt()->FindAdjustmentByType(type_ids::Clarity()));
   ASSERT_NE(on, nullptr);
   on->SetValue(40.0f);
-  auto mix_off_identity = CreateDefaultPipelineDocument();
+  auto mix_off_identity = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(mix_off_identity);
   mix_off_identity.PrimaryGrade()->SetMix(0.0f);
   MetalRenderDevice on_device;

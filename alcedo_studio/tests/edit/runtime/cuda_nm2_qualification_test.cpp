@@ -60,7 +60,8 @@ TEST_F(CudaNm2QualificationFixture, BackgroundMultiGradeRenderPreservesEditorCac
 }
 
 TEST_F(CudaNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) {
-  document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  document_ = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document_);
   multi_grade_test::ResetGradeLookToIdentity(*document_->PrimaryGrade());
   source_   = std::make_unique<test::RenderSnapshotSource>(document_);

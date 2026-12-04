@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "color/color_encoding_math.h"
@@ -158,7 +159,7 @@ auto RenderLocalToneCenter(float surroundings, float center, float shadows_value
   auto                    prepared =
       RawInputLoader::FromDirectRgb(MakeNeighborhoodPlane(width, height, surroundings, center),
                                     gpu_dag_test::FullSensor(width, height));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
       document.PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()));
@@ -234,7 +235,7 @@ class CudaPrimaryGradeFixture : public ::testing::Test {
     if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     ResetProductLookToIdentity(document_);
     plan_ = GraphCompiler::Compile(document_, prepared_.CompileSource(), RenderRequest{});
@@ -1227,7 +1228,7 @@ TEST(GpuDagCudaPrimaryGrade, RoiFrameSamplesCanonicalLlfReferenceInsteadOfRebuil
   constexpr std::uint32_t kHeight = 64;
   auto prepared = RawInputLoader::FromDirectRgb(MakeSplitPlane(kWidth, kHeight, 1.0f, 0.05f),
                                                 gpu_dag_test::FullSensor(kWidth, kHeight));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
       document.PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()));
@@ -1355,7 +1356,7 @@ TEST(GpuDagCudaPrimaryGrade, ExecuteCudaCameraColorRejectsMissingCameraMatrices)
   }
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto             document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   CudaRenderDevice device;
   device.BeginRender();

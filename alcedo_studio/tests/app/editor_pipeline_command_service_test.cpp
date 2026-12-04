@@ -378,7 +378,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
   ASSERT_TRUE(ApplyEditorParameterPatch(
       document, odt,
       {{"odt",
-        {{"method", "open_drt"}, {"encoding_space", "p3_d65"}, {"encoding_eotf", "gamma_2_2"}}}},
+        {{"method", "aldrt"}, {"encoding_space", "p3_d65"}, {"encoding_eotf", "gamma_2_2"}}}},
       &error))
       << error;
   nlohmann::json before;
@@ -424,7 +424,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
 
   // Undo of the selection restores the method and the encoding.
   ASSERT_TRUE(ApplyEditorParameterPatch(document, odt, before, &error)) << error;
-  EXPECT_EQ(drt->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(drt->Params().Method(), DrtMethod::Aldrt);
   EXPECT_EQ(drt->Params().EncodingSpace(), DrtColorSpace::P3D65);
 
   // A value outside its range or an unknown identifier reports the error and changes nothing.
@@ -436,7 +436,7 @@ TEST(EditorPipelineCommandServiceTest, FilmPrintFieldsReachTheModelAndTheHistory
   invalid["film_print"]["negative"] = "no_such_film";
   EXPECT_FALSE(ApplyEditorParameterPatch(document, odt, invalid, &error));
   EXPECT_NE(error.find("no_such_film"), std::string::npos) << error;
-  EXPECT_EQ(drt->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(drt->Params().Method(), DrtMethod::Aldrt);
   EXPECT_FLOAT_EQ(drt->Params().FilmPrint().halation, 3.0f);
 }
 

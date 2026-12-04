@@ -132,7 +132,7 @@ class EditorProfileToneEntryHistoryTest : public ::testing::Test {
     return FindToneCurvePreset(kDefaultPipelineToneCurvePresetId)->PointList();
   }
   /// The fitted RGB curve of the ProfileToneCurve of @p profile on the DRT @p method.
-  static auto ProfileCurve(const char* profile, DrtMethod method = DrtMethod::OpenDrt)
+  static auto ProfileCurve(const char* profile, DrtMethod method = DrtMethod::Aldrt)
       -> std::vector<CurvePoint> {
     const auto dcp = DcpProfileLibrary::Shared().Find(kCameraModel, profile);
     EXPECT_NE(dcp, nullptr);
@@ -180,7 +180,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, DcpSelectionLoadsTheProfileCurveInOneU
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  ASSERT_EQ(Working()->Document().Drt()->Params().Method(), DrtMethod::OpenDrt);
+  ASSERT_EQ(Working()->Document().Drt()->Params().Method(), DrtMethod::Aldrt);
   ASSERT_EQ(RgbCurve(), ClDigitalPoints());
   ASSERT_FLOAT_EQ(GradeValue("contrast"), 0.0f);
   ASSERT_FLOAT_EQ(GradeValue("saturation"), kDefaultPipelineSaturation);
@@ -262,7 +262,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, DcpSelectionOnAces20LoadsTheAces20Fit)
 
   ASSERT_TRUE(CommitProfile(handle, kCurveProfile));
   EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aces20));
-  EXPECT_NE(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::OpenDrt));
+  EXPECT_NE(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aldrt));
   EXPECT_FLOAT_EQ(GradeValue("saturation"), kProfileToneEntrySaturation);
 }
 
@@ -317,7 +317,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, DocumentWithoutColorGradeOneKeepsItsVa
   // The profile curve entered, but no Grade holds a curve to write. The root has no Color Grade 1
   // either, like the working document.
   EXPECT_TRUE(ProfileToneCurveWrites(Working()->Document(), Working()->Document(), std::nullopt,
-                                     DrtMethod::OpenDrt)
+                                     DrtMethod::Aldrt)
                   .empty());
 
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
@@ -343,7 +343,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, FilmPrintFollowsNoProfileCurveAndItsEx
   EXPECT_FLOAT_EQ(GradeValue("saturation"), kDefaultPipelineSaturation);
 
   // Leaving Film Print starts the profile curve: an entry.
-  ASSERT_TRUE(CommitMethod(handle, "open_drt"));
+  ASSERT_TRUE(CommitMethod(handle, "aldrt"));
   EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile));
   EXPECT_FLOAT_EQ(GradeValue("saturation"), kProfileToneEntrySaturation);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
@@ -356,7 +356,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, MethodChangeMovesTheProfileCurveAndFil
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitProfile(handle, kCurveProfile));
-  ASSERT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::OpenDrt));
+  ASSERT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aldrt));
 
   ASSERT_TRUE(CommitMethod(handle, "aces_2_0"));
   EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aces20));
@@ -366,7 +366,7 @@ TEST_F(EditorProfileToneEntryHistoryTest, MethodChangeMovesTheProfileCurveAndFil
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aces20));
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
-  EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::OpenDrt));
+  EXPECT_EQ(RgbCurve(), ProfileCurve(kCurveProfile, DrtMethod::Aldrt));
 }
 
 TEST_F(EditorProfileToneEntryHistoryTest, EditedCurveStaysOnMethodChangeAndOnSwitchOff) {
@@ -519,8 +519,7 @@ TEST(EditorEntryResetWritesTest, LinearImportLookGivesNoFilmPrintEntryWrite) {
   const auto document       = CreateDefaultPipelineDocument(look);
   const auto root_document  = CreateDefaultPipelineDocument(look);
   // The values already are those of the film print: a reset would write them again.
-  EXPECT_TRUE(EntryResetWrites(document, root_document, "odt",
-                               nlohmann::json{{"method", "open_drt"}},
+  EXPECT_TRUE(EntryResetWrites(document, root_document, "odt", nlohmann::json{{"method", "aldrt"}},
                                nlohmann::json{{"method", "film_print"}})
                   .empty());
 }

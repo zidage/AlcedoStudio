@@ -659,6 +659,7 @@ add_executable(GpuDagModelGraphTest
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_format_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_print_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_aldrt_model_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/graph/drt_stored_open_drt_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/lmt_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/color_wheel_tone_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/tone_curve_spline_test.cpp

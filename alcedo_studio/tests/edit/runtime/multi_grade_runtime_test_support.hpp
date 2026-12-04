@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -119,7 +120,7 @@ auto GradeAdjustment(PipelineDocument& document, const NodeId& node_id, const Op
 }
 
 inline auto MakeIdentityGradeDocument() -> PipelineDocument {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   ResetGradeLookToIdentity(*document.PrimaryGrade());
   return document;

@@ -517,13 +517,12 @@ auto SourceAspect(const EditorParameterSource& source) -> double {
 // ---------------------------------------------------------------------------------------------
 // odt: display transform. Method, output encoding, and the method presets.
 
-// ALDRT is the display transform of the ALDRT plan. Phase AL3 adds it after the methods of before,
-// so the stored menu positions do not move; phase AL4 removes OpenDRT and puts ALDRT first.
+// ALDRT, the default method, is first. The stored method `open_drt` reads as `aldrt` (ALDRT plan,
+// section 2.3).
 constexpr std::array kOdtMethodOptions = {
-    EditorParameterOption{"aces_2_0", "ACES 2.0"},
-    EditorParameterOption{"open_drt", "OpenDRT"},
-    EditorParameterOption{"film_print", "Film Print"},
     EditorParameterOption{"aldrt", "ALDRT"},
+    EditorParameterOption{"aces_2_0", "ACES 2.0"},
+    EditorParameterOption{"film_print", "Film Print"},
 };
 
 // The DrtColorSpace values of the display transform Model (ParseDrtColorSpace).
@@ -554,45 +553,6 @@ constexpr std::array kOdtEotfOptions = {
 
 // The EOTFs of class HDR: the display transform reads the peak luminance for them only.
 constexpr std::array<std::string_view, 3> kOdtPeakLuminanceEotfs = {"st2084", "hlg", "linear"};
-
-constexpr std::array kOdtLookOptions = {
-    EditorParameterOption{"standard", "Standard"},
-    EditorParameterOption{"arriba", "Arriba"},
-    EditorParameterOption{"sylvan", "Sylvan"},
-    EditorParameterOption{"colorful", "Colorful"},
-    EditorParameterOption{"aery", "Aery"},
-    EditorParameterOption{"dystopic", "Dystopic"},
-    EditorParameterOption{"umbra", "Umbra"},
-    EditorParameterOption{"custom", "Custom"},
-};
-
-constexpr std::array kOdtTonescaleOptions = {
-    EditorParameterOption{"use_look_preset", "Use Look Preset"},
-    EditorParameterOption{"low_contrast", "Low Contrast"},
-    EditorParameterOption{"medium_contrast", "Medium Contrast"},
-    EditorParameterOption{"high_contrast", "High Contrast"},
-    EditorParameterOption{"arriba_tonescale", "Arriba Tonescale"},
-    EditorParameterOption{"sylvan_tonescale", "Sylvan Tonescale"},
-    EditorParameterOption{"colorful_tonescale", "Colorful Tonescale"},
-    EditorParameterOption{"aery_tonescale", "Aery Tonescale"},
-    EditorParameterOption{"dystopic_tonescale", "Dystopic Tonescale"},
-    EditorParameterOption{"umbra_tonescale", "Umbra Tonescale"},
-    EditorParameterOption{"aces_1_x", "ACES 1.x"},
-    EditorParameterOption{"aces_2_0", "ACES 2.0"},
-    EditorParameterOption{"marvelous_tonscape", "Marvelous Tonscape"},
-    EditorParameterOption{"dagrinchi_tonegroan", "Dagrinchi Tonegroan"},
-    EditorParameterOption{"custom", "Custom"},
-};
-
-constexpr std::array kOdtCreativeWhiteOptions = {
-    EditorParameterOption{"use_look_preset", "Use Look Preset"},
-    EditorParameterOption{"d93", "D93"},
-    EditorParameterOption{"d75", "D75"},
-    EditorParameterOption{"d65", "D65"},
-    EditorParameterOption{"d60", "D60"},
-    EditorParameterOption{"d55", "D55"},
-    EditorParameterOption{"d50", "D50"},
-};
 
 /// Menu entries of a list of film identifiers and their catalog names.
 template <std::size_t Count>
@@ -674,9 +634,6 @@ constexpr std::array kOdtProperties = {
     EditorParameterProperty{"encoding_eotf", PropertyType::Option, kOdtEotfOptions},
     EditorParameterProperty{"peak_luminance", PropertyType::Number, {}, 100.0, 1000.0, 1.0, 0},
     EditorParameterProperty{"limiting_space", PropertyType::Option, kOdtLimitingSpaceOptions},
-    EditorParameterProperty{"look_preset", PropertyType::Option, kOdtLookOptions},
-    EditorParameterProperty{"tonescale_preset", PropertyType::Option, kOdtTonescaleOptions},
-    EditorParameterProperty{"creative_white", PropertyType::Option, kOdtCreativeWhiteOptions},
     EditorParameterProperty{"negative", PropertyType::Option, kOdtFilmNegativeOptions},
     EditorParameterProperty{"print_material", PropertyType::Option, kOdtFilmPrintMaterialOptions},
     EditorParameterProperty{"scene_light", PropertyType::Option, kOdtFilmSceneLightOptions},
@@ -706,10 +663,6 @@ constexpr std::array kOdtProperties = {
     EditorParameterProperty{"scanner_light", PropertyType::Option, kOdtFilmScannerLightOptions},
 };
 
-/// OpenDRT preset properties: the Model holds them under `open_drt`.
-constexpr std::array<const char*, 3> kOdtOpenDrtKeys = {"look_preset", "tonescale_preset",
-                                                        "creative_white"};
-
 /// Film print properties: the Model holds them under `film_print`.
 constexpr std::array<const char*, 3> kOdtFilmSelectionKeys = {"negative", "print_material",
                                                               "scene_light"};
@@ -729,35 +682,32 @@ constexpr double      kOdtFilmPrintPeakLuminance = 100.0;
 auto OdtUiDefault() -> json {
   const FilmPrintParams film_print;
   const auto&           scan = film_print.scan;
-  return {{"method", "open_drt"},
-          {"encoding_space", "rec709"},
-          {"encoding_eotf", "gamma_2_2"},
-          {"peak_luminance", 100.0},
-          {"limiting_space", "rec709"},
-          {"look_preset", "standard"},
-          {"tonescale_preset", "use_look_preset"},
-          {"creative_white", "use_look_preset"},
-          {"negative", film_print.negative},
-          {"print_material", film_print.print_material},
-          {"scene_light", film_print.scene_light},
-          {"light_spread", static_cast<double>(film_print.light_spread)},
-          {"halation", static_cast<double>(film_print.halation)},
-          {"enlarger_flare", 0.01},
-          {"auto", scan.auto_colour},
-          // The decimal default of new settings, as Enlarger flare.
-          {"auto_strength", 0.5},
-          {"auto_density", static_cast<double>(scan.auto_density)},
-          {"scan_contrast", static_cast<double>(scan.contrast)},
-          {"scan_exposure_stops", static_cast<double>(scan.exposure_stops)},
-          {"cyan", static_cast<double>(scan.cyan)},
-          {"magenta", static_cast<double>(scan.magenta)},
-          {"yellow", static_cast<double>(scan.yellow)},
-          {"black", static_cast<double>(scan.black)},
-          {"scanner_red_nm", static_cast<double>(scan.scanner_red_nm)},
-          {"scanner_green_nm", static_cast<double>(scan.scanner_green_nm)},
-          {"scanner_blue_nm", static_cast<double>(scan.scanner_blue_nm)},
-          {"scanner_width_nm", static_cast<double>(scan.scanner_width_nm)},
-          {"scanner_light", scan.scanner_light}};
+  return {{"method", "aldrt"},
+                           {"encoding_space", "rec709"},
+                           {"encoding_eotf", "gamma_2_2"},
+                           {"peak_luminance", 100.0},
+                           {"limiting_space", "rec709"},
+                           {"negative", film_print.negative},
+                           {"print_material", film_print.print_material},
+                           {"scene_light", film_print.scene_light},
+                           {"light_spread", static_cast<double>(film_print.light_spread)},
+                           {"halation", static_cast<double>(film_print.halation)},
+                           {"enlarger_flare", 0.01},
+                           {"auto", scan.auto_colour},
+                           // The decimal default of new settings, as Enlarger flare.
+                           {"auto_strength", 0.5},
+                           {"auto_density", static_cast<double>(scan.auto_density)},
+                           {"scan_contrast", static_cast<double>(scan.contrast)},
+                           {"scan_exposure_stops", static_cast<double>(scan.exposure_stops)},
+                           {"cyan", static_cast<double>(scan.cyan)},
+                           {"magenta", static_cast<double>(scan.magenta)},
+                           {"yellow", static_cast<double>(scan.yellow)},
+                           {"black", static_cast<double>(scan.black)},
+                           {"scanner_red_nm", static_cast<double>(scan.scanner_red_nm)},
+                           {"scanner_green_nm", static_cast<double>(scan.scanner_green_nm)},
+                           {"scanner_blue_nm", static_cast<double>(scan.scanner_blue_nm)},
+                           {"scanner_width_nm", static_cast<double>(scan.scanner_width_nm)},
+                           {"scanner_light", scan.scanner_light}};
 }
 
 /// True when the UI value selects the Negative Scan form: method film_print with print material
@@ -790,20 +740,13 @@ auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<j
     return std::nullopt;
   }
   ui["peak_luminance"] = peak;
-  static const json kEmpty   = json::object();
-  const auto        drt_it   = odt.find("open_drt");
-  const json&       open_drt = drt_it != odt.end() ? *drt_it : kEmpty;
-  if (!RequireObject(open_drt, "odt.open_drt", error)) {
-    return std::nullopt;
+  // The method of a document made before ALDRT reads as ALDRT, as the Model reads it; its stored
+  // OpenDRT object has no control (ALDRT plan, section 2.3).
+  if (ui.at("method") != "aces_2_0" && ui.at("method") != "film_print") {
+    ui["method"] = "aldrt";
   }
-  for (const char* key : kOdtOpenDrtKeys) {
-    std::string value;
-    if (!ReadString(open_drt, key, defaults.at(key).get<std::string>(), "odt", &value, error)) {
-      return std::nullopt;
-    }
-    ui[key] = value;
-  }
-  const auto  film_it    = odt.find("film_print");
+  static const json kEmpty     = json::object();
+  const auto        film_it    = odt.find("film_print");
   const json& film_print = film_it != odt.end() ? *film_it : kEmpty;
   if (!RequireObject(film_print, "odt.film_print", error)) {
     return std::nullopt;
@@ -903,12 +846,6 @@ auto OdtUiToModel(const json& ui_value) -> json {
   const auto& method = ui_value.at("method").get_ref<const std::string&>();
   if (method == "aces_2_0") {
     odt["limiting_space"] = ui_value.at("limiting_space");
-  } else if (method == "open_drt") {
-    json open_drt = json::object();
-    for (const char* key : kOdtOpenDrtKeys) {
-      open_drt[key] = ui_value.at(key);
-    }
-    odt["open_drt"] = std::move(open_drt);
   }
   return {{"odt", std::move(odt)}};
 }
@@ -973,14 +910,6 @@ auto OdtConstrain(const json& merged_ui, const json& ui_change, const json& curr
   if (method != "aces_2_0" && ChangesValue(ui_change, current_ui, "limiting_space")) {
     SetError(error, "odt.limiting_space needs method aces_2_0");
     return std::nullopt;
-  }
-  if (method != "open_drt") {
-    for (const char* key : kOdtOpenDrtKeys) {
-      if (ChangesValue(ui_change, current_ui, key)) {
-        SetError(error, std::string{"odt."} + key + " needs method open_drt");
-        return std::nullopt;
-      }
-    }
   }
   if (method != "film_print") {
     for (const auto& keys :

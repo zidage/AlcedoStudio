@@ -21,7 +21,6 @@ enum class RawImportLookField {
   Saturation,
   ToneCurvePreset,
   DrtMethod,
-  OpenDrtLookPreset,
   LensCorrection,
 };
 
@@ -35,9 +34,8 @@ enum class RawImportLookField {
  * | `exposureEv` | Exposure in EV, -10 to 10 | 1.5 |
  * | `saturationPercent` | Editor Saturation value, -100 to 100 (multiplier 1 + value / 100) | 30 |
  * | `toneCurvePreset` | Tone Curve preset id | `cl_digital` |
- * | `drtMethod` | `aces_2_0` or `open_drt` | `open_drt` |
- * | `openDrtLookPreset` | One of @ref RawImportOpenDrtLookPresets | `standard` |
- * | `lensCorrection` | `true` or `false` | `false` |
+ * | `drtMethod` | `aldrt` or `aces_2_0`; the value `open_drt` of before reads as `aldrt` | `aldrt`
+ * | | `lensCorrection` | `true` or `false` | `false` |
  *
  * A missing key gives the product Default of that value. A stored value that the table does not
  * allow also gives the product Default, so a settings file of another version or a hand edit
@@ -61,10 +59,8 @@ class RawImportLookSettings final : public RawImportLookSource {
   void               SetSaturationPercent(double percent);
   /// @throws std::invalid_argument when @p preset_id names no Tone Curve preset.
   void               SetToneCurvePreset(std::string_view preset_id);
-  /// @throws std::invalid_argument when @p method is not ACES 2.0 or OpenDRT.
-  void               SetDrtMethod(DrtMethod method);
-  /// @throws std::invalid_argument when @p preset is not in @ref RawImportOpenDrtLookPresets.
-  void               SetOpenDrtLookPreset(std::string_view preset);
+  /// @throws std::invalid_argument when @p method is not ALDRT or ACES 2.0.
+  void                      SetDrtMethod(DrtMethod method);
   void               SetLensCorrection(bool enabled);
 
   /// Remove the key of @p field: the next @ref Read gives its product Default.

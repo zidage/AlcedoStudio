@@ -114,6 +114,8 @@ TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
 #elif defined(_WIN32) && defined(HAVE_OPENCL)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::OpenCl);
+#elif defined(__APPLE__) && defined(HAVE_VULKAN)
+  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
 #elif defined(__APPLE__) && defined(HAVE_METAL)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Metal);
 #else
@@ -181,22 +183,27 @@ TEST(EditorBackendDefaultTest, CommandLineBackendIsUsedAsGiven) {
   }
 }
 
-// macOS keeps Metal as the default and Vulkan as a saved option that falls back to Metal (VK24).
-TEST(EditorBackendDefaultTest, MacosStartsTheSavedChoice) {
+// ALDRT plan, decision D1: ALDRT has no Metal kernel, so macOS starts every session on Vulkan
+// (MoltenVK) and the saved choice, Metal, is the start fallback, as on Windows (#1284).
+TEST(EditorBackendDefaultTest, MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal) {
 #if defined(__APPLE__) && defined(HAVE_METAL) && defined(HAVE_VULKAN)
-  EXPECT_FALSE(VulkanStartsEverySession());
-  const auto by_default = ChooseEditorBackendForStart(std::nullopt, std::nullopt, false);
-  ASSERT_TRUE(by_default.has_value());
-  EXPECT_EQ(by_default->backend, EditorBackend::Metal);
-  EXPECT_EQ(by_default->source, EditorBackendSource::Default);
-  EXPECT_FALSE(by_default->vulkan_fallback.has_value());
-
-  const auto saved_vulkan =
-      ChooseEditorBackendForStart(std::nullopt, EditorBackend::Vulkan, false);
-  ASSERT_TRUE(saved_vulkan.has_value());
-  EXPECT_EQ(saved_vulkan->backend, EditorBackend::Vulkan);
-  EXPECT_EQ(saved_vulkan->source, EditorBackendSource::Settings);
-  EXPECT_EQ(saved_vulkan->vulkan_fallback, EditorBackend::Metal);
+  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
+  EXPECT_TRUE(VulkanStartsEverySession());
+  for (const auto saved : {std::optional<EditorBackend>{}, std::optional{EditorBackend::Metal},
+                           std::optional{EditorBackend::Vulkan}}) {
+    const auto choice = ChooseEditorBackendForStart(std::nullopt, saved, false);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(choice->backend, EditorBackend::Vulkan);
+    EXPECT_EQ(choice->source, EditorBackendSource::Default);
+    EXPECT_EQ(choice->vulkan_fallback, EditorBackend::Metal);
+    EXPECT_EQ(EditorBackendStartCandidates(*choice),
+              (std::vector<EditorBackend>{EditorBackend::Vulkan, EditorBackend::Metal}));
+  }
+  // "Use Metal and Restart" (#1300) starts on Metal.
+  const auto overridden = ChooseEditorBackendForStart(std::nullopt, std::nullopt, true);
+  ASSERT_TRUE(overridden.has_value());
+  EXPECT_EQ(overridden->backend, EditorBackend::Metal);
+  EXPECT_EQ(overridden->source, EditorBackendSource::StartOverride);
 #else
   GTEST_SKIP() << "Needs a macOS build with Metal and Vulkan.";
 #endif

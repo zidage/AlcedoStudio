@@ -3,7 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // Fixture for end-to-end tests of the editor commands: a headless session with one CI RAW file.
-// On Windows a build with CUDA uses the CUDA editor backend.
+// A build with Vulkan uses the Vulkan editor backend: a new document has ALDRT, which renders on
+// Vulkan only (ALDRT plan, phase AL4).
 
 #pragma once
 
@@ -24,11 +25,9 @@ class AutomationEditorE2ETestBase : public AutomationE2ETestBase {
  protected:
   void SetUp() override {
     AutomationE2ETestBase::SetUp();
-#ifdef _WIN32
-    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Cuda)) {
-      extra_host_options_ = QStringList{"--editor-backend", "cuda"};
+    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan)) {
+      extra_host_options_ = QStringList{"--editor-backend", "vulkan"};
     }
-#endif
   }
 
   /// Starts a session with a new project that holds one CI RAW file and returns the project

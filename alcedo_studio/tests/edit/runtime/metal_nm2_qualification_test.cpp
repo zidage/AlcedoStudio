@@ -6,10 +6,11 @@
 
 #include <memory>
 
-#include "support/render_snapshot_source.hpp"
+#include "../../support/default_document_with_method.hpp"
 #include "edit/runtime/executor_role.hpp"
 #include "edit/runtime/metal/metal_renderer.hpp"
 #include "nm2_qualification_support.hpp"
+#include "support/render_snapshot_source.hpp"
 
 namespace alcedo {
 namespace {
@@ -67,7 +68,8 @@ TEST_F(MetalNm2QualificationFixture, BackgroundMultiGradeRenderPreservesEditorCa
 }
 
 TEST_F(MetalNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) {
-  document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  document_ = std::make_shared<PipelineDocument>(
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document_);
   multi_grade_test::ResetGradeLookToIdentity(*document_->PrimaryGrade());
   ResetRenderers();

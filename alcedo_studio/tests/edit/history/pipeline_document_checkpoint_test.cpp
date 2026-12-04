@@ -17,6 +17,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../../support/stored_open_drt_params.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
@@ -92,6 +93,8 @@ void ApplyImportLookBeforeFilmLike(PipelineDocument& document) {
 auto MultiGradeDocument() -> PipelineDocument {
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   EXPECT_TRUE(AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.look"}).empty());
   grade_mask_test::AddRadialMask(document, MaskId{"mask.radial"});
   return document;
@@ -129,6 +132,8 @@ auto MakeFilmGrainHistoryCase(std::string_view name) -> FilmGrainHistoryCase {
   result.raw_json = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   auto document   = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   std::string error;
   if (name == "film_print") {
@@ -280,6 +285,8 @@ TEST(PipelineDocumentCheckpointFormat,
   // its root id, and never gain the Develop "input" key. Its color wheels are version 1 JSON.
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
@@ -321,6 +328,8 @@ TEST(PipelineDocumentCheckpointFormat,
   // curves, and never gain the channel keys (tone_curve_editor_plan.md, TC2).
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   auto* curve =
@@ -368,6 +377,8 @@ TEST(PipelineDocumentCheckpointFormat,
   // wheels are version 1 JSON.
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   auto* lmt =

@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "../support/default_document_with_method.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
@@ -129,7 +130,8 @@ struct BenchmarkScenario {
 
 /// Preview snapshot of a Default document in a new lineage; every backend renders the same graph.
 auto MakeDefaultSnapshot() -> std::shared_ptr<const PipelineGraphSnapshot> {
-  auto document = std::make_shared<const PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<const PipelineDocument>(
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
   return PipelineGraphSnapshot::Preview(std::move(document), 1, PipelineLineageId::Next(),
                                         transaction_chain_hash_t{});
 }

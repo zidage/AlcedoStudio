@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_with_method.hpp"
 #include "../support/editor_lease_test_support.hpp"
 #include "app/editor_comparison_inputs.hpp"
 #include "app/editor_comparison_types.hpp"
@@ -45,7 +46,6 @@
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
-
 #ifdef HAVE_CUDA
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #endif
@@ -127,7 +127,7 @@ class EditorComparisonLargeRawPairTest : public ::testing::Test {
     RawRuntimeColorContext imported;
     MetadataExtractor::PopulateRuntimeContextFromOpenLibRaw(*raw, imported);
     ASSERT_TRUE(imported.color_matrices_valid_);
-    auto root = CreateDefaultPipelineDocument();
+    auto root = alcedo::test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     BindImportedCameraProfile(root, imported);
     input_      = std::make_shared<ImageBuffer>(std::move(bytes));
 

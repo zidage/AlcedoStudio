@@ -232,12 +232,23 @@ TEST(GpuDagModelGraph, MaskProtectionFlagDoesNotBlockOwningGradeDeletion) {
   EXPECT_EQ(document.TopologyRevision(), topology_revision);
 }
 
-TEST(GpuDagModelGraph, DefaultPipelineDocumentHasOpenDrtStandardAndLensCorrectionOff) {
+// ALDRT plan, phase AL4: ALDRT is the default method of a RAW document, with the 7 default ALDRT
+// values and Rec.709 with Gamma 2.2. The new document has no stored OpenDRT object and writes the
+// method `aldrt`.
+TEST(GpuDagModelGraph, DefaultPipelineDocumentHasAldrtAndLensCorrectionOff) {
   const auto document = CreateDefaultPipelineDocument();
   ASSERT_NE(document.Drt(), nullptr);
   ASSERT_NE(document.Develop(), nullptr);
-  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::OpenDrt);
-  EXPECT_EQ(document.Drt()->Params().LookPreset(), "standard");
+  const auto drt = document.Drt()->Params().Params();
+  EXPECT_EQ(drt.method, DrtMethod::Aldrt);
+  EXPECT_EQ(drt.aldrt, AldrtParams{});
+  EXPECT_EQ(drt.encoding_space, DrtColorSpace::Rec709);
+  EXPECT_EQ(drt.encoding_eotf, DrtEotf::Gamma22);
+  EXPECT_FALSE(drt.stored_open_drt_json.has_value());
+  const auto json = document.Drt()->Params().ToJson();
+  EXPECT_EQ(json.at("method"), "aldrt");
+  EXPECT_FALSE(json.contains("open_drt"));
+  EXPECT_FALSE(json.contains("aldrt")) << "the default ALDRT values write no key";
   EXPECT_FALSE(document.Develop()->Params().LensEnabled());
 }
 
@@ -263,7 +274,6 @@ TEST(GpuDagModelGraph, RawImportLookWritesEachValueIntoTheDefaultDocument) {
   look.saturation           = 1.1f;
   look.tone_curve_preset_id = "strong_contrast";
   look.drt_method           = DrtMethod::Aces20;
-  look.open_drt_look_preset = "arriba";
   look.lens_correction      = true;
   const auto  document      = CreateDefaultPipelineDocument(look);
 
@@ -287,7 +297,6 @@ TEST(GpuDagModelGraph, RawImportLookWritesEachValueIntoTheDefaultDocument) {
   EXPECT_EQ(curve->Points(), FindToneCurvePreset("strong_contrast")->PointList());
 
   EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::Aces20);
-  EXPECT_EQ(document.Drt()->Params().LookPreset(), "arriba");
   EXPECT_TRUE(document.Develop()->Params().LensEnabled());
   EXPECT_TRUE(document.Graph().Validate().empty());
   EXPECT_TRUE(document.Graph().ValidateImageBackbone().empty());
@@ -306,7 +315,7 @@ TEST(GpuDagModelGraph, RawImportLookOutsideTheRangesIsRejected) {
   rejected([](RawImportLook& look) { look.saturation = 2.1f; });
   rejected([](RawImportLook& look) { look.tone_curve_preset_id = "filmic"; });
   rejected([](RawImportLook& look) { look.drt_method = DrtMethod::FilmPrint; });
-  rejected([](RawImportLook& look) { look.open_drt_look_preset = "custom"; });
+  rejected([](RawImportLook& look) { look.drt_method = DrtMethod::OpenDrt; });
 
   RawImportLook limits;
   limits.exposure_ev = kRawImportLookMinExposureEv;
@@ -314,11 +323,13 @@ TEST(GpuDagModelGraph, RawImportLookOutsideTheRangesIsRejected) {
   EXPECT_TRUE(DescribeRawImportLookError(limits).empty());
 }
 
-TEST(GpuDagModelGraph, EveryRawImportOpenDrtLookPresetBuildsADocument) {
-  for (const auto preset : RawImportOpenDrtLookPresets()) {
+// The import look selects ALDRT or ACES 2.0 (ALDRT plan, section 2.5).
+TEST(GpuDagModelGraph, RawImportLookBuildsAnAldrtOrAnAcesDocument) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     RawImportLook look;
-    look.open_drt_look_preset = std::string{preset};
-    EXPECT_EQ(CreateDefaultPipelineDocument(look).Drt()->Params().LookPreset(), preset);
+    look.drt_method = method;
+    EXPECT_TRUE(DescribeRawImportLookError(look).empty());
+    EXPECT_EQ(CreateDefaultPipelineDocument(look).Drt()->Params().Method(), method);
   }
 }
 

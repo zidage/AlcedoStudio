@@ -3532,18 +3532,9 @@ target_compile_definitions(EditorPreviewPresentTrajectoryTest
 )
 alcedo_register_test_target(EditorPreviewPresentTrajectoryTest ui)
 
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-  add_test(NAME EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=cuda
-      $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
-  )
-  set_tests_properties(EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped PROPERTIES
-    LABELS "gpu;cuda;preview_performance"
-    TIMEOUT 1800
-    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
-  )
-endif()
+# The CUDA trajectory is not registered from ALDRT phase AL4: a RAW document has ALDRT, which
+# renders on Vulkan only. ALCEDO_TEST_EDITOR_BACKEND=cuda still selects it for a manual run of a
+# document with another method.
 
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
   # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan (Qt Quick

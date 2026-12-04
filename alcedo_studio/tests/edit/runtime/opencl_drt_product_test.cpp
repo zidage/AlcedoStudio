@@ -27,6 +27,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #endif
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/film_print_model.hpp"
@@ -243,7 +244,7 @@ class OpenClDrtFixture : public ::testing::Test {
     if (!HasOpenClImageDevice()) {
       GTEST_SKIP() << "No OpenCL image device available.";
     }
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     input_  = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                             gpu_dag_test::FullSensor(16, 12));
@@ -257,7 +258,7 @@ class OpenClDrtFixture : public ::testing::Test {
       -> std::vector<Rgba> {
     constexpr std::uint32_t width  = 64;
     constexpr std::uint32_t height = 48;
-    document_                      = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     auto drt_params   = document_.Drt()->Params().Params();
     drt_params.method = method;
@@ -290,7 +291,7 @@ class OpenClDrtFixture : public ::testing::Test {
   void RenderCrushedExposureAndExpectDark(DrtMethod method, float exposure_ev, HostImagePlane plane,
                                           std::uint32_t width, std::uint32_t height,
                                           float max_rgb_ceiling) {
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     auto drt_params   = document_.Drt()->Params().Params();
     drt_params.method = method;
@@ -392,7 +393,7 @@ TEST_F(OpenClDrtFixture, FilmPrintMatchesCudaReferenceWithinTolerance) {
   for (const auto* negative : {"kodak_5207", "kodak_5219", "kodak_portra_400"}) {
     for (const auto* material : {"kodak_2383", "cine_look"}) {
       SCOPED_TRACE(std::string{negative} + " on " + material);
-      auto               document = CreateDefaultPipelineDocument();
+      auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
       gpu_dag_test::EnsureTestCameraProfile(document);
       DrtParameterUpdate update;
       update.method              = DrtMethod::FilmPrint;
@@ -434,7 +435,7 @@ TEST_F(OpenClDrtFixture, ReversalFilmPrintMatchesCudaReferenceWithinTolerance) {
   // The light table form, with the loupe flare and a scene light that keeps its cast.
   for (const auto film : kFilmReversalIds) {
     SCOPED_TRACE(std::string{film});
-    auto document = CreateDefaultPipelineDocument();
+    auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document);
     DrtParameterUpdate update;
     update.method              = DrtMethod::FilmPrint;
@@ -495,7 +496,7 @@ TEST_F(OpenClDrtFixture, NegativeScanFilmPrintMatchesCudaReferenceWithinToleranc
         Case{"kodak_portra_400", "as_shot", "neutral", false, true}}) {
     SCOPED_TRACE(std::string{negative} + " under " + light + ", auto " + auto_colour +
                  (other_scanner ? ", another scanner" : "") + (hdr ? ", Rec. 2020 PQ" : ""));
-    auto document = CreateDefaultPipelineDocument();
+    auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     gpu_dag_test::EnsureTestCameraProfile(document);
     auto develop        = document.Develop()->Params().Params();
     develop.wb_mode     = "as_shot";
@@ -600,7 +601,7 @@ TEST_F(OpenClDrtFixture, OpenClDrtAcesMatchesCudaReferenceWithinTolerance) {
   document_.Drt()->Params().ReplaceParams(aces);
   const auto opencl_pixels = Download(*device_, Render());
 
-  auto       cuda_document = CreateDefaultPipelineDocument();
+  auto       cuda_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(cuda_document);
   cuda_document.Drt()->Params().ReplaceParams(aces);
   CudaRenderDevice cuda_device;
@@ -624,7 +625,7 @@ TEST_F(OpenClDrtFixture, OpenClDrtOpenDrtMatchesCudaReferenceWithinTolerance) {
   }
 
   const auto opencl_pixels = Download(*device_, Render());
-  auto       cuda_document = CreateDefaultPipelineDocument();
+  auto       cuda_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(cuda_document);
   CudaRenderDevice cuda_device;
   const auto       cuda_plan = GraphCompiler::Compile(cuda_document, input_.CompileSource(), {});
@@ -828,7 +829,8 @@ class OpenClRendererFixture : public ::testing::Test {
     if (!HasOpenClImageDevice()) {
       GTEST_SKIP() << "No OpenCL image device available.";
     }
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt));
     gpu_dag_test::EnsureTestCameraProfile(*document_);
     source_         = std::make_unique<test::RenderSnapshotSource>(document_);
     renderer_       = std::make_unique<OpenClRenderer>(ExecutorRole::Interactive, MakeUnpacker());
@@ -1092,7 +1094,8 @@ TEST_F(OpenClRendererFixture, OpenClParallelBatchRendersCompleteAndReleaseWorksp
 
   std::vector<Worker> workers(static_cast<std::size_t>(kWorkers));
   for (int i = 0; i < kWorkers; ++i) {
-    auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    auto document = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt));
     gpu_dag_test::EnsureTestCameraProfile(*document);
     workers[static_cast<std::size_t>(i)].renderer =
         std::make_unique<OpenClRenderer>(ExecutorRole::Batch, MakeUnpackerFor(1024, 768));

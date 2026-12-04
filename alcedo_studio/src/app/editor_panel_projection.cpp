@@ -147,10 +147,8 @@ auto DrtMethodText(DrtMethod method) -> const char* {
     case DrtMethod::FilmPrint:
       return "film_print";
     case DrtMethod::Aldrt:
-      return "aldrt";
-    case DrtMethod::OpenDrt:
     default:
-      return "open_drt";
+      return "aldrt";
   }
 }
 
@@ -405,16 +403,13 @@ auto ReadOdt(const PipelineDocument& document, const EditorParameterTarget& targ
   }
   const auto& params = drt->Params();
   EditorPanelOdtValue value;
-  value.method           = DrtMethodText(params.Method());
-  value.encoding_space   = DrtSpaceText(params.EncodingSpace());
-  value.encoding_eotf    = DrtEotfText(params.EncodingEotf());
-  value.limiting_space   = DrtSpaceText(params.LimitingSpace());
-  value.peak_luminance   = params.PeakLuminance();
-  value.look_preset      = params.LookPreset();
-  value.tonescale_preset = params.TonescalePreset();
-  value.creative_white   = params.CreativeWhite();
-  value.film_print       = params.FilmPrint();
-  const auto* develop    = document.Develop();
+  value.method         = DrtMethodText(params.Method());
+  value.encoding_space = DrtSpaceText(params.EncodingSpace());
+  value.encoding_eotf  = DrtEotfText(params.EncodingEotf());
+  value.limiting_space = DrtSpaceText(params.LimitingSpace());
+  value.peak_luminance = params.PeakLuminance();
+  value.film_print     = params.FilmPrint();
+  const auto* develop  = document.Develop();
   value.film_as_shot_available =
       develop != nullptr && RawWhiteBalanceCct(develop->Params().Params()).has_value();
   return FinishField(target, std::move(value), out);

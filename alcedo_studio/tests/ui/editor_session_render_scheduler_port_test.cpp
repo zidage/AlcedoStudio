@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_with_method.hpp"
 #include "../support/editor_lease_test_support.hpp"
 #include "app/editor_comparison_inputs.hpp"
 #include "app/editor_comparison_types.hpp"
@@ -611,8 +612,8 @@ class EditorSessionRenderSchedulerPortGpuTest : public ::testing::Test {
     ASSERT_NE(exif, nullptr);
     imported.dng_profile_ = alcedo::ReadDngColorProfile(exif->exifData());
     ASSERT_TRUE(imported.color_matrices_valid_);
-    root_document_ =
-        std::make_shared<alcedo::PipelineDocument>(alcedo::CreateDefaultPipelineDocument());
+    root_document_ = std::make_shared<alcedo::PipelineDocument>(
+        alcedo::test::CreateDefaultPipelineDocumentWithMethod(alcedo::DrtMethod::Aces20));
     alcedo::BindImportedCameraProfile(*root_document_, imported);
     input_ = std::make_shared<alcedo::ImageBuffer>(std::move(bytes));
 

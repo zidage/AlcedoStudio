@@ -330,7 +330,7 @@ TEST(PipelineHistoryApplierTest, NegativeScanChangesUndoAndRedoToEachStoredValue
   // A method change drops the film print object from the stored value; its undo restores it.
   nlohmann::json before;
   ASSERT_TRUE(ReadEditorParameterJson(document, *odt, &before, &error)) << error;
-  ASSERT_TRUE(ApplyEditorParameterPatch(document, *odt, {{"method", "open_drt"}}, &error)) << error;
+  ASSERT_TRUE(ApplyEditorParameterPatch(document, *odt, {{"method", "aldrt"}}, &error)) << error;
   nlohmann::json after;
   ASSERT_TRUE(ReadEditorParameterJson(document, *odt, &after, &error)) << error;
   EXPECT_FALSE(after.contains("film_print"));

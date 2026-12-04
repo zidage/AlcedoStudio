@@ -195,10 +195,9 @@ inline constexpr std::string_view kDefaultPipelineToneCurvePresetId = "cl_digita
  * the profile tone stage still read it. The look of a new document has contrast 0.
  */
 inline constexpr float            kImportLookContrastBeforeFilmLike = 15.0f;
-/// Product Default DRT method of a RAW document.
-inline constexpr DrtMethod        kDefaultPipelineDrtMethod         = DrtMethod::OpenDrt;
-/// Product Default OpenDRT look preset of a RAW document.
-inline constexpr std::string_view kDefaultPipelineOpenDrtLookPreset = "standard";
+/// Product Default DRT method of a RAW document and of a scene-linear raster document (ALDRT plan,
+/// phase AL4).
+inline constexpr DrtMethod        kDefaultPipelineDrtMethod         = DrtMethod::Aldrt;
 /// Product Default lens correction switch (Develop `lens_enabled`) of a RAW document.
 inline constexpr bool             kDefaultPipelineLensCorrection    = false;
 
@@ -208,11 +207,6 @@ inline constexpr float            kRawImportLookMaxExposureEv       = 10.0f;
 /// Saturation multiplier range of the RAW import look: the editor Saturation slider -100 to +100.
 inline constexpr float            kRawImportLookMinSaturation       = 0.0f;
 inline constexpr float            kRawImportLookMaxSaturation       = 2.0f;
-
-/// OpenDRT look presets that the RAW import look can select: the named presets of the editor
-/// Display Transform menu (`custom` reads the detailed parameters, which the import look keeps at
-/// their defaults).
-[[nodiscard]] auto RawImportOpenDrtLookPresets() -> std::span<const std::string_view>;
 
 /**
  * @brief The values of a RAW document that the user can choose for new imports (#918).
@@ -229,11 +223,8 @@ struct RawImportLook {
   float       saturation           = kDefaultPipelineSaturation;
   /// Id of the Tone Curve preset (@ref ToneCurvePresets) whose points become the RGB curve.
   std::string tone_curve_preset_id = std::string{kDefaultPipelineToneCurvePresetId};
-  /// DRT method: @ref DrtMethod::Aces20 or @ref DrtMethod::OpenDrt.
+  /// DRT method: @ref DrtMethod::Aldrt or @ref DrtMethod::Aces20.
   DrtMethod   drt_method           = kDefaultPipelineDrtMethod;
-  /// OpenDRT look preset, one of @ref RawImportOpenDrtLookPresets. The DRT stores it for both
-  /// methods, so a later switch to OpenDRT in the editor starts from it.
-  std::string open_drt_look_preset = std::string{kDefaultPipelineOpenDrtLookPreset};
   /// Develop `lens_enabled`.
   bool        lens_correction      = kDefaultPipelineLensCorrection;
 
@@ -271,9 +262,11 @@ struct RawImportLook {
  *
  * Develop carries the raster `input` object with @p source_color and override `auto`; lens
  * correction is off. The primary Color Grade is neutral: the RAW default look is not applied.
- * The DRT is ACES 2.0 with the limiting and encoding space nearest the source primaries (Rec.709,
- * P3-D65, else Rec.2020), the source peak luminance, and the EOTF nearest the source transfer. A
- * scene-linear source has no display transfer and uses Rec.709, sRGB piecewise, 100 nits.
+ * A display-referred source has the DRT ACES 2.0 with the limiting and encoding space nearest the
+ * source primaries (Rec.709, P3-D65, else Rec.2020), the source peak luminance, and the EOTF
+ * nearest the source transfer: its input uses the ACES 2.0 inverse, and ALDRT has no inverse form.
+ * A scene-linear source has no display transfer and uses @ref kDefaultPipelineDrtMethod (ALDRT)
+ * with Rec.709, sRGB piecewise, 100 nits.
  */
 [[nodiscard]] auto CreateDefaultRasterPipelineDocument(const RasterColorDescription& source_color)
     -> PipelineDocument;
