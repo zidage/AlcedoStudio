@@ -32,7 +32,7 @@ enum class RawImportLookField {
  * | Key | Stored value | Product Default |
  * | --- | --- | --- |
  * | `exposureEv` | Exposure in EV, -10 to 10 | 1.5 |
- * | `saturationPercent` | Editor Saturation value, -100 to 100 (multiplier 1 + value / 100) | 30 |
+ * | `saturationPercent` | Editor Saturation value, -100 to 100 (multiplier 1 + value / 100) | 15 |
  * | `toneCurvePreset` | Tone Curve preset id | `cl_digital` |
  * | `drtMethod` | `aldrt` or `aces_2_0`; the value `open_drt` of before reads as `aldrt` | `aldrt`
  * | | `lensCorrection` | `true` or `false` | `false` |
@@ -54,7 +54,7 @@ class RawImportLookSettings final : public RawImportLookSource {
 
   /// @throws std::invalid_argument when @p exposure_ev is outside [-10, 10] or not finite.
   void               SetExposureEv(double exposure_ev);
-  /// @param percent Editor Saturation value: +30 is the multiplier 1.3.
+  /// @param percent Editor Saturation value: +15 is the multiplier 1.15.
   /// @throws std::invalid_argument when @p percent is outside [-100, 100] or not finite.
   void               SetSaturationPercent(double percent);
   /// @throws std::invalid_argument when @p preset_id names no Tone Curve preset.

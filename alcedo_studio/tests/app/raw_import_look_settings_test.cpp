@@ -86,11 +86,11 @@ TEST_F(RawImportLookSettingsTest, EachSetterWritesOneValueThatReadReturns) {
 TEST_F(RawImportLookSettingsTest, StoredProductDefaultValuesReadAsTheExactProductDefault) {
   RawImportLookSettings settings(settings_file_);
   settings.SetExposureEv(1.5);
-  settings.SetSaturationPercent(30.0);
+  settings.SetSaturationPercent(15.0);
   settings.SetToneCurvePreset("cl_digital");
   settings.SetDrtMethod(DrtMethod::Aldrt);
   settings.SetLensCorrection(false);
-  // Exact equality: editor value +30 gives the float of kDefaultPipelineSaturation.
+  // Exact equality: editor value +15 gives the float of kDefaultPipelineSaturation.
   EXPECT_EQ(settings.Read(), RawImportLook{});
 }
 

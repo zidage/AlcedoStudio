@@ -401,7 +401,7 @@ TEST_F(VulkanDrtTest, ParameterBlockHoldsTheResolvedAldrtTransform) {
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_TONE_B), static_cast<float>(aldrt.tone_b));
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_HEADROOM), static_cast<float>(1000.0 / 203.0));
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_PURITY), 1.28F);
-  EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_ROLLOFF), 1.9F);
+  EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_ROLLOFF), 1.28F);
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_COUPLING), 1.0F);
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW), 1.25F);
   EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ALDRT_HUE_FLOW_GAMUT), 0.7F);

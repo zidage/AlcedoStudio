@@ -20,15 +20,17 @@ namespace alcedo {
 /**
  * @brief The 7 values of ALDRT.
  *
- * The defaults are those of the ALDRT lab at the revision of aldrt_constants.hpp. They are part of
- * the stored format: a key at its default is not written, so a later change of a default changes
- * the rendering of each stored document that has the key at its default.
+ * The defaults are those of the ALDRT lab at the revision of aldrt_constants.hpp, except the
+ * roll-off: 1.28 in place of 1.90, so that the highlights keep their purity longer (review of
+ * 2026-12-03, before the first release with ALDRT). They are part of the stored format: a key at
+ * its default is not written, so a later change of a default changes the rendering of each stored
+ * document that has the key at its default.
  */
 struct AldrtParams {
   float contrast       = 1.20f;
   float mid_grey_out   = 0.100f;
   float purity         = 1.28f;
-  float rolloff        = 1.90f;
+  float rolloff        = 1.28f;
   float coupling       = 1.00f;
   float hue_flow       = 0.80f;
   float hue_flow_gamut = 0.70f;
@@ -62,7 +64,7 @@ inline constexpr std::array<AldrtFieldSpec, 7> kAldrtFieldSpecs = {{
     {AldrtField::Contrast, "contrast", 1.20f, 0.80f, 1.80f},
     {AldrtField::MidGrey, "mid_grey_out", 0.100f, 0.060f, 0.180f},
     {AldrtField::Purity, "purity", 1.28f, 0.50f, 2.00f},
-    {AldrtField::Rolloff, "rolloff", 1.90f, 0.50f, 3.00f},
+    {AldrtField::Rolloff, "rolloff", 1.28f, 0.50f, 3.00f},
     // Below 0.80 the luminance of a pale colour falls with the exposure near the peak (with
     // roll-off 0.5 below 0.80, alone below 0.55): range proof of phase AL1.
     {AldrtField::Coupling, "coupling", 1.00f, 0.80f, 1.00f},

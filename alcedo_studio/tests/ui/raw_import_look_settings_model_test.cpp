@@ -72,7 +72,7 @@ TEST_F(RawImportLookSettingsModelTest, WithoutStoredKeysTheRowsShowTheAppDefault
   RawImportLookSettingsModel model(settings_file_);
 
   EXPECT_DOUBLE_EQ(model.exposure_ev(), 1.5);
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_EQ(model.tone_curve_preset(), QStringLiteral("cl_digital"));
   EXPECT_EQ(model.drt_method(), QStringLiteral("aldrt"));
   EXPECT_FALSE(model.lens_correction());
@@ -185,7 +185,7 @@ TEST_F(RawImportLookSettingsModelTest, RowResetReturnsThePendingValueAndApplyRem
   ASSERT_TRUE(model.saturation_modified());
 
   EXPECT_TRUE(model.resetRow(QStringLiteral("saturation")));
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_FALSE(model.saturation_modified());
   EXPECT_TRUE(model.lens_correction_modified());
   EXPECT_TRUE(Contains(RawImportLookField::Saturation));  // Pending until apply.
@@ -276,7 +276,7 @@ TEST_F(RawImportLookSettingsModelTest, ARejectedValueKeepsThePreviousValueAndNam
   EXPECT_FALSE(model.setToneCurvePreset(QStringLiteral("film_like")));
   EXPECT_FALSE(model.setDrtMethod(QStringLiteral("film_print")));
   EXPECT_FALSE(model.setDrtMethod(QStringLiteral("open_drt")));
-  EXPECT_DOUBLE_EQ(model.saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model.saturation(), 15.0);
   EXPECT_EQ(model.tone_curve_preset(), QStringLiteral("cl_digital"));
   EXPECT_EQ(model.drt_method(), QStringLiteral("aldrt"));
 

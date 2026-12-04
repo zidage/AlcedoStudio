@@ -183,10 +183,11 @@ class PipelineDocument {
 
 /// Product Default Color Grade exposure, in EV. Baked by @ref CreateDefaultPipelineDocument.
 inline constexpr float kDefaultPipelineExposureEv = 1.5f;
-/// Product Default saturation multiplier (legacy UI +30 → 1 + 30/100).
-inline constexpr float kDefaultPipelineSaturation = 1.3f;
+/// Product Default saturation multiplier (editor value +15 → 1 + 15/100; +30 until ALDRT
+/// kept purity in the highlights).
+inline constexpr float kDefaultPipelineSaturation = 1.15f;
 /// Product Default RGB curve: the Tone Curve preset `cl_digital` (Cl. Digit,
-/// tone_curve_presets.hpp), one S curve placed by hand on top of the ACES 2.0 display transform
+/// tone_curve_presets.hpp), one S curve placed by hand with the shoulder of Kodak 2383
 /// (#914; Film-like before).
 inline constexpr std::string_view kDefaultPipelineToneCurvePresetId = "cl_digital";
 /**
@@ -219,7 +220,7 @@ inline constexpr float            kRawImportLookMaxSaturation       = 2.0f;
 struct RawImportLook {
   /// Exposure of Color Grade 1, in EV.
   float       exposure_ev          = kDefaultPipelineExposureEv;
-  /// Saturation multiplier of Color Grade 1 (editor value +30 is 1.3).
+  /// Saturation multiplier of Color Grade 1 (editor value +15 is 1.15).
   float       saturation           = kDefaultPipelineSaturation;
   /// Id of the Tone Curve preset (@ref ToneCurvePresets) whose points become the RGB curve.
   std::string tone_curve_preset_id = std::string{kDefaultPipelineToneCurvePresetId};

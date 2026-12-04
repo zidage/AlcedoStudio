@@ -37,7 +37,7 @@ auto InClosedRange(double value, double min, double max) -> bool {
 }
 
 /// The editor Saturation value as the multiplier of the Saturation Model. The sum runs in double,
-/// so +30 gives the float nearest 1.3, the value of @ref kDefaultPipelineSaturation.
+/// so +15 gives the float nearest 1.15, the value of @ref kDefaultPipelineSaturation.
 auto SaturationMultiplier(double percent) -> float {
   return static_cast<float>(1.0 + percent / 100.0);
 }

@@ -549,7 +549,7 @@ struct AldrtParams {
   double                contrast       = 1.20;   ///< g: slope of the tone curve below the shoulder
   double                mid_grey_out   = 0.10;   ///< display output of scene 0.18
   double                purity         = 1.28;   ///< purity factor before the dye coupling
-  double                rolloff        = 1.90;   ///< power on the dye coupling
+  double                rolloff        = 1.28;   ///< power on the dye coupling
   double                coupling       = 1.00;   ///< part of the dye coupling that is applied
   double                hue_flow       = 0.80;   ///< rate of the hue flow in the shoulder
   double                hue_flow_gamut = 0.70;   ///< rate of the hue flow from the display gamut

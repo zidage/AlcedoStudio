@@ -1908,7 +1908,7 @@ TEST(EditorParameterCatalogTest, CatalogHasTheSevenAldrtFieldsWithRangesAndDefau
       {"aldrt_contrast", "contrast", 0.8, 1.8, 1.2, 0.01, 2},
       {"aldrt_mid_grey", "mid_grey_out", 0.06, 0.18, 0.1, 0.001, 3},
       {"aldrt_purity", "purity", 0.5, 2.0, 1.28, 0.01, 2},
-      {"aldrt_rolloff", "rolloff", 0.5, 3.0, 1.9, 0.01, 2},
+      {"aldrt_rolloff", "rolloff", 0.5, 3.0, 1.28, 0.01, 2},
       {"aldrt_coupling", "coupling", 0.8, 1.0, 1.0, 0.01, 2},
       {"aldrt_hue_flow", "hue_flow", 0.0, 2.0, 0.8, 0.01, 2},
       {"aldrt_gamut_hue_flow", "hue_flow_gamut", 0.0, 2.0, 0.7, 0.01, 2},

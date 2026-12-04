@@ -182,7 +182,7 @@ TEST_F(RawImportLookSettingsQmlTest, RowsFollowTheModelAndDoneWritesTheLook) {
   EXPECT_DOUBLE_EQ(model()->saturation(), 55.0);
   QMetaObject::invokeMethod(saturation_slider, "resetRequested");
   ProcessEvents();
-  EXPECT_DOUBLE_EQ(model()->saturation(), 30.0);
+  EXPECT_DOUBLE_EQ(model()->saturation(), 15.0);
   ASSERT_TRUE(model()->setToneCurvePreset(QStringLiteral("linear")));
   QMetaObject::invokeMethod(item("rawImportToneCurveRow"), "resetRequested");
   ProcessEvents();

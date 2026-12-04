@@ -36,7 +36,7 @@ TEST(DrtAldrtModel, AldrtValuesAtDefaultWriteNoJsonKey) {
   EXPECT_EQ(defaults.contrast, 1.20f);
   EXPECT_EQ(defaults.mid_grey_out, 0.100f);
   EXPECT_EQ(defaults.purity, 1.28f);
-  EXPECT_EQ(defaults.rolloff, 1.90f);
+  EXPECT_EQ(defaults.rolloff, 1.28f);
   EXPECT_EQ(defaults.coupling, 1.00f);
   EXPECT_EQ(defaults.hue_flow, 0.80f);
   EXPECT_EQ(defaults.hue_flow_gamut, 0.70f);

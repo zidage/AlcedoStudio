@@ -117,7 +117,7 @@ TEST(GpuDagModelGraph,
   const auto* saturation = dynamic_cast<const SaturationModel*>(
       grade->FindAdjustmentByType(type_ids::Saturation()));
   ASSERT_NE(saturation, nullptr);
-  EXPECT_FLOAT_EQ(saturation->Value(), 1.3f);
+  EXPECT_FLOAT_EQ(saturation->Value(), 1.15f);
 
   const auto* contrast =
       dynamic_cast<const ContrastModel*>(grade->FindAdjustmentByType(type_ids::Contrast()));

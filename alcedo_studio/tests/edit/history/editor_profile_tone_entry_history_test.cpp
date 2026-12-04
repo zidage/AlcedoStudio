@@ -5,8 +5,8 @@
 // The RGB curve of Color Grade 1 follows the ProfileToneCurve of the camera profile (#911,
 // dcp_profile_tone_curve_study.md, section 11). A settled edit of `camera_profile_file` or of the
 // DRT method that starts the profile curve (an entry) writes the fitted points into the RGB curve
-// and saturation 1.3 -> 1.0 of Color Grade 1 in the same history batch; a document imported
-// before the Film-like curve (#891) also has contrast 15 -> 0. A change of profile or of method
+// and the saturation of the import look -> 1.0 of Color Grade 1 in the same history batch; a
+// document imported before the Film-like curve (#891) also has contrast 15 -> 0. A change of profile or of method
 // moves an RGB curve that still has the points before to the new points; an exit puts the RAW
 // import look back on such a curve. A curve that the user edited stays.
 //

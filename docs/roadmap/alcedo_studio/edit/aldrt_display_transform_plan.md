@@ -80,14 +80,18 @@ The value 1 and the string `open_drt` are a stored spelling only (section 2.3). 
 ### 2.2 ALDRT parameters
 
 The JSON object is `params.aldrt` of the DRT node. `DrtParamsModel` owns the values in a new member
-`AldrtParams` of `DrtPayload`. The defaults are those of the lab at revision `70fbf11`.
+`AldrtParams` of `DrtPayload`. The defaults are those of the lab at revision `70fbf11`, except the
+roll-off: 1.28 in place of 1.90 (user review of 2026-12-03, before the first release with ALDRT),
+so that skies and other bright colours keep their purity longer. The same review gave the RAW
+import look saturation +15 (was +30) and the Cl. Digit curve the shoulder of Kodak 2383
+(tone_curve_preset_study.md, section 4.6).
 
 | Label | JSON key | Editor field key | Default | Range | Step | Function |
 | --- | --- | --- | ---: | --- | ---: | --- |
 | Contrast | `contrast` | `aldrt_contrast` | 1.20 | 0.80 to 1.80 | 0.01 | Slope of the tone curve below the shoulder |
 | Mid Grey | `mid_grey_out` | `aldrt_mid_grey` | 0.100 | 0.060 to 0.180 | 0.001 | Display output of scene 0.18, relative to the reference white |
 | Purity | `purity` | `aldrt_purity` | 1.28 | 0.50 to 2.00 | 0.01 | Purity factor before the dye coupling |
-| Highlight Roll-off | `rolloff` | `aldrt_rolloff` | 1.90 | 0.50 to 3.00 | 0.01 | Power on the dye coupling: a larger value takes purity from the highlights earlier |
+| Highlight Roll-off | `rolloff` | `aldrt_rolloff` | 1.28 | 0.50 to 3.00 | 0.01 | Power on the dye coupling: a larger value takes purity from the highlights earlier |
 | Dye Coupling | `coupling` | `aldrt_coupling` | 1.00 | 0.80 to 1.00 | 0.01 | Part of the dye coupling that is applied |
 | Hue Flow | `hue_flow` | `aldrt_hue_flow` | 0.80 | 0.00 to 2.00 | 0.01 | Rate of the hue flow under shoulder compression |
 | Gamut Hue Flow | `hue_flow_gamut` | `aldrt_gamut_hue_flow` | 0.70 | 0.00 to 2.00 | 0.01 | Rate of the hue flow from the purity that the display gamut removes |
@@ -176,7 +180,7 @@ Display Transform
     Contrast            ------o-------   1.20
     Mid Grey            ----o---------   0.100
     Purity              -------o------   1.28
-    Highlight Roll-off  --------o-----   1.90
+    Highlight Roll-off  -----o--------   1.28
     Dye Coupling        -------------o   1.00
     Hue Flow            -----o--------   0.80
     Gamut Hue Flow      ----o---------   0.70

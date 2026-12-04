@@ -28,7 +28,7 @@ namespace alcedo::ui {
  * | Property | Unit and range | App default |
  * | --- | --- | --- |
  * | `exposureEv` | EV, -10 to +10, rounded to 0.01 | +1.50 |
- * | `saturation` | editor Saturation value, -100 to +100, rounded to 1 | +30 |
+ * | `saturation` | editor Saturation value, -100 to +100, rounded to 1 | +15 |
  * | `toneCurvePreset` | id of a Tone Curve preset (`alcedo::ToneCurvePresets`) | `cl_digital` |
  * | `drtMethod` | `aldrt` or `aces_2_0` | `aldrt` |
  * | `lensCorrection` | bool | false |
