@@ -200,7 +200,11 @@ Dialog {
                 clip: true
                 spacing: appTheme.spaceSm
                 model: root.findings
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: AlcedoScrollBar {
+                    id: findingsScrollBar
+                    policy: list.height > 0 && list.contentHeight > list.height
+                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
                 delegate: Rectangle {
                     id: row
                     required property double entryId
@@ -212,7 +216,7 @@ Dialog {
                     required property var retainedId
                     required property bool removable
                     required property bool selected
-                    width: list.width
+                    width: Math.max(0, list.width - findingsScrollBar.implicitWidth)
                     implicitHeight: fields.implicitHeight + appTheme.spaceMd * 2
                     color: appTheme.bgBaseColor
                     radius: appTheme.controlRadiusSmall
