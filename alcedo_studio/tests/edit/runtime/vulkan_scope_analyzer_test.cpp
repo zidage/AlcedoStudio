@@ -6,7 +6,8 @@
 // (#1036, phase VK17, decision B9): the histogram and waveform counts of one RGBA32F image. The
 // bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
 // one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
-// the comparison allows a few moved samples and requires equal totals.
+// the comparison allows a few moved samples and requires equal totals. The Overview of the
+// Navigator card (#1379) has no OpenCL counterpart; its tests check known pixels.
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -14,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +23,7 @@
 #include <memory>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "../../vulkan/vulkan_opencl_comparison.hpp"
@@ -267,6 +270,134 @@ TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
   EXPECT_EQ(staged.image.resource.get(), frame.image.resource.get());
   analyzer->SubmitFrame(staged, MakeRequest(1));
   EXPECT_EQ(analyzer->GetLatestOutput().generation, 0U);
+}
+
+/// The snapshot of one Vulkan analysis of a @p width x @p height RGBA32F image.
+auto SnapshotOnVulkan(const std::vector<float>& pixels, int width, int height,
+                      const ScopeRequest& request) -> ScopeRenderSnapshot {
+  VulkanBackend        backend;
+  VulkanCommandContext context;
+  auto                 texture =
+      backend.CreateTexture2D(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
+                              TextureFormat::Rgba32f);
+  backend.UploadTexture2D(texture, std::as_bytes(std::span(pixels)), context);
+  backend.Submit(context);
+
+  auto                  analyzer = CreateVulkanScopeAnalyzer();
+  FinalDisplayFrameView frame;
+  auto                  image = std::make_shared<scope::vulkan_detail::VulkanImageResource>();
+  image->image                = texture.Native();
+  image->width                = width;
+  image->height               = height;
+  frame.image                 = SharedGpuImageHandle{GpuBackend::Vulkan,
+                                     image,
+                                     width,
+                                     height,
+                                     0,
+                                     FramePixelFormat::RGBA32F,
+                                     FrameWriteTargetType::LinearBuffer};
+  frame.width                 = width;
+  frame.height                = height;
+  analyzer->SubmitFrame(analyzer->StageFrame(frame, request), request);
+  auto snapshot = ReadScopeRenderSnapshot(analyzer->GetLatestOutput());
+  analyzer->ReleaseResources();
+  backend.Wait(context);
+  return snapshot;
+}
+
+auto OverviewRequest() -> ScopeRequest {
+  ScopeRequest request;
+  request.enabled_mask = static_cast<uint32_t>(ScopeType::Overview);
+  request.target_fps   = 0;
+  return request;
+}
+
+auto OverviewPixel(const ScopeOverviewRenderData& overview, int x, int y) -> std::array<int, 4> {
+  const std::size_t index = (static_cast<std::size_t>(y) * overview.width + x) * 4;
+  return {overview.rgba[index], overview.rgba[index + 1], overview.rgba[index + 2],
+          overview.rgba[index + 3]};
+}
+
+using VulkanScopeOverviewTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+// The Navigator's Overview (#1379): a 1024 x 600 frame becomes 512 x 300, each pixel the clamped
+// average of the 2 x 2 texels under it.
+TEST_F(VulkanScopeOverviewTest, OverviewAveragesTheClampedTexelsUnderEachPixel) {
+  constexpr int      kFrameWidth  = 1024;
+  constexpr int      kFrameHeight = 600;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      if (x < kFrameWidth / 2) {
+        // Left half: R above 1 and B below 0 clamp; G is mid gray.
+        pixel[0] = 1.2F;
+        pixel[1] = 0.5F;
+        pixel[2] = -0.1F;
+      } else {
+        // Right half: a texel checkerboard of black and white averages to mid gray.
+        const float value = ((x + y) % 2 == 0) ? 0.0F : 1.0F;
+        pixel[0] = pixel[1] = pixel[2] = value;
+      }
+      pixel[3] = 1.0F;
+    }
+  }
+
+  const auto snapshot = SnapshotOnVulkan(pixels, kFrameWidth, kFrameHeight, OverviewRequest());
+  ASSERT_TRUE(snapshot.overview.valid);
+  EXPECT_FALSE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.waveform.valid);
+  ASSERT_EQ(snapshot.overview.width, 512);
+  ASSERT_EQ(snapshot.overview.height, 300);
+  ASSERT_EQ(snapshot.overview.rgba.size(), 512U * 300U * 4U);
+  for (const auto& [x, y] : {std::pair{0, 0}, std::pair{255, 150}, std::pair{100, 299}}) {
+    EXPECT_EQ(OverviewPixel(snapshot.overview, x, y), (std::array<int, 4>{255, 128, 0, 255}))
+        << x << "," << y;
+  }
+  for (const auto& [x, y] : {std::pair{256, 0}, std::pair{400, 150}, std::pair{511, 299}}) {
+    EXPECT_EQ(OverviewPixel(snapshot.overview, x, y), (std::array<int, 4>{128, 128, 128, 255}))
+        << x << "," << y;
+  }
+}
+
+// A frame smaller than the long edge keeps its size and its texels.
+TEST_F(VulkanScopeOverviewTest, SmallFrameKeepsItsSize) {
+  constexpr int      kFrameWidth  = 300;
+  constexpr int      kFrameHeight = 200;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      pixel[0]     = static_cast<float>(x % 256) / 255.0F;
+      pixel[1]     = static_cast<float>(y) / 255.0F;
+      pixel[2]     = 0.0F;
+      pixel[3]     = 1.0F;
+    }
+  }
+  const auto snapshot = SnapshotOnVulkan(pixels, kFrameWidth, kFrameHeight, OverviewRequest());
+  ASSERT_TRUE(snapshot.overview.valid);
+  ASSERT_EQ(snapshot.overview.width, kFrameWidth);
+  ASSERT_EQ(snapshot.overview.height, kFrameHeight);
+  EXPECT_EQ(OverviewPixel(snapshot.overview, 17, 199), (std::array<int, 4>{17, 199, 0, 255}));
+  EXPECT_EQ(OverviewPixel(snapshot.overview, 299, 0), (std::array<int, 4>{43, 0, 0, 255}));
+}
+
+// Without the Overview bit the analyzer makes no Overview.
+TEST_F(VulkanScopeOverviewTest, MaskWithoutTheOverviewMakesNone) {
+  std::vector<float> pixels(64U * 64U * 4U, 0.5F);
+  const auto         snapshot = SnapshotOnVulkan(pixels, 64, 64, MakeRequest(1));
+  EXPECT_TRUE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.overview.valid);
+}
+
+TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {
+  EXPECT_EQ(ComputeScopeOverviewSize(2560, 1707, 512).width, 512);
+  EXPECT_EQ(ComputeScopeOverviewSize(2560, 1707, 512).height, 341);
+  EXPECT_EQ(ComputeScopeOverviewSize(1000, 4000, 512).width, 128);
+  EXPECT_EQ(ComputeScopeOverviewSize(1000, 4000, 512).height, 512);
+  EXPECT_EQ(ComputeScopeOverviewSize(5000, 2, 512).height, 1);
+  EXPECT_EQ(ComputeScopeOverviewSize(300, 200, 512).width, 300);
+  EXPECT_EQ(ComputeScopeOverviewSize(0, 200, 512).width, 0);
 }
 
 }  // namespace

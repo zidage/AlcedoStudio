@@ -21,6 +21,9 @@ Item {
 
     property var theme: null
     property var editorSession: null
+    // The viewport's EditorInteractionController and the comparison, for the Navigator.
+    property var viewInteraction: null
+    property var comparison: null
     // Whether the card area is on screen; the rail sets it.
     property bool shown: false
     // Tallest the area may be; the rail leaves the page its minimum below it.
@@ -69,6 +72,24 @@ Item {
         var share = Math.floor((root.availableHeight - root.fixedHeight) / root.expandedScopeCount)
         return Math.max(appTheme.editorInspectScopeHeightMin,
                         Math.min(appTheme.editorInspectScopeHeight, share))
+    }
+    // The Navigator well takes the photograph's aspect, up to editorInspectNavigatorHeightMax.
+    readonly property real navigatorBodyHeight: {
+        const ic = root.viewInteraction
+        const w = ic ? ic.renderReferenceWidth : 0
+        const h = ic ? ic.renderReferenceHeight : 0
+        const maxHeight = appTheme.editorInspectNavigatorHeightMax
+        if (w <= 0 || h <= 0)
+            return maxHeight
+        const imageWidth = root.width - 2 * appTheme.spaceSm - 2 * appTheme.spaceXs
+        return Math.min(maxHeight, Math.round(imageWidth * h / w + 2 * appTheme.spaceXs))
+    }
+    // Header value of the Navigator: the zoom of the view, as the viewport readout.
+    readonly property string navigatorValueText: {
+        const ic = root.viewInteraction
+        if (!ic || !root.editorSession || !root.editorSession.hasImage)
+            return ""
+        return ic.zoom > 1.0001 ? qsTr("%1%").arg(Math.round(ic.trueZoom * 100)) : qsTr("FIT")
     }
     readonly property real contentHeight: root.fixedHeight
                                           + root.expandedScopeCount * root.scopeBodyHeight
@@ -165,10 +186,13 @@ Item {
                     theme: root.theme
                     editorSession: root.editorSession
                     cardsModel: root.cardsModel
+                    viewInteraction: root.viewInteraction
+                    comparison: root.comparison
+                    valueText: cardDelegate.cardType === "navigator" ? root.navigatorValueText : ""
                     cardIndex: index
                     typeLabel: root.typeLabel
                     bodyHeight: cardDelegate.scopeCard ? root.scopeBodyHeight
-                                                       : appTheme.editorInspectNavigatorHeightMax
+                                                       : root.navigatorBodyHeight
 
                     onDragMoved: function (offset) {
                         root.dragFrom = cardDelegate.index

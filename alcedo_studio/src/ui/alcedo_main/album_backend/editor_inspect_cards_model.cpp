@@ -39,6 +39,9 @@ auto EditorInspectCardsModel::IsKnownType(const QString& type) -> bool {
 }
 
 auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint32_t {
+  if (type == QLatin1String(kNavigatorType)) {
+    return static_cast<std::uint32_t>(alcedo::ScopeType::Overview);
+  }
   if (type == QLatin1String(kHistogramType)) {
     return static_cast<std::uint32_t>(alcedo::ScopeType::Histogram);
   }
@@ -46,6 +49,18 @@ auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint3
     return static_cast<std::uint32_t>(alcedo::ScopeType::Waveform);
   }
   return 0U;
+}
+
+auto EditorInspectCardsModel::TypesForScopeMask(std::uint32_t supported_scope_mask) -> QStringList {
+  QStringList types;
+  for (const char* type :
+       {kNavigatorType, kHistogramType, kWaveformType, kRgbParadeType, kVectorscopeType}) {
+    const std::uint32_t mask = ScopeMaskOfType(QString::fromLatin1(type));
+    if (mask != 0U && (mask & supported_scope_mask) == mask) {
+      types.push_back(QString::fromLatin1(type));
+    }
+  }
+  return types;
 }
 
 auto EditorInspectCardsModel::DefaultCards() -> std::vector<Card> {

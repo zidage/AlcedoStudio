@@ -29,9 +29,10 @@ namespace alcedo::ui {
  *
  * Save: every accepted change writes the whole layout.
  *
- * `scopeMask` is the union of the `alcedo::ScopeType` bits of the expanded cards; the scope
- * controller computes only these plots. A collapsed card computes nothing. The card area itself
- * stops the scope through the controller's visualActive, not through this mask.
+ * `scopeMask` is the union of the `alcedo::ScopeType` bits of the expanded cards (the Navigator
+ * computes the Overview); the scope controller computes only these plots. A collapsed card
+ * computes nothing. The card area itself stops the scope through the controller's visualActive,
+ * not through this mask.
  *
  * Threading: GUI thread only.
  */
@@ -99,8 +100,13 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   /// The plot gain of the card at @p index: 1 or 2.
   Q_INVOKABLE bool   setCardGain(int index, int gain);
 
-  /// The `alcedo::ScopeType` bits a card of @p type computes; 0 for a card that is not a scope.
+  /// The `alcedo::ScopeType` bits a card of @p type computes (Navigator: the Overview); 0 for a
+  /// type that computes nothing.
   [[nodiscard]] static auto ScopeMaskOfType(const QString& type) -> std::uint32_t;
+  /// The card types, in type-menu order, whose `ScopeMaskOfType` bits are all in
+  /// @p supported_scope_mask (`IScopeAnalyzer::SupportedScopeMask`). A type without bits is not
+  /// in the list: its kernel does not exist yet.
+  [[nodiscard]] static auto TypesForScopeMask(std::uint32_t supported_scope_mask) -> QStringList;
   /// Whether @p type names a card type of any step of #1379.
   [[nodiscard]] static auto IsKnownType(const QString& type) -> bool;
   /// The cards of the default layout, before the available types filter them.

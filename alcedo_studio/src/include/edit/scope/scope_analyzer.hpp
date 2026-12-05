@@ -78,7 +78,14 @@ enum class ScopeType : uint32_t {
   Waveform     = 1u << 1,
   Vectorscope  = 1u << 2,
   Chromaticity = 1u << 3,
+  /// A small RGBA8 copy of the whole frame for the Navigator card (#1379): the frame
+  /// box-filtered down to `overview_long_edge` pixels on its long edge.
+  Overview     = 1u << 4,
 };
+
+/// The scope types every analyzer computes: the histogram and the waveform.
+inline constexpr uint32_t kBaseScopeMask =
+    static_cast<uint32_t>(ScopeType::Histogram) | static_cast<uint32_t>(ScopeType::Waveform);
 
 struct ScopeRequest {
   uint32_t enabled_mask =
@@ -88,6 +95,8 @@ struct ScopeRequest {
   int waveform_height     = 192;
   int vectorscope_size    = 256;
   int chromaticity_size   = 256;
+  /// Long edge of the Overview image. A frame smaller than this keeps its size.
+  int overview_long_edge  = 512;
   int analysis_downsample = 4;
   int target_fps          = 20;
 };
@@ -97,17 +106,23 @@ struct ScopeOutputSet {
   SharedGpuImageHandle  waveform_image     = {};
   SharedGpuImageHandle  vectorscope_image  = {};
   SharedGpuImageHandle  chromaticity_image = {};
+  /// RGBA8 rows of `overview_width` pixels, packed (row_bytes = overview_width * 4). The `format`
+  /// field of the handle does not apply.
+  SharedGpuImageHandle  overview_image     = {};
 
   int                   histogram_bins     = 0;
   int                   waveform_width     = 0;
   int                   waveform_height    = 0;
   int                   vectorscope_size   = 0;
   int                   chromaticity_size  = 0;
+  int                   overview_width     = 0;
+  int                   overview_height    = 0;
 
   bool                  histogram_valid    = false;
   bool                  waveform_valid     = false;
   bool                  vectorscope_valid  = false;
   bool                  chromaticity_valid = false;
+  bool                  overview_valid     = false;
   uint64_t              generation         = 0;
   uint64_t              image_identity     = 0;
   uint64_t              session_epoch      = 0;
@@ -137,9 +152,19 @@ struct ScopeWaveformRenderData {
   bool               valid  = false;
 };
 
+/// The Overview image: `width` x `height` RGBA8 pixels (bytes R, G, B, A), rows packed. The
+/// values are the display-encoded values of the frame, clamped to [0, 1].
+struct ScopeOverviewRenderData {
+  int                  width  = 0;
+  int                  height = 0;
+  std::vector<uint8_t> rgba   = {};
+  bool                 valid  = false;
+};
+
 struct ScopeRenderSnapshot {
   ScopeHistogramRenderData histogram          = {};
   ScopeWaveformRenderData  waveform           = {};
+  ScopeOverviewRenderData  overview           = {};
   uint64_t                 generation         = 0;
   uint64_t                 image_identity     = 0;
   uint64_t                 session_epoch      = 0;
@@ -157,6 +182,10 @@ class IScopeAnalyzer {
   virtual void ResizeResources(const ScopeRequest& request)                                 = 0;
 
   virtual void ReleaseResources()                                                           = 0;
+
+  /// The `ScopeType` bits this analyzer computes. The editor offers only the Inspect card types
+  /// of these bits.
+  [[nodiscard]] virtual auto SupportedScopeMask() const -> uint32_t { return kBaseScopeMask; }
 
   /// Synchronously stage a stable, analyzer-owned copy of the final display
   /// frame's GPU input on the render thread, while the pipeline source is
@@ -203,6 +232,15 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
 /// a clip warning is not used for the reference.
 auto BuildScopeHistogramRenderData(const std::vector<uint32_t>& counts, int bins)
     -> ScopeHistogramRenderData;
+
+/// The Overview size of a @p width x @p height frame: the long edge is
+/// min(@p long_edge, the frame's long edge), the short edge keeps the aspect (at least 1).
+/// Zero for an empty frame or a long_edge below 1.
+struct ScopeOverviewSize {
+  int width  = 0;
+  int height = 0;
+};
+auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOverviewSize;
 
 inline constexpr float kHistogramPeakReferencePercentile = 0.9f;
 inline constexpr float kHistogramPeakReferenceLimit      = 4.0f;

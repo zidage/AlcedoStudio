@@ -22,6 +22,9 @@ Item {
     property var host: null
     property var editorSession: null
     property var interactionPolicy: null
+    // The viewport's EditorInteractionController and the comparison, for the Navigator card.
+    property var viewInteraction: null
+    property var comparison: null
     property var adjustmentTransfer: (typeof appModules !== "undefined" && appModules)
                                       ? appModules.adjustmentTransfer : null
     property bool recoveryPending: false
@@ -370,6 +373,8 @@ Item {
             visible: root._shownInspect
             theme: root.theme
             editorSession: root.editorSession
+            viewInteraction: root.viewInteraction
+            comparison: root.comparison
             shown: root._shownInspect && root.layoutExpanded
             // With a page below, the page keeps its minimum height.
             availableHeight: root.bodyPage.length > 0

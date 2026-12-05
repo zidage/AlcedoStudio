@@ -29,6 +29,7 @@
 #include "ui/alcedo_main/album_backend/editor_lens_catalog_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_lut_adjustment_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_lut_encoding_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_navigator_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_parameter_catalog_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_tone_curve_model.hpp"
@@ -602,6 +603,7 @@ void RegisterEditorAdjustmentQmlTypes() {
   qmlRegisterType<EditorCameraProfileListModel>("Alcedo.Main", 1, 0,
                                                 "EditorCameraProfileListModel");
   EditorScopeItem::RegisterQmlType();
+  EditorNavigatorItem::RegisterQmlType();
   PlotPane::RegisterQmlTypes();
 }
 

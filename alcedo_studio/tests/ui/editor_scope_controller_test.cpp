@@ -774,6 +774,7 @@ namespace {
 
 constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
 constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
+constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
 
 auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> alcedo::ScopeRenderSnapshot {
   auto snapshot            = MakeValidSnapshot(generation, 42, 3, 30);
@@ -875,6 +876,40 @@ TEST(EditorScopeControllerTest, EmptyScopeMaskStopsPollingAndStagesNoFrame) {
   controller.SetScopeMask(kWaveformBit);
   EXPECT_TRUE(timer->isActive());
   EXPECT_EQ(frame_requests, 1);
+  controller.set_visual_active(false);
+}
+
+// The Navigator's Overview (#1379) is a plot of the mask: alone it keeps the scope polling, it
+// is published, and it leaves the snapshot when its card collapses.
+TEST(EditorScopeControllerTest, OverviewAloneIsAPlotOfTheMask) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  EXPECT_EQ(controller.supported_scope_mask(), kBaseScopeMask);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kOverviewBit);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  EXPECT_TRUE(timer->isActive());
+
+  alcedo::ScopeRenderSnapshot overview;
+  overview.generation      = 9;
+  overview.image_identity  = 42;
+  overview.session_epoch   = 3;
+  overview.overview.width  = 2;
+  overview.overview.height = 1;
+  overview.overview.rgba   = {255, 0, 0, 255, 0, 0, 255, 255};
+  overview.overview.valid  = true;
+  ASSERT_TRUE(peer.PublishSnapshot(overview, 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Overview));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_snapshot());
+
+  controller.SetScopeMask(kHistogramBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Overview));
+  EXPECT_FALSE(controller.snapshot().overview.valid);
+  EXPECT_FALSE(controller.has_snapshot());
   controller.set_visual_active(false);
 }
 

@@ -140,6 +140,8 @@ Item {
                 host: root.host
                 editorSession: root.editorSession
                 interactionPolicy: root.interactionPolicy
+                viewInteraction: editorInteraction
+                comparison: root.comparison
                 adjustmentTransfer: appModules.adjustmentTransfer
                 recoveryPending: root.recoveryPending
                 blurSource: root.blurSource

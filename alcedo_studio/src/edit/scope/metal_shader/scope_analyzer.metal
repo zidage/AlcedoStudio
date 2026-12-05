@@ -16,6 +16,13 @@ struct ScopeAnalysisParams {
   uint waveform_stride;
 };
 
+struct ScopeOverviewParams {
+  uint input_width;
+  uint input_height;
+  uint out_width;
+  uint out_height;
+};
+
 kernel void scope_accumulate_histogram(texture2d<float, access::read> input_texture [[texture(0)]],
                                        device atomic_uint* histogram_counts [[buffer(0)]],
                                        constant ScopeAnalysisParams& params [[buffer(1)]],
@@ -65,4 +72,33 @@ kernel void scope_accumulate_waveform(texture2d<float, access::read> input_textu
     atomic_fetch_add_explicit(&waveform_counts[base + channel], 1u, memory_order_relaxed);
     atomic_fetch_add_explicit(&waveform_counts[base + 3u], 1u, memory_order_relaxed);
   }
+}
+
+// The Overview of the Navigator card (#1379), as scope_overview of vulkan_shader/scope.slang: one
+// thread for each output pixel averages the clamped R, G, B of at most 8 x 8 source texels under
+// it and writes them as RGBA8 (R | G << 8 | B << 16 | A << 24) with alpha 255.
+kernel void scope_overview(texture2d<float, access::read> input_texture [[texture(0)]],
+                           device uint* pixels [[buffer(0)]],
+                           constant ScopeOverviewParams& params [[buffer(1)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= params.out_width || gid.y >= params.out_height || params.input_width == 0 ||
+      params.input_height == 0) {
+    return;
+  }
+  const uint x0     = gid.x * params.input_width / params.out_width;
+  const uint x1     = max((gid.x + 1u) * params.input_width / params.out_width, x0 + 1u);
+  const uint y0     = gid.y * params.input_height / params.out_height;
+  const uint y1     = max((gid.y + 1u) * params.input_height / params.out_height, y0 + 1u);
+  const uint step_x = max((x1 - x0 + 7u) / 8u, 1u);
+  const uint step_y = max((y1 - y0 + 7u) / 8u, 1u);
+  float3     sum    = float3(0.0f);
+  uint       count  = 0u;
+  for (uint y = y0; y < y1; y += step_y) {
+    for (uint x = x0; x < x1; x += step_x) {
+      sum += clamp(input_texture.read(uint2(x, y)).rgb, 0.0f, 1.0f);
+      ++count;
+    }
+  }
+  const uint3 rgb = uint3(sum / float(max(count, 1u)) * 255.0f + 0.5f);
+  pixels[gid.y * params.out_width + gid.x] = rgb.x | (rgb.y << 8u) | (rgb.z << 16u) | (255u << 24u);
 }

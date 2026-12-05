@@ -41,6 +41,7 @@
 #include "type/hash_type.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_navigator_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
@@ -898,6 +899,7 @@ class RailQmlFixture : public ::testing::Test {
     RegisterEditorNodeQmlTypes();
     // The Inspect cards of the rail plot scopes (#1379).
     EditorScopeItem::RegisterQmlType();
+    EditorNavigatorItem::RegisterQmlType();
 
     engine_.addImportPath(QStringLiteral("qrc:/"));
     engine_.addImportPath(QmlDirectory());
