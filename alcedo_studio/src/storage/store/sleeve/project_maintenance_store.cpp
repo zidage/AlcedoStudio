@@ -10,18 +10,11 @@
 #include "edit/history/pipeline_document_checkpoint.hpp"
 #include "edit/mask/ai_mask_asset_references.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
-#include "storage/mapper/image/source_file_mapper.hpp"
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
-#include "storage/mapper/sleeve/element/element_mapper.hpp"
-#include "storage/mapper/sleeve/element/file_mapper.hpp"
-#include "storage/store/ai/ai_store.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "storage/store/image/image_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
-#include "storage/store/semantic/semantic_embedding_store.hpp"
-#include "utils/file/source_file.hpp"
-#include "utils/file/source_image_status.hpp"
-#include "utils/string/convert.hpp"
+#include "storage/store/sleeve/element_store.hpp"
 
 namespace alcedo {
 namespace {
@@ -204,55 +197,41 @@ auto ProjectMaintenanceStore::UpdateSourceChangeMarks(std::span<const SourceChan
 }
 
 auto ProjectMaintenanceStore::RemovePristineProjectEntries(
-    std::span<const MaintenanceRemoval>        removals,
+    std::span<const CheckedMaintenanceRemoval> removals,
     const std::function<void(size_t, size_t)>& progress) -> std::vector<sl_element_id_t> {
   if (removals.empty()) throw std::invalid_argument("Explicit removal IDs are required");
-  // File I/O precedes the transaction and does not hold the database lock. The staged
-  // database has one writer; the locked preservation pass below still rereads every entry.
-  std::map<image_path_t::string_type, std::optional<SourceFileFingerprint>> fingerprints;
-  for (const auto& removal : removals) {
-    const auto entry  = Inspect(removal.entry_id);
-    if (entry.mounted) throw std::invalid_argument("Maintenance excludes mounted entries");
-    const auto source = CheckSourceImageStatus(entry.source_path);
-    if (removal.retained_id ? source.status != SourceImageStatus::Readable
-                            : source.status != SourceImageStatus::Missing) {
-      throw std::runtime_error("Selected source status changed: " + source.reason);
-    }
-    if (removal.retained_id) {
-      auto [current, inserted] = fingerprints.try_emplace(SourcePathKey(entry.source_path));
-      if (inserted) current->second = ReadMaintenanceFingerprint(entry.source_path);
-      if (!current->second || current->second != entry.recorded_fingerprint) {
-        throw std::runtime_error("Selected source fingerprint changed or is unknown");
-      }
-    }
-  }
   auto                                guard = database_.GetConnectionGuard();
   auto                                lock  = guard.Lock();
   std::unordered_set<sl_element_id_t> ids;
-  for (const auto& removal : removals) {
-    if (removal.entry_id == 0 || !ids.insert(removal.entry_id).second) {
+  for (const auto& checked : removals) {
+    const auto id = checked.removal.entry_id;
+    if (id == 0 || !ids.insert(id).second) {
       throw std::invalid_argument("Removal IDs must be unique and nonzero");
     }
   }
   // Inspect uses scoped connections under the same recursive database lock. No statements
   // have mutated the database yet, and no other owner can change the evidence between reads.
-  for (const auto& removal : removals) {
+  for (const auto& checked : removals) {
+    const auto& removal  = checked.removal;
     const auto evidence = Inspect(removal.entry_id);
+    if (evidence.mounted) throw std::invalid_argument("Maintenance excludes mounted entries");
     if (!evidence.protection_reasons.empty()) {
       throw std::runtime_error("Selected entry is protected: " + std::to_string(removal.entry_id) +
                                ": " + evidence.protection_reasons.front());
+    }
+    if (!checked.source_path.is_absolute() || evidence.source_path != checked.source_path) {
+      throw std::runtime_error("Selected source path changed or was not checked");
     }
     if (removal.retained_id) {
       if (ids.contains(*removal.retained_id)) {
         throw std::invalid_argument("A retained entry cannot be in the removal set");
       }
       const auto retained = Inspect(*removal.retained_id);
-      const auto key      = SourcePathKey(evidence.source_path);
-      const auto current  = fingerprints.find(key);
-      if (retained.mounted || !retained.valid_references || retained.source_path.empty() ||
-          key != SourcePathKey(retained.source_path) || current == fingerprints.end() ||
-          current->second != evidence.recorded_fingerprint ||
-          current->second != retained.recorded_fingerprint) {
+      if (retained.mounted || !retained.valid_references ||
+          !checked.retained_source_path.is_absolute() ||
+          retained.source_path != checked.retained_source_path || !checked.current_fingerprint ||
+          checked.current_fingerprint != evidence.recorded_fingerprint ||
+          checked.current_fingerprint != retained.recorded_fingerprint) {
         throw std::invalid_argument("Duplicate pair lacks a verified common source");
       }
     }
@@ -261,7 +240,8 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
   std::vector<sl_element_id_t> removed;
   std::vector<image_id_t>      images;
   if (progress) progress(0, removals.size());
-  for (const auto& removal : removals) {
+  for (const auto& checked : removals) {
+    const auto& removal = checked.removal;
     const auto id = removal.entry_id;
     images.push_back(static_cast<image_id_t>(
         duckorm::select_int64(
@@ -269,33 +249,13 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
             duckorm::expr::raw(std::format("SELECT image_id FROM FileImage WHERE file_id={}", id)))
             .value()));
     if (removal.retained_id) {
-      duckorm::execute(guard.conn_, duckorm::expr::raw(
-                                        std::format("INSERT INTO FolderContent SELECT folder_id,{} "
-                                                    "FROM FolderContent WHERE element_id={} "
-                                                    "ON CONFLICT DO NOTHING",
-                                                    *removal.retained_id, id)));
+      ElementStore::MergeFileAlbumMembershipsInTransaction(guard.conn_, id, *removal.retained_id);
     }
     CommitGraphStore(guard.conn_).DeleteGraphForElementInTransaction(id);
-    PipelineMapper(guard.conn_).RemoveById(id);
-    FileMapper(guard.conn_).RemoveById(id);
-    duckorm::execute(guard.conn_, duckorm::expr::raw(std::format(
-                                      "DELETE FROM FolderContent WHERE element_id={}", id)));
-    ElementMapper(guard.conn_).RemoveById(id);
-    if (removal.retained_id) {
-      duckorm::execute(guard.conn_, duckorm::expr::raw(
-                                        std::format("UPDATE Element SET ref_count=(SELECT count(*) "
-                                                    "FROM FolderContent WHERE element_id={0}) "
-                                                    "WHERE id={0}",
-                                                    *removal.retained_id)));
-    }
     removed.push_back(id);
     if (progress) progress(removed.size(), removals.size());
   }
-  DeleteSemanticRowsForFiles(guard.conn_, removed);
-  // The annotation owner rebuilds its full-text index. Rebuild once for the batch: dropping
-  // and recreating its stopword table twice in one DuckDB transaction cannot commit.
-  DeleteAiAnnotationRowsForFiles(guard.conn_, removed);
-  SourceFileMapper(guard.conn_).RemoveByIds(removed);
+  ElementStore::RemoveFilesInTransaction(guard.conn_, removed);
   ImageStore::RemoveUnreferencedImagesInTransaction(guard.conn_, images);
   transaction.commit();
   return removed;
@@ -356,8 +316,6 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
           retained, memberships, ids);
     } else if (table == "Image")
       query += " WHERE id NOT IN (" + images + ")";
-    else if (table == "ImageSourceSize")
-      query += " WHERE image_id NOT IN (" + images + ")";
     else if (table == "FileImage" || table == "PipelineParam" ||
              table.starts_with("SemanticImage") || table.starts_with("AiImage"))
       query += " WHERE file_id NOT IN (" + ids + ")";

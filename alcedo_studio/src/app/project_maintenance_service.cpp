@@ -165,4 +165,39 @@ auto ProjectMaintenanceService::Selection(std::span<const sl_element_id_t> ids) 
   }
   return result;
 }
+
+auto ProjectMaintenanceService::RemovePristineEntries(
+    ProjectMaintenanceStore& store, std::span<const MaintenanceRemoval> removals,
+    const std::function<void(size_t, size_t)>& progress) -> std::vector<sl_element_id_t> {
+  std::vector<CheckedMaintenanceRemoval> checked;
+  checked.reserve(removals.size());
+  std::map<image_path_t::string_type, std::optional<SourceFileFingerprint>> fingerprints;
+  for (const auto& removal : removals) {
+    const auto entry = store.Inspect(removal.entry_id);
+    if (entry.mounted) throw std::invalid_argument("Maintenance excludes mounted entries");
+    const auto source = CheckSource(entry.source_path);
+    if (source.status != (removal.retained_id ? MaintenanceSourceStatus::Readable
+                                              : MaintenanceSourceStatus::Missing)) {
+      throw std::runtime_error("Selected source status changed: " + source.reason);
+    }
+
+    CheckedMaintenanceRemoval result{.removal = removal, .source_path = entry.source_path};
+    if (removal.retained_id) {
+      const auto retained = store.Inspect(*removal.retained_id);
+      const auto key      = SourcePathKey(entry.source_path);
+      if (!retained.source_path.is_absolute() || key != SourcePathKey(retained.source_path)) {
+        throw std::invalid_argument("Duplicate pair lacks a common source path");
+      }
+      auto [current, inserted] = fingerprints.try_emplace(key);
+      if (inserted) current->second = ReadMaintenanceFingerprint(entry.source_path);
+      if (!current->second || current->second != entry.recorded_fingerprint) {
+        throw std::runtime_error("Selected source fingerprint changed or is unknown");
+      }
+      result.retained_source_path = retained.source_path;
+      result.current_fingerprint  = current->second;
+    }
+    checked.push_back(std::move(result));
+  }
+  return store.RemovePristineProjectEntries(checked, progress);
+}
 }  // namespace alcedo

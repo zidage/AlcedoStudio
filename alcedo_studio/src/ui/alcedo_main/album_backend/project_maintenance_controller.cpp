@@ -5,6 +5,7 @@
 #include <QMetaObject>
 #include <QMetaType>
 #include <QUrl>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -283,11 +284,17 @@ bool ProjectMaintenanceController::BeginApply(std::vector<sl_element_id_t> ids,
         {capability, 0, tr("Project Maintenance is applying reviewed removals.")});
   }
   task_id_ = tasks_.RegisterTask(task);
+  mount_worker_ended_ = project_.BeginStopMountScans();
   preparation_timer_.start();
   emit Changed();
   return true;
 }
 void ProjectMaintenanceController::ContinuePreparation() {
+  if (mount_worker_ended_.valid() &&
+      mount_worker_ended_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    return;
+  }
+  mount_worker_ended_ = {};
   if (tasks_.ActiveCountExcept(BackgroundTaskKind::AgentControl) > 1) return;
   if (!editor_finalized_) {
     editor_finalized_ = true;
@@ -438,6 +445,7 @@ void ProjectMaintenanceController::OnProjectLoadFinished() {
                  .arg(removed_count_)
                  .arg(retained_count_);
   tasks_.FinishTask(task_id_, BackgroundTaskState::Succeeded, message_);
+  project_.ResumeMountScans();
   emit Changed();
   emit Finished(true);
 }
@@ -479,10 +487,12 @@ void ProjectMaintenanceController::Fail(const QString& reason, bool recovery) {
   busy_  = recovery;
   model_.Clear();
   service_.Clear();
-  if (recovery)
+  if (recovery) {
     tasks_.UpdateTask(task_id_, tr("Project recovery required"), error_, -1);
-  else
+  } else {
     tasks_.FinishTask(task_id_, BackgroundTaskState::Failed, error_);
+    project_.ResumeMountScans();
+  }
   emit Changed();
   emit Finished(false);
 }

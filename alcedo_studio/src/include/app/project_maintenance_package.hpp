@@ -34,6 +34,7 @@ class ProjectMaintenancePackage {
   /// Throws with the real stage error. Installed() distinguishes errors that need restoration.
   void Apply(const std::shared_ptr<ProjectService>& project, const std::filesystem::path& package,
              std::span<const MaintenanceRemoval> removals,
+             const std::filesystem::path&        journal_directory,
              const std::filesystem::path&        backup_directory = {});
   /// Restore only when the original still has this operation's installed SHA-256. Caller
   /// holds package write exclusion. Throws and retains evidence if ownership is uncertain.

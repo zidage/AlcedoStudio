@@ -40,6 +40,16 @@ struct MaintenanceRemoval {
   std::optional<sl_element_id_t> retained_id;
 };
 
+/// Source checks performed by ProjectMaintenanceService immediately before staged removal.
+/// Paths bind the check to the selected and retained entries when storage revalidates them.
+/// A duplicate has a verified current fingerprint. A missing source has no retained entry.
+struct CheckedMaintenanceRemoval {
+  MaintenanceRemoval                   removal;
+  image_path_t                         source_path;
+  image_path_t                         retained_source_path;
+  std::optional<SourceFileFingerprint> current_fingerprint;
+};
+
 /// Scoped maintenance reads and atomic removal of pristine entries in an isolated database.
 /// Connections and the database lock live for one operation. Never attach this mutator to UI.
 class ProjectMaintenanceStore {
@@ -57,7 +67,7 @@ class ProjectMaintenanceStore {
   /// source statuses. Throws with rollback on any invalid entry, pair, or owner failure.
   /// Progress runs on the caller's thread, under the transaction lock, before commit.
   /// It reports processed entries, not a durable removal result. Callback failure rolls back.
-  auto RemovePristineProjectEntries(std::span<const MaintenanceRemoval>        removals,
+  auto RemovePristineProjectEntries(std::span<const CheckedMaintenanceRemoval> removals,
                                     const std::function<void(size_t, size_t)>& progress = {})
       -> std::vector<sl_element_id_t>;
   /// Hash expected retained rows through DuckDB, including the membership union. Only digests

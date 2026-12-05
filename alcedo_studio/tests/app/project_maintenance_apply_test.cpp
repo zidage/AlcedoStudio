@@ -102,7 +102,7 @@ TEST_F(ProjectMaintenanceApplyTest, SuccessfulMaintenancePreservesCompleteHistor
     EXPECT_EQ(LiveCount(), 2);
     processed.push_back(completed);
   });
-  operation.Apply(project_, original_, removals_);
+  operation.Apply(project_, original_, removals_, {});
   EXPECT_EQ(processed, (std::vector<size_t>{0, 1}));
   EXPECT_TRUE(operation.Installed());
   EXPECT_EQ(operation.RemovedIds(), ids_);
@@ -134,7 +134,7 @@ TEST_F(ProjectMaintenanceApplyTest, BackupFailurePerformsNoRemoval) {
       throw std::runtime_error("Injected backup failure");
     }
   });
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::runtime_error);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::runtime_error);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), before);
@@ -147,7 +147,7 @@ TEST_F(ProjectMaintenanceApplyTest, StagedWriteFailureLeavesOriginalPackageIntac
     if (stage == MaintenancePackageStage::ResultWrite)
       throw std::runtime_error("Injected package write failure");
   });
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::runtime_error);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::runtime_error);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), before);
@@ -160,7 +160,7 @@ TEST_F(ProjectMaintenanceApplyTest, ExistingBackupIsNeverOverwritten) {
       if (stage == MaintenancePackageStage::Removal)
         throw std::runtime_error("Stop after verified backup");
     });
-    EXPECT_THROW(operation.Apply(project_, original_, removals_), std::runtime_error);
+    EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::runtime_error);
     first = operation.BackupPath();
   }
   const auto                digest = ProjectMaintenancePackage::Digest(first);
@@ -168,7 +168,7 @@ TEST_F(ProjectMaintenanceApplyTest, ExistingBackupIsNeverOverwritten) {
     if (stage == MaintenancePackageStage::Removal)
       throw std::runtime_error("Stop after verified backup");
   });
-  EXPECT_THROW(second.Apply(project_, original_, removals_), std::runtime_error);
+  EXPECT_THROW(second.Apply(project_, original_, removals_, {}), std::runtime_error);
   EXPECT_NE(first, second.BackupPath());
   EXPECT_EQ(ProjectMaintenancePackage::Digest(first), digest);
 }
@@ -187,7 +187,7 @@ TEST_F(ProjectMaintenanceApplyTest, ChangedBaselineNeverTriggersBackupRestore) {
       throw std::runtime_error(error.toStdString());
     changed = ProjectMaintenancePackage::Digest(original_);
   });
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::runtime_error);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::runtime_error);
   ASSERT_FALSE(changed.empty());
   EXPECT_FALSE(operation.Installed());
   EXPECT_THROW(operation.Restore(), std::runtime_error);
@@ -195,7 +195,7 @@ TEST_F(ProjectMaintenanceApplyTest, ChangedBaselineNeverTriggersBackupRestore) {
 }
 TEST_F(ProjectMaintenanceApplyTest, ActivationFailureRestoresVerifiedBackup) {
   ProjectMaintenancePackage operation;
-  operation.Apply(project_, original_, removals_);
+  operation.Apply(project_, original_, removals_, {});
   const auto before = ProjectMaintenancePackage::Digest(operation.BackupPath());
   ASSERT_NE(ProjectMaintenancePackage::Digest(original_), before);
   operation.Restore();
@@ -206,7 +206,7 @@ TEST_F(ProjectMaintenanceApplyTest, ActivationFailureRestoresVerifiedBackup) {
 TEST_F(ProjectMaintenanceApplyTest,
        ExternallyChangedPublishedPackageIsNotOverwrittenDuringRecovery) {
   ProjectMaintenancePackage operation;
-  operation.Apply(project_, original_, removals_);
+  operation.Apply(project_, original_, removals_, {});
   QString error;
   ASSERT_TRUE(packages_.WritePackedProject(original_, root_ / "project.json", root_ / "baseline.db",
                                            &error));
@@ -227,7 +227,7 @@ TEST_F(ProjectMaintenanceApplyTest, ReviewThenRatingPreventsSelectedRemoval) {
             ids_.front())));
   }
   ProjectMaintenancePackage operation;
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::exception);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::exception);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
 }
@@ -241,7 +241,7 @@ TEST_F(ProjectMaintenanceApplyTest, ReviewThenColorLabelPreventsSelectedRemoval)
                                       ids_.front())));
   }
   ProjectMaintenancePackage operation;
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::exception);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::exception);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
 }
@@ -255,9 +255,23 @@ TEST_F(ProjectMaintenanceApplyTest, ReviewThenDeletionMarkPreventsSelectedRemova
                                       ids_.front())));
   }
   ProjectMaintenancePackage operation;
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::exception);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::exception);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
+}
+
+TEST_F(ProjectMaintenanceApplyTest, JournalCreatedAfterReviewPreventsSelectedRemoval) {
+  const auto journal_directory = root_ / "active-editor-journals";
+  std::filesystem::create_directory(journal_directory);
+  std::ofstream(journal_directory / ("image-" + std::to_string(ids_.front()) + ".mini-git.wal"))
+      << "pending editor work";
+
+  ProjectMaintenancePackage operation;
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, journal_directory),
+               std::invalid_argument);
+  EXPECT_FALSE(operation.Installed());
+  EXPECT_EQ(LiveCount(), 2);
+  operation.Finish();
 }
 #ifdef _WIN32
 TEST_F(ProjectMaintenanceApplyTest, AtomicReplaceFailureRetainsOriginal) {
@@ -273,7 +287,7 @@ TEST_F(ProjectMaintenanceApplyTest, AtomicReplaceFailureRetainsOriginal) {
         throw std::runtime_error("Cannot hold the package against replacement");
     }
   });
-  EXPECT_THROW(operation.Apply(project_, original_, removals_), std::exception);
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::exception);
   ASSERT_NE(file, INVALID_HANDLE_VALUE);
   CloseHandle(file);
   EXPECT_FALSE(operation.Installed());

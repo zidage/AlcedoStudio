@@ -82,6 +82,7 @@ ProjectMaintenancePackage::~ProjectMaintenancePackage() {
 void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& project,
                                       const std::filesystem::path&           package,
                                       std::span<const MaintenanceRemoval>    removals,
+                                      const std::filesystem::path&           journal_directory,
                                       const std::filesystem::path&           backup_directory) {
   if (!project || removals.empty() || !original_.empty())
     throw std::invalid_argument("Invalid maintenance package request");
@@ -133,8 +134,8 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
   {
     Storage                   storage(staged_db);
     ProjectMaintenanceService validation;
-    validation.Scan(storage.GetProjectMaintenanceStore(),
-                    project->GetDBPath().parent_path() / "editor-journal");
+    auto&                     store = storage.GetProjectMaintenanceStore();
+    validation.Scan(store, journal_directory);
     std::vector<sl_element_id_t> ids;
     for (const auto& removal : removals) ids.push_back(removal.entry_id);
     const auto checked = validation.Selection(ids);
@@ -143,11 +144,10 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
         throw std::runtime_error("Retained entry changed since review; scan again");
       }
     }
-    auto& store    = storage.GetProjectMaintenanceStore();
     removed_images = store.ImageIds(removals);
     expected       = store.RetainedRowDigests(removals, removed_images, true);
     Stage(MaintenancePackageStage::Removal);
-    removed_ = store.RemovePristineProjectEntries(removals, progress_);
+    removed_ = ProjectMaintenanceService::RemovePristineEntries(store, removals, progress_);
     if (store.RetainedRowDigests(removals, removed_images, false) != expected) {
       throw std::runtime_error("Retained project rows changed during maintenance");
     }

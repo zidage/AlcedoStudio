@@ -565,9 +565,10 @@ auto ProjectHandler::MakeMaintenanceJob(std::shared_ptr<ProjectMaintenancePackag
     -> std::function<void()> {
   return [project = project_, path = project_package_path_, mutex = package_mutex_,
           operation = std::move(operation), removals = std::move(removals),
-          backup_directory = std::move(backup_directory)] {
+          journal_directory = editor_journal_directory(),
+          backup_directory  = std::move(backup_directory)] {
     std::lock_guard lock(*mutex);
-    operation->Apply(project, path, removals, backup_directory);
+    operation->Apply(project, path, removals, journal_directory, backup_directory);
   };
 }
 

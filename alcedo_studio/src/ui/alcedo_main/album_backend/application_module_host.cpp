@@ -994,9 +994,9 @@ void ApplicationModuleHost::SyncMountScans() {
   auto&      handler    = project_->handler();
   const auto project    = handler.project();
   auto*      importer   = handler.import_service();
-  const bool should_run = !shutting_down_ && project && importer != nullptr &&
-                          handler.project_entered() && !handler.project_loading() &&
-                          project->GetMountService();
+  const bool should_run = !shutting_down_ && !maintenance_->BlocksMountScans() && project &&
+                          importer != nullptr && handler.project_entered() &&
+                          !handler.project_loading() && project->GetMountService();
   if (!should_run) {
     // No wait on the UI thread: the project load, the project close, and the exit each wait for
     // the scan worker before they save or replace the project.

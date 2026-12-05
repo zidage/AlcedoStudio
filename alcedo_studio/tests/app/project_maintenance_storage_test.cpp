@@ -14,11 +14,9 @@ TEST_F(ProjectMaintenanceStorageTest, RemovalProgressCountsProcessedEntriesAndKe
   Add(3);
   std::vector<std::pair<size_t, size_t>> counts;
   const std::vector<MaintenanceRemoval>  removals{{2, 1}, {3, 1}};
-  const auto                             removed =
-      ProjectMaintenanceStore(*database_)
-          .RemovePristineProjectEntries(removals, [&](size_t completed, size_t total) {
-            counts.emplace_back(completed, total);
-          });
+  const auto                             removed = ProjectMaintenanceService::RemovePristineEntries(
+      *store_, removals,
+      [&](size_t completed, size_t total) { counts.emplace_back(completed, total); });
   EXPECT_EQ(counts, (std::vector<std::pair<size_t, size_t>>{{0, 2}, {1, 2}, {2, 2}}));
   EXPECT_EQ(removed, (std::vector<sl_element_id_t>{2, 3}));
   EXPECT_EQ(Rows("FileImage"), "[{\"file_id\":1,\"image_id\":1}]");
@@ -30,11 +28,19 @@ TEST_F(ProjectMaintenanceStorageTest, MountedSelectionAndChangedFingerprintRejec
   Add(2);
   const std::vector<MaintenanceRemoval> removals{{2, 1}};
   Execute("UPDATE Element SET mount_id=9 WHERE id=2");
-  EXPECT_THROW(store_->RemovePristineProjectEntries(removals), std::invalid_argument);
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
+               std::invalid_argument);
   Execute("UPDATE Element SET mount_id=NULL WHERE id=2");
   std::ofstream(source_) << "replacement photo";
-  EXPECT_THROW(store_->RemovePristineProjectEntries(removals), std::runtime_error);
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
+               std::runtime_error);
   EXPECT_TRUE(SourceFileStore(*database_).ReadSourceFile(2));
+}
+TEST_F(ProjectMaintenanceStorageTest, StorageRejectsSourceCheckForADifferentSelectedPath) {
+  Add(1);
+  const CheckedMaintenanceRemoval checked{.removal = {1, {}}, .source_path = root_ / "other.raw"};
+  EXPECT_THROW(store_->RemovePristineProjectEntries(std::span(&checked, 1)), std::runtime_error);
+  EXPECT_EQ(Rows("FileImage"), "[{\"file_id\":1,\"image_id\":1}]");
 }
 TEST_F(ProjectMaintenanceStorageTest, ProgressObserverFailureRollsBackProcessedEntries) {
   Add(1);
@@ -43,14 +49,13 @@ TEST_F(ProjectMaintenanceStorageTest, ProgressObserverFailureRollsBackProcessedE
   const auto                            before  = Rows("FileImage");
   const auto                            history = Rows("PipelineRoot");
   const std::vector<MaintenanceRemoval> removals{{2, 1}, {3, 1}};
-  EXPECT_THROW(
-      ProjectMaintenanceStore(*database_)
-          .RemovePristineProjectEntries(removals,
-                                        [](size_t completed, size_t) {
-                                          if (completed == 1)
-                                            throw std::runtime_error("Progress observer failed");
-                                        }),
-      std::runtime_error);
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals,
+                                                                [](size_t completed, size_t) {
+                                                                  if (completed == 1)
+                                                                    throw std::runtime_error(
+                                                                        "Progress observer failed");
+                                                                }),
+               std::runtime_error);
   EXPECT_EQ(Rows("FileImage"), before);
   EXPECT_EQ(Rows("PipelineRoot"), history);
 }
@@ -63,7 +68,7 @@ TEST_F(ProjectMaintenanceStorageTest, SelectedAlbumDoesNotLimitProjectRemoval) {
       "(100,1,'album',NULL,NULL,0);"
       "INSERT INTO FolderContent VALUES (100,2)");
   const std::vector<MaintenanceRemoval> removals{{2, 1}, {3, {}}};
-  const auto removed = ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals);
+  const auto removed = ProjectMaintenanceService::RemovePristineEntries(*store_, removals);
   EXPECT_EQ(removed, (std::vector<sl_element_id_t>{2, 3}));
   EXPECT_EQ(Rows("FileImage"), "[{\"file_id\":1,\"image_id\":1}]");
   EXPECT_EQ(Rows("FolderContent"), "[{\"folder_id\":100,\"element_id\":1}]");
@@ -80,7 +85,7 @@ TEST_F(ProjectMaintenanceStorageTest, DuplicateRemovalTransfersMembershipsWithou
   const std::vector<MaintenanceRemoval> removals{{2, 1}};
   const auto                            images   = store.ImageIds(removals);
   const auto                            expected = store.RetainedRowDigests(removals, images, true);
-  store.RemovePristineProjectEntries(removals);
+  ProjectMaintenanceService::RemovePristineEntries(store, removals);
   EXPECT_EQ(store.RetainedRowDigests(removals, images, false), expected);
   EXPECT_EQ(Rows("FolderContent"),
             "[{\"folder_id\":100,\"element_id\":1},{\"folder_id\":101,\"element_id\":1}]");
@@ -92,7 +97,7 @@ TEST_F(ProjectMaintenanceStorageTest, RatedOrEditedSelectionRejectsWholeBatch) {
   Execute("UPDATE VersionRef SET display_name='Keep' WHERE element_id=3");
   const auto                            before = Rows("Element");
   const std::vector<MaintenanceRemoval> removals{{2, 1}, {3, 1}};
-  EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
                std::runtime_error);
   EXPECT_EQ(Rows("Element"), before);
 }
@@ -103,7 +108,7 @@ TEST_F(ProjectMaintenanceStorageTest, RemovalChainsCyclesAndRepeatedIdsChangeNot
   const auto before = Rows("Element");
   for (const auto& removals : std::vector<std::vector<MaintenanceRemoval>>{
            {{1, 2}, {2, 3}}, {{1, 2}, {2, 1}}, {{2, 1}, {2, 1}}, {{2, 99}}}) {
-    EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
+    EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
                  std::exception);
     EXPECT_EQ(Rows("Element"), before);
   }
@@ -115,8 +120,7 @@ TEST_F(ProjectMaintenanceStorageTest, BrokenRetainedReferenceRejectsWholeBatch) 
   Execute("DELETE FROM PipelineRoot WHERE element_id=1");
   const auto                            before = Rows("Element");
   const std::vector<MaintenanceRemoval> removals{{2, 1}, {3, 1}};
-  EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
-               std::exception);
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals), std::exception);
   EXPECT_EQ(Rows("Element"), before);
   ASSERT_TRUE(service_.Scan(*store_));
   EXPECT_FALSE(Find(1).removable);
@@ -136,7 +140,7 @@ TEST_F(ProjectMaintenanceStorageTest, MarkAddedAfterReviewRejectsTheWholeRemoval
     const auto images  = Rows("Image");
     const auto entries = Rows("Element");
     const auto roots   = Rows("PipelineRoot");
-    EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
+    EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
                  std::exception);
     EXPECT_EQ(Rows("Image"), images);
     EXPECT_EQ(Rows("Element"), entries);
@@ -156,7 +160,7 @@ TEST_F(ProjectMaintenanceStorageTest, InjectedOwnerFailureRollsBackAllRelatedTab
   std::vector<std::string> before;
   for (const auto& table : tables) before.push_back(Rows(table));
   const std::vector<MaintenanceRemoval> removals{{2, 1}};
-  EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
                std::runtime_error);
   for (size_t index = 0; index < tables.size(); ++index)
     EXPECT_EQ(Rows(tables[index]), before[index]) << tables[index];
@@ -165,10 +169,10 @@ TEST_F(ProjectMaintenanceStorageTest,
        MissingEntryRemovalRequiresPristineProofAndCurrentMissingSource) {
   Add(1);
   const std::vector<MaintenanceRemoval> removals{{1, {}}};
-  EXPECT_THROW(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals),
+  EXPECT_THROW(ProjectMaintenanceService::RemovePristineEntries(*store_, removals),
                std::runtime_error);
   std::filesystem::remove(source_);
-  EXPECT_EQ(ProjectMaintenanceStore(*database_).RemovePristineProjectEntries(removals).size(), 1);
+  EXPECT_EQ(ProjectMaintenanceService::RemovePristineEntries(*store_, removals).size(), 1);
   EXPECT_EQ(Rows("Image"), "");
 }
 TEST_F(ProjectMaintenanceStorageTest, LastImageReferenceControlsImageRemoval) {
@@ -206,7 +210,7 @@ TEST_F(ProjectMaintenanceStorageTest, RetainedHistoryAndMasksMatchBeforeRemoval)
   const std::vector<MaintenanceRemoval> removals{{2, 1}};
   const auto                            images = store.ImageIds(removals);
   const auto                            before = store.RetainedRowDigests(removals, images, true);
-  store.RemovePristineProjectEntries(removals);
+  ProjectMaintenanceService::RemovePristineEntries(store, removals);
   EXPECT_EQ(before, store.RetainedRowDigests(removals, images, false));
   EXPECT_FALSE(store.Inspect(3).protection_reasons.empty());
 }

@@ -1,6 +1,7 @@
 // Copyright 2026 Yurun Zi
 // SPDX-License-Identifier: GPL-3.0-only
 #include <QSignalSpy>
+#include <QTest>
 #include <chrono>
 #include <fstream>
 #include <future>
@@ -205,6 +206,41 @@ TEST_F(ProjectMaintenanceControllerTest, SuccessfulApplyReopensAndReportsActualC
   ASSERT_TRUE(host.maintenance()->Scan());
   ASSERT_TRUE(scanned.wait(15000));
   EXPECT_EQ(host.maintenance()->Model()->MatchingCount(), 0);
+}
+TEST_F(ProjectMaintenanceControllerTest, ApplyWaitsForMountWorkerAndRestartsScansAfterReopen) {
+  ApplicationModuleHost host;
+  Open(host);
+  ImportDuplicates(host);
+  const auto id = ScanAndSelect(host);
+  ASSERT_NE(id, 0);
+  auto& scans = *host.mount_scans();
+  ASSERT_TRUE(scans.IsStarted());
+
+  QSignalSpy finished(host.maintenance(), &ProjectMaintenanceController::Finished);
+  bool       package_started = false;
+  QObject::connect(host.maintenance(), &ProjectMaintenanceController::Changed, &host, [&] {
+    const auto state = host.maintenance()->State();
+    if (state == QStringLiteral("applying") || state == QStringLiteral("reopening")) {
+      package_started = true;
+      EXPECT_FALSE(scans.IsStarted());
+    }
+  });
+
+  std::promise<void> finish_mount_operation;
+  const auto         can_finish = finish_mount_operation.get_future().share();
+  const bool mount_started      = scans.RunMountOperation([can_finish] { can_finish.wait(); }, {});
+  EXPECT_TRUE(mount_started);
+  const bool apply_started = host.maintenance()->ApplyIds({id});
+  QTest::qWait(100);
+  EXPECT_FALSE(package_started);
+  EXPECT_FALSE(scans.RunMountOperation([] {}, {}));
+  finish_mount_operation.set_value();
+
+  ASSERT_TRUE(apply_started);
+  ASSERT_TRUE(finished.wait(30000));
+  EXPECT_TRUE(finished.front().front().toBool()) << host.maintenance()->Error().toStdString();
+  EXPECT_TRUE(package_started);
+  EXPECT_TRUE(scans.IsStarted());
 }
 TEST_F(ProjectMaintenanceControllerTest, InvalidNumericIdsCannotStartBackupOrRemoval) {
   ApplicationModuleHost host;

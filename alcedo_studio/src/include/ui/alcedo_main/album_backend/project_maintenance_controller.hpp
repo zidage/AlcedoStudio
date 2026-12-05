@@ -8,6 +8,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -56,6 +57,8 @@ class ProjectMaintenanceController final : public QObject {
   bool                     Available() const;
   bool                     Busy() const { return busy_; }
   bool                     Scanning() const { return state_ == QStringLiteral("scanning"); }
+  /// Keep mount workers stopped until package activation is verified or apply fails safely.
+  bool                     BlocksMountScans() const { return busy_ && !Scanning(); }
   QString                  State() const { return state_; }
   QString                  Message() const { return message_; }
   QString                  Error() const { return error_; }
@@ -127,6 +130,7 @@ class ProjectMaintenanceController final : public QObject {
   QVariantMap                                source_changed_entries_;
   QTimer                                     preparation_timer_;
   std::thread                                worker_;
+  std::shared_future<void>                   mount_worker_ended_;
   std::atomic<bool>                          canceled_{false};
   std::shared_ptr<ProjectMaintenancePackage> operation_;
   std::vector<MaintenanceRemoval>            removals_;

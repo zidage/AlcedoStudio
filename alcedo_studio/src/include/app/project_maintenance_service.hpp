@@ -55,6 +55,11 @@ class ProjectMaintenanceService {
   /// Validate explicit IDs against completed findings and produce minimal change descriptions.
   /// Rejects empty, repeated, protected, or unreported IDs before any package operation.
   auto Selection(std::span<const sl_element_id_t> ids) const -> std::vector<MaintenanceRemoval>;
+  /// Recheck source availability and duplicate fingerprints, then remove from staged storage.
+  static auto RemovePristineEntries(ProjectMaintenanceStore&                   store,
+                                    std::span<const MaintenanceRemoval>        removals,
+                                    const std::function<void(size_t, size_t)>& progress = {})
+      -> std::vector<sl_element_id_t>;
 
  private:
   std::vector<MaintenanceFinding> findings_;
