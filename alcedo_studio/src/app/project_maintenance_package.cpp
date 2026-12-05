@@ -7,6 +7,7 @@
 #include <QFile>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <system_error>
 #ifdef _WIN32
@@ -14,6 +15,11 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#elif defined(__APPLE__)
+#include <fcntl.h>
+#include <stdio.h>
+
+#include <cerrno>
 #endif
 
 #include "app/project_maintenance_service.hpp"
@@ -31,6 +37,12 @@ auto Metadata(const std::filesystem::path& path) -> nlohmann::json {
   std::ifstream input(path);
   if (!input) throw std::runtime_error("Cannot read package metadata");
   return nlohmann::json::parse(input);
+}
+
+/// A newly created project can reach maintenance before it has a package on disk.
+auto ExistingPackageDigest(const std::filesystem::path& path) -> std::optional<std::string> {
+  if (!std::filesystem::exists(path)) return std::nullopt;
+  return ProjectMaintenancePackage::Digest(path);
 }
 }  // namespace
 
@@ -88,6 +100,15 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
     throw std::invalid_argument("Invalid maintenance package request");
   original_ = package;
   QString    error;
+  const auto project_packages = project->GetProjectPackageService();
+  if (!project_packages) {
+    throw std::runtime_error("Project package service is unavailable");
+  }
+  const auto original_digest = [&] {
+    const auto lock = project_packages->LockCurrentProjectPackage(original_, &error);
+    Require(static_cast<bool>(lock), error);
+    return ExistingPackageDigest(original_);
+  }();
   const auto sync = project->GetImagePoolService()->SyncWithStorage();
   if (!sync.failed_images_.empty())
     throw std::runtime_error("Image pool persistence failed before maintenance: " +
@@ -101,11 +122,14 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
                                            &workspace_lock_, &error),
           error);
   const auto baseline_db = workspace_ / "baseline.db";
+  const auto baseline_package = workspace_ / "baseline.alcd";
   Require(packages_.CreateLiveDbSnapshot(project, baseline_db, &error), error);
-  // Baseline save uses the same package exclusion as every normal package writer.
-  Require(packages_.WritePackedProject(original_, project->GetMetaPath(), baseline_db, &error),
-          error);
-  baseline_digest_ = Digest(original_);
+  // Keep the current on-disk package intact until checked publication. The backup contains the
+  // complete live baseline, including work settled before maintenance.
+  Require(
+      packages_.WritePackedProject(baseline_package, project->GetMetaPath(), baseline_db, &error),
+      error);
+  baseline_digest_ = Digest(baseline_package);
   Stage(MaintenancePackageStage::Backup);
   const auto folder = backup_directory.empty() ? original_.parent_path() : backup_directory;
   const auto stem   = original_.stem().wstring() + L".backup-before-maintenance-" +
@@ -114,7 +138,8 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
   for (unsigned index = 1;; ++index) {
     backup_ = folder / (stem + std::to_wstring(index) + original_.extension().wstring());
     std::error_code ec;
-    if (std::filesystem::copy_file(original_, backup_, std::filesystem::copy_options::none, ec))
+    if (std::filesystem::copy_file(baseline_package, backup_, std::filesystem::copy_options::none,
+                                   ec))
       break;
     if (ec == std::errc::file_exists) continue;
     throw std::system_error(ec, "Create maintenance backup");
@@ -186,18 +211,36 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
   if (Digest(publication) != installed_digest_)
     throw std::runtime_error("Publication copy digest differs from verified result");
   Stage(MaintenancePackageStage::Publication);
-  if (Digest(original_) != baseline_digest_)
+  const auto publication_lock = project_pack::LockPackedProjectWrite(original_, &error);
+  Require(static_cast<bool>(publication_lock), error);
+  if (ExistingPackageDigest(original_) != original_digest)
     throw std::runtime_error(
         "Saved baseline changed before publication; current package was left untouched");
   try {
-    Replace(publication, original_, installed_digest_, baseline_digest_);
+    if (original_digest) {
+      Replace(publication, original_, installed_digest_, *original_digest);
+    } else {
+#ifdef _WIN32
+      if (!MoveFileExW(publication.c_str(), original_.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
+                                "Atomic package creation");
+      }
+#elif defined(__APPLE__)
+      if (renameatx_np(AT_FDCWD, publication.c_str(), AT_FDCWD, original_.c_str(), RENAME_EXCL) !=
+          0) {
+        throw std::system_error(errno, std::generic_category(), "Atomic package creation");
+      }
+#else
+      std::filesystem::rename(publication, original_);
+#endif
+    }
   } catch (...) {
     // A failed OS replacement can have an uncertain outcome. Observe actual bytes before
     // deciding whether restoration is permitted; never assume that failure means no write.
     try {
-      const auto current = Digest(original_);
+      const auto current = ExistingPackageDigest(original_);
       installed_         = current == installed_digest_;
-      recovery_required_ = !installed_ && current != baseline_digest_;
+      recovery_required_ = !installed_ && current != original_digest;
     } catch (...) {
       recovery_required_ = true;
     }
@@ -213,6 +256,9 @@ void ProjectMaintenancePackage::Restore() {
   if (!installed_)
     throw std::runtime_error("Maintenance did not install a package; restoration is not permitted");
   Stage(MaintenancePackageStage::Restoration);
+  QString    error;
+  const auto lock = project_pack::LockPackedProjectWrite(original_, &error);
+  Require(static_cast<bool>(lock), error);
   if (Digest(original_) != installed_digest_)
     throw std::runtime_error(
         "Published package changed externally; recovery required, current package was left "

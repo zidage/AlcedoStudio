@@ -7253,6 +7253,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>%1 findings. Select entries to remove.</translation>
     </message>
     <message>
+        <source>%1 findings. No entries can be removed.</source>
+        <translation>%1 findings. No entries can be removed.</translation>
+    </message>
+    <message>
         <source>Scan canceled</source>
         <translation>Scan canceled</translation>
     </message>

@@ -18,6 +18,8 @@ class ProjectMaintenanceModel final : public QAbstractListModel {
   Q_PROPERTY(int selectedCount READ SelectedCount NOTIFY Changed)
   Q_PROPERTY(int selectedDuplicates READ SelectedDuplicates NOTIFY Changed)
   Q_PROPERTY(int selectedMissing READ SelectedMissing NOTIFY Changed)
+  Q_PROPERTY(bool canSelectDuplicates READ CanSelectDuplicates NOTIFY Changed)
+  Q_PROPERTY(bool canSelectMissing READ CanSelectMissing NOTIFY Changed)
   Q_PROPERTY(int matchingCount READ MatchingCount NOTIFY Changed)
   Q_PROPERTY(int page READ Page WRITE SetPage NOTIFY Changed)
   Q_PROPERTY(QString search READ Search WRITE SetSearch NOTIFY Changed)
@@ -46,6 +48,9 @@ class ProjectMaintenanceModel final : public QAbstractListModel {
   int                    SelectedCount() const { return static_cast<int>(selected_.size()); }
   int                    SelectedDuplicates() const;
   int                    SelectedMissing() const { return SelectedCount() - SelectedDuplicates(); }
+  /// Whether the completed review permits selecting at least one row of this kind.
+  bool                     CanSelectDuplicates() const;
+  bool                     CanSelectMissing() const;
   int                    MatchingCount() const { return static_cast<int>(visible_.size()); }
   int                    Page() const { return page_; }
   void                   SetPage(int page);
@@ -67,6 +72,7 @@ class ProjectMaintenanceModel final : public QAbstractListModel {
   void Changed();
 
  private:
+  bool        CanSelectKind(MaintenanceFindingKind kind) const;
   void        Rebuild();
   auto        Value(const MaintenanceFinding& finding, int role) const -> QVariant;
   static bool Matches(const MaintenanceFinding& finding, int filter, const QString& search);

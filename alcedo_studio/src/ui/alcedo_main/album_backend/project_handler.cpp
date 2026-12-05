@@ -176,7 +176,7 @@ bool ProjectHandler::StartProjectLoad(
           std::filesystem::path snapshot_path;
           if (!package_service->BuildTempDbSnapshotPath(&snapshot_path, &package_error) ||
               !package_service->CreateLiveDbSnapshot(old_project, snapshot_path, &package_error) ||
-              !package_service->WritePackedProject(old_package, old_meta, snapshot_path,
+              !package_service->SaveProjectPackage(old_package, old_meta, snapshot_path,
                                                    &package_error)) {
             std::error_code ec;
             if (!snapshot_path.empty()) {
@@ -194,11 +194,13 @@ bool ProjectHandler::StartProjectLoad(
 
       result->workspace_to_cleanup_ = old_workspace;
 
+      uint64_t opened_package_checksum = 0;
       if (unpackProjectName.has_value()) {
         ProjectPackageService package_service;
         QString               unpack_error;
         if (!package_service.UnpackProjectToWorkspace(packagePath, workspaceDir, *unpackProjectName,
-                                                      &dbPath, &metaPath, &unpack_error)) {
+                                                      &dbPath, &metaPath, &unpack_error,
+                                                      &opened_package_checksum)) {
           const QByteArray err =
               (unpack_error.isEmpty() ? PL_TEXT("Failed to unpack project package.").Render()
                                       : unpack_error)
@@ -208,6 +210,10 @@ bool ProjectHandler::StartProjectLoad(
       }
 
       result->project_   = std::make_shared<ProjectService>(dbPath, metaPath, openMode);
+      if (unpackProjectName) {
+        result->project_->GetProjectPackageService()->SetOpenedPackageChecksum(
+            opened_package_checksum);
+      }
       result->pipeline_             = std::make_shared<PipelineMgmtService>(
           result->project_->GetStorage(), accelerator_preference, lut_resources,
           batch_accelerator_preference);
@@ -528,7 +534,7 @@ auto PackageProjectFiles(const std::shared_ptr<ProjectService>& project,
   }
 
   const bool packed_ok =
-      package_service->WritePackedProject(package_path, meta_path, snapshot_path, errorOut);
+      package_service->SaveProjectPackage(package_path, meta_path, snapshot_path, errorOut);
   std::error_code ec;
   std::filesystem::remove(snapshot_path, ec);
   return packed_ok;

@@ -277,9 +277,27 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: appTheme.spaceSm
                 enabled: root.controller && !root.controller.busy && !root.confirming
-                Action { Layout.fillWidth: true; Layout.preferredWidth: 0; text: qsTr("Select removable duplicates"); onClicked: root.findings.SelectKind(0) }
-                Action { Layout.fillWidth: true; Layout.preferredWidth: 0; text: qsTr("Select removable missing entries"); onClicked: root.findings.SelectKind(1) }
-                Action { Layout.fillWidth: true; Layout.preferredWidth: 0; text: qsTr("Clear selection"); onClicked: root.findings.ClearSelection() }
+                Action {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    text: qsTr("Select removable duplicates")
+                    enabled: !!root.findings && root.findings.canSelectDuplicates
+                    onClicked: root.findings.SelectKind(0)
+                }
+                Action {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    text: qsTr("Select removable missing entries")
+                    enabled: !!root.findings && root.findings.canSelectMissing
+                    onClicked: root.findings.SelectKind(1)
+                }
+                Action {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                    text: qsTr("Clear selection")
+                    enabled: !!root.findings && root.findings.selectedCount > 0
+                    onClicked: root.findings.ClearSelection()
+                }
             }
             Label {
                 Layout.fillWidth: true

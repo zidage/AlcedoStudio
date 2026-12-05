@@ -4,9 +4,12 @@
 
 #include <QTemporaryDir>
 #include <chrono>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <future>
+#include <string_view>
+#include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -40,30 +43,42 @@ class ProjectMaintenanceApplyTest : public ::testing::Test {
     std::filesystem::copy_file(
         std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / "adobe_rgb_exif_r03_no_icc.jpg",
         source_);
-    ImportServiceImpl importer(project_->GetSleeveService(), project_->GetImagePoolService(),
-                               std::make_shared<PipelineMgmtService>(project_->GetStorage()));
-    auto              job = std::make_shared<ImportJob>();
-    std::promise<ImportResult> completion;
-    auto                       future = completion.get_future();
-    job->on_finished_ = [&completion](const auto& result) { completion.set_value(result); };
-    ImportOptions options;
-    options.skip_duplicates = false;
-    importer.ImportToFolder({source_, source_}, {}, options, job);
-    ASSERT_EQ(future.wait_for(std::chrono::seconds(90)), std::future_status::ready);
-    ASSERT_EQ(future.get().imported_, 2);
-    importer.SyncImports(job->import_log_->Snapshot(), L"");
+    ASSERT_NO_FATAL_FAILURE(ImportPhotos(project_, {source_, source_}));
     ASSERT_TRUE(service_.Scan(project_->GetStorage()->GetProjectMaintenanceStore()));
     for (const auto& finding : service_.Findings())
       if (finding.removable) ids_.push_back(finding.evidence.entry_id);
     ASSERT_EQ(ids_.size(), 1);
     removals_ = service_.Selection(ids_);
     original_ = root_ / "Test.alcd";
-    project_->SaveProject(root_ / "project.json");
+    ASSERT_NO_FATAL_FAILURE(SavePackage(project_, root_ / "baseline.db"));
+  }
+
+  /// Import and persist photo rows through the same owners for either live project session.
+  void ImportPhotos(const std::shared_ptr<ProjectService>& project,
+                    const std::vector<image_path_t>&       paths) {
+    ImportServiceImpl importer(project->GetSleeveService(), project->GetImagePoolService(),
+                               std::make_shared<PipelineMgmtService>(project->GetStorage()));
+    auto              job        = std::make_shared<ImportJob>();
+    auto              completion = std::make_shared<std::promise<ImportResult>>();
+    auto              future     = completion->get_future();
+    job->on_finished_ = [completion](const auto& result) { completion->set_value(result); };
+    ImportOptions options;
+    options.skip_duplicates = false;
+    importer.ImportToFolder(paths, {}, options, job);
+    ASSERT_EQ(future.wait_for(std::chrono::seconds(90)), std::future_status::ready);
+    ASSERT_EQ(future.get().imported_, paths.size());
+    importer.SyncImports(job->import_log_->Snapshot(), L"");
+  }
+
+  /// Save a live session with its expected package checksum through the package owner.
+  void SavePackage(const std::shared_ptr<ProjectService>& project, const image_path_t& database) {
+    project->SaveProject(project->GetMetaPath());
     QString error;
-    ASSERT_TRUE(packages_.CreateLiveDbSnapshot(project_, root_ / "baseline.db", &error))
+    const auto package_owner = project->GetProjectPackageService();
+    ASSERT_TRUE(package_owner->CreateLiveDbSnapshot(project, database, &error))
         << error.toStdString();
-    ASSERT_TRUE(packages_.WritePackedProject(original_, root_ / "project.json",
-                                             root_ / "baseline.db", &error))
+    ASSERT_TRUE(
+        package_owner->SaveProjectPackage(original_, project->GetMetaPath(), database, &error))
         << error.toStdString();
   }
   auto Count(Database& database, const std::string& table) -> int64_t {
@@ -127,10 +142,9 @@ TEST_F(ProjectMaintenanceApplyTest, SuccessfulMaintenancePreservesCompleteHistor
   operation.Finish();
 }
 TEST_F(ProjectMaintenanceApplyTest, BackupFailurePerformsNoRemoval) {
-  std::string               before;
-  ProjectMaintenancePackage operation([&](auto stage) {
+  const auto                before = ProjectMaintenancePackage::Digest(original_);
+  ProjectMaintenancePackage operation([](auto stage) {
     if (stage == MaintenancePackageStage::Backup) {
-      before = ProjectMaintenancePackage::Digest(original_);
       throw std::runtime_error("Injected backup failure");
     }
   });
@@ -140,10 +154,8 @@ TEST_F(ProjectMaintenanceApplyTest, BackupFailurePerformsNoRemoval) {
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), before);
 }
 TEST_F(ProjectMaintenanceApplyTest, StagedWriteFailureLeavesOriginalPackageIntact) {
-  std::string               before;
-  ProjectMaintenancePackage operation([&](auto stage) {
-    if (stage == MaintenancePackageStage::Backup)
-      before = ProjectMaintenancePackage::Digest(original_);
+  const auto                before = ProjectMaintenancePackage::Digest(original_);
+  ProjectMaintenancePackage operation([](auto stage) {
     if (stage == MaintenancePackageStage::ResultWrite)
       throw std::runtime_error("Injected package write failure");
   });
@@ -151,7 +163,54 @@ TEST_F(ProjectMaintenanceApplyTest, StagedWriteFailureLeavesOriginalPackageIntac
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), before);
-  EXPECT_EQ(ProjectMaintenancePackage::Digest(operation.BackupPath()), before);
+  EXPECT_TRUE(operation.BackupVerified());
+  EXPECT_TRUE(std::filesystem::exists(operation.BackupPath()));
+}
+
+TEST_F(ProjectMaintenanceApplyTest, StaleSessionCannotRemoveEntriesAfterAnotherSessionSaves) {
+  const auto second_workspace = root_ / "second-session";
+  std::filesystem::create_directory(second_workspace);
+  image_path_t second_db, second_meta;
+  uint64_t     opened_checksum = 0;
+  QString      error;
+  ASSERT_TRUE(packages_.UnpackProjectToWorkspace(original_, second_workspace,
+                                                 QStringLiteral("second"), &second_db, &second_meta,
+                                                 &error, &opened_checksum))
+      << error.toStdString();
+  auto second = std::make_shared<ProjectService>(second_db, second_meta);
+  second->GetProjectPackageService()->SetOpenedPackageChecksum(opened_checksum);
+  const auto new_source = root_ / "newer-session-import.jpg";
+  std::filesystem::copy_file(source_, new_source);
+  ASSERT_NO_FATAL_FAILURE(ImportPhotos(second, {new_source}));
+  ASSERT_NO_FATAL_FAILURE(SavePackage(second, root_ / "second-save.db"));
+  const auto                newer_save = ProjectMaintenancePackage::Digest(original_);
+
+  // Both live sessions use the package owner. The stale one still has its two original rows.
+  ProjectMaintenancePackage operation;
+  try {
+    operation.Apply(project_, original_, removals_, {});
+    ADD_FAILURE() << "Maintenance published a package from the older session";
+  } catch (const std::runtime_error& failure) {
+    EXPECT_NE(std::string_view(failure.what()).find("changed on disk"), std::string_view::npos);
+  }
+  EXPECT_TRUE(operation.BackupPath().empty());
+  EXPECT_FALSE(operation.Installed());
+  EXPECT_EQ(LiveCount(), 2);
+  EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), newer_save);
+  EXPECT_FALSE(project_->GetProjectPackageService()->SaveProjectPackage(
+      original_, project_->GetMetaPath(), root_ / "baseline.db", &error));
+  EXPECT_TRUE(error.contains(QStringLiteral("changed on disk")));
+  EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), newer_save);
+
+  const auto   readback = root_ / "readback";
+  image_path_t saved_db, saved_meta;
+  std::filesystem::create_directory(readback);
+  ASSERT_TRUE(packages_.UnpackProjectToWorkspace(original_, readback, QStringLiteral("saved"),
+                                                 &saved_db, &saved_meta, &error))
+      << error.toStdString();
+  Storage reopened(saved_db);
+  EXPECT_EQ(Count(StorageTestAccess::GetDatabase(reopened), "Image"), 3);
+  EXPECT_EQ(reopened.GetProjectMaintenanceStore().Inspect(3).source_path, new_source);
 }
 TEST_F(ProjectMaintenanceApplyTest, ExistingBackupIsNeverOverwritten) {
   std::filesystem::path first;

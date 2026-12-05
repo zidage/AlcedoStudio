@@ -89,6 +89,21 @@ void ProjectMaintenanceModel::SetReadOnly(bool read_only) {
   if (rowCount()) emit dataChanged(index(0), index(rowCount() - 1), {Removable});
   emit Changed();
 }
+
+bool ProjectMaintenanceModel::CanSelectDuplicates() const {
+  return CanSelectKind(MaintenanceFindingKind::Duplicate);
+}
+
+bool ProjectMaintenanceModel::CanSelectMissing() const {
+  return CanSelectKind(MaintenanceFindingKind::MissingSource);
+}
+
+bool ProjectMaintenanceModel::CanSelectKind(MaintenanceFindingKind kind) const {
+  return !read_only_ && service_.Complete() &&
+         std::any_of(
+             service_.Findings().begin(), service_.Findings().end(),
+             [kind](const auto& finding) { return finding.kind == kind && finding.removable; });
+}
 void ProjectMaintenanceModel::SetPage(int page) {
   if (page < 0 || page * kPageSize >= MatchingCount() || page == page_) return;
   beginResetModel();

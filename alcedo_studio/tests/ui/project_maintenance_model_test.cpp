@@ -32,6 +32,8 @@ TEST_F(ProjectMaintenanceModelTest, HiddenSelectedRowsRemainInConfirmationCount)
   ProjectMaintenanceModel model(service_);
   model.Refresh();
   EXPECT_EQ(model.rowCount(), 100);
+  EXPECT_TRUE(model.CanSelectDuplicates());
+  EXPECT_FALSE(model.CanSelectMissing());
   model.SelectKind(0);
   EXPECT_EQ(model.SelectedCount(), 104);
   model.SetPage(1);
@@ -44,6 +46,27 @@ TEST_F(ProjectMaintenanceModelTest, HiddenSelectedRowsRemainInConfirmationCount)
   EXPECT_EQ(model.SelectedCount(), 104);
   model.ClearSelection();
   EXPECT_EQ(model.SelectedCount(), 0);
+}
+
+TEST_F(ProjectMaintenanceModelTest, BatchActionsRequireEligibleRowsOfTheirKind) {
+  Add(1);
+  Add(2, root_ / "missing.raw");
+  ProjectMaintenanceModel model(service_);
+  EXPECT_FALSE(model.CanSelectDuplicates());
+  EXPECT_FALSE(model.CanSelectMissing());
+
+  ASSERT_TRUE(service_.Scan(*store_));
+  model.Refresh();
+  EXPECT_FALSE(model.CanSelectDuplicates());
+  EXPECT_TRUE(model.CanSelectMissing());
+  model.SelectKind(static_cast<int>(MaintenanceFindingKind::Duplicate));
+  EXPECT_EQ(model.SelectedCount(), 0);
+  model.SelectKind(static_cast<int>(MaintenanceFindingKind::MissingSource));
+  EXPECT_EQ(model.SelectedIds(), (std::vector<sl_element_id_t>{2}));
+
+  model.SetReadOnly(true);
+  EXPECT_FALSE(model.CanSelectDuplicates());
+  EXPECT_FALSE(model.CanSelectMissing());
 }
 TEST_F(ProjectMaintenanceModelTest, IncompleteScanHasNoSelectableRows) {
   Add(1);

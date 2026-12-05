@@ -190,11 +190,16 @@ bool ProjectMaintenanceController::Scan(bool mark_changed_sources) {
                        ? (complete ? QStringLiteral("review") : QStringLiteral("canceled"))
                        : QStringLiteral("failed");
           model_.Refresh();
-          message_ =
-              complete ? (service_.Findings().empty() ? tr("No duplicate or invalid entries found")
-                                                      : tr("%1 findings. Select entries to remove.")
-                                                            .arg(service_.Findings().size()))
-                       : (failure.isEmpty() ? tr("Scan canceled") : QString{});
+          if (!complete) {
+            message_ = failure.isEmpty() ? tr("Scan canceled") : QString{};
+          } else if (service_.Findings().empty()) {
+            message_ = tr("No duplicate or invalid entries found");
+          } else if (model_.CanSelectDuplicates() || model_.CanSelectMissing()) {
+            message_ = tr("%1 findings. Select entries to remove.").arg(service_.Findings().size());
+          } else {
+            message_ =
+                tr("%1 findings. No entries can be removed.").arg(service_.Findings().size());
+          }
           tasks_.FinishTask(task_id_,
                             !failure.isEmpty() ? BackgroundTaskState::Failed
                             : complete         ? BackgroundTaskState::Succeeded

@@ -81,6 +81,10 @@ TEST_F(ProjectMaintenanceControllerTest, EnabledScanPackagesMarksAndReviewOnlyKe
   ASSERT_TRUE(scanned.wait(15000));
   ASSERT_TRUE(scanned.takeFirst().front().toBool()) << maintenance->Error().toStdString();
   EXPECT_EQ(maintenance->SourceChangedEntries().size(), 2);
+  EXPECT_EQ(maintenance->Model()->MatchingCount(), 2);
+  EXPECT_FALSE(maintenance->Model()->CanSelectDuplicates());
+  EXPECT_FALSE(maintenance->Model()->CanSelectMissing());
+  EXPECT_TRUE(maintenance->Message().contains(QStringLiteral("No entries can be removed.")));
 
   ProjectPackageService packages;
   std::filesystem::path db, meta;
@@ -163,13 +167,14 @@ TEST_F(ProjectMaintenanceControllerTest, RemoveSelectedCommandRequiresExplicitId
       EXPECT_TRUE(schema.value("required").toArray().contains(QStringLiteral("element_ids")));
     }
 }
-TEST_F(ProjectMaintenanceControllerTest, SuccessfulApplyReopensAndReportsActualCounts) {
+TEST_F(ProjectMaintenanceControllerTest, FirstPackagePublicationReopensAndReportsActualCounts) {
   ApplicationModuleHost host;
   Open(host);
   ImportDuplicates(host);
   const auto id = ScanAndSelect(host);
   ASSERT_NE(id, 0);
   const auto path          = host.project()->handler().package_path();
+  ASSERT_FALSE(std::filesystem::exists(path));
   bool       progress_seen = false;
   QObject::connect(host.maintenance(), &ProjectMaintenanceController::Changed, &host, [&] {
     if (host.maintenance()->ProgressDeterminate()) {
@@ -196,6 +201,7 @@ TEST_F(ProjectMaintenanceControllerTest, SuccessfulApplyReopensAndReportsActualC
   EXPECT_FALSE(host.maintenance()->ProgressDeterminate());
   EXPECT_EQ(host.maintenance()->RemovedCount(), 1);
   EXPECT_EQ(host.maintenance()->RetainedCount(), 1);
+  EXPECT_TRUE(std::filesystem::exists(path));
   EXPECT_EQ(host.project()->handler().package_path(), path);
   EXPECT_EQ(
       host.project()->handler().project()->GetStorage()->GetElementStore().CountFilesInFolder(0),

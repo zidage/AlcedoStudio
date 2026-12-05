@@ -10824,6 +10824,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>发现 %1 个条目。请选择要移除的条目。</translation>
     </message>
     <message>
+        <source>%1 findings. No entries can be removed.</source>
+        <translation>发现 %1 个条目。没有可移除的条目。</translation>
+    </message>
+    <message>
         <source>Scan canceled</source>
         <translation>扫描已取消</translation>
     </message>
