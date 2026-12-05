@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -398,6 +399,75 @@ Item {
         controller: appModules.maintenance
     }
 
+    Basic.Dialog {
+        id: projectReopenDialog
+        objectName: "projectReopenDialog"
+        title: qsTr("Reopen Project from Disk?")
+        header: null
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - appTheme.spaceXl * 2, appTheme.editorSidePanelWidth * 2)
+        padding: appTheme.spaceLg
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+
+        background: Rectangle {
+            radius: appTheme.panelRadius
+            color: appTheme.cardSurfaceColor
+            border.color: appTheme.cardBorderColor
+        }
+
+        contentItem: ColumnLayout {
+            spacing: appTheme.spaceMd
+            Basic.Label {
+                Layout.fillWidth: true
+                text: projectReopenDialog.title
+                color: appTheme.textColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeSection
+                font.weight: appTheme.fontWeightHeading
+                wrapMode: Text.WordWrap
+            }
+            Basic.Label {
+                Layout.fillWidth: true
+                text: qsTr("Reopening loads the saved project and discards unsaved changes in this session.")
+                color: appTheme.textMutedColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeBody
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: appTheme.spaceSm
+                DialogActionButton {
+                    text: qsTr("Cancel")
+                    onClicked: projectReopenDialog.close()
+                }
+                DialogActionButton {
+                    objectName: "confirmProjectReopenButton"
+                    text: qsTr("Discard and Reopen")
+                    kind: "danger"
+                    enabled: !appModules.projectLaunch.launchBusy
+                             && appModules.interactionPolicy.canChangeStateAsUser
+                    onClicked: {
+                        projectReopenDialog.close()
+                        if (!appModules.projectLaunch.BeginReopenAsUser() && root.host)
+                            root.host.showSnackbar(qsTr("The project cannot be reopened right now."))
+                    }
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: appModules.project
+        function onProjectChanged() { projectReopenDialog.close() }
+        function onProjectReopenFailed(message) {
+            if (root.host) root.host.showSnackbar(message)
+        }
+    }
+
     BackgroundTasksDialog {
         id: backgroundTasksDialogObj
         controller: appModules.backgroundTasks
@@ -511,7 +581,8 @@ Item {
                || backendErrorDialogObj.opened
                || semanticGenerationDialogObj.opened
                || backgroundTasksDialogObj.opened
-                 || projectMaintenanceDialogObj.opened
+               || projectMaintenanceDialogObj.opened
+               || projectReopenDialog.opened
                || deleteConfirmDialogObj.opened
                || importFolderFlowObj.opened
                || editorCloseConfirmDialogObj.opened
@@ -550,6 +621,10 @@ Item {
     }
     function openProjectMaintenanceDialog() {
         projectMaintenanceDialogObj.open()
+    }
+
+    function openProjectReopenDialog() {
+        projectReopenDialog.open()
     }
 
     function openLutImportDialog() {

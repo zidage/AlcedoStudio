@@ -7,7 +7,9 @@
 #include <gtest/gtest.h>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <algorithm>
 #include <chrono>
@@ -15,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "app/project_maintenance_package.hpp"
 #include "automation/automation_protocol.hpp"
 #include "automation_in_process_session.hpp"
 #include "ui/album_backend_test_fixture.hpp"
@@ -123,6 +126,98 @@ TEST_F(AutomationProjectCommandsTest, OpenMissingFileIsRejectedAndKeepsProjectOp
                 .value("path")
                 .toString(),
             path);
+}
+
+TEST_F(AutomationProjectCommandsTest, ConfirmedReopenLoadsAnotherSessionsSave) {
+  const auto raw_files = CollectCiRawFiles(1);
+  ASSERT_FALSE(raw_files.empty());
+  const auto local_photo = temp_dir_ / ("older-session" + raw_files.front().extension().string());
+  std::filesystem::copy_file(raw_files.front(), local_photo);
+
+  InProcessAutomationSession earlier;
+  const QString path = earlier
+                           .CallResult(QStringLiteral("project.create"),
+                                       {{"folder", Folder()}, {"name", "shared_project"}})
+                           .value("path")
+                           .toString();
+  ASSERT_FALSE(path.isEmpty());
+  ASSERT_EQ(earlier.CallResult(QStringLiteral("project.save")).value("path").toString(), path);
+
+  InProcessAutomationSession later;
+  const QJsonObject          open_params{{"path", path}};
+  ASSERT_TRUE(
+      later.CallResult(QStringLiteral("project.open"), open_params).value("entered").toBool());
+  later.host().import_export()->StartImport(ui::test::PathsToQStringList(raw_files));
+  ASSERT_TRUE(WaitUntil([&] { return later.host().IsIdle(); }, std::chrono::minutes(2)));
+  ASSERT_EQ(later.host().import_export()->ImportFailed(), 0);
+  ASSERT_EQ(later.CallResult(QStringLiteral("project.save")).value("path").toString(), path);
+  const auto& saved_package = later.host().project()->handler().package_path();
+  const auto  newer_digest  = ProjectMaintenancePackage::Digest(saved_package);
+  const auto  newer_items =
+      later.CallResult(QStringLiteral("library.list")).value("items").toArray();
+  ASSERT_EQ(newer_items.size(), 1);
+
+  earlier.host().import_export()->StartImport(ui::test::PathsToQStringList({local_photo}));
+  ASSERT_TRUE(WaitUntil([&] { return earlier.host().IsIdle(); }, std::chrono::minutes(2)));
+  ASSERT_EQ(earlier.host().import_export()->ImportFailed(), 0);
+  const auto local_items =
+      earlier.CallResult(QStringLiteral("library.list")).value("items").toArray();
+  ASSERT_EQ(local_items.size(), 1);
+  EXPECT_NE(local_items.at(0).toObject().value("file_name"),
+            newer_items.at(0).toObject().value("file_name"));
+
+  const auto conflict = earlier.Call(QStringLiteral("project.open"), open_params);
+  ASSERT_TRUE(conflict && conflict->error);
+  EXPECT_TRUE(conflict->error->message.contains(QStringLiteral("project.reopen")));
+  const auto unconfirmed = earlier.Call(QStringLiteral("project.reopen"));
+  ASSERT_TRUE(unconfirmed && unconfirmed->error);
+  EXPECT_EQ(unconfirmed->error->code, AutomationErrorCode::InvalidParams);
+  const auto refused =
+      earlier.Call(QStringLiteral("project.reopen"), {{"discard_unsaved_changes", false}});
+  ASSERT_TRUE(refused && refused->error);
+  EXPECT_EQ(refused->error->code, AutomationErrorCode::InvalidParams);
+  EXPECT_EQ(earlier.CallResult(QStringLiteral("library.list")).value("items").toArray(),
+            local_items);
+  EXPECT_EQ(ProjectMaintenancePackage::Digest(saved_package), newer_digest);
+
+  const auto reopened =
+      earlier.CallResult(QStringLiteral("project.reopen"), {{"discard_unsaved_changes", true}});
+  EXPECT_EQ(reopened.value("path").toString(), path);
+  EXPECT_TRUE(reopened.value("entered").toBool());
+  EXPECT_EQ(earlier.CallResult(QStringLiteral("library.list")).value("items").toArray(),
+            newer_items);
+  EXPECT_EQ(ProjectMaintenancePackage::Digest(saved_package), newer_digest);
+}
+
+TEST_F(AutomationProjectCommandsTest, ConfirmedReopenKeepsWorkspaceWhenPackageIsCorrupt) {
+  InProcessAutomationSession session;
+  const QString path = session
+                           .CallResult(QStringLiteral("project.create"),
+                                       {{"folder", Folder()}, {"name", "retained_workspace"}})
+                           .value("path")
+                           .toString();
+  ASSERT_EQ(session.CallResult(QStringLiteral("project.save")).value("path").toString(), path);
+  const auto current_db = session.host().project()->handler().db_path();
+  ASSERT_FALSE(current_db.empty());
+
+  // Change the payload while leaving the header valid so the background load verifies it.
+  QFile package(path);
+  ASSERT_TRUE(package.open(QIODevice::ReadWrite));
+  const auto offset = package.size() - 1;
+  ASSERT_TRUE(package.seek(offset));
+  char byte = 0;
+  ASSERT_EQ(package.read(&byte, 1), 1);
+  byte ^= 1;
+  ASSERT_TRUE(package.seek(offset));
+  ASSERT_EQ(package.write(&byte, 1), 1);
+  package.close();
+
+  const auto rejected =
+      session.Call(QStringLiteral("project.reopen"), {{"discard_unsaved_changes", true}});
+  ASSERT_TRUE(rejected && rejected->error);
+  EXPECT_EQ(rejected->error->code, AutomationErrorCode::Failed);
+  EXPECT_EQ(session.host().project()->handler().db_path(), current_db);
+  EXPECT_TRUE(session.host().project()->ProjectEntered());
 }
 
 TEST_F(AutomationProjectCommandsTest, SaveAndCloseReportProjectStateErrors) {

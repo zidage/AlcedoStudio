@@ -184,6 +184,28 @@ auto RegisterAutomationProjectCommands(AutomationCommandRegistry& registry,
   };
   RegisterOrFail(registry, std::move(open), &ok, error);
 
+  AutomationCommandSpec reopen;
+  reopen.method      = QStringLiteral("project.reopen");
+  reopen.description = QStringLiteral(
+      "Reloads the current project from its saved package. Requires discard_unsaved_changes "
+      "to be true. The loaded project stays open if the package cannot be loaded.");
+  reopen.changes_state = true;
+  reopen.params_schema = AutomationClosedParamsSchema(
+      {{"discard_unsaved_changes", QJsonObject{{"type", "boolean"}}}}, {"discard_unsaved_changes"});
+  reopen.result_schema = ProjectSummarySchema();
+  reopen.handler       = [host](const QJsonObject& params, AutomationReply reply) {
+    if (!params.value("discard_unsaved_changes").toBool()) {
+      SendAutomationParamError(reply, QStringLiteral("/discard_unsaved_changes"),
+                               QStringLiteral("Set discard_unsaved_changes to true to reopen."));
+      return;
+    }
+    if (!AutomationEnteredProject(host, reply)) return;
+    auto* wait = new AutomationCommandWait(std::move(reply), host);
+    LaunchAndAnswer(host, wait,
+                    [](ui::ProjectLaunchCoordinator& launch) { return launch.BeginReopen(); });
+  };
+  RegisterOrFail(registry, std::move(reopen), &ok, error);
+
   AutomationCommandSpec save;
   save.method      = QStringLiteral("project.save");
   save.description = QStringLiteral(

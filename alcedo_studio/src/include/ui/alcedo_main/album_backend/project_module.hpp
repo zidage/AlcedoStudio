@@ -171,6 +171,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_INVOKABLE void   StartAcceleratorPreparation();
   Q_INVOKABLE void   AcknowledgeAcceleratorWarning();
   Q_INVOKABLE bool   LoadProject(const QString& metaFileUrlOrPath);
+  /// After explicit confirmation, replace the loaded workspace with its on-disk package.
+  /// Refuses if @p confirmedPath is no longer the current package or the editor is busy.
+  /// A failed load keeps the current workspace. UI thread only.
+  bool               ReopenProjectFromDisk(const QString& confirmedPath);
   Q_INVOKABLE bool   CreateProjectInFolder(const QString& folderUrlOrPath);
   Q_INVOKABLE bool   CreateProjectInFolderNamed(const QString& folderUrlOrPath,
                                                 const QString& projectName);
@@ -223,6 +227,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
 
  signals:
   void ServiceStateChanged();
+  void projectReopenFailed(const QString& message);
   void RecentProjectsChanged();
   void AcceleratorStateChanged();
   void AcceleratorPreparationStateChanged();
@@ -244,9 +249,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   // false on failure. A pre-check failure writes its reason to @p error and sets
   // @p fileRejected when the file itself is the cause. A refusal by ProjectHandler leaves
   // @p error empty; the handler already set the service message.
-  bool           StartPackedProjectLoad(const std::filesystem::path& projectPath,
-                                        ProjectEntryMode entryMode, i18n::LocalizedText* error,
-                                        bool* fileRejected);
+  bool StartPackedProjectLoad(const std::filesystem::path& projectPath, ProjectEntryMode entryMode,
+                              i18n::LocalizedText* error, bool* fileRejected,
+                              bool persistPrevious = true);
 
   ProjectHandler handler_;
 

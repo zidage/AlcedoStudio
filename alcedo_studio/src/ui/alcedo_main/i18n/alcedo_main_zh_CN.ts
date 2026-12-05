@@ -1240,6 +1240,18 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>The project package changed on disk. Use File &gt; Reopen Project from Disk or call project.reopen with discard_unsaved_changes set to true.</source>
+        <translation>磁盘上的项目包已更改。请选择“文件 &gt; 从磁盘重新打开项目”，或调用 project.reopen 并将 discard_unsaved_changes 设为 true。</translation>
+    </message>
+    <message>
+        <source>The project selected for reopening is no longer open.</source>
+        <translation>要重新打开的项目已经关闭。</translation>
+    </message>
+    <message>
+        <source>Return to the Library and wait for the editor before reopening the project.</source>
+        <translation>请返回图库并等待编辑器完成操作，然后重新打开项目。</translation>
+    </message>
+    <message>
         <source>GPU kernels are missing</source>
         <translation>缺少 GPU 内核</translation>
     </message>
@@ -2320,6 +2332,26 @@ Alcedo 改用 %2。</translation>
 </context>
 <context>
     <name>AppDialogs</name>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Reopen Project from Disk?</source>
+        <translation>从磁盘重新打开项目？</translation>
+    </message>
+    <message>
+        <source>Reopening loads the saved project and discards unsaved changes in this session.</source>
+        <translation>重新打开将加载已保存的项目，并丢弃此会话中未保存的更改。</translation>
+    </message>
+    <message>
+        <source>Discard and Reopen</source>
+        <translation>丢弃更改并重新打开</translation>
+    </message>
+    <message>
+        <source>The project cannot be reopened right now.</source>
+        <translation>现在无法重新打开项目。</translation>
+    </message>
     <message>
         <source>Apply Preset...</source>
         <translation>应用预设...</translation>
@@ -9134,6 +9166,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
 </context>
 <context>
     <name>TopToolbar</name>
+    <message>
+        <source>Reopen Project from Disk…</source>
+        <translation>从磁盘重新打开项目…</translation>
+    </message>
     <message>
         <location filename="../qml/TopToolbar.qml" line="+63"/>
         <source>Hide collections sidebar</source>

@@ -6,6 +6,8 @@
 
 #include <utility>
 
+#include "ui/alcedo_main/album_backend/path_utils.hpp"
+
 namespace alcedo::ui {
 
 ProjectLaunchCoordinator::ProjectLaunchCoordinator(ProjectModule* project, QObject* parent)
@@ -70,6 +72,18 @@ bool ProjectLaunchCoordinator::BeginOpen(const QString& projectUrlOrPath) {
   return Begin(LaunchRequest{LaunchKind::kOpen, projectUrlOrPath, {}});
 }
 
+bool ProjectLaunchCoordinator::BeginReopen() {
+  if (project_ == nullptr || !project_->ProjectEntered() || launch_busy()) {
+    return false;
+  }
+  return Begin(LaunchRequest{
+      LaunchKind::kReopen, album_util::PathToQString(project_->handler().package_path()), {}});
+}
+
+bool ProjectLaunchCoordinator::BeginReopenAsUser() {
+  return UserStateChangeRefusal(interaction_policy_).isEmpty() && BeginReopen();
+}
+
 bool ProjectLaunchCoordinator::BeginCreate(const QString& folderUrlOrPath,
                                            const QString& projectName) {
   return Begin(LaunchRequest{LaunchKind::kCreate, folderUrlOrPath, projectName});
@@ -115,6 +129,9 @@ void ProjectLaunchCoordinator::RunPendingLaunch() {
       break;
     case LaunchKind::kCreate:
       started = project_->CreateProjectInFolderNamed(request.path, request.name);
+      break;
+    case LaunchKind::kReopen:
+      started = project_->ReopenProjectFromDisk(request.path);
       break;
   }
   const bool restore_welcome         = restore_welcome_on_launch_failure_;

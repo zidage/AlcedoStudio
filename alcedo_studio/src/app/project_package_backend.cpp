@@ -1080,7 +1080,10 @@ auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
     }
   }
   if (errorOut) {
-    *errorOut = Tr("The project package changed on disk. Reopen it before saving.");
+    *errorOut = Tr(QT_TRANSLATE_NOOP(
+        ALCEDO_I18N_CONTEXT,
+        "The project package changed on disk. Use File > Reopen Project from Disk or call "
+        "project.reopen with discard_unsaved_changes set to true."));
   }
   return false;
 }

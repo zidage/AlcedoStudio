@@ -34,15 +34,18 @@ bool ProjectHandler::InitializeServices(
     const std::filesystem::path& workspaceDir, project_pack::ProjectWorkspaceLock workspaceLock,
     const std::filesystem::path& recentProjectPath, ProjectEntryMode entryMode) {
   return StartProjectLoad(dbPath, metaPath, openMode, packagePath, workspaceDir,
-                          std::move(workspaceLock), recentProjectPath, std::nullopt, entryMode);
+                          std::move(workspaceLock), recentProjectPath, std::nullopt, entryMode,
+                          true);
 }
 
 bool ProjectHandler::OpenPackedProject(const std::filesystem::path&       packagePath,
                                        const std::filesystem::path&       workspaceDir,
                                        project_pack::ProjectWorkspaceLock workspaceLock,
-                                       const QString& projectName, ProjectEntryMode entryMode) {
+                                       const QString& projectName, ProjectEntryMode entryMode,
+                                       bool persistPrevious) {
   return StartProjectLoad({}, {}, ProjectOpenMode::kLoadExisting, packagePath, workspaceDir,
-                          std::move(workspaceLock), packagePath, projectName, entryMode);
+                          std::move(workspaceLock), packagePath, projectName, entryMode,
+                          persistPrevious);
 }
 
 bool ProjectHandler::RequestEnterLoadedProject() {
@@ -69,7 +72,7 @@ bool ProjectHandler::StartProjectLoad(
     ProjectOpenMode openMode, const std::filesystem::path& packagePath,
     const std::filesystem::path& workspaceDir, project_pack::ProjectWorkspaceLock workspaceLock,
     const std::filesystem::path& recentProjectPath, std::optional<QString> unpackProjectName,
-    ProjectEntryMode entryMode) {
+    ProjectEntryMode entryMode, bool persistPrevious) {
   if (project_loading_) {
     project_module_.SetServiceMessageForCurrentProject(PL_TEXT("A project load is already in progress."));
     return false;
@@ -109,20 +112,20 @@ bool ProjectHandler::StartProjectLoad(
   auto old_meta      = meta_path_;
   auto old_package   = project_package_path_;
   auto old_workspace = project_workspace_dir_;
-  // A project that the user did not enter has no user changes. Its package stays as it is on
-  // disk, so the loader skips the persist sequence for it.
-  const bool old_project_entered = project_entered_;
+  // A preview has no user changes. A confirmed reopen explicitly drops the previous workspace
+  // after the on-disk package loads. Neither case needs to save the previous project.
+  const bool              save_previous          = persistPrevious && project_entered_;
 
   QPointer<ProjectModule> self(&project_module_);
   std::thread([self, request_id, mount_scan_worker_ended = std::move(mount_scan_worker_ended),
-               old_project = std::move(old_project),
-               old_pipeline = std::move(old_pipeline), old_thumbnail = std::move(old_thumbnail),
-               old_meta = std::move(old_meta), old_package = std::move(old_package),
-               old_workspace = std::move(old_workspace), old_project_entered,
-               started_as_preview = entryMode == ProjectEntryMode::kPreview, dbPath = std::filesystem::path(dbPath),
-               metaPath = std::filesystem::path(metaPath), packagePath, workspaceDir,
-               workspace_lock = std::move(workspaceLock), recentProjectPath, openMode,
-               accelerator_preference, batch_accelerator_preference,
+               old_project = std::move(old_project), old_pipeline = std::move(old_pipeline),
+               old_thumbnail = std::move(old_thumbnail), old_meta = std::move(old_meta),
+               old_package = std::move(old_package), old_workspace = std::move(old_workspace),
+               save_previous, persistPrevious,
+               started_as_preview = entryMode == ProjectEntryMode::kPreview,
+               dbPath = std::filesystem::path(dbPath), metaPath = std::filesystem::path(metaPath),
+               packagePath, workspaceDir, workspace_lock = std::move(workspaceLock),
+               recentProjectPath, openMode, accelerator_preference, batch_accelerator_preference,
                lut_resources     = std::move(lut_resources),
                unpackProjectName = std::move(unpackProjectName)]() mutable {
     struct LoadResult {
@@ -150,7 +153,7 @@ bool ProjectHandler::StartProjectLoad(
       if (mount_scan_worker_ended.valid()) {
         mount_scan_worker_ended.wait();
       }
-      if (old_pipeline && old_project_entered) {
+      if (old_pipeline && save_previous) {
         old_pipeline->Sync();
       }
       // The thumbnail cache index is not part of the project package; flush it for every project.
@@ -161,7 +164,7 @@ bool ProjectHandler::StartProjectLoad(
         }
       }
 
-      if (old_project && old_project_entered && !old_meta.empty()) {
+      if (old_project && save_previous && !old_meta.empty()) {
         old_project->GetSleeveService()->Sync();
         old_project->GetImagePoolService()->SyncWithStorage();
         old_project->SaveProject(old_meta);
@@ -271,7 +274,7 @@ bool ProjectHandler::StartProjectLoad(
 
     QMetaObject::invokeMethod(
         self,
-        [self, request_id, result, started_as_preview,
+        [self, request_id, result, started_as_preview, persistPrevious,
          failed_project_path = recentProjectPath]() mutable {
           if (!self || request_id != self->handler().project_load_request_id()) {
             return;
@@ -291,6 +294,9 @@ bool ProjectHandler::StartProjectLoad(
             // also when the user changed it to kEnter while it ran.
             if (started_as_preview) {
               self->HandlePreviewLoadFailed(failed_project_path, result->error_);
+            }
+            if (!persistPrevious) {
+              emit self->projectReopenFailed(self->ServiceMessage());
             }
             return;
           }
