@@ -8,9 +8,10 @@ import Alcedo.Main 1.0
 // "Inspect cards"). Up to three cards, each type on one card; the layout lives
 // in EditorInspectCardsModel (editorSession.inspectCards), a global setting.
 //
-// Heights: the area takes its cards' height, up to availableHeight. When that
-// is short, the expanded scope cards shrink first (editorInspectScopeHeight down
-// to editorInspectScopeHeightMin), and then the area scrolls.
+// Heights: the area takes the full height of its cards; nothing shrinks. The
+// rail's panel scrolls the cards and the page as one column. A scope well is
+// editorInspectScopeHeight high, the Vectorscope well is square, and the
+// Navigator well takes the photograph's aspect.
 //
 // This item owns the scope controller's visualActive: the scope runs while the
 // area is shown and the session has an image. The model's scope mask names the
@@ -26,8 +27,6 @@ Item {
     property var comparison: null
     // Whether the card area is on screen; the rail sets it.
     property bool shown: false
-    // Tallest the area may be; the rail leaves the page its minimum below it.
-    property real availableHeight: 0
 
     readonly property var cardsModel: editorSession && editorSession.inspectCards
                                       ? editorSession.inspectCards : null
@@ -40,25 +39,13 @@ Item {
     readonly property color colText: theme ? theme.colText : appTheme.textColor
     readonly property color colMuted: theme ? theme.colTextMuted : appTheme.textMutedColor
 
-    // Heights of the cards without the scope bodies, and the count of expanded scope cards.
-    readonly property int expandedScopeCount: {
-        var count = 0
-        for (var i = 0; i < cardRepeater.count; ++i) {
-            var card = cardRepeater.itemAt(i)
-            if (card && !card.collapsed && card.scopeCard)
-                ++count
-        }
-        return count
-    }
-    readonly property real fixedHeight: {
+    // Height of the cards, their gaps, and the Add row.
+    readonly property real contentHeight: {
         var total = 0
         for (var i = 0; i < cardRepeater.count; ++i) {
             var card = cardRepeater.itemAt(i)
-            if (!card)
-                continue
-            total += card.headerHeight
-            if (!card.collapsed)
-                total += appTheme.spaceSm + (card.scopeCard ? 0 : card.bodyHeight)
+            if (card)
+                total += card.implicitHeight
         }
         if (cardRepeater.count > 1)
             total += (cardRepeater.count - 1) * root.cardGap
@@ -66,13 +53,9 @@ Item {
             total += (cardRepeater.count > 0 ? root.cardGap : 0) + appTheme.editorInspectHeaderHeight
         return total
     }
-    readonly property real scopeBodyHeight: {
-        if (root.expandedScopeCount === 0)
-            return appTheme.editorInspectScopeHeight
-        var share = Math.floor((root.availableHeight - root.fixedHeight) / root.expandedScopeCount)
-        return Math.max(appTheme.editorInspectScopeHeightMin,
-                        Math.min(appTheme.editorInspectScopeHeight, share))
-    }
+    // The Vectorscope well is square: its plot circle spans the width of the card.
+    readonly property real vectorscopeBodyHeight: Math.max(appTheme.editorInspectScopeHeight,
+                                                           root.width - 2 * appTheme.spaceSm)
     // The Navigator well takes the photograph's aspect, up to editorInspectNavigatorHeightMax.
     readonly property real navigatorBodyHeight: {
         const ic = root.viewInteraction
@@ -91,14 +74,12 @@ Item {
             return ""
         return ic.zoom > 1.0001 ? qsTr("%1%").arg(Math.round(ic.trueZoom * 100)) : qsTr("FIT")
     }
-    readonly property real contentHeight: root.fixedHeight
-                                          + root.expandedScopeCount * root.scopeBodyHeight
 
     // Grip drag in flight: the card being moved and the index it lands at.
     property int dragFrom: -1
     property int dragTarget: -1
 
-    implicitHeight: Math.max(0, Math.min(root.contentHeight, root.availableHeight))
+    implicitHeight: root.contentHeight
 
     // Names of the card types, for the card headers and both menus.
     function typeLabel(type) {
@@ -153,21 +134,14 @@ Item {
             root.scopeController.visualActive = false
     }
 
-    Flickable {
-        id: cardsFlick
-        objectName: "editorInspectCardsFlick"
+    Item {
+        id: cardsContent
+        objectName: "editorInspectCardsContent"
         anchors.fill: parent
-        clip: true
-        contentWidth: width
-        contentHeight: root.contentHeight
-        interactive: root.contentHeight > height + 0.5 && root.dragFrom < 0
-        boundsBehavior: Flickable.StopAtBounds
-
-        ScrollBar.vertical: AlcedoScrollBar {}
 
         Column {
             id: cardColumn
-            width: cardsFlick.width
+            width: cardsContent.width
             spacing: root.cardGap
 
             Repeater {
@@ -197,8 +171,10 @@ Item {
                                   ? qsTr("%1×").arg(cardDelegate.model.gain) : "")
                     cardIndex: index
                     typeLabel: root.typeLabel
-                    bodyHeight: cardDelegate.scopeCard ? root.scopeBodyHeight
-                                                       : root.navigatorBodyHeight
+                    bodyHeight: cardDelegate.cardType === "vectorscope"
+                                ? root.vectorscopeBodyHeight
+                                : (cardDelegate.scopeCard ? appTheme.editorInspectScopeHeight
+                                                          : root.navigatorBodyHeight)
 
                     onDragMoved: function (offset) {
                         root.dragFrom = cardDelegate.index
