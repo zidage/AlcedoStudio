@@ -33,9 +33,50 @@ constexpr qreal kClipMarkerSize        = 7.0;
 constexpr qreal kPeakCutGapOffset      = 4.0;
 constexpr qreal kPeakCutGapHeight      = 2.0;
 
+// Vectorscope: the skin-tone line is the I axis, 123 degrees counterclockwise from +Cb.
+constexpr qreal kSkinToneAngleDegrees  = 123.0;
+// Vectorscope: the targets are the primaries and secondaries at 75 percent, as color bars.
+constexpr float kVectorscopeTargetLevel = 0.75f;
+constexpr qreal kVectorscopeTargetSize  = 5.0;
+// Vectorscope: highest trace alpha, and the density under which a cell stays empty.
+constexpr int   kVectorscopeTraceAlpha  = 230;
+constexpr float kVectorscopeTraceFloor  = 0.02f;
+
 auto            PlotRect(qreal width, qreal height, qreal padding) -> QRectF {
   return QRectF(padding, padding, std::max<qreal>(1.0, width - 2.0 * padding),
                            std::max<qreal>(1.0, height - 2.0 * padding));
+}
+
+/// The largest square inside the padded plot rectangle, centered: the Vectorscope plot.
+auto VectorscopeSquare(qreal width, qreal height, qreal padding) -> QRectF {
+  const QRectF plot = PlotRect(width, height, padding);
+  const qreal  side = std::min(plot.width(), plot.height());
+  return QRectF(plot.center().x() - side / 2.0, plot.center().y() - side / 2.0, side, side);
+}
+
+/// The point of @p cb, @p cr in @p square at @p gain: Cb to the right and Cr up; |C| = 0.5 /
+/// gain is at the edge of the square.
+auto VectorscopePoint(const QRectF& square, float cb, float cr, int gain) -> QPointF {
+  const qreal scale = square.width() * static_cast<qreal>(gain);
+  return {square.center().x() + static_cast<qreal>(cb) * scale,
+          square.center().y() - static_cast<qreal>(cr) * scale};
+}
+
+/// R, G, B of the display color at @p cb, @p cr with luma 0.5 and the weights @p luma, scaled so
+/// that the largest component is 1: the hue of a Vectorscope cell. A neutral cell is white.
+auto VectorscopeCellHue(float cb, float cr, const alcedo::ScopeVectorscopeLuma& luma)
+    -> std::array<float, 3> {
+  constexpr float      kLuma = 0.5f;
+  const float          red   = kLuma + 2.0f * (1.0f - luma.red) * cr;
+  const float          blue  = kLuma + 2.0f * (1.0f - luma.blue) * cb;
+  const float          green = (kLuma - luma.red * red - luma.blue * blue) /
+                      std::max(1.0f - luma.red - luma.blue, 1e-3f);
+  std::array<float, 3> rgb   = {std::max(red, 0.0f), std::max(green, 0.0f), std::max(blue, 0.0f)};
+  const float          peak  = std::max({rgb[0], rgb[1], rgb[2], 1e-3f});
+  for (float& component : rgb) {
+    component /= peak;
+  }
+  return rgb;
 }
 
 }  // namespace
@@ -134,6 +175,16 @@ void EditorScopeItem::set_plot_padding(qreal padding) {
   update();
 }
 
+void EditorScopeItem::set_gain(int gain) {
+  const int next = gain >= 2 ? 2 : 1;
+  if (gain_ == next) {
+    return;
+  }
+  gain_ = next;
+  emit GainChanged();
+  update();
+}
+
 void EditorScopeItem::RegisterQmlType() {
   qmlRegisterType<EditorScopeItem>("Alcedo.Main", 1, 0, "EditorScopeItem");
 }
@@ -144,6 +195,8 @@ auto EditorScopeItem::plot_type() const -> QString {
       return QStringLiteral("waveform");
     case alcedo::ScopeType::RgbParade:
       return QStringLiteral("rgbParade");
+    case alcedo::ScopeType::Vectorscope:
+      return QStringLiteral("vectorscope");
     default:
       return QStringLiteral("histogram");
   }
@@ -155,6 +208,8 @@ void EditorScopeItem::set_plot_type(const QString& type) {
     next = alcedo::ScopeType::Waveform;
   } else if (type == QLatin1String("rgbParade")) {
     next = alcedo::ScopeType::RgbParade;
+  } else if (type == QLatin1String("vectorscope")) {
+    next = alcedo::ScopeType::Vectorscope;
   }
   if (plot_type_ == next) {
     return;
@@ -194,6 +249,7 @@ void EditorScopeItem::bind_controller(EditorScopeController* controller) {
     snapshot_connection_             = {};
     histogram_                       = {};
     waveform_image_                  = {};
+    vectorscope_image_               = {};
     controller_destroyed_connection_ = {};
     update_has_data();
     update();
@@ -203,8 +259,9 @@ void EditorScopeItem::bind_controller(EditorScopeController* controller) {
 
 void EditorScopeItem::sync_snapshot() {
   // Copy only the plot this item paints; the other plot of the snapshot belongs to another card.
-  histogram_      = {};
-  waveform_image_ = {};
+  histogram_         = {};
+  waveform_image_    = {};
+  vectorscope_image_ = {};
   if (scope_controller_) {
     const auto& source = scope_controller_->snapshot_view();
     if (plot_type_ == alcedo::ScopeType::Waveform) {
@@ -213,6 +270,8 @@ void EditorScopeItem::sync_snapshot() {
       // The parade is in the form of the waveform: each third holds only its channel's density,
       // so the channel tints color the thirds.
       rebuild_waveform_image(source.parade);
+    } else if (plot_type_ == alcedo::ScopeType::Vectorscope) {
+      rebuild_vectorscope_image(source.vectorscope);
     } else {
       histogram_ = source.histogram;
     }
@@ -269,9 +328,103 @@ void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderDa
   waveform_image_ = std::move(image);
 }
 
+void EditorScopeItem::rebuild_vectorscope_image(
+    const alcedo::ScopeVectorscopeRenderData& vectorscope) {
+  const int size = vectorscope.size;
+  if (!vectorscope.valid || size <= 0 ||
+      vectorscope.density.size() < static_cast<size_t>(size) * static_cast<size_t>(size)) {
+    vectorscope_image_ = {};
+    return;
+  }
+  // The targets of the graticule take the weights of the counts; they stay when data is missing.
+  vectorscope_luma_ = vectorscope.luma;
+
+  QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+  image.fill(Qt::transparent);
+  const float last = static_cast<float>(std::max(size - 1, 1));
+  for (int y = 0; y < size; ++y) {
+    auto*       scanline = reinterpret_cast<QRgb*>(image.scanLine(y));
+    const float cr       = 0.5f - static_cast<float>(y) / last;
+    for (int x = 0; x < size; ++x) {
+      const float density =
+          vectorscope.density[static_cast<size_t>(y) * static_cast<size_t>(size) +
+                              static_cast<size_t>(x)];
+      if (density <= kVectorscopeTraceFloor) {
+        continue;
+      }
+      // Each cell shows the hue it stands for, so a trace reads as the colors of the photograph.
+      const auto hue     = VectorscopeCellHue(static_cast<float>(x) / last - 0.5f, cr, vectorscope.luma);
+      const auto to_byte = [](float value) {
+        return std::clamp(static_cast<int>(std::lround(value * 255.0f)), 0, 255);
+      };
+      const int alpha = std::clamp(
+          static_cast<int>(std::lround(density * static_cast<float>(kVectorscopeTraceAlpha))), 1,
+          kVectorscopeTraceAlpha);
+      scanline[x] = qPremultiply(qRgba(to_byte(hue[0]), to_byte(hue[1]), to_byte(hue[2]), alpha));
+    }
+  }
+  vectorscope_image_ = std::move(image);
+}
+
+void EditorScopeItem::paint_vectorscope(QPainter* painter) const {
+  const QRectF square = VectorscopeSquare(width(), height(), plot_padding_);
+  const QPointF center = square.center();
+  const qreal   radius = square.width() / 2.0;
+
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  // Graticule: the Cb and Cr axes and the circle of |C| = 0.5 / gain.
+  painter->setPen(QPen(grid_color_, 1.0));
+  painter->setBrush(Qt::NoBrush);
+  painter->drawLine(QPointF(square.left(), center.y()), QPointF(square.right(), center.y()));
+  painter->drawLine(QPointF(center.x(), square.top()), QPointF(center.x(), square.bottom()));
+  painter->drawEllipse(center, radius - 0.5, radius - 0.5);
+
+  if (!vectorscope_image_.isNull()) {
+    // A gain of 2 shows the middle half of the density, |C| up to 0.25.
+    const qreal  cells  = static_cast<qreal>(vectorscope_image_.width());
+    const qreal  shown  = cells / static_cast<qreal>(gain_);
+    const QRectF source((cells - shown) / 2.0, (cells - shown) / 2.0, shown, shown);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter->setClipRect(square);
+    painter->drawImage(square, vectorscope_image_, source);
+    painter->setClipping(false);
+  }
+
+  painter->setPen(QPen(border_color_, 1.0));
+  // The skin-tone line, from the center to the circle.
+  const qreal angle = kSkinToneAngleDegrees * 3.14159265358979323846 / 180.0;
+  painter->drawLine(center, center + QPointF(std::cos(angle), -std::sin(angle)) * radius);
+  // The 75 percent targets of R, Y, G, C, B, and M; a target outside the square is not drawn.
+  constexpr float                             kLevel  = kVectorscopeTargetLevel;
+  constexpr std::array<std::array<float, 3>, 6> kBars = {{{kLevel, 0.0f, 0.0f},
+                                                          {kLevel, kLevel, 0.0f},
+                                                          {0.0f, kLevel, 0.0f},
+                                                          {0.0f, kLevel, kLevel},
+                                                          {0.0f, 0.0f, kLevel},
+                                                          {kLevel, 0.0f, kLevel}}};
+  const qreal                                 half    = kVectorscopeTargetSize / 2.0;
+  for (const auto& bar : kBars) {
+    const auto    chroma = alcedo::ScopeVectorscopeChroma(bar[0], bar[1], bar[2], vectorscope_luma_);
+    const QPointF point  = VectorscopePoint(square, chroma[0], chroma[1], gain_);
+    const QRectF  target(point.x() - half, point.y() - half, kVectorscopeTargetSize,
+                         kVectorscopeTargetSize);
+    if (square.contains(target)) {
+      painter->drawRect(target);
+    }
+  }
+  painter->restore();
+}
+
 void EditorScopeItem::paint(QPainter* painter) {
   const QRectF plot = PlotRect(width(), height(), plot_padding_);
   painter->fillRect(boundingRect(), background_color_);
+
+  if (plot_type_ == alcedo::ScopeType::Vectorscope) {
+    // The Vectorscope has a graticule of its own and no baseline.
+    paint_vectorscope(painter);
+    return;
+  }
 
   const bool parade   = plot_type_ == alcedo::ScopeType::RgbParade;
   const bool waveform = plot_type_ == alcedo::ScopeType::Waveform || parade;

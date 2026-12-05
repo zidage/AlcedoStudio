@@ -27,6 +27,8 @@ Rectangle {
     property real bodyHeight: appTheme.editorInspectScopeHeight
     // Header value (Navigator zoom, Vectorscope gain); empty shows nothing.
     property string valueText: ""
+    // Plot gain of the card (EditorInspectCardsModel); the Vectorscope value toggles it.
+    property int gain: 1
     // Vertical offset of a grip drag in flight; the card area resets it.
     property real dragOffset: 0
     readonly property bool dragging: gripDrag.active
@@ -34,6 +36,13 @@ Rectangle {
     readonly property bool scopeCard: root.cardType === "histogram"
                                       || root.cardType === "waveform"
                                       || root.cardType === "rgbParade"
+                                      || root.cardType === "vectorscope"
+    readonly property bool hasGain: root.cardType === "vectorscope"
+
+    function toggleGain() {
+        if (root.cardsModel)
+            root.cardsModel.setCardGain(root.cardIndex, root.gain === 2 ? 1 : 2)
+    }
 
     readonly property color colText: theme ? theme.colText : appTheme.textColor
     readonly property color colMuted: theme ? theme.colTextMuted : appTheme.textMutedColor
@@ -216,14 +225,41 @@ Rectangle {
         }
 
         Label {
+            id: valueLabel
             objectName: "editorInspectCardValue"
             visible: root.valueText.length > 0
             text: root.valueText
-            color: root.colMuted
+            color: valueArea.containsMouse || valueLabel.activeFocus ? root.colText : root.colMuted
             font.family: appTheme.headlineFontFamily
             font.features: { "tnum": 1 }
             font.pixelSize: appTheme.fontSizeCaption
             Layout.rightMargin: appTheme.spaceXs
+            // The Vectorscope gain is a button: a click toggles 1x and 2x.
+            activeFocusOnTab: root.hasGain
+            Accessible.role: root.hasGain ? Accessible.Button : Accessible.StaticText
+            Accessible.name: root.hasGain ? qsTr("Gain") : text
+            Accessible.description: text
+            Accessible.onPressAction: {
+                if (root.hasGain)
+                    root.toggleGain()
+            }
+            Keys.onPressed: function (event) {
+                if (root.hasGain && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                                     || event.key === Qt.Key_Enter)) {
+                    root.toggleGain()
+                    event.accepted = true
+                }
+            }
+
+            MouseArea {
+                id: valueArea
+                anchors.fill: parent
+                anchors.margins: -appTheme.spaceXs
+                enabled: root.hasGain
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleGain()
+            }
         }
 
         Item {
@@ -298,6 +334,7 @@ Rectangle {
             theme: root.theme
             editorSession: root.editorSession
             plotType: root.cardType
+            gain: root.gain
         }
     }
 }

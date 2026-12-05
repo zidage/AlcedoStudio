@@ -16,14 +16,15 @@ namespace alcedo::ui {
 
 class EditorScopeController;
 
-/// QPainter-backed plot for histogram, waveform, and RGB Parade snapshots.
+/// QPainter-backed plot for histogram, waveform, RGB Parade, and Vectorscope snapshots.
 ///
 /// This follows the proven QWidget scope path: convert the shared backend
 /// density snapshot to one small QImage, then let Qt Quick own presentation
 /// across D3D11, Metal, and OpenGL-backed windows.
 ///
-/// Each item paints one plot, `plotType` ("histogram", "waveform", or "rgbParade", the Inspect
-/// card types of EditorInspectCardsModel); several items share one controller.
+/// Each item paints one plot, `plotType` ("histogram", "waveform", "rgbParade", or
+/// "vectorscope", the Inspect card types of EditorInspectCardsModel); several items share one
+/// controller.
 class EditorScopeItem : public QQuickPaintedItem {
   Q_OBJECT
   Q_PROPERTY(QObject* controller READ controller WRITE set_controller NOTIFY ControllerChanged)
@@ -42,6 +43,8 @@ class EditorScopeItem : public QQuickPaintedItem {
                  NOTIFY ColorsChanged)
   Q_PROPERTY(QColor markerColor READ marker_color WRITE set_marker_color NOTIFY ColorsChanged)
   Q_PROPERTY(qreal plotPadding READ plot_padding WRITE set_plot_padding NOTIFY PlotPaddingChanged)
+  /// Magnification of the Vectorscope about its center: 1 or 2. Other plots ignore it.
+  Q_PROPERTY(int gain READ gain WRITE set_gain NOTIFY GainChanged)
 
  public:
   explicit EditorScopeItem(QQuickItem* parent = nullptr);
@@ -68,6 +71,8 @@ class EditorScopeItem : public QQuickPaintedItem {
   void               set_marker_color(const QColor& color);
   [[nodiscard]] auto plot_padding() const -> qreal { return plot_padding_; }
   void               set_plot_padding(qreal padding);
+  [[nodiscard]] auto gain() const -> int { return gain_; }
+  void               set_gain(int gain);
 
   /// Register the item in the same URI used by the production QML module.
   static void        RegisterQmlType();
@@ -78,6 +83,7 @@ class EditorScopeItem : public QQuickPaintedItem {
   void HasDataChanged();
   void ColorsChanged();
   void PlotPaddingChanged();
+  void GainChanged();
 
  protected:
   void paint(QPainter* painter) override;
@@ -86,7 +92,9 @@ class EditorScopeItem : public QQuickPaintedItem {
   void                    bind_controller(EditorScopeController* controller);
   void                    sync_snapshot();
   void                    rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform);
+  void rebuild_vectorscope_image(const alcedo::ScopeVectorscopeRenderData& vectorscope);
   void                    paint_histogram(QPainter* painter, const QRectF& plot) const;
+  void                    paint_vectorscope(QPainter* painter) const;
   void                    paint_clip_markers(QPainter* painter, const QRectF& plot) const;
   void                    update_has_data();
 
@@ -98,6 +106,9 @@ class EditorScopeItem : public QQuickPaintedItem {
   QMetaObject::Connection controller_destroyed_connection_{};
   alcedo::ScopeHistogramRenderData histogram_{};
   QImage                           waveform_image_{};
+  QImage                           vectorscope_image_{};
+  alcedo::ScopeVectorscopeLuma     vectorscope_luma_{};
+  int                              gain_ = 1;
 
   QColor                           background_color_      = QColor(0x16, 0x17, 0x19);
   QColor                           grid_color_            = QColor(0x3A, 0x3B, 0x3D);
