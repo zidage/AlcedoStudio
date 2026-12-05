@@ -16,6 +16,8 @@ Dialog {
     readonly property bool applying: controller && controller.busy && !controller.scanning
                                      && controller.state !== "recovery"
     property bool confirming: false
+    property bool confirmingReopen: false
+    readonly property bool packageConflict: !!controller && controller.packageConflict === true
     parent: Overlay.overlay
     modal: true
     focus: true
@@ -31,7 +33,11 @@ Dialog {
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
     closePolicy: Popup.CloseOnEscape
-    onClosed: confirming = false
+    onClosed: {
+        confirming = false
+        confirmingReopen = false
+    }
+    onPackageConflictChanged: if (!packageConflict) confirmingReopen = false
     onApplyingChanged: if (applying) open()
     background: Rectangle {
         color: root.applying ? appTheme.bgDeepColor : appTheme.cardSurfaceColor
@@ -146,6 +152,36 @@ Dialog {
                 Accessible.name: text
             }
             AlertBadge { Layout.fillWidth: true; text: root.controller ? root.controller.error : "" }
+            Caption {
+                Layout.fillWidth: true
+                visible: root.packageConflict && root.confirmingReopen
+                text: qsTr("Reopening loads the saved project and discards unsaved changes in this session.")
+            }
+            RowLayout {
+                visible: root.packageConflict
+                spacing: appTheme.spaceSm
+                Action {
+                    text: qsTr("Cancel")
+                    visible: root.confirmingReopen
+                    onClicked: root.confirmingReopen = false
+                }
+                Action {
+                    objectName: "maintenanceReopenButton"
+                    text: root.confirmingReopen ? qsTr("Discard and Reopen")
+                                                : qsTr("Reopen Saved Project…")
+                    kind: root.confirmingReopen ? "danger" : "normal"
+                    enabled: root.controller && root.controller.available && !root.controller.busy
+                             && appModules.interactionPolicy.canChangeStateAsUser
+                    onClicked: {
+                        if (root.confirmingReopen) {
+                            root.confirmingReopen = false
+                            root.controller.ReopenAfterConflict(true)
+                        } else {
+                            root.confirmingReopen = true
+                        }
+                    }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: appTheme.spaceMd

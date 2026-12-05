@@ -126,14 +126,6 @@ Rectangle {
                     enabled: root.host && root.host.backendInteractive
                     onTriggered: root.host.requestSaveProject()
                 }
-                AppMenuItem {
-                    objectName: "fileMenuReopenProject"
-                    text: qsTr("Reopen Project from Disk…")
-                    enabled: root.host && appModules.project.projectEntered
-                             && !root.host.projectLaunchBusy && !appModules.project.acceleratorPreparing
-                             && appModules.interactionPolicy.canChangeStateAsUser
-                    onTriggered: root.host.requestReopenProject()
-                }
             }
         }
 

@@ -130,8 +130,10 @@ Item {
     }
 
     function requestSaveProject() {
-        appModules.project.SaveProject()
-        root.showSnackbar(appModules.project.serviceMessage)
+        const ok = appModules.project.SaveProject()
+        if (ok) {
+            root.showSnackbar(appModules.project.serviceMessage)
+        }
     }
 
     function languageIndexForCode(code) {

@@ -83,7 +83,9 @@ class ProjectHandler {
   /// Returns a job that saves the project metadata and then packs the project file. The job
   /// keeps its own references to the project and paths, so a worker thread can run it
   /// without this handler. It packs under the same lock as PackageCurrentProjectFiles.
-  [[nodiscard]] auto MakeSaveAndPackageJob() const -> std::function<bool(QString*)>;
+  /// A Maintenance scan sets @p require_current_package to protect writes to a newer package.
+  [[nodiscard]] auto MakeSaveAndPackageJob(bool require_current_package = false) const
+      -> std::function<bool(QString*)>;
   /// Capture only owner references and explicit removals for one maintenance package job.
   /// The worker shares package write exclusion with all normal saves. No history cleanup.
   auto MakeMaintenanceJob(std::shared_ptr<ProjectMaintenancePackage> operation,

@@ -62,10 +62,6 @@ class ProjectLaunchCoordinator final : public QObject {
   Q_INVOKABLE bool   BeginPromptCreate();
   Q_INVOKABLE bool   BeginOpen(const QString& projectUrlOrPath);
   Q_INVOKABLE bool   BeginCreate(const QString& folderUrlOrPath, const QString& projectName);
-  /// Queue a reload of the current package after the caller has confirmed discarding unsaved work.
-  bool               BeginReopen();
-  /// The confirmed File menu action. Refused while an automation agent holds control.
-  Q_INVOKABLE bool   BeginReopenAsUser();
   /// The user create of the welcome surface: BeginCreate, refused while an agent holds control.
   Q_INVOKABLE bool   BeginCreateAsUser(const QString& folderUrlOrPath, const QString& projectName);
   /// The user preview of a recent project on the welcome surface (ProjectModule::PreviewProject),
@@ -88,7 +84,7 @@ class ProjectLaunchCoordinator final : public QObject {
   void launchStateChanged();
 
  private:
-  enum class LaunchKind : std::uint8_t { kPromptOpen, kPromptCreate, kOpen, kCreate, kReopen };
+  enum class LaunchKind : std::uint8_t { kPromptOpen, kPromptCreate, kOpen, kCreate };
   struct LaunchRequest {
     LaunchKind kind = LaunchKind::kOpen;
     QString    path;

@@ -214,8 +214,7 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
   const auto publication_lock = project_pack::LockPackedProjectWrite(original_, &error);
   Require(static_cast<bool>(publication_lock), error);
   if (ExistingPackageDigest(original_) != original_digest)
-    throw std::runtime_error(
-        "Saved baseline changed before publication; current package was left untouched");
+    throw project_pack::PackedProjectChanged();
   try {
     if (original_digest) {
       Replace(publication, original_, installed_digest_, *original_digest);

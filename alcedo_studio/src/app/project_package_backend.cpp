@@ -1056,6 +1056,11 @@ auto LockPackedProjectWrite(const std::filesystem::path& packedPath, QString* er
   return lock;
 }
 
+PackedProjectChanged::PackedProjectChanged()
+    : std::runtime_error(
+          Tr(QT_TRANSLATE_NOOP(ALCEDO_I18N_CONTEXT, "The project package changed on disk."))
+              .toStdString()) {}
+
 auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
                                 std::optional<uint64_t> expected, QString* errorOut) -> bool {
   std::error_code ec;
@@ -1079,18 +1084,15 @@ auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
       return reader.VerifyChecksum(errorOut);
     }
   }
-  if (errorOut) {
-    *errorOut = Tr(QT_TRANSLATE_NOOP(
-        ALCEDO_I18N_CONTEXT,
-        "The project package changed on disk. Use File > Reopen Project from Disk or call "
-        "project.reopen with discard_unsaved_changes set to true."));
-  }
-  return false;
+  throw PackedProjectChanged();
 }
 
-auto WritePackedProject(const std::filesystem::path& packedPath,
-                        const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
-                        QString* errorOut, std::optional<uint64_t>* sessionChecksum) -> bool {
+namespace {
+
+auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
+                            const std::filesystem::path& metaPath,
+                            const std::filesystem::path& dbPath, QString* errorOut,
+                            std::optional<uint64_t>* sessionChecksum, bool requireCurrent) -> bool {
   if (!album_util::EnsureDirectoryExists(packedPath.parent_path())) {
     if (errorOut) {
       *errorOut = Tr("Packed project destination folder is not writable.");
@@ -1100,7 +1102,7 @@ auto WritePackedProject(const std::filesystem::path& packedPath,
 
   const auto lock = LockPackedProjectWrite(packedPath, errorOut);
   if (!lock ||
-      (sessionChecksum && !CheckPackedProjectChecksum(packedPath, *sessionChecksum, errorOut))) {
+      (requireCurrent && !CheckPackedProjectChecksum(packedPath, *sessionChecksum, errorOut))) {
     return false;
   }
   auto temp_path = packedPath;
@@ -1144,6 +1146,21 @@ auto WritePackedProject(const std::filesystem::path& packedPath,
     *sessionChecksum = checksum;
   }
   return true;
+}
+
+}  // namespace
+
+auto WritePackedProject(const std::filesystem::path& packedPath,
+                        const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
+                        QString* errorOut, std::optional<uint64_t>* sessionChecksum) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, sessionChecksum, false);
+}
+
+auto WritePackedProjectIfCurrent(const std::filesystem::path& packedPath,
+                                 const std::filesystem::path& metaPath,
+                                 const std::filesystem::path& dbPath, QString* errorOut,
+                                 std::optional<uint64_t>& sessionChecksum) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, &sessionChecksum, true);
 }
 
 auto ReadPackedProject(const std::filesystem::path& packedPath, std::string* metaBytes,

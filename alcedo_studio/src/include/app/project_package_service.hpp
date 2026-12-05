@@ -52,10 +52,16 @@ class ProjectPackageService {
                                         QString* error_out) const -> bool;
   /// Record the checksum returned by the verified unpack before publishing the live project.
   void               SetOpenedPackageChecksum(uint64_t checksum);
-  /// Save the live project if its package is still current, then record the new checksum.
+  /// Save the live project and record the checksum for a subsequent Maintenance operation.
   [[nodiscard]] auto SaveProjectPackage(const std::filesystem::path& packed_path,
                                         const std::filesystem::path& meta_path,
                                         const std::filesystem::path& db_path, QString* error_out)
+      -> bool;
+  /// Save packages changed by Maintenance scans only if they are still based on the disk version.
+  /// Throws project_pack::PackedProjectChanged on conflict.
+  [[nodiscard]] auto SaveMaintenanceMarks(const std::filesystem::path& packed_path,
+                                          const std::filesystem::path& meta_path,
+                                          const std::filesystem::path& db_path, QString* error_out)
       -> bool;
   /// Hold package write exclusion and verify that the live project is based on the disk package.
   [[nodiscard]] auto LockCurrentProjectPackage(const std::filesystem::path& packed_path,

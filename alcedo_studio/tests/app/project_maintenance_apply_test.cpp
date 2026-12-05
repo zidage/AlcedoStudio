@@ -8,7 +8,6 @@
 #include <format>
 #include <fstream>
 #include <future>
-#include <string_view>
 #include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -187,19 +186,15 @@ TEST_F(ProjectMaintenanceApplyTest, StaleSessionCannotRemoveEntriesAfterAnotherS
 
   // Both live sessions use the package owner. The stale one still has its two original rows.
   ProjectMaintenancePackage operation;
-  try {
-    operation.Apply(project_, original_, removals_, {});
-    ADD_FAILURE() << "Maintenance published a package from the older session";
-  } catch (const std::runtime_error& failure) {
-    EXPECT_NE(std::string_view(failure.what()).find("changed on disk"), std::string_view::npos);
-  }
+  EXPECT_THROW(operation.Apply(project_, original_, removals_, {}),
+               project_pack::PackedProjectChanged);
   EXPECT_TRUE(operation.BackupPath().empty());
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), newer_save);
-  EXPECT_FALSE(project_->GetProjectPackageService()->SaveProjectPackage(
-      original_, project_->GetMetaPath(), root_ / "baseline.db", &error));
-  EXPECT_TRUE(error.contains(QStringLiteral("changed on disk")));
+  EXPECT_THROW(project_->GetProjectPackageService()->SaveMaintenanceMarks(
+                   original_, project_->GetMetaPath(), root_ / "baseline.db", &error),
+               project_pack::PackedProjectChanged);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), newer_save);
 
   const auto   readback = root_ / "readback";

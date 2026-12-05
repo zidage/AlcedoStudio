@@ -37,6 +37,7 @@ class ProjectMaintenanceController final : public QObject {
   Q_PROPERTY(QString state READ State NOTIFY Changed)
   Q_PROPERTY(QString message READ Message NOTIFY Changed)
   Q_PROPERTY(QString error READ Error NOTIFY Changed)
+  Q_PROPERTY(bool packageConflict READ HasPackageConflict NOTIFY Changed)
   Q_PROPERTY(QString backupPath READ BackupPath NOTIFY Changed)
   Q_PROPERTY(QString projectPath READ ProjectPath NOTIFY Changed)
   Q_PROPERTY(bool backupVerified READ BackupVerified NOTIFY Changed)
@@ -62,6 +63,7 @@ class ProjectMaintenanceController final : public QObject {
   QString                  State() const { return state_; }
   QString                  Message() const { return message_; }
   QString                  Error() const { return error_; }
+  bool HasPackageConflict() const { return state_ == QStringLiteral("conflict"); }
   QString                  BackupPath() const;
   /// Current package path, read through ProjectHandler on the UI thread.
   QString                  ProjectPath() const;
@@ -83,6 +85,9 @@ class ProjectMaintenanceController final : public QObject {
   Q_INVOKABLE bool         ApplySelected(const QString& backup_directory = {});
   /// Commands supply explicit IDs; identical selection/backup/preservation rules apply.
   Q_INVOKABLE bool         ApplyIds(const QVariantList& ids, const QString& backup_directory = {});
+  /// Load the saved package after a Maintenance conflict and explicit confirmation.
+  /// Keeps the previous workspace when the new package fails to load.
+  Q_INVOKABLE bool         ReopenAfterConflict(bool discard_confirmed);
   /// Cancel and settle a scan, or await apply, before a coordinated project close.
   void                     RequestProjectClose();
   void                     CancelProjectCloseRequest() {
@@ -116,7 +121,7 @@ class ProjectMaintenanceController final : public QObject {
   void Restore(const QString& reason);
   /// UI thread: clear review/results and emit Finished(false) with the supplied error.
   /// recovery=true keeps busy/task write restrictions; false finishes the failed task.
-  void Fail(const QString& reason, bool recovery = false);
+  void Fail(const QString& reason, bool recovery = false, bool package_conflict = false);
   /// UI completion/shutdown path: wait for worker return without publishing state changes.
   /// Never call on worker_; its UI notifications are queued and do not wait for this thread.
   void JoinWorker();

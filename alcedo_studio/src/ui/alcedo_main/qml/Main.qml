@@ -542,10 +542,6 @@ ApplicationWindow {
         projectLaunchController.requestSaveProject()
     }
 
-    function requestReopenProject() {
-        appDialogs.openProjectReopenDialog()
-    }
-
     function languageIndexForCode(code) {
         return projectLaunchController.languageIndexForCode(code)
     }

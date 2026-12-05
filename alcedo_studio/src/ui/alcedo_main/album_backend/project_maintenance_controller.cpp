@@ -62,6 +62,11 @@ ProjectMaintenanceController::ProjectMaintenanceController(
     emit Changed();
   });
   connect(&project_, &ProjectModule::ProjectLoadStateChanged, this, [this] {
+    if (state_ == QStringLiteral("reloading") && !project_.ProjectLoading()) {
+      // A successful reload already reset the conflict on ProjectChanged.
+      state_ = QStringLiteral("conflict");
+      error_ = project_.ServiceMessage();
+    }
     emit Changed();
     if (opening_ && !project_.ProjectLoading()) OnProjectLoadFinished();
   });
@@ -143,12 +148,13 @@ bool ProjectMaintenanceController::Scan(bool mark_changed_sources) {
   const auto journal     = project_.handler().editor_journal_directory();
   const auto active =
       editor_.has_image() ? std::optional<sl_element_id_t>(editor_.element_id()) : std::nullopt;
-  auto save = mark_changed_sources ? project_.handler().MakeSaveAndPackageJob()
+  auto save = mark_changed_sources ? project_.handler().MakeSaveAndPackageJob(true)
                                    : std::function<bool(QString*)>{};
   worker_   = std::thread([this, project, journal, active, save = std::move(save)] {
     bool    complete = false;
     QString failure;
     bool    refresh_marks = false;
+    bool    package_conflict = false;
     try {
       complete = service_.Scan(
           project->GetStorage()->GetProjectMaintenanceStore(), journal, active,
@@ -174,19 +180,25 @@ bool ProjectMaintenanceController::Scan(bool mark_changed_sources) {
                                        : save_error.toStdString());
         }
       }
+    } catch (const project_pack::PackedProjectChanged& error) {
+      package_conflict = true;
+      failure          = QString::fromUtf8(error.what());
     } catch (const std::exception& error) {
       failure = QString::fromUtf8(error.what());
+    }
+    if (!failure.isEmpty()) {
       service_.Clear();
       complete = false;
     }
     QMetaObject::invokeMethod(
         this,
-        [this, complete, failure, refresh_marks] {
+        [this, complete, failure, refresh_marks, package_conflict] {
           JoinWorker();
           busy_  = false;
           error_ = failure;
           if (refresh_marks) RefreshSourceChangedEntries();
-          state_ = failure.isEmpty()
+          state_ = package_conflict ? QStringLiteral("conflict")
+                   : failure.isEmpty()
                        ? (complete ? QStringLiteral("review") : QStringLiteral("canceled"))
                        : QStringLiteral("failed");
           model_.Refresh();
@@ -224,6 +236,24 @@ bool ProjectMaintenanceController::ApplySelected(const QString& backup_directory
   }
   return BeginApply(model_.SelectedIds(), backup_directory);
 }
+
+bool ProjectMaintenanceController::ReopenAfterConflict(bool discard_confirmed) {
+  if (!discard_confirmed || !HasPackageConflict() || busy_ || !Available()) return false;
+  if (const auto reason = UserStateChangeRefusal(&policy_); !reason.isEmpty()) {
+    error_ = reason;
+    emit Changed();
+    return false;
+  }
+  state_             = QStringLiteral("reloading");
+  const bool started = project_.ReloadAfterMaintenanceConflict();
+  if (!started) {
+    state_ = QStringLiteral("conflict");
+    error_ = project_.ServiceMessage();
+  }
+  emit Changed();
+  return started;
+}
+
 bool ProjectMaintenanceController::ApplyIds(const QVariantList& values,
                                             const QString&      backup_directory) {
   std::vector<sl_element_id_t> ids;
@@ -370,15 +400,19 @@ void ProjectMaintenanceController::ContinuePreparation() {
   auto job = project_.handler().MakeMaintenanceJob(operation_, removals_, backup_directory_);
   worker_  = std::thread([this, job = std::move(job)]() mutable {
     QString failure;
+    bool    package_conflict = false;
     try {
       job();
+    } catch (const project_pack::PackedProjectChanged& error) {
+      package_conflict = true;
+      failure          = QString::fromUtf8(error.what());
     } catch (const std::exception& error) {
       failure = QString::fromUtf8(error.what());
     }
     job = {};  // Release live project references before activation on the UI thread.
     QMetaObject::invokeMethod(
         this,
-        [this, failure] {
+        [this, failure, package_conflict] {
           JoinWorker();
           backup_path_     = QString::fromStdWString(operation_->BackupPath().wstring());
           backup_verified_ = operation_->BackupVerified();
@@ -386,7 +420,7 @@ void ProjectMaintenanceController::ContinuePreparation() {
             if (operation_->Installed())
               Restore(failure);
             else
-              Fail(failure, operation_->RecoveryRequired());
+              Fail(failure, operation_->RecoveryRequired(), package_conflict);
           } else
             OpenPublishedProject();
         },
@@ -483,12 +517,15 @@ void ProjectMaintenanceController::Restore(const QString& reason) {
         Qt::QueuedConnection);
   });
 }
-void ProjectMaintenanceController::Fail(const QString& reason, bool recovery) {
+void ProjectMaintenanceController::Fail(const QString& reason, bool recovery,
+                                        bool package_conflict) {
   progress_determinate_ = false;
   lifecycle_change_     = false;
   removed_count_ = retained_count_ = 0;
   error_                           = reason.isEmpty() ? tr("Project Maintenance failed") : reason;
-  state_ = recovery ? QStringLiteral("recovery") : QStringLiteral("failed");
+  state_                           = recovery           ? QStringLiteral("recovery")
+                                     : package_conflict ? QStringLiteral("conflict")
+                                                        : QStringLiteral("failed");
   busy_  = recovery;
   model_.Clear();
   service_.Clear();

@@ -171,10 +171,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_INVOKABLE void   StartAcceleratorPreparation();
   Q_INVOKABLE void   AcknowledgeAcceleratorWarning();
   Q_INVOKABLE bool   LoadProject(const QString& metaFileUrlOrPath);
-  /// After explicit confirmation, replace the loaded workspace with its on-disk package.
-  /// Refuses if @p confirmedPath is no longer the current package or the editor is busy.
-  /// A failed load keeps the current workspace. UI thread only.
-  bool               ReopenProjectFromDisk(const QString& confirmedPath);
+  /// Used by Maintenance after a package conflict and explicit discard confirmation.
+  /// The current workspace stays open until the saved package loads. UI thread only.
+  bool               ReloadAfterMaintenanceConflict();
   Q_INVOKABLE bool   CreateProjectInFolder(const QString& folderUrlOrPath);
   Q_INVOKABLE bool   CreateProjectInFolderNamed(const QString& folderUrlOrPath,
                                                 const QString& projectName);
@@ -227,7 +226,6 @@ class ProjectModule final : public QObject, public IUiStatusSink {
 
  signals:
   void ServiceStateChanged();
-  void projectReopenFailed(const QString& message);
   void RecentProjectsChanged();
   void AcceleratorStateChanged();
   void AcceleratorPreparationStateChanged();

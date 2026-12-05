@@ -689,13 +689,12 @@ bool ProjectModule::LoadProject(const QString& metaFileUrlOrPath) {
   return false;
 }
 
-bool ProjectModule::ReopenProjectFromDisk(const QString& confirmedPath) {
+bool ProjectModule::ReloadAfterMaintenanceConflict() {
   const auto&         current_path = handler_.package_path();
   i18n::LocalizedText error;
   bool                file_rejected = false;
-  if (!handler_.project_entered() || current_path.empty() ||
-      PathToQString(current_path) != confirmedPath) {
-    error = PL_TEXT("The project selected for reopening is no longer open.");
+  if (!handler_.project_entered() || current_path.empty()) {
+    error = PL_TEXT("No project is loaded yet.");
   } else if (lifecycle_hooks_.editor_session_busy && lifecycle_hooks_.editor_session_busy()) {
     error = PL_TEXT("Return to the Library and wait for the editor before reopening the project.");
   } else if (StartPackedProjectLoad(current_path, ProjectEntryMode::kEnter, &error, &file_rejected,
@@ -705,7 +704,6 @@ bool ProjectModule::ReopenProjectFromDisk(const QString& confirmedPath) {
   if (!error.IsEmpty()) {
     SetServiceMessageForCurrentProject(error);
   }
-  emit projectReopenFailed(ServiceMessage());
   return false;
 }
 

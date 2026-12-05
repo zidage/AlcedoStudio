@@ -1052,12 +1052,8 @@
 <context>
     <name>Alcedo</name>
     <message>
-        <source>The project package changed on disk. Use File &gt; Reopen Project from Disk or call project.reopen with discard_unsaved_changes set to true.</source>
-        <translation>The project package changed on disk. Use File &gt; Reopen Project from Disk or call project.reopen with discard_unsaved_changes set to true.</translation>
-    </message>
-    <message>
-        <source>The project selected for reopening is no longer open.</source>
-        <translation>The project selected for reopening is no longer open.</translation>
+        <source>The project package changed on disk.</source>
+        <translation>The project package changed on disk.</translation>
     </message>
     <message>
         <source>Return to the Library and wait for the editor before reopening the project.</source>
@@ -1496,26 +1492,6 @@ Alcedo uses %2 instead.</translation>
 </context>
 <context>
     <name>AppDialogs</name>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>Reopen Project from Disk?</source>
-        <translation>Reopen Project from Disk?</translation>
-    </message>
-    <message>
-        <source>Reopening loads the saved project and discards unsaved changes in this session.</source>
-        <translation>Reopening loads the saved project and discards unsaved changes in this session.</translation>
-    </message>
-    <message>
-        <source>Discard and Reopen</source>
-        <translation>Discard and Reopen</translation>
-    </message>
-    <message>
-        <source>The project cannot be reopened right now.</source>
-        <translation>The project cannot be reopened right now.</translation>
-    </message>
     <message>
         <location filename="../qml/AppDialogs.qml" line="+39"/>
         <source>Select Images</source>
@@ -6101,10 +6077,6 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
 <context>
     <name>TopToolbar</name>
     <message>
-        <source>Reopen Project from Disk…</source>
-        <translation>Reopen Project from Disk…</translation>
-    </message>
-    <message>
         <location filename="../qml/TopToolbar.qml" line="+63"/>
         <source>Hide collections sidebar</source>
         <translation type="unfinished"></translation>
@@ -7101,6 +7073,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
 </context>
 <context>
     <name>ProjectMaintenanceDialog</name>
+    <message>
+        <source>Reopening loads the saved project and discards unsaved changes in this session.</source>
+        <translation>Reopening loads the saved project and discards unsaved changes in this session.</translation>
+    </message>
+    <message>
+        <source>Discard and Reopen</source>
+        <translation>Discard and Reopen</translation>
+    </message>
+    <message>
+        <source>Reopen Saved Project…</source>
+        <translation>Reopen Saved Project…</translation>
+    </message>
     <message>
         <source>Choose maintenance backup folder</source>
         <translation>Choose maintenance backup folder</translation>

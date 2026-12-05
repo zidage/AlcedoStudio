@@ -128,8 +128,15 @@ auto RegisterAutomationMaintenanceCommands(AutomationCommandRegistry& registry,
                      [controller, wait](bool success) {
                        if (success)
                          wait->SendResult(Summary(*controller));
-                       else
-                         wait->SendOwnerError(AutomationErrorCode::Failed, controller->Error());
+                       else {
+                         QString message = controller->Error();
+                         if (controller->HasPackageConflict()) {
+                           message += QStringLiteral(
+                               " To discard unsaved changes and reload, call project.close with "
+                               "persist set to false, then call project.open with the saved path.");
+                         }
+                         wait->SendOwnerError(AutomationErrorCode::Failed, message);
+                       }
                      });
     if (!controller->ApplyIds(params.value("element_ids").toArray().toVariantList(),
                               params.value("backup_directory").toString())) {

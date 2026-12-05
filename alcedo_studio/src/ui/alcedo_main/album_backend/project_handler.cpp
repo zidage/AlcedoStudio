@@ -6,6 +6,7 @@
 
 #include <QMetaObject>
 #include <QPointer>
+#include <QScopeGuard>
 #include <exception>
 #include <optional>
 #include <stdexcept>
@@ -121,8 +122,7 @@ bool ProjectHandler::StartProjectLoad(
                old_project = std::move(old_project), old_pipeline = std::move(old_pipeline),
                old_thumbnail = std::move(old_thumbnail), old_meta = std::move(old_meta),
                old_package = std::move(old_package), old_workspace = std::move(old_workspace),
-               save_previous, persistPrevious,
-               started_as_preview = entryMode == ProjectEntryMode::kPreview,
+               save_previous, started_as_preview = entryMode == ProjectEntryMode::kPreview,
                dbPath = std::filesystem::path(dbPath), metaPath = std::filesystem::path(metaPath),
                packagePath, workspaceDir, workspace_lock = std::move(workspaceLock),
                recentProjectPath, openMode, accelerator_preference, batch_accelerator_preference,
@@ -274,7 +274,7 @@ bool ProjectHandler::StartProjectLoad(
 
     QMetaObject::invokeMethod(
         self,
-        [self, request_id, result, started_as_preview, persistPrevious,
+        [self, request_id, result, started_as_preview,
          failed_project_path = recentProjectPath]() mutable {
           if (!self || request_id != self->handler().project_load_request_id()) {
             return;
@@ -294,9 +294,6 @@ bool ProjectHandler::StartProjectLoad(
             // also when the user changed it to kEnter while it ran.
             if (started_as_preview) {
               self->HandlePreviewLoadFailed(failed_project_path, result->error_);
-            }
-            if (!persistPrevious) {
-              emit self->projectReopenFailed(self->ServiceMessage());
             }
             return;
           }
@@ -514,7 +511,8 @@ namespace {
 auto PackageProjectFiles(const std::shared_ptr<ProjectService>& project,
                          const std::filesystem::path&           db_path,
                          const std::filesystem::path&           meta_path,
-                         const std::filesystem::path& package_path, QString* errorOut) -> bool {
+                         const std::filesystem::path& package_path, QString* errorOut,
+                         bool require_current_package = false) -> bool {
   if (!project || db_path.empty() || meta_path.empty() || package_path.empty()) {
     return true;
   }
@@ -532,18 +530,17 @@ auto PackageProjectFiles(const std::shared_ptr<ProjectService>& project,
     return false;
   }
 
-  const bool snapshot_ok = package_service->CreateLiveDbSnapshot(project, snapshot_path, errorOut);
-  if (!snapshot_ok) {
+  const auto remove_snapshot = qScopeGuard([&snapshot_path] {
     std::error_code ec;
     std::filesystem::remove(snapshot_path, ec);
+  });
+  if (!package_service->CreateLiveDbSnapshot(project, snapshot_path, errorOut)) {
     return false;
   }
-
-  const bool packed_ok =
-      package_service->SaveProjectPackage(package_path, meta_path, snapshot_path, errorOut);
-  std::error_code ec;
-  std::filesystem::remove(snapshot_path, ec);
-  return packed_ok;
+  return require_current_package ? package_service->SaveMaintenanceMarks(package_path, meta_path,
+                                                                         snapshot_path, errorOut)
+                                 : package_service->SaveProjectPackage(package_path, meta_path,
+                                                                       snapshot_path, errorOut);
 }
 
 }  // namespace
@@ -553,9 +550,11 @@ bool ProjectHandler::PackageCurrentProjectFiles(QString* errorOut) const {
   return PackageProjectFiles(project_, db_path_, meta_path_, project_package_path_, errorOut);
 }
 
-auto ProjectHandler::MakeSaveAndPackageJob() const -> std::function<bool(QString*)> {
+auto ProjectHandler::MakeSaveAndPackageJob(bool require_current_package) const
+    -> std::function<bool(QString*)> {
   return [project = project_, db_path = db_path_, meta_path = meta_path_,
-          package_path = project_package_path_, mutex = package_mutex_](QString* errorOut) {
+          package_path = project_package_path_, mutex = package_mutex_,
+          require_current_package](QString* errorOut) {
     std::lock_guard lock(*mutex);
     if (!project) {
       return false;
@@ -567,7 +566,8 @@ auto ProjectHandler::MakeSaveAndPackageJob() const -> std::function<bool(QString
     } catch (...) {
       return false;
     }
-    return PackageProjectFiles(project, db_path, meta_path, package_path, errorOut);
+    return PackageProjectFiles(project, db_path, meta_path, package_path, errorOut,
+                               require_current_package);
   };
 }
 
