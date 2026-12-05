@@ -90,10 +90,9 @@ void EditorScopeItem::set_histogram_red_color(const QColor& color) {
     return;
   }
   histogram_red_color_ = color;
-  rebuild_waveform_image(scope_controller_ ? scope_controller_->snapshot_view().waveform
-                                           : alcedo::ScopeWaveformRenderData{});
+  // The waveform image carries the channel tints.
+  sync_snapshot();
   emit ColorsChanged();
-  update();
 }
 
 void EditorScopeItem::set_histogram_green_color(const QColor& color) {
@@ -101,10 +100,9 @@ void EditorScopeItem::set_histogram_green_color(const QColor& color) {
     return;
   }
   histogram_green_color_ = color;
-  rebuild_waveform_image(scope_controller_ ? scope_controller_->snapshot_view().waveform
-                                           : alcedo::ScopeWaveformRenderData{});
+  // The waveform image carries the channel tints.
+  sync_snapshot();
   emit ColorsChanged();
-  update();
 }
 
 void EditorScopeItem::set_histogram_blue_color(const QColor& color) {
@@ -112,10 +110,9 @@ void EditorScopeItem::set_histogram_blue_color(const QColor& color) {
     return;
   }
   histogram_blue_color_ = color;
-  rebuild_waveform_image(scope_controller_ ? scope_controller_->snapshot_view().waveform
-                                           : alcedo::ScopeWaveformRenderData{});
+  // The waveform image carries the channel tints.
+  sync_snapshot();
   emit ColorsChanged();
-  update();
 }
 
 void EditorScopeItem::set_marker_color(const QColor& color) {
@@ -141,14 +138,35 @@ void EditorScopeItem::RegisterQmlType() {
   qmlRegisterType<EditorScopeItem>("Alcedo.Main", 1, 0, "EditorScopeItem");
 }
 
+auto EditorScopeItem::plot_type() const -> QString {
+  return plot_type_ == alcedo::ScopeType::Waveform ? QStringLiteral("waveform")
+                                                   : QStringLiteral("histogram");
+}
+
+void EditorScopeItem::set_plot_type(const QString& type) {
+  const auto next = type == QLatin1String("waveform") ? alcedo::ScopeType::Waveform
+                                                      : alcedo::ScopeType::Histogram;
+  if (plot_type_ == next) {
+    return;
+  }
+  plot_type_ = next;
+  emit PlotTypeChanged();
+  sync_snapshot();
+}
+
+void EditorScopeItem::update_has_data() {
+  const bool has_data = scope_controller_ != nullptr && scope_controller_->has_plot(plot_type_);
+  if (has_data_ == has_data) {
+    return;
+  }
+  has_data_ = has_data;
+  emit HasDataChanged();
+}
+
 void EditorScopeItem::bind_controller(EditorScopeController* controller) {
   if (snapshot_connection_) {
     QObject::disconnect(snapshot_connection_);
     snapshot_connection_ = {};
-  }
-  if (active_view_connection_) {
-    QObject::disconnect(active_view_connection_);
-    active_view_connection_ = {};
   }
   if (controller_destroyed_connection_) {
     QObject::disconnect(controller_destroyed_connection_);
@@ -160,30 +178,32 @@ void EditorScopeItem::bind_controller(EditorScopeController* controller) {
   }
   snapshot_connection_ = connect(scope_controller_, &EditorScopeController::SnapshotChanged, this,
                                  &EditorScopeItem::sync_snapshot);
-  active_view_connection_ = connect(scope_controller_, &EditorScopeController::ActiveViewChanged,
-                                    this, [this] { update(); });
   controller_destroyed_connection_ = connect(scope_controller_, &QObject::destroyed, this, [this] {
     controller_                      = nullptr;
     scope_controller_                = nullptr;
     snapshot_connection_             = {};
-    active_view_connection_          = {};
     histogram_                       = {};
     waveform_image_                  = {};
     controller_destroyed_connection_ = {};
+    update_has_data();
     update();
     emit ControllerChanged();
   });
 }
 
 void EditorScopeItem::sync_snapshot() {
+  // Copy only the plot this item paints; the other plot of the snapshot belongs to another card.
+  histogram_      = {};
+  waveform_image_ = {};
   if (scope_controller_) {
     const auto& source = scope_controller_->snapshot_view();
-    histogram_         = source.histogram;
-    rebuild_waveform_image(source.waveform);
-  } else {
-    histogram_      = {};
-    waveform_image_ = {};
+    if (plot_type_ == alcedo::ScopeType::Waveform) {
+      rebuild_waveform_image(source.waveform);
+    } else {
+      histogram_ = source.histogram;
+    }
   }
+  update_has_data();
   update();
 }
 
@@ -239,11 +259,11 @@ void EditorScopeItem::paint(QPainter* painter) {
   const QRectF plot = PlotRect(width(), height(), plot_padding_);
   painter->fillRect(boundingRect(), background_color_);
 
-  const int active_view = scope_controller_ ? scope_controller_->active_view() : 0;
+  const bool waveform = plot_type_ == alcedo::ScopeType::Waveform;
   painter->setPen(QPen(grid_color_, 1.0));
   for (int i = 1; i < 4; ++i) {
     const qreal t = static_cast<qreal>(i) / 4.0;
-    if (active_view == 1) {
+    if (waveform) {
       // Waveform: signal levels at 25, 50, and 75 percent.
       const qreal y = std::round(plot.top() + t * plot.height()) + 0.5;
       painter->drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
@@ -255,11 +275,11 @@ void EditorScopeItem::paint(QPainter* painter) {
     }
   }
 
-  if (active_view == 1 && !waveform_image_.isNull()) {
+  if (waveform && !waveform_image_.isNull()) {
     painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter->drawImage(plot, waveform_image_);
     painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
-  } else if (active_view == 0 && histogram_.valid && histogram_.bins > 1 &&
+  } else if (!waveform && histogram_.valid && histogram_.bins > 1 &&
              histogram_.rgb.size() >= static_cast<size_t>(histogram_.bins) * 3U) {
     paint_histogram(painter, plot);
   }
@@ -268,7 +288,7 @@ void EditorScopeItem::paint(QPainter* painter) {
   const qreal baseline = std::round(plot.bottom()) + 0.5;
   painter->drawLine(QPointF(plot.left(), baseline), QPointF(plot.right(), baseline));
 
-  if (active_view == 0 && histogram_.valid) {
+  if (!waveform && histogram_.valid) {
     paint_clip_markers(painter, plot);
   }
 }

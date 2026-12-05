@@ -1847,18 +1847,20 @@ TEST_F(WorkspaceShellTests, EditorDesktopOrderIsHistoryCenterAdjustments) {
   auto* left = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorWorkspaceRail"));
   auto* center = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorViewportSlot"));
   auto* right  = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorAdjustmentStack"));
-  auto* scope  = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorScopeSlot"));
+  auto* cards =
+      loaded->window->findChild<QQuickItem*>(QStringLiteral("editorInspectCardsArea"));
   ASSERT_NE(left, nullptr);
   ASSERT_NE(center, nullptr);
   ASSERT_NE(right, nullptr);
-  ASSERT_NE(scope, nullptr);
+  ASSERT_NE(cards, nullptr);
 
   // Left History/Versions, center image viewport, right adjustments — same
   // meaning as the established editor desktop.
   EXPECT_LT(SceneX(left), SceneX(center));
   EXPECT_LT(SceneX(center), SceneX(right));
-  // Scope/histogram lives with the right-side tools, not merged into history.
-  EXPECT_GT(SceneX(scope), SceneX(center));
+  // The scopes are Inspect cards of the left panel (#1379).
+  EXPECT_LT(SceneX(cards), SceneX(center));
+  EXPECT_EQ(right->findChild<QQuickItem*>(QStringLiteral("editorScopePlot")), nullptr);
 
   EXPECT_TRUE(loaded->qml_warnings.empty())
       << loaded->qml_warnings.front().toString().toStdString();
@@ -2176,16 +2178,13 @@ TEST_F(WorkspaceShellTests, AppThemeExposesPhase4CGeometryAndMotionTokens) {
   EXPECT_EQ(theme.motionEasing(), static_cast<int>(QEasingCurve::OutCubic));
   EXPECT_EQ(theme.lineHeightBody(), 16);
   EXPECT_EQ(theme.lineHeightHeadline(), 28);
-  // Editor side-panel + scope sizing tokens (Phase 4C comfort sizing).
+  // Editor side-panel sizing tokens (Phase 4C comfort sizing).
   EXPECT_EQ(theme.editorSidePanelWidth(), 320);
   EXPECT_EQ(theme.editorSidePanelWidthMin(), 260);
   EXPECT_EQ(theme.editorSidePanelWidthMax(), 460);
-  EXPECT_EQ(theme.editorScopeHeight(), 192);
-  EXPECT_EQ(theme.editorScopeHeightMin(), 160);
   EXPECT_EQ(theme.collectionsSidebarWidth(), 264);
   EXPECT_GE(theme.editorSidePanelWidthMax(), theme.editorSidePanelWidth());
   EXPECT_GE(theme.editorSidePanelWidth(), theme.editorSidePanelWidthMin());
-  EXPECT_GE(theme.editorScopeHeight(), theme.editorScopeHeightMin());
 }
 
 TEST_F(WorkspaceShellTests, EditorCardSurfacesResolveThroughSharedCardFamily) {

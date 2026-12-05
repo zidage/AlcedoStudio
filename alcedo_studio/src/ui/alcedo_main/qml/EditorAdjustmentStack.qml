@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
-// Right-side editor tools: histogram/waveform scope slot, selected-node
-// name/EXIF header, a stable adjustment navbar, and stacked panel bodies.
+// Right-side editor tools: selected-node name/EXIF header, a stable adjustment
+// navbar, and stacked panel bodies. The scopes are Inspect cards of the left
+// panel (EditorInspectCards, #1379).
 // The navbar does not hide pages when the selected node changes. Color Grade,
 // Develop, and geometry writes still require the owning node. Post Processing
 // (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node.
@@ -225,17 +226,6 @@ Item {
             anchors.fill: parent
             anchors.margins: appTheme.spaceMd
             spacing: appTheme.spaceMd
-
-            EditorScopePanel {
-                id: scopeSlot
-                objectName: "editorScopeSlot"
-                Layout.fillWidth: true
-                Layout.preferredHeight: appTheme.editorScopeHeight
-                Layout.minimumHeight: appTheme.editorScopeHeightMin
-                theme: root.theme
-                editorSession: root.editorSession
-                controlsEnabled: root.controlsEnabled
-            }
 
             EditorAdjustmentHeader {
                 id: adjustmentHeader

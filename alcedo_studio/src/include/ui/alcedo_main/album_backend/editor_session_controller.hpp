@@ -34,6 +34,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
@@ -144,6 +145,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_PROPERTY(bool presentationViewportBound READ presentation_viewport_bound NOTIFY
                  PresentationBindingChanged)
   Q_PROPERTY(EditorScopeController* scopeController READ scope_controller CONSTANT)
+  // Layout of the Inspect cards of the left panel (#1379); it sets the scope mask.
+  Q_PROPERTY(EditorInspectCardsModel* inspectCards READ inspect_cards CONSTANT)
   // Histogram of the Curve input of a Color Grade (issue #888); the Tone Curve section binds it.
   Q_PROPERTY(
       EditorCurveHistogramController* curveHistogram READ curve_histogram_controller CONSTANT)
@@ -486,6 +489,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto scope_controller() const -> EditorScopeController* {
     return scope_controller_.get();
   }
+  [[nodiscard]] auto inspect_cards() const -> EditorInspectCardsModel* {
+    return inspect_cards_.get();
+  }
   [[nodiscard]] auto curve_histogram_controller() const -> EditorCurveHistogramController* {
     return curve_histogram_controller_.get();
   }
@@ -729,6 +735,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // Unregisters the target of a viewport destroyed without unbindPresentationViewport.
   QMetaObject::Connection viewport_destroyed_connection_;
   mutable std::unique_ptr<EditorScopeController> scope_controller_;
+  std::unique_ptr<EditorInspectCardsModel>       inspect_cards_;
   /// Shared with the render port, which may hold it past this controller; the controller
   /// unregisters its target and the scope tap in its destructor.
   std::shared_ptr<PresentationRegistry> presentation_registry_ =

@@ -1297,8 +1297,12 @@ auto AppTheme::iconButtonHitSizeCompact() const -> int { return 40; }
 auto AppTheme::editorSidePanelWidth() const -> int { return 320; }
 auto AppTheme::editorSidePanelWidthMin() const -> int { return 260; }
 auto AppTheme::editorSidePanelWidthMax() const -> int { return 460; }
-auto AppTheme::editorScopeHeight() const -> int { return 192; }
-auto AppTheme::editorScopeHeightMin() const -> int { return 160; }
+// Inspect cards of the left panel (DESIGN.md "Inspect cards", #1379).
+auto AppTheme::editorInspectHeaderHeight() const -> int { return 30; }
+auto AppTheme::editorInspectScopeHeight() const -> int { return 110; }
+auto AppTheme::editorInspectScopeHeightMin() const -> int { return 80; }
+auto AppTheme::editorInspectNavigatorHeightMax() const -> int { return 168; }
+auto AppTheme::editorInspectPageHeightMin() const -> int { return 160; }
 // EXIF caption line + spaceXs + compact Mask-tool hit row (DESIGN.md).
 auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 58; }
 // Viewport render alert (DESIGN.md "Viewport render alert", #1056). The alert stands on the

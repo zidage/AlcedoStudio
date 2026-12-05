@@ -119,6 +119,15 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   connect(&actions_, &EditorActionAvailabilityModel::AvailabilityChanged, this,
           &EditorSessionController::ActionAvailabilityChanged);
   scope_controller_ = std::make_unique<EditorScopeController>(this);
+  // Every backend has the histogram and waveform kernels. The card types of the later steps of
+  // #1379 join this list where their kernels exist.
+  inspect_cards_    = std::make_unique<EditorInspectCardsModel>(
+      QStringList{QString::fromLatin1(EditorInspectCardsModel::kHistogramType),
+                  QString::fromLatin1(EditorInspectCardsModel::kWaveformType)},
+      this);
+  scope_controller_->SetScopeMask(inspect_cards_->scope_mask());
+  connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
+          [this]() { scope_controller_->SetScopeMask(inspect_cards_->scope_mask()); });
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);
