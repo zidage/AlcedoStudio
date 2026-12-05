@@ -4,7 +4,7 @@
 
 // The kernel group `scope` (src/edit/scope/vulkan_shader/scope.slang): the image kernels of the
 // OpenCL scope program (scope_analyzer.cl) for the histogram and the waveform of the final display
-// image (phase VK17), and the Overview of the Navigator card (#1379).
+// image (phase VK17), and the Overview and RGB Parade of the Inspect cards (#1379).
 
 #pragma once
 
@@ -27,6 +27,8 @@ inline constexpr std::string_view kHistogram    = "scope_accumulate_histogram";
 inline constexpr std::string_view kWaveform     = "scope_accumulate_waveform";
 /// The RGBA8 Overview of the Navigator card (#1379): one invocation for each output pixel.
 inline constexpr std::string_view kOverview     = "scope_overview";
+/// The R, G, B waveforms of the RGB Parade card (#1379), side by side in one count image.
+inline constexpr std::string_view kParade       = "scope_accumulate_parade";
 
 /// Workgroup 16 x 16 x 1; one invocation for each sample (every `sample_step`-th texel).
 inline constexpr uint32_t         kGroupSize    = 16;
@@ -65,6 +67,18 @@ struct OverviewPushConstants {
 };
 static_assert(sizeof(OverviewPushConstants) == 24);
 
+/// Push constants of the RGB Parade: the waveform cells, `3 * channel_columns` cells for each
+/// row; channel c uses the columns [c * channel_columns, (c + 1) * channel_columns).
+struct ParadePushConstants {
+  VkDeviceAddress counts          = 0;
+  uint32_t        width           = 0;
+  uint32_t        height          = 0;
+  uint32_t        sample_step     = 1;
+  uint32_t        channel_columns = 0;
+  uint32_t        rows            = 0;
+};
+static_assert(sizeof(ParadePushConstants) == 32);
+
 template <class PushConstants>
 [[nodiscard]] inline auto Descriptor(std::string_view kernel) -> VulkanKernelDescriptor {
   return {std::string(kernel),
@@ -85,9 +99,13 @@ template <class PushConstants>
   return Descriptor<OverviewPushConstants>(kOverview);
 }
 
-/// The descriptors of the three kernels of the group, for the kernel catalog.
-[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 3> {
-  return {HistogramDescriptor(), WaveformDescriptor(), OverviewDescriptor()};
+[[nodiscard]] inline auto ParadeDescriptor() -> VulkanKernelDescriptor {
+  return Descriptor<ParadePushConstants>(kParade);
+}
+
+/// The descriptors of the four kernels of the group, for the kernel catalog.
+[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 4> {
+  return {HistogramDescriptor(), WaveformDescriptor(), OverviewDescriptor(), ParadeDescriptor()};
 }
 
 }  // namespace alcedo::vulkan::scope_kernels

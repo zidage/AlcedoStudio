@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Alcedo.Main 1.0
 
-// Body of a histogram or waveform Inspect card (#1379): the plot well of the
+// Body of a histogram, waveform, or RGB Parade Inspect card (#1379): the plot well of the
 // scope. The scope controller owns cadence, identity filtering, and the mask;
 // the card area (EditorInspectCards) owns its visualActive. This file owns only
 // the plot type and the theme-token wiring.
@@ -12,7 +12,7 @@ Item {
 
     property var theme: null
     property var editorSession: null
-    // "histogram" or "waveform" (EditorInspectCardsModel card types).
+    // "histogram", "waveform", or "rgbParade" (EditorInspectCardsModel card types).
     property string plotType: "histogram"
     readonly property var scopeController: editorSession ? editorSession.scopeController : null
     readonly property bool hasData: scopePlot.hasData

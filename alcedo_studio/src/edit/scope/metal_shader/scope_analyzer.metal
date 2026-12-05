@@ -16,6 +16,15 @@ struct ScopeAnalysisParams {
   uint waveform_stride;
 };
 
+struct ScopeParadeParams {
+  uint input_width;
+  uint input_height;
+  uint sample_step;
+  uint channel_columns;
+  uint rows;
+  uint stride;
+};
+
 struct ScopeOverviewParams {
   uint input_width;
   uint input_height;
@@ -71,6 +80,39 @@ kernel void scope_accumulate_waveform(texture2d<float, access::read> input_textu
     const uint base = (y_bin * params.waveform_stride + x_bin) * 4u;
     atomic_fetch_add_explicit(&waveform_counts[base + channel], 1u, memory_order_relaxed);
     atomic_fetch_add_explicit(&waveform_counts[base + 3u], 1u, memory_order_relaxed);
+  }
+}
+
+// The RGB Parade card (#1379), as scope_accumulate_parade of vulkan_shader/scope.slang: the
+// waveform of each channel in its own third. Channel c uses the columns
+// [c * channel_columns, (c + 1) * channel_columns) of the waveform cells, `stride` cells per row,
+// and adds one count to its own slot of the cell.
+kernel void scope_accumulate_parade(texture2d<float, access::read> input_texture [[texture(0)]],
+                                    device atomic_uint* parade_counts [[buffer(0)]],
+                                    constant ScopeParadeParams& params [[buffer(1)]],
+                                    uint2 gid [[thread_position_in_grid]]) {
+  const uint x = gid.x * params.sample_step;
+  const uint y = gid.y * params.sample_step;
+  if (x >= params.input_width || y >= params.input_height || params.channel_columns == 0 ||
+      params.rows == 0 || params.stride == 0) {
+    return;
+  }
+
+  const float4 pixel = input_texture.read(uint2(x, y));
+  const float3 rgb   = clamp(pixel.rgb, 0.0f, 1.0f);
+
+  const float width_denom = float(max(params.input_width - 1u, 1u));
+  const uint x_bin =
+      min(static_cast<uint>((float(x) / width_denom) * float(params.channel_columns - 1u) + 0.5f),
+          params.channel_columns - 1u);
+
+  for (uint channel = 0; channel < 3; ++channel) {
+    const uint y_bin = params.rows - 1u -
+                       min(static_cast<uint>(rgb[channel] * float(params.rows - 1u) + 0.5f),
+                           params.rows - 1u);
+    const uint column = channel * params.channel_columns + x_bin;
+    atomic_fetch_add_explicit(&parade_counts[(y_bin * params.stride + column) * 4u + channel], 1u,
+                              memory_order_relaxed);
   }
 }
 

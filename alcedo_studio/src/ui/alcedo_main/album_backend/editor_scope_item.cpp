@@ -139,13 +139,23 @@ void EditorScopeItem::RegisterQmlType() {
 }
 
 auto EditorScopeItem::plot_type() const -> QString {
-  return plot_type_ == alcedo::ScopeType::Waveform ? QStringLiteral("waveform")
-                                                   : QStringLiteral("histogram");
+  switch (plot_type_) {
+    case alcedo::ScopeType::Waveform:
+      return QStringLiteral("waveform");
+    case alcedo::ScopeType::RgbParade:
+      return QStringLiteral("rgbParade");
+    default:
+      return QStringLiteral("histogram");
+  }
 }
 
 void EditorScopeItem::set_plot_type(const QString& type) {
-  const auto next = type == QLatin1String("waveform") ? alcedo::ScopeType::Waveform
-                                                      : alcedo::ScopeType::Histogram;
+  auto next = alcedo::ScopeType::Histogram;
+  if (type == QLatin1String("waveform")) {
+    next = alcedo::ScopeType::Waveform;
+  } else if (type == QLatin1String("rgbParade")) {
+    next = alcedo::ScopeType::RgbParade;
+  }
   if (plot_type_ == next) {
     return;
   }
@@ -199,6 +209,10 @@ void EditorScopeItem::sync_snapshot() {
     const auto& source = scope_controller_->snapshot_view();
     if (plot_type_ == alcedo::ScopeType::Waveform) {
       rebuild_waveform_image(source.waveform);
+    } else if (plot_type_ == alcedo::ScopeType::RgbParade) {
+      // The parade is in the form of the waveform: each third holds only its channel's density,
+      // so the channel tints color the thirds.
+      rebuild_waveform_image(source.parade);
     } else {
       histogram_ = source.histogram;
     }
@@ -259,7 +273,8 @@ void EditorScopeItem::paint(QPainter* painter) {
   const QRectF plot = PlotRect(width(), height(), plot_padding_);
   painter->fillRect(boundingRect(), background_color_);
 
-  const bool waveform = plot_type_ == alcedo::ScopeType::Waveform;
+  const bool parade   = plot_type_ == alcedo::ScopeType::RgbParade;
+  const bool waveform = plot_type_ == alcedo::ScopeType::Waveform || parade;
   painter->setPen(QPen(grid_color_, 1.0));
   for (int i = 1; i < 4; ++i) {
     const qreal t = static_cast<qreal>(i) / 4.0;
@@ -285,6 +300,13 @@ void EditorScopeItem::paint(QPainter* painter) {
   }
 
   painter->setPen(QPen(border_color_, 1.0));
+  if (parade) {
+    // Parade: a divider between R and G and between G and B.
+    for (int i = 1; i < 3; ++i) {
+      const qreal x = std::round(plot.left() + static_cast<qreal>(i) / 3.0 * plot.width()) + 0.5;
+      painter->drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+    }
+  }
   const qreal baseline = std::round(plot.bottom()) + 0.5;
   painter->drawLine(QPointF(plot.left(), baseline), QPointF(plot.right(), baseline));
 

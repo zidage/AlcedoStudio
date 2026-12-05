@@ -24,6 +24,7 @@ using Card = EditorInspectCardsModel::Card;
 constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
 constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
 constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
+constexpr auto kParadeBit    = static_cast<uint>(ScopeType::RgbParade);
 
 auto Histogram() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kHistogramType); }
 auto Waveform() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kWaveformType); }
@@ -156,7 +157,12 @@ TEST_F(EditorInspectCardsModelTest, ScopeMaskIsTheUnionOfTheExpandedCards) {
   EXPECT_EQ(model.scope_mask(), kWaveformBit);
   ASSERT_TRUE(model.setCardCollapsed(0, false));
   EXPECT_EQ(model.scope_mask(), kOverviewBit | kWaveformBit);
-  EXPECT_EQ(mask_changes, 7);
+  // The RGB Parade card computes the parade, apart from the waveform.
+  ASSERT_TRUE(model.addCard(RgbParade()));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kWaveformBit | kParadeBit);
+  ASSERT_TRUE(model.setCardType(1, Histogram()));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit | kParadeBit);
+  EXPECT_EQ(mask_changes, 9);
 }
 
 TEST_F(EditorInspectCardsModelTest, AvailableTypesFollowTheAnalyzerMask) {
@@ -167,9 +173,12 @@ TEST_F(EditorInspectCardsModelTest, AvailableTypesFollowTheAnalyzerMask) {
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit),
             (QStringList{Navigator(), Histogram(), Waveform()}));
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kOverviewBit), (QStringList{Navigator()}));
-  // RGB Parade and Vectorscope compute nothing yet, so no mask offers them.
+  // Vulkan and Metal also compute the RGB Parade, after the waveform in the menu.
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit | kParadeBit),
+            (QStringList{Navigator(), Histogram(), Waveform(), RgbParade()}));
+  // The Vectorscope computes nothing yet, so no mask offers it.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(0xFFFFFFFFU),
-            (QStringList{Navigator(), Histogram(), Waveform()}));
+            (QStringList{Navigator(), Histogram(), Waveform(), RgbParade()}));
   EXPECT_TRUE(EditorInspectCardsModel::TypesForScopeMask(0U).isEmpty());
 }
 

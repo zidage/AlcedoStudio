@@ -230,11 +230,13 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
 )
 
 # Phase VK17: the histogram and the waveform of the final display image (the image kernels of the
-# OpenCL scope program scope_analyzer.cl), and the Overview of the Navigator card (#1379).
+# OpenCL scope program scope_analyzer.cl), and the Overview and RGB Parade of the Inspect cards
+# (#1379).
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP scope
     SOURCE "${ALCEDO_SRC_ROOT}/edit/scope/vulkan_shader/scope.slang"
     KERNELS scope_accumulate_histogram scope_accumulate_waveform scope_overview
+            scope_accumulate_parade
 )
 
 set(_alcedo_vulkan_context_sources

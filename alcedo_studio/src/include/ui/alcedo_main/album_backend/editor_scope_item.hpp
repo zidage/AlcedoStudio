@@ -16,13 +16,13 @@ namespace alcedo::ui {
 
 class EditorScopeController;
 
-/// QPainter-backed plot for histogram and waveform snapshots.
+/// QPainter-backed plot for histogram, waveform, and RGB Parade snapshots.
 ///
 /// This follows the proven QWidget scope path: convert the shared backend
 /// density snapshot to one small QImage, then let Qt Quick own presentation
 /// across D3D11, Metal, and OpenGL-backed windows.
 ///
-/// Each item paints one plot, `plotType` ("histogram" or "waveform", the Inspect
+/// Each item paints one plot, `plotType` ("histogram", "waveform", or "rgbParade", the Inspect
 /// card types of EditorInspectCardsModel); several items share one controller.
 class EditorScopeItem : public QQuickPaintedItem {
   Q_OBJECT

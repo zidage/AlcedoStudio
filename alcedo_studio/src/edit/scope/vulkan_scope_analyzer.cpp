@@ -9,7 +9,8 @@
 // counts, runs the two kernels of the group `scope`, copies the counts to host-visible memory, and
 // waits. The kernels read a sample of every `analysis_downsample` texels, so the wait is short.
 // The Overview of the Navigator card (#1379) is a third kernel on the same staged image; its
-// packed RGBA8 pixels go to host-visible memory with the counts.
+// packed RGBA8 pixels go to host-visible memory with the counts. The RGB Parade card's counts
+// (#1379) come from a fourth kernel, in the cell layout of the waveform.
 
 #ifdef HAVE_VULKAN
 
@@ -82,9 +83,11 @@ struct ScopeSlot {
   VulkanBackend::Buffer                       histogram;
   VulkanBackend::Buffer                       waveform;
   VulkanBackend::Buffer                       overview;
+  VulkanBackend::Buffer                       parade;
   std::shared_ptr<VulkanReadbackResource>     histogram_readback;
   std::shared_ptr<VulkanReadbackResource>     waveform_readback;
   std::shared_ptr<VulkanReadbackResource>     overview_readback;
+  std::shared_ptr<VulkanReadbackResource>     parade_readback;
   std::shared_ptr<VulkanImageResource>        staged_resource;
   std::shared_ptr<VulkanStagedSignalResource> ready;
   int                                         histogram_bins     = 0;
@@ -92,6 +95,8 @@ struct ScopeSlot {
   int                                         waveform_height    = 0;
   int                                         overview_width     = 0;
   int                                         overview_height    = 0;
+  int                                         parade_width       = 0;
+  int                                         parade_height      = 0;
   uint64_t                                    generation         = 0;
   uint64_t                                    image_identity     = 0;
   uint64_t                                    session_epoch      = 0;
@@ -105,9 +110,11 @@ struct ScopeSlot {
     histogram.Reset();
     waveform.Reset();
     overview.Reset();
+    parade.Reset();
     histogram_readback.reset();
     waveform_readback.reset();
     overview_readback.reset();
+    parade_readback.reset();
     staged_resource.reset();
     ready.reset();
     histogram_bins  = 0;
@@ -115,6 +122,8 @@ struct ScopeSlot {
     waveform_height = 0;
     overview_width  = 0;
     overview_height = 0;
+    parade_width    = 0;
+    parade_height   = 0;
     generation      = 0;
     phase           = Phase::Idle;
   }
@@ -125,7 +134,8 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
   ~VulkanScopeAnalyzerImpl() override { ReleaseResources(); }
 
   [[nodiscard]] auto SupportedScopeMask() const -> uint32_t override {
-    return kBaseScopeMask | static_cast<uint32_t>(ScopeType::Overview);
+    return kBaseScopeMask | static_cast<uint32_t>(ScopeType::Overview) |
+           static_cast<uint32_t>(ScopeType::RgbParade);
   }
 
   auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request)
@@ -193,8 +203,9 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     const bool histogram_enabled = HasScopeEnabled(request, ScopeType::Histogram);
     const bool waveform_enabled  = HasScopeEnabled(request, ScopeType::Waveform);
     const bool overview_enabled  = HasScopeEnabled(request, ScopeType::Overview);
+    const bool parade_enabled    = HasScopeEnabled(request, ScopeType::RgbParade);
     if (!frame || frame.image.backend != GpuBackend::Vulkan ||
-        (!histogram_enabled && !waveform_enabled && !overview_enabled)) {
+        (!histogram_enabled && !waveform_enabled && !overview_enabled && !parade_enabled)) {
       return;
     }
     const auto* signal =
@@ -239,6 +250,17 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
       RecordKernelDispatch(*backend_, *context_, kernels::WaveformDescriptor(), images,
                            PushConstantBytes(push), groups);
     }
+    if (parade_enabled && !slot.parade.Empty()) {
+      backend_->FillBufferRange(slot.parade, 0, slot.parade.Bytes(), 0, *context_);
+      const kernels::ParadePushConstants push{slot.parade.DeviceAddress(),
+                                              static_cast<std::uint32_t>(width),
+                                              static_cast<std::uint32_t>(height),
+                                              static_cast<std::uint32_t>(sample_step),
+                                              static_cast<std::uint32_t>(slot.parade_width / 3),
+                                              static_cast<std::uint32_t>(slot.parade_height)};
+      RecordKernelDispatch(*backend_, *context_, kernels::ParadeDescriptor(), images,
+                           PushConstantBytes(push), groups);
+    }
     if (overview_enabled && !slot.overview.Empty()) {
       const kernels::OverviewPushConstants push{
           slot.overview.DeviceAddress(), static_cast<std::uint32_t>(width),
@@ -250,7 +272,7 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
                                               static_cast<std::uint32_t>(slot.overview_height),
                                               kernels::kGroupSize, kernels::kGroupSize));
     }
-    RecordReadback(slot, histogram_enabled, waveform_enabled, overview_enabled);
+    RecordReadback(slot);
     backend_->SynchronizeRecordedWork(*context_);
     slot.phase = ScopeSlot::Phase::Done;
   }
@@ -293,6 +315,19 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
       output.waveform_image.format        = FramePixelFormat::RGBA32F;
       output.waveform_image.resource_type = FrameWriteTargetType::LinearBuffer;
       output.waveform_valid               = true;
+    }
+    if (latest->parade_readback) {
+      output.parade_image.backend = GpuBackend::Vulkan;
+      output.parade_image.resource =
+          std::shared_ptr<void>(latest->parade_readback, latest->parade_readback.get());
+      output.parade_image.width         = latest->parade_width;
+      output.parade_image.height        = latest->parade_height;
+      output.parade_image.row_bytes     = latest->parade_readback->row_bytes;
+      output.parade_image.format        = FramePixelFormat::RGBA32F;
+      output.parade_image.resource_type = FrameWriteTargetType::LinearBuffer;
+      output.parade_width               = latest->parade_width;
+      output.parade_height              = latest->parade_height;
+      output.parade_valid               = true;
     }
     if (latest->overview_readback) {
       output.overview_image.backend = GpuBackend::Vulkan;
@@ -426,6 +461,26 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
       slot.waveform_width  = 0;
       slot.waveform_height = 0;
     }
+    if (HasScopeEnabled(request, ScopeType::RgbParade)) {
+      const int         columns = 3 * ScopeParadeChannelColumns(request.parade_width);
+      const int         rows    = ClampPositive(request.parade_height, 192);
+      const std::size_t row     = static_cast<std::size_t>(columns) * kCellBytes;
+      const std::size_t bytes   = row * static_cast<std::size_t>(rows);
+      if (slot.parade.Empty() || slot.parade.Bytes() != bytes) {
+        slot.parade = backend_->CreateBuffer(bytes);
+      }
+      if (!slot.parade_readback || slot.parade_readback->size_bytes != bytes ||
+          slot.parade_readback.use_count() > 1) {
+        slot.parade_readback = CreateReadback(bytes, row);
+      }
+      slot.parade_width  = columns;
+      slot.parade_height = rows;
+    } else {
+      slot.parade.Reset();
+      slot.parade_readback.reset();
+      slot.parade_width  = 0;
+      slot.parade_height = 0;
+    }
     const auto overview = HasScopeEnabled(request, ScopeType::Overview)
                               ? ComputeScopeOverviewSize(static_cast<int>(slot.staged.Width()),
                                                          static_cast<int>(slot.staged.Height()),
@@ -467,25 +522,23 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
   }
 
   /// Records the copies of the counts and the Overview to the host-visible memory, then a barrier
-  /// for host reads.
-  void RecordReadback(ScopeSlot& slot, bool histogram, bool waveform, bool overview) {
+  /// for host reads. EnsureCounts keeps a buffer and its readback only for the plots of the
+  /// request, so every pair present is copied.
+  void RecordReadback(ScopeSlot& slot) {
     const auto&           functions = vulkan::VulkanContext::Instance().PipelineDeviceFunctions();
     const VkCommandBuffer command_buffer = backend_->BeginCommand(*context_);
-    if (histogram && slot.histogram_readback) {
-      const VkBufferCopy copy{0, 0, slot.histogram.Bytes()};
-      functions.vkCmdCopyBuffer(command_buffer, slot.histogram.Native(),
-                                slot.histogram_readback->buffer, 1, &copy);
-    }
-    if (waveform && slot.waveform_readback) {
-      const VkBufferCopy copy{0, 0, slot.waveform.Bytes()};
-      functions.vkCmdCopyBuffer(command_buffer, slot.waveform.Native(),
-                                slot.waveform_readback->buffer, 1, &copy);
-    }
-    if (overview && slot.overview_readback) {
-      const VkBufferCopy copy{0, 0, slot.overview.Bytes()};
-      functions.vkCmdCopyBuffer(command_buffer, slot.overview.Native(),
-                                slot.overview_readback->buffer, 1, &copy);
-    }
+    const auto            copy_out = [&](const VulkanBackend::Buffer&                   source,
+                              const std::shared_ptr<VulkanReadbackResource>& readback) {
+      if (source.Empty() || !readback) {
+        return;
+      }
+      const VkBufferCopy copy{0, 0, source.Bytes()};
+      functions.vkCmdCopyBuffer(command_buffer, source.Native(), readback->buffer, 1, &copy);
+    };
+    copy_out(slot.histogram, slot.histogram_readback);
+    copy_out(slot.waveform, slot.waveform_readback);
+    copy_out(slot.overview, slot.overview_readback);
+    copy_out(slot.parade, slot.parade_readback);
     VkMemoryBarrier2 barrier{};
     barrier.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
     barrier.srcStageMask  = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;

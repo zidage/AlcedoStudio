@@ -5,7 +5,8 @@
 // The kernel group scope (plan #1036, phase VK17): scope_accumulate_histogram_image and
 // scope_accumulate_waveform_image of edit/scope/opencl_shader/scope_analyzer.cl, on the RGBA32F
 // storage image of the final display frame. The names, the binding, and the push constant layouts
-// are in include/vulkan/vulkan_scope_kernels.hpp. scope_overview (#1379) has no OpenCL counterpart.
+// are in include/vulkan/vulkan_scope_kernels.hpp. scope_accumulate_parade and scope_overview
+// (#1379) have no OpenCL counterpart.
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
@@ -28,6 +29,15 @@ struct WaveformPushConstants {
   uint     sample_step;
   uint     pitch_cells;
   uint     columns;
+  uint     rows;
+};
+
+struct ParadePushConstants {
+  uint64_t counts;  // uint4 cells as the waveform, 3 * channel_columns cells for each row
+  uint     width;
+  uint     height;
+  uint     sample_step;
+  uint     channel_columns;
   uint     rows;
 };
 
@@ -84,6 +94,34 @@ void scope_accumulate_waveform(uint3 id: SV_DispatchThreadID, uniform WaveformPu
     const uint  base  = (uint(y_bin) * push.pitch_cells + uint(x_bin)) * 4u;
     InterlockedAdd(counts[base + uint(channel)], 1u);
     InterlockedAdd(counts[base + 3u], 1u);
+  }
+}
+
+// The RGB Parade card (#1379): the waveform of each channel in its own third. The column of a
+// sample is the waveform column arithmetic over channel_columns columns, offset by
+// channel * channel_columns; the sample adds one count to its channel's slot of that cell.
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void scope_accumulate_parade(uint3 id: SV_DispatchThreadID, uniform ParadePushConstants push) {
+  const uint x = id.x * push.sample_step;
+  const uint y = id.y * push.sample_step;
+  if (x >= push.width || y >= push.height || push.channel_columns == 0u || push.rows == 0u) {
+    return;
+  }
+  const float4 pixel       = input_image[uint2(x, y)];
+  const float3 rgb         = clamp(pixel.xyz, float3(0.0f), float3(1.0f));
+  const int    columns     = int(push.channel_columns);
+  const int    rows        = int(push.rows);
+  const uint   pitch_cells = 3u * push.channel_columns;
+  const float  width_denom = float(max(int(push.width) - 1, 1));
+  const int    x_bin = min(int((float(x) / width_denom) * float(columns - 1) + 0.5f), columns - 1);
+  uint*        counts = (uint*)push.counts;
+  [ForceUnroll]
+  for (int channel = 0; channel < 3; ++channel) {
+    const float value  = channel == 0 ? rgb.x : (channel == 1 ? rgb.y : rgb.z);
+    const int   y_bin  = rows - 1 - BinOf(value, rows);
+    const uint  column = uint(channel) * push.channel_columns + uint(x_bin);
+    InterlockedAdd(counts[(uint(y_bin) * pitch_cells + column) * 4u + uint(channel)], 1u);
   }
 }
 

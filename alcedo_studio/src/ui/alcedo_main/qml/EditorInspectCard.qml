@@ -33,6 +33,7 @@ Rectangle {
     readonly property int headerHeight: appTheme.editorInspectHeaderHeight
     readonly property bool scopeCard: root.cardType === "histogram"
                                       || root.cardType === "waveform"
+                                      || root.cardType === "rgbParade"
 
     readonly property color colText: theme ? theme.colText : appTheme.textColor
     readonly property color colMuted: theme ? theme.colTextMuted : appTheme.textMutedColor

@@ -81,6 +81,9 @@ enum class ScopeType : uint32_t {
   /// A small RGBA8 copy of the whole frame for the Navigator card (#1379): the frame
   /// box-filtered down to `overview_long_edge` pixels on its long edge.
   Overview     = 1u << 4,
+  /// The RGB Parade card (#1379): a waveform of each channel in its own third of the plot,
+  /// R on the left, G in the middle, B on the right.
+  RgbParade    = 1u << 5,
 };
 
 /// The scope types every analyzer computes: the histogram and the waveform.
@@ -97,6 +100,10 @@ struct ScopeRequest {
   int chromaticity_size   = 256;
   /// Long edge of the Overview image. A frame smaller than this keeps its size.
   int overview_long_edge  = 512;
+  /// Columns of the whole RGB Parade plot. Each channel gets parade_width / 3 columns (at least
+  /// 1), so the output is 3 * (parade_width / 3) columns wide.
+  int parade_width        = 384;
+  int parade_height       = 192;
   int analysis_downsample = 4;
   int target_fps          = 20;
 };
@@ -109,6 +116,9 @@ struct ScopeOutputSet {
   /// RGBA8 rows of `overview_width` pixels, packed (row_bytes = overview_width * 4). The `format`
   /// field of the handle does not apply.
   SharedGpuImageHandle  overview_image     = {};
+  /// The RGB Parade counts: the cells of the waveform (R, G, B, and a fourth count), where a
+  /// cell holds only the count of the channel of its third.
+  SharedGpuImageHandle  parade_image       = {};
 
   int                   histogram_bins     = 0;
   int                   waveform_width     = 0;
@@ -117,12 +127,15 @@ struct ScopeOutputSet {
   int                   chromaticity_size  = 0;
   int                   overview_width     = 0;
   int                   overview_height    = 0;
+  int                   parade_width       = 0;
+  int                   parade_height      = 0;
 
   bool                  histogram_valid    = false;
   bool                  waveform_valid     = false;
   bool                  vectorscope_valid  = false;
   bool                  chromaticity_valid = false;
   bool                  overview_valid     = false;
+  bool                  parade_valid       = false;
   uint64_t              generation         = 0;
   uint64_t              image_identity     = 0;
   uint64_t              session_epoch      = 0;
@@ -165,6 +178,9 @@ struct ScopeRenderSnapshot {
   ScopeHistogramRenderData histogram          = {};
   ScopeWaveformRenderData  waveform           = {};
   ScopeOverviewRenderData  overview           = {};
+  /// The RGB Parade in the form of the waveform: the left third holds only R density, the
+  /// middle third only G, the right third only B.
+  ScopeWaveformRenderData  parade             = {};
   uint64_t                 generation         = 0;
   uint64_t                 image_identity     = 0;
   uint64_t                 session_epoch      = 0;
@@ -241,6 +257,10 @@ struct ScopeOverviewSize {
   int height = 0;
 };
 auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOverviewSize;
+
+/// Columns of one channel of the RGB Parade for a request of @p parade_width columns:
+/// parade_width / 3, at least 1. A width below 1 is the default of ScopeRequest.
+auto ScopeParadeChannelColumns(int parade_width) -> int;
 
 inline constexpr float kHistogramPeakReferencePercentile = 0.9f;
 inline constexpr float kHistogramPeakReferenceLimit      = 4.0f;
