@@ -46,7 +46,14 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   auto GetHeight() const -> int override;
   auto GetViewportRenderRegion() const -> std::optional<ViewportRenderRegion> override;
 
+  void ObserveFrameSubmission(const FrameCompletionSubmission& submission) override;
+  void ObserveFinalDisplayFrame(const FinalDisplayFrameView& frame) override;
+
  private:
+  /// Stamp @p frame with the bound submission, give it to @p downstream (null: to no sink), and
+  /// stage its scope copy.
+  void PublishFinalDisplayFrame(const FinalDisplayFrameView& frame, IFrameSink* downstream);
+
   IFrameSink*                     downstream_sink_ = nullptr;
   std::shared_ptr<IScopeAnalyzer> scope_analyzer_  = {};
   mutable std::mutex              mutex_{};

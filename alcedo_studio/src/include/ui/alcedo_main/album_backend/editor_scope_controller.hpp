@@ -66,7 +66,7 @@ class EditorScopeController final : public QObject {
   void               SetDownstreamSink(alcedo::IFrameSink* sink);
   [[nodiscard]] auto frame_sink() const -> alcedo::IFrameSink*;
   /// The scope tap as an observer of a presentation target (#1326); the presentation registry
-  /// sets its downstream sink.
+  /// lets it observe the frames of the target it is attached to.
   [[nodiscard]] auto frame_tap() const -> alcedo::IFrameSinkTap*;
   void               SetImageIdentity(qulonglong image_identity, qulonglong session_epoch);
 

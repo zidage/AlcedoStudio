@@ -152,13 +152,8 @@ void FinalDisplayFrameTapSink::UnmapResource() {
 }
 
 void FinalDisplayFrameTapSink::BindFrameSubmission(const FrameCompletionSubmission& submission) {
-  IFrameSink* downstream = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    bound_submission_       = submission;
-    bound_submission_valid_ = true;
-    downstream              = downstream_sink_;
-  }
+  ObserveFrameSubmission(submission);
+  IFrameSink* downstream = downstream_sink();
   // The tap decorates the presentation sink; it must not terminate submission
   // metadata propagation. DirectFrameSink needs the request id, frame role and
   // presentation mode before EnsureSize/MapResourceForWrite so DetailPatch
@@ -188,7 +183,22 @@ void FinalDisplayFrameTapSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
 }
 #endif
 
+void FinalDisplayFrameTapSink::ObserveFrameSubmission(const FrameCompletionSubmission& submission) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  bound_submission_       = submission;
+  bound_submission_valid_ = true;
+}
+
+void FinalDisplayFrameTapSink::ObserveFinalDisplayFrame(const FinalDisplayFrameView& frame) {
+  PublishFinalDisplayFrame(frame, nullptr);
+}
+
 void FinalDisplayFrameTapSink::SubmitFinalDisplayFrame(const FinalDisplayFrameView& frame) {
+  PublishFinalDisplayFrame(frame, downstream_sink());
+}
+
+void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameView& frame,
+                                                        IFrameSink*                  downstream) {
   FinalDisplayFrameView stamped_frame = frame;
   ScopeRequest          request;
   bool                  scope_update_allowed = true;
@@ -226,8 +236,8 @@ void FinalDisplayFrameTapSink::SubmitFinalDisplayFrame(const FinalDisplayFrameVi
   }
 
   // The display sink needs the encoding of these pixels before frame publication.
-  if (auto* sink = downstream_sink()) {
-    sink->SubmitFinalDisplayFrame(stamped_frame);
+  if (downstream != nullptr) {
+    downstream->SubmitFinalDisplayFrame(stamped_frame);
   }
 
   // Stage a stable, analyzer-owned copy NOW on the render thread, while the

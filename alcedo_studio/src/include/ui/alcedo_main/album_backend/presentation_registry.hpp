@@ -10,7 +10,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <vector>
 
 #include "app/editor_render_intent.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
@@ -57,7 +56,8 @@ class PresentationTargetLease {
   PresentationTargetLease() = default;
 
   [[nodiscard]] explicit operator bool() const { return use_ != nullptr; }
-  /// The head of the frame chain of the target: its first tap, or its frame sink without a tap.
+  /// The route of the target: it presents to the frame sink of the target, also after a tap moves
+  /// to another target, and lets the taps attached to the target observe the frames.
   [[nodiscard]] auto frame_sink() const -> alcedo::IFrameSink*;
   [[nodiscard]] auto mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
   [[nodiscard]] auto detail_mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
@@ -72,10 +72,12 @@ class PresentationTargetLease {
  * @brief The presentation targets of the editor, keyed by `PresentationSinkId` (#1326).
  *
  * The pipeline end is an addressed output: a frame goes to the one target that the
- * `PresentationSinkId` of its intent names, never to every target. Observers such as the scope
- * tap attach to a target with @ref AddTap; the registry builds the decorator chain of the target,
- * in which every frame passes the taps in the order they were added and then reaches the frame
- * sink of the target.
+ * `PresentationSinkId` of its intent names, never to every target. Each target has one route, the
+ * frame sink of its leases: the route presents every frame to the frame sink of the target and
+ * lets the taps attached to the target when the frame arrives observe it, in the order they were
+ * added. Observers such as the scope tap attach to a target with @ref AddTap. A tap that moves to
+ * another target observes the frames of that target from then on; a frame that renders while it
+ * moves still reaches its own target.
  *
  * The primary target is the one that the editor shows its image in: the bound viewport, or the
  * sink of the headless host. Coverage jobs and clears, which carry no intent, present to it.
@@ -100,7 +102,7 @@ class PresentationRegistry {
   auto Register(alcedo::PresentationSinkId id, PresentationTarget target) -> bool;
   /**
    * @brief Remove the target @p id: no new lease names it. Then wait until every lease of it
-   *        ends, and detach its taps (their downstream sink becomes null).
+   *        ends, and detach its taps.
    *
    * Like EditorSessionRenderSchedulerPort::Shutdown, a GUI-thread caller keeps delivering events
    * while it waits, because a frame in flight may wait for the scene graph to hand over a present
@@ -117,7 +119,7 @@ class PresentationRegistry {
    * @return False, with nothing changed, when @p id is not registered or @p tap is null.
    */
   auto AddTap(alcedo::PresentationSinkId id, alcedo::IFrameSinkTap* tap) -> bool;
-  /// Detach @p tap from its target and clear its downstream sink. No effect for an unknown tap.
+  /// Detach @p tap from its target. No effect for an unknown tap.
   void RemoveTap(alcedo::IFrameSinkTap* tap);
 
   /// Make @p id the primary target; 0 clears it. An id that is not registered clears it too.
@@ -130,8 +132,8 @@ class PresentationRegistry {
   [[nodiscard]] auto AcquirePrimary() const -> PresentationTargetLease;
 
   [[nodiscard]] auto Contains(alcedo::PresentationSinkId id) const -> bool;
-  /// The head of the frame chain of @p id without a lease, or null. For a caller that reads the
-  /// chain and presents nothing, on the thread that owns the registration.
+  /// The route of @p id without a lease, or null. For a caller that reads the target and
+  /// presents nothing, on the thread that owns the registration.
   [[nodiscard]] auto FrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink*;
   /// The render region of a detail frame of @p id from its region source, or nullopt when @p id
   /// is not registered or the source has no region.
@@ -139,17 +141,18 @@ class PresentationRegistry {
       -> std::optional<alcedo::ViewportRenderRegion>;
 
  private:
+  class Route;
+
   struct Entry {
-    PresentationTarget                  target;
-    std::vector<alcedo::IFrameSinkTap*> taps;
+    PresentationTarget           target;
+    /// The frame sink of the leases of the target; it holds the taps of the target.
+    std::shared_ptr<Route>       route;
     /// Shared with the leases of the target, which count their uses in it.
-    std::shared_ptr<std::size_t>        in_flight;
+    std::shared_ptr<std::size_t> in_flight;
   };
 
-  /// Set the downstream sink of every tap of @p entry. Caller holds the mutex.
-  static void LinkChainLocked(const Entry& entry);
-  /// The head of the frame chain of @p entry. Caller holds the mutex.
-  [[nodiscard]] static auto ChainHeadLocked(const Entry& entry) -> alcedo::IFrameSink*;
+  /// True when @p tap is attached to a target. Caller holds the mutex.
+  [[nodiscard]] auto TapAttachedLocked(const alcedo::IFrameSinkTap* tap) const -> bool;
   /// Wait until the uses counted in @p in_flight end; see @ref Unregister.
   void WaitForLeases(const std::shared_ptr<std::size_t>& in_flight) const;
 
