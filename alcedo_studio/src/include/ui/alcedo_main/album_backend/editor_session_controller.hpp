@@ -506,10 +506,14 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto mask_creation_last_removed_mask_id() const -> alcedo::MaskId;
   [[nodiscard]] auto mask_creation_commands_pending() const -> bool;
 
-  /// The head of the frame chain of the primary presentation target: the scope tap in front of
-  /// the bound viewport, or the headless sink. Null when no target is bound. Callers must read
-  /// it again after PresentationBindingChanged / StateChanged.
+  /// The route of the primary presentation target: a frame presented to it reaches the bound
+  /// viewport or the headless sink, and the taps of the target observe it. Null when no target
+  /// is bound. Callers must read it again after PresentationBindingChanged / StateChanged.
   [[nodiscard]] auto presentation_frame_sink() const -> alcedo::IFrameSink*;
+  /// The frame sink that the primary presentation target registered (the frame sink of the bound
+  /// viewport or the headless sink), for a caller that reads the state of that sink. Null when no
+  /// target is bound.
+  [[nodiscard]] auto presentation_target_frame_sink() const -> alcedo::IFrameSink*;
   /// The presentation targets of the editor (#1326). The controller registers the bound viewport
   /// or the headless sink as the primary target; the render port presents to the target that the
   /// intent of a frame names. Lives as long as this controller.

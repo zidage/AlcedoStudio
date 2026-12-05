@@ -234,7 +234,7 @@ auto PresentedSource(const ui::EditorSessionController& editor) -> EditorParamet
           qobject_cast<const editor_rhi::EditorViewportItem*>(editor.presentation_viewport())) {
     extent = item->presentedMaskGeometry().full_reference_extent;
   } else if (const auto* sink =
-                 dynamic_cast<const HeadlessFrameSink*>(editor.presentation_frame_sink())) {
+                 dynamic_cast<const HeadlessFrameSink*>(editor.presentation_target_frame_sink())) {
     extent = sink->presented_source_extent();
   }
   return EditorParameterSource{extent.width, extent.height};

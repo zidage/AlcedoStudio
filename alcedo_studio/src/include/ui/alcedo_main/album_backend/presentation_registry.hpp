@@ -135,6 +135,9 @@ class PresentationRegistry {
   /// The route of @p id without a lease, or null. For a caller that reads the target and
   /// presents nothing, on the thread that owns the registration.
   [[nodiscard]] auto FrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink*;
+  /// The frame sink that @p id registered, without its route, or null. For a caller that reads
+  /// the state of that sink itself, such as the source size of a headless sink.
+  [[nodiscard]] auto TargetFrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink*;
   /// The render region of a detail frame of @p id from its region source, or nullopt when @p id
   /// is not registered or the source has no region.
   [[nodiscard]] auto ViewportRenderRegion(alcedo::PresentationSinkId id) const

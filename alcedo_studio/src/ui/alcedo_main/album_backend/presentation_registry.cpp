@@ -255,6 +255,13 @@ auto PresentationRegistry::FrameSink(alcedo::PresentationSinkId id) const -> alc
   return found == entries_.end() ? nullptr : found->second.route.get();
 }
 
+auto PresentationRegistry::TargetFrameSink(alcedo::PresentationSinkId id) const
+    -> alcedo::IFrameSink* {
+  std::scoped_lock lock(shared_->mutex);
+  const auto       found = entries_.find(id);
+  return found == entries_.end() ? nullptr : found->second.target.frame_sink;
+}
+
 auto PresentationRegistry::ViewportRenderRegion(alcedo::PresentationSinkId id) const
     -> std::optional<alcedo::ViewportRenderRegion> {
   std::scoped_lock lock(shared_->mutex);

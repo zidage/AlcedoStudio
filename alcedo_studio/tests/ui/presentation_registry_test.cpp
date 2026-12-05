@@ -154,6 +154,12 @@ TEST(PresentationRegistryTest, LeaseNamesTheTargetOfItsId) {
   EXPECT_FALSE(registry.Acquire(0));
   EXPECT_FALSE(registry.Acquire(3));
   EXPECT_EQ(registry.FrameSink(3), nullptr);
+
+  // The sink a target registered stays readable behind its route, as the automation reads the
+  // source size of the headless sink.
+  EXPECT_EQ(registry.TargetFrameSink(1), &sink_a);
+  EXPECT_EQ(registry.TargetFrameSink(2), &sink_b);
+  EXPECT_EQ(registry.TargetFrameSink(3), nullptr);
 }
 
 // A tap observes the frames of the one target it was last added to, and none after its target

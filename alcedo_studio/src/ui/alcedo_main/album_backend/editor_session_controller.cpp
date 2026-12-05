@@ -1721,6 +1721,10 @@ auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameS
   return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
 
+auto EditorSessionController::presentation_target_frame_sink() const -> alcedo::IFrameSink* {
+  return presentation_registry_->TargetFrameSink(presentation_registry_->primary_target());
+}
+
 auto EditorSessionController::presentation_view_region() const
     -> std::optional<alcedo::ViewportRenderRegion> {
   return presentation_registry_->ViewportRenderRegion(presentation_registry_->primary_target());
