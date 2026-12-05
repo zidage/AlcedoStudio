@@ -5,7 +5,7 @@ import Alcedo.Main 1.0
 // Body of a histogram, waveform, RGB Parade, or Vectorscope Inspect card (#1379): the
 // plot well of the scope. The scope controller owns cadence, identity filtering, and the
 // mask; the card area (EditorInspectCards) owns its visualActive. This file owns only
-// the plot type, the gain, and the theme-token wiring.
+// the plot type, the gain, the photo slot, and the theme-token wiring.
 Item {
     id: root
     objectName: "editorInspectScopeBody"
@@ -16,6 +16,8 @@ Item {
     property string plotType: "histogram"
     // Vectorscope magnification, 1 or 2 (the card's gain).
     property int gain: 1
+    // Photo slot of the scope tap the plot shows: 0 (the editor, or side A) or 1 (side B).
+    property int slot: 0
     readonly property var scopeController: editorSession ? editorSession.scopeController : null
     readonly property bool hasData: scopePlot.hasData
     readonly property color colBase: theme ? theme.colBgBase : appTheme.bgBaseColor
@@ -54,6 +56,7 @@ Item {
             plotPadding: appTheme.spaceSm - appTheme.spaceXs
             plotType: root.plotType
             gain: root.gain
+            slot: root.slot
             controller: root.scopeController
             backgroundColor: root.colBase
             gridColor: root.colGrid

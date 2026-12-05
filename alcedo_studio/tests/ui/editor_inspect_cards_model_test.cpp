@@ -248,5 +248,94 @@ TEST_F(EditorInspectCardsModelTest, StoredGainOutsideOneAndTwoReadsAsOne) {
   EXPECT_EQ(model.cards()[0].gain, 1);
 }
 
+auto SourceA() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kSourceA); }
+auto SourceB() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kSourceB); }
+
+auto SlotOfRow(const EditorInspectCardsModel& model, int row) -> int {
+  return model.data(model.index(row), EditorInspectCardsModel::kSlotRole).toInt();
+}
+
+// #1379 step 5: outside a comparison every card shows slot 0, the editor. In a comparison each
+// expanded scope card adds its bits to the mask of its source's slot, and the Navigator to slot
+// 0; when the comparison ends, every mask goes back to slot 0.
+TEST_F(EditorInspectCardsModelTest, TargetMasksFollowTheSourceOnlyInAComparison) {
+  EditorInspectCardsModel model(AllTypes());
+  ASSERT_TRUE(model.addCard(Waveform()));
+  ASSERT_TRUE(model.setCardSource(2, SourceA()));
+  int mask_changes = 0;
+  QObject::connect(&model, &EditorInspectCardsModel::ScopeMaskChanged,
+                   [&mask_changes] { ++mask_changes; });
+
+  // Navigator, Histogram (B), Waveform (A).
+  EXPECT_FALSE(model.comparison_active());
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit | kHistogramBit | kWaveformBit);
+  EXPECT_EQ(model.TargetScopeMask(1), 0U);
+  EXPECT_EQ(SlotOfRow(model, 1), 0);
+
+  model.SetComparisonActive(true);
+  EXPECT_EQ(mask_changes, 1);
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit | kWaveformBit);
+  EXPECT_EQ(model.TargetScopeMask(1), kHistogramBit);
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit | kWaveformBit);
+  EXPECT_EQ(SlotOfRow(model, 0), 0);
+  EXPECT_EQ(SlotOfRow(model, 1), 1);
+  EXPECT_EQ(SlotOfRow(model, 2), 0);
+
+  // A card that changes side moves its bits; a collapsed card is in neither mask.
+  ASSERT_TRUE(model.setCardSource(2, SourceB()));
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit);
+  EXPECT_EQ(model.TargetScopeMask(1), kHistogramBit | kWaveformBit);
+  ASSERT_TRUE(model.setCardCollapsed(1, true));
+  EXPECT_EQ(model.TargetScopeMask(1), kWaveformBit);
+
+  model.SetComparisonActive(false);
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit | kWaveformBit);
+  EXPECT_EQ(model.TargetScopeMask(1), 0U);
+  EXPECT_EQ(SlotOfRow(model, 2), 0);
+  // The choice stays with the card for the next comparison.
+  EXPECT_EQ(model.cards()[2].source, SourceB());
+  EXPECT_EQ(model.TargetScopeMask(2), 0U);
+}
+
+// The Navigator always shows side A; a source other than A or B is refused.
+TEST_F(EditorInspectCardsModelTest, NavigatorHasNoSourceAndTheSourceIsAOrB) {
+  EditorInspectCardsModel model(AllTypes());
+  model.SetComparisonActive(true);
+  EXPECT_FALSE(model.setCardSource(0, SourceB()));
+  EXPECT_FALSE(model.setCardSource(1, QStringLiteral("c")));
+  EXPECT_FALSE(model.setCardSource(5, SourceA()));
+  EXPECT_EQ(SlotOfRow(model, 0), 0);
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit);
+
+  // A scope card that becomes the Navigator moves to slot 0.
+  ASSERT_TRUE(model.removeCard(0));
+  EXPECT_EQ(model.TargetScopeMask(1), kHistogramBit);
+  ASSERT_TRUE(model.setCardType(0, Navigator()));
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit);
+  EXPECT_EQ(model.TargetScopeMask(1), 0U);
+}
+
+// The source is saved with the layout; a layout without one, or with an unknown one, reads B.
+TEST_F(EditorInspectCardsModelTest, SourceRoundTripsAndDefaultsToB) {
+  {
+    EditorInspectCardsModel model(AllTypes());
+    ASSERT_TRUE(model.setCardSource(1, SourceA()));
+  }
+  const QJsonArray stored = StoredLayout().value(QStringLiteral("cards")).toArray();
+  ASSERT_EQ(stored.size(), 2);
+  EXPECT_EQ(stored.at(1).toObject().value(QStringLiteral("source")).toString(), SourceA());
+  EditorInspectCardsModel reloaded(AllTypes());
+  EXPECT_EQ(reloaded.cards()[1].source, SourceA());
+
+  QSettings{}.setValue(QLatin1String(EditorInspectCardsModel::kSettingKey),
+                       QStringLiteral(R"({"version":1,"visible":true,"cards":["
+                                      R"({"type":"histogram"},"
+                                      R"({"type":"waveform","source":"x"}]})"));
+  EditorInspectCardsModel earlier(AllTypes());
+  ASSERT_EQ(earlier.count(), 2);
+  EXPECT_EQ(earlier.cards()[0].source, SourceB());
+  EXPECT_EQ(earlier.cards()[1].source, SourceB());
+}
+
 }  // namespace
 }  // namespace alcedo::ui::test

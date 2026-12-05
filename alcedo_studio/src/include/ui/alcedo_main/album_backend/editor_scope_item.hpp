@@ -23,12 +23,16 @@ class EditorScopeController;
 /// across D3D11, Metal, and OpenGL-backed windows.
 ///
 /// Each item paints one plot, `plotType` ("histogram", "waveform", "rgbParade", or
-/// "vectorscope", the Inspect card types of EditorInspectCardsModel); several items share one
+/// "vectorscope", the Inspect card types of EditorInspectCardsModel) of one photo slot
+/// (`slot`, EditorScopeController::kPrimarySlot or kComparisonSlot); several items share one
 /// controller.
 class EditorScopeItem : public QQuickPaintedItem {
   Q_OBJECT
   Q_PROPERTY(QObject* controller READ controller WRITE set_controller NOTIFY ControllerChanged)
   Q_PROPERTY(QString plotType READ plot_type WRITE set_plot_type NOTIFY PlotTypeChanged)
+  /// The photo slot whose scope tap the plot shows: 0 (side A, and the editor outside a
+  /// comparison) or 1 (side B). Another value shows no data.
+  Q_PROPERTY(int slot READ slot WRITE set_slot NOTIFY SlotChanged)
   /// Whether the controller's snapshot holds data of `plotType`.
   Q_PROPERTY(bool hasData READ has_data NOTIFY HasDataChanged)
   Q_PROPERTY(
@@ -53,6 +57,8 @@ class EditorScopeItem : public QQuickPaintedItem {
   void               set_controller(QObject* controller);
   [[nodiscard]] auto plot_type() const -> QString;
   void               set_plot_type(const QString& type);
+  [[nodiscard]] auto slot() const -> int { return slot_; }
+  void               set_slot(int slot);
   [[nodiscard]] auto has_data() const -> bool { return has_data_; }
 
   [[nodiscard]] auto background_color() const -> QColor { return background_color_; }
@@ -80,6 +86,7 @@ class EditorScopeItem : public QQuickPaintedItem {
  signals:
   void ControllerChanged();
   void PlotTypeChanged();
+  void SlotChanged();
   void HasDataChanged();
   void ColorsChanged();
   void PlotPaddingChanged();
@@ -89,21 +96,22 @@ class EditorScopeItem : public QQuickPaintedItem {
   void paint(QPainter* painter) override;
 
  private:
-  void                    bind_controller(EditorScopeController* controller);
-  void                    sync_snapshot();
-  void                    rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform);
-  void rebuild_vectorscope_image(const alcedo::ScopeVectorscopeRenderData& vectorscope);
-  void                    paint_histogram(QPainter* painter, const QRectF& plot) const;
-  void                    paint_vectorscope(QPainter* painter) const;
-  void                    paint_clip_markers(QPainter* painter, const QRectF& plot) const;
-  void                    update_has_data();
+  void     bind_controller(EditorScopeController* controller);
+  void     sync_snapshot();
+  void     rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform);
+  void     rebuild_vectorscope_image(const alcedo::ScopeVectorscopeRenderData& vectorscope);
+  void     paint_histogram(QPainter* painter, const QRectF& plot) const;
+  void     paint_vectorscope(QPainter* painter) const;
+  void     paint_clip_markers(QPainter* painter, const QRectF& plot) const;
+  void     update_has_data();
 
-  QObject*                controller_       = nullptr;
-  EditorScopeController*  scope_controller_ = nullptr;
-  alcedo::ScopeType       plot_type_        = alcedo::ScopeType::Histogram;
-  bool                    has_data_         = false;
-  QMetaObject::Connection snapshot_connection_{};
-  QMetaObject::Connection controller_destroyed_connection_{};
+  QObject* controller_                               = nullptr;
+  EditorScopeController*           scope_controller_ = nullptr;
+  alcedo::ScopeType                plot_type_        = alcedo::ScopeType::Histogram;
+  int                              slot_             = 0;
+  bool                             has_data_         = false;
+  QMetaObject::Connection          snapshot_connection_{};
+  QMetaObject::Connection          controller_destroyed_connection_{};
   alcedo::ScopeHistogramRenderData histogram_{};
   QImage                           waveform_image_{};
   QImage                           vectorscope_image_{};

@@ -433,10 +433,12 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /**
    * @brief Show the open comparison in the photo slots of the bound viewport (#1326 step 3).
    *
-   * While @p active, the scope tap observes the comparison target (side B, photo slot 1), and the
-   * viewport draws its slots with @p layout. When it ends, the scope tap observes the editor
-   * target again and the viewport draws slot 0 alone. A layout change draws again with the
-   * presented frames and renders nothing. Without a bound viewport only the state is kept.
+   * While @p active, each scope card follows the side its source names (#1379 step 5): the
+   * scope tap of slot 0 observes the editor target (side A), and that of slot 1 the comparison
+   * target (side B). The viewport draws its slots with @p layout. When it ends, every card
+   * follows the editor target again and the viewport draws slot 0 alone. A layout change draws
+   * again with the presented frames and renders nothing. Without a bound viewport only the
+   * state is kept.
    */
   void               SetComparisonPresentation(bool                                    active,
                                                const editor_rhi::ViewportSlotLayout& layout);
@@ -592,10 +594,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SyncRenderProgress();
   void                     SyncViewportDisplayConfig();
   /// Register @p target as the primary presentation target under @p id, after the target this
-  /// controller registered before goes. @p observe_scope attaches the scope tap to it.
-  void                     RegisterPresentationTarget(alcedo::PresentationSinkId id,
-                                                      PresentationTarget         target,
-                                                      bool                       observe_scope);
+  /// controller registered before goes. @p observe_scope attaches the scope tap of slot 0 to it.
+  void RegisterPresentationTarget(alcedo::PresentationSinkId id, PresentationTarget target,
+                                  bool observe_scope);
   /// Unregister the targets this controller registered (the primary target and the comparison
   /// target); waits for the frames in flight to them.
   void                     UnregisterPresentationTarget();
@@ -737,16 +738,17 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   mutable std::unique_ptr<EditorScopeController> scope_controller_;
   std::unique_ptr<EditorInspectCardsModel>       inspect_cards_;
   /// Shared with the render port, which may hold it past this controller; the controller
-  /// unregisters its target and the scope tap in its destructor.
-  std::shared_ptr<PresentationRegistry> presentation_registry_ =
+  /// unregisters its targets and the scope taps in its destructor.
+  std::shared_ptr<PresentationRegistry>          presentation_registry_ =
       std::make_shared<PresentationRegistry>();
   /// The target this controller registered (the bound viewport or headless sink), or 0.
   alcedo::PresentationSinkId            presentation_target_id_ = 0;
   /// Photo slot 1 of the bound viewport, registered as the target of side B of a comparison
-  /// (#1326 step 3), or 0.
-  alcedo::PresentationSinkId            comparison_target_id_   = 0;
-  /// True while SetComparisonPresentation shows a comparison: the scope tap observes side B.
-  bool                                  comparison_presented_   = false;
+  /// (#1326 step 3), or 0. The scope tap of slot 1 observes it.
+  alcedo::PresentationSinkId                      comparison_target_id_    = 0;
+  /// True while SetComparisonPresentation shows a comparison: the scope cards follow their
+  /// source.
+  bool                                            comparison_presented_    = false;
   /// Set when a comparison closes with a refresh: the next frame of slot 0 is the editor
   /// document again, and a zoomed view renders its detail region for it.
   bool                                  detail_after_comparison_ = false;

@@ -55,8 +55,13 @@ void EditorNavigatorItem::bind_controller(EditorScopeController* controller) {
   if (!scope_controller_) {
     return;
   }
-  snapshot_connection_ = connect(scope_controller_, &EditorScopeController::SnapshotChanged, this,
-                                 &EditorNavigatorItem::sync_snapshot);
+  // The Overview is that of side A (#1379): the box and the divider are drawn on slot 0.
+  snapshot_connection_ = connect(scope_controller_, &EditorScopeController::SlotSnapshotChanged,
+                                 this, [this](int slot) {
+                                   if (slot == EditorScopeController::kPrimarySlot) {
+                                     sync_snapshot();
+                                   }
+                                 });
   controller_destroyed_connection_ = connect(scope_controller_, &QObject::destroyed, this, [this] {
     controller_                      = nullptr;
     scope_controller_                = nullptr;
@@ -69,8 +74,11 @@ void EditorNavigatorItem::bind_controller(EditorScopeController* controller) {
 
 void EditorNavigatorItem::sync_snapshot() {
   QImage next;
-  if (scope_controller_ != nullptr && scope_controller_->has_plot(alcedo::ScopeType::Overview)) {
-    const auto& overview = scope_controller_->snapshot_view().overview;
+  if (scope_controller_ != nullptr &&
+      scope_controller_->has_plot(alcedo::ScopeType::Overview,
+                                  EditorScopeController::kPrimarySlot)) {
+    const auto& overview =
+        scope_controller_->snapshot_view(EditorScopeController::kPrimarySlot).overview;
     if (overview.width > 0 && overview.height > 0 &&
         overview.rgba.size() >=
             static_cast<size_t>(overview.width) * static_cast<size_t>(overview.height) * 4U) {

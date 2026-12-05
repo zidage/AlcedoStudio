@@ -24,6 +24,23 @@ auto           HasAnyPlot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
          snapshot.parade.valid || snapshot.vectorscope.valid;
 }
 
+/// The request of a slot tap. Scope is secondary UI: keep it bounded and submit it away from the
+/// display render deadline; only the plots of the mask are calculated.
+auto DefaultScopeRequest(std::uint32_t enabled_mask) -> alcedo::ScopeRequest {
+  alcedo::ScopeRequest request;
+  request.enabled_mask     = enabled_mask;
+  request.waveform_width   = 320;
+  request.waveform_height  = 160;
+  request.parade_width     = 360;
+  request.parade_height    = 160;
+  // The Vectorscope well is at most about 100 px square; 256 cells keep 128 at a gain of 2.
+  request.vectorscope_size = 256;
+  request.target_fps       = 15;
+  return request;
+}
+
+const alcedo::ScopeRenderSnapshot kEmptySnapshot{};
+
 }  // namespace
 
 EditorScopeController::EditorScopeController(QObject* parent)
@@ -31,26 +48,29 @@ EditorScopeController::EditorScopeController(QObject* parent)
 
 EditorScopeController::EditorScopeController(std::shared_ptr<alcedo::IScopeAnalyzer> analyzer,
                                              QObject*                                parent)
-    : QObject(parent),
-      analyzer_(analyzer ? std::move(analyzer) : alcedo::CreateDefaultScopeAnalyzer()),
-      frame_tap_(std::make_unique<alcedo::FinalDisplayFrameTapSink>(nullptr, analyzer_)),
-      poll_timer_(this) {
-  // Scope is secondary UI. Keep it bounded and submit it away from the
-  // display render deadline; only the plots of the mask are calculated. The
-  // editor session replaces this mask with the one of the Inspect cards.
-  request_.enabled_mask    = kHistogramScopeMask;
-  request_.waveform_width  = 320;
-  request_.waveform_height = 160;
-  request_.parade_width    = 360;
-  request_.parade_height   = 160;
-  // The Vectorscope well is at most about 100 px square; 256 cells keep 128 at a gain of 2.
-  request_.vectorscope_size = 256;
-  request_.target_fps      = 15;
-  frame_tap_->SetScopeAnalysisDeferred(true);
-  frame_tap_->SetScopeRequest(request_);
-  poll_timer_.setInterval(1000 / std::max(1, request_.target_fps));
+    : EditorScopeController(std::move(analyzer), alcedo::CreateDefaultScopeAnalyzer(), parent) {}
+
+EditorScopeController::EditorScopeController(
+    std::shared_ptr<alcedo::IScopeAnalyzer> primary_analyzer,
+    std::shared_ptr<alcedo::IScopeAnalyzer> comparison_analyzer, QObject* parent)
+    : QObject(parent), poll_timer_(this) {
+  taps_[kPrimarySlot].analyzer =
+      primary_analyzer ? std::move(primary_analyzer) : alcedo::CreateDefaultScopeAnalyzer();
+  taps_[kComparisonSlot].analyzer =
+      comparison_analyzer ? std::move(comparison_analyzer) : alcedo::CreateDefaultScopeAnalyzer();
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    SlotTap& tap  = taps_[static_cast<std::size_t>(slot)];
+    // The editor session replaces these masks with the ones of the Inspect cards. Side B
+    // computes nothing until a card follows it.
+    tap.request   = DefaultScopeRequest(slot == kPrimarySlot ? kHistogramScopeMask : 0U);
+    tap.frame_tap = std::make_unique<alcedo::FinalDisplayFrameTapSink>(nullptr, tap.analyzer);
+    tap.frame_tap->SetScopeAnalysisDeferred(true);
+    tap.frame_tap->SetScopeRequest(tap.request);
+  }
+  poll_timer_.setInterval(1000 / std::max(1, taps_[kPrimarySlot].request.target_fps));
   poll_timer_.setTimerType(Qt::PreciseTimer);
   connect(&poll_timer_, &QTimer::timeout, this, &EditorScopeController::pollSnapshot);
+  // One worker for both slots: the analyses of A and B never overlap.
   scope_pool_.setMaxThreadCount(1);
 }
 
@@ -67,65 +87,101 @@ void EditorScopeController::Shutdown() {
   scope_pool_.waitForDone();
   // clear() can drop a queued refresh task before the task resets the in-flight
   // flag. Later refreshes use a new flag that no dropped task holds.
-  refresh_in_flight_ = std::make_shared<std::atomic_bool>(false);
+  for (SlotTap& tap : taps_) {
+    tap.refresh_in_flight = std::make_shared<std::atomic_bool>(false);
+  }
+  // clear() can also drop the release of side B's analyzer; no worker runs now.
+  SlotTap& comparison = taps_[kComparisonSlot];
+  if (comparison.request.enabled_mask == 0U && comparison.analyzer) {
+    try {
+      comparison.analyzer->ReleaseResources();
+    } catch (...) {
+    }
+  }
 }
 
 void EditorScopeController::set_visual_active(bool active) {
   if (visual_active_ == active) {
     return;
   }
-  visual_active_                     = active;
-  last_scheduled_display_generation_ = 0;
-  last_scheduled_frame_id_           = 0;
+  visual_active_ = active;
+  for (SlotTap& tap : taps_) {
+    tap.last_scheduled_display_generation = 0;
+    tap.last_scheduled_frame_id           = 0;
+  }
   updatePolling();
   emit VisualActiveChanged();
 }
 
 void EditorScopeController::updatePolling() {
-  // visual_active_ is the card area's value; only the card area writes it. The
-  // scope polls while the card area is shown, the session has an image, and an
-  // expanded card shows a plot.
-  const bool polling = visual_active_ && image_identity_ != 0 && request_.enabled_mask != 0U;
-  frame_tap_->SetScopeActive(polling);
-  if (!polling) {
+  // visual_active_ is the card area's value; only the card area writes it. A slot polls while
+  // the card area is shown, the session has an image, and an expanded card shows a plot of it.
+  bool any_polling = false;
+  for (SlotTap& tap : taps_) {
+    const bool polling = visual_active_ && image_identity_ != 0 && tap.request.enabled_mask != 0U;
+    tap.frame_tap->SetScopeActive(polling);
+    any_polling = any_polling || polling;
+  }
+  if (!any_polling) {
     poll_timer_.stop();
   } else if (!poll_timer_.isActive()) {
     poll_timer_.start();
   }
 }
 
-void EditorScopeController::SetScopeMask(uint mask) {
-  const auto next_mask = static_cast<std::uint32_t>(mask);
-  if (request_.enabled_mask == next_mask) {
+auto EditorScopeController::scope_mask(int slot) const -> uint {
+  return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].request.enabled_mask : 0U;
+}
+
+void EditorScopeController::SetScopeMask(uint mask, int slot) {
+  if (!IsValidSlot(slot)) {
     return;
   }
-  const std::uint32_t removed = request_.enabled_mask & ~next_mask;
-  const std::uint32_t added   = next_mask & ~request_.enabled_mask;
-  request_.enabled_mask       = next_mask;
+  SlotTap&   tap       = taps_[static_cast<std::size_t>(slot)];
+  const auto next_mask = static_cast<std::uint32_t>(mask);
+  if (tap.request.enabled_mask == next_mask) {
+    return;
+  }
+  const std::uint32_t removed = tap.request.enabled_mask & ~next_mask;
+  const std::uint32_t added   = next_mask & ~tap.request.enabled_mask;
+  tap.request.enabled_mask    = next_mask;
   // An analysis of the previous mask that is still in flight is not published.
-  ++request_revision_;
-  frame_tap_->SetScopeRequest(request_);
+  ++tap.request_revision;
+  tap.frame_tap->SetScopeRequest(tap.request);
   if ((removed & kHistogramScopeMask) != 0U) {
-    snapshot_.histogram = {};
+    tap.snapshot.histogram = {};
   }
   if ((removed & kWaveformScopeMask) != 0U) {
-    snapshot_.waveform = {};
+    tap.snapshot.waveform = {};
   }
   if ((removed & kOverviewScopeMask) != 0U) {
-    snapshot_.overview = {};
+    tap.snapshot.overview = {};
   }
   if ((removed & kParadeScopeMask) != 0U) {
-    snapshot_.parade = {};
+    tap.snapshot.parade = {};
   }
   if ((removed & kVectorscopeMask) != 0U) {
-    snapshot_.vectorscope = {};
+    tap.snapshot.vectorscope = {};
   }
   // Submit the staged frame again with the new mask at the next poll.
-  last_scheduled_display_generation_ = 0;
-  last_scheduled_frame_id_           = 0;
+  tap.last_scheduled_display_generation = 0;
+  tap.last_scheduled_frame_id           = 0;
   updatePolling();
+  if (slot == kComparisonSlot && next_mask == 0U) {
+    // No card follows side B: free the device memory of its analyzer (#1379 step 5). The task
+    // runs on the scope worker after any analysis of B in flight. A frame that the tap staged
+    // before the release is rejected by the analyzer at its next submission.
+    const auto analyzer = tap.analyzer;
+    scope_pool_.start([analyzer]() {
+      try {
+        analyzer->ReleaseResources();
+      } catch (...) {
+      }
+    });
+  }
   emit ScopeMaskChanged();
   if (removed != 0U) {
+    emit SlotSnapshotChanged(slot);
     emit SnapshotChanged();
   }
   if (added != 0U) {
@@ -133,44 +189,60 @@ void EditorScopeController::SetScopeMask(uint mask) {
   }
 }
 
-auto EditorScopeController::has_plot(alcedo::ScopeType type) const -> bool {
-  if (snapshot_.generation == 0 ||
-      (request_.enabled_mask & static_cast<std::uint32_t>(type)) == 0U) {
+auto EditorScopeController::has_plot(alcedo::ScopeType type, int slot) const -> bool {
+  if (!IsValidSlot(slot)) {
+    return false;
+  }
+  const SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  if (tap.snapshot.generation == 0 ||
+      (tap.request.enabled_mask & static_cast<std::uint32_t>(type)) == 0U) {
     return false;
   }
   switch (type) {
     case alcedo::ScopeType::Histogram:
-      return snapshot_.histogram.valid;
+      return tap.snapshot.histogram.valid;
     case alcedo::ScopeType::Waveform:
-      return snapshot_.waveform.valid;
+      return tap.snapshot.waveform.valid;
     case alcedo::ScopeType::Overview:
-      return snapshot_.overview.valid;
+      return tap.snapshot.overview.valid;
     case alcedo::ScopeType::RgbParade:
-      return snapshot_.parade.valid;
+      return tap.snapshot.parade.valid;
     case alcedo::ScopeType::Vectorscope:
-      return snapshot_.vectorscope.valid;
+      return tap.snapshot.vectorscope.valid;
     default:
       return false;
   }
 }
 
 auto EditorScopeController::has_snapshot() const -> bool {
-  return has_plot(alcedo::ScopeType::Histogram) || has_plot(alcedo::ScopeType::Waveform) ||
-         has_plot(alcedo::ScopeType::Overview) || has_plot(alcedo::ScopeType::RgbParade) ||
-         has_plot(alcedo::ScopeType::Vectorscope);
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    for (const auto type :
+         {alcedo::ScopeType::Histogram, alcedo::ScopeType::Waveform, alcedo::ScopeType::Overview,
+          alcedo::ScopeType::RgbParade, alcedo::ScopeType::Vectorscope}) {
+      if (has_plot(type, slot)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 auto EditorScopeController::supported_scope_mask() const -> std::uint32_t {
-  return analyzer_ ? analyzer_->SupportedScopeMask() : 0U;
+  const auto& analyzer = taps_[kPrimarySlot].analyzer;
+  return analyzer ? analyzer->SupportedScopeMask() : 0U;
 }
 
 void EditorScopeController::SetDownstreamSink(alcedo::IFrameSink* sink) {
-  frame_tap_->SetDownstreamSink(sink);
+  taps_[kPrimarySlot].frame_tap->SetDownstreamSink(sink);
 }
 
-auto EditorScopeController::frame_sink() const -> alcedo::IFrameSink* { return frame_tap_.get(); }
+auto EditorScopeController::frame_sink() const -> alcedo::IFrameSink* {
+  return taps_[kPrimarySlot].frame_tap.get();
+}
 
-auto EditorScopeController::frame_tap() const -> alcedo::IFrameSinkTap* { return frame_tap_.get(); }
+auto EditorScopeController::frame_tap(int slot) const -> alcedo::IFrameSinkTap* {
+  return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].frame_tap.get() : nullptr;
+}
 
 void EditorScopeController::SetImageIdentity(qulonglong image_identity,
                                              qulonglong session_epoch) {
@@ -179,30 +251,47 @@ void EditorScopeController::SetImageIdentity(qulonglong image_identity,
   if (image_identity_ == next_identity && session_epoch_ == next_generation) {
     return;
   }
-  image_identity_   = next_identity;
-  session_epoch_ = next_generation;
-  frame_tap_->SetFrameIdentity(image_identity_, session_epoch_);
+  image_identity_ = next_identity;
+  session_epoch_  = next_generation;
+  // Side B is a document of the same image session (#1326): both taps take the identity.
+  for (SlotTap& tap : taps_) {
+    tap.frame_tap->SetFrameIdentity(image_identity_, session_epoch_);
+  }
   updatePolling();
-  clearSnapshot();
+  clearSnapshots();
 }
 
-auto EditorScopeController::snapshot() const -> alcedo::ScopeRenderSnapshot { return snapshot_; }
+auto EditorScopeController::snapshot(int slot) const -> alcedo::ScopeRenderSnapshot {
+  return snapshot_view(slot);
+}
+
+auto EditorScopeController::snapshot_view(int slot) const -> const alcedo::ScopeRenderSnapshot& {
+  return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].snapshot : kEmptySnapshot;
+}
 
 bool EditorScopeController::refreshSnapshot() {
-  if (!visual_active_ || !analyzer_) {
+  if (!visual_active_) {
     return false;
   }
-
-  (void)frame_tap_->SubmitCurrentDisplayFrameToScope();
-  return refreshSnapshotNow();
+  bool published = false;
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+    if (!tap.analyzer || tap.request.enabled_mask == 0U) {
+      continue;
+    }
+    (void)tap.frame_tap->SubmitCurrentDisplayFrameToScope();
+    published = refreshSnapshotNow(slot) || published;
+  }
+  return published;
 }
 
-auto EditorScopeController::refreshSnapshotNow() -> bool {
-  if (!visual_active_ || !analyzer_) {
+auto EditorScopeController::refreshSnapshotNow(int slot) -> bool {
+  SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  if (!visual_active_ || !tap.analyzer) {
     return false;
   }
 
-  const auto output = analyzer_->GetLatestOutput();
+  const auto output = tap.analyzer->GetLatestOutput();
   if (output.generation == 0 ||
       (image_identity_ != 0 && output.image_identity != image_identity_) ||
       (session_epoch_ != 0 && output.session_epoch != session_epoch_)) {
@@ -213,39 +302,46 @@ auto EditorScopeController::refreshSnapshotNow() -> bool {
   if (!HasAnyPlot(next_snapshot)) {
     return false;
   }
-  return publishSnapshot(std::move(next_snapshot), image_identity_, session_epoch_,
-                         request_revision_);
+  return publishSnapshot(slot, std::move(next_snapshot), image_identity_, session_epoch_,
+                         tap.request_revision);
 }
 
-void EditorScopeController::pollSnapshot() { scheduleSnapshotRefresh(); }
+void EditorScopeController::pollSnapshot() {
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    if (taps_[static_cast<std::size_t>(slot)].request.enabled_mask != 0U) {
+      scheduleSnapshotRefresh(slot);
+    }
+  }
+}
 
-void EditorScopeController::scheduleSnapshotRefresh() {
-  if (!visual_active_ || !analyzer_ || refresh_in_flight_->exchange(true)) {
+void EditorScopeController::scheduleSnapshotRefresh(int slot) {
+  SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  if (!visual_active_ || !tap.analyzer || tap.refresh_in_flight->exchange(true)) {
     return;
   }
 
-  const auto scope_frame = frame_tap_->GetCurrentScopeFrameView();
+  const auto scope_frame = tap.frame_tap->GetCurrentScopeFrameView();
   if (!scope_frame) {
-    refresh_in_flight_->store(false);
+    tap.refresh_in_flight->store(false);
     return;
   }
 
   const auto expected_image_identity   = image_identity_;
-  const auto expected_session_epoch = session_epoch_;
-  const auto expected_request_revision = request_revision_;
-  const auto request                   = request_;
+  const auto expected_session_epoch    = session_epoch_;
+  const auto expected_request_revision = tap.request_revision;
+  const auto request                   = tap.request;
   const bool submit_new_frame =
-      scope_frame.display_generation != last_scheduled_display_generation_ ||
-      scope_frame.frame_id != last_scheduled_frame_id_;
-  last_scheduled_display_generation_                = scope_frame.display_generation;
-  last_scheduled_frame_id_                          = scope_frame.frame_id;
+      scope_frame.display_generation != tap.last_scheduled_display_generation ||
+      scope_frame.frame_id != tap.last_scheduled_frame_id;
+  tap.last_scheduled_display_generation             = scope_frame.display_generation;
+  tap.last_scheduled_frame_id                       = scope_frame.frame_id;
 
-  const auto                      analyzer          = analyzer_;
-  const auto                      refresh_in_flight = refresh_in_flight_;
+  const auto                      analyzer          = tap.analyzer;
+  const auto                      refresh_in_flight = tap.refresh_in_flight;
   QPointer<EditorScopeController> receiver(this);
-  scope_pool_.start([analyzer, scope_frame, request, submit_new_frame, expected_image_identity,
-                     expected_session_epoch, expected_request_revision, refresh_in_flight,
-                     receiver]() {
+  scope_pool_.start([slot, analyzer, scope_frame, request, submit_new_frame,
+                     expected_image_identity, expected_session_epoch, expected_request_revision,
+                     refresh_in_flight, receiver]() {
     alcedo::ScopeRenderSnapshot next_snapshot;
     try {
       // Collect the latest completed output for the current image first; the
@@ -268,13 +364,13 @@ void EditorScopeController::scheduleSnapshotRefresh() {
     }
     const bool queued = QMetaObject::invokeMethod(
         receiver.data(),
-        [receiver, next_snapshot = std::move(next_snapshot), expected_image_identity,
+        [slot, receiver, next_snapshot = std::move(next_snapshot), expected_image_identity,
          expected_session_epoch, expected_request_revision, refresh_in_flight]() mutable {
           refresh_in_flight->store(false);
           if (!receiver || next_snapshot.generation == 0) {
             return;
           }
-          (void)receiver->publishSnapshot(std::move(next_snapshot), expected_image_identity,
+          (void)receiver->publishSnapshot(slot, std::move(next_snapshot), expected_image_identity,
                                           expected_session_epoch, expected_request_revision);
         },
         Qt::QueuedConnection);
@@ -284,13 +380,16 @@ void EditorScopeController::scheduleSnapshotRefresh() {
   });
 }
 
-auto EditorScopeController::publishSnapshot(alcedo::ScopeRenderSnapshot next_snapshot,
-                                            std::uint64_t               expected_image_identity,
-                                            std::uint64_t               expected_session_epoch,
+auto EditorScopeController::publishSnapshot(int slot, alcedo::ScopeRenderSnapshot next_snapshot,
+                                            std::uint64_t expected_image_identity,
+                                            std::uint64_t expected_session_epoch,
                                             std::uint64_t expected_request_revision) -> bool {
-  if (!visual_active_ || expected_request_revision != request_revision_ ||
-      expected_image_identity != image_identity_ ||
-      expected_session_epoch != session_epoch_) {
+  if (!IsValidSlot(slot)) {
+    return false;
+  }
+  SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  if (!visual_active_ || expected_request_revision != tap.request_revision ||
+      expected_image_identity != image_identity_ || expected_session_epoch != session_epoch_) {
     return false;
   }
   if (next_snapshot.generation == 0 ||
@@ -306,22 +405,28 @@ auto EditorScopeController::publishSnapshot(alcedo::ScopeRenderSnapshot next_sna
   // continuous dragging the render display_generation keeps advancing; accept
   // a completed output whose display_generation may lag the newest frame
   // rather than dropping every result that isn't the very latest render.
-  if (next_snapshot.generation == snapshot_.generation &&
-      next_snapshot.image_identity == snapshot_.image_identity &&
-      next_snapshot.session_epoch == snapshot_.session_epoch &&
-      next_snapshot.display_generation == snapshot_.display_generation) {
+  if (next_snapshot.generation == tap.snapshot.generation &&
+      next_snapshot.image_identity == tap.snapshot.image_identity &&
+      next_snapshot.session_epoch == tap.snapshot.session_epoch &&
+      next_snapshot.display_generation == tap.snapshot.display_generation) {
     return false;
   }
 
-  snapshot_ = std::move(next_snapshot);
+  tap.snapshot = std::move(next_snapshot);
+  emit SlotSnapshotChanged(slot);
   emit SnapshotChanged();
   return true;
 }
 
-void EditorScopeController::clearSnapshot() {
-  snapshot_                          = {};
-  last_scheduled_display_generation_ = 0;
-  last_scheduled_frame_id_           = 0;
+void EditorScopeController::clearSnapshots() {
+  for (SlotTap& tap : taps_) {
+    tap.snapshot                          = {};
+    tap.last_scheduled_display_generation = 0;
+    tap.last_scheduled_frame_id           = 0;
+  }
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    emit SlotSnapshotChanged(slot);
+  }
   emit SnapshotChanged();
 }
 
