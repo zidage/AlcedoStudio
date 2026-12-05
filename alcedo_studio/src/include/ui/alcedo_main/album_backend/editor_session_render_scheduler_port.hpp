@@ -26,6 +26,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/editor_gpu_resource_release.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
+#include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
@@ -34,10 +35,6 @@ class ImagePoolService;
 }
 
 namespace alcedo::ui {
-
-using EditorSessionFrameSinkResolver = std::function<alcedo::IFrameSink*()>;
-/// Resolves the coverage channel of the bound viewport; null when none is bound.
-using EditorSessionMaskCoverageSinkResolver = std::function<alcedo::IMaskCoverageSink*()>;
 
 struct EditorSessionSchedulerServices {
   /// Resolve the image pool used for render input acquisition at context bind.
@@ -53,8 +50,8 @@ struct EditorRenderSessionContext {
   std::uint64_t                        epoch                = 0;
   sl_element_id_t                      element_id           = 0;
   image_id_t                           image_id             = 0;
-  /// Presentation sink identity stamped at open/switch. Live `IFrameSink*` is
-  /// resolved only at pipeline submit; this id is the session-scoped identity.
+  /// Presentation sink identity stamped at open/switch. The target is looked up in the
+  /// presentation registry only at pipeline submit; this id is the session-scoped identity.
   alcedo::PresentationSinkId           presentation_sink_id = 0;
   std::shared_ptr<alcedo::Image>       image;
   std::shared_ptr<alcedo::ImageBuffer> input;
@@ -98,8 +95,10 @@ using EditorGpuResourceReleaseCompletion = std::function<void(EditorGpuResourceR
  * preference of the pipeline service and kept for the life of this port. No other module renders
  * on it and nothing shares its render lock. A frame of another image (another lineage) releases
  * every resource of the previous binding before it renders (executor binding rule);
- * @ref ClearSessionContext releases them when the editor closes the image. Frame sink: the
- * viewport sink resolved at submit is attached on the worker before the frame renders.
+ * @ref ClearSessionContext releases them when the editor closes the image. Frame sink: at submit
+ * the port leases the presentation target that the `PresentationSinkId` of the intent names
+ * (#1326) and attaches the head of its frame chain on the worker before the frame renders. The
+ * lease ends when the frame completes.
  *
  * Image jobs (@ref ScheduleImages): one-shot host images of the held image, rendered on the same
  * executor and worker as the frames. A job is one work item that holds the executor for all of
@@ -109,7 +108,8 @@ using EditorGpuResourceReleaseCompletion = std::function<void(EditorGpuResourceR
  *
  * Coverage jobs (@ref ScheduleMaskCoverage, SM8.7): coverage-only presentation of the AI Mask
  * candidate or a committed AI Mask on the same executor, worker, and device as the frames, into
- * the coverage channel of the viewport. A job renders no photo and keeps every photo result.
+ * the coverage channel of the primary presentation target. A job renders no photo and keeps every
+ * photo result.
  */
 class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSchedulerPort,
                                                public alcedo::IEditorImageRenderPort,
@@ -123,21 +123,22 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
    * @brief Reject new frames and image jobs, cancel the in-flight frame and every accepted image
    *        job, and wait until they complete.
    *
-   * The in-flight frame presents to the viewport sink resolved at submit, and both capture this
-   * port in their completions. Call this before the sink owners (the editor session controller
-   * and the QML viewport) are destroyed. A GUI-thread caller keeps delivering events while it
-   * waits. Idempotent; the destructor calls it.
+   * The in-flight frame presents to the target leased at submit, and both capture this port in
+   * their completions. Call this before the sink owners (the editor session controller and the
+   * QML viewport) are destroyed. A GUI-thread caller keeps delivering events while it waits.
+   * Idempotent; the destructor calls it.
    */
   void Shutdown();
 
-  void SetSinkResolver(EditorSessionFrameSinkResolver resolver);
-  /// Resolver of the coverage channel that coverage jobs and clears present to. It is called on
-  /// the caller thread of @ref ScheduleMaskCoverage and @ref ClearMaskCoverage; the sink must stay
-  /// valid until @ref Shutdown returns, like the frame sink.
-  void SetMaskCoverageSinkResolver(EditorSessionMaskCoverageSinkResolver resolver);
-  /// Resolver of the coverage channel of the detail ROI (Mask ranges D10): detail frames with a
-  /// Mask coverage probe present to it. Same thread and lifetime rules as the base resolver.
-  void SetDetailMaskCoverageSinkResolver(EditorSessionMaskCoverageSinkResolver resolver);
+  /**
+   * @brief The presentation targets that frames, coverage jobs, and coverage clears present to.
+   *
+   * A frame presents to the target of the `PresentationSinkId` of its intent: its frame chain,
+   * and with a Mask coverage probe the coverage channel of its frame role (Mask ranges D10). A
+   * coverage job or clear presents to the coverage channels of the primary target. Each holds a
+   * lease of its target until it completes, so unregistering the target waits for it.
+   */
+  void SetPresentationRegistry(std::shared_ptr<PresentationRegistry> registry);
   void SetPipelinePort(std::shared_ptr<EditorSessionPipelinePort> pipeline_port);
   void SetServices(EditorSessionSchedulerServices services);
 
@@ -236,7 +237,7 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   [[nodiscard]] auto session_context() const -> std::optional<EditorRenderSessionContext>;
   /// Times image-pool resolution ran to load context payload (bind/hot-path).
   [[nodiscard]] auto context_payload_load_count() const -> std::uint64_t;
-  /// Times the live sink pointer was resolved at submit (not at bind).
+  /// Times a presentation target was looked up at submit (not at bind).
   [[nodiscard]] auto sink_resolve_count() const -> std::uint64_t;
 
  private:
@@ -276,7 +277,7 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
       -> bool;
   [[nodiscard]] auto ContextPayloadReady(const EditorRenderSessionContext& context) const -> bool;
   void               DispatchJob(Job job);
-  void               DispatchPipelineFrame(Job job, alcedo::IFrameSink* sink);
+  void               DispatchPipelineFrame(Job job, const PresentationTargetLease& target);
   void               FinishJob(const Job& job, bool success, std::string message);
   void CompleteJob(const alcedo::EditorRenderRequest& request, bool success, std::string message,
                    alcedo::EditorPipelineScheduleCompletion on_complete);
@@ -308,9 +309,9 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
 
   std::shared_ptr<alcedo::PipelineScheduler> pipeline_scheduler_;
   std::shared_ptr<alcedo::PipelineExecutor>  executor_;
-  EditorSessionFrameSinkResolver             sink_resolver_;
-  EditorSessionMaskCoverageSinkResolver      mask_coverage_sink_resolver_;
-  EditorSessionMaskCoverageSinkResolver      detail_mask_coverage_sink_resolver_;
+  std::shared_ptr<PresentationRegistry>      presentation_registry_;
+  /// The target of the running frame, from its submit until it completes.
+  PresentationTargetLease                    running_target_;
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port_;
   EditorSessionSchedulerServices             services_{};
   mutable std::mutex                         mutex_;

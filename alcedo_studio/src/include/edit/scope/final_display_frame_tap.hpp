@@ -9,15 +9,16 @@
 
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
+#include "ui/edit_viewer/frame_sink_tap.hpp"
 
 namespace alcedo {
 
-class FinalDisplayFrameTapSink final : public IFrameSink, public IFinalDisplayFrameProvider {
+class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDisplayFrameProvider {
  public:
   FinalDisplayFrameTapSink(IFrameSink*                     downstream_sink,
                            std::shared_ptr<IScopeAnalyzer> scope_analyzer);
 
-  void               SetDownstreamSink(IFrameSink* downstream_sink);
+  void               SetDownstreamSink(IFrameSink* downstream_sink) override;
   void               SetScopeRequest(const ScopeRequest& request);
   void               SetScopeActive(bool active);
   void               SetScopeAnalysisDeferred(bool deferred);

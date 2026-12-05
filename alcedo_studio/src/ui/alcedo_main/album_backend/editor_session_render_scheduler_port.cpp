@@ -135,9 +135,7 @@ void EditorSessionRenderSchedulerPort::Shutdown() {
       // A document that has not started is skipped; a running one finishes and is dropped.
       image_job.cancelled = true;
     }
-    sink_resolver_                      = {};
-    mask_coverage_sink_resolver_        = {};
-    detail_mask_coverage_sink_resolver_ = {};
+    presentation_registry_ = {};
   }
   if (running_cancellation) {
     running_cancellation->Cancel();
@@ -168,21 +166,10 @@ void EditorSessionRenderSchedulerPort::Shutdown() {
   }
 }
 
-void EditorSessionRenderSchedulerPort::SetSinkResolver(EditorSessionFrameSinkResolver resolver) {
+void EditorSessionRenderSchedulerPort::SetPresentationRegistry(
+    std::shared_ptr<PresentationRegistry> registry) {
   std::scoped_lock lock(mutex_);
-  sink_resolver_ = std::move(resolver);
-}
-
-void EditorSessionRenderSchedulerPort::SetMaskCoverageSinkResolver(
-    EditorSessionMaskCoverageSinkResolver resolver) {
-  std::scoped_lock lock(mutex_);
-  mask_coverage_sink_resolver_ = std::move(resolver);
-}
-
-void EditorSessionRenderSchedulerPort::SetDetailMaskCoverageSinkResolver(
-    EditorSessionMaskCoverageSinkResolver resolver) {
-  std::scoped_lock lock(mutex_);
-  detail_mask_coverage_sink_resolver_ = std::move(resolver);
+  presentation_registry_ = std::move(registry);
 }
 
 void EditorSessionRenderSchedulerPort::SetPipelinePort(
@@ -582,12 +569,12 @@ auto EditorSessionRenderSchedulerPort::interactive_executor() const
 }
 
 void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
-  EditorSessionFrameSinkResolver resolver;
-  alcedo::PresentationSinkId     bound_sink_id = 0;
-  bool                           has_context   = false;
+  std::shared_ptr<PresentationRegistry> registry;
+  alcedo::PresentationSinkId            bound_sink_id = 0;
+  bool                                  has_context   = false;
   {
     std::scoped_lock lock(mutex_);
-    resolver = sink_resolver_;
+    registry = presentation_registry_;
     if (session_context_) {
       has_context   = true;
       bound_sink_id = session_context_->presentation_sink_id;
@@ -595,7 +582,7 @@ void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
   }
 
   // Session-scoped sink identity is stamped at bind. Reject mismatched intents
-  // before resolving a live pointer for pipeline submit.
+  // before leasing a target for pipeline submit.
   if (has_context && bound_sink_id != 0 && job.request.intent.presentation_sink_id != 0 &&
       job.request.intent.presentation_sink_id != bound_sink_id) {
     auto scheduler = EnsurePipelineScheduler();
@@ -605,24 +592,31 @@ void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
     return;
   }
 
-  alcedo::IFrameSink* sink = nullptr;
+  // The frame goes to the one target its intent names (#1326).
+  auto target = registry ? registry->Acquire(job.request.intent.presentation_sink_id)
+                         : PresentationTargetLease{};
   {
     std::scoped_lock lock(mutex_);
     ++sink_resolve_count_;
+    // Held until the frame completes: unregistering the target waits for it.
+    if (target && running_job_ && running_job_->job_id == job.job_id) {
+      running_target_ = target;
+    }
   }
-  sink = resolver ? resolver() : nullptr;
-  if (!sink) {
+  if (!target) {
     auto scheduler = EnsurePipelineScheduler();
     scheduler->ScheduleWork(
         [this, job]() mutable { FinishJob(job, false, "No presentation frame sink bound"); });
     return;
   }
 
-  DispatchPipelineFrame(std::move(job), sink);
+  DispatchPipelineFrame(std::move(job), target);
 }
 
-void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(Job job, alcedo::IFrameSink* sink) {
-  auto scheduler = EnsurePipelineScheduler();
+void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
+    Job job, const PresentationTargetLease& target) {
+  auto* const sink      = target.frame_sink();
+  auto        scheduler = EnsurePipelineScheduler();
   if (!scheduler) {
     // EnsurePipelineScheduler always creates one; defensive path only.
     FinishJob(job, false, "Editor pipeline scheduler is not fully configured");
@@ -642,24 +636,19 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(Job job, alcedo::IF
   // The latest preview the history published: the working document at dispatch. A frame that
   // starts after a later write renders that later preview, never a partly written document.
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port;
-  EditorSessionMaskCoverageSinkResolver      coverage_resolver;
-  EditorSessionMaskCoverageSinkResolver      detail_coverage_resolver;
   {
     std::scoped_lock lock(mutex_);
-    pipeline_port            = pipeline_port_;
-    coverage_resolver        = mask_coverage_sink_resolver_;
-    detail_coverage_resolver = detail_mask_coverage_sink_resolver_;
+    pipeline_port = pipeline_port_;
   }
   // A frame with a Mask coverage probe presents its coverage to the channel of its frame role
-  // (Mask ranges D10). Without a bound channel the frame renders without the probe.
+  // in its target (Mask ranges D10). Without that channel the frame renders without the probe.
   const auto& probe        = job.request.intent.mask_coverage_probe;
   const bool  detail_frame = job.request.intent.frame_role == alcedo::FrameRole::DetailPatch;
   alcedo::IMaskCoverageSink* coverage_sink        = nullptr;
   alcedo::IMaskCoverageSink* detail_coverage_sink = nullptr;
   if (probe.has_value()) {
-    detail_coverage_sink = detail_coverage_resolver ? detail_coverage_resolver() : nullptr;
-    coverage_sink =
-        detail_frame ? detail_coverage_sink : (coverage_resolver ? coverage_resolver() : nullptr);
+    detail_coverage_sink = target.detail_mask_coverage_sink();
+    coverage_sink        = detail_frame ? detail_coverage_sink : target.mask_coverage_sink();
   }
   // A base frame with a probe makes the detail coverage of an earlier frame stale: the detail
   // channel is cleared before the base coverage is published, until the next detail frame.
@@ -692,8 +681,8 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(Job job, alcedo::IF
     task.options_.is_seq_callback_   = false;
     task.options_.is_blocking_       = false;
     // The executor belongs to this port and every use of it runs on the single worker, which has
-    // exclusive access, so the viewport sink is attached there before the frame. It changes only
-    // when the viewport item is replaced.
+    // exclusive access, so the target sink is attached there before the frame. It changes only
+    // when the frame goes to another target.
     task.prepare_ = [this, sink, stale_detail_coverage](alcedo::PipelineTask& prepared_task) {
       // Read on the worker, which orders it against the release work item: a frame that runs
       // after AcquireGpuResourceRelease allocates nothing while a holder holds the GPU.
@@ -945,8 +934,7 @@ auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
     }
     return 0;
   };
-  EditorSessionMaskCoverageSinkResolver     resolver;
-  EditorSessionMaskCoverageSinkResolver     detail_resolver;
+  std::shared_ptr<PresentationRegistry>     registry;
   std::shared_ptr<alcedo::PipelineExecutor> executor;
   {
     std::scoped_lock lock(mutex_);
@@ -964,22 +952,24 @@ auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
                                              request.element_id, request.image_id)) {
       return reject("The requested image is not the bound editor image");
     }
-    resolver        = mask_coverage_sink_resolver_;
-    detail_resolver = detail_mask_coverage_sink_resolver_;
-    executor        = executor_;
+    registry = presentation_registry_;
+    executor = executor_;
   }
   // The coverage frame uses the grid and device of the photo frames: without a frame there is
   // neither.
   if (!executor) {
     return reject("Mask coverage display: the editor has not presented a photo frame of the image");
   }
-  auto* sink = resolver ? resolver() : nullptr;
+  // Coverage belongs to the primary target, where the editor shows its image. The lease holds it
+  // until the job completes.
+  auto  target = registry ? registry->AcquirePrimary() : PresentationTargetLease{};
+  auto* sink   = target.mask_coverage_sink();
   if (sink == nullptr) {
     return reject("No viewport coverage channel is bound");
   }
   // A coverage-only frame has no detail ROI frame: the detail coverage of a range probe goes.
-  auto*         detail_sink = detail_resolver ? detail_resolver() : nullptr;
-  std::uint64_t job_id = 0;
+  auto*         detail_sink = target.detail_mask_coverage_sink();
+  std::uint64_t job_id      = 0;
   {
     std::scoped_lock lock(mutex_);
     if (shutting_down_ || mask_coverage_job_) {
@@ -989,8 +979,9 @@ auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
     job_id             = ++next_mask_coverage_job_id_;
     mask_coverage_job_ = true;
   }
+  // The lease in the capture keeps the target registered until the job has completed.
   EnsurePipelineScheduler()->ScheduleWork([this, executor = std::move(executor),
-                                           request     = std::move(request), sink, detail_sink,
+                                           request = std::move(request), target, sink, detail_sink,
                                            on_complete = std::move(on_complete)] {
     if (detail_sink != nullptr) {
       detail_sink->ClearCoverage();
@@ -1045,18 +1036,17 @@ void EditorSessionRenderSchedulerPort::RunMaskCoverageJob(
 }
 
 void EditorSessionRenderSchedulerPort::ClearMaskCoverage() {
-  EditorSessionMaskCoverageSinkResolver resolver;
-  EditorSessionMaskCoverageSinkResolver detail_resolver;
+  std::shared_ptr<PresentationRegistry> registry;
   {
     std::scoped_lock lock(mutex_);
     if (shutting_down_) {
       return;
     }
-    resolver        = mask_coverage_sink_resolver_;
-    detail_resolver = detail_mask_coverage_sink_resolver_;
+    registry = presentation_registry_;
   }
-  auto* sink        = resolver ? resolver() : nullptr;
-  auto* detail_sink = detail_resolver ? detail_resolver() : nullptr;
+  auto  target      = registry ? registry->AcquirePrimary() : PresentationTargetLease{};
+  auto* sink        = target.mask_coverage_sink();
+  auto* detail_sink = target.detail_mask_coverage_sink();
   if (sink == nullptr && detail_sink == nullptr) {
     return;
   }
@@ -1066,7 +1056,8 @@ void EditorSessionRenderSchedulerPort::ClearMaskCoverage() {
   }
   // The single worker runs it after the accepted coverage job and the frames scheduled before
   // it, so their coverage frames are cleared on both channels.
-  EnsurePipelineScheduler()->ScheduleWork([this, sink, detail_sink] {
+  // The lease in the capture keeps the target registered until the clear has run.
+  EnsurePipelineScheduler()->ScheduleWork([this, target, sink, detail_sink] {
     if (sink != nullptr) {
       sink->ClearCoverage();
     }
@@ -1115,6 +1106,7 @@ void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
                                                  std::string message) {
   bool                                     should_complete = false;
   alcedo::EditorPipelineScheduleCompletion on_complete;
+  PresentationTargetLease                  finished_target;
   {
     std::scoped_lock lock(mutex_);
     if (running_job_ && running_job_->job_id == job.job_id) {
@@ -1127,10 +1119,13 @@ void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
       }
       on_complete = std::move(running_job_->on_complete);
       running_job_.reset();
+      finished_target = std::exchange(running_target_, {});
       should_complete = true;
     }
     jobs_changed_.notify_all();
   }
+  // The frame no longer presents: its target may go.
+  finished_target = {};
   if (should_complete) {
     CompleteJob(job.request, success, std::move(message), std::move(on_complete));
   }

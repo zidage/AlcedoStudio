@@ -46,6 +46,7 @@
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
+#include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #ifdef HAVE_CUDA
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #endif
@@ -144,7 +145,8 @@ class EditorComparisonLargeRawPairTest : public ::testing::Test {
     pipeline_scheduler_ = std::make_shared<PipelineScheduler>(1);
     port_               = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler_);
     port_->SetPipelinePort(pipeline_);
-    port_->SetSinkResolver([this] { return static_cast<IFrameSink*>(&sink_); });
+    ASSERT_TRUE(registry_->Register(7, PresentationTarget{.frame_sink = &sink_}));
+    port_->SetPresentationRegistry(registry_);
     EditorRenderSessionContext context;
     context.epoch                = kEpoch;
     context.element_id           = kElementId;
@@ -248,6 +250,7 @@ class EditorComparisonLargeRawPairTest : public ::testing::Test {
   std::shared_ptr<PipelineScheduler>                pipeline_scheduler_;
   std::shared_ptr<EditorSessionRenderSchedulerPort> port_;
   HostFrameSink                                     sink_;
+  std::shared_ptr<PresentationRegistry> registry_ = std::make_shared<PresentationRegistry>();
   std::uint32_t                                     source_width_  = 0;
   std::uint32_t                                     source_height_ = 0;
 };

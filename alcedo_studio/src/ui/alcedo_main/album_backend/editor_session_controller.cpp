@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <exception>
 #include <optional>
+#include <utility>
 
 #include "app/editor_adjustment_context.hpp"
 #include "app/editor_panel_projection.hpp"
@@ -129,12 +130,8 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
         session_backend_->state() != alcedo::EditorSessionState::Interactive) {
       return;
     }
-    std::optional<alcedo::ViewportRenderRegion> region;
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
-    }
     session_backend_->RequestViewChange(alcedo::EditorRenderReason::ScopeRefresh,
-                                        std::move(region));
+                                        presentation_view_region());
   });
   scope_controller_->SetImageIdentity(image_id(), SessionEpoch());
   curve_histogram_controller_->SetImageIdentity(image_id(), SessionEpoch());
@@ -150,6 +147,10 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
 }
 
 EditorSessionController::~EditorSessionController() {
+  // The render port may hold the registry past this controller: the viewport sinks and the scope
+  // tap go with it.
+  UnregisterPresentationTarget();
+  presentation_registry_->RemoveTap(scope_controller_->frame_tap());
   if (session_backend_) {
     session_backend_->SetChangeNotifier({});
     session_backend_->SetRenderProgressObserver({});
@@ -338,12 +339,8 @@ void EditorSessionController::NotifyLutResourcesChanged() {
       session_backend_->state() != alcedo::EditorSessionState::Interactive) {
     return;
   }
-  std::optional<alcedo::ViewportRenderRegion> region;
-  if (auto* sink = presentation_frame_sink()) {
-    region = sink->GetViewportRenderRegion();
-  }
   session_backend_->RequestViewChange(alcedo::EditorRenderReason::ResourceChanged,
-                                      std::move(region));
+                                      presentation_view_region());
 }
 
 auto EditorSessionController::mask_thumbnail_service() const
@@ -1445,11 +1442,29 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
     QObject::disconnect(mask_coverage_lost_connection_);
     mask_coverage_lost_connection_ = {};
   }
+  if (viewport_destroyed_connection_) {
+    QObject::disconnect(viewport_destroyed_connection_);
+    viewport_destroyed_connection_ = {};
+  }
+  // The frame in flight to the previous viewport completes before its target goes.
+  UnregisterPresentationTarget();
   presentation_viewport_ = viewportItem;
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(viewportItem)) {
-    if (scope_controller_) {
-      scope_controller_->SetDownstreamSink(item->frameSink());
-    }
+    // The viewport item names its target (#1326); the scope observes it.
+    const auto target_id =
+        static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item));
+    RegisterPresentationTarget(
+        target_id,
+        PresentationTarget{.frame_sink                = item->frameSink(),
+                           .mask_coverage_sink        = item->maskCoverageSink(),
+                           .detail_mask_coverage_sink = item->detailMaskCoverageSink()},
+        /*observe_scope=*/true);
+    viewport_destroyed_connection_ =
+        connect(item, &QObject::destroyed, this, [this, target_id] {
+          if (presentation_target_id_ == target_id) {
+            UnregisterPresentationTarget();
+          }
+        });
     SyncViewportIdentity();
     SyncViewportDisplayConfig();
     // Forward the presented frame's resolved geometry to the interaction
@@ -1502,8 +1517,6 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
       session_backend_->SetPresentationSinkId(
           static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item)));
     }
-  } else if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(nullptr);
   }
   emit PresentationBindingChanged();
 }
@@ -1640,12 +1653,16 @@ void EditorSessionController::unbindPresentationViewport() {
     QObject::disconnect(presentation_suspended_connection_);
     presentation_suspended_connection_ = {};
   }
+  if (viewport_destroyed_connection_) {
+    QObject::disconnect(viewport_destroyed_connection_);
+    viewport_destroyed_connection_ = {};
+  }
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    // Suspended first: a frame in flight that waits for the scene graph fails at once, so the
+    // target can go without waiting for the GUI thread.
     item->suspendPresentation();
   }
-  if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(nullptr);
-  }
+  UnregisterPresentationTarget();
   presentation_viewport_.clear();
   if (session_backend_) {
     session_backend_->SetPresentationSinkId(0);
@@ -1672,10 +1689,10 @@ auto EditorSessionController::BindHeadlessPresentationSink(alcedo::IFrameSink* s
   if (session_backend_ == nullptr || sink == nullptr || width <= 0 || height <= 0) {
     return false;
   }
-  headless_presentation_sink_ = sink;
   // The same identity rule as bindPresentationViewport: the sink address names the target.
-  session_backend_->SetPresentationSinkId(
-      static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink)));
+  const auto id = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  RegisterPresentationTarget(id, PresentationTarget{.frame_sink = sink}, /*observe_scope=*/false);
+  session_backend_->SetPresentationSinkId(id);
   session_backend_->SetPresentationSize(width, height);
   emit PresentationBindingChanged();
   return true;
@@ -1686,38 +1703,33 @@ auto EditorSessionController::presentation_viewport() const -> QObject* {
 }
 
 auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return headless_presentation_sink_;
-  }
-  // Production attach path: resolve the bound QML viewport to its direct sink.
-  // Pipeline code must call this (not construct a parallel sink).
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  if (!item) {
-    return nullptr;
-  }
-  if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(item->frameSink());
-    return scope_controller_->frame_sink();
-  }
-  return item->frameSink();
+  return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
 
-auto EditorSessionController::presentation_mask_coverage_sink() const
-    -> alcedo::IMaskCoverageSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return nullptr;
-  }
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  return item ? item->maskCoverageSink() : nullptr;
+auto EditorSessionController::presentation_view_region() const
+    -> std::optional<alcedo::ViewportRenderRegion> {
+  return presentation_registry_->ViewportRenderRegion(presentation_registry_->primary_target());
 }
 
-auto EditorSessionController::presentation_detail_mask_coverage_sink() const
-    -> alcedo::IMaskCoverageSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return nullptr;
+void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSinkId id,
+                                                         PresentationTarget         target,
+                                                         bool observe_scope) {
+  UnregisterPresentationTarget();
+  if (!presentation_registry_->Register(id, target)) {
+    return;
   }
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  return item ? item->detailMaskCoverageSink() : nullptr;
+  presentation_target_id_ = id;
+  if (observe_scope) {
+    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
+  }
+  presentation_registry_->SetPrimaryTarget(id);
+}
+
+void EditorSessionController::UnregisterPresentationTarget() {
+  if (presentation_target_id_ == 0) {
+    return;
+  }
+  presentation_registry_->Unregister(std::exchange(presentation_target_id_, 0));
 }
 
 auto EditorSessionController::render_busy() const -> bool {
@@ -1883,9 +1895,7 @@ void EditorSessionController::submitViewChange(int kind) {
   // viewStateChanged), so the region matches the just-applied view (D5).
   std::optional<alcedo::ViewportRenderRegion> region{std::nullopt};
   if (reason == alcedo::EditorRenderReason::DetailRefresh) {
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
-    }
+    region = presentation_view_region();
   }
   session_backend_->RequestViewChange(reason, std::move(region));
 }
@@ -2346,9 +2356,7 @@ void EditorSessionController::CloseComparison(bool refresh_current_view) {
   }
   std::optional<alcedo::ViewportRenderRegion> region;
   if (refresh_current_view) {
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
-    }
+    region = presentation_view_region();
   }
   (void)session_backend_->CloseComparison(refresh_current_view, std::move(region));
 }

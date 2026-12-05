@@ -515,6 +515,17 @@ alcedo_ui_gtest_discover_tests(EditorSessionRenderSchedulerPortTest
   PROPERTIES LABELS "editor_session")
 alcedo_register_test_target(EditorSessionRenderSchedulerPortTest ui)
 
+add_executable(PresentationRegistryTest
+    ${ALCEDO_TEST_ROOT}/ui/presentation_registry_test.cpp)
+target_include_directories(PresentationRegistryTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(PresentationRegistryTest
+  AlbumBackendLib
+  GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(PresentationRegistryTest
+  TEST_PREFIX "PresentationRegistryTest."
+  PROPERTIES LABELS "editor_session")
+alcedo_register_test_target(PresentationRegistryTest ui)
+
 # Resource and timing evidence of a comparison pair of a large Bayer RAW on the editor executor
 # (CUDA). Same LibRaw include order as the port test.
 add_executable(EditorComparisonLargeRawPairTest

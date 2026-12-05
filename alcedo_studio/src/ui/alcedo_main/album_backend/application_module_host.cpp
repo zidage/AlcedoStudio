@@ -665,17 +665,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
           });
   editor_session_->SetCopiedPackageAvailable(adjustment_transfer_->package_available());
   if (editor_session_scheduler_) {
-    editor_session_scheduler_->SetSinkResolver([this]() -> alcedo::IFrameSink* {
-      return editor_session_ ? editor_session_->presentation_frame_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetMaskCoverageSinkResolver([this]() -> alcedo::IMaskCoverageSink* {
-      return editor_session_ ? editor_session_->presentation_mask_coverage_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetDetailMaskCoverageSinkResolver(
-        [this]() -> alcedo::IMaskCoverageSink* {
-          return editor_session_ ? editor_session_->presentation_detail_mask_coverage_sink()
-                                 : nullptr;
-        });
+    // Frames present to the target their intent names; coverage to the primary target (#1326).
+    editor_session_scheduler_->SetPresentationRegistry(editor_session_->presentation_registry());
   }
   // An export and semantic generation render on their own executors. The editor releases its GPU
   // resources before either allocates, and allocates them again on its next frame after the last

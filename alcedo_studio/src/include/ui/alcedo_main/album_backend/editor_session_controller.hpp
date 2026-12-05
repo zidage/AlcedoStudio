@@ -38,6 +38,7 @@
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
+#include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
@@ -493,21 +494,21 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto mask_creation_last_removed_mask_id() const -> alcedo::MaskId;
   [[nodiscard]] auto mask_creation_commands_pending() const -> bool;
 
-  // Production pipeline entry: resolves the bound viewport through the scope tap.
-  // Returns null when unbound or the object is not an EditorViewportItem.
-  // Callers must re-resolve after PresentationBindingChanged / StateChanged.
+  /// The head of the frame chain of the primary presentation target: the scope tap in front of
+  /// the bound viewport, or the headless sink. Null when no target is bound. Callers must read
+  /// it again after PresentationBindingChanged / StateChanged.
   [[nodiscard]] auto presentation_frame_sink() const -> alcedo::IFrameSink*;
-  /// Coverage channel of the bound viewport (SM8.5), or null when unbound or headless. Same
-  /// re-resolution rule as @ref presentation_frame_sink.
-  [[nodiscard]] auto presentation_mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
-  /// Coverage channel of the detail ROI of the bound viewport (Mask ranges D10), or null when
-  /// unbound or headless. Same re-resolution rule as @ref presentation_frame_sink.
-  [[nodiscard]] auto presentation_detail_mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
-  /// Headless host: binds @p sink as the presentation target without a QML viewport. The sink
-  /// address becomes the presentation sink id and @p width x @p height the presentation size,
-  /// so that an opened image can reach Interactive. Call on the GUI thread before the first
-  /// image opens. @p sink must outlive the editor session. Returns false when no session
-  /// backend is attached.
+  /// The presentation targets of the editor (#1326). The controller registers the bound viewport
+  /// or the headless sink as the primary target; the render port presents to the target that the
+  /// intent of a frame names. Lives as long as this controller.
+  [[nodiscard]] auto presentation_registry() const -> std::shared_ptr<PresentationRegistry> {
+    return presentation_registry_;
+  }
+  /// Headless host: registers @p sink as the primary presentation target without a QML viewport
+  /// and without the scope tap. The sink address becomes the presentation sink id and @p width x
+  /// @p height the presentation size, so that an opened image can reach Interactive. Call on the
+  /// GUI thread before the first image opens. @p sink must outlive the editor session. Returns
+  /// false when no session backend is attached.
   [[nodiscard]] auto BindHeadlessPresentationSink(alcedo::IFrameSink* sink, int width, int height)
       -> bool;
 
@@ -568,6 +569,16 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// Publish renderProgress from the backend when it changed (DN14).
   void                     SyncRenderProgress();
   void                     SyncViewportDisplayConfig();
+  /// Register @p target as the primary presentation target under @p id, after the target this
+  /// controller registered before goes. @p observe_scope attaches the scope tap to it.
+  void                     RegisterPresentationTarget(alcedo::PresentationSinkId id,
+                                                      PresentationTarget         target,
+                                                      bool                       observe_scope);
+  /// Unregister the target this controller registered; waits for the frame in flight to it.
+  void                     UnregisterPresentationTarget();
+  /// The render region of a detail frame of the primary target, or nullopt without a target.
+  [[nodiscard]] auto       presentation_view_region() const
+      -> std::optional<alcedo::ViewportRenderRegion>;
   void                     SyncAlbumHdrFlagFromSnapshot();
   /// Show the open photo's edit state (head commit time and name of the active Version) on
   /// its Library card and filmstrip tile. Runs once per history revision, so a commit, an
@@ -680,8 +691,6 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                 camera_model_;
   QString                 image_file_name_;
   QPointer<QObject>       presentation_viewport_;
-  // Set once by BindHeadlessPresentationSink before the first render; read by render workers.
-  alcedo::IFrameSink*     headless_presentation_sink_ = nullptr;
   QPointer<QObject>       interaction_controller_;
   QMetaObject::Connection interaction_view_change_connection_;
   QMetaObject::Connection interaction_policy_connection_;
@@ -690,7 +699,15 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QMetaObject::Connection presentation_suspended_connection_;
   // Presents the coverage preview again when the viewport dropped it with its QRhi resources.
   QMetaObject::Connection mask_coverage_lost_connection_;
+  // Unregisters the target of a viewport destroyed without unbindPresentationViewport.
+  QMetaObject::Connection viewport_destroyed_connection_;
   mutable std::unique_ptr<EditorScopeController> scope_controller_;
+  /// Shared with the render port, which may hold it past this controller; the controller
+  /// unregisters its target and the scope tap in its destructor.
+  std::shared_ptr<PresentationRegistry> presentation_registry_ =
+      std::make_shared<PresentationRegistry>();
+  /// The target this controller registered (the bound viewport or headless sink), or 0.
+  alcedo::PresentationSinkId            presentation_target_id_ = 0;
   std::unique_ptr<EditorCurveHistogramController> curve_histogram_controller_;
   std::unique_ptr<EditorMaskCreationAdapter>     mask_creation_;
   std::shared_ptr<alcedo::MaskThumbnailService>  mask_thumbnail_service_;
