@@ -30,6 +30,10 @@ class EditorViewportItem;
 // Metal: zero-copy SubmitMetalFrame. The pipeline retains an MTLTexture* on the
 // Metal device; the sink queues it with its owner, and EditorViewportRenderer
 // imports via QRhiTexture::createFrom (no host staging).
+//
+// Each photo slot of the viewport has one sink (#1326 step 2). The sink writes into the present
+// queue of its slot, checks frames against the image session of its slot, and reports the render
+// region of the view state of its slot.
 class DirectFrameSink final : public alcedo::IFrameSink {
  public:
   // Zero-copy GPU present payload for backends that publish their own texture
@@ -54,8 +58,11 @@ class DirectFrameSink final : public alcedo::IFrameSink {
     }
   };
 
-  explicit DirectFrameSink(EditorViewportItem* item);
+  /// The sink of photo slot @p photo_slot of @p item.
+  DirectFrameSink(EditorViewportItem* item, int photo_slot);
   ~DirectFrameSink() override;
+
+  [[nodiscard]] auto photo_slot() const -> int { return photo_slot_; }
 
   void EnsureSize(int width, int height) override;
   auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
@@ -100,6 +107,10 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   void ClearMappedSlot();
 
  private:
+  /// The present queue, session epoch, and image identity of the photo slot of the sink.
+  [[nodiscard]] auto Queue() const -> DirectPresentQueue*;
+  [[nodiscard]] auto SessionEpoch() const -> std::uint64_t;
+  [[nodiscard]] auto ImageIdentity() const -> std::uint64_t;
   [[nodiscard]] auto MakeSizeRequestLocked() const -> DirectPresentQueue::SizeRequest;
   auto ReserveWritableSlot(int width, int height) -> std::optional<int>;
   [[nodiscard]] auto IsMetalPresentPath() const -> bool;
@@ -107,7 +118,8 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   static auto LayerIndexForRole(FrameRole role) -> std::size_t;
   [[nodiscard]] auto AcceptSubmissionRequestId(std::uint64_t request_id) -> bool;
 
-  EditorViewportItem* item_ = nullptr;
+  EditorViewportItem* item_       = nullptr;
+  int                 photo_slot_ = 0;
   mutable std::mutex mutex_;
   int width_ = 0;
   int height_ = 0;

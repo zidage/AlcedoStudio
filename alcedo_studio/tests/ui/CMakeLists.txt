@@ -2702,6 +2702,31 @@ alcedo_ui_gtest_discover_tests(EditorViewportSuspensionTest
     PROPERTIES LABELS "editor_rhi;presentation")
 alcedo_register_test_target(EditorViewportSuspensionTest ui)
 
+# #1326 step 2: the photo slot regions of the viewport, and the frames, sessions, geometry, and
+# render region of each photo slot through its own sink and queue.
+add_executable(ViewportPhotoSlotsTest
+    ${ALCEDO_TEST_ROOT}/ui/viewport_photo_slots_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
+)
+target_include_directories(ViewportPhotoSlotsTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(ViewportPhotoSlotsTest
+    PRIVATE
+        EditorRhiViewport
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Test
+        Qt6::Quick
+        Qt6::Widgets
+)
+alcedo_ui_gtest_discover_tests(ViewportPhotoSlotsTest
+    TEST_PREFIX "ViewportPhotoSlotsTest."
+    PROPERTIES LABELS "editor_rhi;presentation")
+alcedo_register_test_target(ViewportPhotoSlotsTest ui)
+
 # SM8.5: the coverage presentation channel with real native targets, a real QRhi, and a real
 # render device. The backend comes from ALCEDO_TEST_EDITOR_BACKEND (one process per test).
 add_executable(MaskCoveragePresentationTest

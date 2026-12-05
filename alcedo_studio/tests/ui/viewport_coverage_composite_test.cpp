@@ -1177,6 +1177,175 @@ TEST_F(ViewportDisplayTableTest, LinearEncodingTableUsesInputExponent) {
   ExpectNodeValues(output, edge, *table, 1, 1e-4);
 }
 
+// #1326 step 2: one render pass draws the photo slots of the viewport. Each slot photo has the
+// size of the area of its slot, so it is drawn 1:1; the expected pixels are the photo texels.
+
+class ViewportPhotoSlotCompositeTest : public ViewportCoverageCompositeTest {
+ protected:
+  /// The texel values of a slot photo: red is the column fraction (x + 0.5) / width, so a pixel
+  /// tells which photo column it shows; green and blue name the slot.
+  struct SlotColor {
+    float green = 0.0f;
+    float blue  = 0.0f;
+  };
+  static constexpr SlotColor kSlotA{0.2f, 0.1f};
+  static constexpr SlotColor kSlotB{0.7f, 0.9f};
+
+  auto                       ColumnPhoto(QSize size, SlotColor color) -> QRhiTexture* {
+    std::vector<float> rgba;
+    rgba.reserve(static_cast<std::size_t>(size.width()) * size.height() * 4);
+    for (int y = 0; y < size.height(); ++y) {
+      for (int x = 0; x < size.width(); ++x) {
+        rgba.push_back((static_cast<float>(x) + 0.5f) / static_cast<float>(size.width()));
+        rgba.push_back(color.green);
+        rgba.push_back(color.blue);
+        rgba.push_back(1.0f);
+      }
+    }
+    return Upload(size.width(), size.height(), rgba);
+  }
+
+  /// The draws of @p layout on a target of @p size, as EditorViewportRenderer::render builds
+  /// them: slot i shows @p photos[i] (null: no photo) of the size of the area of the slot.
+  static auto SlotDraws(QSize size, const ViewportSlotLayout& layout,
+                        std::array<QRhiTexture*, kViewportPhotoSlotCount> photos)
+      -> std::vector<ViewportCompositePass::SlotDraw> {
+    std::vector<ViewportCompositePass::SlotDraw> draws;
+    for (const auto& region : ComputeViewportSlotRegions(size, layout)) {
+      ViewportCompositeLayout slot_layout;
+      slot_layout.target_size = region.area.size();
+      slot_layout.primary     = {
+          region.area.width(), region.area.height(), FramePresentationMode::FullFrame, {}};
+      draws.push_back({{photos[static_cast<std::size_t>(region.slot)], nullptr, nullptr, nullptr},
+                       BuildViewportCompositeUniforms(slot_layout),
+                       region.area,
+                       region.visible});
+    }
+    return draws;
+  }
+
+  /// Compare pixel (@p x, @p y) of @p output (@p width columns) with the texel of column
+  /// @p column of a photo of @p photo_width columns in @p color, or with black when @p color is
+  /// empty.
+  static void ExpectPixel(const std::vector<float>& output, int width, int x, int y,
+                          std::optional<SlotColor> color, int column, int photo_width,
+                          int& failures) {
+    if (failures >= 8) {
+      return;
+    }
+    const auto  i        = (static_cast<std::size_t>(y) * width + x) * 4;
+    const float fraction = (static_cast<float>(column) + 0.5f) / static_cast<float>(photo_width);
+    const float red      = color.has_value() ? fraction : 0.0f;
+    const float green    = color.has_value() ? color->green : 0.0f;
+    const float blue     = color.has_value() ? color->blue : 0.0f;
+    const bool  matching = std::abs(output[i] - red) <= 1e-4f &&
+                          std::abs(output[i + 1] - green) <= 1e-4f &&
+                          std::abs(output[i + 2] - blue) <= 1e-4f && output[i + 3] == 1.0f;
+    if (!matching) {
+      ADD_FAILURE() << "pixel (" << x << ", " << y << ") drawn (" << output[i] << ", "
+                    << output[i + 1] << ", " << output[i + 2] << ", " << output[i + 3]
+                    << "), expected (" << red << ", " << green << ", " << blue << ", 1)";
+      ++failures;
+    }
+  }
+};
+
+TEST_F(ViewportPhotoSlotCompositeTest, DividerShowsEachSlotOnItsSideOfTheDividerColumn) {
+  const QSize size(64, 16);
+  auto*       photo_a = ColumnPhoto(size, kSlotA);
+  auto*       photo_b = ColumnPhoto(size, kSlotB);
+  for (const bool swap : {false, true}) {
+    ViewportSlotLayout layout;
+    layout.arrangement      = ViewportSlotArrangement::Divider;
+    layout.split            = ViewportSlotSplit::LeftRight;
+    layout.divider_position = 0.25f;
+    layout.swap             = swap;
+    const auto draws        = SlotDraws(size, layout, {photo_a, photo_b});
+    ASSERT_EQ(draws.size(), 2u);
+    ViewportCompositeOutcome outcome = ViewportCompositeOutcome::Failed;
+    const auto               output  = CompositeSlots(size, draws, &outcome);
+    ASSERT_EQ(outcome, ViewportCompositeOutcome::Drawn) << pass_.LastError();
+    ASSERT_EQ(output.size(), static_cast<std::size_t>(size.width()) * size.height() * 4);
+    // Both slots fill the whole viewport with the same view: each pixel shows its own column of
+    // the photo of its side. The divider is at column round(0.25 × 64) = 16.
+    const SlotColor left     = swap ? kSlotB : kSlotA;
+    const SlotColor right    = swap ? kSlotA : kSlotB;
+    int             failures = 0;
+    for (int y = 0; y < size.height(); ++y) {
+      for (int x = 0; x < size.width(); ++x) {
+        ExpectPixel(output, size.width(), x, y, x < 16 ? left : right, x, size.width(), failures);
+      }
+    }
+  }
+}
+
+TEST_F(ViewportPhotoSlotCompositeTest, TopBottomDividerShowsTheFirstSlotInTheTopRows) {
+  const QSize        size(16, 40);
+  auto*              photo_a = ColumnPhoto(size, kSlotA);
+  auto*              photo_b = ColumnPhoto(size, kSlotB);
+  ViewportSlotLayout layout;
+  layout.arrangement               = ViewportSlotArrangement::Divider;
+  layout.split                     = ViewportSlotSplit::TopBottom;
+  layout.divider_position          = 0.7f;
+  ViewportCompositeOutcome outcome = ViewportCompositeOutcome::Failed;
+  const auto output = CompositeSlots(size, SlotDraws(size, layout, {photo_a, photo_b}), &outcome);
+  ASSERT_EQ(outcome, ViewportCompositeOutcome::Drawn) << pass_.LastError();
+  // The divider is at row round(0.7 × 40) = 28, counted from the top on every graphics API.
+  int failures = 0;
+  for (int y = 0; y < size.height(); ++y) {
+    for (int x = 0; x < size.width(); ++x) {
+      ExpectPixel(output, size.width(), x, y, y < 28 ? kSlotA : kSlotB, x, size.width(), failures);
+    }
+  }
+}
+
+TEST_F(ViewportPhotoSlotCompositeTest, SideBySideDrawsEachSlotPhotoInItsOwnHalf) {
+  const QSize        size(64, 16);
+  const QSize        half(32, 16);
+  auto*              photo_a = ColumnPhoto(half, kSlotA);
+  auto*              photo_b = ColumnPhoto(half, kSlotB);
+  ViewportSlotLayout layout;
+  layout.arrangement               = ViewportSlotArrangement::SideBySide;
+  layout.split                     = ViewportSlotSplit::LeftRight;
+  ViewportCompositeOutcome outcome = ViewportCompositeOutcome::Failed;
+  const auto output = CompositeSlots(size, SlotDraws(size, layout, {photo_a, photo_b}), &outcome);
+  ASSERT_EQ(outcome, ViewportCompositeOutcome::Drawn) << pass_.LastError();
+  // Each half shows the whole photo of its slot: column x of the right half is photo column
+  // x - 32.
+  int failures = 0;
+  for (int y = 0; y < size.height(); ++y) {
+    for (int x = 0; x < size.width(); ++x) {
+      if (x < 32) {
+        ExpectPixel(output, size.width(), x, y, kSlotA, x, half.width(), failures);
+      } else {
+        ExpectPixel(output, size.width(), x, y, kSlotB, x - 32, half.width(), failures);
+      }
+    }
+  }
+}
+
+TEST_F(ViewportPhotoSlotCompositeTest, SlotWithoutPhotoKeepsTheClearColor) {
+  const QSize        size(64, 16);
+  auto*              photo_a = ColumnPhoto(size, kSlotA);
+  ViewportSlotLayout layout;
+  layout.arrangement               = ViewportSlotArrangement::Divider;
+  layout.divider_position          = 0.5f;
+  ViewportCompositeOutcome outcome = ViewportCompositeOutcome::Failed;
+  const auto output = CompositeSlots(size, SlotDraws(size, layout, {photo_a, nullptr}), &outcome);
+  ASSERT_EQ(outcome, ViewportCompositeOutcome::Drawn) << pass_.LastError();
+  int failures = 0;
+  for (int y = 0; y < size.height(); ++y) {
+    for (int x = 0; x < size.width(); ++x) {
+      ExpectPixel(output, size.width(), x, y,
+                  x < 32 ? std::optional<SlotColor>(kSlotA) : std::nullopt, x, size.width(),
+                  failures);
+    }
+  }
+  // Without any photo the pass reports NoPhoto and draws nothing.
+  (void)CompositeSlots(size, SlotDraws(size, layout, {nullptr, nullptr}), &outcome);
+  EXPECT_EQ(outcome, ViewportCompositeOutcome::NoPhoto);
+}
+
 }  // namespace
 }  // namespace alcedo::editor_rhi
 

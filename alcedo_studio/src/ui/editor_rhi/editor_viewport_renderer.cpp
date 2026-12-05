@@ -93,6 +93,9 @@ auto RoleToLeaseLayer(FrameRole role) -> LeaseFrameLayer {
 }  // namespace
 
 EditorViewportRenderer::EditorViewportRenderer() {
+  for (std::size_t index = 0; index < slots_.size(); ++index) {
+    slots_[index].index = static_cast<int>(index);
+  }
   // The composite binds the displayed coverage texture; drop the bindings before it is destroyed.
   coverage_layer_.SetTextureReleaseObserver(
       [this](const QRhiTexture* texture) { composite_.ForgetTexture(texture); });
@@ -102,10 +105,12 @@ EditorViewportRenderer::EditorViewportRenderer() {
 
 EditorViewportRenderer::~EditorViewportRenderer() {
   QObject::disconnect(frame_end_connection_);
-  if (present_queue_) {
-    // Renderer lifetime, not QWindow exposure, defines whether native target
-    // requests can be serviced.
-    present_queue_->SetConsumerAvailable(false);
+  for (auto& slot : slots_) {
+    if (slot.present_queue) {
+      // Renderer lifetime, not QWindow exposure, defines whether native target
+      // requests can be serviced.
+      slot.present_queue->SetConsumerAvailable(false);
+    }
   }
   if (coverage_queue_) {
     coverage_queue_->SetConsumerAvailable(false);
@@ -138,7 +143,7 @@ auto EditorViewportRenderer::layerForRole(FrameRole role) const -> LayerId {
 
 void EditorViewportRenderer::destroyResource(QRhiTexture*& resource) { DestroyRhi(resource); }
 
-void EditorViewportRenderer::releaseLayer(LayerState& layer) {
+void EditorViewportRenderer::releaseLayer(PhotoSlotState& slot, LayerState& layer) {
   // Shader bindings retain the imported QRhiTexture pointer. Invalidate them
   // before destroying a layer texture so a view-driven stale-detail release is
   // safe even when no replacement frame is available yet.
@@ -156,12 +161,12 @@ void EditorViewportRenderer::releaseLayer(LayerState& layer) {
   if (layer.imported) {
     NativeResourceCounters::Instance().OnDestroyImportedQRhiTexture();
   }
-  if (layer.slot_index >= 0 && present_queue_) {
+  if (layer.slot_index >= 0 && slot.present_queue) {
     if (adapter_ && layer.imported) {
       // Vulkan: the producer writes the image again only after the frames that sampled it.
       adapter_->NoteRendererRelease(layer.imported_native_handle);
     }
-    present_queue_->CompleteRendererRead(layer.slot_index);
+    slot.present_queue->CompleteRendererRead(layer.slot_index);
   }
   // Drop producer-owned Metal (etc.) texture retain after QRhi wrapper is gone.
   layer.imported_owner.reset();
@@ -169,19 +174,31 @@ void EditorViewportRenderer::releaseLayer(LayerState& layer) {
   layer                        = {};
 }
 
+void EditorViewportRenderer::releaseSlotLayers(PhotoSlotState& slot) {
+  for (auto& layer : slot.layers) {
+    releaseLayer(slot, layer);
+  }
+}
+
 void EditorViewportRenderer::releaseQueuedNatives() {
-  if (!present_queue_ || !adapter_) {
+  for (auto& slot : slots_) {
+    releaseQueuedNatives(slot);
+  }
+}
+
+void EditorViewportRenderer::releaseQueuedNatives(PhotoSlotState& slot) {
+  if (!slot.present_queue || !adapter_) {
     return;
   }
-  const auto released = present_queue_->DrainReleasedNatives();
+  const auto released = slot.present_queue->DrainReleasedNatives();
   for (const auto& native : released) {
-    auto it = std::find_if(owned_natives_.begin(), owned_natives_.end(),
+    auto it = std::find_if(slot.owned_natives.begin(), slot.owned_natives.end(),
                            [&](const WritableTargetLease& lease) {
                              return lease.native_handle == native.native_handle;
                            });
-    if (it != owned_natives_.end()) {
+    if (it != slot.owned_natives.end()) {
       adapter_->DestroyTarget(*it);
-      owned_natives_.erase(it);
+      slot.owned_natives.erase(it);
     }
   }
 }
@@ -208,14 +225,14 @@ void EditorViewportRenderer::connectFrameEnd(QQuickWindow* window) {
 }
 
 void EditorViewportRenderer::releaseResources() {
-  for (auto& layer : layers_) {
-    releaseLayer(layer);
+  for (auto& slot : slots_) {
+    releaseSlotLayers(slot);
+    slot.target_generation = 0;
+    if (slot.present_queue) {
+      slot.present_queue->InvalidateTargetGeneration();
+    }
+    releaseQueuedNatives(slot);
   }
-  target_generation_ = 0;
-  if (present_queue_) {
-    present_queue_->InvalidateTargetGeneration();
-  }
-  releaseQueuedNatives();
   // Device recreation or teardown: the coverage input and its targets go with the QRhi. The sinks
   // record a lost coverage; the next synchronize() reports it so that it is presented again.
   coverage_layer_.ReleaseWithDevice(adapter_.get());
@@ -297,15 +314,17 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     return;
   }
   connectFrameEnd(item_->window());
-  if (present_queue_ != item_->present_queue()) {
-    present_queue_     = item_->present_queue();
-    session_epoch_     = 0;
-    image_identity_    = 0;
-    target_generation_ = 0;
-    content_dirty_     = true;
+  for (auto& slot : slots_) {
+    const auto& queue = item_->photoSlotQueue(slot.index);
+    if (slot.present_queue != queue) {
+      slot.present_queue     = queue;
+      slot.session_epoch     = 0;
+      slot.image_identity    = 0;
+      slot.target_generation = 0;
+      content_dirty_         = true;
+    }
+    slot.present_queue->SetConsumerAvailable(item_->presentationRequested());
   }
-
-  present_queue_->SetConsumerAvailable(item_->presentationRequested());
   coverage_queue_ = item_->maskCoverageQueue();
   coverage_layer_.Attach(coverage_queue_, item_->maskCoverageSinkShared());
   coverage_queue_->SetConsumerAvailable(item_->presentationRequested());
@@ -315,22 +334,25 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
   // A QRhi release of this renderer or of the previous one dropped published coverage (#514).
   item_->reportLostMaskCoverage();
 
-  const auto next_session_epoch  = item_->sessionEpoch();
-  const auto next_image_identity = item_->imageIdentity();
-  if (next_session_epoch != session_epoch_ || next_image_identity != image_identity_) {
-    for (auto& layer : layers_) {
-      releaseLayer(layer);
+  for (auto& slot : slots_) {
+    const auto next_session_epoch  = item_->photoSlotSessionEpoch(slot.index);
+    const auto next_image_identity = item_->photoSlotImageIdentity(slot.index);
+    if (next_session_epoch == slot.session_epoch && next_image_identity == slot.image_identity) {
+      continue;
     }
-    releaseQueuedNatives();
-    if (item_->frameSink()) {
-      item_->frameSink()->ClearPendingImportedFrames();
+    // Stale-frame check of the slot: its layers of the previous session go; the layers of the
+    // other slot stay.
+    releaseSlotLayers(slot);
+    releaseQueuedNatives(slot);
+    item_->photoSlotFrameSink(slot.index)->ClearPendingImportedFrames();
+    if (slot.index == 0) {
+      // Coverage of the previous image closes before the new image is displayed.
+      coverage_layer_.Release();
+      detail_coverage_layer_.Release();
     }
-    // Coverage of the previous image closes before the new image is displayed.
-    coverage_layer_.Release();
-    detail_coverage_layer_.Release();
-    session_epoch_  = next_session_epoch;
-    image_identity_ = next_image_identity;
-    content_dirty_  = true;
+    slot.session_epoch  = next_session_epoch;
+    slot.image_identity = next_image_identity;
+    content_dirty_      = true;
   }
 
   if (coverage_layer_.ApplyClear()) {
@@ -343,30 +365,34 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
   // The pass uploads the table on the next render only when it is a new table.
   composite_.SetDisplayTransform(item_->displayTransform());
 
+  slot_layout_ = item_->photoSlotLayout();
+
   if (item_->takeAdjustmentFrameRequest()) {
     // The old QRhiWidget presenter kept one active full-frame slot and made the
     // other direct-present slots writable. The first QML port retained one slot
     // for every layer, so Interactive + Quality + Detail could consume all
     // three of the slots and force the next FAST_PREVIEW to wait for a scene-graph
     // pass. Keep the currently visible primary but release stale auxiliary
-    // layers before the producer starts its next frame.
-    const LayerState* visible_primary = selectedPrimaryLayer();
-    auto&             interactive     = layers_[layerIndex(LayerId::InteractivePrimary)];
-    auto&             quality         = layers_[layerIndex(LayerId::QualityBase)];
-    auto&             detail          = layers_[layerIndex(LayerId::DetailPatch)];
+    // layers before the producer starts its next frame. Adjustments edit the document of the
+    // editor slot, so only slot 0 makes room.
+    auto&             slot            = slots_[0];
+    const LayerState* visible_primary = selectedPrimaryLayer(slot);
+    auto&             interactive     = slot.layers[layerIndex(LayerId::InteractivePrimary)];
+    auto&             quality         = slot.layers[layerIndex(LayerId::QualityBase)];
+    auto&             detail          = slot.layers[layerIndex(LayerId::DetailPatch)];
     if (visible_primary != &interactive) {
-      releaseLayer(interactive);
+      releaseLayer(slot, interactive);
     }
     if (visible_primary != &quality) {
-      releaseLayer(quality);
+      releaseLayer(slot, quality);
     }
-    releaseLayer(detail);
+    releaseLayer(slot, detail);
     content_dirty_ = true;
   }
 
-  const auto next_view = item_->viewStateSnapshot();
-  if (next_session_epoch == session_epoch_ && next_image_identity == image_identity_) {
-    auto&      detail   = layers_[layerIndex(LayerId::DetailPatch)];
+  for (auto& slot : slots_) {
+    const auto next_view = item_->photoSlotViewState(slot.index);
+    auto&      detail    = slot.layers[layerIndex(LayerId::DetailPatch)];
     const auto next_roi = BuildNormalizedRoi(next_view.snapshot.viewport_render_region_cache);
     // A consumed detail frame owns one of the queue slots until its
     // layer is released. Once the view ROI changes it can no longer contribute
@@ -399,38 +425,38 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
                    .arg(detail.preview_metadata.source_roi_norm.height);
         qCDebug(editorPresentLog).noquote() << msg;
       }
-      releaseLayer(detail);
+      releaseLayer(slot, detail);
     }
+    slot.view_state = next_view;
   }
-  view_state_    = next_view;
   content_dirty_ = true;
 }
 
-void EditorViewportRenderer::fulfillTargetRequests() {
-  if (!present_queue_ || !adapter_ || !rhi_ || session_epoch_ == 0) {
+void EditorViewportRenderer::fulfillTargetRequests(PhotoSlotState& slot) {
+  if (!slot.present_queue || !adapter_ || !rhi_ || slot.session_epoch == 0) {
     return;
   }
-  auto requests = present_queue_->DrainSizeRequests();
+  auto requests = slot.present_queue->DrainSizeRequests();
   if (requests.empty()) {
     return;
   }
   qCDebug(editorPresentLog,
           "[EditorPresent] fulfilling %zu target request(s), image=%llu epoch=%llu",
-          requests.size(), static_cast<unsigned long long>(image_identity_),
-          static_cast<unsigned long long>(session_epoch_));
+          requests.size(), static_cast<unsigned long long>(slot.image_identity),
+          static_cast<unsigned long long>(slot.session_epoch));
 
-  if (target_generation_ == 0) {
-    present_queue_->InvalidateTargetGeneration();
-    target_generation_ = present_queue_->CurrentTargetGeneration();
+  if (slot.target_generation == 0) {
+    slot.present_queue->InvalidateTargetGeneration();
+    slot.target_generation = slot.present_queue->CurrentTargetGeneration();
   }
 
   // Deduplicate exact sizes for this pass (one lazy allocation per size).
   std::vector<DirectPresentQueue::SizeRequest> unique;
   for (const auto& request : requests) {
-    if (!request.valid() || request.session_epoch != session_epoch_) {
+    if (!request.valid() || request.session_epoch != slot.session_epoch) {
       continue;
     }
-    if (request.image_identity != 0 && request.image_identity != image_identity_) {
+    if (request.image_identity != 0 && request.image_identity != slot.image_identity) {
       continue;
     }
     const auto exists = std::any_of(unique.begin(), unique.end(), [&](const auto& other) {
@@ -445,8 +471,9 @@ void EditorViewportRenderer::fulfillTargetRequests() {
     // Match the proven QRhiWidget path: allocate the selected slot lazily.
     // The role picks the stale image that the producer chose to replace; no Ready frame is
     // superseded here.
-    auto prepare    = present_queue_->PrepareWrite(request.width, request.height, session_epoch_,
-                                                   image_identity_, request.frame_role, false);
+    auto prepare =
+        slot.present_queue->PrepareWrite(request.width, request.height, slot.session_epoch,
+                                         slot.image_identity, request.frame_role, false);
     int  slot_index = prepare.slot_index;
     if (slot_index < 0) {
       slot_index = request.preferred_slot >= 0 ? request.preferred_slot : 0;
@@ -457,15 +484,15 @@ void EditorViewportRenderer::fulfillTargetRequests() {
       continue;
     }
 
-    TargetGeneration generation{target_generation_, session_epoch_, request.layer_generation,
-                                image_identity_};
+    TargetGeneration generation{slot.target_generation, slot.session_epoch,
+                                request.layer_generation, slot.image_identity};
     auto lease = adapter_->CreateTarget(rhi_, QSize(request.width, request.height), generation,
                                         RoleToLeaseLayer(request.frame_role));
     if (!lease.has_value()) {
       target_error_ = adapter_->lastError();
       qCWarning(editorPresentLog, "[EditorPresent] target allocation failed %dx%d: %s",
                 request.width, request.height, target_error_.c_str());
-      present_queue_->FailSizeRequest(request);
+      slot.present_queue->FailSizeRequest(request);
       if (item_) {
         item_->setStatusText(QString::fromStdString(target_error_));
       }
@@ -482,13 +509,13 @@ void EditorViewportRenderer::fulfillTargetRequests() {
     native.sync_value        = lease->sync_value;
     native.adapter_cookie    = lease->native_handle;
 
-    if (!present_queue_->PublishCreatedSlot(slot_index, request.width, request.height, native,
-                                            session_epoch_, image_identity_)) {
+    if (!slot.present_queue->PublishCreatedSlot(slot_index, request.width, request.height, native,
+                                                slot.session_epoch, slot.image_identity)) {
       // Try another free slot index.
       bool published = false;
       for (int i = 0; i < DirectPresentQueue::kSlotCount; ++i) {
-        if (present_queue_->PublishCreatedSlot(i, request.width, request.height, native,
-                                               session_epoch_, image_identity_)) {
+        if (slot.present_queue->PublishCreatedSlot(i, request.width, request.height, native,
+                                                   slot.session_epoch, slot.image_identity)) {
           published = true;
           break;
         }
@@ -497,11 +524,11 @@ void EditorViewportRenderer::fulfillTargetRequests() {
         qCWarning(editorPresentLog, "[EditorPresent] queue rejected target %dx%d", request.width,
                   request.height);
         adapter_->DestroyTarget(*lease);
-        present_queue_->FailSizeRequest(request);
+        slot.present_queue->FailSizeRequest(request);
         continue;
       }
     }
-    owned_natives_.push_back(*lease);
+    slot.owned_natives.push_back(*lease);
     qCDebug(editorPresentLog, "[EditorPresent] published native target %dx%d slot=%d",
             request.width, request.height, slot_index);
     target_error_.clear();
@@ -510,14 +537,15 @@ void EditorViewportRenderer::fulfillTargetRequests() {
   publishDiagnosticsIfChanged();
 }
 
-void EditorViewportRenderer::consumeDirectFrames() {
-  if (!present_queue_ || !rhi_) {
+void EditorViewportRenderer::consumeDirectFrames(PhotoSlotState& slot) {
+  if (!slot.present_queue || !rhi_) {
     return;
   }
   constexpr FrameRole roles[] = {FrameRole::InteractivePrimary, FrameRole::QualityBase,
                                  FrameRole::DetailPatch};
   for (const auto role : roles) {
-    auto frame = present_queue_->ConsumeNewestReady(role, session_epoch_, image_identity_);
+    auto frame =
+        slot.present_queue->ConsumeNewestReady(role, slot.session_epoch, slot.image_identity);
     if (!frame.has_value()) {
       continue;
     }
@@ -537,8 +565,8 @@ void EditorViewportRenderer::consumeDirectFrames() {
                                 << " native=" << frame->slot.native.native_handle;
     }
 
-    auto& layer = layers_[layerIndex(layerForRole(role))];
-    releaseLayer(layer);
+    auto& layer = slot.layers[layerIndex(layerForRole(role))];
+    releaseLayer(slot, layer);
     const int native_layout = adapter_ ? adapter_->ImportedNativeLayout() : 0;
     auto*     texture =
         rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame->slot.width, frame->slot.height), 1);
@@ -555,7 +583,7 @@ void EditorViewportRenderer::consumeDirectFrames() {
       diag::NoteRenderE2eTerminal(frame->slot.preview_metadata.presentation_request_id,
                                   "qrhi-import-failed");
       destroyResource(texture);
-      present_queue_->CompleteRendererRead(frame->slot.index);
+      slot.present_queue->CompleteRendererRead(frame->slot.index);
       if (role == FrameRole::DetailPatch) {
         qCDebug(editorPresentLog) << "[ROI_TRACE][renderer-drop] request="
                                   << frame->slot.preview_metadata.presentation_request_id
@@ -599,12 +627,14 @@ void EditorViewportRenderer::consumeDirectFrames() {
   }
 }
 
-void EditorViewportRenderer::consumeHostFrames(QRhiResourceUpdateBatch* updates) {
-  if (!rhi_ || !updates || !item_ || !item_->frameSink()) {
+void EditorViewportRenderer::consumeHostFrames(PhotoSlotState&          slot,
+                                               QRhiResourceUpdateBatch* updates) {
+  if (!rhi_ || !updates || !item_ || !item_->photoSlotFrameSink(slot.index)) {
     return;
   }
 
-  auto pending = item_->frameSink()->DrainPendingHostFrames(session_epoch_, image_identity_);
+  auto pending = item_->photoSlotFrameSink(slot.index)
+                     ->DrainPendingHostFrames(slot.session_epoch, slot.image_identity);
   for (auto& frame : pending) {
     if (!frame || frame.width <= 0 || frame.height <= 0 || frame.row_bytes == 0) {
       continue;
@@ -633,8 +663,8 @@ void EditorViewportRenderer::consumeHostFrames(QRhiResourceUpdateBatch* updates)
     }
 
     diag::NoteRenderE2eConsumeBegin(request_id);
-    auto& layer = layers_[layerIndex(layerForRole(role))];
-    releaseLayer(layer);
+    auto& layer = slot.layers[layerIndex(layerForRole(role))];
+    releaseLayer(slot, layer);
 
     auto* texture = rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame.width, frame.height), 1);
     if (!texture || !texture->create()) {
@@ -686,11 +716,12 @@ void EditorViewportRenderer::consumeHostFrames(QRhiResourceUpdateBatch* updates)
   }
 }
 
-void EditorViewportRenderer::consumeImportedGpuFrames() {
-  if (!rhi_ || !item_ || !item_->frameSink()) {
+void EditorViewportRenderer::consumeImportedGpuFrames(PhotoSlotState& slot) {
+  if (!rhi_ || !item_ || !item_->photoSlotFrameSink(slot.index)) {
     return;
   }
-  auto pending = item_->frameSink()->DrainPendingImportedFrames(session_epoch_, image_identity_);
+  auto pending = item_->photoSlotFrameSink(slot.index)
+                     ->DrainPendingImportedFrames(slot.session_epoch, slot.image_identity);
   for (auto& frame : pending) {
     if (!frame.valid()) {
       continue;
@@ -716,7 +747,7 @@ void EditorViewportRenderer::consumeImportedGpuFrames() {
                                 << " native=" << frame.texture_handle;
     }
 
-    auto& layer = layers_[layerIndex(layerForRole(role))];
+    auto& layer = slot.layers[layerIndex(layerForRole(role))];
     // Same native object already bound for this layer: keep QRhi wrapper, refresh
     // metadata/owner only (zero-copy path can re-submit the same MTLTexture).
     if (layer.valid && layer.texture && layer.imported_native_handle == frame.texture_handle &&
@@ -744,7 +775,7 @@ void EditorViewportRenderer::consumeImportedGpuFrames() {
       continue;
     }
 
-    releaseLayer(layer);
+    releaseLayer(slot, layer);
     auto* texture = rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame.width, frame.height), 1);
     if (!texture ||
         !texture->createFrom({static_cast<quint64>(frame.texture_handle), frame.native_layout})) {
@@ -803,9 +834,10 @@ void EditorViewportRenderer::consumeImportedGpuFrames() {
   }
 }
 
-auto EditorViewportRenderer::selectedPrimaryLayer() const -> const LayerState* {
-  const auto& interactive = layers_[layerIndex(LayerId::InteractivePrimary)];
-  const auto& quality     = layers_[layerIndex(LayerId::QualityBase)];
+auto EditorViewportRenderer::selectedPrimaryLayer(const PhotoSlotState& slot) const
+    -> const LayerState* {
+  const auto& interactive = slot.layers[layerIndex(LayerId::InteractivePrimary)];
+  const auto& quality     = slot.layers[layerIndex(LayerId::QualityBase)];
   if (!interactive.valid && !quality.valid) {
     return nullptr;
   }
@@ -821,8 +853,9 @@ auto EditorViewportRenderer::selectedPrimaryLayer() const -> const LayerState* {
   }
   if (interactive.preview_metadata.presentation_request_id ==
           quality.preview_metadata.presentation_request_id &&
-      view_state_.prefer_interactive_primary) {
-    const auto current_roi = BuildNormalizedRoi(view_state_.snapshot.viewport_render_region_cache);
+      slot.view_state.prefer_interactive_primary) {
+    const auto current_roi =
+        BuildNormalizedRoi(slot.view_state.snapshot.viewport_render_region_cache);
     if (!current_roi.has_value() ||
         SameRoi(interactive.preview_metadata.source_roi_norm, *current_roi) ||
         interactive.presentation_mode == FramePresentationMode::FullFrame) {
@@ -846,33 +879,33 @@ auto EditorViewportRenderer::detailPatchAspectOk(const LayerState& detail,
 }
 
 void EditorViewportRenderer::traceDetailDecision(
-    const char* decision, const LayerState* detail, const LayerState* base,
-    const std::optional<FrameRoiRect>& current_roi) const {
+    const PhotoSlotState& slot, const char* decision, const LayerState* detail,
+    const LayerState* base, const std::optional<FrameRoiRect>& current_roi) const {
   const std::uint64_t request_id  = detail ? detail->preview_metadata.presentation_request_id : 0;
   const bool          has_roi     = detail && current_roi.has_value();
-  const bool          roi_changed = has_roi != last_detail_trace_has_roi_ ||
-                           (has_roi && !SameRoi(*current_roi, last_detail_trace_roi_));
-  const auto& transform    = view_state_.snapshot.view_transform;
-  const bool  view_changed = std::abs(transform.zoom - last_detail_trace_zoom_) > 1.0e-5f ||
-                            std::abs(transform.pan.x() - last_detail_trace_pan_x_) > 1.0e-5f ||
-                            std::abs(transform.pan.y() - last_detail_trace_pan_y_) > 1.0e-5f;
-  if (last_detail_trace_decision_ == decision && last_detail_trace_request_id_ == request_id &&
-      !roi_changed && !view_changed) {
+  const bool          roi_changed = has_roi != slot.last_detail_trace_has_roi ||
+                           (has_roi && !SameRoi(*current_roi, slot.last_detail_trace_roi));
+  const auto& transform    = slot.view_state.snapshot.view_transform;
+  const bool  view_changed = std::abs(transform.zoom - slot.last_detail_trace_zoom) > 1.0e-5f ||
+                            std::abs(transform.pan.x() - slot.last_detail_trace_pan_x) > 1.0e-5f ||
+                            std::abs(transform.pan.y() - slot.last_detail_trace_pan_y) > 1.0e-5f;
+  if (slot.last_detail_trace_decision == decision &&
+      slot.last_detail_trace_request_id == request_id && !roi_changed && !view_changed) {
     return;
   }
-  last_detail_trace_decision_   = decision;
-  last_detail_trace_request_id_ = request_id;
-  last_detail_trace_has_roi_    = has_roi;
-  last_detail_trace_zoom_       = transform.zoom;
-  last_detail_trace_pan_x_      = transform.pan.x();
-  last_detail_trace_pan_y_      = transform.pan.y();
-  if (has_roi) last_detail_trace_roi_ = *current_roi;
+  slot.last_detail_trace_decision   = decision;
+  slot.last_detail_trace_request_id = request_id;
+  slot.last_detail_trace_has_roi    = has_roi;
+  slot.last_detail_trace_zoom       = transform.zoom;
+  slot.last_detail_trace_pan_x      = transform.pan.x();
+  slot.last_detail_trace_pan_y      = transform.pan.y();
+  if (has_roi) slot.last_detail_trace_roi = *current_roi;
 
   if (!editorPresentLog().isDebugEnabled()) {
     return;
   }
-  const auto& quality     = layers_[layerIndex(LayerId::QualityBase)];
-  const auto& interactive = layers_[layerIndex(LayerId::InteractivePrimary)];
+  const auto& quality     = slot.layers[layerIndex(LayerId::QualityBase)];
+  const auto& interactive = slot.layers[layerIndex(LayerId::InteractivePrimary)];
   QString     msg =
       QStringLiteral(
           "[ROI_TRACE][renderer-decision] decision=%1 detail_request=%2 detail_valid=%3 "
@@ -884,14 +917,14 @@ void EditorViewportRenderer::traceDetailDecision(
           .arg(quality.valid ? quality.preview_metadata.presentation_request_id : 0)
           .arg(interactive.valid ? interactive.preview_metadata.presentation_request_id : 0)
           .arg(base ? base->preview_metadata.presentation_request_id : 0)
-          .arg(image_identity_)
-          .arg(session_epoch_)
+          .arg(slot.image_identity)
+          .arg(slot.session_epoch)
           .arg(transform.zoom)
           .arg(transform.pan.x())
           .arg(transform.pan.y())
-          .arg(view_state_.snapshot.render_reference_width)
-          .arg(view_state_.snapshot.render_reference_height);
-  const auto* selected_primary = selectedPrimaryLayer();
+          .arg(slot.view_state.snapshot.render_reference_width)
+          .arg(slot.view_state.snapshot.render_reference_height);
+  const auto* selected_primary = selectedPrimaryLayer(slot);
   if (selected_primary) {
     msg += QStringLiteral(" selected_primary_size=%1x%2 selected_primary_mode=%3")
                .arg(selected_primary->width)
@@ -923,7 +956,8 @@ void EditorViewportRenderer::traceDetailDecision(
   } else {
     msg += QStringLiteral(" current_roi=none");
   }
-  if (const auto& region = view_state_.snapshot.viewport_render_region_cache; region.has_value()) {
+  if (const auto& region = slot.view_state.snapshot.viewport_render_region_cache;
+      region.has_value()) {
     msg += QStringLiteral(" viewport_target=%1x%2 viewport_ref=%3x%4")
                .arg(region->target_width_)
                .arg(region->target_height_)
@@ -935,7 +969,7 @@ void EditorViewportRenderer::traceDetailDecision(
   qCDebug(editorPresentLog).noquote() << msg;
 }
 
-auto EditorViewportRenderer::hasVisibleDetailPatch() const -> bool {
+auto EditorViewportRenderer::hasVisibleDetailPatch(const PhotoSlotState& slot) const -> bool {
   // Phase 5D: the QML editor route does not use the legacy expected-detail
   // token handshake (EditorRenderCoordinator never calls a SetExpectedDetail
   // equivalent), so has_expected_detail_token / expected_detail_generation /
@@ -947,26 +981,27 @@ auto EditorViewportRenderer::hasVisibleDetailPatch() const -> bool {
   // and SameRoi rejects a detail whose source ROI no longer matches the
   // current viewport. That is sufficient — the token fields remain on
   // ViewerViewState only for the legacy QWidget viewer's own check.
-  if (!view_state_.allow_detail_patch) {
-    traceDetailDecision("detail-disabled", nullptr, nullptr, std::nullopt);
+  if (!slot.view_state.allow_detail_patch) {
+    traceDetailDecision(slot, "detail-disabled", nullptr, nullptr, std::nullopt);
     return false;
   }
-  const auto& quality     = layers_[layerIndex(LayerId::QualityBase)];
-  const auto& interactive = layers_[layerIndex(LayerId::InteractivePrimary)];
-  const auto& detail      = layers_[layerIndex(LayerId::DetailPatch)];
+  const auto& quality     = slot.layers[layerIndex(LayerId::QualityBase)];
+  const auto& interactive = slot.layers[layerIndex(LayerId::InteractivePrimary)];
+  const auto& detail      = slot.layers[layerIndex(LayerId::DetailPatch)];
   if (!detail.valid) {
-    traceDetailDecision("no-detail-layer", nullptr, nullptr, std::nullopt);
+    traceDetailDecision(slot, "no-detail-layer", nullptr, nullptr, std::nullopt);
     return false;
   }
   // Base and detail are separate render requests, so their request IDs cannot
   // be equal. Reject only a detail older than the currently selected primary;
   // otherwise composite it over the same-image full-frame quality/interactive
   // layer already filtered by ConsumeNewestReady.
-  const auto* newest_primary = selectedPrimaryLayer();
+  const auto* newest_primary = selectedPrimaryLayer(slot);
   if (newest_primary && newest_primary->preview_metadata.presentation_request_id >
                             detail.preview_metadata.presentation_request_id) {
-    const auto current_roi = BuildNormalizedRoi(view_state_.snapshot.viewport_render_region_cache);
-    traceDetailDecision("detail-older-than-primary", &detail, newest_primary, current_roi);
+    const auto current_roi =
+        BuildNormalizedRoi(slot.view_state.snapshot.viewport_render_region_cache);
+    traceDetailDecision(slot, "detail-older-than-primary", &detail, newest_primary, current_roi);
     return false;
   }
 
@@ -980,28 +1015,31 @@ auto EditorViewportRenderer::hasVisibleDetailPatch() const -> bool {
     base = &interactive;
   }
   if (!base /*|| !detailPatchAspectOk(detail, *base)*/) {
-    const auto current_roi = BuildNormalizedRoi(view_state_.snapshot.viewport_render_region_cache);
-    traceDetailDecision("no-full-frame-base", &detail, nullptr, current_roi);
+    const auto current_roi =
+        BuildNormalizedRoi(slot.view_state.snapshot.viewport_render_region_cache);
+    traceDetailDecision(slot, "no-full-frame-base", &detail, nullptr, current_roi);
     return false;
   }
-  const auto current_roi = BuildNormalizedRoi(view_state_.snapshot.viewport_render_region_cache);
+  const auto current_roi =
+      BuildNormalizedRoi(slot.view_state.snapshot.viewport_render_region_cache);
   if (!current_roi) {
-    traceDetailDecision("current-roi-missing", &detail, base, current_roi);
+    traceDetailDecision(slot, "current-roi-missing", &detail, base, current_roi);
     return false;
   }
   if (!SameRoi(detail.preview_metadata.source_roi_norm, *current_roi)) {
-    traceDetailDecision("roi-mismatch", &detail, base, current_roi);
+    traceDetailDecision(slot, "roi-mismatch", &detail, base, current_roi);
     return false;
   }
-  traceDetailDecision("visible", &detail, base, current_roi);
+  traceDetailDecision(slot, "visible", &detail, base, current_roi);
   return true;
 }
 
-auto EditorViewportRenderer::selectedDetailLayer() const -> const LayerState* {
-  if (!hasVisibleDetailPatch()) {
+auto EditorViewportRenderer::selectedDetailLayer(const PhotoSlotState& slot) const
+    -> const LayerState* {
+  if (!hasVisibleDetailPatch(slot)) {
     return nullptr;
   }
-  return &layers_[layerIndex(LayerId::DetailPatch)];
+  return &slot.layers[layerIndex(LayerId::DetailPatch)];
 }
 
 void EditorViewportRenderer::publishDiagnosticsIfChanged() {
@@ -1022,54 +1060,77 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
   // Targets are producer-driven. Matches the pre-refactor surface: create the
   // exact output slot requested by EnsureSize, with no speculative pool.
   // Metal skips shared-slot allocation and consumes zero-copy imports instead.
-  fulfillTargetRequests();
-  consumeDirectFrames();
-  consumeImportedGpuFrames();
-  auto* updates = rhi_->nextResourceUpdateBatch();
-  consumeHostFrames(updates);
-  if (adapter_) {
-    coverage_layer_.FulfillTargetRequests(rhi_, *adapter_, session_epoch_, image_identity_);
-    detail_coverage_layer_.FulfillTargetRequests(rhi_, *adapter_, session_epoch_, image_identity_);
+  for (auto& slot : slots_) {
+    fulfillTargetRequests(slot);
+    consumeDirectFrames(slot);
+    consumeImportedGpuFrames(slot);
   }
-  if (coverage_layer_.ConsumeNewest(rhi_, session_epoch_, image_identity_, updates)) {
+  auto* updates = rhi_->nextResourceUpdateBatch();
+  for (auto& slot : slots_) {
+    consumeHostFrames(slot, updates);
+  }
+  // The coverage channels belong to the image session of the editor slot.
+  const auto& editor_slot = slots_[0];
+  if (adapter_) {
+    coverage_layer_.FulfillTargetRequests(rhi_, *adapter_, editor_slot.session_epoch,
+                                          editor_slot.image_identity);
+    detail_coverage_layer_.FulfillTargetRequests(rhi_, *adapter_, editor_slot.session_epoch,
+                                                 editor_slot.image_identity);
+  }
+  if (coverage_layer_.ConsumeNewest(rhi_, editor_slot.session_epoch, editor_slot.image_identity,
+                                    updates)) {
     content_dirty_ = true;
   }
-  if (detail_coverage_layer_.ConsumeNewest(rhi_, session_epoch_, image_identity_, updates)) {
+  if (detail_coverage_layer_.ConsumeNewest(rhi_, editor_slot.session_epoch,
+                                           editor_slot.image_identity, updates)) {
     content_dirty_ = true;
   }
 
   command_buffer->resourceUpdate(updates);
 
-  const auto* primary_layer   = selectedPrimaryLayer();
-  const auto* detail_layer    = selectedDetailLayer();
-  auto*       coverage        = coverage_layer_.Texture();
-  auto*       detail_coverage = detail_layer ? detail_coverage_layer_.Texture() : nullptr;
+  // One draw per displayed photo slot, in the order of the arrangement.
+  const auto regions = ComputeViewportSlotRegions(render_target->pixelSize(), slot_layout_);
+  std::vector<ViewportCompositePass::SlotDraw> draws;
+  std::vector<const LayerState*>               drawn_primaries;
+  draws.reserve(regions.size());
+  drawn_primaries.reserve(regions.size());
+  for (const auto& region : regions) {
+    const auto& slot          = slots_[static_cast<std::size_t>(region.slot)];
+    const auto* primary_layer = selectedPrimaryLayer(slot);
+    const auto* detail_layer  = selectedDetailLayer(slot);
+    const bool  editor        = region.slot == 0;
+    auto*       coverage      = editor ? coverage_layer_.Texture() : nullptr;
+    auto* detail_coverage     = editor && detail_layer ? detail_coverage_layer_.Texture() : nullptr;
 
-  ViewportCompositeLayout layout;
-  layout.target_size = render_target->pixelSize();
-  if (primary_layer) {
-    layout.primary = {primary_layer->width, primary_layer->height,
-                      primary_layer->presentation_mode, primary_layer->geometry};
-    layout.zoom    = view_state_.snapshot.view_transform.zoom;
-    layout.pan_x   = view_state_.snapshot.view_transform.pan.x();
-    layout.pan_y   = view_state_.snapshot.view_transform.pan.y();
-  }
-  if (detail_layer) {
-    layout.detail_roi = detail_layer->preview_metadata.source_roi_norm;
-  }
-  if (coverage != nullptr) {
-    layout.coverage_geometry = &coverage_layer_.Presentation().geometry;
-  }
-  if (detail_coverage != nullptr) {
-    layout.detail_coverage_geometry = &detail_coverage_layer_.Presentation().geometry;
-  }
-  layout.coverage_style = coverage_style_;
+    ViewportCompositeLayout layout;
+    layout.target_size = region.area.size();
+    if (primary_layer) {
+      layout.primary = {primary_layer->width, primary_layer->height,
+                        primary_layer->presentation_mode, primary_layer->geometry};
+      layout.zoom    = slot.view_state.snapshot.view_transform.zoom;
+      layout.pan_x   = slot.view_state.snapshot.view_transform.pan.x();
+      layout.pan_y   = slot.view_state.snapshot.view_transform.pan.y();
+    }
+    if (detail_layer) {
+      layout.detail_roi = detail_layer->preview_metadata.source_roi_norm;
+    }
+    if (coverage != nullptr) {
+      layout.coverage_geometry = &coverage_layer_.Presentation().geometry;
+    }
+    if (detail_coverage != nullptr) {
+      layout.detail_coverage_geometry = &detail_coverage_layer_.Presentation().geometry;
+    }
+    layout.coverage_style = coverage_style_;
 
-  const auto outcome =
-      composite_.Record(rhi_, command_buffer, render_target,
-                        {primary_layer ? primary_layer->texture : nullptr,
-                         detail_layer ? detail_layer->texture : nullptr, coverage, detail_coverage},
-                        BuildViewportCompositeUniforms(layout));
+    draws.push_back({{primary_layer ? primary_layer->texture : nullptr,
+                      detail_layer ? detail_layer->texture : nullptr, coverage, detail_coverage},
+                     BuildViewportCompositeUniforms(layout),
+                     region.area,
+                     region.visible});
+    drawn_primaries.push_back(primary_layer);
+  }
+
+  const auto outcome      = composite_.Record(rhi_, command_buffer, render_target, draws);
   const bool drew_primary = outcome == ViewportCompositeOutcome::Drawn;
   if (outcome == ViewportCompositeOutcome::Failed) {
     qCWarning(editorPresentLog, "[EditorPresent] %s", composite_.LastError().c_str());
@@ -1077,10 +1138,17 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
 
   // Composition metrics are renderer-owned diagnostics. They do not feed back
   // into request scheduling; FrameReady already completed the blocking job.
-  if (drew_primary && item_->present_queue()) {
-    const auto& slot = primary_layer->ready_frame.slot;
-    item_->present_queue()->NoteFrameComposed(slot.preview_metadata.presentation_request_id,
-                                              slot.session_epoch, slot.image_identity);
+  if (drew_primary) {
+    for (std::size_t index = 0; index < regions.size(); ++index) {
+      const auto* primary_layer = drawn_primaries[index];
+      if (primary_layer == nullptr) {
+        continue;
+      }
+      const auto& frame = primary_layer->ready_frame.slot;
+      item_->photoSlotQueue(regions[index].slot)
+          ->NoteFrameComposed(frame.preview_metadata.presentation_request_id, frame.session_epoch,
+                              frame.image_identity);
+    }
   }
 
   releaseQueuedNatives();
