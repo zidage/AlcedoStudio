@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -49,12 +50,34 @@ class ProjectPackageService {
                                         const std::filesystem::path& meta_path,
                                         const std::filesystem::path& db_path,
                                         QString* error_out) const -> bool;
+  /// Record the checksum returned by the verified unpack before publishing the live project.
+  void               SetOpenedPackageChecksum(uint64_t checksum);
+  /// Save the live project and record the checksum for a subsequent Maintenance operation.
+  [[nodiscard]] auto SaveProjectPackage(const std::filesystem::path& packed_path,
+                                        const std::filesystem::path& meta_path,
+                                        const std::filesystem::path& db_path, QString* error_out)
+      -> bool;
+  /// Save packages changed by Maintenance scans only if they are still based on the disk version.
+  /// Throws project_pack::PackedProjectChanged on conflict.
+  [[nodiscard]] auto SaveMaintenanceMarks(const std::filesystem::path& packed_path,
+                                          const std::filesystem::path& meta_path,
+                                          const std::filesystem::path& db_path, QString* error_out)
+      -> bool;
+  /// Hold package write exclusion and verify that the live project is based on the disk package.
+  [[nodiscard]] auto LockCurrentProjectPackage(const std::filesystem::path& packed_path,
+                                               QString*                     error_out) const
+      -> std::unique_ptr<QLockFile>;
   [[nodiscard]] auto UnpackProjectToWorkspace(const std::filesystem::path& packed_path,
                                               const std::filesystem::path& workspace_dir,
-                                              const QString& project_name,
-                                              std::filesystem::path* db_path_out,
-                                              std::filesystem::path* meta_path_out,
-                                              QString* error_out) const -> bool;
+                                              const QString&               project_name,
+                                              std::filesystem::path*       db_path_out,
+                                              std::filesystem::path*       meta_path_out,
+                                              QString*                     error_out,
+                                              uint64_t* opened_checksum = nullptr) const -> bool;
+
+ private:
+  // One service belongs to one live project. Access after load is under its package write lock.
+  std::optional<uint64_t> saved_package_checksum_;
 };
 
 }  // namespace alcedo

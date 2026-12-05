@@ -171,6 +171,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_INVOKABLE void   StartAcceleratorPreparation();
   Q_INVOKABLE void   AcknowledgeAcceleratorWarning();
   Q_INVOKABLE bool   LoadProject(const QString& metaFileUrlOrPath);
+  /// Used by Maintenance after a package conflict and explicit discard confirmation.
+  /// The current workspace stays open until the saved package loads. UI thread only.
+  bool               ReloadAfterMaintenanceConflict();
   Q_INVOKABLE bool   CreateProjectInFolder(const QString& folderUrlOrPath);
   Q_INVOKABLE bool   CreateProjectInFolderNamed(const QString& folderUrlOrPath,
                                                 const QString& projectName);
@@ -244,9 +247,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   // false on failure. A pre-check failure writes its reason to @p error and sets
   // @p fileRejected when the file itself is the cause. A refusal by ProjectHandler leaves
   // @p error empty; the handler already set the service message.
-  bool           StartPackedProjectLoad(const std::filesystem::path& projectPath,
-                                        ProjectEntryMode entryMode, i18n::LocalizedText* error,
-                                        bool* fileRejected);
+  bool StartPackedProjectLoad(const std::filesystem::path& projectPath, ProjectEntryMode entryMode,
+                              i18n::LocalizedText* error, bool* fileRejected,
+                              bool persistPrevious = true);
 
   ProjectHandler handler_;
 

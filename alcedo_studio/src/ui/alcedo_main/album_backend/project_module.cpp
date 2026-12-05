@@ -689,6 +689,24 @@ bool ProjectModule::LoadProject(const QString& metaFileUrlOrPath) {
   return false;
 }
 
+bool ProjectModule::ReloadAfterMaintenanceConflict() {
+  const auto&         current_path = handler_.package_path();
+  i18n::LocalizedText error;
+  bool                file_rejected = false;
+  if (!handler_.project_entered() || current_path.empty()) {
+    error = PL_TEXT("No project is loaded yet.");
+  } else if (lifecycle_hooks_.editor_session_busy && lifecycle_hooks_.editor_session_busy()) {
+    error = PL_TEXT("Return to the Library and wait for the editor before reopening the project.");
+  } else if (StartPackedProjectLoad(current_path, ProjectEntryMode::kEnter, &error, &file_rejected,
+                                    false)) {
+    return true;
+  }
+  if (!error.IsEmpty()) {
+    SetServiceMessageForCurrentProject(error);
+  }
+  return false;
+}
+
 bool ProjectModule::PreviewProject(const QString& projectUrlOrPath) {
   if (handler_.project_loading() || !ProjectSwitchBlockReason().isEmpty()) {
     return false;
@@ -787,7 +805,8 @@ bool ProjectModule::CloseProject(bool persist) {
 
 bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectPath,
                                            const ProjectEntryMode       entryMode,
-                                           i18n::LocalizedText* error, bool* fileRejected) {
+                                           i18n::LocalizedText* error, bool* fileRejected,
+                                           bool persistPrevious) {
   std::error_code ec;
   if (!std::filesystem::is_regular_file(projectPath, ec) || ec) {
     *fileRejected = true;
@@ -819,8 +838,9 @@ bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectP
   }
 
   // The loader thread unpacks the package, so the UI shows the loading state meanwhile.
-  const bool started = handler_.OpenPackedProject(
-      projectPath, workspace_dir, std::move(workspace_lock), project_name, entryMode);
+  const bool started =
+      handler_.OpenPackedProject(projectPath, workspace_dir, std::move(workspace_lock),
+                                 project_name, entryMode, persistPrevious);
   if (!started) {
     CleanupWorkspaceDirectory(workspace_dir);
   }
