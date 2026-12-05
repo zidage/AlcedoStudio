@@ -40,6 +40,8 @@
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
+#include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 namespace alcedo {
 class CommitGraph;
@@ -425,6 +427,16 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * open, so leaving the editor can always send it.
    */
   void               CloseComparison(bool refresh_current_view);
+  /**
+   * @brief Show the open comparison in the photo slots of the bound viewport (#1326 step 3).
+   *
+   * While @p active, the scope tap observes the comparison target (side B, photo slot 1), and the
+   * viewport draws its slots with @p layout. When it ends, the scope tap observes the editor
+   * target again and the viewport draws slot 0 alone. A layout change draws again with the
+   * presented frames and renders nothing. Without a bound viewport only the state is kept.
+   */
+  void               SetComparisonPresentation(bool                                    active,
+                                               const editor_rhi::ViewportSlotLayout& layout);
   // Forget the last-edited image so re-entering the editor does not resurrect a
   // deleted image or one from a prior project (Phase 4A-Fix).
   Q_INVOKABLE void   clearLastEditedImage();
@@ -574,11 +586,20 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     RegisterPresentationTarget(alcedo::PresentationSinkId id,
                                                       PresentationTarget         target,
                                                       bool                       observe_scope);
-  /// Unregister the target this controller registered; waits for the frame in flight to it.
+  /// Unregister the targets this controller registered (the primary target and the comparison
+  /// target); waits for the frames in flight to them.
   void                     UnregisterPresentationTarget();
+  /// Register photo slot 1 of @p item as the comparison target: side B of a comparison presents
+  /// there (#1326 step 3). The backend gets its id.
+  void                     RegisterComparisonTarget(editor_rhi::EditorViewportItem* item);
   /// The render region of a detail frame of the primary target, or nullopt without a target.
   [[nodiscard]] auto       presentation_view_region() const
       -> std::optional<alcedo::ViewportRenderRegion>;
+  /// A render-reference frame of photo slot @p slot of @p item was presented: map the view of
+  /// slot 1 to the new geometry, and render the detail regions of a zoomed view when a new
+  /// comparison pair or the editor document after a comparison arrived (#1326 step 3).
+  void                     OnPhotoSlotGeometryChanged(editor_rhi::EditorViewportItem* item,
+                                                      int                             slot);
   void                     SyncAlbumHdrFlagFromSnapshot();
   /// Show the open photo's edit state (head commit time and name of the active Version) on
   /// its Library card and filmstrip tile. Runs once per history revision, so a commit, an
@@ -695,6 +716,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QMetaObject::Connection interaction_view_change_connection_;
   QMetaObject::Connection interaction_policy_connection_;
   QMetaObject::Connection presented_geometry_connection_;
+  // Maps the view of photo slot 1 when a frame of either slot is presented (#1326 step 3).
+  QMetaObject::Connection photo_slot_geometry_connection_;
   // Forwards viewport suspension (minimize/hide) so refused frames render again on resume.
   QMetaObject::Connection presentation_suspended_connection_;
   // Presents the coverage preview again when the viewport dropped it with its QRhi resources.
@@ -708,6 +731,14 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
       std::make_shared<PresentationRegistry>();
   /// The target this controller registered (the bound viewport or headless sink), or 0.
   alcedo::PresentationSinkId            presentation_target_id_ = 0;
+  /// Photo slot 1 of the bound viewport, registered as the target of side B of a comparison
+  /// (#1326 step 3), or 0.
+  alcedo::PresentationSinkId            comparison_target_id_   = 0;
+  /// True while SetComparisonPresentation shows a comparison: the scope tap observes side B.
+  bool                                  comparison_presented_   = false;
+  /// Set when a comparison closes with a refresh: the next frame of slot 0 is the editor
+  /// document again, and a zoomed view renders its detail region for it.
+  bool                                  detail_after_comparison_ = false;
   std::unique_ptr<EditorCurveHistogramController> curve_histogram_controller_;
   std::unique_ptr<EditorMaskCreationAdapter>     mask_creation_;
   std::shared_ptr<alcedo::MaskThumbnailService>  mask_thumbnail_service_;

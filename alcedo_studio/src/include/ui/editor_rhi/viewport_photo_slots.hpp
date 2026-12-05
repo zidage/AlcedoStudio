@@ -9,6 +9,10 @@
 #include <cstdint>
 #include <vector>
 
+#include "edit/geometry/resolved_render_geometry.hpp"
+#include "ui/edit_viewer/viewport_mapper.hpp"
+#include "ui/viewer/viewer_view_state.hpp"
+
 namespace alcedo::editor_rhi {
 
 /**
@@ -76,5 +80,30 @@ struct ViewportSlotRegion {
  */
 [[nodiscard]] auto ComputeViewportSlotRegions(QSize target_size, const ViewportSlotLayout& layout)
     -> std::vector<ViewportSlotRegion>;
+
+/**
+ * @brief The view state of a photo slot whose frame has @p target geometry, so that it shows the
+ *        part of the source image that @p source_state shows of a frame with @p source geometry
+ *        (#1326 step 3: side B of a comparison follows the view of side A).
+ *
+ * Both frames map through their common reference space (MapPhotoUvToCoverageUv). The mapped view
+ * keeps the reference point at the center of @p area and the screen size of a reference pixel, so
+ * two frames that differ in crop or render scale line up at every point. A rotation between the
+ * two frames is not applied: each slot shows its frame upright, and the frames line up at the
+ * center of the area.
+ *
+ * The result has the zoom and pan of the mapped view, the render extent of @p target as its
+ * render reference, the render region of the mapped view over that reference in @p area
+ * (ViewportMapper::ComputeViewportRenderRegion), and the detail rules of @p source_state.
+ *
+ * @param area The logical size and pixel ratio of the slot area: the metrics of the interaction
+ *        controller, which both slots share.
+ * @return @p source_state unchanged when a geometry has an empty render or reference extent, or
+ *         when the two frames are of different source images.
+ */
+[[nodiscard]] auto MapPhotoSlotViewState(const ViewerViewState&        source_state,
+                                         const ResolvedRenderGeometry& source,
+                                         const ResolvedRenderGeometry& target,
+                                         const ViewportWidgetInfo& area) -> ViewerViewState;
 
 }  // namespace alcedo::editor_rhi

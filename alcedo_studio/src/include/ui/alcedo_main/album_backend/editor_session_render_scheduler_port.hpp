@@ -98,7 +98,9 @@ using EditorGpuResourceReleaseCompletion = std::function<void(EditorGpuResourceR
  * @ref ClearSessionContext releases them when the editor closes the image. Frame sink: at submit
  * the port leases the presentation target that the `PresentationSinkId` of the intent names
  * (#1326) and attaches the head of its frame chain on the worker before the frame renders. The
- * lease ends when the frame completes.
+ * lease ends when the frame completes. A frame with a comparison frame (#1326 step 3) leases the
+ * targets of its two documents and renders A and then B as one task group, so no other frame or
+ * job runs between them; each document attaches the chain of its own target.
  *
  * Image jobs (@ref ScheduleImages): one-shot host images of the held image, rendered on the same
  * executor and worker as the frames. A job is one work item that holds the executor for all of
@@ -278,6 +280,15 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   [[nodiscard]] auto ContextPayloadReady(const EditorRenderSessionContext& context) const -> bool;
   void               DispatchJob(Job job);
   void               DispatchPipelineFrame(Job job, const PresentationTargetLease& target);
+  /**
+   * @brief Render the two documents of the comparison frame of @p job (#1326 step 3), A and then
+   *        B, as one task group on the editor worker: each document presents to the target of
+   *        its lease, with the region of that target. Fails the job when a document does not
+   *        keep the executor binding of the held image.
+   */
+  void DispatchComparisonFrame(Job job, std::array<PresentationTargetLease, 2> targets);
+  /// Fail @p job on the editor worker with @p message, after the work already queued there.
+  void FailJobOnWorker(const Job& job, std::string message);
   void               FinishJob(const Job& job, bool success, std::string message);
   void CompleteJob(const alcedo::EditorRenderRequest& request, bool success, std::string message,
                    alcedo::EditorPipelineScheduleCompletion on_complete);
@@ -310,8 +321,9 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   std::shared_ptr<alcedo::PipelineScheduler> pipeline_scheduler_;
   std::shared_ptr<alcedo::PipelineExecutor>  executor_;
   std::shared_ptr<PresentationRegistry>      presentation_registry_;
-  /// The target of the running frame, from its submit until it completes.
-  PresentationTargetLease                    running_target_;
+  /// The targets of the running frame (two for a comparison frame), from its submit until it
+  /// completes.
+  std::vector<PresentationTargetLease>       running_targets_;
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port_;
   EditorSessionSchedulerServices             services_{};
   mutable std::mutex                         mutex_;

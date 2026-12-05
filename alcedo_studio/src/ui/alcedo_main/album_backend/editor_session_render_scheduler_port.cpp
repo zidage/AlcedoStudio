@@ -592,6 +592,30 @@ void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
     return;
   }
 
+  if (const auto& comparison = job.request.intent.comparison_frame) {
+    // A comparison frame presents A and B to their own photo slot targets (#1326 step 3).
+    std::array<PresentationTargetLease, 2> targets;
+    for (std::size_t index = 0; index < targets.size(); ++index) {
+      if (registry) {
+        targets[index] = registry->Acquire(comparison->documents[index].target);
+      }
+    }
+    {
+      std::scoped_lock lock(mutex_);
+      sink_resolve_count_ += targets.size();
+      if (targets[0] && targets[1] && running_job_ && running_job_->job_id == job.job_id) {
+        running_targets_.assign(targets.begin(), targets.end());
+      }
+    }
+    if (!targets[0] || !targets[1]) {
+      FailJobOnWorker(job, !targets[0] ? "No presentation frame sink bound for comparison side A"
+                                       : "No presentation frame sink bound for comparison side B");
+      return;
+    }
+    DispatchComparisonFrame(std::move(job), std::move(targets));
+    return;
+  }
+
   // The frame goes to the one target its intent names (#1326).
   auto target = registry ? registry->Acquire(job.request.intent.presentation_sink_id)
                          : PresentationTargetLease{};
@@ -600,17 +624,111 @@ void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
     ++sink_resolve_count_;
     // Held until the frame completes: unregistering the target waits for it.
     if (target && running_job_ && running_job_->job_id == job.job_id) {
-      running_target_ = target;
+      running_targets_.assign(1, target);
     }
   }
   if (!target) {
-    auto scheduler = EnsurePipelineScheduler();
-    scheduler->ScheduleWork(
-        [this, job]() mutable { FinishJob(job, false, "No presentation frame sink bound"); });
+    FailJobOnWorker(job, "No presentation frame sink bound");
     return;
   }
 
   DispatchPipelineFrame(std::move(job), target);
+}
+
+void EditorSessionRenderSchedulerPort::FailJobOnWorker(const Job& job, std::string message) {
+  EnsurePipelineScheduler()->ScheduleWork(
+      [this, job, message = std::move(message)]() mutable { FinishJob(job, false, std::move(message)); });
+}
+
+void EditorSessionRenderSchedulerPort::DispatchComparisonFrame(
+    Job job, std::array<PresentationTargetLease, 2> targets) {
+  const auto& comparison = *job.request.intent.comparison_frame;
+  std::string error;
+  auto        context = EnsureContextForRequest(job.request, &error);
+  if (!context) {
+    FailJobOnWorker(job, error.empty() ? "Session render context is unavailable" : std::move(error));
+    return;
+  }
+  std::shared_ptr<EditorSessionPipelinePort> pipeline_port;
+  {
+    std::scoped_lock lock(mutex_);
+    pipeline_port = pipeline_port_;
+  }
+  // Both documents must keep the executor binding of the held image (its lineage and element),
+  // as an image job does: another binding would release its prepared source and sensor result.
+  const auto current =
+      pipeline_port ? pipeline_port->CurrentPreview(job.request.intent.element_id) : nullptr;
+  if (!current) {
+    FailJobOnWorker(job, "Editor pipeline is not held for this image; the render request is stale");
+    return;
+  }
+  const auto binding = alcedo::RenderBindingKey::Of(*current);
+  for (const auto& document : comparison.documents) {
+    if (!document.snapshot || alcedo::RenderBindingKey::Of(*document.snapshot) != binding) {
+      FailJobOnWorker(job, "A comparison document does not belong to the loaded editor image");
+      return;
+    }
+  }
+
+  try {
+    auto                              executor = EnsureExecutor();
+    std::vector<alcedo::PipelineTask> tasks;
+    tasks.reserve(comparison.documents.size());
+    for (std::size_t index = 0; index < comparison.documents.size(); ++index) {
+      const auto& document          = comparison.documents[index];
+      auto* const sink              = targets[index].frame_sink();
+      auto        side_request      = job.request;
+      side_request.intent.view_region = document.view_region;
+      alcedo::PipelineTask task;
+      task.input_                    = context->input;
+      task.input_desc_               = context->image;
+      task.pipeline_executor_        = executor;
+      task.snapshot_                 = document.snapshot;
+      task.options_.render_desc_     = MakeEditorRenderDesc(side_request);
+      // The curve input histogram describes the working document, which the pair does not show.
+      task.options_.render_desc_.curve_input_histogram_.reset();
+      task.request_id_               = job.request.request_id;
+      task.options_.is_callback_     = false;
+      task.options_.is_seq_callback_ = false;
+      task.options_.is_blocking_     = false;
+      task.prepare_ = [this, sink](alcedo::PipelineTask& prepared_task) {
+        if (const auto released = GpuReleasedMessage(); !released.empty()) {
+          throw std::runtime_error(std::string(alcedo::kPresentationSuspendedMessage) + released);
+        }
+        auto& prepared_executor = *prepared_task.pipeline_executor_;
+        if (prepared_executor.GetFrameSink() != sink) {
+          prepared_executor.AttachFrameSink(sink);
+        }
+        return true;
+      };
+      if (job.request.intent.cancellation) {
+        task.cancel_requested_ = [token = job.request.intent.cancellation]() {
+          return token && token->IsCancelled();
+        };
+      }
+      task.render_progress_ = job.request.intent.render_progress;
+      tasks.push_back(std::move(task));
+    }
+    TraceDetailRequest("pipeline-submit", job.request);
+    EnsurePipelineScheduler()->ScheduleTaskGroup(
+        std::move(tasks), [this, job](bool success, std::string message) mutable {
+          TraceDetailRequest("pipeline-return", job.request, success ? "success" : "failed");
+          if (JobIsCancelled(job)) {
+            FinishJob(job, false, "Cancelled during execution");
+            return;
+          }
+          if (success) {
+            FinishJob(job, true, "Frame ready");
+            return;
+          }
+          FinishJob(job, false,
+                    message.empty() ? "Pipeline returned an empty result" : std::move(message));
+        });
+  } catch (const std::exception& ex) {
+    FailJobOnWorker(job, ex.what());
+  } catch (...) {
+    FailJobOnWorker(job, "Pipeline render failed");
+  }
 }
 
 void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
@@ -1106,7 +1224,7 @@ void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
                                                  std::string message) {
   bool                                     should_complete = false;
   alcedo::EditorPipelineScheduleCompletion on_complete;
-  PresentationTargetLease                  finished_target;
+  std::vector<PresentationTargetLease>     finished_targets;
   {
     std::scoped_lock lock(mutex_);
     if (running_job_ && running_job_->job_id == job.job_id) {
@@ -1119,13 +1237,13 @@ void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
       }
       on_complete = std::move(running_job_->on_complete);
       running_job_.reset();
-      finished_target = std::exchange(running_target_, {});
-      should_complete = true;
+      finished_targets = std::exchange(running_targets_, {});
+      should_complete  = true;
     }
     jobs_changed_.notify_all();
   }
-  // The frame no longer presents: its target may go.
-  finished_target = {};
+  // The frame no longer presents: its targets may go.
+  finished_targets.clear();
   if (should_complete) {
     CompleteJob(job.request, success, std::move(message), std::move(on_complete));
   }

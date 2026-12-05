@@ -153,7 +153,8 @@ auto EditorActionPolicy::DefaultBlockedActions(EditorOperationLeaseKind kind)
       };
     case EditorOperationLeaseKind::Comparison:
       // Image selection, leaving the editor, and shutdown stay available: each closes the
-      // comparison first.
+      // comparison first. View changes stay available: they render both sides of the pair in
+      // the photo slots of the viewport (#1326 step 3).
       return {
           EditorAction::PreviewAdjustment, EditorAction::CommitAdjustment,
           EditorAction::Undo,              EditorAction::Redo,
@@ -161,7 +162,7 @@ auto EditorActionPolicy::DefaultBlockedActions(EditorOperationLeaseKind kind)
           EditorAction::CheckoutVersion,   EditorAction::CreateRootVersion,
           EditorAction::BranchVersion,     EditorAction::RenameVersion,
           EditorAction::RemoveVersion,     EditorAction::ApplyPaste,
-          EditorAction::RequestViewChange, EditorAction::OpenComparison,
+          EditorAction::OpenComparison,
       };
     case EditorOperationLeaseKind::AiMaskEdit:
       // The live document must not change under an open AI Mask edit, so its Commit needs no

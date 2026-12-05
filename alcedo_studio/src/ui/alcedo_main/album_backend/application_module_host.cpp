@@ -41,7 +41,6 @@
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 #include "io/image/embedded_preview_reader.hpp"
 #include "image/image.hpp"
-#include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/display_profile_readout.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_models.hpp"
@@ -381,8 +380,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // The session owner runs on a dedicated worker so parameter reduction,
     // pacing deadlines, and serial frame consumption never wait on the GUI
     // thread's event loop or window-update waits.
-    // The scheduler port is also the comparison's image port: comparison pairs render on the
-    // editor's own executor and worker. It is also the coverage port of the AI Mask preview, on
+    // The scheduler port renders the frames of the comparison pair into the photo slots of the
+    // viewport (#1326 step 3). Its image jobs render the preview images of `render.preview` and
+    // the browser previews on the editor's own executor and worker. It is also the coverage
+    // port of the AI Mask preview, on
     // the same executor and device as the frames. ShutdownModules shuts it down (waiting for an
     // image job or a coverage job) before the session service is destroyed.
     // AI Mask R8 assets live in the project database of the open project.
@@ -407,8 +408,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   editor_session_ =
       std::make_unique<EditorSessionController>(editor_session_runtime_->service.get(), this);
   RecordConstruction("EditorSessionController", editor_session_.get());
-  editor_comparison_ = std::make_unique<EditorComparisonController>(
-      editor_session_.get(), SharedComparisonImageStore(), this);
+  editor_comparison_ = std::make_unique<EditorComparisonController>(editor_session_.get(), this);
   RecordConstruction("EditorComparisonController", editor_comparison_.get());
   EditorAiMaskTool::Services ai_mask_services;
   ai_mask_services.runtime = [this]() -> std::shared_ptr<alcedo::AiSidecarRuntimeService> {
@@ -1221,8 +1221,6 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
                            new MaskThumbnailImageProvider(SharedMaskThumbnailImageStore()));
   engine->addImageProvider(QString::fromUtf8(kSystemIconImageProviderId),
                            new SystemIconImageProvider());
-  engine->addImageProvider(QString::fromUtf8(kComparisonImageProviderId),
-                           new ComparisonImageProvider(SharedComparisonImageStore()));
   engine->addImageProvider(QString::fromUtf8(kLutPreviewImageProviderId),
                            new BrowserPreviewImageProvider(SharedLutPreviewImageStore()));
   engine->addImageProvider(QString::fromUtf8(kPresetPreviewImageProviderId),
@@ -1249,9 +1247,6 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
 }
 
 void ApplicationModuleHost::AttachDisplayWindow(QWindow* window) {
-  if (editor_comparison_) {
-    editor_comparison_->SetDisplayWindow(window);
-  }
   if (lut_preview_) {
     lut_preview_->SetDisplayWindow(window);
   }

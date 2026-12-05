@@ -647,6 +647,9 @@ struct EditorRenderCommand {
   EditorRenderReason                  reason       = EditorRenderReason::InitialFrame;
   std::uint64_t                       operation_id = 0;
   std::optional<ViewportRenderRegion> view_region;
+  /// While a comparison is open: the render region of the B target (slot 1) for a detail frame.
+  /// `view_region` is that of A (the editor target, slot 0).
+  std::optional<ViewportRenderRegion> comparison_view_region;
 };
 
 /// Sole path from the session service into pipeline work. Production wraps

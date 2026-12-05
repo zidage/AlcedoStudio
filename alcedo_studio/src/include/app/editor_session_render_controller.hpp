@@ -74,6 +74,21 @@ class EditorSessionRenderController final {
   EditorSessionRenderController& operator=(const EditorSessionRenderController&) = delete;
 
   void                           SetPresentationSinkId(PresentationSinkId sink_id);
+  /// The presentation target of side B of a comparison (photo slot 1 of the viewport, #1326
+  /// step 3); 0 when none is bound. Side A presents to the target of @ref SetPresentationSinkId.
+  void                           SetComparisonPresentationSinkId(PresentationSinkId sink_id);
+  [[nodiscard]] auto             comparison_presentation_sink_id() const -> PresentationSinkId;
+  /**
+   * @brief The documents of the open comparison (#1326 step 3), or null when none is open.
+   *
+   * While they are set, every intent built here carries an EditorComparisonFrame: A to the
+   * editor target with the region of the command, and B to the comparison target with the
+   * comparison region of the command. Owner thread of the session.
+   */
+  void SetComparisonDocuments(std::uint64_t                                pair_id,
+                              std::shared_ptr<const PipelineGraphSnapshot> a,
+                              std::shared_ptr<const PipelineGraphSnapshot> b);
+  void ClearComparisonDocuments();
   void                           SetPresentationSize(int width, int height);
   /// Select source-frame rendering while the geometry panel owns the overlay.
   void                           SetGeometryOverlayActive(bool active);
@@ -247,6 +262,12 @@ class EditorSessionRenderController final {
   struct Dependencies deps_;
   mutable std::recursive_mutex      mutex_;
   PresentationSinkId                presentation_sink_id_    = 0;
+  /// Guarded by mutex_.
+  PresentationSinkId                comparison_sink_id_      = 0;
+  /// The documents of the open comparison; null when none is open. Guarded by mutex_.
+  std::uint64_t                                comparison_pair_id_ = 0;
+  std::shared_ptr<const PipelineGraphSnapshot> comparison_a_;
+  std::shared_ptr<const PipelineGraphSnapshot> comparison_b_;
   int                               presentation_width_      = 0;
   int                               presentation_height_     = 0;
   std::uint64_t                     first_frame_request_id_  = 0;

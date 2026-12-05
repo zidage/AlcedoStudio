@@ -1221,6 +1221,96 @@ TEST(EditorSessionRenderSchedulerPortTest, FrameGoesToTheTargetItsIntentNames) {
   EXPECT_EQ(executor->GetFrameSink(), &sink_a);
 }
 
+/// A comparison frame (#1326 step 3) of the held image of @p held: @p a to target @p target_a and
+/// @p b to target @p target_b.
+auto MakeComparisonRequest(std::uint64_t request_id, std::uint64_t image_load_request,
+                           std::shared_ptr<const alcedo::PipelineGraphSnapshot> a,
+                           std::shared_ptr<const alcedo::PipelineGraphSnapshot> b,
+                           alcedo::PresentationSinkId target_a = 7,
+                           alcedo::PresentationSinkId target_b = 8)
+    -> alcedo::EditorRenderRequest {
+  auto request   = MakeRequest(request_id, image_load_request, target_a);
+  auto frame     = std::make_shared<alcedo::EditorComparisonFrame>();
+  frame->pair_id = 1;
+  frame->documents[0].snapshot = std::move(a);
+  frame->documents[0].target   = target_a;
+  frame->documents[1].snapshot = std::move(b);
+  frame->documents[1].target   = target_b;
+  request.intent.comparison_frame = std::move(frame);
+  return request;
+}
+
+// #1326 step 3: a comparison frame needs both of its photo slot targets and documents of the held
+// image; otherwise it fails with the reason before it renders anything.
+TEST(EditorSessionRenderSchedulerPortTest, ComparisonFrameNeedsBothTargetsAndTheHeldImage) {
+  HeldImage held;
+  auto      scheduler = MakeSchedulerHoldingImage(held);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  RecordingFrameSink sink_a;
+  auto               registry = PresentTo(*scheduler, sink_a, /*id=*/7);
+  scheduler->InstallSessionContext(MakeReadyContext(6, 22, 11));
+  const auto current = held.pipeline_port->CurrentPreview(22);
+  ASSERT_NE(current, nullptr);
+
+  const auto no_b = ScheduleAndWait(*scheduler, MakeComparisonRequest(430, 6, current, current));
+  ASSERT_TRUE(no_b.has_value());
+  EXPECT_FALSE(no_b->success);
+  EXPECT_NE(no_b->message.find("comparison side B"), std::string::npos) << no_b->message;
+
+  RecordingFrameSink sink_b;
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &sink_b}));
+  HeldImage  other         = HoldImageInMemory(23);
+  ASSERT_TRUE(other.lease.has_value()) << other.error;
+  const auto other_preview = other.pipeline_port->CurrentPreview(23);
+  const auto foreign =
+      ScheduleAndWait(*scheduler, MakeComparisonRequest(431, 6, current, other_preview));
+  ASSERT_TRUE(foreign.has_value());
+  EXPECT_FALSE(foreign->success);
+  EXPECT_NE(foreign->message.find("does not belong to the loaded editor image"),
+            std::string::npos)
+      << foreign->message;
+  EXPECT_EQ(scheduler->sink_resolve_count(), 4u) << "each comparison frame leases two targets";
+}
+
+// A comparison frame holds a lease of both targets: unregistering side B waits for the frame.
+TEST(EditorSessionRenderSchedulerPortTest, UnregisterWaitsForTheComparisonFrameInFlight) {
+  HeldImage held = HoldImageInMemory(22);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  auto pipeline_scheduler = std::make_shared<alcedo::PipelineScheduler>(1);
+  auto scheduler          = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler);
+  scheduler->SetPipelinePort(held.pipeline_port);
+  RecordingFrameSink sink_a;
+  RecordingFrameSink sink_b;
+  auto               registry = PresentTo(*scheduler, sink_a);
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &sink_b}));
+  scheduler->InstallSessionContext(MakeReadyContext(8, 22, 11));
+  const auto current = held.pipeline_port->CurrentPreview(22);
+
+  // Occupy the single worker so that the frame stays in flight until the test releases it.
+  auto release  = std::make_shared<std::promise<void>>();
+  auto released = release->get_future().share();
+  pipeline_scheduler->ScheduleWork([released] { released.wait(); });
+  auto done  = std::make_shared<std::promise<void>>();
+  auto frame = done->get_future();
+  ASSERT_NE(scheduler->Schedule(MakeComparisonRequest(432, 8, current, current),
+                                [done](bool /*success*/, std::string /*message*/) {
+                                  done->set_value();
+                                }),
+            0u);
+
+  std::atomic<bool> unregistered{false};
+  std::thread       owner([&registry, &unregistered] {
+    registry->Unregister(8);
+    unregistered.store(true, std::memory_order_release);
+  });
+  std::this_thread::sleep_for(50ms);
+  EXPECT_FALSE(unregistered.load(std::memory_order_acquire));
+  release->set_value();
+  ASSERT_EQ(frame.wait_for(kFrameTimeout), std::future_status::ready);
+  owner.join();
+  EXPECT_TRUE(unregistered.load(std::memory_order_acquire));
+}
+
 // Unregistering a target waits for the frame in flight to it, which keeps presenting through the
 // target's chain until it completes.
 TEST(EditorSessionRenderSchedulerPortTest, UnregisterWaitsForTheFrameInFlightToTheTarget) {

@@ -86,11 +86,30 @@ auto EditorSessionRenderController::MakeRenderIntent(const EditorRenderCommand& 
   intent.presentation_sink_id  = presentation_sink_id_;
   intent.cancellation          = std::make_shared<EditorRenderCancellationToken>();
   {
+    std::scoped_lock lock(mutex_);
+    if (comparison_a_ && comparison_b_) {
+      // The open comparison renders its pair in place of the working document (#1326 step 3).
+      auto frame                      = std::make_shared<EditorComparisonFrame>();
+      frame->pair_id                  = comparison_pair_id_;
+      frame->documents[0].snapshot    = comparison_a_;
+      frame->documents[0].target      = presentation_sink_id_;
+      frame->documents[0].view_region = command.view_region;
+      frame->documents[1].snapshot    = comparison_b_;
+      frame->documents[1].target      = comparison_sink_id_;
+      frame->documents[1].view_region = command.comparison_view_region;
+      intent.comparison_frame         = std::move(frame);
+    }
+  }
+  {
     std::scoped_lock lock(probe_source_mutex_);
-    if (probe_source_) {
+    // A comparison frame shows neither a Mask coverage nor a curve input histogram: both
+    // describe the working document, which the pair does not show.
+    if (probe_source_ && !intent.comparison_frame) {
       intent.mask_coverage_probe = probe_source_();
     }
-    intent.curve_input_histogram = curve_input_histogram_;
+    if (!intent.comparison_frame) {
+      intent.curve_input_histogram = curve_input_histogram_;
+    }
     if (render_progress_receiver_) {
       intent.render_progress = [receiver = render_progress_receiver_,
                                 image_load_request](const RenderProgress& progress) {
@@ -582,6 +601,32 @@ auto EditorSessionRenderController::render_diagnostics() const
 auto EditorSessionRenderController::presentation_sink_id() const -> PresentationSinkId {
   std::scoped_lock lock(mutex_);
   return presentation_sink_id_;
+}
+
+void EditorSessionRenderController::SetComparisonPresentationSinkId(PresentationSinkId sink_id) {
+  std::scoped_lock lock(mutex_);
+  comparison_sink_id_ = sink_id;
+}
+
+auto EditorSessionRenderController::comparison_presentation_sink_id() const -> PresentationSinkId {
+  std::scoped_lock lock(mutex_);
+  return comparison_sink_id_;
+}
+
+void EditorSessionRenderController::SetComparisonDocuments(
+    std::uint64_t pair_id, std::shared_ptr<const PipelineGraphSnapshot> a,
+    std::shared_ptr<const PipelineGraphSnapshot> b) {
+  std::scoped_lock lock(mutex_);
+  comparison_pair_id_ = pair_id;
+  comparison_a_       = std::move(a);
+  comparison_b_       = std::move(b);
+}
+
+void EditorSessionRenderController::ClearComparisonDocuments() {
+  std::scoped_lock lock(mutex_);
+  comparison_pair_id_ = 0;
+  comparison_a_.reset();
+  comparison_b_.reset();
 }
 
 void EditorSessionRenderController::ResetForNewImage() {

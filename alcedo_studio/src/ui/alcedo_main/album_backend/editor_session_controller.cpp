@@ -725,6 +725,9 @@ void EditorSessionController::SyncViewportIdentity() {
     if (presentation_active) {
       item->setImageIdentity(target_image_id);
       item->setSessionEpoch(target_generation);
+      // Side B of a comparison is a document of the same image session (#1326 step 3).
+      item->setPhotoSlotImageIdentity(1, target_image_id);
+      item->setPhotoSlotSessionEpoch(1, target_generation);
     }
   }
 }
@@ -1434,6 +1437,10 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
     QObject::disconnect(presented_geometry_connection_);
     presented_geometry_connection_ = {};
   }
+  if (photo_slot_geometry_connection_) {
+    QObject::disconnect(photo_slot_geometry_connection_);
+    photo_slot_geometry_connection_ = {};
+  }
   if (presentation_suspended_connection_) {
     QObject::disconnect(presentation_suspended_connection_);
     presentation_suspended_connection_ = {};
@@ -1459,6 +1466,7 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
                            .mask_coverage_sink        = item->maskCoverageSink(),
                            .detail_mask_coverage_sink = item->detailMaskCoverageSink()},
         /*observe_scope=*/true);
+    RegisterComparisonTarget(item);
     viewport_destroyed_connection_ =
         connect(item, &QObject::destroyed, this, [this, target_id] {
           if (presentation_target_id_ == target_id) {
@@ -1466,6 +1474,9 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
           }
         });
     SyncViewportIdentity();
+    photo_slot_geometry_connection_ =
+        connect(item, &editor_rhi::EditorViewportItem::PresentedFrameGeometryChanged, this,
+                [this, item](int slot) { OnPhotoSlotGeometryChanged(item, slot); });
     SyncViewportDisplayConfig();
     // Forward the presented frame's resolved geometry to the interaction
     // controller so Mask pointer mapping shares the displayed frame's
@@ -1649,6 +1660,10 @@ void EditorSessionController::unbindPresentationViewport() {
     QObject::disconnect(presented_geometry_connection_);
     presented_geometry_connection_ = {};
   }
+  if (photo_slot_geometry_connection_) {
+    QObject::disconnect(photo_slot_geometry_connection_);
+    photo_slot_geometry_connection_ = {};
+  }
   if (presentation_suspended_connection_) {
     QObject::disconnect(presentation_suspended_connection_);
     presentation_suspended_connection_ = {};
@@ -1726,10 +1741,76 @@ void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSin
 }
 
 void EditorSessionController::UnregisterPresentationTarget() {
+  if (comparison_target_id_ != 0) {
+    if (session_backend_) {
+      session_backend_->SetComparisonPresentationSinkId(0);
+    }
+    presentation_registry_->Unregister(std::exchange(comparison_target_id_, 0));
+  }
   if (presentation_target_id_ == 0) {
     return;
   }
   presentation_registry_->Unregister(std::exchange(presentation_target_id_, 0));
+}
+
+void EditorSessionController::RegisterComparisonTarget(editor_rhi::EditorViewportItem* item) {
+  auto*      sink = item->photoSlotFrameSink(1);
+  // The same identity rule as the editor target: the sink address names the target.
+  const auto id   = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  if (!presentation_registry_->Register(id, PresentationTarget{.frame_sink = sink})) {
+    return;
+  }
+  comparison_target_id_ = id;
+  if (comparison_presented_) {
+    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
+  }
+  if (session_backend_) {
+    session_backend_->SetComparisonPresentationSinkId(id);
+  }
+}
+
+void EditorSessionController::SetComparisonPresentation(
+    bool active, const editor_rhi::ViewportSlotLayout& layout) {
+  if (active != comparison_presented_) {
+    comparison_presented_ = active;
+    // The scope shows side B during a comparison (#1326), and the editor target after it.
+    if (comparison_target_id_ != 0) {
+      const auto observed = active ? comparison_target_id_ : presentation_target_id_;
+      if (observed != 0) {
+        presentation_registry_->AddTap(observed, scope_controller_->frame_tap());
+      }
+    }
+  }
+  if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    item->setPhotoSlotLayout(active ? layout : editor_rhi::ViewportSlotLayout{});
+  }
+}
+
+void EditorSessionController::OnPhotoSlotGeometryChanged(editor_rhi::EditorViewportItem* item,
+                                                         int                             slot) {
+  auto* interaction =
+      qobject_cast<editor_rhi::EditorInteractionController*>(interaction_controller_.data());
+  if (interaction == nullptr || item == nullptr) {
+    return;
+  }
+  const bool comparison = session_backend_ && session_backend_->comparison_state().active();
+  if (comparison || comparison_presented_ || slot == 1) {
+    // Slot 1 follows the view of slot 0 through the geometry of both frames.
+    interaction->applyViewStateToViewport(item);
+  }
+  const bool zoomed = interaction->viewerViewState().allow_detail_patch;
+  if (slot == 1 && comparison && zoomed) {
+    // The first frame of a pair is a full frame; with both geometries known, the zoomed view
+    // renders the detail regions of A and B.
+    submitViewChange(static_cast<int>(
+        editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh));
+    return;
+  }
+  if (slot == 0 && !comparison && std::exchange(detail_after_comparison_, false) && zoomed) {
+    // Slot 0 shows the editor document again: its detail region replaces that of side A.
+    submitViewChange(static_cast<int>(
+        editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh));
+  }
 }
 
 auto EditorSessionController::render_busy() const -> bool {
@@ -1784,6 +1865,8 @@ auto ReasonName(alcedo::EditorRenderReason reason) -> const char* {
       return "MaskCoverageProbeChanged";
     case R::CurveInputHistogramRequested:
       return "CurveInputHistogramRequested";
+    case R::ComparisonSourcesChanged:
+      return "ComparisonSourcesChanged";
   }
   return "Unknown";
 }
@@ -1896,6 +1979,17 @@ void EditorSessionController::submitViewChange(int kind) {
   std::optional<alcedo::ViewportRenderRegion> region{std::nullopt};
   if (reason == alcedo::EditorRenderReason::DetailRefresh) {
     region = presentation_view_region();
+  }
+  if (comparison_target_id_ != 0 && session_backend_->comparison_state().active()) {
+    // The frame renders both sides of the pair (#1326 step 3): side B has the region of its own
+    // photo slot, which follows the view of slot 0 through the geometry of its frame.
+    std::optional<alcedo::ViewportRenderRegion> comparison_region{std::nullopt};
+    if (reason == alcedo::EditorRenderReason::DetailRefresh) {
+      comparison_region = presentation_registry_->ViewportRenderRegion(comparison_target_id_);
+    }
+    session_backend_->RequestComparisonViewChange(reason, std::move(region),
+                                                  std::move(comparison_region));
+    return;
   }
   session_backend_->RequestViewChange(reason, std::move(region));
 }
@@ -2357,6 +2451,9 @@ void EditorSessionController::CloseComparison(bool refresh_current_view) {
   std::optional<alcedo::ViewportRenderRegion> region;
   if (refresh_current_view) {
     region = presentation_view_region();
+    // Slot 0 still shows side A until the refresh arrives; a zoomed view then renders the detail
+    // region of the editor document (OnPhotoSlotGeometryChanged).
+    detail_after_comparison_ = session_backend_->comparison_state().active();
   }
   (void)session_backend_->CloseComparison(refresh_current_view, std::move(region));
 }

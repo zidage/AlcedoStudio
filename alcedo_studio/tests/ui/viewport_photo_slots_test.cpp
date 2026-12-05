@@ -19,7 +19,10 @@
 #include <cmath>
 #include <limits>
 
+#include "edit/geometry/render_geometry_resolver.hpp"
+#include "edit/geometry/source_geometry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
+#include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
@@ -103,6 +106,109 @@ TEST(ViewportSlotRegions, SideBySideGivesEachSlotItsOwnHalf) {
       ComputeViewportSlotRegions(QSize(101, 40), layout),
       (std::vector<ViewportSlotRegion>{Region(1, QRect(0, 0, 101, 20), QRect(0, 0, 101, 20)),
                                        Region(0, QRect(0, 20, 101, 20), QRect(0, 20, 101, 20))}));
+}
+
+// #1326 step 3: the view of slot 1 follows the view of slot 0 through the geometry of both frames.
+
+/// Real renderer geometry of a render of a 4000 x 3000 source with @p crop and @p rotation, at a
+/// long edge of at most @p max_edge.
+auto SlotGeometry(NormalizedRect crop, float rotation_degrees, std::uint32_t max_edge)
+    -> ResolvedRenderGeometry {
+  ImageGeometryParams image;
+  image.crop_rect        = crop;
+  image.rotation_degrees = rotation_degrees;
+  ResolutionRequest resolution;
+  resolution.max_edge = max_edge;
+  return ResolveRenderGeometry(MakeSourceGeometry(Extent2D{4000, 3000}, Extent2D{4000, 3000}),
+                               image, ViewRequest{}, resolution, SamplingFootprint{});
+}
+
+auto ViewState(float zoom, QVector2D pan) -> ViewerViewState {
+  ViewerViewState state;
+  state.snapshot.view_transform.zoom = zoom;
+  state.snapshot.view_transform.pan  = pan;
+  state.allow_detail_patch           = zoom > 1.0f;
+  state.prefer_interactive_primary   = zoom > 1.0f;
+  return state;
+}
+
+/// Logical area position at which the frame of @p geometry, under @p state, draws the reference
+/// point @p reference.
+auto AreaPointOfReference(const ViewerViewState& state, const ResolvedRenderGeometry& geometry,
+                          const ViewportWidgetInfo& area, Vector2 reference) -> QPointF {
+  const auto render = TransformPoint(geometry.reference_to_render, reference);
+  const QPointF uv(render.x / static_cast<double>(geometry.render_extent.width),
+                   render.y / static_cast<double>(geometry.render_extent.height));
+  const ViewportImageInfo image{static_cast<int>(geometry.render_extent.width),
+                                static_cast<int>(geometry.render_extent.height)};
+  return ViewportMapper::ImageUvToWidgetPoint(uv, area, image, state.snapshot.view_transform.zoom,
+                                              state.snapshot.view_transform.pan,
+                                              /*clamp_uv=*/false)
+      .value_or(QPointF(std::numeric_limits<double>::quiet_NaN(), 0.0));
+}
+
+TEST(ViewportSlotViewMapping, CropAndRenderScaleLineUpEveryReferencePoint) {
+  const ViewportWidgetInfo area{800, 500, 1.5f};
+  // Side A: the whole source at the preview size. Side B: the right half, cropped, at another size.
+  const auto a = SlotGeometry(NormalizedRect{0.0f, 0.0f, 1.0f, 1.0f}, 0.0f, 2560);
+  const auto b = SlotGeometry(NormalizedRect{0.5f, 0.0f, 0.5f, 1.0f}, 0.0f, 1800);
+  ASSERT_NE(a.render_extent, b.render_extent);
+
+  for (const auto& source_state :
+       {ViewState(1.0f, QVector2D(0.0f, 0.0f)), ViewState(4.0f, QVector2D(-1.2f, 0.4f))}) {
+    const auto mapped = MapPhotoSlotViewState(source_state, a, b, area);
+    EXPECT_EQ(mapped.snapshot.render_reference_width, static_cast<int>(b.render_extent.width));
+    EXPECT_EQ(mapped.allow_detail_patch, source_state.allow_detail_patch);
+    for (const auto reference : {Vector2{2600.0f, 1500.0f}, Vector2{3900.0f, 100.0f},
+                                 Vector2{2100.0f, 2800.0f}}) {
+      const auto on_a = AreaPointOfReference(source_state, a, area, reference);
+      const auto on_b = AreaPointOfReference(mapped, b, area, reference);
+      EXPECT_NEAR(on_a.x(), on_b.x(), 0.05) << "reference " << reference.x << "," << reference.y;
+      EXPECT_NEAR(on_a.y(), on_b.y(), 0.05) << "reference " << reference.x << "," << reference.y;
+    }
+    // The render region of B is the part of B under the mapped view.
+    ASSERT_TRUE(mapped.snapshot.viewport_render_region_cache.has_value());
+    EXPECT_EQ(mapped.snapshot.viewport_render_region_cache->reference_width_,
+              static_cast<int>(b.render_extent.width));
+  }
+}
+
+TEST(ViewportSlotViewMapping, RotatedFrameLinesUpAtTheCenterOfTheArea) {
+  const ViewportWidgetInfo area{900, 600, 1.0f};
+  const auto a            = SlotGeometry(NormalizedRect{0.0f, 0.0f, 1.0f, 1.0f}, 0.0f, 2560);
+  const auto b            = SlotGeometry(NormalizedRect{0.1f, 0.1f, 0.8f, 0.8f}, 5.0f, 2560);
+  const auto source_state = ViewState(3.0f, QVector2D(0.6f, -0.3f));
+  const auto mapped       = MapPhotoSlotViewState(source_state, a, b, area);
+
+  // The reference point at the center of the area of A is at the center in B too.
+  const ViewportImageInfo a_image{static_cast<int>(a.render_extent.width),
+                                  static_cast<int>(a.render_extent.height)};
+  const auto center_uv = ViewportMapper::WidgetPointToImageUv(
+      QPointF(450.0, 300.0), area, a_image, source_state.snapshot.view_transform.zoom,
+      source_state.snapshot.view_transform.pan);
+  ASSERT_TRUE(center_uv.has_value());
+  const auto reference = TransformPoint(
+      a.render_to_reference,
+      Vector2{static_cast<float>(center_uv->x() * a.render_extent.width),
+              static_cast<float>(center_uv->y() * a.render_extent.height)});
+  const auto on_b = AreaPointOfReference(mapped, b, area, reference);
+  EXPECT_NEAR(on_b.x(), 450.0, 0.05);
+  EXPECT_NEAR(on_b.y(), 300.0, 0.05);
+}
+
+TEST(ViewportSlotViewMapping, FramesOfDifferentSourcesKeepTheSourceView) {
+  const ViewportWidgetInfo area{800, 500, 1.0f};
+  const auto               a = SlotGeometry(NormalizedRect{0.0f, 0.0f, 1.0f, 1.0f}, 0.0f, 2560);
+  const auto other = ResolveRenderGeometry(MakeSourceGeometry(Extent2D{6000, 4000}, Extent2D{6000, 4000}),
+                                           ImageGeometryParams{}, ViewRequest{},
+                                           ResolutionRequest{}, SamplingFootprint{});
+  const auto source_state = ViewState(2.0f, QVector2D(0.5f, 0.0f));
+  const auto mapped       = MapPhotoSlotViewState(source_state, a, other, area);
+  EXPECT_EQ(mapped.snapshot.view_transform.zoom, source_state.snapshot.view_transform.zoom);
+  EXPECT_EQ(mapped.snapshot.view_transform.pan, source_state.snapshot.view_transform.pan);
+  // An empty geometry (no frame presented yet) keeps the source view too.
+  const auto unmapped = MapPhotoSlotViewState(source_state, a, ResolvedRenderGeometry{}, area);
+  EXPECT_EQ(unmapped.snapshot.view_transform.zoom, source_state.snapshot.view_transform.zoom);
 }
 
 TEST(ViewportSlotRegions, EmptyTargetHasNoRegion) {

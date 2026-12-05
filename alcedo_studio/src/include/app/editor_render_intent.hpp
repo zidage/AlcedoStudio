@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -12,6 +13,7 @@
 
 #include "app/editor_session_request_ids.hpp"
 #include "edit/frame_presentation_types.hpp"
+#include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/mask_coverage_probe.hpp"
 #include "edit/runtime/render_progress.hpp"
@@ -59,6 +61,10 @@ enum class EditorRenderReason : std::uint8_t {
   // A consumer asked for the curve input histogram of a Color Grade (issue #888): one Quality
   // render of the whole frame counts it. The photo pixels do not change; no history change.
   CurveInputHistogramRequested,
+  // The editor comparison opened, its sources changed, or it renders its pair again after a
+  // failure (#1326 step 3): one Quality render of both documents of the pair into their photo
+  // slots. No history change.
+  ComparisonSourcesChanged,
 };
 
 enum class EditorRenderQuality : std::uint8_t {
@@ -97,6 +103,31 @@ enum class EditorRenderResultKind : std::uint8_t {
 /// Opaque presentation-sink identity. The coordinator never owns the sink; the
 /// session service resolves it and stamps the identity on each intent.
 using PresentationSinkId = std::uint64_t;
+
+/// One document of a comparison frame: what renders, and the presentation target it goes to.
+struct EditorComparisonFrameDocument {
+  /// Immutable comparison side (EditorComparisonInput::snapshot) of the held image.
+  std::shared_ptr<const PipelineGraphSnapshot> snapshot;
+  /// The photo slot target of the side: A presents to the editor target (slot 0), B to the
+  /// comparison target (slot 1).
+  PresentationSinkId                           target = 0;
+  /// Render region of a detail frame of the target, frozen at submit; none for a full frame.
+  std::optional<ViewportRenderRegion>          view_region;
+};
+
+/**
+ * @brief The two documents of the open comparison that one render presents (#1326 step 3).
+ *
+ * A render intent that carries it renders A and then B, each into its own target, as one job on
+ * the editor executor, so the two photo slots always show the same view. The coordinator handles
+ * the intent as one request: A and B never replace or cancel each other.
+ */
+struct EditorComparisonFrame {
+  /// The pair generation of the comparison service (EditorComparisonState::pair_id).
+  std::uint64_t                                pair_id = 0;
+  /// A, then B.
+  std::array<EditorComparisonFrameDocument, 2> documents{};
+};
 
 /// Cancellation token shared by intent producers and the coordinator. Setting
 /// `cancelled` to true rejects or aborts the matching request generation.
@@ -141,6 +172,10 @@ struct EditorRenderIntent {
   // Receives the steps of the render when it reads the RAW file or runs the AI Denoise model
   // (AI Denoise plan, DN14). Presentation state in no key; called on the render worker.
   RenderProgressCallback                         render_progress;
+  // While a comparison is open, every frame renders its pair (#1326 step 3): the documents of A
+  // and B and their targets, in place of the working document and `presentation_sink_id`. It
+  // carries no Mask coverage probe and no curve input histogram.
+  std::shared_ptr<const EditorComparisonFrame>   comparison_frame;
 };
 
 struct EditorRenderRequest {
@@ -191,6 +226,7 @@ struct EditorRenderResult {
     case EditorRenderReason::ComparisonClosed:
     case EditorRenderReason::MaskCoverageProbeChanged:
     case EditorRenderReason::CurveInputHistogramRequested:
+    case EditorRenderReason::ComparisonSourcesChanged:
       return EditorRenderPriority::Normal;
   }
   return EditorRenderPriority::Normal;
@@ -211,6 +247,7 @@ struct EditorRenderResult {
     case EditorRenderReason::ComparisonClosed:
     case EditorRenderReason::MaskCoverageProbeChanged:
     case EditorRenderReason::CurveInputHistogramRequested:
+    case EditorRenderReason::ComparisonSourcesChanged:
       return EditorRenderQuality::Quality;
     case EditorRenderReason::InitialFrame:
     case EditorRenderReason::InteractiveAdjustment:

@@ -52,6 +52,8 @@ auto ReasonLabel(const EditorRenderReason reason) -> const char* {
       return "MaskCoverageProbeChanged";
     case EditorRenderReason::CurveInputHistogramRequested:
       return "CurveInputHistogramRequested";
+    case EditorRenderReason::ComparisonSourcesChanged:
+      return "ComparisonSourcesChanged";
   }
   return "?";
 }

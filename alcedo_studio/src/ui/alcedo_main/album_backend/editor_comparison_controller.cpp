@@ -6,14 +6,12 @@
 
 #include <QVariantMap>
 #include <algorithm>
+#include <cmath>
 #include <exception>
-#include <stdexcept>
 #include <utility>
-#include <vector>
 
 #include "app/editor_history_types.hpp"
 #include "app/editor_session_service.hpp"
-#include "edit/runtime/rendered_pipeline_image.hpp"
 #include "type/hash_type.hpp"
 
 namespace alcedo::ui {
@@ -25,10 +23,9 @@ constexpr auto kVersionValue = "version:";
 
 }  // namespace
 
-EditorComparisonController::EditorComparisonController(EditorSessionController*              session,
-                                                       std::shared_ptr<ComparisonImageStore> store,
-                                                       QObject*                              parent)
-    : QObject(parent), session_(session), store_(std::move(store)) {
+EditorComparisonController::EditorComparisonController(EditorSessionController* session,
+                                                       QObject*                 parent)
+    : QObject(parent), session_(session) {
   if (session_) {
     connect(session_, &EditorSessionController::StateChanged, this,
             &EditorComparisonController::Refresh);
@@ -36,12 +33,6 @@ EditorComparisonController::EditorComparisonController(EditorSessionController* 
             &EditorComparisonController::AvailabilityChanged);
   }
   Refresh();
-}
-
-EditorComparisonController::~EditorComparisonController() {
-  if (store_) {
-    store_->Clear();
-  }
 }
 
 auto EditorComparisonController::Backend() const -> alcedo::IEditorSessionBackend* {
@@ -55,12 +46,7 @@ auto EditorComparisonController::status() const -> QString {
     case alcedo::EditorComparisonStatus::Rendering:
       return QStringLiteral("loading");
     case alcedo::EditorComparisonStatus::Ready:
-      if (failed_pair_id_ != 0 && failed_pair_id_ == state_.pair_id) {
-        return QStringLiteral("failed");
-      }
-      // The pair is shown only after both images are in the store.
-      return published_pair_id_ == state_.pair_id ? QStringLiteral("ready")
-                                                  : QStringLiteral("loading");
+      return QStringLiteral("ready");
     case alcedo::EditorComparisonStatus::Failed:
       return QStringLiteral("failed");
   }
@@ -68,19 +54,14 @@ auto EditorComparisonController::status() const -> QString {
 }
 
 auto EditorComparisonController::error_text() const -> QString {
-  if (state_.status == alcedo::EditorComparisonStatus::Failed) {
-    // The title of the record of the failure (#1304); the detail is in the log line of the
-    // record that Refresh reports.
-    return ErrorRecordVariant(
-               alcedo::ErrorRecordFromMessage(state_.error, alcedo::ErrorScope::Photo))
-        .value(QStringLiteral("title"))
-        .toString();
+  if (state_.status != alcedo::EditorComparisonStatus::Failed) {
+    return {};
   }
-  if (state_.status == alcedo::EditorComparisonStatus::Ready && failed_pair_id_ != 0 &&
-      failed_pair_id_ == state_.pair_id) {
-    return failed_pair_reason_;
-  }
-  return {};
+  // The title of the record of the failure (#1304); the detail is in the log line of the record
+  // that Refresh reports.
+  return ErrorRecordVariant(alcedo::ErrorRecordFromMessage(state_.error, alcedo::ErrorScope::Photo))
+      .value(QStringLiteral("title"))
+      .toString();
 }
 
 auto EditorComparisonController::comparison_kind() const -> QString {
@@ -94,6 +75,22 @@ auto EditorComparisonController::can_open() const -> bool {
 
 auto EditorComparisonController::open_unavailable_reason() const -> QString {
   return session_ ? session_->actions()->open_comparison_reason() : QString{};
+}
+
+auto EditorComparisonController::slot_layout() const -> editor_rhi::ViewportSlotLayout {
+  editor_rhi::ViewportSlotLayout layout;
+  if (state_.status != alcedo::EditorComparisonStatus::Ready) {
+    return layout;
+  }
+  layout.arrangement      = display_mode_ == QLatin1String("complete")
+                                ? editor_rhi::ViewportSlotArrangement::SideBySide
+                                : editor_rhi::ViewportSlotArrangement::Divider;
+  layout.split            = orientation_ == QLatin1String("vertical")
+                                ? editor_rhi::ViewportSlotSplit::TopBottom
+                                : editor_rhi::ViewportSlotSplit::LeftRight;
+  layout.divider_position = static_cast<float>(divider_position_);
+  layout.swap             = swapped_;
+  return layout;
 }
 
 void EditorComparisonController::openBeforeAfter() { Open(alcedo::EditorComparisonKind::BeforeAfter); }
@@ -149,6 +146,7 @@ void EditorComparisonController::setDisplayMode(const QString& mode) {
     return;
   }
   display_mode_ = next;
+  ApplyPresentation();
   emit ViewChanged();
 }
 
@@ -159,20 +157,26 @@ void EditorComparisonController::setOrientation(const QString& orientation) {
     return;
   }
   orientation_ = next;
+  ApplyPresentation();
   emit ViewChanged();
 }
 
 void EditorComparisonController::setDividerPosition(double position) {
+  if (!std::isfinite(position)) {
+    return;
+  }
   const double next = std::clamp(position, 0.0, 1.0);
   if (next == divider_position_) {
     return;
   }
   divider_position_ = next;
+  ApplyPresentation();
   emit ViewChanged();
 }
 
 void EditorComparisonController::swap() {
   swapped_ = !swapped_;
+  ApplyPresentation();
   emit ViewChanged();
 }
 
@@ -180,8 +184,6 @@ void EditorComparisonController::retry() {
   if (!state_.active()) {
     return;
   }
-  failed_pair_id_ = 0;
-  failed_pair_reason_.clear();
   if (auto* backend = Backend()) {
     (void)backend->RetryComparison();
   }
@@ -193,26 +195,14 @@ void EditorComparisonController::close() {
   }
 }
 
-void EditorComparisonController::reportImageLoadFailed(const QString& message) {
-  if (!state_.active() || state_.pair_id == 0) {
-    return;
-  }
-  failed_pair_id_     = state_.pair_id;
-  failed_pair_reason_ = message;
-  ClearPair();
-  emit ComparisonChanged();
-}
-
 void EditorComparisonController::Refresh() {
   auto* backend = Backend();
   auto  next    = backend ? backend->comparison_state() : alcedo::EditorComparisonState{};
   if (!next.active()) {
-    if (state_.active() || published_pair_id_ != 0) {
-      ClearPair();
-      state_          = {};
-      failed_pair_id_ = 0;
-      failed_pair_reason_.clear();
+    if (state_.active()) {
+      state_ = {};
       source_options_.clear();
+      ApplyPresentation();
       emit ComparisonChanged();
     }
     return;
@@ -231,88 +221,20 @@ void EditorComparisonController::Refresh() {
   }
   if (next.operation_id != state_.operation_id) {
     // A new comparison: fresh view defaults and the Version list of the image now open.
-    ClearPair();
-    failed_pair_id_ = 0;
-    failed_pair_reason_.clear();
     ResetViewOptions();
     state_ = next;
     RebuildSourceOptions();
   } else {
     state_ = next;
   }
-  if (state_.status == alcedo::EditorComparisonStatus::Ready) {
-    PublishReadyPair();
-  } else if (published_pair_id_ != 0) {
-    // A new selection renders: the previous pair leaves the display.
-    ClearPair();
-  }
+  ApplyPresentation();
   emit ComparisonChanged();
 }
 
-void EditorComparisonController::PublishReadyPair() {
-  const auto pair_id = state_.pair_id;
-  if (pair_id == 0 || pair_id == published_pair_id_ || pair_id == failed_pair_id_) {
-    return;
+void EditorComparisonController::ApplyPresentation() {
+  if (session_) {
+    session_->SetComparisonPresentation(state_.active(), slot_layout());
   }
-  ClearPair();
-  auto* backend = Backend();
-  auto  images  = backend ? backend->TakeComparisonImages(pair_id)
-                          : std::vector<alcedo::RenderedPipelineImage>{};
-  try {
-    if (images.size() != 2) {
-      throw std::runtime_error("The comparison images are not available");
-    }
-    if (!store_) {
-      throw std::runtime_error("The comparison image store is not available");
-    }
-    const auto publication = PublishComparisonPair(*store_, pair_id, images[0], images[1]);
-    pair_                  = publication.ToVariantMap();
-    published_pair_id_     = pair_id;
-    emit PairChanged();
-  } catch (const std::exception& ex) {
-    failed_pair_id_     = pair_id;
-    failed_pair_reason_ = QString::fromStdString(ex.what());
-  }
-  // The float images are released here; only the 8-bit store images remain.
-}
-
-void EditorComparisonController::ClearPair() {
-  if (store_) {
-    store_->Clear();
-  }
-  const bool had_pair = pair_.isValid();
-  pair_               = QVariant{};
-  published_pair_id_  = 0;
-  if (had_pair) {
-    emit PairChanged();
-  }
-}
-
-void EditorComparisonController::SetDisplayWindow(QWindow* window) {
-  QObject::disconnect(display_connection_);
-  display_source_ = window != nullptr ? WindowDisplayDestination::ForWindow(window) : nullptr;
-  if (display_source_ != nullptr) {
-    display_connection_ = connect(display_source_, &WindowDisplayDestination::DestinationChanged,
-                                  this, &EditorComparisonController::ApplyDisplayDestination);
-  }
-  ApplyDisplayDestination();
-}
-
-void EditorComparisonController::ApplyDisplayDestination() {
-  if (!store_) {
-    return;
-  }
-  const auto urls =
-      store_->SetDestination(display_source_ != nullptr ? display_source_->Destination() : nullptr);
-  if (!urls.has_value() || !pair_.isValid()) {
-    return;
-  }
-  // The stored pixels stay; the new URLs make QML request the new conversion.
-  auto pair = pair_.toMap();
-  pair.insert(QStringLiteral("aSource"), urls->a);
-  pair.insert(QStringLiteral("bSource"), urls->b);
-  pair_ = pair;
-  emit PairChanged();
 }
 
 void EditorComparisonController::ResetViewOptions() {

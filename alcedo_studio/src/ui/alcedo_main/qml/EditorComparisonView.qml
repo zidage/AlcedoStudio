@@ -1,16 +1,17 @@
 import QtQuick
 import QtQuick.Controls
 
-// Opaque comparison surface over the editor viewport.
+// The comparison layer over the editor viewport (#1326 step 3).
 //
-// Shows one published pair (ComparisonPairPublication::ToVariantMap()) in one of four layouts:
-// complete images left/right or top/bottom, or one common canvas revealed by a movable
-// left/right or top/bottom divider. Each side has exactly one EditorComparisonCanvas for the
-// whole life of a pair, so layout, divider, and swap changes only move and clip items: they
-// never reload images or ask for a render.
+// The viewport draws the pair itself: side A in photo slot 0 and side B in photo slot 1, split by
+// a divider or side by side (EditorComparisonController::slot_layout). This item covers the
+// viewport item exactly (same size and scale) and adds the side captions and the movable divider
+// line with its grip. It draws no photo pixels.
 //
-// The pair is shown only when `status` is "ready" and both Image items are Ready. Until then the
-// surface shows the loading or error text and no partial pair.
+// While the pair renders or after it failed, an opaque surface covers the viewport and shows the
+// status text; it takes every pointer event. With a presented pair ("ready") only the divider
+// grip takes pointer input: the wheel, drags, and double clicks reach the viewport underneath,
+// so zoom, pan, 1:1, and fit work on both sides.
 //
 // The view owns no comparison state. The owner binds the properties below and writes back the
 // divider position from `dividerPositionRequested`.
@@ -18,16 +19,14 @@ Item {
     id: root
     objectName: "editorComparisonView"
 
-    // ComparisonPairPublication::ToVariantMap(), or null when no pair is published.
-    property var pair: null
     // "idle" | "loading" | "ready" | "failed"
     property string status: "idle"
     property string errorText: ""
-    // "complete" | "divider"
+    // "complete" (side by side) | "divider"
     property string displayMode: "divider"
     // "horizontal" (left/right) | "vertical" (top/bottom)
     property string orientation: "horizontal"
-    // Divider position in the fitted reference canvas, 0 (left/top edge) to 1 (right/bottom).
+    // Divider position as a fraction of the width (left/right) or height (top/bottom), 0 to 1.
     property real dividerPosition: 0.5
     // When true, B is on the left/top and A on the right/bottom.
     property bool swapped: false
@@ -35,19 +34,15 @@ Item {
     property string bLabel: ""
 
     signal dividerPositionRequested(real position)
-    // An Image item could not load its provider image.
-    signal imageLoadFailed(string message)
 
     readonly property bool horizontal: orientation !== "vertical"
     readonly property bool dividerMode: displayMode !== "complete"
-    readonly property string aSource: pair ? String(pair.aSource || "") : ""
-    readonly property string bSource: pair ? String(pair.bSource || "") : ""
-    readonly property bool pairReady: status === "ready" && aCanvas.imageReady
-                                      && bCanvas.imageReady
-    readonly property bool imageLoadError: aCanvas.imageStatus === Image.Error
-                                           || bCanvas.imageStatus === Image.Error
+    readonly property bool pairShown: status === "ready"
     readonly property real dividerStep: 0.01
     readonly property real dividerPageStep: 0.1
+    // Divider line in item coordinates.
+    readonly property real dividerX: dividerPosition * width
+    readonly property real dividerY: dividerPosition * height
 
     readonly property color colSurface: appTheme.cardSurfaceColor
     readonly property color colText: appTheme.textColor
@@ -55,6 +50,7 @@ Item {
     readonly property color colDanger: appTheme.dangerColor
     readonly property color colGrip: appTheme.bgBaseColor
     readonly property color colGripActive: appTheme.buttonHoveredFillColor
+    readonly property color colCaptionBackground: appTheme.cardSurfaceColor
 
     function clampPosition(value) {
         return Math.max(0, Math.min(1, value))
@@ -66,19 +62,18 @@ Item {
             root.dividerPositionRequested(next)
     }
 
-    onImageLoadErrorChanged: {
-        if (imageLoadError && status === "ready")
-            root.imageLoadFailed(qsTr("The comparison images could not be loaded."))
-    }
-
-    // The surface covers the viewport photograph and its overlays, and takes every pointer
-    // event so that nothing reaches the viewport underneath.
+    // Until a pair is presented the surface hides the viewport (which may still show the editor
+    // document or an earlier pair) and takes every pointer event.
     Rectangle {
+        objectName: "editorComparisonCover"
         anchors.fill: parent
         color: root.colSurface
+        visible: !root.pairShown
     }
     MouseArea {
         anchors.fill: parent
+        enabled: !root.pairShown
+        visible: enabled
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
         onWheel: function (wheel) {
@@ -89,220 +84,125 @@ Item {
     // Side captions: the first side is at the top-left, the second at the top-right
     // (left/right) or bottom-left (top/bottom).
     // Inline components do not see the `root` id, so the caption reads appTheme directly.
-    component SideCaption: Row {
+    component SideCaption: Rectangle {
         id: caption
         property string sideName: ""
         property string sourceLabel: ""
         property real maximumLabelWidth: 0
-        spacing: appTheme.spaceSm
+        property bool rightToLeft: false
+        color: appTheme.cardSurfaceColor
+        radius: appTheme.controlRadiusSmall
+        width: captionRow.implicitWidth + 2 * appTheme.spaceSm
+        height: captionRow.implicitHeight + appTheme.spaceXs * 2
 
-        Label {
-            text: caption.sideName
-            color: appTheme.textMutedColor
-            font.family: appTheme.uiFontFamily
-            font.pixelSize: appTheme.fontSizeCaption
-            font.weight: appTheme.fontWeightStrong
-        }
-        Label {
-            text: caption.sourceLabel
-            color: appTheme.textColor
-            font.family: appTheme.uiFontFamily
-            font.pixelSize: appTheme.fontSizeCaption
-            wrapMode: Text.Wrap
-            width: Math.max(0, Math.min(implicitWidth, caption.maximumLabelWidth))
+        Row {
+            id: captionRow
+            anchors.centerIn: parent
+            spacing: appTheme.spaceSm
+            layoutDirection: caption.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
+
+            Label {
+                text: caption.sideName
+                color: appTheme.textMutedColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeCaption
+                font.weight: appTheme.fontWeightStrong
+            }
+            Label {
+                text: caption.sourceLabel
+                color: appTheme.textColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeCaption
+                elide: Text.ElideRight
+                width: Math.max(0, Math.min(implicitWidth, caption.maximumLabelWidth))
+            }
         }
     }
 
     SideCaption {
         id: firstCaption
         objectName: "editorComparisonFirstCaption"
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.margins: appTheme.spaceSm
+        visible: root.pairShown
+        x: appTheme.spaceSm
+        y: appTheme.spaceSm
         sideName: root.swapped ? qsTr("B") : qsTr("A")
         sourceLabel: root.swapped ? root.bLabel : root.aLabel
-        maximumLabelWidth: root.width / 2 - appTheme.spaceXl
+        maximumLabelWidth: root.width / 2 - appTheme.spaceXl * 2
     }
     // Placed with x/y, not with anchors switched by bindings: QML gives no order for those
-    // bindings, so a layout change could anchor the caption top and bottom at once for a moment.
-    // That stretches the Row to the full view height, the stretched height stays on the item,
-    // and the stage below collapses to nothing in the next top/bottom layout.
+    // bindings, so a layout change could anchor the caption at two opposite edges for a moment.
     SideCaption {
         id: secondCaption
         objectName: "editorComparisonSecondCaption"
+        visible: root.pairShown
         x: root.horizontal ? root.width - width - appTheme.spaceSm : appTheme.spaceSm
         y: root.horizontal ? appTheme.spaceSm : root.height - height - appTheme.spaceSm
-        layoutDirection: root.horizontal ? Qt.RightToLeft : Qt.LeftToRight
+        rightToLeft: root.horizontal
         sideName: root.swapped ? qsTr("A") : qsTr("B")
         sourceLabel: root.swapped ? root.aLabel : root.bLabel
-        maximumLabelWidth: root.width / 2 - appTheme.spaceXl
+        maximumLabelWidth: root.width / 2 - appTheme.spaceXl * 2
     }
 
+    // Movable divider: a 1 px line across the viewport with a grip at its center.
     Item {
-        id: stage
-        objectName: "editorComparisonStage"
-        anchors.fill: parent
-        anchors.leftMargin: appTheme.spaceSm
-        anchors.rightMargin: appTheme.spaceSm
-        anchors.topMargin: firstCaption.height + 2 * appTheme.spaceSm
-        anchors.bottomMargin: root.horizontal ? appTheme.spaceSm
-                                              : secondCaption.height + 2 * appTheme.spaceSm
+        id: divider
+        objectName: "editorComparisonDivider"
+        readonly property real hit: appTheme.iconButtonHitSizeCompact
+        visible: root.dividerMode && root.pairShown
+        x: root.horizontal ? root.dividerX - hit / 2 : 0
+        y: root.horizontal ? 0 : root.dividerY - hit / 2
+        width: root.horizontal ? hit : root.width
+        height: root.horizontal ? root.height : hit
+        activeFocusOnTab: visible
+        Accessible.role: Accessible.Slider
+        Accessible.name: qsTr("Comparison divider")
+        Accessible.description: root.horizontal
+                                ? qsTr("Move left or right to reveal A or B.")
+                                : qsTr("Move up or down to reveal A or B.")
 
-        readonly property real gap: appTheme.spaceXs
-        // Common divider-mode fit. Both images share the reference extent of the pair.
-        readonly property var referencePlacement: root.pair ? root.pair.aPlacement : null
-        readonly property real referenceWidth: referencePlacement
-                                               ? Number(referencePlacement.referenceWidth) : 0
-        readonly property real referenceHeight: referencePlacement
-                                                ? Number(referencePlacement.referenceHeight) : 0
-        readonly property real fitScale: referenceWidth > 0 && referenceHeight > 0
-                                         && width > 0 && height > 0
-                                         ? Math.min(width / referenceWidth,
-                                                    height / referenceHeight)
-                                         : 0
-        readonly property real fitX: (width - referenceWidth * fitScale) / 2
-        readonly property real fitY: (height - referenceHeight * fitScale) / 2
-        readonly property real fitWidth: referenceWidth * fitScale
-        readonly property real fitHeight: referenceHeight * fitScale
-        // Divider line in stage coordinates.
-        readonly property real dividerX: fitX + root.dividerPosition * fitWidth
-        readonly property real dividerY: fitY + root.dividerPosition * fitHeight
-
-        // Region of the first (index 0) or second (index 1) side, in stage coordinates.
-        function regionRect(index) {
-            if (root.dividerMode) {
-                if (root.horizontal) {
-                    return index === 0 ? Qt.rect(0, 0, dividerX, height)
-                                       : Qt.rect(dividerX, 0, width - dividerX, height)
-                }
-                return index === 0 ? Qt.rect(0, 0, width, dividerY)
-                                   : Qt.rect(0, dividerY, width, height - dividerY)
+        Keys.onPressed: function (event) {
+            const step = (event.modifiers & Qt.ShiftModifier) ? root.dividerPageStep
+                                                               : root.dividerStep
+            const decrease = root.horizontal ? Qt.Key_Left : Qt.Key_Up
+            const increase = root.horizontal ? Qt.Key_Right : Qt.Key_Down
+            if (event.key === decrease) {
+                root.requestDividerPosition(root.dividerPosition - step)
+            } else if (event.key === increase) {
+                root.requestDividerPosition(root.dividerPosition + step)
+            } else if (event.key === Qt.Key_Home) {
+                root.requestDividerPosition(0)
+            } else if (event.key === Qt.Key_End) {
+                root.requestDividerPosition(1)
+            } else {
+                return
             }
-            if (root.horizontal) {
-                const w = Math.max(0, (width - gap) / 2)
-                return Qt.rect(index === 0 ? 0 : w + gap, 0, w, height)
-            }
-            const h = Math.max(0, (height - gap) / 2)
-            return Qt.rect(0, index === 0 ? 0 : h + gap, width, h)
+            event.accepted = true
         }
 
-        // Canvas rectangle relative to its region. In divider mode both canvases cover the whole
-        // stage, so both use the same fit and only the region clip differs.
-        function canvasRect(index) {
-            const region = regionRect(index)
-            if (root.dividerMode)
-                return Qt.rect(-region.x, -region.y, width, height)
-            return Qt.rect(0, 0, region.width, region.height)
+        Rectangle {
+            objectName: "editorComparisonDividerLine"
+            color: root.colText
+            x: root.horizontal ? (parent.width - width) / 2 : 0
+            y: root.horizontal ? 0 : (parent.height - height) / 2
+            width: root.horizontal ? 1 : parent.width
+            height: root.horizontal ? parent.height : 1
         }
 
-        Item {
-            id: aRegion
-            objectName: "editorComparisonRegionA"
-            readonly property int slot: root.swapped ? 1 : 0
-            readonly property rect region: stage.regionRect(slot)
-            readonly property rect canvasArea: stage.canvasRect(slot)
-            x: region.x
-            y: region.y
-            width: region.width
-            height: region.height
-            clip: true
-            visible: root.pairReady
+        Rectangle {
+            id: grip
+            objectName: "editorComparisonDividerGrip"
+            readonly property bool active: dividerMouse.containsMouse
+                                           || dividerMouse.pressed || divider.activeFocus
+            anchors.centerIn: parent
+            width: root.horizontal ? divider.hit / 2 : divider.hit
+            height: root.horizontal ? divider.hit : divider.hit / 2
+            radius: appTheme.controlRadiusSmall
+            color: active ? root.colGripActive : root.colGrip
+            border.width: 1
+            border.color: root.colText
 
-            EditorComparisonCanvas {
-                id: aCanvas
-                objectName: "editorComparisonCanvasA"
-                x: aRegion.canvasArea.x
-                y: aRegion.canvasArea.y
-                width: aRegion.canvasArea.width
-                height: aRegion.canvasArea.height
-                source: root.aSource
-                placement: root.pair ? root.pair.aPlacement : null
-            }
-        }
-
-        Item {
-            id: bRegion
-            objectName: "editorComparisonRegionB"
-            readonly property int slot: root.swapped ? 0 : 1
-            readonly property rect region: stage.regionRect(slot)
-            readonly property rect canvasArea: stage.canvasRect(slot)
-            x: region.x
-            y: region.y
-            width: region.width
-            height: region.height
-            clip: true
-            visible: root.pairReady
-
-            EditorComparisonCanvas {
-                id: bCanvas
-                objectName: "editorComparisonCanvasB"
-                x: bRegion.canvasArea.x
-                y: bRegion.canvasArea.y
-                width: bRegion.canvasArea.width
-                height: bRegion.canvasArea.height
-                source: root.bSource
-                placement: root.pair ? root.pair.bPlacement : null
-            }
-        }
-
-        // Movable divider: a 1 px line across the stage with a grip at its center.
-        Item {
-            id: divider
-            objectName: "editorComparisonDivider"
-            readonly property real hit: appTheme.iconButtonHitSizeCompact
-            visible: root.dividerMode && root.pairReady
-            x: root.horizontal ? stage.dividerX - hit / 2 : 0
-            y: root.horizontal ? 0 : stage.dividerY - hit / 2
-            width: root.horizontal ? hit : stage.width
-            height: root.horizontal ? stage.height : hit
-            activeFocusOnTab: visible
-            Accessible.role: Accessible.Slider
-            Accessible.name: qsTr("Comparison divider")
-            Accessible.description: root.horizontal
-                                    ? qsTr("Move left or right to reveal A or B.")
-                                    : qsTr("Move up or down to reveal A or B.")
-
-            Keys.onPressed: function (event) {
-                const step = (event.modifiers & Qt.ShiftModifier) ? root.dividerPageStep
-                                                                   : root.dividerStep
-                const decrease = root.horizontal ? Qt.Key_Left : Qt.Key_Up
-                const increase = root.horizontal ? Qt.Key_Right : Qt.Key_Down
-                if (event.key === decrease) {
-                    root.requestDividerPosition(root.dividerPosition - step)
-                } else if (event.key === increase) {
-                    root.requestDividerPosition(root.dividerPosition + step)
-                } else if (event.key === Qt.Key_Home) {
-                    root.requestDividerPosition(0)
-                } else if (event.key === Qt.Key_End) {
-                    root.requestDividerPosition(1)
-                } else {
-                    return
-                }
-                event.accepted = true
-            }
-
-            Rectangle {
-                objectName: "editorComparisonDividerLine"
-                color: root.colText
-                x: root.horizontal ? (parent.width - width) / 2 : 0
-                y: root.horizontal ? 0 : (parent.height - height) / 2
-                width: root.horizontal ? 1 : parent.width
-                height: root.horizontal ? parent.height : 1
-            }
-
-            Rectangle {
-                id: grip
-                readonly property bool active: dividerMouse.containsMouse
-                                               || dividerMouse.pressed || divider.activeFocus
-                anchors.centerIn: parent
-                width: root.horizontal ? divider.hit / 2 : divider.hit
-                height: root.horizontal ? divider.hit : divider.hit / 2
-                radius: appTheme.controlRadiusSmall
-                color: active ? root.colGripActive : root.colGrip
-                border.width: 1
-                border.color: root.colText
-            }
-
+            // Only the grip takes the pointer: the rest of the line passes zoom and pan to the
+            // viewport.
             MouseArea {
                 id: dividerMouse
                 anchors.fill: parent
@@ -310,11 +210,11 @@ Item {
                 cursorShape: root.horizontal ? Qt.SplitHCursor : Qt.SplitVCursor
                 preventStealing: true
                 function moveTo(mouse) {
-                    const point = mapToItem(stage, mouse.x, mouse.y)
-                    if (root.horizontal && stage.fitWidth > 0)
-                        root.requestDividerPosition((point.x - stage.fitX) / stage.fitWidth)
-                    else if (!root.horizontal && stage.fitHeight > 0)
-                        root.requestDividerPosition((point.y - stage.fitY) / stage.fitHeight)
+                    const point = mapToItem(root, mouse.x, mouse.y)
+                    if (root.horizontal && root.width > 0)
+                        root.requestDividerPosition(point.x / root.width)
+                    else if (!root.horizontal && root.height > 0)
+                        root.requestDividerPosition(point.y / root.height)
                 }
                 onPressed: function (mouse) {
                     divider.forceActiveFocus()
@@ -335,16 +235,14 @@ Item {
         width: Math.min(implicitWidth, parent.width - 2 * appTheme.spaceXl)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        visible: !root.pairReady && text.length > 0
-        color: root.status === "failed" || root.imageLoadError ? root.colDanger : root.colMuted
+        visible: !root.pairShown && text.length > 0
+        color: root.status === "failed" ? root.colDanger : root.colMuted
         font.family: appTheme.uiFontFamily
         font.pixelSize: appTheme.fontSizeBody
         text: {
             if (root.status === "failed")
                 return root.errorText
-            if (root.imageLoadError)
-                return qsTr("The comparison images could not be loaded.")
-            if (root.status === "loading" || root.status === "ready")
+            if (root.status === "loading")
                 return qsTr("Rendering comparison images")
             return ""
         }
