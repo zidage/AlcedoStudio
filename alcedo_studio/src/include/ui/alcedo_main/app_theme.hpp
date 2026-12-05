@@ -83,13 +83,16 @@ class AppTheme final : public QObject {
   Q_PROPERTY(int iconButtonHitSizeCompact READ iconButtonHitSizeCompact CONSTANT)
   // Editor side-panel + scope geometry (Phase 4C comfort sizing). The preferred
   // width unifies the adjustment stack and the History/Versions/Nodes expanded panel;
-  // min/max bound only the adjustment stack. Scope height covers the
-  // histogram/waveform slot. See src/ui/alcedo_main/DESIGN.md.
+  // min/max bound only the adjustment stack. The editorInspect* tokens size the
+  // Inspect cards of the left panel (#1379). See src/ui/alcedo_main/DESIGN.md.
   Q_PROPERTY(int editorSidePanelWidth READ editorSidePanelWidth CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMin READ editorSidePanelWidthMin CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMax READ editorSidePanelWidthMax CONSTANT)
-  Q_PROPERTY(int editorScopeHeight READ editorScopeHeight CONSTANT)
-  Q_PROPERTY(int editorScopeHeightMin READ editorScopeHeightMin CONSTANT)
+  Q_PROPERTY(int editorInspectHeaderHeight READ editorInspectHeaderHeight CONSTANT)
+  Q_PROPERTY(int editorInspectScopeHeight READ editorInspectScopeHeight CONSTANT)
+  Q_PROPERTY(int editorInspectScopeHeightMin READ editorInspectScopeHeightMin CONSTANT)
+  Q_PROPERTY(int editorInspectNavigatorHeightMax READ editorInspectNavigatorHeightMax CONSTANT)
+  Q_PROPERTY(int editorInspectPageHeightMin READ editorInspectPageHeightMin CONSTANT)
   Q_PROPERTY(int editorAdjustmentHeaderMinHeight READ editorAdjustmentHeaderMinHeight CONSTANT)
   // Viewport render alert (ViewportRenderAlert.qml, #1056): text column width, button height,
   // detail lines before the detail scrolls, and the colors over the blurred viewport.
@@ -455,8 +458,11 @@ class AppTheme final : public QObject {
   auto        editorSidePanelWidth() const -> int;
   auto        editorSidePanelWidthMin() const -> int;
   auto        editorSidePanelWidthMax() const -> int;
-  auto        editorScopeHeight() const -> int;
-  auto        editorScopeHeightMin() const -> int;
+  auto        editorInspectHeaderHeight() const -> int;
+  auto        editorInspectScopeHeight() const -> int;
+  auto        editorInspectScopeHeightMin() const -> int;
+  auto        editorInspectNavigatorHeightMax() const -> int;
+  auto        editorInspectPageHeightMin() const -> int;
   auto        editorAdjustmentHeaderMinHeight() const -> int;
   auto        viewportAlertWidth() const -> int;
   auto        viewportAlertButtonHeight() const -> int;

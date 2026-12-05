@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QMetaObject>
 #include <QQuickPaintedItem>
+#include <QString>
 
 #include "edit/scope/scope_analyzer.hpp"
 
@@ -20,9 +21,15 @@ class EditorScopeController;
 /// This follows the proven QWidget scope path: convert the shared backend
 /// density snapshot to one small QImage, then let Qt Quick own presentation
 /// across D3D11, Metal, and OpenGL-backed windows.
+///
+/// Each item paints one plot, `plotType` ("histogram" or "waveform", the Inspect
+/// card types of EditorInspectCardsModel); several items share one controller.
 class EditorScopeItem : public QQuickPaintedItem {
   Q_OBJECT
   Q_PROPERTY(QObject* controller READ controller WRITE set_controller NOTIFY ControllerChanged)
+  Q_PROPERTY(QString plotType READ plot_type WRITE set_plot_type NOTIFY PlotTypeChanged)
+  /// Whether the controller's snapshot holds data of `plotType`.
+  Q_PROPERTY(bool hasData READ has_data NOTIFY HasDataChanged)
   Q_PROPERTY(
       QColor backgroundColor READ background_color WRITE set_background_color NOTIFY ColorsChanged)
   Q_PROPERTY(QColor gridColor READ grid_color WRITE set_grid_color NOTIFY ColorsChanged)
@@ -41,6 +48,9 @@ class EditorScopeItem : public QQuickPaintedItem {
 
   [[nodiscard]] auto controller() const -> QObject* { return controller_; }
   void               set_controller(QObject* controller);
+  [[nodiscard]] auto plot_type() const -> QString;
+  void               set_plot_type(const QString& type);
+  [[nodiscard]] auto has_data() const -> bool { return has_data_; }
 
   [[nodiscard]] auto background_color() const -> QColor { return background_color_; }
   void               set_background_color(const QColor& color);
@@ -64,6 +74,8 @@ class EditorScopeItem : public QQuickPaintedItem {
 
  signals:
   void ControllerChanged();
+  void PlotTypeChanged();
+  void HasDataChanged();
   void ColorsChanged();
   void PlotPaddingChanged();
 
@@ -76,11 +88,13 @@ class EditorScopeItem : public QQuickPaintedItem {
   void                    rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform);
   void                    paint_histogram(QPainter* painter, const QRectF& plot) const;
   void                    paint_clip_markers(QPainter* painter, const QRectF& plot) const;
+  void                    update_has_data();
 
   QObject*                controller_       = nullptr;
   EditorScopeController*  scope_controller_ = nullptr;
+  alcedo::ScopeType       plot_type_        = alcedo::ScopeType::Histogram;
+  bool                    has_data_         = false;
   QMetaObject::Connection snapshot_connection_{};
-  QMetaObject::Connection active_view_connection_{};
   QMetaObject::Connection controller_destroyed_connection_{};
   alcedo::ScopeHistogramRenderData histogram_{};
   QImage                           waveform_image_{};

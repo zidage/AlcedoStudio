@@ -2030,6 +2030,27 @@ alcedo_ui_gtest_discover_tests(EditorScopeControllerTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorScopeControllerTest ui)
 
+# Inspect cards (#1379): layout rules, the editor/inspectCards settings round trip, and the scope
+# mask union of the expanded cards.
+add_executable(EditorInspectCardsModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_inspect_cards_model_test.cpp
+)
+target_include_directories(EditorInspectCardsModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorInspectCardsModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
+    TEST_PREFIX "EditorInspectCardsModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest
