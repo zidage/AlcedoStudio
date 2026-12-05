@@ -10,6 +10,8 @@
 #pragma once
 
 #include <QColor>
+#include <QPoint>
+#include <QRect>
 #include <QSize>
 #include <algorithm>
 #include <array>
@@ -20,6 +22,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -208,15 +211,25 @@ class ViewportCompositeFixture : public CoverageChannelTest {
                  const ViewportCompositeUniforms& uniforms,
                  ViewportCompositeOutcome* outcome = nullptr, ViewportCompositePass* pass = nullptr)
       -> std::vector<float> {
+    const QRect                           whole(QPoint(0, 0), size);
+    const ViewportCompositePass::SlotDraw slot{textures, uniforms, whole, whole};
+    return CompositeSlots(size, std::span<const ViewportCompositePass::SlotDraw>(&slot, 1), outcome,
+                          pass);
+  }
+
+  /// Draw the photo slots @p slot_draws in one render pass of @p pass (the production pass by
+  /// default) into an RGBA32F render target of @p size and read it back, top row first.
+  auto CompositeSlots(QSize size, std::span<const ViewportCompositePass::SlotDraw> slot_draws,
+                      ViewportCompositeOutcome* outcome = nullptr,
+                      ViewportCompositePass*    pass    = nullptr) -> std::vector<float> {
     auto&              target         = TargetOfSize(size);
     QRhiCommandBuffer* command_buffer = nullptr;
     if (rhi_->beginOffscreenFrame(&command_buffer) != QRhi::FrameOpSuccess) {
       ADD_FAILURE() << "beginOffscreenFrame failed";
       return {};
     }
-    const auto result =
-        (pass != nullptr ? *pass : pass_)
-            .Record(rhi_.get(), command_buffer, target.render_target, textures, uniforms);
+    const auto result = (pass != nullptr ? *pass : pass_)
+                            .Record(rhi_.get(), command_buffer, target.render_target, slot_draws);
     if (outcome != nullptr) {
       *outcome = result;
     }

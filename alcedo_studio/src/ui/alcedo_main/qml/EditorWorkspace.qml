@@ -60,9 +60,11 @@ Item {
     readonly property bool editorEditControlsEnabled: editorControlsEnabled && userCanChangeState
     // View navigation and the viewport pointer. The AI Mask edit lease blocks document edits
     // (canEdit is false), but its prompts and pan/zoom stay available (SM9 section 1).
+    // A presented comparison pair keeps zoom and pan too (#1326 step 3).
     readonly property bool viewportInputEnabled: editorControlsEnabled
                                                  || !!(root.hasImage && aiMaskTool
                                                        && aiMaskTool.active)
+                                                 || (root.hasImage && root.comparisonShown)
     readonly property var maskCreation: editorSession ? editorSession.maskCreation : null
     // The AI Mask tool takes the left button for its Point, Box, or Path prompt tool while its
     // edit is open; the middle button and the wheel keep pan and zoom.
@@ -73,6 +75,13 @@ Item {
                                                || aiMaskOwnsLeftButton
     property var comparison: appModules.editorComparison
     readonly property bool comparisonActive: !!(comparison && comparison.active)
+    // The viewport draws the pair in its photo slots (#1326 step 3).
+    readonly property bool comparisonShown: comparisonActive && comparison.status === "ready"
+    // Side by side, each half of the viewport shows the same view of its side.
+    readonly property bool comparisonSideBySide: comparisonShown
+                                                 && comparison.displayMode === "complete"
+    readonly property bool comparisonTopBottom: !!(comparison
+                                                   && comparison.orientation === "vertical")
 
     function bindMaskOverlay() {
         if (maskCreation && editorOverlayItem)
@@ -514,7 +523,10 @@ Item {
                                         : Qt.ArrowCursor)
                         onPointChanged: {
                             if (viewportHover.hovered) {
-                                editorInteraction.handleHoverMove(point.position.x, point.position.y)
+                                const hoverOffset = viewportSlot.interactionOffset(
+                                            point.position.x, point.position.y)
+                                editorInteraction.handleHoverMove(point.position.x - hoverOffset.x,
+                                                                  point.position.y - hoverOffset.y)
                                 if (root.maskCreation)
                                     root.maskCreation.handleHover(point.position.x, point.position.y)
                             }
@@ -542,6 +554,9 @@ Item {
                         property real _lastX: 0
                         property real _lastY: 0
                         property bool _haveLastItemPos: false
+                        // Side-by-side comparison: the half of the press, kept for the whole
+                        // input so a drag across the split does not jump.
+                        property point _offset: Qt.point(0, 0)
 
                         function rememberItemPos(x, y) {
                             _lastX = x
@@ -567,6 +582,8 @@ Item {
                             _activeButton = (point.pressedButtons & Qt.MiddleButton)
                                     ? Qt.MiddleButton : Qt.LeftButton
                             rememberItemPos(point.position.x, point.position.y)
+                            _offset = viewportSlot.interactionOffset(point.position.x,
+                                                                     point.position.y)
                             _aiMaskStream = false
                             if (_activeButton === Qt.LeftButton
                                     && root.aiMaskOwnsLeftButton
@@ -583,7 +600,8 @@ Item {
                             } else {
                                 _maskStream = false
                                 editorInteraction.handlePress(
-                                            point.position.x, point.position.y, _activeButton)
+                                            point.position.x - _offset.x,
+                                            point.position.y - _offset.y, _activeButton)
                             }
                         }
 
@@ -601,7 +619,8 @@ Item {
                             } else if (_maskStream && root.maskCreation) {
                                 root.maskCreation.handleRelease(x, y, _activeButton)
                             } else {
-                                editorInteraction.handleRelease(x, y, _activeButton)
+                                editorInteraction.handleRelease(x - _offset.x, y - _offset.y,
+                                                                _activeButton)
                             }
                             _pressed = false
                             _maskStream = false
@@ -648,7 +667,8 @@ Item {
                                             point.pressedButtons)
                             } else {
                                 editorInteraction.handleMove(
-                                            point.position.x, point.position.y,
+                                            point.position.x - _offset.x,
+                                            point.position.y - _offset.y,
                                             point.pressedButtons)
                             }
                         }
@@ -681,6 +701,8 @@ Item {
                         target: null
                         property bool _forwardingDrag: false
                         property int _activeButton: Qt.LeftButton
+                        // Side-by-side comparison: the half of the press.
+                        property point _offset: Qt.point(0, 0)
                         onActiveChanged: {
                             if (active) {
                                 _forwardingDrag = true
@@ -690,16 +712,21 @@ Item {
                                 // forwards its press. Start a complete controller sequence from
                                 // the original press position so pan never depends on handler
                                 // activation order.
-                                editorInteraction.handlePress(
+                                _offset = viewportSlot.interactionOffset(
                                             centroid.pressPosition.x,
-                                            centroid.pressPosition.y,
+                                            centroid.pressPosition.y)
+                                editorInteraction.handlePress(
+                                            centroid.pressPosition.x - _offset.x,
+                                            centroid.pressPosition.y - _offset.y,
                                             _activeButton)
                                 editorInteraction.handleMove(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             centroid.pressedButtons)
                             } else if (_forwardingDrag) {
                                 editorInteraction.handleRelease(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             _activeButton)
                                 _forwardingDrag = false
                             }
@@ -707,7 +734,8 @@ Item {
                         onTranslationChanged: {
                             if (active) {
                                 editorInteraction.handleMove(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             centroid.pressedButtons)
                             }
                         }
@@ -726,8 +754,9 @@ Item {
                         }
                         onWheel: function (event) {
                             var synthesized = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
+                            var wheelOffset = viewportSlot.interactionOffset(event.x, event.y)
                             editorInteraction.handleWheel(
-                                        event.x, event.y,
+                                        event.x - wheelOffset.x, event.y - wheelOffset.y,
                                         event.angleDelta.y,
                                         event.pixelDelta.x, event.pixelDelta.y,
                                         event.modifiers,
@@ -777,8 +806,11 @@ Item {
                                 return
                             }
                             var targetZoom = _baseZoom * factor
+                            var pinchOffset = viewportSlot.interactionOffset(
+                                        centroid.position.x, centroid.position.y)
                             editorInteraction.handlePinchTo(
-                                        centroid.position.x, centroid.position.y, targetZoom)
+                                        centroid.position.x - pinchOffset.x,
+                                        centroid.position.y - pinchOffset.y, targetZoom)
                         }
                     }
 
@@ -797,8 +829,11 @@ Item {
                         acceptedButtons: Qt.LeftButton
                         gesturePolicy: TapHandler.DragThreshold
                         onDoubleTapped: function (eventPoint) {
-                            editorInteraction.handleDoubleTap(
+                            const tapOffset = viewportSlot.interactionOffset(
                                         eventPoint.position.x, eventPoint.position.y)
+                            editorInteraction.handleDoubleTap(
+                                        eventPoint.position.x - tapOffset.x,
+                                        eventPoint.position.y - tapOffset.y)
                         }
                     }
 
@@ -841,15 +876,18 @@ Item {
                         ToolTip.text: compareReason.reason
                     }
 
-                    // Opaque comparison surface. The viewport item stays alive, bound, and
-                    // visible underneath so normal frames keep completing.
+                    // Comparison captions and divider over the photo slots of the viewport, with
+                    // the size and scale of the viewport item. Until the pair is presented it
+                    // covers the viewport with the status text.
                     EditorComparisonView {
                         id: comparisonView
                         objectName: "editorComparisonOverlay"
-                        anchors.fill: parent
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
                         visible: root.comparisonActive
                         z: 20
-                        pair: root.comparison && root.comparison.pair ? root.comparison.pair : null
                         status: root.comparison ? root.comparison.status : "idle"
                         errorText: root.comparison ? root.comparison.errorText : ""
                         displayMode: root.comparison ? root.comparison.displayMode : "divider"
@@ -859,7 +897,6 @@ Item {
                         aLabel: root.comparison ? root.comparison.aLabel : ""
                         bLabel: root.comparison ? root.comparison.bLabel : ""
                         onDividerPositionRequested: position => root.comparison.setDividerPosition(position)
-                        onImageLoadFailed: message => root.comparison.reportImageLoadFailed(message)
                     }
 
                     // Invisible focus/input owner for keyboard shortcuts (Phase 6G).
@@ -965,14 +1002,48 @@ Item {
                     // notifies the stage size without a new value.
                     property var syncedMetrics: null
 
+                    // The interaction metrics: the whole stage, or one half of it while a
+                    // comparison shows its sides side by side (#1326 step 3). Both halves show
+                    // the same view, so the interaction controller works on one half. The first
+                    // half has floor(extent / 2) pixels, as in the viewport composite.
+                    function interactionHalf(extent) {
+                        const dpr = currentDevicePixelRatio()
+                        return Math.floor(Math.round(extent * dpr) / 2) / dpr
+                    }
+                    readonly property real interactionWidth: root.comparisonSideBySide
+                                                             && !root.comparisonTopBottom
+                                                             ? interactionHalf(stageWidth)
+                                                             : stageWidth
+                    readonly property real interactionHeight: root.comparisonSideBySide
+                                                              && root.comparisonTopBottom
+                                                              ? interactionHalf(stageHeight)
+                                                              : stageHeight
+                    onInteractionWidthChanged: syncViewportMetrics()
+                    onInteractionHeightChanged: syncViewportMetrics()
+
+                    // The offset of the half that contains the item point (x, y): subtracted from
+                    // a pointer position before it reaches the interaction controller, so a
+                    // pointer in the second half acts at the same point of the view.
+                    function interactionOffset(x, y) {
+                        if (!root.comparisonSideBySide)
+                            return Qt.point(0, 0)
+                        if (!root.comparisonTopBottom)
+                            return Qt.point(x >= interactionWidth ? interactionWidth : 0, 0)
+                        return Qt.point(0, y >= interactionHeight ? interactionHeight : 0)
+                    }
+
                     function syncViewportMetrics() {
                         const dpr = currentDevicePixelRatio()
                         if (syncedMetrics && syncedMetrics.width === stageWidth
                                 && syncedMetrics.height === stageHeight
+                                && syncedMetrics.interactionWidth === interactionWidth
+                                && syncedMetrics.interactionHeight === interactionHeight
                                 && syncedMetrics.dpr === dpr) {
                             return
                         }
-                        syncedMetrics = { width: stageWidth, height: stageHeight, dpr: dpr }
+                        syncedMetrics = { width: stageWidth, height: stageHeight,
+                                          interactionWidth: interactionWidth,
+                                          interactionHeight: interactionHeight, dpr: dpr }
                         // The render size first: setViewportMetrics reports a Resize that
                         // starts a render, and that render reads the render size.
                         if (root.editorSession) {
@@ -982,7 +1053,7 @@ Item {
                                         Math.max(1, Math.round(stageHeight * dpr)))
                         }
                         // setViewportMetrics emits viewStateChanged → single push.
-                        editorInteraction.setViewportMetrics(stageWidth, stageHeight, dpr)
+                        editorInteraction.setViewportMetrics(interactionWidth, interactionHeight, dpr)
                     }
 
                     function resetAndSyncForImageSession() {

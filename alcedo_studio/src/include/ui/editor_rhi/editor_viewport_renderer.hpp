@@ -23,6 +23,7 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_layer.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
 namespace alcedo::editor_rhi {
@@ -30,8 +31,8 @@ namespace alcedo::editor_rhi {
 class EditorViewportItem;
 
 // Scene-graph render-thread half of the production viewport. Owns QRhi wrappers
-// and native target adapters. The fixed four-slot DirectPresentQueue is shared
-// with the producer (DirectFrameSink) and holds ownership state only.
+// and native target adapters. The fixed four-slot DirectPresentQueue of each photo slot is shared
+// with the producer (the DirectFrameSink of the slot) and holds ownership state only.
 class EditorViewportRenderer final : public QQuickRhiItemRenderer {
  public:
   EditorViewportRenderer();
@@ -67,35 +68,63 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
     DirectPresentQueue::ReadyFrame ready_frame{};
   };
 
+  /// The render-thread state of one photo slot of the item (#1326 step 2): its queue, its
+  /// displayed layers and their native targets, and the session and view state of the slot.
+  struct PhotoSlotState {
+    int                                 index = 0;
+    std::shared_ptr<DirectPresentQueue> present_queue;
+    std::array<LayerState, 3>           layers{};
+    // Maps adapter_cookie (native_handle) -> last WritableTargetLease for destroy.
+    std::vector<WritableTargetLease>    owned_natives;
+    ViewerViewState                     view_state{};
+    std::uint64_t                       target_generation = 0;
+    std::uint64_t                       session_epoch     = 0;
+    std::uint64_t                       image_identity    = 0;
+    // ROI tracing is transition-based so a rejected patch does not print
+    // once per scene-graph frame and create a second performance problem.
+    mutable std::string                 last_detail_trace_decision;
+    mutable std::uint64_t               last_detail_trace_request_id = 0;
+    mutable bool                        last_detail_trace_has_roi    = false;
+    mutable FrameRoiRect                last_detail_trace_roi{};
+    mutable float                       last_detail_trace_zoom  = 0.0f;
+    mutable float                       last_detail_trace_pan_x = 0.0f;
+    mutable float                       last_detail_trace_pan_y = 0.0f;
+  };
+
  private:
   [[nodiscard]] auto layerIndex(LayerId layer) const -> std::size_t {
     return static_cast<std::size_t>(layer);
   }
   [[nodiscard]] auto layerForRole(FrameRole role) const -> LayerId;
   void               destroyResource(QRhiTexture*& resource);
-  void               releaseLayer(LayerState& layer);
+  void               releaseLayer(PhotoSlotState& slot, LayerState& layer);
+  void               releaseSlotLayers(PhotoSlotState& slot);
   void               releaseResources();
+  void               releaseQueuedNatives(PhotoSlotState& slot);
   void               releaseQueuedNatives();
   /// Connects QQuickWindow::afterFrameEnd of @p window to the adapter (Vulkan frame signal).
   void               connectFrameEnd(QQuickWindow* window);
-  void fulfillTargetRequests();
-  void consumeDirectFrames();
-  void               consumeHostFrames(QRhiResourceUpdateBatch* updates);
-  void consumeImportedGpuFrames();
-  [[nodiscard]] auto selectedPrimaryLayer() const -> const LayerState*;
-  [[nodiscard]] auto selectedDetailLayer() const -> const LayerState*;
-  [[nodiscard]] auto hasVisibleDetailPatch() const -> bool;
+  void               fulfillTargetRequests(PhotoSlotState& slot);
+  void               consumeDirectFrames(PhotoSlotState& slot);
+  void               consumeHostFrames(PhotoSlotState& slot, QRhiResourceUpdateBatch* updates);
+  void               consumeImportedGpuFrames(PhotoSlotState& slot);
+  [[nodiscard]] auto selectedPrimaryLayer(const PhotoSlotState& slot) const -> const LayerState*;
+  [[nodiscard]] auto selectedDetailLayer(const PhotoSlotState& slot) const -> const LayerState*;
+  [[nodiscard]] auto hasVisibleDetailPatch(const PhotoSlotState& slot) const -> bool;
   // base: QualityBase preferred, else full-frame InteractivePrimary.
   [[nodiscard]] auto detailPatchAspectOk(const LayerState& detail, const LayerState& base) const
       -> bool;
-  void traceDetailDecision(const char* decision, const LayerState* detail, const LayerState* base,
+  void traceDetailDecision(const PhotoSlotState& slot, const char* decision,
+                           const LayerState* detail, const LayerState* base,
                            const std::optional<FrameRoiRect>& current_roi) const;
   void publishDiagnosticsIfChanged();
 
   EditorViewportItem*                  item_ = nullptr;
-  std::shared_ptr<DirectPresentQueue>  present_queue_;
-  // Coverage presentation channel (SM8.5): the viewport coverage input of the composite. Its
-  // frames never enter the photo layers.
+  std::array<PhotoSlotState, kViewportPhotoSlotCount> slots_{};
+  // Copied from EditorViewportItem::photoSlotLayout in synchronize().
+  ViewportSlotLayout                   slot_layout_{};
+  // Coverage presentation channel (SM8.5) of slot 0: the viewport coverage input of the
+  // composite. Its frames never enter the photo layers.
   std::shared_ptr<DirectPresentQueue>                   coverage_queue_;
   ViewportMaskCoverageLayer                             coverage_layer_;
   // Coverage of the detail ROI render (Mask ranges D10), composited inside the DetailPatch ROI.
@@ -110,26 +139,10 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   // submitted QRhi frames (VulkanLeaseAdapter::NoteRendererFrameSubmitted).
   QMetaObject::Connection                               frame_end_connection_;
   QQuickWindow*                                         frame_end_window_ = nullptr;
-  // Maps adapter_cookie (native_handle) -> last WritableTargetLease for destroy.
-  std::vector<WritableTargetLease>     owned_natives_;
-  ViewerViewState                      view_state_{};
-  std::array<LayerState, 3>            layers_{};
   EditorBackend                        backend_                  = EditorBackend::Cuda;
-  std::uint64_t                        target_generation_        = 0;
-  std::uint64_t                        session_epoch_            = 0;
-  std::uint64_t                        image_identity_           = 0;
   QRhi*                                rhi_                      = nullptr;
   bool                                 content_dirty_            = false;
   std::string                          target_error_;
-  // ROI tracing is transition-based so a rejected patch does not print
-  // once per scene-graph frame and create a second performance problem.
-  mutable std::string                  last_detail_trace_decision_;
-  mutable std::uint64_t                last_detail_trace_request_id_ = 0;
-  mutable bool                         last_detail_trace_has_roi_    = false;
-  mutable FrameRoiRect                 last_detail_trace_roi_{};
-  mutable float                        last_detail_trace_zoom_  = 0.0f;
-  mutable float                        last_detail_trace_pan_x_ = 0.0f;
-  mutable float                        last_detail_trace_pan_y_ = 0.0f;
 };
 
 }  // namespace alcedo::editor_rhi

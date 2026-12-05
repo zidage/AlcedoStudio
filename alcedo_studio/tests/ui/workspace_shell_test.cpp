@@ -876,7 +876,6 @@ TEST_F(WorkspaceShellTests, PresentationViewportBindingSurvivesImageSwitchAToBTo
   auto* sink_a = session->presentation_frame_sink();
   ASSERT_NE(sink_a, nullptr);
   ASSERT_NE(session->scope_controller(), nullptr);
-  EXPECT_EQ(sink_a, session->scope_controller()->frame_sink());
   const auto gen_a = viewport_a->sessionEpoch();
   EXPECT_EQ(viewport_a->sessionEpoch(), gen_a);
   EXPECT_EQ(viewport_a->imageIdentity(), image_a.image_id_);

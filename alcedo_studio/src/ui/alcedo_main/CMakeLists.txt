@@ -42,6 +42,7 @@ def_library(EditorViewerLogic
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/view_transform_controller.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/crop_interaction_controller.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/frame_sink.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/frame_sink_tap.hpp"
     PUBLIC_DEPS
         Qt6::Core
         Qt6::Gui
@@ -226,7 +227,6 @@ add_library(AlbumBackendLib STATIC
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/mask_thumbnail_coordinator.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/mask_thumbnail_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/comparison_presentation_image.cpp"
-        "${ALCEDO_UI_SHELL_ROOT}/album_backend/comparison_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_comparison_controller.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/system_icon_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/folder_controller.cpp"
@@ -301,6 +301,7 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_thumbnail_port.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_mask_asset_port.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_render_scheduler_port.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/presentation_registry.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/workspace_router.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_launch_coordinator.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/application_close_coordinator.cpp"
@@ -348,7 +349,6 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mask_thumbnail_coordinator.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mask_thumbnail_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/comparison_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_comparison_controller.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/system_icon_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/folder_controller.hpp"
@@ -415,6 +415,7 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_thumbnail_port.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_mask_asset_port.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/presentation_registry.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/workspace_router.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_behavior_preferences.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_behavior_preferences.hpp"
@@ -1045,7 +1046,6 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/PresetTile.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DropGuideOverlay.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ApplyPresetDialog.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonCanvas.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonView.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonPanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorAdjustmentStack.qml"

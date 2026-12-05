@@ -515,6 +515,17 @@ alcedo_ui_gtest_discover_tests(EditorSessionRenderSchedulerPortTest
   PROPERTIES LABELS "editor_session")
 alcedo_register_test_target(EditorSessionRenderSchedulerPortTest ui)
 
+add_executable(PresentationRegistryTest
+    ${ALCEDO_TEST_ROOT}/ui/presentation_registry_test.cpp)
+target_include_directories(PresentationRegistryTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(PresentationRegistryTest
+  AlbumBackendLib
+  GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(PresentationRegistryTest
+  TEST_PREFIX "PresentationRegistryTest."
+  PROPERTIES LABELS "editor_session")
+alcedo_register_test_target(PresentationRegistryTest ui)
+
 # Resource and timing evidence of a comparison pair of a large Bayer RAW on the editor executor
 # (CUDA). Same LibRaw include order as the port test.
 add_executable(EditorComparisonLargeRawPairTest
@@ -532,6 +543,25 @@ alcedo_ui_gtest_discover_tests(EditorComparisonLargeRawPairTest
   TEST_PREFIX "EditorComparisonLargeRawPairTest."
   PROPERTIES LABELS "editor_session;editor_comparison")
 alcedo_register_test_target(EditorComparisonLargeRawPairTest ui)
+
+# Comparison frames of a 45 MP RAW through the render port on Vulkan (#1326 step 3): both sides
+# present to their photo slot targets; timing and device memory evidence.
+add_executable(EditorComparisonPairFrameTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_pair_frame_test.cpp)
+target_include_directories(EditorComparisonPairFrameTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+if(TARGET puerhlab_libraw)
+  target_include_directories(EditorComparisonPairFrameTest BEFORE PRIVATE
+    $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
+target_link_libraries(EditorComparisonPairFrameTest
+  AlbumBackendLib
+  AutomationHostLib
+  libraw::raw_r
+  GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(EditorComparisonPairFrameTest
+  TEST_PREFIX "EditorComparisonPairFrameTest."
+  PROPERTIES LABELS "editor_session;editor_comparison")
+alcedo_register_test_target(EditorComparisonPairFrameTest ui)
 
 # AI Denoise integration plan, DN7: the switch owner of the editor.
 def_ui_test(EditorAiDenoiseControlTest editor_ai_denoise_control_test.cpp)
@@ -2132,17 +2162,17 @@ alcedo_ui_gtest_discover_tests(EditorAdjustmentHeaderQmlTest
     PROPERTIES LABELS "workspace_qml;adjustment_header")
 alcedo_register_test_target(EditorAdjustmentHeaderQmlTest ui)
 
-# Editor comparison presentation: SDR conversion and pair store/provider, source-space
-# alignment of the production canvas, and the production view and panel QML.
-add_executable(EditorComparisonImageProviderTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_image_provider_test.cpp
+# SDR conversion and placement of rendered images (browser previews and render.preview), and
+# the production comparison view and panel QML.
+add_executable(ComparisonPresentationImageTest
+    ${ALCEDO_TEST_ROOT}/ui/comparison_presentation_image_test.cpp
     ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
 )
-target_include_directories(EditorComparisonImageProviderTest
+target_include_directories(ComparisonPresentationImageTest
     PUBLIC ${ALCEDO_INCLUDE_DIR}
     PRIVATE ${ALCEDO_TEST_DIR}
 )
-target_link_libraries(EditorComparisonImageProviderTest
+target_link_libraries(ComparisonPresentationImageTest
     PRIVATE
         AlbumBackendLib
         lcms2::lcms2
@@ -2156,44 +2186,14 @@ target_link_libraries(EditorComparisonImageProviderTest
         Qt6::Svg
         Qt6::Widgets
 )
-target_compile_definitions(EditorComparisonImageProviderTest
+target_compile_definitions(ComparisonPresentationImageTest
     PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
 )
-set_target_properties(EditorComparisonImageProviderTest PROPERTIES AUTOMOC ON)
-alcedo_ui_gtest_discover_tests(EditorComparisonImageProviderTest
-    TEST_PREFIX "EditorComparisonImageProviderTest."
+set_target_properties(ComparisonPresentationImageTest PROPERTIES AUTOMOC ON)
+alcedo_ui_gtest_discover_tests(ComparisonPresentationImageTest
+    TEST_PREFIX "ComparisonPresentationImageTest."
     PROPERTIES LABELS "editor_comparison")
-alcedo_register_test_target(EditorComparisonImageProviderTest ui)
-
-add_executable(EditorComparisonGeometryTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_geometry_test.cpp
-    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
-)
-target_include_directories(EditorComparisonGeometryTest
-    PUBLIC ${ALCEDO_INCLUDE_DIR}
-    PRIVATE ${ALCEDO_TEST_DIR}
-)
-target_link_libraries(EditorComparisonGeometryTest
-    PRIVATE
-        AlbumBackendLib
-        GTest::gtest
-        Qt6::Core
-        Qt6::Test
-        Qt6::Qml
-        Qt6::Quick
-        Qt6::QuickControls2
-        Qt6::QuickEffects
-        Qt6::Svg
-        Qt6::Widgets
-)
-target_compile_definitions(EditorComparisonGeometryTest
-    PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
-)
-set_target_properties(EditorComparisonGeometryTest PROPERTIES AUTOMOC ON)
-alcedo_ui_gtest_discover_tests(EditorComparisonGeometryTest
-    TEST_PREFIX "EditorComparisonGeometryTest."
-    PROPERTIES LABELS "editor_comparison")
-alcedo_register_test_target(EditorComparisonGeometryTest ui)
+alcedo_register_test_target(ComparisonPresentationImageTest ui)
 
 add_executable(EditorComparisonControllerTest
     ${ALCEDO_TEST_ROOT}/ui/editor_comparison_controller_test.cpp
@@ -2690,6 +2690,31 @@ alcedo_ui_gtest_discover_tests(EditorViewportSuspensionTest
     TEST_PREFIX "EditorViewportSuspensionTest."
     PROPERTIES LABELS "editor_rhi;presentation")
 alcedo_register_test_target(EditorViewportSuspensionTest ui)
+
+# #1326 step 2: the photo slot regions of the viewport, and the frames, sessions, geometry, and
+# render region of each photo slot through its own sink and queue.
+add_executable(ViewportPhotoSlotsTest
+    ${ALCEDO_TEST_ROOT}/ui/viewport_photo_slots_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
+)
+target_include_directories(ViewportPhotoSlotsTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(ViewportPhotoSlotsTest
+    PRIVATE
+        EditorRhiViewport
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Test
+        Qt6::Quick
+        Qt6::Widgets
+)
+alcedo_ui_gtest_discover_tests(ViewportPhotoSlotsTest
+    TEST_PREFIX "ViewportPhotoSlotsTest."
+    PROPERTIES LABELS "editor_rhi;presentation")
+alcedo_register_test_target(ViewportPhotoSlotsTest ui)
 
 # SM8.5: the coverage presentation channel with real native targets, a real QRhi, and a real
 # render device. The backend comes from ALCEDO_TEST_EDITOR_BACKEND (one process per test).

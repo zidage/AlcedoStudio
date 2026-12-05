@@ -106,6 +106,8 @@ void EditorScopeController::SetDownstreamSink(alcedo::IFrameSink* sink) {
 
 auto EditorScopeController::frame_sink() const -> alcedo::IFrameSink* { return frame_tap_.get(); }
 
+auto EditorScopeController::frame_tap() const -> alcedo::IFrameSinkTap* { return frame_tap_.get(); }
+
 void EditorScopeController::SetImageIdentity(qulonglong image_identity,
                                              qulonglong session_epoch) {
   const auto next_identity   = static_cast<std::uint64_t>(image_identity);

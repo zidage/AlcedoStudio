@@ -16,6 +16,7 @@
 #include "ui/editor_rhi/ai_mask_input_overlay_item.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 namespace alcedo::editor_rhi {
 namespace {
@@ -713,7 +714,16 @@ void EditorInteractionController::applyViewStateToViewport(QObject* viewportItem
   // Always refresh the region cache before hand-off so DirectFrameSink ROI requests
   // match the controller after zoom/pan/resize.
   updateViewportRenderRegionCache();
-  item->setViewState(viewerViewState());
+  const auto state = viewerViewState();
+  item->setViewState(state);
+  // Photo slot 1 (side B of a comparison, #1326 step 3) shows the part of the source that slot 0
+  // shows. Before slot 1 presented a frame there is nothing to map.
+  const auto& slot_1_geometry = item->presentedFrameGeometry(1);
+  if (!slot_1_geometry.render_extent.Empty()) {
+    item->setPhotoSlotViewState(
+        1, MapPhotoSlotViewState(state, item->presentedFrameGeometry(0), slot_1_geometry,
+                                 widget_info_));
+  }
 }
 
 void EditorInteractionController::applyViewTransformForTest(float next_zoom, float pan_x,

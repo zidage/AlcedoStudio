@@ -9,15 +9,16 @@
 
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
+#include "ui/edit_viewer/frame_sink_tap.hpp"
 
 namespace alcedo {
 
-class FinalDisplayFrameTapSink final : public IFrameSink, public IFinalDisplayFrameProvider {
+class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDisplayFrameProvider {
  public:
   FinalDisplayFrameTapSink(IFrameSink*                     downstream_sink,
                            std::shared_ptr<IScopeAnalyzer> scope_analyzer);
 
-  void               SetDownstreamSink(IFrameSink* downstream_sink);
+  void               SetDownstreamSink(IFrameSink* downstream_sink) override;
   void               SetScopeRequest(const ScopeRequest& request);
   void               SetScopeActive(bool active);
   void               SetScopeAnalysisDeferred(bool deferred);
@@ -45,7 +46,14 @@ class FinalDisplayFrameTapSink final : public IFrameSink, public IFinalDisplayFr
   auto GetHeight() const -> int override;
   auto GetViewportRenderRegion() const -> std::optional<ViewportRenderRegion> override;
 
+  void ObserveFrameSubmission(const FrameCompletionSubmission& submission) override;
+  void ObserveFinalDisplayFrame(const FinalDisplayFrameView& frame) override;
+
  private:
+  /// Stamp @p frame with the bound submission, give it to @p downstream (null: to no sink), and
+  /// stage its scope copy.
+  void PublishFinalDisplayFrame(const FinalDisplayFrameView& frame, IFrameSink* downstream);
+
   IFrameSink*                     downstream_sink_ = nullptr;
   std::shared_ptr<IScopeAnalyzer> scope_analyzer_  = {};
   mutable std::mutex              mutex_{};

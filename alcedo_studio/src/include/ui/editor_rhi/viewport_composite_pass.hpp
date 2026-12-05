@@ -7,16 +7,20 @@
 #include <QtGui/rhi/qrhi.h>
 #include <QtGui/rhi/qshader.h>
 
+#include <QRect>
 #include <QSize>
 #include <QString>
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "ui/edit_viewer/display_color_transform.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 namespace alcedo::editor_rhi {
 
@@ -96,7 +100,8 @@ struct ViewportCompositePhoto {
 
 /// Inputs of @ref BuildViewportCompositeUniforms.
 struct ViewportCompositeLayout {
-  /// Pixel size of the viewport render target.
+  /// Pixel size of the area of the photo slot (ViewportSlotRegion::area): the whole viewport
+  /// render target, or one half of it side by side.
   QSize                         target_size{};
   ViewportCompositePhoto        primary{};
   float                         zoom  = 1.0f;
@@ -127,9 +132,9 @@ struct ViewportCompositeLayout {
 
 /// Outcome of @ref ViewportCompositePass::Record.
 enum class ViewportCompositeOutcome : std::uint8_t {
-  /// The photo, optional DetailPatch, and optional coverage were drawn.
+  /// The photo, optional DetailPatch, and optional coverage of at least one slot were drawn.
   Drawn = 0,
-  /// No photo layer: the target was cleared to black.
+  /// No slot has a photo layer: the target was cleared to black.
   NoPhoto,
   /// A shader, binding, or pipeline error: the target was cleared and nothing was drawn.
   /// @ref ViewportCompositePass::LastError names the failure.
@@ -147,9 +152,15 @@ enum class ViewportCompositeOutcome : std::uint8_t {
  * (@ref SetDisplayTransform) the last step samples the table at the clamped result, so the photo
  * and the tint are converted to the monitor profile together.
  *
- * Owns the QRhi resources of the draw: samplers, uniform and vertex buffers, the shader resource
- * bindings, and the graphics pipeline. Input textures belong to the caller; call @ref ForgetTexture
- * before destroying one that the last draw used.
+ * One render pass draws up to @ref kViewportPhotoSlotCount photo slots (#1326 step 2). Each slot
+ * has its own textures and uniforms, a viewport of its area, and a scissor of its visible pixels
+ * (ViewportSlotRegion): the Divider arrangement gives both slots the whole target and cuts their
+ * scissors at the divider, and SideBySide gives each slot one half. Pixels outside every visible
+ * region keep the black clear color.
+ *
+ * Owns the QRhi resources of the draws: samplers, one uniform buffer and one set of shader resource
+ * bindings per slot, the vertex buffer, and the graphics pipeline. Input textures belong to the
+ * caller; call @ref ForgetTexture before destroying one that the last draw used.
  *
  * Thread: the thread of the QRhi (the scene-graph render thread). Call @ref Release before the
  * QRhi is destroyed.
@@ -172,12 +183,29 @@ class ViewportCompositePass {
     QRhiTexture* detail_coverage = nullptr;
   };
 
+  /// One photo slot of a render pass.
+  struct SlotDraw {
+    Textures                  textures{};
+    /// From @ref BuildViewportCompositeUniforms with the size of @ref area.
+    ViewportCompositeUniforms uniforms{};
+    /// ViewportSlotRegion::area and ViewportSlotRegion::visible, in pixels of the render target
+    /// with a top-left origin.
+    QRect                     area;
+    QRect                     visible;
+  };
+
   /**
-   * @brief Record one render pass on @p render_target: clear to black, then draw the composite.
+   * @brief Record one render pass on @p render_target: clear to black, then draw each slot of
+   *        @p slot_draws that has a primary texture, in order.
    *
    * @pre A frame of @p rhi is being recorded on @p command_buffer.
-   * @return Drawn, NoPhoto when @p textures has no primary, or Failed with @ref LastError.
+   * @return Drawn when a slot has a primary, NoPhoto when none has one, or Failed with
+   *         @ref LastError (also for more than @ref kViewportPhotoSlotCount slots).
    */
+  auto Record(QRhi* rhi, QRhiCommandBuffer* command_buffer, QRhiRenderTarget* render_target,
+              std::span<const SlotDraw> slot_draws) -> ViewportCompositeOutcome;
+
+  /// @ref Record of one slot whose area and visible pixels are the whole render target.
   auto Record(QRhi* rhi, QRhiCommandBuffer* command_buffer, QRhiRenderTarget* render_target,
               const Textures& textures, const ViewportCompositeUniforms& uniforms)
       -> ViewportCompositeOutcome;
@@ -199,11 +227,24 @@ class ViewportCompositePass {
   [[nodiscard]] auto LastError() const -> const std::string& { return last_error_; }
 
  private:
-  auto                        EnsureResources(QRhi* rhi, QRhiResourceUpdateBatch* updates) -> bool;
-  auto                        EnsureBindings(QRhi* rhi, const Textures& textures) -> bool;
-  auto                        EnsurePipeline(QRhi* rhi, QRhiRenderTarget* render_target) -> bool;
+  /// The uniform buffer and shader resource bindings of the slot at one draw position.
+  struct SlotResources {
+    QRhiBuffer*                 uniform_buffer        = nullptr;
+    QRhiShaderResourceBindings* bindings              = nullptr;
+    QRhiTexture*                bound_primary         = nullptr;
+    QRhiTexture*                bound_detail          = nullptr;
+    QRhiTexture*                bound_coverage        = nullptr;
+    QRhiTexture*                bound_detail_coverage = nullptr;
+  };
+
+  auto EnsureResources(QRhi* rhi, QRhiResourceUpdateBatch* updates) -> bool;
+  auto EnsureBindings(QRhi* rhi, SlotResources& slot, const Textures& textures) -> bool;
+  auto EnsurePipeline(QRhi* rhi, QRhiRenderTarget* render_target,
+                      QRhiShaderResourceBindings* bindings) -> bool;
   auto EnsureDisplayTable(QRhi* rhi, QRhiResourceUpdateBatch* updates) -> bool;
-  auto                        Fail(std::string error) -> ViewportCompositeOutcome;
+  /// Destroy the bindings of @p slot; they keep the pointers of their textures.
+  static void ForgetBindings(SlotResources& slot);
+  auto        Fail(std::string error) -> ViewportCompositeOutcome;
 
   QString                     vertex_shader_path_;
   QString                     fragment_shader_path_;
@@ -211,17 +252,12 @@ class ViewportCompositePass {
   QRhiTexture*                placeholder_texture_ = nullptr;
   QRhiSampler*                linear_sampler_      = nullptr;
   QRhiSampler*                nearest_sampler_     = nullptr;
-  QRhiBuffer*                 uniform_buffer_      = nullptr;
   QRhiBuffer*                 vertex_buffer_       = nullptr;
-  QRhiShaderResourceBindings* bindings_            = nullptr;
+  std::array<SlotResources, kViewportPhotoSlotCount> slot_resources_{};
   QRhiGraphicsPipeline*       pipeline_            = nullptr;
   QRhiRenderTarget*           pipeline_target_     = nullptr;
   QRhiRenderPassDescriptor*   pipeline_pass_       = nullptr;
   int                         pipeline_samples_    = 0;
-  QRhiTexture*                bound_primary_       = nullptr;
-  QRhiTexture*                bound_detail_        = nullptr;
-  QRhiTexture*                bound_coverage_      = nullptr;
-  QRhiTexture*                bound_detail_coverage_ = nullptr;
   /// The 3D texture of the display table: 2 nodes per axis while there is no table.
   QRhiTexture*                display_texture_       = nullptr;
   QRhiSampler*                display_sampler_       = nullptr;
