@@ -98,7 +98,7 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
 [[nodiscard]] auto EditorVulkanInstance() -> QVulkanInstance*;
 #endif
 
-#if defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#if defined(__APPLE__) && defined(HAVE_VULKAN)
 // The Metal device and command queue of Qt Quick in a Vulkan editor (macOS, phase VK24): the
 // MTLDevice that the Vulkan context exports and a command queue of Qt Quick on it. Both live for
 // the process. Null before a successful ApplyEditorBackendBeforeWindow(EditorBackend::Vulkan);

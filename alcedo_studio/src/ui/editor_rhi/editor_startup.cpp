@@ -21,9 +21,11 @@
 #endif
 
 #include <QtGui/rhi/qrhi.h>
+#if defined(__APPLE__) && defined(HAVE_VULKAN)
+// The Metal device and command queue of Qt Quick in the Vulkan editor (phase VK24).
+#include <alcedo/metal/Metal.hpp>
+#endif
 #if defined(__APPLE__) && defined(HAVE_METAL)
-#include <QQuickGraphicsDevice>
-
 #include "metal/metal_context.hpp"
 #endif
 
@@ -192,7 +194,7 @@ auto EditorVulkanInstance() -> QVulkanInstance* {
 }
 #endif
 
-#if defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#if defined(__APPLE__) && defined(HAVE_VULKAN)
 namespace {
 // Written once on the GUI thread by ApplyEditorBackendBeforeWindow(Vulkan), before any window.
 auto VulkanMetalDisplaySlot() -> EditorVulkanMetalDisplay& {
@@ -265,7 +267,7 @@ auto PrepareVulkanEditorContext() -> std::string {
   } catch (const std::exception& error) {
     return error.what();
   }
-#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#elif defined(__APPLE__) && defined(HAVE_VULKAN)
   auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
   options.create_display_device = true;
   try {
@@ -279,7 +281,7 @@ auto PrepareVulkanEditorContext() -> std::string {
     return error.what();
   }
 #else
-  return "Vulkan backend requires Windows, Linux, or macOS (with Metal) + HAVE_VULKAN";
+  return "Vulkan backend requires Windows, Linux, or macOS + HAVE_VULKAN";
 #endif
 }
 
@@ -472,7 +474,7 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       result.ok = true;
       SetActiveEditorBackend(backend);
       return result;
-#elif defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#elif defined(__APPLE__) && defined(HAVE_VULKAN)
       QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
       if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
         result.error = "Vulkan editor startup failed: " + error;
@@ -507,7 +509,7 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
       return result;
 #else
       result.error =
-          "Vulkan backend requires Windows, Linux, or macOS (with Metal) + HAVE_VULKAN";
+          "Vulkan backend requires Windows, Linux, or macOS + HAVE_VULKAN";
       return result;
 #endif
     }
@@ -556,7 +558,7 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
         static_cast<quint32>(luid.LowPart), static_cast<qint32>(luid.HighPart)));
   }
 #endif
-#if defined(__APPLE__) && defined(HAVE_VULKAN) && defined(HAVE_METAL)
+#if defined(__APPLE__) && defined(HAVE_VULKAN)
   if (startup.diagnostics.backend == EditorBackend::Vulkan) {
     // Qt Quick renders with Metal on the MTLDevice of the Vulkan context (phase VK24).
     const auto display = EditorVulkanMetalDisplayObjects();

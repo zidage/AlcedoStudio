@@ -478,9 +478,9 @@ auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
          completed >= value;
 }
 
-#elif !(defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL))
-// A build without Vulkan, or macOS without Metal. macOS with both has the adapter of
-// vulkan_metal_lease_adapter.cpp (phase VK24).
+#elif !defined(HAVE_VULKAN)
+// A build without Vulkan. macOS with Vulkan has the adapter of vulkan_metal_lease_adapter.cpp
+// (phase VK24).
 
 struct VulkanLeaseAdapter::State {};
 

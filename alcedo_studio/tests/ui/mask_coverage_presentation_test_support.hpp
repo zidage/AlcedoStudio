@@ -17,7 +17,7 @@
 #pragma once
 
 // The volk headers come before QRhi: QRhi includes the Vulkan headers with VK_NO_PROTOTYPES.
-#if defined(HAVE_VULKAN) && (defined(_WIN32) || (defined(__APPLE__) && defined(HAVE_METAL)))
+#if defined(HAVE_VULKAN) && (defined(_WIN32) || defined(__APPLE__))
 #define ALCEDO_TEST_VULKAN_EDITOR 1
 #include "edit/runtime/vulkan/vulkan_frame_presenter.hpp"
 #include "edit/runtime/vulkan/vulkan_mask_pass.hpp"

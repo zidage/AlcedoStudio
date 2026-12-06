@@ -155,8 +155,12 @@ endif()
 if(ALCEDO_VULKAN_ENABLED)
     # The Vulkan pairing of the editor (#1036): the display device of VulkanContext, the shared
     # frame images, and Qt Quick on Vulkan (Windows, phase VK18); the frame images as Metal
-    # textures of Qt Quick on Metal (macOS, phase VK24, with MetalContext and metal-cpp above).
+    # textures of Qt Quick on Metal (macOS, phase VK24, through metal-cpp without the Metal
+    # compute backend, #1412).
     target_link_libraries(EditorRhiViewport PUBLIC VulkanContext)
+    if(APPLE)
+        target_link_libraries(EditorRhiViewport PUBLIC alcedo::metal_cpp)
+    endif()
 endif()
 if(APPLE)
     target_link_libraries(EditorRhiViewport PRIVATE
@@ -236,6 +240,9 @@ if(ALCEDO_METAL_ENABLED)
 endif()
 if(ALCEDO_VULKAN_ENABLED)
     target_link_libraries(EditorRhiHarnessLib PUBLIC VulkanContext)
+    if(APPLE)
+        target_link_libraries(EditorRhiHarnessLib PUBLIC alcedo::metal_cpp)
+    endif()
 endif()
 if(WIN32)
     target_link_libraries(EditorRhiHarnessLib PRIVATE d3d11 dxgi opengl32)

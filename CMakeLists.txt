@@ -484,12 +484,10 @@ if(ALCEDO_ENABLE_VULKAN)
     add_compile_definitions(HAVE_VULKAN)
     set(ALCEDO_VULKAN_ENABLED ON)
 endif()
-# The Vulkan editor: Qt Quick on Vulkan on Windows (VK18), Qt Quick on Metal with the frame images
-# as Metal textures on macOS (VK24, needs the Metal build for metal-cpp).
-set(ALCEDO_VULKAN_EDITOR_ENABLED OFF)
-if(ALCEDO_VULKAN_ENABLED AND (WIN32 OR (APPLE AND ALCEDO_ENABLE_METAL) OR (UNIX AND NOT APPLE)))
-    set(ALCEDO_VULKAN_EDITOR_ENABLED ON)
-endif()
+# The Vulkan editor: Qt Quick on Vulkan on Windows (VK18) and Linux, Qt Quick on Metal with the
+# frame images as Metal textures on macOS (VK24, through metal-cpp; the Metal compute backend is
+# not needed, #1412).
+set(ALCEDO_VULKAN_EDITOR_ENABLED ${ALCEDO_VULKAN_ENABLED})
 
 # Dependencies
 # GTest

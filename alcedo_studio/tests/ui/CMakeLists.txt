@@ -77,7 +77,8 @@ function(alcedo_ui_gtest_discover_tests target_name)
     DISCOVERY_TIMEOUT 120)
 endfunction()
 
-if(APPLE AND ALCEDO_ENABLE_METAL)
+# The display color of the editor windows on macOS: Qt Quick on Metal for the Vulkan editor too.
+if(APPLE)
   add_executable(EditorWindowColorManagementTest
       ${ALCEDO_TEST_ROOT}/ui/editor_window_color_management_test.mm)
   target_include_directories(EditorWindowColorManagementTest PUBLIC ${ALCEDO_INCLUDE_DIR})

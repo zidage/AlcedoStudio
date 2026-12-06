@@ -576,7 +576,8 @@ set(PUERHLAB_METALCPP_HELPER_INCLUDE_DIR
     CACHE INTERNAL
     "Header directory for project-local metal-cpp wrapper headers.")
 
-if(ALCEDO_METAL_ENABLED AND NOT EXISTS "${PUERHLAB_METALCPP_SOURCE_DIR}/Metal/Metal.hpp")
+# Every macOS build uses metal-cpp: the thread pool and the Metal display of the Vulkan editor.
+if(APPLE AND NOT EXISTS "${PUERHLAB_METALCPP_SOURCE_DIR}/Metal/Metal.hpp")
     message(FATAL_ERROR
         "Bundled metal-cpp source was not found at ${PUERHLAB_METALCPP_SOURCE_DIR}. "
         "Run `git submodule update --init --recursive pu-erh_lab/src/third_party/metal-cpp` and re-configure.")
