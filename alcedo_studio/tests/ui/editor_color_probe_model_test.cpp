@@ -3,13 +3,16 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The samples of the color probe (#1388): the numbering of the pins, the replacement of the
-// oldest pin, and which readings land on which sample.
+// oldest pin, which readings land on which sample, and the curve inputs from the curve input map.
 
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
 #include <gtest/gtest.h>
 
 #include <QVariantMap>
+#include <array>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -35,7 +38,112 @@ auto Reading(int number, float u, float v, float red, float green, float blue)
   return ColorProbeReading{ColorProbePoint{number, u, v}, true, {red, green, blue}};
 }
 
+/// The curve input map of a @p source_width x @p source_height grade input whose grid sample
+/// (column, row) holds red column / 1000, green row / 1000, and blue @p blue.
+auto MakeCurveMap(std::uint32_t source_width, std::uint32_t source_height, float blue = 0.25f)
+    -> std::shared_ptr<CurveInputMap> {
+  auto map   = std::make_shared<CurveInputMap>();
+  map->shape = CurveInputMapShapeOf(source_width, source_height);
+  for (std::uint32_t row = 0; row < map->shape.height; ++row) {
+    for (std::uint32_t column = 0; column < map->shape.width; ++column) {
+      const auto red   = CurveInputMapCode(static_cast<float>(column) / 1000.0f);
+      const auto green = CurveInputMapCode(static_cast<float>(row) / 1000.0f);
+      map->words.push_back(red | (green << 16U));
+      map->words.push_back(CurveInputMapCode(blue));
+    }
+  }
+  return map;
+}
+
+/// One code of the map, the precision of a map value.
+constexpr float kCode = 1.0f / kCurveInputMapCodeScale;
+
 }  // namespace
+
+TEST(CurveInputMapTest, CodesCoverTheCurveAxisAndLimitTheRest) {
+  EXPECT_EQ(CurveInputMapCode(kCurveInputMapMinimum), 0U);
+  EXPECT_EQ(CurveInputMapCode(kCurveInputMapMaximum), kCurveInputMapMaxCode);
+  EXPECT_EQ(CurveInputMapCode(-3.0f), 0U);
+  EXPECT_EQ(CurveInputMapCode(7.0f), kCurveInputMapMaxCode);
+  EXPECT_EQ(CurveInputMapCode(std::numeric_limits<float>::quiet_NaN()), 0U);
+  for (const float value : {0.0f, 0.0571f, 0.4135f, 0.5f, 0.999f, 1.0f, 1.2f, -0.1f}) {
+    EXPECT_NEAR(CurveInputMapValue(CurveInputMapCode(value)), value, 0.5f * kCode) << value;
+  }
+}
+
+TEST(CurveInputMapTest, ImageUvReadsTheNearestGridSampleOfItsPixel) {
+  // 2000 x 1000: every second pixel is a sample, 1000 x 500 samples.
+  const auto map = MakeCurveMap(2000, 1000);
+  ASSERT_TRUE(map->Valid());
+  ASSERT_EQ(map->shape.step, 2U);
+  // Pixel 0 is sample 0; pixel 1 lies halfway between samples 0 and 1 and takes sample 1.
+  EXPECT_EQ(CurveInputMapCellOf(*map, 0.0f, 0.0f), (std::array<std::uint32_t, 2>{0, 0}));
+  EXPECT_EQ(CurveInputMapCellOf(*map, 1.5f / 2000.0f, 0.0f), (std::array<std::uint32_t, 2>{1, 0}));
+  // Pixel (1000, 500) is sample (500, 250).
+  EXPECT_EQ(CurveInputMapCellOf(*map, 1000.5f / 2000.0f, 500.5f / 1000.0f),
+            (std::array<std::uint32_t, 2>{500, 250}));
+  // The last pixel and points past the edge read the last sample.
+  EXPECT_EQ(CurveInputMapCellOf(*map, 1.0f, 1.0f), (std::array<std::uint32_t, 2>{999, 499}));
+  EXPECT_EQ(CurveInputMapCellOf(*map, 1.5f, -0.5f), (std::array<std::uint32_t, 2>{999, 0}));
+}
+
+TEST(CurveInputMapTest, SampleIsTheMeanOfTheGridAroundThePoint) {
+  const auto map    = MakeCurveMap(2000, 1000, 0.6f);
+  // Sample (500, 250): the 3 x 3 mean of a linear ramp is its center.
+  const auto center = SampleCurveInputMap(*map, 1000.5f / 2000.0f, 500.5f / 1000.0f);
+  ASSERT_TRUE(center.has_value());
+  EXPECT_NEAR((*center)[0], 0.5f, kCode);
+  EXPECT_NEAR((*center)[1], 0.25f, kCode);
+  EXPECT_NEAR((*center)[2], 0.6f, kCode);
+  // At the corner only the 2 x 2 samples inside the grid count: columns and rows 0 and 1.
+  const auto corner = SampleCurveInputMap(*map, 0.0f, 0.0f);
+  ASSERT_TRUE(corner.has_value());
+  EXPECT_NEAR((*corner)[0], 0.0005f, kCode);
+  EXPECT_NEAR((*corner)[1], 0.0005f, kCode);
+
+  EXPECT_FALSE(SampleCurveInputMap(*map, std::numeric_limits<float>::quiet_NaN(), 0.5f));
+  CurveInputMap empty;
+  EXPECT_FALSE(SampleCurveInputMap(empty, 0.5f, 0.5f));
+  auto short_map = *map;
+  short_map.words.pop_back();
+  EXPECT_FALSE(SampleCurveInputMap(short_map, 0.5f, 0.5f));
+}
+
+TEST(EditorColorProbeModelTest, SamplesReadTheirCurveInputsFromTheMap) {
+  auto model = MakeModel();
+  model->setLivePoint(0.25, 0.5);
+  EXPECT_FALSE(model->live_sample()->curve_input.has_value());
+
+  // A map gives the samples their inputs at once, with no reading of the scopes.
+  model->SetCurveInputMap(MakeCurveMap(2000, 1000));
+  ASSERT_TRUE(model->live_sample()->curve_input.has_value());
+  EXPECT_NEAR((*model->live_sample()->curve_input)[0], 0.25f, kCode);
+  EXPECT_NEAR((*model->live_sample()->curve_input)[1], 0.25f, kCode);
+
+  // The live sample reads the map where it moves; a pin keeps the input of its point.
+  ASSERT_EQ(model->pinLivePoint(), 1);
+  model->setLivePoint(0.75, 0.1);
+  EXPECT_NEAR((*model->live_sample()->curve_input)[0], 0.75f, kCode);
+  EXPECT_NEAR((*model->pins().front().curve_input)[0], 0.25f, kCode);
+
+  QVariantMap entry = model->samples().front().toMap();
+  EXPECT_TRUE(entry.value(QStringLiteral("curveValid")).toBool());
+  EXPECT_NEAR(entry.value(QStringLiteral("curveRed")).toDouble(), 0.25, kCode);
+  EXPECT_NEAR(entry.value(QStringLiteral("curveBlue")).toDouble(), 0.25, kCode);
+  EXPECT_EQ(entry.value(QStringLiteral("order")).toULongLong(), 1U);
+
+  // A new map (a new render) moves the inputs of every sample.
+  model->SetCurveInputMap(MakeCurveMap(2000, 1000, 0.9f));
+  EXPECT_NEAR((*model->pins().front().curve_input)[2], 0.9f, kCode);
+  EXPECT_NEAR((*model->live_sample()->curve_input)[2], 0.9f, kCode);
+
+  // Without a map no sample has inputs.
+  model->SetCurveInputMap(nullptr);
+  EXPECT_FALSE(model->pins().front().curve_input.has_value());
+  EXPECT_FALSE(model->live_sample()->curve_input.has_value());
+  entry = model->samples().front().toMap();
+  EXPECT_FALSE(entry.value(QStringLiteral("curveValid")).toBool());
+}
 
 TEST(EditorColorProbeModelTest, PinTakesTheLowestFreeNumber) {
   auto model = MakeModel();

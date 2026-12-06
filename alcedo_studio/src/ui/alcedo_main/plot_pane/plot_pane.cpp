@@ -29,6 +29,7 @@
 #include "ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_polyline_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
+#include "ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
 
 namespace alcedo::ui {
 namespace {
@@ -744,6 +745,7 @@ void PlotPane::RegisterQmlTypes() {
   qmlRegisterType<PlotHistogramLayer>("Alcedo.Main", 1, 0, "PlotHistogramLayer");
   qmlRegisterType<PlotPolylineLayer>("Alcedo.Main", 1, 0, "PlotPolylineLayer");
   qmlRegisterType<PlotHandleLayer>("Alcedo.Main", 1, 0, "PlotHandleLayer");
+  qmlRegisterType<PlotProbeLayer>("Alcedo.Main", 1, 0, "PlotProbeLayer");
 }
 
 }  // namespace alcedo::ui

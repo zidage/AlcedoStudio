@@ -293,11 +293,14 @@ struct MetalGradeOps {
                                  highlights_slider, geometry, mix, mask_id);
   }
 
+  /// The histogram kernel also writes the curve input map (#1388).
+  static constexpr bool kRecordsCurveInputMap = true;
+
   static void DispatchCurveInputHistogram(MetalRenderDevice& device, const FrameSceneBinding& src,
                                           const MetalBackend::Buffer& commands,
                                           std::uint32_t command_count, MetalBackend::Buffer& counts,
-                                          std::uint32_t width, std::uint32_t height,
-                                          std::uint32_t step) {
+                                          MetalBackend::Buffer& map, std::uint32_t width,
+                                          std::uint32_t height, std::uint32_t step) {
     CurveInputHistogramDispatch dispatch;
     dispatch.width         = width;
     dispatch.step          = step;
@@ -329,6 +332,7 @@ struct MetalGradeOps {
     encoder->setBytes(&dispatch, sizeof(dispatch), 2);
     encoder->setBuffer(static_cast<MTL::Buffer*>(lut.native), 0, 3);
     encoder->setBuffer(static_cast<MTL::Buffer*>(counts.Native()), 0, 4);
+    encoder->setBuffer(static_cast<MTL::Buffer*>(map.Native()), 0, 5);
     constexpr NS::UInteger kGroup     = 256;
     constexpr NS::UInteger kMaxGroups = 128;
     const NS::UInteger     groups =

@@ -7,7 +7,8 @@
 ///
 /// The owner gives a request only while active with a Grade, accepts render results of the
 /// current image, session epoch, and Grade only, publishes them as ScopeHistogramRenderData, and
-/// takes results from the render thread through its sink.
+/// takes results from the render thread through its sink. The curve input map of a result
+/// (color probe, #1388) goes with its histogram.
 
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
 
@@ -134,6 +135,40 @@ TEST_F(EditorCurveHistogramControllerTest, ImageChangeAndAResultWithoutCountsCle
   // A late result of the earlier image does not come back.
   Publish(MakeResult(7, 3));
   EXPECT_FALSE(controller_.has_histogram());
+}
+
+TEST_F(EditorCurveHistogramControllerTest, CurveInputMapGoesWithTheHistogram) {
+  MakeActive();
+  QSignalSpy changed(&controller_, &EditorCurveHistogramController::InputMapChanged);
+  auto       map = std::make_shared<CurveInputMap>();
+  map->shape     = CurveInputMapShapeOf(4, 2);
+  map->words.assign(4U * 2U * kCurveInputMapWordsPerSample, 0U);
+  auto result      = MakeResult(7, 3);
+  result.input_map = map;
+  Publish(result);
+  EXPECT_EQ(controller_.input_map(), map);
+  EXPECT_EQ(changed.count(), 1);
+
+  // A backend without a map (CUDA, OpenCL) gives none; an invalid map is not kept.
+  Publish(MakeResult(7, 3));
+  EXPECT_EQ(controller_.input_map(), nullptr);
+  auto broken = std::make_shared<CurveInputMap>(*map);
+  broken->words.pop_back();
+  result.input_map = broken;
+  Publish(result);
+  EXPECT_EQ(controller_.input_map(), nullptr);
+
+  // The map leaves with the histogram: a change of image, and an inactive owner.
+  result.input_map = map;
+  Publish(result);
+  ASSERT_EQ(controller_.input_map(), map);
+  controller_.SetImageIdentity(9, 3);
+  EXPECT_EQ(controller_.input_map(), nullptr);
+  controller_.SetImageIdentity(7, 3);
+  Publish(result);
+  ASSERT_EQ(controller_.input_map(), map);
+  controller_.set_active(false);
+  EXPECT_EQ(controller_.input_map(), nullptr);
 }
 
 TEST_F(EditorCurveHistogramControllerTest, ResultFromTheRenderThreadIsAcceptedOnTheOwnerThread) {

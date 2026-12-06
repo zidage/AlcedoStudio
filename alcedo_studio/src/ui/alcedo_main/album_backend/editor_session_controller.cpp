@@ -147,6 +147,10 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);
+  // The samples read their curve inputs from the map of the Tone Curve histogram (#1388).
+  connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::InputMapChanged,
+          color_probe_.get(),
+          [this]() { color_probe_->SetCurveInputMap(curve_histogram_controller_->input_map()); });
   mask_creation_    = std::make_unique<EditorMaskCreationAdapter>(this);
   connect(mask_creation_.get(), &EditorMaskCreationAdapter::maskCreationChanged, this,
           &EditorSessionController::SyncMaskAdjustmentPanel);
