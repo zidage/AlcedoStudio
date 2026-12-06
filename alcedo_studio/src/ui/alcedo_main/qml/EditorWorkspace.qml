@@ -149,12 +149,14 @@ Item {
                 adjustmentTransfer: appModules.adjustmentTransfer
                 recoveryPending: root.recoveryPending
                 blurSource: root.blurSource
-                // The LUT browser page is wide; it never takes the viewport below its minimum.
-                // Uses the stack's preferred width, not its laid-out width, so the two
-                // side columns cannot resize each other in a loop.
+                // The panel never takes the viewport below its minimum. Uses the stack's
+                // requested width, not its clamped or laid-out width, so the two side
+                // columns cannot resize each other in a loop (#1401).
                 maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
                                    - historyVersionsRail.panelGap - root.minimumViewportWidth
-                                   - adjustmentStack.stackWidth - editorDesktopRow.spacing * 2
+                                   - adjustmentStack.requestedPanelWidth
+                                     * adjustmentStack.stackExpandProgress
+                                   - editorDesktopRow.spacing * 2
             }
 
             // Center column: viewport + filmstrip
@@ -1283,6 +1285,10 @@ Item {
                 aiDenoise: root.aiDenoise
                 controlsEnabled: root.editorEditControlsEnabled
                 expanded: !root.host || root.host.editorAdjustmentStackExpanded !== false
+                // Mirror of the rail's cap, with the rail's requested width (#1401).
+                maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
+                                   - historyVersionsRail.requestedRevealWidth
+                                   - root.minimumViewportWidth - editorDesktopRow.spacing * 2
             }
         }
 
@@ -1291,6 +1297,29 @@ Item {
             objectName: "editorSaveRecoveryBar"
             editorSession: root.editorSession
         }
+    }
+
+    // Width edge of the adjustment stack, in the gap before it (#1401). It lies outside
+    // the stack, which is disabled while folded, so a fold does not end the drag. A drag
+    // past the minimum folds the stack as the title-bar button does.
+    EditorPanelResizeHandle {
+        id: adjustmentStackResizeHandle
+        objectName: "editorAdjustmentStackResizeHandle"
+        shown: adjustmentStack.foldAtRestExpanded
+        x: editorDesktopRow.x + adjustmentStack.x - editorDesktopRow.spacing / 2 - width / 2
+        y: editorDesktopRow.y
+        height: editorDesktopRow.height
+        growDirection: -1
+        panelWidth: adjustmentStack.preferredPanelWidth
+        minimumWidth: adjustmentStack.minimumPanelWidth
+        maximumWidth: adjustmentStack.maximumPanelWidth
+        defaultWidth: appTheme.editorSidePanelWidth
+        foldEnabled: !!root.host && root.host.editorAdjustmentStackExpanded !== undefined
+        lineColor: root.theme ? root.theme.colTextMuted : appTheme.textMutedColor
+        lineInset: root.panelRadius
+        onWidthRequested: function(width) { adjustmentStack.setPanelWidth(width) }
+        onFoldRequested: root.host.editorAdjustmentStackExpanded = false
+        onOpenRequested: root.host.editorAdjustmentStackExpanded = true
     }
 
     // Mask editing commands live at workspace scope so the viewport, Nodes

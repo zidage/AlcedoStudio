@@ -1079,6 +1079,7 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectNavigatorBody.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectScopeBody.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectPhotoStrip.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorPanelResizeHandle.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeMarkers.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeReadout.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorTonePanel.qml"

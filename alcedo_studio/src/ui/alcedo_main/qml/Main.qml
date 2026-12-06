@@ -55,6 +55,12 @@ ApplicationWindow {
     // false after the shown workspace has its final size (collectionsSidebarFoldAnimation).
     property bool collectionsSidebarFolding: false
     property bool editorAdjustmentStackExpanded: true
+    // Drag-resized widths of the editor side panels (#1401): the left panel on the LUT page,
+    // on every other page, and the adjustment stack. They last for the session (the editor
+    // Loader does not reset them), as collectionsSidebarWidth does.
+    property real editorToolPanelWidth: appTheme.editorSidePanelWidth
+    property real editorLutPanelWidth: appTheme.editorLutBrowserPanelWidth
+    property real editorAdjustmentStackWidth: appTheme.editorSidePanelWidth
     // Luminance/Hue Range section of the Mask panel (#605): collapsed at the start of the session;
     // the user's choice survives the editor Loader.
     property bool editorMaskRangeSectionExpanded: false

@@ -81,18 +81,21 @@ class AppTheme final : public QObject {
   Q_PROPERTY(int iconSourceSizeCompact READ iconSourceSizeCompact CONSTANT)
   Q_PROPERTY(int iconButtonHitSize READ iconButtonHitSize CONSTANT)
   Q_PROPERTY(int iconButtonHitSizeCompact READ iconButtonHitSizeCompact CONSTANT)
-  // Editor side-panel + scope geometry (Phase 4C comfort sizing). The preferred
+  // Editor side-panel + scope geometry (Phase 4C comfort sizing). The default
   // width unifies the adjustment stack and the History/Versions/Nodes expanded panel;
-  // min/max bound only the adjustment stack. The editorInspect* tokens size the
-  // Inspect cards of the left panel (#1379). See src/ui/alcedo_main/DESIGN.md.
+  // both are drag-resizable down to the minimum and fold past it (#1401). The
+  // editorInspect* tokens size the Inspect cards of the left panel (#1379). See
+  // src/ui/alcedo_main/DESIGN.md.
   Q_PROPERTY(int editorSidePanelWidth READ editorSidePanelWidth CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMin READ editorSidePanelWidthMin CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMax READ editorSidePanelWidthMax CONSTANT)
+  Q_PROPERTY(int editorSidePanelFoldDistance READ editorSidePanelFoldDistance CONSTANT)
   Q_PROPERTY(int editorInspectHeaderHeight READ editorInspectHeaderHeight CONSTANT)
   Q_PROPERTY(int editorInspectScopeHeight READ editorInspectScopeHeight CONSTANT)
   Q_PROPERTY(int editorInspectNavigatorHeightMax READ editorInspectNavigatorHeightMax CONSTANT)
-  Q_PROPERTY(int editorInspectPageHeightMin READ editorInspectPageHeightMin CONSTANT)
   Q_PROPERTY(int editorInspectPhotoStripHeight READ editorInspectPhotoStripHeight CONSTANT)
+  Q_PROPERTY(int editorInspectJumpButtonSize READ editorInspectJumpButtonSize CONSTANT)
+  Q_PROPERTY(int editorInspectJumpHideDistance READ editorInspectJumpHideDistance CONSTANT)
   Q_PROPERTY(int editorAdjustmentHeaderMinHeight READ editorAdjustmentHeaderMinHeight CONSTANT)
   // Viewport render alert (ViewportRenderAlert.qml, #1056): text column width, button height,
   // detail lines before the detail scrolls, and the colors over the blurred viewport.
@@ -458,11 +461,13 @@ class AppTheme final : public QObject {
   auto        editorSidePanelWidth() const -> int;
   auto        editorSidePanelWidthMin() const -> int;
   auto        editorSidePanelWidthMax() const -> int;
+  auto        editorSidePanelFoldDistance() const -> int;
   auto        editorInspectHeaderHeight() const -> int;
   auto        editorInspectScopeHeight() const -> int;
   auto        editorInspectNavigatorHeightMax() const -> int;
-  auto        editorInspectPageHeightMin() const -> int;
   auto        editorInspectPhotoStripHeight() const -> int;
+  auto        editorInspectJumpButtonSize() const -> int;
+  auto        editorInspectJumpHideDistance() const -> int;
   auto        editorAdjustmentHeaderMinHeight() const -> int;
   auto        viewportAlertWidth() const -> int;
   auto        viewportAlertButtonHeight() const -> int;
