@@ -886,6 +886,7 @@ and gain). The default is Navigator + Histogram with the card area on.
 | Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
 | Heights | Scope well `editorInspectScopeHeight`; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. The page keeps `editorInspectPageHeightMin`: when the column is short, the scope wells shrink to `editorInspectScopeHeightMin` first, and then the card area scrolls |
 | Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
+| RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
 
 Rules:
 
@@ -924,8 +925,8 @@ QPainter-backed waveform density image.
 
 | Token | Use |
 | --- | --- |
-| `scopeGridColor` | Guide lines: histogram zone lines, waveform level lines |
-| `scopePlotBorderColor` | Plot baseline |
+| `scopeGridColor` | Guide lines: histogram zone lines, waveform and RGB Parade level lines |
+| `scopePlotBorderColor` | Plot baseline; RGB Parade dividers |
 | `scopeHistogramRedColor` | Red channel hue |
 | `scopeHistogramGreenColor` | Green channel hue |
 | `scopeHistogramBlueColor` | Blue channel hue |

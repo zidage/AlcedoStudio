@@ -15,10 +15,12 @@ namespace {
 constexpr auto kHistogramScopeMask = static_cast<uint32_t>(alcedo::ScopeType::Histogram);
 constexpr auto kWaveformScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Waveform);
 constexpr auto kOverviewScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Overview);
+constexpr auto kParadeScopeMask    = static_cast<uint32_t>(alcedo::ScopeType::RgbParade);
 
-/// Whether @p snapshot holds a plot or the Overview.
+/// Whether @p snapshot holds a plot, the parade, or the Overview.
 auto           HasAnyPlot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
-  return snapshot.histogram.valid || snapshot.waveform.valid || snapshot.overview.valid;
+  return snapshot.histogram.valid || snapshot.waveform.valid || snapshot.overview.valid ||
+         snapshot.parade.valid;
 }
 
 }  // namespace
@@ -38,6 +40,8 @@ EditorScopeController::EditorScopeController(std::shared_ptr<alcedo::IScopeAnaly
   request_.enabled_mask    = kHistogramScopeMask;
   request_.waveform_width  = 320;
   request_.waveform_height = 160;
+  request_.parade_width    = 360;
+  request_.parade_height   = 160;
   request_.target_fps      = 15;
   frame_tap_->SetScopeAnalysisDeferred(true);
   frame_tap_->SetScopeRequest(request_);
@@ -107,6 +111,9 @@ void EditorScopeController::SetScopeMask(uint mask) {
   if ((removed & kOverviewScopeMask) != 0U) {
     snapshot_.overview = {};
   }
+  if ((removed & kParadeScopeMask) != 0U) {
+    snapshot_.parade = {};
+  }
   // Submit the staged frame again with the new mask at the next poll.
   last_scheduled_display_generation_ = 0;
   last_scheduled_frame_id_           = 0;
@@ -132,6 +139,8 @@ auto EditorScopeController::has_plot(alcedo::ScopeType type) const -> bool {
       return snapshot_.waveform.valid;
     case alcedo::ScopeType::Overview:
       return snapshot_.overview.valid;
+    case alcedo::ScopeType::RgbParade:
+      return snapshot_.parade.valid;
     default:
       return false;
   }
@@ -139,7 +148,7 @@ auto EditorScopeController::has_plot(alcedo::ScopeType type) const -> bool {
 
 auto EditorScopeController::has_snapshot() const -> bool {
   return has_plot(alcedo::ScopeType::Histogram) || has_plot(alcedo::ScopeType::Waveform) ||
-         has_plot(alcedo::ScopeType::Overview);
+         has_plot(alcedo::ScopeType::Overview) || has_plot(alcedo::ScopeType::RgbParade);
 }
 
 auto EditorScopeController::supported_scope_mask() const -> std::uint32_t {

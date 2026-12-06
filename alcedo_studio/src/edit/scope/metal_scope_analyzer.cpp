@@ -43,10 +43,20 @@ struct ScopeOverviewParams {
   uint32_t out_height;
 };
 
+struct ScopeParadeParams {
+  uint32_t input_width;
+  uint32_t input_height;
+  uint32_t sample_step;
+  uint32_t channel_columns;
+  uint32_t rows;
+  uint32_t stride;
+};
+
 enum class Kernel : uint32_t {
   Histogram,
   Waveform,
   Overview,
+  Parade,
 };
 
 inline auto HasScopeEnabled(const ScopeRequest& request, ScopeType type) -> bool {
@@ -94,6 +104,8 @@ auto KernelNameFor(Kernel kernel) -> const char* {
       return "scope_accumulate_waveform";
     case Kernel::Overview:
       return "scope_overview";
+    case Kernel::Parade:
+      return "scope_accumulate_parade";
   }
 
   throw std::runtime_error("Metal scope analyzer: unknown kernel.");
@@ -148,12 +160,16 @@ struct ScopeSlot {
   std::shared_ptr<scope::metal_detail::MetalLinearImageResource>  waveform        = {};
   // Packed RGBA8 Overview pixels (#1379).
   std::shared_ptr<scope::metal_detail::MetalBufferResource>       overview        = {};
+  // RGB Parade counts (#1379), in the cell layout of the waveform.
+  std::shared_ptr<scope::metal_detail::MetalLinearImageResource>  parade          = {};
   NS::SharedPtr<MTL::CommandBuffer>                               analysis_buffer = nullptr;
   int                                                             histogram_bins  = 0;
   int                                                             waveform_width  = 0;
   int                                                             waveform_height = 0;
   int                                                             overview_width  = 0;
   int                                                             overview_height = 0;
+  int                                                             parade_width    = 0;
+  int                                                             parade_height   = 0;
   uint64_t                                                        generation      = 0;
   uint64_t                                                        image_identity  = 0;
   uint64_t                                                        session_epoch = 0;
@@ -164,12 +180,15 @@ struct ScopeSlot {
     histogram.reset();
     waveform.reset();
     overview.reset();
+    parade.reset();
     analysis_buffer = nullptr;
     histogram_bins  = 0;
     waveform_width  = 0;
     waveform_height = 0;
     overview_width  = 0;
     overview_height = 0;
+    parade_width    = 0;
+    parade_height   = 0;
     generation      = 0;
     image_identity  = 0;
     session_epoch = 0;
@@ -180,15 +199,17 @@ struct ScopeSlot {
 class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
  public:
   [[nodiscard]] auto SupportedScopeMask() const -> uint32_t override {
-    return kBaseScopeMask | static_cast<uint32_t>(ScopeType::Overview);
+    return kBaseScopeMask | static_cast<uint32_t>(ScopeType::Overview) |
+           static_cast<uint32_t>(ScopeType::RgbParade);
   }
 
   void SubmitFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request) override {
     const bool histogram_enabled = HasScopeEnabled(request, ScopeType::Histogram);
     const bool waveform_enabled  = HasScopeEnabled(request, ScopeType::Waveform);
     const bool overview_enabled  = HasScopeEnabled(request, ScopeType::Overview);
+    const bool parade_enabled    = HasScopeEnabled(request, ScopeType::RgbParade);
     if (!frame || frame.image.backend != GpuBackend::Metal || request.enabled_mask == 0U ||
-        (!histogram_enabled && !waveform_enabled && !overview_enabled)) {
+        (!histogram_enabled && !waveform_enabled && !overview_enabled && !parade_enabled)) {
       return;
     }
 
@@ -246,6 +267,10 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       std::memset(slot->waveform->buffer->contents(), 0,
                   static_cast<size_t>(slot->waveform_height) * slot->waveform->row_bytes);
     }
+    if (slot->parade) {
+      std::memset(slot->parade->buffer->contents(), 0,
+                  static_cast<size_t>(slot->parade_height) * slot->parade->row_bytes);
+    }
 
     const uint32_t sample_grid_width =
         (params.input_width + params.sample_step - 1U) / params.sample_step;
@@ -270,6 +295,24 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       encoder->setTexture(slot->input_image->texture.get(), 0);
       encoder->setBuffer(slot->waveform->buffer.get(), 0, 0);
       encoder->setBytes(&params, sizeof(params), 1);
+      DispatchThreads(encoder.get(), pipeline.get(), sample_grid_width, sample_grid_height);
+      encoder->endEncoding();
+    }
+
+    if (slot->parade && parade_enabled) {
+      const ScopeParadeParams parade_params{
+          params.input_width,
+          params.input_height,
+          params.sample_step,
+          static_cast<uint32_t>(slot->parade_width / 3),
+          static_cast<uint32_t>(slot->parade_height),
+          static_cast<uint32_t>(slot->parade->row_bytes / (sizeof(uint32_t) * 4U))};
+      auto pipeline = GetPipelineState(Kernel::Parade);
+      auto encoder  = NS::RetainPtr(command_buffer->computeCommandEncoder());
+      encoder->setComputePipelineState(pipeline.get());
+      encoder->setTexture(slot->input_image->texture.get(), 0);
+      encoder->setBuffer(slot->parade->buffer.get(), 0, 0);
+      encoder->setBytes(&parade_params, sizeof(parade_params), 1);
       DispatchThreads(encoder.get(), pipeline.get(), sample_grid_width, sample_grid_height);
       encoder->endEncoding();
     }
@@ -342,6 +385,19 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       output.waveform_image.row_bytes = latest_slot->waveform->row_bytes;
       output.waveform_image.format    = FramePixelFormat::RGBA32F;
       output.waveform_valid           = true;
+    }
+
+    if (latest_slot->parade) {
+      output.parade_image.backend = GpuBackend::Metal;
+      output.parade_image.resource =
+          std::shared_ptr<void>(latest_slot->parade, latest_slot->parade.get());
+      output.parade_image.width     = latest_slot->parade_width;
+      output.parade_image.height    = latest_slot->parade_height;
+      output.parade_image.row_bytes = latest_slot->parade->row_bytes;
+      output.parade_image.format    = FramePixelFormat::RGBA32F;
+      output.parade_width           = latest_slot->parade_width;
+      output.parade_height          = latest_slot->parade_height;
+      output.parade_valid           = true;
     }
 
     if (latest_slot->overview) {
@@ -425,6 +481,30 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       slot.waveform.reset();
       slot.waveform_width  = 0;
       slot.waveform_height = 0;
+    }
+
+    if (HasScopeEnabled(request, ScopeType::RgbParade)) {
+      const int    parade_width  = 3 * ScopeParadeChannelColumns(request.parade_width);
+      const int    parade_height = ClampPositive(request.parade_height, 192);
+      const size_t parade_row_bytes =
+          AlignRowBytes(static_cast<size_t>(parade_width) * sizeof(uint32_t) * 4U);
+      if (!slot.parade || slot.parade_width != parade_width ||
+          slot.parade_height != parade_height || slot.parade->row_bytes != parade_row_bytes) {
+        slot.parade = std::make_shared<scope::metal_detail::MetalLinearImageResource>();
+        slot.parade->buffer =
+            MakeSharedBuffer(static_cast<size_t>(parade_height) * parade_row_bytes);
+        slot.parade->row_bytes = parade_row_bytes;
+        slot.parade->width     = parade_width;
+        slot.parade->height    = parade_height;
+        slot.parade->format    = FramePixelFormat::RGBA32F;
+        slot.parade->storage   = scope::metal_detail::MetalLinearImageStorage::UInt32RGBA;
+        slot.parade_width      = parade_width;
+        slot.parade_height     = parade_height;
+      }
+    } else {
+      slot.parade.reset();
+      slot.parade_width  = 0;
+      slot.parade_height = 0;
     }
 
     const auto overview =

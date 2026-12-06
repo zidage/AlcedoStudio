@@ -203,6 +203,42 @@ auto NormalizeWaveformCountsToUnitRange(const std::vector<uint32_t>& rgba, int w
          4U;
 }
 
+#ifdef HAVE_METAL
+/// The packed uint4 cells of a waveform or parade count image of @p width x @p height cells,
+/// read from the rows of @p resource.
+auto ReadMetalCountRows(const scope::metal_detail::MetalLinearImageResource& resource, int width,
+                        int height) -> std::vector<uint32_t> {
+  std::vector<uint32_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4U, 0U);
+  const size_t          row_bytes = static_cast<size_t>(width) * sizeof(uint32_t) * 4U;
+  const auto*           src_bytes = static_cast<const std::byte*>(resource.buffer->contents());
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(width) * 4U,
+                src_bytes + static_cast<size_t>(y) * resource.row_bytes, row_bytes);
+  }
+  return rgba;
+}
+#endif
+
+#ifdef HAVE_VULKAN
+/// The normalized density of a waveform or parade count image of @p width x @p height uint4
+/// cells. The analyzer writes packed rows (row_bytes = width * 16); other rows read nothing.
+auto ReadVulkanCounts(const SharedGpuImageHandle& image, int width, int height)
+    -> ScopeWaveformRenderData {
+  if (width <= 0 || height <= 0) {
+    return {};
+  }
+  const auto* resource =
+      static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(image.resource.get());
+  std::vector<uint32_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4U, 0U);
+  if (resource == nullptr ||
+      resource->row_bytes != static_cast<size_t>(width) * 4U * sizeof(uint32_t) ||
+      !resource->Read(std::as_writable_bytes(std::span(rgba)))) {
+    return {};
+  }
+  return NormalizeWaveformCountsToUnitRange(rgba, width, height);
+}
+#endif
+
 [[maybe_unused]] auto MakeOverview(std::vector<uint8_t> rgba, const ScopeOutputSet& output)
     -> ScopeOverviewRenderData {
   ScopeOverviewRenderData data;
@@ -334,6 +370,11 @@ auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOver
                          : ScopeOverviewSize{out_short, out_long};
 }
 
+auto ScopeParadeChannelColumns(int parade_width) -> int {
+  const int width = parade_width > 0 ? parade_width : ScopeRequest{}.parade_width;
+  return std::max(1, width / 3);
+}
+
 auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapshot {
   ScopeRenderSnapshot snapshot;
   snapshot.generation         = output.generation;
@@ -456,18 +497,21 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
         output.waveform_image.resource.get());
     if (resource && resource->buffer && output.waveform_width > 0 && output.waveform_height > 0 &&
         resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
-      std::vector<uint32_t> rgba(static_cast<size_t>(output.waveform_width) *
-                                     static_cast<size_t>(output.waveform_height) * 4U,
-                                 0U);
-      const size_t row_bytes = static_cast<size_t>(output.waveform_width) * sizeof(uint32_t) * 4U;
-      const auto*  src_bytes = static_cast<const std::byte*>(resource->buffer->contents());
-      for (int y = 0; y < output.waveform_height; ++y) {
-        std::memcpy(
-            rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(output.waveform_width) * 4U,
-            src_bytes + static_cast<size_t>(y) * resource->row_bytes, row_bytes);
-      }
-      snapshot.waveform =
-          NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
+      snapshot.waveform = NormalizeWaveformCountsToUnitRange(
+          ReadMetalCountRows(*resource, output.waveform_width, output.waveform_height),
+          output.waveform_width, output.waveform_height);
+    }
+  }
+
+  if (output.parade_valid && output.parade_image &&
+      output.parade_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalLinearImageResource*>(
+        output.parade_image.resource.get());
+    if (resource && resource->buffer && output.parade_width > 0 && output.parade_height > 0 &&
+        resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
+      snapshot.parade = NormalizeWaveformCountsToUnitRange(
+          ReadMetalCountRows(*resource, output.parade_width, output.parade_height),
+          output.parade_width, output.parade_height);
     }
   }
 
@@ -495,20 +539,14 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
     }
   }
   if (output.waveform_valid && output.waveform_image &&
-      output.waveform_image.backend == GpuBackend::Vulkan && output.waveform_width > 0 &&
-      output.waveform_height > 0) {
-    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
-        output.waveform_image.resource.get());
-    std::vector<uint32_t> rgba(static_cast<size_t>(output.waveform_width) *
-                                   static_cast<size_t>(output.waveform_height) * 4U,
-                               0U);
-    // The analyzer writes packed rows (row_bytes = width * 16).
-    if (resource != nullptr &&
-        resource->row_bytes == static_cast<size_t>(output.waveform_width) * 4U * sizeof(uint32_t) &&
-        resource->Read(std::as_writable_bytes(std::span(rgba)))) {
-      snapshot.waveform =
-          NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
-    }
+      output.waveform_image.backend == GpuBackend::Vulkan) {
+    snapshot.waveform =
+        ReadVulkanCounts(output.waveform_image, output.waveform_width, output.waveform_height);
+  }
+  if (output.parade_valid && output.parade_image &&
+      output.parade_image.backend == GpuBackend::Vulkan) {
+    snapshot.parade =
+        ReadVulkanCounts(output.parade_image, output.parade_width, output.parade_height);
   }
   if (output.overview_valid && output.overview_image &&
       output.overview_image.backend == GpuBackend::Vulkan) {

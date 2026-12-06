@@ -48,6 +48,9 @@ auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint3
   if (type == QLatin1String(kWaveformType)) {
     return static_cast<std::uint32_t>(alcedo::ScopeType::Waveform);
   }
+  if (type == QLatin1String(kRgbParadeType)) {
+    return static_cast<std::uint32_t>(alcedo::ScopeType::RgbParade);
+  }
   return 0U;
 }
 

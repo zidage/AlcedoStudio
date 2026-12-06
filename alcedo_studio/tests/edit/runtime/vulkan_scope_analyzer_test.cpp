@@ -6,8 +6,8 @@
 // (#1036, phase VK17, decision B9): the histogram and waveform counts of one RGBA32F image. The
 // bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
 // one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
-// the comparison allows a few moved samples and requires equal totals. The Overview of the
-// Navigator card (#1379) has no OpenCL counterpart; its tests check known pixels.
+// the comparison allows a few moved samples and requires equal totals. The Overview and the RGB
+// Parade of the Inspect cards (#1379) have no OpenCL counterpart; their tests check known pixels.
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <random>
 #include <span>
@@ -272,9 +273,11 @@ TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
   EXPECT_EQ(analyzer->GetLatestOutput().generation, 0U);
 }
 
-/// The snapshot of one Vulkan analysis of a @p width x @p height RGBA32F image.
-auto SnapshotOnVulkan(const std::vector<float>& pixels, int width, int height,
-                      const ScopeRequest& request) -> ScopeRenderSnapshot {
+/// One Vulkan analysis of a @p width x @p height RGBA32F image; @p read gets its output while the
+/// analyzer still holds it.
+void AnalyzeImageOnVulkan(const std::vector<float>& pixels, int width, int height,
+                          const ScopeRequest&                               request,
+                          const std::function<void(const ScopeOutputSet&)>& read) {
   VulkanBackend        backend;
   VulkanCommandContext context;
   auto                 texture =
@@ -299,9 +302,18 @@ auto SnapshotOnVulkan(const std::vector<float>& pixels, int width, int height,
   frame.width                 = width;
   frame.height                = height;
   analyzer->SubmitFrame(analyzer->StageFrame(frame, request), request);
-  auto snapshot = ReadScopeRenderSnapshot(analyzer->GetLatestOutput());
+  read(analyzer->GetLatestOutput());
   analyzer->ReleaseResources();
   backend.Wait(context);
+}
+
+/// The snapshot of one Vulkan analysis of a @p width x @p height RGBA32F image.
+auto SnapshotOnVulkan(const std::vector<float>& pixels, int width, int height,
+                      const ScopeRequest& request) -> ScopeRenderSnapshot {
+  ScopeRenderSnapshot snapshot;
+  AnalyzeImageOnVulkan(pixels, width, height, request, [&snapshot](const ScopeOutputSet& output) {
+    snapshot = ReadScopeRenderSnapshot(output);
+  });
   return snapshot;
 }
 
@@ -388,6 +400,101 @@ TEST_F(VulkanScopeOverviewTest, MaskWithoutTheOverviewMakesNone) {
   const auto         snapshot = SnapshotOnVulkan(pixels, 64, 64, MakeRequest(1));
   EXPECT_TRUE(snapshot.histogram.valid);
   EXPECT_FALSE(snapshot.overview.valid);
+  EXPECT_FALSE(snapshot.parade.valid);
+}
+
+using VulkanScopeParadeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+// The RGB Parade (#1379): each channel lands only in its own third and only in its own slot of
+// the cell, at the row of its level. A 64 x 40 frame: R is 0.75 on the left half and 0.25 on the
+// right half, G is 0.5, and B is 1.2 (clamped to 1). With 16 columns per channel and 101 rows,
+// level v is row 100 - round(v * 100), and frame columns 0-31 are parade columns 0-7.
+TEST_F(VulkanScopeParadeTest, EachChannelLandsInItsThirdAtItsLevel) {
+  constexpr int      kFrameWidth  = 64;
+  constexpr int      kFrameHeight = 40;
+  constexpr int      kColumns     = 16;
+  constexpr int      kRows        = 101;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      pixel[0]     = x < kFrameWidth / 2 ? 0.75F : 0.25F;
+      pixel[1]     = 0.5F;
+      pixel[2]     = 1.2F;
+      pixel[3]     = 1.0F;
+    }
+  }
+  ScopeRequest request;
+  request.enabled_mask        = static_cast<uint32_t>(ScopeType::RgbParade);
+  request.parade_width        = 3 * kColumns + 2;  // the remainder of the division is dropped
+  request.parade_height       = kRows;
+  request.analysis_downsample = 1;
+  request.target_fps          = 0;
+
+  std::vector<uint32_t> counts;
+  ScopeRenderSnapshot   snapshot;
+  AnalyzeImageOnVulkan(
+      pixels, kFrameWidth, kFrameHeight, request, [&](const ScopeOutputSet& output) {
+        EXPECT_TRUE(output.parade_valid);
+        EXPECT_FALSE(output.waveform_valid);
+        EXPECT_FALSE(output.histogram_valid);
+        ASSERT_EQ(output.parade_width, 3 * kColumns);
+        ASSERT_EQ(output.parade_height, kRows);
+        counts.resize(static_cast<std::size_t>(3 * kColumns) * kRows * 4);
+        const auto* readback = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+            output.parade_image.resource.get());
+        ASSERT_NE(readback, nullptr);
+        ASSERT_TRUE(readback->Read(std::as_writable_bytes(std::span(counts))));
+        snapshot = ReadScopeRenderSnapshot(output);
+      });
+  ASSERT_FALSE(counts.empty());
+
+  // Counts of each channel at the rows its level names; R is split by the half of the frame.
+  constexpr std::uint64_t kHalf     = static_cast<std::uint64_t>(kFrameWidth / 2) * kFrameHeight;
+  std::uint64_t           red_left  = 0;  // row 25, parade columns 0-7
+  std::uint64_t           red_right = 0;  // row 75, parade columns 8-15
+  std::uint64_t           green     = 0;  // row 50
+  std::uint64_t           blue      = 0;  // row 0
+  std::uint64_t           misplaced = 0;
+  for (int row = 0; row < kRows; ++row) {
+    for (int column = 0; column < 3 * kColumns; ++column) {
+      const int channel = column / kColumns;
+      const int x_bin   = column % kColumns;
+      for (int slot = 0; slot < 4; ++slot) {
+        const uint32_t count =
+            counts[(static_cast<std::size_t>(row) * 3 * kColumns + column) * 4 + slot];
+        if (count == 0) {
+          continue;
+        }
+        if (slot == 0 && channel == 0 && row == 25 && x_bin < kColumns / 2) {
+          red_left += count;
+        } else if (slot == 0 && channel == 0 && row == 75 && x_bin >= kColumns / 2) {
+          red_right += count;
+        } else if (slot == 1 && channel == 1 && row == 50) {
+          green += count;
+        } else if (slot == 2 && channel == 2 && row == 0) {
+          blue += count;
+        } else {
+          misplaced += count;
+        }
+      }
+    }
+  }
+  EXPECT_EQ(red_left, kHalf);
+  EXPECT_EQ(red_right, kHalf);
+  EXPECT_EQ(green, 2 * kHalf);
+  EXPECT_EQ(blue, 2 * kHalf);
+  EXPECT_EQ(misplaced, 0U);
+
+  // The snapshot holds the parade in the form of the waveform, with only R in the left third.
+  ASSERT_TRUE(snapshot.parade.valid);
+  EXPECT_FALSE(snapshot.waveform.valid);
+  ASSERT_EQ(snapshot.parade.width, 3 * kColumns);
+  ASSERT_EQ(snapshot.parade.height, kRows);
+  const std::size_t red_cell = (static_cast<std::size_t>(25) * 3 * kColumns + 0) * 4;
+  EXPECT_GT(snapshot.parade.rgba[red_cell], 0.0F);
+  EXPECT_EQ(snapshot.parade.rgba[red_cell + 1], 0.0F);
+  EXPECT_EQ(snapshot.parade.rgba[red_cell + 2], 0.0F);
 }
 
 TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {
