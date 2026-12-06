@@ -41,6 +41,14 @@ struct ScopeOverviewParams {
   uint out_height;
 };
 
+struct ScopeProbeParams {
+  uint input_width;
+  uint input_height;
+  uint count;
+  uint reserved;
+  uint points[10];
+};
+
 kernel void scope_accumulate_histogram(texture2d<float, access::read> input_texture [[texture(0)]],
                                        device atomic_uint* histogram_counts [[buffer(0)]],
                                        constant ScopeAnalysisParams& params [[buffer(1)]],
@@ -152,6 +160,34 @@ kernel void scope_accumulate_vectorscope(texture2d<float, access::read> input_te
       min(static_cast<uint>(clamp(cr + 0.5f, 0.0f, 1.0f) * last + 0.5f), params.size - 1u);
   const uint   row   = params.size - 1u - level;
   atomic_fetch_add_explicit(&counts[row * params.size + column], 1u, memory_order_relaxed);
+}
+
+// The color probe (#1388), as scope_probe of vulkan_shader/scope.slang: one thread for each
+// point averages the clamped R, G, B of the 3 x 3 texels around it that lie in the image and
+// writes the mean and the count of texels read.
+kernel void scope_probe(texture2d<float, access::read> input_texture [[texture(0)]],
+                        device float4* values [[buffer(0)]],
+                        constant ScopeProbeParams& params [[buffer(1)]],
+                        uint2 grid_position [[thread_position_in_grid]]) {
+  const uint gid = grid_position.x;
+  if (gid >= params.count || params.input_width == 0 || params.input_height == 0) {
+    return;
+  }
+  const int2 center = int2(int(params.points[2u * gid]), int(params.points[2u * gid + 1u]));
+  float3     sum    = float3(0.0f);
+  float      count  = 0.0f;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      const int2 texel = center + int2(dx, dy);
+      if (texel.x < 0 || texel.y < 0 || texel.x >= int(params.input_width) ||
+          texel.y >= int(params.input_height)) {
+        continue;
+      }
+      sum += clamp(input_texture.read(uint2(texel)).rgb, 0.0f, 1.0f);
+      count += 1.0f;
+    }
+  }
+  values[gid] = float4(sum / max(count, 1.0f), count);
 }
 
 // The Overview of the Navigator card (#1379), as scope_overview of vulkan_shader/scope.slang: one

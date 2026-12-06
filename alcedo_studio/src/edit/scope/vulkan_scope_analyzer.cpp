@@ -12,6 +12,8 @@
 // packed RGBA8 pixels go to host-visible memory with the counts. The RGB Parade card's counts
 // (#1379) come from a fourth kernel, in the cell layout of the waveform, and the Vectorscope
 // card's Cb, Cr counts from a fifth, with the luma weights of the frame's display primaries.
+// SampleProbes (#1388) runs a sixth kernel on the staged image of a slot, apart from the
+// analysis: the 3 x 3 mean around each color probe point, read back at once.
 
 #ifdef HAVE_VULKAN
 
@@ -27,8 +29,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "edit/runtime/vulkan/vulkan_command_context.hpp"
@@ -153,7 +157,8 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     if (!frame || frame.image.backend != GpuBackend::Vulkan) {
       return frame;
     }
-    if (request.enabled_mask == 0U || frame.format != FramePixelFormat::RGBA32F) {
+    // An empty mask still stages: the tap stages for the color probe too (#1388).
+    if (frame.format != FramePixelFormat::RGBA32F) {
       return {};
     }
     const auto* source = static_cast<const VulkanImageResource*>(frame.image.resource.get());
@@ -391,8 +396,81 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
   void ReleaseResources() override {
     std::lock_guard<std::mutex> lock(mutex_);
     ResetSlots();
+    probe_values_.Reset();
+    probe_readback_.reset();
     context_.reset();
     backend_.reset();
+  }
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  auto SampleProbes(const FinalDisplayFrameView& frame, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    if (!frame || frame.image.backend != GpuBackend::Vulkan || pixels.empty() ||
+        pixels.size() > kernels::kProbeMaxPoints) {
+      return {};
+    }
+    const auto* signal =
+        static_cast<const VulkanStagedSignalResource*>(frame.ready_signal.resource.get());
+    if (signal == nullptr || signal->slot_index < 0 || signal->slot_index >= kScopeSlotCount) {
+      return {};
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    ScopeSlot&                  slot = slots_[static_cast<std::size_t>(signal->slot_index)];
+    // A later frame took the slot: its staged image holds other pixels now.
+    if (slot.phase == ScopeSlot::Phase::Idle || slot.ready.get() != signal || !backend_ ||
+        slot.staged.Empty()) {
+      return {};
+    }
+    constexpr std::size_t kValueBytes = sizeof(float) * 4U * kernels::kProbeMaxPoints;
+    if (probe_values_.Empty()) {
+      probe_values_ = backend_->CreateBuffer(kValueBytes);
+    }
+    if (!probe_readback_) {
+      probe_readback_ = CreateReadback(kValueBytes, 0);
+    }
+    kernels::ProbePushConstants push{};
+    push.values = probe_values_.DeviceAddress();
+    push.width  = slot.staged.Width();
+    push.height = slot.staged.Height();
+    push.count  = static_cast<std::uint32_t>(pixels.size());
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+      push.points[2 * i]     = static_cast<std::uint32_t>(std::max(0, pixels[i].x));
+      push.points[2 * i + 1] = static_cast<std::uint32_t>(std::max(0, pixels[i].y));
+    }
+    const std::array<VulkanImageBinding, 1> images{
+        VulkanImageBinding{kernels::kInputBinding, &slot.staged}};
+    RecordKernelDispatch(*backend_, *context_, kernels::ProbeDescriptor(), images,
+                         PushConstantBytes(push),
+                         WorkgroupsCovering(push.count, 1, kernels::kProbeGroupSize, 1));
+    const auto&           functions = vulkan::VulkanContext::Instance().PipelineDeviceFunctions();
+    const VkCommandBuffer command_buffer = backend_->BeginCommand(*context_);
+    const VkBufferCopy    copy{0, 0, kValueBytes};
+    functions.vkCmdCopyBuffer(command_buffer, probe_values_.Native(), probe_readback_->buffer, 1,
+                              &copy);
+    VkMemoryBarrier2 barrier{};
+    barrier.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_HOST_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+    VkDependencyInfo dependency{};
+    dependency.sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.memoryBarrierCount = 1;
+    dependency.pMemoryBarriers    = &barrier;
+    functions.vkCmdPipelineBarrier2(command_buffer, &dependency);
+    context_->NoteWrite();
+    backend_->SynchronizeRecordedWork(*context_);
+
+    std::array<float, 4U * kernels::kProbeMaxPoints> raw{};
+    if (!probe_readback_->Read(std::as_writable_bytes(std::span(raw)))) {
+      return {};
+    }
+    std::vector<ScopeProbeValue> values(pixels.size());
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+      values[i] = ScopeProbeValue{raw[4 * i], raw[4 * i + 1], raw[4 * i + 2]};
+    }
+    return values;
   }
 
  private:
@@ -613,6 +691,9 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
   std::unique_ptr<VulkanBackend>         backend_;
   std::unique_ptr<VulkanCommandContext>  context_;
   std::array<ScopeSlot, kScopeSlotCount> slots_{};
+  // The color probe (#1388): the float4 values of SampleProbes and their host-visible copy.
+  VulkanBackend::Buffer                   probe_values_;
+  std::shared_ptr<VulkanReadbackResource> probe_readback_;
   std::chrono::steady_clock::time_point  last_stage_time_{};
   uint64_t                               next_generation_     = 1;
   uint64_t                               consumed_generation_ = 0;

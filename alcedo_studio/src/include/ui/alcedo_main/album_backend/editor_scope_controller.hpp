@@ -12,9 +12,11 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "edit/scope/final_display_frame_tap.hpp"
 #include "edit/scope/scope_analyzer.hpp"
+#include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
 namespace alcedo::ui {
 
@@ -43,6 +45,14 @@ class EditorScopeControllerTestPeer;
 /// slot with an empty mask stages and computes nothing. When the mask of kComparisonSlot becomes
 /// empty, its analyzer releases its device resources. The Navigator card's Overview
 /// (`ScopeType::Overview`) is one of these plots.
+///
+/// Color probe (#1388): SetProbePoints gives the points of the probe. While it has points, the
+/// tap of kPrimarySlot stages its content frames also with an empty mask, and the controller
+/// reads the points from the staged frame (IScopeAnalyzer::SampleProbes) on the scope worker,
+/// apart from the analysis: when the points change and when a new frame is staged. One read is
+/// in flight at a time; a change during a read reads the latest points after it.
+/// ProbeReadingsReady gives the readings. Turning the probe on asks for a scope refresh frame
+/// when the tap holds no staged frame of the photograph on screen.
 class EditorScopeController final : public QObject {
   Q_OBJECT
   Q_PROPERTY(
@@ -106,6 +116,15 @@ class EditorScopeController final : public QObject {
   /// cross into QML or remain borrowed by the scene graph. Empty for an invalid slot.
   [[nodiscard]] auto snapshot(int slot = kPrimarySlot) const -> alcedo::ScopeRenderSnapshot;
 
+  /// Whether the analyzer of kPrimarySlot reads color probe values.
+  [[nodiscard]] auto probe_supported() const -> bool;
+  /// The points of the color probe; an empty list turns the probe off. Without probe support
+  /// the probe stays off.
+  void               SetProbePoints(std::vector<ColorProbePoint> points);
+  [[nodiscard]] auto probe_points() const -> const std::vector<ColorProbePoint>& {
+    return probe_points_;
+  }
+
   /// Submit the current frame of each slot with a mask and poll once synchronously. The
   /// production timer uses the asynchronous path; tests and a newly exposed panel can request a
   /// deterministic refresh without waiting for the timer. True when a slot published.
@@ -125,6 +144,11 @@ class EditorScopeController final : public QObject {
   void SnapshotChanged();
   void SlotSnapshotChanged(int slot);
   void FrameRequested();
+  /// The image identity or the session epoch changed.
+  void ImageIdentityChanged();
+  /// The color probe read @p readings from the staged frame of @p slot: one reading per point
+  /// of the read, which may be older than the current points.
+  void ProbeReadingsReady(int slot, const std::vector<alcedo::ui::ColorProbeReading>& readings);
 
  private:
   /// The scope tap of one photo slot.
@@ -137,12 +161,25 @@ class EditorScopeController final : public QObject {
     std::uint64_t                                     last_scheduled_display_generation = 0;
     std::uint64_t                                     last_scheduled_frame_id           = 0;
     std::shared_ptr<std::atomic_bool> refresh_in_flight = std::make_shared<std::atomic_bool>(false);
+    /// The color probe read of this slot (#1388).
+    std::shared_ptr<std::atomic_bool> probe_read_in_flight =
+        std::make_shared<std::atomic_bool>(false);
+    /// The points changed while a read was in flight.
+    bool          probe_read_pending   = false;
+    /// The staged frame of the last probe read.
+    std::uint64_t last_probed_frame_id = 0;
   };
 
   [[nodiscard]] static auto IsValidSlot(int slot) -> bool { return slot >= 0 && slot < kSlotCount; }
   void                      updatePolling();
   void                      pollSnapshot();
   void                      scheduleSnapshotRefresh(int slot);
+  /// Whether @p slot reads the color probe: kPrimarySlot while the probe has points.
+  [[nodiscard]] auto        probeReadsSlot(int slot) const -> bool;
+  void                      scheduleProbeRead(int slot);
+  void                      finishProbeRead(int slot, std::vector<ColorProbeReading> readings,
+                                            std::uint64_t expected_image_identity,
+                                            std::uint64_t expected_session_epoch);
   auto                      refreshSnapshotNow(int slot) -> bool;
   auto                      publishSnapshot(int slot, alcedo::ScopeRenderSnapshot snapshot,
                                             std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch,
@@ -157,6 +194,7 @@ class EditorScopeController final : public QObject {
   friend class test::EditorScopeControllerTestPeer;
 
   std::array<SlotTap, kSlotCount> taps_;
+  std::vector<ColorProbePoint>    probe_points_;
   QTimer                          poll_timer_;
   QThreadPool                     scope_pool_;
   std::uint64_t                   image_identity_ = 0;

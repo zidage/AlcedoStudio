@@ -113,6 +113,9 @@ the hash chip language of the same row (`badgeRadius`, 1 px `cardBorderColor`,
 caption text) and sits after the hash chip. The note of the commit is muted
 caption text on its own line, not a chip.
 
+The color probe (#1388) is a third requested exception: the approved design asks for a chip per
+sample in its readout row and a chip next to the pointer in the viewport (see Color probe).
+
 ### Alert badges: warning and error messages
 
 Every warning or error message (a failed operation, a missing file, a rejected
@@ -900,6 +903,21 @@ Rules:
 - In a comparison each side has its own scope tap: side A computes the union of the expanded
   cards that show A (and the Navigator), side B that of the cards that show B. A side that no
   card shows computes nothing; side B then frees its device memory.
+
+### Color probe
+
+The pointer over the photograph samples the final display frame (#1388); `P` pins the live
+sample (at most 4 pins, numbered 1 to 4) and `Shift+P` removes the pins. The samples are
+`EditorColorProbeModel` (`editorSession.colorProbe`). The values are the 3 x 3 mean of the
+display-encoded pixels, as 0 to 255 codes.
+
+| Item | Rule |
+| --- | --- |
+| Live ring (`EditorColorProbeMarkers.qml`) | 11 px circle, 1.5 px `maskOverlayControlColor` line on a 3 px `maskOverlayControlOutlineColor` line at 60 percent alpha |
+| Pointer chip | 12 px right of and under the ring (flipped at the viewport edge), 20 px high, `badgeRadius`, `cardSurfaceColor` at 92 percent alpha, 1 px `cardBorderColor`: a 10 px swatch and R, G, B in `plotChannel*Color` (`dataFontFamily`, `fontSizeCaption`, DemiBold, tabular figures, right-aligned in the width of "255") |
+| Pin badge | 16 px circle, `maskOverlayControlOutlineColor` fill, 1.5 px `maskOverlayControlColor` line, the number in `fontSizeMicro` bold. A right click removes the pin. A pin outside the frame of the scopes (zoomed in) is at 45 percent opacity |
+| Readout row (`EditorColorProbeReadout.qml`) | 28 px high, between the viewport and the filmstrip, shown with a photo; it keeps its height when samples come and go, and stays when the filmstrip folds. One chip per sample, `spaceSm` apart, pins by number and then the live sample: `badgeRadius`, `cardSurfaceColor`, 1 px `cardBorderColor`; the badge (a ring for the live sample), a 14 px swatch, R, G, B as in the pointer chip, and for a pin a `close.svg` remove button. No other text |
+| Pause | The live sample is hidden while the crop tool, a Mask tool, or the AI Mask tool takes the pointer, and during a press or a pan drag |
 
 ### Search palette
 

@@ -2056,6 +2056,27 @@ alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorInspectCardsModelTest ui)
 
+# Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
+# readings land on which sample.
+add_executable(EditorColorProbeModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_color_probe_model_test.cpp
+)
+target_include_directories(EditorColorProbeModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorColorProbeModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorColorProbeModelTest
+    TEST_PREFIX "EditorColorProbeModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorColorProbeModelTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest

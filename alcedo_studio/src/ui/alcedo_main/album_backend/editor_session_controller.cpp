@@ -132,6 +132,18 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   apply_scope_masks();
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
           apply_scope_masks);
+  // The color probe (#1388): the model owns the samples, the scope controller reads their values
+  // from the staged frames. A change of image removes the samples.
+  color_probe_ = std::make_unique<EditorColorProbeModel>(this);
+  color_probe_->SetAvailable(scope_controller_->probe_supported());
+  connect(color_probe_.get(), &EditorColorProbeModel::PointsChanged, scope_controller_.get(),
+          [this]() { scope_controller_->SetProbePoints(color_probe_->ProbePoints()); });
+  connect(scope_controller_.get(), &EditorScopeController::ProbeReadingsReady, color_probe_.get(),
+          [this](int slot, const std::vector<ColorProbeReading>& readings) {
+            color_probe_->ApplyReadings(slot, readings);
+          });
+  connect(scope_controller_.get(), &EditorScopeController::ImageIdentityChanged, color_probe_.get(),
+          [this]() { color_probe_->Clear(); });
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);

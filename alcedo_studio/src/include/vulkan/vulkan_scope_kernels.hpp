@@ -4,7 +4,8 @@
 
 // The kernel group `scope` (src/edit/scope/vulkan_shader/scope.slang): the image kernels of the
 // OpenCL scope program (scope_analyzer.cl) for the histogram and the waveform of the final display
-// image (phase VK17), and the Overview, RGB Parade, and Vectorscope of the Inspect cards (#1379).
+// image (phase VK17), the Overview, RGB Parade, and Vectorscope of the Inspect cards (#1379), and
+// the color probe (#1388).
 
 #pragma once
 
@@ -31,6 +32,12 @@ inline constexpr std::string_view kOverview     = "scope_overview";
 inline constexpr std::string_view kParade       = "scope_accumulate_parade";
 /// The Cb, Cr density of the Vectorscope card (#1379).
 inline constexpr std::string_view kVectorscope  = "scope_accumulate_vectorscope";
+/// The 3 x 3 mean around each point of the color probe (#1388): one invocation for each point.
+inline constexpr std::string_view kProbe          = "scope_probe";
+/// Workgroup of the probe kernel: 16 x 1 x 1.
+inline constexpr uint32_t         kProbeGroupSize = 16;
+/// The most points of one probe dispatch.
+inline constexpr uint32_t         kProbeMaxPoints = 5;
 
 /// Workgroup 16 x 16 x 1; one invocation for each sample (every `sample_step`-th texel).
 inline constexpr uint32_t         kGroupSize    = 16;
@@ -94,6 +101,18 @@ struct VectorscopePushConstants {
 };
 static_assert(sizeof(VectorscopePushConstants) == 32);
 
+/// Push constants of the probe: `count` pixels (x, y) in `points`; the kernel writes one float4
+/// per point at `values` (mean R, G, B, and the count of texels read).
+struct ProbePushConstants {
+  VkDeviceAddress                           values   = 0;
+  uint32_t                                  width    = 0;
+  uint32_t                                  height   = 0;
+  uint32_t                                  count    = 0;
+  uint32_t                                  reserved = 0;
+  std::array<uint32_t, 2 * kProbeMaxPoints> points{};
+};
+static_assert(sizeof(ProbePushConstants) == 64);
+
 template <class PushConstants>
 [[nodiscard]] inline auto Descriptor(std::string_view kernel) -> VulkanKernelDescriptor {
   return {std::string(kernel),
@@ -122,10 +141,14 @@ template <class PushConstants>
   return Descriptor<VectorscopePushConstants>(kVectorscope);
 }
 
-/// The descriptors of the five kernels of the group, for the kernel catalog.
-[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 5> {
-  return {HistogramDescriptor(), WaveformDescriptor(), OverviewDescriptor(), ParadeDescriptor(),
-          VectorscopeDescriptor()};
+[[nodiscard]] inline auto ProbeDescriptor() -> VulkanKernelDescriptor {
+  return Descriptor<ProbePushConstants>(kProbe);
+}
+
+/// The descriptors of the six kernels of the group, for the kernel catalog.
+[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 6> {
+  return {HistogramDescriptor(), WaveformDescriptor(),    OverviewDescriptor(),
+          ParadeDescriptor(),    VectorscopeDescriptor(), ProbeDescriptor()};
 }
 
 }  // namespace alcedo::vulkan::scope_kernels

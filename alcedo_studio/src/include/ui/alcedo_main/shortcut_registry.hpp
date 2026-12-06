@@ -53,6 +53,8 @@ inline constexpr const char* kEditorRate2                   = "editor.rate2";
 inline constexpr const char* kEditorRate3                   = "editor.rate3";
 inline constexpr const char* kEditorRate4                   = "editor.rate4";
 inline constexpr const char* kEditorRate5                   = "editor.rate5";
+inline constexpr const char* kEditorPinColorSample          = "editor.pinColorSample";
+inline constexpr const char* kEditorClearColorSamples       = "editor.clearColorSamples";
 
 inline constexpr const char* kFilmstripPreviousImage        = "filmstrip.previousImage";
 inline constexpr const char* kFilmstripNextImage            = "filmstrip.nextImage";

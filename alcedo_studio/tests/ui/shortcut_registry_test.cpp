@@ -189,6 +189,20 @@ TEST_F(ShortcutRegistryTest, EditorRatingTakesTheBareDigits) {
             QLatin1String(shortcut_id::kNodesFitGraph));
 }
 
+// The color probe (#1388): P pins the live sample and Shift+P removes the pins, in the editor.
+TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor  = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString library = QLatin1String(shortcut_scope::kWorkspaceLibrary);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorPinColorSample));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::ShiftModifier),
+            QLatin1String(shortcut_id::kEditorClearColorSamples));
+  EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::NoModifier), QString());
+}
+
 TEST_F(ShortcutRegistryTest, DisjointScopesMayShareOneBinding) {
   auto registry = MakeRegistry();
   EXPECT_TRUE(registry->FinalizeRegistration().isEmpty());

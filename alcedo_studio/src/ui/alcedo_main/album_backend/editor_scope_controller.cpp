@@ -88,7 +88,9 @@ void EditorScopeController::Shutdown() {
   // clear() can drop a queued refresh task before the task resets the in-flight
   // flag. Later refreshes use a new flag that no dropped task holds.
   for (SlotTap& tap : taps_) {
-    tap.refresh_in_flight = std::make_shared<std::atomic_bool>(false);
+    tap.refresh_in_flight    = std::make_shared<std::atomic_bool>(false);
+    tap.probe_read_in_flight = std::make_shared<std::atomic_bool>(false);
+    tap.probe_read_pending   = false;
   }
   // clear() can also drop the release of side B's analyzer; no worker runs now.
   SlotTap& comparison = taps_[kComparisonSlot];
@@ -117,10 +119,12 @@ void EditorScopeController::updatePolling() {
   // visual_active_ is the card area's value; only the card area writes it. A slot polls while
   // the card area is shown, the session has an image, and an expanded card shows a plot of it.
   bool any_polling = false;
-  for (SlotTap& tap : taps_) {
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    SlotTap&   tap     = taps_[static_cast<std::size_t>(slot)];
     const bool polling = visual_active_ && image_identity_ != 0 && tap.request.enabled_mask != 0U;
     tap.frame_tap->SetScopeActive(polling);
-    any_polling = any_polling || polling;
+    // The color probe reads new staged frames at the poll rate, with or without the card area.
+    any_polling = any_polling || polling || (image_identity_ != 0 && probeReadsSlot(slot));
   }
   if (!any_polling) {
     poll_timer_.stop();
@@ -256,9 +260,147 @@ void EditorScopeController::SetImageIdentity(qulonglong image_identity,
   // Side B is a document of the same image session (#1326): both taps take the identity.
   for (SlotTap& tap : taps_) {
     tap.frame_tap->SetFrameIdentity(image_identity_, session_epoch_);
+    tap.last_probed_frame_id = 0;
   }
   updatePolling();
   clearSnapshots();
+  emit ImageIdentityChanged();
+}
+
+auto EditorScopeController::probe_supported() const -> bool {
+  const auto& analyzer = taps_[kPrimarySlot].analyzer;
+  return analyzer && analyzer->SupportsProbeSampling();
+}
+
+auto EditorScopeController::probeReadsSlot(int slot) const -> bool {
+  // Side B joins with the comparison step of #1388.
+  return slot == kPrimarySlot && !probe_points_.empty();
+}
+
+void EditorScopeController::SetProbePoints(std::vector<ColorProbePoint> points) {
+  if (!probe_supported()) {
+    points.clear();
+  }
+  if (points == probe_points_) {
+    return;
+  }
+  const bool was_active = !probe_points_.empty();
+  probe_points_         = std::move(points);
+  const bool active     = !probe_points_.empty();
+  SlotTap&   tap        = taps_[kPrimarySlot];
+  if (active != was_active) {
+    tap.frame_tap->SetProbeActive(active);
+    updatePolling();
+    // Frames that went by while nothing staged them are not readable: ask for one.
+    if (active && image_identity_ != 0 &&
+        (!tap.frame_tap->GetCurrentScopeFrameView() || tap.frame_tap->HasUnstagedScopeFrame())) {
+      emit FrameRequested();
+    }
+  }
+  if (active) {
+    scheduleProbeRead(kPrimarySlot);
+  }
+}
+
+void EditorScopeController::scheduleProbeRead(int slot) {
+  SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  if (!probeReadsSlot(slot) || !tap.analyzer) {
+    return;
+  }
+  if (tap.probe_read_in_flight->load()) {
+    tap.probe_read_pending = true;
+    return;
+  }
+  // A staged frame older than the photograph on screen is not read; the next staged frame is.
+  const auto frame = tap.frame_tap->GetCurrentScopeFrameView();
+  if (!frame || tap.frame_tap->HasUnstagedScopeFrame()) {
+    return;
+  }
+  // Map each point to a pixel of the staged frame; a point outside its region reads nothing.
+  std::vector<ColorProbePoint>         points = probe_points_;
+  std::vector<alcedo::ScopeProbePixel> pixels;
+  std::vector<int>                     pixel_of_point(points.size(), -1);
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const auto pixel = alcedo::ScopeProbePixelOfImageUv(points[i].u, points[i].v, frame.width,
+                                                        frame.height, frame.source_roi);
+    if (pixel) {
+      pixel_of_point[i] = static_cast<int>(pixels.size());
+      pixels.push_back(*pixel);
+    }
+  }
+  tap.last_probed_frame_id = frame.frame_id;
+  tap.probe_read_pending   = false;
+  tap.probe_read_in_flight->store(true);
+
+  const auto                      analyzer                = tap.analyzer;
+  const auto                      in_flight               = tap.probe_read_in_flight;
+  const auto                      expected_image_identity = image_identity_;
+  const auto                      expected_session_epoch  = session_epoch_;
+  QPointer<EditorScopeController> receiver(this);
+  scope_pool_.start([slot, analyzer, frame, points = std::move(points), pixels = std::move(pixels),
+                     pixel_of_point = std::move(pixel_of_point), in_flight, expected_image_identity,
+                     expected_session_epoch, receiver]() mutable {
+    std::vector<alcedo::ScopeProbeValue> values;
+    bool                                 read = true;
+    if (!pixels.empty()) {
+      try {
+        values = analyzer->SampleProbes(frame, pixels);
+      } catch (...) {
+        values.clear();
+      }
+      // A later frame took the staging memory: the next staged frame is read instead.
+      read = values.size() == pixels.size();
+    }
+    std::vector<ColorProbeReading> readings;
+    if (read) {
+      readings.reserve(points.size());
+      for (std::size_t i = 0; i < points.size(); ++i) {
+        ColorProbeReading reading;
+        reading.point = points[i];
+        if (pixel_of_point[i] >= 0) {
+          reading.inside = true;
+          reading.value  = values[static_cast<std::size_t>(pixel_of_point[i])];
+        }
+        readings.push_back(reading);
+      }
+    }
+    if (!receiver) {
+      in_flight->store(false);
+      return;
+    }
+    const bool queued = QMetaObject::invokeMethod(
+        receiver.data(),
+        [slot, receiver, readings = std::move(readings), read, in_flight, expected_image_identity,
+         expected_session_epoch]() mutable {
+          in_flight->store(false);
+          if (!receiver) {
+            return;
+          }
+          receiver->finishProbeRead(slot,
+                                    read ? std::move(readings) : std::vector<ColorProbeReading>{},
+                                    expected_image_identity, expected_session_epoch);
+        },
+        Qt::QueuedConnection);
+    if (!queued) {
+      in_flight->store(false);
+    }
+  });
+}
+
+void EditorScopeController::finishProbeRead(int slot, std::vector<ColorProbeReading> readings,
+                                            std::uint64_t expected_image_identity,
+                                            std::uint64_t expected_session_epoch) {
+  SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+  // The read belongs to an earlier image: its points are gone with it.
+  if (expected_image_identity != image_identity_ || expected_session_epoch != session_epoch_) {
+    return;
+  }
+  if (!readings.empty()) {
+    emit ProbeReadingsReady(slot, readings);
+  }
+  if (tap.probe_read_pending) {
+    scheduleProbeRead(slot);
+  }
 }
 
 auto EditorScopeController::snapshot(int slot) const -> alcedo::ScopeRenderSnapshot {
@@ -308,8 +450,16 @@ auto EditorScopeController::refreshSnapshotNow(int slot) -> bool {
 
 void EditorScopeController::pollSnapshot() {
   for (int slot = 0; slot < kSlotCount; ++slot) {
-    if (taps_[static_cast<std::size_t>(slot)].request.enabled_mask != 0U) {
+    SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+    if (tap.request.enabled_mask != 0U) {
       scheduleSnapshotRefresh(slot);
+    }
+    // A newly staged frame: the pins follow the edits.
+    if (probeReadsSlot(slot)) {
+      const auto frame = tap.frame_tap->GetCurrentScopeFrameView();
+      if (frame && frame.frame_id != tap.last_probed_frame_id) {
+        scheduleProbeRead(slot);
+      }
     }
   }
 }
