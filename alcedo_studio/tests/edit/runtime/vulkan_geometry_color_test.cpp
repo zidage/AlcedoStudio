@@ -3,8 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The geometry resample, the camera color, and the raster input passes of the Vulkan backend
-// (#1036, phase VK7): against the host evaluation of the shared per-pixel code, OpenColorIO, and
-// the same passes of the reference backend on the same GPU (decision B9).
+// (#1036, phase VK7): against the host evaluation of the shared per-pixel code and OpenColorIO,
+// the recording rules, and the failures before a command.
 
 #include <gtest/gtest.h>
 
@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -45,54 +46,41 @@
 #include "image/metadata_extractor.hpp"
 #include "image/raster_color_description.hpp"
 #include "raster_render_test_support.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
-/// The CI Sony ARW of the DCP test of the other backends (VerifyDcpCameraProfile).
+/// The CI Sony ARW of the DCP test (VerifyDcpCameraProfile of dng_profile_test_support.hpp).
 constexpr const char* kCiArw =
     "Tag @ryanbreitkreutz - Free files from @signatureeditscoDSC00830.ARW";
 
-/// The images of one render: `geometry.scene_source` and `develop.image`.
+/// The `develop.image` of one render and its size.
 struct DevelopImages {
-  std::vector<float> geometry;
   std::vector<float> develop;
-  std::uint32_t      width = 0;
+  std::uint32_t      width  = 0;
+  std::uint32_t      height = 0;
 };
 
-/// Develop, GeometryResample, then @p color (CameraToAp1 or DisplayToAp1) on a new device of
-/// @p Device. With @p geometry_values, `geometry.scene_source` is replaced by those values before
-/// @p color, so the color pass of two backends reads the same input.
-template <class Device, class Develop, class Geometry, class Color>
+/// Develop, GeometryResample, then @p color (CameraToAp1 or DisplayToAp1) on a new Vulkan device.
+template <class Color>
 auto RenderDevelopImage(const ExecutionPlan& plan, const PreparedRawInput& input,
-                        const PipelineDocument& document, Develop develop, Geometry geometry,
-                        Color color, const std::vector<float>* geometry_values = nullptr)
-    -> DevelopImages {
-  Device device;
+                        const PipelineDocument& document, Color color) -> DevelopImages {
+  VulkanRenderDevice device;
   device.BeginRender();
-  develop(device, plan, input, document);
-  geometry(device, plan);
-  if (geometry_values != nullptr) {
-    auto* lease = device.Workspace().Images().Find(plan.geometry_output);
-    EXPECT_NE(lease, nullptr);
-    if (lease != nullptr) {
-      device.Workspace().Device().UploadTexture2D(
-          lease->Texture(), std::as_bytes(std::span<const float>(*geometry_values)),
-          device.CommandContext());
-    }
-  }
+  ExecuteVulkanDevelop(device, plan, input, document);
+  ExecuteVulkanGeometryResample(device, plan);
   color(device, plan, input, document);
   device.EndRender();
   device.WaitIdle();
   DevelopImages images;
-  images.geometry = DownloadImage(device, plan.geometry_output);
-  images.develop  = DownloadImage(device, plan.develop_output);
+  images.develop = DownloadImage(device, plan.develop_output);
   if (const auto* lease = device.Workspace().Images().Find(plan.develop_output)) {
-    images.width = lease->Texture().Width();
+    images.width  = lease->Texture().Width();
+    images.height = lease->Texture().Height();
   }
   return images;
 }
@@ -102,39 +90,14 @@ void VulkanCamera(VulkanRenderDevice& device, const ExecutionPlan& plan, const P
   ExecuteVulkanCameraColor(device, plan, document);
 }
 
-void ReferenceCamera(ReferenceRenderDevice& device, const ExecutionPlan& plan,
-                     const PreparedRawInput&, const PipelineDocument&    document) {
-  ExecuteReferenceCameraColor(device, plan, document);
-}
-
 auto RenderVulkanRaw(const ExecutionPlan& plan, const PreparedRawInput& input,
-                     const PipelineDocument&   document,
-                     const std::vector<float>* geometry_values = nullptr) -> DevelopImages {
-  return RenderDevelopImage<VulkanRenderDevice>(plan, input, document, ExecuteVulkanDevelop,
-                                                ExecuteVulkanGeometryResample, VulkanCamera,
-                                                geometry_values);
-}
-
-auto RenderReferenceRaw(const ExecutionPlan& plan, const PreparedRawInput& input,
-                        const PipelineDocument&   document,
-                        const std::vector<float>* geometry_values = nullptr) -> DevelopImages {
-  return RenderDevelopImage<ReferenceRenderDevice>(plan, input, document, ExecuteReferenceDevelop,
-                                                   ExecuteReferenceGeometryResample,
-                                                   ReferenceCamera, geometry_values);
+                     const PipelineDocument& document) -> DevelopImages {
+  return RenderDevelopImage(plan, input, document, VulkanCamera);
 }
 
 auto RenderVulkanRaster(const ExecutionPlan& plan, const PreparedRawInput& input,
                         const PipelineDocument& document) -> DevelopImages {
-  return RenderDevelopImage<VulkanRenderDevice>(plan, input, document, ExecuteVulkanDevelop,
-                                                ExecuteVulkanGeometryResample,
-                                                ExecuteVulkanDisplayToAp1);
-}
-
-auto RenderReferenceRaster(const ExecutionPlan& plan, const PreparedRawInput& input,
-                           const PipelineDocument& document) -> DevelopImages {
-  return RenderDevelopImage<ReferenceRenderDevice>(plan, input, document, ExecuteReferenceDevelop,
-                                                   ExecuteReferenceGeometryResample,
-                                                   ExecuteReferenceDisplayToAp1);
+  return RenderDevelopImage(plan, input, document, ExecuteVulkanDisplayToAp1);
 }
 
 /// The CI ARW at full size and its color metadata, decoded one time for the run.
@@ -170,7 +133,7 @@ auto LoadCiArw() -> std::shared_ptr<const CameraRawCase> {
 }
 
 /// The document of @p raw: its imported camera profile, the legacy demosaic, and no highlight
-/// reconstruction (the DCP test of the other backends).
+/// reconstruction.
 auto MakeCameraDocument(const CameraRawCase& raw) -> PipelineDocument {
   auto document = CreateDefaultPipelineDocument();
   gpu_dag_test::ApplyImportedCameraProfile(document, raw.color);
@@ -193,7 +156,7 @@ auto RenderToDecoded(const float* m, std::uint32_t x, std::uint32_t y) -> Point 
   return {m[0] * cx + m[1] * cy + m[2], m[3] * cx + m[4] * cy + m[5]};
 }
 
-/// The host form of the bilinear and bicubic samples of geometry_camera.cl.
+/// The host form of the bilinear and bicubic samples of the geometry resample kernel.
 struct HostImage {
   std::vector<float> values;
   int                width  = 0;
@@ -270,14 +233,13 @@ auto MakeGeometrySource(int width, int height) -> HostImage {
 }
 
 /// Develop of a 64 x 48 DirectRgb input, then the source values of @p source in
-/// `develop.sensor_linear`, then GeometryResample (the OpenCL geometry test).
-template <class Device, class Develop, class Geometry>
+/// `develop.sensor_linear`, then GeometryResample on a new Vulkan device.
 auto RenderGeometry(const ExecutionPlan& plan, const PreparedRawInput& input,
-                    const PipelineDocument& document, const HostImage& source, Develop develop,
-                    Geometry geometry) -> std::vector<float> {
-  Device device;
+                    const PipelineDocument& document, const HostImage& source)
+    -> std::vector<float> {
+  VulkanRenderDevice device;
   device.BeginRender();
-  develop(device, plan, input, document);
+  ExecuteVulkanDevelop(device, plan, input, document);
   auto* sensor = device.Workspace().Images().Find(plan.sensor_linear_output);
   EXPECT_NE(sensor, nullptr);
   if (sensor == nullptr) {
@@ -287,7 +249,7 @@ auto RenderGeometry(const ExecutionPlan& plan, const PreparedRawInput& input,
   device.Workspace().Device().UploadTexture2D(sensor->Texture(),
                                               std::as_bytes(std::span<const float>(source.values)),
                                               device.CommandContext());
-  geometry(device, plan);
+  ExecuteVulkanGeometryResample(device, plan);
   device.EndRender();
   device.WaitIdle();
   return DownloadImage(device, plan.geometry_output);
@@ -335,36 +297,12 @@ auto AsRgba(const std::vector<float>& values) -> std::vector<raster_render_test:
   return pixels;
 }
 
-class VulkanGeometryColorTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-};
+class VulkanGeometryColorTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
 
-// The tolerances of the measurement of this phase (plan, VK7 completion record).
-/// The host sample against a GPU sample (the OpenCL geometry test).
-constexpr float     kHostGeometryTolerance = 1.5e-4F;
-constexpr Tolerance kGeometryTolerance     = Uniform(1.0e-5);
-/// The camera pass of the two backends on the same `geometry.scene_source`: the root mean square
-/// of the differences. A value that differs by more than kCameraValueTolerance must equal the host
-/// evaluation within kCameraHostTolerance (the tolerance of ExpectCameraPassMatchesScalarProfile).
-/// On the Apple M4, 3 of 56 million values differ by up to 0.039 in ACEScc near black, where Metal
-/// (fast math) leaves the host value and Vulkan is equal to it (VK7 record).
-constexpr Tolerance kCameraTolerance       = {INFINITY, INFINITY, 0, 1.0e-5};
-constexpr float     kCameraValueTolerance  = 1.0e-4F;
-constexpr float     kCameraHostTolerance   = 3.0e-4F;
-#if defined(HAVE_OPENCL)
-constexpr Tolerance kRawDevelopTolerance = Uniform(1.0e-4);
-#else
-/// The Metal RAW kernels have fast math and contract products into FMAs (VK6 record); the
-/// demosaic difference reaches `develop.image` through the camera pass.
-constexpr Tolerance kRawDevelopTolerance = {0.5, 0.5, 0, 2.5e-4};
-#endif
+/// The host sample against the Vulkan sample.
+constexpr float kHostGeometryTolerance = 1.5e-4F;
 
-TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSampleAndTheReferenceBackend) {
+TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSample) {
   ImageGeometryParams image;
   image.crop_rect        = NormalizedRect{0.25F, 0.25F, 0.50F, 0.50F};
   image.rotation_degrees = 15.0F;
@@ -390,10 +328,7 @@ TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSampleAndTheReferen
     plan.geometry   = geometry;
     plan.encode_geometry_resample = true;
 
-    const auto vulkan             = RenderGeometry<VulkanRenderDevice>(
-        plan, input, document, source, ExecuteVulkanDevelop, ExecuteVulkanGeometryResample);
-    const auto reference = RenderGeometry<ReferenceRenderDevice>(
-        plan, input, document, source, ExecuteReferenceDevelop, ExecuteReferenceGeometryResample);
+    const auto vulkan   = RenderGeometry(plan, input, document, source);
     const auto render_w = geometry.render_extent.width;
     const auto render_h = geometry.render_extent.height;
     ASSERT_EQ(vulkan.size(), static_cast<std::size_t>(render_w) * render_h * 4);
@@ -413,8 +348,6 @@ TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSampleAndTheReferen
     std::printf("geometry %s: host against Vulkan, largest %.3g\n",
                 bicubic ? "bicubic" : "bilinear", static_cast<double>(largest));
     EXPECT_LT(largest, kHostGeometryTolerance);
-    ExpectEqualToReference(std::string("geometry ") + (bicubic ? "bicubic" : "bilinear"), reference,
-                           vulkan, render_w, kGeometryTolerance);
   }
 }
 
@@ -447,7 +380,7 @@ TEST_F(VulkanGeometryColorTest, CameraColorWithADcpProfileMatchesTheScalarProfil
   const auto loaded = LoadCiArw();
   ASSERT_NE(loaded, nullptr) << "CI RAW fixture is missing or has no color metadata: " << kCiArw;
   auto       document = MakeCameraDocument(*loaded);
-  // The synthetic DCP of the other backends: two hue and saturation maps and a look table.
+  // The synthetic DCP of the DCP test: two hue and saturation maps and a look table.
   const auto dcp_path = std::filesystem::temp_directory_path() / "alcedo_vk7_dcp_vulkan.dcp";
   gpu_dag_test::SyntheticDcpProfileFile().Write(dcp_path);
   const auto      dcp = ReadDcpCameraProfile(dcp_path);
@@ -461,68 +394,27 @@ TEST_F(VulkanGeometryColorTest, CameraColorWithADcpProfileMatchesTheScalarProfil
   const auto plan =
       GraphCompiler::Compile(document, loaded->input->CompileSource(), RenderRequest{});
 
-  {
-    VulkanRenderDevice device;
-    device.BeginRender();
-    ExecuteVulkanDevelop(device, plan, *loaded->input, document);
-    ExecuteVulkanGeometryResample(device, plan);
-    ExecuteVulkanCameraColor(device, plan, document);
-    device.EndRender();
-    device.WaitIdle();
-    gpu_dag_test::ExpectCameraPassMatchesScalarProfile(device, plan, payload, "vulkan");
-  }
-
-  // The camera pass of the reference backend on the `geometry.scene_source` of Vulkan.
-  const auto vulkan    = RenderVulkanRaw(plan, *loaded->input, document);
-  const auto reference = RenderReferenceRaw(plan, *loaded->input, document, &vulkan.geometry);
-  ExpectEqualToReference("camera color with a DCP profile", reference.develop, vulkan.develop,
-                         vulkan.width, kCameraTolerance);
-  // Where the backends differ: the host evaluation (the scalar form of the kernel) decides.
-  const auto transform = ResolveDevelopColorTransform(payload);
-  ASSERT_TRUE(transform.ok);
-  const auto  table     = PackDngProfileGpuData(payload, transform.transform);
-  std::size_t differing = 0;
-  for (std::size_t i = 0; i < vulkan.develop.size(); ++i) {
-    if (i % 4 == 3 || std::abs(vulkan.develop[i] - reference.develop[i]) <= kCameraValueTolerance) {
-      continue;
-    }
-    const float* s    = &vulkan.geometry[i / 4 * 4];
-    float        c[3] = {};
-    for (int r = 0; r < 3; ++r) {
-      for (int k = 0; k < 3; ++k) {
-        c[r] += transform.transform.camera_to_ap1[r * 3 + k] * s[k];
-      }
-    }
-    const auto  corrected  = DngApplyColorProfile(DngMakeRgb(c[0], c[1], c[2]), table.data());
-    const auto  compressed = AcesReferenceGamutCompress(corrected.r, corrected.g, corrected.b);
-    const float host[3]    = {gpu_dag_test::EncodeAcesCc(compressed.r),
-                              gpu_dag_test::EncodeAcesCc(compressed.g),
-                              gpu_dag_test::EncodeAcesCc(compressed.b)};
-    const float expected   = host[i % 4];
-    if (++differing <= 8) {
-      std::printf("  texel (%zu, %zu) channel %zu: host %.9g, Vulkan %.9g, %s %.9g\n",
-                  i / 4 % vulkan.width, i / 4 / vulkan.width, i % 4, static_cast<double>(expected),
-                  static_cast<double>(vulkan.develop[i]), kReferenceBackend,
-                  static_cast<double>(reference.develop[i]));
-    }
-    EXPECT_NEAR(vulkan.develop[i], expected, kCameraHostTolerance)
-        << "texel " << i / 4 % vulkan.width << ", " << i / 4 / vulkan.width;
-  }
-  std::printf("camera color: %zu values differ by more than %.3g\n", differing,
-              static_cast<double>(kCameraValueTolerance));
+  VulkanRenderDevice device;
+  device.BeginRender();
+  ExecuteVulkanDevelop(device, plan, *loaded->input, document);
+  ExecuteVulkanGeometryResample(device, plan);
+  ExecuteVulkanCameraColor(device, plan, document);
+  device.EndRender();
+  device.WaitIdle();
+  gpu_dag_test::ExpectCameraPassMatchesScalarProfile(device, plan, payload, "vulkan");
 }
 
-TEST_F(VulkanGeometryColorTest, RawDevelopImageEqualsTheReferenceBackend) {
+TEST_F(VulkanGeometryColorTest, RawDevelopImageRendersFiniteValues) {
   const auto loaded = LoadCiArw();
   ASSERT_NE(loaded, nullptr) << "CI RAW fixture is missing or has no color metadata: " << kCiArw;
   const auto document = MakeCameraDocument(*loaded);
   const auto plan =
       GraphCompiler::Compile(document, loaded->input->CompileSource(), RenderRequest{});
   ASSERT_TRUE(plan.Contains(GpuPassKind::CameraToAp1));
-  const auto vulkan    = RenderVulkanRaw(plan, *loaded->input, document);
-  const auto reference = RenderReferenceRaw(plan, *loaded->input, document);
-  ExpectEqualToReference("ARW develop.image", reference.develop, vulkan.develop, vulkan.width,
-                         kRawDevelopTolerance);
+  const auto vulkan = RenderVulkanRaw(plan, *loaded->input, document);
+  EXPECT_EQ(vulkan.width, plan.geometry.render_extent.width);
+  EXPECT_EQ(vulkan.height, plan.geometry.render_extent.height);
+  ExpectFiniteImage("ARW develop.image", vulkan.develop, vulkan.width, vulkan.height);
 }
 
 TEST_F(VulkanGeometryColorTest, RasterDevelopOutputMatchesTheHostEvaluationForEachRasterKind) {
@@ -543,17 +435,10 @@ TEST_F(VulkanGeometryColorTest, RasterDevelopOutputMatchesTheHostEvaluationForEa
     const auto plan = GraphCompiler::Compile(c.document, c.input.CompileSource(), RenderRequest{});
     ASSERT_TRUE(plan.Contains(GpuPassKind::DisplayToAp1));
     ASSERT_FALSE(plan.Contains(GpuPassKind::CameraToAp1));
-    const auto vulkan    = RenderVulkanRaster(plan, c.input, c.document);
-    const auto reference = RenderReferenceRaster(plan, c.input, c.document);
+    const auto vulkan = RenderVulkanRaster(plan, c.input, c.document);
     raster_render_test::ExpectAcesccNear(
         AsRgba(vulkan.develop),
         raster_render_test::HostReferenceDevelopOutput(c.input, c.description), entry.name);
-    raster_render_test::ExpectAcesccNear(
-        AsRgba(vulkan.develop), AsRgba(reference.develop),
-        (std::string(entry.name) + " against " + kReferenceBackend).c_str());
-    // The report of the difference; ExpectAcesccNear above is the check.
-    ExpectEqualToReference(entry.name, reference.develop, vulkan.develop, vulkan.width,
-                           Uniform(INFINITY));
   }
 }
 
@@ -580,7 +465,7 @@ TEST_F(VulkanGeometryColorTest, AcesccOutputMatchesHostEvaluationForBothBranches
   for (const std::span<const float> packed :
        {std::span<const float>(display->packed_), std::span<const float>(scene)}) {
     const auto gpu = RunDisplayToAp1(packed, rgb, DisplayToAp1Output::AcesccAp1);
-    // The tolerance of the OpenCL test: 2e-4 in ACEScc is 0.25 percent in linear light.
+    // 2e-4 in ACEScc is 0.25 percent in linear light.
     for (std::size_t p = 0; p < rgb.size() / 3; ++p) {
       const auto host =
           D2aSourceToAcesccAp1(A2rMake3(rgb[p * 3], rgb[p * 3 + 1], rgb[p * 3 + 2]), packed.data());

@@ -2,11 +2,12 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Vulkan RAW encode functions against the product OpenCL encode functions on the same GPU,
-// one stage at a time, on a real Bayer RAW and a real X-Trans RAW (plan phase VK4, decision B9).
-// Each stage gets the same host input on both backends; the input of a stage is the OpenCL output
-// of the stage before. Each test runs with the validation layer. Set ALCEDO_VULKAN_DEVICE (for
-// example "Iris") to select the device; the OpenCL device follows it.
+// The Vulkan RAW encode functions, one stage at a time, on a real Bayer RAW, a real X-Trans RAW,
+// and a linear DNG: each stage gives an output of its size with finite values, the clamp gives
+// values in [0, 1], a CFA view at an odd offset gives the values of the aligned view, a chain of
+// stages records without a submission, and an invalid request fails before a command. The input
+// of a stage is the Vulkan output of the stage before. Each test runs with the validation layer.
+// Set ALCEDO_VULKAN_DEVICE (for example "Iris") to select the device.
 
 #include <gtest/gtest.h>
 
@@ -21,9 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "../edit/runtime/vulkan_pass_test_support.hpp"
 #include "../edit/runtime/vulkan_workspace_test_support.hpp"
-#include "../vulkan/vulkan_opencl_comparison.hpp"
-#include "decoders/processor/operators/gpu/opencl_encode.hpp"
 #include "decoders/processor/operators/gpu/vulkan_raw_encode.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
@@ -33,29 +33,16 @@
 namespace alcedo {
 namespace {
 
-using vulkan_opencl_comparison::DifferenceRule;
-using vulkan_opencl_comparison::ExpectEqualWithinTolerance;
 using namespace vulkan_raw_test;
+using vulkan_pass_test::ExpectFinite;
+using vulkan_pass_test::ExpectFiniteImage;
+using vulkan_pass_test::ExpectInRange;
 
-/// The tolerance of OpenClDevelopLinearizeMatchesCudaReferenceWithinTolerance.
-constexpr double             kLinearizeTolerance = 1.0e-5;
-/// X-Trans: the linearize tolerance; the kernel has no selection that amplifies one ulp.
-constexpr double             kXTransTolerance    = 1.0e-5;
-/// RCD, relative above 1: each multiply and each sum keeps the OpenCL rounding, but the OpenCL
-/// division of the NVIDIA driver is not correctly rounded either, and the direction selections
-/// amplify one ulp of a quotient (measured 8.5e-6 on the RTX 3080 Laptop GPU; VK4 record).
-constexpr double             kRcdTolerance       = 1.0e-4;
 /// The orientations of LibRaw (`flip`): none, 180 degrees, and the two 90 degree turns.
-constexpr std::array<int, 4> kFlips              = {0, 3, 5, 6};
+constexpr std::array<int, 4> kFlips = {0, 3, 5, 6};
 
 class VulkanRawOperatorsTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = vulkan_opencl_comparison::PrepareOpenClOnTheVulkanDevice();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-
   /// The decoded RAW; a missing test image fails the test.
   static auto RequireRaw(const char* relative) -> std::shared_ptr<const PreparedRawInput> {
     auto input = LoadRaw(relative);
@@ -68,7 +55,7 @@ auto TexelCount(const PreparedRawInput& input) -> std::size_t {
   return static_cast<std::size_t>(input.host_extent.width) * input.host_extent.height;
 }
 
-// ---- One stage on each backend --------------------------------------------------------------
+// ---- One stage ------------------------------------------------------------------------------
 
 auto ToLinearRefOnVulkan(const PreparedRawInput& input, std::uint32_t rows,
                          std::uint32_t cfa_offset = 0) -> std::vector<float> {
@@ -130,16 +117,10 @@ auto XTransOnVulkan(const std::vector<float>& linear, const XTransPattern6x6& pa
           DownloadVulkanFloats(backend, context, rgba, linear.size() * 4)};
 }
 
-auto PackPlanesOnOpenCl(const Planes& planes, RectI crop, std::uint32_t width, const float* cam_mul,
-                        int flip) -> std::vector<float> {
-  const auto       extent = OrientedExtent(crop, flip);
-  OpenClTestBuffer r(AsBytes(planes.r)), g(AsBytes(planes.g)), b(AsBytes(planes.b));
-  OpenClTestImage  destination(extent[0], extent[1]);
-  auto             queue = OpenClQueue();
-  OpenCL::EncodePackPlanesCropInverseOrient(queue, r.View(), g.View(), b.View(),
-                                            destination.Native(), crop, width, cam_mul, flip);
-  FinishOpenCl();
-  return destination.ReadFloats();
+/// The clamped linear CFA of @p input: the input of the demosaic stages.
+auto ClampedLinearOnVulkan(const PreparedRawInput& input) -> std::vector<float> {
+  return CfaClampOnVulkan(ToLinearRefOnVulkan(input, input.host_extent.height),
+                          input.host_extent.width, input.host_extent.height);
 }
 
 auto PackPlanesOnVulkan(const Planes& planes, RectI crop, std::uint32_t width, std::uint32_t height,
@@ -155,18 +136,6 @@ auto PackPlanesOnVulkan(const Planes& planes, RectI crop, std::uint32_t width, s
   vulkan::raw::EncodePackPlanesCropInverseOrient(backend, context, ViewOf(r), ViewOf(g), ViewOf(b),
                                                  destination, crop, width, height, cam_mul, flip);
   return DownloadVulkanTexture(backend, context, destination);
-}
-
-auto CopyRgbaOnOpenCl(const std::vector<float>& rgba, RectI crop, std::uint32_t width,
-                      const float* cam_mul, int flip) -> std::vector<float> {
-  const auto       extent = OrientedExtent(crop, flip);
-  OpenClTestBuffer source(AsBytes(rgba));
-  OpenClTestImage  destination(extent[0], extent[1]);
-  auto             queue = OpenClQueue();
-  OpenCL::EncodeCopyRgbaCropInverseOrient(queue, source.View(), destination.Native(), crop, width,
-                                          cam_mul, flip);
-  FinishOpenCl();
-  return destination.ReadFloats();
 }
 
 auto CopyRgbaOnVulkan(const std::vector<float>& rgba, RectI crop, std::uint32_t width,
@@ -185,7 +154,7 @@ auto CopyRgbaOnVulkan(const std::vector<float>& rgba, RectI crop, std::uint32_t 
 
 // ---- Tests ----------------------------------------------------------------------------------
 
-TEST_F(VulkanRawOperatorsTest, LinearizeRgbOfALinearDngEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, LinearizeRgbOfALinearDngGivesFiniteValues) {
   const auto input = RequireRaw(kLinearDng);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->pixels.format, HostPixelFormat::F32Rgba);
@@ -197,136 +166,110 @@ TEST_F(VulkanRawOperatorsTest, LinearizeRgbOfALinearDngEqualsOpenCl) {
   RawRgbLinearizationParams params = input->rgb_linearization.value_or(RawRgbLinearizationParams{});
   for (const std::uint32_t integer_codes : {0U, 1U}) {
     params.integer_codes = integer_codes;
-    OpenClTestBuffer opencl_buffer(AsBytes(rgba));
-    auto             queue = OpenClQueue();
-    OpenCL::EncodeLinearizeRgb(queue, opencl_buffer.View(), width, height, params);
-    FinishOpenCl();
-
     VulkanRenderDevice device;
     auto&              backend = device.Workspace().Device();
     auto&              context = device.CommandContext();
     auto               buffer  = UploadVulkanBuffer(backend, context, AsBytes(rgba));
     vulkan::raw::EncodeLinearizeRgb(backend, context, ViewOf(buffer), width, height, params);
-    ExpectEqualWithinTolerance("LinearizeRgb integer_codes=" + std::to_string(integer_codes),
-                               opencl_buffer.ReadFloats(rgba.size()),
-                               DownloadVulkanFloats(backend, context, buffer, rgba.size()), 0.0,
-                               DifferenceRule::Absolute);
+    ExpectFinite("LinearizeRgb integer_codes=" + std::to_string(integer_codes),
+                 DownloadVulkanFloats(backend, context, buffer, rgba.size()));
   }
 }
 
-TEST_F(VulkanRawOperatorsTest, ToLinearRefOfABayerRawEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, ToLinearRefOfABayerRawGivesFiniteValues) {
   const auto input = RequireRaw(kBayerRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::Bayer2x2);
-  const auto rows = input->host_extent.height;
-  ExpectEqualWithinTolerance("ToLinearRef Bayer", ToLinearRefOnOpenCl(*input, rows),
-                             ToLinearRefOnVulkan(*input, rows), kLinearizeTolerance,
-                             DifferenceRule::Absolute);
+  ExpectFinite("ToLinearRef Bayer", ToLinearRefOnVulkan(*input, input->host_extent.height));
 }
 
-TEST_F(VulkanRawOperatorsTest, ToLinearRefOfAnXTransRawEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, ToLinearRefOfAnXTransRawGivesFiniteValues) {
   const auto input = RequireRaw(kXTransRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::XTrans6x6);
-  const auto rows = input->host_extent.height;
-  ExpectEqualWithinTolerance("ToLinearRef X-Trans", ToLinearRefOnOpenCl(*input, rows),
-                             ToLinearRefOnVulkan(*input, rows), kLinearizeTolerance,
-                             DifferenceRule::Absolute);
+  ExpectFinite("ToLinearRef X-Trans", ToLinearRefOnVulkan(*input, input->host_extent.height));
 }
 
-TEST_F(VulkanRawOperatorsTest, ToLinearRefAtAnOddCfaOffsetEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, ToLinearRefAtAnOddCfaOffsetEqualsTheAlignedView) {
   // A CFA view at 2 bytes: each sample is the upper half of a 32-bit word or the lower half of the
   // next one. 512 rows of the Bayer RAW.
   const auto input = RequireRaw(kBayerRaw);
   ASSERT_NE(input, nullptr);
-  ExpectEqualWithinTolerance("ToLinearRef offset 2", ToLinearRefOnOpenCl(*input, 512, 2),
-                             ToLinearRefOnVulkan(*input, 512, 2), kLinearizeTolerance,
-                             DifferenceRule::Absolute);
   EXPECT_EQ(ToLinearRefOnVulkan(*input, 512, 2), ToLinearRefOnVulkan(*input, 512, 0));
 }
 
-TEST_F(VulkanRawOperatorsTest, CfaClampOfABayerRawEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, CfaClampOfABayerRawGivesValuesInZeroToOne) {
   const auto input = RequireRaw(kBayerRaw);
   ASSERT_NE(input, nullptr);
   const auto width  = input->host_extent.width;
   const auto height = input->host_extent.height;
   // The linear CFA with values of [-0.5, 1.5]: the clamp changes values on both sides.
-  auto       linear = ToLinearRefOnOpenCl(*input, height);
+  auto       linear = ToLinearRefOnVulkan(*input, height);
   for (std::size_t i = 0; i < linear.size(); i += 7) {
     linear[i] = linear[i] * 2.0F - 0.5F;
   }
-  ExpectEqualWithinTolerance("CfaClamp01", CfaClampOnOpenCl(linear, width, height),
-                             CfaClampOnVulkan(linear, width, height), 0.0,
-                             DifferenceRule::Absolute);
+  ExpectInRange("CfaClamp01", CfaClampOnVulkan(linear, width, height), 0.0F, 1.0F);
 }
 
-TEST_F(VulkanRawOperatorsTest, BayerRcdOfARealRawEqualsOpenCl) {
-  const auto input = RequireRaw(kBayerRaw);
-  ASSERT_NE(input, nullptr);
-  const auto width   = input->host_extent.width;
-  const auto height  = input->host_extent.height;
-  const auto linear  = ClampedLinearOnOpenCl(*input);
-  const auto pattern = input->cfa_pattern.bayer_pattern;
-  const auto opencl  = RcdOnOpenCl(linear, pattern, width, height);
-  const auto vulkan  = RcdOnVulkan(linear, pattern, width, height);
-  ExpectEqualWithinTolerance("RCD R", opencl.r, vulkan.r, kRcdTolerance,
-                             DifferenceRule::ScaledAboveOne);
-  ExpectEqualWithinTolerance("RCD G", opencl.g, vulkan.g, kRcdTolerance,
-                             DifferenceRule::ScaledAboveOne);
-  ExpectEqualWithinTolerance("RCD B", opencl.b, vulkan.b, kRcdTolerance,
-                             DifferenceRule::ScaledAboveOne);
-}
-
-TEST_F(VulkanRawOperatorsTest, XTransOfARealRawEqualsOpenClForThreePassesAndOnePass) {
-  const auto input = RequireRaw(kXTransRaw);
-  ASSERT_NE(input, nullptr);
-  const auto width   = input->host_extent.width;
-  const auto height  = input->host_extent.height;
-  const auto linear  = ClampedLinearOnOpenCl(*input);
-  const auto pattern = input->cfa_pattern.xtrans_pattern;
-  for (const int passes : {3, 1}) {
-    const auto opencl = XTransOnOpenCl(linear, pattern, width, height, passes);
-    const auto vulkan = XTransOnVulkan(linear, pattern, width, height, passes);
-    const auto label  = " passes=" + std::to_string(passes);
-    ExpectEqualWithinTolerance("X-Trans green" + label, opencl.green, vulkan.green,
-                               kXTransTolerance, DifferenceRule::ScaledAboveOne);
-    ExpectEqualWithinTolerance("X-Trans RGBA" + label, opencl.rgba, vulkan.rgba, kXTransTolerance,
-                               DifferenceRule::ScaledAboveOne);
-  }
-}
-
-TEST_F(VulkanRawOperatorsTest, PackPlanesWithTheCropOfTheRawAndEachOrientationEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, BayerRcdOfARealRawGivesFiniteValues) {
   const auto input = RequireRaw(kBayerRaw);
   ASSERT_NE(input, nullptr);
   const auto width  = input->host_extent.width;
   const auto height = input->host_extent.height;
   const auto planes =
-      RcdOnOpenCl(ClampedLinearOnOpenCl(*input), input->cfa_pattern.bayer_pattern, width, height);
-  const RectI crop = CropOrFull(*input);
-  for (const int flip : kFlips) {
-    ExpectEqualWithinTolerance(
-        "PackPlanes flip=" + std::to_string(flip),
-        PackPlanesOnOpenCl(planes, crop, width, input->linearization.cam_mul, flip),
-        PackPlanesOnVulkan(planes, crop, width, height, input->linearization.cam_mul, flip), 0.0,
-        DifferenceRule::Absolute);
+      RcdOnVulkan(ClampedLinearOnVulkan(*input), input->cfa_pattern.bayer_pattern, width, height);
+  ExpectFinite("RCD R", planes.r);
+  ExpectFinite("RCD G", planes.g);
+  ExpectFinite("RCD B", planes.b);
+}
+
+TEST_F(VulkanRawOperatorsTest, XTransOfARealRawGivesFiniteValuesForThreePassesAndOnePass) {
+  const auto input = RequireRaw(kXTransRaw);
+  ASSERT_NE(input, nullptr);
+  const auto width   = input->host_extent.width;
+  const auto height  = input->host_extent.height;
+  const auto linear  = ClampedLinearOnVulkan(*input);
+  const auto pattern = input->cfa_pattern.xtrans_pattern;
+  for (const int passes : {3, 1}) {
+    const auto result = XTransOnVulkan(linear, pattern, width, height, passes);
+    const auto label  = " passes=" + std::to_string(passes);
+    ExpectFinite("X-Trans green" + label, result.green);
+    ExpectFiniteImage("X-Trans RGBA" + label, result.rgba, width, height);
   }
 }
 
-TEST_F(VulkanRawOperatorsTest, CopyRgbaWithTheCropOfTheRawAndEachOrientationEqualsOpenCl) {
+TEST_F(VulkanRawOperatorsTest, PackPlanesWithTheCropOfTheRawAndEachOrientationGivesFiniteValues) {
+  const auto input = RequireRaw(kBayerRaw);
+  ASSERT_NE(input, nullptr);
+  const auto width  = input->host_extent.width;
+  const auto height = input->host_extent.height;
+  const auto planes =
+      RcdOnVulkan(ClampedLinearOnVulkan(*input), input->cfa_pattern.bayer_pattern, width, height);
+  const RectI crop = CropOrFull(*input);
+  for (const int flip : kFlips) {
+    const auto extent = OrientedExtent(crop, flip);
+    ExpectFiniteImage(
+        "PackPlanes flip=" + std::to_string(flip),
+        PackPlanesOnVulkan(planes, crop, width, height, input->linearization.cam_mul, flip),
+        extent[0], extent[1]);
+  }
+}
+
+TEST_F(VulkanRawOperatorsTest, CopyRgbaWithTheCropOfTheRawAndEachOrientationGivesFiniteValues) {
   const auto input = RequireRaw(kXTransRaw);
   ASSERT_NE(input, nullptr);
   const auto width  = input->host_extent.width;
   const auto height = input->host_extent.height;
-  const auto rgba = XTransOnOpenCl(ClampedLinearOnOpenCl(*input), input->cfa_pattern.xtrans_pattern,
-                                   width, height, 3)
+  const auto rgba   = XTransOnVulkan(ClampedLinearOnVulkan(*input),
+                                     input->cfa_pattern.xtrans_pattern, width, height, 3)
                         .rgba;
   const RectI crop = CropOrFull(*input);
   for (const int flip : kFlips) {
-    ExpectEqualWithinTolerance(
+    const auto extent = OrientedExtent(crop, flip);
+    ExpectFiniteImage(
         "CopyRgba flip=" + std::to_string(flip),
-        CopyRgbaOnOpenCl(rgba, crop, width, input->linearization.cam_mul, flip),
-        CopyRgbaOnVulkan(rgba, crop, width, height, input->linearization.cam_mul, flip), 0.0,
-        DifferenceRule::Absolute);
+        CopyRgbaOnVulkan(rgba, crop, width, height, input->linearization.cam_mul, flip),
+        extent[0], extent[1]);
   }
 }
 

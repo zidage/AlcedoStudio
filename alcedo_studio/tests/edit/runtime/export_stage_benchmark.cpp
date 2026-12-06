@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The stage times of a full-resolution export on one backend (#1283): the export render of
+// The stage times of a full-resolution export on Vulkan (#1283): the export render of
 // ExportService (Batch role, Export quality, no size limit, the output color of the DRT) through
 // PipelineExecutor, and the encode and file write of ImageWriter.
 //
@@ -13,9 +13,9 @@
 // the download time is the difference of the two ends.
 //
 // Not a ctest test: a measurement tool for the Release build. Arguments:
-//   --backend vulkan|cuda|opencl   --list <file of "class<TAB>path" lines>   --out <csv>
+//   --list <file of "class<TAB>path" lines>   --out <csv>
 //   [--encode-dir <folder>]        [--no-encode]   [--no-split-render]   [--repeat <n>]
-//   [--editor-photo <RAW>]: an Interactive executor of the same backend renders the editor's
+//   [--editor-photo <RAW>]: an Interactive executor renders the editor's
 //   Quality Base frame of that photo first and stays alive, as an editor with the photo open.
 //   [--ai-denoise-graph <onnx>]: the documents have AI Denoise on with that graph (Bayer photos);
 //   the decode column then includes the model run.
@@ -23,7 +23,7 @@
 //   export submission above the budget).
 //   [--pipeline-cache-folder <folder>]: the Vulkan pipeline cache folder of the application
 //   (#1289); the run reads the file of the device at start and writes it at the end.
-// The photos render in list order; the first row of each backend shows the start cost.
+// The photos render in list order; the first row shows the start cost.
 
 #include <libraw/libraw.h>
 
@@ -252,8 +252,10 @@ auto Encode(const std::filesystem::path& source, const std::shared_ptr<ImageBuff
   return ms;
 }
 
+/// The backend name of the csv rows.
+constexpr const char* kBackend = "vulkan";
+
 struct Options {
-  std::string           backend = "vulkan";
   std::filesystem::path list;
   std::filesystem::path out;
   std::filesystem::path encode_dir;
@@ -276,9 +278,7 @@ auto ParseOptions(int argc, char** argv) -> Options {
       }
       return argv[++i];
     };
-    if (word == "--backend") {
-      options.backend = next();
-    } else if (word == "--list") {
+    if (word == "--list") {
       options.list = next();
     } else if (word == "--out") {
       options.out = next();
@@ -311,13 +311,6 @@ auto ParseOptions(int argc, char** argv) -> Options {
   return options;
 }
 
-auto ParseBackend(const std::string& name) -> AcceleratorBackendPreference {
-  if (name == "vulkan") return AcceleratorBackendPreference::Vulkan;
-  if (name == "cuda") return AcceleratorBackendPreference::CUDA;
-  if (name == "opencl") return AcceleratorBackendPreference::OpenCL;
-  throw std::invalid_argument("--backend must be vulkan, cuda, or opencl");
-}
-
 struct Photo {
   std::string           input_class;
   std::filesystem::path path;
@@ -340,7 +333,7 @@ auto ReadList(const std::filesystem::path& list) -> std::vector<Photo> {
 }
 
 auto Run(const Options& options) -> int {
-  const auto preference = ParseBackend(options.backend);
+  constexpr auto preference = AcceleratorBackendPreference::Vulkan;
   if (options.gpu_debug_log) {
     log::SetEnabled(log::Category::Gpu, log::Level::Debug, true);
   }
@@ -384,7 +377,7 @@ auto Run(const Options& options) -> int {
   const auto       executor_start = Clock::now();
   PipelineExecutor executor(ExecutorRole::Batch);
   executor.SetAcceleratorBackendPreference(preference);
-  std::printf("[bench] backend %s, executor %.1f ms, %zu photos x %d\n", options.backend.c_str(),
+  std::printf("[bench] backend %s, executor %.1f ms, %zu photos x %d\n", kBackend,
               Ms(executor_start, Clock::now()), photos.size(), options.repeat);
 
   int index = 0;
@@ -420,7 +413,7 @@ auto Run(const Options& options) -> int {
       const double display_only =
           options.split_render ? Between(no_download.display, no_download.end) : -1.0;
       const double download = options.split_render ? display_download - display_only : -1.0;
-      csv << options.backend << ',' << index << ',' << photo.input_class << ','
+      csv << kBackend << ','<< index << ',' << photo.input_class << ','
           << photo.path.filename().string() << ',' << export_times.width << ','
           << export_times.height << ',' << read_ms << ','
           << Between(export_times.read_raw, export_times.sensor) << ','

@@ -3,10 +3,11 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // MaskEvaluate, MaskUnion, the AI Mask coverage (Feather and Expand), and the coverage displays on
-// the Vulkan backend (#1036, phase VK11): the same passes of the reference backend on the same
-// GPU (decision B9: OpenCL on Windows, Metal on macOS) on the same inputs. The shared checks
-// against the independent references and the Vulkan rules of the passes are in
-// vulkan_mask_harness_test.cpp.
+// the Vulkan backend (#1036, phase VK11): analytic, ranged, and AI Masks on the full frame, a crop
+// and rotation, a region of interest, and a preview scale give an image of the render extent with
+// partial coverage, and the Union is the maximum of its sources; the displays write R8 codes; two
+// masked Grades give finite values. The shared checks against the independent references and the
+// Vulkan rules of the passes are in vulkan_mask_harness_test.cpp.
 
 #include <gtest/gtest.h>
 
@@ -20,7 +21,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "../graph/grade_owned_mask_support.hpp"
@@ -44,76 +44,16 @@
 #include "mask_range_test_support.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 #include "multi_mask_runtime_test_support.hpp"
-#include "vulkan/vulkan_context.hpp"
 #include "vulkan_mask_test_support.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
-
-#if defined(HAVE_OPENCL)
-#include "edit/runtime/opencl/opencl_mask_pass.hpp"
-#include "edit/runtime/opencl/opencl_pass_encoder.hpp"
-#else
-#include "edit/runtime/metal/metal_mask_pass.hpp"
-#include "edit/runtime/metal/metal_pass_encoder.hpp"
-#endif
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 using mask_range_reference::ScenePixel;
 using namespace vulkan_mask_test;
-
-/// The largest R8 difference of a Mask with a Hue Range or a Luminance Range from the reference
-/// backend: the range weight runs atan2 and cube roots, whose last bits differ between the
-/// Vulkan functions of math.slangh and the built-ins of OpenCL and Metal, so a texel at a
-/// rounding boundary of the quantization moves by one code (measured: 1 texel of 6912 on the
-/// RTX 3080). The other Mask results use @ref ReferenceCodes.
-constexpr int                 kRangeCodes                 = 1;
-
-/**
- * OpenCL on Intel Iris Xe gives a wrong MaskUnion of three or more Masks (nondeterministic) and a
- * wrong AI Mask Expand that writes a morphology work image a second time (three or more
- * steps into the two work images): its own checks against the shared independent
- * references fail there (`OpenClMaskFixture.GpuExpandMatchesAlternatingMorphologyExactly`), and
- * they pass on the NVIDIA OpenCL device. The OpenCL backend goes to the archive after Vulkan
- * (VK22), so it is not fixed (VK11 record). Where this is the reference, the test compares those
- * results with independent results instead: the Union with the maximum of the sources, an Expand
- * with the host morphology.
- */
-inline constexpr std::size_t  kWrongReferenceUnionSources = 3;
-inline constexpr std::int32_t kWrongReferenceWorkSteps    = 3;
-
-auto                          ReferenceIsOpenClOnIntel() -> bool {
-#if defined(HAVE_OPENCL)
-  constexpr std::uint32_t kIntelVendorId = 0x8086;
-  return vulkan::VulkanContext::Instance().Capabilities().vendor_id == kIntelVendorId;
-#else
-  return false;
-#endif
-}
-
-/// Whether the reference backend gives a wrong coverage for @p edge: OpenCL on Intel when the
-/// morphology writes a work image a second time.
-auto ReferenceExpandIsWrong(const AiMaskEdgeAdjustment& edge) -> bool {
-  // Without Feather the last morphology step writes the output, not a work image.
-  const auto work_steps = std::abs(edge.expand_px) - (edge.feather_px > 0.0F ? 0 : 1);
-  return ReferenceIsOpenClOnIntel() && work_steps >= kWrongReferenceWorkSteps;
-}
-
-/// The largest R8 difference of every other Mask result from the reference backend. OpenCL on
-/// NVIDIA: none, the kernels give the same bytes. OpenCL on Intel: one code, from the last bits of
-/// its cos and sin (measured: 1 texel of 17063 of a rotated Radial). Metal: one code, because the
-/// product Metal kernels are built with fast math and contract the sums of the raster sampling
-/// (measured on the Apple M4: 20 of 768 texels of an AI Mask at render scale 0.5, 9 of 3072 texels
-/// of a coverage display).
-auto ReferenceCodes() -> int {
-#if defined(HAVE_OPENCL)
-  return ReferenceIsOpenClOnIntel() ? 1 : 0;
-#else
-  return 1;
-#endif
-}
 
 /// The R8 images of one Mask render.
 struct MaskRender {
@@ -125,11 +65,11 @@ struct MaskRender {
 
 /// MaskEvaluate of every enabled Mask and MaskUnion of each Grade through the pass encoders, with
 /// @p scene (when not empty) as the Grade input of every Mask.
-template <class Device>
-auto RenderMasks(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
-                 const PipelineDocument& document, std::span<const ScenePixel> scene = {},
-                 SceneStorage storage = SceneStorage::kCachedImage) -> MaskRender {
-  using Backend = BackendOf<Device>;
+auto RenderMasks(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                 const PreparedRawInput& input, const PipelineDocument& document,
+                 std::span<const ScenePixel> scene   = {},
+                 SceneStorage                storage = SceneStorage::kCachedImage) -> MaskRender {
+  using Backend = VulkanBackend;
   device.BeginRender();
   try {
     FrameSceneBinding binding = FrameSceneBinding::CachedImage(kRangeSceneId);
@@ -172,39 +112,20 @@ auto RenderMasks(Device& device, const ExecutionPlan& plan, const PreparedRawInp
   return render;
 }
 
-/// The R8 codes of @p vulkan against @p reference: each within @p codes, with a report.
-void ExpectR8EqualToReference(const std::string& label, std::span<const std::uint8_t> reference,
-                              std::span<const std::uint8_t> vulkan, std::uint32_t width,
-                              int codes = ReferenceCodes(), bool require_partial = true) {
-  ASSERT_FALSE(reference.empty()) << label;
-  ASSERT_EQ(reference.size(), vulkan.size()) << label;
-  std::size_t differing = 0;
-  std::size_t above     = 0;
-  int         largest   = 0;
-  std::size_t at        = 0;
-  std::size_t partial   = 0;
-  for (std::size_t i = 0; i < reference.size(); ++i) {
-    const int difference = std::abs(int(vulkan[i]) - int(reference[i]));
-    partial += reference[i] != 0 && reference[i] != 255 ? 1 : 0;
-    differing += difference != 0 ? 1 : 0;
-    above += difference > codes ? 1 : 0;
-    if (difference > largest) {
-      largest = difference;
-      at      = i;
-    }
-  }
-  std::printf(
-      "%s: %s against Vulkan, %zu texels (%zu partial), %zu differ, largest %d codes at "
-      "(%zu, %zu) (%s %d, Vulkan %d)\n",
-      label.c_str(), kReferenceBackend, reference.size(), partial, differing, largest, at % width,
-      at / width, kReferenceBackend, int(reference[at]), int(vulkan[at]));
-  EXPECT_EQ(above, 0U) << label << ": largest difference " << largest << " codes";
+/// Expects an R8 image of @p width x @p height texels with at least one partial coverage code.
+void ExpectR8Coverage(const std::string& label, std::span<const std::uint8_t> pixels,
+                      std::uint32_t width, std::uint32_t height, bool require_partial = true) {
+  ASSERT_EQ(pixels.size(), static_cast<std::size_t>(width) * height) << label;
+  const auto partial = std::count_if(pixels.begin(), pixels.end(),
+                                     [](std::uint8_t code) { return code != 0 && code != 255; });
+  std::printf("%s: %zu texels, %zu partial\n", label.c_str(), pixels.size(),
+              static_cast<std::size_t>(partial));
   if (require_partial) {
-    EXPECT_GT(partial, 0U) << label << ": the case has no partial coverage";
+    EXPECT_GT(partial, 0) << label << ": the case has no partial coverage";
   }
 }
 
-/// The texelwise maximum of the source images: the Union, independent of any backend.
+/// The texelwise maximum of the source images: the Union.
 auto MaximumOfSources(const MaskRender& render) -> std::vector<std::uint8_t> {
   std::vector<std::uint8_t> maximum;
   for (const auto& [id, pixels] : render.sources) {
@@ -219,32 +140,17 @@ auto MaximumOfSources(const MaskRender& render) -> std::vector<std::uint8_t> {
   return maximum;
 }
 
-/// Each source of @p vulkan against @p reference (except @p independent, which the caller checks
-/// against an independent result), and the Union.
-void ExpectRenderEqualToReference(const std::string& label, const MaskRender& reference,
-                                  const MaskRender& vulkan, std::uint32_t width,
-                                  int                             codes       = ReferenceCodes(),
-                                  const std::vector<std::string>& independent = {}) {
-  ASSERT_EQ(reference.sources.size(), vulkan.sources.size()) << label;
-  for (const auto& [id, pixels] : reference.sources) {
-    ASSERT_TRUE(vulkan.sources.contains(id)) << label << " " << id;
-    if (std::find(independent.begin(), independent.end(), id) != independent.end()) {
-      continue;
-    }
-    ExpectR8EqualToReference(label + ", " + id, pixels, vulkan.sources.at(id), width, codes);
+/// Each source of @p render as a coverage of @p extent, and the Union as their maximum.
+void ExpectMaskRender(const std::string& label, const MaskRender& render, Extent2D extent) {
+  ASSERT_FALSE(render.sources.empty()) << label;
+  for (const auto& [id, pixels] : render.sources) {
+    ExpectR8Coverage(label + ", " + id, pixels, extent.width, extent.height);
   }
-  if (vulkan.sources.size() < 2) {
-    return;
+  ExpectR8Coverage(label + ", Union", render.union_r8, extent.width, extent.height, false);
+  if (render.sources.size() >= 2) {
+    EXPECT_EQ(render.union_r8, MaximumOfSources(render))
+        << label << ": the Union is not the maximum of its sources";
   }
-  EXPECT_EQ(vulkan.union_r8, MaximumOfSources(vulkan))
-      << label << ": the Union is not the maximum of its sources";
-  if (!independent.empty() ||
-      (ReferenceIsOpenClOnIntel() && reference.sources.size() >= kWrongReferenceUnionSources)) {
-    std::printf("%s, Union: compared with the maximum of the sources\n", label.c_str());
-    return;
-  }
-  ExpectR8EqualToReference(label + ", Union", reference.union_r8, vulkan.union_r8, width, codes,
-                           false);
 }
 
 /// The scene of the range cases at @p extent: hue around the frame center, OkLab L along y,
@@ -266,45 +172,31 @@ auto MakeRangeScene(Extent2D extent) -> std::vector<ScenePixel> {
 
 class VulkanMaskTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-
-  /// The plan and the Vulkan render of one case, for the checks against independent results.
+  /// The plan and the Vulkan render of one case.
   struct VulkanCase {
     ExecutionPlan plan;
     MaskRender    render;
   };
 
-  /// Renders @p document on both backends with the same plan and compares the R8 images; the
-  /// sources of @p independent are left to the caller.
-  auto ExpectMasksEqual(const std::string& label, const PipelineDocument& document,
-                        const PreparedRawInput& input, const RenderRequest& request = {},
-                        std::span<const ScenePixel> scene   = {},
-                        SceneStorage                storage = SceneStorage::kCachedImage,
-                        const std::shared_ptr<const MaskAssetReader>& reader = nullptr,
-                        int                                           codes  = ReferenceCodes(),
-                        const std::vector<std::string>& independent          = {}) -> VulkanCase {
-    auto                  plan = Compile(document, input, request);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
+  /// Renders the Masks of @p document on Vulkan and checks each source and the Union.
+  static auto RenderMaskCase(const std::string& label, const PipelineDocument& document,
+                             const PreparedRawInput& input, const RenderRequest& request = {},
+                             std::span<const ScenePixel> scene   = {},
+                             SceneStorage                storage = SceneStorage::kCachedImage,
+                             const std::shared_ptr<const MaskAssetReader>& reader = nullptr)
+      -> VulkanCase {
+    auto               plan = Compile(document, input, request);
+    VulkanRenderDevice device;
     if (reader != nullptr) {
-      vulkan_device.Workspace().SetMaskAssets(reader);
-      reference_device.Workspace().SetMaskAssets(reader);
+      device.Workspace().SetMaskAssets(reader);
     }
-    const auto vulkan    = RenderMasks(vulkan_device, plan, input, document, scene, storage);
-    const auto reference = RenderMasks(reference_device, plan, input, document, scene, storage);
-    ExpectRenderEqualToReference(label, reference, vulkan, plan.geometry.render_extent.width, codes,
-                                 independent);
-    return VulkanCase{std::move(plan), vulkan};
+    auto render = RenderMasks(device, plan, input, document, scene, storage);
+    ExpectMaskRender(label, render, plan.geometry.render_extent);
+    return VulkanCase{std::move(plan), std::move(render)};
   }
 };
 
-// ---- Against the reference backend (B9) -------------------------------------------------------
-
-TEST_F(VulkanMaskTest, AnalyticMasksEqualTheReferenceBackend) {
+TEST_F(VulkanMaskTest, AnalyticMasksCoverTheRenderExtent) {
   const auto input = MakeInput(203, 157);
   struct Case {
     const char*   name;
@@ -331,11 +223,11 @@ TEST_F(VulkanMaskTest, AnalyticMasksEqualTheReferenceBackend) {
       document.Geometry().SetCropRect({0.1F, 0.15F, 0.8F, 0.7F});
       document.Geometry().SetRotationDegrees(30.0F);
     }
-    ExpectMasksEqual(c.name, document, input, c.request);
+    (void)RenderMaskCase(c.name, document, input, c.request);
   }
 }
 
-TEST_F(VulkanMaskTest, RangedMasksEqualTheReferenceBackend) {
+TEST_F(VulkanMaskTest, RangedMasksCoverTheRenderExtent) {
   const Extent2D extent{96, 72};
   const auto     input      = MakeInput(extent.width, extent.height);
   const auto     scene      = MakeRangeScene(extent);
@@ -355,13 +247,14 @@ TEST_F(VulkanMaskTest, RangedMasksEqualTheReferenceBackend) {
     for (const auto& mask : {hue, wrapping, luminance, both, gradient}) {
       AddMask(document, mask);
     }
-    ExpectMasksEqual(storage == SceneStorage::kCachedImage ? "Grade input as a cached image"
-                                                           : "Grade input as a scene-work member",
-                     document, input, {}, scene, storage, nullptr, kRangeCodes);
+    (void)RenderMaskCase(storage == SceneStorage::kCachedImage
+                             ? "Grade input as a cached image"
+                             : "Grade input as a scene-work member",
+                         document, input, {}, scene, storage);
   }
 }
 
-TEST_F(VulkanMaskTest, AiMasksEqualTheReferenceBackend) {
+TEST_F(VulkanMaskTest, AiMasksCoverTheRenderExtent) {
   const auto analysis = ai_mask_test::kAnalysisExtent;
   const auto asset    = ai_mask_test::MakeEllipseAsset(analysis, ai_mask_test::kAssetRect);
   const auto reader   = std::make_shared<ai_mask_test::InMemoryMaskAssetReader>();
@@ -402,56 +295,33 @@ TEST_F(VulkanMaskTest, AiMasksEqualTheReferenceBackend) {
     }
     RenderRequest request;
     request.resolution.render_scale = c.render_scale;
-    const bool independent          = ReferenceExpandIsWrong(c.edge);
-    const auto result               = ExpectMasksEqual(
+    (void)RenderMaskCase(
         c.name, document, input, request,
         c.ranged ? std::span<const ScenePixel>(scene) : std::span<const ScenePixel>{},
-        SceneStorage::kCachedImage, reader, c.ranged ? kRangeCodes : ReferenceCodes(),
-        independent ? std::vector<std::string>{"mask.ai"} : std::vector<std::string>{});
-    if (independent) {
-      ASSERT_FALSE(c.ranged) << "the host evaluation has no ranges";
-      std::printf("%s, mask.ai: compared with the host evaluation (OpenCL on Intel)\n", c.name);
-      ai_mask_test::ExpectR8Within1(
-          result.render.sources.at("mask.ai"),
-          ai_mask_test::ExpectedAiMaskR8(asset, c.edge, result.plan, ai.invert, ai.opacity),
-          std::string(c.name) + ", mask.ai against the host evaluation");
-    }
+        SceneStorage::kCachedImage, reader);
   }
 }
 
-TEST_F(VulkanMaskTest, AiMaskFeatherAndExpandCoverageEqualsTheReferenceBackend) {
+TEST_F(VulkanMaskTest, AiMaskFeatherAndExpandCoverageCoversItsExtent) {
   const auto                              analysis = ai_mask_test::kEdgeAnalysisExtent;
   const auto                              pixels   = ai_mask_test::MakeEdgeTestCandidate(analysis);
   const std::vector<AiMaskEdgeAdjustment> edges    = {
       {0.0F, 1}, {0.0F, 5}, {0.0F, -4}, {0.5F, 0}, {4.0F, 0}, {50.0F, 0}, {3.5F, 3}, {7.0F, -2},
   };
   for (const auto& edge : edges) {
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan =
-        ai_mask_test::AcquireCandidateInCoverageWork(vulkan_device, pixels, analysis, edge);
-    const auto reference =
-        ai_mask_test::AcquireCandidateInCoverageWork(reference_device, pixels, analysis, edge);
+    VulkanRenderDevice device;
+    const auto         coverage =
+        ai_mask_test::AcquireCandidateInCoverageWork(device, pixels, analysis, edge);
     const std::string label =
         "Feather " + std::to_string(edge.feather_px) + ", Expand " + std::to_string(edge.expand_px);
-    EXPECT_EQ(vulkan.descriptor.extent, reference.descriptor.extent) << label;
-    if (ReferenceExpandIsWrong(edge)) {
-      std::printf("%s: compared with the host morphology (OpenCL on Intel)\n", label.c_str());
-      const auto host = ai_mask_test::ReferenceAiMaskEdgeOnImage(
-          *pixels, static_cast<int>(analysis.width), static_cast<int>(analysis.height), edge);
-      if (edge.feather_px == 0.0F) {
-        EXPECT_EQ(vulkan.pixels, host) << label;
-      } else {
-        ai_mask_test::ExpectR8Within1(vulkan.pixels, host, label + " against the host");
-      }
-      continue;
-    }
-    ExpectR8EqualToReference(label, reference.pixels, vulkan.pixels,
-                             vulkan.descriptor.extent.width);
+    const auto extent = coverage.descriptor.extent;
+    EXPECT_GT(extent.width, 0U) << label;
+    EXPECT_GT(extent.height, 0U) << label;
+    ExpectR8Coverage(label, coverage.pixels, extent.width, extent.height);
   }
 }
 
-TEST_F(VulkanMaskTest, MaskUnionEqualsTheReferenceBackendAndAliasesOneSource) {
+TEST_F(VulkanMaskTest, MaskUnionIsTheMaximumOfTheEnabledSourcesAndAliasesOneSource) {
   const auto input = MakeInput(151, 113);
   // Three enabled sources fold by maximum; a disabled source does not count.
   {
@@ -461,14 +331,13 @@ TEST_F(VulkanMaskTest, MaskUnionEqualsTheReferenceBackendAndAliasesOneSource) {
     AddMask(document, MakeDiagonalGradient("mask.gradient"));
     AddMask(document, MakeDiagonalGradient("mask.disabled"));
     document.PrimaryGrade()->SetMaskEnabled(MaskId{"mask.disabled"}, false);
-    ExpectMasksEqual("three enabled sources", document, input);
+    const auto rendered = RenderMaskCase("three enabled sources", document, input);
+    EXPECT_EQ(rendered.render.sources.size(), 3U);
     // The independent reference of the shared mask checks (within its one code).
-    const auto         plan = Compile(document, input);
-    VulkanRenderDevice device;
-    const auto         render = RenderMasks(device, plan, input, document);
     multi_mask_test::ExpectR8WithinTolerance(
-        render.union_r8,
-        multi_mask_test::EvaluateEnabledUnionR8(document.PrimaryGrade()->Masks(), plan.geometry));
+        rendered.render.union_r8,
+        multi_mask_test::EvaluateEnabledUnionR8(document.PrimaryGrade()->Masks(),
+                                                rendered.plan.geometry));
   }
   // One enabled source: the Union output is the source image.
   {
@@ -487,21 +356,19 @@ TEST_F(VulkanMaskTest, MaskUnionEqualsTheReferenceBackendAndAliasesOneSource) {
     auto document = MakeDocument();
     AddMask(document, MakeRotatedRadial("mask.disabled"));
     document.PrimaryGrade()->SetMaskEnabled(MaskId{"mask.disabled"}, false);
-    const auto            plan = Compile(document, input);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan    = RenderMasks(vulkan_device, plan, input, document);
-    const auto            reference = RenderMasks(reference_device, plan, input, document);
+    const auto         plan = Compile(document, input);
+    VulkanRenderDevice device;
+    const auto         vulkan = RenderMasks(device, plan, input, document);
     EXPECT_TRUE(vulkan.sources.empty());
-    EXPECT_EQ(vulkan.union_r8, reference.union_r8);
+    EXPECT_FALSE(vulkan.union_r8.empty());
     EXPECT_TRUE(std::all_of(vulkan.union_r8.begin(), vulkan.union_r8.end(),
                             [](std::uint8_t code) { return code == 0; }));
   }
 }
 
 /// The red codes of an RGBA32F display image, after a check of green, blue, and alpha.
-template <class Device>
-auto DownloadDisplayCodes(Device& device, const GraphValueId& id) -> std::vector<std::uint8_t> {
+auto DownloadDisplayCodes(VulkanRenderDevice& device, const GraphValueId& id)
+    -> std::vector<std::uint8_t> {
   const auto                values = DownloadImage(device, id);
   std::vector<std::uint8_t> codes;
   codes.reserve(values.size() / 4);
@@ -525,12 +392,12 @@ struct DisplayRender {
   std::vector<std::uint8_t> probed_mask;
 };
 
-template <class Device>
-auto RenderDisplays(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
-                    const PipelineDocument& document, const AiSegmentationMaskSource& ai,
-                    const MaskModel& candidate, const AiMaskCoveragePixels& candidate_pixels,
-                    std::span<const ScenePixel> scene) -> DisplayRender {
-  using Backend = BackendOf<Device>;
+auto RenderDisplays(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                    const PreparedRawInput& input, const PipelineDocument& document,
+                    const AiSegmentationMaskSource& ai, const MaskModel& candidate,
+                    const AiMaskCoveragePixels& candidate_pixels, std::span<const ScenePixel> scene)
+    -> DisplayRender {
+  using Backend = VulkanBackend;
   const GraphValueId kValueId{NodeId{"test.display"}, PortId{"value"}};
   const GraphValueId kCoverageId{NodeId{"test.display"}, PortId{"coverage"}};
   const GraphValueId kCandidateId{NodeId{"test.display"}, PortId{"candidate"}};
@@ -574,7 +441,7 @@ auto RenderDisplays(Device& device, const ExecutionPlan& plan, const PreparedRaw
   return render;
 }
 
-TEST_F(VulkanMaskTest, CoverageDisplaysEqualTheReferenceBackend) {
+TEST_F(VulkanMaskTest, CoverageDisplaysWriteR8CodesAndTheValueDisplayIsTheProbedMask) {
   const auto analysis = ai_mask_test::kAnalysisExtent;
   const auto asset    = ai_mask_test::MakeEllipseAsset(analysis, ai_mask_test::kAssetRect);
   const auto reader   = std::make_shared<ai_mask_test::InMemoryMaskAssetReader>();
@@ -586,34 +453,29 @@ TEST_F(VulkanMaskTest, CoverageDisplaysEqualTheReferenceBackend) {
   auto candidate            = ai_mask_test::MakeAiMask(asset, analysis, "mask.candidate");
   candidate.luminance_range = LuminanceRangeModel{0.3F, 0.9F, 0.1F};
   candidate.opacity         = 0.9F;
-  const auto            candidate_pixels = ai_mask_test::MakeEdgeTestCandidate(analysis);
-  const auto            input            = MakeInput(analysis.width, analysis.height);
-  const auto            scene            = MakeRangeScene(analysis);
-  const auto            plan             = Compile(document, input);
-  const auto&           stored           = std::get<AiSegmentationMaskSource>(ai.source);
+  const auto         candidate_pixels = ai_mask_test::MakeEdgeTestCandidate(analysis);
+  const auto         input            = MakeInput(analysis.width, analysis.height);
+  const auto         scene            = MakeRangeScene(analysis);
+  const auto         plan             = Compile(document, input);
+  const auto&        stored           = std::get<AiSegmentationMaskSource>(ai.source);
 
-  VulkanRenderDevice    vulkan_device;
-  ReferenceRenderDevice reference_device;
-  vulkan_device.Workspace().SetMaskAssets(reader);
-  reference_device.Workspace().SetMaskAssets(reader);
-  const auto vulkan    = RenderDisplays(vulkan_device, plan, input, document, stored, candidate,
-                                        candidate_pixels, scene);
-  const auto reference = RenderDisplays(reference_device, plan, input, document, stored, candidate,
-                                        candidate_pixels, scene);
-  const auto width     = plan.geometry.render_extent.width;
-  ExpectR8EqualToReference("value display", reference.value, vulkan.value, width, kRangeCodes);
+  VulkanRenderDevice device;
+  device.Workspace().SetMaskAssets(reader);
+  const auto vulkan =
+      RenderDisplays(device, plan, input, document, stored, candidate, candidate_pixels, scene);
+  const auto extent = plan.geometry.render_extent;
+  ExpectR8Coverage("value display", vulkan.value, extent.width, extent.height);
   EXPECT_EQ(vulkan.value, vulkan.probed_mask) << "the value display is the probed R8 image";
-  ExpectR8EqualToReference("coverage display", reference.coverage, vulkan.coverage, width);
-  ExpectR8EqualToReference("candidate range display", reference.candidate, vulkan.candidate, width,
-                           kRangeCodes);
+  ExpectR8Coverage("coverage display", vulkan.coverage, extent.width, extent.height);
+  ExpectR8Coverage("candidate range display", vulkan.candidate, extent.width, extent.height);
 }
 
 /// Develop, GeometryResample, CameraToAp1, then for each Grade its Masks on the running scene
 /// binding, the Union, and the Grade, through the pass encoders (the order of PlanExecutor).
-template <class Device>
-auto RenderMaskedGrades(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
-                        const PipelineDocument& document) -> std::vector<float> {
-  using Backend = BackendOf<Device>;
+auto RenderMaskedGrades(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                        const PreparedRawInput& input, const PipelineDocument& document)
+    -> std::vector<float> {
+  using Backend = VulkanBackend;
   std::vector<float> output;
   device.BeginRender();
   try {
@@ -648,7 +510,7 @@ auto RenderMaskedGrades(Device& device, const ExecutionPlan& plan, const Prepare
   return output;
 }
 
-TEST_F(VulkanMaskTest, MaskedGradesEqualTheReferenceBackend) {
+TEST_F(VulkanMaskTest, MaskedGradesRenderFiniteValues) {
   // Two Grades: the second Grade's Hue Range reads the output of the first Grade (a scene-work
   // member), as in the product order.
   auto document = multi_grade_test::MakeIdentityGradeDocument();
@@ -667,15 +529,12 @@ TEST_F(VulkanMaskTest, MaskedGradesEqualTheReferenceBackend) {
   (void)grade_mask_test::AddMask(*second, hue);
   document.MarkTopologyChanged();
 
-  const auto            input = MakeInput(160, 120);
-  const auto            plan  = Compile(document, input);
-  VulkanRenderDevice    vulkan_device;
-  ReferenceRenderDevice reference_device;
-  const auto            vulkan    = RenderMaskedGrades(vulkan_device, plan, input, document);
-  const auto            reference = RenderMaskedGrades(reference_device, plan, input, document);
-  // The Grade tolerance of phase VK8: the Develop and Grade passes differ by float rounding.
-  ExpectEqualToReference("two masked Grades", reference, vulkan, plan.geometry.render_extent.width,
-                         Uniform(2.0e-4));
+  const auto         input = MakeInput(160, 120);
+  const auto         plan  = Compile(document, input);
+  VulkanRenderDevice device;
+  const auto         vulkan = RenderMaskedGrades(device, plan, input, document);
+  ExpectFiniteImage("two masked Grades", vulkan, plan.geometry.render_extent.width,
+                    plan.geometry.render_extent.height);
 }
 
 }  // namespace

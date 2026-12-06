@@ -3,8 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The inputs of the Vulkan Mask tests (#1036, phase VK11): the documents and the Masks of the
-// cases, the upload of a Grade input, and the R8 download, for vulkan_mask_test.cpp (against the
-// reference backend) and vulkan_mask_harness_test.cpp (the shared checks and the Vulkan rules).
+// cases, the upload of a Grade input, and the R8 download, for vulkan_mask_test.cpp (the Mask
+// cases on Vulkan) and vulkan_mask_harness_test.cpp (the shared checks and the Vulkan rules).
 
 #pragma once
 
@@ -14,7 +14,6 @@
 #include <cstdint>
 #include <span>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -27,6 +26,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/texture_format.hpp"
+#include "edit/runtime/vulkan/vulkan_render_device.hpp"
 #include "mask_range_reference.hpp"
 
 namespace alcedo::vulkan_mask_test {
@@ -35,9 +35,6 @@ using mask_range_reference::ScenePixel;
 
 /// The Grade input of a ranged Mask that a case uploads as a cached image.
 inline const GraphValueId kRangeSceneId{NodeId{"test.range_scene"}, PortId{"image"}};
-
-template <class Device>
-using BackendOf = std::remove_reference_t<decltype(std::declval<Device&>().Workspace().Device())>;
 
 inline auto MakeInput(std::uint32_t width, std::uint32_t height) -> PreparedRawInput {
   return RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
@@ -91,8 +88,8 @@ inline auto MakeDiagonalGradient(std::string id) -> MaskModel {
 /// Where a case puts the Grade input of its ranged Masks.
 enum class SceneStorage { kCachedImage, kSceneWork };
 
-template <class Device>
-inline auto DownloadR8(Device& device, const GraphValueId& id) -> std::vector<std::uint8_t> {
+inline auto DownloadR8(VulkanRenderDevice& device, const GraphValueId& id)
+    -> std::vector<std::uint8_t> {
   auto* lease = device.Workspace().Images().Find(id);
   if (lease == nullptr || lease->Empty()) {
     ADD_FAILURE() << "the render has no R8 image " << id.producer.Value();
@@ -106,20 +103,15 @@ inline auto DownloadR8(Device& device, const GraphValueId& id) -> std::vector<st
 }
 
 /// Uploads @p scene as the Grade input of the ranged Masks; the binding of that input.
-template <class Device>
-inline auto UploadScene(Device& device, std::span<const ScenePixel> scene, SceneStorage storage,
-                        Extent2D extent) -> FrameSceneBinding {
+inline auto UploadScene(VulkanRenderDevice& device, std::span<const ScenePixel> scene,
+                        SceneStorage storage, Extent2D extent) -> FrameSceneBinding {
   auto& workspace = device.Workspace();
   if (storage == SceneStorage::kSceneWork) {
     workspace.EnsureSceneWorkImages({extent.width, extent.height});
     const auto binding = FrameSceneBinding::WorkImage(SceneWorkMember::Member0);
     auto&      member  = workspace.SceneWork().Member(binding.member);
-    if constexpr (requires { member.Storage(); }) {
-      workspace.Device().UploadBufferRange(member.Storage(), 0, std::as_bytes(scene),
-                                           device.CommandContext());
-    } else {
-      workspace.Device().UploadTexture2D(member, std::as_bytes(scene), device.CommandContext());
-    }
+    workspace.Device().UploadBufferRange(member.Storage(), 0, std::as_bytes(scene),
+                                         device.CommandContext());
     return binding;
   }
   auto& lease = workspace.AcquireImageForWrite(

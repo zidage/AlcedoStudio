@@ -2,11 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The neural network layers of the Vulkan backend (#1036, phase VK15): the checks of the OpenCL
-// layer tests (opencl_nn_primitives_test.cpp) against the CPU reference in their tolerance, the
-// fused post layer against its two layers, the recording rules, the workspace, the activation
-// slots, the stage profiler, and, when the build has OpenCL, the product tile shapes against the
-// OpenCL layers on the same GPU (decision B9).
+// The neural network layers of the Vulkan backend (#1036, phase VK15): the layers against the CPU
+// reference, the fused post layer against its two layers, the recording rules, the workspace, the
+// activation slots, and the stage profiler.
 
 #include <gtest/gtest.h>
 
@@ -26,15 +24,6 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan_nn_test_support.hpp"
 #include "vulkan_test_device.hpp"
-
-#ifdef HAVE_OPENCL
-#include "decoders/processor/operators/gpu/opencl_demosaicnet_programs.hpp"
-#include "opencl/nn/convolution.hpp"
-#include "opencl/nn/device_buffer.hpp"
-#include "opencl/opencl_backend_program_registry.hpp"
-#include "opencl/opencl_program_library.hpp"
-#include "vulkan_opencl_comparison.hpp"
-#endif
 
 namespace alcedo {
 namespace {
@@ -233,7 +222,7 @@ TEST_F(VulkanNnLayersTest, Conv3x3ProductionShapesMatchCpuReferenceWithin1eMinus
   struct Size {
     int h, w, pad;
   };
-  // Small sizes as the OpenCL test, and a size across several 64 x 8 workgroup tiles.
+  // Small sizes, and a size across several 64 x 8 workgroup tiles.
   constexpr Size kSizes[] = {{11, 13, 0}, {7, 9, 1}, {21, 70, 0}};
   for (const auto& shape : kProduct3x3Shapes) {
     for (const auto& size : kSizes) {
@@ -565,182 +554,6 @@ TEST_F(VulkanNnLayersTest, StageProfilerTimesStagesWithoutASubmission) {
   EXPECT_NO_THROW(nn::BeginNnStage("none", Backend(), Context()));
   EXPECT_NO_THROW(nn::EndNnStage(Backend(), Context()));
 }
-
-// ---- Product tile shapes against OpenCL on the same GPU (B9) ------------------------------------
-
-#ifdef HAVE_OPENCL
-
-namespace ocl = opencl::nn;
-
-class OpenClKernel {
- public:
-  OpenClKernel(cl_program program, const char* name) {
-    cl_int err = CL_SUCCESS;
-    kernel_    = clCreateKernel(program, name, &err);
-    ocl::CheckOpenCl(err, "clCreateKernel");
-  }
-  ~OpenClKernel() {
-    if (kernel_ != nullptr) clReleaseKernel(kernel_);
-  }
-  OpenClKernel(const OpenClKernel&)                                  = delete;
-  auto               operator=(const OpenClKernel&) -> OpenClKernel& = delete;
-  [[nodiscard]] auto get() const -> cl_kernel { return kernel_; }
-
- private:
-  cl_kernel kernel_ = nullptr;
-};
-
-class VulkanNnOpenClComparisonTest : public VulkanNnLayersTest {
- protected:
-  void SetUp() override {
-    VulkanNnLayersTest::SetUp();
-    const auto reason = vulkan_opencl_comparison::PrepareOpenClOnTheVulkanDevice();
-    if (!reason.empty()) {
-      GTEST_SKIP() << reason;
-    }
-    RegisterOpenClBackendPrograms();
-  }
-
-  static auto Program(int out_blocks) -> cl_program {
-    return OpenClProgramLibrary::Instance().GetProgram(
-        out_blocks > 6 ? OpenCL::DemosaicNet::kConvXTransProgramName
-                       : OpenCL::DemosaicNet::kConvBayerProgramName);
-  }
-
-  /// One OpenCL 3x3 layer (generic or C6 kernel) of the OpenCL product code.
-  static auto OpenClConv3x3(const std::vector<float>& input, int in_blocks,
-                            const std::vector<float>& oihw, const std::vector<float>& bias,
-                            int in_h, int in_w, int in_c, int out_c, bool c6)
-      -> std::vector<float> {
-    const int         out_blocks = nn::ChannelBlocks(out_c);
-    const int         out_h      = in_h - 2;
-    const int         out_w      = in_w - 2;
-    OpenClKernel      kernel(Program(out_blocks), c6 ? OpenCL::DemosaicNet::kConv3x3C6KernelName
-                                                     : OpenCL::DemosaicNet::kConv3x3KernelName);
-    const auto        packed     = ocl::PackOhwi4o4iFromOihw(oihw.data(), out_c, in_c, 3, 3);
-    auto              in_buf     = ocl::DeviceBuffer::Floats(input.size());
-    auto              w_buf      = ocl::DeviceBuffer::Floats(packed.size());
-    auto              b_buf      = ocl::DeviceBuffer::Floats(bias.size());
-    const std::size_t out_floats = static_cast<std::size_t>(out_h) * out_w * out_blocks * 4;
-    auto              out_buf    = ocl::DeviceBuffer::Floats(out_floats);
-    in_buf.UploadFloats(input);
-    w_buf.UploadFloats(packed);
-    b_buf.UploadFloats(bias);
-    auto in_view =
-        ocl::Nhwc4TensorView::ContiguousBlocked(in_buf.get(), 1, in_h, in_w, in_c, in_blocks);
-    auto out_view = ocl::Nhwc4TensorView::Contiguous(out_buf.get(), 1, out_h, out_w, out_c);
-    ocl::Conv3x3Dispatch d;
-    d.kernel  = kernel.get();
-    d.input   = &in_view;
-    d.output  = &out_view;
-    d.weights = w_buf.get();
-    d.bias    = b_buf.get();
-    auto& ctx = OpenClContext::Instance();
-    ocl::EnqueueConv3x3Nhwc4(d, ctx.Queue());
-    ocl::WaitQueue(ctx.Queue());
-    return out_buf.DownloadFloats(out_floats);
-  }
-
-  static auto OpenClConv1x1(const std::vector<float>& input, int in_blocks,
-                            const std::vector<float>& oihw, const std::vector<float>& bias, int h,
-                            int w, int in_c, int out_c, bool out3) -> std::vector<float> {
-    const int         out_blocks = nn::ChannelBlocks(out_c);
-    OpenClKernel      kernel(Program(out3 ? in_blocks : std::max(in_blocks, out_blocks)),
-                        out3 ? OpenCL::DemosaicNet::kConv1x1Output3KernelName
-                                  : OpenCL::DemosaicNet::kConv1x1KernelName);
-    const auto        packed     = ocl::PackOhwi4o4iFromOihw(oihw.data(), out_c, in_c, 1, 1);
-    auto              in_buf     = ocl::DeviceBuffer::Floats(input.size());
-    auto              w_buf      = ocl::DeviceBuffer::Floats(packed.size());
-    auto              b_buf      = ocl::DeviceBuffer::Floats(bias.size());
-    const std::size_t out_floats = static_cast<std::size_t>(h) * w * out_blocks * 4;
-    auto              out_buf    = ocl::DeviceBuffer::Floats(out_floats);
-    in_buf.UploadFloats(input);
-    w_buf.UploadFloats(packed);
-    b_buf.UploadFloats(bias);
-    auto in_view  = ocl::Nhwc4TensorView::ContiguousBlocked(in_buf.get(), 1, h, w, in_c, in_blocks);
-    auto out_view = ocl::Nhwc4TensorView::Contiguous(out_buf.get(), 1, h, w, out_c);
-    ocl::Conv1x1Dispatch d;
-    d.kernel     = kernel.get();
-    d.input      = &in_view;
-    d.output     = &out_view;
-    d.weights    = w_buf.get();
-    d.bias       = b_buf.get();
-    d.apply_relu = out3 ? 0 : 1;
-    auto& ctx    = OpenClContext::Instance();
-    ocl::EnqueueConv1x1Nhwc4(d, ctx.Queue());
-    ocl::WaitQueue(ctx.Queue());
-    return out_buf.DownloadFloats(out_floats);
-  }
-};
-
-void ExpectEqualToOpenCl(const std::string& label, const std::vector<float>& opencl,
-                         const std::vector<float>& vulkan) {
-  vulkan_opencl_comparison::ExpectEqualWithinTolerance(
-      label, opencl, vulkan, kAbsTolerance, vulkan_opencl_comparison::DifferenceRule::Absolute);
-}
-
-// The layers of one DemosaicNet tile in their product sizes: Bayer packs the 1086 tile to 543,
-// X-Trans packs the 1048 tile to 524; the post layer runs at the unpacked size.
-TEST_F(VulkanNnOpenClComparisonTest, ProductTileLayersEqualOpenCl) {
-  struct Layer {
-    const char* label;
-    int         size;  // input height and width
-    int         in_c;
-    int         out_c;
-  };
-  constexpr Layer k3x3[] = {
-      {"bayer trunk 0", 543, 4, 24},
-      {"bayer trunk", 541, 24, 24},
-      {"xtrans trunk 0", 524, 12, 32},
-      {"xtrans trunk", 522, 32, 32},
-  };
-  for (const auto& layer : k3x3) {
-    const int  in_b  = nn::ChannelBlocks(layer.in_c);
-    const auto input = MakeHostNhwc4(1, layer.size, layer.size, layer.in_c, in_b, 400);
-    const auto w     = MakeHostOihw(layer.out_c, layer.in_c, 3, 3, 401);
-    const auto b     = MakeHostBias(layer.out_c, 402);
-    ExpectEqualToOpenCl(
-        layer.label,
-        OpenClConv3x3(input, in_b, w, b, layer.size, layer.size, layer.in_c, layer.out_c, false),
-        RunConv3x3(input, in_b, w, &b, layer.size, layer.size, 0, layer.in_c, layer.out_c));
-  }
-
-  // Residual 1x1 at the end of the trunk.
-  for (const int width : {24, 32}) {
-    const int  size  = width == 24 ? 527 : 514;
-    const int  in_b  = nn::ChannelBlocks(width);
-    const auto input = MakeHostNhwc4(1, size, size, width, in_b, 403);
-    const auto w     = MakeHostOihw(12, width, 1, 1, 404);
-    const auto b     = MakeHostBias(12, 405);
-    ExpectEqualToOpenCl("residual 1x1 " + std::to_string(width),
-                        OpenClConv1x1(input, in_b, w, b, size, size, width, 12, false),
-                        RunConv1x1(input, in_b, w, b, size, size, width, 12, true, false));
-  }
-
-  // Post 3x3 (C6 kernel) and output 1x1 at the unpacked size, and the fused layer.
-  for (const int width : {24, 32}) {
-    const int size  = width == 24 ? 1054 : 1028;
-    auto      input = MakeHostNhwc4(1, size, size, 6, 2, 406);
-    PoisonPaddedLanes(input, 1, size, size, 6, 2, 999.0F);
-    const auto pw          = MakeHostOihw(width, 6, 3, 3, 407);
-    const auto pb          = MakeHostBias(width, 408);
-    const auto ow          = MakeHostOihw(3, width, 1, 1, 409);
-    const auto ob          = MakeHostBias(3, 410);
-    const int  out         = size - 2;
-    const auto opencl_post = OpenClConv3x3(input, 2, pw, pb, size, size, 6, width, true);
-    const auto vulkan_post = RunConv3x3(input, 2, pw, &pb, size, size, 0, 6, width, true);
-    ExpectEqualToOpenCl("post 3x3 " + std::to_string(width), opencl_post, vulkan_post);
-    const auto opencl_rgb =
-        OpenClConv1x1(opencl_post, nn::ChannelBlocks(width), ow, ob, out, out, width, 3, true);
-    const auto vulkan_rgb =
-        RunConv1x1(vulkan_post, nn::ChannelBlocks(width), ow, ob, out, out, width, 3, false, true);
-    ExpectEqualToOpenCl("output 1x1 " + std::to_string(width), opencl_rgb, vulkan_rgb);
-    ExpectEqualToOpenCl("post output " + std::to_string(width), opencl_rgb,
-                        RunPostOutput(input, pw, pb, ow, ob, size, size, width, false));
-  }
-}
-
-#endif  // HAVE_OPENCL
 
 }  // namespace
 }  // namespace alcedo

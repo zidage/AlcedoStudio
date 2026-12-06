@@ -4,9 +4,8 @@
 
 // The film grain on the Vulkan backend (#1036, phase VK14): the DRT/Post Film Grain of ACES 2.0
 // and OpenDRT, and the grain in the negative of the film print (a print, a colour reversal film on
-// the light table, Negative Scan). The display output of the DRT pass against the reference backend
-// of the same GPU (decision B9: CUDA on an NVIDIA GPU of a build with CUDA, else OpenCL on Windows
-// and Metal on macOS); the statistical checks that the OpenCL and CUDA tests run
+// the light table, Negative Scan). The display output of the DRT pass with grain is finite, in the
+// display range, and keeps the alpha of the scene; the statistical checks of the grain
 // (film_grain_post_checks.hpp, film_grain_negative_checks.hpp, film_print_grain_checks.hpp; no
 // stored pixels); the recording rule and the steady state.
 
@@ -33,7 +32,6 @@ namespace alcedo {
 namespace {
 
 using namespace vulkan_film_print_test;
-using namespace vulkan_reference;
 
 /// A document with method @p method (OpenDRT or ACES 2.0), Film Grain at @p strength, and the film
 /// format @p format.
@@ -68,14 +66,9 @@ auto GrainPlan(const PipelineDocument& document, std::uint32_t width, std::uint3
   return plan;
 }
 
-/// The grain fields of a test change from texel to texel; the reference backends evaluate the same
-/// hash, the same Gaussian, and the same sums, with log, exp, and the order of a fused multiply-add
-/// as their last-bit differences. Largest 1e-4 and rms 2e-6 of the film print comparisons.
-constexpr Tolerance kGrainTolerance = {1.0e-4, 1.0e-4, 0, 2.0e-6};
-
 /// The display values of a post grain render are finite and keep the alpha of the scene. The grain
-/// can lift a code near white a little above 1 (a brighter cloud where the tone form is not yet 0),
-/// on every backend; the count is printed for the record.
+/// can lift a code near white a little above 1 (a brighter cloud where the tone form is not yet 0);
+/// the count is printed for the record.
 void ExpectPostGrainDisplay(const std::string& label, const std::vector<float>& display,
                             float alpha) {
   std::size_t bad       = 0;
@@ -210,37 +203,26 @@ class VulkanFilmGrainTest : public VulkanFilmPrintTest {
   PreparedRawInput                    input_;
 };
 
-class VulkanFilmGrainComparisonTest : public VulkanFilmPrintComparisonTest {
- protected:
-  /// Renders @p linear with @p plan on both backends with fresh devices and expects the outputs
-  /// equal; the count of grain passes of the negative on both is @p negative.
-  void ExpectEqualGrainRenders(const std::string& label, const PipelineDocument& document,
-                               const ExecutionPlan& plan, const std::vector<float>& linear,
-                               std::uint64_t negative) {
-    WithReference([&]<class Reference>(const char* name) {
-      VulkanRenderDevice vulkan_device;
-      Reference          reference_device;
-      const auto         vulkan    = RenderFilm(vulkan_device, plan, document, linear);
-      const auto         reference = RenderFilm(reference_device, plan, document, linear);
-      EXPECT_EQ(vulkan_device.PassStats().film_grain_negative, negative) << label;
-      EXPECT_EQ(reference_device.PassStats().film_grain_negative, negative) << label;
-      const bool film_print = document.Drt()->Params().Method() == DrtMethod::FilmPrint;
-      if (film_print) {
-        ExpectDisplayRange(label, vulkan, 0.75f, !plan.film_scan_linear_output);
-      } else {
-        ExpectPostGrainDisplay(label + " (" + name + ")", reference, 0.75f);
-        ExpectPostGrainDisplay(label + " (Vulkan)", vulkan, 0.75f);
-      }
-      const auto tolerance = film_print ? ToleranceFor(name, plan) : kGrainTolerance;
-      ExpectEqualToReference(label, reference, vulkan, plan.geometry.render_extent.width, tolerance,
-                             name);
-    });
+/// Renders @p linear with @p plan on a fresh Vulkan device; expects one RGBA value of each render
+/// pixel, @p negative grain passes of the negative, and the display range of the method.
+void ExpectGrainRender(const std::string& label, const PipelineDocument& document,
+                       const ExecutionPlan& plan, const std::vector<float>& linear,
+                       std::uint64_t negative) {
+  VulkanRenderDevice device;
+  const auto         output = RenderFilm(device, plan, document, linear);
+  const auto&        extent = plan.geometry.render_extent;
+  EXPECT_EQ(output.size(), static_cast<std::size_t>(extent.width) * extent.height * 4) << label;
+  EXPECT_EQ(device.PassStats().film_grain_negative, negative) << label;
+  if (document.Drt()->Params().Method() == DrtMethod::FilmPrint) {
+    ExpectDisplayRange(label, output, 0.75f, !plan.film_scan_linear_output);
+  } else {
+    ExpectPostGrainDisplay(label, output, 0.75f);
   }
-};
+}
 
-// ---- Comparisons with the reference backend -----------------------------------------------------
+// ---- Display range of the grain -----------------------------------------------------------------
 
-TEST_F(VulkanFilmGrainComparisonTest, PostFilmGrainEqualsTheReferenceBackend) {
+TEST_F(VulkanFilmGrainTest, PostFilmGrainKeepsTheDisplayFiniteAndTheAlphaOfTheScene) {
   // The display transform, then the Film Grain write to the display image. 200 x 136 render pixels
   // end inside the last tile on both axes; the zoomed view reads half a reference pixel per render
   // pixel, the fit view two (rule 'grain_aggregate': k = 2).
@@ -266,13 +248,12 @@ TEST_F(VulkanFilmGrainComparisonTest, PostFilmGrainEqualsTheReferenceBackend) {
                              DrtEotf::SrgbPiecewise, 2.0f}}) {
     SCOPED_TRACE(c.label);
     const auto document = PostGrainDocument(c.method, 1.0f, c.format, c.eotf);
-    ExpectEqualGrainRenders(c.label, document,
-                            GrainPlan(document, kWidth, kHeight, c.reference_per_render), linear,
-                            0U);
+    ExpectGrainRender(c.label, document,
+                      GrainPlan(document, kWidth, kHeight, c.reference_per_render), linear, 0U);
   }
 }
 
-TEST_F(VulkanFilmGrainComparisonTest, GrainOfTheNegativeEqualsTheReferenceBackend) {
+TEST_F(VulkanFilmGrainTest, GrainOfTheNegativeRunsOnceAndStaysInTheDisplayRange) {
   // FP6 with the grain: a print (with Halation and Enlarger flare: an image plane), a colour
   // reversal film on the light table, the negative grade, and Negative Scan with auto colour.
   constexpr std::uint32_t kWidth  = 200;
@@ -305,14 +286,14 @@ TEST_F(VulkanFilmGrainComparisonTest, GrainOfTheNegativeEqualsTheReferenceBacken
       document.Drt()->Params().ApplyUpdate(update);
     }
     auto plan                    = GrainPlan(document, kWidth, kHeight);
-    // Negative Scan shows through ALDRT, which the reference backend does not implement (ALDRT
-    // plan, phase AL3): the comparison reads the linear AP1 of the scan, after the grain.
+    // Negative Scan: the linear AP1 of the scan, after the grain.
     plan.film_scan_linear_output = c.material == kFilmNegativeScanId;
-    ExpectEqualGrainRenders(c.label, document, plan, linear, 1U);
+    ExpectGrainRender(c.label, document, plan, linear, 1U);
   }
 }
 
-// ---- The DRT/Post Film Grain: the checks of the OpenCL and CUDA tests ---------------------------
+
+// ---- The DRT/Post Film Grain: the statistical checks --------------------------------------------
 
 TEST_F(VulkanFilmGrainTest, PostPixelSigmaAtGreyMatchesTheEvaluatorForEachFormatAndSize) {
   const auto expected = film_grain_post_test::LoadLabValues();

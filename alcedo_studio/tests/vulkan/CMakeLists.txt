@@ -51,33 +51,22 @@ add_dependencies(VulkanComputePipelineCacheTest AlcedoVulkanKernels)
 gtest_discover_tests(VulkanComputePipelineCacheTest TEST_PREFIX "VulkanComputePipelineCacheTest.")
 alcedo_register_test_target(VulkanComputePipelineCacheTest gpu)
 
-# The neural network layers of Vulkan (#1036, phase VK15): the checks of the OpenCL layer tests
-# against the CPU reference, the fused post layer, the recording rules, the workspace, the stage
-# profiler, and the product tile layers against OpenCL on the same GPU (decision B9).
+# The neural network layers of Vulkan (#1036, phase VK15): the layers against the CPU reference,
+# the fused post layer, the recording rules, the workspace, and the stage profiler.
 add_executable(VulkanNnLayersTest ${ALCEDO_TEST_ROOT}/vulkan/vulkan_nn_layers_test.cpp)
 target_include_directories(VulkanNnLayersTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(VulkanNnLayersTest PRIVATE GTest::gtest_main VulkanNn)
-if(ALCEDO_OPENCL_ENABLED)
-  target_link_libraries(VulkanNnLayersTest PRIVATE OpenClNn OpenClProgramLibrary)
-endif()
 add_dependencies(VulkanNnLayersTest AlcedoVulkanKernels)
 gtest_discover_tests(VulkanNnLayersTest TEST_PREFIX "VulkanNnLayersTest."
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS "gpu;vulkan")
 alcedo_register_test_target(VulkanNnLayersTest gpu)
 
-# The GPU time of the layers of one DemosaicNet tile on Vulkan, OpenCL, and CUDA (#1036, phase
-# VK15). A benchmark that runs by hand on an idle GPU in a Release build; not a ctest test.
+# The GPU time of the layers of one DemosaicNet tile on Vulkan (#1036, phase VK15). A benchmark
+# that runs by hand on an idle GPU in a Release build; not a ctest test.
 add_executable(VulkanNnBenchmark ${ALCEDO_TEST_ROOT}/vulkan/vulkan_nn_benchmark.cpp)
 target_include_directories(VulkanNnBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(VulkanNnBenchmark PRIVATE GTest::gtest_main VulkanNn)
-if(ALCEDO_OPENCL_ENABLED)
-  target_link_libraries(VulkanNnBenchmark PRIVATE OpenClNn OpenClProgramLibrary)
-endif()
-if(ALCEDO_CUDA_ENABLED)
-  target_link_libraries(VulkanNnBenchmark PRIVATE CudaUtils)
-  target_compile_definitions(VulkanNnBenchmark PRIVATE ALCEDO_VULKAN_NN_BENCHMARK_CUDA=1)
-endif()
 add_dependencies(VulkanNnBenchmark AlcedoVulkanKernels)
 alcedo_register_test_target(VulkanNnBenchmark gpu)
 

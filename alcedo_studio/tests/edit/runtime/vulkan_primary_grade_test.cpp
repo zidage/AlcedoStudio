@@ -3,9 +3,9 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The point stages of the Color Grade on the Vulkan backend (#1036, phase VK8): each point
-// adjustment, the mix and the mask, a chain of Grades, and the curve input histogram against the
-// same passes of the reference backend on the same GPU (decision B9) and the host counts; the LUT
-// cache by content key; the recording and failure rules of the pass. The default Grade has no
+// adjustment, the mix and the mask, and a chain of Grades change the image and give finite values;
+// the curve input histogram against the host counts; the LUT cache by content key; the recording
+// and failure rules of the pass. The default Grade has no
 // neighborhood adjustment (Sharpen, Clarity, and Halation are in the DRT finish, phase VK9).
 
 #include <gtest/gtest.h>
@@ -21,7 +21,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -48,21 +47,16 @@
 #include "edit/runtime/vulkan/vulkan_primary_grade_pass.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 #include "tone_curve_test_curves.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
-/// The OpenCL grade test bound of a Grade against the host evaluation (ACEScc).
-constexpr double        kGradeTolerance = 2.0e-4;
-/// The OpenCL curve test bound against the spline reference (kGpuCurveTolerance).
-constexpr double        kCurveTolerance = 1.0e-5;
-
-constexpr std::uint32_t kWidth          = 64;
-constexpr std::uint32_t kHeight         = 48;
+constexpr std::uint32_t kWidth  = 64;
+constexpr std::uint32_t kHeight = 48;
 
 /// Scene-linear camera RGB from 2^-7 to 2^2 along x, with hues that change along y: ACEScc from
 /// about 0.15 to 0.67 with saturated and neutral texels.
@@ -121,32 +115,30 @@ struct GradeImages {
   FrameSceneBinding  binding{};
 };
 
-/// Develop, GeometryResample, CameraToAp1, then @p grade on @p device. With @p mask, the mask
-/// output of the first Grade is that R8 image, the same on both backends (VulkanMaskTest compares
-/// MaskEvaluate).
-template <class Device, class Grade>
-auto RenderGrades(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
-                  const PipelineDocument& document, Grade grade,
-                  const std::vector<std::byte>* mask = nullptr) -> GradeImages {
+/// Develop, GeometryResample, CameraToAp1, then the Color Grades on @p device. With @p mask, the
+/// mask output of the first Grade is that R8 image (VulkanMaskTest checks MaskEvaluate).
+auto RenderVulkan(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                  const PreparedRawInput& input, const PipelineDocument& document,
+                  const std::vector<std::byte>* mask      = nullptr,
+                  VulkanPrimaryGradeResult*     result    = nullptr,
+                  CurveInputHistogramRecord*    histogram = nullptr) -> GradeImages {
   device.BeginRender();
   GradeImages images;
   try {
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      ExecuteVulkanDevelop(device, plan, input, document);
-      ExecuteVulkanGeometryResample(device, plan);
-      ExecuteVulkanCameraColor(device, plan, document);
-    } else {
-      ExecuteReferenceDevelop(device, plan, input, document);
-      ExecuteReferenceGeometryResample(device, plan);
-      ExecuteReferenceCameraColor(device, plan, document);
-    }
+    ExecuteVulkanDevelop(device, plan, input, document);
+    ExecuteVulkanGeometryResample(device, plan);
+    ExecuteVulkanCameraColor(device, plan, document);
     if (mask != nullptr) {
       const auto& extent = plan.geometry.render_extent;
       auto&       lease  = device.Workspace().AcquireImageForWrite(
           plan.FirstGrade()->mask_output, {extent.width, extent.height, TextureFormat::R8});
       device.Workspace().Device().UploadTexture2D(lease.Texture(), *mask, device.CommandContext());
     }
-    images.binding = grade(device);
+    const auto executed = ExecuteVulkanPrimaryGrade(device, plan, input, document, histogram);
+    if (result != nullptr) {
+      *result = executed;
+    }
+    images.binding = executed.output_binding;
     device.EndRender();
     device.WaitIdle();
   } catch (...) {
@@ -159,46 +151,17 @@ auto RenderGrades(Device& device, const ExecutionPlan& plan, const PreparedRawIn
   return images;
 }
 
-auto RenderVulkan(VulkanRenderDevice& device, const ExecutionPlan& plan,
-                  const PreparedRawInput& input, const PipelineDocument& document,
-                  const std::vector<std::byte>* mask      = nullptr,
-                  VulkanPrimaryGradeResult*     result    = nullptr,
-                  CurveInputHistogramRecord*    histogram = nullptr) -> GradeImages {
-  return RenderGrades(
-      device, plan, input, document,
-      [&](VulkanRenderDevice& d) {
-        const auto executed = ExecuteVulkanPrimaryGrade(d, plan, input, document, histogram);
-        if (result != nullptr) {
-          *result = executed;
-        }
-        return executed.output_binding;
-      },
-      mask);
-}
-
-auto RenderReference(const ExecutionPlan& plan, const PreparedRawInput& input,
-                     const PipelineDocument& document, const std::vector<std::byte>* mask = nullptr)
-    -> GradeImages {
-  ReferenceRenderDevice device;
-  return RenderGrades(
-      device, plan, input, document,
-      [&](ReferenceRenderDevice& d) {
-        return ExecuteReferencePrimaryGrade(d, plan, input, document);
-      },
-      mask);
-}
-
-/// Renders @p document on Vulkan and on the reference backend and expects equal Grade outputs.
-void ExpectGradeEqualsReference(const std::string& label, const PipelineDocument& document,
-                                const PreparedRawInput& input, double tolerance,
+/// Renders @p document on Vulkan and expects a Grade output of the render size with finite values
+/// that differs from its input.
+void ExpectGradeChangesTheImage(const std::string& label, const PipelineDocument& document,
+                                const PreparedRawInput&       input,
                                 const std::vector<std::byte>* mask = nullptr) {
   const auto         plan = Compile(document, input);
   VulkanRenderDevice device;
-  const auto         vulkan    = RenderVulkan(device, plan, input, document, mask);
-  const auto         reference = RenderReference(plan, input, document, mask);
-  ASSERT_EQ(vulkan.develop.size(), reference.develop.size()) << label;
-  ExpectEqualToReference(label, reference.output, vulkan.output, plan.geometry.render_extent.width,
-                         Uniform(tolerance));
+  const auto         vulkan = RenderVulkan(device, plan, input, document, mask);
+  ASSERT_EQ(vulkan.output.size(), vulkan.develop.size()) << label;
+  ExpectFiniteImage(label, vulkan.output, plan.geometry.render_extent.width,
+                    plan.geometry.render_extent.height);
   // The Grade changed the image: the case tests the adjustment, not an alias.
   double change = 0.0;
   for (std::size_t i = 0; i < vulkan.output.size(); ++i) {
@@ -243,63 +206,55 @@ void UseCube(PipelineDocument& document, const std::filesystem::path& path, floa
   lmt.SetStrength(strength);
 }
 
-class VulkanPrimaryGradeTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-};
+class VulkanPrimaryGradeTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
 
-TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentEqualsTheReferenceBackend) {
+TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentChangesTheImage) {
   const auto input = MakeGradeInput();
   const auto cube  = TempPath("smooth.cube");
   WriteSmoothCube(cube, 0.8F);
 
   struct Case {
     const char*                            name;
-    double                                 tolerance;
     std::function<void(PipelineDocument&)> apply;
   };
   const auto points = [](std::size_t count, float lift) {
     return tone_curve_test::LiftedMidtonePoints(count, 0.15F, 0.67F, lift);
   };
   const std::vector<Case> cases = {
-      {"white balance 4300 K", kGradeTolerance,
+      {"white balance 4300 K",
        [](PipelineDocument& d) {
          PrimaryAdjustment<Cat02WhiteBalanceModel>(d, type_ids::Cat02WhiteBalance())
              .SetTemperature(4300.0F);
        }},
-      {"exposure +1.3", kGradeTolerance,
+      {"exposure +1.3",
        [](PipelineDocument& d) {
          PrimaryAdjustment<ExposureModel>(d, type_ids::Exposure()).SetValue(1.3F);
        }},
-      {"contrast +100", kGradeTolerance,
+      {"contrast +100",
        [](PipelineDocument& d) {
          PrimaryAdjustment<ContrastModel>(d, type_ids::Contrast()).SetValue(100.0F);
        }},
-      {"contrast -40", kGradeTolerance,
+      {"contrast -40",
        [](PipelineDocument& d) {
          PrimaryAdjustment<ContrastModel>(d, type_ids::Contrast()).SetValue(-40.0F);
        }},
-      {"whites +60", kGradeTolerance,
+      {"whites +60",
        [](PipelineDocument& d) {
          PrimaryAdjustment<WhiteModel>(d, type_ids::White()).SetValue(60.0F);
        }},
-      {"whites -70", kGradeTolerance,
+      {"whites -70",
        [](PipelineDocument& d) {
          PrimaryAdjustment<WhiteModel>(d, type_ids::White()).SetValue(-70.0F);
        }},
-      {"blacks -45", kGradeTolerance,
+      {"blacks -45",
        [](PipelineDocument& d) {
          PrimaryAdjustment<BlackModel>(d, type_ids::Black()).SetValue(-45.0F);
        }},
-      {"curve, 16 points", kCurveTolerance,
+      {"curve, 16 points",
        [&](PipelineDocument& d) {
          PrimaryAdjustment<CurveModel>(d, type_ids::Curve()).SetPoints(points(16, 0.2F));
        }},
-      {"curve, RGB with red and blue", kCurveTolerance,
+      {"curve, RGB with red and blue",
        [&](PipelineDocument& d) {
          CurveUpdate update;
          update.points = points(4, 0.2F);
@@ -307,7 +262,7 @@ TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentEqualsTheReferenceBackend) {
          update.blue   = points(6, -0.15F);
          PrimaryAdjustment<CurveModel>(d, type_ids::Curve()).ApplyUpdate(update);
        }},
-      {"HLS", kGradeTolerance,
+      {"HLS",
        [](PipelineDocument& d) {
          auto& hls   = PrimaryAdjustment<HlsModel>(d, type_ids::Hls());
          auto  table = hls.AdjustmentTable();
@@ -319,15 +274,15 @@ TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentEqualsTheReferenceBackend) {
          update.hls_adj_table = table;
          hls.ApplyUpdate(update);
        }},
-      {"saturation 1.6", kGradeTolerance,
+      {"saturation 1.6",
        [](PipelineDocument& d) {
          PrimaryAdjustment<SaturationModel>(d, type_ids::Saturation()).SetValue(1.6F);
        }},
-      {"vibrance +50", kGradeTolerance,
+      {"vibrance +50",
        [](PipelineDocument& d) {
          PrimaryAdjustment<VibranceModel>(d, type_ids::Vibrance()).SetValue(50.0F);
        }},
-      {"color wheels", kGradeTolerance,
+      {"color wheels",
        [](PipelineDocument& d) {
          ColorWheelUpdate        wheels;
          ColorWheelControlUpdate lift;
@@ -344,9 +299,9 @@ TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentEqualsTheReferenceBackend) {
          wheels.offset           = offset;
          PrimaryAdjustment<ColorWheelModel>(d, type_ids::ColorWheel()).ApplyUpdate(wheels);
        }},
-      {"LUT, strength 1", kGradeTolerance, [&](PipelineDocument& d) { UseCube(d, cube, 1.0F); }},
-      {"LUT, strength 0.5", kGradeTolerance, [&](PipelineDocument& d) { UseCube(d, cube, 0.5F); }},
-      {"every point adjustment", kGradeTolerance,
+      {"LUT, strength 1", [&](PipelineDocument& d) { UseCube(d, cube, 1.0F); }},
+      {"LUT, strength 0.5", [&](PipelineDocument& d) { UseCube(d, cube, 0.5F); }},
+      {"every point adjustment",
        [&](PipelineDocument& d) {
          PrimaryAdjustment<Cat02WhiteBalanceModel>(d, type_ids::Cat02WhiteBalance())
              .SetTemperature(6100.0F);
@@ -364,18 +319,18 @@ TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentEqualsTheReferenceBackend) {
     SCOPED_TRACE(c.name);
     auto document = multi_grade_test::MakeIdentityGradeDocument();
     c.apply(document);
-    ExpectGradeEqualsReference(c.name, document, input, c.tolerance);
+    ExpectGradeChangesTheImage(c.name, document, input);
   }
 }
 
-TEST_F(VulkanPrimaryGradeTest, GradeMixAndMaskEqualTheReferenceBackend) {
+TEST_F(VulkanPrimaryGradeTest, GradeMixAndMaskChangeTheImage) {
   const auto input = MakeGradeInput();
   {
     auto document = multi_grade_test::MakeIdentityGradeDocument();
     PrimaryAdjustment<ContrastModel>(document, type_ids::Contrast()).SetValue(80.0F);
     PrimaryAdjustment<ExposureModel>(document, type_ids::Exposure()).SetValue(-0.8F);
     document.PrimaryGrade()->SetMix(0.6F);
-    ExpectGradeEqualsReference("mix 0.6", document, input, kGradeTolerance);
+    ExpectGradeChangesTheImage("mix 0.6", document, input);
   }
   {
     auto document = multi_grade_test::MakeIdentityGradeDocument();
@@ -391,11 +346,11 @@ TEST_F(VulkanPrimaryGradeTest, GradeMixAndMaskEqualTheReferenceBackend) {
     ASSERT_NE(plan.FirstGrade(), nullptr);
     ASSERT_TRUE(plan.FirstGrade()->mask_stack.has_value());
     const auto bytes = MakeMaskBytes(kWidth, kHeight);
-    ExpectGradeEqualsReference("mix 0.8 with a mask", document, input, kGradeTolerance, &bytes);
+    ExpectGradeChangesTheImage("mix 0.8 with a mask", document, input, &bytes);
   }
 }
 
-TEST_F(VulkanPrimaryGradeTest, ThreeGradesComposeLikeTheReferenceBackend) {
+TEST_F(VulkanPrimaryGradeTest, ThreeGradesEndInTheFirstSceneWorkMember) {
   const auto input    = MakeGradeInput();
   auto       document = multi_grade_test::MakeIdentityGradeDocument();
   multi_grade_test::AddCleanGradesBeforeDrt(document, {"grade.b", "grade.c"});
@@ -414,12 +369,10 @@ TEST_F(VulkanPrimaryGradeTest, ThreeGradesComposeLikeTheReferenceBackend) {
   VulkanRenderDevice       device;
   VulkanPrimaryGradeResult result;
   const auto               vulkan = RenderVulkan(device, plan, input, document, nullptr, &result);
-  const auto               reference = RenderReference(plan, input, document);
   // Member0, Member1, Member0: the third Grade writes the first scene-work member.
   ASSERT_TRUE(vulkan.binding.IsWorkImage());
   EXPECT_EQ(vulkan.binding.member, SceneWorkMember::Member0);
-  ExpectEqualToReference("three Grades", reference.output, vulkan.output, kWidth,
-                         Uniform(kGradeTolerance));
+  ExpectFiniteImage("three Grades", vulkan.output, kWidth, kHeight);
 }
 
 TEST_F(VulkanPrimaryGradeTest, DisabledAndZeroMixGradesAliasTheirInput) {

@@ -2,13 +2,12 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The DRT pass on the Vulkan backend (#1036, phase VK12): the parameter block, the display output
+// The DRT pass on the Vulkan backend (#1036, phase VK12): the parameter block; the display output
 // of ACES 2.0 and OpenDRT (SDR and HDR encodings, the output color override of an export, a region
 // of interest, the DRT finish with Sharpen, Clarity, and Halation) after Develop, the Color Grade,
-// and the DiffusionFilter against the same passes of the reference backend on the same GPU
-// (decision B9: OpenCL on Windows, Metal on macOS), the steady state, the recording rule, and the
-// phase that is not on Vulkan yet (the Film Grain of the finish, VK14). The film print (VK13) has
-// its tests in vulkan_film_print_test.cpp.
+// and the DiffusionFilter, which must be finite and reach the display range; ALDRT against its host
+// reference; the hue sweep of ACES 2.0; the steady state; and the recording rule. The film print
+// (VK13) has its tests in vulkan_film_print_test.cpp.
 
 #include <gtest/gtest.h>
 
@@ -18,13 +17,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "../graph/test_camera_profile.hpp"
@@ -48,29 +45,13 @@
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
 #include "edit/runtime/vulkan/vulkan_primary_grade_pass.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
-
-#if defined(HAVE_OPENCL)
-#include "edit/runtime/opencl/opencl_drt_params.hpp"
-#endif
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
-
-/// The difference of a display value from the reference backend: ACES 2.0 at most 5e-4 (half a
-/// 10-bit code) with an rms of 2e-6, OpenDRT 1e-5. The ACES 2.0 output of a dark color beyond the
-/// AP1 gamut moves by 1.2e-4 in the reference itself when its input moves by one ulp (measured by
-/// DisplayTransformOfOneInputEqualsTheReferenceBackend), so a last-bit difference of a math
-/// function gives a difference of that size.
-constexpr Tolerance kAcesTolerance    = {5.0e-4, 5.0e-4, 0, 2.0e-6};
-constexpr Tolerance kOpenDrtTolerance = Uniform(1.0e-5);
-
-constexpr auto      ToleranceFor(DrtMethod method) -> Tolerance {
-  return method == DrtMethod::Aces20 ? kAcesTolerance : kOpenDrtTolerance;
-}
+using namespace vulkan_pass_test;
 
 constexpr std::uint32_t kWidth  = 192;
 constexpr std::uint32_t kHeight = 128;
@@ -177,41 +158,28 @@ struct DisplayRender {
 };
 
 /// Develop, GeometryResample, CameraToAp1, every Color Grade, the DiffusionFilter, and the DRT on
-/// @p device (the Vulkan passes through their pass encoders); publishes the results.
-template <class Device>
-auto Render(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
+/// @p device (the DiffusionFilter through its pass encoder); publishes the results.
+auto Render(VulkanRenderDevice& device, const ExecutionPlan& plan, const PreparedRawInput& input,
             const PipelineDocument& document) -> DisplayRender {
   DisplayRender render;
-  GraphValueId  display{};
   device.BeginRender();
   try {
-    FrameSceneBinding scene{};
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      ExecuteVulkanDevelop(device, plan, input, document);
-      ExecuteVulkanGeometryResample(device, plan);
-      ExecuteVulkanCameraColor(device, plan, document);
-      scene             = ExecuteVulkanPrimaryGrade(device, plan, input, document).output_binding;
-      const auto before = vulkan::ReadVulkanApiCounters();
-      const auto linear = PassEncoder<VulkanBackend, GpuPassKind::DiffusionFilter>::Encode(
-          device, plan, input, document, scene);
-      render.result    = ExecuteVulkanDrt(device, plan, document, linear);
-      render.drt_delta = vulkan::VulkanApiCounterDelta(before, vulkan::ReadVulkanApiCounters());
-      display          = render.result.output;
-    } else {
-      ExecuteReferenceDevelop(device, plan, input, document);
-      ExecuteReferenceGeometryResample(device, plan);
-      ExecuteReferenceCameraColor(device, plan, document);
-      scene             = ExecuteReferencePrimaryGrade(device, plan, input, document);
-      const auto linear = ExecuteReferenceDiffusionFilter(device, plan, document, scene);
-      display           = ExecuteReferenceDrt(device, plan, document, linear);
-    }
+    ExecuteVulkanDevelop(device, plan, input, document);
+    ExecuteVulkanGeometryResample(device, plan);
+    ExecuteVulkanCameraColor(device, plan, document);
+    const auto scene  = ExecuteVulkanPrimaryGrade(device, plan, input, document).output_binding;
+    const auto before = vulkan::ReadVulkanApiCounters();
+    const auto linear = PassEncoder<VulkanBackend, GpuPassKind::DiffusionFilter>::Encode(
+        device, plan, input, document, scene);
+    render.result    = ExecuteVulkanDrt(device, plan, document, linear);
+    render.drt_delta = vulkan::VulkanApiCounterDelta(before, vulkan::ReadVulkanApiCounters());
     device.EndRender();
     device.WaitIdle();
   } catch (...) {
     device.CancelRender();
     throw;
   }
-  render.display = DownloadImage(device, display);
+  render.display = DownloadImage(device, render.result.output);
   device.PublishResults();
   return render;
 }
@@ -239,13 +207,11 @@ auto MakeLinearAp1(std::uint32_t width, std::uint32_t height) -> std::vector<flo
 
 /// The DRT pass of @p device alone on the linear AP1 @p linear (a cached RGBA32F image of the
 /// render extent); the display output.
-template <class Device>
-auto RenderDrtOnly(Device& device, const ExecutionPlan& plan, const PipelineDocument& document,
-                   const PreparedRawInput& input, const std::vector<float>& linear)
-    -> std::vector<float> {
+auto RenderDrtOnly(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                   const PipelineDocument& document, const PreparedRawInput& input,
+                   const std::vector<float>& linear) -> std::vector<float> {
   const auto&        extent = plan.geometry.render_extent;
   const GraphValueId linear_id{NodeId{"test.linear"}, PortId{"image"}};
-  GraphValueId       display{};
   device.BeginRender();
   try {
     auto& workspace = device.Workspace();
@@ -255,20 +221,15 @@ auto RenderDrtOnly(Device& device, const ExecutionPlan& plan, const PipelineDocu
         linear_id, {extent.width, extent.height, TextureFormat::Rgba32f});
     workspace.Device().UploadTexture2D(lease.Texture(), std::as_bytes(std::span(linear)),
                                        device.CommandContext());
-    const auto scene = FrameSceneBinding::CachedImage(linear_id);
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      PassEncoder<VulkanBackend, GpuPassKind::Drt>::Encode(device, plan, input, document, scene);
-      display = plan.display_output;
-    } else {
-      display = ExecuteReferenceDrt(device, plan, document, scene);
-    }
+    PassEncoder<VulkanBackend, GpuPassKind::Drt>::Encode(device, plan, input, document,
+                                                         FrameSceneBinding::CachedImage(linear_id));
     device.EndRender();
     device.WaitIdle();
   } catch (...) {
     device.CancelRender();
     throw;
   }
-  auto values = DownloadImage(device, display);
+  auto values = DownloadImage(device, plan.display_output);
   device.PublishResults();
   return values;
 }
@@ -289,30 +250,20 @@ void ExpectFiniteDisplay(const std::string& label, const std::vector<float>& dis
   EXPECT_GT(largest, 0.5F) << label << ": the case does not reach the display range";
 }
 
-class VulkanDrtTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
-
-class VulkanDrtComparisonTest : public VulkanDrtTest {
+class VulkanDrtTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
-  void SetUp() override {
-    VulkanDrtTest::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-
-  /// Renders @p document on both backends and expects the display outputs equal.
-  void ExpectEqualRenders(const std::string& label, const PipelineDocument& document,
-                          const PreparedRawInput& input, const ExecutionPlan& plan,
-                          std::uint32_t expected_post = 0) {
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan    = Render(vulkan_device, plan, input, document);
-    const auto            reference = Render(reference_device, plan, input, document);
-    EXPECT_EQ(vulkan.result.post_neighborhood_count, expected_post) << label;
-    EXPECT_EQ(vulkan.drt_delta.submits, 0U) << label;
-    ExpectFiniteDisplay(label, vulkan.display);
-    ExpectEqualToReference(label, reference.display, vulkan.display,
-                           plan.geometry.render_extent.width,
-                           ToleranceFor(document.Drt()->Params().Method()));
+  /// Renders @p document and expects a finite display output of the render extent that reaches
+  /// the display range, @p expected_post finish adjustments, and no submission in the DRT.
+  static void ExpectFiniteRender(const std::string& label, const PipelineDocument& document,
+                                 const PreparedRawInput& input, const ExecutionPlan& plan,
+                                 std::uint32_t expected_post = 0) {
+    VulkanRenderDevice device;
+    const auto         render = Render(device, plan, input, document);
+    EXPECT_EQ(render.result.post_neighborhood_count, expected_post) << label;
+    EXPECT_EQ(render.drt_delta.submits, 0U) << label;
+    ExpectFiniteImage(label, render.display, plan.geometry.render_extent.width,
+                      plan.geometry.render_extent.height);
+    ExpectFiniteDisplay(label, render.display);
   }
 };
 
@@ -371,13 +322,6 @@ TEST_F(VulkanDrtTest, ParameterBlockHoldsTheResolvedTransform) {
     for (int word = ALCEDO_VK_DRT_ALDRT; word < ALCEDO_VK_DRT_ALDRT_END; ++word) {
       EXPECT_EQ(block[static_cast<std::size_t>(word)], 0U) << label << " word " << word;
     }
-#if defined(HAVE_OPENCL)
-    // The bytes of the OpenCL packing: the OpenCL program and the Vulkan kernels read one layout,
-    // and the ALDRT words follow it.
-    const auto opencl = PackOpenClDrtParams(resolved);
-    static_assert(sizeof(opencl) == ALCEDO_VK_DRT_OPENCL_WORDS * 4);
-    EXPECT_EQ(std::memcmp(&opencl, block.data(), sizeof(opencl)), 0) << label;
-#endif
   }
 }
 
@@ -438,9 +382,9 @@ TEST_F(VulkanDrtTest, ParameterBlockOfAnUnresolvedAcesTransformFails) {
   EXPECT_THROW((void)PackVulkanDrtParams(params), std::runtime_error);
 }
 
-// ---- Against the reference backend on the same GPU (B9) ---------------------------------------
+// ---- Display output of a whole render ---------------------------------------------------------
 
-TEST_F(VulkanDrtComparisonTest, DisplayTransformsEqualTheReferenceBackend) {
+TEST_F(VulkanDrtTest, DisplayTransformsRenderFiniteValues) {
   struct Case {
     const char* name;
     Encoding    encoding;
@@ -463,11 +407,11 @@ TEST_F(VulkanDrtComparisonTest, DisplayTransformsEqualTheReferenceBackend) {
   for (const auto& c : cases) {
     auto document = MakeDocument();
     SetEncoding(document, c.encoding);
-    ExpectEqualRenders(c.name, document, input, Compile(document, input));
+    ExpectFiniteRender(c.name, document, input, Compile(document, input));
   }
 }
 
-TEST_F(VulkanDrtComparisonTest, DisplayTransformOfOneInputEqualsTheReferenceBackend) {
+TEST_F(VulkanDrtTest, DisplayTransformOfOneInputRendersFiniteValues) {
   constexpr std::uint32_t kHues   = 360;
   constexpr std::uint32_t kLevels = 96;
   struct Case {
@@ -484,49 +428,27 @@ TEST_F(VulkanDrtComparisonTest, DisplayTransformOfOneInputEqualsTheReferenceBack
   };
   const auto input  = MakeDisplayInput(kHues, kLevels);
   const auto linear = MakeLinearAp1(kHues, kLevels);
-  // The same input one ulp up in each channel: how far the reference moves for the smallest
-  // change of its input.
-  auto       nudged = linear;
-  for (auto& value : nudged) {
-    value = std::nextafter(value, INFINITY);
-  }
   for (const auto& c : cases) {
     auto document = MakeDocument();
     SetEncoding(document, c.encoding);
-    const auto            plan = Compile(document, input);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan = RenderDrtOnly(vulkan_device, plan, document, input, linear);
-    const auto reference         = RenderDrtOnly(reference_device, plan, document, input, linear);
-    const auto moved             = RenderDrtOnly(reference_device, plan, document, input, nudged);
-    ExpectFiniteDisplay(c.name, vulkan);
-    ExpectEqualToReference(std::string(c.name) + " (reference, input one ulp up)", reference, moved,
-                           kHues, Uniform(1.0), kReferenceBackend);
-    std::size_t first_row = 0;
-    std::size_t last_row  = kLevels;
-#if !defined(HAVE_OPENCL)
-    // Metal OpenDRT gives 0 for an exactly neutral input (#1235): rows 0 and 95, the two rows of
-    // chroma 0, are not compared with Metal; their Vulkan pixels must not be black.
+    const auto         plan = Compile(document, input);
+    VulkanRenderDevice device;
+    const auto         display = RenderDrtOnly(device, plan, document, input, linear);
+    ExpectFiniteImage(c.name, display, kHues, kLevels);
+    ExpectFiniteDisplay(c.name, display);
     if (c.encoding.method == DrtMethod::OpenDrt) {
-      first_row = 1;
-      last_row  = kLevels - 1;
+      // Rows 0 and 95 have chroma 0: an exactly neutral input must not render black (#1235).
       for (const std::size_t row : {std::size_t{0}, std::size_t{kLevels - 1}}) {
         for (std::size_t i = row * kHues * 4; i < (row + 1) * kHues * 4; i += 4) {
-          ASSERT_GT(std::max({vulkan[i], vulkan[i + 1], vulkan[i + 2]}), 0.01F)
+          ASSERT_GT(std::max({display[i], display[i + 1], display[i + 2]}), 0.01F)
               << c.name << ": a neutral pixel is black";
         }
       }
     }
-#endif
-    const auto offset = first_row * kHues * 4;
-    const auto values = (last_row - first_row) * kHues * 4;
-    ExpectEqualToReference(c.name, std::span(reference).subspan(offset, values),
-                           std::span(vulkan).subspan(offset, values), kHues,
-                           ToleranceFor(c.encoding.method));
   }
 }
 
-TEST_F(VulkanDrtComparisonTest, ExportColorOverrideAndRegionEqualTheReferenceBackend) {
+TEST_F(VulkanDrtTest, ExportColorOverrideAndRegionRenderFiniteValues) {
   const auto input = MakeDisplayInput();
   for (const auto method : {DrtMethod::Aces20, DrtMethod::OpenDrt}) {
     const std::string name     = method == DrtMethod::Aces20 ? "ACES 2.0" : "OpenDRT";
@@ -535,14 +457,14 @@ TEST_F(VulkanDrtComparisonTest, ExportColorOverrideAndRegionEqualTheReferenceBac
     auto plan                  = Compile(document, input);
     plan.output_color_override = ExportColorProfileConfig{ColorUtils::ColorSpace::REC2020,
                                                           ColorUtils::EOTF::ST2084, 1000.0F};
-    ExpectEqualRenders(name + ", export override Rec.2020 ST 2084", document, input, plan);
+    ExpectFiniteRender(name + ", export override Rec.2020 ST 2084", document, input, plan);
     const auto region = Compile(document, input, RegionRequest(kWidth, kHeight));
     ASSERT_EQ(region.geometry.render_extent.width, kWidth / 2);
-    ExpectEqualRenders(name + ", region of interest", document, input, region);
+    ExpectFiniteRender(name + ", region of interest", document, input, region);
   }
 }
 
-TEST_F(VulkanDrtComparisonTest, DrtFinishEqualsTheReferenceBackend) {
+TEST_F(VulkanDrtTest, DrtFinishRendersFiniteValues) {
   struct Case {
     const char*   name;
     float         sharpen;
@@ -572,7 +494,7 @@ TEST_F(VulkanDrtComparisonTest, DrtFinishEqualsTheReferenceBackend) {
       }
       const std::string name =
           std::string(method == DrtMethod::Aces20 ? "ACES 2.0, " : "OpenDRT, ") + c.name;
-      ExpectEqualRenders(name, document, input, Compile(document, input), c.count);
+      ExpectFiniteRender(name, document, input, Compile(document, input), c.count);
     }
   }
 }
@@ -725,7 +647,7 @@ TEST_F(VulkanDrtTest, AldrtStableRenderPacksOnceAndCreatesNothing) {
   EXPECT_EQ(back.display, first.display);
 }
 
-// ---- Shared checks of the OpenCL DRT test on Vulkan -----------------------------------------
+// ---- Hue sweep ------------------------------------------------------------------------------
 
 TEST_F(VulkanDrtTest, Aces20HueSweepStaysFiniteWithoutIsolatedBlackPixels) {
   constexpr std::uint32_t kHues    = 360;

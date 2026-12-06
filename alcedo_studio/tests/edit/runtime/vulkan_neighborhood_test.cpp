@@ -3,10 +3,9 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The neighborhood kernels on the Vulkan backend (#1036, phase VK9): Sharpen, Clarity, and
-// Halation through the shared NeighborExecutor with VulkanNeighborOps, against the OpenCL kernels
-// on the same GPU (decision B9, Windows) and a host evaluation of primary_grade_neighbor.cl (every
-// platform; Metal has no Grade neighborhood kernel). The mix and the mask, the source and
-// destination kinds, the steady state, and the failures before a command.
+// Halation through the shared NeighborExecutor with VulkanNeighborOps, against a host evaluation
+// of the neighborhood equations. The mix and the mask, the source and destination kinds, the steady
+// state, and the failures before a command.
 
 #include <gtest/gtest.h>
 
@@ -18,7 +17,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "edit/geometry/render_geometry_resolver.hpp"
@@ -30,23 +28,18 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_neighbor_dispatch.hpp"
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
-
-#if defined(HAVE_OPENCL)
-#include "edit/runtime/opencl/opencl_neighbor_dispatch.hpp"
-#include "edit/runtime/opencl/opencl_scene_work.hpp"
-#endif
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
-/// The largest relative difference of a value against OpenCL and against the host evaluation.
+/// The largest relative difference of a value against the host evaluation.
 constexpr double        kNeighborTolerance = 1.0e-5;
 /// A Sharpen texel whose high-pass luma is this close to the threshold may take either branch of
-/// the threshold test on another device; the comparison leaves it out.
+/// the threshold test on the GPU and on the host; the comparison leaves it out.
 constexpr double        kThresholdMargin   = 1.0e-5;
 
 constexpr std::uint32_t kWidth             = 203;
@@ -133,7 +126,7 @@ auto HalationParams(float value, std::uint32_t width, std::uint32_t height) -> G
 }
 
 // ------------------------------------------------------------------------------------------------
-// Host evaluation of primary_grade_neighbor.cl (double precision).
+// Host evaluation of the neighborhood kernels (double precision).
 
 struct HostResult {
   std::vector<float> pixels;
@@ -282,7 +275,7 @@ auto HostNeighborhood(const std::vector<float>& source, const std::vector<float>
 }
 
 // ------------------------------------------------------------------------------------------------
-// Device runs.
+// Vulkan runs.
 
 enum class SourceKind { CachedImage, WorkBuffer };
 enum class DestinationKind { WorkBuffer, SameAsSource, Image };
@@ -302,16 +295,15 @@ const GraphValueId kOriginalId{NodeId{"test.neighborhood.original"}, PortId{"ima
 const GraphValueId kMaskId{NodeId{"test.neighborhood.mask"}, PortId{"mask"}};
 const GraphValueId kDisplayId{NodeId{"test.neighborhood.drt"}, PortId{"display"}};
 
-template <class Device>
-void UploadImage(Device& device, const GraphValueId& id, std::span<const std::byte> bytes,
-                 std::uint32_t width, std::uint32_t height, TextureFormat format) {
+void UploadImage(VulkanRenderDevice& device, const GraphValueId& id,
+                 std::span<const std::byte> bytes, std::uint32_t width, std::uint32_t height,
+                 TextureFormat format) {
   auto& lease = device.Workspace().AcquireImageForWrite(id, {width, height, format});
   device.Workspace().Device().UploadTexture2D(lease.Texture(), bytes, device.CommandContext());
 }
 
 /// Uploads the images of @p run into @p device; returns the source, destination, and mix source.
-template <class Device>
-auto PrepareScenes(Device& device, const NeighborRun& run, std::uint32_t width,
+auto PrepareScenes(VulkanRenderDevice& device, const NeighborRun& run, std::uint32_t width,
                    std::uint32_t height) -> std::array<FrameSceneBinding, 3> {
   auto& workspace = device.Workspace();
   workspace.EnsureSceneWorkImages({width, height});
@@ -322,12 +314,8 @@ auto PrepareScenes(Device& device, const NeighborRun& run, std::uint32_t width,
     source = FrameSceneBinding::CachedImage(kSourceId);
   } else {
     auto& member = workspace.SceneWork().Member(SceneWorkMember::Member0);
-    if constexpr (requires { member.Storage(); }) {
-      workspace.Device().UploadBufferRange(member.Storage(), 0, source_bytes,
-                                           device.CommandContext());
-    } else {
-      workspace.Device().UploadTexture2D(member, source_bytes, device.CommandContext());
-    }
+    workspace.Device().UploadBufferRange(member.Storage(), 0, source_bytes,
+                                         device.CommandContext());
     source = FrameSceneBinding::WorkImage(SceneWorkMember::Member0);
   }
   FrameSceneBinding destination;
@@ -365,32 +353,19 @@ auto MakeWork(const GradeNeighborParams& params) -> NeighborWork {
   return work;
 }
 
-/// The neighborhood of @p params on @p device: the shared NeighborExecutor with VulkanNeighborOps,
-/// or the dispatches of OpenClGradeOps and OpenClDrtOps on OpenCL.
-template <class Device>
-auto RunNeighborhood(Device& device, const GradeNeighborParams& params, const NeighborRun& run,
-                     std::uint32_t width, std::uint32_t height) -> std::vector<float> {
+/// The neighborhood of @p params on @p device: the shared NeighborExecutor with VulkanNeighborOps.
+auto RunNeighborhood(VulkanRenderDevice& device, const GradeNeighborParams& params,
+                     const NeighborRun& run, std::uint32_t width, std::uint32_t height)
+    -> std::vector<float> {
   device.BeginRender();
   std::array<FrameSceneBinding, 3> scenes{};
   try {
     scenes                           = PrepareScenes(device, run, width, height);
     const auto& [src, dst, original] = scenes;
     const GraphValueId* mask_id      = run.mask != nullptr ? &kMaskId : nullptr;
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      NeighborExecutor<VulkanNeighborOps>::Execute(device, src, dst, original, VulkanLutBinding{},
-                                                   MakeWork(params), run.mix, mask_id, width,
-                                                   height);
-    } else {
-#if defined(HAVE_OPENCL)
-      auto scratch = device.Workspace().Textures().Acquire({width, height, TextureFormat::Rgba32f});
-      EnqueueOpenClNeighborHorizontalScene(device, OpenClBindScene(device, src), scratch.Texture(),
-                                           params, width, height);
-      const auto original_view = OpenClBindScene(device, original);
-      EnqueueOpenClNeighborVerticalScene(device, OpenClBindScene(device, src), scratch.Texture(),
-                                         OpenClBindScene(device, dst), &original_view, mask_id,
-                                         run.mix, params, width, height);
-#endif
-    }
+    NeighborExecutor<VulkanNeighborOps>::Execute(device, src, dst, original, VulkanLutBinding{},
+                                                 MakeWork(params), run.mix, mask_id, width,
+                                                 height);
     device.EndRender();
     device.WaitIdle();
   } catch (...) {
@@ -419,11 +394,10 @@ auto DropNearThreshold(std::vector<float>& a, std::vector<float>& b, const std::
   return count;
 }
 
-/// Runs @p params on Vulkan and expects the result equal to the host evaluation and, with OpenCL
-/// in the build, to the OpenCL kernels on the same GPU.
-void ExpectNeighborhoodEqualsReferences(const std::string& label, const GradeNeighborParams& params,
-                                        const NeighborRun& run, std::uint32_t width,
-                                        std::uint32_t height) {
+/// Runs @p params on Vulkan and expects the result equal to the host evaluation.
+void ExpectNeighborhoodEqualsTheHost(const std::string& label, const GradeNeighborParams& params,
+                                     const NeighborRun& run, std::uint32_t width,
+                                     std::uint32_t height) {
   VulkanRenderDevice device;
   auto               vulkan = RunNeighborhood(device, params, run, width, height);
   auto host = HostNeighborhood(*run.source, run.original != nullptr ? *run.original : *run.source,
@@ -433,12 +407,6 @@ void ExpectNeighborhoodEqualsReferences(const std::string& label, const GradeNei
   EXPECT_LT(dropped, static_cast<std::size_t>(width) * height / 100) << label;
   ExpectEqualToReference(label, host.pixels, vulkan_for_host, width, Uniform(kNeighborTolerance),
                          "host");
-#if defined(HAVE_OPENCL)
-  ReferenceRenderDevice opencl_device;
-  auto                  opencl = RunNeighborhood(opencl_device, params, run, width, height);
-  (void)DropNearThreshold(opencl, vulkan, host.near_threshold);
-  ExpectEqualToReference(label, opencl, vulkan, width, Uniform(kNeighborTolerance));
-#endif
   // The adjustment changed the image: the case tests the kernel, not a copy.
   double change = 0.0;
   for (std::size_t i = 0; i < vulkan.size(); ++i) {
@@ -447,73 +415,64 @@ void ExpectNeighborhoodEqualsReferences(const std::string& label, const GradeNei
   EXPECT_GT(change, 1.0e-3) << label << ": the output equals the source";
 }
 
-class VulkanNeighborhoodTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-#if defined(HAVE_OPENCL)
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-#endif
-  }
-};
+class VulkanNeighborhoodTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
 
-TEST_F(VulkanNeighborhoodTest, SharpenEqualsTheReferences) {
+TEST_F(VulkanNeighborhoodTest, SharpenEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 1);
   NeighborRun run;
   run.source = &source;
-  ExpectNeighborhoodEqualsReferences("sharpen 100, radius 1",
-                                     SharpenParams(100.0F, 1.0F, 0.0F, kWidth, kHeight), run,
-                                     kWidth, kHeight);
-  ExpectNeighborhoodEqualsReferences("sharpen 60, radius 3, threshold 0.02",
-                                     SharpenParams(60.0F, 3.0F, 0.02F, kWidth, kHeight), run,
-                                     kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("sharpen 100, radius 1",
+                                  SharpenParams(100.0F, 1.0F, 0.0F, kWidth, kHeight), run,
+                                  kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("sharpen 60, radius 3, threshold 0.02",
+                                  SharpenParams(60.0F, 3.0F, 0.02F, kWidth, kHeight), run,
+                                  kWidth, kHeight);
   const auto largest = SharpenParams(100.0F, 8.0F, 0.0F, kWidth, kHeight);
   EXPECT_EQ(largest.radius, 15U);
-  ExpectNeighborhoodEqualsReferences("sharpen 100, radius 8 (15 taps)", largest, run, kWidth,
-                                     kHeight);
+  ExpectNeighborhoodEqualsTheHost("sharpen 100, radius 8 (15 taps)", largest, run, kWidth,
+                                  kHeight);
 }
 
-TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheReferences) {
+TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 2);
   NeighborRun run;
   run.source          = &source;
   const auto positive = ClarityParams(80.0F, kWidth, kHeight);
   EXPECT_EQ(positive.radius, 45U);
-  ExpectNeighborhoodEqualsReferences("clarity +80", positive, run, kWidth, kHeight);
-  ExpectNeighborhoodEqualsReferences("clarity -60", ClarityParams(-60.0F, kWidth, kHeight), run,
-                                     kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("clarity +80", positive, run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("clarity -60", ClarityParams(-60.0F, kWidth, kHeight), run,
+                                  kWidth, kHeight);
   // The radius is above the image size: most taps read the clamped edge.
   constexpr std::uint32_t kSmallWidth  = 37;
   constexpr std::uint32_t kSmallHeight = 29;
   const auto              small_source = MakePlane(kSmallWidth, kSmallHeight, 3);
   run.source                           = &small_source;
   auto clamped                         = ClarityParams(100.0F, kWidth, kHeight);
-  ExpectNeighborhoodEqualsReferences("clarity +100, radius 45 on 37 x 29", clamped, run,
-                                     kSmallWidth, kSmallHeight);
+  ExpectNeighborhoodEqualsTheHost("clarity +100, radius 45 on 37 x 29", clamped, run,
+                                  kSmallWidth, kSmallHeight);
 }
 
-TEST_F(VulkanNeighborhoodTest, HalationEqualsTheReferences) {
+TEST_F(VulkanNeighborhoodTest, HalationEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 4);
   NeighborRun run;
   run.source          = &source;
   const auto halation = HalationParams(1.0F, kWidth, kHeight);
   EXPECT_FLOAT_EQ(halation.sigma_x, 7.0F);
-  ExpectNeighborhoodEqualsReferences("halation 1.0", halation, run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("halation 1.0", halation, run, kWidth, kHeight);
   // Different windows on the two axes, and the largest window (radius 63) of the workgroup tile.
   auto anisotropic    = halation;
   anisotropic.sigma_x = 9.0F;
   anisotropic.sigma_y = 2.5F;
-  ExpectNeighborhoodEqualsReferences("halation, sigma 9 x 2.5", anisotropic, run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("halation, sigma 9 x 2.5", anisotropic, run, kWidth, kHeight);
   auto widest    = halation;
   widest.sigma_x = 25.0F;
   widest.sigma_y = 25.0F;
   EXPECT_EQ(NeighborhoodVerticalRadius(widest), vulkan::primary_grade_neighbor_kernels::kMaxRadius);
-  ExpectNeighborhoodEqualsReferences("halation, sigma 25 (radius 63)", widest, run, kWidth,
-                                     kHeight);
+  ExpectNeighborhoodEqualsTheHost("halation, sigma 25 (radius 63)", widest, run, kWidth,
+                                  kHeight);
 }
 
-TEST_F(VulkanNeighborhoodTest, MixAndMaskEqualTheReferences) {
+TEST_F(VulkanNeighborhoodTest, MixAndMaskEqualTheHostEvaluation) {
   const auto  source   = MakePlane(kWidth, kHeight, 5);
   const auto  original = MakePlane(kWidth, kHeight, 6);
   const auto  mask     = MakeMask(kWidth, kHeight);
@@ -521,15 +480,15 @@ TEST_F(VulkanNeighborhoodTest, MixAndMaskEqualTheReferences) {
   run.source   = &source;
   run.original = &original;
   run.mix      = 0.6F;
-  ExpectNeighborhoodEqualsReferences(
+  ExpectNeighborhoodEqualsTheHost(
       "sharpen, mix 0.6", SharpenParams(100.0F, 2.0F, 0.0F, kWidth, kHeight), run, kWidth, kHeight);
   run.mix  = 0.8F;
   run.mask = &mask;
-  ExpectNeighborhoodEqualsReferences("clarity, mix 0.8 with a mask",
-                                     ClarityParams(70.0F, kWidth, kHeight), run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("clarity, mix 0.8 with a mask",
+                                  ClarityParams(70.0F, kWidth, kHeight), run, kWidth, kHeight);
   run.mix = 1.0F;
-  ExpectNeighborhoodEqualsReferences("halation, mix 1 with a mask",
-                                     HalationParams(0.8F, kWidth, kHeight), run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("halation, mix 1 with a mask",
+                                  HalationParams(0.8F, kWidth, kHeight), run, kWidth, kHeight);
 }
 
 TEST_F(VulkanNeighborhoodTest, EachSourceAndDestinationKindGivesTheSameResult) {

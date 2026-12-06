@@ -80,18 +80,16 @@ if(ALCEDO_VULKAN_ENABLED)
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;raw;vulkan")
   alcedo_register_test_target(VulkanHighlightCensoredGaussianTest gpu)
-endif()
 
-# The Vulkan RAW encode functions against the OpenCL ones on the same GPU, on a real Bayer RAW and
-# a real X-Trans RAW (#1036, phase VK4, decision B9). The OpenCL side runs the product functions.
-if(ALCEDO_VULKAN_ENABLED AND ALCEDO_OPENCL_ENABLED)
+  # The Vulkan RAW encode functions on a real Bayer RAW, a real X-Trans RAW, and a linear DNG
+  # (#1036, phase VK4): each stage takes the output of the Vulkan stage before it.
   add_executable(VulkanRawOperatorsTest ${ALCEDO_TEST_ROOT}/raw/vulkan_raw_operators_test.cpp)
   target_include_directories(VulkanRawOperatorsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanRawOperatorsTest PRIVATE
-    GTest::gtest_main RawProcessorOpVulkan RawProcessorOp OpenClProgramLibrary EditInput)
+    GTest::gtest_main RawProcessorOpVulkan EditInput)
   add_dependencies(VulkanRawOperatorsTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanRawOperatorsTest TEST_PREFIX "VulkanRawOperatorsTest."
     DISCOVERY_TIMEOUT 60
-    PROPERTIES LABELS "gpu;raw;vulkan;opencl")
+    PROPERTIES LABELS "gpu;raw;vulkan")
   alcedo_register_test_target(VulkanRawOperatorsTest gpu)
 endif()

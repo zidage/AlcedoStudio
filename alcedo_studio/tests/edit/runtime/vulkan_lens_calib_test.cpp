@@ -2,18 +2,16 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Vulkan lens calibration of the Develop pass (plan phase VK5): the three cases of
-// opencl_lens_calib_test.cpp against the CPU reference of lens_warp_test_support.hpp, and the
-// projections and crops against the product OpenCL path on the same GPU (decision B9):
-// `OpenCL::Geometry::ApplyLensCalibration`, then the resize back to the image size of
-// `ExecuteOpenClLensCalibration`. Each test runs with the validation layer. Set
-// ALCEDO_VULKAN_DEVICE (for example "Iris") to select the device; the OpenCL device follows it.
+// The Vulkan lens calibration of the Develop pass (plan phase VK5): the three cases of the CPU
+// reference of lens_warp_test_support.hpp, each projection and crop on a position ramp (the size
+// of the source and finite values; the circle crop also its coverage), the steps without an
+// effect, and the rejected requests. Each test runs with the validation layer. Set
+// ALCEDO_VULKAN_DEVICE (for example "Iris") to select the device.
 
 #include "edit/runtime/lens/vulkan/vulkan_lens_calib.hpp"
 
 #include <gtest/gtest.h>
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -21,45 +19,19 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include "../../vulkan/vulkan_opencl_comparison.hpp"
-#include "edit/runtime/lens/opencl/opencl_lens_calib_ops.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
-#include "image/opencl_image.hpp"
 #include "lens_warp_test_support.hpp"
-#include "opencl/opencl_context.hpp"
-#include "opencl/opencl_geometry_utils.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using vulkan_opencl_comparison::DifferenceRule;
-using vulkan_opencl_comparison::ExpectEqualWithinTolerance;
-
-/// Vulkan against OpenCL, absolute, on the position ramp of @ref PositionRamp, for every texel.
-/// Where the sample is inside the source, a value difference is the position difference divided
-/// by the image size. Near the source border it is larger: within one pixel the border coverage
-/// makes it the position difference itself, and within three pixels the taps that repeat the
-/// edge texel make the 2 x 2 clamp act. 5e-4 is 8 ulp of a position of 640 pixels. Measured (VK5
-/// record): 3.7e-4 at the coverage border after a projection (4 to 6 ulp of the position).
-constexpr double kLensTolerance         = 5.0e-4;
-/// The texels whose Lanczos footprint is inside the source: a position difference of 1e-5 times
-/// the image size (0.0064 pixel).
-constexpr double kLensInteriorTolerance = 1.0e-5;
-
-class VulkanLensCalibTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = vulkan_opencl_comparison::PrepareOpenClOnTheVulkanDevice();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-};
+using VulkanLensCalibTest = vulkan_workspace_test::VulkanWorkspaceFixture;
 
 auto Values(const cv::Mat& image) -> std::vector<float> {
   const cv::Mat packed = image.isContinuous() ? image : image.clone();
@@ -70,13 +42,9 @@ auto Values(const cv::Mat& image) -> std::vector<float> {
  * @brief RGBA32F of the source position: R = (x + 0.5) / width, G = (y + 0.5) / height,
  * B = (R + G) / 2, alpha 1.
  *
- * The comparison with OpenCL measures the source positions of the warp: on a plane the Lanczos
- * sample is the plane value, so a difference of R or G is a difference of the source position
- * divided by the image size. A pattern with detail is not used here: where the Lanczos sample
- * lies outside the range of its 2 x 2 neighbours, the clamp of the sampler (issue #713) changes
- * the result by up to a few hundredths when the position crosses an integer row or column, and a
- * position difference of 1e-5 pixel at such a crossing gives that change (VK5 record). The three
- * cases of the CPU reference cover the sampler on detail.
+ * On a plane the Lanczos sample is the plane value, so R and G of a result are the source
+ * position of the sample divided by the image size. The three cases of the CPU reference cover
+ * the sampler on detail.
  */
 auto PositionRamp(int width, int height) -> cv::Mat {
   cv::Mat image(height, width, CV_32FC4);
@@ -145,56 +113,13 @@ auto RunVulkanLensPass(const cv::Mat& source, const LensCalibGpuParams& params) 
   return result;
 }
 
-/// The OpenCL path of the Develop pass: `ApplyLensCalibration`, then the resize back to the size
-/// of the source (`ExecuteOpenClLensCalibration`).
-auto RunOpenClDevelopLensPass(const cv::Mat& source, const LensCalibGpuParams& params) -> cv::Mat {
-  opencl::OpenClImage image;
-  image.Upload(source);
-  const cl_mem uploaded = image.Buffer();
-  OpenCL::Geometry::ApplyLensCalibration(image, params);
-  if (image.Buffer() != uploaded || image.Width() != source.cols || image.Height() != source.rows) {
-    opencl::OpenClImage resized;
-    OpenCL::Geometry::ResizeLinear(image, resized, cv::Size(source.cols, source.rows));
-    image = std::move(resized);
-  }
-  if (clFinish(OpenClContext::Instance().Queue()) != CL_SUCCESS) {
-    throw std::runtime_error("clFinish failed after the OpenCL lens pass");
-  }
-  cv::Mat result;
-  image.Download(result);
-  return result;
-}
-
-void ExpectEqualToOpenCl(const std::string& label, const cv::Mat& source,
-                         const LensCalibGpuParams& params) {
-  const cv::Mat opencl = RunOpenClDevelopLensPass(source, params);
+/// The Vulkan lens calibration of @p source: the size of the source and finite values.
+auto ExpectFiniteLensPass(const std::string& label, const cv::Mat& source,
+                          const LensCalibGpuParams& params) -> cv::Mat {
   const cv::Mat vulkan = RunVulkanLensPass(source, params);
-  ASSERT_EQ(opencl.size(), vulkan.size()) << label;
-  ExpectEqualWithinTolerance(label, Values(opencl), Values(vulkan), kLensTolerance,
-                             DifferenceRule::Absolute);
-  // The ramp gives the source position of each sample (x = R * width - 0.5). A texel samples
-  // inside the source when its 6 x 6 Lanczos footprint (taps -2 to +3) is inside it with one
-  // pixel of margin, and its coverage (alpha) is 1 on both backends.
-  const auto inside = [&](const cv::Vec4f& sample) {
-    const double sx = static_cast<double>(sample[0]) * opencl.cols - 0.5;
-    const double sy = static_cast<double>(sample[1]) * opencl.rows - 0.5;
-    return sample[3] == 1.0F && sx >= 3.0 && sy >= 3.0 && sx <= opencl.cols - 5.0 &&
-           sy <= opencl.rows - 5.0;
-  };
-  std::vector<float> inside_opencl, inside_vulkan;
-  for (int y = 0; y < opencl.rows; ++y) {
-    for (int x = 0; x < opencl.cols; ++x) {
-      const auto& a = opencl.at<cv::Vec4f>(y, x);
-      const auto& b = vulkan.at<cv::Vec4f>(y, x);
-      if (inside(a) && b[3] == 1.0F) {
-        inside_opencl.insert(inside_opencl.end(), {a[0], a[1], a[2]});
-        inside_vulkan.insert(inside_vulkan.end(), {b[0], b[1], b[2]});
-      }
-    }
-  }
-  EXPECT_GT(inside_opencl.size(), opencl.total());
-  ExpectEqualWithinTolerance(label + " inside the source", inside_opencl, inside_vulkan,
-                             kLensInteriorTolerance, DifferenceRule::Absolute);
+  EXPECT_EQ(vulkan.size(), source.size()) << label;
+  vulkan_pass_test::ExpectFinite(label, Values(vulkan));
+  return vulkan;
 }
 
 /// The issue #713 profile (distortion, TCA, auto scale) for the test image size.
@@ -203,7 +128,7 @@ auto Issue713Params() -> LensCalibGpuParams {
                                                lens_warp_test::kTestHeight);
 }
 
-// ---- The three cases of opencl_lens_calib_test.cpp ------------------------------------------
+// ---- The three cases of the CPU reference ----------------------------------------------------
 
 TEST_F(VulkanLensCalibTest, Issue713GratingKeepsAmplitudeAndMatchesCpuReference) {
   lens_warp_test::VerifyIssue713GratingAmplitude(RunVulkanLensPass);
@@ -217,9 +142,9 @@ TEST_F(VulkanLensCalibTest, VignettingOnlyDoesNotResample) {
   lens_warp_test::VerifyVignettingOnlyDoesNotResample(RunVulkanLensPass);
 }
 
-// ---- Against OpenCL --------------------------------------------------------------------------
+// ---- Projections and crops on the position ramp ------------------------------------------------
 
-TEST_F(VulkanLensCalibTest, EachProjectionEqualsOpenCl) {
+TEST_F(VulkanLensCalibTest, EachProjectionGivesFiniteValues) {
   // The kernel converts the target projection to erect and erect to the source projection, so
   // the pairs below run each conversion of both directions once.
   struct Pair {
@@ -248,13 +173,13 @@ TEST_F(VulkanLensCalibTest, EachProjectionEqualsOpenCl) {
     params.apply_projection   = 1;
     params.source_projection  = static_cast<std::int32_t>(pair.source);
     params.target_projection  = static_cast<std::int32_t>(pair.target);
-    ExpectEqualToOpenCl("projection " + std::to_string(params.source_projection) + " from " +
-                            std::to_string(params.target_projection),
-                        source, params);
+    ExpectFiniteLensPass("projection " + std::to_string(params.source_projection) + " from " +
+                             std::to_string(params.target_projection),
+                         source, params);
   }
 }
 
-TEST_F(VulkanLensCalibTest, RectangleCropEqualsOpenCl) {
+TEST_F(VulkanLensCalibTest, RectangleCropGivesFiniteValues) {
   const cv::Mat      source = PositionRamp(lens_warp_test::kTestWidth, lens_warp_test::kTestHeight);
   LensCalibGpuParams params = Issue713Params();
   params.apply_crop         = 1;
@@ -269,7 +194,7 @@ TEST_F(VulkanLensCalibTest, RectangleCropEqualsOpenCl) {
   ASSERT_TRUE(steps.rectangle_crop.has_value());
   EXPECT_EQ(steps.rectangle_crop->x, 51);
   EXPECT_EQ(steps.rectangle_crop->width, 544);
-  ExpectEqualToOpenCl("rectangle crop after the warp", source, params);
+  ExpectFiniteLensPass("rectangle crop after the warp", source, params);
 
   // The crop without a warp: vignetting, crop, resize.
   params.apply_distortion    = 0;
@@ -278,10 +203,10 @@ TEST_F(VulkanLensCalibTest, RectangleCropEqualsOpenCl) {
   params.vignetting_terms[0] = -0.18F;
   params.vignetting_terms[1] = 0.01F;
   params.vignetting_terms[2] = -0.07F;
-  ExpectEqualToOpenCl("rectangle crop after the vignetting", source, params);
+  ExpectFiniteLensPass("rectangle crop after the vignetting", source, params);
 }
 
-TEST_F(VulkanLensCalibTest, CircleCropEqualsOpenCl) {
+TEST_F(VulkanLensCalibTest, CircleCropClearsTheCoverageOutsideTheCircle) {
   const cv::Mat      source = PositionRamp(lens_warp_test::kTestWidth, lens_warp_test::kTestHeight);
   LensCalibGpuParams params = Issue713Params();
   params.apply_crop         = 1;
@@ -291,13 +216,12 @@ TEST_F(VulkanLensCalibTest, CircleCropEqualsOpenCl) {
   params.crop_bounds[1]     = 0.9F;
   params.crop_bounds[2]     = 0.0F;
   params.crop_bounds[3]     = 1.0F;
-  const cv::Mat vulkan      = RunVulkanLensPass(source, params);
+  const cv::Mat vulkan      = ExpectFiniteLensPass("circle crop", source, params);
   // Outside the circle alpha is 0; at the center it is 1.
   EXPECT_EQ(vulkan.at<cv::Vec4f>(4, 4)[3], 0.0F);
   EXPECT_EQ(
       vulkan.at<cv::Vec4f>(lens_warp_test::kTestHeight / 2, lens_warp_test::kTestWidth / 2)[3],
       1.0F);
-  ExpectEqualToOpenCl("circle crop", source, params);
 }
 
 TEST_F(VulkanLensCalibTest, StepsWithoutAnEffectRecordNothing) {
