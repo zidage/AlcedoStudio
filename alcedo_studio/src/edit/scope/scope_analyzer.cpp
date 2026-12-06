@@ -113,6 +113,29 @@ class CompositeScopeAnalyzer final : public IScopeAnalyzer {
     return mask;
   }
 
+  /// Whether any analyzer reads probe values (#1388).
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override {
+    return std::any_of(analyzers_.begin(), analyzers_.end(), [](const auto& analyzer) {
+      return analyzer && analyzer->SupportsProbeSampling();
+    });
+  }
+
+  /// The values of the analyzer that staged @p frame: each analyzer reads only frames of its own
+  /// backend and returns nothing for the others.
+  auto SampleProbes(const FinalDisplayFrameView& frame, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    for (const auto& analyzer : analyzers_) {
+      if (!analyzer || !analyzer->SupportsProbeSampling()) {
+        continue;
+      }
+      std::vector<ScopeProbeValue> values = analyzer->SampleProbes(frame, pixels);
+      if (!values.empty()) {
+        return values;
+      }
+    }
+    return {};
+  }
+
  private:
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers_;
 };

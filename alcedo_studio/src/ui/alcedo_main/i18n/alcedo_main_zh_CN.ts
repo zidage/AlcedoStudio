@@ -2721,6 +2721,14 @@ Alcedo 改用 %2。</translation>
 <context>
     <name>EditorColorProbeReadout</name>
     <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
         <source>Color sample under the pointer</source>
         <translation>指针处的取色点</translation>
     </message>

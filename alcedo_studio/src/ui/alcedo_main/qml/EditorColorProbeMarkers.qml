@@ -6,11 +6,32 @@ import QtQuick.Controls
 // outside the frame of the scopes is dimmed. A right click on a pin badge removes the pin. The
 // layer has the size and scale of the viewport item; positions come from the interaction
 // controller, so the markers follow zoom and pan.
+//
+// During a comparison the markers show the values of a photo slot: the layer of each half of a
+// side-by-side view shows its side (`slot`); with a divider, a point past the divider shows
+// `dividerSlot`.
 Item {
     id: root
 
     property var probe: null
     property var interaction: null
+    // The photo slot whose values the markers show: 0 (the editor, or side A) or 1 (side B).
+    property int slot: 0
+    // A divider splits the layer (a comparison in divider mode): past it, `dividerSlot` shows.
+    property bool divided: false
+    // True when the divider splits top and bottom; its position is a fraction of the extent.
+    property bool dividerVertical: false
+    property real dividerPosition: 0.5
+    property int dividerSlot: 1
+
+    // The photo slot shown at item point @p point.
+    function slotAt(point) {
+        if (!divided)
+            return slot
+        const fraction = dividerVertical ? point.y / Math.max(1, height)
+                                         : point.x / Math.max(1, width)
+        return fraction >= dividerPosition ? dividerSlot : slot
+    }
 
     readonly property var samples: probe ? probe.samples : []
     // Read by each marker position so it follows the view.
@@ -44,6 +65,12 @@ Item {
             readonly property bool onScreen: itemPoint.x >= 0 && itemPoint.y >= 0
                                              && itemPoint.x <= root.width
                                              && itemPoint.y <= root.height
+            // The values of the photo slot shown at the marker.
+            readonly property var values: {
+                const slots = modelData.slots
+                const index = root.slotAt(itemPoint)
+                return slots && index < slots.length ? slots[index] : modelData
+            }
 
             x: itemPoint.x
             y: itemPoint.y
@@ -86,7 +113,7 @@ Item {
                 color: root.outlineColor
                 border.width: 1.5
                 border.color: root.ringColor
-                opacity: marker.modelData.outside ? 0.45 : 1.0
+                opacity: marker.values.outside ? 0.45 : 1.0
                 Accessible.role: Accessible.Graphic
                 Accessible.name: qsTr("Color sample %1").arg(marker.modelData.number)
 
@@ -112,7 +139,7 @@ Item {
             // Live sample: the chip next to the ring, kept inside the layer.
             Rectangle {
                 id: chip
-                visible: marker.live && marker.modelData.valid === true
+                visible: marker.live && marker.values.valid === true
                 readonly property real gap: 12
                 x: marker.itemPoint.x + gap + width > root.width ? -gap - width : gap
                 y: marker.itemPoint.y + gap + height > root.height ? -gap - height : gap
@@ -136,7 +163,7 @@ Item {
                         width: 10
                         height: 10
                         radius: 2
-                        color: marker.modelData.color
+                        color: marker.values.color
                         border.width: 1
                         border.color: Qt.rgba(1, 1, 1, 0.25)
                     }
@@ -149,9 +176,9 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: codeMetrics.advanceWidth
                             horizontalAlignment: Text.AlignRight
-                            text: String(index === 0 ? marker.modelData.red
-                                                     : index === 1 ? marker.modelData.green
-                                                                   : marker.modelData.blue)
+                            text: String(index === 0 ? marker.values.red
+                                                     : index === 1 ? marker.values.green
+                                                                   : marker.values.blue)
                             color: root.channelColors[index]
                             font: codeMetrics.font
                         }

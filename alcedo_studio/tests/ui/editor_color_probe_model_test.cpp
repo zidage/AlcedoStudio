@@ -269,6 +269,52 @@ TEST(EditorColorProbeModelTest, PinStartsWithTheLiveValueAndKeepsItOutsideTheFra
   EXPECT_EQ(entry.value(QStringLiteral("blue")).toInt(), 0);
 }
 
+// A comparison (#1388 step 4): each sample has the values of side A (slot 0) and side B (slot 1),
+// each from the readings of its slot. Ending the comparison drops the values of side B.
+TEST(EditorColorProbeModelTest, ComparisonKeepsTheValuesOfEachSlotApart) {
+  auto model = MakeModel();
+  model->setLivePoint(0.25, 0.5);
+  // No comparison: a reading of slot 1 does not apply.
+  model->ApplyReadings(1, {Reading(0, 0.25f, 0.5f, 0.9f, 0.9f, 0.9f)});
+  EXPECT_FALSE(model->live_sample()->values[1].valid);
+
+  model->SetComparisonActive(true);
+  EXPECT_TRUE(model->comparison_active());
+  model->ApplyReadings(0, {Reading(0, 0.25f, 0.5f, 1.0f, 0.0f, 0.0f)});
+  model->ApplyReadings(1, {Reading(0, 0.25f, 0.5f, 0.0f, 0.0f, 1.0f)});
+  ASSERT_EQ(model->pinLivePoint(), 1);
+  const auto& pin = model->pins().front();
+  EXPECT_FLOAT_EQ(pin.values[0].value.red, 1.0f);
+  EXPECT_FLOAT_EQ(pin.values[1].value.blue, 1.0f);
+
+  // Zoomed in, side B's frame no longer holds the pin; side A's still does.
+  ColorProbeReading outside{ColorProbePoint{1, 0.25f, 0.5f}, false, {}};
+  model->ApplyReadings(1, {outside});
+  EXPECT_FALSE(model->pins().front().values[0].outside);
+  EXPECT_TRUE(model->pins().front().values[1].outside);
+
+  const QVariantMap  entry     = model->samples().front().toMap();
+  const QVariantList slot_maps = entry.value(QStringLiteral("slots")).toList();
+  ASSERT_EQ(slot_maps.size(), EditorColorProbeModel::kPhotoSlotCount);
+  // The top-level values are side A's.
+  EXPECT_EQ(entry.value(QStringLiteral("red")).toInt(), 255);
+  EXPECT_EQ(slot_maps[0].toMap().value(QStringLiteral("red")).toInt(), 255);
+  EXPECT_FALSE(slot_maps[0].toMap().value(QStringLiteral("outside")).toBool());
+  EXPECT_EQ(slot_maps[1].toMap().value(QStringLiteral("blue")).toInt(), 255);
+  EXPECT_EQ(slot_maps[1].toMap().value(QStringLiteral("red")).toInt(), 0);
+  EXPECT_TRUE(slot_maps[1].toMap().value(QStringLiteral("outside")).toBool());
+
+  int samples_changed = 0;
+  QObject::connect(model.get(), &EditorColorProbeModel::SamplesChanged, model.get(),
+                   [&samples_changed]() { ++samples_changed; });
+  model->SetComparisonActive(false);
+  EXPECT_EQ(samples_changed, 1);
+  EXPECT_FALSE(model->pins().front().values[1].valid);
+  EXPECT_FALSE(model->pins().front().values[1].outside);
+  EXPECT_FALSE(model->live_sample()->values[1].valid);
+  EXPECT_TRUE(model->pins().front().values[0].valid);
+}
+
 TEST(EditorColorProbeModelTest, UnavailableProbeTakesNoPoints) {
   EditorColorProbeModel model;
   model.setLivePoint(0.5, 0.5);

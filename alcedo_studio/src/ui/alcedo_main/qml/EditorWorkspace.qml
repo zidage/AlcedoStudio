@@ -497,7 +497,9 @@ Item {
                     }
 
                     // The color probe markers (#1388), in the interaction space: the stage, or
-                    // its first half while a comparison shows its sides side by side.
+                    // its first half while a comparison shows its sides side by side. The second
+                    // half has its own layer. During a comparison each layer shows the values of
+                    // the side under it (step 4).
                     Item {
                         anchors.centerIn: parent
                         width: viewportSlot.stageWidth
@@ -506,6 +508,10 @@ Item {
                         visible: root.colorProbeShown
                         z: 4
 
+                        // The photo slot of the first side: B when the sides are swapped.
+                        readonly property int firstSlot: root.comparisonActive
+                                                         && root.comparison.swapped ? 1 : 0
+
                         EditorColorProbeMarkers {
                             id: colorProbeMarkers
                             objectName: "editorColorProbeMarkers"
@@ -513,6 +519,23 @@ Item {
                             height: viewportSlot.interactionHeight
                             probe: root.colorProbe
                             interaction: editorInteraction
+                            slot: parent.firstSlot
+                            divided: root.comparisonShown && !root.comparisonSideBySide
+                            dividerVertical: root.comparisonTopBottom
+                            dividerPosition: root.comparison ? root.comparison.dividerPosition : 0.5
+                            dividerSlot: 1 - parent.firstSlot
+                        }
+
+                        EditorColorProbeMarkers {
+                            objectName: "editorColorProbeSecondMarkers"
+                            x: root.comparisonTopBottom ? 0 : viewportSlot.interactionWidth
+                            y: root.comparisonTopBottom ? viewportSlot.interactionHeight : 0
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            visible: root.comparisonSideBySide
+                            probe: visible ? root.colorProbe : null
+                            interaction: editorInteraction
+                            slot: 1 - parent.firstSlot
                         }
                     }
 

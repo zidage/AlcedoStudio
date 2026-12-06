@@ -56,6 +56,10 @@ struct ColorProbeReading {
  * reading's point, so a reading of an earlier pointer position never lands on the current one.
  * A point outside the frame of a slot keeps its last value there and is marked `outside`.
  *
+ * Comparison: while a comparison is shown (SetComparisonActive) each sample has the values of
+ * photo slot 1 (side B) beside those of slot 0 (side A). When the comparison ends the values of
+ * slot 1 are dropped, and readings of slot 1 no longer apply.
+ *
  * Curve inputs: with a curve input map (SetCurveInputMap, the map of the Tone Curve histogram)
  * each sample also has the red, green, and blue at the input of the Curve, on the curve axis
  * (SampleCurveInputMap at its point). The model reads them when a point moves or the map
@@ -69,9 +73,12 @@ class EditorColorProbeModel final : public QObject {
   Q_PROPERTY(bool available READ available NOTIFY AvailableChanged)
   /// The samples, pins by number and then the live sample. Each entry: number (0 for the live
   /// sample), live, order (the order of pinning, 0 for the live sample), u, v, valid, outside,
-  /// red, green, blue (0 to 255 codes), color, and curveValid with curveRed, curveGreen,
+  /// red, green, blue (0 to 255 codes), color (these of photo slot 0), slots (per photo slot a
+  /// map of valid, outside, red, green, blue, color), and curveValid with curveRed, curveGreen,
   /// curveBlue (the curve inputs, ACEScc).
   Q_PROPERTY(QVariantList samples READ samples NOTIFY SamplesChanged)
+  /// Whether a comparison is shown: the samples then have values of photo slot 1 (side B).
+  Q_PROPERTY(bool comparisonActive READ comparison_active NOTIFY ComparisonActiveChanged)
   Q_PROPERTY(bool hasLiveSample READ has_live_sample NOTIFY SamplesChanged)
   Q_PROPERTY(int pinCount READ pin_count NOTIFY SamplesChanged)
 
@@ -126,7 +133,12 @@ class EditorColorProbeModel final : public QObject {
   /// Removes the pins and the live sample (a change of image).
   void               Clear();
 
-  /// Applies the readings of photo slot @p slot.
+  [[nodiscard]] auto comparison_active() const -> bool { return comparison_active_; }
+  /// Shows or ends a comparison; ending it drops the values of photo slot 1.
+  void               SetComparisonActive(bool active);
+
+  /// Applies the readings of photo slot @p slot. Readings of slot 1 apply only during a
+  /// comparison.
   void               ApplyReadings(int slot, const std::vector<ColorProbeReading>& readings);
 
   /// The map that the curve inputs of the samples come from; null removes them.
@@ -134,22 +146,24 @@ class EditorColorProbeModel final : public QObject {
 
  signals:
   void AvailableChanged();
+  void ComparisonActiveChanged();
   /// The set of points changed: the session asks for new readings.
   void PointsChanged();
   void SamplesChanged();
 
  private:
-  [[nodiscard]] auto    FindSample(int number) -> Sample*;
-  [[nodiscard]] auto    LowestFreePinNumber() const -> int;
+  [[nodiscard]] auto FindSample(int number) -> Sample*;
+  [[nodiscard]] auto LowestFreePinNumber() const -> int;
   /// The curve input at @p point, or unset without a map.
-  [[nodiscard]] auto    CurveInputAt(const ColorProbePoint& point) const
+  [[nodiscard]] auto CurveInputAt(const ColorProbePoint& point) const
       -> std::optional<std::array<float, 3>>;
 
   std::optional<Sample>                        live_;
   std::vector<Sample>                          pins_;
   std::shared_ptr<const alcedo::CurveInputMap> curve_map_;
-  std::uint64_t                                next_pin_order_ = 1;
-  bool                                         available_      = false;
+  std::uint64_t                                next_pin_order_    = 1;
+  bool                                         available_         = false;
+  bool                                         comparison_active_ = false;
 };
 
 }  // namespace alcedo::ui

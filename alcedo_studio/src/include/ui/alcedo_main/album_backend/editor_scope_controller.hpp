@@ -47,12 +47,15 @@ class EditorScopeControllerTestPeer;
 /// (`ScopeType::Overview`) is one of these plots.
 ///
 /// Color probe (#1388): SetProbePoints gives the points of the probe. While it has points, the
-/// tap of kPrimarySlot stages its content frames also with an empty mask, and the controller
-/// reads the points from the staged frame (IScopeAnalyzer::SampleProbes) on the scope worker,
-/// apart from the analysis: when the points change and when a new frame is staged. One read is
-/// in flight at a time; a change during a read reads the latest points after it.
-/// ProbeReadingsReady gives the readings. Turning the probe on asks for a scope refresh frame
-/// when the tap holds no staged frame of the photograph on screen.
+/// tap of each reading slot stages its content frames also with an empty mask, and the
+/// controller reads the points from the staged frame of the slot (IScopeAnalyzer::SampleProbes)
+/// on the scope worker, apart from the analysis: when the points change and when a new frame is
+/// staged. kPrimarySlot reads while the probe has points; kComparisonSlot also while a
+/// comparison is shown (SetComparisonActive), so one image UV reads side A and side B. One read
+/// per slot is in flight at a time; a change during a read reads the latest points after it.
+/// ProbeReadingsReady gives the readings of a slot. A slot that starts reading asks for a scope
+/// refresh frame when its tap holds no staged frame of the photograph on screen. The analyzer of
+/// kComparisonSlot keeps its device resources while the probe reads it.
 class EditorScopeController final : public QObject {
   Q_OBJECT
   Q_PROPERTY(
@@ -124,6 +127,12 @@ class EditorScopeController final : public QObject {
   [[nodiscard]] auto probe_points() const -> const std::vector<ColorProbePoint>& {
     return probe_points_;
   }
+  /// Whether a comparison is shown: the probe then also reads kComparisonSlot.
+  void               SetComparisonActive(bool active);
+  [[nodiscard]] auto comparison_active() const -> bool { return comparison_active_; }
+  /// Whether @p slot reads the color probe: kPrimarySlot while the probe has points,
+  /// kComparisonSlot also while a comparison is shown and its analyzer reads probe values.
+  [[nodiscard]] auto probe_reads_slot(int slot) const -> bool;
 
   /// Submit the current frame of each slot with a mask and poll once synchronously. The
   /// production timer uses the asynchronous path; tests and a newly exposed panel can request a
@@ -174,18 +183,23 @@ class EditorScopeController final : public QObject {
   void                      updatePolling();
   void                      pollSnapshot();
   void                      scheduleSnapshotRefresh(int slot);
-  /// Whether @p slot reads the color probe: kPrimarySlot while the probe has points.
-  [[nodiscard]] auto        probeReadsSlot(int slot) const -> bool;
-  void                      scheduleProbeRead(int slot);
-  void                      finishProbeRead(int slot, std::vector<ColorProbeReading> readings,
-                                            std::uint64_t expected_image_identity,
-                                            std::uint64_t expected_session_epoch);
-  auto                      refreshSnapshotNow(int slot) -> bool;
-  auto                      publishSnapshot(int slot, alcedo::ScopeRenderSnapshot snapshot,
-                                            std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch,
-                                            std::uint64_t expected_request_revision) -> bool;
+  using SlotFlags = std::array<bool, kSlotCount>;
+  [[nodiscard]] auto probeReadingSlots() const -> SlotFlags;
+  /// Turns the probe staging of each slot on or off after a change of the points or of the
+  /// comparison; @p was_reading holds the slots that read before the change.
+  void               applyProbeSlots(const SlotFlags& was_reading);
+  /// Frees the device memory of the analyzer of kComparisonSlot when no card and no probe
+  /// read it. The task runs on the scope worker after any work of B in flight.
+  void               releaseComparisonAnalyzerIfIdle();
+  void               scheduleProbeRead(int slot);
+  void               finishProbeRead(int slot, std::vector<ColorProbeReading> readings,
+                                     std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch);
+  auto               refreshSnapshotNow(int slot) -> bool;
+  auto               publishSnapshot(int slot, alcedo::ScopeRenderSnapshot snapshot,
+                                     std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch,
+                                     std::uint64_t expected_request_revision) -> bool;
   /// The snapshot of @p slot; an empty snapshot for an invalid slot.
-  [[nodiscard]] auto        snapshot_view(int slot = kPrimarySlot) const
+  [[nodiscard]] auto snapshot_view(int slot = kPrimarySlot) const
       -> const alcedo::ScopeRenderSnapshot&;
   void clearSnapshots();
 
@@ -197,9 +211,10 @@ class EditorScopeController final : public QObject {
   std::vector<ColorProbePoint>    probe_points_;
   QTimer                          poll_timer_;
   QThreadPool                     scope_pool_;
-  std::uint64_t                   image_identity_ = 0;
-  std::uint64_t                   session_epoch_  = 0;
-  bool                            visual_active_  = false;
+  std::uint64_t                   image_identity_    = 0;
+  std::uint64_t                   session_epoch_     = 0;
+  bool                            visual_active_     = false;
+  bool                            comparison_active_ = false;
 };
 
 }  // namespace alcedo::ui
