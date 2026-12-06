@@ -53,7 +53,7 @@ Drift checklist: `docs/roadmap/alcedo_studio/ui/qml_visual_literal_review_checkl
 | Settings card title | `headlineFontFamily` | `fontSizeSection` (14) | DemiBold | 1.1 | Title of a `PackageCard` (Settings > LUTs, Settings > AI Models) and of the folder tiles of those pages. Below it, after a `spaceSm` gap, one sentence in `uiFontFamily` + `fontSizeBody` muted text says what the package or model does; no list and no version text there (a Pill shows the version). A GitHub button beside the title opens the project of the package when it has one. Do not use a display size: a model name must stay on one line in the two-column page. |
 | Display count | `headlineFontFamily` | `fontSizeDisplay` (72) | ExtraLight | 1 | The one large number of a Settings bento count tile (`CountTile`): LUT total, photo count, the version of About. |
 | Data / numeric | `headlineFontFamily` (Manrope) with `font.features: { "tnum": 1 }` | body to display | DemiBold for inline counts, ExtraLight for display counts | matching | Counts, sizes, revisions, progress values, and remaining times. `dataFontFamily` (IBM Plex Sans) is retired page by page: a new or changed surface uses Manrope. Counts use the digit grouping of the locale (`DataFormat.grouped`); see "Settings bento pages" for large counts. |
-| Mono | `monoFontFamily` | body/caption | regular | matching | Minigit history/Versions data (commit hashes, before/after delta lines) and the adjustment-header EXIF tokens. Family is **DM Mono** (`data_DMMono.ttf`). Do **not** use for general metrics, filmstrip counts, zoom, crop degrees, or the selected node display name. |
+| Mono | `monoFontFamily` | body/caption | regular | matching | Minigit history/Versions data (commit hashes, before/after delta lines). Family is **DM Mono** (`data_DMMono.ttf`). Do **not** use for general metrics, filmstrip counts, zoom, crop degrees, or the selected node display name. |
 
 Families resolve at runtime from registered Alcedo fonts (`AppTheme::RegisterFonts`).
 `uiFontFamily` is Inter in every language; Chinese glyphs come from the Inter ->
@@ -70,7 +70,6 @@ Monospace (`monoFontFamily`, DM Mono) is limited to these surfaces:
 | Version card commit line | `monoFontFamily` + `fontSizeCaption` | `Commit <8-hex>` or `Commit image root` |
 | Transaction card hash | `monoFontFamily` + `fontSizeCaption` | `Commit <8-hex>` per row |
 | Transaction before/after | `monoFontFamily` + `fontSizeBody` | Delta value line (`0 → +0.35`) |
-| Adjustment header EXIF tokens | `monoFontFamily` + `fontSizeCaption` | Four equal-width cells: `100mm`, `f2.8`, `1/500s`, `ISO 100` |
 | Viewport render alert detail | `monoFontFamily` + `fontSizeCaption` | The raw error text under Show Details (paths, error codes) |
 
 Version and transaction **titles**, times, and section chrome stay on
@@ -112,6 +111,9 @@ plan (commit attribution) asks for an agent badge on each agent commit. It uses
 the hash chip language of the same row (`badgeRadius`, 1 px `cardBorderColor`,
 caption text) and sits after the hash chip. The note of the commit is muted
 caption text on its own line, not a chip.
+
+The color probe (#1388) is a third requested exception: the approved design asks for a chip per
+sample in its readout row and a chip next to the pointer in the viewport (see Color probe).
 
 ### Alert badges: warning and error messages
 
@@ -823,18 +825,23 @@ Rules:
 ## Editor panel geometry
 
 Side-panel and scope sizing for the editor desktop. Values are logical px; Qt
-scales by DPR so they stay comfortable at 1.0 / 1.25 / 1.5 / 2.0. The preferred
+scales by DPR so they stay comfortable at 1.0 / 1.25 / 1.5 / 2.0. The default
 width unifies the adjustment stack and the History/Versions/Nodes expanded panel so
 the two side columns read as one family.
 
 | Token | px | Use |
 | --- | --- | --- |
-| `editorSidePanelWidth` | 320 | Preferred width: adjustment stack + History/Versions/Nodes expanded panel |
-| `editorSidePanelWidthMin` | 260 | Adjustment stack minimum (narrow-window floor) |
-| `editorSidePanelWidthMax` | 460 | Adjustment stack maximum |
-| `editorScopeHeight` | 192 | Histogram / waveform slot preferred height |
-| `editorScopeHeightMin` | 160 | Histogram / waveform slot minimum height |
-| `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable; double click restores it); capped so the viewport keeps its minimum width |
+| `editorSidePanelWidth` | 320 | Default width: adjustment stack + left panel on every page but LUTs; a double click on the edge restores it |
+| `editorSidePanelWidthMin` | 260 | Narrowest drag-resized adjustment stack and left panel (LUT page excepted) |
+| `editorSidePanelWidthMax` | 460 | Widest Nodes layout panel (`EditorNodeLayoutStore`) and the transfer dialog panes; the side panels are capped by the viewport minimum instead |
+| `editorSidePanelFoldDistance` | 64 | An edge drag this far past the minimum width folds the side panel |
+| `editorInspectHeaderHeight` | 30 | Header row of an Inspect card (all of a collapsed card) and the Add row |
+| `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform, RGB Parade) |
+| `editorInspectNavigatorHeightMax` | 168 | Tallest Navigator image well (the image aspect sets the height) |
+| `editorInspectPhotoStripHeight` | 52 | Photo strip at the top of the Inspect area: two lines and the divider under them |
+| `editorInspectJumpButtonSize` | 36 | Round button that scrolls the Inspect area down to its page |
+| `editorInspectJumpHideDistance` | 64 | Scroll left to the bottom at which that button hides |
+| `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable, a width of its own; double click restores it); capped so the viewport keeps its minimum width |
 | `editorLutBrowserPanelWidthMin` | 280 | Narrowest drag-resized LUT browser page |
 | `editorLutBrowserFilterWidth` | 184 | LUT browser filter sidebar width |
 | `editorLutTileMinWidth` | 128 | Minimum LUT tile width; the grid fits as many columns as this allows |
@@ -843,7 +850,7 @@ the two side columns read as one family.
 | `editorVersionsPartMinHeight` | 160 | Smallest Versions part that the preset splitter leaves |
 | `editorPresetTileMinWidth` | 104 | Minimum preset tile width; the browser fits as many columns as this allows |
 | `editorBrowserListThumbWidth` | 48 | Width of the 3:2 preview slot of a LUT or preset list row |
-| `editorAdjustmentHeaderMinHeight` | 58 | Node-name / EXIF header under the scope: EXIF caption line, `spaceXs` gap, compact Mask-tool row |
+| `editorAdjustmentHeaderMinHeight` | 40 | Node-name header at the top of the right column: node name and the compact Mask-tool row. The EXIF is in the photo strip (#1399) |
 | `collectionsSidebarWidth` | 264 | Default width of the left collections column; a double-click on its edge sets it again |
 | `collectionsSidebarMinWidth` | 208 | Narrowest drag-resized collections column |
 | `collectionsSidebarMaxWidth` | 420 | Widest drag-resized collections column |
@@ -858,6 +865,109 @@ the two side columns read as one family.
 | `collectionIndentStep` | 14 | Indent per tree level in the "Add to" list; also the width of its disclosure-triangle column |
 | `collectionMenuMaxRows` | 12 | Collection rows that the "Add to" sub-menu shows before its list scrolls |
 | `collectionMenuFilterThreshold` | 15 | Collection count at which the "Add to" sub-menu shows its filter field |
+
+Archived tokens: `editorScopeHeight` (192) and `editorScopeHeightMin` (160) sized the
+histogram and waveform slot at the top of the right column. The slot was removed when the scopes
+became Inspect cards (#1379). `editorInspectScopeHeightMin` (80) was the smallest scope well
+in a short column; the wells stopped shrinking when the left panel began to scroll.
+`editorInspectPageHeightMin` (320) was the smallest page under the Inspect cards; since #1401
+the page is as high as the scrolling column.
+
+### Side panel width
+
+The left panel (`EditorWorkspaceRail.qml`) and the adjustment stack (`EditorAdjustmentStack.qml`)
+have a width edge (`EditorPanelResizeHandle.qml`, #1401): the left panel on its trailing edge,
+on every page and with the Inspect cards alone; the stack in the gap before its leading edge.
+
+| Item | Rule |
+| --- | --- |
+| Edge | `spaceSm` wide, size-horizontal cursor; a 1 px `textMutedColor` line, `panelRadius` short of the ends, fades in on hover and while dragged |
+| Widths | Three: the left panel on the LUT page (default `editorLutBrowserPanelWidth`, minimum `editorLutBrowserPanelWidthMin`), the left panel on every other page (default `editorSidePanelWidth`, minimum `editorSidePanelWidthMin`), the stack (the same two tokens). The main window keeps them for the session, as it keeps the collections sidebar width |
+| Maximum | The row width less the rail, the other side's requested width, the 360 px viewport minimum, and the gaps. Each side reads the other's requested width, not its clamped one, so the clamps do not depend on each other |
+| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. A drag back out in the same gesture opens what it folded. A release while folded keeps the width from the start of the drag |
+| Double click | Restores the default width of the shown page |
+
+### Photo strip
+
+The photo strip (`EditorInspectPhotoStrip.qml`, #1399) heads the Inspect area of the editor's
+left panel. It shows while the Inspect area is on, with zero to three cards. It is not a card:
+it has no surface, no border, and no header controls, and the user cannot move, close, or
+collapse it. It stays outside the scrolling column, so the cards and the page pass under it.
+
+| Item | Rule |
+| --- | --- |
+| Size | Panel width, `editorInspectPhotoStripHeight` high in every case; `spaceSm` on the sides, 6 px above line 1, 3 px between the lines; a 1 px `cardBorderColor` divider at the bottom; the first card is `spaceSm` under it |
+| Line 1, left | File name (`imageFileName`): the name in `fontSizeTitle` + `fontWeightStrong`, `textColor`; the extension (from the last dot) in `fontWeightRegular`, `textMutedColor`. The name elides in the middle, so the end of the name and the extension stay. A tooltip shows the full name only when the name is cut |
+| Line 1, right | Camera: `cameraMake` and `cameraModel`, the make left out when the model starts with it. `fontSizeCaption`, `textMutedColor`, right-aligned, right elide, on the baseline of the name. The file name takes the width it needs; the camera keeps at least 64 px |
+| Line 2, left | `exifFocalText`, `exifApertureText`, `exifShutterText`, `exifIsoText` as one phrase, 10 px apart: `headlineFontFamily`, `fontSizeBody`, tabular figures, `textColor`. A missing value is an em dash in `textMutedColor`, so the values keep their places from photo to photo |
+| Line 2, right | Lens (`exifLensText`, the lens model of the EXIF): `fontSizeCaption`, `textMutedColor`, right-aligned, right elide. Empty when the EXIF has no lens |
+| Updates | The session publishes the values when the open image changes (`ImageExifChanged`); a node selection does not change them. A comparison changes nothing: both sides are versions of one photo |
+
+### Inspect cards
+
+The top of the editor's left panel holds up to three Inspect cards (`EditorInspectCards.qml`,
+`EditorInspectCard.qml`); the selected page (History, Versions, Nodes, Mask Groups, LUTs) is
+under them. The layout is `EditorInspectCardsModel` (`editorSession.inspectCards`), a global
+setting in QSettings `editor/inspectCards` (JSON: version, visible, cards with type, collapsed,
+gain, and source). The default is Navigator + Histogram with the card area on.
+
+| Item | Rule |
+| --- | --- |
+| Inspect rail button | First button of the rail (`inspect.svg`), a hairline under it; turns the card area on and off |
+| Panel open | A page is selected or the card area is on. With no page, the panel shows only the cards |
+| Card | `cardSurfaceColor`, 1 px `cardBorderColor`, `panelRadius`; `spaceSm` apart; the page card is `spaceSm` under the last card |
+| Header | `editorInspectHeaderHeight`: drag grip (`grip-vertical.svg`), type menu (name in `fontSizeBody` + `fontWeightStrong`, a chevron; `bgBaseColor` fill on hover), an optional value (`headlineFontFamily`, tabular figures, `textMutedColor`), collapse (chevron), close (`close.svg`); the icons are `layerIconHitSize` / `layerIconGlyphSize` |
+| A/B switch | While a comparison shows both sides, a scope card shows a `SegmentedCardSwitcher` with "A" and "B" (`fontSizeMicro`, 2 px track inset, `layerIconHitSize` high and twice as wide) before the value. It picks the side the card's scope reads; the default is B. The Navigator has no switch: it shows A. Outside a comparison the switch is hidden and every card reads the editor |
+| Body | `spaceSm` inset on the sides and the bottom; a collapsed card is its header row only |
+| Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
+| Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
+| Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
+| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page is as high as the scrolling column, so at the bottom it fills the panel |
+| Scroll | The cards and the page scroll as one column with an `AlcedoScrollBar`, by the wheel and touch only (a mouse drag keeps the meaning of the card or the page under it). A page list scrolls first |
+| Scroll to Page | A round button, `editorInspectJumpButtonSize`, `spaceLg` above the bottom of the panel and centered: `buttonIdleFillColor` (hover and press fills of the theme), a 1 px white border at 16 percent alpha, `arrow-bar-to-down.svg` in `textColor`. Shown while the cards and a page are both open and more than `editorInspectJumpHideDistance` is left to scroll; it fades in and out. A click scrolls to the bottom with the fold-open motion |
+| Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
+| RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
+| Vectorscope (`EditorInspectScopeBody.qml`, plot type `vectorscope`) | A scope well with the largest centered square of the plot: Cb to the right, Cr up, with the luma weights of the display primaries. Each trace cell shows the hue it stands for, its alpha the log density. Graticule: the Cb and Cr axes and the circle of the square in `scopeGridColor`; the skin-tone line (123 degrees from +Cb) and 5 px boxes on the 75 percent targets of R, Y, G, C, B, and M in `scopePlotBorderColor`, each named R, Yl, G, Cy, B, or Mg in `textMutedColor` (data font, `fontSizeMicro`) on its far side from the center, or on its near side when the far side leaves the square. No baseline. Header value: the gain ("1×" or "2×"), a button that toggles it; 2× shows the middle half, and a target outside the square is not drawn |
+
+Rules:
+
+- Each type is on one card only. The types are Navigator, Histogram, Waveform, RGB Parade,
+  and Vectorscope; a type the backend cannot compute is not in the menus.
+- The scope computes the union of the expanded scope cards (one analysis pass). A collapsed or
+  closed card computes nothing, and with the card area off or the panel folded the scope stops.
+- In a comparison each side has its own scope tap: side A computes the union of the expanded
+  cards that show A (and the Navigator), side B that of the cards that show B. A side that no
+  card shows computes nothing; side B then frees its device memory.
+
+### Color probe
+
+The pointer over the photograph samples the final display frame (#1388); `P` pins the live
+sample (at most 4 pins, numbered 1 to 4) and `Shift+P` removes the pins. The samples are
+`EditorColorProbeModel` (`editorSession.colorProbe`). The values are the 3 x 3 mean of the
+display-encoded pixels, as 0 to 255 codes.
+
+The markers follow the pointer in the same frame. The values come from a host copy of the
+staged frame (Vulkan), so a pointer move reads its value at once, without the device. The
+viewport markers and the readout chips are stable delegates (`colorProbe.pins` list model,
+`colorProbe.liveSample`): a move updates them in place. The Inspect cards draw the markers on a
+marker layer of their own (`scope_probe::ProbeOverlayItem`), which paints only the area that the
+markers leave and enter; the plot under them is not painted again.
+
+| Item | Rule |
+| --- | --- |
+| Live ring (`EditorColorProbeMarkers.qml`) | 11 px circle, 1.5 px `maskOverlayControlColor` line on a 3 px `maskOverlayControlOutlineColor` line at 60 percent alpha |
+| Pointer chip | 12 px right of and under the ring (flipped at the viewport edge), 20 px high, `badgeRadius`, `cardSurfaceColor` at 92 percent alpha, 1 px `cardBorderColor`: a 10 px swatch and R, G, B in `plotChannel*Color` (`dataFontFamily`, `fontSizeCaption`, DemiBold, tabular figures, right-aligned in the width of "255") |
+| Pin badge | 16 px circle, `maskOverlayControlOutlineColor` fill, 1.5 px `maskOverlayControlColor` line, the number in `fontSizeMicro` bold. A right click removes the pin. A pin outside the frame of the scopes (zoomed in) is at 45 percent opacity |
+| Readout row (`EditorColorProbeReadout.qml`) | 28 px high, between the viewport and the filmstrip, shown with a photo; it keeps its height when samples come and go, and stays when the filmstrip folds. One chip per sample, `spaceSm` apart, pins by number and then the live sample: `badgeRadius`, `cardSurfaceColor`, 1 px `cardBorderColor`; the badge (a ring for the live sample), a 14 px swatch, R, G, B as in the pointer chip, and for a pin a `close.svg` remove button. No other text |
+| Pause | The live sample is hidden while the crop tool, a Mask tool, or the AI Mask tool takes the pointer, and during a press or a pan drag |
+| Scope markers (`EditorScopeItem`, `EditorNavigatorItem`, `probeModel`) | The Inspect cards draw the samples with the shapes of the viewport, smaller: the live ring is 11 px, a pin badge 14 px with its number in `fontSizeMicro` bold. Channel dots are `plotChannel*Color` with a `maskOverlayControlColor` rim for the live sample and a `maskOverlayControlOutlineColor` rim for a pin. Guides are 1 px dashes (2 px on, 3 px off) of `maskOverlayControlColor` at 50 percent alpha. A marker sits on the bin, level, column, or cell where the scope kernels count the sample. A card marks the samples that have a value on its A/B side |
+| Navigator | Live: the ring and a dashed crosshair over the Overview (55 percent alpha). Pin: its badge, at 45 percent opacity while it is outside the frame of the scopes |
+| Histogram | One bracket row per sample, 6 px above the baseline and 14 px apart going up, pins by number and then the live sample: a 1.5 px `maskOverlayControlColor` line from the lowest to the highest channel, with 2.6 px R, G, B dots at their bins. A pin has its badge at the left of the bracket (at the right when the left has no room). The live sample adds a 1 px full-height line in each channel color at 65 percent alpha. A pin outside the frame is at 45 percent opacity |
+| Waveform | 3 px R, G, B dots at the sample's column and levels; the live sample adds a dashed full-height guide at the column; a pin has its badge beside the highest dot. A pin outside the frame is not drawn: the columns are those of the frame |
+| RGB Parade | In each third a 3 px dot at the column and the level of its channel; the live sample adds a 1 px level line across the third in the channel color at 60 percent alpha; a pin has its badge beside the R dot. A pin outside the frame is not drawn |
+| Vectorscope | Live: a dashed guide from the center and a 4 px dot filled with the sample color under the live ring. Pin: its badge. The markers are clipped to the plot square, so at 2× a sample past the middle half is cut off like a target. A pin outside the frame is at 45 percent opacity |
+| Tone Curve (`PlotProbeLayer`) | The samples' values at the input of the Curve (the curve input map of the Tone Curve histogram), so markers show only while the histogram is on. RGB curve: an R, G, and B dot on the curve at each channel's input; a channel curve: one dot, whose input is the output of the RGB curve. 3.2 px dots as on the scopes. The live sample adds 1 px dashed guides (2 px on, 3 px off) in the channel color at 60 percent alpha from the dot down to the X axis and across to the Y axis; a pin has its badge beside the highest dot. The In / Out readout shows the pointer while it is over the plot, else the live sample or the last pin: one row per dot, the values in the channel color |
+| Comparison | One image UV samples side A and side B. A scope card marks the values of its A/B side; the Navigator shows side A, and the Tone Curve the document of the editor. Side by side, each half of the viewport draws the markers with the values of its side; with a divider, a marker shows the side it lies on. The readout row shows both sides in each chip: the side name (`fontSizeMicro`, `fontWeightStrong`, `textMutedColor`) before each swatch and its codes, side A first. A side whose point is outside its frame is at 50 percent opacity |
 
 ### Search palette
 
@@ -889,8 +999,8 @@ QPainter-backed waveform density image.
 
 | Token | Use |
 | --- | --- |
-| `scopeGridColor` | Guide lines: histogram zone lines, waveform level lines |
-| `scopePlotBorderColor` | Plot baseline |
+| `scopeGridColor` | Guide lines: histogram zone lines, waveform and RGB Parade level lines, Vectorscope axes and circle |
+| `scopePlotBorderColor` | Plot baseline; RGB Parade dividers; Vectorscope skin-tone line and targets |
 | `scopeHistogramRedColor` | Red channel hue |
 | `scopeHistogramGreenColor` | Green channel hue |
 | `scopeHistogramBlueColor` | Blue channel hue |
@@ -898,11 +1008,12 @@ QPainter-backed waveform density image.
 
 ### Scope plot
 
-The plot well is a `bgBaseColor` sunken inset with `controlRadiusSmall`
-corners and no rules. The plot sits `spaceSm` inside the well on every side:
-the `EditorScopeItem` has a `spaceXs` margin, so its square opaque surface stays
-inside the rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
-`scopePlotBorderColor` baseline is under the plot in both modes.
+The plot well is the body of a scope Inspect card (`EditorInspectScopeBody.qml`):
+a `bgBaseColor` sunken inset with `controlRadiusSmall` corners and no rules. The
+plot sits `spaceSm` inside the well on every side: the `EditorScopeItem` (one plot,
+`plotType`) has a `spaceXs` margin, so its square opaque surface stays inside the
+rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
+`scopePlotBorderColor` baseline is under the plot of every scope card but the Vectorscope.
 
 - **Histogram.** Each channel is a filled area with a 1.25 px edge line. The
   channels add up (`CompositionMode_Plus`): the hue of each channel tint is
@@ -912,8 +1023,8 @@ inside the rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
   the three vertical zone lines at 25, 50, and 75 percent (shadows, midtones,
   highlights). The height scale is a square-root scale against a robust
   reference (`BuildScopeHistogramRenderData`), so there are no horizontal level
-  lines. A peak higher than the plot shows a 2 px break in the background
-  color, 4 px under the top. A populated bin is at least 1 px high.
+  lines. A peak higher than the plot fills up to the top, with no mark. A
+  populated bin is at least 1 px high.
 - **Clip markers.** When the shadow or highlight tail clips (2 percent of the
   pixels of a channel in the end bins), a `scopeMarkerColor` corner triangle
   (7 px) shows at the top of that end of the plot. There is no marker when the
@@ -1561,24 +1672,16 @@ Non-Tabler assets are preserved for established Alcedo-specific actions
 - **Display method segments:** shared sunk track + monochrome inverted wells
   (see Display Transform panel); title-only, medium height, always expanded.
 
-### Adjustment header (node name, EXIF, and Mask tools)
+### Adjustment header (node name and Mask tools)
 
-Place the header between the scope slot and the adjustment navbar. Surfaces use
+Place the header at the top of the right column, above the adjustment navbar. Surfaces use
 `cardSurfaceColor` with `dividerColor` hairlines. Do not add a second panel fill,
-badge, or status dot.
+badge, or status dot. The EXIF of the photo is in the photo strip of the Inspect area
+(#1399); the header has no EXIF row.
 
-The header is one vertical stack. Both rows fill the same header width:
+The header is one row, `editorAdjustmentHeaderMinHeight` high at least:
 
-1. Top: four EXIF tokens in one `RowLayout`. Order is focal length, aperture,
-   shutter, ISO. Each cell uses `Layout.fillWidth` with `preferredWidth` 0 so
-   the four cells share the row equally and span the same width as the name and
-   Mask-tool row. `monoFontFamily`, `fontSizeCaption`, `fontWeightRegular`,
-   `lineHeightCaption`. Single line per cell, elided. Present tokens look like
-   `100mm`, `f2.8`, `1/500s`, `ISO 100`. Missing or invalid values keep their cell
-   and show an em dash. Focal length is actual mm, never 35 mm equivalent. Each
-   token is its own label; do not join them with a centered dot or other
-   compound separator.
-2. Bottom row, horizontal:
+1. Row, horizontal:
    - Left: selected node display name only. `uiFontFamily`, `fontSizeTitle`,
      `fontWeightStrong`, `lineHeightTitle`. Vertically centered. Up to two lines,
      elided. Full name is the accessible name and tooltip. No node-kind subtitle.
@@ -1588,9 +1691,6 @@ The header is one vertical stack. Both rows fill the same header width:
      and `qrc:/panel_icons/pencil-ai.svg` (user-provided Tabler `pencil-ai`).
      Idle fill is `buttonIdleFillColor`. Do not insert a vertical rule between
      the name and the tools.
-
-Node switching does not reread EXIF. Image identity change updates the four EXIF
-cells.
 
 ---
 

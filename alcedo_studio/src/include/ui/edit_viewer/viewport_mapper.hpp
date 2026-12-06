@@ -7,6 +7,7 @@
 #include <optional>
 
 #include <QPointF>
+#include <QRectF>
 #include <QVector2D>
 
 #include "ui/edit_viewer/frame_sink.hpp"
@@ -55,6 +56,16 @@ class ViewportMapper {
                                  const ViewportImageInfo& image_info, float current_zoom,
                                  const QVector2D& current_pan, float target_zoom,
                                  const QVector2D& fallback_pan) -> QVector2D;
+
+  /// The part of the image (UV, 0..1) that the viewport shows at @p zoom and @p pan: the whole
+  /// image at fit, a part when zoomed in. Empty for an empty widget or image.
+  static auto ComputeVisibleImageUvRect(const ViewportWidgetInfo& widget_info,
+                                        const ViewportImageInfo& image_info, float zoom,
+                                        const QVector2D& pan) -> std::optional<QRectF>;
+
+  /// The pan that puts image point @p uv at the viewport center at @p zoom, before any clamp.
+  static auto PanCenteringImageUv(const QPointF& uv, const ViewportWidgetInfo& widget_info,
+                                  const ViewportImageInfo& image_info, float zoom) -> QVector2D;
 
   static auto ComputeViewportRenderRegion(const ViewportWidgetInfo& widget_info, float zoom,
                                           const QVector2D& pan, int base_width, int base_height)

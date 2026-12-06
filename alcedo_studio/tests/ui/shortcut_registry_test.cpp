@@ -189,6 +189,60 @@ TEST_F(ShortcutRegistryTest, EditorRatingTakesTheBareDigits) {
             QLatin1String(shortcut_id::kNodesFitGraph));
 }
 
+// The color probe (#1388): P pins the live sample and Shift+P removes the pins, in the editor.
+TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor  = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString library = QLatin1String(shortcut_scope::kWorkspaceLibrary);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorPinColorSample));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::ShiftModifier),
+            QLatin1String(shortcut_id::kEditorClearColorSamples));
+  EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::NoModifier), QString());
+  // Alt+P turns the probe off and on (#1404).
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::AltModifier),
+            QLatin1String(shortcut_id::kEditorToggleColorProbe));
+}
+
+// The key caps of a binding: one entry per key, modifiers first, in native text (#1404).
+TEST_F(ShortcutRegistryTest, KeyCapsSplitTheFirstBindingIntoKeys) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+
+  EXPECT_EQ(registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorPinColorSample)),
+            QStringList{QStringLiteral("P")});
+  const QStringList shift_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorClearColorSamples));
+  ASSERT_EQ(shift_p.size(), 2);
+  EXPECT_EQ(shift_p.back(), QStringLiteral("P"));
+  const QStringList alt_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(alt_p.size(), 2);
+  EXPECT_EQ(alt_p.back(), QStringLiteral("P"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(shift_p.front(), QStringLiteral("Shift"));
+  EXPECT_EQ(alt_p.front(), QStringLiteral("Alt"));
+#endif
+  // The keys follow the current binding.
+  ASSERT_TRUE(registry
+                  ->saveCandidate(QLatin1String(shortcut_id::kEditorToggleColorProbe), Qt::Key_K,
+                                  static_cast<int>(Qt::ControlModifier | Qt::ShiftModifier),
+                                  kKeyChord)
+                  .value(QStringLiteral("succeeded"))
+                  .toBool());
+  const QStringList rebound =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(rebound.size(), 3);
+  EXPECT_EQ(rebound.back(), QStringLiteral("K"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(rebound,
+            (QStringList{QStringLiteral("Ctrl"), QStringLiteral("Shift"), QStringLiteral("K")}));
+#endif
+  EXPECT_TRUE(registry->shortcutKeyCaps(QStringLiteral("no.such.command")).isEmpty());
+}
+
 TEST_F(ShortcutRegistryTest, DisjointScopesMayShareOneBinding) {
   auto registry = MakeRegistry();
   EXPECT_TRUE(registry->FinalizeRegistration().isEmpty());

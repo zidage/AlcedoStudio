@@ -2035,6 +2035,71 @@ alcedo_ui_gtest_discover_tests(EditorScopeControllerTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorScopeControllerTest ui)
 
+# Inspect cards (#1379): layout rules, the editor/inspectCards settings round trip, and the scope
+# mask union of the expanded cards.
+add_executable(EditorInspectCardsModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_inspect_cards_model_test.cpp
+)
+target_include_directories(EditorInspectCardsModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorInspectCardsModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
+    TEST_PREFIX "EditorInspectCardsModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
+# Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
+# readings land on which sample.
+add_executable(EditorColorProbeModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_color_probe_model_test.cpp
+)
+target_include_directories(EditorColorProbeModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorColorProbeModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorColorProbeModelTest
+    TEST_PREFIX "EditorColorProbeModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorColorProbeModelTest ui)
+
+# Color probe markers (#1388 step 2): the histogram bin, the waveform and RGB Parade cell, the
+# Vectorscope cell, and the Navigator point of a sample.
+add_executable(EditorScopeProbeMarkersTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_scope_probe_markers_test.cpp
+)
+target_include_directories(EditorScopeProbeMarkersTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorScopeProbeMarkersTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        EditScope
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+)
+alcedo_ui_gtest_discover_tests(EditorScopeProbeMarkersTest
+    TEST_PREFIX "EditorScopeProbeMarkersTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorScopeProbeMarkersTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest

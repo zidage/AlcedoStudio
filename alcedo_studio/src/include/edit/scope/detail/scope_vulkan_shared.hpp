@@ -17,6 +17,7 @@
 #include <span>
 
 #include "ui/edit_viewer/frame_sink.hpp"
+#include "vulkan/vulkan_context.hpp"
 
 namespace alcedo::scope::vulkan_detail {
 
@@ -58,9 +59,15 @@ struct VulkanReadbackResource {
   VulkanReadbackResource(const VulkanReadbackResource&)                    = delete;
   auto operator=(const VulkanReadbackResource&) -> VulkanReadbackResource& = delete;
   ~VulkanReadbackResource() {
-    if (buffer != VK_NULL_HANDLE) {
-      vmaDestroyBuffer(allocator, buffer, allocation);
+    if (buffer == VK_NULL_HANDLE || !vulkan::VulkanContext::IsCreated()) {
+      return;
     }
+    // The probe host copies are device-address buffers: their memory waits for the queued work
+    // of every render thread (#1397).
+    auto& context = vulkan::VulkanContext::Instance();
+    context.PipelineDeviceFunctions().vkDestroyBuffer(context.PipelineQueue().device, buffer,
+                                                      nullptr);
+    context.FreeMemoryAfterQueuedWork(allocation);
   }
 
   /// Copies the first @p out bytes. @return False when the memory is smaller.

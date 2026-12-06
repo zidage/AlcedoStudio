@@ -2712,6 +2712,52 @@ Alcedo 改用 %2。</translation>
     </message>
 </context>
 <context>
+    <name>EditorColorProbeMarkers</name>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeReadout</name>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Color sample under the pointer</source>
+        <translation>指针处的取色点</translation>
+    </message>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+    <message>
+        <source>Remove Color Sample %1</source>
+        <translation>移除取色点 %1</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <source>Clear pins</source>
+        <translation>清除固定点</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>关闭取色</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>开启取色</translation>
+    </message>
+</context>
+<context>
     <name>EditorPresetsSection</name>
     <message>
         <source>Drag here to save as a preset</source>
@@ -5940,26 +5986,107 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
-    <name>EditorScopePanel</name>
+    <name>EditorInspectNavigatorBody</name>
     <message>
-        <location filename="../qml/EditorScopePanel.qml" line="+84"/>
-        <source>Show histogram</source>
-        <translation>显示直方图</translation>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Show waveform</source>
-        <translation>显示波形图</translation>
+        <source>Select an image to navigate</source>
+        <translation>选择图像以导航</translation>
     </message>
+</context>
+<context>
+    <name>EditorInspectScopeBody</name>
     <message>
-        <location line="+58"/>
         <source>Reading display scope</source>
         <translation>正在读取显示示波器</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Select an image to view scopes</source>
         <translation>选择图像以查看示波器</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCard</name>
+    <message>
+        <source>Move Card</source>
+        <translation>移动卡片</translation>
+    </message>
+    <message>
+        <source>Card Type</source>
+        <translation>卡片类型</translation>
+    </message>
+    <message>
+        <source>Expand Card</source>
+        <translation>展开卡片</translation>
+    </message>
+    <message>
+        <source>Collapse Card</source>
+        <translation>折叠卡片</translation>
+    </message>
+    <message>
+        <source>Close Card</source>
+        <translation>关闭卡片</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Comparison Side</source>
+        <translation>对比侧</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCards</name>
+    <message>
+        <source>Navigator</source>
+        <translation>导航器</translation>
+    </message>
+    <message>
+        <source>Histogram</source>
+        <translation>直方图</translation>
+    </message>
+    <message>
+        <source>Waveform</source>
+        <translation>波形图</translation>
+    </message>
+    <message>
+        <source>RGB Parade</source>
+        <translation>RGB 分量图</translation>
+    </message>
+    <message>
+        <source>Vectorscope</source>
+        <translation>矢量示波器</translation>
+    </message>
+    <message>
+        <source>Add Card</source>
+        <translation>添加卡片</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>FIT</source>
+        <translation>适合</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
     </message>
 </context>
 <context>
@@ -6315,6 +6442,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <location filename="../qml/EditorWorkspaceRail.qml" line="+38"/>
         <source>Resolve the editor save first</source>
         <translation>请先处理编辑器保存</translation>
+    </message>
+    <message>
+        <source>Inspect</source>
+        <translation>检视</translation>
+    </message>
+    <message>
+        <source>Hide Inspect Cards</source>
+        <translation>隐藏检视卡片</translation>
+    </message>
+    <message>
+        <source>Show Inspect Cards</source>
+        <translation>显示检视卡片</translation>
     </message>
     <message>
         <location line="+195"/>

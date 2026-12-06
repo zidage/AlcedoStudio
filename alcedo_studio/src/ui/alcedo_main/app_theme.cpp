@@ -1297,10 +1297,19 @@ auto AppTheme::iconButtonHitSizeCompact() const -> int { return 40; }
 auto AppTheme::editorSidePanelWidth() const -> int { return 320; }
 auto AppTheme::editorSidePanelWidthMin() const -> int { return 260; }
 auto AppTheme::editorSidePanelWidthMax() const -> int { return 460; }
-auto AppTheme::editorScopeHeight() const -> int { return 192; }
-auto AppTheme::editorScopeHeightMin() const -> int { return 160; }
-// EXIF caption line + spaceXs + compact Mask-tool hit row (DESIGN.md).
-auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 58; }
+// A side-panel edge drag this far past the minimum width folds the panel (#1401).
+auto AppTheme::editorSidePanelFoldDistance() const -> int { return 64; }
+// Inspect cards of the left panel (DESIGN.md "Inspect cards", #1379).
+auto AppTheme::editorInspectHeaderHeight() const -> int { return 30; }
+auto AppTheme::editorInspectScopeHeight() const -> int { return 110; }
+auto AppTheme::editorInspectNavigatorHeightMax() const -> int { return 168; }
+// Photo strip above the Inspect cards (DESIGN.md "Photo strip", #1399): two lines, fixed height.
+auto AppTheme::editorInspectPhotoStripHeight() const -> int { return 52; }
+// Button that scrolls the Inspect area to its page (#1401), and the scroll left at which it hides.
+auto AppTheme::editorInspectJumpButtonSize() const -> int { return 36; }
+auto AppTheme::editorInspectJumpHideDistance() const -> int { return 64; }
+// Node name + compact Mask-tool hit row (DESIGN.md). The EXIF row moved to the photo strip.
+auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 40; }
 // Viewport render alert (DESIGN.md "Viewport render alert", #1056). The alert stands on the
 // blurred viewport: a black scrim keeps white text readable over a bright photo, and the
 // secondary text and the detail well are tints of it, not panel surfaces.

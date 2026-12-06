@@ -195,7 +195,8 @@ alcedo_register_test_target(PipelineAcceleratorTest edit)
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(GpuDagVulkanWorkspaceTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_workspace_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_kernel_dispatch_test.cpp)
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_kernel_dispatch_test.cpp
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_memory_lifetime_test.cpp)
   target_include_directories(GpuDagVulkanWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(GpuDagVulkanWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeVulkan)
   add_dependencies(GpuDagVulkanWorkspaceTest AlcedoVulkanKernels)
@@ -526,6 +527,26 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt)
   add_dependencies(DrtDisplayBenchmark AlcedoVulkanKernels)
   alcedo_register_test_target(DrtDisplayBenchmark gpu)
+
+  # The color probe of the Vulkan scope analyzer (#1388): the probe kernel and the host copy of a
+  # staged frame. No OpenCL, so it runs on macOS with MoltenVK too.
+  add_executable(VulkanScopeProbeTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_scope_probe_test.cpp)
+  target_include_directories(VulkanScopeProbeTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanScopeProbeTest PRIVATE GTest::gtest_main EditScope EditRuntimeVulkan)
+  add_dependencies(VulkanScopeProbeTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanScopeProbeTest TEST_PREFIX "VulkanScopeProbeTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;scope;vulkan")
+  alcedo_register_test_target(VulkanScopeProbeTest gpu)
+
+  # The read times of the color probe on Vulkan (#1388): the probe kernel round trip of one
+  # pointer move, the host copy of a staged frame, and a read from the copy. A measurement tool
+  # with its own output; not a ctest test.
+  add_executable(ColorProbeBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/color_probe_benchmark.cpp)
+  target_include_directories(ColorProbeBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(ColorProbeBenchmark PRIVATE EditScope EditRuntimeVulkan)
+  add_dependencies(ColorProbeBenchmark AlcedoVulkanKernels)
+  alcedo_register_test_target(ColorProbeBenchmark gpu)
 
   # The Vulkan scope analyzer against the OpenCL scope analyzer on the same GPU (#1036, phase VK17).
   if(ALCEDO_OPENCL_ENABLED)

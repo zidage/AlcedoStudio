@@ -581,6 +581,8 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   features12.pNext               = &features13;
   features12.bufferDeviceAddress = VK_TRUE;
   features12.scalarBlockLayout   = VK_TRUE;
+  // The completion value of each queue submission (#1397); a Vulkan 1.2 device has it.
+  features12.timelineSemaphore   = VK_TRUE;
   VkPhysicalDeviceFeatures2 features{};
   features.sType                = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
   features.pNext                = &features12;
@@ -603,6 +605,31 @@ void VulkanContext::CreatePipelineDevice(bool external_memory) {
   pipeline_queue_.family_index = *family;
   pipeline_queue_.queue_index  = 0;
   pipeline_device_functions_.vkGetDeviceQueue(device, *family, 0, &pipeline_queue_.queue);
+
+  VkSemaphoreTypeCreateInfo timeline_type{};
+  timeline_type.sType         = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+  timeline_type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+  VkSemaphoreCreateInfo timeline_info{};
+  timeline_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+  timeline_info.pNext = &timeline_type;
+  ThrowIfVulkanError(
+      pipeline_device_functions_.vkCreateSemaphore(device, &timeline_info, nullptr,
+                                                   &queue_timeline_),
+      "vkCreateSemaphore (pipeline queue timeline)");
+
+  // MoltenVK names every device-address buffer of the device in each dispatch that uses device
+  // addresses (FreeMemoryAfterQueuedWork, #1397).
+  VkPhysicalDeviceDriverProperties driver{};
+  driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+  VkPhysicalDeviceProperties2 properties{};
+  properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+  properties.pNext = &driver;
+  vkGetPhysicalDeviceProperties2(physical_device_, &properties);
+  if (driver.driverID == VK_DRIVER_ID_MOLTENVK) {
+    SetFreesMemoryAfterQueuedWork(true);
+    ALCEDO_LOG_INFO(Gpu) << "Vulkan: MoltenVK; freed memory waits for the earlier submissions of "
+                            "the pipeline queue";
+  }
 
 #if defined(__APPLE__)
   if (metal_objects) {
@@ -954,10 +981,91 @@ void VulkanContext::SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence f
     // the next submission fail.
     throw VulkanError("vkQueueSubmit2", VK_ERROR_DEVICE_LOST);
   }
-  std::lock_guard lock(pipeline_queue_mutex_);
-  ThrowIfVulkanError(
-      pipeline_device_functions_.vkQueueSubmit2(pipeline_queue_.queue, 1, &submit, fence),
-      "vkQueueSubmit2");
+  // Each submission also signals the queue timeline with its value (FreeMemoryAfterQueuedWork).
+  std::vector<VkSemaphoreSubmitInfo> signals(
+      submit.pSignalSemaphoreInfos, submit.pSignalSemaphoreInfos + submit.signalSemaphoreInfoCount);
+  signals.emplace_back();
+  VkSemaphoreSubmitInfo& queue_signal = signals.back();
+  queue_signal.sType                  = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+  queue_signal.semaphore              = queue_timeline_;
+  queue_signal.stageMask              = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  VkSubmitInfo2 counted               = submit;
+  counted.signalSemaphoreInfoCount    = static_cast<uint32_t>(signals.size());
+  counted.pSignalSemaphoreInfos       = signals.data();
+  {
+    std::lock_guard lock(pipeline_queue_mutex_);
+    queue_signal.value = submitted_value_ + 1;
+    ThrowIfVulkanError(
+        pipeline_device_functions_.vkQueueSubmit2(pipeline_queue_.queue, 1, &counted, fence),
+        "vkQueueSubmit2");
+    submitted_value_ = queue_signal.value;
+  }
+  FreeCompletedMemory();
+}
+
+auto VulkanContext::CompletedQueueValue() const noexcept -> std::uint64_t {
+  std::uint64_t value = 0;
+  if (pipeline_device_functions_.vkGetSemaphoreCounterValue(pipeline_queue_.device,
+                                                            queue_timeline_, &value) != VK_SUCCESS) {
+    return 0;
+  }
+  return value;
+}
+
+void VulkanContext::FreeMemoryAfterQueuedWork(VmaAllocation allocation) noexcept {
+  if (allocation == VK_NULL_HANDLE) {
+    return;
+  }
+  if (!FreesMemoryAfterQueuedWork()) {
+    vmaFreeMemory(pipeline_allocator_, allocation);
+    return;
+  }
+  // The caller destroyed the buffer or the image first, so only submissions up to this value can
+  // name the memory. The lock orders the read after a submission that runs now.
+  std::uint64_t value = 0;
+  {
+    std::lock_guard lock(pipeline_queue_mutex_);
+    value = submitted_value_;
+  }
+  if (value <= CompletedQueueValue()) {
+    vmaFreeMemory(pipeline_allocator_, allocation);
+    return;
+  }
+  try {
+    std::lock_guard lock(memory_after_queued_work_mutex_);
+    memory_after_queued_work_.push_back(MemoryAfterQueuedWork{allocation, value});
+    return;
+  } catch (...) {
+    // Without memory for the entry: wait here for the submissions.
+  }
+  VkSemaphoreWaitInfo wait{};
+  wait.sType          = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+  wait.semaphoreCount = 1;
+  wait.pSemaphores    = &queue_timeline_;
+  wait.pValues        = &value;
+  // A failed wait (device lost) leaves no submission that runs.
+  (void)pipeline_device_functions_.vkWaitSemaphores(pipeline_queue_.device, &wait, UINT64_MAX);
+  vmaFreeMemory(pipeline_allocator_, allocation);
+}
+
+void VulkanContext::FreeCompletedMemory() noexcept {
+  std::lock_guard lock(memory_after_queued_work_mutex_);
+  if (memory_after_queued_work_.empty()) {
+    return;
+  }
+  const std::uint64_t completed = CompletedQueueValue();
+  std::erase_if(memory_after_queued_work_, [&](const MemoryAfterQueuedWork& memory) {
+    if (memory.value > completed) {
+      return false;
+    }
+    vmaFreeMemory(pipeline_allocator_, memory.allocation);
+    return true;
+  });
+}
+
+auto VulkanContext::MemoryWaitingForQueuedWork() const -> std::size_t {
+  std::lock_guard lock(memory_after_queued_work_mutex_);
+  return memory_after_queued_work_.size();
 }
 
 void VulkanContext::Release() noexcept {
@@ -975,6 +1083,15 @@ void VulkanContext::Release() noexcept {
   StorePipelineCache();
   compute_pipelines_.reset();
   shader_modules_.reset();
+  // The device is idle: no submission names the memory that waits for one.
+  for (const auto& memory : memory_after_queued_work_) {
+    vmaFreeMemory(pipeline_allocator_, memory.allocation);
+  }
+  memory_after_queued_work_.clear();
+  if (queue_timeline_ != VK_NULL_HANDLE) {
+    pipeline_device_functions_.vkDestroySemaphore(pipeline_queue_.device, queue_timeline_, nullptr);
+    queue_timeline_ = VK_NULL_HANDLE;
+  }
   if (pipeline_allocator_ != VK_NULL_HANDLE) {
     vmaDestroyAllocator(pipeline_allocator_);
     pipeline_allocator_ = VK_NULL_HANDLE;

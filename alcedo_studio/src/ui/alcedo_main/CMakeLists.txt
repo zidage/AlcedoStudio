@@ -194,6 +194,7 @@ def_library(EditorPlotPane
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_histogram_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_polyline_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_handle_layer.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_probe_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_pane.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_view_transform.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_primitives.hpp"
@@ -202,6 +203,7 @@ def_library(EditorPlotPane
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_polyline_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_handle_layer.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_pane.hpp"
     PUBLIC_DEPS
         Qt6::Core
@@ -258,8 +260,12 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_viewport_placeholder.hpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_panel_presentation.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_curve_histogram_controller.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_color_probe_model.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_inspect_cards_model.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_controller.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_navigator_item.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_item.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_probe_markers.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_history_operation_publisher.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_adjustment_models.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_history_models.cpp"
@@ -371,8 +377,12 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_action_availability_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_controller.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_navigator_item.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_item.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_probe_markers.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
@@ -1072,7 +1082,16 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorRenderProgress.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ViewportRenderAlert.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorAiMaskPanel.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorScopePanel.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectCards.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectCard.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectNavigatorBody.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectScopeBody.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectPhotoStrip.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorPanelResizeHandle.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeMarkers.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeReadout.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCap.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCapCombo.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorTonePanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorToneCurveSection.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLookPanel.qml"
@@ -1466,6 +1485,19 @@ endif()
 # DirectML.dll of the AI Mask sidecar differs from the DirectML.dll of the package.
 if(COMMAND alcedo_copy_onnxruntime_directml_runtime AND TARGET alcedo_main)
     alcedo_copy_onnxruntime_directml_runtime(alcedo_main)
+endif()
+
+# The Vulkan start check (#1302) runs alcedo-gpu-check from the folder of the application
+# executable. On Windows and Linux the program is built into that folder; on macOS the
+# executable is in the bundle, so the build-tree bundle gets a copy, as the installed bundle
+# does. src/tools makes alcedo_main depend on alcedo_gpu_check, so the program is built first.
+if(APPLE AND ALCEDO_MACOS_BUNDLE AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+    add_custom_command(TARGET alcedo_main POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:alcedo_gpu_check>"
+            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS/"
+        VERBATIM
+    )
 endif()
 
 # aria2c is bundled next to alcedo_main for accelerated model downloads.

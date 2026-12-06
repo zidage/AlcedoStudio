@@ -43,6 +43,7 @@ namespace {
 constexpr auto   kFilmstripCollapsedKey          = "editor/filmstripCollapsed";
 constexpr auto   kFilmstripExpandedHeightKey     = "editor/filmstripExpandedHeight";
 constexpr auto   kActiveAdjustmentPanelKey       = "editor/activeAdjustmentPanel";
+constexpr auto   kColorProbeEnabledKey           = "editor/colorProbeEnabled";
 // Floor matches the default expanded dock (minimum scale = current proportion).
 // Ceiling is intentionally high: QML clamps live drag to ≤ 50% of the window.
 // 168 px leaves an unobstructed thumbnail of about 80 px above the two caption lines (stars and
@@ -119,9 +120,43 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   connect(&actions_, &EditorActionAvailabilityModel::AvailabilityChanged, this,
           &EditorSessionController::ActionAvailabilityChanged);
   scope_controller_ = std::make_unique<EditorScopeController>(this);
+  // The card types whose kernels the scope analyzer has (#1379): every backend has the histogram
+  // and the waveform; the Navigator's Overview is in Vulkan and Metal.
+  inspect_cards_    = std::make_unique<EditorInspectCardsModel>(
+      EditorInspectCardsModel::TypesForScopeMask(scope_controller_->supported_scope_mask()), this);
+  // Each photo slot has a scope tap (#1379 step 5); the cards give the mask of each slot.
+  const auto apply_scope_masks = [this]() {
+    for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+      scope_controller_->SetScopeMask(inspect_cards_->TargetScopeMask(slot), slot);
+    }
+  };
+  apply_scope_masks();
+  connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
+          apply_scope_masks);
+  // The color probe (#1388): the model owns the samples, the scope controller reads their values
+  // from the staged frames. A change of image removes the samples.
+  color_probe_ = std::make_unique<EditorColorProbeModel>(this);
+  color_probe_->SetAvailable(scope_controller_->probe_supported());
+  // On or off (#1404) is a preference: it stays across images and restarts.
+  color_probe_->SetEnabled(QSettings{}.value(QLatin1String(kColorProbeEnabledKey), true).toBool());
+  connect(color_probe_.get(), &EditorColorProbeModel::EnabledChanged, this, [this]() {
+    QSettings{}.setValue(QLatin1String(kColorProbeEnabledKey), color_probe_->enabled());
+  });
+  connect(color_probe_.get(), &EditorColorProbeModel::PointsChanged, scope_controller_.get(),
+          [this]() { scope_controller_->SetProbePoints(color_probe_->ProbePoints()); });
+  connect(scope_controller_.get(), &EditorScopeController::ProbeReadingsReady, color_probe_.get(),
+          [this](int slot, const std::vector<ColorProbeReading>& readings) {
+            color_probe_->ApplyReadings(slot, readings);
+          });
+  connect(scope_controller_.get(), &EditorScopeController::ImageIdentityChanged, color_probe_.get(),
+          [this]() { color_probe_->Clear(); });
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);
+  // The samples read their curve inputs from the map of the Tone Curve histogram (#1388).
+  connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::InputMapChanged,
+          color_probe_.get(),
+          [this]() { color_probe_->SetCurveInputMap(curve_histogram_controller_->input_map()); });
   mask_creation_    = std::make_unique<EditorMaskCreationAdapter>(this);
   connect(mask_creation_.get(), &EditorMaskCreationAdapter::maskCreationChanged, this,
           &EditorSessionController::SyncMaskAdjustmentPanel);
@@ -148,9 +183,11 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
 
 EditorSessionController::~EditorSessionController() {
   // The render port may hold the registry past this controller: the viewport sinks and the scope
-  // tap go with it.
+  // taps go with it.
   UnregisterPresentationTarget();
-  presentation_registry_->RemoveTap(scope_controller_->frame_tap());
+  for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+    presentation_registry_->RemoveTap(scope_controller_->frame_tap(slot));
+  }
   if (session_backend_) {
     session_backend_->SetChangeNotifier({});
     session_backend_->SetRenderProgressObserver({});
@@ -634,9 +671,10 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   const auto camera_make  = QString::fromStdString(display.camera_make);
   const auto camera_model = QString::fromStdString(display.camera_model);
   const auto file_name    = QString::fromStdWString(display.file_name);
+  const auto exif_lens    = QString::fromStdString(display.lens_model).trimmed();
   if (auto_lens_make_ == lens_make && auto_lens_model_ == lens_model &&
       camera_make_ == camera_make && camera_model_ == camera_model &&
-      image_file_name_ == file_name) {
+      image_file_name_ == file_name && exif_lens_text_ == exif_lens) {
     return;
   }
   auto_lens_make_  = lens_make;
@@ -644,6 +682,7 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   camera_make_     = camera_make;
   camera_model_    = camera_model;
   image_file_name_ = file_name;
+  exif_lens_text_  = exif_lens;
   emit ImageExifChanged();
 }
 
@@ -1739,7 +1778,8 @@ void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSin
   }
   presentation_target_id_ = id;
   if (observe_scope) {
-    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
+    presentation_registry_->AddTap(
+        id, scope_controller_->frame_tap(EditorScopeController::kPrimarySlot));
   }
   presentation_registry_->SetPrimaryTarget(id);
 }
@@ -1765,9 +1805,9 @@ void EditorSessionController::RegisterComparisonTarget(editor_rhi::EditorViewpor
     return;
   }
   comparison_target_id_ = id;
-  if (comparison_presented_) {
-    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
-  }
+  // Side B has its own scope tap (#1379 step 5); it stages nothing while no card follows B.
+  presentation_registry_->AddTap(
+      id, scope_controller_->frame_tap(EditorScopeController::kComparisonSlot));
   if (session_backend_) {
     session_backend_->SetComparisonPresentationSinkId(id);
   }
@@ -1777,13 +1817,12 @@ void EditorSessionController::SetComparisonPresentation(
     bool active, const editor_rhi::ViewportSlotLayout& layout) {
   if (active != comparison_presented_) {
     comparison_presented_ = active;
-    // The scope shows side B during a comparison (#1326), and the editor target after it.
-    if (comparison_target_id_ != 0) {
-      const auto observed = active ? comparison_target_id_ : presentation_target_id_;
-      if (observed != 0) {
-        presentation_registry_->AddTap(observed, scope_controller_->frame_tap());
-      }
-    }
+    // During a comparison each scope card follows its side; after it every card follows the
+    // editor target again (#1379 step 5).
+    inspect_cards_->SetComparisonActive(active);
+    // One image UV probes side A and side B (#1388 step 4).
+    color_probe_->SetComparisonActive(active);
+    scope_controller_->SetComparisonActive(active);
   }
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
     item->setPhotoSlotLayout(active ? layout : editor_rhi::ViewportSlotLayout{});

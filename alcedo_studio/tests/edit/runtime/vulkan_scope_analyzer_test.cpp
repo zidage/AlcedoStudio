@@ -3,10 +3,13 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The scope analyzer of the Vulkan backend against the OpenCL scope analyzer on the same GPU
-// (#1036, phase VK17, decision B9): the histogram and waveform counts of one RGBA32F image. The
-// bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
-// one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
-// the comparison allows a few moved samples and requires equal totals.
+// (#1036, phase VK17, decision B9): the histogram counts and the waveform row totals of one
+// RGBA32F image. The bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose
+// value lands within one ulp of a bin edge can go to the next bin when a driver fuses the multiply
+// and the add, so the comparison allows a few moved samples and requires equal totals. The Vulkan
+// waveform splits each sample over the columns it covers (#599); its own test checks the columns. The Overview, the RGB
+// Parade, and the Vectorscope of the Inspect cards (#1379) have no OpenCL counterpart; their tests
+// check known pixels. The color probe (#1388) has its own test (vulkan_scope_probe_test.cpp).
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -14,13 +17,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "../../vulkan/vulkan_opencl_comparison.hpp"
@@ -222,6 +229,24 @@ class VulkanScopeAnalyzerTest : public vulkan_workspace_test::VulkanWorkspaceFix
   }
 };
 
+/// The four slots of each row of a waveform count image, summed over its @p columns.
+auto RowTotals(const std::vector<uint32_t>& counts, int columns, int rows)
+    -> std::vector<uint64_t> {
+  std::vector<uint64_t> totals(static_cast<std::size_t>(rows) * 4, 0);
+  for (int row = 0; row < rows; ++row) {
+    for (int column = 0; column < columns; ++column) {
+      for (int slot = 0; slot < 4; ++slot) {
+        totals[static_cast<std::size_t>(row) * 4 + slot] +=
+            counts[(static_cast<std::size_t>(row) * columns + column) * 4 + slot];
+      }
+    }
+  }
+  return totals;
+}
+
+// The histogram equals the OpenCL histogram. The Vulkan waveform splits each sample over the
+// columns it covers (#599), so its rows hold the OpenCL row totals times the columns (with a
+// step of 1 each sample covers one frame column, width 1 times 384 units).
 TEST_F(VulkanScopeAnalyzerTest, CountsEqualTheOpenClAnalyzer) {
   const auto pixels = MakePixels();
   for (const int step : {1, 4}) {
@@ -231,22 +256,65 @@ TEST_F(VulkanScopeAnalyzerTest, CountsEqualTheOpenClAnalyzer) {
     ASSERT_EQ(vulkan.histogram.size(), opencl.histogram.size());
     ASSERT_EQ(vulkan.waveform.size(), opencl.waveform.size());
     const auto histogram = Compare(opencl.histogram, vulkan.histogram);
-    const auto waveform  = Compare(opencl.waveform, vulkan.waveform);
-    std::printf(
-        "[scope] step %d: histogram total %llu, moved %llu; waveform total %llu, moved "
-        "%llu\n",
-        step, static_cast<unsigned long long>(histogram.reference_total),
-        static_cast<unsigned long long>(histogram.absolute),
-        static_cast<unsigned long long>(waveform.reference_total),
-        static_cast<unsigned long long>(waveform.absolute));
+    std::printf("[scope] step %d: histogram total %llu, moved %llu\n", step,
+                static_cast<unsigned long long>(histogram.reference_total),
+                static_cast<unsigned long long>(histogram.absolute));
     const std::uint64_t samples = static_cast<std::uint64_t>((kWidth + step - 1) / step) *
                                   static_cast<std::uint64_t>((kHeight + step - 1) / step);
     EXPECT_EQ(histogram.reference_total, samples * 3);
     EXPECT_EQ(histogram.vulkan_total, histogram.reference_total);
-    EXPECT_EQ(waveform.vulkan_total, waveform.reference_total);
     // Each moved sample changes two bins by one.
     EXPECT_LE(histogram.absolute, 8U);
+    if (step != 1) {
+      continue;
+    }
+    const int  columns = request.waveform_width;
+    const int  rows    = request.waveform_height;
+    const auto vulkan_rows = RowTotals(vulkan.waveform, columns, rows);
+    const auto opencl_rows = RowTotals(opencl.waveform, columns, rows);
+    std::vector<uint32_t> vulkan_scaled(vulkan_rows.size());
+    std::vector<uint32_t> opencl_scaled(opencl_rows.size());
+    for (std::size_t i = 0; i < vulkan_rows.size(); ++i) {
+      EXPECT_EQ(vulkan_rows[i] % static_cast<uint64_t>(columns), 0U) << i;
+      vulkan_scaled[i] = static_cast<uint32_t>(vulkan_rows[i] / static_cast<uint64_t>(columns));
+      opencl_scaled[i] = static_cast<uint32_t>(opencl_rows[i]);
+    }
+    const auto waveform = Compare(opencl_scaled, vulkan_scaled);
+    std::printf("[scope] step 1: waveform row total %llu, moved %llu\n",
+                static_cast<unsigned long long>(waveform.reference_total),
+                static_cast<unsigned long long>(waveform.absolute));
+    EXPECT_EQ(waveform.vulkan_total, waveform.reference_total);
     EXPECT_LE(waveform.absolute, 16U);
+  }
+}
+
+// #599: every waveform column receives the same total, so a flat frame draws no vertical stripes.
+// kWidth (1531) is not a multiple of the 384 columns or of the sample step; each column gets
+// kWidth units for each sampled row and channel, and three times that in the sum slot.
+using VulkanScopeWaveformTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+TEST_F(VulkanScopeWaveformTest, EveryColumnReceivesTheSameTotal) {
+  const auto pixels = MakePixels();
+  for (const int step : {1, 3, 4}) {
+    const auto     request      = MakeRequest(step);
+    const auto     vulkan       = AnalyzeOnVulkan(pixels, request);
+    const int      columns      = request.waveform_width;
+    const int      rows         = request.waveform_height;
+    const uint64_t sampled_rows = static_cast<uint64_t>((kHeight + step - 1) / step);
+    const uint64_t expected     = static_cast<uint64_t>(kWidth) * sampled_rows;
+    for (int column = 0; column < columns; ++column) {
+      std::array<uint64_t, 4> totals{};
+      for (int row = 0; row < rows; ++row) {
+        for (int slot = 0; slot < 4; ++slot) {
+          totals[static_cast<std::size_t>(slot)] +=
+              vulkan.waveform[(static_cast<std::size_t>(row) * columns + column) * 4 + slot];
+        }
+      }
+      ASSERT_EQ(totals[0], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[1], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[2], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[3], 3 * expected) << "step " << step << ", column " << column;
+    }
   }
 }
 
@@ -267,6 +335,441 @@ TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
   EXPECT_EQ(staged.image.resource.get(), frame.image.resource.get());
   analyzer->SubmitFrame(staged, MakeRequest(1));
   EXPECT_EQ(analyzer->GetLatestOutput().generation, 0U);
+}
+
+/// One Vulkan analysis of a @p width x @p height RGBA32F image of a display encoded in @p space;
+/// @p read gets its output while the analyzer still holds it.
+void AnalyzeImageOnVulkan(const std::vector<float>& pixels, int width, int height,
+                          const ScopeRequest&                               request,
+                          const std::function<void(const ScopeOutputSet&)>& read,
+                          ColorUtils::ColorSpace space = ColorUtils::ColorSpace::REC709) {
+  VulkanBackend        backend;
+  VulkanCommandContext context;
+  auto                 texture =
+      backend.CreateTexture2D(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
+                              TextureFormat::Rgba32f);
+  backend.UploadTexture2D(texture, std::as_bytes(std::span(pixels)), context);
+  backend.Submit(context);
+
+  auto                  analyzer = CreateVulkanScopeAnalyzer();
+  FinalDisplayFrameView frame;
+  auto                  image = std::make_shared<scope::vulkan_detail::VulkanImageResource>();
+  image->image                = texture.Native();
+  image->width                = width;
+  image->height               = height;
+  frame.image                 = SharedGpuImageHandle{GpuBackend::Vulkan,
+                                     image,
+                                     width,
+                                     height,
+                                     0,
+                                     FramePixelFormat::RGBA32F,
+                                     FrameWriteTargetType::LinearBuffer};
+  frame.width                 = width;
+  frame.height                = height;
+  frame.display_config.encoding_space = space;
+  analyzer->SubmitFrame(analyzer->StageFrame(frame, request), request);
+  read(analyzer->GetLatestOutput());
+  analyzer->ReleaseResources();
+  backend.Wait(context);
+}
+
+/// The snapshot of one Vulkan analysis of a @p width x @p height RGBA32F image.
+auto SnapshotOnVulkan(const std::vector<float>& pixels, int width, int height,
+                      const ScopeRequest& request) -> ScopeRenderSnapshot {
+  ScopeRenderSnapshot snapshot;
+  AnalyzeImageOnVulkan(pixels, width, height, request, [&snapshot](const ScopeOutputSet& output) {
+    snapshot = ReadScopeRenderSnapshot(output);
+  });
+  return snapshot;
+}
+
+auto OverviewRequest() -> ScopeRequest {
+  ScopeRequest request;
+  request.enabled_mask = static_cast<uint32_t>(ScopeType::Overview);
+  request.target_fps   = 0;
+  return request;
+}
+
+auto OverviewPixel(const ScopeOverviewRenderData& overview, int x, int y) -> std::array<int, 4> {
+  const std::size_t index = (static_cast<std::size_t>(y) * overview.width + x) * 4;
+  return {overview.rgba[index], overview.rgba[index + 1], overview.rgba[index + 2],
+          overview.rgba[index + 3]};
+}
+
+using VulkanScopeOverviewTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+// The Navigator's Overview (#1379): a 1024 x 600 frame becomes 512 x 300, each pixel the clamped
+// average of the 2 x 2 texels under it.
+TEST_F(VulkanScopeOverviewTest, OverviewAveragesTheClampedTexelsUnderEachPixel) {
+  constexpr int      kFrameWidth  = 1024;
+  constexpr int      kFrameHeight = 600;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      if (x < kFrameWidth / 2) {
+        // Left half: R above 1 and B below 0 clamp; G is mid gray.
+        pixel[0] = 1.2F;
+        pixel[1] = 0.5F;
+        pixel[2] = -0.1F;
+      } else {
+        // Right half: a texel checkerboard of black and white averages to mid gray.
+        const float value = ((x + y) % 2 == 0) ? 0.0F : 1.0F;
+        pixel[0] = pixel[1] = pixel[2] = value;
+      }
+      pixel[3] = 1.0F;
+    }
+  }
+
+  const auto snapshot = SnapshotOnVulkan(pixels, kFrameWidth, kFrameHeight, OverviewRequest());
+  ASSERT_TRUE(snapshot.overview.valid);
+  EXPECT_FALSE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.waveform.valid);
+  ASSERT_EQ(snapshot.overview.width, 512);
+  ASSERT_EQ(snapshot.overview.height, 300);
+  ASSERT_EQ(snapshot.overview.rgba.size(), 512U * 300U * 4U);
+  for (const auto& [x, y] : {std::pair{0, 0}, std::pair{255, 150}, std::pair{100, 299}}) {
+    EXPECT_EQ(OverviewPixel(snapshot.overview, x, y), (std::array<int, 4>{255, 128, 0, 255}))
+        << x << "," << y;
+  }
+  for (const auto& [x, y] : {std::pair{256, 0}, std::pair{400, 150}, std::pair{511, 299}}) {
+    EXPECT_EQ(OverviewPixel(snapshot.overview, x, y), (std::array<int, 4>{128, 128, 128, 255}))
+        << x << "," << y;
+  }
+}
+
+// A frame smaller than the long edge keeps its size and its texels.
+TEST_F(VulkanScopeOverviewTest, SmallFrameKeepsItsSize) {
+  constexpr int      kFrameWidth  = 300;
+  constexpr int      kFrameHeight = 200;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      pixel[0]     = static_cast<float>(x % 256) / 255.0F;
+      pixel[1]     = static_cast<float>(y) / 255.0F;
+      pixel[2]     = 0.0F;
+      pixel[3]     = 1.0F;
+    }
+  }
+  const auto snapshot = SnapshotOnVulkan(pixels, kFrameWidth, kFrameHeight, OverviewRequest());
+  ASSERT_TRUE(snapshot.overview.valid);
+  ASSERT_EQ(snapshot.overview.width, kFrameWidth);
+  ASSERT_EQ(snapshot.overview.height, kFrameHeight);
+  EXPECT_EQ(OverviewPixel(snapshot.overview, 17, 199), (std::array<int, 4>{17, 199, 0, 255}));
+  EXPECT_EQ(OverviewPixel(snapshot.overview, 299, 0), (std::array<int, 4>{43, 0, 0, 255}));
+}
+
+// Without the Overview bit the analyzer makes no Overview.
+TEST_F(VulkanScopeOverviewTest, MaskWithoutTheOverviewMakesNone) {
+  std::vector<float> pixels(64U * 64U * 4U, 0.5F);
+  const auto         snapshot = SnapshotOnVulkan(pixels, 64, 64, MakeRequest(1));
+  EXPECT_TRUE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.overview.valid);
+  EXPECT_FALSE(snapshot.parade.valid);
+}
+
+using VulkanScopeParadeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+// The RGB Parade (#1379): each channel lands only in its own third and only in its own slot of
+// the cell, at the row of its level. A 64 x 40 frame: R is 0.75 on the left half and 0.25 on the
+// right half, G is 0.5, and B is 1.2 (clamped to 1). With 16 columns per channel and 101 rows,
+// level v is row 100 - round(v * 100), and frame columns 0-31 are parade columns 0-7.
+TEST_F(VulkanScopeParadeTest, EachChannelLandsInItsThirdAtItsLevel) {
+  constexpr int      kFrameWidth  = 64;
+  constexpr int      kFrameHeight = 40;
+  constexpr int      kColumns     = 16;
+  constexpr int      kRows        = 101;
+  std::vector<float> pixels(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (int y = 0; y < kFrameHeight; ++y) {
+    for (int x = 0; x < kFrameWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
+      pixel[0]     = x < kFrameWidth / 2 ? 0.75F : 0.25F;
+      pixel[1]     = 0.5F;
+      pixel[2]     = 1.2F;
+      pixel[3]     = 1.0F;
+    }
+  }
+  ScopeRequest request;
+  request.enabled_mask        = static_cast<uint32_t>(ScopeType::RgbParade);
+  request.parade_width        = 3 * kColumns + 2;  // the remainder of the division is dropped
+  request.parade_height       = kRows;
+  request.analysis_downsample = 1;
+  request.target_fps          = 0;
+
+  std::vector<uint32_t> counts;
+  ScopeRenderSnapshot   snapshot;
+  AnalyzeImageOnVulkan(
+      pixels, kFrameWidth, kFrameHeight, request, [&](const ScopeOutputSet& output) {
+        EXPECT_TRUE(output.parade_valid);
+        EXPECT_FALSE(output.waveform_valid);
+        EXPECT_FALSE(output.histogram_valid);
+        ASSERT_EQ(output.parade_width, 3 * kColumns);
+        ASSERT_EQ(output.parade_height, kRows);
+        counts.resize(static_cast<std::size_t>(3 * kColumns) * kRows * 4);
+        const auto* readback = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+            output.parade_image.resource.get());
+        ASSERT_NE(readback, nullptr);
+        ASSERT_TRUE(readback->Read(std::as_writable_bytes(std::span(counts))));
+        snapshot = ReadScopeRenderSnapshot(output);
+      });
+  ASSERT_FALSE(counts.empty());
+
+  // Counts of each channel at the rows its level names; R is split by the half of the frame. Each
+  // sample adds kColumns units (#599: one frame column in units of 1 / kColumns), all to one
+  // parade column, since a parade column holds exactly 4 frame columns.
+  constexpr std::uint64_t kHalf =
+      static_cast<std::uint64_t>(kFrameWidth / 2) * kFrameHeight * kColumns;
+  std::uint64_t           red_left  = 0;  // row 25, parade columns 0-7
+  std::uint64_t           red_right = 0;  // row 75, parade columns 8-15
+  std::uint64_t           green     = 0;  // row 50
+  std::uint64_t           blue      = 0;  // row 0
+  std::uint64_t           misplaced = 0;
+  for (int row = 0; row < kRows; ++row) {
+    for (int column = 0; column < 3 * kColumns; ++column) {
+      const int channel = column / kColumns;
+      const int x_bin   = column % kColumns;
+      for (int slot = 0; slot < 4; ++slot) {
+        const uint32_t count =
+            counts[(static_cast<std::size_t>(row) * 3 * kColumns + column) * 4 + slot];
+        if (count == 0) {
+          continue;
+        }
+        if (slot == 0 && channel == 0 && row == 25 && x_bin < kColumns / 2) {
+          red_left += count;
+        } else if (slot == 0 && channel == 0 && row == 75 && x_bin >= kColumns / 2) {
+          red_right += count;
+        } else if (slot == 1 && channel == 1 && row == 50) {
+          green += count;
+        } else if (slot == 2 && channel == 2 && row == 0) {
+          blue += count;
+        } else {
+          misplaced += count;
+        }
+      }
+    }
+  }
+  EXPECT_EQ(red_left, kHalf);
+  EXPECT_EQ(red_right, kHalf);
+  EXPECT_EQ(green, 2 * kHalf);
+  EXPECT_EQ(blue, 2 * kHalf);
+  EXPECT_EQ(misplaced, 0U);
+
+  // The snapshot holds the parade in the form of the waveform, with only R in the left third.
+  ASSERT_TRUE(snapshot.parade.valid);
+  EXPECT_FALSE(snapshot.waveform.valid);
+  ASSERT_EQ(snapshot.parade.width, 3 * kColumns);
+  ASSERT_EQ(snapshot.parade.height, kRows);
+  const std::size_t red_cell = (static_cast<std::size_t>(25) * 3 * kColumns + 0) * 4;
+  EXPECT_GT(snapshot.parade.rgba[red_cell], 0.0F);
+  EXPECT_EQ(snapshot.parade.rgba[red_cell + 1], 0.0F);
+  EXPECT_EQ(snapshot.parade.rgba[red_cell + 2], 0.0F);
+}
+
+using VulkanScopeVectorscopeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+/// The Vectorscope counts of one Vulkan analysis, with the output's size and weights.
+struct VectorscopeCounts {
+  std::vector<uint32_t> counts;
+  ScopeOutputSet        output;
+  ScopeRenderSnapshot   snapshot;
+};
+
+auto VectorscopeOnVulkan(const std::vector<float>& pixels, int width, int height, int size,
+                         ColorUtils::ColorSpace space) -> VectorscopeCounts {
+  ScopeRequest request;
+  request.enabled_mask        = static_cast<uint32_t>(ScopeType::Vectorscope);
+  request.vectorscope_size    = size;
+  request.analysis_downsample = 1;
+  request.target_fps          = 0;
+
+  VectorscopeCounts result;
+  AnalyzeImageOnVulkan(
+      pixels, width, height, request,
+      [&](const ScopeOutputSet& output) {
+        result.output = output;
+        if (!output.vectorscope_valid) {
+          return;
+        }
+        const auto* readback = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+            output.vectorscope_image.resource.get());
+        result.counts.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
+        if (readback == nullptr ||
+            !readback->Read(std::as_writable_bytes(std::span(result.counts)))) {
+          result.counts.clear();
+        }
+        result.snapshot = ReadScopeRenderSnapshot(output);
+      },
+      space);
+  return result;
+}
+
+auto CountAt(const VectorscopeCounts& result, int size, const std::array<int, 2>& cell)
+    -> uint32_t {
+  return result.counts[static_cast<std::size_t>(cell[1]) * static_cast<std::size_t>(size) +
+                       static_cast<std::size_t>(cell[0])];
+}
+
+// The Vectorscope (#1379): a 48 x 32 frame of three bands, a 75 percent red, a mid gray, and a
+// blue above 1 (clamped to a pure blue). Each band lands only in its cell: the primaries in the
+// cell of their Cb and Cr, the gray in the center. The density of the fullest cell is 1.
+TEST_F(VulkanScopeVectorscopeTest, PrimariesLandInTheirTargetsAndGrayInTheCenter) {
+  constexpr int      kWidth  = 48;
+  constexpr int      kHeight = 32;
+  constexpr int      kSize   = 129;
+  std::vector<float> pixels(static_cast<std::size_t>(kWidth) * kHeight * 4);
+  for (int y = 0; y < kHeight; ++y) {
+    for (int x = 0; x < kWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kWidth + x) * 4];
+      if (x < 16) {
+        pixel[0] = 0.75F;
+        pixel[1] = 0.0F;
+        pixel[2] = 0.0F;
+      } else if (x < 32) {
+        pixel[0] = pixel[1] = pixel[2] = 0.5F;
+      } else {
+        pixel[0] = -0.2F;
+        pixel[1] = 0.0F;
+        pixel[2] = 1.3F;
+      }
+      pixel[3] = 1.0F;
+    }
+  }
+
+  const auto result = VectorscopeOnVulkan(pixels, kWidth, kHeight, kSize,
+                                          ColorUtils::ColorSpace::REC709);
+  ASSERT_TRUE(result.output.vectorscope_valid);
+  EXPECT_FALSE(result.output.histogram_valid);
+  EXPECT_FALSE(result.output.waveform_valid);
+  ASSERT_EQ(result.output.vectorscope_size, kSize);
+  ASSERT_EQ(result.counts.size(), static_cast<std::size_t>(kSize) * kSize);
+
+  const ScopeVectorscopeLuma luma{result.output.vectorscope_luma_red,
+                                  result.output.vectorscope_luma_blue};
+  EXPECT_NEAR(luma.red, 0.2126F, 1e-3F);
+  EXPECT_NEAR(luma.blue, 0.0722F, 1e-3F);
+
+  constexpr uint32_t kBand = 16U * kHeight;
+  const auto         red   = ScopeVectorscopeChroma(0.75F, 0.0F, 0.0F, luma);
+  const auto         blue  = ScopeVectorscopeChroma(0.0F, 0.0F, 1.0F, luma);
+  const auto red_cell      = ScopeVectorscopeCell(red[0], red[1], kSize);
+  const auto gray_cell     = ScopeVectorscopeCell(0.0F, 0.0F, kSize);
+  const auto blue_cell     = ScopeVectorscopeCell(blue[0], blue[1], kSize);
+  // Red is up and a little left of the center; pure blue is at the right edge; gray is the center.
+  EXPECT_LT(red_cell[0], kSize / 2);
+  EXPECT_LT(red_cell[1], kSize / 2);
+  EXPECT_EQ(blue_cell[0], kSize - 1);
+  EXPECT_EQ(gray_cell, (std::array<int, 2>{kSize / 2, kSize / 2}));
+  EXPECT_EQ(CountAt(result, kSize, red_cell), kBand);
+  EXPECT_EQ(CountAt(result, kSize, gray_cell), kBand);
+  EXPECT_EQ(CountAt(result, kSize, blue_cell), kBand);
+  std::uint64_t total = 0;
+  for (const uint32_t count : result.counts) {
+    total += count;
+  }
+  EXPECT_EQ(total, 3U * kBand);
+
+  ASSERT_TRUE(result.snapshot.vectorscope.valid);
+  EXPECT_FALSE(result.snapshot.parade.valid);
+  ASSERT_EQ(result.snapshot.vectorscope.size, kSize);
+  const auto density_at = [&](const std::array<int, 2>& cell) {
+    return result.snapshot.vectorscope
+        .density[static_cast<std::size_t>(cell[1]) * kSize + static_cast<std::size_t>(cell[0])];
+  };
+  EXPECT_FLOAT_EQ(density_at(gray_cell), 1.0F);
+  EXPECT_FLOAT_EQ(density_at(red_cell), 1.0F);
+  EXPECT_EQ(density_at({0, 0}), 0.0F);
+}
+
+// The weights follow the display primaries: a BT.2020 display moves a pure green to the cell of
+// its BT.2020 Cb and Cr, and the output reports those weights for the graticule.
+TEST_F(VulkanScopeVectorscopeTest, WeightsFollowTheDisplayPrimaries) {
+  constexpr int      kSize = 256;
+  std::vector<float> pixels(32U * 32U * 4U, 0.0F);
+  for (std::size_t i = 0; i < pixels.size(); i += 4) {
+    pixels[i + 1] = 1.0F;
+    pixels[i + 3] = 1.0F;
+  }
+  const auto result = VectorscopeOnVulkan(pixels, 32, 32, kSize, ColorUtils::ColorSpace::REC2020);
+  ASSERT_TRUE(result.output.vectorscope_valid);
+  const ScopeVectorscopeLuma luma{result.output.vectorscope_luma_red,
+                                  result.output.vectorscope_luma_blue};
+  EXPECT_NEAR(luma.red, 0.2627F, 1e-3F);
+  EXPECT_NEAR(luma.blue, 0.0593F, 1e-3F);
+  const auto green = ScopeVectorscopeChroma(0.0F, 1.0F, 0.0F, luma);
+  EXPECT_EQ(CountAt(result, kSize, ScopeVectorscopeCell(green[0], green[1], kSize)), 32U * 32U);
+  EXPECT_FLOAT_EQ(result.snapshot.vectorscope.luma.red, luma.red);
+}
+
+// Without the Vectorscope bit the analyzer makes no Vectorscope.
+TEST_F(VulkanScopeVectorscopeTest, MaskWithoutTheVectorscopeMakesNone) {
+  std::vector<float> pixels(64U * 64U * 4U, 0.5F);
+  const auto         snapshot = SnapshotOnVulkan(pixels, 64, 64, MakeRequest(1));
+  EXPECT_TRUE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.vectorscope.valid);
+}
+
+TEST(ScopeVectorscopeMathTest, ChromaOfPrimariesAndGray) {
+  const ScopeVectorscopeLuma bt709{};
+  const auto                 red = ScopeVectorscopeChroma(1.0F, 0.0F, 0.0F, bt709);
+  EXPECT_NEAR(red[0], -0.2126F / (2.0F * (1.0F - 0.0722F)), 1e-6F);
+  EXPECT_NEAR(red[1], 0.5F, 1e-6F);
+  const auto blue = ScopeVectorscopeChroma(0.0F, 0.0F, 1.0F, bt709);
+  EXPECT_NEAR(blue[0], 0.5F, 1e-6F);
+  const auto yellow = ScopeVectorscopeChroma(1.0F, 1.0F, 0.0F, bt709);
+  EXPECT_NEAR(yellow[0], -0.5F, 1e-6F);
+  const auto gray = ScopeVectorscopeChroma(0.3F, 0.3F, 0.3F, bt709);
+  EXPECT_NEAR(gray[0], 0.0F, 1e-6F);
+  EXPECT_NEAR(gray[1], 0.0F, 1e-6F);
+  // Values outside [0, 1] are clamped first.
+  EXPECT_EQ(ScopeVectorscopeChroma(1.5F, -1.0F, -1.0F, bt709), red);
+}
+
+TEST(ScopeVectorscopeMathTest, CellsCountCbRightAndCrUp) {
+  EXPECT_EQ(ScopeVectorscopeCell(0.0F, 0.0F, 256), (std::array<int, 2>{128, 127}));
+  EXPECT_EQ(ScopeVectorscopeCell(-0.5F, 0.5F, 256), (std::array<int, 2>{0, 0}));
+  EXPECT_EQ(ScopeVectorscopeCell(0.5F, -0.5F, 256), (std::array<int, 2>{255, 255}));
+  EXPECT_EQ(ScopeVectorscopeCell(0.7F, -0.7F, 256), (std::array<int, 2>{255, 255}));
+}
+
+TEST(ScopeVectorscopeMathTest, LumaWeightsOfTheDisplayPrimaries) {
+  const auto rec709 = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::REC709);
+  EXPECT_NEAR(rec709.red, 0.2126F, 1e-3F);
+  EXPECT_NEAR(rec709.blue, 0.0722F, 1e-3F);
+  const auto p3 = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::P3_D65);
+  EXPECT_NEAR(p3.red, 0.2290F, 1e-3F);
+  EXPECT_NEAR(p3.blue, 0.0793F, 1e-3F);
+  // CIE XYZ has no luma weights of R and B: the BT.709 weights.
+  const auto xyz = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::XYZ);
+  EXPECT_FLOAT_EQ(xyz.red, ScopeVectorscopeLuma{}.red);
+  EXPECT_FLOAT_EQ(xyz.blue, ScopeVectorscopeLuma{}.blue);
+}
+
+TEST(ScopeVectorscopeMathTest, DensityIsTheLogOfTheCountAgainstThePeak) {
+  const std::vector<uint32_t> counts = {0U, 1U, 15U, 255U};
+  const auto data = BuildScopeVectorscopeRenderData(counts, 2, ScopeVectorscopeLuma{0.25F, 0.05F});
+  ASSERT_TRUE(data.valid);
+  ASSERT_EQ(data.density.size(), 4U);
+  EXPECT_EQ(data.density[0], 0.0F);
+  EXPECT_NEAR(data.density[1], 1.0F / 8.0F, 1e-6F);
+  EXPECT_NEAR(data.density[2], 0.5F, 1e-6F);
+  EXPECT_FLOAT_EQ(data.density[3], 1.0F);
+  EXPECT_FLOAT_EQ(data.luma.red, 0.25F);
+  EXPECT_FALSE(BuildScopeVectorscopeRenderData(counts, 3, {}).valid);
+  // A frame with no samples is a valid empty plot.
+  const auto empty = BuildScopeVectorscopeRenderData(std::vector<uint32_t>(4, 0U), 2, {});
+  EXPECT_TRUE(empty.valid);
+  EXPECT_EQ(empty.density, std::vector<float>(4, 0.0F));
+}
+
+TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {
+  EXPECT_EQ(ComputeScopeOverviewSize(2560, 1707, 512).width, 512);
+  EXPECT_EQ(ComputeScopeOverviewSize(2560, 1707, 512).height, 341);
+  EXPECT_EQ(ComputeScopeOverviewSize(1000, 4000, 512).width, 128);
+  EXPECT_EQ(ComputeScopeOverviewSize(1000, 4000, 512).height, 512);
+  EXPECT_EQ(ComputeScopeOverviewSize(5000, 2, 512).height, 1);
+  EXPECT_EQ(ComputeScopeOverviewSize(300, 200, 512).width, 300);
+  EXPECT_EQ(ComputeScopeOverviewSize(0, 200, 512).width, 0);
 }
 
 }  // namespace
