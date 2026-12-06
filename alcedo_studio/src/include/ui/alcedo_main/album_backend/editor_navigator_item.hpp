@@ -88,7 +88,7 @@ class EditorNavigatorItem : public QQuickPaintedItem {
   void                    bind_controller(EditorScopeController* controller);
   void                    sync_snapshot();
   void                    update_image_rect();
-  void                            paint_probe_markers(QPainter* painter) const;
+  void                            refresh_probe_overlay();
 
   QObject*                controller_       = nullptr;
   EditorScopeController*  scope_controller_ = nullptr;
@@ -99,6 +99,8 @@ class EditorNavigatorItem : public QQuickPaintedItem {
   QPointer<EditorColorProbeModel> probe_model_{};
   QMetaObject::Connection         probe_connection_{};
   scope_probe::Style              probe_style_{};
+  /// The layer of the probe markers, a child item at the size of this item.
+  scope_probe::ProbeOverlayItem*  probe_overlay_ = nullptr;
 };
 
 }  // namespace alcedo::ui

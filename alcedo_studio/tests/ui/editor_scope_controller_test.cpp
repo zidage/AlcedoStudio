@@ -516,6 +516,7 @@ class EditorScopeControllerTestPeer {
   void Poll() { controller_.pollSnapshot(); }
 
   auto ScopePool() -> QThreadPool& { return controller_.scope_pool_; }
+  auto ProbePool() -> QThreadPool& { return controller_.probe_pool_; }
 
  private:
   EditorScopeController& controller_;
@@ -1168,6 +1169,7 @@ auto FinishProbeReads(EditorScopeController& controller) -> std::vector<ColorPro
   EditorScopeControllerTestPeer peer(controller);
   for (int round = 0; round < 4; ++round) {
     peer.ScopePool().waitForDone();
+    peer.ProbePool().waitForDone();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   }
   QObject::disconnect(connection);
@@ -1186,6 +1188,7 @@ auto FinishProbeReadsBySlot(EditorScopeController& controller)
   EditorScopeControllerTestPeer peer(controller);
   for (int round = 0; round < 4; ++round) {
     peer.ScopePool().waitForDone();
+    peer.ProbePool().waitForDone();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   }
   QObject::disconnect(connection);
@@ -1375,6 +1378,168 @@ TEST(EditorScopeControllerTest, ComparisonProbeReadsEachSlotFromItsOwnFrame) {
   EXPECT_EQ(after[EditorScopeController::kPrimarySlot].size(), 1U);
   EXPECT_TRUE(after[EditorScopeController::kComparisonSlot].empty());
   EXPECT_EQ(comparison->read_pixels().size(), reads_b + 1);
+}
+
+namespace {
+
+// Stages like ProbingAnalyzer and gives host copies (ReadProbeImage): the codes of pixel (x, y)
+// are R = 16 x, G = 16 y, B = 32768. It counts the copies and the kernel reads.
+class CopyingAnalyzer final : public IScopeAnalyzer {
+ public:
+  auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest&)
+      -> FinalDisplayFrameView override {
+    FinalDisplayFrameView staged = frame;
+    staged.image.resource        = std::make_shared<int>(2);
+    staged.ready_signal.resource = std::make_shared<int>(2);
+    return staged;
+  }
+
+  void               SubmitFrame(const FinalDisplayFrameView&, const ScopeRequest&) override {}
+  auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
+  void               ResizeResources(const ScopeRequest&) override {}
+  void               ReleaseResources() override {}
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  auto               SampleProbes(const FinalDisplayFrameView&, const std::vector<ScopeProbePixel>&)
+      -> std::vector<ScopeProbeValue> override {
+    ++kernel_reads;
+    return {};
+  }
+
+  auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> override {
+    ++copies;
+    auto codes = std::make_shared<std::vector<std::uint16_t>>(
+        static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height) * 4U);
+    for (int y = 0; y < frame.height; ++y) {
+      for (int x = 0; x < frame.width; ++x) {
+        auto* texel = codes->data() + (static_cast<std::size_t>(y) * frame.width + x) * 4U;
+        texel[0]    = static_cast<std::uint16_t>(16 * x);
+        texel[1]    = static_cast<std::uint16_t>(16 * y);
+        texel[2]    = 32768;
+      }
+    }
+    auto image    = std::make_shared<ScopeProbeImage>();
+    image->width  = frame.width;
+    image->height = frame.height;
+    image->codes  = codes->data();
+    image->owner  = codes;
+    return image;
+  }
+
+  void            ReleaseProbeImages() override { ++copy_releases; }
+
+  std::atomic_int copies{0};
+  std::atomic_int kernel_reads{0};
+  std::atomic_int copy_releases{0};
+};
+
+/// The red of pixel column @p x in a copy of CopyingAnalyzer (inside the frame).
+auto CopyRed(int x) -> float { return static_cast<float>(16 * x) / 65535.0f; }
+
+}  // namespace
+
+// Host copies (#1388): with a copy of the staged frame, a move of the points reads at once, in
+// SetProbePoints, without the probe worker; a new staged frame gets a new copy.
+TEST(EditorScopeControllerTest, HostCopyReadsThePointsBeforeSetProbePointsReturns) {
+  auto                  analyzer = std::make_shared<CopyingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.5f, 0.25f}});
+  SubmitProbeFrame(*tap, 30);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 1U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_NEAR(readings[0].value.red, CopyRed(50), 1e-6);
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
+  EXPECT_EQ(analyzer->copies.load(), 1);
+  EXPECT_EQ(analyzer->kernel_reads.load(), 0);
+
+  std::vector<ColorProbeReading> at_once;
+  QObject::connect(&controller, &EditorScopeController::ProbeReadingsReady, &controller,
+                   [&at_once](int, const std::vector<ColorProbeReading>& next) { at_once = next; });
+  controller.SetProbePoints({{0, 0.25f, 0.5f}});
+  // No event ran: the reading came from the copy, in the call.
+  ASSERT_EQ(at_once.size(), 1U);
+  EXPECT_EQ(at_once[0].point, (ColorProbePoint{0, 0.25f, 0.5f}));
+  EXPECT_NEAR(at_once[0].value.red, CopyRed(25), 1e-6);
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 1);
+
+  // A new frame: the copy of the previous frame reads at once, and the new frame is copied.
+  SubmitProbeFrame(*tap, 31);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 2);
+  EXPECT_EQ(analyzer->kernel_reads.load(), 0);
+
+  // Without points the analyzer frees the memory of its copies.
+  EXPECT_EQ(analyzer->copy_releases.load(), 0);
+  controller.SetProbePoints({});
+  peer.ProbePool().waitForDone();
+  EXPECT_EQ(analyzer->copy_releases.load(), 1);
+}
+
+// Until the copy of a new frame is there, the copy of the previous frame (a zoomed region) reads
+// only the points in its region; the new copy then reads them all.
+TEST(EditorScopeControllerTest, CopyOfAnOlderFrameReadsOnlyThePointsInItsRegion) {
+  auto                  analyzer = std::make_shared<CopyingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.75f, 0.75f}});
+  SubmitProbeFrame(*tap, 30, FrameRoiRect{0.5f, 0.5f, 0.5f, 0.5f});
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  ASSERT_EQ(analyzer->copies.load(), 1);
+
+  // The whole image is staged; its copy is not there yet.
+  SubmitProbeFrame(*tap, 31);
+  std::vector<ColorProbeReading> at_once;
+  const auto                     connection = QObject::connect(
+      &controller, &EditorScopeController::ProbeReadingsReady, &controller,
+      [&at_once](int, const std::vector<ColorProbeReading>& next) { at_once = next; });
+  controller.SetProbePoints({{0, 0.75f, 0.75f}, {1, 0.25f, 0.25f}});
+  QObject::disconnect(connection);
+  // Pin 1 lies outside the region of the older copy: it waits for the new copy.
+  ASSERT_EQ(at_once.size(), 1U);
+  EXPECT_EQ(at_once[0].point.number, 0);
+  EXPECT_NEAR(at_once[0].value.red, CopyRed(50), 1e-6);
+
+  const auto readings = FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 2);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_NEAR(readings[0].value.red, CopyRed(75), 1e-6);
+  EXPECT_TRUE(readings[1].inside);
+  EXPECT_NEAR(readings[1].value.red, CopyRed(25), 1e-6);
+}
+
+// The copy reads the clamped 3 x 3 mean around a pixel, at an edge only the pixels inside.
+TEST(ScopeProbeImageTest, SampleIsTheMeanOfThePixelsAroundThePointInTheImage) {
+  constexpr int              kWidth  = 3;
+  constexpr int              kHeight = 2;
+  std::vector<std::uint16_t> codes(kWidth * kHeight * 4, 0);
+  // Red codes 0, 1000, 2000 on the first row and 3000, 4000, 5000 on the second.
+  for (int i = 0; i < kWidth * kHeight; ++i) {
+    codes[static_cast<std::size_t>(i) * 4U] = static_cast<std::uint16_t>(1000 * i);
+  }
+  ScopeProbeImage image;
+  image.width  = kWidth;
+  image.height = kHeight;
+  image.codes  = codes.data();
+  EXPECT_NEAR(image.Sample({0, 0}).red, (0 + 1000 + 3000 + 4000) / 4.0 / 65535.0, 1e-7);
+  EXPECT_NEAR(image.Sample({1, 1}).red, 15000.0 / 6.0 / 65535.0, 1e-7);
+  EXPECT_FLOAT_EQ(ScopeProbeImage{}.Sample({0, 0}).red, 0.0f);
 }
 
 // An analyzer without a probe kernel keeps the probe off.

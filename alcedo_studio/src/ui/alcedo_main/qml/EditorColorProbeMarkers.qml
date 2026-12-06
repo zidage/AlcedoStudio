@@ -10,6 +10,9 @@ import QtQuick.Controls
 // During a comparison the markers show the values of a photo slot: the layer of each half of a
 // side-by-side view shows its side (`slot`); with a divider, a point past the divider shows
 // `dividerSlot`.
+//
+// The pins come from the list model of the probe and the live sample from its own entry, so a
+// moving sample or a new value updates its marker in place; no marker is made again.
 Item {
     id: root
 
@@ -33,7 +36,6 @@ Item {
         return fraction >= dividerPosition ? dividerSlot : slot
     }
 
-    readonly property var samples: probe ? probe.samples : []
     // Read by each marker position so it follows the view.
     readonly property var viewKey: interaction
                                    ? [interaction.zoom, interaction.panX, interaction.panY,
@@ -46,146 +48,167 @@ Item {
     readonly property var channelColors: [appTheme.plotChannelRedColor,
                                           appTheme.plotChannelGreenColor,
                                           appTheme.plotChannelBlueColor]
+    readonly property font codeFont: codeMetrics.font
+    readonly property real codeAdvance: codeMetrics.advanceWidth
 
-    Repeater {
-        model: root.samples
+    // One sample: `entry` is its map (EditorColorProbeModel::samples), `owner` this item.
+    component SampleMarker: Item {
+        id: marker
 
-        delegate: Item {
-            id: marker
+        required property var entry
+        property Item owner: null
 
-            required property var modelData
+        readonly property bool live: entry !== undefined && entry.live === true
+        readonly property point itemPoint: {
+            const key = marker.owner ? marker.owner.viewKey : null
+            return marker.owner && marker.owner.interaction && marker.entry
+                    && marker.entry.u !== undefined
+                    ? marker.owner.interaction.imageUvToItemPoint(marker.entry.u, marker.entry.v)
+                    : Qt.point(-1, -1)
+        }
+        readonly property bool onScreen: owner !== null && itemPoint.x >= 0 && itemPoint.y >= 0
+                                         && itemPoint.x <= owner.width
+                                         && itemPoint.y <= owner.height
+        // The values of the photo slot shown at the marker.
+        readonly property var values: {
+            if (!entry || !owner)
+                return ({})
+            const slots = entry.slots
+            const index = owner.slotAt(itemPoint)
+            return slots && index < slots.length ? slots[index] : entry
+        }
 
-            readonly property bool live: modelData.live === true
-            readonly property point itemPoint: {
-                const key = root.viewKey
-                return root.interaction
-                        ? root.interaction.imageUvToItemPoint(modelData.u, modelData.v)
-                        : Qt.point(-1, -1)
-            }
-            readonly property bool onScreen: itemPoint.x >= 0 && itemPoint.y >= 0
-                                             && itemPoint.x <= root.width
-                                             && itemPoint.y <= root.height
-            // The values of the photo slot shown at the marker.
-            readonly property var values: {
-                const slots = modelData.slots
-                const index = root.slotAt(itemPoint)
-                return slots && index < slots.length ? slots[index] : modelData
-            }
+        x: itemPoint.x
+        y: itemPoint.y
+        width: 0
+        height: 0
+        visible: onScreen
+        z: live ? 2 : 1
 
-            x: itemPoint.x
-            y: itemPoint.y
-            width: 0
-            height: 0
-            visible: onScreen
-            z: live ? 2 : 1
+        // Live sample: a ring with a dark outline.
+        Rectangle {
+            visible: marker.live
+            anchors.centerIn: parent
+            width: 13
+            height: 13
+            radius: width / 2
+            color: "transparent"
+            border.width: 3
+            border.color: marker.owner
+                          ? Qt.rgba(marker.owner.outlineColor.r, marker.owner.outlineColor.g,
+                                    marker.owner.outlineColor.b, 0.6)
+                          : "transparent"
 
-            // Live sample: a ring with a dark outline.
             Rectangle {
-                visible: marker.live
                 anchors.centerIn: parent
-                width: 13
-                height: 13
+                width: 11
+                height: 11
                 radius: width / 2
                 color: "transparent"
-                border.width: 3
-                border.color: Qt.rgba(root.outlineColor.r, root.outlineColor.g,
-                                      root.outlineColor.b, 0.6)
+                border.width: 1.5
+                border.color: marker.owner ? marker.owner.ringColor : "transparent"
+            }
+        }
+
+        // Pin: the numbered badge.
+        Rectangle {
+            visible: !marker.live
+            anchors.centerIn: parent
+            width: 16
+            height: 16
+            radius: width / 2
+            color: marker.owner ? marker.owner.outlineColor : "transparent"
+            border.width: 1.5
+            border.color: marker.owner ? marker.owner.ringColor : "transparent"
+            opacity: marker.values.outside ? 0.45 : 1.0
+            Accessible.role: Accessible.Graphic
+            Accessible.name: qsTr("Color sample %1").arg(marker.entry ? marker.entry.number : 0)
+
+            Text {
+                anchors.centerIn: parent
+                text: marker.entry ? String(marker.entry.number) : ""
+                color: marker.owner ? marker.owner.ringColor : "transparent"
+                font.family: appTheme.dataFontFamily
+                font.pixelSize: appTheme.fontSizeMicro
+                font.weight: Font.Bold
+            }
+
+            TapHandler {
+                enabled: !marker.live
+                acceptedButtons: Qt.RightButton
+                onTapped: {
+                    if (marker.owner && marker.owner.probe && marker.entry)
+                        marker.owner.probe.removePin(marker.entry.number)
+                }
+            }
+        }
+
+        // Live sample: the chip next to the ring, kept inside the layer.
+        Rectangle {
+            id: chip
+            visible: marker.live && marker.values.valid === true
+            readonly property real gap: 12
+            x: marker.owner && marker.itemPoint.x + gap + width > marker.owner.width
+               ? -gap - width : gap
+            y: marker.owner && marker.itemPoint.y + gap + height > marker.owner.height
+               ? -gap - height : gap
+            width: chipRow.implicitWidth + 2 * appTheme.spaceXs + 2
+            height: 20
+            radius: appTheme.badgeRadius
+            color: Qt.rgba(appTheme.cardSurfaceColor.r, appTheme.cardSurfaceColor.g,
+                           appTheme.cardSurfaceColor.b, 0.92)
+            border.width: 1
+            border.color: appTheme.cardBorderColor
+
+            Row {
+                id: chipRow
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: appTheme.spaceXs + 1
+                spacing: appTheme.spaceXs
 
                 Rectangle {
-                    anchors.centerIn: parent
-                    width: 11
-                    height: 11
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: 1.5
-                    border.color: root.ringColor
-                }
-            }
-
-            // Pin: the numbered badge.
-            Rectangle {
-                id: pinBadge
-                visible: !marker.live
-                anchors.centerIn: parent
-                width: 16
-                height: 16
-                radius: width / 2
-                color: root.outlineColor
-                border.width: 1.5
-                border.color: root.ringColor
-                opacity: marker.values.outside ? 0.45 : 1.0
-                Accessible.role: Accessible.Graphic
-                Accessible.name: qsTr("Color sample %1").arg(marker.modelData.number)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: String(marker.modelData.number)
-                    color: root.ringColor
-                    font.family: appTheme.dataFontFamily
-                    font.pixelSize: appTheme.fontSizeMicro
-                    font.weight: Font.Bold
-                }
-
-                TapHandler {
-                    enabled: !marker.live
-                    acceptedButtons: Qt.RightButton
-                    onTapped: {
-                        if (root.probe)
-                            root.probe.removePin(marker.modelData.number)
-                    }
-                }
-            }
-
-            // Live sample: the chip next to the ring, kept inside the layer.
-            Rectangle {
-                id: chip
-                visible: marker.live && marker.values.valid === true
-                readonly property real gap: 12
-                x: marker.itemPoint.x + gap + width > root.width ? -gap - width : gap
-                y: marker.itemPoint.y + gap + height > root.height ? -gap - height : gap
-                width: chipRow.implicitWidth + 2 * appTheme.spaceXs + 2
-                height: 20
-                radius: appTheme.badgeRadius
-                color: Qt.rgba(appTheme.cardSurfaceColor.r, appTheme.cardSurfaceColor.g,
-                               appTheme.cardSurfaceColor.b, 0.92)
-                border.width: 1
-                border.color: appTheme.cardBorderColor
-
-                Row {
-                    id: chipRow
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: appTheme.spaceXs + 1
-                    spacing: appTheme.spaceXs
+                    width: 10
+                    height: 10
+                    radius: 2
+                    color: marker.values.color !== undefined ? marker.values.color
+                                                             : "transparent"
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.25)
+                }
 
-                    Rectangle {
+                Repeater {
+                    model: 3
+
+                    Text {
+                        required property int index
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 10
-                        height: 10
-                        radius: 2
-                        color: marker.values.color
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.25)
-                    }
-
-                    Repeater {
-                        model: 3
-
-                        Text {
-                            required property int index
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: codeMetrics.advanceWidth
-                            horizontalAlignment: Text.AlignRight
-                            text: String(index === 0 ? marker.values.red
-                                                     : index === 1 ? marker.values.green
-                                                                   : marker.values.blue)
-                            color: root.channelColors[index]
-                            font: codeMetrics.font
-                        }
+                        width: marker.owner ? marker.owner.codeAdvance : 0
+                        horizontalAlignment: Text.AlignRight
+                        text: String(index === 0 ? marker.values.red
+                                                 : index === 1 ? marker.values.green
+                                                               : marker.values.blue)
+                        color: marker.owner ? marker.owner.channelColors[index] : "transparent"
+                        font: marker.owner ? marker.owner.codeFont : Qt.font({})
                     }
                 }
             }
         }
+    }
+
+    Repeater {
+        model: root.probe ? root.probe.pins : null
+
+        delegate: SampleMarker {
+            owner: root
+        }
+    }
+
+    SampleMarker {
+        owner: root
+        entry: root.probe ? root.probe.liveSample : ({})
+        visible: onScreen && root.probe !== null && root.probe.hasLiveSample
     }
 
     TextMetrics {

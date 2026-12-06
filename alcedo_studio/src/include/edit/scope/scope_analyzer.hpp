@@ -99,6 +99,27 @@ struct ScopeProbeValue {
   float blue  = 0.0f;
 };
 
+/**
+ * @brief A host copy of a staged frame for the color probe (#1388).
+ *
+ * The clamped R, G, B of every pixel as 16-bit codes (value * 65535, rounded), four codes per
+ * pixel (R, G, B, unused), row-major. The probe reads its points from it on the GUI thread, so a
+ * pointer move reads its value at once, without the device. The copy is immutable: any thread
+ * may read it while a holder keeps it.
+ */
+struct ScopeProbeImage {
+  int                         width  = 0;
+  int                         height = 0;
+  /// width * height * 4 codes.
+  const std::uint16_t*        codes  = nullptr;
+  /// Keeps @ref codes alive.
+  std::shared_ptr<const void> owner;
+
+  /// The value of @p pixel, as SampleProbes reads it: the mean of the clamped 3 x 3 pixels
+  /// around it that lie in the image. Zero for an empty image.
+  [[nodiscard]] auto          Sample(const ScopeProbePixel& pixel) const -> ScopeProbeValue;
+};
+
 enum class ScopeType : uint32_t {
   Histogram    = 1u << 0,
   Waveform     = 1u << 1,
@@ -286,6 +307,19 @@ class IScopeAnalyzer {
     (void)pixels;
     return {};
   }
+
+  /// The host copy of @p frame, a frame that StageFrame of this analyzer returned (#1388). The
+  /// call waits for the device. Null when the analyzer has no host copies, or cannot read the
+  /// frame any more; the probe then reads its points with SampleProbes.
+  virtual auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> {
+    (void)frame;
+    return nullptr;
+  }
+
+  /// Frees the memory that the analyzer keeps for host copies; a copy that a holder still has
+  /// keeps its own. The probe calls it when it stops reading the frames of this analyzer.
+  virtual void ReleaseProbeImages() {}
 };
 
 class IFinalDisplayFrameProvider {

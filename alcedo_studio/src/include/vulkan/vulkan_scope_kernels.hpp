@@ -38,6 +38,9 @@ inline constexpr std::string_view kProbe          = "scope_probe";
 inline constexpr uint32_t         kProbeGroupSize = 16;
 /// The most points of one probe dispatch.
 inline constexpr uint32_t         kProbeMaxPoints = 5;
+/// The host copy of the color probe (#1388): 16-bit R, G, B codes of every pixel, one invocation
+/// for each pixel (workgroup kGroupSize x kGroupSize).
+inline constexpr std::string_view kProbeImage     = "scope_probe_image";
 
 /// Workgroup 16 x 16 x 1; one invocation for each sample (every `sample_step`-th texel).
 inline constexpr uint32_t         kGroupSize    = 16;
@@ -113,6 +116,14 @@ struct ProbePushConstants {
 };
 static_assert(sizeof(ProbePushConstants) == 64);
 
+/// Push constants of the probe host copy: a uint2 per pixel at `codes` (R | G << 16, then B).
+struct ProbeImagePushConstants {
+  VkDeviceAddress codes  = 0;
+  uint32_t        width  = 0;
+  uint32_t        height = 0;
+};
+static_assert(sizeof(ProbeImagePushConstants) == 16);
+
 template <class PushConstants>
 [[nodiscard]] inline auto Descriptor(std::string_view kernel) -> VulkanKernelDescriptor {
   return {std::string(kernel),
@@ -145,10 +156,14 @@ template <class PushConstants>
   return Descriptor<ProbePushConstants>(kProbe);
 }
 
-/// The descriptors of the six kernels of the group, for the kernel catalog.
-[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 6> {
-  return {HistogramDescriptor(), WaveformDescriptor(),    OverviewDescriptor(),
-          ParadeDescriptor(),    VectorscopeDescriptor(), ProbeDescriptor()};
+[[nodiscard]] inline auto ProbeImageDescriptor() -> VulkanKernelDescriptor {
+  return Descriptor<ProbeImagePushConstants>(kProbeImage);
+}
+
+/// The descriptors of the seven kernels of the group, for the kernel catalog.
+[[nodiscard]] inline auto AllDescriptors() -> std::array<VulkanKernelDescriptor, 7> {
+  return {HistogramDescriptor(),   WaveformDescriptor(), OverviewDescriptor(),  ParadeDescriptor(),
+          VectorscopeDescriptor(), ProbeDescriptor(),    ProbeImageDescriptor()};
 }
 
 }  // namespace alcedo::vulkan::scope_kernels

@@ -136,6 +136,29 @@ class CompositeScopeAnalyzer final : public IScopeAnalyzer {
     return {};
   }
 
+  /// The host copy of the analyzer that staged @p frame.
+  auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> override {
+    for (const auto& analyzer : analyzers_) {
+      if (!analyzer || !analyzer->SupportsProbeSampling()) {
+        continue;
+      }
+      auto image = analyzer->ReadProbeImage(frame);
+      if (image) {
+        return image;
+      }
+    }
+    return nullptr;
+  }
+
+  void ReleaseProbeImages() override {
+    for (const auto& analyzer : analyzers_) {
+      if (analyzer) {
+        analyzer->ReleaseProbeImages();
+      }
+    }
+  }
+
  private:
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers_;
 };
@@ -423,6 +446,35 @@ auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_heigh
   return ScopeProbePixel{
       std::min(static_cast<int>(frame_u * static_cast<float>(frame_width)), frame_width - 1),
       std::min(static_cast<int>(frame_v * static_cast<float>(frame_height)), frame_height - 1)};
+}
+
+auto ScopeProbeImage::Sample(const ScopeProbePixel& pixel) const -> ScopeProbeValue {
+  if (codes == nullptr || width <= 0 || height <= 0) {
+    return {};
+  }
+  constexpr float kScale = 1.0f / 65535.0f;
+  std::uint32_t   red    = 0U;
+  std::uint32_t   green  = 0U;
+  std::uint32_t   blue   = 0U;
+  std::uint32_t   count  = 0U;
+  for (int y = std::max(pixel.y - 1, 0); y <= std::min(pixel.y + 1, height - 1); ++y) {
+    for (int x = std::max(pixel.x - 1, 0); x <= std::min(pixel.x + 1, width - 1); ++x) {
+      const std::uint16_t* texel =
+          codes + (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                   static_cast<std::size_t>(x)) *
+                      4U;
+      red += texel[0];
+      green += texel[1];
+      blue += texel[2];
+      ++count;
+    }
+  }
+  if (count == 0U) {
+    return {};
+  }
+  const float scale = kScale / static_cast<float>(count);
+  return {static_cast<float>(red) * scale, static_cast<float>(green) * scale,
+          static_cast<float>(blue) * scale};
 }
 
 auto ScopeBinOf(float value, int bins) -> int {

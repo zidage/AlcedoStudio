@@ -48,14 +48,24 @@ class EditorScopeControllerTestPeer;
 ///
 /// Color probe (#1388): SetProbePoints gives the points of the probe. While it has points, the
 /// tap of each reading slot stages its content frames also with an empty mask, and the
-/// controller reads the points from the staged frame of the slot (IScopeAnalyzer::SampleProbes)
-/// on the scope worker, apart from the analysis: when the points change and when a new frame is
-/// staged. kPrimarySlot reads while the probe has points; kComparisonSlot also while a
-/// comparison is shown (SetComparisonActive), so one image UV reads side A and side B. One read
-/// per slot is in flight at a time; a change during a read reads the latest points after it.
-/// ProbeReadingsReady gives the readings of a slot. A slot that starts reading asks for a scope
-/// refresh frame when its tap holds no staged frame of the photograph on screen. The analyzer of
-/// kComparisonSlot keeps its device resources while the probe reads it.
+/// controller reads the points from the staged frame of the slot: when the points change and
+/// when a new frame is staged. kPrimarySlot reads while the probe has points; kComparisonSlot
+/// also while a comparison is shown (SetComparisonActive), so one image UV reads side A and side
+/// B. ProbeReadingsReady gives the readings of a slot. A slot that starts reading asks for a
+/// scope refresh frame when its tap holds no staged frame of the photograph on screen. The
+/// analyzer of kComparisonSlot keeps its device resources while the probe reads it.
+///
+/// Host copies: for each new staged frame the probe worker (apart from the scope worker, so a
+/// read never waits for an analysis) asks the analyzer for a host copy of the frame
+/// (IScopeAnalyzer::ReadProbeImage). With a copy, the controller reads the points on the GUI
+/// thread: SetProbePoints gives ProbeReadingsReady before it returns, so a pointer move has its
+/// value in the same event. Until the copy of a new frame is there, the copy of the previous
+/// frame reads the points that lie in its region (the region of a zoom or pan before), and the
+/// copy of the new frame reads them again when it arrives. An analyzer without copies reads the
+/// points on the probe worker (IScopeAnalyzer::SampleProbes): one read per slot is in flight at a
+/// time, and a change during a read reads the latest points after it. The copies go when the
+/// slot stops reading (the analyzer then frees their memory, ReleaseProbeImages) and when the
+/// image changes.
 class EditorScopeController final : public QObject {
   Q_OBJECT
   Q_PROPERTY(
@@ -177,6 +187,10 @@ class EditorScopeController final : public QObject {
     bool          probe_read_pending   = false;
     /// The staged frame of the last probe read.
     std::uint64_t last_probed_frame_id = 0;
+    /// The host copy of a staged frame, with the frame it copies.
+    std::shared_ptr<const alcedo::ScopeProbeImage> probe_image;
+    std::uint64_t                                  probe_image_frame_id = 0;
+    alcedo::FrameRoiRect                           probe_image_roi{};
   };
 
   [[nodiscard]] static auto IsValidSlot(int slot) -> bool { return slot >= 0 && slot < kSlotCount; }
@@ -192,8 +206,22 @@ class EditorScopeController final : public QObject {
   /// read it. The task runs on the scope worker after any work of B in flight.
   void               releaseComparisonAnalyzerIfIdle();
   void               scheduleProbeRead(int slot);
-  void               finishProbeRead(int slot, std::vector<ColorProbeReading> readings,
-                                     std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch);
+  /// Reads the probe points from the host copy of @p slot on this thread and gives the readings
+  /// (ProbeReadingsReady). A copy of an older frame reads only the points in its region. False
+  /// without a copy.
+  auto               readProbesFromImage(int slot) -> bool;
+  /// Drops the host copy of @p slot.
+  void               dropProbeImage(int slot);
+  /// The result of a read on the probe worker: a host copy of the frame @p frame_id, or (an
+  /// analyzer without copies) the @p readings of the points of the read.
+  struct ProbeReadResult {
+    std::shared_ptr<const alcedo::ScopeProbeImage> image;
+    std::uint64_t                                  frame_id = 0;
+    alcedo::FrameRoiRect                           roi{};
+    std::vector<ColorProbeReading>                 readings;
+  };
+  void finishProbeRead(int slot, ProbeReadResult result, std::uint64_t expected_image_identity,
+                       std::uint64_t expected_session_epoch);
   auto               refreshSnapshotNow(int slot) -> bool;
   auto               publishSnapshot(int slot, alcedo::ScopeRenderSnapshot snapshot,
                                      std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch,
@@ -211,6 +239,8 @@ class EditorScopeController final : public QObject {
   std::vector<ColorProbePoint>    probe_points_;
   QTimer                          poll_timer_;
   QThreadPool                     scope_pool_;
+  /// The probe worker: host copies and reads of the probe, never behind an analysis.
+  QThreadPool                     probe_pool_;
   std::uint64_t                   image_identity_    = 0;
   std::uint64_t                   session_epoch_     = 0;
   bool                            visual_active_     = false;

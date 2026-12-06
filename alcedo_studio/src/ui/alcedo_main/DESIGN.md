@@ -911,6 +911,13 @@ sample (at most 4 pins, numbered 1 to 4) and `Shift+P` removes the pins. The sam
 `EditorColorProbeModel` (`editorSession.colorProbe`). The values are the 3 x 3 mean of the
 display-encoded pixels, as 0 to 255 codes.
 
+The markers follow the pointer in the same frame. The values come from a host copy of the
+staged frame (Vulkan), so a pointer move reads its value at once, without the device. The
+viewport markers and the readout chips are stable delegates (`colorProbe.pins` list model,
+`colorProbe.liveSample`): a move updates them in place. The Inspect cards draw the markers on a
+marker layer of their own (`scope_probe::ProbeOverlayItem`), which paints only the area that the
+markers leave and enter; the plot under them is not painted again.
+
 | Item | Rule |
 | --- | --- |
 | Live ring (`EditorColorProbeMarkers.qml`) | 11 px circle, 1.5 px `maskOverlayControlColor` line on a 3 px `maskOverlayControlOutlineColor` line at 60 percent alpha |

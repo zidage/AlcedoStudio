@@ -398,6 +398,8 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     ResetSlots();
     probe_values_.Reset();
     probe_readback_.reset();
+    // A copy that the GUI thread still holds keeps its own memory.
+    probe_image_memory_ = {};
     context_.reset();
     backend_.reset();
   }
@@ -473,7 +475,122 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     return values;
   }
 
+  auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> override {
+    if (!frame || frame.image.backend != GpuBackend::Vulkan) {
+      return nullptr;
+    }
+    const auto* signal =
+        static_cast<const VulkanStagedSignalResource*>(frame.ready_signal.resource.get());
+    if (signal == nullptr || signal->slot_index < 0 || signal->slot_index >= kScopeSlotCount) {
+      return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    ScopeSlot&                  slot = slots_[static_cast<std::size_t>(signal->slot_index)];
+    if (slot.phase == ScopeSlot::Phase::Idle || slot.ready.get() != signal || !backend_ ||
+        slot.staged.Empty()) {
+      return nullptr;
+    }
+    const std::uint32_t width  = slot.staged.Width();
+    const std::uint32_t height = slot.staged.Height();
+    const std::size_t   bytes =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * kProbeImageTexelBytes;
+    auto                                    memory = AcquireProbeImageMemory(bytes);
+
+    const kernels::ProbeImagePushConstants  push{memory.address, width, height};
+    const std::array<VulkanImageBinding, 1> images{
+        VulkanImageBinding{kernels::kInputBinding, &slot.staged}};
+    RecordKernelDispatch(
+        *backend_, *context_, kernels::ProbeImageDescriptor(), images, PushConstantBytes(push),
+        WorkgroupsCovering(width, height, kernels::kGroupSize, kernels::kGroupSize));
+    const auto&           functions = vulkan::VulkanContext::Instance().PipelineDeviceFunctions();
+    const VkCommandBuffer command_buffer = backend_->BeginCommand(*context_);
+    VkMemoryBarrier2      barrier{};
+    barrier.sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_HOST_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+    VkDependencyInfo dependency{};
+    dependency.sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.memoryBarrierCount = 1;
+    dependency.pMemoryBarriers    = &barrier;
+    functions.vkCmdPipelineBarrier2(command_buffer, &dependency);
+    context_->NoteWrite();
+    backend_->SynchronizeRecordedWork(*context_);
+    if (vmaInvalidateAllocation(memory.resource->allocator, memory.resource->allocation, 0,
+                                bytes) != VK_SUCCESS) {
+      return nullptr;
+    }
+
+    auto image    = std::make_shared<ScopeProbeImage>();
+    image->width  = static_cast<int>(width);
+    image->height = static_cast<int>(height);
+    image->codes  = static_cast<const std::uint16_t*>(memory.resource->mapped);
+    image->owner  = memory.resource;
+    return image;
+  }
+
+  void ReleaseProbeImages() override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    probe_image_memory_ = {};
+  }
+
  private:
+  /// Bytes of one pixel of a probe host copy: four 16-bit codes.
+  static constexpr std::size_t kProbeImageTexelBytes = 4U * sizeof(std::uint16_t);
+
+  struct ProbeImageMemory {
+    std::shared_ptr<VulkanReadbackResource> resource;
+    VkDeviceAddress                         address = 0;
+  };
+
+  /// Host-visible memory of at least @p bytes that the probe host copy kernel writes. A memory
+  /// that no ScopeProbeImage holds any more is used again; the GUI thread may still read the
+  /// copy of the previous frame while the next one is written to the other memory.
+  auto AcquireProbeImageMemory(std::size_t bytes) -> ProbeImageMemory {
+    for (auto& memory : probe_image_memory_) {
+      if (memory.resource && memory.resource.use_count() == 1 &&
+          memory.resource->size_bytes >= bytes) {
+        return memory;
+      }
+    }
+    // Replace a free memory that is too small, else one that a copy still holds (the holder
+    // keeps its memory alive until it lets the copy go).
+    auto* target = &probe_image_memory_[0];
+    for (auto& memory : probe_image_memory_) {
+      if (!memory.resource || memory.resource.use_count() == 1) {
+        target = &memory;
+        break;
+      }
+    }
+    auto resource       = std::make_shared<VulkanReadbackResource>();
+    resource->allocator = vulkan::VulkanContext::Instance().PipelineAllocator();
+    VkBufferCreateInfo buffer_info{};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size  = bytes;
+    buffer_info.usage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    VmaAllocationCreateInfo allocation_info{};
+    allocation_info.usage = VMA_MEMORY_USAGE_AUTO;
+    allocation_info.flags =
+        VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    VmaAllocationInfo info{};
+    vulkan::ThrowIfVulkanError(vmaCreateBuffer(resource->allocator, &buffer_info, &allocation_info,
+                                               &resource->buffer, &resource->allocation, &info),
+                               "vmaCreateBuffer(scope probe image)");
+    resource->mapped     = info.pMappedData;
+    resource->size_bytes = bytes;
+    VkBufferDeviceAddressInfo address_info{};
+    address_info.sType  = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    address_info.buffer = resource->buffer;
+    const auto& context = vulkan::VulkanContext::Instance();
+    target->address     = context.PipelineDeviceFunctions().vkGetBufferDeviceAddress(
+        context.PipelineQueue().device, &address_info);
+    target->resource = std::move(resource);
+    return *target;
+  }
+
   /// The backend and the command context of the analyzer; false without a Vulkan context.
   auto EnsureDevice() -> bool {
     if (backend_) {
@@ -694,6 +811,9 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
   // The color probe (#1388): the float4 values of SampleProbes and their host-visible copy.
   VulkanBackend::Buffer                   probe_values_;
   std::shared_ptr<VulkanReadbackResource> probe_readback_;
+  // The memories of the probe host copies (ReadProbeImage): two, so the copy of the next frame
+  // never writes the memory of the copy that the GUI thread reads.
+  std::array<ProbeImageMemory, 2>         probe_image_memory_{};
   std::chrono::steady_clock::time_point  last_stage_time_{};
   uint64_t                               next_generation_     = 1;
   uint64_t                               consumed_generation_ = 0;
