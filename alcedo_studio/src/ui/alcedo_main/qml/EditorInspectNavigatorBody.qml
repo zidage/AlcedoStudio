@@ -86,6 +86,13 @@ Item {
             anchors.fill: parent
             anchors.margins: appTheme.spaceXs
             controller: root.scopeController
+            // Color probe markers (#1388), in the colors of the viewport markers.
+            probeModel: root.editorSession ? root.editorSession.colorProbe : null
+            probeRingColor: appTheme.maskOverlayControlColor
+            probeOutlineColor: appTheme.maskOverlayControlOutlineColor
+            probeFont: Qt.font({ family: appTheme.dataFontFamily,
+                                 pixelSize: appTheme.fontSizeMicro,
+                                 weight: Font.Bold })
             Accessible.ignored: true
         }
 

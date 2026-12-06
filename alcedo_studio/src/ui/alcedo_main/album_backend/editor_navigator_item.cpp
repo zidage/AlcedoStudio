@@ -7,12 +7,21 @@
 #include <qqml.h>
 
 #include <QPainter>
+#include <QPen>
+#include <cmath>
 #include <cstring>
 #include <utility>
 
+#include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 
 namespace alcedo::ui {
+namespace {
+
+// The live sample's crosshair over the Overview: 1 px dashes, 2 px on and 3 px off.
+constexpr qreal kProbeCrosshairAlpha = 0.55;
+
+}  // namespace
 
 EditorNavigatorItem::EditorNavigatorItem(QQuickItem* parent) : QQuickPaintedItem(parent) {
   setAntialiasing(false);
@@ -40,6 +49,53 @@ void EditorNavigatorItem::set_controller(QObject* controller) {
   controller_ = typed_controller;
   emit ControllerChanged();
   sync_snapshot();
+}
+
+auto EditorNavigatorItem::probe_model() const -> QObject* { return probe_model_.data(); }
+
+void EditorNavigatorItem::set_probe_model(QObject* model) {
+  auto* typed_model = qobject_cast<EditorColorProbeModel*>(model);
+  if (probe_model_.data() == typed_model) {
+    return;
+  }
+  if (probe_connection_) {
+    QObject::disconnect(probe_connection_);
+    probe_connection_ = {};
+  }
+  probe_model_ = typed_model;
+  if (typed_model != nullptr) {
+    probe_connection_ =
+        connect(typed_model, &EditorColorProbeModel::SamplesChanged, this, [this] { update(); });
+  }
+  emit ProbeModelChanged();
+  update();
+}
+
+void EditorNavigatorItem::set_probe_ring_color(const QColor& color) {
+  if (probe_style_.ring == color) {
+    return;
+  }
+  probe_style_.ring = color;
+  emit ProbeStyleChanged();
+  update();
+}
+
+void EditorNavigatorItem::set_probe_outline_color(const QColor& color) {
+  if (probe_style_.outline == color) {
+    return;
+  }
+  probe_style_.outline = color;
+  emit ProbeStyleChanged();
+  update();
+}
+
+void EditorNavigatorItem::set_probe_font(const QFont& font) {
+  if (probe_style_.font == font) {
+    return;
+  }
+  probe_style_.font = font;
+  emit ProbeStyleChanged();
+  update();
 }
 
 void EditorNavigatorItem::bind_controller(EditorScopeController* controller) {
@@ -131,6 +187,43 @@ void EditorNavigatorItem::paint(QPainter* painter) {
   }
   painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
   painter->drawImage(image_rect_, image_);
+  paint_probe_markers(painter);
+}
+
+void EditorNavigatorItem::paint_probe_markers(QPainter* painter) const {
+  if (probe_model_.isNull()) {
+    return;
+  }
+  // The Overview is that of photo slot 0; the points are the same in both slots.
+  const auto markers =
+      scope_probe::MarkersOfPoints(*probe_model_, EditorScopeController::kPrimarySlot);
+  if (markers.empty()) {
+    return;
+  }
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  for (const auto& marker : markers) {
+    const QPointF point = scope_probe::NavigatorPoint(image_rect_, marker.u, marker.v);
+    if (marker.live) {
+      QColor line = probe_style_.ring;
+      line.setAlphaF(static_cast<float>(kProbeCrosshairAlpha));
+      QPen pen(line, 1.0);
+      pen.setDashPattern({2.0, 3.0});
+      painter->setOpacity(1.0);
+      painter->setPen(pen);
+      painter->setClipRect(image_rect_);
+      const qreal x = std::round(point.x()) + 0.5;
+      const qreal y = std::round(point.y()) + 0.5;
+      painter->drawLine(QPointF(x, image_rect_.top()), QPointF(x, image_rect_.bottom()));
+      painter->drawLine(QPointF(image_rect_.left(), y), QPointF(image_rect_.right(), y));
+      painter->setClipping(false);
+      scope_probe::PaintLiveRing(painter, point, probe_style_);
+    } else {
+      painter->setOpacity(marker.outside ? scope_probe::kOutsideOpacity : 1.0);
+      scope_probe::PaintPinBadge(painter, point, marker.number, probe_style_);
+    }
+  }
+  painter->restore();
 }
 
 }  // namespace alcedo::ui

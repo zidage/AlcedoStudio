@@ -320,12 +320,16 @@ void EditorScopeController::scheduleProbeRead(int slot) {
   std::vector<ColorProbePoint>         points = probe_points_;
   std::vector<alcedo::ScopeProbePixel> pixels;
   std::vector<int>                     pixel_of_point(points.size(), -1);
+  // The waveform kernels place a pixel at x / (width - 1) across their columns.
+  const float        column_denominator = static_cast<float>(std::max(frame.width - 1, 1));
+  std::vector<float> columns(points.size(), 0.0f);
   for (std::size_t i = 0; i < points.size(); ++i) {
     const auto pixel = alcedo::ScopeProbePixelOfImageUv(points[i].u, points[i].v, frame.width,
                                                         frame.height, frame.source_roi);
     if (pixel) {
       pixel_of_point[i] = static_cast<int>(pixels.size());
       pixels.push_back(*pixel);
+      columns[i] = static_cast<float>(pixel->x) / column_denominator;
     }
   }
   tap.last_probed_frame_id = frame.frame_id;
@@ -338,8 +342,9 @@ void EditorScopeController::scheduleProbeRead(int slot) {
   const auto                      expected_session_epoch  = session_epoch_;
   QPointer<EditorScopeController> receiver(this);
   scope_pool_.start([slot, analyzer, frame, points = std::move(points), pixels = std::move(pixels),
-                     pixel_of_point = std::move(pixel_of_point), in_flight, expected_image_identity,
-                     expected_session_epoch, receiver]() mutable {
+                     pixel_of_point = std::move(pixel_of_point), columns = std::move(columns),
+                     in_flight, expected_image_identity, expected_session_epoch,
+                     receiver]() mutable {
     std::vector<alcedo::ScopeProbeValue> values;
     bool                                 read = true;
     if (!pixels.empty()) {
@@ -360,6 +365,7 @@ void EditorScopeController::scheduleProbeRead(int slot) {
         if (pixel_of_point[i] >= 0) {
           reading.inside = true;
           reading.value  = values[static_cast<std::size_t>(pixel_of_point[i])];
+          reading.column = columns[i];
         }
         readings.push_back(reading);
       }

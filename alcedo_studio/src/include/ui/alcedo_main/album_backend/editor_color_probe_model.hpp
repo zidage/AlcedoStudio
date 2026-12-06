@@ -31,6 +31,9 @@ struct ColorProbeReading {
   ColorProbePoint         point  = {};
   bool                    inside = false;
   alcedo::ScopeProbeValue value  = {};
+  /// Where the pixel of the point lies across the frame, 0 (left column) to 1 (right column):
+  /// x / (frame width - 1), as the waveform kernels place a pixel in their columns.
+  float                   column = 0.0f;
 };
 
 /**
@@ -76,6 +79,8 @@ class EditorColorProbeModel final : public QObject {
     bool                    valid   = false;
     /// The last reading found the point outside the frame of the slot; `value` is older.
     bool                    outside = false;
+    /// The column of the point across the frame of `value` (ColorProbeReading::column).
+    float                   column  = 0.0f;
   };
 
   struct Sample {

@@ -402,6 +402,14 @@ auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_heigh
       std::min(static_cast<int>(frame_v * static_cast<float>(frame_height)), frame_height - 1)};
 }
 
+auto ScopeBinOf(float value, int bins) -> int {
+  if (bins <= 0) {
+    return 0;
+  }
+  const float position = std::clamp(value, 0.0f, 1.0f);
+  return std::min(static_cast<int>(position * static_cast<float>(bins - 1) + 0.5f), bins - 1);
+}
+
 auto ScopeParadeChannelColumns(int parade_width) -> int {
   const int width = parade_width > 0 ? parade_width : ScopeRequest{}.parade_width;
   return std::max(1, width / 3);
@@ -431,11 +439,7 @@ auto ScopeVectorscopeCell(float cb, float cr, int size) -> std::array<int, 2> {
   if (size <= 0) {
     return {0, 0};
   }
-  const auto bin = [size](float value) {
-    const float position = std::clamp(value + 0.5f, 0.0f, 1.0f);
-    return std::min(static_cast<int>(position * static_cast<float>(size - 1) + 0.5f), size - 1);
-  };
-  return {bin(cb), size - 1 - bin(cr)};
+  return {ScopeBinOf(cb + 0.5f, size), size - 1 - ScopeBinOf(cr + 0.5f, size)};
 }
 
 auto BuildScopeVectorscopeRenderData(const std::vector<uint32_t>& counts, int size,

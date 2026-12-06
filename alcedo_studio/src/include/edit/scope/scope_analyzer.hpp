@@ -335,6 +335,11 @@ auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOver
 auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_height,
                               const FrameRoiRect& source_roi) -> std::optional<ScopeProbePixel>;
 
+/// The bin of @p value in @p bins bins: min(int(clamp(value, 0, 1) * (bins - 1) + 0.5), bins - 1);
+/// 0 for fewer than 1 bin. The arithmetic of the scope kernels for a histogram bin, a waveform or
+/// RGB Parade level (counted from the bottom) and column, and a Vectorscope cell.
+auto ScopeBinOf(float value, int bins) -> int;
+
 /// Columns of one channel of the RGB Parade for a request of @p parade_width columns:
 /// parade_width / 3, at least 1. A width below 1 is the default of ScopeRequest.
 auto ScopeParadeChannelColumns(int parade_width) -> int;

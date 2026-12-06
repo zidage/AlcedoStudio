@@ -65,6 +65,16 @@ Item {
             histogramRedColor: root.colHistogramRed
             histogramGreenColor: root.colHistogramGreen
             histogramBlueColor: root.colHistogramBlue
+            // Color probe markers (#1388), in the colors of the viewport markers.
+            probeModel: root.editorSession ? root.editorSession.colorProbe : null
+            probeRingColor: appTheme.maskOverlayControlColor
+            probeOutlineColor: appTheme.maskOverlayControlOutlineColor
+            probeRedColor: appTheme.plotChannelRedColor
+            probeGreenColor: appTheme.plotChannelGreenColor
+            probeBlueColor: appTheme.plotChannelBlueColor
+            probeFont: Qt.font({ family: appTheme.dataFontFamily,
+                                 pixelSize: appTheme.fontSizeMicro,
+                                 weight: Font.Bold })
             Accessible.ignored: true
         }
 

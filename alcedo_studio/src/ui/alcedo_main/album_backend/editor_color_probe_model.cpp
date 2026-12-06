@@ -173,11 +173,12 @@ void EditorColorProbeModel::ApplyReadings(int                                   
     if (reading.inside) {
       const bool same = target.valid && !target.outside && target.value.red == reading.value.red &&
                         target.value.green == reading.value.green &&
-                        target.value.blue == reading.value.blue;
+                        target.value.blue == reading.value.blue && target.column == reading.column;
       if (!same) {
         target.value   = reading.value;
         target.valid   = true;
         target.outside = false;
+        target.column  = reading.column;
         changed        = true;
       }
     } else if (!target.outside) {
