@@ -257,6 +257,8 @@ def_cuda_library(EditScope
     SOURCES ${EDIT_SCOPE_SRCS}
     PUBLIC_DEPS EditGeometry ${ALCEDO_OPENCV_CORE_DEPS}
 )
+# The Vectorscope's luma weights come from the display primaries (#1379).
+target_link_libraries(EditScope PRIVATE ColorEncodingCatalog)
 if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditScope PUBLIC HAVE_CUDA)
     target_include_directories(EditScope PRIVATE ${CUDAToolkit_INCLUDE_DIRS})

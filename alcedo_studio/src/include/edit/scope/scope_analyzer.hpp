@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -76,6 +77,8 @@ struct FinalDisplayFrameView {
 enum class ScopeType : uint32_t {
   Histogram    = 1u << 0,
   Waveform     = 1u << 1,
+  /// The Vectorscope card (#1379): the Cb, Cr density of the display-encoded pixels, with the
+  /// luma weights of the display primaries (ComputeScopeVectorscopeLuma).
   Vectorscope  = 1u << 2,
   Chromaticity = 1u << 3,
   /// A small RGBA8 copy of the whole frame for the Navigator card (#1379): the frame
@@ -96,6 +99,8 @@ struct ScopeRequest {
   int histogram_bins      = 256;
   int waveform_width      = 384;
   int waveform_height     = 192;
+  /// Cells on each side of the square Vectorscope density: Cb from -0.5 (left) to 0.5 (right),
+  /// Cr from 0.5 (top) to -0.5 (bottom).
   int vectorscope_size    = 256;
   int chromaticity_size   = 256;
   /// Long edge of the Overview image. A frame smaller than this keeps its size.
@@ -111,6 +116,8 @@ struct ScopeRequest {
 struct ScopeOutputSet {
   SharedGpuBufferHandle histogram_buffer   = {};
   SharedGpuImageHandle  waveform_image     = {};
+  /// The Vectorscope counts: one uint32 per cell, `vectorscope_size` cells per row, rows packed
+  /// (row_bytes = vectorscope_size * 4). The `format` field of the handle does not apply.
   SharedGpuImageHandle  vectorscope_image  = {};
   SharedGpuImageHandle  chromaticity_image = {};
   /// RGBA8 rows of `overview_width` pixels, packed (row_bytes = overview_width * 4). The `format`
@@ -129,8 +136,11 @@ struct ScopeOutputSet {
   int                   overview_height    = 0;
   int                   parade_width       = 0;
   int                   parade_height      = 0;
+  /// The luma weights of red and blue that the Vectorscope used.
+  float                 vectorscope_luma_red  = 0.0f;
+  float                 vectorscope_luma_blue = 0.0f;
 
-  bool                  histogram_valid    = false;
+  bool                 histogram_valid    = false;
   bool                  waveform_valid     = false;
   bool                  vectorscope_valid  = false;
   bool                  chromaticity_valid = false;
@@ -174,13 +184,32 @@ struct ScopeOverviewRenderData {
   bool                 valid  = false;
 };
 
+/// The luma weights of the display primaries for the Vectorscope: Y = red * R + (1 - red - blue)
+/// * G + blue * B.
+struct ScopeVectorscopeLuma {
+  float red  = 0.2126f;
+  float blue = 0.0722f;
+};
+
+/// The Vectorscope density: `size` x `size` cells, row-major, Cb from -0.5 (left) to 0.5
+/// (right) and Cr from 0.5 (top) to -0.5 (bottom). Each value is log(1 + count) / log(1 + peak)
+/// in [0, 1], so a sparse color still shows next to the pile of neutral pixels. `luma` is the
+/// weights the counts used; the graticule targets take the same weights.
+struct ScopeVectorscopeRenderData {
+  int                  size    = 0;
+  std::vector<float>   density = {};
+  ScopeVectorscopeLuma luma    = {};
+  bool                 valid   = false;
+};
+
 struct ScopeRenderSnapshot {
-  ScopeHistogramRenderData histogram          = {};
-  ScopeWaveformRenderData  waveform           = {};
-  ScopeOverviewRenderData  overview           = {};
+  ScopeHistogramRenderData   histogram          = {};
+  ScopeWaveformRenderData    waveform           = {};
+  ScopeOverviewRenderData    overview           = {};
   /// The RGB Parade in the form of the waveform: the left third holds only R density, the
   /// middle third only G, the right third only B.
-  ScopeWaveformRenderData  parade             = {};
+  ScopeWaveformRenderData    parade             = {};
+  ScopeVectorscopeRenderData vectorscope        = {};
   uint64_t                 generation         = 0;
   uint64_t                 image_identity     = 0;
   uint64_t                 session_epoch      = 0;
@@ -261,6 +290,26 @@ auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOver
 /// Columns of one channel of the RGB Parade for a request of @p parade_width columns:
 /// parade_width / 3, at least 1. A width below 1 is the default of ScopeRequest.
 auto ScopeParadeChannelColumns(int parade_width) -> int;
+
+/// The Vectorscope luma weights of a display encoded in @p space: the Y row of its RGB to XYZ
+/// matrix. A space without usable weights (CIE XYZ) gets the BT.709 weights.
+auto ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace space) -> ScopeVectorscopeLuma;
+
+/// Cb and Cr of a display-encoded R, G, B (each clamped to [0, 1]) with the weights @p luma:
+/// Cb = (B - Y) / (2 (1 - blue)), Cr = (R - Y) / (2 (1 - red)), each in [-0.5, 0.5]. The
+/// arithmetic of the Vectorscope kernels.
+auto ScopeVectorscopeChroma(float red, float green, float blue, const ScopeVectorscopeLuma& luma)
+    -> std::array<float, 2>;
+
+/// The cell {column, row} of @p cb, @p cr in a Vectorscope of @p size cells on each side: column
+/// min(int((cb + 0.5) * (size - 1) + 0.5), size - 1), and the row of Cr counted from the top.
+/// The arithmetic of the Vectorscope kernels.
+auto ScopeVectorscopeCell(float cb, float cr, int size) -> std::array<int, 2>;
+
+/// The Vectorscope density of @p counts (`size` x `size` cells, row-major).
+auto BuildScopeVectorscopeRenderData(const std::vector<uint32_t>& counts, int size,
+                                     const ScopeVectorscopeLuma& luma)
+    -> ScopeVectorscopeRenderData;
 
 inline constexpr float kHistogramPeakReferencePercentile = 0.9f;
 inline constexpr float kHistogramPeakReferenceLimit      = 4.0f;

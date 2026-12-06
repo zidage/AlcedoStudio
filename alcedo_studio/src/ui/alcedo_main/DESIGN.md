@@ -887,6 +887,7 @@ and gain). The default is Navigator + Histogram with the card area on.
 | Heights | Scope well `editorInspectScopeHeight`; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. The page keeps `editorInspectPageHeightMin`: when the column is short, the scope wells shrink to `editorInspectScopeHeightMin` first, and then the card area scrolls |
 | Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
 | RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
+| Vectorscope (`EditorInspectScopeBody.qml`, plot type `vectorscope`) | A scope well with the largest centered square of the plot: Cb to the right, Cr up, with the luma weights of the display primaries. Each trace cell shows the hue it stands for, its alpha the log density. Graticule: the Cb and Cr axes and the circle of the square in `scopeGridColor`; the skin-tone line (123 degrees from +Cb) and 5 px boxes on the 75 percent targets of R, Y, G, C, B, and M in `scopePlotBorderColor`. No baseline. Header value: the gain ("1×" or "2×"), a button that toggles it; 2× shows the middle half, and a target outside the square is not drawn |
 
 Rules:
 
@@ -925,8 +926,8 @@ QPainter-backed waveform density image.
 
 | Token | Use |
 | --- | --- |
-| `scopeGridColor` | Guide lines: histogram zone lines, waveform and RGB Parade level lines |
-| `scopePlotBorderColor` | Plot baseline; RGB Parade dividers |
+| `scopeGridColor` | Guide lines: histogram zone lines, waveform and RGB Parade level lines, Vectorscope axes and circle |
+| `scopePlotBorderColor` | Plot baseline; RGB Parade dividers; Vectorscope skin-tone line and targets |
 | `scopeHistogramRedColor` | Red channel hue |
 | `scopeHistogramGreenColor` | Green channel hue |
 | `scopeHistogramBlueColor` | Blue channel hue |
@@ -939,7 +940,7 @@ a `bgBaseColor` sunken inset with `controlRadiusSmall` corners and no rules. The
 plot sits `spaceSm` inside the well on every side: the `EditorScopeItem` (one plot,
 `plotType`) has a `spaceXs` margin, so its square opaque surface stays inside the
 rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
-`scopePlotBorderColor` baseline is under the plot of every scope card.
+`scopePlotBorderColor` baseline is under the plot of every scope card but the Vectorscope.
 
 - **Histogram.** Each channel is a filled area with a 1.25 px edge line. The
   channels add up (`CompositionMode_Plus`): the hue of each channel tint is

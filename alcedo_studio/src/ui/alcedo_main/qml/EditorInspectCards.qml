@@ -188,7 +188,11 @@ Item {
                     cardsModel: root.cardsModel
                     viewInteraction: root.viewInteraction
                     comparison: root.comparison
-                    valueText: cardDelegate.cardType === "navigator" ? root.navigatorValueText : ""
+                    gain: cardDelegate.model.gain
+                    valueText: cardDelegate.cardType === "navigator"
+                               ? root.navigatorValueText
+                               : (cardDelegate.cardType === "vectorscope"
+                                  ? qsTr("%1×").arg(cardDelegate.model.gain) : "")
                     cardIndex: index
                     typeLabel: root.typeLabel
                     bodyHeight: cardDelegate.scopeCard ? root.scopeBodyHeight

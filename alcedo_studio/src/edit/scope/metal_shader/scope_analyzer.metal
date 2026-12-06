@@ -25,6 +25,15 @@ struct ScopeParadeParams {
   uint stride;
 };
 
+struct ScopeVectorscopeParams {
+  uint  input_width;
+  uint  input_height;
+  uint  sample_step;
+  uint  size;
+  float luma_red;
+  float luma_blue;
+};
+
 struct ScopeOverviewParams {
   uint input_width;
   uint input_height;
@@ -114,6 +123,35 @@ kernel void scope_accumulate_parade(texture2d<float, access::read> input_texture
     atomic_fetch_add_explicit(&parade_counts[(y_bin * params.stride + column) * 4u + channel], 1u,
                               memory_order_relaxed);
   }
+}
+
+// The Vectorscope card (#1379), as scope_accumulate_vectorscope of vulkan_shader/scope.slang: Cb
+// and Cr of the clamped R, G, B with the luma weights of the display primaries, one count in the
+// cell of size x size whose column is Cb + 0.5 and whose row is Cr + 0.5 counted from the bottom.
+kernel void scope_accumulate_vectorscope(texture2d<float, access::read> input_texture [[texture(0)]],
+                                         device atomic_uint* counts [[buffer(0)]],
+                                         constant ScopeVectorscopeParams& params [[buffer(1)]],
+                                         uint2 gid [[thread_position_in_grid]]) {
+  const uint x = gid.x * params.sample_step;
+  const uint y = gid.y * params.sample_step;
+  if (x >= params.input_width || y >= params.input_height || params.size == 0) {
+    return;
+  }
+
+  const float4 pixel = input_texture.read(uint2(x, y));
+  const float3 rgb   = clamp(pixel.rgb, 0.0f, 1.0f);
+  const float  luma  = params.luma_red * rgb.r +
+                      (1.0f - params.luma_red - params.luma_blue) * rgb.g +
+                      params.luma_blue * rgb.b;
+  const float  cb    = (rgb.b - luma) / (2.0f * (1.0f - params.luma_blue));
+  const float  cr    = (rgb.r - luma) / (2.0f * (1.0f - params.luma_red));
+  const float  last  = float(params.size - 1u);
+  const uint   column =
+      min(static_cast<uint>(clamp(cb + 0.5f, 0.0f, 1.0f) * last + 0.5f), params.size - 1u);
+  const uint   level =
+      min(static_cast<uint>(clamp(cr + 0.5f, 0.0f, 1.0f) * last + 0.5f), params.size - 1u);
+  const uint   row   = params.size - 1u - level;
+  atomic_fetch_add_explicit(&counts[row * params.size + column], 1u, memory_order_relaxed);
 }
 
 // The Overview of the Navigator card (#1379), as scope_overview of vulkan_shader/scope.slang: one

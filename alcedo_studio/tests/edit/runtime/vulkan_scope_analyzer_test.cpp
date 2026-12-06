@@ -6,8 +6,9 @@
 // (#1036, phase VK17, decision B9): the histogram and waveform counts of one RGBA32F image. The
 // bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
 // one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
-// the comparison allows a few moved samples and requires equal totals. The Overview and the RGB
-// Parade of the Inspect cards (#1379) have no OpenCL counterpart; their tests check known pixels.
+// the comparison allows a few moved samples and requires equal totals. The Overview, the RGB
+// Parade, and the Vectorscope of the Inspect cards (#1379) have no OpenCL counterpart; their tests
+// check known pixels.
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -273,11 +274,12 @@ TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
   EXPECT_EQ(analyzer->GetLatestOutput().generation, 0U);
 }
 
-/// One Vulkan analysis of a @p width x @p height RGBA32F image; @p read gets its output while the
-/// analyzer still holds it.
+/// One Vulkan analysis of a @p width x @p height RGBA32F image of a display encoded in @p space;
+/// @p read gets its output while the analyzer still holds it.
 void AnalyzeImageOnVulkan(const std::vector<float>& pixels, int width, int height,
                           const ScopeRequest&                               request,
-                          const std::function<void(const ScopeOutputSet&)>& read) {
+                          const std::function<void(const ScopeOutputSet&)>& read,
+                          ColorUtils::ColorSpace space = ColorUtils::ColorSpace::REC709) {
   VulkanBackend        backend;
   VulkanCommandContext context;
   auto                 texture =
@@ -301,6 +303,7 @@ void AnalyzeImageOnVulkan(const std::vector<float>& pixels, int width, int heigh
                                      FrameWriteTargetType::LinearBuffer};
   frame.width                 = width;
   frame.height                = height;
+  frame.display_config.encoding_space = space;
   analyzer->SubmitFrame(analyzer->StageFrame(frame, request), request);
   read(analyzer->GetLatestOutput());
   analyzer->ReleaseResources();
@@ -495,6 +498,202 @@ TEST_F(VulkanScopeParadeTest, EachChannelLandsInItsThirdAtItsLevel) {
   EXPECT_GT(snapshot.parade.rgba[red_cell], 0.0F);
   EXPECT_EQ(snapshot.parade.rgba[red_cell + 1], 0.0F);
   EXPECT_EQ(snapshot.parade.rgba[red_cell + 2], 0.0F);
+}
+
+using VulkanScopeVectorscopeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+/// The Vectorscope counts of one Vulkan analysis, with the output's size and weights.
+struct VectorscopeCounts {
+  std::vector<uint32_t> counts;
+  ScopeOutputSet        output;
+  ScopeRenderSnapshot   snapshot;
+};
+
+auto VectorscopeOnVulkan(const std::vector<float>& pixels, int width, int height, int size,
+                         ColorUtils::ColorSpace space) -> VectorscopeCounts {
+  ScopeRequest request;
+  request.enabled_mask        = static_cast<uint32_t>(ScopeType::Vectorscope);
+  request.vectorscope_size    = size;
+  request.analysis_downsample = 1;
+  request.target_fps          = 0;
+
+  VectorscopeCounts result;
+  AnalyzeImageOnVulkan(
+      pixels, width, height, request,
+      [&](const ScopeOutputSet& output) {
+        result.output = output;
+        if (!output.vectorscope_valid) {
+          return;
+        }
+        const auto* readback = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+            output.vectorscope_image.resource.get());
+        result.counts.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
+        if (readback == nullptr ||
+            !readback->Read(std::as_writable_bytes(std::span(result.counts)))) {
+          result.counts.clear();
+        }
+        result.snapshot = ReadScopeRenderSnapshot(output);
+      },
+      space);
+  return result;
+}
+
+auto CountAt(const VectorscopeCounts& result, int size, const std::array<int, 2>& cell)
+    -> uint32_t {
+  return result.counts[static_cast<std::size_t>(cell[1]) * static_cast<std::size_t>(size) +
+                       static_cast<std::size_t>(cell[0])];
+}
+
+// The Vectorscope (#1379): a 48 x 32 frame of three bands, a 75 percent red, a mid gray, and a
+// blue above 1 (clamped to a pure blue). Each band lands only in its cell: the primaries in the
+// cell of their Cb and Cr, the gray in the center. The density of the fullest cell is 1.
+TEST_F(VulkanScopeVectorscopeTest, PrimariesLandInTheirTargetsAndGrayInTheCenter) {
+  constexpr int      kWidth  = 48;
+  constexpr int      kHeight = 32;
+  constexpr int      kSize   = 129;
+  std::vector<float> pixels(static_cast<std::size_t>(kWidth) * kHeight * 4);
+  for (int y = 0; y < kHeight; ++y) {
+    for (int x = 0; x < kWidth; ++x) {
+      float* pixel = &pixels[(static_cast<std::size_t>(y) * kWidth + x) * 4];
+      if (x < 16) {
+        pixel[0] = 0.75F;
+        pixel[1] = 0.0F;
+        pixel[2] = 0.0F;
+      } else if (x < 32) {
+        pixel[0] = pixel[1] = pixel[2] = 0.5F;
+      } else {
+        pixel[0] = -0.2F;
+        pixel[1] = 0.0F;
+        pixel[2] = 1.3F;
+      }
+      pixel[3] = 1.0F;
+    }
+  }
+
+  const auto result = VectorscopeOnVulkan(pixels, kWidth, kHeight, kSize,
+                                          ColorUtils::ColorSpace::REC709);
+  ASSERT_TRUE(result.output.vectorscope_valid);
+  EXPECT_FALSE(result.output.histogram_valid);
+  EXPECT_FALSE(result.output.waveform_valid);
+  ASSERT_EQ(result.output.vectorscope_size, kSize);
+  ASSERT_EQ(result.counts.size(), static_cast<std::size_t>(kSize) * kSize);
+
+  const ScopeVectorscopeLuma luma{result.output.vectorscope_luma_red,
+                                  result.output.vectorscope_luma_blue};
+  EXPECT_NEAR(luma.red, 0.2126F, 1e-3F);
+  EXPECT_NEAR(luma.blue, 0.0722F, 1e-3F);
+
+  constexpr uint32_t kBand = 16U * kHeight;
+  const auto         red   = ScopeVectorscopeChroma(0.75F, 0.0F, 0.0F, luma);
+  const auto         blue  = ScopeVectorscopeChroma(0.0F, 0.0F, 1.0F, luma);
+  const auto red_cell      = ScopeVectorscopeCell(red[0], red[1], kSize);
+  const auto gray_cell     = ScopeVectorscopeCell(0.0F, 0.0F, kSize);
+  const auto blue_cell     = ScopeVectorscopeCell(blue[0], blue[1], kSize);
+  // Red is up and a little left of the center; pure blue is at the right edge; gray is the center.
+  EXPECT_LT(red_cell[0], kSize / 2);
+  EXPECT_LT(red_cell[1], kSize / 2);
+  EXPECT_EQ(blue_cell[0], kSize - 1);
+  EXPECT_EQ(gray_cell, (std::array<int, 2>{kSize / 2, kSize / 2}));
+  EXPECT_EQ(CountAt(result, kSize, red_cell), kBand);
+  EXPECT_EQ(CountAt(result, kSize, gray_cell), kBand);
+  EXPECT_EQ(CountAt(result, kSize, blue_cell), kBand);
+  std::uint64_t total = 0;
+  for (const uint32_t count : result.counts) {
+    total += count;
+  }
+  EXPECT_EQ(total, 3U * kBand);
+
+  ASSERT_TRUE(result.snapshot.vectorscope.valid);
+  EXPECT_FALSE(result.snapshot.parade.valid);
+  ASSERT_EQ(result.snapshot.vectorscope.size, kSize);
+  const auto density_at = [&](const std::array<int, 2>& cell) {
+    return result.snapshot.vectorscope
+        .density[static_cast<std::size_t>(cell[1]) * kSize + static_cast<std::size_t>(cell[0])];
+  };
+  EXPECT_FLOAT_EQ(density_at(gray_cell), 1.0F);
+  EXPECT_FLOAT_EQ(density_at(red_cell), 1.0F);
+  EXPECT_EQ(density_at({0, 0}), 0.0F);
+}
+
+// The weights follow the display primaries: a BT.2020 display moves a pure green to the cell of
+// its BT.2020 Cb and Cr, and the output reports those weights for the graticule.
+TEST_F(VulkanScopeVectorscopeTest, WeightsFollowTheDisplayPrimaries) {
+  constexpr int      kSize = 256;
+  std::vector<float> pixels(32U * 32U * 4U, 0.0F);
+  for (std::size_t i = 0; i < pixels.size(); i += 4) {
+    pixels[i + 1] = 1.0F;
+    pixels[i + 3] = 1.0F;
+  }
+  const auto result = VectorscopeOnVulkan(pixels, 32, 32, kSize, ColorUtils::ColorSpace::REC2020);
+  ASSERT_TRUE(result.output.vectorscope_valid);
+  const ScopeVectorscopeLuma luma{result.output.vectorscope_luma_red,
+                                  result.output.vectorscope_luma_blue};
+  EXPECT_NEAR(luma.red, 0.2627F, 1e-3F);
+  EXPECT_NEAR(luma.blue, 0.0593F, 1e-3F);
+  const auto green = ScopeVectorscopeChroma(0.0F, 1.0F, 0.0F, luma);
+  EXPECT_EQ(CountAt(result, kSize, ScopeVectorscopeCell(green[0], green[1], kSize)), 32U * 32U);
+  EXPECT_FLOAT_EQ(result.snapshot.vectorscope.luma.red, luma.red);
+}
+
+// Without the Vectorscope bit the analyzer makes no Vectorscope.
+TEST_F(VulkanScopeVectorscopeTest, MaskWithoutTheVectorscopeMakesNone) {
+  std::vector<float> pixels(64U * 64U * 4U, 0.5F);
+  const auto         snapshot = SnapshotOnVulkan(pixels, 64, 64, MakeRequest(1));
+  EXPECT_TRUE(snapshot.histogram.valid);
+  EXPECT_FALSE(snapshot.vectorscope.valid);
+}
+
+TEST(ScopeVectorscopeMathTest, ChromaOfPrimariesAndGray) {
+  const ScopeVectorscopeLuma bt709{};
+  const auto                 red = ScopeVectorscopeChroma(1.0F, 0.0F, 0.0F, bt709);
+  EXPECT_NEAR(red[0], -0.2126F / (2.0F * (1.0F - 0.0722F)), 1e-6F);
+  EXPECT_NEAR(red[1], 0.5F, 1e-6F);
+  const auto blue = ScopeVectorscopeChroma(0.0F, 0.0F, 1.0F, bt709);
+  EXPECT_NEAR(blue[0], 0.5F, 1e-6F);
+  const auto yellow = ScopeVectorscopeChroma(1.0F, 1.0F, 0.0F, bt709);
+  EXPECT_NEAR(yellow[0], -0.5F, 1e-6F);
+  const auto gray = ScopeVectorscopeChroma(0.3F, 0.3F, 0.3F, bt709);
+  EXPECT_NEAR(gray[0], 0.0F, 1e-6F);
+  EXPECT_NEAR(gray[1], 0.0F, 1e-6F);
+  // Values outside [0, 1] are clamped first.
+  EXPECT_EQ(ScopeVectorscopeChroma(1.5F, -1.0F, -1.0F, bt709), red);
+}
+
+TEST(ScopeVectorscopeMathTest, CellsCountCbRightAndCrUp) {
+  EXPECT_EQ(ScopeVectorscopeCell(0.0F, 0.0F, 256), (std::array<int, 2>{128, 127}));
+  EXPECT_EQ(ScopeVectorscopeCell(-0.5F, 0.5F, 256), (std::array<int, 2>{0, 0}));
+  EXPECT_EQ(ScopeVectorscopeCell(0.5F, -0.5F, 256), (std::array<int, 2>{255, 255}));
+  EXPECT_EQ(ScopeVectorscopeCell(0.7F, -0.7F, 256), (std::array<int, 2>{255, 255}));
+}
+
+TEST(ScopeVectorscopeMathTest, LumaWeightsOfTheDisplayPrimaries) {
+  const auto rec709 = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::REC709);
+  EXPECT_NEAR(rec709.red, 0.2126F, 1e-3F);
+  EXPECT_NEAR(rec709.blue, 0.0722F, 1e-3F);
+  const auto p3 = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::P3_D65);
+  EXPECT_NEAR(p3.red, 0.2290F, 1e-3F);
+  EXPECT_NEAR(p3.blue, 0.0793F, 1e-3F);
+  // CIE XYZ has no luma weights of R and B: the BT.709 weights.
+  const auto xyz = ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace::XYZ);
+  EXPECT_FLOAT_EQ(xyz.red, ScopeVectorscopeLuma{}.red);
+  EXPECT_FLOAT_EQ(xyz.blue, ScopeVectorscopeLuma{}.blue);
+}
+
+TEST(ScopeVectorscopeMathTest, DensityIsTheLogOfTheCountAgainstThePeak) {
+  const std::vector<uint32_t> counts = {0U, 1U, 15U, 255U};
+  const auto data = BuildScopeVectorscopeRenderData(counts, 2, ScopeVectorscopeLuma{0.25F, 0.05F});
+  ASSERT_TRUE(data.valid);
+  ASSERT_EQ(data.density.size(), 4U);
+  EXPECT_EQ(data.density[0], 0.0F);
+  EXPECT_NEAR(data.density[1], 1.0F / 8.0F, 1e-6F);
+  EXPECT_NEAR(data.density[2], 0.5F, 1e-6F);
+  EXPECT_FLOAT_EQ(data.density[3], 1.0F);
+  EXPECT_FLOAT_EQ(data.luma.red, 0.25F);
+  EXPECT_FALSE(BuildScopeVectorscopeRenderData(counts, 3, {}).valid);
+  // A frame with no samples is a valid empty plot.
+  const auto empty = BuildScopeVectorscopeRenderData(std::vector<uint32_t>(4, 0U), 2, {});
+  EXPECT_TRUE(empty.valid);
+  EXPECT_EQ(empty.density, std::vector<float>(4, 0.0F));
 }
 
 TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {

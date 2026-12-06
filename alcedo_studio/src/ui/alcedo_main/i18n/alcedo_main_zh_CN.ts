@@ -5983,6 +5983,10 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <source>Close Card</source>
         <translation>关闭卡片</translation>
     </message>
+    <message>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
 </context>
 <context>
     <name>EditorInspectCards</name>
@@ -6021,6 +6025,10 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>FIT</source>
         <translation>适合</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
     </message>
 </context>
 <context>

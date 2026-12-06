@@ -776,6 +776,7 @@ constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
 constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
 constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
 constexpr auto kParadeBit    = static_cast<uint>(ScopeType::RgbParade);
+constexpr auto kVectorscopeBit = static_cast<uint>(ScopeType::Vectorscope);
 
 auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> alcedo::ScopeRenderSnapshot {
   auto snapshot            = MakeValidSnapshot(generation, 42, 3, 30);
@@ -955,6 +956,47 @@ TEST(EditorScopeControllerTest, RgbParadeIsAPlotApartFromTheWaveform) {
   EXPECT_FALSE(controller.has_plot(ScopeType::RgbParade));
   EXPECT_FALSE(controller.snapshot().parade.valid);
   EXPECT_TRUE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// The Vectorscope card (#1379) asks for its plot at the editor's size; the Vectorscope is
+// published with the other plots and leaves the snapshot when its card closes.
+TEST(EditorScopeControllerTest, VectorscopeIsAPlotOfTheMask) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kVectorscopeBit);
+
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  std::vector<ScopeRequest> requests;
+  analyzer->on_submit = [&requests](const FinalDisplayFrameView&, const ScopeRequest& request) {
+    requests.push_back(request);
+  };
+  (void)controller.refreshSnapshot();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front().enabled_mask, kHistogramBit | kVectorscopeBit);
+  EXPECT_EQ(requests.front().vectorscope_size, 256);
+
+  auto snapshot = MakeValidSnapshot(9, 42, 3, 30);
+  snapshot.vectorscope =
+      BuildScopeVectorscopeRenderData(std::vector<uint32_t>{0U, 4U, 0U, 1U}, 2, {});
+  ASSERT_TRUE(peer.PublishSnapshot(snapshot, 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Vectorscope));
+
+  controller.SetScopeMask(kHistogramBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Vectorscope));
+  EXPECT_FALSE(controller.snapshot().vectorscope.valid);
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
   controller.set_visual_active(false);
 }
 

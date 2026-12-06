@@ -52,11 +52,21 @@ struct ScopeParadeParams {
   uint32_t stride;
 };
 
+struct ScopeVectorscopeParams {
+  uint32_t input_width;
+  uint32_t input_height;
+  uint32_t sample_step;
+  uint32_t size;
+  float    luma_red;
+  float    luma_blue;
+};
+
 enum class Kernel : uint32_t {
   Histogram,
   Waveform,
   Overview,
   Parade,
+  Vectorscope,
 };
 
 inline auto HasScopeEnabled(const ScopeRequest& request, ScopeType type) -> bool {
@@ -106,6 +116,8 @@ auto KernelNameFor(Kernel kernel) -> const char* {
       return "scope_overview";
     case Kernel::Parade:
       return "scope_accumulate_parade";
+    case Kernel::Vectorscope:
+      return "scope_accumulate_vectorscope";
   }
 
   throw std::runtime_error("Metal scope analyzer: unknown kernel.");
@@ -162,6 +174,8 @@ struct ScopeSlot {
   std::shared_ptr<scope::metal_detail::MetalBufferResource>       overview        = {};
   // RGB Parade counts (#1379), in the cell layout of the waveform.
   std::shared_ptr<scope::metal_detail::MetalLinearImageResource>  parade          = {};
+  // Vectorscope counts (#1379): one uint per cell, size x size, rows packed.
+  std::shared_ptr<scope::metal_detail::MetalBufferResource>       vectorscope     = {};
   NS::SharedPtr<MTL::CommandBuffer>                               analysis_buffer = nullptr;
   int                                                             histogram_bins  = 0;
   int                                                             waveform_width  = 0;
@@ -170,6 +184,8 @@ struct ScopeSlot {
   int                                                             overview_height = 0;
   int                                                             parade_width    = 0;
   int                                                             parade_height   = 0;
+  int                                                             vectorscope_size = 0;
+  ScopeVectorscopeLuma                                            vectorscope_luma = {};
   uint64_t                                                        generation      = 0;
   uint64_t                                                        image_identity  = 0;
   uint64_t                                                        session_epoch = 0;
@@ -181,6 +197,7 @@ struct ScopeSlot {
     waveform.reset();
     overview.reset();
     parade.reset();
+    vectorscope.reset();
     analysis_buffer = nullptr;
     histogram_bins  = 0;
     waveform_width  = 0;
@@ -189,6 +206,8 @@ struct ScopeSlot {
     overview_height = 0;
     parade_width    = 0;
     parade_height   = 0;
+    vectorscope_size = 0;
+    vectorscope_luma = {};
     generation      = 0;
     image_identity  = 0;
     session_epoch = 0;
@@ -200,16 +219,19 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
  public:
   [[nodiscard]] auto SupportedScopeMask() const -> uint32_t override {
     return kBaseScopeMask | static_cast<uint32_t>(ScopeType::Overview) |
-           static_cast<uint32_t>(ScopeType::RgbParade);
+           static_cast<uint32_t>(ScopeType::RgbParade) |
+           static_cast<uint32_t>(ScopeType::Vectorscope);
   }
 
   void SubmitFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request) override {
-    const bool histogram_enabled = HasScopeEnabled(request, ScopeType::Histogram);
-    const bool waveform_enabled  = HasScopeEnabled(request, ScopeType::Waveform);
-    const bool overview_enabled  = HasScopeEnabled(request, ScopeType::Overview);
-    const bool parade_enabled    = HasScopeEnabled(request, ScopeType::RgbParade);
+    const bool histogram_enabled   = HasScopeEnabled(request, ScopeType::Histogram);
+    const bool waveform_enabled    = HasScopeEnabled(request, ScopeType::Waveform);
+    const bool overview_enabled    = HasScopeEnabled(request, ScopeType::Overview);
+    const bool parade_enabled      = HasScopeEnabled(request, ScopeType::RgbParade);
+    const bool vectorscope_enabled = HasScopeEnabled(request, ScopeType::Vectorscope);
     if (!frame || frame.image.backend != GpuBackend::Metal || request.enabled_mask == 0U ||
-        (!histogram_enabled && !waveform_enabled && !overview_enabled && !parade_enabled)) {
+        (!histogram_enabled && !waveform_enabled && !overview_enabled && !parade_enabled &&
+         !vectorscope_enabled)) {
       return;
     }
 
@@ -271,6 +293,9 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       std::memset(slot->parade->buffer->contents(), 0,
                   static_cast<size_t>(slot->parade_height) * slot->parade->row_bytes);
     }
+    if (slot->vectorscope) {
+      std::memset(slot->vectorscope->buffer->contents(), 0, slot->vectorscope->size_bytes);
+    }
 
     const uint32_t sample_grid_width =
         (params.input_width + params.sample_step - 1U) / params.sample_step;
@@ -313,6 +338,25 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       encoder->setTexture(slot->input_image->texture.get(), 0);
       encoder->setBuffer(slot->parade->buffer.get(), 0, 0);
       encoder->setBytes(&parade_params, sizeof(parade_params), 1);
+      DispatchThreads(encoder.get(), pipeline.get(), sample_grid_width, sample_grid_height);
+      encoder->endEncoding();
+    }
+
+    if (slot->vectorscope && vectorscope_enabled) {
+      slot->vectorscope_luma = ComputeScopeVectorscopeLuma(frame.display_config.encoding_space);
+      const ScopeVectorscopeParams vectorscope_params{
+          params.input_width,
+          params.input_height,
+          params.sample_step,
+          static_cast<uint32_t>(slot->vectorscope_size),
+          slot->vectorscope_luma.red,
+          slot->vectorscope_luma.blue};
+      auto pipeline = GetPipelineState(Kernel::Vectorscope);
+      auto encoder  = NS::RetainPtr(command_buffer->computeCommandEncoder());
+      encoder->setComputePipelineState(pipeline.get());
+      encoder->setTexture(slot->input_image->texture.get(), 0);
+      encoder->setBuffer(slot->vectorscope->buffer.get(), 0, 0);
+      encoder->setBytes(&vectorscope_params, sizeof(vectorscope_params), 1);
       DispatchThreads(encoder.get(), pipeline.get(), sample_grid_width, sample_grid_height);
       encoder->endEncoding();
     }
@@ -398,6 +442,20 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       output.parade_width           = latest_slot->parade_width;
       output.parade_height          = latest_slot->parade_height;
       output.parade_valid           = true;
+    }
+
+    if (latest_slot->vectorscope) {
+      output.vectorscope_image.backend = GpuBackend::Metal;
+      output.vectorscope_image.resource =
+          std::shared_ptr<void>(latest_slot->vectorscope, latest_slot->vectorscope.get());
+      output.vectorscope_image.width     = latest_slot->vectorscope_size;
+      output.vectorscope_image.height    = latest_slot->vectorscope_size;
+      output.vectorscope_image.row_bytes =
+          static_cast<size_t>(latest_slot->vectorscope_size) * sizeof(uint32_t);
+      output.vectorscope_size      = latest_slot->vectorscope_size;
+      output.vectorscope_luma_red  = latest_slot->vectorscope_luma.red;
+      output.vectorscope_luma_blue = latest_slot->vectorscope_luma.blue;
+      output.vectorscope_valid     = true;
     }
 
     if (latest_slot->overview) {
@@ -505,6 +563,20 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       slot.parade.reset();
       slot.parade_width  = 0;
       slot.parade_height = 0;
+    }
+
+    if (HasScopeEnabled(request, ScopeType::Vectorscope)) {
+      const int    size  = ClampPositive(request.vectorscope_size, 256);
+      const size_t bytes = static_cast<size_t>(size) * static_cast<size_t>(size) * sizeof(uint32_t);
+      if (!slot.vectorscope || slot.vectorscope->size_bytes != bytes) {
+        slot.vectorscope             = std::make_shared<scope::metal_detail::MetalBufferResource>();
+        slot.vectorscope->buffer     = MakeSharedBuffer(bytes);
+        slot.vectorscope->size_bytes = bytes;
+      }
+      slot.vectorscope_size = size;
+    } else {
+      slot.vectorscope.reset();
+      slot.vectorscope_size = 0;
     }
 
     const auto overview =

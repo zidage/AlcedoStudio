@@ -5,8 +5,8 @@
 // The kernel group scope (plan #1036, phase VK17): scope_accumulate_histogram_image and
 // scope_accumulate_waveform_image of edit/scope/opencl_shader/scope_analyzer.cl, on the RGBA32F
 // storage image of the final display frame. The names, the binding, and the push constant layouts
-// are in include/vulkan/vulkan_scope_kernels.hpp. scope_accumulate_parade and scope_overview
-// (#1379) have no OpenCL counterpart.
+// are in include/vulkan/vulkan_scope_kernels.hpp. scope_accumulate_parade,
+// scope_accumulate_vectorscope, and scope_overview (#1379) have no OpenCL counterpart.
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
@@ -39,6 +39,16 @@ struct ParadePushConstants {
   uint     sample_step;
   uint     channel_columns;
   uint     rows;
+};
+
+struct VectorscopePushConstants {
+  uint64_t counts;  // uint[size * size], row-major: Cb left to right, Cr top to bottom
+  uint     width;
+  uint     height;
+  uint     sample_step;
+  uint     size;
+  float    luma_red;
+  float    luma_blue;
 };
 
 struct OverviewPushConstants {
@@ -123,6 +133,33 @@ void scope_accumulate_parade(uint3 id: SV_DispatchThreadID, uniform ParadePushCo
     const uint  column = uint(channel) * push.channel_columns + uint(x_bin);
     InterlockedAdd(counts[(uint(y_bin) * pitch_cells + column) * 4u + uint(channel)], 1u);
   }
+}
+
+// The Vectorscope card (#1379): Cb and Cr of the clamped display-encoded R, G, B with the luma
+// weights of the display primaries, Y = luma_red * R + (1 - luma_red - luma_blue) * G +
+// luma_blue * B, Cb = (B - Y) / (2 (1 - luma_blue)), Cr = (R - Y) / (2 (1 - luma_red)). Each
+// sample adds one count to its cell: Cb + 0.5 picks the column, Cr + 0.5 the row from the bottom.
+// The arithmetic of ScopeVectorscopeChroma and ScopeVectorscopeCell in scope_analyzer.cpp.
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void scope_accumulate_vectorscope(uint3 id: SV_DispatchThreadID,
+                                  uniform VectorscopePushConstants push) {
+  const uint x = id.x * push.sample_step;
+  const uint y = id.y * push.sample_step;
+  if (x >= push.width || y >= push.height || push.size == 0u) {
+    return;
+  }
+  const float4 pixel   = input_image[uint2(x, y)];
+  const float3 rgb     = clamp(pixel.xyz, float3(0.0f), float3(1.0f));
+  const float  luma    = push.luma_red * rgb.x + (1.0f - push.luma_red - push.luma_blue) * rgb.y +
+                         push.luma_blue * rgb.z;
+  const float  cb      = (rgb.z - luma) / (2.0f * (1.0f - push.luma_blue));
+  const float  cr      = (rgb.x - luma) / (2.0f * (1.0f - push.luma_red));
+  const int    size    = int(push.size);
+  const int    column  = BinOf(clamp(cb + 0.5f, 0.0f, 1.0f), size);
+  const int    row     = size - 1 - BinOf(clamp(cr + 0.5f, 0.0f, 1.0f), size);
+  uint*        counts  = (uint*)push.counts;
+  InterlockedAdd(counts[uint(row) * push.size + uint(column)], 1u);
 }
 
 // The Overview of the Navigator card (#1379): one invocation for each output pixel. It averages

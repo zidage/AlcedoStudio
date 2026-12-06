@@ -2,18 +2,20 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Alcedo.Main 1.0
 
-// Body of a histogram, waveform, or RGB Parade Inspect card (#1379): the plot well of the
-// scope. The scope controller owns cadence, identity filtering, and the mask;
-// the card area (EditorInspectCards) owns its visualActive. This file owns only
-// the plot type and the theme-token wiring.
+// Body of a histogram, waveform, RGB Parade, or Vectorscope Inspect card (#1379): the
+// plot well of the scope. The scope controller owns cadence, identity filtering, and the
+// mask; the card area (EditorInspectCards) owns its visualActive. This file owns only
+// the plot type, the gain, and the theme-token wiring.
 Item {
     id: root
     objectName: "editorInspectScopeBody"
 
     property var theme: null
     property var editorSession: null
-    // "histogram", "waveform", or "rgbParade" (EditorInspectCardsModel card types).
+    // "histogram", "waveform", "rgbParade", or "vectorscope" (EditorInspectCardsModel card types).
     property string plotType: "histogram"
+    // Vectorscope magnification, 1 or 2 (the card's gain).
+    property int gain: 1
     readonly property var scopeController: editorSession ? editorSession.scopeController : null
     readonly property bool hasData: scopePlot.hasData
     readonly property color colBase: theme ? theme.colBgBase : appTheme.bgBaseColor
@@ -51,6 +53,7 @@ Item {
             anchors.margins: appTheme.spaceXs
             plotPadding: appTheme.spaceSm - appTheme.spaceXs
             plotType: root.plotType
+            gain: root.gain
             controller: root.scopeController
             backgroundColor: root.colBase
             gridColor: root.colGrid

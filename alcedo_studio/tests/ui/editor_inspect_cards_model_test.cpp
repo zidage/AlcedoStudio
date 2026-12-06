@@ -25,6 +25,7 @@ constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
 constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
 constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
 constexpr auto kParadeBit    = static_cast<uint>(ScopeType::RgbParade);
+constexpr auto kVectorscopeBit = static_cast<uint>(ScopeType::Vectorscope);
 
 auto Histogram() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kHistogramType); }
 auto Waveform() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kWaveformType); }
@@ -162,7 +163,12 @@ TEST_F(EditorInspectCardsModelTest, ScopeMaskIsTheUnionOfTheExpandedCards) {
   EXPECT_EQ(model.scope_mask(), kOverviewBit | kWaveformBit | kParadeBit);
   ASSERT_TRUE(model.setCardType(1, Histogram()));
   EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit | kParadeBit);
-  EXPECT_EQ(mask_changes, 9);
+  // The Vectorscope card computes the Vectorscope; its gain changes the plot, not the mask.
+  ASSERT_TRUE(model.setCardType(2, Vectorscope()));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit | kVectorscopeBit);
+  ASSERT_TRUE(model.setCardGain(2, 2));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit | kVectorscopeBit);
+  EXPECT_EQ(mask_changes, 10);
 }
 
 TEST_F(EditorInspectCardsModelTest, AvailableTypesFollowTheAnalyzerMask) {
@@ -176,9 +182,13 @@ TEST_F(EditorInspectCardsModelTest, AvailableTypesFollowTheAnalyzerMask) {
   // Vulkan and Metal also compute the RGB Parade, after the waveform in the menu.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit | kParadeBit),
             (QStringList{Navigator(), Histogram(), Waveform(), RgbParade()}));
-  // The Vectorscope computes nothing yet, so no mask offers it.
-  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(0xFFFFFFFFU),
-            (QStringList{Navigator(), Histogram(), Waveform(), RgbParade()}));
+  // And the Vectorscope, last in the menu.
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit | kParadeBit |
+                                                       kVectorscopeBit),
+            AllTypes());
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(0xFFFFFFFFU), AllTypes());
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kVectorscopeBit),
+            (QStringList{Vectorscope()}));
   EXPECT_TRUE(EditorInspectCardsModel::TypesForScopeMask(0U).isEmpty());
 }
 
@@ -202,7 +212,7 @@ TEST_F(EditorInspectCardsModelTest, LayoutRoundTripsThroughSettings) {
   EXPECT_FALSE(reloaded.area_visible());
   EXPECT_EQ(reloaded.cards(), (std::vector<Card>{Card{Waveform()}, Card{Vectorscope(), false, 2},
                                                  Card{Histogram(), true, 1}}));
-  EXPECT_EQ(reloaded.scope_mask(), kWaveformBit);
+  EXPECT_EQ(reloaded.scope_mask(), kWaveformBit | kVectorscopeBit);
 }
 
 TEST_F(EditorInspectCardsModelTest, LoadKeepsTheRulesAndWritesNothing) {

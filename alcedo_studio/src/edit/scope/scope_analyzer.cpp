@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "color/color_encoding_catalog.hpp"
+
 #ifdef HAVE_CUDA
 #include <cuda_runtime_api.h>
 
@@ -239,6 +241,20 @@ auto ReadVulkanCounts(const SharedGpuImageHandle& image, int width, int height)
 }
 #endif
 
+/// The luma weights the Vectorscope of @p output used.
+[[maybe_unused]] auto VectorscopeLumaOf(const ScopeOutputSet& output) -> ScopeVectorscopeLuma {
+  return {output.vectorscope_luma_red, output.vectorscope_luma_blue};
+}
+
+/// Cells of the Vectorscope of @p output; 0 without a size.
+[[maybe_unused]] auto VectorscopeCells(const ScopeOutputSet& output) -> size_t {
+  if (output.vectorscope_size <= 0) {
+    return 0U;
+  }
+  return static_cast<size_t>(output.vectorscope_size) *
+         static_cast<size_t>(output.vectorscope_size);
+}
+
 [[maybe_unused]] auto MakeOverview(std::vector<uint8_t> rgba, const ScopeOutputSet& output)
     -> ScopeOverviewRenderData {
   ScopeOverviewRenderData data;
@@ -373,6 +389,61 @@ auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOver
 auto ScopeParadeChannelColumns(int parade_width) -> int {
   const int width = parade_width > 0 ? parade_width : ScopeRequest{}.parade_width;
   return std::max(1, width / 3);
+}
+
+auto ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace space) -> ScopeVectorscopeLuma {
+  const auto  matrix = color::RgbToXyzMatrix(ColorUtils::ColorSpaceToGamutId(space));
+  // Row-major: the Y row is the second row.
+  const auto  red    = static_cast<float>(matrix[3]);
+  const auto  blue   = static_cast<float>(matrix[5]);
+  if (!(red > 0.0f) || !(blue > 0.0f) || !(red + blue < 1.0f)) {
+    return {};
+  }
+  return {red, blue};
+}
+
+auto ScopeVectorscopeChroma(float red, float green, float blue, const ScopeVectorscopeLuma& luma)
+    -> std::array<float, 2> {
+  const float r = std::clamp(red, 0.0f, 1.0f);
+  const float g = std::clamp(green, 0.0f, 1.0f);
+  const float b = std::clamp(blue, 0.0f, 1.0f);
+  const float y = luma.red * r + (1.0f - luma.red - luma.blue) * g + luma.blue * b;
+  return {(b - y) / (2.0f * (1.0f - luma.blue)), (r - y) / (2.0f * (1.0f - luma.red))};
+}
+
+auto ScopeVectorscopeCell(float cb, float cr, int size) -> std::array<int, 2> {
+  if (size <= 0) {
+    return {0, 0};
+  }
+  const auto bin = [size](float value) {
+    const float position = std::clamp(value + 0.5f, 0.0f, 1.0f);
+    return std::min(static_cast<int>(position * static_cast<float>(size - 1) + 0.5f), size - 1);
+  };
+  return {bin(cb), size - 1 - bin(cr)};
+}
+
+auto BuildScopeVectorscopeRenderData(const std::vector<uint32_t>& counts, int size,
+                                     const ScopeVectorscopeLuma& luma)
+    -> ScopeVectorscopeRenderData {
+  ScopeVectorscopeRenderData data;
+  const size_t               cells = static_cast<size_t>(std::max(size, 0)) * std::max(size, 0);
+  if (size <= 0 || counts.size() < cells) {
+    return data;
+  }
+  const uint32_t peak = *std::max_element(counts.begin(), counts.begin() + cells);
+  data.size           = size;
+  data.luma           = luma;
+  data.density.resize(cells, 0.0f);
+  if (peak > 0U) {
+    const double scale = 1.0 / std::log1p(static_cast<double>(peak));
+    for (size_t i = 0; i < cells; ++i) {
+      if (counts[i] > 0U) {
+        data.density[i] = static_cast<float>(std::log1p(static_cast<double>(counts[i])) * scale);
+      }
+    }
+  }
+  data.valid = true;
+  return data;
 }
 
 auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapshot {
@@ -515,6 +586,20 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
     }
   }
 
+  if (output.vectorscope_valid && output.vectorscope_image &&
+      output.vectorscope_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
+        output.vectorscope_image.resource.get());
+    const size_t cells = VectorscopeCells(output);
+    if (resource && resource->buffer && cells > 0U &&
+        resource->size_bytes >= cells * sizeof(uint32_t)) {
+      std::vector<uint32_t> counts(cells, 0U);
+      std::memcpy(counts.data(), resource->buffer->contents(), cells * sizeof(uint32_t));
+      snapshot.vectorscope = BuildScopeVectorscopeRenderData(counts, output.vectorscope_size,
+                                                             VectorscopeLumaOf(output));
+    }
+  }
+
   if (output.overview_valid && output.overview_image &&
       output.overview_image.backend == GpuBackend::Metal) {
     const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
@@ -547,6 +632,17 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
       output.parade_image.backend == GpuBackend::Vulkan) {
     snapshot.parade =
         ReadVulkanCounts(output.parade_image, output.parade_width, output.parade_height);
+  }
+  if (output.vectorscope_valid && output.vectorscope_image &&
+      output.vectorscope_image.backend == GpuBackend::Vulkan) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.vectorscope_image.resource.get());
+    std::vector<uint32_t> counts(VectorscopeCells(output), 0U);
+    if (resource != nullptr && !counts.empty() &&
+        resource->Read(std::as_writable_bytes(std::span(counts)))) {
+      snapshot.vectorscope = BuildScopeVectorscopeRenderData(counts, output.vectorscope_size,
+                                                             VectorscopeLumaOf(output));
+    }
   }
   if (output.overview_valid && output.overview_image &&
       output.overview_image.backend == GpuBackend::Vulkan) {
