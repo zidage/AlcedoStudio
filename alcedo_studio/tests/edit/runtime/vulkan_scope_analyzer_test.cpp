@@ -712,7 +712,9 @@ using VulkanScopeProbeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
 /// The probe values of @p pixels of a @p width x @p height RGBA32F image on Vulkan: the image is
 /// staged with an empty scope mask, as the tap stages it for the color probe alone.
 auto ProbeOnVulkan(const std::vector<float>& image_pixels, int width, int height,
-                   const std::vector<ScopeProbePixel>& pixels) -> std::vector<ScopeProbeValue> {
+                   const std::vector<ScopeProbePixel>&     pixels,
+                   const std::shared_ptr<IScopeAnalyzer>& analyzer = CreateVulkanScopeAnalyzer())
+    -> std::vector<ScopeProbeValue> {
   VulkanBackend        backend;
   VulkanCommandContext context;
   auto                 texture =
@@ -721,7 +723,6 @@ auto ProbeOnVulkan(const std::vector<float>& image_pixels, int width, int height
   backend.UploadTexture2D(texture, std::as_bytes(std::span(image_pixels)), context);
   backend.Submit(context);
 
-  auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
   auto                  image = std::make_shared<scope::vulkan_detail::VulkanImageResource>();
   image->image                = texture.Native();
@@ -794,6 +795,27 @@ TEST_F(VulkanScopeProbeTest, ProbeReadsTheClampedMeanOfTheTexelsAroundEachPoint)
     EXPECT_NEAR(values[i].green, sum[1] / count, 1e-6) << i;
     EXPECT_NEAR(values[i].blue, sum[2] / count, 1e-6) << i;
   }
+}
+
+// The editor takes the default analyzer, which joins the analyzers of every backend of the build
+// (Vulkan with CUDA and OpenCL on Windows): it offers the color probe and reads a Vulkan frame.
+TEST_F(VulkanScopeProbeTest, DefaultAnalyzerReadsTheProbeOfAVulkanFrame) {
+  constexpr int      kFrameWidth  = 8;
+  constexpr int      kFrameHeight = 6;
+  std::vector<float> image(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
+  for (std::size_t i = 0; i < image.size(); i += 4) {
+    image[i]     = 0.25F;
+    image[i + 1] = 0.5F;
+    image[i + 2] = 0.75F;
+    image[i + 3] = 1.0F;
+  }
+  const auto analyzer = CreateDefaultScopeAnalyzer();
+  ASSERT_TRUE(analyzer->SupportsProbeSampling());
+  const auto values = ProbeOnVulkan(image, kFrameWidth, kFrameHeight, {{3, 2}}, analyzer);
+  ASSERT_EQ(values.size(), 1U);
+  EXPECT_NEAR(values[0].red, 0.25, 1e-6);
+  EXPECT_NEAR(values[0].green, 0.5, 1e-6);
+  EXPECT_NEAR(values[0].blue, 0.75, 1e-6);
 }
 
 // A frame that the analyzer did not stage (another backend) has no probe values.
