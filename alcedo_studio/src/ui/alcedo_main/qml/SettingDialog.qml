@@ -68,9 +68,8 @@ Dialog {
     property bool aiModelFeedCheckedThisOpening: false
     readonly property bool canCompleteSettings: appModules.interactionPolicy.canRunSemanticGeneration
     readonly property bool acceleratorRestartHintVisible:
-        (pendingAcceleratorBackend.length > 0
-         && pendingAcceleratorBackend !== appModules.project.acceleratorBackend)
-        || appModules.backendStart.restartNeeded
+        pendingAcceleratorBackend.length > 0
+        && pendingAcceleratorBackend !== appModules.project.acceleratorBackend
 
     signal messageRequested(string message)
     signal semanticGenerationBackgroundRequested()
@@ -1042,12 +1041,12 @@ Dialog {
                                         Layout.fillWidth: true
                                         spacing: 10
 
-                                        // Windows starts every session on Vulkan; the list below
-                                        // chooses the fallback backend (#1284).
+                                        // A build with Vulkan starts each session on Vulkan and
+                                        // has no backend choice (#1409).
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 16
-                                            visible: appModules.project.acceleratorChoiceIsFallback
+                                            visible: appModules.project.acceleratorIsVulkanOnly
 
                                             Label {
                                                 Layout.preferredWidth: 160
@@ -1071,12 +1070,11 @@ Dialog {
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 16
+                                            visible: !appModules.project.acceleratorIsVulkanOnly
 
                                             Label {
                                                 Layout.preferredWidth: 160
-                                                text: appModules.project.acceleratorChoiceIsFallback
-                                                      ? qsTr("Fallback backend")
-                                                      : qsTr("Backend")
+                                                text: qsTr("Backend")
                                                 color: dialog.textColor
                                                 font.pixelSize: appTheme.fontSizeTitle
                                                 font.weight: appTheme.fontWeightStrong
@@ -1090,41 +1088,6 @@ Dialog {
                                                 controlHeight: 36
                                                 showResetButton: false
                                                 model: acceleratorComboModel
-                                            }
-                                        }
-
-                                        // The Vulkan start override of "Use <backend> and Restart"
-                                        // (#1300): the reason and the way back to Vulkan.
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 16
-                                            visible: appModules.backendStart.overrideActive
-
-                                            Label {
-                                                Layout.preferredWidth: 160
-                                                text: qsTr("Vulkan")
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeTitle
-                                                font.weight: appTheme.fontWeightStrong
-                                            }
-
-                                            Label {
-                                                objectName: "settingsVulkanOverrideReason"
-                                                Layout.fillWidth: true
-                                                text: appModules.backendStart.overrideReason
-                                                wrapMode: Text.WordWrap
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeBody
-                                                font.weight: appTheme.fontWeightRegular
-                                            }
-
-                                            DialogActionButton {
-                                                objectName: "settingsTryVulkanAgainButton"
-                                                kind: "normal"
-                                                buttonWidth: implicitContentWidth + 36
-                                                buttonHeight: 36
-                                                text: qsTr("Try Vulkan Again")
-                                                onClicked: appModules.backendStart.tryVulkanAgain()
                                             }
                                         }
 

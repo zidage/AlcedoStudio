@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend_start_override.hpp"
+#include "ui/editor_rhi/gpu_driver_identity.hpp"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -384,8 +384,8 @@ auto IsVulkanStartCheckPassSaved(const std::optional<VulkanStartCheckPass>& stor
          stored->app_version == app_version;
 }
 
-auto VulkanStartCheckApplies(const EditorBackendStartChoice& choice) -> bool {
-  return choice.backend == EditorBackend::Vulkan && choice.vulkan_fallback.has_value();
+auto VulkanStartCheckApplies(EditorBackend backend) -> bool {
+  return backend == EditorBackend::Vulkan;
 }
 
 auto EvaluateVulkanStartCheckRun(const ChildProcessRun& run, const std::filesystem::path& program,
@@ -523,12 +523,6 @@ auto RunVulkanStartCheck(QSettings& settings, const VulkanStartCheckOptions& opt
     WriteVulkanStartCheckPass(settings, pass);
   } else {
     ClearVulkanStartCheckPass(settings);
-    VulkanStartOverride value;
-    value.category        = "start_check_failed";
-    value.detail          = result.detail;
-    value.driver_identity = driver_identity;
-    value.app_version     = app_version;
-    WriteVulkanStartOverride(settings, value);
   }
   return result;
 }

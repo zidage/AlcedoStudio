@@ -66,9 +66,11 @@ class ErrorRecordService final : public QObject {
   Q_PROPERTY(QString backendErrorDetail READ backend_error_detail NOTIFY BackendErrorChanged)
   Q_PROPERTY(
       bool backendErrorRetryPossible READ backend_error_retry_possible NOTIFY BackendErrorChanged)
-  /// The shown record is of a start that runs on the fallback backend (IsStartFallbackCategory):
-  /// the dialog offers Continue and Try Vulkan Again.
-  Q_PROPERTY(bool backendErrorAtStart READ backend_error_at_start NOTIFY BackendErrorChanged)
+  /// The application log file of this session, shown in the backend error dialog (#1409).
+  Q_PROPERTY(QString logFilePath READ log_file_path NOTIFY BackendErrorChanged)
+  /// The release page of the last release with the CUDA, OpenCL, and Metal backends
+  /// (kLastMultiBackendReleaseUrl), linked in the backend error dialog (#1409).
+  Q_PROPERTY(QString lastMultiBackendReleaseUrl READ last_multi_backend_release_url CONSTANT)
 
  public:
   /// The time after a notice in which a function record of the same category is logged only.
@@ -103,7 +105,8 @@ class ErrorRecordService final : public QObject {
   [[nodiscard]] auto backend_error_title() const -> QString;
   [[nodiscard]] auto backend_error_detail() const -> QString;
   [[nodiscard]] auto backend_error_retry_possible() const -> bool;
-  [[nodiscard]] auto backend_error_at_start() const -> bool;
+  [[nodiscard]] auto log_file_path() const -> QString;
+  [[nodiscard]] auto last_multi_backend_release_url() const -> QString;
 
   /// The record of the shown backend dialog, or null.
   [[nodiscard]] auto shown_backend_record() const -> const ErrorRecord* {

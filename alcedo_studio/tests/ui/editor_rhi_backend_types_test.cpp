@@ -123,183 +123,56 @@ TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
 #endif
 }
 
-// The fallback of a failed Vulkan start (#1284): on Windows the saved CUDA or OpenCL choice, else
-// OpenCL; on macOS Metal (VK24).
-TEST(EditorBackendDefaultTest, VulkanFallbackIsTheSavedChoice) {
-#if defined(_WIN32) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Cuda), EditorBackend::Cuda);
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::OpenCl), EditorBackend::OpenCl);
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Vulkan), EditorBackend::OpenCl);
-  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::OpenCl);
-#elif defined(_WIN32) && defined(HAVE_OPENCL)
-  // A saved CUDA choice that this build cannot host is not a fallback.
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Cuda), EditorBackend::OpenCl);
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::OpenCl), EditorBackend::OpenCl);
-  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::OpenCl);
-#elif defined(__APPLE__) && defined(HAVE_METAL)
-  EXPECT_EQ(VulkanFallbackBackend(EditorBackend::Vulkan), EditorBackend::Metal);
-  EXPECT_EQ(VulkanFallbackBackend(std::nullopt), EditorBackend::Metal);
-#else
-  GTEST_SKIP() << "No fallback backend in this build.";
-#endif
-}
-
-// Windows with Vulkan: every start without --editor-backend uses Vulkan, and the saved choice is
-// its fallback (#1284).
-TEST(EditorBackendDefaultTest, WindowsStartsVulkanWithTheSavedChoiceAsFallback) {
-#if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
-  ASSERT_TRUE(VulkanStartsEverySession());
-  struct Case {
-    std::optional<EditorBackend> saved;
-    EditorBackend                fallback;
-  };
-  const Case cases[] = {
-      {std::nullopt, EditorBackend::OpenCl},
-      {EditorBackend::Vulkan, EditorBackend::OpenCl},
-      {EditorBackend::Cuda, EditorBackend::Cuda},
-      {EditorBackend::OpenCl, EditorBackend::OpenCl},
-  };
-  for (const Case& c : cases) {
-    const auto choice = ChooseEditorBackendForStart(std::nullopt, c.saved, false);
+// #1409: a build with Vulkan starts every session without --editor-backend on Vulkan, whatever the
+// saved choice names. The start has one backend; no start tries a second one.
+TEST(EditorBackendDefaultTest, VulkanBuildStartsVulkanWhateverTheSavedChoice) {
+  if (!VulkanStartsEverySession()) {
+    GTEST_SKIP() << "Needs a build with Vulkan.";
+  }
+  for (const auto saved :
+       {std::optional<EditorBackend>{}, std::optional{EditorBackend::Vulkan},
+        std::optional{EditorBackend::Cuda}, std::optional{EditorBackend::OpenCl},
+        std::optional{EditorBackend::Metal}}) {
+    const auto choice = ChooseEditorBackendForStart(std::nullopt, saved);
     ASSERT_TRUE(choice.has_value());
     EXPECT_EQ(choice->backend, EditorBackend::Vulkan);
     EXPECT_EQ(choice->source, EditorBackendSource::Default);
-    EXPECT_EQ(choice->vulkan_fallback, c.fallback);
   }
-#else
-  GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
-#endif
 }
 
-// A command line backend is used as given, with no fallback, also against a saved choice.
+// A build without Vulkan uses the saved choice, then the platform default.
+TEST(EditorBackendDefaultTest, BuildWithoutVulkanUsesTheSavedChoice) {
+  if (VulkanStartsEverySession()) {
+    GTEST_SKIP() << "Needs a build without Vulkan.";
+  }
+  const auto saved = ChooseEditorBackendForStart(std::nullopt, EditorBackend::OpenCl);
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->backend, EditorBackend::OpenCl);
+  EXPECT_EQ(saved->source, EditorBackendSource::Settings);
+  const auto no_saved = ChooseEditorBackendForStart(std::nullopt, std::nullopt);
+  EXPECT_EQ(no_saved.has_value(), DefaultEditorBackendForPlatform().has_value());
+}
+
+// A command line backend is used as given, also against a saved choice.
 TEST(EditorBackendDefaultTest, CommandLineBackendIsUsedAsGiven) {
   for (const EditorBackend given :
        {EditorBackend::Vulkan, EditorBackend::OpenCl, EditorBackend::Cuda, EditorBackend::Metal}) {
-    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::OpenCl, false);
+    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::OpenCl);
     ASSERT_TRUE(choice.has_value());
     EXPECT_EQ(choice->backend, given);
     EXPECT_EQ(choice->source, EditorBackendSource::CommandLine);
-    EXPECT_FALSE(choice->vulkan_fallback.has_value());
   }
 }
 
 // ALDRT plan, decision D1: ALDRT has no Metal kernel, so macOS starts every session on Vulkan
-// (MoltenVK) and the saved choice, Metal, is the start fallback, as on Windows (#1284).
-TEST(EditorBackendDefaultTest, MacDefaultBackendIsVulkanAndTheStartFallbackIsMetal) {
-#if defined(__APPLE__) && defined(HAVE_METAL) && defined(HAVE_VULKAN)
+// (MoltenVK).
+TEST(EditorBackendDefaultTest, MacDefaultBackendIsVulkan) {
+#if defined(__APPLE__) && defined(HAVE_VULKAN)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
   EXPECT_TRUE(VulkanStartsEverySession());
-  for (const auto saved : {std::optional<EditorBackend>{}, std::optional{EditorBackend::Metal},
-                           std::optional{EditorBackend::Vulkan}}) {
-    const auto choice = ChooseEditorBackendForStart(std::nullopt, saved, false);
-    ASSERT_TRUE(choice.has_value());
-    EXPECT_EQ(choice->backend, EditorBackend::Vulkan);
-    EXPECT_EQ(choice->source, EditorBackendSource::Default);
-    EXPECT_EQ(choice->vulkan_fallback, EditorBackend::Metal);
-    EXPECT_EQ(EditorBackendStartCandidates(*choice),
-              (std::vector<EditorBackend>{EditorBackend::Vulkan, EditorBackend::Metal}));
-  }
-  // "Use Metal and Restart" (#1300) starts on Metal.
-  const auto overridden = ChooseEditorBackendForStart(std::nullopt, std::nullopt, true);
-  ASSERT_TRUE(overridden.has_value());
-  EXPECT_EQ(overridden->backend, EditorBackend::Metal);
-  EXPECT_EQ(overridden->source, EditorBackendSource::StartOverride);
 #else
-  GTEST_SKIP() << "Needs a macOS build with Metal and Vulkan.";
+  GTEST_SKIP() << "Needs a macOS build with Vulkan.";
 #endif
-}
-
-// #1301: a Vulkan start tries Vulkan, the saved fallback, then the other fallback backend.
-TEST(EditorBackendStartChainTest, VulkanStartTriesTheOtherFallbackAfterTheSavedOne) {
-#if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
-  const auto saved_cuda = ChooseEditorBackendForStart(std::nullopt, EditorBackend::Cuda, false);
-  ASSERT_TRUE(saved_cuda.has_value());
-  EXPECT_EQ(EditorBackendStartCandidates(*saved_cuda),
-            (std::vector{EditorBackend::Vulkan, EditorBackend::Cuda, EditorBackend::OpenCl}));
-  const auto no_saved = ChooseEditorBackendForStart(std::nullopt, std::nullopt, false);
-  ASSERT_TRUE(no_saved.has_value());
-  EXPECT_EQ(EditorBackendStartCandidates(*no_saved),
-            (std::vector{EditorBackend::Vulkan, EditorBackend::OpenCl, EditorBackend::Cuda}));
-  // The start override starts the fallback and still has the other one.
-  const auto override_start = ChooseEditorBackendForStart(std::nullopt, EditorBackend::Cuda, true);
-  ASSERT_TRUE(override_start.has_value());
-  EXPECT_EQ(EditorBackendStartCandidates(*override_start),
-            (std::vector{EditorBackend::Cuda, EditorBackend::OpenCl}));
-  EXPECT_EQ(OtherFallbackBackend(EditorBackend::Cuda), EditorBackend::OpenCl);
-  EXPECT_EQ(OtherFallbackBackend(EditorBackend::OpenCl), EditorBackend::Cuda);
-  EXPECT_FALSE(OtherFallbackBackend(EditorBackend::Vulkan).has_value());
-#else
-  GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
-#endif
-}
-
-// #1301: --editor-backend reports its own error; it has no other candidate.
-TEST(EditorBackendStartChainTest, CommandLineBackendIsTheOnlyCandidate) {
-  for (const EditorBackend given :
-       {EditorBackend::Vulkan, EditorBackend::OpenCl, EditorBackend::Cuda, EditorBackend::Metal}) {
-    const auto choice = ChooseEditorBackendForStart(given, EditorBackend::Cuda, false);
-    ASSERT_TRUE(choice.has_value());
-    EXPECT_EQ(EditorBackendStartCandidates(*choice), std::vector{given});
-  }
-}
-
-// The acceptance case of #1301: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device), the
-// saved fallback is CUDA, and CUDA cannot start: the start comes up on OpenCL.
-TEST(EditorBackendStartChainTest, SavedCudaThatCannotStartGivesOpenClAfterVulkan) {
-  std::vector<EditorBackend> tried;
-  const auto                 result = StartFirstEditorBackend(
-      {EditorBackend::Vulkan, EditorBackend::Cuda, EditorBackend::OpenCl},
-      [&tried](EditorBackend backend) -> std::string {
-        tried.push_back(backend);
-        switch (backend) {
-          case EditorBackend::Vulkan:
-            return "no Vulkan device matches ALCEDO_VULKAN_DEVICE=no-such-device";
-          case EditorBackend::Cuda:
-            return "CUDA adapter discovery failed";
-          default:
-            return {};
-        }
-      });
-  EXPECT_EQ(result.backend, EditorBackend::OpenCl);
-  EXPECT_EQ(tried, (std::vector{EditorBackend::Vulkan, EditorBackend::Cuda, EditorBackend::OpenCl}));
-  ASSERT_EQ(result.failures.size(), 2U);
-  EXPECT_EQ(result.failures[0].backend, EditorBackend::Vulkan);
-  EXPECT_EQ(result.failures[1].backend, EditorBackend::Cuda);
-  EXPECT_EQ(result.failures[1].error, "CUDA adapter discovery failed");
-
-  const auto none = StartFirstEditorBackend(
-      {EditorBackend::Vulkan}, [](EditorBackend) -> std::string { return "failed"; });
-  EXPECT_FALSE(none.backend.has_value());
-  ASSERT_EQ(none.failures.size(), 1U);
-}
-
-// #1301: the failures that a GUI start gives the process it starts again on the next backend.
-TEST(EditorBackendStartChainTest, StartFailuresRoundTripThroughTheEnvironmentText) {
-  const std::vector<EditorBackendStartFailure> failures{
-      {EditorBackend::Vulkan, "QVulkanInstance::create failed\tline\r\nend"},
-      {EditorBackend::Cuda, "CUDA adapter discovery failed"},
-  };
-  const std::string text = EncodeEditorBackendStartFailures(failures);
-  EXPECT_EQ(text,
-            "vulkan\tQVulkanInstance::create failed line  end\ncuda\tCUDA adapter discovery "
-            "failed\n");
-  const auto decoded = DecodeEditorBackendStartFailures(text + "no_backend\tskipped\nmalformed\n");
-  ASSERT_EQ(decoded.size(), 2U);
-  EXPECT_EQ(decoded[0].backend, EditorBackend::Vulkan);
-  EXPECT_EQ(decoded[0].error, "QVulkanInstance::create failed line  end");
-  EXPECT_EQ(decoded[1], failures[1]);
-  EXPECT_TRUE(DecodeEditorBackendStartFailures("").empty());
-
-  EXPECT_EQ(WithoutFailedEditorBackends(
-                {EditorBackend::Vulkan, EditorBackend::Cuda, EditorBackend::OpenCl}, decoded),
-            std::vector{EditorBackend::OpenCl});
-}
-
-TEST(EditorBackendDefaultTest, RecordedVulkanFallbackReasonIsReadable) {
-  RecordVulkanFallback("no Vulkan 1.3 device");
-  EXPECT_EQ(VulkanFallbackReason(), "no Vulkan 1.3 device");
-  RecordVulkanFallback({});
-  EXPECT_TRUE(VulkanFallbackReason().empty());
 }
 
 TEST(EditorBackendActiveTest, SetActiveEditorBackendIsReadable) {

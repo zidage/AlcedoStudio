@@ -40,8 +40,8 @@ struct HeadlessHostOptions {
   /// `--session-dir <dir>`. Empty selects `DefaultAutomationSessionDir()`.
   QString                                  session_dir;
   /// `--editor-backend vulkan|opencl|cuda|metal`, used as given. Empty selects
-  /// editor_rhi::ChooseEditorBackendForStart: on Windows Vulkan, falling back to the saved CUDA or
-  /// OpenCL choice (OpenCL without one) when Vulkan cannot start (#1284).
+  /// editor_rhi::ChooseEditorBackendForStart: Vulkan in a build with Vulkan. A start that fails
+  /// returns its error and starts no second backend (#1409).
   std::optional<editor_rhi::EditorBackend> editor_backend;
   /// `--batch-backend vulkan`: export and thumbnails on Vulkan in a development build (#1036,
   /// phase VK17). Empty selects the saved setting, then the editor backend.

@@ -32,38 +32,34 @@ If the requested path cannot be implemented, **fail with the real error** and st
 
 ### GPU backends
 
-Windows renders with Vulkan (user decisions 2026-11-28 and 2026-11-29, tracking issue #1036, plan
-`docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md`). macOS renders with Vulkan
-through MoltenVK from ALDRT phase AL4 (user decision D1 of 2026-12-03, #1348): ALDRT, the default
-display transform, has no Metal kernel.
+Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
+`docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
+Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). CUDA, OpenCL, and
+Metal compute leave the build in the phases of that plan.
 
-- A new GPU operator needs a Vulkan implementation. A Metal, CUDA, or OpenCL implementation is
-  not required. On CUDA or OpenCL a plan that contains such an operator fails with an error that
+- A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
+  implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
   names the operator and the backend; it does not use a substitute.
-- CUDA and OpenCL are deprecated (archive phases VK23 and VK22); Settings shows them as
-  `CUDA (Deprecated)` and `OpenCL (Deprecated)`. OpenCL stays as the start fallback of Vulkan in
-  this release. On macOS Settings shows Metal as `Metal (Deprecated)`; it is the start fallback of
-  Vulkan there, and a saved Metal choice is the fallback only (Vulkan starts every session). This start fallback is the only authorized backend fallback:
-  a saved or default Vulkan choice starts on the Settings fallback when the Vulkan start fails
-  (the context check, or a device start after it), and on the other fallback backend of the build
-  when that one cannot start either (#1301). `--editor-backend=vulkan` and every render failure
-  report the real error.
+- A start uses one backend: Vulkan in a build with Vulkan, or the backend that `--editor-backend`
+  names (#1409). A start that fails (the Vulkan start check, the Vulkan context, the Qt Quick device
+  of the window) reports the real error with the log file and the link to the last release with
+  the CUDA, OpenCL, and Metal backends, and ends with a nonzero exit code; the headless host returns
+  the error record to its caller. No start tries a second backend, and no start override or
+  candidate chain exists. Do not add one.
 - The only authorized render retry: a Vulkan render that fails out of device memory releases the
   GPU caches of its renderer and runs one more time with the same request (#1301). Its second
   failure reports the real error.
-- A backend error record opens the backend error dialog (#1299, #1300). Its "Use <backend> and
-  Restart" is the user's choice, not a fallback: it writes the Vulkan start override, and the
-  starts without `--editor-backend` use the Settings fallback until the GPU driver or the
-  application version changes, or until "Try Vulkan Again" in Settings > Acceleration.
-- The Vulkan start check (#1302) is part of the start fallback: before the first Vulkan start of a
-  GPU driver and application version, `alcedo-gpu-check --vulkan` runs in a child process. A
-  crash, the 30 s time limit, or a failed test writes the Vulkan start override with the category
-  `start_check_failed` and starts on the fallback backend; no second fallback path exists.
-- The Vulkan session marker (#1303) is part of the start fallback: a GUI start on Vulkan writes
-  it before the Vulkan context, and the first editor frame or a clean exit without a photo removes
-  it. A start that finds it writes the Vulkan start override with the category
-  `previous_session_crashed` and starts on the fallback backend. The headless host and
-  `alcedo-cli` sessions write no marker.
+- A backend error record opens the backend error dialog (#1299): the error, the log file, a
+  Previous Release button that opens the release page of the last release with the three
+  backends, and Quit. No action of the dialog starts another backend.
+- The Vulkan start check (#1302) runs in a child process before each Vulkan start that has no saved
+  pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 30 s
+  time limit, or a failed test ends the start with the record `start_check_failed`; a failure
+  stores nothing, so the next start runs the check again.
+- The Vulkan session marker (#1303): a GUI start on Vulkan writes it before the Vulkan context,
+  and the first editor frame or a clean exit without a photo removes it. A start that finds it logs
+  the record `previous_session_crashed`, removes it, and starts on Vulkan again. Phase VO2 (#1410)
+  removes the marker. The headless host and `alcedo-cli` sessions write no marker.
 - ALDRT has a Vulkan implementation only (plan `aldrt_display_transform_plan.md`, #1343). On
   Metal, OpenCL, and CUDA a plan with ALDRT (method ALDRT, and the Negative Scan form of Film
   Print, which shows through ALDRT) fails before any GPU start with the error

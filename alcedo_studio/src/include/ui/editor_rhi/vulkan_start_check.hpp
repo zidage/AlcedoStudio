@@ -21,15 +21,14 @@ namespace alcedo::editor_rhi {
 // The Vulkan start check (#1302). Before the first Vulkan start, the start runs
 // `alcedo-gpu-check --vulkan` in a child process: it creates the device, compiles each pipeline,
 // renders the built-in Bayer image through the Develop pass, tests the result, and writes the
-// pipeline cache file (#1289). A crash of the child, the time limit, or a failed test makes the
-// start use the fallback backend.
+// pipeline cache file (#1289). A crash of the child, the time limit, or a failed test ends the
+// start with the error record start_check_failed (#1409): the GUI start shows the start failure
+// dialog and exits with a nonzero code, and the headless host returns the record to its caller.
 //
-// The result is saved per GPU driver identity (CurrentGpuDriverIdentity: the GPU names and their
-// driver versions) and application version:
-// - a passed check under gpu/vulkanStartCheck/; a start with the same two values starts no child;
-// - a failed check as the Vulkan start override (#1300) with the category start_check_failed, so
-//   the starts that follow use the fallback backend until the driver or the application version
-//   changes, or until "Try Vulkan Again". The start of the check reports the error record.
+// A passed check is saved per GPU driver identity (CurrentGpuDriverIdentity: the GPU names and
+// their driver versions) and application version under gpu/vulkanStartCheck/; a start with the
+// same two values starts no child. A failed check saves nothing, so the next start runs the check
+// again.
 
 // The time limit of the child: it must hold for a slow integrated GPU with a cold driver cache.
 inline constexpr std::chrono::milliseconds kVulkanStartCheckTimeLimit{30000};
@@ -85,9 +84,9 @@ void ClearVulkanStartCheckPass(QSettings& settings);
                                                std::string_view driver_identity,
                                                std::string_view app_version) -> bool;
 
-// True when a start with @p choice runs the check: a Vulkan choice with a fallback backend. A
-// --editor-backend=vulkan start has no fallback and runs no check.
-[[nodiscard]] auto VulkanStartCheckApplies(const EditorBackendStartChoice& choice) -> bool;
+// True when a start on @p backend runs the check: each start on Vulkan, also with
+// --editor-backend=vulkan (#1409).
+[[nodiscard]] auto VulkanStartCheckApplies(EditorBackend backend) -> bool;
 
 struct VulkanStartCheckResult {
   enum class State {
@@ -130,8 +129,8 @@ struct VulkanStartCheckOptions {
 [[nodiscard]] auto VulkanStartCheckProgram() -> std::filesystem::path;
 
 // Runs the check unless @p settings has a pass for @p driver_identity and @p app_version. A pass is
-// saved; a failure writes the Vulkan start override with the category start_check_failed and the
-// detail of the result, and removes a saved pass.
+// saved; a failure removes a saved pass and writes nothing else. The caller reports the record
+// start_check_failed with the detail of the result.
 [[nodiscard]] auto RunVulkanStartCheck(QSettings& settings, const VulkanStartCheckOptions& options,
                                        const std::string& driver_identity,
                                        const std::string& app_version) -> VulkanStartCheckResult;

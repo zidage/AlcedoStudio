@@ -57,14 +57,12 @@ struct EditorStartupResult {
 
 // Creates the VulkanContext of the process with the editor display (Windows: the display device
 // and the device extensions of Qt Quick; macOS: the exported MTLDevice), when it does not exist.
-// Needs no QGuiApplication, so a start can call it before the application exists and still choose
-// OpenGL for the OpenCL fallback (VulkanFallbackBackend). ApplyEditorBackendBeforeWindow(Vulkan)
-// calls it too. Returns the error, or an empty string.
+// Needs no QGuiApplication, so a start can call it before the application exists.
+// ApplyEditorBackendBeforeWindow(Vulkan) calls it too. Returns the error, or an empty string.
 [[nodiscard]] auto PrepareVulkanEditorContext() -> std::string;
 
-// The part of the start of @p backend that needs no QGuiApplication (#1301), so a start can choose
-// the next backend while it can still set the attributes of QApplication (OpenCL needs
-// Qt::AA_ShareOpenGLContexts before the application exists):
+// The part of the start of @p backend that needs no QGuiApplication (#1301), so a start reports a
+// failure of the backend before the application exists:
 // - Vulkan: PrepareVulkanEditorContext;
 // - CUDA (Windows): the CUDA adapter discovery and its DXGI adapter;
 // - OpenCL and Metal: nothing; their start needs the application.

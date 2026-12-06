@@ -19,8 +19,9 @@ namespace alcedo::editor_rhi {
 // under gpu/vulkanSessionMarker/, before it creates the Vulkan context. The session removes it when
 // the first editor frame shows, and at a clean exit of a session that opened no photo. A start that
 // finds it knows that the last Vulkan session ended in a crash or a hang of the GPU driver before
-// that point: the start writes the Vulkan start override with the category
-// `previous_session_crashed` and starts on the fallback backend.
+// that point: the start logs the record `previous_session_crashed`, removes the marker, and starts
+// on Vulkan again. Vulkan is the only start backend (#1409); phase VO2 of the Vulkan-only plan
+// (#1410) removes the marker.
 //
 // The headless host and alcedo-cli sessions write no marker (a script can stop them at any time)
 // and leave a stored one for the next GUI start.
@@ -48,7 +49,7 @@ enum class VulkanSessionMarkerState {
 };
 
 // The state of @p stored for the current driver identity and application version. A driver change
-// is checked first, as for the Vulkan start override.
+// is checked first.
 [[nodiscard]] auto EvaluateVulkanSessionMarker(const std::optional<VulkanSessionMarker>& stored,
                                                std::string_view current_driver_identity,
                                                std::string_view current_app_version)
@@ -58,10 +59,9 @@ enum class VulkanSessionMarkerState {
 
 // What a GUI start did with the stored marker.
 enum class VulkanSessionMarkerAction {
-  None,         // no marker is stored
-  Removed,      // the marker ended (driver, version), or the start is not a Vulkan start
-  Kept,         // a start with --editor-backend: the marker stays for the next start
-  UseFallback,  // the start uses the fallback backend; the start override is written
+  None,     // no marker is stored
+  Removed,  // the marker ended (driver, version), or the start reported a Crashed marker
+  Kept,     // a start with --editor-backend: the marker stays for the next start
 };
 
 [[nodiscard]] auto ToString(VulkanSessionMarkerAction action) -> const char*;
@@ -70,8 +70,6 @@ struct VulkanSessionMarkerResolution {
   VulkanSessionMarkerState           state  = VulkanSessionMarkerState::None;
   VulkanSessionMarkerAction          action = VulkanSessionMarkerAction::None;
   std::optional<VulkanSessionMarker> marker;  // the stored value, also when it was removed
-  // The Vulkan start override that the start wrote (action UseFallback).
-  std::optional<VulkanStartOverride> written_override;
 };
 
 // The detail text of the `previous_session_crashed` record of @p marker.
@@ -79,12 +77,9 @@ struct VulkanSessionMarkerResolution {
 
 // The marker rule of a GUI start, after ChooseEditorBackendForStart:
 // - an ended marker (EvaluateVulkanSessionMarker) is removed;
-// - a Crashed marker and a start without --editor-backend whose choice is Vulkan with a fallback
-//   backend: the start writes the Vulkan start override (category `previous_session_crashed`,
-//   detail PreviousSessionCrashedDetail, this driver identity and version), removes the marker,
-//   and uses the fallback backend (UseFallback);
-// - a Crashed marker and another start without --editor-backend (an active start override, a
-//   saved backend that is not Vulkan) removes the marker: that start is not on Vulkan;
+// - a Crashed marker and a start without --editor-backend: the marker is removed (Removed); the
+//   caller logs the record `previous_session_crashed` with PreviousSessionCrashedDetail, and the
+//   start uses its backend as chosen;
 // - a start with --editor-backend keeps it (a Vulkan start writes its own marker over it).
 [[nodiscard]] auto ResolveVulkanSessionMarker(QSettings&                      settings,
                                               const EditorBackendStartChoice& choice,

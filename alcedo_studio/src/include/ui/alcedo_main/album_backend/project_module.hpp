@@ -64,8 +64,9 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_PROPERTY(QVariantList recentProjects READ RecentProjects NOTIFY RecentProjectsChanged)
   Q_PROPERTY(QVariantList acceleratorOptions READ AcceleratorOptions NOTIFY AcceleratorStateChanged)
   Q_PROPERTY(QString acceleratorBackend READ AcceleratorBackend NOTIFY AcceleratorStateChanged)
-  // True when every start uses Vulkan and acceleratorBackend is its fallback backend (#1284).
-  Q_PROPERTY(bool acceleratorChoiceIsFallback READ AcceleratorChoiceIsFallback NOTIFY
+  // True when each start uses Vulkan (a build with Vulkan, #1409): Settings shows the backend in
+  // use and no backend list. The saved value of the list stays as it is.
+  Q_PROPERTY(bool acceleratorIsVulkanOnly READ AcceleratorIsVulkanOnly NOTIFY
                  AcceleratorStateChanged)
   Q_PROPERTY(
       QString acceleratorBackendInUse READ AcceleratorBackendInUse NOTIFY AcceleratorStateChanged)
@@ -128,7 +129,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   QVariantList RecentProjects() const { return recent_projects_; }
   QVariantList AcceleratorOptions() const { return accelerator_options_; }
   QString      AcceleratorBackend() const { return accelerator_backend_key_; }
-  bool         AcceleratorChoiceIsFallback() const { return accelerator_choice_is_fallback_; }
+  bool         AcceleratorIsVulkanOnly() const { return accelerator_is_vulkan_only_; }
   /// The display label of the backend of this process (@ref accelerator_preference).
   QString      AcceleratorBackendInUse() const;
   QString      AcceleratorWarning() const {
@@ -280,7 +281,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   bool                         vulkan_backend_available_    = false;
   bool                         metal_backend_available_     = false;
   // Windows with Vulkan (#1284): the list holds the fallback backends of the Vulkan start.
-  bool                                        accelerator_choice_is_fallback_ = false;
+  bool                                        accelerator_is_vulkan_only_ = false;
   i18n::LocalizedText          task_status_text_{};
   int                          task_progress_       = 0;
   bool                         task_cancel_visible_ = false;

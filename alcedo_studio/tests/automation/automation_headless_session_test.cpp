@@ -137,11 +137,12 @@ TEST_F(AutomationHeadlessSessionTest, StartPingStopRemovesSessionFile) {
   EXPECT_FALSE(QFile::exists(session_file));
 }
 
-// #1301: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device), the saved fallback is CUDA,
-// and CUDA cannot start (CUDA_VISIBLE_DEVICES=-1): the host tries the other fallback backend and
-// comes up on OpenCL. The start check of #1302 runs first and takes Vulkan out of the start.
-TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAfterVulkan) {
-#if defined(_WIN32) && defined(HAVE_VULKAN) && defined(HAVE_OPENCL) && defined(HAVE_CUDA)
+// #1409: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device) and the saved choice names
+// CUDA: the host starts no second backend, returns the error, and the session does not start.
+TEST_F(AutomationHeadlessSessionTest, VulkanThatCannotStartEndsTheStart) {
+  if (!editor_rhi::VulkanStartsEverySession()) {
+    GTEST_SKIP() << "this build starts no session on Vulkan";
+  }
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
   const QString settings_dir = dir.filePath(QStringLiteral("settings"));
@@ -153,37 +154,28 @@ TEST_F(AutomationHeadlessSessionTest, SavedCudaThatCannotStartComesUpOnOpenClAft
   }
   const QString     log_path = dir.filePath(QStringLiteral("host.log"));
   const QStringList session_options{"--session-dir", dir.filePath(QStringLiteral("sessions")),
-                                    "--session", "ci-chain", "--json"};
+                                    "--session", "ci-one-start", "--json"};
   // alcedo-cli and the host inherit the environment of this process.
   qputenv("ALCEDO_VULKAN_DEVICE", "no-such-device");
-  qputenv("CUDA_VISIBLE_DEVICES", "-1");
   const CliRun start = RunCli(
       session_options +
-      QStringList{"session", "start", "--headless", "--create", dir.path() + ",chain_project",
+      QStringList{"session", "start", "--headless", "--create", dir.path() + ",one_start_project",
                   "--settings-dir", settings_dir, "--log-file", log_path, "--host-binary",
                   QStringLiteral(ALCEDO_MAIN_PATH)});
   qunsetenv("ALCEDO_VULKAN_DEVICE");
-  qunsetenv("CUDA_VISIBLE_DEVICES");
-  ASSERT_EQ(start.exit_code, 0) << start.stderr_text.toStdString();
-  EXPECT_EQ(RunCli(session_options + QStringList{"session", "stop"}).exit_code, 0);
+  EXPECT_NE(start.exit_code, 0) << start.stderr_text.toStdString();
 
   const QString log = ReadText(log_path);
-  EXPECT_TRUE(log.contains(QStringLiteral("editor.backend=opencl"))) << log.toStdString();
-  EXPECT_TRUE(log.contains(QStringLiteral("error_record category=start_check_failed")))
+  EXPECT_TRUE(log.contains(QStringLiteral("editor.backend.start_failed backend=vulkan")))
       << log.toStdString();
-  EXPECT_TRUE(log.contains(QRegularExpression(QStringLiteral(
-      "editor\\.backend\\.start_failed backend=cuda error_record category=device_create_failed"))))
-      << log.toStdString();
-#else
-  GTEST_SKIP() << "Needs a Windows build with Vulkan, OpenCL, and CUDA.";
-#endif
+  EXPECT_FALSE(log.contains(QStringLiteral("editor.backend="))) << log.toStdString();
 }
 
-/// Starts a headless session without --editor-backend in the settings folder of @p dir, stops it,
-/// and returns its log (the headless log is written at the exit). @p fault: the test switch of the
-/// Vulkan start check child, or null.
-auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, const char* fault)
-    -> QString {
+/// Starts a headless session without --editor-backend in the settings folder of @p dir, stops it
+/// when it started, and returns its log (the headless log is written at the exit). @p fault: the
+/// test switch of the Vulkan start check child, or null. @p expect_start: the session starts.
+auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, const char* fault,
+                         bool expect_start = true) -> QString {
   const QString     session_dir = dir.filePath(QStringLiteral("sessions"));
   const QString     log_path    = dir.filePath(log_name);
   const QStringList session_options{"--session-dir", session_dir, "--session", "ci", "--json"};
@@ -198,8 +190,12 @@ auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, cons
       QStringList{"session", "start", "--headless", "--create", dir.path() + ",check_project"} +
       host_options);
   qunsetenv(editor_rhi::kVulkanStartCheckTestFaultVariable);
-  EXPECT_EQ(start.exit_code, 0) << start.stderr_text.toStdString();
-  EXPECT_EQ(RunCli(session_options + QStringList{"session", "stop"}).exit_code, 0);
+  if (expect_start) {
+    EXPECT_EQ(start.exit_code, 0) << start.stderr_text.toStdString();
+    EXPECT_EQ(RunCli(session_options + QStringList{"session", "stop"}).exit_code, 0);
+  } else {
+    EXPECT_NE(start.exit_code, 0) << start.stderr_text.toStdString();
+  }
   return ReadText(log_path);
 }
 
@@ -207,40 +203,39 @@ auto BackendLine(editor_rhi::EditorBackend backend) -> QString {
   return QStringLiteral("editor.backend=") + QLatin1String(editor_rhi::ToString(backend));
 }
 
-// #1302: a Vulkan start check child that crashes or returns a wrong image gives the fallback
-// backend and the start_check_failed record; the next start uses the fallback through the start
-// override and starts no child.
-TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckStartsOnTheFallbackBackend) {
-  const auto fallback = editor_rhi::VulkanFallbackBackend(std::nullopt);
-  if (!editor_rhi::VulkanStartsEverySession() || !fallback.has_value()) {
-    GTEST_SKIP() << "this build starts no session on Vulkan with a fallback backend";
+// #1302, #1409: a Vulkan start check child that crashes or returns a wrong image ends the start
+// with the start_check_failed record and no second backend. The failure stores nothing, so the
+// next start runs the check again and starts on Vulkan.
+TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckEndsTheStart) {
+  if (!editor_rhi::VulkanStartsEverySession()) {
+    GTEST_SKIP() << "this build starts no session on Vulkan";
   }
   for (const char* fault : {"crash", "wrong_image"}) {
     SCOPED_TRACE(fault);
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
-    const QString first = StartAndStopReadLog(dir, QStringLiteral("first.log"), fault);
+    const QString first =
+        StartAndStopReadLog(dir, QStringLiteral("first.log"), fault, /*expect_start=*/false);
     EXPECT_TRUE(first.contains(QStringLiteral("vulkan.start_check result=failed")))
         << first.toStdString();
-    EXPECT_TRUE(first.contains(QStringLiteral("error_record category=start_check_failed")))
+    EXPECT_TRUE(first.contains(QStringLiteral(
+        "editor.backend.start_failed backend=vulkan error_record category=start_check_failed")))
         << first.toStdString();
-    EXPECT_TRUE(first.contains(BackendLine(*fallback))) << first.toStdString();
+    EXPECT_FALSE(first.contains(QStringLiteral("editor.backend="))) << first.toStdString();
 
     const QString second = StartAndStopReadLog(dir, QStringLiteral("second.log"), nullptr);
-    EXPECT_TRUE(second.contains(
-        QStringLiteral("editor.backend.start_override state=active category=start_check_failed")))
+    EXPECT_TRUE(second.contains(QStringLiteral("vulkan.start_check result=passed")))
         << second.toStdString();
-    EXPECT_FALSE(second.contains(QStringLiteral("vulkan.start_check"))) << second.toStdString();
-    EXPECT_TRUE(second.contains(BackendLine(*fallback))) << second.toStdString();
+    EXPECT_TRUE(second.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+        << second.toStdString();
   }
 }
 
 // #1302: a passed check is saved; the second start with the same GPU driver and application
 // version starts no child and uses Vulkan.
 TEST_F(AutomationHeadlessSessionTest, PassedVulkanStartCheckIsSavedForTheNextStart) {
-  if (!editor_rhi::VulkanStartsEverySession() ||
-      !editor_rhi::VulkanFallbackBackend(std::nullopt).has_value()) {
-    GTEST_SKIP() << "this build starts no session on Vulkan with a fallback backend";
+  if (!editor_rhi::VulkanStartsEverySession()) {
+    GTEST_SKIP() << "this build starts no session on Vulkan";
   }
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

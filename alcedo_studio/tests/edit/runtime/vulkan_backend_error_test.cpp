@@ -115,7 +115,7 @@ TEST_F(VulkanBackendErrorTest, PipelineThatDoesNotCompileGivesItsBackendRecord) 
   EXPECT_EQ(record.category, ErrorCategory::PipelineCompileFailed) << record.detail;
   EXPECT_EQ(record.scope, ErrorScope::Backend);
   EXPECT_EQ(record.actions,
-            (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+            (std::vector{ErrorAction::Quit, ErrorAction::CopyDetails}));
 }
 
 TEST_F(VulkanBackendErrorTest, LostDeviceGivesItsBackendRecord) {

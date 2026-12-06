@@ -4,8 +4,8 @@
 
 // The Vulkan start check (#1302) with alcedo-gpu-check on the GPU of this computer: a pass is
 // saved and writes the pipeline cache file; the test switch that makes the child crash, hang, or
-// return a wrong image gives a failure and the start override, so the start uses the fallback
-// backend.
+// return a wrong image gives a failure that stores nothing, so the start ends with the record
+// start_check_failed (#1409).
 
 #include <gtest/gtest.h>
 
@@ -18,7 +18,6 @@
 #include <optional>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "ui/editor_rhi/vulkan_start_check.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
@@ -46,20 +45,15 @@ class VulkanStartCheckGpuTest : public ::testing::Test {
 
   void TearDown() override { qunsetenv(kVulkanStartCheckTestFaultVariable); }
 
-  /// A run with the test switch @p fault; expects a failure with the start override.
+  /// A run with the test switch @p fault; expects a failure that stores nothing.
   auto RunWithFault(const char* fault) -> VulkanStartCheckResult {
     qputenv(kVulkanStartCheckTestFaultVariable, fault);
     const auto result = RunVulkanStartCheck(*settings_, options_, kDriver, kAppVersion);
     qunsetenv(kVulkanStartCheckTestFaultVariable);
     std::printf("%s: %s\n", fault, VulkanStartCheckLogLine(result, kDriver).c_str());
     EXPECT_EQ(result.state, VulkanStartCheckResult::State::Failed) << result.detail;
-    const auto stored = ReadVulkanStartOverride(*settings_);
-    EXPECT_TRUE(stored.has_value()) << fault;
-    if (stored.has_value()) {
-      EXPECT_EQ(stored->category, ErrorCategoryToken(ErrorCategory::StartCheckFailed));
-      EXPECT_EQ(stored->detail, result.detail);
-    }
-    EXPECT_FALSE(ReadVulkanStartCheckPass(*settings_).has_value());
+    EXPECT_TRUE(settings_->allKeys().isEmpty()) << fault;
+    EXPECT_FALSE(result.detail.empty()) << fault;
     return result;
   }
 
@@ -74,7 +68,6 @@ TEST_F(VulkanStartCheckGpuTest, PassIsSavedAndTheSecondStartRunsNoChild) {
   ASSERT_EQ(first.state, VulkanStartCheckResult::State::Passed) << first.detail;
   EXPECT_FALSE(first.device.empty());
   EXPECT_FALSE(first.driver.empty());
-  EXPECT_FALSE(ReadVulkanStartOverride(*settings_).has_value());
 
   // The check wrote the pipeline cache file of the device for the application start (#1289).
   bool cache_file = false;

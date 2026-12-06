@@ -1292,6 +1292,10 @@
         <translation>日志文件：%1</translation>
     </message>
     <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
+    </message>
+    <message>
         <source>AI Denoise model not installed</source>
         <translation>未安装 AI 降噪模型</translation>
     </message>
@@ -5755,16 +5759,12 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>退出</translation>
     </message>
     <message>
-        <source>Use %1 and Restart</source>
-        <translation>使用 %1 并重启</translation>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
     </message>
     <message>
-        <source>Try Vulkan Again</source>
-        <translation>重新尝试 Vulkan</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>继续</translation>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
 </context>
 <context>

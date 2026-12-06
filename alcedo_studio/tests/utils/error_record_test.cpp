@@ -21,7 +21,7 @@ TEST(ErrorRecordTest, VulkanDeviceLostTextGivesBackendRecordWithoutRetry) {
   EXPECT_EQ(record.category, ErrorCategory::DeviceLost);
   EXPECT_EQ(record.scope, ErrorScope::Backend);
   EXPECT_FALSE(record.retry_possible);
-  EXPECT_EQ(record.actions, (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+  EXPECT_EQ(record.actions, (std::vector{ErrorAction::Quit, ErrorAction::CopyDetails}));
   EXPECT_EQ(record.detail, message);
 }
 
@@ -183,7 +183,7 @@ TEST(ErrorRecordTest, SmallestRenderOutOfDeviceMemoryHasTheBackendScope) {
   EXPECT_EQ(record.category, ErrorCategory::OutOfDeviceMemory);
   EXPECT_EQ(record.scope, ErrorScope::Backend);
   EXPECT_FALSE(record.retry_possible);
-  EXPECT_EQ(record.actions, (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+  EXPECT_EQ(record.actions, (std::vector{ErrorAction::Quit, ErrorAction::CopyDetails}));
   EXPECT_EQ(record.detail, smallest);
 }
 
@@ -211,13 +211,6 @@ TEST(ErrorRecordTest, BackendStartFailureIsADeviceCreationFailure) {
                 "VK_ERROR_INITIALIZATION_FAILED (-3)")
                 .category,
             ErrorCategory::PipelineCompileFailed);
-}
-
-TEST(ErrorRecordTest, StartFallbackCategoriesAreTheStartCheckAndTheCrashMarker) {
-  EXPECT_TRUE(IsStartFallbackCategory(ErrorCategory::StartCheckFailed));
-  EXPECT_TRUE(IsStartFallbackCategory(ErrorCategory::PreviousSessionCrashed));
-  EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceLost));
-  EXPECT_FALSE(IsStartFallbackCategory(ErrorCategory::DeviceCreateFailed));
 }
 
 // #1304: a path with its own category keeps a known text in its category (a backend error opens

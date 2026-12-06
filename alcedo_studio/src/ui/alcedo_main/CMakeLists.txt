@@ -119,16 +119,6 @@ def_library(ErrorRecordService
     PRIVATE_DEPS AppDiagnostics
 )
 
-# "Use <backend> and Restart" of the backend error dialog and "Try Vulkan Again" (#1300).
-def_library(BackendStartService
-    SOURCES
-        "${ALCEDO_UI_SHELL_ROOT}/album_backend/backend_start_service.cpp"
-        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/backend_start_service.hpp"
-    PUBLIC_DEPS Qt6::Core ErrorRecordService EditorRhiBackendTypes EditorBackendStartOverride
-                EditorBackendStartCheck
-    PRIVATE_DEPS AppDiagnostics
-)
-
 # The change notifications of the mounted directories (mounted_folder_plan.md, MF7, P11).
 set(MOUNT_DIRECTORY_WATCHER_SRCS
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/mount_directory_watcher_qt.cpp"
@@ -460,7 +450,10 @@ target_link_libraries(AlbumBackendLib
         UiLocalization
         BackgroundTaskController
         ErrorRecordService
-        BackendStartService
+        # The start of main.cpp and the headless host: the Vulkan start check (#1302), the session
+        # marker (#1303), and the removal of the start override of older versions (#1409).
+        EditorBackendStartCheck
+        EditorBackendStartState
         AgentControlOwner
         MountScanCoordinator
         DisplayProfileReadout

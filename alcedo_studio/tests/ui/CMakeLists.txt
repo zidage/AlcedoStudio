@@ -677,10 +677,6 @@ alcedo_register_test_target(AgentControlOwnerTest ui)
 def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
 alcedo_register_test_target(ErrorRecordServiceTest ui)
 
-# "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
-def_ui_test(BackendStartServiceTest backend_start_service_test.cpp)
-alcedo_register_test_target(BackendStartServiceTest ui)
-
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 
@@ -746,24 +742,22 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
 
-# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage. The
-# Vulkan session marker of the GUI start (#1303).
-add_executable(EditorBackendStartOverrideTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
+# The Vulkan session marker of the GUI start (#1303).
+add_executable(VulkanSessionMarkerTest
     ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
 )
-target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(EditorBackendStartOverrideTest PRIVATE
-    EditorBackendStartOverride
+target_include_directories(VulkanSessionMarkerTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(VulkanSessionMarkerTest PRIVATE
+    EditorBackendStartState
     GTest::gtest_main
     Qt6::Core
 )
-alcedo_ui_gtest_discover_tests(EditorBackendStartOverrideTest
-    TEST_PREFIX "EditorBackendStartOverrideTest.")
-alcedo_register_test_target(EditorBackendStartOverrideTest ui)
+alcedo_ui_gtest_discover_tests(VulkanSessionMarkerTest TEST_PREFIX "VulkanSessionMarkerTest.")
+alcedo_register_test_target(VulkanSessionMarkerTest ui)
 
-# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, the start
-# override of a failure, and the child run with a shell child.
+# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, a failure that
+# stores nothing (#1409), the removal of the start override of older versions, and the child run
+# with a shell child.
 add_executable(VulkanStartCheckTest
     ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_test.cpp
 )

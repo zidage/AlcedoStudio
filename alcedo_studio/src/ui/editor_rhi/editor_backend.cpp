@@ -4,10 +4,8 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-#include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <cstring>
 #include <mutex>
 #include <utility>
 
@@ -15,16 +13,6 @@ namespace alcedo::editor_rhi {
 namespace {
 
 std::atomic<int> g_active_backend{-1};
-
-auto VulkanFallbackMutex() -> std::mutex& {
-  static std::mutex mutex;
-  return mutex;
-}
-
-auto VulkanFallbackReasonStorage() -> std::string& {
-  static std::string reason;
-  return reason;
-}
 
 std::atomic<bool> g_editor_photo_opened{false};
 
@@ -223,204 +211,27 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 }
 
 auto VulkanStartsEverySession() -> bool {
-  // macOS too from ALDRT phase AL4 (decision D1): a saved Metal choice is the fallback only, since
-  // a document with ALDRT, the default method, does not render on Metal.
+  // macOS too from ALDRT phase AL4 (decision D1). The start on Vulkan has no second backend
+  // (#1409): a Vulkan start that fails reports its error and ends.
   return IsBackendAvailableInThisBuild(EditorBackend::Vulkan);
 }
 
-auto VulkanFallbackBackend(std::optional<EditorBackend> saved) -> std::optional<EditorBackend> {
-#if defined(__APPLE__)
-  // A macOS Vulkan start that cannot start uses Metal (VK24, ALDRT phase AL4).
-  (void)saved;
-  if (IsBackendAvailableInThisBuild(EditorBackend::Metal)) {
-    return EditorBackend::Metal;
-  }
-  return std::nullopt;
-#else
-  // The saved CUDA or OpenCL choice is the fallback (#1284); a saved Vulkan choice or no saved
-  // value falls back to OpenCL.
-  if (saved.has_value() && (*saved == EditorBackend::Cuda || *saved == EditorBackend::OpenCl) &&
-      IsBackendAvailableInThisBuild(*saved)) {
-    return saved;
-  }
-  for (const EditorBackend candidate : {EditorBackend::OpenCl, EditorBackend::Cuda}) {
-    if (IsBackendAvailableInThisBuild(candidate)) {
-      return candidate;
-    }
-  }
-  return std::nullopt;
-#endif
-}
-
 auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
-                                 std::optional<EditorBackend> saved, bool vulkan_start_override)
+                                 std::optional<EditorBackend> saved)
     -> std::optional<EditorBackendStartChoice> {
   if (command_line.has_value()) {
-    return EditorBackendStartChoice{*command_line, EditorBackendSource::CommandLine, std::nullopt};
+    return EditorBackendStartChoice{*command_line, EditorBackendSource::CommandLine};
   }
-  EditorBackendStartChoice choice{};
   if (VulkanStartsEverySession()) {
-    choice.backend = EditorBackend::Vulkan;
-    choice.source  = EditorBackendSource::Default;
-  } else if (saved.has_value()) {
-    choice.backend = *saved;
-    choice.source  = EditorBackendSource::Settings;
-  } else if (const auto def = DefaultEditorBackendForPlatform()) {
-    choice.backend = *def;
-    choice.source  = EditorBackendSource::Default;
-  } else {
-    return std::nullopt;
+    return EditorBackendStartChoice{EditorBackend::Vulkan, EditorBackendSource::Default};
   }
-  if (choice.backend == EditorBackend::Vulkan) {
-    choice.vulkan_fallback = VulkanFallbackBackend(saved);
-    // "Use <backend> and Restart" (#1300): the fallback backend is the backend of the start.
-    if (vulkan_start_override && choice.vulkan_fallback.has_value()) {
-      choice.backend         = *choice.vulkan_fallback;
-      choice.source          = EditorBackendSource::StartOverride;
-      choice.vulkan_fallback = std::nullopt;
-    }
+  if (saved.has_value()) {
+    return EditorBackendStartChoice{*saved, EditorBackendSource::Settings};
   }
-  return choice;
-}
-
-auto OtherFallbackBackend(EditorBackend fallback) -> std::optional<EditorBackend> {
-#if defined(__APPLE__)
-  (void)fallback;
+  if (const auto def = DefaultEditorBackendForPlatform()) {
+    return EditorBackendStartChoice{*def, EditorBackendSource::Default};
+  }
   return std::nullopt;
-#else
-  std::optional<EditorBackend> other;
-  if (fallback == EditorBackend::Cuda) {
-    other = EditorBackend::OpenCl;
-  } else if (fallback == EditorBackend::OpenCl) {
-    other = EditorBackend::Cuda;
-  }
-  if (other.has_value() && !IsBackendAvailableInThisBuild(*other)) {
-    return std::nullopt;
-  }
-  return other;
-#endif
-}
-
-auto EditorBackendStartCandidates(const EditorBackendStartChoice& choice)
-    -> std::vector<EditorBackend> {
-  std::vector<EditorBackend> candidates{choice.backend};
-  std::optional<EditorBackend> fallback;
-  if (choice.backend == EditorBackend::Vulkan && choice.vulkan_fallback.has_value()) {
-    fallback = choice.vulkan_fallback;
-    candidates.push_back(*fallback);
-  } else if (choice.source == EditorBackendSource::StartOverride) {
-    fallback = choice.backend;
-  }
-  if (fallback.has_value()) {
-    if (const auto other = OtherFallbackBackend(*fallback)) {
-      candidates.push_back(*other);
-    }
-  }
-  return candidates;
-}
-
-auto StartFirstEditorBackend(const std::vector<EditorBackend>&                 candidates,
-                             const std::function<std::string(EditorBackend)>& try_start)
-    -> EditorBackendStartResult {
-  EditorBackendStartResult result;
-  for (const EditorBackend candidate : candidates) {
-    std::string error = try_start(candidate);
-    if (error.empty()) {
-      result.backend = candidate;
-      return result;
-    }
-    result.failures.push_back({candidate, std::move(error)});
-  }
-  return result;
-}
-
-auto EncodeEditorBackendStartFailures(const std::vector<EditorBackendStartFailure>& failures)
-    -> std::string {
-  std::string text;
-  for (const auto& failure : failures) {
-    text += ToString(failure.backend);
-    text += '\t';
-    for (const char c : failure.error) {
-      text += (c == '\t' || c == '\n' || c == '\r') ? ' ' : c;
-    }
-    text += '\n';
-  }
-  return text;
-}
-
-auto DecodeEditorBackendStartFailures(std::string_view text)
-    -> std::vector<EditorBackendStartFailure> {
-  std::vector<EditorBackendStartFailure> failures;
-  while (!text.empty()) {
-    const auto line_end = text.find('\n');
-    const auto line     = text.substr(0, line_end);
-    text = line_end == std::string_view::npos ? std::string_view{} : text.substr(line_end + 1);
-    const auto tab      = line.find('\t');
-    if (tab == std::string_view::npos) {
-      continue;
-    }
-    if (const auto backend = ParseEditorBackendToken(line.substr(0, tab))) {
-      failures.push_back({*backend, std::string(line.substr(tab + 1))});
-    }
-  }
-  return failures;
-}
-
-auto WithoutFailedEditorBackends(std::vector<EditorBackend>                    candidates,
-                                 const std::vector<EditorBackendStartFailure>& failures)
-    -> std::vector<EditorBackend> {
-  std::erase_if(candidates, [&failures](EditorBackend candidate) {
-    return std::any_of(failures.begin(), failures.end(),
-                       [candidate](const auto& failure) { return failure.backend == candidate; });
-  });
-  return candidates;
-}
-
-auto OtherBackendForSession(EditorBackend active, std::optional<EditorBackend> saved)
-    -> std::optional<EditorBackend> {
-  if (active != EditorBackend::Vulkan) {
-    return std::nullopt;
-  }
-  return VulkanFallbackBackend(saved);
-}
-
-auto EvaluateVulkanStartOverride(const std::optional<VulkanStartOverride>& stored,
-                                 std::string_view                          current_driver_identity,
-                                 std::string_view current_app_version) -> VulkanStartOverrideState {
-  if (!stored.has_value()) {
-    return VulkanStartOverrideState::None;
-  }
-  if (stored->driver_identity != current_driver_identity) {
-    return VulkanStartOverrideState::EndedByDriver;
-  }
-  if (stored->app_version != current_app_version) {
-    return VulkanStartOverrideState::EndedByAppVersion;
-  }
-  return VulkanStartOverrideState::Active;
-}
-
-auto ToString(VulkanStartOverrideState state) -> const char* {
-  switch (state) {
-    case VulkanStartOverrideState::None:
-      return "none";
-    case VulkanStartOverrideState::Active:
-      return "active";
-    case VulkanStartOverrideState::EndedByDriver:
-      return "ended_by_driver";
-    case VulkanStartOverrideState::EndedByAppVersion:
-      return "ended_by_app_version";
-  }
-  return "unknown";
-}
-
-void RecordVulkanFallback(std::string reason) {
-  const std::lock_guard lock(VulkanFallbackMutex());
-  VulkanFallbackReasonStorage() = std::move(reason);
-}
-
-auto VulkanFallbackReason() -> std::string {
-  const std::lock_guard lock(VulkanFallbackMutex());
-  return VulkanFallbackReasonStorage();
 }
 
 void NoteEditorPhotoOpened() { g_editor_photo_opened.store(true, std::memory_order_release); }

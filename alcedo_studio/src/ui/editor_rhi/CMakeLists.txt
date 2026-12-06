@@ -39,23 +39,23 @@ if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
 endif()
 
-# The Vulkan start override of "Use <backend> and Restart" (#1300): its settings storage and the
-# GPU driver identity that ends it. One version define, so every reader and the writer agree.
-# The Vulkan session marker of the GUI start (#1303) writes the same override.
-def_library(EditorBackendStartOverride
+# The start state of the GUI start, the headless host, and alcedo-cli sessions: the GPU driver
+# identity and the application version that the saved start check pass (#1302) and the Vulkan
+# session marker (#1303) hold, and the removal of the start override of older versions (#1409).
+# One version define, so every reader and the writer agree.
+def_library(EditorBackendStartState
     SOURCES
-        "${ALCEDO_EDITOR_RHI_ROOT}/editor_backend_start_override.cpp"
+        "${ALCEDO_EDITOR_RHI_ROOT}/gpu_driver_identity.cpp"
         "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_session_marker.cpp"
-        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/editor_backend_start_override.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/gpu_driver_identity.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_session_marker.hpp"
     PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes
-    PRIVATE_DEPS ErrorRecord
 )
-target_compile_definitions(EditorBackendStartOverride PRIVATE
+target_compile_definitions(EditorBackendStartState PRIVATE
     ALCEDO_APP_VERSION="${PROJECT_VERSION}"
 )
 if(WIN32)
-    target_link_libraries(EditorBackendStartOverride PRIVATE dxgi)
+    target_link_libraries(EditorBackendStartState PRIVATE dxgi)
 endif()
 
 # The Vulkan start check in a child process (#1302): the child run, the saved pass, and the folder
@@ -64,7 +64,7 @@ def_library(EditorBackendStartCheck
     SOURCES
         "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_start_check.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_start_check.hpp"
-    PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes EditorBackendStartOverride
+    PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes EditorBackendStartState
 )
 
 set(EDITOR_RHI_UNIFIED_VIEWPORT_SRCS

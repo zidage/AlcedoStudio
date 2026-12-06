@@ -148,21 +148,6 @@ auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QStr
   return Tr("CPU");
 }
 
-/// The product name of an editor backend, for the notice of a Vulkan fallback.
-auto EditorBackendName(editor_rhi::EditorBackend backend) -> QString {
-  switch (backend) {
-    case editor_rhi::EditorBackend::Cuda:
-      return QStringLiteral("CUDA");
-    case editor_rhi::EditorBackend::OpenCl:
-      return QStringLiteral("OpenCL");
-    case editor_rhi::EditorBackend::Metal:
-      return QStringLiteral("Metal");
-    case editor_rhi::EditorBackend::Vulkan:
-      return QStringLiteral("Vulkan");
-  }
-  return {};
-}
-
 auto AcceleratorPreferenceFromKey(const QString& key)
     -> std::optional<AcceleratorBackendPreference> {
   const QString normalized = key.trimmed().toLower();
@@ -265,9 +250,9 @@ void ProjectModule::SetRuntimeAcceleratorPreference(const AcceleratorBackendPref
   // QSettings is only the next-launch request and may differ when a command-line
   // override is active or when settings changed during the previous process.
   accelerator_preference_ = preference;
-  // A list of fallback backends keeps the saved choice (#1284); the backend in use is
-  // acceleratorBackendInUse.
-  if (!accelerator_choice_is_fallback_) {
+  // A build that starts each session on Vulkan keeps the saved choice (#1284, #1409); the backend
+  // in use is acceleratorBackendInUse.
+  if (!accelerator_is_vulkan_only_) {
     accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
   }
   emit AcceleratorStateChanged();
@@ -429,24 +414,24 @@ void ProjectModule::InitializeAcceleratorSettings() {
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
   // Vulkan through MoltenVK (#1036 phase VK24) starts every session from ALDRT phase AL4
-  // (decision D1); the list chooses the fallback, Metal. As on Windows, the check creates no
-  // Vulkan context.
+  // (decision D1), with no second backend (#1409). As on Windows, the check creates no Vulkan
+  // context.
   vulkan_backend_available_ =
       editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
-  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
+  accelerator_is_vulkan_only_ = editor_rhi::VulkanStartsEverySession();
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
   // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
   vulkan_backend_available_ =
       editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
-  // Windows with Vulkan starts every session on Vulkan; the list chooses the fallback (#1284).
-  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
+  // A build with Vulkan starts every session on Vulkan, with no second backend (#1284, #1409).
+  accelerator_is_vulkan_only_ = editor_rhi::VulkanStartsEverySession();
 #if defined(_WIN32) && defined(HAVE_CUDA)
   const auto cuda_support = cuda::CheckDriverSupport();
   // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
   // choice only. A saved CUDA fallback of a Vulkan start is not offered when CUDA is unavailable.
-  if (!cuda_backend_available_ && stored_cuda_preference && !accelerator_choice_is_fallback_) {
+  if (!cuda_backend_available_ && stored_cuda_preference && !accelerator_is_vulkan_only_) {
     const QString fallback_backend =
         opencl_backend_available_ ? QStringLiteral("OpenCL")
                                   : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
@@ -506,15 +491,6 @@ void ProjectModule::InitializeAcceleratorSettings() {
   }
 #endif
 #endif
-  // A Vulkan start that cannot start uses the fallback backend (#1284; Metal on macOS, VK24); the
-  // notice names the Vulkan error once.
-  if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
-    accelerator_warning_id_   = QStringLiteral("vulkan-unavailable");
-    accelerator_warning_text_ = PL_TEXT(
-        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses %2 instead.",
-        QString::fromStdString(vulkan_error), EditorBackendName(editor_rhi::ActiveEditorBackend()));
-  }
-
   RebuildAcceleratorOptions();
 
   const bool stored_is_listed =
@@ -529,10 +505,9 @@ void ProjectModule::InitializeAcceleratorSettings() {
     accelerator_backend_key_ = AcceleratorPreferenceKey(AcceleratorBackendPreference::CPU);
   }
 
-  if (accelerator_choice_is_fallback_) {
+  if (accelerator_is_vulkan_only_) {
     // Every start uses Vulkan; the start sets the backend in use (SetRuntimeAcceleratorPreference).
-    // The saved value stays as it is (#1284): no value and "vulkan" show OpenCL, the first entry
-    // and their fallback.
+    // The saved value stays as it is (#1284), and Settings shows no list (#1409).
     accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
     return;
   }
@@ -546,19 +521,19 @@ void ProjectModule::InitializeAcceleratorSettings() {
 void ProjectModule::RebuildAcceleratorOptions() {
   QVariantList options;
 #if defined(__APPLE__)
-  // macOS with Vulkan starts every session on Vulkan (ALDRT plan, decision D1), so the list holds
-  // the fallback backend only: Metal. A build without Vulkan lists Metal as its backend.
-  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
+  // A build with Vulkan starts every session on Vulkan (ALDRT plan, decision D1) and Settings shows
+  // no list (#1409). A build without Vulkan lists Metal as its backend.
+  if (vulkan_backend_available_ && !accelerator_is_vulkan_only_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
   }
   if (metal_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
   }
 #else
-  // Windows with Vulkan starts every session on Vulkan (#1284), so the list holds the fallback
-  // backends only: OpenCL first (the fallback without a saved choice), then CUDA. CUDA is
-  // deprecated and offered only when its runtime supports it.
-  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
+  // A build with Vulkan starts every session on Vulkan (#1284) and Settings shows no list (#1409).
+  // A build without Vulkan lists OpenCL, then CUDA. CUDA is deprecated and offered only when its
+  // runtime supports it.
+  if (vulkan_backend_available_ && !accelerator_is_vulkan_only_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
   }
   if (opencl_backend_available_) {

@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include "alcedo_version.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
 namespace alcedo::ui {
@@ -219,8 +220,10 @@ auto ErrorRecordService::backend_error_retry_possible() const -> bool {
   return shown_backend_.has_value() && shown_backend_->retry_possible;
 }
 
-auto ErrorRecordService::backend_error_at_start() const -> bool {
-  return shown_backend_.has_value() && IsStartFallbackCategory(shown_backend_->category);
+auto ErrorRecordService::log_file_path() const -> QString { return diag::CurrentLogFilePath(); }
+
+auto ErrorRecordService::last_multi_backend_release_url() const -> QString {
+  return QString::fromLatin1(kLastMultiBackendReleaseUrl);
 }
 
 }  // namespace alcedo::ui

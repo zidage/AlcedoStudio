@@ -130,8 +130,8 @@ TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
 
   EXPECT_EQ(backend.project()->accelerator_preference(),
             AcceleratorBackendPreference::OpenCL);
-  if (backend.project()->AcceleratorChoiceIsFallback()) {
-    // The list names the fallback of the Vulkan start; the backend in use is separate (#1284).
+  if (backend.project()->AcceleratorIsVulkanOnly()) {
+    // The saved choice selects nothing; the backend in use is separate (#1284, #1409).
     EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("OpenCL (Deprecated)"));
   } else {
     EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
@@ -148,11 +148,11 @@ TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
             AcceleratorBackendPreference::OpenCL);
 }
 
-// Windows with Vulkan starts every session on Vulkan (#1284): Settings lists the fallback
-// backends, shows the backend in use, and does not rewrite the saved value.
-TEST_F(ProjectTests, AcceleratorSettingsListFallbackBackendsAndKeepTheSavedValue) {
+// A build with Vulkan starts every session on Vulkan (#1284, #1409): Settings shows the backend in
+// use and does not rewrite the saved value.
+TEST_F(ProjectTests, AcceleratorSettingsShowVulkanAndKeepTheSavedValue) {
   if (!editor_rhi::VulkanStartsEverySession()) {
-    GTEST_SKIP() << "Only Windows builds with Vulkan start every session on Vulkan.";
+    GTEST_SKIP() << "Only builds with Vulkan start every session on Vulkan.";
   }
   // QSettings{} of ProjectModule reads an INI file in the temp directory of this test.
   const QSettings::Format previous_format = QSettings::defaultFormat();
@@ -177,17 +177,8 @@ TEST_F(ProjectTests, AcceleratorSettingsListFallbackBackendsAndKeepTheSavedValue
 
     ApplicationModuleHost backend;
     backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
-    EXPECT_TRUE(backend.project()->AcceleratorChoiceIsFallback());
+    EXPECT_TRUE(backend.project()->AcceleratorIsVulkanOnly());
     EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("Vulkan"));
-    QStringList option_values;
-    for (const QVariant& option : backend.project()->AcceleratorOptions()) {
-      option_values.push_back(option.toMap().value(QStringLiteral("value")).toString());
-    }
-    EXPECT_FALSE(option_values.contains(QStringLiteral("vulkan")));
-    if (option_values.contains(QStringLiteral("opencl"))) {
-      // No saved value and "vulkan" fall back to OpenCL.
-      EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
-    }
 
     const QSettings settings;
     if (saved.isEmpty()) {

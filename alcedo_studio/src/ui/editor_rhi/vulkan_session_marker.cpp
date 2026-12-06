@@ -9,9 +9,6 @@
 #include <QSettings>
 #include <QString>
 
-#include "ui/editor_rhi/editor_backend_start_override.hpp"
-#include "utils/diagnostics/error_record.hpp"
-
 namespace alcedo::editor_rhi {
 namespace {
 
@@ -92,8 +89,6 @@ auto ToString(VulkanSessionMarkerAction action) -> const char* {
       return "removed";
     case VulkanSessionMarkerAction::Kept:
       return "kept";
-    case VulkanSessionMarkerAction::UseFallback:
-      return "use_fallback";
   }
   return "unknown";
 }
@@ -127,18 +122,8 @@ auto ResolveVulkanSessionMarker(QSettings& settings, const EditorBackendStartCho
     resolution.action = VulkanSessionMarkerAction::Kept;
     return resolution;
   }
-  if (choice.backend == EditorBackend::Vulkan && choice.vulkan_fallback.has_value()) {
-    VulkanStartOverride value;
-    value.category        = std::string(ErrorCategoryToken(ErrorCategory::PreviousSessionCrashed));
-    value.detail          = PreviousSessionCrashedDetail(*resolution.marker);
-    value.driver_identity = driver_identity;
-    value.app_version     = app_version;
-    WriteVulkanStartOverride(settings, value);
-    resolution.written_override = std::move(value);
-    resolution.action           = VulkanSessionMarkerAction::UseFallback;
-  } else {
-    resolution.action = VulkanSessionMarkerAction::Removed;
-  }
+  // Vulkan is the only start backend (#1409): the start reports the crash and keeps its backend.
+  resolution.action = VulkanSessionMarkerAction::Removed;
   ClearVulkanSessionMarker(settings);
   return resolution;
 }
