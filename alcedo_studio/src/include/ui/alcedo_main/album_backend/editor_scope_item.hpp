@@ -56,6 +56,9 @@ class EditorScopeItem : public QQuickPaintedItem {
   Q_PROPERTY(QColor histogramBlueColor READ histogram_blue_color WRITE set_histogram_blue_color
                  NOTIFY ColorsChanged)
   Q_PROPERTY(QColor markerColor READ marker_color WRITE set_marker_color NOTIFY ColorsChanged)
+  /// The names of the Vectorscope targets (R, Yl, G, Cy, B, Mg).
+  Q_PROPERTY(QColor labelColor READ label_color WRITE set_label_color NOTIFY ColorsChanged)
+  Q_PROPERTY(QFont labelFont READ label_font WRITE set_label_font NOTIFY LabelFontChanged)
   Q_PROPERTY(qreal plotPadding READ plot_padding WRITE set_plot_padding NOTIFY PlotPaddingChanged)
   /// Magnification of the Vectorscope about its center: 1 or 2. Other plots ignore it.
   Q_PROPERTY(int gain READ gain WRITE set_gain NOTIFY GainChanged)
@@ -102,6 +105,10 @@ class EditorScopeItem : public QQuickPaintedItem {
   void               set_histogram_blue_color(const QColor& color);
   [[nodiscard]] auto marker_color() const -> QColor { return marker_color_; }
   void               set_marker_color(const QColor& color);
+  [[nodiscard]] auto label_color() const -> QColor { return label_color_; }
+  void               set_label_color(const QColor& color);
+  [[nodiscard]] auto label_font() const -> QFont { return label_font_; }
+  void               set_label_font(const QFont& font);
   [[nodiscard]] auto plot_padding() const -> qreal { return plot_padding_; }
   void               set_plot_padding(qreal padding);
   [[nodiscard]] auto gain() const -> int { return gain_; }
@@ -130,6 +137,7 @@ class EditorScopeItem : public QQuickPaintedItem {
   void SlotChanged();
   void HasDataChanged();
   void ColorsChanged();
+  void LabelFontChanged();
   void PlotPaddingChanged();
   void GainChanged();
   void ProbeModelChanged();
@@ -178,7 +186,9 @@ class EditorScopeItem : public QQuickPaintedItem {
   QColor                           histogram_green_color_ = QColor(0xA8, 0xD6, 0x9B);
   QColor                           histogram_blue_color_  = QColor(0x8E, 0xB9, 0xE5);
   QColor                           marker_color_          = QColor(0xE8, 0xE8, 0xE8);
-  qreal                            plot_padding_          = 8.0;
+  QColor                           label_color_           = QColor(0x8A, 0x8B, 0x8D);
+  QFont                            label_font_{};
+  qreal                           plot_padding_          = 8.0;
 
   QPointer<EditorColorProbeModel>  probe_model_{};
   QMetaObject::Connection          probe_connection_{};

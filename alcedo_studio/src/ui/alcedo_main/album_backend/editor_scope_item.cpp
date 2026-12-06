@@ -6,6 +6,7 @@
 
 #include <qqml.h>
 
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
@@ -36,6 +37,8 @@ constexpr qreal kSkinToneAngleDegrees  = 123.0;
 // Vectorscope: the targets are the primaries and secondaries at 75 percent, as color bars.
 constexpr float kVectorscopeTargetLevel = 0.75f;
 constexpr qreal kVectorscopeTargetSize  = 5.0;
+// Vectorscope: the space between a target and its name.
+constexpr qreal kVectorscopeLabelGap    = 2.0;
 // Vectorscope: highest trace alpha, and the density under which a cell stays empty.
 constexpr int   kVectorscopeTraceAlpha  = 230;
 constexpr float kVectorscopeTraceFloor  = 0.02f;
@@ -195,6 +198,24 @@ void EditorScopeItem::set_marker_color(const QColor& color) {
   }
   marker_color_ = color;
   emit ColorsChanged();
+  update();
+}
+
+void EditorScopeItem::set_label_color(const QColor& color) {
+  if (label_color_ == color) {
+    return;
+  }
+  label_color_ = color;
+  emit ColorsChanged();
+  update();
+}
+
+void EditorScopeItem::set_label_font(const QFont& font) {
+  if (label_font_ == font) {
+    return;
+  }
+  label_font_ = font;
+  emit LabelFontChanged();
   update();
 }
 
@@ -523,23 +544,52 @@ void EditorScopeItem::paint_vectorscope(QPainter* painter) const {
   // The skin-tone line, from the center to the circle.
   const qreal angle = kSkinToneAngleDegrees * 3.14159265358979323846 / 180.0;
   painter->drawLine(center, center + QPointF(std::cos(angle), -std::sin(angle)) * radius);
-  // The 75 percent targets of R, Y, G, C, B, and M; a target outside the square is not drawn.
-  constexpr float                             kLevel  = kVectorscopeTargetLevel;
-  constexpr std::array<std::array<float, 3>, 6> kBars = {{{kLevel, 0.0f, 0.0f},
-                                                          {kLevel, kLevel, 0.0f},
-                                                          {0.0f, kLevel, 0.0f},
-                                                          {0.0f, kLevel, kLevel},
-                                                          {0.0f, 0.0f, kLevel},
-                                                          {kLevel, 0.0f, kLevel}}};
-  const qreal                                 half    = kVectorscopeTargetSize / 2.0;
+  // The 75 percent targets of R, Y, G, C, B, and M, each with its name; a target outside the
+  // square is not drawn.
+  struct Target {
+    std::array<float, 3> rgb;
+    const char*          name;
+  };
+  constexpr float                 kLevel  = kVectorscopeTargetLevel;
+  constexpr std::array<Target, 6> kBars   = {{{{kLevel, 0.0f, 0.0f}, "R"},
+                                              {{kLevel, kLevel, 0.0f}, "Yl"},
+                                              {{0.0f, kLevel, 0.0f}, "G"},
+                                              {{0.0f, kLevel, kLevel}, "Cy"},
+                                              {{0.0f, 0.0f, kLevel}, "B"},
+                                              {{kLevel, 0.0f, kLevel}, "Mg"}}};
+  const qreal                     half    = kVectorscopeTargetSize / 2.0;
+  const QFontMetricsF             metrics(label_font_);
+  painter->setFont(label_font_);
   for (const auto& bar : kBars) {
-    const auto    chroma = alcedo::ScopeVectorscopeChroma(bar[0], bar[1], bar[2], vectorscope_luma_);
+    const auto    chroma = alcedo::ScopeVectorscopeChroma(bar.rgb[0], bar.rgb[1], bar.rgb[2],
+                                                          vectorscope_luma_);
     const QPointF point  = VectorscopePoint(square, chroma[0], chroma[1], gain_);
     const QRectF  target(point.x() - half, point.y() - half, kVectorscopeTargetSize,
                          kVectorscopeTargetSize);
-    if (square.contains(target)) {
-      painter->drawRect(target);
+    if (!square.contains(target)) {
+      continue;
     }
+    painter->setPen(QPen(border_color_, 1.0));
+    painter->drawRect(target);
+
+    // The name sits on the far side of the target from the center, or on the near side when the
+    // far side leaves the square.
+    const QString name = QString::fromLatin1(bar.name);
+    const QSizeF  text(metrics.horizontalAdvance(name), metrics.height());
+    const QPointF offset    = point - center;
+    const qreal   length    = std::hypot(offset.x(), offset.y());
+    const QPointF direction = length > 0.0 ? offset / length : QPointF(1.0, 0.0);
+    const qreal   reach     = half + kVectorscopeLabelGap +
+                        (std::abs(direction.x()) * text.width() +
+                         std::abs(direction.y()) * text.height()) /
+                            2.0;
+    QRectF        label(QPointF(0.0, 0.0), text);
+    label.moveCenter(point + direction * reach);
+    if (!square.contains(label)) {
+      label.moveCenter(point - direction * reach);
+    }
+    painter->setPen(label_color_);
+    painter->drawText(label, Qt::AlignCenter, name);
   }
   painter->restore();
 }

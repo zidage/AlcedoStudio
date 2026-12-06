@@ -62,6 +62,9 @@ Item {
             gridColor: root.colGrid
             borderColor: root.colPlotBorder
             markerColor: root.colMarker
+            labelColor: root.colMuted
+            labelFont: Qt.font({ family: appTheme.dataFontFamily,
+                                 pixelSize: appTheme.fontSizeMicro })
             histogramRedColor: root.colHistogramRed
             histogramGreenColor: root.colHistogramGreen
             histogramBlueColor: root.colHistogramBlue
