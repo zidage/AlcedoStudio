@@ -113,7 +113,7 @@ void ProjectMaintenanceController::RefreshSourceChangedEntries() {
   }
 }
 bool ProjectMaintenanceController::Scan(bool mark_changed_sources) {
-  if (busy_ || !Available()) return false;
+  if (busy_ || !Available() || HasPackageConflict()) return false;
   if (mark_changed_sources) {
     if (const auto reason = UserStateChangeRefusal(&policy_); !reason.isEmpty()) {
       error_ = reason;
@@ -196,11 +196,12 @@ bool ProjectMaintenanceController::Scan(bool mark_changed_sources) {
           JoinWorker();
           busy_  = false;
           error_ = failure;
-          if (refresh_marks) RefreshSourceChangedEntries();
           state_ = package_conflict ? QStringLiteral("conflict")
                    : failure.isEmpty()
                        ? (complete ? QStringLiteral("review") : QStringLiteral("canceled"))
                        : QStringLiteral("failed");
+          if (package_conflict) (void)project_.BeginStopMountScans();
+          if (refresh_marks) RefreshSourceChangedEntries();
           model_.Refresh();
           if (!complete) {
             message_ = failure.isEmpty() ? tr("Scan canceled") : QString{};
@@ -276,7 +277,7 @@ bool ProjectMaintenanceController::ApplyIds(const QVariantList& values,
 }
 bool ProjectMaintenanceController::BeginApply(std::vector<sl_element_id_t> ids,
                                               const QString&               backup_directory) {
-  if (busy_ || !Available()) return false;
+  if (busy_ || !Available() || HasPackageConflict()) return false;
   try {
     removals_ = service_.Selection(ids);
   } catch (const std::exception& error) {
@@ -533,7 +534,8 @@ void ProjectMaintenanceController::Fail(const QString& reason, bool recovery,
     tasks_.UpdateTask(task_id_, tr("Project recovery required"), error_, -1);
   } else {
     tasks_.FinishTask(task_id_, BackgroundTaskState::Failed, error_);
-    project_.ResumeMountScans();
+    // A restart schedules scans immediately. Their save still belongs to the old workspace.
+    if (!package_conflict) project_.ResumeMountScans();
   }
   emit Changed();
   emit Finished(false);

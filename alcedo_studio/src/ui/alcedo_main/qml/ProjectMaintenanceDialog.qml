@@ -114,7 +114,8 @@ Dialog {
                 objectName: "maintenanceScanButton"
                 Layout.alignment: Qt.AlignLeft
                 text: root.controller && root.controller.scanning ? qsTr("Cancel scan") : qsTr("Scan project")
-                enabled: root.controller && root.controller.available && (!root.controller.busy || root.controller.scanning)
+                enabled: root.controller && root.controller.available && !root.packageConflict
+                         && (!root.controller.busy || root.controller.scanning)
                 onClicked: {
                     root.confirming = false
                     if (root.controller.scanning) root.controller.CancelScan()
@@ -128,7 +129,7 @@ Dialog {
                 text: qsTr("Save source-change icons on Library thumbnails")
                 checked: true
                 enabled: root.controller && root.controller.available && !root.controller.busy
-                         && !root.confirming
+                         && !root.confirming && !root.packageConflict
                 Accessible.description: qsTr("The review lists detected changes either way. This option saves or clears thumbnail icons when you scan.")
                 ToolTip.text: markChangedSources.Accessible.description
                 ToolTip.visible: enabled && markHover.hovered

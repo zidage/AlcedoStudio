@@ -58,8 +58,10 @@ class ProjectMaintenanceController final : public QObject {
   bool                     Available() const;
   bool                     Busy() const { return busy_; }
   bool                     Scanning() const { return state_ == QStringLiteral("scanning"); }
-  /// Keep mount workers stopped until package activation is verified or apply fails safely.
-  bool                     BlocksMountScans() const { return busy_ && !Scanning(); }
+  /// Stop mount writes during removal and keep a conflicted workspace paused until it is replaced.
+  bool                     BlocksMountScans() const {
+    return (busy_ && !Scanning()) || HasPackageConflict() || state_ == QStringLiteral("reloading");
+  }
   QString                  State() const { return state_; }
   QString                  Message() const { return message_; }
   QString                  Error() const { return error_; }
