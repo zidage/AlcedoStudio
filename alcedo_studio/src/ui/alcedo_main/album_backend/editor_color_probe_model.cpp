@@ -18,24 +18,35 @@ auto Code(float value) -> int {
   return static_cast<int>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
 }
 
-auto SampleEntry(const EditorColorProbeModel::Sample& sample) -> QVariantMap {
-  // The readout shows photo slot 0 (step 1 of #1388; comparison values come with step 4).
-  const auto& slot  = sample.values[0];
+/// The value of a sample in one photo slot: valid, outside, red, green, blue (0 to 255 codes),
+/// and color.
+auto SlotEntry(const EditorColorProbeModel::SlotValue& slot) -> QVariantMap {
   const int   red   = Code(slot.value.red);
   const int   green = Code(slot.value.green);
   const int   blue  = Code(slot.value.blue);
   QVariantMap entry;
-  entry.insert(QStringLiteral("number"), sample.point.number);
-  entry.insert(QStringLiteral("live"), sample.point.number == EditorColorProbeModel::kLiveNumber);
-  entry.insert(QStringLiteral("order"), static_cast<qulonglong>(sample.pin_order));
-  entry.insert(QStringLiteral("u"), static_cast<double>(sample.point.u));
-  entry.insert(QStringLiteral("v"), static_cast<double>(sample.point.v));
   entry.insert(QStringLiteral("valid"), slot.valid);
   entry.insert(QStringLiteral("outside"), slot.outside);
   entry.insert(QStringLiteral("red"), red);
   entry.insert(QStringLiteral("green"), green);
   entry.insert(QStringLiteral("blue"), blue);
   entry.insert(QStringLiteral("color"), QColor(red, green, blue));
+  return entry;
+}
+
+auto SampleEntry(const EditorColorProbeModel::Sample& sample) -> QVariantMap {
+  QVariantList slot_entries;
+  for (const auto& slot : sample.values) {
+    slot_entries.push_back(SlotEntry(slot));
+  }
+  // The top-level values are those of photo slot 0: the editor, or side A of a comparison.
+  QVariantMap entry = slot_entries.front().toMap();
+  entry.insert(QStringLiteral("number"), sample.point.number);
+  entry.insert(QStringLiteral("live"), sample.point.number == EditorColorProbeModel::kLiveNumber);
+  entry.insert(QStringLiteral("order"), static_cast<qulonglong>(sample.pin_order));
+  entry.insert(QStringLiteral("u"), static_cast<double>(sample.point.u));
+  entry.insert(QStringLiteral("v"), static_cast<double>(sample.point.v));
+  entry.insert(QStringLiteral("slots"), slot_entries);
   const auto curve = sample.curve_input.value_or(std::array<float, 3>{});
   entry.insert(QStringLiteral("curveValid"), sample.curve_input.has_value());
   entry.insert(QStringLiteral("curveRed"), static_cast<double>(curve[0]));
@@ -169,7 +180,7 @@ void EditorColorProbeModel::Clear() {
 
 void EditorColorProbeModel::ApplyReadings(int                                   slot,
                                           const std::vector<ColorProbeReading>& readings) {
-  if (slot < 0 || slot >= kPhotoSlotCount) {
+  if (slot < 0 || slot >= kPhotoSlotCount || (slot > 0 && !comparison_active_)) {
     return;
   }
   bool changed = false;
@@ -195,6 +206,35 @@ void EditorColorProbeModel::ApplyReadings(int                                   
       changed        = true;
     }
   }
+  if (changed) {
+    emit SamplesChanged();
+  }
+}
+
+void EditorColorProbeModel::SetComparisonActive(bool active) {
+  if (comparison_active_ == active) {
+    return;
+  }
+  comparison_active_ = active;
+  bool changed       = false;
+  if (!active) {
+    // Side B is gone: its values would describe the next comparison's side B.
+    const auto drop = [&changed](Sample& sample) {
+      for (std::size_t slot = 1; slot < sample.values.size(); ++slot) {
+        if (sample.values[slot].valid || sample.values[slot].outside) {
+          sample.values[slot] = {};
+          changed             = true;
+        }
+      }
+    };
+    for (auto& pin : pins_) {
+      drop(pin);
+    }
+    if (live_) {
+      drop(*live_);
+    }
+  }
+  emit ComparisonActiveChanged();
   if (changed) {
     emit SamplesChanged();
   }

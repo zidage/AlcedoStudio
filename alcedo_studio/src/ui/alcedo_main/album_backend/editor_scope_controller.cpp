@@ -94,7 +94,8 @@ void EditorScopeController::Shutdown() {
   }
   // clear() can also drop the release of side B's analyzer; no worker runs now.
   SlotTap& comparison = taps_[kComparisonSlot];
-  if (comparison.request.enabled_mask == 0U && comparison.analyzer) {
+  if (comparison.request.enabled_mask == 0U && !probe_reads_slot(kComparisonSlot) &&
+      comparison.analyzer) {
     try {
       comparison.analyzer->ReleaseResources();
     } catch (...) {
@@ -124,7 +125,7 @@ void EditorScopeController::updatePolling() {
     const bool polling = visual_active_ && image_identity_ != 0 && tap.request.enabled_mask != 0U;
     tap.frame_tap->SetScopeActive(polling);
     // The color probe reads new staged frames at the poll rate, with or without the card area.
-    any_polling = any_polling || polling || (image_identity_ != 0 && probeReadsSlot(slot));
+    any_polling = any_polling || polling || (image_identity_ != 0 && probe_reads_slot(slot));
   }
   if (!any_polling) {
     poll_timer_.stop();
@@ -172,16 +173,8 @@ void EditorScopeController::SetScopeMask(uint mask, int slot) {
   tap.last_scheduled_frame_id           = 0;
   updatePolling();
   if (slot == kComparisonSlot && next_mask == 0U) {
-    // No card follows side B: free the device memory of its analyzer (#1379 step 5). The task
-    // runs on the scope worker after any analysis of B in flight. A frame that the tap staged
-    // before the release is rejected by the analyzer at its next submission.
-    const auto analyzer = tap.analyzer;
-    scope_pool_.start([analyzer]() {
-      try {
-        analyzer->ReleaseResources();
-      } catch (...) {
-      }
-    });
+    // No card follows side B (#1379 step 5).
+    releaseComparisonAnalyzerIfIdle();
   }
   emit ScopeMaskChanged();
   if (removed != 0U) {
@@ -248,8 +241,7 @@ auto EditorScopeController::frame_tap(int slot) const -> alcedo::IFrameSinkTap* 
   return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].frame_tap.get() : nullptr;
 }
 
-void EditorScopeController::SetImageIdentity(qulonglong image_identity,
-                                             qulonglong session_epoch) {
+void EditorScopeController::SetImageIdentity(qulonglong image_identity, qulonglong session_epoch) {
   const auto next_identity   = static_cast<std::uint64_t>(image_identity);
   const auto next_generation = static_cast<std::uint64_t>(session_epoch);
   if (image_identity_ == next_identity && session_epoch_ == next_generation) {
@@ -272,9 +264,27 @@ auto EditorScopeController::probe_supported() const -> bool {
   return analyzer && analyzer->SupportsProbeSampling();
 }
 
-auto EditorScopeController::probeReadsSlot(int slot) const -> bool {
-  // Side B joins with the comparison step of #1388.
-  return slot == kPrimarySlot && !probe_points_.empty();
+auto EditorScopeController::probe_reads_slot(int slot) const -> bool {
+  if (probe_points_.empty()) {
+    return false;
+  }
+  if (slot == kPrimarySlot) {
+    return true;
+  }
+  // One image UV probes both photo slots of a comparison (#1388 step 4).
+  if (slot == kComparisonSlot && comparison_active_) {
+    const auto& analyzer = taps_[kComparisonSlot].analyzer;
+    return analyzer && analyzer->SupportsProbeSampling();
+  }
+  return false;
+}
+
+auto EditorScopeController::probeReadingSlots() const -> SlotFlags {
+  SlotFlags reading{};
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    reading[static_cast<std::size_t>(slot)] = probe_reads_slot(slot);
+  }
+  return reading;
 }
 
 void EditorScopeController::SetProbePoints(std::vector<ColorProbePoint> points) {
@@ -284,27 +294,76 @@ void EditorScopeController::SetProbePoints(std::vector<ColorProbePoint> points) 
   if (points == probe_points_) {
     return;
   }
-  const bool was_active = !probe_points_.empty();
-  probe_points_         = std::move(points);
-  const bool active     = !probe_points_.empty();
-  SlotTap&   tap        = taps_[kPrimarySlot];
-  if (active != was_active) {
-    tap.frame_tap->SetProbeActive(active);
-    updatePolling();
-    // Frames that went by while nothing staged them are not readable: ask for one.
-    if (active && image_identity_ != 0 &&
-        (!tap.frame_tap->GetCurrentScopeFrameView() || tap.frame_tap->HasUnstagedScopeFrame())) {
-      emit FrameRequested();
+  const SlotFlags was_reading = probeReadingSlots();
+  probe_points_               = std::move(points);
+  applyProbeSlots(was_reading);
+}
+
+void EditorScopeController::SetComparisonActive(bool active) {
+  if (comparison_active_ == active) {
+    return;
+  }
+  const SlotFlags was_reading = probeReadingSlots();
+  comparison_active_          = active;
+  applyProbeSlots(was_reading);
+}
+
+void EditorScopeController::applyProbeSlots(const SlotFlags& was_reading) {
+  bool changed       = false;
+  bool request_frame = false;
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    const bool reads = probe_reads_slot(slot);
+    if (reads == was_reading[static_cast<std::size_t>(slot)]) {
+      continue;
+    }
+    changed      = true;
+    SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
+    tap.frame_tap->SetProbeActive(reads);
+    if (reads) {
+      // Frames that went by while nothing staged them are not readable: ask for one.
+      request_frame =
+          request_frame || (image_identity_ != 0 && (!tap.frame_tap->GetCurrentScopeFrameView() ||
+                                                     tap.frame_tap->HasUnstagedScopeFrame()));
+    } else {
+      // The next time the slot reads, its staged frame is read again.
+      tap.last_probed_frame_id = 0;
+      if (slot == kComparisonSlot) {
+        releaseComparisonAnalyzerIfIdle();
+      }
     }
   }
-  if (active) {
-    scheduleProbeRead(kPrimarySlot);
+  if (changed) {
+    updatePolling();
   }
+  if (request_frame) {
+    emit FrameRequested();
+  }
+  for (int slot = 0; slot < kSlotCount; ++slot) {
+    if (probe_reads_slot(slot)) {
+      scheduleProbeRead(slot);
+    }
+  }
+}
+
+void EditorScopeController::releaseComparisonAnalyzerIfIdle() {
+  SlotTap& tap = taps_[kComparisonSlot];
+  if (tap.request.enabled_mask != 0U || probe_reads_slot(kComparisonSlot) || !tap.analyzer) {
+    return;
+  }
+  // A frame that the tap staged before the release is rejected by the analyzer at its next
+  // submission or probe read.
+  const auto analyzer = tap.analyzer;
+  scope_pool_.start([analyzer]() {
+    try {
+      analyzer->ReleaseResources();
+    } catch (...) {
+    }
+  });
 }
 
 void EditorScopeController::scheduleProbeRead(int slot) {
   SlotTap& tap = taps_[static_cast<std::size_t>(slot)];
-  if (!probeReadsSlot(slot) || !tap.analyzer) {
+  if (!probe_reads_slot(slot) || !tap.analyzer) {
     return;
   }
   if (tap.probe_read_in_flight->load()) {
@@ -401,6 +460,11 @@ void EditorScopeController::finishProbeRead(int slot, std::vector<ColorProbeRead
   if (expected_image_identity != image_identity_ || expected_session_epoch != session_epoch_) {
     return;
   }
+  // The slot stopped reading during the read (side B after the comparison closed).
+  if (!probe_reads_slot(slot)) {
+    tap.probe_read_pending = false;
+    return;
+  }
   if (!readings.empty()) {
     emit ProbeReadingsReady(slot, readings);
   }
@@ -461,7 +525,7 @@ void EditorScopeController::pollSnapshot() {
       scheduleSnapshotRefresh(slot);
     }
     // A newly staged frame: the pins follow the edits.
-    if (probeReadsSlot(slot)) {
+    if (probe_reads_slot(slot)) {
       const auto frame = tap.frame_tap->GetCurrentScopeFrameView();
       if (frame && frame.frame_id != tap.last_probed_frame_id) {
         scheduleProbeRead(slot);
@@ -550,8 +614,7 @@ auto EditorScopeController::publishSnapshot(int slot, alcedo::ScopeRenderSnapsho
   }
   if (next_snapshot.generation == 0 ||
       (next_snapshot.image_identity != 0 && next_snapshot.image_identity != image_identity_) ||
-      (next_snapshot.session_epoch != 0 &&
-       next_snapshot.session_epoch != session_epoch_)) {
+      (next_snapshot.session_epoch != 0 && next_snapshot.session_epoch != session_epoch_)) {
     return false;
   }
   if (!HasAnyPlot(next_snapshot)) {

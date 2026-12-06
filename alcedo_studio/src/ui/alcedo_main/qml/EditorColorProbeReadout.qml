@@ -3,8 +3,9 @@ import QtQuick.Controls
 
 // The readout row of the color probe (#1388), at the top of the filmstrip dock. Per sample: its
 // badge (a ring for the live sample, the number of a pin), a swatch, and R, G, B as 0 to 255
-// codes in the channel colors; a pin has a remove button. The row has a fixed height, so samples
-// that come and go never resize the viewport. It carries no other text.
+// codes in the channel colors; a pin has a remove button. During a comparison each sample shows
+// side A and side B, each after its side name. The row has a fixed height, so samples that come
+// and go never resize the viewport. It carries no other text.
 Item {
     id: root
     objectName: "editorColorProbeReadout"
@@ -12,6 +13,9 @@ Item {
     property var probe: null
 
     readonly property var samples: probe ? probe.samples : []
+    // During a comparison the samples show photo slot 0 (side A) and photo slot 1 (side B).
+    readonly property bool comparison: probe ? probe.comparisonActive === true : false
+    readonly property var sideNames: [qsTr("A"), qsTr("B")]
     readonly property int rowHeight: 28
     readonly property color badgeInk: appTheme.maskOverlayControlColor
     readonly property color badgeFill: appTheme.maskOverlayControlOutlineColor
@@ -37,7 +41,18 @@ Item {
                 required property var modelData
 
                 readonly property bool live: modelData.live === true
-                readonly property bool valid: modelData.valid === true
+                // The values of each photo slot shown: slot 0, and slot 1 during a comparison.
+                readonly property var slotValues: {
+                    const values = modelData.slots || [modelData]
+                    return root.comparison ? values : values.slice(0, 1)
+                }
+                readonly property bool allOutside: slotValues.every(value => value.outside === true)
+
+                function describe(value) {
+                    return value.valid === true
+                            ? "R %1, G %2, B %3".arg(value.red).arg(value.green).arg(value.blue)
+                            : ""
+                }
 
                 objectName: live ? "editorColorProbeLiveSample"
                                  : "editorColorProbePin" + modelData.number
@@ -47,13 +62,21 @@ Item {
                 color: appTheme.cardSurfaceColor
                 border.width: 1
                 border.color: appTheme.cardBorderColor
-                opacity: modelData.outside === true ? 0.5 : 1.0
+                opacity: allOutside ? 0.5 : 1.0
                 Accessible.role: Accessible.StaticText
                 Accessible.name: live ? qsTr("Color sample under the pointer")
                                       : qsTr("Color sample %1").arg(modelData.number)
-                Accessible.description: valid ? "R %1, G %2, B %3".arg(modelData.red)
-                                                .arg(modelData.green).arg(modelData.blue)
-                                              : ""
+                Accessible.description: {
+                    if (!root.comparison)
+                        return describe(slotValues[0])
+                    const parts = []
+                    for (let i = 0; i < slotValues.length; ++i) {
+                        const text = describe(slotValues[i])
+                        if (text.length > 0)
+                            parts.push(root.sideNames[i] + ": " + text)
+                    }
+                    return parts.join("; ")
+                }
 
                 Row {
                     id: chipContent
@@ -83,31 +106,62 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 14
-                        height: 14
-                        radius: 3
-                        color: sampleChip.valid ? sampleChip.modelData.color : "transparent"
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.25)
-                    }
-
+                    // Per photo slot shown: the side name during a comparison, the swatch, and
+                    // the codes. A side whose point is outside its frame is dimmed.
                     Repeater {
-                        model: 3
+                        model: sampleChip.slotValues
 
-                        Text {
+                        Row {
+                            id: slotRow
+
+                            required property var modelData
                             required property int index
+
+                            readonly property bool valid: modelData.valid === true
+
                             anchors.verticalCenter: parent.verticalCenter
-                            width: codeMetrics.advanceWidth
-                            horizontalAlignment: Text.AlignRight
-                            text: !sampleChip.valid
-                                  ? ""
-                                  : String(index === 0 ? sampleChip.modelData.red
-                                                       : index === 1 ? sampleChip.modelData.green
-                                                                     : sampleChip.modelData.blue)
-                            color: root.channelColors[index]
-                            font: codeMetrics.font
+                            spacing: appTheme.spaceXs
+                            opacity: modelData.outside === true && !sampleChip.allOutside
+                                     ? 0.5 : 1.0
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: root.comparison
+                                leftPadding: slotRow.index > 0 ? appTheme.spaceXs : 0
+                                text: root.sideNames[slotRow.index]
+                                color: appTheme.textMutedColor
+                                font.family: appTheme.uiFontFamily
+                                font.pixelSize: appTheme.fontSizeMicro
+                                font.weight: appTheme.fontWeightStrong
+                            }
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14
+                                height: 14
+                                radius: 3
+                                color: slotRow.valid ? slotRow.modelData.color : "transparent"
+                                border.width: 1
+                                border.color: Qt.rgba(1, 1, 1, 0.25)
+                            }
+
+                            Repeater {
+                                model: 3
+
+                                Text {
+                                    required property int index
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: codeMetrics.advanceWidth
+                                    horizontalAlignment: Text.AlignRight
+                                    text: !slotRow.valid
+                                          ? ""
+                                          : String(index === 0 ? slotRow.modelData.red
+                                                               : index === 1 ? slotRow.modelData.green
+                                                                             : slotRow.modelData.blue)
+                                    color: root.channelColors[index]
+                                    font: codeMetrics.font
+                                }
+                            }
                         }
                     }
 

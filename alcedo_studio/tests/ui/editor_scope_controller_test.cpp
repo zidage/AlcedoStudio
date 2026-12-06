@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QThread>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -546,8 +547,8 @@ TEST(EditorScopeControllerTest, SwitchingToUncomputedWaveformPublishesWaveformCo
     if ((request.enabled_mask & static_cast<uint32_t>(ScopeType::Waveform)) == 0U) {
       return;
     }
-    auto waveform            = MakeValidSnapshot(10, frame.image_identity, frame.session_epoch,
-                                                 frame.display_generation);
+    auto waveform =
+        MakeValidSnapshot(10, frame.image_identity, frame.session_epoch, frame.display_generation);
     waveform.histogram       = {};
     waveform.waveform.width  = 2;
     waveform.waveform.height = 2;
@@ -1142,9 +1143,10 @@ class ProbingAnalyzer final : public IScopeAnalyzer {
   std::vector<std::vector<ScopeProbePixel>> read_pixels_;
 };
 
-/// A 100 x 80 frame of image 42, session 3, covering @p roi of the image.
+/// A @p width x @p height frame (100 x 80 by default) of image 42, session 3, covering @p roi of
+/// the image.
 void SubmitProbeFrame(FinalDisplayFrameTapSink& tap, std::uint64_t generation,
-                      FrameRoiRect roi = {}) {
+                      FrameRoiRect roi = {}, int width = 100, int height = 80) {
   FramePreviewMetadata metadata;
   metadata.preview_generation = generation;
   metadata.image_identity     = 42;
@@ -1152,8 +1154,8 @@ void SubmitProbeFrame(FinalDisplayFrameTapSink& tap, std::uint64_t generation,
   metadata.source_roi_norm    = roi;
   tap.BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
   auto frame   = MakeFrame();
-  frame.width  = 100;
-  frame.height = 80;
+  frame.width  = width;
+  frame.height = height;
   tap.SubmitFinalDisplayFrame(frame);
 }
 
@@ -1163,6 +1165,24 @@ auto FinishProbeReads(EditorScopeController& controller) -> std::vector<ColorPro
   const auto                     connection = QObject::connect(
       &controller, &EditorScopeController::ProbeReadingsReady, &controller,
       [&last](int, const std::vector<ColorProbeReading>& readings) { last = readings; });
+  EditorScopeControllerTestPeer peer(controller);
+  for (int round = 0; round < 4; ++round) {
+    peer.ScopePool().waitForDone();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  }
+  QObject::disconnect(connection);
+  return last;
+}
+
+/// Runs the probe reads in flight and delivers the last readings of each photo slot.
+auto FinishProbeReadsBySlot(EditorScopeController& controller)
+    -> std::array<std::vector<ColorProbeReading>, EditorScopeController::kSlotCount> {
+  std::array<std::vector<ColorProbeReading>, EditorScopeController::kSlotCount> last;
+  const auto                                                                    connection =
+      QObject::connect(&controller, &EditorScopeController::ProbeReadingsReady, &controller,
+                       [&last](int slot, const std::vector<ColorProbeReading>& readings) {
+                         last[static_cast<std::size_t>(slot)] = readings;
+                       });
   EditorScopeControllerTestPeer peer(controller);
   for (int round = 0; round < 4; ++round) {
     peer.ScopePool().waitForDone();
@@ -1285,6 +1305,76 @@ TEST(EditorScopeControllerTest, ProbeAsksForAFrameOnlyWhenTheStagedFrameIsOld) {
   EXPECT_FALSE(tap->HasUnstagedScopeFrame());
   controller.SetProbePoints({});
   (void)FinishProbeReads(controller);
+}
+
+// A comparison (#1388 step 4): one image UV reads each photo slot from the staged frame of its
+// own tap. Side B reads only while the comparison is shown.
+TEST(EditorScopeControllerTest, ComparisonProbeReadsEachSlotFromItsOwnFrame) {
+  auto                  primary    = std::make_shared<ProbingAnalyzer>();
+  auto                  comparison = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* side_a = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kPrimarySlot));
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_a, nullptr);
+  ASSERT_NE(side_b, nullptr);
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+
+  controller.SetProbePoints({{0, 0.5f, 0.25f}});
+  SubmitProbeFrame(*side_a, 30);
+  // No comparison: side B stages nothing for the probe.
+  SubmitProbeFrame(*side_b, 30, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 0);
+  EXPECT_FALSE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  frame_requests = 0;
+
+  controller.SetComparisonActive(true);
+  EXPECT_TRUE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  // Side B holds no staged frame of the photograph: the probe asks for one.
+  EXPECT_EQ(frame_requests, 1);
+  SubmitProbeFrame(*side_b, 31, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 1);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReadsBySlot(controller);
+  ASSERT_EQ(readings[EditorScopeController::kPrimarySlot].size(), 1U);
+  ASSERT_EQ(readings[EditorScopeController::kComparisonSlot].size(), 1U);
+  // Side A: pixel (50, 20) of its 100 x 80 frame; side B: pixel (100, 40) of its 200 x 160 frame.
+  const auto& a = readings[EditorScopeController::kPrimarySlot].front();
+  const auto& b = readings[EditorScopeController::kComparisonSlot].front();
+  EXPECT_TRUE(a.inside);
+  EXPECT_FLOAT_EQ(a.value.red, 0.050f);
+  EXPECT_FLOAT_EQ(a.value.green, 0.020f);
+  EXPECT_TRUE(b.inside);
+  EXPECT_FLOAT_EQ(b.value.red, 0.100f);
+  EXPECT_FLOAT_EQ(b.value.green, 0.040f);
+  EXPECT_FLOAT_EQ(b.column, 100.0f / 199.0f);
+
+  // A new frame of side B is read; side A's frame is not read again.
+  const auto reads_a = primary->read_pixels().size();
+  const auto reads_b = comparison->read_pixels().size();
+  SubmitProbeFrame(*side_b, 32, {}, 200, 160);
+  peer.Poll();
+  (void)FinishProbeReadsBySlot(controller);
+  EXPECT_EQ(primary->read_pixels().size(), reads_a);
+  EXPECT_EQ(comparison->read_pixels().size(), reads_b + 1);
+
+  // The comparison ends: side B stages and reads nothing; side A keeps reading.
+  controller.SetComparisonActive(false);
+  EXPECT_FALSE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  SubmitProbeFrame(*side_b, 33, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 2);
+  SubmitProbeFrame(*side_a, 33);
+  peer.Poll();
+  const auto after = FinishProbeReadsBySlot(controller);
+  EXPECT_EQ(after[EditorScopeController::kPrimarySlot].size(), 1U);
+  EXPECT_TRUE(after[EditorScopeController::kComparisonSlot].empty());
+  EXPECT_EQ(comparison->read_pixels().size(), reads_b + 1);
 }
 
 // An analyzer without a probe kernel keeps the probe off.

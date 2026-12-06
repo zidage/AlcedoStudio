@@ -1812,6 +1812,9 @@ void EditorSessionController::SetComparisonPresentation(
     // During a comparison each scope card follows its side; after it every card follows the
     // editor target again (#1379 step 5).
     inspect_cards_->SetComparisonActive(active);
+    // One image UV probes side A and side B (#1388 step 4).
+    color_probe_->SetComparisonActive(active);
+    scope_controller_->SetComparisonActive(active);
   }
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
     item->setPhotoSlotLayout(active ? layout : editor_rhi::ViewportSlotLayout{});
