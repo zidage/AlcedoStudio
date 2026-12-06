@@ -431,11 +431,11 @@ void EditorScopeItem::sync_snapshot() {
   if (scope_controller_) {
     const auto& source = scope_controller_->snapshot_view(slot_);
     if (plot_type_ == alcedo::ScopeType::Waveform) {
-      rebuild_waveform_image(source.waveform);
+      rebuild_waveform_image(source.waveform, false);
     } else if (plot_type_ == alcedo::ScopeType::RgbParade) {
       // The parade is in the form of the waveform: each third holds only its channel's density,
       // so the channel tints color the thirds.
-      rebuild_waveform_image(source.parade);
+      rebuild_waveform_image(source.parade, true);
     } else if (plot_type_ == alcedo::ScopeType::Vectorscope) {
       rebuild_vectorscope_image(source.vectorscope);
     } else {
@@ -447,7 +447,8 @@ void EditorScopeItem::sync_snapshot() {
   refresh_probe_overlay();
 }
 
-void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform) {
+void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform,
+                                             bool                                   parade) {
   if (!waveform.valid || waveform.width <= 0 || waveform.height <= 0 ||
       waveform.rgba.size() <
           static_cast<size_t>(waveform.width) * static_cast<size_t>(waveform.height) * 4U) {
@@ -455,9 +456,19 @@ void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderDa
     return;
   }
 
-  const auto red_chroma   = TintChroma(histogram_red_color_);
-  const auto green_chroma = TintChroma(histogram_green_color_);
-  const auto blue_chroma  = TintChroma(histogram_blue_color_);
+  // The waveform mixes the pure chroma of the tints, so where the channels overlap it reads
+  // neutral. A parade cell holds one channel, and its pure chroma reads too dark on the plot, so
+  // the parade takes the lighter theme tints themselves.
+  const auto tint_rgb = [](const QColor& color) -> std::array<float, 3> {
+    return {static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
+            static_cast<float>(color.blueF())};
+  };
+  const auto red_chroma =
+      parade ? tint_rgb(histogram_red_color_) : TintChroma(histogram_red_color_);
+  const auto green_chroma =
+      parade ? tint_rgb(histogram_green_color_) : TintChroma(histogram_green_color_);
+  const auto blue_chroma =
+      parade ? tint_rgb(histogram_blue_color_) : TintChroma(histogram_blue_color_);
 
   QImage     image(waveform.width, waveform.height, QImage::Format_ARGB32_Premultiplied);
   image.fill(Qt::transparent);
@@ -483,7 +494,11 @@ void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderDa
                            green_chroma[component] * density[1] +
                            blue_chroma[component] * density[2];
       }
-      const float color_peak = std::max({mixed[0], mixed[1], mixed[2], 0.001f});
+      // The waveform scales the mix to full brightness; the parade keeps the tint as it is (the
+      // density-weighted mean of the tints, one tint in a cell of one channel).
+      const float color_peak =
+          parade ? std::max(density[0] + density[1] + density[2], 0.001f)
+                 : std::max({mixed[0], mixed[1], mixed[2], 0.001f});
       const auto  to_byte    = [color_peak](float value) {
         return std::clamp(static_cast<int>(std::lround(value / color_peak * 255.0f)), 0, 255);
       };

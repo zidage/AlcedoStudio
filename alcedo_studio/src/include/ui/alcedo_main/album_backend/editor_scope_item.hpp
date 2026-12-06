@@ -150,7 +150,8 @@ class EditorScopeItem : public QQuickPaintedItem {
  private:
   void     bind_controller(EditorScopeController* controller);
   void     sync_snapshot();
-  void     rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform);
+  void     rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform,
+                                  bool                                   parade);
   void     rebuild_vectorscope_image(const alcedo::ScopeVectorscopeRenderData& vectorscope);
   void     paint_histogram(QPainter* painter, const QRectF& plot) const;
   void     paint_vectorscope(QPainter* painter) const;
