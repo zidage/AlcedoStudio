@@ -83,10 +83,28 @@ Item {
           enabled: root.comparisonActive, page: 2 }
     ]
 
-    readonly property int preferredPanelWidth: appTheme.editorSidePanelWidth
+    // Drag-resized width (#1401): the host (Main.qml) keeps it so it outlasts the editor
+    // Loader; the local value stands in without one (panel tests). The workspace's edge
+    // handle sets it; preferredPanelWidth clamps it.
+    readonly property bool _hostKeepsWidth: !!root.host
+                                            && root.host.editorAdjustmentStackWidth !== undefined
+    property real _localPanelWidth: appTheme.editorSidePanelWidth
+    readonly property real requestedPanelWidth: root._hostKeepsWidth
+                                                ? root.host.editorAdjustmentStackWidth
+                                                : root._localPanelWidth
     readonly property int minimumPanelWidth: appTheme.editorSidePanelWidthMin
-    readonly property int maximumPanelWidth: appTheme.editorSidePanelWidthMax
+    // Widest the stack may be; the workspace keeps its viewport minimum.
+    property real maximumPanelWidth: appTheme.editorSidePanelWidthMax
+    readonly property int preferredPanelWidth: Math.round(
+        Math.max(minimumPanelWidth, Math.min(requestedPanelWidth, maximumPanelWidth)))
     property bool expanded: true
+
+    function setPanelWidth(width) {
+        if (root._hostKeepsWidth)
+            root.host.editorAdjustmentStackWidth = width
+        else
+            root._localPanelWidth = width
+    }
 
     property real stackExpandProgress: 1
     property bool foldManualDrive: false
@@ -99,7 +117,7 @@ Item {
     implicitHeight: 400
     Layout.preferredWidth: stackWidth
     Layout.minimumWidth: foldAtRestExpanded ? minimumPanelWidth : 0
-    Layout.maximumWidth: foldAtRestExpanded ? maximumPanelWidth : preferredPanelWidth
+    Layout.maximumWidth: preferredPanelWidth
     Layout.fillHeight: true
     opacity: stackExpandProgress
     enabled: expanded

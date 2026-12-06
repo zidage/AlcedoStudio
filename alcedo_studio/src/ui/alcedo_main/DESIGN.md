@@ -822,21 +822,23 @@ Rules:
 ## Editor panel geometry
 
 Side-panel and scope sizing for the editor desktop. Values are logical px; Qt
-scales by DPR so they stay comfortable at 1.0 / 1.25 / 1.5 / 2.0. The preferred
+scales by DPR so they stay comfortable at 1.0 / 1.25 / 1.5 / 2.0. The default
 width unifies the adjustment stack and the History/Versions/Nodes expanded panel so
 the two side columns read as one family.
 
 | Token | px | Use |
 | --- | --- | --- |
-| `editorSidePanelWidth` | 320 | Preferred width: adjustment stack + History/Versions/Nodes expanded panel |
-| `editorSidePanelWidthMin` | 260 | Adjustment stack minimum (narrow-window floor) |
-| `editorSidePanelWidthMax` | 460 | Adjustment stack maximum |
+| `editorSidePanelWidth` | 320 | Default width: adjustment stack + left panel on every page but LUTs; a double click on the edge restores it |
+| `editorSidePanelWidthMin` | 260 | Narrowest drag-resized adjustment stack and left panel (LUT page excepted) |
+| `editorSidePanelWidthMax` | 460 | Widest Nodes layout panel (`EditorNodeLayoutStore`) and the transfer dialog panes; the side panels are capped by the viewport minimum instead |
+| `editorSidePanelFoldDistance` | 64 | An edge drag this far past the minimum width folds the side panel |
 | `editorInspectHeaderHeight` | 30 | Header row of an Inspect card (all of a collapsed card) and the Add row |
 | `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform, RGB Parade) |
 | `editorInspectNavigatorHeightMax` | 168 | Tallest Navigator image well (the image aspect sets the height) |
-| `editorInspectPageHeightMin` | 320 | Smallest left-panel page under the Inspect cards; the panel scrolls past it |
 | `editorInspectPhotoStripHeight` | 52 | Photo strip at the top of the Inspect area: two lines and the divider under them |
-| `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable; double click restores it); capped so the viewport keeps its minimum width |
+| `editorInspectJumpButtonSize` | 36 | Round button that scrolls the Inspect area down to its page |
+| `editorInspectJumpHideDistance` | 64 | Scroll left to the bottom at which that button hides |
+| `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable, a width of its own; double click restores it); capped so the viewport keeps its minimum width |
 | `editorLutBrowserPanelWidthMin` | 280 | Narrowest drag-resized LUT browser page |
 | `editorLutBrowserFilterWidth` | 184 | LUT browser filter sidebar width |
 | `editorLutTileMinWidth` | 128 | Minimum LUT tile width; the grid fits as many columns as this allows |
@@ -865,6 +867,22 @@ Archived tokens: `editorScopeHeight` (192) and `editorScopeHeightMin` (160) size
 histogram and waveform slot at the top of the right column. The slot was removed when the scopes
 became Inspect cards (#1379). `editorInspectScopeHeightMin` (80) was the smallest scope well
 in a short column; the wells stopped shrinking when the left panel began to scroll.
+`editorInspectPageHeightMin` (320) was the smallest page under the Inspect cards; since #1401
+the page is as high as the scrolling column.
+
+### Side panel width
+
+The left panel (`EditorWorkspaceRail.qml`) and the adjustment stack (`EditorAdjustmentStack.qml`)
+have a width edge (`EditorPanelResizeHandle.qml`, #1401): the left panel on its trailing edge,
+on every page and with the Inspect cards alone; the stack in the gap before its leading edge.
+
+| Item | Rule |
+| --- | --- |
+| Edge | `spaceSm` wide, size-horizontal cursor; a 1 px `textMutedColor` line, `panelRadius` short of the ends, fades in on hover and while dragged |
+| Widths | Three: the left panel on the LUT page (default `editorLutBrowserPanelWidth`, minimum `editorLutBrowserPanelWidthMin`), the left panel on every other page (default `editorSidePanelWidth`, minimum `editorSidePanelWidthMin`), the stack (the same two tokens). The main window keeps them for the session, as it keeps the collections sidebar width |
+| Maximum | The row width less the rail, the other side's requested width, the 360 px viewport minimum, and the gaps. Each side reads the other's requested width, not its clamped one, so the clamps do not depend on each other |
+| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. A drag back out in the same gesture opens what it folded. A release while folded keeps the width from the start of the drag |
+| Double click | Restores the default width of the shown page |
 
 ### Photo strip
 
@@ -901,8 +919,9 @@ gain, and source). The default is Navigator + Histogram with the card area on.
 | Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
 | Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
 | Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
-| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page fills the rest of the panel, at least `editorInspectPageHeightMin` |
+| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page is as high as the scrolling column, so at the bottom it fills the panel |
 | Scroll | The cards and the page scroll as one column with an `AlcedoScrollBar`, by the wheel and touch only (a mouse drag keeps the meaning of the card or the page under it). A page list scrolls first |
+| Scroll to Page | A round button, `editorInspectJumpButtonSize`, `spaceLg` above the bottom of the panel and centered: `buttonIdleFillColor` (hover and press fills of the theme), a 1 px white border at 16 percent alpha, `arrow-bar-to-down.svg` in `textColor`. Shown while the cards and a page are both open and more than `editorInspectJumpHideDistance` is left to scroll; it fades in and out. A click scrolls to the bottom with the fold-open motion |
 | Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
 | RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
 | Vectorscope (`EditorInspectScopeBody.qml`, plot type `vectorscope`) | A scope well with the largest centered square of the plot: Cb to the right, Cr up, with the luma weights of the display primaries. Each trace cell shows the hue it stands for, its alpha the log density. Graticule: the Cb and Cr axes and the circle of the square in `scopeGridColor`; the skin-tone line (123 degrees from +Cb) and 5 px boxes on the 75 percent targets of R, Y, G, C, B, and M in `scopePlotBorderColor`, each named R, Yl, G, Cy, B, or Mg in `textMutedColor` (data font, `fontSizeMicro`) on its far side from the center, or on its near side when the far side leaves the square. No baseline. Header value: the gain ("1×" or "2×"), a button that toggles it; 2× shows the middle half, and a target outside the square is not drawn |
