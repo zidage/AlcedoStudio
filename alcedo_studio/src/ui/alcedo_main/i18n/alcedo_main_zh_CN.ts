@@ -1276,10 +1276,6 @@
         <translation>GPU 操作失败</translation>
     </message>
     <message>
-        <source>The last session ended unexpectedly</source>
-        <translation>上次会话意外结束</translation>
-    </message>
-    <message>
         <source>The GPU start check failed</source>
         <translation>GPU 启动检查失败</translation>
     </message>

@@ -742,22 +742,9 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
 
-# The Vulkan session marker of the GUI start (#1303).
-add_executable(VulkanSessionMarkerTest
-    ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
-)
-target_include_directories(VulkanSessionMarkerTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(VulkanSessionMarkerTest PRIVATE
-    EditorBackendStartState
-    GTest::gtest_main
-    Qt6::Core
-)
-alcedo_ui_gtest_discover_tests(VulkanSessionMarkerTest TEST_PREFIX "VulkanSessionMarkerTest.")
-alcedo_register_test_target(VulkanSessionMarkerTest ui)
-
 # The Vulkan start check in a child process (#1302): the evaluation, the saved pass, a failure that
-# stores nothing (#1409), the removal of the start override of older versions, and the child run
-# with a shell child.
+# stores nothing (#1409), the removal of the start override (#1409) and the session marker (#1410)
+# of older versions, and the child run with a shell child.
 add_executable(VulkanStartCheckTest
     ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_test.cpp
 )

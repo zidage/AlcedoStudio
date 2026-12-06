@@ -30,6 +30,21 @@ namespace {
 
 // The settings group of the Vulkan start override of older versions (#1300).
 constexpr auto kRetiredStartOverrideGroup = "gpu/vulkanStartOverride";
+// The settings group of the Vulkan session marker of older versions (#1303).
+constexpr auto kRetiredSessionKeysGroup = "gpu/vulkanSessionMarker";
+
+// Removes the keys of @p group. Returns true when the group held a key.
+auto RemoveSettingsGroup(QSettings& settings, const char* group) -> bool {
+  settings.beginGroup(QLatin1String(group));
+  const bool stored = !settings.allKeys().isEmpty();
+  settings.endGroup();
+  if (!stored) {
+    return false;
+  }
+  settings.remove(QLatin1String(group));
+  settings.sync();
+  return true;
+}
 
 #if defined(_WIN32)
 // "<description> [<vendor>:<device>] <a>.<b>.<c>.<d>" for each hardware adapter, joined by "; ".
@@ -92,15 +107,11 @@ auto CurrentGpuDriverIdentity() -> std::string {
 auto CurrentApplicationVersion() -> std::string { return ALCEDO_APP_VERSION; }
 
 auto RemoveRetiredVulkanStartOverride(QSettings& settings) -> bool {
-  settings.beginGroup(QLatin1String(kRetiredStartOverrideGroup));
-  const bool stored = !settings.allKeys().isEmpty();
-  settings.endGroup();
-  if (!stored) {
-    return false;
-  }
-  settings.remove(QLatin1String(kRetiredStartOverrideGroup));
-  settings.sync();
-  return true;
+  return RemoveSettingsGroup(settings, kRetiredStartOverrideGroup);
+}
+
+auto RemoveRetiredVulkanSessionKeys(QSettings& settings) -> bool {
+  return RemoveSettingsGroup(settings, kRetiredSessionKeysGroup);
 }
 
 }  // namespace alcedo::editor_rhi

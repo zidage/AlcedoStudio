@@ -367,6 +367,9 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
     if (editor_rhi::RemoveRetiredVulkanStartOverride(settings)) {
       qCInfo(diag::appLog, "editor.backend.start_override.removed reason=vulkan_only");
     }
+    if (editor_rhi::RemoveRetiredVulkanSessionKeys(settings)) {
+      qCInfo(diag::appLog, "editor.backend.session_marker.removed reason=vulkan_only");
+    }
   }
   const auto start_choice = editor_rhi::ChooseEditorBackendForStart(
       options.editor_backend,

@@ -232,6 +232,26 @@ TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheStartOverrideOfAnOlderVersio
   EXPECT_FALSE(RemoveRetiredVulkanStartOverride(*settings_));
 }
 
+// The start removes the Vulkan session marker of an older version (#1303, #1410) and leaves the
+// other settings alone.
+TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheSessionKeysOfAnOlderVersion) {
+  EXPECT_FALSE(RemoveRetiredVulkanSessionKeys(*settings_));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/driverIdentity"),
+                      QString::fromLatin1(kDriver));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/appVersion"),
+                      QString::fromLatin1(kAppVersion));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/startedAt"),
+                      QStringLiteral("2026-12-01T09:30:00Z"));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/processId"), 4242);
+  WriteVulkanStartCheckPass(*settings_,
+                            VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
+
+  EXPECT_TRUE(RemoveRetiredVulkanSessionKeys(*settings_));
+  EXPECT_TRUE(settings_->allKeys().filter(QStringLiteral("vulkanSessionMarker")).isEmpty());
+  EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_FALSE(RemoveRetiredVulkanSessionKeys(*settings_));
+}
+
 // ---- The child run with a shell child
 
 #if defined(_WIN32)

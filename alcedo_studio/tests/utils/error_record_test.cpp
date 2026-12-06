@@ -128,7 +128,8 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::OutOfDeviceMemory), "out_of_device_memory");
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::DeviceLost), "device_lost");
   EXPECT_EQ(ErrorCategoryToken(ErrorCategory::DeviceCreateFailed), "device_create_failed");
-  EXPECT_EQ(ErrorCategoryToken(ErrorCategory::PreviousSessionCrashed), "previous_session_crashed");
+  // The category of the Vulkan session marker is gone (#1410): its token reads as no category.
+  EXPECT_FALSE(ErrorCategoryFromToken("previous_session_crashed").has_value());
   for (const auto category : {ErrorCategory::Unclassified,
                               ErrorCategory::KernelMissing,
                               ErrorCategory::PipelineCompileFailed,
@@ -137,7 +138,6 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
                               ErrorCategory::OutOfDeviceMemory,
                               ErrorCategory::OutOfHostMemory,
                               ErrorCategory::GpuCallFailed,
-                              ErrorCategory::PreviousSessionCrashed,
                               ErrorCategory::StartCheckFailed,
                               ErrorCategory::AiDenoiseModelNotInstalled,
                               ErrorCategory::AiDenoiseDeviceTooSlow,

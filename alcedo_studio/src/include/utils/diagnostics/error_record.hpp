@@ -37,8 +37,6 @@ enum class ErrorCategory : std::uint8_t {
   OutOfHostMemory,
   /// Another failed Vulkan call.
   GpuCallFailed,
-  /// The last Vulkan session ended without a clean exit (#1303).
-  PreviousSessionCrashed,
   /// The Vulkan start check in a child process failed (#1302).
   StartCheckFailed,
   /// AI Denoise: the model is not in the model folder.
@@ -140,7 +138,7 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
  * This is the one table of the scope and the retry of each category:
  *
  * - backend, no retry: `kernel_missing`, `pipeline_compile_failed`, `device_create_failed`,
- *   `device_lost`, `previous_session_crashed`, `start_check_failed`;
+ *   `device_lost`, `start_check_failed`;
  * - function, retry: `out_of_device_memory`, `out_of_host_memory`, `export_failed`,
  *   `file_write_failed`;
  * - function, no retry: `gpu_call_failed`, `ai_denoise_*` (except the sensor), `unclassified`;

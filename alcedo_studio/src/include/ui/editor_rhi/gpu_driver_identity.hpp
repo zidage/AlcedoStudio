@@ -13,7 +13,7 @@ namespace alcedo::editor_rhi {
 // The identity of the GPU drivers of this computer: each hardware display adapter with its vendor
 // id, device id, and user-mode driver version (Windows, DXGI), or the kernel version (macOS: the
 // Metal and MoltenVK drivers come with the system). The query creates no Vulkan or Metal object.
-// The saved pass of the Vulkan start check (#1302) and the Vulkan session marker (#1303) hold it.
+// The saved pass of the Vulkan start check (#1302) holds it.
 [[nodiscard]] auto CurrentGpuDriverIdentity() -> std::string;
 
 // The version of this application build (ALCEDO_APP_VERSION).
@@ -23,5 +23,9 @@ namespace alcedo::editor_rhi {
 // Vulkan is the only start backend (#1409), so no start reads it. Returns true when a stored
 // override was removed.
 auto RemoveRetiredVulkanStartOverride(QSettings& settings) -> bool;
+
+// Removes the stored Vulkan session marker of older versions (gpu/vulkanSessionMarker/*, #1303).
+// No start writes or reads it (#1410). Returns true when a stored marker was removed.
+auto RemoveRetiredVulkanSessionKeys(QSettings& settings) -> bool;
 
 }  // namespace alcedo::editor_rhi

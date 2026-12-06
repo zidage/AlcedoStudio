@@ -6,25 +6,11 @@
 
 #include <atomic>
 #include <cctype>
-#include <mutex>
-#include <utility>
 
 namespace alcedo::editor_rhi {
 namespace {
 
 std::atomic<int> g_active_backend{-1};
-
-std::atomic<bool> g_editor_photo_opened{false};
-
-struct EditorFrameShownState {
-  std::mutex            mutex;
-  std::function<void()> handler;
-};
-
-auto FrameShownState() -> EditorFrameShownState& {
-  static EditorFrameShownState state;
-  return state;
-}
 
 auto ToLowerAscii(std::string_view in) -> std::string {
   std::string out;
@@ -232,28 +218,6 @@ auto ChooseEditorBackendForStart(std::optional<EditorBackend> command_line,
     return EditorBackendStartChoice{*def, EditorBackendSource::Default};
   }
   return std::nullopt;
-}
-
-void NoteEditorPhotoOpened() { g_editor_photo_opened.store(true, std::memory_order_release); }
-
-auto EditorPhotoOpened() -> bool { return g_editor_photo_opened.load(std::memory_order_acquire); }
-
-void NoteEditorFrameShown() {
-  std::function<void()> handler;
-  {
-    EditorFrameShownState& state = FrameShownState();
-    const std::lock_guard  lock(state.mutex);
-    handler = std::exchange(state.handler, nullptr);
-  }
-  if (handler) {
-    handler();
-  }
-}
-
-void SetEditorFrameShownHandler(std::function<void()> handler) {
-  EditorFrameShownState& state = FrameShownState();
-  const std::lock_guard  lock(state.mutex);
-  state.handler = std::move(handler);
 }
 
 void SetActiveEditorBackend(EditorBackend backend) {

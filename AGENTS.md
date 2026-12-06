@@ -56,10 +56,10 @@ Metal compute leave the build in the phases of that plan.
   pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 30 s
   time limit, or a failed test ends the start with the record `start_check_failed`; a failure
   stores nothing, so the next start runs the check again.
-- The Vulkan session marker (#1303): a GUI start on Vulkan writes it before the Vulkan context,
-  and the first editor frame or a clean exit without a photo removes it. A start that finds it logs
-  the record `previous_session_crashed`, removes it, and starts on Vulkan again. Phase VO2 (#1410)
-  removes the marker. The headless host and `alcedo-cli` sessions write no marker.
+- No start records a Vulkan session or reads the end of the last one (#1410): a driver crash
+  after a passed start check gives the same start again on Vulkan. The start check and the error
+  record are the reports of a GPU failure. The GUI start and the headless host remove the stored
+  `gpu/vulkanSessionMarker/*` keys of older versions (`RemoveRetiredVulkanSessionKeys`).
 - ALDRT has a Vulkan implementation only (plan `aldrt_display_transform_plan.md`, #1343). On
   Metal, OpenCL, and CUDA a plan with ALDRT (method ALDRT, and the Negative Scan form of Film
   Print, which shows through ALDRT) fails before any GPU start with the error

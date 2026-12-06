@@ -31,8 +31,6 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("The computer is out of memory");
     case ErrorCategory::GpuCallFailed:
       return PL_TEXT("A GPU operation failed");
-    case ErrorCategory::PreviousSessionCrashed:
-      return PL_TEXT("The last session ended unexpectedly");
     case ErrorCategory::StartCheckFailed:
       return PL_TEXT("The GPU start check failed");
     case ErrorCategory::AiDenoiseModelNotInstalled:

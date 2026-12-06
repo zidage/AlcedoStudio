@@ -40,15 +40,13 @@ if(ALCEDO_METAL_ENABLED)
 endif()
 
 # The start state of the GUI start, the headless host, and alcedo-cli sessions: the GPU driver
-# identity and the application version that the saved start check pass (#1302) and the Vulkan
-# session marker (#1303) hold, and the removal of the start override of older versions (#1409).
+# identity and the application version that the saved start check pass (#1302) holds, and the
+# removal of the start override (#1409) and the Vulkan session marker (#1410) of older versions.
 # One version define, so every reader and the writer agree.
 def_library(EditorBackendStartState
     SOURCES
         "${ALCEDO_EDITOR_RHI_ROOT}/gpu_driver_identity.cpp"
-        "${ALCEDO_EDITOR_RHI_ROOT}/vulkan_session_marker.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/gpu_driver_identity.hpp"
-        "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vulkan_session_marker.hpp"
     PUBLIC_DEPS Qt6::Core EditorRhiBackendTypes
 )
 target_compile_definitions(EditorBackendStartState PRIVATE

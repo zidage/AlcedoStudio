@@ -31,8 +31,6 @@ constexpr std::array kCategoryRows{
                 true},
     CategoryRow{ErrorCategory::OutOfHostMemory, "out_of_host_memory", ErrorScope::Function, true},
     CategoryRow{ErrorCategory::GpuCallFailed, "gpu_call_failed", ErrorScope::Function, false},
-    CategoryRow{ErrorCategory::PreviousSessionCrashed, "previous_session_crashed",
-                ErrorScope::Backend, false},
     CategoryRow{ErrorCategory::StartCheckFailed, "start_check_failed", ErrorScope::Backend, false},
     CategoryRow{ErrorCategory::AiDenoiseModelNotInstalled, "ai_denoise_model_not_installed",
                 ErrorScope::Function, false},

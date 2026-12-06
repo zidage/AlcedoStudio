@@ -278,6 +278,11 @@ kernel folder has an asset list and no such files; a clean build tree has none e
 
 #### 2.2.5 Vulkan session marker (#1303, 2026-12-01)
 
+Removed 2026-12-06 (#1410, phase VO2 of `vulkan_only_backend_plan.md`): no start writes or reads
+the marker. The start removes the stored `gpu/vulkanSessionMarker/*` keys of older versions. The
+code is archived in `alcedo_studio/deprecated/vulkan_session_marker/`. The text below records the
+removed design.
+
 A GUI start on Vulkan writes the session marker to the settings before it creates the Vulkan
 context. The marker guards the part of the session up to the first editor frame in the window: a
 crash or a hang of the driver there ends the process, and the start check of #1302 renders without
@@ -6250,7 +6255,7 @@ Remaining defects or unavailable platforms:
 | Start check time limit | The longest wait of the start for the check child; then the child is stopped | 30 s | #1302: all pipelines compiled in less than 1 s on the RTX 3080 with a cold driver cache; the limit must hold for a slow integrated GPU |
 | Start check image | The built-in image of the check | 256 x 256 RGGB Bayer: a ramp, a band at 0.25 with a disc clipped in each channel and one clipped in green | #1302: small for each GPU, large enough for the 2x2 cells and the highlight regions |
 | `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang`, `wrong_image` | #1302 |
-| `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303 |
+| `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303; removed at the start (#1410) |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |
