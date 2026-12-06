@@ -1207,9 +1207,12 @@ TEST(EditorScopeControllerTest, ProbePointsStageFramesWithAnEmptyMaskAndReadThei
   EXPECT_TRUE(readings[0].inside);
   EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
   EXPECT_FLOAT_EQ(readings[0].value.green, 0.020f);
+  // The column across the frame, as the waveform kernels place pixel x: x / (width - 1).
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
   EXPECT_TRUE(readings[1].inside);
   EXPECT_FLOAT_EQ(readings[1].value.red, 0.099f);
   EXPECT_FLOAT_EQ(readings[1].value.green, 0.079f);
+  EXPECT_FLOAT_EQ(readings[1].column, 1.0f);
 
   // A frame that is already read is not read again; a new one is.
   const auto reads = analyzer->read_pixels().size();
@@ -1246,6 +1249,8 @@ TEST(EditorScopeControllerTest, ProbePointOutsideTheRegionOfTheFrameReadsNothing
   EXPECT_TRUE(readings[0].inside);
   EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
   EXPECT_FLOAT_EQ(readings[0].value.green, 0.040f);
+  // The column is that of the region frame, whose columns the waveform shows.
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
   EXPECT_FALSE(readings[1].inside);
   ASSERT_FALSE(analyzer->read_pixels().empty());
   EXPECT_EQ(analyzer->read_pixels().back(), (std::vector<ScopeProbePixel>{{50, 40}}));

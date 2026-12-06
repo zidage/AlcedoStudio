@@ -5,15 +5,19 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QImage>
 #include <QMetaObject>
+#include <QPointer>
 #include <QQuickPaintedItem>
 #include <QString>
 
 #include "edit/scope/scope_analyzer.hpp"
+#include "ui/alcedo_main/album_backend/editor_scope_probe_markers.hpp"
 
 namespace alcedo::ui {
 
+class EditorColorProbeModel;
 class EditorScopeController;
 
 /// QPainter-backed plot for histogram, waveform, RGB Parade, and Vectorscope snapshots.
@@ -26,6 +30,12 @@ class EditorScopeController;
 /// "vectorscope", the Inspect card types of EditorInspectCardsModel) of one photo slot
 /// (`slot`, EditorScopeController::kPrimarySlot or kComparisonSlot); several items share one
 /// controller.
+///
+/// With `probeModel` (EditorColorProbeModel, #1388) the plot also draws the samples of the color
+/// probe that have a value in its slot, with the scope_probe geometry and shapes: the live
+/// sample with guides, a pin with its number. A pin outside the frame of the scopes is dimmed on
+/// the histogram and the Vectorscope, and not drawn on the waveform and the RGB Parade, whose
+/// columns are those of the frame.
 class EditorScopeItem : public QQuickPaintedItem {
   Q_OBJECT
   Q_PROPERTY(QObject* controller READ controller WRITE set_controller NOTIFY ControllerChanged)
@@ -49,6 +59,23 @@ class EditorScopeItem : public QQuickPaintedItem {
   Q_PROPERTY(qreal plotPadding READ plot_padding WRITE set_plot_padding NOTIFY PlotPaddingChanged)
   /// Magnification of the Vectorscope about its center: 1 or 2. Other plots ignore it.
   Q_PROPERTY(int gain READ gain WRITE set_gain NOTIFY GainChanged)
+  /// The color probe (EditorColorProbeModel) whose samples the plot marks; null marks none.
+  Q_PROPERTY(QObject* probeModel READ probe_model WRITE set_probe_model NOTIFY ProbeModelChanged)
+  /// The live ring, the guides, and the badge line and number of the probe markers.
+  Q_PROPERTY(QColor probeRingColor READ probe_ring_color WRITE set_probe_ring_color NOTIFY
+                 ProbeStyleChanged)
+  /// The halo of the live ring and the fill of a badge.
+  Q_PROPERTY(QColor probeOutlineColor READ probe_outline_color WRITE set_probe_outline_color NOTIFY
+                 ProbeStyleChanged)
+  /// The R, G, and B dots of the probe markers.
+  Q_PROPERTY(
+      QColor probeRedColor READ probe_red_color WRITE set_probe_red_color NOTIFY ProbeStyleChanged)
+  Q_PROPERTY(QColor probeGreenColor READ probe_green_color WRITE set_probe_green_color NOTIFY
+                 ProbeStyleChanged)
+  Q_PROPERTY(QColor probeBlueColor READ probe_blue_color WRITE set_probe_blue_color NOTIFY
+                 ProbeStyleChanged)
+  /// The font of the pin numbers.
+  Q_PROPERTY(QFont probeFont READ probe_font WRITE set_probe_font NOTIFY ProbeStyleChanged)
 
  public:
   explicit EditorScopeItem(QQuickItem* parent = nullptr);
@@ -79,6 +106,20 @@ class EditorScopeItem : public QQuickPaintedItem {
   void               set_plot_padding(qreal padding);
   [[nodiscard]] auto gain() const -> int { return gain_; }
   void               set_gain(int gain);
+  [[nodiscard]] auto probe_model() const -> QObject*;
+  void               set_probe_model(QObject* model);
+  [[nodiscard]] auto probe_ring_color() const -> QColor { return probe_style_.ring; }
+  void               set_probe_ring_color(const QColor& color);
+  [[nodiscard]] auto probe_outline_color() const -> QColor { return probe_style_.outline; }
+  void               set_probe_outline_color(const QColor& color);
+  [[nodiscard]] auto probe_red_color() const -> QColor { return probe_style_.channels[0]; }
+  void               set_probe_red_color(const QColor& color);
+  [[nodiscard]] auto probe_green_color() const -> QColor { return probe_style_.channels[1]; }
+  void               set_probe_green_color(const QColor& color);
+  [[nodiscard]] auto probe_blue_color() const -> QColor { return probe_style_.channels[2]; }
+  void               set_probe_blue_color(const QColor& color);
+  [[nodiscard]] auto probe_font() const -> QFont { return probe_style_.font; }
+  void               set_probe_font(const QFont& font);
 
   /// Register the item in the same URI used by the production QML module.
   static void        RegisterQmlType();
@@ -91,6 +132,8 @@ class EditorScopeItem : public QQuickPaintedItem {
   void ColorsChanged();
   void PlotPaddingChanged();
   void GainChanged();
+  void ProbeModelChanged();
+  void ProbeStyleChanged();
 
  protected:
   void paint(QPainter* painter) override;
@@ -103,6 +146,16 @@ class EditorScopeItem : public QQuickPaintedItem {
   void     paint_histogram(QPainter* painter, const QRectF& plot) const;
   void     paint_vectorscope(QPainter* painter) const;
   void     paint_clip_markers(QPainter* painter, const QRectF& plot) const;
+  void     paint_probe_markers(QPainter* painter, const QRectF& plot) const;
+  void     paint_histogram_probes(QPainter* painter, const QRectF& plot,
+                                  const std::vector<scope_probe::Marker>& markers) const;
+  void     paint_waveform_probes(QPainter* painter, const QRectF& plot,
+                                 const std::vector<scope_probe::Marker>& markers) const;
+  void     paint_parade_probes(QPainter* painter, const QRectF& plot,
+                               const std::vector<scope_probe::Marker>& markers) const;
+  void     paint_vectorscope_probes(QPainter*                               painter,
+                                    const std::vector<scope_probe::Marker>& markers) const;
+  void     set_probe_style(const scope_probe::Style& style);
   void     update_has_data();
 
   QObject* controller_                               = nullptr;
@@ -126,6 +179,10 @@ class EditorScopeItem : public QQuickPaintedItem {
   QColor                           histogram_blue_color_  = QColor(0x8E, 0xB9, 0xE5);
   QColor                           marker_color_          = QColor(0xE8, 0xE8, 0xE8);
   qreal                            plot_padding_          = 8.0;
+
+  QPointer<EditorColorProbeModel>  probe_model_{};
+  QMetaObject::Connection          probe_connection_{};
+  scope_probe::Style               probe_style_{};
 };
 
 }  // namespace alcedo::ui

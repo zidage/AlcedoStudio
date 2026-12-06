@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 
+#include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
@@ -38,6 +39,41 @@ constexpr qreal kVectorscopeTargetSize  = 5.0;
 // Vectorscope: highest trace alpha, and the density under which a cell stays empty.
 constexpr int   kVectorscopeTraceAlpha  = 230;
 constexpr float kVectorscopeTraceFloor  = 0.02f;
+
+// Color probe markers (#1388).
+// Histogram: the live sample's line per channel, and the dots of a bracket.
+constexpr qreal kProbeChannelLineAlpha     = 0.65;
+constexpr qreal kProbeBracketWidth         = 1.5;
+constexpr qreal kProbeBracketDotRadius     = 2.6;
+// Waveform and RGB Parade: the dots, the live column guide, and the live level lines.
+constexpr qreal kProbeDotRadius            = 3.0;
+constexpr qreal kProbeGuideAlpha           = 0.5;
+constexpr qreal kProbeLevelLineAlpha       = 0.6;
+constexpr qreal kProbeLevelLineInset       = 2.0;
+// Vectorscope: the live dot, filled with the sample color.
+constexpr qreal kProbeVectorscopeDotRadius = 4.0;
+
+/// A 1 px dashed guide in @p color at @p alpha: 2 px on, 3 px off.
+auto            GuidePen(const QColor& color, qreal alpha) -> QPen {
+  QColor faded = color;
+  faded.setAlphaF(static_cast<float>(alpha));
+  QPen pen(faded, 1.0);
+  pen.setDashPattern({2.0, 3.0});
+  return pen;
+}
+
+/// The center of the badge beside a dot at @p anchor: @p offset to the right, or to the left
+/// when the badge would leave @p bounds at the right.
+auto BadgeBeside(const QPointF& anchor, qreal offset, qreal right_bound) -> QPointF {
+  const qreal x = anchor.x() + offset + scope_probe::kPinBadgeRadius > right_bound
+                      ? anchor.x() - offset
+                      : anchor.x() + offset;
+  return {x, anchor.y()};
+}
+
+auto ChannelValue(const alcedo::ScopeProbeValue& value, int channel) -> float {
+  return channel == 0 ? value.red : (channel == 1 ? value.green : value.blue);
+}
 
 auto            PlotRect(qreal width, qreal height, qreal padding) -> QRectF {
   return QRectF(padding, padding, std::max<qreal>(1.0, width - 2.0 * padding),
@@ -180,6 +216,86 @@ void EditorScopeItem::set_gain(int gain) {
   gain_ = next;
   emit GainChanged();
   update();
+}
+
+auto EditorScopeItem::probe_model() const -> QObject* { return probe_model_.data(); }
+
+void EditorScopeItem::set_probe_model(QObject* model) {
+  auto* typed_model = qobject_cast<EditorColorProbeModel*>(model);
+  if (probe_model_.data() == typed_model) {
+    return;
+  }
+  if (probe_connection_) {
+    QObject::disconnect(probe_connection_);
+    probe_connection_ = {};
+  }
+  probe_model_ = typed_model;
+  if (typed_model != nullptr) {
+    probe_connection_ =
+        connect(typed_model, &EditorColorProbeModel::SamplesChanged, this, [this] { update(); });
+  }
+  emit ProbeModelChanged();
+  update();
+}
+
+void EditorScopeItem::set_probe_style(const scope_probe::Style& style) {
+  probe_style_ = style;
+  emit ProbeStyleChanged();
+  update();
+}
+
+void EditorScopeItem::set_probe_ring_color(const QColor& color) {
+  if (probe_style_.ring == color) {
+    return;
+  }
+  auto style = probe_style_;
+  style.ring = color;
+  set_probe_style(style);
+}
+
+void EditorScopeItem::set_probe_outline_color(const QColor& color) {
+  if (probe_style_.outline == color) {
+    return;
+  }
+  auto style    = probe_style_;
+  style.outline = color;
+  set_probe_style(style);
+}
+
+void EditorScopeItem::set_probe_red_color(const QColor& color) {
+  if (probe_style_.channels[0] == color) {
+    return;
+  }
+  auto style        = probe_style_;
+  style.channels[0] = color;
+  set_probe_style(style);
+}
+
+void EditorScopeItem::set_probe_green_color(const QColor& color) {
+  if (probe_style_.channels[1] == color) {
+    return;
+  }
+  auto style        = probe_style_;
+  style.channels[1] = color;
+  set_probe_style(style);
+}
+
+void EditorScopeItem::set_probe_blue_color(const QColor& color) {
+  if (probe_style_.channels[2] == color) {
+    return;
+  }
+  auto style        = probe_style_;
+  style.channels[2] = color;
+  set_probe_style(style);
+}
+
+void EditorScopeItem::set_probe_font(const QFont& font) {
+  if (probe_style_.font == font) {
+    return;
+  }
+  auto style = probe_style_;
+  style.font = font;
+  set_probe_style(style);
 }
 
 void EditorScopeItem::RegisterQmlType() {
@@ -435,6 +551,7 @@ void EditorScopeItem::paint(QPainter* painter) {
   if (plot_type_ == alcedo::ScopeType::Vectorscope) {
     // The Vectorscope has a graticule of its own and no baseline.
     paint_vectorscope(painter);
+    paint_probe_markers(painter, plot);
     return;
   }
 
@@ -478,6 +595,7 @@ void EditorScopeItem::paint(QPainter* painter) {
   if (!waveform && histogram_.valid) {
     paint_clip_markers(painter, plot);
   }
+  paint_probe_markers(painter, plot);
 }
 
 void EditorScopeItem::paint_histogram(QPainter* painter, const QRectF& plot) const {
@@ -553,6 +671,194 @@ void EditorScopeItem::paint_clip_markers(QPainter* painter, const QRectF& plot) 
     const std::array<QPointF, 3> points = {corner, corner - QPointF(kClipMarkerSize, 0.0),
                                            corner + QPointF(0.0, kClipMarkerSize)};
     painter->drawPolygon(points.data(), static_cast<int>(points.size()));
+  }
+  painter->restore();
+}
+
+void EditorScopeItem::paint_probe_markers(QPainter* painter, const QRectF& plot) const {
+  if (probe_model_.isNull() || !has_data_) {
+    return;
+  }
+  const auto markers = scope_probe::MarkersWithValue(*probe_model_, slot_);
+  if (markers.empty()) {
+    return;
+  }
+  switch (plot_type_) {
+    case alcedo::ScopeType::Waveform:
+      paint_waveform_probes(painter, plot, markers);
+      break;
+    case alcedo::ScopeType::RgbParade:
+      paint_parade_probes(painter, plot, markers);
+      break;
+    case alcedo::ScopeType::Vectorscope:
+      paint_vectorscope_probes(painter, markers);
+      break;
+    default:
+      paint_histogram_probes(painter, plot, markers);
+      break;
+  }
+}
+
+void EditorScopeItem::paint_histogram_probes(
+    QPainter* painter, const QRectF& plot, const std::vector<scope_probe::Marker>& markers) const {
+  const int bins = histogram_.bins;
+  if (!histogram_.valid || bins <= 1) {
+    return;
+  }
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  // One bracket row per sample, from the bottom up, so the brackets never cover each other.
+  for (std::size_t row = 0; row < markers.size(); ++row) {
+    const auto&          marker = markers[row];
+    std::array<qreal, 3> xs     = {};
+    for (int channel = 0; channel < 3; ++channel) {
+      xs[static_cast<std::size_t>(channel)] =
+          scope_probe::HistogramX(plot, ChannelValue(marker.value, channel), bins);
+    }
+    const qreal y  = scope_probe::HistogramRowY(plot, static_cast<int>(row));
+    const qreal lo = *std::min_element(xs.begin(), xs.end());
+    const qreal hi = *std::max_element(xs.begin(), xs.end());
+    painter->setOpacity(marker.outside ? scope_probe::kOutsideOpacity : 1.0);
+    if (marker.live) {
+      // The live sample: a full-height line at the bin of each channel.
+      for (int channel = 0; channel < 3; ++channel) {
+        QColor line = probe_style_.channels[static_cast<std::size_t>(channel)];
+        line.setAlphaF(static_cast<float>(kProbeChannelLineAlpha));
+        painter->setPen(QPen(line, 1.0));
+        const qreal x = std::round(xs[static_cast<std::size_t>(channel)]) + 0.5;
+        painter->drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+      }
+    }
+    painter->setPen(QPen(probe_style_.ring, kProbeBracketWidth, Qt::SolidLine, Qt::RoundCap));
+    painter->drawLine(QPointF(lo, y), QPointF(hi, y));
+    for (int channel = 0; channel < 3; ++channel) {
+      scope_probe::PaintDot(painter, QPointF(xs[static_cast<std::size_t>(channel)], y),
+                            probe_style_.channels[static_cast<std::size_t>(channel)], marker.live,
+                            kProbeBracketDotRadius, probe_style_);
+    }
+    if (!marker.live) {
+      // The number at the left of the bracket, or at its right where the left has no room.
+      const qreal offset = scope_probe::kPinBadgeRadius + 4.0;
+      const qreal x =
+          lo - offset - scope_probe::kPinBadgeRadius < plot.left() ? hi + offset : lo - offset;
+      scope_probe::PaintPinBadge(painter, QPointF(x, y), marker.number, probe_style_);
+    }
+  }
+  painter->restore();
+}
+
+void EditorScopeItem::paint_waveform_probes(QPainter* painter, const QRectF& plot,
+                                            const std::vector<scope_probe::Marker>& markers) const {
+  if (waveform_image_.isNull()) {
+    return;
+  }
+  const int columns = waveform_image_.width();
+  const int rows    = waveform_image_.height();
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  for (const auto& marker : markers) {
+    // The columns are those of the frame; a point outside it has no column.
+    if (marker.outside) {
+      continue;
+    }
+    std::array<QPointF, 3> points = {};
+    for (int channel = 0; channel < 3; ++channel) {
+      points[static_cast<std::size_t>(channel)] = scope_probe::WaveformPoint(
+          plot, marker.column, ChannelValue(marker.value, channel), columns, rows);
+    }
+    if (marker.live) {
+      painter->setPen(GuidePen(probe_style_.ring, kProbeGuideAlpha));
+      const qreal x = std::round(points[0].x()) + 0.5;
+      painter->drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+    }
+    for (int channel = 0; channel < 3; ++channel) {
+      scope_probe::PaintDot(painter, points[static_cast<std::size_t>(channel)],
+                            probe_style_.channels[static_cast<std::size_t>(channel)], marker.live,
+                            kProbeDotRadius, probe_style_);
+    }
+    if (!marker.live) {
+      // The number beside the highest dot.
+      const auto top = std::min_element(
+          points.begin(), points.end(),
+          [](const QPointF& lhs, const QPointF& rhs) { return lhs.y() < rhs.y(); });
+      scope_probe::PaintPinBadge(painter,
+                                 BadgeBeside(*top, scope_probe::kPinBadgeOffset, plot.right()),
+                                 marker.number, probe_style_);
+    }
+  }
+  painter->restore();
+}
+
+void EditorScopeItem::paint_parade_probes(QPainter* painter, const QRectF& plot,
+                                          const std::vector<scope_probe::Marker>& markers) const {
+  if (waveform_image_.isNull()) {
+    return;
+  }
+  const int   channel_columns = std::max(1, waveform_image_.width() / 3);
+  const int   rows            = waveform_image_.height();
+  const qreal third           = plot.width() / 3.0;
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  for (const auto& marker : markers) {
+    // The columns are those of the frame; a point outside it has no column.
+    if (marker.outside) {
+      continue;
+    }
+    for (int channel = 0; channel < 3; ++channel) {
+      const QPointF point = scope_probe::ParadePoint(
+          plot, channel, marker.column, ChannelValue(marker.value, channel), channel_columns, rows);
+      const QColor& color = probe_style_.channels[static_cast<std::size_t>(channel)];
+      if (marker.live) {
+        // The live sample: the level across the third of the channel.
+        QColor line = color;
+        line.setAlphaF(static_cast<float>(kProbeLevelLineAlpha));
+        painter->setPen(QPen(line, 1.0));
+        const qreal y    = std::round(point.y()) + 0.5;
+        const qreal left = plot.left() + static_cast<qreal>(channel) * third;
+        painter->drawLine(QPointF(left + kProbeLevelLineInset, y),
+                          QPointF(left + third - kProbeLevelLineInset, y));
+      }
+      scope_probe::PaintDot(painter, point, color, marker.live, kProbeDotRadius, probe_style_);
+    }
+    if (!marker.live) {
+      // The number beside the R dot, inside the R third.
+      const QPointF red =
+          scope_probe::ParadePoint(plot, 0, marker.column, marker.value.red, channel_columns, rows);
+      scope_probe::PaintPinBadge(
+          painter, BadgeBeside(red, scope_probe::kPinBadgeOffset, plot.left() + third),
+          marker.number, probe_style_);
+    }
+  }
+  painter->restore();
+}
+
+void EditorScopeItem::paint_vectorscope_probes(
+    QPainter* painter, const std::vector<scope_probe::Marker>& markers) const {
+  if (vectorscope_image_.isNull()) {
+    return;
+  }
+  const QRectF  square = VectorscopeSquare(width(), height(), plot_padding_);
+  const QPointF center = square.center();
+  const int     size   = vectorscope_image_.width();
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  // At a gain of 2 a sample past the middle half is off the plot, like a target.
+  painter->setClipRect(square);
+  for (const auto& marker : markers) {
+    const auto    chroma = alcedo::ScopeVectorscopeChroma(marker.value.red, marker.value.green,
+                                                          marker.value.blue, vectorscope_luma_);
+    const QPointF point  = scope_probe::VectorscopePoint(square, chroma[0], chroma[1], size, gain_);
+    painter->setOpacity(marker.outside ? scope_probe::kOutsideOpacity : 1.0);
+    if (marker.live) {
+      // The live sample: a line from the center shows its hue, a dot its color.
+      painter->setPen(GuidePen(probe_style_.ring, kProbeGuideAlpha));
+      painter->drawLine(center, point);
+      scope_probe::PaintDot(painter, point, scope_probe::SampleColor(marker.value), true,
+                            kProbeVectorscopeDotRadius, probe_style_);
+      scope_probe::PaintLiveRing(painter, point, probe_style_);
+    } else {
+      scope_probe::PaintPinBadge(painter, point, marker.number, probe_style_);
+    }
   }
   painter->restore();
 }

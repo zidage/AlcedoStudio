@@ -2072,6 +2072,29 @@ alcedo_ui_gtest_discover_tests(EditorColorProbeModelTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorColorProbeModelTest ui)
 
+# Color probe markers (#1388 step 2): the histogram bin, the waveform and RGB Parade cell, the
+# Vectorscope cell, and the Navigator point of a sample.
+add_executable(EditorScopeProbeMarkersTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_scope_probe_markers_test.cpp
+)
+target_include_directories(EditorScopeProbeMarkersTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorScopeProbeMarkersTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        EditScope
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+)
+alcedo_ui_gtest_discover_tests(EditorScopeProbeMarkersTest
+    TEST_PREFIX "EditorScopeProbeMarkersTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorScopeProbeMarkersTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest
