@@ -195,7 +195,8 @@ alcedo_register_test_target(PipelineAcceleratorTest edit)
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(GpuDagVulkanWorkspaceTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_workspace_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_kernel_dispatch_test.cpp)
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_kernel_dispatch_test.cpp
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_memory_lifetime_test.cpp)
   target_include_directories(GpuDagVulkanWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(GpuDagVulkanWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeVulkan)
   add_dependencies(GpuDagVulkanWorkspaceTest AlcedoVulkanKernels)
