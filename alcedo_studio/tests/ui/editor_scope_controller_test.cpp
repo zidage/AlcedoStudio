@@ -1092,4 +1092,235 @@ TEST(EditorScopeControllerTest, ComparisonSlotStagesNothingAndReleasesWhenNoCard
   controller.set_visual_active(false);
 }
 
+namespace {
+
+// Stages a copy like the Vulkan analyzer and reads probe values: the value of pixel (x, y) is
+// R = x / 1000, G = y / 1000, B = 0.5.
+class ProbingAnalyzer final : public IScopeAnalyzer {
+ public:
+  auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest&)
+      -> FinalDisplayFrameView override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++staged_count_;
+    FinalDisplayFrameView staged = frame;
+    staged.image.resource        = std::make_shared<int>(2);
+    staged.ready_signal.resource = std::make_shared<int>(2);
+    return staged;
+  }
+
+  void               SubmitFrame(const FinalDisplayFrameView&, const ScopeRequest&) override {}
+  auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
+  void               ResizeResources(const ScopeRequest&) override {}
+  void               ReleaseResources() override {}
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  auto SampleProbes(const FinalDisplayFrameView&, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    read_pixels_.push_back(pixels);
+    std::vector<ScopeProbeValue> values;
+    for (const auto& pixel : pixels) {
+      values.push_back(
+          {static_cast<float>(pixel.x) / 1000.0f, static_cast<float>(pixel.y) / 1000.0f, 0.5f});
+    }
+    return values;
+  }
+
+  [[nodiscard]] auto staged_count() const -> int {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return staged_count_;
+  }
+  [[nodiscard]] auto read_pixels() const -> std::vector<std::vector<ScopeProbePixel>> {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return read_pixels_;
+  }
+
+ private:
+  mutable std::mutex                        mutex_;
+  int                                       staged_count_ = 0;
+  std::vector<std::vector<ScopeProbePixel>> read_pixels_;
+};
+
+/// A 100 x 80 frame of image 42, session 3, covering @p roi of the image.
+void SubmitProbeFrame(FinalDisplayFrameTapSink& tap, std::uint64_t generation,
+                      FrameRoiRect roi = {}) {
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = generation;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  metadata.source_roi_norm    = roi;
+  tap.BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  auto frame   = MakeFrame();
+  frame.width  = 100;
+  frame.height = 80;
+  tap.SubmitFinalDisplayFrame(frame);
+}
+
+/// Runs the probe reads in flight and delivers their readings.
+auto FinishProbeReads(EditorScopeController& controller) -> std::vector<ColorProbeReading> {
+  std::vector<ColorProbeReading> last;
+  const auto                     connection = QObject::connect(
+      &controller, &EditorScopeController::ProbeReadingsReady, &controller,
+      [&last](int, const std::vector<ColorProbeReading>& readings) { last = readings; });
+  EditorScopeControllerTestPeer peer(controller);
+  for (int round = 0; round < 4; ++round) {
+    peer.ScopePool().waitForDone();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  }
+  QObject::disconnect(connection);
+  return last;
+}
+
+}  // namespace
+
+// The color probe (#1388): with points and no scope card, the tap stages the content frames, and
+// each point reads the pixel of its image UV in the staged frame.
+TEST(EditorScopeControllerTest, ProbePointsStageFramesWithAnEmptyMaskAndReadTheirPixels) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  ASSERT_TRUE(controller.probe_supported());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  EXPECT_EQ(analyzer->staged_count(), 0);
+
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetProbePoints({{0, 0.5f, 0.25f}, {1, 0.999f, 1.0f}});
+  // No staged frame shows the photograph: the probe asks for one.
+  EXPECT_EQ(frame_requests, 1);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  EXPECT_TRUE(timer->isActive());
+
+  SubmitProbeFrame(*tap, 31);
+  EXPECT_EQ(analyzer->staged_count(), 1);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_EQ(readings[0].point, (ColorProbePoint{0, 0.5f, 0.25f}));
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
+  EXPECT_FLOAT_EQ(readings[0].value.green, 0.020f);
+  EXPECT_TRUE(readings[1].inside);
+  EXPECT_FLOAT_EQ(readings[1].value.red, 0.099f);
+  EXPECT_FLOAT_EQ(readings[1].value.green, 0.079f);
+
+  // A frame that is already read is not read again; a new one is.
+  const auto reads = analyzer->read_pixels().size();
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->read_pixels().size(), reads);
+  SubmitProbeFrame(*tap, 32);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->read_pixels().size(), reads + 1);
+
+  // Without points the tap stages nothing again.
+  controller.SetProbePoints({});
+  EXPECT_FALSE(timer->isActive());
+  SubmitProbeFrame(*tap, 33);
+  EXPECT_EQ(analyzer->staged_count(), 2);
+}
+
+// A region frame (zoomed in) covers part of the image: a point maps through the region, and a
+// point outside it reads nothing.
+TEST(EditorScopeControllerTest, ProbePointOutsideTheRegionOfTheFrameReadsNothing) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.75f, 0.75f}, {2, 0.25f, 0.25f}});
+  SubmitProbeFrame(*tap, 30, FrameRoiRect{0.5f, 0.5f, 0.5f, 0.5f});
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
+  EXPECT_FLOAT_EQ(readings[0].value.green, 0.040f);
+  EXPECT_FALSE(readings[1].inside);
+  ASSERT_FALSE(analyzer->read_pixels().empty());
+  EXPECT_EQ(analyzer->read_pixels().back(), (std::vector<ScopeProbePixel>{{50, 40}}));
+}
+
+// A content frame that went by while nothing staged it: turning the probe on asks for a frame.
+// A staged frame of the photograph on screen needs none.
+TEST(EditorScopeControllerTest, ProbeAsksForAFrameOnlyWhenTheStagedFrameIsOld) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(kHistogramBit);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  ASSERT_TRUE(tap->GetCurrentScopeFrameView());
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_EQ(frame_requests, 0);
+  controller.SetProbePoints({});
+
+  controller.SetScopeMask(0U);
+  frame_requests = 0;
+  SubmitProbeFrame(*tap, 31);
+  EXPECT_TRUE(tap->HasUnstagedScopeFrame());
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_EQ(frame_requests, 1);
+  SubmitProbeFrame(*tap, 32);
+  EXPECT_FALSE(tap->HasUnstagedScopeFrame());
+  controller.SetProbePoints({});
+  (void)FinishProbeReads(controller);
+}
+
+// An analyzer without a probe kernel keeps the probe off.
+TEST(EditorScopeControllerTest, AnalyzerWithoutProbeSamplingKeepsTheProbeOff) {
+  auto                  analyzer = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  EXPECT_FALSE(controller.probe_supported());
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_TRUE(controller.probe_points().empty());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  EXPECT_TRUE(analyzer->staged_inputs().empty());
+}
+
+// The pixel of an image UV point (#1388): at fit the frame covers the whole image; zoomed in, a
+// region frame covers part of it, and a point outside that part has no pixel.
+TEST(ScopeProbePixelTest, FullFrameMapsTheWholeImage) {
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.0f, 0.0f, 2560, 1707, {}), (ScopeProbePixel{0, 0}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.5f, 0.5f, 2560, 1707, {}), (ScopeProbePixel{1280, 853}));
+  // The right and bottom edges belong to the last pixel.
+  EXPECT_EQ(ScopeProbePixelOfImageUv(1.0f, 1.0f, 2560, 1707, {}), (ScopeProbePixel{2559, 1706}));
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(-0.01f, 0.5f, 2560, 1707, {}).has_value());
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 1.01f, 2560, 1707, {}).has_value());
+}
+
+TEST(ScopeProbePixelTest, RegionFrameMapsThroughItsRegion) {
+  const FrameRoiRect roi{0.25f, 0.5f, 0.5f, 0.25f};
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.25f, 0.5f, 1600, 900, roi), (ScopeProbePixel{0, 0}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.5f, 0.625f, 1600, 900, roi), (ScopeProbePixel{800, 450}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.75f, 0.75f, 1600, 900, roi), (ScopeProbePixel{1599, 899}));
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.2f, 0.6f, 1600, 900, roi).has_value());
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 0.8f, 1600, 900, roi).has_value());
+}
+
+TEST(ScopeProbePixelTest, EmptyFrameOrRegionHasNoPixel) {
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 0.5f, 0, 100, {}).has_value());
+  EXPECT_FALSE(
+      ScopeProbePixelOfImageUv(0.5f, 0.5f, 100, 100, {0.0f, 0.0f, 0.0f, 1.0f}).has_value());
+}
+
 }  // namespace alcedo::ui::test

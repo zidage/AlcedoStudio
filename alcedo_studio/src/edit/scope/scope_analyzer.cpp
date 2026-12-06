@@ -386,6 +386,22 @@ auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOver
                          : ScopeOverviewSize{out_short, out_long};
 }
 
+auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_height,
+                              const FrameRoiRect& source_roi) -> std::optional<ScopeProbePixel> {
+  if (frame_width <= 0 || frame_height <= 0 || source_roi.width <= 0.0f ||
+      source_roi.height <= 0.0f) {
+    return std::nullopt;
+  }
+  const float frame_u = (u - source_roi.x) / source_roi.width;
+  const float frame_v = (v - source_roi.y) / source_roi.height;
+  if (!(frame_u >= 0.0f && frame_u <= 1.0f && frame_v >= 0.0f && frame_v <= 1.0f)) {
+    return std::nullopt;
+  }
+  return ScopeProbePixel{
+      std::min(static_cast<int>(frame_u * static_cast<float>(frame_width)), frame_width - 1),
+      std::min(static_cast<int>(frame_v * static_cast<float>(frame_height)), frame_height - 1)};
+}
+
 auto ScopeParadeChannelColumns(int parade_width) -> int {
   const int width = parade_width > 0 ? parade_width : ScopeRequest{}.parade_width;
   return std::max(1, width / 3);

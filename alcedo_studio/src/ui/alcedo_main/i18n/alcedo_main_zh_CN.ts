@@ -2696,6 +2696,28 @@ Alcedo 改用 %2。</translation>
     </message>
 </context>
 <context>
+    <name>EditorColorProbeMarkers</name>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeReadout</name>
+    <message>
+        <source>Color sample under the pointer</source>
+        <translation>指针处的取色点</translation>
+    </message>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+    <message>
+        <source>Remove Color Sample %1</source>
+        <translation>移除取色点 %1</translation>
+    </message>
+</context>
+<context>
     <name>EditorPresetsSection</name>
     <message>
         <source>Drag here to save as a preset</source>

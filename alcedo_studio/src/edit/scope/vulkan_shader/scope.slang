@@ -6,7 +6,8 @@
 // scope_accumulate_waveform_image of edit/scope/opencl_shader/scope_analyzer.cl, on the RGBA32F
 // storage image of the final display frame. The names, the binding, and the push constant layouts
 // are in include/vulkan/vulkan_scope_kernels.hpp. scope_accumulate_parade,
-// scope_accumulate_vectorscope, and scope_overview (#1379) have no OpenCL counterpart.
+// scope_accumulate_vectorscope, and scope_overview (#1379), and scope_probe (#1388) have no
+// OpenCL counterpart.
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
@@ -57,6 +58,15 @@ struct OverviewPushConstants {
   uint     height;
   uint     out_width;
   uint     out_height;
+};
+
+struct ProbePushConstants {
+  uint64_t values;     // float4 per point: the mean R, G, B, and the count of texels read
+  uint     width;
+  uint     height;
+  uint     count;      // points in `points`, at most 5
+  uint     reserved;
+  uint2    points[5];  // the pixel of each point
 };
 
 static int BinOf(float value, int bins) {
@@ -160,6 +170,32 @@ void scope_accumulate_vectorscope(uint3 id: SV_DispatchThreadID,
   const int    row     = size - 1 - BinOf(clamp(cr + 0.5f, 0.0f, 1.0f), size);
   uint*        counts  = (uint*)push.counts;
   InterlockedAdd(counts[uint(row) * push.size + uint(column)], 1u);
+}
+
+// The color probe (#1388): one invocation for each point. It averages the clamped R, G, B of the
+// 3 x 3 texels around the point that lie in the image, the domain of the scopes.
+[shader("compute")]
+[numthreads(16, 1, 1)]
+void scope_probe(uint3 id: SV_DispatchThreadID, uniform ProbePushConstants push) {
+  if (id.x >= push.count || push.width == 0u || push.height == 0u) {
+    return;
+  }
+  const int2 center = int2(push.points[id.x]);
+  float3     sum    = float3(0.0f);
+  float      count  = 0.0f;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      const int2 texel = center + int2(dx, dy);
+      if (texel.x < 0 || texel.y < 0 || texel.x >= int(push.width) ||
+          texel.y >= int(push.height)) {
+        continue;
+      }
+      sum += clamp(input_image[uint2(texel)].xyz, float3(0.0f), float3(1.0f));
+      count += 1.0f;
+    }
+  }
+  float4* values  = (float4*)push.values;
+  values[id.x]    = float4(sum / max(count, 1.0f), count);
 }
 
 // The Overview of the Navigator card (#1379): one invocation for each output pixel. It averages

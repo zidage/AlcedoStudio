@@ -1079,6 +1079,33 @@ ApplicationWindow {
         }
     }
 
+    // The color probe of the editor (#1388): pin the live sample, remove the pins. A focused
+    // text field keeps the keys (suppressWhileEditing).
+    readonly property var editorColorProbe: appModules.editorSession
+                                            ? appModules.editorSession.colorProbe : null
+
+    RegisteredShortcut {
+        objectName: "editorPinColorSampleShortcut"
+        commandId: "editor.pinColorSample"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && appModules.editorSession
+                        && appModules.editorSession.hasImage === true
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.hasLiveSample === true
+        onActivated: root.editorColorProbe.pinLivePoint()
+    }
+
+    RegisteredShortcut {
+        objectName: "editorClearColorSamplesShortcut"
+        commandId: "editor.clearColorSamples"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.pinCount > 0
+        onActivated: root.editorColorProbe.clearPins()
+    }
+
     // ── Accelerator preparation overlay ───────────────────────────────
     AcceleratorPreparationOverlay {
         visible: appModules.project.acceleratorPreparing

@@ -82,6 +82,10 @@ Item {
                                                  && comparison.displayMode === "complete"
     readonly property bool comparisonTopBottom: !!(comparison
                                                    && comparison.orientation === "vertical")
+    // The color probe (#1388): the live sample under the pointer and the pins.
+    readonly property var colorProbe: editorSession ? editorSession.colorProbe : null
+    readonly property bool colorProbeShown: root.hasImage && root.colorProbe !== null
+                                            && root.colorProbe.available
 
     function bindMaskOverlay() {
         if (maskCreation && editorOverlayItem)
@@ -492,6 +496,26 @@ Item {
                         z: 4
                     }
 
+                    // The color probe markers (#1388), in the interaction space: the stage, or
+                    // its first half while a comparison shows its sides side by side.
+                    Item {
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
+                        visible: root.colorProbeShown
+                        z: 4
+
+                        EditorColorProbeMarkers {
+                            id: colorProbeMarkers
+                            objectName: "editorColorProbeMarkers"
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            probe: root.colorProbe
+                            interaction: editorInteraction
+                        }
+                    }
+
                     Label {
                         objectName: "editorZoomReadout"
                         anchors.right: parent.right
@@ -531,8 +555,13 @@ Item {
                                                                   point.position.y - hoverOffset.y)
                                 if (root.maskCreation)
                                     root.maskCreation.handleHover(point.position.x, point.position.y)
+                                viewportSlot.colorProbeHoverPoint =
+                                        Qt.point(point.position.x - hoverOffset.x,
+                                                 point.position.y - hoverOffset.y)
+                                viewportSlot.updateLiveColorSample()
                             }
                         }
+                        onHoveredChanged: viewportSlot.updateLiveColorSample()
                     }
 
                     // PointHandler records the true press position (no drag-distance
@@ -941,6 +970,33 @@ Item {
                         }
                     }
 
+                    // The color probe (#1388): the last pointer position over the viewport, in the
+                    // interaction space. The live sample pauses while a tool takes the pointer
+                    // (crop, Mask, AI Mask) and while a press or a pan drag is in progress.
+                    property point colorProbeHoverPoint: Qt.point(-1, -1)
+                    readonly property bool colorProbePaused: !root.colorProbeShown
+                                                             || editorInteraction.cropToolEnabled
+                                                             || root.maskOwnsLeftButton
+                                                             || root.aiMaskToolActive
+                                                             || viewportPanDrag.active
+                                                             || viewportPointer.active
+                    onColorProbePausedChanged: updateLiveColorSample()
+
+                    function updateLiveColorSample() {
+                        const probe = root.colorProbe
+                        if (!probe)
+                            return
+                        const x = colorProbeHoverPoint.x
+                        const y = colorProbeHoverPoint.y
+                        if (colorProbePaused || !viewportHover.hovered || x < 0 || y < 0
+                                || !editorInteraction.isItemPointInsideImage(x, y)) {
+                            probe.clearLivePoint()
+                            return
+                        }
+                        const uv = editorInteraction.itemPointToImageUv(x, y)
+                        probe.setLivePoint(uv.x, uv.y)
+                    }
+
                     function currentDevicePixelRatio() {
                         var win = viewportSlot.Window.window
                         if (!win) {
@@ -1082,6 +1138,8 @@ Item {
                         // viewChanged (emitViewAndOverlay fires both).
                         function onViewStateChanged() {
                             viewportSlot.pushViewToViewport()
+                            // Zoom and pan move the photograph under a still pointer.
+                            viewportSlot.updateLiveColorSample()
                         }
                     }
 
@@ -1150,6 +1208,16 @@ Item {
                     }
                     onStageWidthChanged: syncViewportMetrics()
                     onStageHeightChanged: syncViewportMetrics()
+                }
+
+                // The color probe readout row (#1388), at the top of the filmstrip dock. Its
+                // height does not change with the samples, so the viewport keeps its size.
+                EditorColorProbeReadout {
+                    id: colorProbeReadout
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: root.colorProbeShown
+                    probe: root.colorProbe
                 }
 
                 EditorFilmstrip {

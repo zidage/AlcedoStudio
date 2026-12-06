@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <vector>
 
 #include "edit/scope/detail/scope_metal_shared.hpp"
 #include "metal/compute_pipeline_cache.hpp"
@@ -61,12 +62,22 @@ struct ScopeVectorscopeParams {
   float    luma_blue;
 };
 
+// The color probe (#1388): `count` pixels (x, y) in `points`.
+struct ScopeProbeParams {
+  uint32_t                                       input_width;
+  uint32_t                                       input_height;
+  uint32_t                                       count;
+  uint32_t                                       reserved;
+  std::array<uint32_t, 2 * kScopeProbeMaxPoints> points;
+};
+
 enum class Kernel : uint32_t {
   Histogram,
   Waveform,
   Overview,
   Parade,
   Vectorscope,
+  Probe,
 };
 
 inline auto HasScopeEnabled(const ScopeRequest& request, ScopeType type) -> bool {
@@ -118,6 +129,8 @@ auto KernelNameFor(Kernel kernel) -> const char* {
       return "scope_accumulate_parade";
     case Kernel::Vectorscope:
       return "scope_accumulate_vectorscope";
+    case Kernel::Probe:
+      return "scope_probe";
   }
 
   throw std::runtime_error("Metal scope analyzer: unknown kernel.");
@@ -487,6 +500,60 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
       WaitForCompletion(slot.analysis_buffer);
       slot.ResetResources();
     }
+    probe_values_ = nullptr;
+  }
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  // The frame is the texture of the final display frame (StageFrame keeps it); the probe kernel
+  // reads it on the Metal queue and the call waits for the result.
+  auto SampleProbes(const FinalDisplayFrameView& frame, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    if (!frame || frame.image.backend != GpuBackend::Metal || pixels.empty() ||
+        pixels.size() > static_cast<std::size_t>(kScopeProbeMaxPoints) ||
+        frame.format != FramePixelFormat::RGBA32F) {
+      return {};
+    }
+    const auto* input_image = static_cast<const scope::metal_detail::MetalTextureImageResource*>(
+        frame.image.resource.get());
+    if (input_image == nullptr || !input_image->texture) {
+      return {};
+    }
+    ScopeProbeParams params{};
+    params.input_width  = static_cast<uint32_t>(ClampPositive(frame.width, input_image->width));
+    params.input_height = static_cast<uint32_t>(ClampPositive(frame.height, input_image->height));
+    params.count        = static_cast<uint32_t>(pixels.size());
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+      params.points[2 * i]     = static_cast<uint32_t>(std::max(0, pixels[i].x));
+      params.points[2 * i + 1] = static_cast<uint32_t>(std::max(0, pixels[i].y));
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    constexpr size_t            kValueBytes = sizeof(float) * 4U * kScopeProbeMaxPoints;
+    if (!probe_values_) {
+      probe_values_ = MakeSharedBuffer(kValueBytes);
+    }
+    auto command_buffer = MakeCommandBuffer();
+    auto pipeline       = GetPipelineState(Kernel::Probe);
+    auto encoder        = NS::RetainPtr(command_buffer->computeCommandEncoder());
+    encoder->setComputePipelineState(pipeline.get());
+    encoder->setTexture(input_image->texture.get(), 0);
+    encoder->setBuffer(probe_values_.get(), 0, 0);
+    encoder->setBytes(&params, sizeof(params), 1);
+    DispatchThreads(encoder.get(), pipeline.get(), params.count, 1);
+    encoder->endEncoding();
+    command_buffer->commit();
+    command_buffer->waitUntilCompleted();
+    if (command_buffer->status() != MTL::CommandBufferStatusCompleted) {
+      return {};
+    }
+    std::array<float, 4U * kScopeProbeMaxPoints> raw{};
+    std::memcpy(raw.data(), probe_values_->contents(), kValueBytes);
+    std::vector<ScopeProbeValue> values(pixels.size());
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+      values[i] = ScopeProbeValue{raw[4 * i], raw[4 * i + 1], raw[4 * i + 2]};
+    }
+    return values;
   }
 
  private:
@@ -601,6 +668,8 @@ class MetalScopeAnalyzerImpl final : public IScopeAnalyzer {
   }
 
   std::array<ScopeSlot, kScopeSlotCount> slots_{};
+  // The float4 values of the color probe (#1388), shared with the host.
+  NS::SharedPtr<MTL::Buffer>             probe_values_ = nullptr;
   std::chrono::steady_clock::time_point  last_submit_time_{};
   uint64_t                               next_generation_ = 1;
   std::mutex                             mutex_{};

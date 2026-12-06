@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "ui/edit_viewer/frame_sink.hpp"
@@ -70,8 +71,32 @@ struct FinalDisplayFrameView {
   // Render generation of the final display frame, distinct from the analyzer
   // output generation below.
   uint64_t             display_generation = 0;
+  /// The part of the render reference (image UV, 0..1) that the frame's pixels cover: the whole
+  /// image for a full frame, the viewport region of a region frame (the `source_roi_norm` of the
+  /// frame's submission). The color probe (#1388) maps its image UV points to pixels with it.
+  FrameRoiRect         source_roi         = {};
 
   explicit             operator bool() const { return image && width > 0 && height > 0; }
+};
+
+/// The most points one SampleProbes call reads: the live sample and 4 pins of the color probe
+/// (#1388).
+inline constexpr int kScopeProbeMaxPoints = 5;
+
+/// A pixel of a final display frame, counted from its top-left corner.
+struct ScopeProbePixel {
+  int  x                                                      = 0;
+  int  y                                                      = 0;
+
+  auto operator==(const ScopeProbePixel& other) const -> bool = default;
+};
+
+/// The display-encoded R, G, B of a probe point: the mean of the 3 x 3 pixels around the point
+/// that lie in the frame, each value clamped to [0, 1] as the scopes clamp it.
+struct ScopeProbeValue {
+  float red   = 0.0f;
+  float green = 0.0f;
+  float blue  = 0.0f;
 };
 
 enum class ScopeType : uint32_t {
@@ -245,6 +270,22 @@ class IScopeAnalyzer {
     (void)request;
     return frame;
   }
+
+  /// Whether SampleProbes reads values (#1388). The editor offers the color probe only on an
+  /// analyzer that does.
+  [[nodiscard]] virtual auto SupportsProbeSampling() const -> bool { return false; }
+
+  /// The value of each pixel of @p pixels (at most kScopeProbeMaxPoints) in @p frame, a frame
+  /// that StageFrame of this analyzer returned: one value per pixel, in order. Empty when the
+  /// analyzer cannot read the frame any more (a later frame took its staging memory) or has no
+  /// probe kernel. The call waits for the device; it does not touch the scope outputs.
+  virtual auto               SampleProbes(const FinalDisplayFrameView&        frame,
+                                          const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> {
+    (void)frame;
+    (void)pixels;
+    return {};
+  }
 };
 
 class IFinalDisplayFrameProvider {
@@ -286,6 +327,13 @@ struct ScopeOverviewSize {
   int height = 0;
 };
 auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOverviewSize;
+
+/// The pixel of @p frame_width x @p frame_height frame pixels that shows image UV @p u, @p v,
+/// where the frame covers @p source_roi of the image (#1388): the column floor((u - roi.x) /
+/// roi.width * frame_width), at most frame_width - 1, and the row the same way. Empty when the
+/// point lies outside the region of the frame or the frame is empty.
+auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_height,
+                              const FrameRoiRect& source_roi) -> std::optional<ScopeProbePixel>;
 
 /// Columns of one channel of the RGB Parade for a request of @p parade_width columns:
 /// parade_width / 3, at least 1. A width below 1 is the default of ScopeRequest.
