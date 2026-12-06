@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include <QAbstractListModel>
 #include <QObject>
 #include <QVariantList>
+#include <QVariantMap>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -38,6 +40,33 @@ struct ColorProbeReading {
   float                   column = 0.0f;
 };
 
+class EditorColorProbeModel;
+
+/**
+ * @brief The pins of EditorColorProbeModel as a list model for QML (#1388), in order of number.
+ *
+ * One role, `entry`: the map of the pin (EditorColorProbeModel::samples). A pin whose values
+ * change keeps its row (dataChanged), so a delegate follows its pin without being made again.
+ */
+class EditorColorProbePinListModel final : public QAbstractListModel {
+  Q_OBJECT
+
+ public:
+  enum Role { kEntryRole = Qt::UserRole + 1 };
+
+  explicit EditorColorProbePinListModel(EditorColorProbeModel& probe);
+
+  [[nodiscard]] auto rowCount(const QModelIndex& parent = QModelIndex()) const -> int override;
+  [[nodiscard]] auto data(const QModelIndex& index, int role = Qt::DisplayRole) const
+      -> QVariant override;
+  [[nodiscard]] auto roleNames() const -> QHash<int, QByteArray> override;
+
+ private:
+  friend class EditorColorProbeModel;
+
+  EditorColorProbeModel& probe_;
+};
+
 /**
  * @brief The samples of the color probe of the editor (#1388).
  *
@@ -65,6 +94,10 @@ struct ColorProbeReading {
  * (SampleCurveInputMap at its point). The model reads them when a point moves or the map
  * changes, so they always belong to the current points. Without a map no sample has them.
  *
+ * Signals: a change emits SamplesChanged once, and LiveSampleChanged or the rows of @ref pins
+ * for what it changed. A move of the live sample whose reading arrives while the points change
+ * (a scope controller that reads at once) emits them once, with the new value.
+ *
  * Threading: GUI thread only.
  */
 class EditorColorProbeModel final : public QObject {
@@ -77,10 +110,14 @@ class EditorColorProbeModel final : public QObject {
   /// map of valid, outside, red, green, blue, color), and curveValid with curveRed, curveGreen,
   /// curveBlue (the curve inputs, ACEScc).
   Q_PROPERTY(QVariantList samples READ samples NOTIFY SamplesChanged)
+  /// The entry of the live sample (as in @ref samples); empty without one.
+  Q_PROPERTY(QVariantMap liveSample READ live_sample_entry NOTIFY LiveSampleChanged)
+  /// The pins as a list model (EditorColorProbePinListModel), for delegates that stay.
+  Q_PROPERTY(QAbstractListModel* pins READ pin_list CONSTANT)
   /// Whether a comparison is shown: the samples then have values of photo slot 1 (side B).
   Q_PROPERTY(bool comparisonActive READ comparison_active NOTIFY ComparisonActiveChanged)
-  Q_PROPERTY(bool hasLiveSample READ has_live_sample NOTIFY SamplesChanged)
-  Q_PROPERTY(int pinCount READ pin_count NOTIFY SamplesChanged)
+  Q_PROPERTY(bool hasLiveSample READ has_live_sample NOTIFY HasLiveSampleChanged)
+  Q_PROPERTY(int pinCount READ pin_count NOTIFY PinCountChanged)
 
  public:
   static constexpr int kMaxPins        = 4;
@@ -113,6 +150,8 @@ class EditorColorProbeModel final : public QObject {
   [[nodiscard]] auto available() const -> bool { return available_; }
   void               SetAvailable(bool available);
   [[nodiscard]] auto samples() const -> QVariantList;
+  [[nodiscard]] auto live_sample_entry() const -> QVariantMap;
+  [[nodiscard]] auto pin_list() -> QAbstractListModel* { return &pin_list_; }
   [[nodiscard]] auto has_live_sample() const -> bool { return live_.has_value(); }
   [[nodiscard]] auto pin_count() const -> int { return static_cast<int>(pins_.size()); }
 
@@ -149,9 +188,39 @@ class EditorColorProbeModel final : public QObject {
   void ComparisonActiveChanged();
   /// The set of points changed: the session asks for new readings.
   void PointsChanged();
+  /// Any sample changed (its point, a value, or a pin came or went).
   void SamplesChanged();
+  /// The live sample moved, changed its values, came, or went.
+  void LiveSampleChanged();
+  void HasLiveSampleChanged();
+  void PinCountChanged();
 
  private:
+  friend class EditorColorProbePinListModel;
+
+  /// Groups the changes of one call: the signals go out once, at the end of the outermost
+  /// group (Flush).
+  class ChangeGroup {
+   public:
+    explicit ChangeGroup(EditorColorProbeModel& model) : model_(model) { ++model_.group_depth_; }
+    ~ChangeGroup() {
+      if (--model_.group_depth_ == 0) {
+        model_.Flush();
+      }
+    }
+    ChangeGroup(const ChangeGroup&)                    = delete;
+    auto operator=(const ChangeGroup&) -> ChangeGroup& = delete;
+
+   private:
+    EditorColorProbeModel& model_;
+  };
+
+  /// Marks the values of the sample @p sample as changed.
+  void               MarkChanged(const Sample& sample);
+  /// Emits the signals of the marked changes.
+  void               Flush();
+  /// Emits PointsChanged inside a change group, so readings that arrive during it join it.
+  void               NotifyPointsChanged();
   [[nodiscard]] auto FindSample(int number) -> Sample*;
   [[nodiscard]] auto LowestFreePinNumber() const -> int;
   /// The curve input at @p point, or unset without a map.
@@ -164,6 +233,15 @@ class EditorColorProbeModel final : public QObject {
   std::uint64_t                                next_pin_order_    = 1;
   bool                                         available_         = false;
   bool                                         comparison_active_ = false;
+  EditorColorProbePinListModel                 pin_list_{*this};
+  // The change group (ChangeGroup) and what changed in it.
+  int                                          group_depth_     = 0;
+  bool                                         live_changed_    = false;
+  bool                                         samples_changed_ = false;
+  /// Numbers of the pins whose values changed.
+  std::vector<int>                             changed_pins_;
+  bool                                         had_live_sample_ = false;
+  int                                          last_pin_count_  = 0;
 };
 
 }  // namespace alcedo::ui

@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QAbstractItemModel>
 #include <QVariantMap>
 #include <array>
 #include <cstdint>
@@ -325,6 +326,78 @@ TEST(EditorColorProbeModelTest, UnavailableProbeTakesNoPoints) {
   model.SetAvailable(false);
   EXPECT_FALSE(model.has_live_sample());
   EXPECT_EQ(model.pin_count(), 0);
+}
+
+// A scope controller that reads at once gives the reading of a move while the points change: the
+// move then emits its signals once, with the new value.
+TEST(EditorColorProbeModelTest, ReadingDuringAMoveEmitsTheSignalsOnce) {
+  auto model = MakeModel();
+  QObject::connect(model.get(), &EditorColorProbeModel::PointsChanged, model.get(), [&model]() {
+    const auto                     points = model->ProbePoints();
+    std::vector<ColorProbeReading> readings;
+    for (const auto& point : points) {
+      readings.push_back(Reading(point.number, point.u, point.v, point.u, 0.5f, 0.5f));
+    }
+    model->ApplyReadings(0, readings);
+  });
+  int samples_changed = 0;
+  int live_changed    = 0;
+  QObject::connect(model.get(), &EditorColorProbeModel::SamplesChanged, model.get(),
+                   [&samples_changed]() { ++samples_changed; });
+  QObject::connect(model.get(), &EditorColorProbeModel::LiveSampleChanged, model.get(),
+                   [&live_changed]() { ++live_changed; });
+
+  model->setLivePoint(0.25, 0.5);
+  EXPECT_EQ(samples_changed, 1);
+  EXPECT_EQ(live_changed, 1);
+  EXPECT_FLOAT_EQ(model->live_sample()->values[0].value.red, 0.25f);
+  model->setLivePoint(0.75, 0.5);
+  EXPECT_EQ(samples_changed, 2);
+  EXPECT_EQ(live_changed, 2);
+  const QVariantMap live = model->live_sample_entry();
+  EXPECT_DOUBLE_EQ(live.value(QStringLiteral("u")).toDouble(), 0.75);
+  EXPECT_EQ(live.value(QStringLiteral("red")).toInt(), 191);
+}
+
+// The pins list model keeps the row of a pin whose values change, and adds or removes only the
+// row of a pin that comes or goes.
+TEST(EditorColorProbeModelTest, PinListKeepsTheRowsOfPinsThatStay) {
+  auto                model = MakeModel();
+  QAbstractItemModel* pins  = model->pin_list();
+  model->setLivePoint(0.25, 0.5);
+  model->pinLivePoint();
+  model->setLivePoint(0.75, 0.5);
+  model->pinLivePoint();
+  ASSERT_EQ(pins->rowCount(), 2);
+
+  int              inserted = 0;
+  int              removed  = 0;
+  int              reset    = 0;
+  std::vector<int> changed_rows;
+  QObject::connect(pins, &QAbstractItemModel::rowsInserted, pins, [&inserted]() { ++inserted; });
+  QObject::connect(pins, &QAbstractItemModel::rowsRemoved, pins, [&removed]() { ++removed; });
+  QObject::connect(pins, &QAbstractItemModel::modelReset, pins, [&reset]() { ++reset; });
+  QObject::connect(pins, &QAbstractItemModel::dataChanged, pins,
+                   [&changed_rows](const QModelIndex& first, const QModelIndex& last) {
+                     for (int row = first.row(); row <= last.row(); ++row) {
+                       changed_rows.push_back(row);
+                     }
+                   });
+
+  // Pin 2 has a new value; the live sample moves.
+  model->ApplyReadings(0, {Reading(2, 0.75f, 0.5f, 1.0f, 0.0f, 0.0f)});
+  model->setLivePoint(0.5, 0.5);
+  EXPECT_EQ(changed_rows, (std::vector<int>{1}));
+  EXPECT_EQ(inserted + removed + reset, 0);
+  const QVariantMap entry =
+      pins->data(pins->index(1, 0), EditorColorProbePinListModel::kEntryRole).toMap();
+  EXPECT_EQ(entry.value(QStringLiteral("number")).toInt(), 2);
+  EXPECT_EQ(entry.value(QStringLiteral("red")).toInt(), 255);
+
+  model->removePin(1);
+  EXPECT_EQ(removed, 1);
+  EXPECT_EQ(pins->rowCount(), 1);
+  EXPECT_EQ(pins->roleNames().value(EditorColorProbePinListModel::kEntryRole), "entry");
 }
 
 }  // namespace alcedo::ui::test

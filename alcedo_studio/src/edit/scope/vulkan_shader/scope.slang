@@ -6,8 +6,8 @@
 // scope_accumulate_waveform_image of edit/scope/opencl_shader/scope_analyzer.cl, on the RGBA32F
 // storage image of the final display frame. The names, the binding, and the push constant layouts
 // are in include/vulkan/vulkan_scope_kernels.hpp. scope_accumulate_parade,
-// scope_accumulate_vectorscope, and scope_overview (#1379), and scope_probe (#1388) have no
-// OpenCL counterpart.
+// scope_accumulate_vectorscope, and scope_overview (#1379), and scope_probe and
+// scope_probe_image (#1388) have no OpenCL counterpart.
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
@@ -67,6 +67,12 @@ struct ProbePushConstants {
   uint     count;      // points in `points`, at most 5
   uint     reserved;
   uint2    points[5];  // the pixel of each point
+};
+
+struct ProbeImagePushConstants {
+  uint64_t codes;   // uint2 per pixel, row-major: R | G << 16, then B (16-bit codes)
+  uint     width;
+  uint     height;
 };
 
 static int BinOf(float value, int bins) {
@@ -196,6 +202,21 @@ void scope_probe(uint3 id: SV_DispatchThreadID, uniform ProbePushConstants push)
   }
   float4* values  = (float4*)push.values;
   values[id.x]    = float4(sum / max(count, 1.0f), count);
+}
+
+// The host copy of the color probe (#1388): one invocation for each pixel. It writes the clamped
+// R, G, B as 16-bit codes to host-visible memory, where the probe reads the 3 x 3 mean of a point
+// on the GUI thread (ScopeProbeImage::Sample).
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void scope_probe_image(uint3 id: SV_DispatchThreadID, uniform ProbeImagePushConstants push) {
+  if (id.x >= push.width || id.y >= push.height) {
+    return;
+  }
+  const float3 rgb   = clamp(input_image[id.xy].xyz, float3(0.0f), float3(1.0f));
+  const uint3  code  = uint3(rgb * 65535.0f + 0.5f);
+  uint2*       codes = (uint2*)push.codes;
+  codes[id.y * push.width + id.x] = uint2(code.x | (code.y << 16u), code.z);
 }
 
 // The Overview of the Navigator card (#1379): one invocation for each output pixel. It averages

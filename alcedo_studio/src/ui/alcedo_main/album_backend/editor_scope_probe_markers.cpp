@@ -8,6 +8,7 @@
 #include <QPen>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
@@ -172,5 +173,137 @@ auto SampleColor(const alcedo::ScopeProbeValue& value) -> QColor {
   };
   return QColor(code(value.red), code(value.green), code(value.blue));
 }
+
+auto LineShape(const QPointF& a, const QPointF& b, const QPen& pen, qreal opacity,
+               const QRectF& clip) -> Shape {
+  Shape shape;
+  shape.kind    = Shape::Kind::kLine;
+  shape.a       = a;
+  shape.b       = b;
+  shape.pen     = pen;
+  shape.opacity = opacity;
+  shape.clip    = clip;
+  return shape;
+}
+
+auto DotShape(const QPointF& center, const QColor& fill, bool live, qreal radius, qreal opacity,
+              const QRectF& clip) -> Shape {
+  Shape shape;
+  shape.kind    = Shape::Kind::kDot;
+  shape.a       = center;
+  shape.fill    = fill;
+  shape.live    = live;
+  shape.radius  = radius;
+  shape.opacity = opacity;
+  shape.clip    = clip;
+  return shape;
+}
+
+auto LiveRingShape(const QPointF& center, qreal opacity, const QRectF& clip) -> Shape {
+  Shape shape;
+  shape.kind    = Shape::Kind::kLiveRing;
+  shape.a       = center;
+  shape.opacity = opacity;
+  shape.clip    = clip;
+  return shape;
+}
+
+auto PinBadgeShape(const QPointF& center, int number, qreal opacity, const QRectF& clip) -> Shape {
+  Shape shape;
+  shape.kind    = Shape::Kind::kPinBadge;
+  shape.a       = center;
+  shape.number  = number;
+  shape.opacity = opacity;
+  shape.clip    = clip;
+  return shape;
+}
+
+void PaintShapes(QPainter* painter, const Shapes& shapes, const Style& style) {
+  for (const auto& shape : shapes) {
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setOpacity(shape.opacity);
+    if (!shape.clip.isNull()) {
+      // Intersect: the painter of a partial repaint is already clipped to the repainted area.
+      painter->setClipRect(shape.clip, Qt::IntersectClip);
+    }
+    switch (shape.kind) {
+      case Shape::Kind::kLine:
+        painter->setPen(shape.pen);
+        painter->drawLine(shape.a, shape.b);
+        break;
+      case Shape::Kind::kDot:
+        PaintDot(painter, shape.a, shape.fill, shape.live, shape.radius, style);
+        break;
+      case Shape::Kind::kLiveRing:
+        PaintLiveRing(painter, shape.a, style);
+        break;
+      case Shape::Kind::kPinBadge:
+        PaintPinBadge(painter, shape.a, shape.number, style);
+        break;
+    }
+    painter->restore();
+  }
+}
+
+auto ShapesBounds(const Shapes& shapes) -> QRectF {
+  // Room for antialiasing around each shape.
+  constexpr qreal kMargin = 2.0;
+  QRectF          bounds;
+  for (const auto& shape : shapes) {
+    qreal reach = 0.0;
+    switch (shape.kind) {
+      case Shape::Kind::kLine:
+        reach = std::max<qreal>(shape.pen.widthF(), 1.0) / 2.0;
+        break;
+      case Shape::Kind::kDot:
+        reach = shape.radius + 1.25;
+        break;
+      case Shape::Kind::kLiveRing:
+        reach = kLiveRingRadius + kLiveHaloWidth / 2.0;
+        break;
+      case Shape::Kind::kPinBadge:
+        reach = kPinBadgeRadius + kPinBadgeLineWidth / 2.0;
+        break;
+    }
+    reach += kMargin;
+    const QPointF end  = shape.kind == Shape::Kind::kLine ? shape.b : shape.a;
+    QRectF        area = QRectF(shape.a, end).normalized().adjusted(-reach, -reach, reach, reach);
+    if (!shape.clip.isNull()) {
+      area = area.intersected(shape.clip.adjusted(-kMargin, -kMargin, kMargin, kMargin));
+    }
+    if (!area.isEmpty()) {
+      bounds = bounds.united(area);
+    }
+  }
+  return bounds;
+}
+
+ProbeOverlayItem::ProbeOverlayItem(QQuickItem* parent) : QQuickPaintedItem(parent) {
+  setOpaquePainting(false);
+  setAntialiasing(false);
+}
+
+void ProbeOverlayItem::SetShapes(Shapes shapes) {
+  if (shapes == shapes_) {
+    return;
+  }
+  const QRectF dirty = ShapesBounds(shapes_).united(ShapesBounds(shapes));
+  shapes_            = std::move(shapes);
+  if (!dirty.isNull()) {
+    update(dirty.toAlignedRect());
+  }
+}
+
+void ProbeOverlayItem::SetStyle(const Style& style) {
+  if (style.ring == style_.ring && style.outline == style_.outline &&
+      style.channels == style_.channels && style.font == style_.font) {
+    return;
+  }
+  style_ = style;
+  update();
+}
+
+void ProbeOverlayItem::paint(QPainter* painter) { PaintShapes(painter, shapes_, style_); }
 
 }  // namespace alcedo::ui::scope_probe

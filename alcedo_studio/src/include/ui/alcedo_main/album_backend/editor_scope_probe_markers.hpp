@@ -6,7 +6,9 @@
 
 #include <QColor>
 #include <QFont>
+#include <QPen>
 #include <QPointF>
+#include <QQuickPaintedItem>
 #include <QRectF>
 #include <array>
 #include <vector>
@@ -100,6 +102,64 @@ inline constexpr qreal kOutsideOpacity = 0.45;
 inline constexpr qreal kPinBadgeRadius = 7.0;
 /// Gap between a dot and the badge beside it.
 inline constexpr qreal kPinBadgeOffset = 12.0;
+
+/// One shape of the markers of a plot: a line in a pen, a channel dot (PaintDot), the live ring
+/// (PaintLiveRing), or a pin badge (PaintPinBadge), at an opacity, inside an optional clip.
+struct Shape {
+  enum class Kind { kLine, kDot, kLiveRing, kPinBadge };
+  Kind    kind = Kind::kLine;
+  /// The start of a line, or the center of the other shapes.
+  QPointF a{};
+  /// The end of a line.
+  QPointF b{};
+  QPen    pen{};
+  /// The fill of a dot.
+  QColor  fill{};
+  /// A dot of the live sample (a light rim) or of a pin (a dark rim).
+  bool    live    = false;
+  qreal   radius  = 0.0;
+  /// The number of a badge.
+  int     number  = 0;
+  qreal   opacity = 1.0;
+  /// The shape is drawn inside this rectangle; a null rectangle does not clip.
+  QRectF  clip{};
+
+  auto    operator==(const Shape& other) const -> bool = default;
+};
+using Shapes = std::vector<Shape>;
+
+auto LineShape(const QPointF& a, const QPointF& b, const QPen& pen, qreal opacity = 1.0,
+               const QRectF& clip = {}) -> Shape;
+auto DotShape(const QPointF& center, const QColor& fill, bool live, qreal radius,
+              qreal opacity = 1.0, const QRectF& clip = {}) -> Shape;
+auto LiveRingShape(const QPointF& center, qreal opacity = 1.0, const QRectF& clip = {}) -> Shape;
+auto PinBadgeShape(const QPointF& center, int number, qreal opacity = 1.0, const QRectF& clip = {})
+    -> Shape;
+
+/// Paints @p shapes in order.
+void                   PaintShapes(QPainter* painter, const Shapes& shapes, const Style& style);
+/// The item area that @p shapes cover, with room for antialiasing; null without shapes.
+auto                   ShapesBounds(const Shapes& shapes) -> QRectF;
+
+/**
+ * @brief The marker layer of a plot item (#1388): a transparent child item that paints only the
+ * markers, so a moving sample never paints the plot under it again.
+ *
+ * SetShapes paints again only the area of the shapes before and after the change: the scene
+ * graph uploads only that part of the texture. The owner keeps the layer at its own size.
+ */
+class ProbeOverlayItem final : public QQuickPaintedItem {
+ public:
+  explicit ProbeOverlayItem(QQuickItem* parent);
+
+  void SetShapes(Shapes shapes);
+  void SetStyle(const Style& style);
+  void paint(QPainter* painter) override;
+
+ private:
+  Shapes shapes_{};
+  Style  style_{};
+};
 
 }  // namespace scope_probe
 }  // namespace alcedo::ui

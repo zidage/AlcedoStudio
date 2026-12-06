@@ -7,8 +7,8 @@
 // bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
 // one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
 // the comparison allows a few moved samples and requires equal totals. The Overview, the RGB
-// Parade, and the Vectorscope of the Inspect cards (#1379), and the color probe (#1388) have no
-// OpenCL counterpart; their tests check known pixels.
+// Parade, and the Vectorscope of the Inspect cards (#1379) have no OpenCL counterpart; their tests
+// check known pixels. The color probe (#1388) has its own test (vulkan_scope_probe_test.cpp).
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -705,129 +705,6 @@ TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {
   EXPECT_EQ(ComputeScopeOverviewSize(5000, 2, 512).height, 1);
   EXPECT_EQ(ComputeScopeOverviewSize(300, 200, 512).width, 300);
   EXPECT_EQ(ComputeScopeOverviewSize(0, 200, 512).width, 0);
-}
-
-using VulkanScopeProbeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
-
-/// The probe values of @p pixels of a @p width x @p height RGBA32F image on Vulkan: the image is
-/// staged with an empty scope mask, as the tap stages it for the color probe alone.
-auto ProbeOnVulkan(const std::vector<float>& image_pixels, int width, int height,
-                   const std::vector<ScopeProbePixel>&     pixels,
-                   const std::shared_ptr<IScopeAnalyzer>& analyzer = CreateVulkanScopeAnalyzer())
-    -> std::vector<ScopeProbeValue> {
-  VulkanBackend        backend;
-  VulkanCommandContext context;
-  auto                 texture =
-      backend.CreateTexture2D(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
-                              TextureFormat::Rgba32f);
-  backend.UploadTexture2D(texture, std::as_bytes(std::span(image_pixels)), context);
-  backend.Submit(context);
-
-  FinalDisplayFrameView frame;
-  auto                  image = std::make_shared<scope::vulkan_detail::VulkanImageResource>();
-  image->image                = texture.Native();
-  image->width                = width;
-  image->height               = height;
-  frame.image                 = SharedGpuImageHandle{GpuBackend::Vulkan,
-                                     image,
-                                     width,
-                                     height,
-                                     0,
-                                     FramePixelFormat::RGBA32F,
-                                     FrameWriteTargetType::LinearBuffer};
-  frame.width                 = width;
-  frame.height                = height;
-  ScopeRequest request;
-  request.enabled_mask = 0U;
-  request.target_fps   = 0;
-  EXPECT_TRUE(analyzer->SupportsProbeSampling());
-  const auto staged = analyzer->StageFrame(frame, request);
-  EXPECT_TRUE(static_cast<bool>(staged));
-  auto values = analyzer->SampleProbes(staged, pixels);
-  analyzer->ReleaseResources();
-  backend.Wait(context);
-  return values;
-}
-
-// The color probe (#1388): each point reads the mean of the clamped 3 x 3 texels around it, and
-// at an edge or a corner only the texels inside the image.
-TEST_F(VulkanScopeProbeTest, ProbeReadsTheClampedMeanOfTheTexelsAroundEachPoint) {
-  constexpr int kFrameWidth  = 37;
-  constexpr int kFrameHeight = 23;
-  const auto    texel        = [](int x, int y) {
-    return std::array<float, 3>{static_cast<float>(x) / 64.0F, static_cast<float>(y) / 32.0F,
-                                (x + y) % 2 == 0 ? 1.5F : -0.5F};
-  };
-  std::vector<float> image(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
-  for (int y = 0; y < kFrameHeight; ++y) {
-    for (int x = 0; x < kFrameWidth; ++x) {
-      const auto value = texel(x, y);
-      float*     pixel = &image[(static_cast<std::size_t>(y) * kFrameWidth + x) * 4];
-      pixel[0]         = value[0];
-      pixel[1]         = value[1];
-      pixel[2]         = value[2];
-      pixel[3]         = 1.0F;
-    }
-  }
-  const std::vector<ScopeProbePixel> points{
-      {10, 5}, {0, 0}, {kFrameWidth - 1, kFrameHeight - 1}, {20, 0}, {kFrameWidth - 1, 11}};
-  const auto values = ProbeOnVulkan(image, kFrameWidth, kFrameHeight, points);
-  ASSERT_EQ(values.size(), points.size());
-  for (std::size_t i = 0; i < points.size(); ++i) {
-    std::array<double, 3> sum{};
-    int                   count = 0;
-    for (int dy = -1; dy <= 1; ++dy) {
-      for (int dx = -1; dx <= 1; ++dx) {
-        const int x = points[i].x + dx;
-        const int y = points[i].y + dy;
-        if (x < 0 || y < 0 || x >= kFrameWidth || y >= kFrameHeight) {
-          continue;
-        }
-        const auto value = texel(x, y);
-        for (int channel = 0; channel < 3; ++channel) {
-          sum[static_cast<std::size_t>(channel)] +=
-              std::clamp(value[static_cast<std::size_t>(channel)], 0.0F, 1.0F);
-        }
-        ++count;
-      }
-    }
-    EXPECT_NEAR(values[i].red, sum[0] / count, 1e-6) << i;
-    EXPECT_NEAR(values[i].green, sum[1] / count, 1e-6) << i;
-    EXPECT_NEAR(values[i].blue, sum[2] / count, 1e-6) << i;
-  }
-}
-
-// The editor takes the default analyzer, which joins the analyzers of every backend of the build
-// (Vulkan with CUDA and OpenCL on Windows): it offers the color probe and reads a Vulkan frame.
-TEST_F(VulkanScopeProbeTest, DefaultAnalyzerReadsTheProbeOfAVulkanFrame) {
-  constexpr int      kFrameWidth  = 8;
-  constexpr int      kFrameHeight = 6;
-  std::vector<float> image(static_cast<std::size_t>(kFrameWidth) * kFrameHeight * 4);
-  for (std::size_t i = 0; i < image.size(); i += 4) {
-    image[i]     = 0.25F;
-    image[i + 1] = 0.5F;
-    image[i + 2] = 0.75F;
-    image[i + 3] = 1.0F;
-  }
-  const auto analyzer = CreateDefaultScopeAnalyzer();
-  ASSERT_TRUE(analyzer->SupportsProbeSampling());
-  const auto values = ProbeOnVulkan(image, kFrameWidth, kFrameHeight, {{3, 2}}, analyzer);
-  ASSERT_EQ(values.size(), 1U);
-  EXPECT_NEAR(values[0].red, 0.25, 1e-6);
-  EXPECT_NEAR(values[0].green, 0.5, 1e-6);
-  EXPECT_NEAR(values[0].blue, 0.75, 1e-6);
-}
-
-// A frame that the analyzer did not stage (another backend) has no probe values.
-TEST_F(VulkanScopeProbeTest, FrameThatTheAnalyzerDidNotStageReadsNothing) {
-  auto                  analyzer = CreateVulkanScopeAnalyzer();
-  FinalDisplayFrameView frame;
-  frame.image =
-      SharedGpuImageHandle{GpuBackend::OpenCL,        std::make_shared<int>(1),          4, 4, 0,
-                           FramePixelFormat::RGBA32F, FrameWriteTargetType::LinearBuffer};
-  frame.width  = 4;
-  frame.height = 4;
-  EXPECT_TRUE(analyzer->SampleProbes(frame, {{1, 1}}).empty());
 }
 
 }  // namespace

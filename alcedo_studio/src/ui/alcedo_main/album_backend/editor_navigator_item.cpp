@@ -27,6 +27,10 @@ EditorNavigatorItem::EditorNavigatorItem(QQuickItem* parent) : QQuickPaintedItem
   setAntialiasing(false);
   setImplicitWidth(240);
   setImplicitHeight(160);
+  // The probe markers paint on their own layer: a moving sample never paints the Overview again.
+  probe_overlay_ = new scope_probe::ProbeOverlayItem(this);
+  probe_overlay_->setSize(size());
+  probe_overlay_->SetStyle(probe_style_);
 }
 
 void EditorNavigatorItem::RegisterQmlType() {
@@ -64,11 +68,11 @@ void EditorNavigatorItem::set_probe_model(QObject* model) {
   }
   probe_model_ = typed_model;
   if (typed_model != nullptr) {
-    probe_connection_ =
-        connect(typed_model, &EditorColorProbeModel::SamplesChanged, this, [this] { update(); });
+    probe_connection_ = connect(typed_model, &EditorColorProbeModel::SamplesChanged, this,
+                                [this] { refresh_probe_overlay(); });
   }
   emit ProbeModelChanged();
-  update();
+  refresh_probe_overlay();
 }
 
 void EditorNavigatorItem::set_probe_ring_color(const QColor& color) {
@@ -77,7 +81,8 @@ void EditorNavigatorItem::set_probe_ring_color(const QColor& color) {
   }
   probe_style_.ring = color;
   emit ProbeStyleChanged();
-  update();
+  probe_overlay_->SetStyle(probe_style_);
+  refresh_probe_overlay();
 }
 
 void EditorNavigatorItem::set_probe_outline_color(const QColor& color) {
@@ -86,7 +91,8 @@ void EditorNavigatorItem::set_probe_outline_color(const QColor& color) {
   }
   probe_style_.outline = color;
   emit ProbeStyleChanged();
-  update();
+  probe_overlay_->SetStyle(probe_style_);
+  refresh_probe_overlay();
 }
 
 void EditorNavigatorItem::set_probe_font(const QFont& font) {
@@ -95,7 +101,8 @@ void EditorNavigatorItem::set_probe_font(const QFont& font) {
   }
   probe_style_.font = font;
   emit ProbeStyleChanged();
-  update();
+  probe_overlay_->SetStyle(probe_style_);
+  refresh_probe_overlay();
 }
 
 void EditorNavigatorItem::bind_controller(EditorScopeController* controller) {
@@ -159,6 +166,9 @@ void EditorNavigatorItem::sync_snapshot() {
 
 void EditorNavigatorItem::geometryChange(const QRectF& new_geometry, const QRectF& old_geometry) {
   QQuickPaintedItem::geometryChange(new_geometry, old_geometry);
+  if (probe_overlay_ != nullptr) {
+    probe_overlay_->setSize(new_geometry.size());
+  }
   update_image_rect();
 }
 
@@ -179,6 +189,7 @@ void EditorNavigatorItem::update_image_rect() {
   }
   image_rect_ = next;
   emit ImageRectChanged();
+  refresh_probe_overlay();
 }
 
 void EditorNavigatorItem::paint(QPainter* painter) {
@@ -187,43 +198,40 @@ void EditorNavigatorItem::paint(QPainter* painter) {
   }
   painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
   painter->drawImage(image_rect_, image_);
-  paint_probe_markers(painter);
 }
 
-void EditorNavigatorItem::paint_probe_markers(QPainter* painter) const {
-  if (probe_model_.isNull()) {
+void EditorNavigatorItem::refresh_probe_overlay() {
+  if (probe_overlay_ == nullptr) {
     return;
   }
-  // The Overview is that of photo slot 0; the points are the same in both slots.
-  const auto markers =
-      scope_probe::MarkersOfPoints(*probe_model_, EditorScopeController::kPrimarySlot);
-  if (markers.empty()) {
-    return;
-  }
-  painter->save();
-  painter->setRenderHint(QPainter::Antialiasing, true);
-  for (const auto& marker : markers) {
-    const QPointF point = scope_probe::NavigatorPoint(image_rect_, marker.u, marker.v);
-    if (marker.live) {
-      QColor line = probe_style_.ring;
-      line.setAlphaF(static_cast<float>(kProbeCrosshairAlpha));
-      QPen pen(line, 1.0);
-      pen.setDashPattern({2.0, 3.0});
-      painter->setOpacity(1.0);
-      painter->setPen(pen);
-      painter->setClipRect(image_rect_);
-      const qreal x = std::round(point.x()) + 0.5;
-      const qreal y = std::round(point.y()) + 0.5;
-      painter->drawLine(QPointF(x, image_rect_.top()), QPointF(x, image_rect_.bottom()));
-      painter->drawLine(QPointF(image_rect_.left(), y), QPointF(image_rect_.right(), y));
-      painter->setClipping(false);
-      scope_probe::PaintLiveRing(painter, point, probe_style_);
-    } else {
-      painter->setOpacity(marker.outside ? scope_probe::kOutsideOpacity : 1.0);
-      scope_probe::PaintPinBadge(painter, point, marker.number, probe_style_);
+  scope_probe::Shapes shapes;
+  if (!probe_model_.isNull() && !image_.isNull() && !image_rect_.isEmpty()) {
+    // The Overview is that of photo slot 0; the points are the same in both slots.
+    const auto markers =
+        scope_probe::MarkersOfPoints(*probe_model_, EditorScopeController::kPrimarySlot);
+    for (const auto& marker : markers) {
+      const QPointF point = scope_probe::NavigatorPoint(image_rect_, marker.u, marker.v);
+      if (marker.live) {
+        QColor line = probe_style_.ring;
+        line.setAlphaF(static_cast<float>(kProbeCrosshairAlpha));
+        QPen pen(line, 1.0);
+        pen.setDashPattern({2.0, 3.0});
+        const qreal x = std::round(point.x()) + 0.5;
+        const qreal y = std::round(point.y()) + 0.5;
+        shapes.push_back(scope_probe::LineShape(QPointF(x, image_rect_.top()),
+                                                QPointF(x, image_rect_.bottom()), pen, 1.0,
+                                                image_rect_));
+        shapes.push_back(scope_probe::LineShape(QPointF(image_rect_.left(), y),
+                                                QPointF(image_rect_.right(), y), pen, 1.0,
+                                                image_rect_));
+        shapes.push_back(scope_probe::LiveRingShape(point));
+      } else {
+        shapes.push_back(scope_probe::PinBadgeShape(
+            point, marker.number, marker.outside ? scope_probe::kOutsideOpacity : 1.0));
+      }
     }
   }
-  painter->restore();
+  probe_overlay_->SetShapes(std::move(shapes));
 }
 
 }  // namespace alcedo::ui

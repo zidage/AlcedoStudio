@@ -57,7 +57,29 @@ auto SampleEntry(const EditorColorProbeModel::Sample& sample) -> QVariantMap {
 
 }  // namespace
 
-EditorColorProbeModel::EditorColorProbeModel(QObject* parent) : QObject(parent) {}
+EditorColorProbePinListModel::EditorColorProbePinListModel(EditorColorProbeModel& probe)
+    : probe_(probe) {}
+
+auto EditorColorProbePinListModel::rowCount(const QModelIndex& parent) const -> int {
+  return parent.isValid() ? 0 : static_cast<int>(probe_.pins_.size());
+}
+
+auto EditorColorProbePinListModel::data(const QModelIndex& index, int role) const -> QVariant {
+  if (role != kEntryRole || !index.isValid() || index.row() < 0 ||
+      index.row() >= static_cast<int>(probe_.pins_.size())) {
+    return {};
+  }
+  return SampleEntry(probe_.pins_[static_cast<std::size_t>(index.row())]);
+}
+
+auto EditorColorProbePinListModel::roleNames() const -> QHash<int, QByteArray> {
+  return {{kEntryRole, QByteArrayLiteral("entry")}};
+}
+
+EditorColorProbeModel::EditorColorProbeModel(QObject* parent) : QObject(parent) {
+  // A child, so QML never takes the list model; the member goes before the QObject base does.
+  pin_list_.setParent(this);
+}
 
 void EditorColorProbeModel::SetAvailable(bool available) {
   if (available_ == available) {
@@ -81,6 +103,10 @@ auto EditorColorProbeModel::samples() const -> QVariantList {
   return list;
 }
 
+auto EditorColorProbeModel::live_sample_entry() const -> QVariantMap {
+  return live_ ? SampleEntry(*live_) : QVariantMap{};
+}
+
 auto EditorColorProbeModel::ProbePoints() const -> std::vector<ColorProbePoint> {
   std::vector<ColorProbePoint> points;
   points.reserve(pins_.size() + 1);
@@ -102,30 +128,35 @@ void EditorColorProbeModel::setLivePoint(qreal u, qreal v) {
   if (live_ && live_->point == point) {
     return;
   }
+  ChangeGroup group(*this);
   if (!live_) {
     live_.emplace();
   }
-  // The values of the previous point stay until the reading of this point arrives. The curve
-  // input comes from the host map at once.
+  // The values of the previous point stay until the reading of this point arrives; a scope
+  // controller that reads at once gives it during PointsChanged, in this group. The curve input
+  // comes from the host map at once.
   live_->point       = point;
   live_->curve_input = CurveInputAt(point);
-  emit PointsChanged();
-  emit SamplesChanged();
+  MarkChanged(*live_);
+  NotifyPointsChanged();
 }
 
 void EditorColorProbeModel::clearLivePoint() {
   if (!live_) {
     return;
   }
+  ChangeGroup group(*this);
   live_.reset();
-  emit PointsChanged();
-  emit SamplesChanged();
+  live_changed_    = true;
+  samples_changed_ = true;
+  NotifyPointsChanged();
 }
 
 int EditorColorProbeModel::pinLivePoint() {
   if (!live_) {
     return 0;
   }
+  ChangeGroup group(*this);
   Sample pin    = *live_;
   pin.pin_order = next_pin_order_++;
   int number    = LowestFreePinNumber();
@@ -134,16 +165,22 @@ int EditorColorProbeModel::pinLivePoint() {
     const auto oldest = std::min_element(
         pins_.begin(), pins_.end(),
         [](const Sample& lhs, const Sample& rhs) { return lhs.pin_order < rhs.pin_order; });
-    number = oldest->point.number;
+    number         = oldest->point.number;
+    const auto row = static_cast<int>(oldest - pins_.begin());
+    pin_list_.beginRemoveRows({}, row, row);
     pins_.erase(oldest);
+    pin_list_.endRemoveRows();
   }
   pin.point.number = number;
   const auto at =
       std::lower_bound(pins_.begin(), pins_.end(), number,
                        [](const Sample& sample, int value) { return sample.point.number < value; });
+  const auto row = static_cast<int>(at - pins_.begin());
+  pin_list_.beginInsertRows({}, row, row);
   pins_.insert(at, pin);
-  emit PointsChanged();
-  emit SamplesChanged();
+  pin_list_.endInsertRows();
+  samples_changed_ = true;
+  NotifyPointsChanged();
   return number;
 }
 
@@ -154,28 +191,43 @@ void EditorColorProbeModel::removePin(int number) {
   if (it == pins_.end()) {
     return;
   }
+  ChangeGroup group(*this);
+  const auto  row = static_cast<int>(it - pins_.begin());
+  pin_list_.beginRemoveRows({}, row, row);
   pins_.erase(it);
-  emit PointsChanged();
-  emit SamplesChanged();
+  pin_list_.endRemoveRows();
+  samples_changed_ = true;
+  NotifyPointsChanged();
 }
 
 void EditorColorProbeModel::clearPins() {
   if (pins_.empty()) {
     return;
   }
+  ChangeGroup group(*this);
+  pin_list_.beginRemoveRows({}, 0, static_cast<int>(pins_.size()) - 1);
   pins_.clear();
-  emit PointsChanged();
-  emit SamplesChanged();
+  pin_list_.endRemoveRows();
+  samples_changed_ = true;
+  NotifyPointsChanged();
 }
 
 void EditorColorProbeModel::Clear() {
   if (pins_.empty() && !live_) {
     return;
   }
-  pins_.clear();
-  live_.reset();
-  emit PointsChanged();
-  emit SamplesChanged();
+  ChangeGroup group(*this);
+  if (!pins_.empty()) {
+    pin_list_.beginRemoveRows({}, 0, static_cast<int>(pins_.size()) - 1);
+    pins_.clear();
+    pin_list_.endRemoveRows();
+  }
+  if (live_) {
+    live_.reset();
+    live_changed_ = true;
+  }
+  samples_changed_ = true;
+  NotifyPointsChanged();
 }
 
 void EditorColorProbeModel::ApplyReadings(int                                   slot,
@@ -183,7 +235,7 @@ void EditorColorProbeModel::ApplyReadings(int                                   
   if (slot < 0 || slot >= kPhotoSlotCount || (slot > 0 && !comparison_active_)) {
     return;
   }
-  bool changed = false;
+  ChangeGroup group(*this);
   for (const auto& reading : readings) {
     Sample* sample = FindSample(reading.point.number);
     if (sample == nullptr || !(sample->point == reading.point)) {
@@ -199,15 +251,12 @@ void EditorColorProbeModel::ApplyReadings(int                                   
         target.valid   = true;
         target.outside = false;
         target.column  = reading.column;
-        changed        = true;
+        MarkChanged(*sample);
       }
     } else if (!target.outside) {
       target.outside = true;
-      changed        = true;
+      MarkChanged(*sample);
     }
-  }
-  if (changed) {
-    emit SamplesChanged();
   }
 }
 
@@ -215,15 +264,15 @@ void EditorColorProbeModel::SetComparisonActive(bool active) {
   if (comparison_active_ == active) {
     return;
   }
+  ChangeGroup group(*this);
   comparison_active_ = active;
-  bool changed       = false;
   if (!active) {
     // Side B is gone: its values would describe the next comparison's side B.
-    const auto drop = [&changed](Sample& sample) {
+    const auto drop = [this](Sample& sample) {
       for (std::size_t slot = 1; slot < sample.values.size(); ++slot) {
         if (sample.values[slot].valid || sample.values[slot].outside) {
           sample.values[slot] = {};
-          changed             = true;
+          MarkChanged(sample);
         }
       }
     };
@@ -235,22 +284,19 @@ void EditorColorProbeModel::SetComparisonActive(bool active) {
     }
   }
   emit ComparisonActiveChanged();
-  if (changed) {
-    emit SamplesChanged();
-  }
 }
 
 void EditorColorProbeModel::SetCurveInputMap(std::shared_ptr<const alcedo::CurveInputMap> map) {
   if (map == curve_map_) {
     return;
   }
-  curve_map_         = std::move(map);
-  bool       changed = false;
-  const auto update  = [this, &changed](Sample& sample) {
+  ChangeGroup group(*this);
+  curve_map_        = std::move(map);
+  const auto update = [this](Sample& sample) {
     auto input = CurveInputAt(sample.point);
     if (input != sample.curve_input) {
       sample.curve_input = input;
-      changed            = true;
+      MarkChanged(sample);
     }
   };
   for (auto& pin : pins_) {
@@ -259,9 +305,54 @@ void EditorColorProbeModel::SetCurveInputMap(std::shared_ptr<const alcedo::Curve
   if (live_) {
     update(*live_);
   }
-  if (changed) {
-    emit SamplesChanged();
+}
+
+void EditorColorProbeModel::MarkChanged(const Sample& sample) {
+  samples_changed_ = true;
+  if (sample.point.number == kLiveNumber) {
+    live_changed_ = true;
+  } else if (std::find(changed_pins_.begin(), changed_pins_.end(), sample.point.number) ==
+             changed_pins_.end()) {
+    changed_pins_.push_back(sample.point.number);
   }
+}
+
+void EditorColorProbeModel::NotifyPointsChanged() {
+  ChangeGroup group(*this);
+  emit PointsChanged();
+}
+
+void EditorColorProbeModel::Flush() {
+  if (!samples_changed_) {
+    return;
+  }
+  // Reset first: a receiver may change the model again.
+  const bool live_changed = live_changed_;
+  const auto changed_pins = std::move(changed_pins_);
+  changed_pins_.clear();
+  live_changed_    = false;
+  samples_changed_ = false;
+  for (const int number : changed_pins) {
+    const auto it = std::find_if(pins_.begin(), pins_.end(), [number](const Sample& sample) {
+      return sample.point.number == number;
+    });
+    if (it != pins_.end()) {
+      const QModelIndex index = pin_list_.index(static_cast<int>(it - pins_.begin()));
+      emit pin_list_.dataChanged(index, index, {EditorColorProbePinListModel::kEntryRole});
+    }
+  }
+  if (live_changed) {
+    emit LiveSampleChanged();
+  }
+  if (had_live_sample_ != has_live_sample()) {
+    had_live_sample_ = has_live_sample();
+    emit HasLiveSampleChanged();
+  }
+  if (last_pin_count_ != pin_count()) {
+    last_pin_count_ = pin_count();
+    emit PinCountChanged();
+  }
+  emit SamplesChanged();
 }
 
 auto EditorColorProbeModel::CurveInputAt(const ColorProbePoint& point) const

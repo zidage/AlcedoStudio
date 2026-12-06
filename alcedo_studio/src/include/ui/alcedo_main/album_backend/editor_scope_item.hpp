@@ -145,6 +145,7 @@ class EditorScopeItem : public QQuickPaintedItem {
 
  protected:
   void paint(QPainter* painter) override;
+  void geometryChange(const QRectF& new_geometry, const QRectF& old_geometry) override;
 
  private:
   void     bind_controller(EditorScopeController* controller);
@@ -154,15 +155,16 @@ class EditorScopeItem : public QQuickPaintedItem {
   void     paint_histogram(QPainter* painter, const QRectF& plot) const;
   void     paint_vectorscope(QPainter* painter) const;
   void     paint_clip_markers(QPainter* painter, const QRectF& plot) const;
-  void     paint_probe_markers(QPainter* painter, const QRectF& plot) const;
-  void     paint_histogram_probes(QPainter* painter, const QRectF& plot,
+  /// Gives the probe markers of the current samples and plot to the marker layer.
+  void     refresh_probe_overlay();
+  void     append_histogram_probes(scope_probe::Shapes& shapes, const QRectF& plot,
+                                   const std::vector<scope_probe::Marker>& markers) const;
+  void     append_waveform_probes(scope_probe::Shapes& shapes, const QRectF& plot,
                                   const std::vector<scope_probe::Marker>& markers) const;
-  void     paint_waveform_probes(QPainter* painter, const QRectF& plot,
-                                 const std::vector<scope_probe::Marker>& markers) const;
-  void     paint_parade_probes(QPainter* painter, const QRectF& plot,
-                               const std::vector<scope_probe::Marker>& markers) const;
-  void     paint_vectorscope_probes(QPainter*                               painter,
-                                    const std::vector<scope_probe::Marker>& markers) const;
+  void     append_parade_probes(scope_probe::Shapes& shapes, const QRectF& plot,
+                                const std::vector<scope_probe::Marker>& markers) const;
+  void     append_vectorscope_probes(scope_probe::Shapes&                    shapes,
+                                     const std::vector<scope_probe::Marker>& markers) const;
   void     set_probe_style(const scope_probe::Style& style);
   void     update_has_data();
 
@@ -193,6 +195,8 @@ class EditorScopeItem : public QQuickPaintedItem {
   QPointer<EditorColorProbeModel>  probe_model_{};
   QMetaObject::Connection          probe_connection_{};
   scope_probe::Style               probe_style_{};
+  /// The layer of the probe markers, a child item at the size of this item.
+  scope_probe::ProbeOverlayItem*   probe_overlay_ = nullptr;
 };
 
 }  // namespace alcedo::ui
