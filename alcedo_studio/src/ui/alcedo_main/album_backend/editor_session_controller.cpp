@@ -123,9 +123,15 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   // and the waveform; the Navigator's Overview is in Vulkan and Metal.
   inspect_cards_    = std::make_unique<EditorInspectCardsModel>(
       EditorInspectCardsModel::TypesForScopeMask(scope_controller_->supported_scope_mask()), this);
-  scope_controller_->SetScopeMask(inspect_cards_->scope_mask());
+  // Each photo slot has a scope tap (#1379 step 5); the cards give the mask of each slot.
+  const auto apply_scope_masks = [this]() {
+    for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+      scope_controller_->SetScopeMask(inspect_cards_->TargetScopeMask(slot), slot);
+    }
+  };
+  apply_scope_masks();
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
-          [this]() { scope_controller_->SetScopeMask(inspect_cards_->scope_mask()); });
+          apply_scope_masks);
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);
@@ -155,9 +161,11 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
 
 EditorSessionController::~EditorSessionController() {
   // The render port may hold the registry past this controller: the viewport sinks and the scope
-  // tap go with it.
+  // taps go with it.
   UnregisterPresentationTarget();
-  presentation_registry_->RemoveTap(scope_controller_->frame_tap());
+  for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+    presentation_registry_->RemoveTap(scope_controller_->frame_tap(slot));
+  }
   if (session_backend_) {
     session_backend_->SetChangeNotifier({});
     session_backend_->SetRenderProgressObserver({});
@@ -1746,7 +1754,8 @@ void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSin
   }
   presentation_target_id_ = id;
   if (observe_scope) {
-    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
+    presentation_registry_->AddTap(
+        id, scope_controller_->frame_tap(EditorScopeController::kPrimarySlot));
   }
   presentation_registry_->SetPrimaryTarget(id);
 }
@@ -1772,9 +1781,9 @@ void EditorSessionController::RegisterComparisonTarget(editor_rhi::EditorViewpor
     return;
   }
   comparison_target_id_ = id;
-  if (comparison_presented_) {
-    presentation_registry_->AddTap(id, scope_controller_->frame_tap());
-  }
+  // Side B has its own scope tap (#1379 step 5); it stages nothing while no card follows B.
+  presentation_registry_->AddTap(
+      id, scope_controller_->frame_tap(EditorScopeController::kComparisonSlot));
   if (session_backend_) {
     session_backend_->SetComparisonPresentationSinkId(id);
   }
@@ -1784,13 +1793,9 @@ void EditorSessionController::SetComparisonPresentation(
     bool active, const editor_rhi::ViewportSlotLayout& layout) {
   if (active != comparison_presented_) {
     comparison_presented_ = active;
-    // The scope shows side B during a comparison (#1326), and the editor target after it.
-    if (comparison_target_id_ != 0) {
-      const auto observed = active ? comparison_target_id_ : presentation_target_id_;
-      if (observed != 0) {
-        presentation_registry_->AddTap(observed, scope_controller_->frame_tap());
-      }
-    }
+    // During a comparison each scope card follows its side; after it every card follows the
+    // editor target again (#1379 step 5).
+    inspect_cards_->SetComparisonActive(active);
   }
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
     item->setPhotoSlotLayout(active ? layout : editor_rhi::ViewportSlotLayout{});

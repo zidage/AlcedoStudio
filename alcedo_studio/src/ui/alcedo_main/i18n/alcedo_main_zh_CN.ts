@@ -5987,6 +5987,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <source>Gain</source>
         <translation>增益</translation>
     </message>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Comparison Side</source>
+        <translation>对比侧</translation>
+    </message>
 </context>
 <context>
     <name>EditorInspectCards</name>

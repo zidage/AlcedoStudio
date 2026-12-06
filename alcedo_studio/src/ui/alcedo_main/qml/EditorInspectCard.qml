@@ -5,8 +5,9 @@ import QtQuick.Layouts
 import Alcedo.Main 1.0
 
 // One Inspect card of the editor's left panel (#1379; DESIGN.md "Inspect
-// cards"). The header holds the drag grip, the type menu, an optional value,
-// collapse, and close; the body shows the card type. A collapsed card is its
+// cards"). The header holds the drag grip, the type menu, the A/B switch of a
+// scope card in a comparison, an optional value, collapse, and close; the body
+// shows the card type. A collapsed card is its
 // header row only and computes nothing. Every layout change goes through
 // EditorInspectCardsModel; the card area (EditorInspectCards) sizes the body
 // and turns a grip drag into a move.
@@ -29,6 +30,10 @@ Rectangle {
     property string valueText: ""
     // Plot gain of the card (EditorInspectCardsModel); the Vectorscope value toggles it.
     property int gain: 1
+    // Side of a comparison the scope card shows ("a" or "b"), and the photo slot it
+    // shows now (EditorInspectCardsModel roles source and scopeSlot).
+    property string source: "b"
+    property int scopeSlot: 0
     // Vertical offset of a grip drag in flight; the card area resets it.
     property real dragOffset: 0
     readonly property bool dragging: gripDrag.active
@@ -38,6 +43,9 @@ Rectangle {
                                       || root.cardType === "rgbParade"
                                       || root.cardType === "vectorscope"
     readonly property bool hasGain: root.cardType === "vectorscope"
+    // A scope card picks side A or B while a comparison shows both; the Navigator shows A.
+    readonly property bool sourceShown: root.scopeCard && !!root.cardsModel
+                                        && root.cardsModel.comparisonActive
 
     function toggleGain() {
         if (root.cardsModel)
@@ -224,6 +232,32 @@ Rectangle {
             Layout.fillHeight: true
         }
 
+        SegmentedCardSwitcher {
+            id: sourceSwitch
+            objectName: "editorInspectCardSourceSwitch"
+            visible: root.sourceShown
+            Layout.preferredWidth: 2 * appTheme.layerIconHitSize
+            Layout.preferredHeight: appTheme.layerIconHitSize
+            Layout.rightMargin: appTheme.spaceXs
+            trackInset: 2
+            segmentHeight: 0
+            titlePixelSize: appTheme.fontSizeMicro
+            trackColor: root.colBase
+            trackBorderColor: root.colCardBorder
+            textColor: root.colText
+            entries: [
+                { label: qsTr("A"), value: "a" },
+                { label: qsTr("B"), value: "b" }
+            ]
+            currentValue: root.source
+            Accessible.role: Accessible.Grouping
+            Accessible.name: qsTr("Comparison Side")
+            onSelected: function (index, value) {
+                if (root.cardsModel)
+                    root.cardsModel.setCardSource(root.cardIndex, value)
+            }
+        }
+
         Label {
             id: valueLabel
             objectName: "editorInspectCardValue"
@@ -335,6 +369,7 @@ Rectangle {
             editorSession: root.editorSession
             plotType: root.cardType
             gain: root.gain
+            slot: root.scopeSlot
         }
     }
 }

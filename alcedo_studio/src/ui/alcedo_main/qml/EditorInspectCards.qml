@@ -177,7 +177,7 @@ Item {
                 delegate: EditorInspectCard {
                     id: cardDelegate
                     required property int index
-                    // The roles of the row: cardType, collapsed, gain.
+                    // The roles of the row: cardType, collapsed, gain, source, scopeSlot.
                     required property var model
 
                     width: cardColumn.width
@@ -189,6 +189,8 @@ Item {
                     viewInteraction: root.viewInteraction
                     comparison: root.comparison
                     gain: cardDelegate.model.gain
+                    source: cardDelegate.model.source
+                    scopeSlot: cardDelegate.model.scopeSlot
                     valueText: cardDelegate.cardType === "navigator"
                                ? root.navigatorValueText
                                : (cardDelegate.cardType === "vectorscope"

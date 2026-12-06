@@ -26,8 +26,9 @@ class EditorScopeControllerTestPeer {
       : controller_(controller) {}
 
   auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
-    return controller_.publishSnapshot(snapshot, kImageIdentity, kSessionEpoch,
-                                       controller_.request_revision_);
+    constexpr int slot = EditorScopeController::kPrimarySlot;
+    return controller_.publishSnapshot(slot, snapshot, kImageIdentity, kSessionEpoch,
+                                       controller_.taps_[slot].request_revision);
   }
 
   static constexpr std::uint64_t kImageIdentity = 42;

@@ -19,6 +19,11 @@ namespace {
 
 auto IsValidGain(int gain) -> bool { return gain == 1 || gain == 2; }
 
+auto IsValidSource(const QString& source) -> bool {
+  return source == QLatin1String(EditorInspectCardsModel::kSourceA) ||
+         source == QLatin1String(EditorInspectCardsModel::kSourceB);
+}
+
 }  // namespace
 
 EditorInspectCardsModel::EditorInspectCardsModel(QStringList available_types, QObject* parent)
@@ -81,6 +86,7 @@ auto EditorInspectCardsModel::LayoutJson(const std::vector<Card>& cards, bool ar
         {QStringLiteral("type"), card.type},
         {QStringLiteral("collapsed"), card.collapsed},
         {QStringLiteral("gain"), card.gain},
+        {QStringLiteral("source"), card.source},
     });
   }
   const QJsonObject layout{
@@ -107,10 +113,15 @@ void EditorInspectCardsModel::Load() {
       for (const QJsonValue& value : cards.toArray()) {
         const QJsonObject object = value.toObject();
         Card              card;
-        card.type      = object.value(QStringLiteral("type")).toString();
-        card.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
-        const int gain = object.value(QStringLiteral("gain")).toInt(1);
-        card.gain      = IsValidGain(gain) ? gain : 1;
+        card.type            = object.value(QStringLiteral("type")).toString();
+        card.collapsed       = object.value(QStringLiteral("collapsed")).toBool(false);
+        const int gain       = object.value(QStringLiteral("gain")).toInt(1);
+        card.gain            = IsValidGain(gain) ? gain : 1;
+        // A layout of an earlier step has no source: B, the side the scope followed.
+        const QString source = object.value(QStringLiteral("source")).toString();
+        if (IsValidSource(source)) {
+          card.source = source;
+        }
         stored.push_back(std::move(card));
       }
     }
@@ -133,18 +144,45 @@ void EditorInspectCardsModel::Save() const {
   QSettings{}.setValue(QLatin1String(kSettingKey), LayoutJson(cards_, area_visible_));
 }
 
+auto EditorInspectCardsModel::SlotOfCard(const Card& card, bool comparison_active) -> int {
+  if (!comparison_active || card.type == QLatin1String(kNavigatorType)) {
+    return 0;
+  }
+  return card.source == QLatin1String(kSourceA) ? 0 : 1;
+}
+
+auto EditorInspectCardsModel::TargetScopeMask(int slot) const -> uint {
+  return slot >= 0 && slot < kSlotCount ? target_scope_masks_[static_cast<std::size_t>(slot)] : 0U;
+}
+
 void EditorInspectCardsModel::UpdateScopeMask() {
-  uint mask = 0U;
+  uint                         mask = 0U;
+  std::array<uint, kSlotCount> target_masks{};
   for (const Card& card : cards_) {
     if (!card.collapsed) {
-      mask |= ScopeMaskOfType(card.type);
+      const uint card_mask = ScopeMaskOfType(card.type);
+      mask |= card_mask;
+      target_masks[static_cast<std::size_t>(SlotOfCard(card, comparison_active_))] |= card_mask;
     }
   }
-  if (mask == scope_mask_) {
+  if (mask == scope_mask_ && target_masks == target_scope_masks_) {
     return;
   }
-  scope_mask_ = mask;
+  scope_mask_         = mask;
+  target_scope_masks_ = target_masks;
   emit ScopeMaskChanged();
+}
+
+void EditorInspectCardsModel::SetComparisonActive(bool active) {
+  if (comparison_active_ == active) {
+    return;
+  }
+  comparison_active_ = active;
+  if (!cards_.empty()) {
+    emit dataChanged(index(0), index(count() - 1), {kSlotRole});
+  }
+  UpdateScopeMask();
+  emit ComparisonActiveChanged();
 }
 
 auto EditorInspectCardsModel::IsAvailable(const QString& type) const -> bool {
@@ -180,6 +218,10 @@ auto EditorInspectCardsModel::data(const QModelIndex& index, int role) const -> 
       return card.collapsed;
     case kGainRole:
       return card.gain;
+    case kSourceRole:
+      return card.source;
+    case kSlotRole:
+      return SlotOfCard(card, comparison_active_);
     default:
       return {};
   }
@@ -187,9 +229,9 @@ auto EditorInspectCardsModel::data(const QModelIndex& index, int role) const -> 
 
 auto EditorInspectCardsModel::roleNames() const -> QHash<int, QByteArray> {
   return {
-      {kTypeRole, QByteArrayLiteral("cardType")},
-      {kCollapsedRole, QByteArrayLiteral("collapsed")},
-      {kGainRole, QByteArrayLiteral("gain")},
+      {kTypeRole, QByteArrayLiteral("cardType")},  {kCollapsedRole, QByteArrayLiteral("collapsed")},
+      {kGainRole, QByteArrayLiteral("gain")},      {kSourceRole, QByteArrayLiteral("source")},
+      {kSlotRole, QByteArrayLiteral("scopeSlot")},
   };
 }
 
@@ -251,7 +293,7 @@ bool EditorInspectCardsModel::setCardType(int index, const QString& type) {
   card.type = type;
   card.gain = 1;
   const QModelIndex changed = this->index(index);
-  emit dataChanged(changed, changed, {kTypeRole, kGainRole});
+  emit              dataChanged(changed, changed, {kTypeRole, kGainRole, kSlotRole});
   Save();
   emit LayoutChanged();
   UpdateScopeMask();
@@ -320,6 +362,25 @@ bool EditorInspectCardsModel::setCardGain(int index, int gain) {
   const QModelIndex changed = this->index(index);
   emit dataChanged(changed, changed, {kGainRole});
   Save();
+  return true;
+}
+
+bool EditorInspectCardsModel::setCardSource(int index, const QString& source) {
+  if (!IsValidIndex(index) || !IsValidSource(source)) {
+    return false;
+  }
+  Card& card = cards_[static_cast<std::size_t>(index)];
+  if (card.type == QLatin1String(kNavigatorType)) {
+    return false;
+  }
+  if (card.source == source) {
+    return true;
+  }
+  card.source               = source;
+  const QModelIndex changed = this->index(index);
+  emit              dataChanged(changed, changed, {kSourceRole, kSlotRole});
+  Save();
+  UpdateScopeMask();
   return true;
 }
 

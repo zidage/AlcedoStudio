@@ -872,7 +872,7 @@ The top of the editor's left panel holds up to three Inspect cards (`EditorInspe
 `EditorInspectCard.qml`); the selected page (History, Versions, Nodes, Mask Groups, LUTs) is
 under them. The layout is `EditorInspectCardsModel` (`editorSession.inspectCards`), a global
 setting in QSettings `editor/inspectCards` (JSON: version, visible, cards with type, collapsed,
-and gain). The default is Navigator + Histogram with the card area on.
+gain, and source). The default is Navigator + Histogram with the card area on.
 
 | Item | Rule |
 | --- | --- |
@@ -880,6 +880,7 @@ and gain). The default is Navigator + Histogram with the card area on.
 | Panel open | A page is selected or the card area is on. With no page, the panel shows only the cards |
 | Card | `cardSurfaceColor`, 1 px `cardBorderColor`, `panelRadius`; `spaceSm` apart; the page card is `spaceSm` under the last card |
 | Header | `editorInspectHeaderHeight`: drag grip (`grip-vertical.svg`), type menu (name in `fontSizeBody` + `fontWeightStrong`, a chevron; `bgBaseColor` fill on hover), an optional value (`headlineFontFamily`, tabular figures, `textMutedColor`), collapse (chevron), close (`close.svg`); the icons are `layerIconHitSize` / `layerIconGlyphSize` |
+| A/B switch | While a comparison shows both sides, a scope card shows a `SegmentedCardSwitcher` with "A" and "B" (`fontSizeMicro`, 2 px track inset, `layerIconHitSize` high and twice as wide) before the value. It picks the side the card's scope reads; the default is B. The Navigator has no switch: it shows A. Outside a comparison the switch is hidden and every card reads the editor |
 | Body | `spaceSm` inset on the sides and the bottom; a collapsed card is its header row only |
 | Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
 | Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
@@ -895,6 +896,9 @@ Rules:
   and Vectorscope; a type the backend cannot compute is not in the menus.
 - The scope computes the union of the expanded scope cards (one analysis pass). A collapsed or
   closed card computes nothing, and with the card area off or the panel folded the scope stops.
+- In a comparison each side has its own scope tap: side A computes the union of the expanded
+  cards that show A (and the Navigator), side B that of the cards that show B. A side that no
+  card shows computes nothing; side B then frees its device memory.
 
 ### Search palette
 

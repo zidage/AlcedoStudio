@@ -119,8 +119,9 @@ class StagingRecordingAnalyzer final : public IScopeAnalyzer {
 
   auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
   void               ResizeResources(const ScopeRequest&) override {}
-  void               ReleaseResources() override {}
+  void               ReleaseResources() override { ++release_count_; }
 
+  [[nodiscard]] auto release_count() const -> int { return release_count_.load(); }
   [[nodiscard]] auto staged_inputs() const -> std::vector<FinalDisplayFrameView> {
     std::lock_guard<std::mutex> lock(mutex_);
     return staged_inputs_;
@@ -134,6 +135,7 @@ class StagingRecordingAnalyzer final : public IScopeAnalyzer {
   mutable std::mutex                 mutex_;
   std::vector<FinalDisplayFrameView> staged_inputs_;
   std::vector<FinalDisplayFrameView> submitted_frames_;
+  std::atomic<int>                   release_count_{0};
 };
 
 // SubmitFrame blocks until Release() so a session-exit drain test can prove
@@ -504,8 +506,9 @@ class EditorScopeControllerTestPeer {
       : controller_(controller) {}
 
   auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot, std::uint64_t image_identity,
-                       std::uint64_t session_epoch, std::uint64_t request_revision) -> bool {
-    return controller_.publishSnapshot(snapshot, image_identity, session_epoch,
+                       std::uint64_t session_epoch, std::uint64_t request_revision,
+                       int slot = EditorScopeController::kPrimarySlot) -> bool {
+    return controller_.publishSnapshot(slot, snapshot, image_identity, session_epoch,
                                        request_revision);
   }
 
@@ -1005,6 +1008,88 @@ TEST(ScopeParadeChannelColumnsTest, EachChannelGetsAThirdOfTheWidth) {
   EXPECT_EQ(ScopeParadeChannelColumns(100), 33);
   EXPECT_EQ(ScopeParadeChannelColumns(2), 1);
   EXPECT_EQ(ScopeParadeChannelColumns(0), 128);
+}
+
+// #1379 step 5: each photo slot has its own tap, analyzer, mask, and snapshot. A frame of side B
+// reaches only the analyzer of slot 1, with the mask of slot 1.
+TEST(EditorScopeControllerTest, EachPhotoSlotHasItsOwnTapMaskAndSnapshot) {
+  auto                  primary    = std::make_shared<RecordingScopeAnalyzer>();
+  auto                  comparison = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kOverviewBit, EditorScopeController::kPrimarySlot);
+  controller.SetScopeMask(kHistogramBit, EditorScopeController::kComparisonSlot);
+  EXPECT_EQ(controller.scope_mask(EditorScopeController::kPrimarySlot), kOverviewBit);
+  EXPECT_EQ(controller.scope_mask(EditorScopeController::kComparisonSlot), kHistogramBit);
+  ASSERT_NE(controller.frame_tap(EditorScopeController::kPrimarySlot),
+            controller.frame_tap(EditorScopeController::kComparisonSlot));
+  EXPECT_EQ(controller.frame_tap(EditorScopeController::kSlotCount), nullptr);
+
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_b, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  side_b->ObserveFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+
+  std::vector<uint32_t> comparison_masks;
+  comparison->on_submit = [&comparison_masks](const FinalDisplayFrameView&,
+                                              const ScopeRequest& request) {
+    comparison_masks.push_back(request.enabled_mask);
+  };
+  (void)controller.refreshSnapshot();
+  EXPECT_TRUE(primary->submitted_frames.empty());
+  ASSERT_EQ(comparison_masks.size(), 1U);
+  EXPECT_EQ(comparison_masks.front(), kHistogramBit);
+
+  std::vector<int> changed_slots;
+  QObject::connect(&controller, &EditorScopeController::SlotSnapshotChanged,
+                   [&changed_slots](int slot) { changed_slots.push_back(slot); });
+  EXPECT_TRUE(peer.PublishSnapshot(MakeValidSnapshot(9, 42, 3, 30), 42, 3, 1,
+                                   EditorScopeController::kComparisonSlot));
+  EXPECT_EQ(changed_slots, std::vector<int>{EditorScopeController::kComparisonSlot});
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram, EditorScopeController::kComparisonSlot));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Histogram, EditorScopeController::kPrimarySlot));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Overview, EditorScopeController::kPrimarySlot));
+  EXPECT_TRUE(controller.has_snapshot());
+  EXPECT_EQ(controller.scope_generation(EditorScopeController::kComparisonSlot), 9U);
+  EXPECT_EQ(controller.scope_generation(EditorScopeController::kPrimarySlot), 0U);
+  controller.set_visual_active(false);
+}
+
+// Side B stages nothing while no card follows it, and when its mask empties its analyzer frees its
+// device resources; the analyzer of slot 0 keeps them.
+TEST(EditorScopeControllerTest, ComparisonSlotStagesNothingAndReleasesWhenNoCardFollowsIt) {
+  auto                  primary    = std::make_shared<RecordingScopeAnalyzer>();
+  auto                  comparison = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  ASSERT_EQ(controller.scope_mask(EditorScopeController::kComparisonSlot), 0U);
+
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_b, nullptr);
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+  EXPECT_TRUE(comparison->staged_inputs().empty());
+  EXPECT_FALSE(side_b->GetCurrentScopeFrameView());
+
+  controller.SetScopeMask(kWaveformBit, EditorScopeController::kComparisonSlot);
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+  EXPECT_EQ(comparison->staged_inputs().size(), 1U);
+  EXPECT_EQ(comparison->release_count(), 0);
+
+  controller.SetScopeMask(0U, EditorScopeController::kComparisonSlot);
+  peer.ScopePool().waitForDone();
+  EXPECT_EQ(comparison->release_count(), 1);
+  EXPECT_EQ(primary->release_count, 0);
+  controller.set_visual_active(false);
 }
 
 }  // namespace alcedo::ui::test

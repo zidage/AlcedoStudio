@@ -219,8 +219,18 @@ void EditorScopeItem::set_plot_type(const QString& type) {
   sync_snapshot();
 }
 
+void EditorScopeItem::set_slot(int slot) {
+  if (slot_ == slot) {
+    return;
+  }
+  slot_ = slot;
+  emit SlotChanged();
+  sync_snapshot();
+}
+
 void EditorScopeItem::update_has_data() {
-  const bool has_data = scope_controller_ != nullptr && scope_controller_->has_plot(plot_type_);
+  const bool has_data =
+      scope_controller_ != nullptr && scope_controller_->has_plot(plot_type_, slot_);
   if (has_data_ == has_data) {
     return;
   }
@@ -241,8 +251,13 @@ void EditorScopeItem::bind_controller(EditorScopeController* controller) {
   if (!scope_controller_) {
     return;
   }
-  snapshot_connection_ = connect(scope_controller_, &EditorScopeController::SnapshotChanged, this,
-                                 &EditorScopeItem::sync_snapshot);
+  // The snapshot of the other slot belongs to the cards of the other side.
+  snapshot_connection_ = connect(scope_controller_, &EditorScopeController::SlotSnapshotChanged,
+                                 this, [this](int changed_slot) {
+                                   if (changed_slot == slot_) {
+                                     sync_snapshot();
+                                   }
+                                 });
   controller_destroyed_connection_ = connect(scope_controller_, &QObject::destroyed, this, [this] {
     controller_                      = nullptr;
     scope_controller_                = nullptr;
@@ -263,7 +278,7 @@ void EditorScopeItem::sync_snapshot() {
   waveform_image_    = {};
   vectorscope_image_ = {};
   if (scope_controller_) {
-    const auto& source = scope_controller_->snapshot_view();
+    const auto& source = scope_controller_->snapshot_view(slot_);
     if (plot_type_ == alcedo::ScopeType::Waveform) {
       rebuild_waveform_image(source.waveform);
     } else if (plot_type_ == alcedo::ScopeType::RgbParade) {
