@@ -119,12 +119,10 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   connect(&actions_, &EditorActionAvailabilityModel::AvailabilityChanged, this,
           &EditorSessionController::ActionAvailabilityChanged);
   scope_controller_ = std::make_unique<EditorScopeController>(this);
-  // Every backend has the histogram and waveform kernels. The card types of the later steps of
-  // #1379 join this list where their kernels exist.
+  // The card types whose kernels the scope analyzer has (#1379): every backend has the histogram
+  // and the waveform; the Navigator's Overview is in Vulkan and Metal.
   inspect_cards_    = std::make_unique<EditorInspectCardsModel>(
-      QStringList{QString::fromLatin1(EditorInspectCardsModel::kHistogramType),
-                  QString::fromLatin1(EditorInspectCardsModel::kWaveformType)},
-      this);
+      EditorInspectCardsModel::TypesForScopeMask(scope_controller_->supported_scope_mask()), this);
   scope_controller_->SetScopeMask(inspect_cards_->scope_mask());
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
           [this]() { scope_controller_->SetScopeMask(inspect_cards_->scope_mask()); });

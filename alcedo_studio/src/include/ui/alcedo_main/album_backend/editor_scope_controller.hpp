@@ -17,6 +17,7 @@
 
 namespace alcedo::ui {
 
+class EditorNavigatorItem;
 class EditorScopeItem;
 
 namespace test {
@@ -34,7 +35,8 @@ class EditorScopeControllerTestPeer;
 /// The scope mask (`alcedo::ScopeType` bits) names the plots to compute; the
 /// Inspect cards model gives the union of its expanded cards (#1379). All the
 /// plots of the mask come from one analysis pass, and the snapshot keeps all
-/// of them. An empty mask stages and computes nothing.
+/// of them. An empty mask stages and computes nothing. The Navigator card's
+/// Overview (`ScopeType::Overview`) is one of these plots.
 class EditorScopeController final : public QObject {
   Q_OBJECT
   Q_PROPERTY(
@@ -61,6 +63,8 @@ class EditorScopeController final : public QObject {
   void               SetScopeMask(uint mask);
   /// Whether the snapshot holds data of the plot @p type (an `alcedo::ScopeType` bit).
   [[nodiscard]] auto has_plot(alcedo::ScopeType type) const -> bool;
+  /// The `alcedo::ScopeType` bits the analyzer computes (IScopeAnalyzer::SupportedScopeMask).
+  [[nodiscard]] auto supported_scope_mask() const -> std::uint32_t;
   [[nodiscard]] auto image_identity() const -> qulonglong {
     return static_cast<qulonglong>(image_identity_);
   }
@@ -118,6 +122,7 @@ class EditorScopeController final : public QObject {
   void clearSnapshot();
 
   friend class EditorScopeItem;
+  friend class EditorNavigatorItem;
   friend class test::EditorScopeControllerTestPeer;
 
   std::shared_ptr<alcedo::IScopeAnalyzer>           analyzer_;

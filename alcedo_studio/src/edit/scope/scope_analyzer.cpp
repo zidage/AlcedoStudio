@@ -100,6 +100,17 @@ class CompositeScopeAnalyzer final : public IScopeAnalyzer {
     return staged;
   }
 
+  /// A type that any analyzer computes; a frame of a backend without it adds no plot.
+  [[nodiscard]] auto SupportedScopeMask() const -> uint32_t override {
+    uint32_t mask = 0U;
+    for (const auto& analyzer : analyzers_) {
+      if (analyzer) {
+        mask |= analyzer->SupportedScopeMask();
+      }
+    }
+    return mask;
+  }
+
  private:
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers_;
 };
@@ -181,6 +192,25 @@ auto NormalizeWaveformCountsToUnitRange(const std::vector<uint32_t>& rgba, int w
     waveform[i] = static_cast<float>(rgba[i]);
   }
   return NormalizeWaveformToUnitRange(waveform, width, height);
+}
+
+/// Bytes of the packed RGBA8 Overview of @p output; 0 without a size.
+[[maybe_unused]] auto OverviewBytes(const ScopeOutputSet& output) -> size_t {
+  if (output.overview_width <= 0 || output.overview_height <= 0) {
+    return 0U;
+  }
+  return static_cast<size_t>(output.overview_width) * static_cast<size_t>(output.overview_height) *
+         4U;
+}
+
+[[maybe_unused]] auto MakeOverview(std::vector<uint8_t> rgba, const ScopeOutputSet& output)
+    -> ScopeOverviewRenderData {
+  ScopeOverviewRenderData data;
+  data.width  = output.overview_width;
+  data.height = output.overview_height;
+  data.rgba   = std::move(rgba);
+  data.valid  = true;
+  return data;
 }
 
 }  // namespace
@@ -289,6 +319,19 @@ auto BuildScopeHistogramRenderData(const std::vector<uint32_t>& counts, int bins
   }
   data.valid = true;
   return data;
+}
+
+auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOverviewSize {
+  if (width <= 0 || height <= 0 || long_edge <= 0) {
+    return {};
+  }
+  const int frame_long = std::max(width, height);
+  const int out_long   = std::min(long_edge, frame_long);
+  const int out_short =
+      std::max(1, static_cast<int>(std::lround(static_cast<double>(std::min(width, height)) *
+                                               out_long / static_cast<double>(frame_long))));
+  return width >= height ? ScopeOverviewSize{out_long, out_short}
+                         : ScopeOverviewSize{out_short, out_long};
 }
 
 auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapshot {
@@ -427,6 +470,18 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
           NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
     }
   }
+
+  if (output.overview_valid && output.overview_image &&
+      output.overview_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
+        output.overview_image.resource.get());
+    const size_t bytes = OverviewBytes(output);
+    if (resource && resource->buffer && bytes > 0U && resource->size_bytes >= bytes) {
+      std::vector<uint8_t> rgba(bytes);
+      std::memcpy(rgba.data(), resource->buffer->contents(), bytes);
+      snapshot.overview = MakeOverview(std::move(rgba), output);
+    }
+  }
 #endif
 
 #ifdef HAVE_VULKAN
@@ -453,6 +508,16 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
         resource->Read(std::as_writable_bytes(std::span(rgba)))) {
       snapshot.waveform =
           NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
+    }
+  }
+  if (output.overview_valid && output.overview_image &&
+      output.overview_image.backend == GpuBackend::Vulkan) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.overview_image.resource.get());
+    std::vector<uint8_t> rgba(OverviewBytes(output));
+    if (resource != nullptr && !rgba.empty() &&
+        resource->Read(std::as_writable_bytes(std::span(rgba)))) {
+      snapshot.overview = MakeOverview(std::move(rgba), output);
     }
   }
 #endif

@@ -5,7 +5,7 @@
 // The kernel group scope (plan #1036, phase VK17): scope_accumulate_histogram_image and
 // scope_accumulate_waveform_image of edit/scope/opencl_shader/scope_analyzer.cl, on the RGBA32F
 // storage image of the final display frame. The names, the binding, and the push constant layouts
-// are in include/vulkan/vulkan_scope_kernels.hpp.
+// are in include/vulkan/vulkan_scope_kernels.hpp. scope_overview (#1379) has no OpenCL counterpart.
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
@@ -29,6 +29,14 @@ struct WaveformPushConstants {
   uint     pitch_cells;
   uint     columns;
   uint     rows;
+};
+
+struct OverviewPushConstants {
+  uint64_t pixels;  // uint per output pixel, row-major: R | G << 8 | B << 16 | A << 24
+  uint     width;
+  uint     height;
+  uint     out_width;
+  uint     out_height;
 };
 
 static int BinOf(float value, int bins) {
@@ -77,4 +85,33 @@ void scope_accumulate_waveform(uint3 id: SV_DispatchThreadID, uniform WaveformPu
     InterlockedAdd(counts[base + uint(channel)], 1u);
     InterlockedAdd(counts[base + 3u], 1u);
   }
+}
+
+// The Overview of the Navigator card (#1379): one invocation for each output pixel. It averages
+// the clamped R, G, B of the source texels under the pixel, at most 8 x 8 of them (every n-th
+// texel of a larger footprint), and writes the average as RGBA8 with alpha 255.
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void scope_overview(uint3 id: SV_DispatchThreadID, uniform OverviewPushConstants push) {
+  if (id.x >= push.out_width || id.y >= push.out_height || push.width == 0u ||
+      push.height == 0u) {
+    return;
+  }
+  const uint x0     = id.x * push.width / push.out_width;
+  const uint x1     = max((id.x + 1u) * push.width / push.out_width, x0 + 1u);
+  const uint y0     = id.y * push.height / push.out_height;
+  const uint y1     = max((id.y + 1u) * push.height / push.out_height, y0 + 1u);
+  const uint step_x = max((x1 - x0 + 7u) / 8u, 1u);
+  const uint step_y = max((y1 - y0 + 7u) / 8u, 1u);
+  float3     sum    = float3(0.0f);
+  uint       count  = 0u;
+  for (uint y = y0; y < y1; y += step_y) {
+    for (uint x = x0; x < x1; x += step_x) {
+      sum += clamp(input_image[uint2(x, y)].xyz, float3(0.0f), float3(1.0f));
+      ++count;
+    }
+  }
+  const uint3 rgb    = uint3(sum / float(max(count, 1u)) * 255.0f + 0.5f);
+  uint*       pixels = (uint*)push.pixels;
+  pixels[id.y * push.out_width + id.x] = rgb.x | (rgb.y << 8u) | (rgb.z << 16u) | (255u << 24u);
 }

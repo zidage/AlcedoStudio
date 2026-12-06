@@ -17,6 +17,9 @@ Rectangle {
     property var theme: null
     property var editorSession: null
     property var cardsModel: null
+    // The viewport's EditorInteractionController and the comparison, for the Navigator body.
+    property var viewInteraction: null
+    property var comparison: null
     property int cardIndex: -1
     property string cardType: ""
     property bool collapsed: false
@@ -273,7 +276,19 @@ Rectangle {
         height: root.bodyHeight
         active: !root.collapsed
         visible: active
-        sourceComponent: root.scopeCard ? scopeBodyComponent : null
+        sourceComponent: root.scopeCard ? scopeBodyComponent
+                                        : (root.cardType === "navigator" ? navigatorBodyComponent
+                                                                         : null)
+    }
+
+    Component {
+        id: navigatorBodyComponent
+        EditorInspectNavigatorBody {
+            theme: root.theme
+            editorSession: root.editorSession
+            viewInteraction: root.viewInteraction
+            comparison: root.comparison
+        }
     }
 
     Component {

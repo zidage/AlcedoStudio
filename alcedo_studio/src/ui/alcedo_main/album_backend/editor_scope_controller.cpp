@@ -14,6 +14,12 @@ namespace {
 
 constexpr auto kHistogramScopeMask = static_cast<uint32_t>(alcedo::ScopeType::Histogram);
 constexpr auto kWaveformScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Waveform);
+constexpr auto kOverviewScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Overview);
+
+/// Whether @p snapshot holds a plot or the Overview.
+auto           HasAnyPlot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
+  return snapshot.histogram.valid || snapshot.waveform.valid || snapshot.overview.valid;
+}
 
 }  // namespace
 
@@ -98,6 +104,9 @@ void EditorScopeController::SetScopeMask(uint mask) {
   if ((removed & kWaveformScopeMask) != 0U) {
     snapshot_.waveform = {};
   }
+  if ((removed & kOverviewScopeMask) != 0U) {
+    snapshot_.overview = {};
+  }
   // Submit the staged frame again with the new mask at the next poll.
   last_scheduled_display_generation_ = 0;
   last_scheduled_frame_id_           = 0;
@@ -121,13 +130,20 @@ auto EditorScopeController::has_plot(alcedo::ScopeType type) const -> bool {
       return snapshot_.histogram.valid;
     case alcedo::ScopeType::Waveform:
       return snapshot_.waveform.valid;
+    case alcedo::ScopeType::Overview:
+      return snapshot_.overview.valid;
     default:
       return false;
   }
 }
 
 auto EditorScopeController::has_snapshot() const -> bool {
-  return has_plot(alcedo::ScopeType::Histogram) || has_plot(alcedo::ScopeType::Waveform);
+  return has_plot(alcedo::ScopeType::Histogram) || has_plot(alcedo::ScopeType::Waveform) ||
+         has_plot(alcedo::ScopeType::Overview);
+}
+
+auto EditorScopeController::supported_scope_mask() const -> std::uint32_t {
+  return analyzer_ ? analyzer_->SupportedScopeMask() : 0U;
 }
 
 void EditorScopeController::SetDownstreamSink(alcedo::IFrameSink* sink) {
@@ -176,7 +192,7 @@ auto EditorScopeController::refreshSnapshotNow() -> bool {
   }
 
   auto next_snapshot = alcedo::ReadScopeRenderSnapshot(output);
-  if (!next_snapshot.histogram.valid && !next_snapshot.waveform.valid) {
+  if (!HasAnyPlot(next_snapshot)) {
     return false;
   }
   return publishSnapshot(std::move(next_snapshot), image_identity_, session_epoch_,
@@ -265,7 +281,7 @@ auto EditorScopeController::publishSnapshot(alcedo::ScopeRenderSnapshot next_sna
        next_snapshot.session_epoch != session_epoch_)) {
     return false;
   }
-  if (!next_snapshot.histogram.valid && !next_snapshot.waveform.valid) {
+  if (!HasAnyPlot(next_snapshot)) {
     return false;
   }
   // Publish the latest completed analysis of the current image. During

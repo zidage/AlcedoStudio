@@ -5940,6 +5940,17 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
+    <name>EditorInspectNavigatorBody</name>
+    <message>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
+    </message>
+    <message>
+        <source>Select an image to navigate</source>
+        <translation>选择图像以导航</translation>
+    </message>
+</context>
+<context>
     <name>EditorInspectScopeBody</name>
     <message>
         <source>Reading display scope</source>
@@ -6002,6 +6013,14 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Add</source>
         <translation>添加</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>FIT</source>
+        <translation>适合</translation>
     </message>
 </context>
 <context>
