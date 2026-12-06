@@ -85,6 +85,11 @@ class EditorColorProbePinListModel final : public QAbstractListModel {
  * reading's point, so a reading of an earlier pointer position never lands on the current one.
  * A point outside the frame of a slot keeps its last value there and is marked `outside`.
  *
+ * On and off (#1404): with `enabled` false the probe is off. The model then has no live sample
+ * and no pins, so the viewport, the scopes, and the readout show none, and no point is read; the
+ * pins wait aside and come back when the probe is turned on again. setLivePoint does nothing while
+ * the probe is off. Clear removes the waiting pins too.
+ *
  * Comparison: while a comparison is shown (SetComparisonActive) each sample has the values of
  * photo slot 1 (side B) beside those of slot 0 (side A). When the comparison ends the values of
  * slot 1 are dropped, and readings of slot 1 no longer apply.
@@ -104,6 +109,8 @@ class EditorColorProbeModel final : public QObject {
   Q_OBJECT
   /// Whether the scope analyzer can read probe values; without it the editor shows no probe.
   Q_PROPERTY(bool available READ available NOTIFY AvailableChanged)
+  /// Whether the probe is on (#1404). Off: no live sample and no pins; the pins come back on.
+  Q_PROPERTY(bool enabled READ enabled WRITE SetEnabled NOTIFY EnabledChanged)
   /// The samples, pins by number and then the live sample. Each entry: number (0 for the live
   /// sample), live, order (the order of pinning, 0 for the live sample), u, v, valid, outside,
   /// red, green, blue (0 to 255 codes), color (these of photo slot 0), slots (per photo slot a
@@ -149,6 +156,10 @@ class EditorColorProbeModel final : public QObject {
 
   [[nodiscard]] auto available() const -> bool { return available_; }
   void               SetAvailable(bool available);
+  [[nodiscard]] auto enabled() const -> bool { return enabled_; }
+  /// Turns the probe on or off. Off sets the pins aside and drops the live sample; on brings
+  /// the pins back and asks for their readings again (PointsChanged).
+  void               SetEnabled(bool enabled);
   [[nodiscard]] auto samples() const -> QVariantList;
   [[nodiscard]] auto live_sample_entry() const -> QVariantMap;
   [[nodiscard]] auto pin_list() -> QAbstractListModel* { return &pin_list_; }
@@ -169,7 +180,8 @@ class EditorColorProbeModel final : public QObject {
   Q_INVOKABLE int    pinLivePoint();
   Q_INVOKABLE void   removePin(int number);
   Q_INVOKABLE void   clearPins();
-  /// Removes the pins and the live sample (a change of image).
+  /// Removes the pins (those set aside while the probe is off too) and the live sample (a change
+  /// of image).
   void               Clear();
 
   [[nodiscard]] auto comparison_active() const -> bool { return comparison_active_; }
@@ -185,6 +197,7 @@ class EditorColorProbeModel final : public QObject {
 
  signals:
   void AvailableChanged();
+  void EnabledChanged();
   void ComparisonActiveChanged();
   /// The set of points changed: the session asks for new readings.
   void PointsChanged();
@@ -229,9 +242,12 @@ class EditorColorProbeModel final : public QObject {
 
   std::optional<Sample>                        live_;
   std::vector<Sample>                          pins_;
+  /// The pins while the probe is off, in order of number.
+  std::vector<Sample>                          pins_aside_;
   std::shared_ptr<const alcedo::CurveInputMap> curve_map_;
   std::uint64_t                                next_pin_order_    = 1;
   bool                                         available_         = false;
+  bool                                         enabled_           = true;
   bool                                         comparison_active_ = false;
   EditorColorProbePinListModel                 pin_list_{*this};
   // The change group (ChangeGroup) and what changed in it.

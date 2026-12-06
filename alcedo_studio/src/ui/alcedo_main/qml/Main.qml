@@ -1112,6 +1112,17 @@ ApplicationWindow {
         onActivated: root.editorColorProbe.clearPins()
     }
 
+    // Alt+P turns the probe off and on (#1404); off, P and Shift+P find nothing to act on.
+    RegisteredShortcut {
+        objectName: "editorToggleColorProbeShortcut"
+        commandId: "editor.toggleColorProbe"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.available === true
+        onActivated: root.editorColorProbe.enabled = !root.editorColorProbe.enabled
+    }
+
     // ── Accelerator preparation overlay ───────────────────────────────
     AcceleratorPreparationOverlay {
         visible: appModules.project.acceleratorPreparing

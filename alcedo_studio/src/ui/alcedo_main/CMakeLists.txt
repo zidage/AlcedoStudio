@@ -1082,6 +1082,8 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorPanelResizeHandle.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeMarkers.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeReadout.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCap.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCapCombo.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorTonePanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorToneCurveSection.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLookPanel.qml"

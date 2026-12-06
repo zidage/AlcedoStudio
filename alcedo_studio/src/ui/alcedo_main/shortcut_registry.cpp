@@ -10,6 +10,8 @@
 #include <QGuiApplication>
 #include <QKeyCombination>
 #include <QQmlEngine>
+#include <algorithm>
+#include <utility>
 
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -740,6 +742,36 @@ QVariantMap ShortcutRegistry::restoreDefault(const QString& command_id) {
 
 QString ShortcutRegistry::shortcutText(const QString& command_id) const {
   return ShortcutText(command_id);
+}
+
+QStringList ShortcutRegistry::shortcutKeyCaps(const QString& command_id) const {
+  const auto* entry = FindEntry(command_id);
+  if (entry == nullptr || entry->bindings.isEmpty()) {
+    return {};
+  }
+  const ShortcutInput&                 input = entry->bindings.first();
+  const QString                        whole = InputText(input, QKeySequence::NativeText);
+  // Each modifier on its own, placed where the whole text has it, so the platform order holds.
+  QList<std::pair<qsizetype, QString>> modifiers;
+  for (const auto bit :
+       {Qt::ControlModifier, Qt::AltModifier, Qt::ShiftModifier, Qt::MetaModifier}) {
+    if (!input.modifiers.testFlag(bit)) {
+      continue;
+    }
+    const QString   text = ModifierText(bit, QKeySequence::NativeText);
+    const qsizetype at   = whole.indexOf(text);
+    modifiers.push_back({at < 0 ? whole.size() : at, text});
+  }
+  std::stable_sort(modifiers.begin(), modifiers.end(),
+                   [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+  QStringList caps;
+  for (const auto& modifier : modifiers) {
+    caps.push_back(modifier.second);
+  }
+  if (input.kind == ShortcutInputKind::KeyChord) {
+    caps.push_back(SequenceText(input.key, Qt::NoModifier, QKeySequence::NativeText));
+  }
+  return caps;
 }
 
 QString ShortcutRegistry::decorateTooltip(const QString& base_text,

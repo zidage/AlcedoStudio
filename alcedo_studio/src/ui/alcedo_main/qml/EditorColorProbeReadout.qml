@@ -5,7 +5,8 @@ import QtQuick.Controls
 // badge (a ring for the live sample, the number of a pin), a swatch, and R, G, B as 0 to 255
 // codes in the channel colors; a pin has a remove button. During a comparison each sample shows
 // side A and side B, each after its side name. The row has a fixed height, so samples that come
-// and go never resize the viewport. It carries no other text.
+// and go never resize the viewport. At the right end a legend shows the shortcuts of the probe
+// as key caps (#1404); while the probe is off the row stays, with only the key that turns it on.
 //
 // The pins come from the list model of the probe and the live sample from its own entry, so a
 // new value updates its chip in place; no chip is made again.
@@ -17,6 +18,8 @@ Item {
 
     // During a comparison the samples show photo slot 0 (side A) and photo slot 1 (side B).
     readonly property bool comparison: probe ? probe.comparisonActive === true : false
+    // Off (#1404): no samples; the legend shows only the key that turns the probe on.
+    readonly property bool probeEnabled: probe ? probe.enabled === true : false
     readonly property var sideNames: [qsTr("A"), qsTr("B")]
     readonly property int rowHeight: 28
     readonly property color badgeInk: appTheme.maskOverlayControlColor
@@ -190,10 +193,45 @@ Item {
         }
     }
 
+    // One command of the shortcut legend (#1404): its key caps and what it does. A command that
+    // cannot run now is dimmed.
+    component LegendItem: Row {
+        id: legendItem
+
+        property string commandId: ""
+        property string label: ""
+        property bool available: true
+        property bool showLabel: true
+        // Widths with and without the label, for the legend to choose before it lays out.
+        readonly property real fullWidth: keyCaps.implicitWidth + spacing + labelText.implicitWidth
+        readonly property real compactWidth: keyCaps.implicitWidth
+
+        spacing: 5
+        opacity: available ? 1.0 : 0.38
+
+        KeyCapCombo {
+            id: keyCaps
+            anchors.verticalCenter: parent.verticalCenter
+            commandId: legendItem.commandId
+        }
+
+        Text {
+            id: labelText
+            anchors.verticalCenter: parent.verticalCenter
+            visible: legendItem.showLabel
+            text: legendItem.label
+            color: appTheme.textMutedColor
+            font.family: appTheme.uiFontFamily
+            font.pixelSize: appTheme.fontSizeCaption
+            font.weight: Font.Medium
+        }
+    }
+
     Row {
         id: sampleRow
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        visible: root.probeEnabled
         spacing: appTheme.spaceSm
 
         // Pins by number, then the live sample.
@@ -209,6 +247,66 @@ Item {
             readout: root
             entry: root.probe ? root.probe.liveSample : ({})
             visible: root.probe !== null && root.probe.hasLiveSample
+        }
+    }
+
+    // The shortcut legend (#1404) at the right end. The samples keep their room: without space
+    // for the labels only the key caps show, and without space for those the legend hides.
+    Row {
+        id: legend
+        objectName: "editorColorProbeShortcutLegend"
+
+        readonly property var items: root.probeEnabled ? [pinItem, clearItem, turnOffItem]
+                                                       : [turnOnItem]
+        readonly property real gap: 3 * appTheme.spaceSm
+        readonly property real room: root.width - (root.probeEnabled ? sampleRow.width : 0)
+                                     - 2 * gap
+        function totalWidth(full) {
+            let total = spacing * (items.length - 1)
+            for (const item of items)
+                total += full ? item.fullWidth : item.compactWidth
+            return total
+        }
+        readonly property bool showLabels: room >= totalWidth(true)
+
+        anchors.right: parent.right
+        anchors.rightMargin: appTheme.spaceSm
+        anchors.verticalCenter: parent.verticalCenter
+        visible: room >= totalWidth(false)
+        spacing: 12
+
+        LegendItem {
+            id: pinItem
+            visible: root.probeEnabled
+            commandId: "editor.pinColorSample"
+            label: qsTr("Pin")
+            available: root.probe !== null && root.probe.hasLiveSample === true
+            showLabel: legend.showLabels
+        }
+
+        LegendItem {
+            id: clearItem
+            visible: root.probeEnabled
+            commandId: "editor.clearColorSamples"
+            label: qsTr("Clear pins")
+            available: root.probe !== null && root.probe.pinCount > 0
+            showLabel: legend.showLabels
+        }
+
+        LegendItem {
+            id: turnOffItem
+            visible: root.probeEnabled
+            commandId: "editor.toggleColorProbe"
+            label: qsTr("Turn off")
+            showLabel: legend.showLabels
+        }
+
+        LegendItem {
+            id: turnOnItem
+            visible: !root.probeEnabled
+            commandId: "editor.toggleColorProbe"
+            label: qsTr("Turn on")
+            showLabel: legend.showLabels
         }
     }
 

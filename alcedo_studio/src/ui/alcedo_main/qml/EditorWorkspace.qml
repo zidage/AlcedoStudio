@@ -996,10 +996,12 @@ Item {
                     }
 
                     // The color probe (#1388): the last pointer position over the viewport, in the
-                    // interaction space. The live sample pauses while a tool takes the pointer
+                    // interaction space. The live sample pauses while the probe is off (#1404),
+                    // while a tool takes the pointer
                     // (crop, Mask, AI Mask) and while a press or a pan drag is in progress.
                     property point colorProbeHoverPoint: Qt.point(-1, -1)
                     readonly property bool colorProbePaused: !root.colorProbeShown
+                                                             || !root.colorProbe.enabled
                                                              || editorInteraction.cropToolEnabled
                                                              || root.maskOwnsLeftButton
                                                              || root.aiMaskToolActive

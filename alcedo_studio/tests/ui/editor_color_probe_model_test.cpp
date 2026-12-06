@@ -328,6 +328,54 @@ TEST(EditorColorProbeModelTest, UnavailableProbeTakesNoPoints) {
   EXPECT_EQ(model.pin_count(), 0);
 }
 
+// Off (#1404): no live sample, no pins, no points to read; on brings the pins back, with their
+// numbers, and asks for their readings again.
+TEST(EditorColorProbeModelTest, OffSetsThePinsAsideAndOnBringsThemBack) {
+  auto model = MakeModel();
+  model->setLivePoint(0.25, 0.5);
+  model->pinLivePoint();
+  model->setLivePoint(0.75, 0.5);
+  model->pinLivePoint();
+  model->removePin(1);
+  model->setLivePoint(0.5, 0.5);
+  int points_changed = 0;
+  QObject::connect(model.get(), &EditorColorProbeModel::PointsChanged, model.get(),
+                   [&points_changed]() { ++points_changed; });
+
+  model->SetEnabled(false);
+  EXPECT_FALSE(model->enabled());
+  EXPECT_FALSE(model->has_live_sample());
+  EXPECT_EQ(model->pin_count(), 0);
+  EXPECT_EQ(model->pin_list()->rowCount(), 0);
+  EXPECT_TRUE(model->ProbePoints().empty());
+  EXPECT_TRUE(model->samples().isEmpty());
+  EXPECT_EQ(points_changed, 1);
+
+  // Off, the pointer takes no sample and P finds nothing to pin.
+  model->setLivePoint(0.4, 0.4);
+  EXPECT_FALSE(model->has_live_sample());
+  EXPECT_EQ(model->pinLivePoint(), 0);
+
+  model->SetEnabled(true);
+  EXPECT_EQ(PinNumbers(*model), (std::vector<int>{2}));
+  EXPECT_EQ(model->pin_list()->rowCount(), 1);
+  EXPECT_FALSE(model->has_live_sample());
+  EXPECT_EQ(points_changed, 2);
+  model->setLivePoint(0.4, 0.4);
+  EXPECT_TRUE(model->has_live_sample());
+}
+
+// A change of image while the probe is off removes the pins set aside too.
+TEST(EditorColorProbeModelTest, ClearWhileOffRemovesThePinsSetAside) {
+  auto model = MakeModel();
+  model->setLivePoint(0.25, 0.5);
+  model->pinLivePoint();
+  model->SetEnabled(false);
+  model->Clear();
+  model->SetEnabled(true);
+  EXPECT_EQ(model->pin_count(), 0);
+}
+
 // A scope controller that reads at once gives the reading of a move while the points change: the
 // move then emits its signals once, with the new value.
 TEST(EditorColorProbeModelTest, ReadingDuringAMoveEmitsTheSignalsOnce) {

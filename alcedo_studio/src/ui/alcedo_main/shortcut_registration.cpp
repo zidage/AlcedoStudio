@@ -75,10 +75,13 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   add(shortcut_id::kEditorRate3, "Rate 3 stars", {Chord(Qt::Key_3)});
   add(shortcut_id::kEditorRate4, "Rate 4 stars", {Chord(Qt::Key_4)});
   add(shortcut_id::kEditorRate5, "Rate 5 stars", {Chord(Qt::Key_5)});
-  // The color probe (#1388): P pins the live sample, Shift+P removes the pins.
+  // The color probe (#1388): P pins the live sample, Shift+P removes the pins, Alt+P turns the
+  // probe off and on (#1404).
   add(shortcut_id::kEditorPinColorSample, "Pin color sample", {Chord(Qt::Key_P)});
   add(shortcut_id::kEditorClearColorSamples, "Remove color sample pins",
       {Chord(Qt::Key_P, Qt::ShiftModifier)});
+  add(shortcut_id::kEditorToggleColorProbe, "Turn color probe on or off",
+      {Chord(Qt::Key_P, Qt::AltModifier)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

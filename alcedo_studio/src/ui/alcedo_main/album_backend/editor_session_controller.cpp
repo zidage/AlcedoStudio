@@ -43,6 +43,7 @@ namespace {
 constexpr auto   kFilmstripCollapsedKey          = "editor/filmstripCollapsed";
 constexpr auto   kFilmstripExpandedHeightKey     = "editor/filmstripExpandedHeight";
 constexpr auto   kActiveAdjustmentPanelKey       = "editor/activeAdjustmentPanel";
+constexpr auto   kColorProbeEnabledKey           = "editor/colorProbeEnabled";
 // Floor matches the default expanded dock (minimum scale = current proportion).
 // Ceiling is intentionally high: QML clamps live drag to ≤ 50% of the window.
 // 168 px leaves an unobstructed thumbnail of about 80 px above the two caption lines (stars and
@@ -136,6 +137,11 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   // from the staged frames. A change of image removes the samples.
   color_probe_ = std::make_unique<EditorColorProbeModel>(this);
   color_probe_->SetAvailable(scope_controller_->probe_supported());
+  // On or off (#1404) is a preference: it stays across images and restarts.
+  color_probe_->SetEnabled(QSettings{}.value(QLatin1String(kColorProbeEnabledKey), true).toBool());
+  connect(color_probe_.get(), &EditorColorProbeModel::EnabledChanged, this, [this]() {
+    QSettings{}.setValue(QLatin1String(kColorProbeEnabledKey), color_probe_->enabled());
+  });
   connect(color_probe_.get(), &EditorColorProbeModel::PointsChanged, scope_controller_.get(),
           [this]() { scope_controller_->SetProbePoints(color_probe_->ProbePoints()); });
   connect(scope_controller_.get(), &EditorScopeController::ProbeReadingsReady, color_probe_.get(),

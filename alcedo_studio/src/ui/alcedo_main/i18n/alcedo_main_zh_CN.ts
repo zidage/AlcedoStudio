@@ -2724,6 +2724,22 @@ Alcedo 改用 %2。</translation>
         <source>Remove Color Sample %1</source>
         <translation>移除取色点 %1</translation>
     </message>
+    <message>
+        <source>Pin</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <source>Clear pins</source>
+        <translation>清除固定点</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>关闭取色</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>开启取色</translation>
+    </message>
 </context>
 <context>
     <name>EditorPresetsSection</name>

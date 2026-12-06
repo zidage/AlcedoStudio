@@ -92,6 +92,39 @@ void EditorColorProbeModel::SetAvailable(bool available) {
   emit AvailableChanged();
 }
 
+void EditorColorProbeModel::SetEnabled(bool enabled) {
+  if (enabled_ == enabled) {
+    return;
+  }
+  ChangeGroup group(*this);
+  enabled_ = enabled;
+  if (!enabled_) {
+    if (!pins_.empty()) {
+      pin_list_.beginRemoveRows({}, 0, static_cast<int>(pins_.size()) - 1);
+      pins_aside_ = std::move(pins_);
+      pins_.clear();
+      pin_list_.endRemoveRows();
+    }
+    if (live_) {
+      live_.reset();
+      live_changed_ = true;
+    }
+  } else if (!pins_aside_.empty()) {
+    pin_list_.beginInsertRows({}, 0, static_cast<int>(pins_aside_.size()) - 1);
+    pins_ = std::move(pins_aside_);
+    pins_aside_.clear();
+    pin_list_.endInsertRows();
+    // The curve map may have changed while the pins were aside; their values come again with
+    // the readings that PointsChanged asks for.
+    for (auto& pin : pins_) {
+      pin.curve_input = CurveInputAt(pin.point);
+    }
+  }
+  samples_changed_ = true;
+  NotifyPointsChanged();
+  emit EnabledChanged();
+}
+
 auto EditorColorProbeModel::samples() const -> QVariantList {
   QVariantList list;
   for (const auto& pin : pins_) {
@@ -120,7 +153,7 @@ auto EditorColorProbeModel::ProbePoints() const -> std::vector<ColorProbePoint> 
 }
 
 void EditorColorProbeModel::setLivePoint(qreal u, qreal v) {
-  if (!available_ || !std::isfinite(u) || !std::isfinite(v)) {
+  if (!available_ || !enabled_ || !std::isfinite(u) || !std::isfinite(v)) {
     return;
   }
   const ColorProbePoint point{kLiveNumber, static_cast<float>(std::clamp(u, 0.0, 1.0)),
@@ -213,6 +246,8 @@ void EditorColorProbeModel::clearPins() {
 }
 
 void EditorColorProbeModel::Clear() {
+  // The pins set aside belong to the image too; nothing shows them, so no signal is due.
+  pins_aside_.clear();
   if (pins_.empty() && !live_) {
     return;
   }
@@ -282,6 +317,11 @@ void EditorColorProbeModel::SetComparisonActive(bool active) {
     if (live_) {
       drop(*live_);
     }
+    for (auto& pin : pins_aside_) {
+      for (std::size_t slot = 1; slot < pin.values.size(); ++slot) {
+        pin.values[slot] = {};
+      }
+    }
   }
   emit ComparisonActiveChanged();
 }
@@ -319,7 +359,7 @@ void EditorColorProbeModel::MarkChanged(const Sample& sample) {
 
 void EditorColorProbeModel::NotifyPointsChanged() {
   ChangeGroup group(*this);
-  emit PointsChanged();
+  emit        PointsChanged();
 }
 
 void EditorColorProbeModel::Flush() {
