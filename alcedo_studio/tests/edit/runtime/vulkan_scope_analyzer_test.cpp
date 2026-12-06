@@ -3,10 +3,11 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The scope analyzer of the Vulkan backend against the OpenCL scope analyzer on the same GPU
-// (#1036, phase VK17, decision B9): the histogram and waveform counts of one RGBA32F image. The
-// bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose value lands within
-// one ulp of a bin edge can go to the next bin when a driver fuses the multiply and the add, so
-// the comparison allows a few moved samples and requires equal totals. The Overview, the RGB
+// (#1036, phase VK17, decision B9): the histogram counts and the waveform row totals of one
+// RGBA32F image. The bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose
+// value lands within one ulp of a bin edge can go to the next bin when a driver fuses the multiply
+// and the add, so the comparison allows a few moved samples and requires equal totals. The Vulkan
+// waveform splits each sample over the columns it covers (#599); its own test checks the columns. The Overview, the RGB
 // Parade, and the Vectorscope of the Inspect cards (#1379) have no OpenCL counterpart; their tests
 // check known pixels. The color probe (#1388) has its own test (vulkan_scope_probe_test.cpp).
 
@@ -228,6 +229,24 @@ class VulkanScopeAnalyzerTest : public vulkan_workspace_test::VulkanWorkspaceFix
   }
 };
 
+/// The four slots of each row of a waveform count image, summed over its @p columns.
+auto RowTotals(const std::vector<uint32_t>& counts, int columns, int rows)
+    -> std::vector<uint64_t> {
+  std::vector<uint64_t> totals(static_cast<std::size_t>(rows) * 4, 0);
+  for (int row = 0; row < rows; ++row) {
+    for (int column = 0; column < columns; ++column) {
+      for (int slot = 0; slot < 4; ++slot) {
+        totals[static_cast<std::size_t>(row) * 4 + slot] +=
+            counts[(static_cast<std::size_t>(row) * columns + column) * 4 + slot];
+      }
+    }
+  }
+  return totals;
+}
+
+// The histogram equals the OpenCL histogram. The Vulkan waveform splits each sample over the
+// columns it covers (#599), so its rows hold the OpenCL row totals times the columns (with a
+// step of 1 each sample covers one frame column, width 1 times 384 units).
 TEST_F(VulkanScopeAnalyzerTest, CountsEqualTheOpenClAnalyzer) {
   const auto pixels = MakePixels();
   for (const int step : {1, 4}) {
@@ -237,22 +256,65 @@ TEST_F(VulkanScopeAnalyzerTest, CountsEqualTheOpenClAnalyzer) {
     ASSERT_EQ(vulkan.histogram.size(), opencl.histogram.size());
     ASSERT_EQ(vulkan.waveform.size(), opencl.waveform.size());
     const auto histogram = Compare(opencl.histogram, vulkan.histogram);
-    const auto waveform  = Compare(opencl.waveform, vulkan.waveform);
-    std::printf(
-        "[scope] step %d: histogram total %llu, moved %llu; waveform total %llu, moved "
-        "%llu\n",
-        step, static_cast<unsigned long long>(histogram.reference_total),
-        static_cast<unsigned long long>(histogram.absolute),
-        static_cast<unsigned long long>(waveform.reference_total),
-        static_cast<unsigned long long>(waveform.absolute));
+    std::printf("[scope] step %d: histogram total %llu, moved %llu\n", step,
+                static_cast<unsigned long long>(histogram.reference_total),
+                static_cast<unsigned long long>(histogram.absolute));
     const std::uint64_t samples = static_cast<std::uint64_t>((kWidth + step - 1) / step) *
                                   static_cast<std::uint64_t>((kHeight + step - 1) / step);
     EXPECT_EQ(histogram.reference_total, samples * 3);
     EXPECT_EQ(histogram.vulkan_total, histogram.reference_total);
-    EXPECT_EQ(waveform.vulkan_total, waveform.reference_total);
     // Each moved sample changes two bins by one.
     EXPECT_LE(histogram.absolute, 8U);
+    if (step != 1) {
+      continue;
+    }
+    const int  columns = request.waveform_width;
+    const int  rows    = request.waveform_height;
+    const auto vulkan_rows = RowTotals(vulkan.waveform, columns, rows);
+    const auto opencl_rows = RowTotals(opencl.waveform, columns, rows);
+    std::vector<uint32_t> vulkan_scaled(vulkan_rows.size());
+    std::vector<uint32_t> opencl_scaled(opencl_rows.size());
+    for (std::size_t i = 0; i < vulkan_rows.size(); ++i) {
+      EXPECT_EQ(vulkan_rows[i] % static_cast<uint64_t>(columns), 0U) << i;
+      vulkan_scaled[i] = static_cast<uint32_t>(vulkan_rows[i] / static_cast<uint64_t>(columns));
+      opencl_scaled[i] = static_cast<uint32_t>(opencl_rows[i]);
+    }
+    const auto waveform = Compare(opencl_scaled, vulkan_scaled);
+    std::printf("[scope] step 1: waveform row total %llu, moved %llu\n",
+                static_cast<unsigned long long>(waveform.reference_total),
+                static_cast<unsigned long long>(waveform.absolute));
+    EXPECT_EQ(waveform.vulkan_total, waveform.reference_total);
     EXPECT_LE(waveform.absolute, 16U);
+  }
+}
+
+// #599: every waveform column receives the same total, so a flat frame draws no vertical stripes.
+// kWidth (1531) is not a multiple of the 384 columns or of the sample step; each column gets
+// kWidth units for each sampled row and channel, and three times that in the sum slot.
+using VulkanScopeWaveformTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+TEST_F(VulkanScopeWaveformTest, EveryColumnReceivesTheSameTotal) {
+  const auto pixels = MakePixels();
+  for (const int step : {1, 3, 4}) {
+    const auto     request      = MakeRequest(step);
+    const auto     vulkan       = AnalyzeOnVulkan(pixels, request);
+    const int      columns      = request.waveform_width;
+    const int      rows         = request.waveform_height;
+    const uint64_t sampled_rows = static_cast<uint64_t>((kHeight + step - 1) / step);
+    const uint64_t expected     = static_cast<uint64_t>(kWidth) * sampled_rows;
+    for (int column = 0; column < columns; ++column) {
+      std::array<uint64_t, 4> totals{};
+      for (int row = 0; row < rows; ++row) {
+        for (int slot = 0; slot < 4; ++slot) {
+          totals[static_cast<std::size_t>(slot)] +=
+              vulkan.waveform[(static_cast<std::size_t>(row) * columns + column) * 4 + slot];
+        }
+      }
+      ASSERT_EQ(totals[0], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[1], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[2], expected) << "step " << step << ", column " << column;
+      ASSERT_EQ(totals[3], 3 * expected) << "step " << step << ", column " << column;
+    }
   }
 }
 
@@ -453,8 +515,11 @@ TEST_F(VulkanScopeParadeTest, EachChannelLandsInItsThirdAtItsLevel) {
       });
   ASSERT_FALSE(counts.empty());
 
-  // Counts of each channel at the rows its level names; R is split by the half of the frame.
-  constexpr std::uint64_t kHalf     = static_cast<std::uint64_t>(kFrameWidth / 2) * kFrameHeight;
+  // Counts of each channel at the rows its level names; R is split by the half of the frame. Each
+  // sample adds kColumns units (#599: one frame column in units of 1 / kColumns), all to one
+  // parade column, since a parade column holds exactly 4 frame columns.
+  constexpr std::uint64_t kHalf =
+      static_cast<std::uint64_t>(kFrameWidth / 2) * kFrameHeight * kColumns;
   std::uint64_t           red_left  = 0;  // row 25, parade columns 0-7
   std::uint64_t           red_right = 0;  // row 75, parade columns 8-15
   std::uint64_t           green     = 0;  // row 50

@@ -24,7 +24,8 @@ namespace alcedo::vulkan::scope_kernels {
 
 /// The R, G, B counts of the histogram (`scope_accumulate_histogram_image`).
 inline constexpr std::string_view kHistogram    = "scope_accumulate_histogram";
-/// The R, G, B, and sum counts of the waveform (`scope_accumulate_waveform_image`).
+/// The R, G, B, and sum counts of the waveform (`scope_accumulate_waveform_image`), with each
+/// sample split over the columns it covers (#599).
 inline constexpr std::string_view kWaveform     = "scope_accumulate_waveform";
 /// The RGBA8 Overview of the Navigator card (#1379): one invocation for each output pixel.
 inline constexpr std::string_view kOverview     = "scope_overview";
@@ -57,7 +58,9 @@ struct HistogramPushConstants {
 };
 static_assert(sizeof(HistogramPushConstants) == 24);
 
-/// Push constants of the waveform: four counts per cell, `pitch_cells` cells for each row.
+/// Push constants of the waveform: four counts per cell, `pitch_cells` cells for each row. A
+/// count is a coverage weight in units of 1 / `columns` of a frame column: each plot column gets
+/// `width` units for each sampled row.
 struct WaveformPushConstants {
   VkDeviceAddress counts      = 0;
   uint32_t        width       = 0;
@@ -80,7 +83,8 @@ struct OverviewPushConstants {
 static_assert(sizeof(OverviewPushConstants) == 24);
 
 /// Push constants of the RGB Parade: the waveform cells, `3 * channel_columns` cells for each
-/// row; channel c uses the columns [c * channel_columns, (c + 1) * channel_columns).
+/// row; channel c uses the columns [c * channel_columns, (c + 1) * channel_columns). Counts are
+/// coverage weights in units of 1 / `channel_columns` of a frame column, as the waveform's.
 struct ParadePushConstants {
   VkDeviceAddress counts          = 0;
   uint32_t        width           = 0;

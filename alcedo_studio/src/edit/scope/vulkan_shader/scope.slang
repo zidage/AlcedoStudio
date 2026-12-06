@@ -11,7 +11,9 @@
 //
 // Each invocation reads one sample (every sample_step-th texel in x and y), clamps R, G, B to
 // [0, 1], and adds one count for each channel. The bin arithmetic is the OpenCL arithmetic in
-// float: bin = min(int(v * (bins - 1) + 0.5), bins - 1).
+// float: bin = min(int(v * (bins - 1) + 0.5), bins - 1). The waveform and the RGB Parade split
+// each sample over the columns it covers (#599), so their counts are coverage weights, not
+// sample counts: see CoverageWeight.
 
 [[vk::binding(0, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> input_image;
 
@@ -79,6 +81,25 @@ static int BinOf(float value, int bins) {
   return min(int(value * float(bins - 1) + 0.5f), bins - 1);
 }
 
+// The column split of the waveform and the RGB Parade (#599). A sample at x stands for the frame
+// columns [x, x + span), span = min(sample_step, width - x). In units of 1 / columns of a frame
+// column, the sample covers [x * columns, (x + span) * columns) and plot column c covers
+// [c * width, (c + 1) * width): the sample adds the overlap to each plot column it covers. Every
+// plot column then receives width units for each sampled row, so no column is denser than its
+// neighbors because it holds more frame columns. A cell holds at most 3 * width * sampled rows
+// units (the sum slot), within a uint for frames up to 8192 x 8192.
+static uint FirstCoveredColumn(uint x, uint columns, uint width) {
+  return (x * columns) / width;
+}
+
+static uint CoverageWeight(uint column, uint x, uint span, uint columns, uint width) {
+  const uint begin = x * columns;
+  const uint end   = (x + span) * columns;
+  const uint lo    = max(begin, column * width);
+  const uint hi    = min(end, (column + 1u) * width);
+  return hi > lo ? hi - lo : 0u;
+}
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void scope_accumulate_histogram(uint3 id: SV_DispatchThreadID,
@@ -106,26 +127,35 @@ void scope_accumulate_waveform(uint3 id: SV_DispatchThreadID, uniform WaveformPu
       push.pitch_cells == 0u) {
     return;
   }
-  const float4 pixel       = input_image[uint2(x, y)];
-  const float3 rgb         = clamp(pixel.xyz, float3(0.0f), float3(1.0f));
-  const int    columns     = int(push.columns);
-  const int    rows        = int(push.rows);
-  const float  width_denom = float(max(int(push.width) - 1, 1));
-  const int    x_bin = min(int((float(x) / width_denom) * float(columns - 1) + 0.5f), columns - 1);
+  const float4 pixel  = input_image[uint2(x, y)];
+  const float3 rgb    = clamp(pixel.xyz, float3(0.0f), float3(1.0f));
+  const int    rows   = int(push.rows);
+  const uint   span   = min(push.sample_step, push.width - x);
   uint*        counts = (uint*)push.counts;
+  int          y_bins[3];
   [ForceUnroll]
   for (int channel = 0; channel < 3; ++channel) {
     const float value = channel == 0 ? rgb.x : (channel == 1 ? rgb.y : rgb.z);
-    const int   y_bin = rows - 1 - BinOf(value, rows);
-    const uint  base  = (uint(y_bin) * push.pitch_cells + uint(x_bin)) * 4u;
-    InterlockedAdd(counts[base + uint(channel)], 1u);
-    InterlockedAdd(counts[base + 3u], 1u);
+    y_bins[channel]   = rows - 1 - BinOf(value, rows);
+  }
+  for (uint column = FirstCoveredColumn(x, push.columns, push.width); column < push.columns;
+       ++column) {
+    const uint weight = CoverageWeight(column, x, span, push.columns, push.width);
+    if (weight == 0u) {
+      break;
+    }
+    [ForceUnroll]
+    for (int channel = 0; channel < 3; ++channel) {
+      const uint base = (uint(y_bins[channel]) * push.pitch_cells + column) * 4u;
+      InterlockedAdd(counts[base + uint(channel)], weight);
+      InterlockedAdd(counts[base + 3u], weight);
+    }
   }
 }
 
-// The RGB Parade card (#1379): the waveform of each channel in its own third. The column of a
-// sample is the waveform column arithmetic over channel_columns columns, offset by
-// channel * channel_columns; the sample adds one count to its channel's slot of that cell.
+// The RGB Parade card (#1379): the waveform of each channel in its own third. The columns of a
+// sample are the waveform column split over channel_columns columns, offset by
+// channel * channel_columns; the sample adds its weight to its channel's slot of each cell.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void scope_accumulate_parade(uint3 id: SV_DispatchThreadID, uniform ParadePushConstants push) {
@@ -136,18 +166,28 @@ void scope_accumulate_parade(uint3 id: SV_DispatchThreadID, uniform ParadePushCo
   }
   const float4 pixel       = input_image[uint2(x, y)];
   const float3 rgb         = clamp(pixel.xyz, float3(0.0f), float3(1.0f));
-  const int    columns     = int(push.channel_columns);
+  const uint   columns     = push.channel_columns;
   const int    rows        = int(push.rows);
-  const uint   pitch_cells = 3u * push.channel_columns;
-  const float  width_denom = float(max(int(push.width) - 1, 1));
-  const int    x_bin = min(int((float(x) / width_denom) * float(columns - 1) + 0.5f), columns - 1);
-  uint*        counts = (uint*)push.counts;
+  const uint   pitch_cells = 3u * columns;
+  const uint   span        = min(push.sample_step, push.width - x);
+  uint*        counts      = (uint*)push.counts;
+  int          y_bins[3];
   [ForceUnroll]
   for (int channel = 0; channel < 3; ++channel) {
-    const float value  = channel == 0 ? rgb.x : (channel == 1 ? rgb.y : rgb.z);
-    const int   y_bin  = rows - 1 - BinOf(value, rows);
-    const uint  column = uint(channel) * push.channel_columns + uint(x_bin);
-    InterlockedAdd(counts[(uint(y_bin) * pitch_cells + column) * 4u + uint(channel)], 1u);
+    const float value = channel == 0 ? rgb.x : (channel == 1 ? rgb.y : rgb.z);
+    y_bins[channel]   = rows - 1 - BinOf(value, rows);
+  }
+  for (uint x_bin = FirstCoveredColumn(x, columns, push.width); x_bin < columns; ++x_bin) {
+    const uint weight = CoverageWeight(x_bin, x, span, columns, push.width);
+    if (weight == 0u) {
+      break;
+    }
+    [ForceUnroll]
+    for (int channel = 0; channel < 3; ++channel) {
+      const uint column = uint(channel) * columns + x_bin;
+      InterlockedAdd(counts[(uint(y_bins[channel]) * pitch_cells + column) * 4u + uint(channel)],
+                     weight);
+    }
   }
 }
 
