@@ -29,9 +29,6 @@ constexpr float kHistogramEdgeStrength = 0.92f;
 constexpr qreal kHistogramEdgeWidth    = 1.25;
 // Clip marker: a corner triangle at the clipped end of the plot.
 constexpr qreal kClipMarkerSize        = 7.0;
-// Cut mark: a break across a peak that is higher than the plot.
-constexpr qreal kPeakCutGapOffset      = 4.0;
-constexpr qreal kPeakCutGapHeight      = 2.0;
 
 // Vectorscope: the skin-tone line is the I axis, 123 degrees counterclockwise from +Cb.
 constexpr qreal kSkinToneAngleDegrees  = 123.0;
@@ -535,29 +532,6 @@ void EditorScopeItem::paint_histogram(QPainter* painter, const QRectF& plot) con
                    Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
   }
   painter->restore();
-
-  if (histogram_.peak_cut.size() < static_cast<size_t>(bins) * 3U) {
-    return;
-  }
-  // A break across each run of bins whose peak is higher than the plot.
-  const qreal gap_top   = plot.top() + kPeakCutGapOffset;
-  int         run_start = -1;
-  for (int bin = 0; bin <= bins; ++bin) {
-    bool cut = false;
-    for (size_t channel = 0; bin < bins && channel < 3U && !cut; ++channel) {
-      cut =
-          histogram_.peak_cut[channel * static_cast<size_t>(bins) + static_cast<size_t>(bin)] != 0U;
-    }
-    if (cut && run_start < 0) {
-      run_start = bin;
-    } else if (!cut && run_start >= 0) {
-      const qreal left  = std::max(plot.left(), bin_x(static_cast<qreal>(run_start) - 0.5));
-      const qreal right = std::min(plot.right(), bin_x(static_cast<qreal>(bin - 1) + 0.5));
-      painter->fillRect(QRectF(left - 1.0, gap_top, right - left + 2.0, kPeakCutGapHeight),
-                        background_color_);
-      run_start = -1;
-    }
-  }
 }
 
 void EditorScopeItem::paint_clip_markers(QPainter* painter, const QRectF& plot) const {

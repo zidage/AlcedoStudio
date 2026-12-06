@@ -363,63 +363,81 @@ Item {
         opacity: root.panelOpenProgress
         clip: true
 
-        EditorInspectCards {
-            id: inspectCardsArea
-            objectName: "editorInspectCardsArea"
-            x: 0
-            y: 0
-            width: root.expandedPanelWidth
-            height: implicitHeight
-            visible: root._shownInspect
-            theme: root.theme
-            editorSession: root.editorSession
-            viewInteraction: root.viewInteraction
-            comparison: root.comparison
-            shown: root._shownInspect && root.layoutExpanded
-            // With a page below, the page keeps its minimum height.
-            availableHeight: root.bodyPage.length > 0
-                             ? parent.height - root.panelGap - appTheme.editorInspectPageHeightMin
-                             : parent.height
-        }
+        // The cards and the page scroll as one column (#1379): the cards keep their full
+        // height, and the page fills the rest of the panel, at least
+        // editorInspectPageHeightMin. Only the wheel and touch scroll the column, so a
+        // drag in a card or a page keeps its own meaning; a page list scrolls first.
+        Flickable {
+            id: panelScroll
+            objectName: "editorToolPanelScroll"
+            anchors.fill: parent
+            contentWidth: width
+            contentHeight: historyPanel.visible ? historyPanel.y + historyPanel.height
+                                                : inspectCardsArea.height
+            acceptedButtons: Qt.NoButton
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height + 0.5
+            clip: true
+            onContentHeightChanged: panelScroll.returnToBounds()
 
-        Rectangle {
-            id: historyPanel
-            objectName: "editorToolPanel"
-            width: root.expandedPanelWidth
-            y: inspectCardsArea.visible ? inspectCardsArea.height + root.panelGap : 0
-            height: parent.height - y
-            x: 0
-            visible: root.bodyPage.length > 0
-            radius: root.panelRadius
-            color: root.colCardSurface
-            border.width: 1
-            border.color: root.colCardBorder
+            ScrollBar.vertical: AlcedoScrollBar {}
 
-            Loader {
-                id: panelBodyLoader
-                objectName: "editorToolBodyLoader"
-                anchors.fill: parent
-                // Keep the last body mounted while a close fold is in flight.
-                // A fully closed rail (progress ≈ 0) owns no list or graph delegates.
-                active: root.layoutExpanded && root.isPanelPage(root.bodyPage)
-                asynchronous: false
-                sourceComponent: {
-                    if (root.bodyPage === "history")
-                        return historyBodyComponent
-                    if (root.bodyPage === "versions")
-                        return versionsBodyComponent
-                    if (root.bodyPage === "nodes")
-                        return nodesBodyComponent
-                    if (root.bodyPage === "maskgroups")
-                        return maskGroupsBodyComponent
-                    if (root.bodyPage === "luts")
-                        return lutsBodyComponent
-                    return null
-                }
+            EditorInspectCards {
+                id: inspectCardsArea
+                objectName: "editorInspectCardsArea"
+                x: 0
+                y: 0
+                width: root.expandedPanelWidth
+                height: visible ? implicitHeight : 0
+                visible: root._shownInspect
+                theme: root.theme
+                editorSession: root.editorSession
+                viewInteraction: root.viewInteraction
+                comparison: root.comparison
+                shown: root._shownInspect && root.layoutExpanded
+            }
 
-                onLoaded: {
-                    root._panelBodyCreateCount += 1
-                    root.applyBodyScrollRestore()
+            Rectangle {
+                id: historyPanel
+                objectName: "editorToolPanel"
+                width: root.expandedPanelWidth
+                y: inspectCardsArea.visible ? inspectCardsArea.height + root.panelGap : 0
+                height: inspectCardsArea.visible
+                        ? Math.max(appTheme.editorInspectPageHeightMin, panelScroll.height - y)
+                        : panelScroll.height
+                x: 0
+                visible: root.bodyPage.length > 0
+                radius: root.panelRadius
+                color: root.colCardSurface
+                border.width: 1
+                border.color: root.colCardBorder
+
+                Loader {
+                    id: panelBodyLoader
+                    objectName: "editorToolBodyLoader"
+                    anchors.fill: parent
+                    // Keep the last body mounted while a close fold is in flight.
+                    // A fully closed rail (progress ≈ 0) owns no list or graph delegates.
+                    active: root.layoutExpanded && root.isPanelPage(root.bodyPage)
+                    asynchronous: false
+                    sourceComponent: {
+                        if (root.bodyPage === "history")
+                            return historyBodyComponent
+                        if (root.bodyPage === "versions")
+                            return versionsBodyComponent
+                        if (root.bodyPage === "nodes")
+                            return nodesBodyComponent
+                        if (root.bodyPage === "maskgroups")
+                            return maskGroupsBodyComponent
+                        if (root.bodyPage === "luts")
+                            return lutsBodyComponent
+                        return null
+                    }
+
+                    onLoaded: {
+                        root._panelBodyCreateCount += 1
+                        root.applyBodyScrollRestore()
+                    }
                 }
             }
         }

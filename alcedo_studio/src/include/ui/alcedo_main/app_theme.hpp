@@ -90,7 +90,6 @@ class AppTheme final : public QObject {
   Q_PROPERTY(int editorSidePanelWidthMax READ editorSidePanelWidthMax CONSTANT)
   Q_PROPERTY(int editorInspectHeaderHeight READ editorInspectHeaderHeight CONSTANT)
   Q_PROPERTY(int editorInspectScopeHeight READ editorInspectScopeHeight CONSTANT)
-  Q_PROPERTY(int editorInspectScopeHeightMin READ editorInspectScopeHeightMin CONSTANT)
   Q_PROPERTY(int editorInspectNavigatorHeightMax READ editorInspectNavigatorHeightMax CONSTANT)
   Q_PROPERTY(int editorInspectPageHeightMin READ editorInspectPageHeightMin CONSTANT)
   Q_PROPERTY(int editorAdjustmentHeaderMinHeight READ editorAdjustmentHeaderMinHeight CONSTANT)
@@ -460,7 +459,6 @@ class AppTheme final : public QObject {
   auto        editorSidePanelWidthMax() const -> int;
   auto        editorInspectHeaderHeight() const -> int;
   auto        editorInspectScopeHeight() const -> int;
-  auto        editorInspectScopeHeightMin() const -> int;
   auto        editorInspectNavigatorHeightMax() const -> int;
   auto        editorInspectPageHeightMin() const -> int;
   auto        editorAdjustmentHeaderMinHeight() const -> int;

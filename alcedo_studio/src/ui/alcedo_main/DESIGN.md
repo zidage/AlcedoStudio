@@ -833,10 +833,9 @@ the two side columns read as one family.
 | `editorSidePanelWidthMin` | 260 | Adjustment stack minimum (narrow-window floor) |
 | `editorSidePanelWidthMax` | 460 | Adjustment stack maximum |
 | `editorInspectHeaderHeight` | 30 | Header row of an Inspect card (all of a collapsed card) and the Add row |
-| `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform) |
-| `editorInspectScopeHeightMin` | 80 | Smallest plot well of a scope card in a short column |
+| `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform, RGB Parade) |
 | `editorInspectNavigatorHeightMax` | 168 | Tallest Navigator image well (the image aspect sets the height) |
-| `editorInspectPageHeightMin` | 160 | Smallest left-panel page under the Inspect cards |
+| `editorInspectPageHeightMin` | 320 | Smallest left-panel page under the Inspect cards; the panel scrolls past it |
 | `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable; double click restores it); capped so the viewport keeps its minimum width |
 | `editorLutBrowserPanelWidthMin` | 280 | Narrowest drag-resized LUT browser page |
 | `editorLutBrowserFilterWidth` | 184 | LUT browser filter sidebar width |
@@ -864,7 +863,8 @@ the two side columns read as one family.
 
 Archived tokens: `editorScopeHeight` (192) and `editorScopeHeightMin` (160) sized the
 histogram and waveform slot at the top of the right column. The slot was removed when the scopes
-became Inspect cards (#1379).
+became Inspect cards (#1379). `editorInspectScopeHeightMin` (80) was the smallest scope well
+in a short column; the wells stopped shrinking when the left panel began to scroll.
 
 ### Inspect cards
 
@@ -885,7 +885,8 @@ gain, and source). The default is Navigator + Histogram with the card area on.
 | Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
 | Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
 | Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
-| Heights | Scope well `editorInspectScopeHeight`; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. The page keeps `editorInspectPageHeightMin`: when the column is short, the scope wells shrink to `editorInspectScopeHeightMin` first, and then the card area scrolls |
+| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page fills the rest of the panel, at least `editorInspectPageHeightMin` |
+| Scroll | The cards and the page scroll as one column with an `AlcedoScrollBar`, by the wheel and touch only (a mouse drag keeps the meaning of the card or the page under it). A page list scrolls first |
 | Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
 | RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
 | Vectorscope (`EditorInspectScopeBody.qml`, plot type `vectorscope`) | A scope well with the largest centered square of the plot: Cb to the right, Cr up, with the luma weights of the display primaries. Each trace cell shows the hue it stands for, its alpha the log density. Graticule: the Cb and Cr axes and the circle of the square in `scopeGridColor`; the skin-tone line (123 degrees from +Cb) and 5 px boxes on the 75 percent targets of R, Y, G, C, B, and M in `scopePlotBorderColor`. No baseline. Header value: the gain ("1×" or "2×"), a button that toggles it; 2× shows the middle half, and a target outside the square is not drawn |
@@ -954,8 +955,8 @@ rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
   the three vertical zone lines at 25, 50, and 75 percent (shadows, midtones,
   highlights). The height scale is a square-root scale against a robust
   reference (`BuildScopeHistogramRenderData`), so there are no horizontal level
-  lines. A peak higher than the plot shows a 2 px break in the background
-  color, 4 px under the top. A populated bin is at least 1 px high.
+  lines. A peak higher than the plot fills up to the top, with no mark. A
+  populated bin is at least 1 px high.
 - **Clip markers.** When the shadow or highlight tail clips (2 percent of the
   pixels of a channel in the end bins), a `scopeMarkerColor` corner triangle
   (7 px) shows at the top of that end of the plot. There is no marker when the
