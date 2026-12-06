@@ -120,7 +120,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // workspace Loader teardown; application restart restores it except masks and compare.
   Q_PROPERTY(QString activeAdjustmentPanel READ active_adjustment_panel WRITE
                  set_active_adjustment_panel NOTIFY DesktopUiChanged)
-  /// Image-owned EXIF readout for the adjustment header. Updated when the open
+  /// Image-owned EXIF readout for the photo strip of the Inspect area. Updated when the open
   /// image identity changes, not when the selected NodeId changes.
   Q_PROPERTY(QString exifLineText READ exif_line_text NOTIFY ImageExifChanged)
   Q_PROPERTY(QString exifShutterText READ exif_shutter_text NOTIFY ImageExifChanged)
@@ -138,6 +138,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// File name of the open image, the name that the Library rows show. Empty without an image.
   /// Same lifetime as exifLineText.
   Q_PROPERTY(QString imageFileName READ image_file_name NOTIFY ImageExifChanged)
+  /// Lens model of the image EXIF, for the photo strip. Empty when the EXIF has no lens.
+  /// Same lifetime as exifLineText.
+  Q_PROPERTY(QString exifLensText READ exif_lens_text NOTIFY ImageExifChanged)
   // Left tool rail page: empty string = collapsed; "history", "versions", "nodes",
   // "maskgroups", or "luts" (LUT browser) = expanded. Survives workspace round-trips within the
   // process (not persisted across application restart).
@@ -244,6 +247,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] QString    camera_make() const { return camera_make_; }
   [[nodiscard]] QString    camera_model() const { return camera_model_; }
   [[nodiscard]] QString    image_file_name() const { return image_file_name_; }
+  [[nodiscard]] QString    exif_lens_text() const { return exif_lens_text_; }
   [[nodiscard]] QString    editor_tool_panel_page() const { return editor_tool_panel_page_; }
   [[nodiscard]] qulonglong session_generation() const;
   [[nodiscard]] qulonglong history_revision() const;
@@ -726,6 +730,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                 camera_make_;
   QString                 camera_model_;
   QString                 image_file_name_;
+  QString                 exif_lens_text_;
   QPointer<QObject>       presentation_viewport_;
   QPointer<QObject>       interaction_controller_;
   QMetaObject::Connection interaction_view_change_connection_;

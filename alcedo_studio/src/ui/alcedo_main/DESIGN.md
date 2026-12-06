@@ -53,7 +53,7 @@ Drift checklist: `docs/roadmap/alcedo_studio/ui/qml_visual_literal_review_checkl
 | Settings card title | `headlineFontFamily` | `fontSizeSection` (14) | DemiBold | 1.1 | Title of a `PackageCard` (Settings > LUTs, Settings > AI Models) and of the folder tiles of those pages. Below it, after a `spaceSm` gap, one sentence in `uiFontFamily` + `fontSizeBody` muted text says what the package or model does; no list and no version text there (a Pill shows the version). A GitHub button beside the title opens the project of the package when it has one. Do not use a display size: a model name must stay on one line in the two-column page. |
 | Display count | `headlineFontFamily` | `fontSizeDisplay` (72) | ExtraLight | 1 | The one large number of a Settings bento count tile (`CountTile`): LUT total, photo count, the version of About. |
 | Data / numeric | `headlineFontFamily` (Manrope) with `font.features: { "tnum": 1 }` | body to display | DemiBold for inline counts, ExtraLight for display counts | matching | Counts, sizes, revisions, progress values, and remaining times. `dataFontFamily` (IBM Plex Sans) is retired page by page: a new or changed surface uses Manrope. Counts use the digit grouping of the locale (`DataFormat.grouped`); see "Settings bento pages" for large counts. |
-| Mono | `monoFontFamily` | body/caption | regular | matching | Minigit history/Versions data (commit hashes, before/after delta lines) and the adjustment-header EXIF tokens. Family is **DM Mono** (`data_DMMono.ttf`). Do **not** use for general metrics, filmstrip counts, zoom, crop degrees, or the selected node display name. |
+| Mono | `monoFontFamily` | body/caption | regular | matching | Minigit history/Versions data (commit hashes, before/after delta lines). Family is **DM Mono** (`data_DMMono.ttf`). Do **not** use for general metrics, filmstrip counts, zoom, crop degrees, or the selected node display name. |
 
 Families resolve at runtime from registered Alcedo fonts (`AppTheme::RegisterFonts`).
 `uiFontFamily` is Inter in every language; Chinese glyphs come from the Inter ->
@@ -70,7 +70,6 @@ Monospace (`monoFontFamily`, DM Mono) is limited to these surfaces:
 | Version card commit line | `monoFontFamily` + `fontSizeCaption` | `Commit <8-hex>` or `Commit image root` |
 | Transaction card hash | `monoFontFamily` + `fontSizeCaption` | `Commit <8-hex>` per row |
 | Transaction before/after | `monoFontFamily` + `fontSizeBody` | Delta value line (`0 → +0.35`) |
-| Adjustment header EXIF tokens | `monoFontFamily` + `fontSizeCaption` | Four equal-width cells: `100mm`, `f2.8`, `1/500s`, `ISO 100` |
 | Viewport render alert detail | `monoFontFamily` + `fontSizeCaption` | The raw error text under Show Details (paths, error codes) |
 
 Version and transaction **titles**, times, and section chrome stay on
@@ -836,6 +835,7 @@ the two side columns read as one family.
 | `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform, RGB Parade) |
 | `editorInspectNavigatorHeightMax` | 168 | Tallest Navigator image well (the image aspect sets the height) |
 | `editorInspectPageHeightMin` | 320 | Smallest left-panel page under the Inspect cards; the panel scrolls past it |
+| `editorInspectPhotoStripHeight` | 52 | Photo strip at the top of the Inspect area: two lines and the divider under them |
 | `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable; double click restores it); capped so the viewport keeps its minimum width |
 | `editorLutBrowserPanelWidthMin` | 280 | Narrowest drag-resized LUT browser page |
 | `editorLutBrowserFilterWidth` | 184 | LUT browser filter sidebar width |
@@ -845,7 +845,7 @@ the two side columns read as one family.
 | `editorVersionsPartMinHeight` | 160 | Smallest Versions part that the preset splitter leaves |
 | `editorPresetTileMinWidth` | 104 | Minimum preset tile width; the browser fits as many columns as this allows |
 | `editorBrowserListThumbWidth` | 48 | Width of the 3:2 preview slot of a LUT or preset list row |
-| `editorAdjustmentHeaderMinHeight` | 58 | Node-name / EXIF header at the top of the right column: EXIF caption line, `spaceXs` gap, compact Mask-tool row |
+| `editorAdjustmentHeaderMinHeight` | 40 | Node-name header at the top of the right column: node name and the compact Mask-tool row. The EXIF is in the photo strip (#1399) |
 | `collectionsSidebarWidth` | 264 | Default width of the left collections column; a double-click on its edge sets it again |
 | `collectionsSidebarMinWidth` | 208 | Narrowest drag-resized collections column |
 | `collectionsSidebarMaxWidth` | 420 | Widest drag-resized collections column |
@@ -865,6 +865,22 @@ Archived tokens: `editorScopeHeight` (192) and `editorScopeHeightMin` (160) size
 histogram and waveform slot at the top of the right column. The slot was removed when the scopes
 became Inspect cards (#1379). `editorInspectScopeHeightMin` (80) was the smallest scope well
 in a short column; the wells stopped shrinking when the left panel began to scroll.
+
+### Photo strip
+
+The photo strip (`EditorInspectPhotoStrip.qml`, #1399) heads the Inspect area of the editor's
+left panel. It shows while the Inspect area is on, with zero to three cards. It is not a card:
+it has no surface, no border, and no header controls, and the user cannot move, close, or
+collapse it. It stays outside the scrolling column, so the cards and the page pass under it.
+
+| Item | Rule |
+| --- | --- |
+| Size | Panel width, `editorInspectPhotoStripHeight` high in every case; `spaceSm` on the sides, 6 px above line 1, 3 px between the lines; a 1 px `cardBorderColor` divider at the bottom; the first card is `spaceSm` under it |
+| Line 1, left | File name (`imageFileName`): the name in `fontSizeTitle` + `fontWeightStrong`, `textColor`; the extension (from the last dot) in `fontWeightRegular`, `textMutedColor`. The name elides in the middle, so the end of the name and the extension stay. A tooltip shows the full name only when the name is cut |
+| Line 1, right | Camera: `cameraMake` and `cameraModel`, the make left out when the model starts with it. `fontSizeCaption`, `textMutedColor`, right-aligned, right elide, on the baseline of the name. The file name takes the width it needs; the camera keeps at least 64 px |
+| Line 2, left | `exifFocalText`, `exifApertureText`, `exifShutterText`, `exifIsoText` as one phrase, 10 px apart: `headlineFontFamily`, `fontSizeBody`, tabular figures, `textColor`. A missing value is an em dash in `textMutedColor`, so the values keep their places from photo to photo |
+| Line 2, right | Lens (`exifLensText`, the lens model of the EXIF): `fontSizeCaption`, `textMutedColor`, right-aligned, right elide. Empty when the EXIF has no lens |
+| Updates | The session publishes the values when the open image changes (`ImageExifChanged`); a node selection does not change them. A comparison changes nothing: both sides are versions of one photo |
 
 ### Inspect cards
 
@@ -1634,24 +1650,16 @@ Non-Tabler assets are preserved for established Alcedo-specific actions
 - **Display method segments:** shared sunk track + monochrome inverted wells
   (see Display Transform panel); title-only, medium height, always expanded.
 
-### Adjustment header (node name, EXIF, and Mask tools)
+### Adjustment header (node name and Mask tools)
 
 Place the header at the top of the right column, above the adjustment navbar. Surfaces use
 `cardSurfaceColor` with `dividerColor` hairlines. Do not add a second panel fill,
-badge, or status dot.
+badge, or status dot. The EXIF of the photo is in the photo strip of the Inspect area
+(#1399); the header has no EXIF row.
 
-The header is one vertical stack. Both rows fill the same header width:
+The header is one row, `editorAdjustmentHeaderMinHeight` high at least:
 
-1. Top: four EXIF tokens in one `RowLayout`. Order is focal length, aperture,
-   shutter, ISO. Each cell uses `Layout.fillWidth` with `preferredWidth` 0 so
-   the four cells share the row equally and span the same width as the name and
-   Mask-tool row. `monoFontFamily`, `fontSizeCaption`, `fontWeightRegular`,
-   `lineHeightCaption`. Single line per cell, elided. Present tokens look like
-   `100mm`, `f2.8`, `1/500s`, `ISO 100`. Missing or invalid values keep their cell
-   and show an em dash. Focal length is actual mm, never 35 mm equivalent. Each
-   token is its own label; do not join them with a centered dot or other
-   compound separator.
-2. Bottom row, horizontal:
+1. Row, horizontal:
    - Left: selected node display name only. `uiFontFamily`, `fontSizeTitle`,
      `fontWeightStrong`, `lineHeightTitle`. Vertically centered. Up to two lines,
      elided. Full name is the accessible name and tooltip. No node-kind subtitle.
@@ -1661,9 +1669,6 @@ The header is one vertical stack. Both rows fill the same header width:
      and `qrc:/panel_icons/pencil-ai.svg` (user-provided Tabler `pencil-ai`).
      Idle fill is `buttonIdleFillColor`. Do not insert a vertical rule between
      the name and the tools.
-
-Node switching does not reread EXIF. Image identity change updates the four EXIF
-cells.
 
 ---
 
