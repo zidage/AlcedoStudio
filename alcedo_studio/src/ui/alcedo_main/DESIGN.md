@@ -921,6 +921,7 @@ display-encoded pixels, as 0 to 255 codes.
 | Waveform | 3 px R, G, B dots at the sample's column and levels; the live sample adds a dashed full-height guide at the column; a pin has its badge beside the highest dot. A pin outside the frame is not drawn: the columns are those of the frame |
 | RGB Parade | In each third a 3 px dot at the column and the level of its channel; the live sample adds a 1 px level line across the third in the channel color at 60 percent alpha; a pin has its badge beside the R dot. A pin outside the frame is not drawn |
 | Vectorscope | Live: a dashed guide from the center and a 4 px dot filled with the sample color under the live ring. Pin: its badge. The markers are clipped to the plot square, so at 2× a sample past the middle half is cut off like a target. A pin outside the frame is at 45 percent opacity |
+| Tone Curve (`PlotProbeLayer`) | The samples' values at the input of the Curve (the curve input map of the Tone Curve histogram), so markers show only while the histogram is on. RGB curve: an R, G, and B dot on the curve at each channel's input; a channel curve: one dot, whose input is the output of the RGB curve. 3.2 px dots as on the scopes. The live sample adds 1 px dashed guides (2 px on, 3 px off) in the channel color at 60 percent alpha from the dot down to the X axis and across to the Y axis; a pin has its badge beside the highest dot. The In / Out readout shows the pointer while it is over the plot, else the live sample or the last pin: one row per dot, the values in the channel color |
 
 ### Search palette
 

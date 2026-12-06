@@ -194,6 +194,7 @@ def_library(EditorPlotPane
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_histogram_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_polyline_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_handle_layer.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_probe_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_pane.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_view_transform.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_primitives.hpp"
@@ -202,6 +203,7 @@ def_library(EditorPlotPane
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_polyline_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_handle_layer.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_pane.hpp"
     PUBLIC_DEPS
         Qt6::Core

@@ -513,6 +513,9 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
     if (histogram->recorded) {
       result.counts       = ReadCurveInputHistogramCounts(*render_device, histogram->grade_id);
       result.sample_count = histogram->sample_count;
+      if (histogram->map.has_value()) {
+        result.input_map = ReadCurveInputMap(*render_device, histogram->grade_id, *histogram->map);
+      }
     }
     request.curve_input_histogram->sink->PublishCurveInputHistogram(std::move(result));
   };

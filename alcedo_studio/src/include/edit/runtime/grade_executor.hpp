@@ -53,12 +53,21 @@ struct GradeExecutionResult {
 };
 
 /**
+ * @brief Backend operations whose curve input histogram kernel also writes the curve input map
+ *        (color probe, #1388): Vulkan and Metal. Their DispatchCurveInputHistogram takes the map
+ *        buffer after the counts. The CUDA and OpenCL backends are deprecated and write no map.
+ */
+template <class Ops>
+concept RecordsCurveInputMap = requires { requires Ops::kRecordsCurveInputMap; };
+
+/**
  * @brief Common Color Grade Point, Neighborhood, mix, and Local Laplacian order.
  *
  * @tparam Ops Backend operations: fused-command upload, dispatch, and native error
  *         reporting. Shared code owns compiler-stage order, the two scene-work
  *         members, Neighbor scratch lifetime, and Mix fusion into the last write.
- *         Ops::DispatchCurveInputHistogram adds the bins of the curve input (issue #888).
+ *         Ops::DispatchCurveInputHistogram adds the bins of the curve input (issue #888)
+ *         and, with RecordsCurveInputMap, writes the curve input map (#1388).
  *
  * @pre Ops::Device exposes Workspace() with IsRendering, Parameters, Values, and SceneWork.
  */
@@ -267,9 +276,10 @@ class GradeExecutor {
    *
    * Uploads @p offsets and zero counts, then Ops::DispatchCurveInputHistogram evaluates the
    * adjustments of those slots on the pixels of the sample grid (CurveInputHistogramSampleStep)
-   * and adds the bins. @p scene is the Grade input with the Basic Tone offsets, or the output
-   * of the Local Laplacian stage with no offsets. The Grade parameters must be uploaded.
-   * Changes no image and no result.
+   * and adds the bins. With RecordsCurveInputMap it also writes the values of the samples to the
+   * workspace value CurveInputMapId and sets @p histogram.map. @p scene is the Grade input with
+   * the Basic Tone offsets, or the output of the Local Laplacian stage with no offsets. The Grade
+   * parameters must be uploaded. Changes no image and no result.
    */
   static void RecordCurveInputHistogram(Device& device, const ColorGradeNodeModel& grade,
                                         const FrameSceneBinding&          scene,
@@ -292,9 +302,20 @@ class GradeExecutor {
     const auto width  = Ops::BindingWidth(device, scene);
     const auto height = Ops::BindingHeight(device, scene);
     const auto step   = CurveInputHistogramSampleStep(width, height);
-    Ops::DispatchCurveInputHistogram(device, scene, order,
-                                     static_cast<std::uint32_t>(offsets.size()), counts, width,
-                                     height, step);
+    if constexpr (RecordsCurveInputMap<Ops>) {
+      const auto shape = CurveInputMapShapeOf(width, height);
+      auto&      map   = EnsureValueBuffer(
+          device, CurveInputMapId(grade.Id()),
+          std::max<std::size_t>(CurveInputMapBytes(shape), sizeof(std::uint32_t)));
+      Ops::DispatchCurveInputHistogram(device, scene, order,
+                                       static_cast<std::uint32_t>(offsets.size()), counts, map,
+                                       width, height, step);
+      histogram.map = shape;
+    } else {
+      Ops::DispatchCurveInputHistogram(device, scene, order,
+                                       static_cast<std::uint32_t>(offsets.size()), counts, width,
+                                       height, step);
+    }
     histogram.recorded     = true;
     histogram.sample_count = CurveInputHistogramSampleCount(width, height);
     ++device.PassStats().curve_input_histogram_execute;

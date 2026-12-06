@@ -8,9 +8,11 @@
 #include <QVariantList>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
+#include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/scope/scope_analyzer.hpp"
 
 namespace alcedo::ui {
@@ -54,6 +56,11 @@ struct ColorProbeReading {
  * reading's point, so a reading of an earlier pointer position never lands on the current one.
  * A point outside the frame of a slot keeps its last value there and is marked `outside`.
  *
+ * Curve inputs: with a curve input map (SetCurveInputMap, the map of the Tone Curve histogram)
+ * each sample also has the red, green, and blue at the input of the Curve, on the curve axis
+ * (SampleCurveInputMap at its point). The model reads them when a point moves or the map
+ * changes, so they always belong to the current points. Without a map no sample has them.
+ *
  * Threading: GUI thread only.
  */
 class EditorColorProbeModel final : public QObject {
@@ -61,7 +68,9 @@ class EditorColorProbeModel final : public QObject {
   /// Whether the scope analyzer can read probe values; without it the editor shows no probe.
   Q_PROPERTY(bool available READ available NOTIFY AvailableChanged)
   /// The samples, pins by number and then the live sample. Each entry: number (0 for the live
-  /// sample), live, u, v, valid, outside, red, green, blue (0 to 255 codes), and color.
+  /// sample), live, order (the order of pinning, 0 for the live sample), u, v, valid, outside,
+  /// red, green, blue (0 to 255 codes), color, and curveValid with curveRed, curveGreen,
+  /// curveBlue (the curve inputs, ACEScc).
   Q_PROPERTY(QVariantList samples READ samples NOTIFY SamplesChanged)
   Q_PROPERTY(bool hasLiveSample READ has_live_sample NOTIFY SamplesChanged)
   Q_PROPERTY(int pinCount READ pin_count NOTIFY SamplesChanged)
@@ -88,6 +97,8 @@ class EditorColorProbeModel final : public QObject {
     /// The order of pinning; the oldest pin has the smallest. 0 for the live sample.
     std::uint64_t                          pin_order = 0;
     std::array<SlotValue, kPhotoSlotCount> values    = {};
+    /// Red, green, and blue at the input of the Curve (ACEScc); unset without a curve input map.
+    std::optional<std::array<float, 3>>    curve_input;
   };
 
   explicit EditorColorProbeModel(QObject* parent = nullptr);
@@ -118,6 +129,9 @@ class EditorColorProbeModel final : public QObject {
   /// Applies the readings of photo slot @p slot.
   void               ApplyReadings(int slot, const std::vector<ColorProbeReading>& readings);
 
+  /// The map that the curve inputs of the samples come from; null removes them.
+  void               SetCurveInputMap(std::shared_ptr<const alcedo::CurveInputMap> map);
+
  signals:
   void AvailableChanged();
   /// The set of points changed: the session asks for new readings.
@@ -127,11 +141,15 @@ class EditorColorProbeModel final : public QObject {
  private:
   [[nodiscard]] auto    FindSample(int number) -> Sample*;
   [[nodiscard]] auto    LowestFreePinNumber() const -> int;
+  /// The curve input at @p point, or unset without a map.
+  [[nodiscard]] auto    CurveInputAt(const ColorProbePoint& point) const
+      -> std::optional<std::array<float, 3>>;
 
-  std::optional<Sample> live_;
-  std::vector<Sample>   pins_;
-  std::uint64_t         next_pin_order_ = 1;
-  bool                  available_      = false;
+  std::optional<Sample>                        live_;
+  std::vector<Sample>                          pins_;
+  std::shared_ptr<const alcedo::CurveInputMap> curve_map_;
+  std::uint64_t                                next_pin_order_ = 1;
+  bool                                         available_      = false;
 };
 
 }  // namespace alcedo::ui

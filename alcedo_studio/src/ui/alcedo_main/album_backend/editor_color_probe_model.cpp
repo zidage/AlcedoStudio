@@ -8,6 +8,7 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace alcedo::ui {
 namespace {
@@ -26,6 +27,7 @@ auto SampleEntry(const EditorColorProbeModel::Sample& sample) -> QVariantMap {
   QVariantMap entry;
   entry.insert(QStringLiteral("number"), sample.point.number);
   entry.insert(QStringLiteral("live"), sample.point.number == EditorColorProbeModel::kLiveNumber);
+  entry.insert(QStringLiteral("order"), static_cast<qulonglong>(sample.pin_order));
   entry.insert(QStringLiteral("u"), static_cast<double>(sample.point.u));
   entry.insert(QStringLiteral("v"), static_cast<double>(sample.point.v));
   entry.insert(QStringLiteral("valid"), slot.valid);
@@ -34,6 +36,11 @@ auto SampleEntry(const EditorColorProbeModel::Sample& sample) -> QVariantMap {
   entry.insert(QStringLiteral("green"), green);
   entry.insert(QStringLiteral("blue"), blue);
   entry.insert(QStringLiteral("color"), QColor(red, green, blue));
+  const auto curve = sample.curve_input.value_or(std::array<float, 3>{});
+  entry.insert(QStringLiteral("curveValid"), sample.curve_input.has_value());
+  entry.insert(QStringLiteral("curveRed"), static_cast<double>(curve[0]));
+  entry.insert(QStringLiteral("curveGreen"), static_cast<double>(curve[1]));
+  entry.insert(QStringLiteral("curveBlue"), static_cast<double>(curve[2]));
   return entry;
 }
 
@@ -87,8 +94,10 @@ void EditorColorProbeModel::setLivePoint(qreal u, qreal v) {
   if (!live_) {
     live_.emplace();
   }
-  // The values of the previous point stay until the reading of this point arrives.
-  live_->point = point;
+  // The values of the previous point stay until the reading of this point arrives. The curve
+  // input comes from the host map at once.
+  live_->point       = point;
+  live_->curve_input = CurveInputAt(point);
   emit PointsChanged();
   emit SamplesChanged();
 }
@@ -189,6 +198,38 @@ void EditorColorProbeModel::ApplyReadings(int                                   
   if (changed) {
     emit SamplesChanged();
   }
+}
+
+void EditorColorProbeModel::SetCurveInputMap(std::shared_ptr<const alcedo::CurveInputMap> map) {
+  if (map == curve_map_) {
+    return;
+  }
+  curve_map_         = std::move(map);
+  bool       changed = false;
+  const auto update  = [this, &changed](Sample& sample) {
+    auto input = CurveInputAt(sample.point);
+    if (input != sample.curve_input) {
+      sample.curve_input = input;
+      changed            = true;
+    }
+  };
+  for (auto& pin : pins_) {
+    update(pin);
+  }
+  if (live_) {
+    update(*live_);
+  }
+  if (changed) {
+    emit SamplesChanged();
+  }
+}
+
+auto EditorColorProbeModel::CurveInputAt(const ColorProbePoint& point) const
+    -> std::optional<std::array<float, 3>> {
+  if (curve_map_ == nullptr) {
+    return std::nullopt;
+  }
+  return alcedo::SampleCurveInputMap(*curve_map_, point.u, point.v);
 }
 
 auto EditorColorProbeModel::FindSample(int number) -> Sample* {

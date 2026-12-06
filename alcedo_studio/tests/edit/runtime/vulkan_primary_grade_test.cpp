@@ -479,6 +479,56 @@ TEST_F(VulkanPrimaryGradeTest, CurveInputHistogramCountsTheGradeInputOnTheCurveA
       curve_histogram_test::ExpectCountsOfShiftedPixels(
           counts, develop, extent.width, extent.height, exposure / 17.52F, "exposure");
     }
+
+    // The curve input map (#1388) holds the same pre-Curve values: the grade input shifted by
+    // the Exposure offset, not the output of the lifted curve.
+    ASSERT_TRUE(record.map.has_value());
+    EXPECT_EQ(*record.map, CurveInputMapShapeOf(extent.width, extent.height));
+    const auto map = ReadCurveInputMap(device, record.grade_id, *record.map);
+    ASSERT_NE(map, nullptr);
+    ASSERT_TRUE(map->Valid());
+    const float offset    = exposure / 17.52F;
+    // The GPU and the CPU can round the offset differently in the last bit: one code apart.
+    const float tolerance = 1.0F / kCurveInputMapCodeScale;
+    const auto  pixel     = [&](std::uint32_t x, std::uint32_t y) -> const Rgb& {
+      return develop[static_cast<std::size_t>(y) * extent.width + x];
+    };
+    for (std::uint32_t row = 0; row < map->shape.height; row += 37U) {
+      for (std::uint32_t column = 0; column < map->shape.width; column += 41U) {
+        const auto  value  = map->Sample(column, row);
+        const auto& source = pixel(column * map->shape.step, row * map->shape.step);
+        if (exposure == 0.0F) {
+          EXPECT_EQ(CurveInputMapCode(value[0]), CurveInputMapCode(source.r))
+              << column << "," << row;
+          EXPECT_EQ(CurveInputMapCode(value[1]), CurveInputMapCode(source.g))
+              << column << "," << row;
+          EXPECT_EQ(CurveInputMapCode(value[2]), CurveInputMapCode(source.b))
+              << column << "," << row;
+        }
+        EXPECT_NEAR(value[0], source.r + offset, tolerance) << column << "," << row;
+        EXPECT_NEAR(value[1], source.g + offset, tolerance) << column << "," << row;
+        EXPECT_NEAR(value[2], source.b + offset, tolerance) << column << "," << row;
+      }
+    }
+    // A probe at the center of a known pixel reads the 3 x 3 mean of the grid around it.
+    constexpr std::uint32_t kProbeX = 200;
+    constexpr std::uint32_t kProbeY = 130;
+    ASSERT_EQ(map->shape.step, 1U);
+    const auto probed =
+        SampleCurveInputMap(*map, (static_cast<float>(kProbeX) + 0.5F) / extent.width,
+                            (static_cast<float>(kProbeY) + 0.5F) / extent.height);
+    ASSERT_TRUE(probed.has_value());
+    Rgb mean;
+    for (std::uint32_t y = kProbeY - 1; y <= kProbeY + 1; ++y) {
+      for (std::uint32_t x = kProbeX - 1; x <= kProbeX + 1; ++x) {
+        mean.r += pixel(x, y).r / 9.0F;
+        mean.g += pixel(x, y).g / 9.0F;
+        mean.b += pixel(x, y).b / 9.0F;
+      }
+    }
+    EXPECT_NEAR((*probed)[0], mean.r + offset, 2.0F * tolerance);
+    EXPECT_NEAR((*probed)[1], mean.g + offset, 2.0F * tolerance);
+    EXPECT_NEAR((*probed)[2], mean.b + offset, 2.0F * tolerance);
   }
 }
 

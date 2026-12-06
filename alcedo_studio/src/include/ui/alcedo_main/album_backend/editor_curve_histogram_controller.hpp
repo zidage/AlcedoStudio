@@ -37,6 +37,9 @@ namespace alcedo::ui {
  * It is the PlotHistogramSource of the PlotHistogramLayer of the Tone Curve section: the layer
  * reads @ref histogram after HistogramChanged.
  *
+ * It also keeps the curve input map of the accepted result (@ref input_map, color probe #1388),
+ * which the color probe reads its curve inputs from; it goes with the histogram.
+ *
  * Thread: the owner thread (the Qt GUI thread), except @ref sink, which any thread can call.
  */
 class EditorCurveHistogramController final : public PlotHistogramSource {
@@ -71,6 +74,12 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
     return histogram_;
   }
 
+  /// Curve input map of the current histogram; null without one, or when the backend writes no
+  /// map.
+  [[nodiscard]] auto input_map() const -> const std::shared_ptr<const alcedo::CurveInputMap>& {
+    return input_map_;
+  }
+
   /**
    * @brief Image that the editor shows. A change clears the histogram; a later result of
    *        another identity is dropped.
@@ -90,6 +99,8 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
   // HistogramChanged is the signal of PlotHistogramSource.
   /// @ref request changed: the session must show the new request or hide the histogram.
   void RequestChanged();
+  /// @ref input_map changed.
+  void InputMapChanged();
 
  private:
   class Mailbox;
@@ -97,9 +108,11 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
   /// Accept or drop one render result on the owner thread.
   void                             Accept(const alcedo::CurveInputHistogram& result);
   void                             ClearHistogram();
+  void                             SetInputMap(std::shared_ptr<const alcedo::CurveInputMap> map);
 
   std::shared_ptr<Mailbox>         mailbox_;
   alcedo::ScopeHistogramRenderData histogram_{};
+  std::shared_ptr<const alcedo::CurveInputMap> input_map_;
   alcedo::NodeId                   grade_id_;
   std::uint64_t                    image_identity_ = 0;
   std::uint64_t                    session_epoch_  = 0;
