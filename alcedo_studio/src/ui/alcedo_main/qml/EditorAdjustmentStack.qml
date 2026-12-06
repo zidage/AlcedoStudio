@@ -3,9 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
-// Right-side editor tools: selected-node name/EXIF header, a stable adjustment
+// Right-side editor tools: selected-node name header, a stable adjustment
 // navbar, and stacked panel bodies. The scopes are Inspect cards of the left
-// panel (EditorInspectCards, #1379).
+// panel (EditorInspectCards, #1379); the EXIF is in its photo strip (#1399).
 // The navbar does not hide pages when the selected node changes. Color Grade,
 // Develop, and geometry writes still require the owning node. Post Processing
 // (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node.
@@ -234,18 +234,6 @@ Item {
                 nodeName: root.nodeController
                           ? String(root.nodeController.selectedNodeName || "")
                           : ""
-                focalText: root.editorSession
-                            ? String(root.editorSession.exifFocalText || "\u2014")
-                            : "\u2014"
-                apertureText: root.editorSession
-                              ? String(root.editorSession.exifApertureText || "\u2014")
-                              : "\u2014"
-                shutterText: root.editorSession
-                              ? String(root.editorSession.exifShutterText || "\u2014")
-                              : "\u2014"
-                isoText: root.editorSession
-                         ? String(root.editorSession.exifIsoText || "\u2014")
-                         : "\u2014"
                 maskCreation: root.editorSession ? root.editorSession.maskCreation : null
                 aiMaskTool: root.aiMaskTool
                 selectedNodeKind: root.nodeController

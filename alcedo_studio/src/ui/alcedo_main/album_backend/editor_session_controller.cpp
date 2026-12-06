@@ -665,9 +665,10 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   const auto camera_make  = QString::fromStdString(display.camera_make);
   const auto camera_model = QString::fromStdString(display.camera_model);
   const auto file_name    = QString::fromStdWString(display.file_name);
+  const auto exif_lens    = QString::fromStdString(display.lens_model).trimmed();
   if (auto_lens_make_ == lens_make && auto_lens_model_ == lens_model &&
       camera_make_ == camera_make && camera_model_ == camera_model &&
-      image_file_name_ == file_name) {
+      image_file_name_ == file_name && exif_lens_text_ == exif_lens) {
     return;
   }
   auto_lens_make_  = lens_make;
@@ -675,6 +676,7 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   camera_make_     = camera_make;
   camera_model_    = camera_model;
   image_file_name_ = file_name;
+  exif_lens_text_  = exif_lens;
   emit ImageExifChanged();
 }
 

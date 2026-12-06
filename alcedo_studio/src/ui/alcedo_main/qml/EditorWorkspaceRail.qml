@@ -13,7 +13,8 @@ import Alcedo.Main 1.0
 //
 // The panel is the Inspect card area (EditorInspectCards, #1379) above the
 // selected page. It is open while a page is selected or the card area is on;
-// with the card area on and no page, it shows only the cards.
+// with the card area on and no page, it shows only the cards. The photo strip
+// (EditorInspectPhotoStrip, #1399) heads the card area and does not scroll.
 Item {
     id: root
     objectName: "editorWorkspaceRail"
@@ -363,6 +364,20 @@ Item {
         opacity: root.panelOpenProgress
         clip: true
 
+        // The photo strip (#1399) heads the Inspect area. It stays outside the scrolling
+        // column, so the cards and the page pass under it.
+        EditorInspectPhotoStrip {
+            id: photoStrip
+            objectName: "editorInspectPhotoStrip"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            width: root.expandedPanelWidth
+            height: visible ? implicitHeight : 0
+            visible: root._shownInspect
+            theme: root.theme
+            editorSession: root.editorSession
+        }
+
         // The cards and the page scroll as one column (#1379): the cards keep their full
         // height, and the page fills the rest of the panel, at least
         // editorInspectPageHeightMin. Only the wheel and touch scroll the column, so a
@@ -370,7 +385,11 @@ Item {
         Flickable {
             id: panelScroll
             objectName: "editorToolPanelScroll"
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: photoStrip.bottom
+            anchors.bottom: parent.bottom
+            anchors.topMargin: photoStrip.visible ? root.panelGap : 0
             contentWidth: width
             contentHeight: historyPanel.visible ? historyPanel.y + historyPanel.height
                                                 : inspectCardsArea.height

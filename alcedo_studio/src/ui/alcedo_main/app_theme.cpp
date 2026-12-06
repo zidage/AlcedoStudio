@@ -1302,8 +1302,10 @@ auto AppTheme::editorInspectHeaderHeight() const -> int { return 30; }
 auto AppTheme::editorInspectScopeHeight() const -> int { return 110; }
 auto AppTheme::editorInspectNavigatorHeightMax() const -> int { return 168; }
 auto AppTheme::editorInspectPageHeightMin() const -> int { return 320; }
-// EXIF caption line + spaceXs + compact Mask-tool hit row (DESIGN.md).
-auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 58; }
+// Photo strip above the Inspect cards (DESIGN.md "Photo strip", #1399): two lines, fixed height.
+auto AppTheme::editorInspectPhotoStripHeight() const -> int { return 52; }
+// Node name + compact Mask-tool hit row (DESIGN.md). The EXIF row moved to the photo strip.
+auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 40; }
 // Viewport render alert (DESIGN.md "Viewport render alert", #1056). The alert stands on the
 // blurred viewport: a black scrim keeps white text readable over a bright photo, and the
 // secondary text and the detail well are tints of it, not panel surfaces.

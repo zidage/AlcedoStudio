@@ -92,6 +92,7 @@ class AppTheme final : public QObject {
   Q_PROPERTY(int editorInspectScopeHeight READ editorInspectScopeHeight CONSTANT)
   Q_PROPERTY(int editorInspectNavigatorHeightMax READ editorInspectNavigatorHeightMax CONSTANT)
   Q_PROPERTY(int editorInspectPageHeightMin READ editorInspectPageHeightMin CONSTANT)
+  Q_PROPERTY(int editorInspectPhotoStripHeight READ editorInspectPhotoStripHeight CONSTANT)
   Q_PROPERTY(int editorAdjustmentHeaderMinHeight READ editorAdjustmentHeaderMinHeight CONSTANT)
   // Viewport render alert (ViewportRenderAlert.qml, #1056): text column width, button height,
   // detail lines before the detail scrolls, and the colors over the blurred viewport.
@@ -461,6 +462,7 @@ class AppTheme final : public QObject {
   auto        editorInspectScopeHeight() const -> int;
   auto        editorInspectNavigatorHeightMax() const -> int;
   auto        editorInspectPageHeightMin() const -> int;
+  auto        editorInspectPhotoStripHeight() const -> int;
   auto        editorAdjustmentHeaderMinHeight() const -> int;
   auto        viewportAlertWidth() const -> int;
   auto        viewportAlertButtonHeight() const -> int;
