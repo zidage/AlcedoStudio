@@ -62,7 +62,7 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
       {QStringLiteral("EditorNodesPanel"), 14},
       {QStringLiteral("EditorPostProcessPanel"), 10},
       {QStringLiteral("EditorWhiteBalanceSection"), 5},
-      {QStringLiteral("EditorWorkspaceRail"), 18},
+      {QStringLiteral("EditorWorkspaceRail"), 21},
       {QStringLiteral("InspectorToggleButton"), 4},
       {QStringLiteral("TopToolbar"), 8},
       {QStringLiteral("alcedo::ui::EditorAiMaskTool"), 22},
@@ -71,7 +71,7 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
   return counts;
 }
 
-constexpr int kExpectedTargetMessageTotal = 328;
+constexpr int kExpectedTargetMessageTotal = 331;
 
 /// Parses a Qt TS catalog into context -> messages. Numerus translations keep
 /// their combined <numerusform> text so placeholder checks stay meaningful.

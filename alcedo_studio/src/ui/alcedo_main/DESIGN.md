@@ -832,8 +832,11 @@ the two side columns read as one family.
 | `editorSidePanelWidth` | 320 | Preferred width: adjustment stack + History/Versions/Nodes expanded panel |
 | `editorSidePanelWidthMin` | 260 | Adjustment stack minimum (narrow-window floor) |
 | `editorSidePanelWidthMax` | 460 | Adjustment stack maximum |
-| `editorScopeHeight` | 192 | Histogram / waveform slot preferred height |
-| `editorScopeHeightMin` | 160 | Histogram / waveform slot minimum height |
+| `editorInspectHeaderHeight` | 30 | Header row of an Inspect card (all of a collapsed card) and the Add row |
+| `editorInspectScopeHeight` | 110 | Plot well of a scope card (histogram, waveform) |
+| `editorInspectScopeHeightMin` | 80 | Smallest plot well of a scope card in a short column |
+| `editorInspectNavigatorHeightMax` | 168 | Tallest Navigator image well (the image aspect sets the height) |
+| `editorInspectPageHeightMin` | 160 | Smallest left-panel page under the Inspect cards |
 | `editorLutBrowserPanelWidth` | 560 | LUT browser rail page default width (drag-resizable; double click restores it); capped so the viewport keeps its minimum width |
 | `editorLutBrowserPanelWidthMin` | 280 | Narrowest drag-resized LUT browser page |
 | `editorLutBrowserFilterWidth` | 184 | LUT browser filter sidebar width |
@@ -843,7 +846,7 @@ the two side columns read as one family.
 | `editorVersionsPartMinHeight` | 160 | Smallest Versions part that the preset splitter leaves |
 | `editorPresetTileMinWidth` | 104 | Minimum preset tile width; the browser fits as many columns as this allows |
 | `editorBrowserListThumbWidth` | 48 | Width of the 3:2 preview slot of a LUT or preset list row |
-| `editorAdjustmentHeaderMinHeight` | 58 | Node-name / EXIF header under the scope: EXIF caption line, `spaceXs` gap, compact Mask-tool row |
+| `editorAdjustmentHeaderMinHeight` | 58 | Node-name / EXIF header at the top of the right column: EXIF caption line, `spaceXs` gap, compact Mask-tool row |
 | `collectionsSidebarWidth` | 264 | Default width of the left collections column; a double-click on its edge sets it again |
 | `collectionsSidebarMinWidth` | 208 | Narrowest drag-resized collections column |
 | `collectionsSidebarMaxWidth` | 420 | Widest drag-resized collections column |
@@ -858,6 +861,37 @@ the two side columns read as one family.
 | `collectionIndentStep` | 14 | Indent per tree level in the "Add to" list; also the width of its disclosure-triangle column |
 | `collectionMenuMaxRows` | 12 | Collection rows that the "Add to" sub-menu shows before its list scrolls |
 | `collectionMenuFilterThreshold` | 15 | Collection count at which the "Add to" sub-menu shows its filter field |
+
+Archived tokens: `editorScopeHeight` (192) and `editorScopeHeightMin` (160) sized the
+histogram and waveform slot at the top of the right column. The slot was removed when the scopes
+became Inspect cards (#1379).
+
+### Inspect cards
+
+The top of the editor's left panel holds up to three Inspect cards (`EditorInspectCards.qml`,
+`EditorInspectCard.qml`); the selected page (History, Versions, Nodes, Mask Groups, LUTs) is
+under them. The layout is `EditorInspectCardsModel` (`editorSession.inspectCards`), a global
+setting in QSettings `editor/inspectCards` (JSON: version, visible, cards with type, collapsed,
+and gain). The default is Navigator + Histogram with the card area on.
+
+| Item | Rule |
+| --- | --- |
+| Inspect rail button | First button of the rail (`inspect.svg`), a hairline under it; turns the card area on and off |
+| Panel open | A page is selected or the card area is on. With no page, the panel shows only the cards |
+| Card | `cardSurfaceColor`, 1 px `cardBorderColor`, `panelRadius`; `spaceSm` apart; the page card is `spaceSm` under the last card |
+| Header | `editorInspectHeaderHeight`: drag grip (`grip-vertical.svg`), type menu (name in `fontSizeBody` + `fontWeightStrong`, a chevron; `bgBaseColor` fill on hover), an optional value (`headlineFontFamily`, tabular figures, `textMutedColor`), collapse (chevron), close (`close.svg`); the icons are `layerIconHitSize` / `layerIconGlyphSize` |
+| Body | `spaceSm` inset on the sides and the bottom; a collapsed card is its header row only |
+| Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
+| Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
+| Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
+| Heights | Scope well `editorInspectScopeHeight`; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. The page keeps `editorInspectPageHeightMin`: when the column is short, the scope wells shrink to `editorInspectScopeHeightMin` first, and then the card area scrolls |
+
+Rules:
+
+- Each type is on one card only. The types are Navigator, Histogram, Waveform, RGB Parade,
+  and Vectorscope; a type the backend cannot compute is not in the menus.
+- The scope computes the union of the expanded scope cards (one analysis pass). A collapsed or
+  closed card computes nothing, and with the card area off or the panel folded the scope stops.
 
 ### Search palette
 
@@ -898,11 +932,12 @@ QPainter-backed waveform density image.
 
 ### Scope plot
 
-The plot well is a `bgBaseColor` sunken inset with `controlRadiusSmall`
-corners and no rules. The plot sits `spaceSm` inside the well on every side:
-the `EditorScopeItem` has a `spaceXs` margin, so its square opaque surface stays
-inside the rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
-`scopePlotBorderColor` baseline is under the plot in both modes.
+The plot well is the body of a scope Inspect card (`EditorInspectScopeBody.qml`):
+a `bgBaseColor` sunken inset with `controlRadiusSmall` corners and no rules. The
+plot sits `spaceSm` inside the well on every side: the `EditorScopeItem` (one plot,
+`plotType`) has a `spaceXs` margin, so its square opaque surface stays inside the
+rounded corners, and a `plotPadding` of `spaceSm - spaceXs`. One
+`scopePlotBorderColor` baseline is under the plot of every scope card.
 
 - **Histogram.** Each channel is a filled area with a 1.25 px edge line. The
   channels add up (`CompositionMode_Plus`): the hue of each channel tint is
@@ -1563,7 +1598,7 @@ Non-Tabler assets are preserved for established Alcedo-specific actions
 
 ### Adjustment header (node name, EXIF, and Mask tools)
 
-Place the header between the scope slot and the adjustment navbar. Surfaces use
+Place the header at the top of the right column, above the adjustment navbar. Surfaces use
 `cardSurfaceColor` with `dividerColor` hairlines. Do not add a second panel fill,
 badge, or status dot.
 

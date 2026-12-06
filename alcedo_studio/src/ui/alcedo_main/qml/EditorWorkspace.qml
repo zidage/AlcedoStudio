@@ -122,8 +122,8 @@ Item {
         spacing: appTheme.spaceMd
 
         // ── Main editor body ────────────────────────────────────────────
-        // Desktop order (non-negotiable): tool rail left, viewport
-        // center, scopes + adjustment stack right.
+        // Desktop order (non-negotiable): tool rail with the Inspect cards
+        // (scopes) left, viewport center, adjustment stack right.
         RowLayout {
             id: editorDesktopRow
             objectName: "editorDesktopRow"

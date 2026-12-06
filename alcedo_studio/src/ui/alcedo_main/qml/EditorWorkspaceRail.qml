@@ -10,6 +10,10 @@ import Alcedo.Main 1.0
 // Fold motion matches the filmstrip: panelOpenProgress interpolates the rail's
 // layout width so the center viewport grows and shrinks with the panel. The
 // icon column stays put; the panel host clips a full-width body.
+//
+// The panel is the Inspect card area (EditorInspectCards, #1379) above the
+// selected page. It is open while a page is selected or the card area is on;
+// with the card area on and no page, it shows only the cards.
 Item {
     id: root
     objectName: "editorWorkspaceRail"
@@ -56,14 +60,20 @@ Item {
     readonly property string activePage: editorSession
                                          ? String(editorSession.editorToolPanelPage || "")
                                          : ""
-    readonly property bool panelExpanded: isPanelPage(activePage)
+    readonly property var inspectCards: editorSession && editorSession.inspectCards
+                                        ? editorSession.inspectCards : null
+    readonly property bool inspectShown: root.inspectCards ? root.inspectCards.areaVisible : false
+    readonly property bool panelExpanded: isPanelPage(activePage) || root.inspectShown
+    // What the panel shows. A closing fold keeps the content it had, so the
+    // clipped panel does not change while it slides away (syncShownContent).
+    property bool _shownInspect: false
     readonly property int railWidth: 68
     readonly property int expandedPanelWidth: {
-        if (activePage === "nodes" || activePage === "maskgroups")
+        if (bodyPage === "nodes" || bodyPage === "maskgroups")
             return nodesLayoutStore.preferredPanelWidth
         // LUT browser (LUT library plan L6A): the drag-resized width, capped so the
         // viewport keeps its minimum width.
-        if (activePage === "luts")
+        if (bodyPage === "luts")
             return clampLutPanelWidth(root.lutPanelWidth)
         return appTheme.editorSidePanelWidth
     }
@@ -84,7 +94,7 @@ Item {
     readonly property bool layoutExpanded: root.panelOpenProgress > 0.001
     readonly property real panelRevealWidth: (panelGap + expandedPanelWidth) * panelOpenProgress
     readonly property real totalWidth: railWidth + panelRevealWidth
-    readonly property string bodyPage: isPanelPage(activePage) ? activePage : _lastBodyPage
+    readonly property string bodyPage: _lastBodyPage
 
     function isPanelPage(page) {
         return page === "history" || page === "versions" || page === "nodes"
@@ -183,14 +193,21 @@ Item {
         body.restoreListContentY(y)
     }
 
-    onActivePageChanged: {
+    // Apply the selected page and the card area to the panel content. When both
+    // are off the panel is closing: keep the last content, so the fold clips that
+    // content until panelOpenProgress reaches 0.
+    function syncShownContent() {
         // Capture scroll of the body that is about to be destroyed or hidden.
-        // Keep the last non-empty page so a closing fold can clip that body
-        // until panelOpenProgress reaches 0.
         captureBodyScroll()
-        if (isPanelPage(activePage))
-            _lastBodyPage = activePage
+        var page = isPanelPage(activePage) ? activePage : ""
+        if (page === "" && !inspectShown)
+            return
+        _lastBodyPage = page
+        _shownInspect = inspectShown
     }
+
+    onActivePageChanged: syncShownContent()
+    onInspectShownChanged: syncShownContent()
 
     onPanelExpandedChanged: {
         _foldDuration = panelExpanded ? appTheme.motionFoldOpenMs : appTheme.motionFoldCloseMs
@@ -200,7 +217,8 @@ Item {
 
     Component.onCompleted: {
         panelOpenProgress = panelExpanded ? 1 : 0
-        _lastBodyPage = activePage
+        _lastBodyPage = isPanelPage(activePage) ? activePage : ""
+        _shownInspect = inspectShown
         _motionArmed = true
     }
 
@@ -238,6 +256,24 @@ Item {
                 fillIdle: root.colCardSurface
                 fillHover: appTheme.buttonHoveredFillColor
                 fillPressed: appTheme.buttonPressedFillColor
+            }
+
+            RailButton {
+                id: inspectRailButton
+                objectName: "editorInspectRailButton"
+                enabled: root.inspectCards !== null
+                selected: root.inspectShown
+                iconSrc: "qrc:/panel_icons/inspect.svg"
+                label: qsTr("Inspect")
+                actionName: selected ? qsTr("Hide Inspect Cards") : qsTr("Show Inspect Cards")
+                onClicked: root.inspectCards.areaVisible = !root.inspectShown
+            }
+
+            // Separates the card area toggle from the page toggles below.
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: root.colCardBorder
             }
 
             RailButton {
@@ -324,12 +360,31 @@ Item {
         opacity: root.panelOpenProgress
         clip: true
 
+        EditorInspectCards {
+            id: inspectCardsArea
+            objectName: "editorInspectCardsArea"
+            x: 0
+            y: 0
+            width: root.expandedPanelWidth
+            height: implicitHeight
+            visible: root._shownInspect
+            theme: root.theme
+            editorSession: root.editorSession
+            shown: root._shownInspect && root.layoutExpanded
+            // With a page below, the page keeps its minimum height.
+            availableHeight: root.bodyPage.length > 0
+                             ? parent.height - root.panelGap - appTheme.editorInspectPageHeightMin
+                             : parent.height
+        }
+
         Rectangle {
             id: historyPanel
             objectName: "editorToolPanel"
             width: root.expandedPanelWidth
-            height: parent.height
+            y: inspectCardsArea.visible ? inspectCardsArea.height + root.panelGap : 0
+            height: parent.height - y
             x: 0
+            visible: root.bodyPage.length > 0
             radius: root.panelRadius
             color: root.colCardSurface
             border.width: 1

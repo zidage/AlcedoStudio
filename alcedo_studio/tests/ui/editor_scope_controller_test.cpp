@@ -553,7 +553,7 @@ TEST(EditorScopeControllerTest, SwitchingToUncomputedWaveformPublishesWaveformCo
     (void)peer.PublishSnapshot(waveform, frame.image_identity, frame.session_epoch, 1);
   };
 
-  controller.set_active_view(1);
+  controller.SetScopeMask(static_cast<uint>(ScopeType::Waveform));
   (void)controller.refreshSnapshot();
 
   ASSERT_TRUE(controller.has_snapshot());
@@ -572,7 +572,7 @@ TEST(EditorScopeControllerTest, InactivePlotOutputDoesNotMarkSelectedPlotReady) 
   controller.set_visual_active(true);
   EditorScopeControllerTestPeer peer(controller);
 
-  controller.set_active_view(1);
+  controller.SetScopeMask(static_cast<uint>(ScopeType::Waveform));
   const auto histogram_only = MakeValidSnapshot(9, 42, 3, 30);
   EXPECT_TRUE(peer.PublishSnapshot(histogram_only, 42, 3, 1));
   EXPECT_FALSE(controller.has_snapshot());
@@ -768,6 +768,114 @@ TEST(EditorScopeControllerTest, RefreshDroppedByShutdownDoesNotBlockTheNextImage
   peer.Poll();
   peer.ScopePool().waitForDone();
   EXPECT_EQ(analyzer->submitted_count.load(), 1);
+}
+
+namespace {
+
+constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
+constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
+
+auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> alcedo::ScopeRenderSnapshot {
+  auto snapshot            = MakeValidSnapshot(generation, 42, 3, 30);
+  snapshot.waveform.width  = 2;
+  snapshot.waveform.height = 2;
+  snapshot.waveform.rgba   = std::vector<float>(16, 0.5f);
+  snapshot.waveform.valid  = true;
+  return snapshot;
+}
+
+}  // namespace
+
+// A histogram card and a waveform card (#1379): the analyzer computes both plots from one
+// submission of the staged frame, and the snapshot keeps both.
+TEST(EditorScopeControllerTest, HistogramAndWaveformCardsShareOneAnalysisPass) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  EXPECT_EQ(controller.scope_mask(), kHistogramBit | kWaveformBit);
+
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+
+  std::vector<uint32_t> submitted_masks;
+  analyzer->on_submit = [&submitted_masks](const FinalDisplayFrameView&,
+                                           const ScopeRequest& request) {
+    submitted_masks.push_back(request.enabled_mask);
+  };
+  (void)controller.refreshSnapshot();
+  ASSERT_EQ(submitted_masks.size(), 1U);
+  EXPECT_EQ(submitted_masks.front(), kHistogramBit | kWaveformBit);
+
+  EXPECT_TRUE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(9), 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// Closing or collapsing the waveform card takes the waveform out of the mask and the snapshot;
+// the histogram card keeps its data.
+TEST(EditorScopeControllerTest, PlotLeavingTheMaskLeavesTheSnapshotWhileTheOtherPlotStays) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  ASSERT_TRUE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(9), 42, 3, 1));
+
+  controller.SetScopeMask(kHistogramBit);
+
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Waveform));
+  EXPECT_FALSE(controller.snapshot().waveform.valid);
+  EXPECT_TRUE(controller.has_snapshot());
+  // An analysis of the previous mask that completes now is not published.
+  EXPECT_FALSE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(10), 42, 3, 1));
+
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// With every scope card collapsed or closed, the scope neither polls nor stages frames.
+TEST(EditorScopeControllerTest, EmptyScopeMaskStopsPollingAndStagesNoFrame) {
+  auto                  analyzer = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  ASSERT_TRUE(timer->isActive());
+
+  controller.SetScopeMask(0U);
+  EXPECT_FALSE(timer->isActive());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  EXPECT_TRUE(analyzer->staged_inputs().empty());
+  EXPECT_FALSE(tap->GetCurrentScopeFrameView());
+
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetScopeMask(kWaveformBit);
+  EXPECT_TRUE(timer->isActive());
+  EXPECT_EQ(frame_requests, 1);
+  controller.set_visual_active(false);
 }
 
 }  // namespace alcedo::ui::test

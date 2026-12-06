@@ -1,0 +1,305 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: GPL-3.0-only
+//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QLatin1String>
+#include <QSettings>
+#include <utility>
+
+#include "edit/scope/scope_analyzer.hpp"
+
+namespace alcedo::ui {
+namespace {
+
+auto IsValidGain(int gain) -> bool { return gain == 1 || gain == 2; }
+
+}  // namespace
+
+EditorInspectCardsModel::EditorInspectCardsModel(QStringList available_types, QObject* parent)
+    : QAbstractListModel(parent) {
+  for (const QString& type : available_types) {
+    if (IsKnownType(type) && !available_types_.contains(type)) {
+      available_types_.push_back(type);
+    }
+  }
+  Load();
+  UpdateScopeMask();
+}
+
+auto EditorInspectCardsModel::IsKnownType(const QString& type) -> bool {
+  return type == QLatin1String(kNavigatorType) || type == QLatin1String(kHistogramType) ||
+         type == QLatin1String(kWaveformType) || type == QLatin1String(kRgbParadeType) ||
+         type == QLatin1String(kVectorscopeType);
+}
+
+auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint32_t {
+  if (type == QLatin1String(kHistogramType)) {
+    return static_cast<std::uint32_t>(alcedo::ScopeType::Histogram);
+  }
+  if (type == QLatin1String(kWaveformType)) {
+    return static_cast<std::uint32_t>(alcedo::ScopeType::Waveform);
+  }
+  return 0U;
+}
+
+auto EditorInspectCardsModel::DefaultCards() -> std::vector<Card> {
+  return {Card{QString::fromLatin1(kNavigatorType)}, Card{QString::fromLatin1(kHistogramType)}};
+}
+
+auto EditorInspectCardsModel::LayoutJson(const std::vector<Card>& cards, bool area_visible)
+    -> QString {
+  QJsonArray stored_cards;
+  for (const Card& card : cards) {
+    stored_cards.push_back(QJsonObject{
+        {QStringLiteral("type"), card.type},
+        {QStringLiteral("collapsed"), card.collapsed},
+        {QStringLiteral("gain"), card.gain},
+    });
+  }
+  const QJsonObject layout{
+      {QStringLiteral("version"), kLayoutVersion},
+      {QStringLiteral("visible"), area_visible},
+      {QStringLiteral("cards"), stored_cards},
+  };
+  return QString::fromUtf8(QJsonDocument(layout).toJson(QJsonDocument::Compact));
+}
+
+void EditorInspectCardsModel::Load() {
+  std::vector<Card> stored = DefaultCards();
+  bool              visible = true;
+
+  const QString text = QSettings{}.value(QLatin1String(kSettingKey)).toString();
+  if (!text.isEmpty()) {
+    QJsonParseError    error{};
+    const auto         document = QJsonDocument::fromJson(text.toUtf8(), &error);
+    const QJsonObject  layout   = document.object();
+    const QJsonValue   cards    = layout.value(QStringLiteral("cards"));
+    if (error.error == QJsonParseError::NoError && document.isObject() && cards.isArray()) {
+      visible = layout.value(QStringLiteral("visible")).toBool(true);
+      stored.clear();
+      for (const QJsonValue& value : cards.toArray()) {
+        const QJsonObject object = value.toObject();
+        Card              card;
+        card.type      = object.value(QStringLiteral("type")).toString();
+        card.collapsed = object.value(QStringLiteral("collapsed")).toBool(false);
+        const int gain = object.value(QStringLiteral("gain")).toInt(1);
+        card.gain      = IsValidGain(gain) ? gain : 1;
+        stored.push_back(std::move(card));
+      }
+    }
+  }
+
+  area_visible_ = visible;
+  cards_.clear();
+  for (Card& card : stored) {
+    if (static_cast<int>(cards_.size()) == kMaxCards) {
+      break;
+    }
+    if (!IsAvailable(card.type) || IsOpen(card.type)) {
+      continue;
+    }
+    cards_.push_back(std::move(card));
+  }
+}
+
+void EditorInspectCardsModel::Save() const {
+  QSettings{}.setValue(QLatin1String(kSettingKey), LayoutJson(cards_, area_visible_));
+}
+
+void EditorInspectCardsModel::UpdateScopeMask() {
+  uint mask = 0U;
+  for (const Card& card : cards_) {
+    if (!card.collapsed) {
+      mask |= ScopeMaskOfType(card.type);
+    }
+  }
+  if (mask == scope_mask_) {
+    return;
+  }
+  scope_mask_ = mask;
+  emit ScopeMaskChanged();
+}
+
+auto EditorInspectCardsModel::IsAvailable(const QString& type) const -> bool {
+  return available_types_.contains(type);
+}
+
+auto EditorInspectCardsModel::IsOpen(const QString& type) const -> bool {
+  for (const Card& card : cards_) {
+    if (card.type == type) {
+      return true;
+    }
+  }
+  return false;
+}
+
+auto EditorInspectCardsModel::IsValidIndex(int index) const -> bool {
+  return index >= 0 && index < count();
+}
+
+auto EditorInspectCardsModel::rowCount(const QModelIndex& parent) const -> int {
+  return parent.isValid() ? 0 : count();
+}
+
+auto EditorInspectCardsModel::data(const QModelIndex& index, int role) const -> QVariant {
+  if (!index.isValid() || !IsValidIndex(index.row())) {
+    return {};
+  }
+  const Card& card = cards_[static_cast<std::size_t>(index.row())];
+  switch (role) {
+    case kTypeRole:
+      return card.type;
+    case kCollapsedRole:
+      return card.collapsed;
+    case kGainRole:
+      return card.gain;
+    default:
+      return {};
+  }
+}
+
+auto EditorInspectCardsModel::roleNames() const -> QHash<int, QByteArray> {
+  return {
+      {kTypeRole, QByteArrayLiteral("cardType")},
+      {kCollapsedRole, QByteArrayLiteral("collapsed")},
+      {kGainRole, QByteArrayLiteral("gain")},
+  };
+}
+
+void EditorInspectCardsModel::setAreaVisible(bool visible) {
+  if (area_visible_ == visible) {
+    return;
+  }
+  area_visible_ = visible;
+  Save();
+  emit AreaVisibleChanged();
+}
+
+auto EditorInspectCardsModel::can_add_card() const -> bool {
+  if (count() >= kMaxCards) {
+    return false;
+  }
+  for (const QString& type : available_types_) {
+    if (!IsOpen(type)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+auto EditorInspectCardsModel::open_types() const -> QStringList {
+  QStringList types;
+  types.reserve(count());
+  for (const Card& card : cards_) {
+    types.push_back(card.type);
+  }
+  return types;
+}
+
+bool EditorInspectCardsModel::addCard(const QString& type) {
+  if (count() >= kMaxCards || !IsAvailable(type) || IsOpen(type)) {
+    return false;
+  }
+  const int row = count();
+  beginInsertRows(QModelIndex(), row, row);
+  cards_.push_back(Card{type});
+  endInsertRows();
+  Save();
+  emit LayoutChanged();
+  UpdateScopeMask();
+  return true;
+}
+
+bool EditorInspectCardsModel::setCardType(int index, const QString& type) {
+  if (!IsValidIndex(index) || !IsAvailable(type)) {
+    return false;
+  }
+  Card& card = cards_[static_cast<std::size_t>(index)];
+  if (card.type == type) {
+    return true;
+  }
+  if (IsOpen(type)) {
+    return false;
+  }
+  card.type = type;
+  card.gain = 1;
+  const QModelIndex changed = this->index(index);
+  emit dataChanged(changed, changed, {kTypeRole, kGainRole});
+  Save();
+  emit LayoutChanged();
+  UpdateScopeMask();
+  return true;
+}
+
+bool EditorInspectCardsModel::moveCard(int from, int to) {
+  if (!IsValidIndex(from) || !IsValidIndex(to)) {
+    return false;
+  }
+  if (from == to) {
+    return true;
+  }
+  // beginMoveRows names the row before which the moved row lands, in the old order.
+  const int destination = to > from ? to + 1 : to;
+  if (!beginMoveRows(QModelIndex(), from, from, QModelIndex(), destination)) {
+    return false;
+  }
+  Card moved = std::move(cards_[static_cast<std::size_t>(from)]);
+  cards_.erase(cards_.begin() + from);
+  cards_.insert(cards_.begin() + to, std::move(moved));
+  endMoveRows();
+  Save();
+  emit LayoutChanged();
+  return true;
+}
+
+bool EditorInspectCardsModel::setCardCollapsed(int index, bool collapsed) {
+  if (!IsValidIndex(index)) {
+    return false;
+  }
+  Card& card = cards_[static_cast<std::size_t>(index)];
+  if (card.collapsed == collapsed) {
+    return true;
+  }
+  card.collapsed            = collapsed;
+  const QModelIndex changed = this->index(index);
+  emit dataChanged(changed, changed, {kCollapsedRole});
+  Save();
+  UpdateScopeMask();
+  return true;
+}
+
+bool EditorInspectCardsModel::removeCard(int index) {
+  if (!IsValidIndex(index)) {
+    return false;
+  }
+  beginRemoveRows(QModelIndex(), index, index);
+  cards_.erase(cards_.begin() + index);
+  endRemoveRows();
+  Save();
+  emit LayoutChanged();
+  UpdateScopeMask();
+  return true;
+}
+
+bool EditorInspectCardsModel::setCardGain(int index, int gain) {
+  if (!IsValidIndex(index) || !IsValidGain(gain)) {
+    return false;
+  }
+  Card& card = cards_[static_cast<std::size_t>(index)];
+  if (card.gain == gain) {
+    return true;
+  }
+  card.gain                 = gain;
+  const QModelIndex changed = this->index(index);
+  emit dataChanged(changed, changed, {kGainRole});
+  Save();
+  return true;
+}
+
+}  // namespace alcedo::ui

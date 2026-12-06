@@ -27,7 +27,8 @@ EditorScopeController::EditorScopeController(std::shared_ptr<alcedo::IScopeAnaly
       frame_tap_(std::make_unique<alcedo::FinalDisplayFrameTapSink>(nullptr, analyzer_)),
       poll_timer_(this) {
   // Scope is secondary UI. Keep it bounded and submit it away from the
-  // display render deadline; only the active plot is calculated.
+  // display render deadline; only the plots of the mask are calculated. The
+  // editor session replaces this mask with the one of the Inspect cards.
   request_.enabled_mask    = kHistogramScopeMask;
   request_.waveform_width  = 320;
   request_.waveform_height = 160;
@@ -68,9 +69,10 @@ void EditorScopeController::set_visual_active(bool active) {
 }
 
 void EditorScopeController::updatePolling() {
-  // visual_active_ is the panel's value; only the panel writes it. The scope
-  // polls while the panel is shown and the session has an image.
-  const bool polling = visual_active_ && image_identity_ != 0;
+  // visual_active_ is the card area's value; only the card area writes it. The
+  // scope polls while the card area is shown, the session has an image, and an
+  // expanded card shows a plot.
+  const bool polling = visual_active_ && image_identity_ != 0 && request_.enabled_mask != 0U;
   frame_tap_->SetScopeActive(polling);
   if (!polling) {
     poll_timer_.stop();
@@ -79,25 +81,53 @@ void EditorScopeController::updatePolling() {
   }
 }
 
-void EditorScopeController::set_active_view(int view) {
-  const int normalized = std::clamp(view, 0, 1);
-  if (active_view_ == normalized) {
+void EditorScopeController::SetScopeMask(uint mask) {
+  const auto next_mask = static_cast<std::uint32_t>(mask);
+  if (request_.enabled_mask == next_mask) {
     return;
   }
-  active_view_          = normalized;
-  request_.enabled_mask = active_view_ == 0 ? kHistogramScopeMask : kWaveformScopeMask;
+  const std::uint32_t removed = request_.enabled_mask & ~next_mask;
+  const std::uint32_t added   = next_mask & ~request_.enabled_mask;
+  request_.enabled_mask       = next_mask;
+  // An analysis of the previous mask that is still in flight is not published.
   ++request_revision_;
   frame_tap_->SetScopeRequest(request_);
-  clearSnapshot();
-  emit ActiveViewChanged();
-  emit FrameRequested();
+  if ((removed & kHistogramScopeMask) != 0U) {
+    snapshot_.histogram = {};
+  }
+  if ((removed & kWaveformScopeMask) != 0U) {
+    snapshot_.waveform = {};
+  }
+  // Submit the staged frame again with the new mask at the next poll.
+  last_scheduled_display_generation_ = 0;
+  last_scheduled_frame_id_           = 0;
+  updatePolling();
+  emit ScopeMaskChanged();
+  if (removed != 0U) {
+    emit SnapshotChanged();
+  }
+  if (added != 0U) {
+    emit FrameRequested();
+  }
+}
+
+auto EditorScopeController::has_plot(alcedo::ScopeType type) const -> bool {
+  if (snapshot_.generation == 0 ||
+      (request_.enabled_mask & static_cast<std::uint32_t>(type)) == 0U) {
+    return false;
+  }
+  switch (type) {
+    case alcedo::ScopeType::Histogram:
+      return snapshot_.histogram.valid;
+    case alcedo::ScopeType::Waveform:
+      return snapshot_.waveform.valid;
+    default:
+      return false;
+  }
 }
 
 auto EditorScopeController::has_snapshot() const -> bool {
-  if (snapshot_.generation == 0) {
-    return false;
-  }
-  return active_view_ == 0 ? snapshot_.histogram.valid : snapshot_.waveform.valid;
+  return has_plot(alcedo::ScopeType::Histogram) || has_plot(alcedo::ScopeType::Waveform);
 }
 
 void EditorScopeController::SetDownstreamSink(alcedo::IFrameSink* sink) {

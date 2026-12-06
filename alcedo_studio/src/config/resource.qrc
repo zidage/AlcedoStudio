@@ -114,6 +114,8 @@
     <file>panel_icons/update.svg</file>
     <file>panel_icons/keyboard.svg</file>
     <file>panel_icons/close.svg</file>
+    <file>panel_icons/inspect.svg</file>
+    <file>panel_icons/grip-vertical.svg</file>
     <file>panel_icons/lock.svg</file>
     <file>panel_icons/eye.svg</file>
     <file>panel_icons/eye-off.svg</file>

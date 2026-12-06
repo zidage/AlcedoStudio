@@ -243,8 +243,10 @@ void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameV
   // Stage a stable, analyzer-owned copy NOW on the render thread, while the
   // pipeline source (result_ptr / stream) is still valid. The deferred poll
   // later analyzes this staged frame instead of the pipeline's reused scratch.
+  // An empty mask (no expanded scope card, #1379) stages nothing; a plot that joins the mask
+  // asks for a scope refresh frame.
   FinalDisplayFrameView staged_frame;
-  if (scope_analyzer_ && scope_update_allowed && stamped_frame) {
+  if (scope_analyzer_ && scope_update_allowed && stamped_frame && request.enabled_mask != 0U) {
     staged_frame = scope_analyzer_->StageFrame(stamped_frame, request);
   }
 
