@@ -124,8 +124,15 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
   /// AutomationHeadlessSessionTest and VulkanStartCheckGpuTest cover the check. On the macOS CI
   /// runner (a paravirtual GPU) one check takes 20 to 30 s, at its time limit (#1432).
   void SaveVulkanStartCheckPass() const {
-    // The host reads <settings dir>/<organization>/<application>.ini (QSettings::IniFormat).
-    QSettings settings(QDir(root_).filePath(QStringLiteral("settings/Alcedo/Alcedo.ini")),
+    // The host reads <settings dir>/<organization>/<application>.ini (QSettings::IniFormat). On
+    // macOS a default QSettings names the folder by the organization domain.
+#ifdef __APPLE__
+    const QString organization_folder = QStringLiteral("alcedo.app");
+#else
+    const QString organization_folder = QStringLiteral("Alcedo");
+#endif
+    QSettings settings(QDir(root_).filePath(QStringLiteral("settings/%1/Alcedo.ini")
+                                                .arg(organization_folder)),
                        QSettings::IniFormat);
     editor_rhi::VulkanStartCheckPass pass;
     pass.driver_identity = editor_rhi::CurrentGpuDriverIdentity();
