@@ -113,19 +113,12 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # set(BUILD_STATIC_LIBS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(APPLE)
-    set(ALCEDO_ENABLE_CUDA_DEFAULT OFF)
-    set(ALCEDO_ENABLE_METAL_DEFAULT ON)
-    set(ALCEDO_ENABLE_OPENCL_DEFAULT OFF)
-else()
-    set(ALCEDO_ENABLE_CUDA_DEFAULT ON)
-    set(ALCEDO_ENABLE_METAL_DEFAULT OFF)
-    set(ALCEDO_ENABLE_OPENCL_DEFAULT ON)
-endif()
-
-option(ALCEDO_ENABLE_CUDA "Enable CUDA-accelerated pipeline backends when CUDA is available." ${ALCEDO_ENABLE_CUDA_DEFAULT})
-option(ALCEDO_ENABLE_METAL "Enable Metal-accelerated pipeline backends when building on Apple platforms." ${ALCEDO_ENABLE_METAL_DEFAULT})
-option(ALCEDO_ENABLE_OPENCL "Enable OpenCL support when the OpenCL SDK/ICD loader is available." ${ALCEDO_ENABLE_OPENCL_DEFAULT})
+# Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
+# CUDA, OpenCL, and Metal compute are OFF on each platform (phase VO6, #1413). Their code stays in
+# the tree until the archive phases VO7 to VO9; an option set ON builds that backend again.
+option(ALCEDO_ENABLE_CUDA "Compile the deprecated CUDA backend when the CUDA toolkit is available." OFF)
+option(ALCEDO_ENABLE_METAL "Compile the deprecated Metal compute backend on Apple platforms." OFF)
+option(ALCEDO_ENABLE_OPENCL "Compile the deprecated OpenCL backend when the OpenCL SDK/ICD loader is available." OFF)
 option(ALCEDO_ENABLE_BRUSH_MASK
        "Compile the detached Brush mask module (model, overlay geometry, sampling); not part of the shipped product."
        OFF)
@@ -457,20 +450,13 @@ elseif(ALCEDO_ENABLE_OPENCL)
 endif()
 
 # Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
-# ON by default on Windows (user decision 2026-11-28) and on macOS (user decision 2026-11-30,
-# phase VK24: Vulkan through MoltenVK, next to Metal). The Linux build has no Vulkan path yet, so
-# the option is OFF there. The build needs slangc and spirv-val of the Vulkan SDK, volk, and
-# VulkanMemoryAllocator: vcpkg on Windows; on macOS Homebrew (vulkan-volk, molten-vk,
-# spirv-tools) and scripts/install_vulkan_tools_macos.sh (Slang and VMA) in ALCEDO_VULKAN_TOOLS_DIR.
+# ON on each platform: Vulkan is the only product backend (#1408, phase VO6). The build needs
+# slangc and spirv-val of the Vulkan SDK, volk, and VulkanMemoryAllocator: vcpkg on Windows; on
+# macOS Homebrew (vulkan-volk, molten-vk, spirv-tools) and scripts/install_vulkan_tools_macos.sh
+# (Slang and VMA) in ALCEDO_VULKAN_TOOLS_DIR; on Linux scripts/install_vulkan_tools_linux.sh.
 # volk loads the Vulkan loader (or the MoltenVK of a macOS package) at run time, so the build does
 # not link it.
-if(WIN32 OR APPLE)
-    set(_alcedo_vulkan_default ON)
-else()
-    set(_alcedo_vulkan_default OFF)
-endif()
-option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ${_alcedo_vulkan_default})
-unset(_alcedo_vulkan_default)
+option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ON)
 set(ALCEDO_VULKAN_TOOLS_DIR "$ENV{ALCEDO_VULKAN_TOOLS_DIR}" CACHE PATH
     "macOS: folder of scripts/install_vulkan_tools_macos.sh (slang/ and vma/).")
 set(ALCEDO_VULKAN_ENABLED OFF)
@@ -1067,6 +1053,8 @@ endfunction()
 
 function(alcedo_install_metal_runtime_libs destination)
     if(NOT ALCEDO_METAL_ENABLED)
+        # The build tree bundle can keep the metallib folder of an earlier Metal build (#1413).
+        install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}\")")
         return()
     endif()
     if(NOT ALCEDO_METAL_RUNTIME_LIBS)

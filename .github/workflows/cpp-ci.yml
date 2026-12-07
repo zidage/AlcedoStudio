@@ -68,8 +68,8 @@ jobs:
       - name: Check std::jthread
         run: python3 scripts/check_std_jthread.py
 
-  macos-arm-metal:
-    name: macOS arm64 Metal
+  macos-arm-vulkan:
+    name: macOS arm64 Vulkan
     runs-on: macos-15
     timeout-minutes: 120
     env:
@@ -104,7 +104,7 @@ jobs:
           # grpc + protobuf: required by the semantic search proto codegen under
           # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
           brew install cmake ninja qt opencv opencolorio exiv2 glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
-          # The Vulkan backend through MoltenVK (#1036, VK24); ALCEDO_ENABLE_VULKAN is ON by default.
+          # The Vulkan backend through MoltenVK (#1036, VK24), the only backend of the build (#1413).
           brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
 
       - name: Install Vulkan tools
@@ -196,7 +196,7 @@ jobs:
 
       - name: Configure
         run: |
-          cmake --preset macos_arm_metal_ci \
+          cmake --preset macos_arm_vulkan_ci \
             -DDUCKDB_INC="${ALCEDO_DUCKDB_INC}" \
             -DDUCKDB_LIB="${ALCEDO_DUCKDB_LIB}" \
             -DALCEDO_DUCKDB_VSS_EXTENSION="${ALCEDO_DUCKDB_VSS_EXTENSION}" \
@@ -205,14 +205,14 @@ jobs:
 
       - name: Build CI targets
         id: build
-        run: cmake --build --preset macos_arm_metal_ci --parallel 4
+        run: cmake --build --preset macos_arm_vulkan_ci --parallel 4
 
       - name: Record test start time
         # Crash reports written after this file are the reports of the test step.
         run: touch "${RUNNER_TEMP}/alcedo-test-start"
 
       - name: Test
-        run: ctest --preset macos_arm_metal_ci --output-on-failure
+        run: ctest --preset macos_arm_vulkan_ci --output-on-failure
 
       # The file management fuzz (#1188, #1193): 20 minutes over the watcher-off and watcher-on
       # modes and one hdiutil volume sequence, with the build tree of this job. Only the
@@ -227,7 +227,7 @@ jobs:
           FUZZ_STEPS: ${{ inputs.steps }}
           FUZZ_MODE: ${{ inputs.mode }}
           FUZZ_INJECT_FAILURE: ${{ inputs.inject_failure }}
-        run: bash scripts/file_fuzz/ci_run.sh build/macos-arm-metal-ci
+        run: bash scripts/file_fuzz/ci_run.sh build/macos-arm-vulkan-ci
 
       - name: Upload file management fuzz failure
         if: ${{ always() && (steps.file_fuzz.outcome == 'failure' || steps.file_fuzz.outcome == 'cancelled') }}
@@ -235,15 +235,15 @@ jobs:
         with:
           name: file-fuzz-failure
           path: |
-            build/macos-arm-metal-ci/file-fuzz/*/ops.jsonl
-            build/macos-arm-metal-ci/file-fuzz/*/steps.jsonl
-            build/macos-arm-metal-ci/file-fuzz/*/summary.json
-            build/macos-arm-metal-ci/file-fuzz/*/failure.json
-            build/macos-arm-metal-ci/file-fuzz/*/logs/
-            build/macos-arm-metal-ci/file-fuzz/*/project/
-            build/macos-arm-metal-ci/file-fuzz/*/shrink/shrunk.jsonl
-            build/macos-arm-metal-ci/file-fuzz/*/confirm/failure.json
-            build/macos-arm-metal-ci/file-fuzz/*/confirm/logs/
+            build/macos-arm-vulkan-ci/file-fuzz/*/ops.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/steps.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/summary.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/failure.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/logs/
+            build/macos-arm-vulkan-ci/file-fuzz/*/project/
+            build/macos-arm-vulkan-ci/file-fuzz/*/shrink/shrunk.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/confirm/failure.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/confirm/logs/
           if-no-files-found: ignore
 
       # Storage concurrent access (#809) with ThreadSanitizer on the first-party code. The tree
@@ -275,7 +275,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: automation-failures
-          path: build/macos-arm-metal-ci/automation-failures/
+          path: build/macos-arm-vulkan-ci/automation-failures/
           if-no-files-found: ignore
 
       - name: Collect native crash reports
@@ -287,7 +287,7 @@ jobs:
           set -euo pipefail
           # ReportCrash writes a report a few seconds after the process ends.
           sleep 10
-          dest="build/macos-arm-metal-ci/native-crash-reports"
+          dest="build/macos-arm-vulkan-ci/native-crash-reports"
           mkdir -p "${dest}"
           for dir in "${HOME}/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
             if [ -d "${dir}" ]; then
@@ -303,5 +303,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-crash-reports
-          path: build/macos-arm-metal-ci/native-crash-reports/
+          path: build/macos-arm-vulkan-ci/native-crash-reports/
           if-no-files-found: ignore

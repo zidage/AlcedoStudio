@@ -35,7 +35,9 @@ If the requested path cannot be implemented, **fail with the real error** and st
 Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
 `docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
 Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). CUDA, OpenCL, and
-Metal compute leave the build in the phases of that plan.
+Metal compute leave the build in the phases of that plan. Their options (`ALCEDO_ENABLE_CUDA`,
+`ALCEDO_ENABLE_OPENCL`, `ALCEDO_ENABLE_METAL`) are OFF by default and in each preset (#1413); their
+code stays in the tree until its archive phase.
 
 - A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
   implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
@@ -437,7 +439,7 @@ These rules come from the Windows development machine. They apply to every agent
 - Use only these presets: `win_debug` and `win_release` on Windows, `macos_debug` and
   `macos_release` on macOS. Each has one fixed build directory (`build/debug`, `build/release`,
   `build/macos-debug`, `build/macos-release`). Build there, and rebuild incrementally.
-- Do not use `win_release_test`, `macos_debug_tests`, `macos_arm_metal_ci`, or a new preset or
+- Do not use `win_release_test`, `macos_debug_tests`, `macos_arm_vulkan_ci`, or a new preset or
   build directory without a good reason (for example, the user asks for it). A new build directory
   builds the whole tree again. On Windows this includes gRPC, about 3000 extra steps.
 - Sanitizer runs use `win_debug_asan` (`build/debug-asan`, MSVC AddressSanitizer) and

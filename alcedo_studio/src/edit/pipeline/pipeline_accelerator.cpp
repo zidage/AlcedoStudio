@@ -68,6 +68,21 @@ void PrepareExplicitVulkanRuntime() {
 #endif
 }
 
+// TestDefault with no other compiled backend (#1413): the build compiles Vulkan only, so a test
+// executor without a backend renders on Vulkan. #488 removes TestDefault.
+auto TryVulkanRuntime() -> bool {
+#ifdef HAVE_VULKAN
+  try {
+    PrepareExplicitVulkanRuntime();
+    return true;
+  } catch (...) {
+    return false;
+  }
+#else
+  return false;
+#endif
+}
+
 [[noreturn]] void ThrowUnavailableBackend(std::string_view backend) {
   throw std::runtime_error("Requested accelerator backend is unavailable: " + std::string(backend) +
                            ".");
@@ -115,7 +130,7 @@ auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBa
 #ifdef HAVE_METAL
       return GpuBackendKind::Metal;
 #else
-      return GpuBackendKind::None;
+      return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
 #endif
 #else
       if (TryOpenClRuntime()) {
@@ -127,7 +142,7 @@ auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBa
 #ifdef HAVE_METAL
       return GpuBackendKind::Metal;
 #else
-      return GpuBackendKind::None;
+      return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
 #endif
 #endif
   }

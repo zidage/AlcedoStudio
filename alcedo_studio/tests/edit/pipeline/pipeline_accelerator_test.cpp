@@ -18,17 +18,17 @@
 namespace alcedo {
 namespace {
 
-// The test default keeps the tests that name no backend on OpenCL (#488).
-TEST(PipelineAcceleratorTest, TestDefaultOnWindowsDoesNotResolveToVulkan) {
-#if defined(_WIN32)
-  EXPECT_NE(ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault),
-            GpuBackendKind::Vulkan);
-#ifdef HAVE_VULKAN
-  // The test default does not create the Vulkan context either.
-  EXPECT_FALSE(vulkan::VulkanContext::IsCreated());
-#endif
+// The build compiles Vulkan only (#1413): the tests that name no backend render on Vulkan. A build
+// with a deprecated backend keeps that backend as the test default. #488 removes the test default.
+TEST(PipelineAcceleratorTest, TestDefaultResolvesToVulkanWhenNoOtherBackendIsCompiled) {
+#if defined(HAVE_CUDA) || defined(HAVE_OPENCL) || defined(HAVE_METAL)
+  GTEST_SKIP() << "This build compiles a deprecated backend; the test default prefers it.";
+#elif !defined(HAVE_VULKAN)
+  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF).";
 #else
-  GTEST_SKIP() << "The test default selects Vulkan nowhere; this test covers the Windows rule.";
+  EXPECT_EQ(ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault),
+            GpuBackendKind::Vulkan);
+  EXPECT_TRUE(vulkan::VulkanContext::IsCreated());
 #endif
 }
 

@@ -118,53 +118,42 @@ cmd /c scripts\msvc_env.cmd --build --preset win_release_test --parallel 8
 ctest --preset win_release_test
 ```
 
-## Linux (Wayland + OpenCL) / Linux（Wayland + OpenCL）
+## Linux (Vulkan) / Linux（Vulkan）
 
-Linux uses the GPU processing pipeline. Install an OpenCL ICD for your GPU and
-check `clinfo -l` before you start the app. A CPU-only OpenCL runtime is not a
-supported processing backend. Startup reports an error if no usable GPU exists.
+Linux renders with Vulkan and shows the editor with Qt Quick on Vulkan. The GPU
+driver must give Vulkan 1.3; check `vulkaninfo --summary` before you start the
+app. A start without a usable Vulkan device ends with an error dialog.
 
 Install the development packages for Qt 6 (including private GUI headers and
-ShaderTools), OpenCL, OpenGL, OpenCV, Eigen, Exiv2, OpenImageIO, OpenColorIO,
-DuckDB, LittleCMS2, xxHash, highway, LibArchive, libjpeg-turbo, GLib, and OpenMP.
-Use CMake, Ninja, and a C++20 compiler. The project builds Lensfun from its git
-submodule and uses its modern C API. Do not install system Lensfun as a substitute.
+ShaderTools), OpenCV, Eigen, Exiv2, OpenImageIO, OpenColorIO, DuckDB, LittleCMS2,
+xxHash, highway, LibArchive, libjpeg-turbo, GLib, and OpenMP, and the Vulkan
+packages of the distribution: volk, the Vulkan headers, the Vulkan loader, and
+spirv-tools. Use CMake, Ninja, and a C++20 compiler. The project builds Lensfun
+from its git submodule and uses its modern C API. Do not install system Lensfun
+as a substitute.
+
+`scripts/install_vulkan_tools_linux.sh` installs Slang and VulkanMemoryAllocator
+into one folder; `ALCEDO_VULKAN_TOOLS_DIR` names that folder for the configure.
 
 Initialize the submodules, including QuickQanava without its nested submodules:
 
 ```bash
 git submodule update --init alcedo_studio/src/third_party/lensfun alcedo_studio/src/third_party/QuickQanava
 git submodule update --init --recursive alcedo_studio/src/third_party/libraw alcedo_studio/src/third_party/libultrahdr alcedo_studio/src/third_party/grpc alcedo_studio/src/third_party/protobuf
-cmake --preset linux_opencl_debug
-cmake --build --preset linux_opencl_debug_app
-QT_QPA_PLATFORM=wayland ./build/linux-opencl-debug/alcedo_studio/src/ui/alcedo_main/alcedo_main --editor-backend=opencl
+scripts/install_vulkan_tools_linux.sh "$HOME/vulkan_tools"
+export ALCEDO_VULKAN_TOOLS_DIR="$HOME/vulkan_tools"
+cmake --preset linux_release
+cmake --build --preset linux_release --target alcedo_main
+QT_QPA_PLATFORM=wayland ./build/linux-release/alcedo_studio/src/ui/alcedo_main/alcedo_main
 ```
 
-Both Linux build presets use four parallel jobs. For a DuckDB release archive
-with a flat directory layout, append `-DDUCKDB_INC=/path/to/duckdb` and
-`-DDUCKDB_LIB=/path/to/duckdb/libduckdb.so` to the configure command. For an
-installed dependency prefix, use `-DCMAKE_PREFIX_PATH=/path/to/prefix`.
+For a DuckDB release archive with a flat directory layout, append
+`-DDUCKDB_INC=/path/to/duckdb` and `-DDUCKDB_LIB=/path/to/duckdb/libduckdb.so`
+to the configure command. For an installed dependency prefix, use
+`-DCMAKE_PREFIX_PATH=/path/to/prefix`.
 
-Wayland uses EGL for native graphics integration. Use `QT_QPA_PLATFORM=wayland`
-to select the native Wayland Qt plugin. X11/GLX is also supported.
-
-Frame transfer is selected automatically. The editor uses OpenCL/OpenGL sharing
-when available through EGL or GLX. Otherwise, the GPU produces the final RGBA32F
-image and mask coverage, then the editor reads these pixels back and uploads them
-to Qt Quick textures. This transfer path has no user setting and does not enable
-CPU image processing. The scope analyzer retains its GPU input.
-
-To build and run the focused presentation tests:
-
-```bash
-cmake --preset linux_opencl_debug -DALCEDO_BUILD_TESTS=ON -DALCEDO_BUILD_TESTS_BY_DEFAULT=OFF
-cmake --build --preset linux_opencl_debug --target OpenClGpuSelectionTest EditorViewportSuspensionTest GpuDagOpenClDrtProductTest MaskCoveragePresentationTest MaskCoverageHostUploadTest
-./build/linux-opencl-debug/alcedo_studio/tests/OpenClGpuSelectionTest
-QT_QPA_PLATFORM=offscreen ./build/linux-opencl-debug/alcedo_studio/tests/ui/EditorViewportSuspensionTest
-ALCEDO_TEST_EDITOR_BACKEND=opencl QT_QPA_PLATFORM=wayland ./build/linux-opencl-debug/alcedo_studio/tests/ui/MaskCoveragePresentationTest
-ALCEDO_TEST_EDITOR_BACKEND=opencl QT_QPA_PLATFORM=wayland ./build/linux-opencl-debug/alcedo_studio/tests/MaskCoverageHostUploadTest
-./build/linux-opencl-debug/alcedo_studio/tests/edit/GpuDagOpenClDrtProductTest --gtest_filter='OpenClRendererFixture.*Present*:OpenClRendererFixture.OpenClScopeTap*'
-```
+`scripts/package_linux_appimage.sh` builds the AppImage from the same preset, and
+`scripts/verify_linux_appimage.sh` checks it.
 
 ## 4) macOS (Metal + presets) / macOS（Metal + 预设）
 
@@ -310,8 +299,10 @@ Runtime resolution: Metal loads metallibs from the compile-time path first, then
 
 | Option | English | 中文 |
 | --- | --- | --- |
-| `ALCEDO_ENABLE_CUDA` | Enable CUDA backend when toolkit is available. | 当工具链可用时启用 CUDA 后端。 |
-| `ALCEDO_ENABLE_METAL` | Enable Metal backend on Apple platforms. | 在 Apple 平台启用 Metal 后端。 |
+| `ALCEDO_ENABLE_VULKAN` | Vulkan backend, the only product backend. Default ON. | Vulkan 后端，唯一的产品后端。默认 ON。 |
+| `ALCEDO_ENABLE_CUDA` | Deprecated CUDA backend. Default OFF; the code leaves the tree in a later phase (#1408). | 已弃用的 CUDA 后端。默认 OFF；代码在后续阶段移出（#1408）。 |
+| `ALCEDO_ENABLE_OPENCL` | Deprecated OpenCL backend. Default OFF; the code leaves the tree in a later phase (#1408). | 已弃用的 OpenCL 后端。默认 OFF；代码在后续阶段移出（#1408）。 |
+| `ALCEDO_ENABLE_METAL` | Deprecated Metal compute backend. Default OFF; the macOS editor display uses Metal without it. | 已弃用的 Metal 计算后端。默认 OFF；macOS 编辑器显示不依赖它使用 Metal。 |
 | `ALCEDO_BUILD_TESTS` | Build tests/demos. | 构建测试与示例。 |
 | `ALCEDO_DEPLOY_SOFTWARE_OPENGL` | Bundle `opengl32sw.dll` during Windows deploy. | Windows 部署时打包 `opengl32sw.dll`。 |
 | `ALCEDO_QT_DEPLOY_TOOL_OPTIONS` | Semicolon-separated options passed to Qt deploy tool. | 传递给 Qt 部署工具的分号分隔参数。 |

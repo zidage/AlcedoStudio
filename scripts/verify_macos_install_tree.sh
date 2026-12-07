@@ -3,14 +3,13 @@ set -euo pipefail
 
 install_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/install"
 bundle_name="AlcedoStudio"
-skip_metal_assets=0
 skip_vulkan_assets=0
 require_film_print_resources=0
 
 usage() {
   cat <<USAGE
-Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-metal-asset-check]
-          [--skip-vulkan-asset-check] [--require-film-print-resources]
+Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-vulkan-asset-check]
+          [--require-film-print-resources]
 
 Verify that the macOS .app install tree contains the payload needed on a clean user Mac.
 USAGE
@@ -25,10 +24,6 @@ while [[ $# -gt 0 ]]; do
     --bundle-name)
       bundle_name="$2"
       shift 2
-      ;;
-    --skip-metal-asset-check)
-      skip_metal_assets=1
-      shift
       ;;
     --skip-vulkan-asset-check)
       skip_vulkan_assets=1
@@ -166,17 +161,11 @@ done
 assert_min_size "${macos_dir}/config/models/bayer.safetensors" 10240
 assert_min_size "${macos_dir}/config/models/xtrans.safetensors" 10240
 
-if [[ "$skip_metal_assets" -eq 0 ]]; then
-  metal_dir="${resources_dir}/metallib"
-  assert_dir "$metal_dir"
-  # The legacy fused edit pipeline metallib is archived (G10.10) and must not be packaged.
-  if [[ -e "${metal_dir}/fused_pipeline.metallib" ]]; then
-    fail "legacy fused pipeline metallib is packaged: ${metal_dir}/fused_pipeline.metallib"
-  fi
-  # The build targets own the inventory and hashes. Load each installed library
-  # and create every compute pipeline before accepting the bundle.
-  assert_executable "${macos_dir}/alcedo-gpu-check"
-  PATH=/usr/bin:/bin:/usr/sbin:/sbin "${macos_dir}/alcedo-gpu-check" --metal
+# Vulkan is the only backend (#1408). The build leaves out the Metal compute backend since #1413,
+# so the bundle holds no metallib.
+metallib_files="$(find "$macos_dir" "$resources_dir" -name '*.metallib' -print)"
+if [[ -e "${resources_dir}/metallib" || -n "$metallib_files" ]]; then
+  fail "Metal compute files are in the bundle: ${resources_dir}/metallib ${metallib_files}"
 fi
 
 if [[ "$skip_vulkan_assets" -eq 0 ]]; then

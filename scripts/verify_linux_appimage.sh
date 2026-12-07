@@ -68,6 +68,8 @@ for file in "${required_files[@]}"; do
 done
 compgen -G "${bin_dir}/vulkan/*.spv" >/dev/null || fail "no Vulkan kernel module in usr/bin/vulkan"
 compgen -G "${bin_dir}/vulkan/*.kernels" >/dev/null || fail "no Vulkan kernel list in usr/bin/vulkan"
+# Vulkan is the only backend (#1408): the build leaves out OpenCL since #1413.
+[[ ! -e "${bin_dir}/opencl" ]] || fail "the OpenCL program sources are in the AppImage: usr/bin/opencl"
 cmake "-DALCEDO_FILM_PRINT_RESOURCE_DIR=${bin_dir}/config/film_print" \
   -P "$(dirname "${BASH_SOURCE[0]}")/cmake/verify_film_print_resources.cmake"
 

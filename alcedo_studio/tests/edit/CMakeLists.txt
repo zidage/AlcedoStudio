@@ -405,8 +405,8 @@ if(ALCEDO_VULKAN_ENABLED)
   add_dependencies(VulkanBackendErrorTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanBackendErrorTest TEST_PREFIX "VulkanBackendErrorTest."
     DISCOVERY_TIMEOUT 60
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
-  alcedo_register_test_target(VulkanBackendErrorTest gpu)
+    PROPERTIES LABELS "ci_vulkan_runtime;gpu;edit;runtime;vulkan")
+  alcedo_register_test_target(VulkanBackendErrorTest gpu ci_vulkan)
 
   # The stage times of a full-resolution export on Vulkan (#1283). A measurement tool for the
   # Release build with its own arguments; not a ctest test.
@@ -974,7 +974,7 @@ if(ALCEDO_METAL_ENABLED)
   add_dependencies(GpuDagMetalWorkspaceTest MetalUtilsShaders)
   gtest_discover_tests(GpuDagMetalWorkspaceTest TEST_PREFIX "GpuDagMetalWorkspaceTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalWorkspaceTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalWorkspaceTest gpu)
 
   add_executable(GpuDagMetalDevelopTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/metal_develop_test.cpp
@@ -991,7 +991,7 @@ if(ALCEDO_METAL_ENABLED)
   add_dependencies(GpuDagMetalDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
   gtest_discover_tests(GpuDagMetalDevelopTest TEST_PREFIX "GpuDagMetalDevelopTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDevelopTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalDevelopTest gpu)
 
   add_executable(GpuDagMetalGradeTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/metal_grade_test.cpp
@@ -1018,7 +1018,7 @@ if(ALCEDO_METAL_ENABLED)
   endif()
   gtest_discover_tests(GpuDagMetalGradeTest TEST_PREFIX "GpuDagMetalGradeTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalGradeTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalGradeTest gpu)
 
   add_executable(GpuDagMetalDrtTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/metal_drt_test.cpp
@@ -1049,7 +1049,7 @@ if(ALCEDO_METAL_ENABLED)
   endif()
   gtest_discover_tests(GpuDagMetalDrtTest TEST_PREFIX "GpuDagMetalDrtTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDrtTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalDrtTest gpu)
 
   # Metal DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
   # OpenColorIO.
@@ -1061,7 +1061,7 @@ if(ALCEDO_METAL_ENABLED)
   add_dependencies(GpuDagMetalDisplayToAp1Test GpuDagMetalShaders)
   gtest_discover_tests(GpuDagMetalDisplayToAp1Test TEST_PREFIX "GpuDagMetalDisplayToAp1Test."
     PROPERTIES LABELS "gpu;edit;runtime;metal;color")
-  alcedo_register_test_target(GpuDagMetalDisplayToAp1Test gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalDisplayToAp1Test gpu)
 
   # Raster input through the Metal develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
   add_executable(GpuDagMetalRasterDevelopTest
@@ -1074,7 +1074,7 @@ if(ALCEDO_METAL_ENABLED)
   add_dependencies(GpuDagMetalRasterDevelopTest GpuDagMetalShaders)
   gtest_discover_tests(GpuDagMetalRasterDevelopTest TEST_PREFIX "GpuDagMetalRasterDevelopTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal;raster")
-  alcedo_register_test_target(GpuDagMetalRasterDevelopTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalRasterDevelopTest gpu)
 
   add_executable(GpuDagMetalRendererTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/metal_renderer_test.cpp
@@ -1087,7 +1087,7 @@ if(ALCEDO_METAL_ENABLED)
   add_dependencies(GpuDagMetalRendererTest GpuDagMetalShaders)
   gtest_discover_tests(GpuDagMetalRendererTest TEST_PREFIX "GpuDagMetalRendererTest."
     PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalRendererTest gpu ci_metal)
+  alcedo_register_test_target(GpuDagMetalRendererTest gpu)
 
   # Local bisection tool: render one RAW through the Metal DAG and dump PNG/PFM.
   add_executable(DagRawDump

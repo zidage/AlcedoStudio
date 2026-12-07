@@ -28,8 +28,9 @@ if(APPLE AND TARGET alcedo::metal_cpp)
     # The Metal texture of a frame image (phase VK24).
     target_link_libraries(VulkanContextTest PRIVATE alcedo::metal_cpp)
 endif()
-gtest_discover_tests(VulkanContextTest TEST_PREFIX "VulkanContextTest.")
-alcedo_register_test_target(VulkanContextTest gpu)
+gtest_discover_tests(VulkanContextTest TEST_PREFIX "VulkanContextTest."
+  PROPERTIES LABELS "ci_vulkan_runtime;gpu;vulkan")
+alcedo_register_test_target(VulkanContextTest gpu ci_vulkan)
 
 # Kernel inventory, folder rule, and VulkanShaderModuleRegistry on the local GPU with the test_fill
 # module of the build folder.
@@ -38,8 +39,9 @@ add_executable(VulkanShaderModuleRegistryTest
 target_include_directories(VulkanShaderModuleRegistryTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(VulkanShaderModuleRegistryTest PRIVATE GTest::gtest_main VulkanContext)
 add_dependencies(VulkanShaderModuleRegistryTest AlcedoVulkanKernels)
-gtest_discover_tests(VulkanShaderModuleRegistryTest TEST_PREFIX "VulkanShaderModuleRegistryTest.")
-alcedo_register_test_target(VulkanShaderModuleRegistryTest gpu)
+gtest_discover_tests(VulkanShaderModuleRegistryTest TEST_PREFIX "VulkanShaderModuleRegistryTest."
+  PROPERTIES LABELS "ci_vulkan_runtime;gpu;vulkan")
+alcedo_register_test_target(VulkanShaderModuleRegistryTest gpu ci_vulkan)
 
 # VulkanComputePipelineCache on the local GPU: pipelines that run the test_fill kernels, and the
 # stored VkPipelineCache data.
@@ -48,8 +50,9 @@ add_executable(VulkanComputePipelineCacheTest
 target_include_directories(VulkanComputePipelineCacheTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(VulkanComputePipelineCacheTest PRIVATE GTest::gtest_main VulkanContext)
 add_dependencies(VulkanComputePipelineCacheTest AlcedoVulkanKernels)
-gtest_discover_tests(VulkanComputePipelineCacheTest TEST_PREFIX "VulkanComputePipelineCacheTest.")
-alcedo_register_test_target(VulkanComputePipelineCacheTest gpu)
+gtest_discover_tests(VulkanComputePipelineCacheTest TEST_PREFIX "VulkanComputePipelineCacheTest."
+  PROPERTIES LABELS "ci_vulkan_runtime;gpu;vulkan")
+alcedo_register_test_target(VulkanComputePipelineCacheTest gpu ci_vulkan)
 
 # The neural network layers of Vulkan (#1036, phase VK15): the layers against the CPU reference,
 # the fused post layer, the recording rules, the workspace, and the stage profiler.
