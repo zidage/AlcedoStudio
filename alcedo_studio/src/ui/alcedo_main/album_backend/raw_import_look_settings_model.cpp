@@ -61,30 +61,16 @@ constexpr std::array kToneCurveGroupNames = {
 };
 
 constexpr std::array kDrtMethodNames = {
+    TranslatedName{RawImportLookSettingsModel::kAldrtMethodValue,
+                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "ALDRT")},
     TranslatedName{RawImportLookSettingsModel::kAces20MethodValue,
                    QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "ACES 2.0")},
-    TranslatedName{RawImportLookSettingsModel::kOpenDrtMethodValue,
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "OpenDRT")},
-};
-
-// Display names of the OpenDRT look presets: the names of the Display Transform Look menu.
-constexpr std::array kOpenDrtLookNames = {
-    TranslatedName{"standard",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Standard")},
-    TranslatedName{"arriba", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Arriba")},
-    TranslatedName{"sylvan", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Sylvan")},
-    TranslatedName{"colorful",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Colorful")},
-    TranslatedName{"aery", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Aery")},
-    TranslatedName{"dystopic",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Dystopic")},
-    TranslatedName{"umbra", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Umbra")},
 };
 
 constexpr RawImportLookField kAllFields[] = {
-    RawImportLookField::ExposureEv,        RawImportLookField::Saturation,
-    RawImportLookField::ToneCurvePreset,   RawImportLookField::DrtMethod,
-    RawImportLookField::OpenDrtLookPreset, RawImportLookField::LensCorrection,
+    RawImportLookField::ExposureEv,      RawImportLookField::Saturation,
+    RawImportLookField::ToneCurvePreset, RawImportLookField::DrtMethod,
+    RawImportLookField::LensCorrection,
 };
 
 auto Text(std::string_view text) -> QString {
@@ -114,12 +100,7 @@ auto InClosedRange(double value, double min, double max) -> bool {
 
 auto MethodValue(DrtMethod method) -> std::string_view {
   return method == DrtMethod::Aces20 ? RawImportLookSettingsModel::kAces20MethodValue
-                                     : RawImportLookSettingsModel::kOpenDrtMethodValue;
-}
-
-auto IsOpenDrtLookPreset(std::string_view preset) -> bool {
-  const auto presets = alcedo::RawImportOpenDrtLookPresets();
-  return std::ranges::find(presets, preset) != presets.end();
+                                     : RawImportLookSettingsModel::kAldrtMethodValue;
 }
 
 }  // namespace
@@ -135,13 +116,12 @@ RawImportLookSettingsModel::RawImportLookSettingsModel(QString settings_file, QO
 
 auto RawImportLookSettingsModel::RowValuesOf(const alcedo::RawImportLook& look) -> RowValues {
   return RowValues{
-      .exposure_ev          = RoundExposure(static_cast<double>(look.exposure_ev)),
+      .exposure_ev       = RoundExposure(static_cast<double>(look.exposure_ev)),
       // The multiplier 1 + value / 100 back to the editor value at the page step of 1.
-      .saturation           = std::round((static_cast<double>(look.saturation) - 1.0) * 100.0),
-      .tone_curve_preset    = look.tone_curve_preset_id,
-      .drt_method           = look.drt_method,
-      .open_drt_look_preset = look.open_drt_look_preset,
-      .lens_correction      = look.lens_correction,
+      .saturation        = std::round((static_cast<double>(look.saturation) - 1.0) * 100.0),
+      .tone_curve_preset = look.tone_curve_preset_id,
+      .drt_method        = look.drt_method,
+      .lens_correction   = look.lens_correction,
   };
 }
 
@@ -161,8 +141,6 @@ auto RawImportLookSettingsModel::FieldEqual(RawImportLookField field, const RowV
       return lhs.tone_curve_preset == rhs.tone_curve_preset;
     case RawImportLookField::DrtMethod:
       return lhs.drt_method == rhs.drt_method;
-    case RawImportLookField::OpenDrtLookPreset:
-      return lhs.open_drt_look_preset == rhs.open_drt_look_preset;
     case RawImportLookField::LensCorrection:
       return lhs.lens_correction == rhs.lens_correction;
   }
@@ -175,10 +153,6 @@ auto RawImportLookSettingsModel::tone_curve_preset() const -> QString {
 
 auto RawImportLookSettingsModel::drt_method() const -> QString {
   return Text(MethodValue(pending_.drt_method));
-}
-
-auto RawImportLookSettingsModel::open_drt_look_preset() const -> QString {
-  return Text(pending_.open_drt_look_preset);
 }
 
 auto RawImportLookSettingsModel::IsModified(RawImportLookField field) const -> bool {
@@ -199,10 +173,6 @@ auto RawImportLookSettingsModel::tone_curve_preset_modified() const -> bool {
 
 auto RawImportLookSettingsModel::drt_method_modified() const -> bool {
   return IsModified(RawImportLookField::DrtMethod);
-}
-
-auto RawImportLookSettingsModel::open_drt_look_preset_modified() const -> bool {
-  return IsModified(RawImportLookField::OpenDrtLookPreset);
 }
 
 auto RawImportLookSettingsModel::lens_correction_modified() const -> bool {
@@ -240,14 +210,6 @@ auto RawImportLookSettingsModel::drt_methods() -> QVariantList {
   for (const auto& method : kDrtMethodNames) {
     list.push_back(
         Entry(method.value, QCoreApplication::translate(kTranslationContext, method.source)));
-  }
-  return list;
-}
-
-auto RawImportLookSettingsModel::open_drt_look_presets() -> QVariantList {
-  QVariantList list;
-  for (const auto preset : alcedo::RawImportOpenDrtLookPresets()) {
-    list.push_back(Entry(preset, TranslatedNameOf(kOpenDrtLookNames, preset, preset)));
   }
   return list;
 }
@@ -293,23 +255,13 @@ auto RawImportLookSettingsModel::setToneCurvePreset(const QString& preset_id) ->
 }
 
 auto RawImportLookSettingsModel::setDrtMethod(const QString& method) -> bool {
-  if (method == QLatin1String(kAces20MethodValue)) {
+  if (method == QLatin1String(kAldrtMethodValue)) {
+    pending_.drt_method = DrtMethod::Aldrt;
+  } else if (method == QLatin1String(kAces20MethodValue)) {
     pending_.drt_method = DrtMethod::Aces20;
-  } else if (method == QLatin1String(kOpenDrtMethodValue)) {
-    pending_.drt_method = DrtMethod::OpenDrt;
   } else {
-    return Reject(tr("The display transform must be ACES 2.0 or OpenDRT."));
+    return Reject(tr("The display transform must be ALDRT or ACES 2.0."));
   }
-  Accepted(false);
-  return true;
-}
-
-auto RawImportLookSettingsModel::setOpenDrtLookPreset(const QString& preset) -> bool {
-  const auto id = preset.toStdString();
-  if (!IsOpenDrtLookPreset(id)) {
-    return Reject(tr("No OpenDRT look preset has the id %1.").arg(preset));
-  }
-  pending_.open_drt_look_preset = id;
   Accepted(false);
   return true;
 }
@@ -320,12 +272,11 @@ void RawImportLookSettingsModel::setLensCorrection(bool enabled) {
 }
 
 auto RawImportLookSettingsModel::resetRow(const QString& row) -> bool {
-  static const std::array<std::pair<QLatin1String, RawImportLookField>, 6> kRows = {{
+  static const std::array<std::pair<QLatin1String, RawImportLookField>, 5> kRows = {{
       {QLatin1String("exposureEv"), RawImportLookField::ExposureEv},
       {QLatin1String("saturation"), RawImportLookField::Saturation},
       {QLatin1String("toneCurvePreset"), RawImportLookField::ToneCurvePreset},
       {QLatin1String("drtMethod"), RawImportLookField::DrtMethod},
-      {QLatin1String("openDrtLookPreset"), RawImportLookField::OpenDrtLookPreset},
       {QLatin1String("lensCorrection"), RawImportLookField::LensCorrection},
   }};
   for (const auto& [name, field] : kRows) {
@@ -351,9 +302,6 @@ void RawImportLookSettingsModel::ResetField(RawImportLookField field) {
       break;
     case RawImportLookField::DrtMethod:
       pending_.drt_method = defaults.drt_method;
-      break;
-    case RawImportLookField::OpenDrtLookPreset:
-      pending_.open_drt_look_preset = defaults.open_drt_look_preset;
       break;
     case RawImportLookField::LensCorrection:
       pending_.lens_correction = defaults.lens_correction;
@@ -384,9 +332,6 @@ void RawImportLookSettingsModel::WriteField(RawImportLookField field) {
       return;
     case RawImportLookField::DrtMethod:
       settings_.SetDrtMethod(pending_.drt_method);
-      return;
-    case RawImportLookField::OpenDrtLookPreset:
-      settings_.SetOpenDrtLookPreset(pending_.open_drt_look_preset);
       return;
     case RawImportLookField::LensCorrection:
       settings_.SetLensCorrection(pending_.lens_correction);

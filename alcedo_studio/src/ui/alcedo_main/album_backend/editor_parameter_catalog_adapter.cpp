@@ -167,17 +167,8 @@ QVariantList EditorParameterCatalogAdapter::options(const QString& field,
   return propertySpec(field, name).value(QStringLiteral("options")).toList();
 }
 
-QVariantList EditorParameterCatalogAdapter::odtEotfOptions(const QString& encodingSpace) const {
-  QVariantList result;
-  for (const auto& option : EditorParameterCatalog::OdtEotfOptions(encodingSpace.toStdString())) {
-    QVariantMap map;
-    map.insert(QStringLiteral("value"), QString::fromUtf8(option.value.data(),
-                                                          static_cast<qsizetype>(option.value.size())));
-    map.insert(QStringLiteral("label"), QString::fromUtf8(option.label.data(),
-                                                          static_cast<qsizetype>(option.label.size())));
-    result.push_back(map);
-  }
-  return result;
+bool EditorParameterCatalogAdapter::odtEotfReadsPeakLuminance(const QString& encodingEotf) const {
+  return EditorParameterCatalog::OdtEotfReadsPeakLuminance(encodingEotf.toStdString());
 }
 
 bool EditorParameterCatalogAdapter::filmIsReversal(const QString& film) const {

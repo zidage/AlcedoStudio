@@ -39,12 +39,32 @@
 namespace alcedo::ui::test {
 namespace {
 
-#ifdef __APPLE__
+// A RAW document has ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
+#if defined(HAVE_VULKAN)
+editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Vulkan;
+#elif defined(__APPLE__)
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
 #else
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;
 #endif
 editor_rhi::EditorStartupResult g_startup{};
+
+/// The present trajectory runs on CUDA (Direct3D 11) and, from phase VK18 of #1036, on Vulkan.
+auto                            IsTrajectoryBackend() -> bool {
+  return g_backend == editor_rhi::EditorBackend::Cuda ||
+         g_backend == editor_rhi::EditorBackend::Vulkan;
+}
+
+auto TrajectoryPreference() -> AcceleratorBackendPreference {
+  return g_backend == editor_rhi::EditorBackend::Vulkan ? AcceleratorBackendPreference::Vulkan
+                                                        : AcceleratorBackendPreference::CUDA;
+}
+
+/// File name prefix and title of the trajectory dumps of the backend.
+auto TrajectoryBackendName() -> std::string { return editor_rhi::ToString(g_backend); }
+auto TrajectoryBackendTitle() -> const char* {
+  return g_backend == editor_rhi::EditorBackend::Vulkan ? "Vulkan" : "CUDA";
+}
 
 constexpr std::uint32_t kInteractiveMaxLongEdge = 2560;
 constexpr auto          kSliderPeriod           = std::chrono::milliseconds(8);
@@ -590,8 +610,8 @@ TEST_F(EditorPreviewPresentTrajectoryTest, SubmitWriteHotExposureCompletesAtFram
   if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
-  if (g_backend != editor_rhi::EditorBackend::Cuda) {
-    GTEST_SKIP() << "CUDA present trajectory only";
+  if (!IsTrajectoryBackend()) {
+    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -599,7 +619,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest, SubmitWriteHotExposureCompletesAtFram
   }
 
   Harness harness;
-  harness.host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
+  harness.host.project()->SetRuntimeAcceleratorPreference(TrajectoryPreference());
   ASSERT_TRUE(CreateTestProject(harness.host));
   harness.host.import_export()->StartImport(PathsToQStringList(raw_files));
   ASSERT_TRUE(WaitForImportFinished(harness.host));
@@ -682,8 +702,8 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
-  if (g_backend != editor_rhi::EditorBackend::Cuda) {
-    GTEST_SKIP() << "CUDA present trajectory only";
+  if (!IsTrajectoryBackend()) {
+    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -691,7 +711,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   }
 
   Harness harness;
-  harness.host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
+  harness.host.project()->SetRuntimeAcceleratorPreference(TrajectoryPreference());
   ASSERT_TRUE(CreateTestProject(harness.host));
   harness.host.import_export()->StartImport(PathsToQStringList(raw_files));
   ASSERT_TRUE(WaitForImportFinished(harness.host));
@@ -745,11 +765,13 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   ProcessEvents(100);
   ASSERT_TRUE(WaitUntil([&] { return !session->render_busy(); }, std::chrono::seconds(60)));
 
-  const auto dump_path = PreviewDumpDirectory() / "cuda_interactive_2560_present_table.txt";
-  const auto csv_path  = PreviewDumpDirectory() / "cuda_interactive_2560_present_frames.csv";
+  const auto dump_path =
+      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_2560_present_table.txt");
+  const auto csv_path =
+      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_2560_present_frames.csv");
   std::ofstream out(dump_path, std::ios::trunc);
   std::ofstream csv(csv_path, std::ios::trunc);
-  out << "CUDA Interactive 2560 product present trajectory\n";
+  out << TrajectoryBackendTitle() << " Interactive 2560 product present trajectory\n";
   out << "kind=slider_interactive_frame_trace\n";
   out << "path=submitWrite -> admit -> schedule -> worker -> sink -> import -> frameSwapped\n";
   out << "cfa=Bayer source=" << raw_files.front().filename().string() << "\n";
@@ -819,8 +841,8 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
-  if (g_backend != editor_rhi::EditorBackend::Cuda) {
-    GTEST_SKIP() << "CUDA present trajectory only";
+  if (!IsTrajectoryBackend()) {
+    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -828,7 +850,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   }
 
   Harness harness;
-  harness.host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
+  harness.host.project()->SetRuntimeAcceleratorPreference(TrajectoryPreference());
   ASSERT_TRUE(CreateTestProject(harness.host));
   harness.host.import_export()->StartImport(PathsToQStringList(raw_files));
   ASSERT_TRUE(WaitForImportFinished(harness.host));
@@ -901,11 +923,14 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
       << " last_error=" << session->last_error().toStdString()
       << " status=" << harness.viewport->statusText().toStdString();
 
-  const auto dump_path = PreviewDumpDirectory() / "cuda_interactive_2560_present_llf_table.txt";
-  const auto csv_path  = PreviewDumpDirectory() / "cuda_interactive_2560_present_llf_frames.csv";
+  const auto dump_path = PreviewDumpDirectory() /
+                         (TrajectoryBackendName() + "_interactive_2560_present_llf_table.txt");
+  const auto csv_path = PreviewDumpDirectory() /
+                        (TrajectoryBackendName() + "_interactive_2560_present_llf_frames.csv");
   std::ofstream out(dump_path, std::ios::trunc);
   std::ofstream csv(csv_path, std::ios::trunc);
-  out << "CUDA Interactive 2560 product present trajectory with LLF enabled\n";
+  out << TrajectoryBackendTitle()
+      << " Interactive 2560 product present trajectory with LLF enabled\n";
   out << "kind=slider_interactive_frame_trace\n";
   out << "path=submitWrite -> admit -> schedule -> worker -> sink -> import -> frameSwapped\n";
   out << "cfa=Bayer source=" << raw_files.front().filename().string() << "\n";
@@ -972,6 +997,8 @@ int main(int argc, char** argv) {
   } else if (requested == "opencl") {
     alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::OpenCl;
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+  } else if (requested == "vulkan") {
+    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Vulkan;
   }
 
   QApplication app(argc, argv);

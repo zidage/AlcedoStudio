@@ -202,11 +202,10 @@ def fields_block(catalog: dict) -> str:
             lines.append(f"| `{prop['name']}` | {prop['type']} | {cell(values)} | "
                          f"{number(prop.get('ui_step', ''))} | {prop.get('ui_decimals', '')} |")
         lines += ["", f"Reset value: `{json.dumps(entry['ui_default'], sort_keys=True)}`", ""]
-        if "encoding_eotf_by_space" in entry:
-            lines += ["Valid `encoding_eotf` values of each `encoding_space`:", ""]
-            for space, eotfs in sorted(entry["encoding_eotf_by_space"].items()):
-                lines.append(f"- `{space}`: " + ", ".join(f"`{eotf}`" for eotf in eotfs))
-            lines.append("")
+        if "peak_luminance_eotfs" in entry:
+            lines += ["Each `encoding_space` is valid with each `encoding_eotf`. The display "
+                      "transform reads `peak_luminance` for these `encoding_eotf` values only: " +
+                      ", ".join(f"`{eotf}`" for eotf in entry["peak_luminance_eotfs"]) + ".", ""]
     lines += ["### Model fields", "",
               "A `lut` write gives the complete value. A `curve` write gives one or more of its "
               "four curves and leaves the other curves as they are.", ""]

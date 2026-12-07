@@ -95,7 +95,9 @@ TEST(ExportQueueTest, PreviewRowsAreSortedByFileNameWithStatusKeys) {
   EXPECT_TRUE(StatusKeyOfLabel(queue, QStringLiteral("c.arw")).isEmpty());
 }
 
-TEST(ExportQueueTest, RunRemovesItsFinishedEntries) {
+// #1304: a succeeded photo leaves the queue; a failed one stays with its error record and joins
+// the next run.
+TEST(ExportQueueTest, RunRemovesItsSucceededEntriesAndKeepsItsFailedOnes) {
   ExportQueue queue(nullptr, nullptr);
   queue.AddTargets(QVariantList{Item(1, 10, QStringLiteral("a.arw")),
                                 Item(2, 20, QStringLiteral("b.arw")),
@@ -108,11 +110,18 @@ TEST(ExportQueueTest, RunRemovesItsFinishedEntries) {
   EXPECT_EQ(changed.count(), 2);
   ASSERT_EQ(queue.Count(), 2);
   queue.ApplyExportState(1, Statuses({{"1:10", "succeeded"}, {"2:20", "failed"}}));
-  ASSERT_EQ(queue.Count(), 1);
-  EXPECT_EQ(queue.Entries()[0].element_id, 3u);
+  ASSERT_EQ(queue.Count(), 2);
+  EXPECT_EQ(queue.Entries()[0].element_id, 2u);
+  EXPECT_EQ(queue.Entries()[1].element_id, 3u);
   // A state change that removes nothing publishes nothing.
-  queue.ApplyExportState(1, Statuses({{"1:10", "succeeded"}, {"2:20", "failed"}}));
-  EXPECT_EQ(changed.count(), 3);
+  EXPECT_EQ(changed.count(), 2);
+
+  // The next run takes the failed photo and the photo that waited.
+  queue.ApplyExportState(2, Statuses({{"2:20", "queued"}, {"3:30", "queued"}}));
+  EXPECT_EQ(queue.Entries()[0].run_id, 2u);
+  EXPECT_EQ(queue.Entries()[1].run_id, 2u);
+  queue.ApplyExportState(2, Statuses({{"2:20", "succeeded"}, {"3:30", "succeeded"}}));
+  EXPECT_EQ(queue.Count(), 0);
 }
 
 // #1018: a photo that its run reports as missing stays in the queue with that status, and the

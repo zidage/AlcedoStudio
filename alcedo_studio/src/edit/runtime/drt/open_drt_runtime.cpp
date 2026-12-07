@@ -862,91 +862,68 @@ void ApplyCreativeWhitePreset(OpenDRTCreativeWhitePreset preset, float creative_
   p->cwp_lm_ = Clamp01(creative_white_limit);
 }
 
+/**
+ * Display gamut and viewing intent of OpenDRT for an encoding (ALDRT plan, section 2.4: each
+ * encoding space is valid with each EOTF). The gamut follows the encoding space; the surround and
+ * the display EOTF id of the tone scale follow the EOTF. The encoding stage applies the curve of the
+ * EOTF itself. Gamma 1.8 takes the average surround of Gamma 2.2 and sRGB; Linear takes id 0, with
+ * display light 1.0 at 100 nits (FinalizePrecompute).
+ */
 void ResolveDisplayEncoding(ColorUtils::ColorSpace encoding_space, ColorUtils::EOTF encoding_eotf,
                             ColorUtils::OpenDRTParams* p) {
-  if (encoding_space == ColorUtils::ColorSpace::REC709 &&
-      encoding_eotf == ColorUtils::EOTF::BT1886) {
-    p->surround_      = 1;
-    p->display_gamut_ = 0;
-    p->display_eotf_  = 2;
-    return;
+  switch (encoding_space) {
+    case ColorUtils::ColorSpace::REC709:
+      p->display_gamut_ = 0;
+      break;
+    case ColorUtils::ColorSpace::P3_D65:
+      p->display_gamut_ = 1;
+      break;
+    case ColorUtils::ColorSpace::REC2020:
+      p->display_gamut_ = 2;
+      break;
+    case ColorUtils::ColorSpace::P3_D60:
+      p->display_gamut_ = 3;
+      break;
+    case ColorUtils::ColorSpace::P3_DCI:
+      p->display_gamut_ = 4;
+      break;
+    case ColorUtils::ColorSpace::XYZ:
+      p->display_gamut_ = 5;
+      break;
+    default:
+      throw std::runtime_error("ResolveOpenDRTRuntime: unsupported OpenDRT encoding_space=\"" +
+                               ColorUtils::ColorSpaceToString(encoding_space) + "\".");
   }
-  if (encoding_space == ColorUtils::ColorSpace::REC709 &&
-      encoding_eotf == ColorUtils::EOTF::GAMMA_2_2) {
-    p->surround_      = 2;
-    p->display_gamut_ = 0;
-    p->display_eotf_  = 1;
-    return;
+  switch (encoding_eotf) {
+    case ColorUtils::EOTF::BT1886:
+      p->surround_     = 1;
+      p->display_eotf_ = 2;
+      return;
+    case ColorUtils::EOTF::GAMMA_2_2:
+    case ColorUtils::EOTF::SRGB_PIECEWISE:
+    case ColorUtils::EOTF::GAMMA_1_8:
+      p->surround_     = 2;
+      p->display_eotf_ = 1;
+      return;
+    case ColorUtils::EOTF::GAMMA_2_6:
+      p->surround_     = 0;
+      p->display_eotf_ = 3;
+      return;
+    case ColorUtils::EOTF::ST2084:
+      p->surround_     = 0;
+      p->display_eotf_ = 4;
+      return;
+    case ColorUtils::EOTF::HLG:
+      p->surround_     = 0;
+      p->display_eotf_ = 5;
+      return;
+    case ColorUtils::EOTF::LINEAR:
+      p->surround_     = 0;
+      p->display_eotf_ = 0;
+      return;
   }
-  if (encoding_space == ColorUtils::ColorSpace::P3_D65 &&
-      encoding_eotf == ColorUtils::EOTF::GAMMA_2_2) {
-    p->surround_      = 2;
-    p->display_gamut_ = 1;
-    p->display_eotf_  = 1;
-    return;
-  }
-  // An sRGB display shares the gamma 2.2 viewing intent: average surround and an SDR tonescale.
-  // The piecewise sRGB curve itself is applied by the display encoding stage from the output EOTF.
-  if (encoding_space == ColorUtils::ColorSpace::REC709 &&
-      encoding_eotf == ColorUtils::EOTF::SRGB_PIECEWISE) {
-    p->surround_      = 2;
-    p->display_gamut_ = 0;
-    p->display_eotf_  = 1;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::P3_D65 &&
-      encoding_eotf == ColorUtils::EOTF::SRGB_PIECEWISE) {
-    p->surround_      = 2;
-    p->display_gamut_ = 1;
-    p->display_eotf_  = 1;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::P3_D60 &&
-      encoding_eotf == ColorUtils::EOTF::GAMMA_2_6) {
-    p->surround_      = 0;
-    p->display_gamut_ = 3;
-    p->display_eotf_  = 3;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::P3_DCI &&
-      encoding_eotf == ColorUtils::EOTF::GAMMA_2_6) {
-    p->surround_      = 0;
-    p->display_gamut_ = 4;
-    p->display_eotf_  = 3;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::XYZ &&
-      encoding_eotf == ColorUtils::EOTF::GAMMA_2_6) {
-    p->surround_      = 0;
-    p->display_gamut_ = 5;
-    p->display_eotf_  = 3;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::REC2020 &&
-      encoding_eotf == ColorUtils::EOTF::ST2084) {
-    p->surround_      = 0;
-    p->display_gamut_ = 2;
-    p->display_eotf_  = 4;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::REC2020 && encoding_eotf == ColorUtils::EOTF::HLG) {
-    p->surround_      = 0;
-    p->display_gamut_ = 2;
-    p->display_eotf_  = 5;
-    return;
-  }
-  if (encoding_space == ColorUtils::ColorSpace::P3_D65 &&
-      encoding_eotf == ColorUtils::EOTF::ST2084) {
-    p->surround_      = 0;
-    p->display_gamut_ = 1;
-    p->display_eotf_  = 4;
-    return;
-  }
-
-  throw std::runtime_error("ResolveOpenDRTRuntime: unsupported OpenDRT output combination for encoding_space=\"" +
-                           ColorUtils::ColorSpaceToString(encoding_space) +
-                           "\" and encoding_eotf=\"" + ColorUtils::EOTFToString(encoding_eotf) +
-                           "\".");
+  throw std::runtime_error("ResolveOpenDRTRuntime: unsupported OpenDRT encoding_eotf=\"" +
+                           ColorUtils::EOTFToString(encoding_eotf) + "\".");
 }
 
 void FinalizePrecompute(float peak_luminance, float display_grey_luminance, float hdr_grey_boost,
@@ -964,6 +941,7 @@ void FinalizePrecompute(float peak_luminance, float display_grey_luminance, floa
   p->ts_s_      = p->ts_x0_ * (std::pow(p->ts_s0_ / p->ts_m2_, -1.0f / p->tn_con_) - 1.0f);
   p->ts_dsc_    = (p->display_eotf_ == 4)   ? 0.01f
                   : (p->display_eotf_ == 5) ? 0.1f
+                  : (p->display_eotf_ == 0) ? 1.0f
                                             : 100.0f / peak_luminance;
   p->pt_cmp_Lf_ = hdr_purity * std::min(1.0f, (peak_luminance - 100.0f) / 900.0f);
   p->s_Lp100_ = p->ts_x0_ * (std::pow(display_grey_luminance / 100.0f, -1.0f / p->tn_con_) - 1.0f);

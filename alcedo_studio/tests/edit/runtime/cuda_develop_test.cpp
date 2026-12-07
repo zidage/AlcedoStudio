@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoded_rgb_test_support.hpp"
@@ -171,10 +172,10 @@ TEST_F(CudaDevelopFixture, EnabledLensVignettingChangesDevelopSensorPixels) {
   prepared.color_context.focus_distance_m_    = 10.0f;
   prepared.color_context.crop_factor_hint_    = 1.534f;
 
-  auto       disabled_document                = CreateDefaultPipelineDocument();
+  auto       disabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto disabled                         = RenderDevelop(disabled_document, prepared);
 
-  auto       enabled_document                 = CreateDefaultPipelineDocument();
+  auto       enabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   auto       payload                          = enabled_document.Develop()->Params().Params();
   payload.lens_enabled                        = true;
   payload.apply_vignetting                    = true;
@@ -216,7 +217,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopProducesFiniteCameraSceneLinearRgbFromBaye
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto       document = CreateDefaultPipelineDocument();
+  auto       document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   EXPECT_EQ(plan.source.kind, DevelopInputKind::BayerCfa);
   EXPECT_LT(plan.IndexOf(GpuPassKind::Demosaic), plan.IndexOf(GpuPassKind::HighlightRecover));
@@ -238,7 +239,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopProducesFiniteCameraSceneLinearRgbFromXTra
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   EXPECT_EQ(plan.source.kind, DevelopInputKind::XTransCfa);
@@ -259,7 +260,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopUsesWorkspaceForAllTemporaryBuffers) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto       document = CreateDefaultPipelineDocument();
+  auto             document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
 
   CudaRenderDevice device;
@@ -279,7 +280,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopReleasesScratchInsteadOfKeepingItForTheNex
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto       document = CreateDefaultPipelineDocument();
+  auto             document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
 
   CudaRenderDevice device;
@@ -304,7 +305,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopReleasesScratchInsteadOfKeepingItForTheNex
 TEST_F(CudaDevelopFixture, DirectRgbInputBypassesLibRawAndEntersDevelopEndpoint) {
   auto       prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(32, 24),
                                                       gpu_dag_test::FullSensor(32, 24));
-  auto       document = CreateDefaultPipelineDocument();
+  auto       document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   ASSERT_TRUE(plan.Contains(GpuPassKind::UploadRgb));
 
@@ -325,16 +326,16 @@ TEST_F(CudaDevelopFixture, CudaDevelopDefaultBayerUsesLegacyRcdNotNeural) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto def_doc = CreateDefaultPipelineDocument();
+  auto def_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(def_doc, "default", true);
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(legacy_doc, "legacy", true);
   const auto default_pixels = RenderDevelop(def_doc, prepared);
   const auto legacy_pixels  = RenderDevelop(legacy_doc, prepared);
   ASSERT_EQ(default_pixels.size(), legacy_pixels.size());
   EXPECT_FALSE(PixelsDiffer(default_pixels, legacy_pixels));
   if (NeuralEngineAvailable(DemosaicNetVariant::Bayer)) {
-    auto neural_doc = CreateDefaultPipelineDocument();
+    auto neural_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     SetDevelopMethod(neural_doc, "neural_engine", true);
     const auto neural_pixels = RenderDevelop(neural_doc, prepared);
     EXPECT_TRUE(PixelsDiffer(default_pixels, neural_pixels));
@@ -354,11 +355,11 @@ TEST_F(CudaDevelopFixture, CudaDevelopDefaultXTransUsesNeuralEngine) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(72, 72, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(72, 72), DecodeRes::FULL);
-  auto def_doc = CreateDefaultPipelineDocument();
+  auto def_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(def_doc, "default", true);
-  auto neural_doc = CreateDefaultPipelineDocument();
+  auto neural_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(neural_doc, "neural_engine", true);
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(legacy_doc, "legacy", true);
   const auto default_pixels = RenderDevelop(def_doc, prepared);
   const auto neural_pixels  = RenderDevelop(neural_doc, prepared);
@@ -375,9 +376,9 @@ TEST_F(CudaDevelopFixture, CudaDevelopExplicitNeuralEngineChangesBayerPixelsVers
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(legacy_doc, "legacy", true);
-  auto neural_doc = CreateDefaultPipelineDocument();
+  auto neural_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(neural_doc, "neural_engine", true);
   EXPECT_TRUE(
       PixelsDiffer(RenderDevelop(legacy_doc, prepared), RenderDevelop(neural_doc, prepared)));
@@ -388,9 +389,9 @@ TEST_F(CudaDevelopFixture, CudaDevelopHighlightReconstructOnSkipsCfaClamp01ForBa
   const auto bayer_prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(bayer, 64, 64), bayer, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto bayer_on = CreateDefaultPipelineDocument();
+  auto bayer_on = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(bayer_on, "legacy", true);
-  auto bayer_off = CreateDefaultPipelineDocument();
+  auto bayer_off = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(bayer_off, "legacy", false);
   const auto bayer_on_px  = RenderDevelop(bayer_on, bayer_prepared);
   const auto bayer_off_px = RenderDevelop(bayer_off, bayer_prepared);
@@ -401,9 +402,9 @@ TEST_F(CudaDevelopFixture, CudaDevelopHighlightReconstructOnSkipsCfaClamp01ForBa
   const auto xtrans_prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(xtrans, 64, 64), xtrans, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto xtrans_on = CreateDefaultPipelineDocument();
+  auto xtrans_on = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(xtrans_on, "legacy", true);
-  auto xtrans_off = CreateDefaultPipelineDocument();
+  auto xtrans_off = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(xtrans_off, "legacy", false);
   const auto xtrans_on_px  = RenderDevelop(xtrans_on, xtrans_prepared);
   const auto xtrans_off_px = RenderDevelop(xtrans_off, xtrans_prepared);
@@ -415,7 +416,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopHighlightReconstructOffAppliesCfaClamp01) 
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   const auto pixels = RenderDevelop(document, prepared);
   EXPECT_TRUE(AllFiniteNonZero(pixels));
@@ -426,9 +427,9 @@ TEST_F(CudaDevelopFixture, CudaDevelopHighlightReconstructChangesXTransRgb) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto on_doc = CreateDefaultPipelineDocument();
+  auto on_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(on_doc, "legacy", true);
-  auto off_doc = CreateDefaultPipelineDocument();
+  auto off_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(off_doc, "legacy", false);
   EXPECT_TRUE(PixelsDiffer(RenderDevelop(on_doc, prepared), RenderDevelop(off_doc, prepared)));
 }
@@ -438,7 +439,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopAppliesPreparedDngRectilinearWarpAfterDemo
   auto       prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(96, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(96, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   const auto           unwarped = RenderDevelop(document, prepared);
 
@@ -460,7 +461,7 @@ TEST_F(CudaDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "neural_engine", true);
   try {
     (void)RenderDevelop(document, prepared);
@@ -481,7 +482,7 @@ TEST_F(CudaDevelopFixture, IdentityGeometryResampleAliasesSensorLinearWithoutASe
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(32, 24, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(32, 24), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -508,7 +509,7 @@ TEST_F(CudaDevelopFixture, PlanExecuteFreesDevelopScratchAfterSensorDevelop) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -527,7 +528,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopFreesFullFrameScratchAfterGpuLastUse) {
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -546,7 +547,7 @@ TEST_F(CudaDevelopFixture, SwitchingHighlightReconstructionDoesNotKeepStalePubli
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -569,7 +570,7 @@ TEST_F(CudaDevelopFixture, ViewportGeometryResampleAllocatesADistinctDisplaySize
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(32, 24, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(32, 24), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   SetDevelopMethod(document, "legacy", false);
   RenderRequest request;
@@ -601,7 +602,7 @@ TEST_F(CudaDevelopFixture, CudaDevelopUploadFailureLeavesDocumentUnchangedAndDoe
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto       document = CreateDefaultPipelineDocument();
+  auto             document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto plan     = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
 
   const auto       revision = document.Develop()->Params().Revision();

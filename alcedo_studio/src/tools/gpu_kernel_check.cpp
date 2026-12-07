@@ -19,6 +19,25 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 #endif
+#ifdef HAVE_VULKAN
+#include <QElapsedTimer>
+#include <QThread>
+#include <algorithm>
+#include <cstdio>
+
+#include "vulkan/vulkan_context.hpp"
+#include "vulkan/vulkan_kernel_catalog.hpp"
+#include "vulkan_develop_check.hpp"
+#endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <crtdbg.h>
+#include <cstdlib>
+#endif
 #ifdef HAVE_METAL
 #include <alcedo/metal/Metal.hpp>
 
@@ -108,6 +127,117 @@ void VerifyOpenCl(const QString& bin) {
 }
 #endif
 
+#ifdef HAVE_VULKAN
+// The test switch of the Vulkan start check (#1302): ALCEDO_VULKAN_START_CHECK_TEST_FAULT=crash
+// ends the process with an access violation after the device is created, hang waits without an
+// end there, and wrong_image changes the read-back image of the Develop check.
+void RunStartCheckTestFault() {
+  const QString fault = qEnvironmentVariable("ALCEDO_VULKAN_START_CHECK_TEST_FAULT");
+  if (fault == QLatin1String("crash")) {
+    std::cout << "test fault: crash" << std::endl;
+    volatile int* address = nullptr;
+    *address              = 1;
+  }
+  if (fault == QLatin1String("hang")) {
+    std::cout << "test fault: hang" << std::endl;
+    for (;;) {
+      QThread::sleep(1);
+    }
+  }
+}
+
+// The driver version of `VkPhysicalDeviceProperties::driverVersion` in the form of the vendor:
+// NVIDIA 10.8.8.6 bits, Intel on Windows 18.14 bits, others the Vulkan version form.
+auto FormatVulkanDriverVersion(uint32_t vendor_id, uint32_t version) -> std::string {
+  constexpr uint32_t kNvidia = 0x10DE;
+  constexpr uint32_t kIntel  = 0x8086;
+  char               text[48];
+  if (vendor_id == kNvidia) {
+    std::snprintf(text, sizeof(text), "%u.%u.%u.%u", (version >> 22) & 0x3ffU,
+                  (version >> 14) & 0xffU, (version >> 6) & 0xffU, version & 0x3fU);
+#ifdef _WIN32
+  } else if (vendor_id == kIntel) {
+    std::snprintf(text, sizeof(text), "%u.%u", version >> 14, version & 0x3fffU);
+#endif
+  } else {
+    std::snprintf(text, sizeof(text), "%u.%u.%u", VK_API_VERSION_MAJOR(version),
+                  VK_API_VERSION_MINOR(version), VK_API_VERSION_PATCH(version));
+  }
+  return text;
+}
+
+// Creates the pipeline of each kernel of the kernel folder that the application uses: the
+// packaged folder next to the executable when it has an asset list, else the build folder. Then
+// renders the built-in Bayer image through the Develop pass (the Vulkan start check, #1302).
+// @p pipeline_cache_folder: the folder of the pipeline cache file of the application (#1289);
+// empty for none. VulkanContext::Destroy writes the file.
+void VerifyVulkan(const QString& bin, const QString& pipeline_cache_folder) {
+  namespace vk        = alcedo::vulkan;
+  QElapsedTimer timer;
+  timer.start();
+  const auto packaged = bin + "/vulkan";
+  if (QFile::exists(packaged + "/runtime-assets.sha256")) {
+    (void)VerifyAssets(packaged);
+  }
+  if (!pipeline_cache_folder.isEmpty()) {
+    vk::VulkanInitializationOptions::SetProcessPipelineCacheFolder(
+        std::filesystem::path(pipeline_cache_folder.toStdU16String()));
+  }
+  const uint64_t validation_errors_before = vk::VulkanContext::ValidationErrorCount();
+  auto& context     = vk::VulkanContext::Create(vk::VulkanInitializationOptions::FromEnvironment());
+  auto& modules     = context.ShaderModules();
+  const auto folder = modules.Folder();
+  const auto& capabilities = context.Capabilities();
+  // A copy: VulkanContext::Destroy below ends the capabilities of the context.
+  const std::string device_name = capabilities.name;
+  const std::string driver =
+      FormatVulkanDriverVersion(capabilities.vendor_id, capabilities.driver_version);
+  std::cout << "Vulkan device=" << capabilities.name << " driver=" << driver
+            << " api=" << vk::FormatVulkanApiVersion(capabilities.api_version)
+            << " kernels=" << folder.folder.string() << std::endl;
+  RunStartCheckTestFault();
+
+  const auto names = modules.KernelNames();
+  Require(!names.empty(), "No Vulkan kernels in " + folder.folder.string());
+  const auto catalog = vk::VulkanKernelCatalog();
+  for (const auto& descriptor : catalog) {
+    Require(std::find(names.begin(), names.end(), descriptor.kernel) != names.end(),
+            "Vulkan kernel is absent from the kernel inventory: " + descriptor.kernel);
+  }
+  for (const auto& name : names) {
+    Require(std::any_of(catalog.begin(), catalog.end(),
+                        [&name](const auto& descriptor) { return descriptor.kernel == name; }),
+            "Vulkan kernel has no descriptor in VulkanKernelCatalog: " + name);
+  }
+  for (const auto& descriptor : catalog) {
+    (void)context.ComputePipelines().Pipeline(descriptor);
+    std::cout << "Vulkan kernel=" << descriptor.kernel << std::endl;
+  }
+  std::cout << "gpu.kernels.ok=vulkan kernels=" << catalog.size() << std::endl;
+  const std::string develop = alcedo::gpu_check::RunVulkanDevelopCheck();
+  std::cout << "Vulkan develop=lmmse+highlights " << develop << std::endl;
+  vk::VulkanContext::Destroy();
+  Require(vk::VulkanContext::ValidationErrorCount() == validation_errors_before,
+          "The Vulkan validation layer reported errors");
+  // The last line: the Vulkan start check of the application reads the device and the driver.
+  std::cout << "gpu.start_check.ok=vulkan device=\"" << device_name << "\" driver=\""
+            << driver << "\" ms=" << timer.elapsed() << std::endl;
+}
+#endif
+
+#ifdef _WIN32
+// A crash ends the process with its exception code instead of an error dialog that waits for the
+// user: the Vulkan start check of the application runs this program without a window (#1302).
+void EndProcessOnCrashWithoutDialog() {
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+  _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+  _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+  _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+  _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
+  _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+}
+#endif
+
 #ifdef HAVE_METAL
 void VerifyMetal(const QString& bin) {
   auto       pool   = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
@@ -145,13 +275,30 @@ void VerifyMetal(const QString& bin) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  EndProcessOnCrashWithoutDialog();
+#endif
   QCoreApplication app(argc, argv);
   try {
     const auto args = app.arguments();
-    Require(args.size() == 2, "Usage: alcedo-gpu-check --opencl|--metal");
+#ifdef HAVE_VULKAN
+    // --vulkan --pipeline-cache-folder <folder>: the Vulkan start check of the application (#1302).
+    if (args.size() == 4 && args[1] == "--vulkan" && args[2] == "--pipeline-cache-folder") {
+      VerifyVulkan(app.applicationDirPath(), args[3]);
+      return 0;
+    }
+#endif
+    Require(args.size() == 2,
+            "Usage: alcedo-gpu-check --opencl|--metal|--vulkan [--pipeline-cache-folder <folder>]");
 #ifdef HAVE_OPENCL
     if (args[1] == "--opencl") {
       VerifyOpenCl(app.applicationDirPath());
+      return 0;
+    }
+#endif
+#ifdef HAVE_VULKAN
+    if (args[1] == "--vulkan") {
+      VerifyVulkan(app.applicationDirPath(), QString());
       return 0;
     }
 #endif

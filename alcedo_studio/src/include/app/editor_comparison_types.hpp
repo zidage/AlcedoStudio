@@ -103,9 +103,10 @@ enum class EditorComparisonKind : std::uint8_t {
 enum class EditorComparisonStatus : std::uint8_t {
   /// No comparison is open.
   Inactive,
-  /// The selected pair renders on the editor worker; no pair is shown.
+  /// The first frame of the selected pair renders on the editor worker; no pair is shown.
   Rendering,
-  /// Both images of the selected pair are rendered and wait for the GUI to take them.
+  /// A full frame of both documents of the selected pair is presented in photo slots A and B of
+  /// the viewport (#1326 step 3); view changes render further frames of the pair.
   Ready,
   /// Building or rendering the selected pair failed; @ref EditorComparisonState::error says why.
   Failed,
@@ -124,8 +125,9 @@ struct EditorComparisonState {
   EditorComparisonSource b      = EditorComparisonSource::Current();
   /// Session command that opened the comparison; 0 when none is open.
   std::uint64_t          operation_id = 0;
-  /// Image job of the selected pair while Rendering or Ready; 0 otherwise. The GUI takes the
-  /// Ready images with this id and uses it in their provider URLs.
+  /// Generation of the selected pair while Rendering or Ready; 0 otherwise. Each pair that the
+  /// comparison builds gets a new id, and the frames of the pair carry it
+  /// (EditorComparisonFrame::pair_id).
   std::uint64_t          pair_id      = 0;
   /// Real failure reason when Failed; empty otherwise.
   std::string            error;

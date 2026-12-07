@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -86,7 +87,8 @@ class PipelineDocumentRenderTest : public ::testing::Test {
     ASSERT_TRUE(imported_.dng_profile_.IsBound());
     ASSERT_TRUE(imported_.color_matrices_valid_);
     input_    = std::make_shared<ImageBuffer>(std::move(bytes));
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     BindImportedCameraProfile(*document_, imported_);
     executor_       = std::make_unique<PipelineExecutor>(ExecutorRole::Interactive);
     batch_executor_ = std::make_unique<PipelineExecutor>(ExecutorRole::Batch);
@@ -137,7 +139,8 @@ class PipelineDocumentRenderTest : public ::testing::Test {
 
   /** @brief Render a separately initialized reference through a standalone Renderer. */
   auto Reference(float ev, RenderQuality quality = RenderQuality::Export) -> cv::Mat {
-    auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    auto document = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     auto develop  = document->Develop()->Params().Params();
     BindDevelopCameraProfile(develop, imported_);
     document->Develop()->Params().ReplaceParams(develop);

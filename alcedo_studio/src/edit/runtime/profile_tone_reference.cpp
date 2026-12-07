@@ -14,6 +14,7 @@
 
 #include "color/color_encoding_catalog.hpp"
 #include "edit/runtime/aces2_reference_math.h"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 
 namespace alcedo {
@@ -23,6 +24,10 @@ constexpr int    kBisectionSteps = 64;
 /// Upper end of the search for the scene value at the peak (2^20). Both default responses reach
 /// the peak near scene 128.
 constexpr double kSceneSearchMax = 1048576.0;
+/// The scene value of display light 1 of ALDRT, whose tone curve has the peak as its asymptote:
+/// the largest value of the half-float domain of ACEScc, so that the profile curve point of the
+/// peak stays finite.
+constexpr float  kAldrtSceneAtPeak = 65504.0f;
 
 /// `odrt_spowf`: the power of a positive value; other values pass through.
 auto             SafePow(float a, float b) -> float { return a <= 0.0f ? a : std::pow(a, b); }
@@ -68,18 +73,30 @@ auto DefaultOpenDrtParams() -> ColorUtils::OpenDRTParams {
   return p;
 }
 
+auto DefaultAldrtRuntime() -> ColorUtils::AldrtParams {
+  DrtPayload payload;
+  payload.method         = DrtMethod::Aldrt;
+  payload.peak_luminance = kProfileToneReferencePeakNits;
+  ColorUtils::TO_OUTPUT_Params resolved;
+  std::string                  error;
+  if (!DrtOutputResolver::Resolve(payload, nullptr, &resolved, &error)) {
+    throw std::runtime_error("Profile tone: ALDRT defaults do not resolve: " + error);
+  }
+  return resolved.aldrt_params_;
+}
+
 }  // namespace
 
 auto ProfileToneNeutralResponse::Resolve(DrtMethod method)
     -> std::shared_ptr<const ProfileToneNeutralResponse> {
-  if (method != DrtMethod::Aces20 && method != DrtMethod::OpenDrt) {
+  if (method != DrtMethod::Aces20 && method != DrtMethod::OpenDrt && method != DrtMethod::Aldrt) {
     throw std::invalid_argument("Profile tone: DRT method " +
                                 std::to_string(static_cast<int>(method)) +
                                 " has no neutral response");
   }
   static std::mutex                                        mutex;
-  static std::shared_ptr<const ProfileToneNeutralResponse> responses[2];
-  const int                   slot = method == DrtMethod::Aces20 ? 0 : 1;
+  static std::shared_ptr<const ProfileToneNeutralResponse> responses[3];
+  const int slot = method == DrtMethod::Aces20 ? 0 : (method == DrtMethod::OpenDrt ? 1 : 2);
   std::lock_guard<std::mutex> lock(mutex);
   if (!responses[slot]) {
     std::shared_ptr<ProfileToneNeutralResponse> response(new ProfileToneNeutralResponse());
@@ -87,6 +104,9 @@ auto ProfileToneNeutralResponse::Resolve(DrtMethod method)
     if (method == DrtMethod::Aces20) {
       response->aces_ = ResolveAces2ReferenceRuntime(
           color::GamutPrimariesXy(color::ColorGamutId::Rec709), kProfileToneReferencePeakNits);
+      response->scene_at_black_ = 0.0f;
+    } else if (method == DrtMethod::Aldrt) {
+      response->aldrt_          = DefaultAldrtRuntime();
       response->scene_at_black_ = 0.0f;
     } else {
       response->open_drt_       = DefaultOpenDrtParams();
@@ -99,11 +119,21 @@ auto ProfileToneNeutralResponse::Resolve(DrtMethod method)
 }
 
 auto ProfileToneNeutralResponse::Forward(float scene) const -> float {
-  return method_ == DrtMethod::Aces20 ? Aces2Neutral(*aces_, scene)
-                                      : OpenDrtNeutral(open_drt_, scene);
+  switch (method_) {
+    case DrtMethod::Aces20:
+      return Aces2Neutral(*aces_, scene);
+    case DrtMethod::Aldrt:
+      return static_cast<float>(aldrt::NeutralResponse(aldrt_, scene));
+    default:
+      return OpenDrtNeutral(open_drt_, scene);
+  }
 }
 
 void ProfileToneNeutralResponse::BuildInverseTable() {
+  if (method_ == DrtMethod::Aldrt) {
+    BuildAldrtInverseTable();
+    return;
+  }
   // The scene value at the peak: the first power of two at or above it, then bisection.
   double high = 1.0;
   while (Forward(static_cast<float>(high)) < 1.0f) {
@@ -135,6 +165,19 @@ void ProfileToneNeutralResponse::BuildInverseTable() {
         std::pow(static_cast<double>(i) / intervals, kProfileToneInverseTableExponent);
     inverse_table_[i] = static_cast<float>(solve(display, black, peak));
   }
+}
+
+void ProfileToneNeutralResponse::BuildAldrtInverseTable() {
+  // The tone curve of ALDRT has a closed form inverse below the peak, its asymptote.
+  scene_at_peak_ = kAldrtSceneAtPeak;
+  inverse_table_.resize(kProfileToneInverseTableEntries);
+  const double intervals = static_cast<double>(kProfileToneInverseTableEntries - 1);
+  for (std::size_t i = 0; i + 1 < kProfileToneInverseTableEntries; ++i) {
+    const double display =
+        std::pow(static_cast<double>(i) / intervals, kProfileToneInverseTableExponent);
+    inverse_table_[i] = static_cast<float>(aldrt::InverseNeutralResponse(aldrt_, display));
+  }
+  inverse_table_.back() = scene_at_peak_;
 }
 
 auto ProfileToneNeutralResponse::Inverse(float display) const -> float {

@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoded_rgb_test_support.hpp"
@@ -304,10 +305,10 @@ TEST_F(OpenClDevelopFixture, EnabledLensVignettingChangesDevelopSensorPixels) {
   prepared.color_context.focus_distance_m_    = 10.0f;
   prepared.color_context.crop_factor_hint_    = 1.534f;
 
-  auto       disabled_document                = CreateDefaultPipelineDocument();
+  auto       disabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   const auto disabled                         = RenderDevelop(disabled_document, prepared);
 
-  auto       enabled_document                 = CreateDefaultPipelineDocument();
+  auto       enabled_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   auto       payload                          = enabled_document.Develop()->Params().Params();
   payload.lens_enabled                        = true;
   payload.apply_vignetting                    = true;
@@ -387,9 +388,9 @@ TEST_F(OpenClDevelopFixture, OpenClDevelopRcdOrderMatchesCudaDemosaicThenHighlig
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto on_doc = CreateDefaultPipelineDocument();
+  auto on_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(on_doc, "legacy", true);
-  auto off_doc = CreateDefaultPipelineDocument();
+  auto off_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(off_doc, "legacy", false);
   const auto on_plan  = GraphCompiler::Compile(on_doc, prepared.CompileSource(), RenderRequest{});
   const auto off_plan = GraphCompiler::Compile(off_doc, prepared.CompileSource(), RenderRequest{});
@@ -417,7 +418,7 @@ TEST_F(OpenClDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   ASSERT_GT(plan.peak_transient_bytes, 0U);
@@ -442,7 +443,7 @@ TEST_F(OpenClDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   const auto cap  = (plan.peak_transient_bytes / 2) & ~std::size_t{255};
@@ -468,7 +469,7 @@ TEST_F(OpenClDevelopFixture, OpenClDevelopXTransMatchesCudaReferenceWithinTolera
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   OpenClRenderDevice device;
@@ -509,7 +510,7 @@ TEST_F(OpenClDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "neural_engine", true);
   const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   OpenClRenderDevice device;
@@ -542,9 +543,9 @@ TEST_F(OpenClDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto legacy_doc = CreateDefaultPipelineDocument();
+  auto legacy_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(legacy_doc, "legacy", false);
-  auto neural_doc = CreateDefaultPipelineDocument();
+  auto neural_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(neural_doc, "neural_engine", false);
   const auto neural_pixels = RenderDevelop(neural_doc, prepared);
   ASSERT_FALSE(neural_pixels.empty());
@@ -561,7 +562,7 @@ TEST_F(OpenClDevelopFixture,
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       MakeOverRangeCfa(pattern, 64, 64), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "neural_engine", true);
   const auto pixels = RenderDevelop(document, prepared);
   ASSERT_FALSE(pixels.empty());
@@ -592,7 +593,7 @@ TEST_F(OpenClDevelopFixture, OpenClHundredMegapixelBayerFixturesCompleteAndProdu
     ASSERT_GT(static_cast<std::uint64_t>(prepared.host_extent.width) * prepared.host_extent.height,
               100'000'000ULL);
 
-    auto       document = CreateDefaultPipelineDocument();
+    auto       document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     const auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
     OpenClRenderDevice device;
     const auto         started = std::chrono::steady_clock::now();
@@ -635,7 +636,7 @@ TEST_F(OpenClDevelopFixture, OpenClGeometryUsesOneResampleForCropRotationViewpor
   ASSERT_GT(geometry.render_extent.width, 0U);
   ASSERT_GT(geometry.render_extent.height, 0U);
 
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto          prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(64, 48),
                                                          gpu_dag_test::FullSensor(64, 48));
@@ -679,7 +680,7 @@ TEST_F(OpenClDevelopFixture, OpenClGeometryUsesOneResampleForCropRotationViewpor
 TEST_F(OpenClDevelopFixture, OpenClCctEditReusesSensorAndGeometryResults) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   OpenClRenderDevice device;
@@ -714,7 +715,7 @@ TEST_F(OpenClDevelopFixture, OpenClSecondDevelopRenderRunsNoSourceUploadOrDevelo
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   SetDevelopMethod(document, "legacy", false);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
@@ -741,7 +742,7 @@ TEST_F(OpenClDevelopFixture, OpenClSecondDevelopRenderRunsNoSourceUploadOrDevelo
 TEST_F(OpenClDevelopFixture, OpenClDevelopPassesUseOneQueueAndOneRenderEventChain) {
   auto prepared = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                                 gpu_dag_test::FullSensor(16, 12));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto plan = GraphCompiler::Compile(document, prepared.CompileSource(), RenderRequest{});
   OpenClRenderDevice device;

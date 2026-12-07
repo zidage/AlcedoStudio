@@ -151,7 +151,9 @@ TEST(DevelopRasterInputTest, EffectiveDescriptionFollowsTheOverride) {
   }
 }
 
-TEST(DevelopRasterInputTest, DefaultRasterDocumentHasNeutralGradeAndMatchedAcesDrt) {
+// A display-referred raster keeps ACES 2.0: its input uses the ACES 2.0 inverse, and ALDRT has no
+// inverse form (ALDRT plan, section 1).
+TEST(DevelopRasterInputTest, DisplayReferredRasterDocumentKeepsAces20) {
   const auto document = CreateDefaultRasterPipelineDocument(DisplayP3Srgb());
   ASSERT_TRUE(document.Develop()->Params().RasterInput().has_value());
   EXPECT_FALSE(document.Develop()->Params().LensEnabled());
@@ -179,9 +181,21 @@ TEST(DevelopRasterInputTest, DefaultRasterDocumentHasNeutralGradeAndMatchedAcesD
   EXPECT_EQ(hdr.encoding_eotf, DrtEotf::St2084);
   EXPECT_FLOAT_EQ(hdr.peak_luminance, 4000.0f);
 
-  const auto exr = CreateDefaultRasterPipelineDocument(ExrLinear()).Drt()->Params().Params();
+  EXPECT_EQ(hdr.method, DrtMethod::Aces20);
+}
+
+// A scene-linear raster has ALDRT, the default method, with Rec.709, sRGB, and 100 nits (ALDRT
+// plan, phase AL4).
+TEST(DevelopRasterInputTest, SceneLinearRasterDocumentHasAldrt) {
+  const auto document = CreateDefaultRasterPipelineDocument(ExrLinear());
+  const auto exr      = document.Drt()->Params().Params();
+  EXPECT_EQ(exr.method, DrtMethod::Aldrt);
+  EXPECT_EQ(exr.aldrt, AldrtParams{});
+  EXPECT_EQ(exr.encoding_space, DrtColorSpace::Rec709);
   EXPECT_EQ(exr.limiting_space, DrtColorSpace::Rec709);
   EXPECT_EQ(exr.encoding_eotf, DrtEotf::SrgbPiecewise);
+  EXPECT_FLOAT_EQ(exr.peak_luminance, 100.0f);
+  EXPECT_EQ(document.Drt()->Params().ToJson().at("method"), "aldrt");
 }
 
 TEST(DevelopRasterInputTest, SrgbPiecewiseDrtEotfSerializesAsItsOwnString) {

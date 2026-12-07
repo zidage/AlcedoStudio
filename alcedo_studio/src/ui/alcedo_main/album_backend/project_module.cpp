@@ -28,6 +28,7 @@
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 #include "utils/cuda/cuda_driver_requirements.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -112,32 +113,54 @@ auto AcceleratorPreferenceKey(AcceleratorBackendPreference preference) -> QStrin
   switch (preference) {
     case AcceleratorBackendPreference::CPU:
       return QStringLiteral("cpu");
-    case AcceleratorBackendPreference::Auto:
-      return QStringLiteral("auto");
+    case AcceleratorBackendPreference::TestDefault:
+      // Not a Settings value: the application never selects the test default (#488).
+      return QStringLiteral("test-default");
     case AcceleratorBackendPreference::CUDA:
       return QStringLiteral("cuda");
     case AcceleratorBackendPreference::OpenCL:
       return QStringLiteral("opencl");
     case AcceleratorBackendPreference::Metal:
       return QStringLiteral("metal");
+    case AcceleratorBackendPreference::Vulkan:
+      return QStringLiteral("vulkan");
   }
-  return QStringLiteral("auto");
+  return QStringLiteral("cpu");
 }
 
 auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QString {
   switch (preference) {
     case AcceleratorBackendPreference::CUDA:
-      return QStringLiteral("CUDA");
+      // CUDA is deprecated from VK19 (#1036); its archive is phase VK23.
+      return Tr("CUDA (Deprecated)");
     case AcceleratorBackendPreference::OpenCL:
-      return QStringLiteral("OpenCL");
+      // OpenCL is deprecated from VK19 (#1036): the start fallback of Vulkan; archive phase VK22.
+      return Tr("OpenCL (Deprecated)");
     case AcceleratorBackendPreference::Metal:
-      return QStringLiteral("Metal");
+      // Metal is deprecated from ALDRT phase AL4 (decision D1): the start fallback of Vulkan.
+      return Tr("Metal (Deprecated)");
+    case AcceleratorBackendPreference::Vulkan:
+      return QStringLiteral("Vulkan");
     case AcceleratorBackendPreference::CPU:
-      return Tr("CPU");
-    case AcceleratorBackendPreference::Auto:
-      return Tr("Auto");
+    case AcceleratorBackendPreference::TestDefault:
+      break;
   }
-  return Tr("Auto");
+  return Tr("CPU");
+}
+
+/// The product name of an editor backend, for the notice of a Vulkan fallback.
+auto EditorBackendName(editor_rhi::EditorBackend backend) -> QString {
+  switch (backend) {
+    case editor_rhi::EditorBackend::Cuda:
+      return QStringLiteral("CUDA");
+    case editor_rhi::EditorBackend::OpenCl:
+      return QStringLiteral("OpenCL");
+    case editor_rhi::EditorBackend::Metal:
+      return QStringLiteral("Metal");
+    case editor_rhi::EditorBackend::Vulkan:
+      return QStringLiteral("Vulkan");
+  }
+  return {};
 }
 
 auto AcceleratorPreferenceFromKey(const QString& key)
@@ -152,12 +175,14 @@ auto AcceleratorPreferenceFromKey(const QString& key)
   if (normalized == QLatin1String("metal")) {
     return AcceleratorBackendPreference::Metal;
   }
+  if (normalized == QLatin1String("vulkan")) {
+    return AcceleratorBackendPreference::Vulkan;
+  }
   if (normalized == QLatin1String("cpu")) {
     return AcceleratorBackendPreference::CPU;
   }
-  if (normalized == QLatin1String("auto")) {
-    return AcceleratorBackendPreference::Auto;
-  }
+  // A saved "auto" of an old release is not a backend: InitializeAcceleratorSettings replaces it
+  // with the first entry of the list.
   return std::nullopt;
 }
 
@@ -239,14 +264,23 @@ void ProjectModule::SetRuntimeAcceleratorPreference(const AcceleratorBackendPref
   // The RHI backend selected by main.cpp is the process-wide source of truth.
   // QSettings is only the next-launch request and may differ when a command-line
   // override is active or when settings changed during the previous process.
-  accelerator_preference_  = preference;
-  accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
+  accelerator_preference_ = preference;
+  // A list of fallback backends keeps the saved choice (#1284); the backend in use is
+  // acceleratorBackendInUse.
+  if (!accelerator_choice_is_fallback_) {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
+  }
+  emit AcceleratorStateChanged();
   // OpenCL kernel registration/compile used to run when the user selected the
   // backend (pre PR #72). Backend is now locked before QApplication; kick the
   // same warm-up here so programs are registered and compiled even if QML never
   // reaches ProjectLaunchController.start(). The QML timer remains a no-op once
   // accelerator_prepare_started_ is set.
   StartOpenClPreparationIfNeeded();
+}
+
+QString ProjectModule::AcceleratorBackendInUse() const {
+  return AcceleratorPreferenceLabel(accelerator_preference_);
 }
 
 void ProjectModule::SetServiceMessage(const i18n::LocalizedText& message) {
@@ -265,7 +299,25 @@ void ProjectModule::HandlePreviewLoadFailed(const std::filesystem::path& project
   RemoveRecentProject(projectPath);
   welcome_project_path_  = NormalizeRecentProjectPath(projectPath);
   preview_error_message_ = errorMessage;
+  ReportPreviewError();
   emit WelcomeProjectChanged();
+}
+
+auto ProjectModule::PreviewError() const -> QVariantMap {
+  if (preview_error_message_.isEmpty()) {
+    return {};
+  }
+  return ErrorRecordVariant(ErrorRecordFromMessageOr(preview_error_message_.toStdString(),
+                                                     ErrorCategory::ProjectFileUnreadable));
+}
+
+void ProjectModule::ReportPreviewError() {
+  // The Welcome overview shows the record (#1304).
+  if (error_records_ != nullptr && !preview_error_message_.isEmpty()) {
+    error_records_->Report(ErrorRecordFromMessageOr(preview_error_message_.toStdString(),
+                                                    ErrorCategory::ProjectFileUnreadable),
+                           FunctionErrorDisplay::ReportingPath);
+  }
 }
 
 auto ProjectModule::ProjectLoadEntryMode() const -> QString {
@@ -351,8 +403,13 @@ void ProjectModule::StartOpenClPreparationIfNeeded() {
           self->accelerator_prepare_started_ = false;
           self->SetAcceleratorPreparationState(
               false, PL_TEXT("OpenCL preparation failed: %1", error_text));
-          self->SetServiceMessageForCurrentProject(
-              PL_TEXT("OpenCL preparation failed: %1", error_text));
+          // The backend cannot start: a backend record, which shows in the backend error dialog
+          // and not in the service message (#1299).
+          if (self->error_records_ != nullptr) {
+            self->error_records_->Report(
+                MakeErrorRecord(ErrorCategory::DeviceCreateFailed,
+                                "OpenCL preparation failed: " + error_text.toStdString()));
+          }
         },
         Qt::QueuedConnection);
   });
@@ -371,12 +428,25 @@ void ProjectModule::InitializeAcceleratorSettings() {
 
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
+  // Vulkan through MoltenVK (#1036 phase VK24) starts every session from ALDRT phase AL4
+  // (decision D1); the list chooses the fallback, Metal. As on Windows, the check creates no
+  // Vulkan context.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
+  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
 #else
   cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
   opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
+  // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
+  vulkan_backend_available_ =
+      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
+  // Windows with Vulkan starts every session on Vulkan; the list chooses the fallback (#1284).
+  accelerator_choice_is_fallback_ = editor_rhi::VulkanStartsEverySession();
 #if defined(_WIN32) && defined(HAVE_CUDA)
   const auto cuda_support = cuda::CheckDriverSupport();
-  if (!cuda_backend_available_) {
+  // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
+  // choice only. A saved CUDA fallback of a Vulkan start is not offered when CUDA is unavailable.
+  if (!cuda_backend_available_ && stored_cuda_preference && !accelerator_choice_is_fallback_) {
     const QString fallback_backend =
         opencl_backend_available_ ? QStringLiteral("OpenCL")
                                   : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
@@ -436,40 +506,61 @@ void ProjectModule::InitializeAcceleratorSettings() {
   }
 #endif
 #endif
+  // A Vulkan start that cannot start uses the fallback backend (#1284; Metal on macOS, VK24); the
+  // notice names the Vulkan error once.
+  if (const std::string vulkan_error = editor_rhi::VulkanFallbackReason(); !vulkan_error.empty()) {
+    accelerator_warning_id_   = QStringLiteral("vulkan-unavailable");
+    accelerator_warning_text_ = PL_TEXT(
+        "Vulkan cannot start on this computer.\n\n%1\n\nAlcedo uses %2 instead.",
+        QString::fromStdString(vulkan_error), EditorBackendName(editor_rhi::ActiveEditorBackend()));
+  }
 
   RebuildAcceleratorOptions();
 
-  if (stored_preference.has_value() &&
-      FindOptionIndex(accelerator_options_, AcceleratorPreferenceKey(*stored_preference)) >= 0) {
-    accelerator_preference_  = *stored_preference;
-    accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
-    return;
+  const bool stored_is_listed =
+      stored_preference.has_value() &&
+      FindOptionIndex(accelerator_options_, AcceleratorPreferenceKey(*stored_preference)) >= 0;
+  if (stored_is_listed) {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(*stored_preference);
+  } else if (!accelerator_options_.isEmpty()) {
+    accelerator_backend_key_ =
+        accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
+  } else {
+    accelerator_backend_key_ = AcceleratorPreferenceKey(AcceleratorBackendPreference::CPU);
   }
 
-  if (!accelerator_options_.isEmpty()) {
-    const QString first_key =
-        accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
-    accelerator_preference_ =
-        AcceleratorPreferenceFromKey(first_key).value_or(AcceleratorBackendPreference::Auto);
-    accelerator_backend_key_ = first_key;
-  } else {
-    accelerator_preference_  = AcceleratorBackendPreference::CPU;
-    accelerator_backend_key_ = AcceleratorPreferenceKey(accelerator_preference_);
+  if (accelerator_choice_is_fallback_) {
+    // Every start uses Vulkan; the start sets the backend in use (SetRuntimeAcceleratorPreference).
+    // The saved value stays as it is (#1284): no value and "vulkan" show OpenCL, the first entry
+    // and their fallback.
+    accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
+    return;
   }
-  QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  accelerator_preference_ = AcceleratorPreferenceFromKey(accelerator_backend_key_)
+                                .value_or(AcceleratorBackendPreference::CPU);
+  if (!stored_is_listed) {
+    QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
+  }
 }
 
 void ProjectModule::RebuildAcceleratorOptions() {
   QVariantList options;
 #if defined(__APPLE__)
+  // macOS with Vulkan starts every session on Vulkan (ALDRT plan, decision D1), so the list holds
+  // the fallback backend only: Metal. A build without Vulkan lists Metal as its backend.
+  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
   if (metal_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
   }
 #else
-  // OpenCL is the Windows baseline (the only viable backend on non-NVIDIA
-  // machines); it is the first option and the first-launch default. CUDA is
-  // offered only when the runtime actually supports it, and only as a
-  // user-selected alternative.
+  // Windows with Vulkan starts every session on Vulkan (#1284), so the list holds the fallback
+  // backends only: OpenCL first (the fallback without a saved choice), then CUDA. CUDA is
+  // deprecated and offered only when its runtime supports it.
+  if (vulkan_backend_available_ && !accelerator_choice_is_fallback_) {
+    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
+  }
   if (opencl_backend_available_) {
     options.push_back(AcceleratorOption(AcceleratorBackendPreference::OpenCL));
   }
@@ -598,6 +689,24 @@ bool ProjectModule::LoadProject(const QString& metaFileUrlOrPath) {
   return false;
 }
 
+bool ProjectModule::ReloadAfterMaintenanceConflict() {
+  const auto&         current_path = handler_.package_path();
+  i18n::LocalizedText error;
+  bool                file_rejected = false;
+  if (!handler_.project_entered() || current_path.empty()) {
+    error = PL_TEXT("No project is loaded yet.");
+  } else if (lifecycle_hooks_.editor_session_busy && lifecycle_hooks_.editor_session_busy()) {
+    error = PL_TEXT("Return to the Library and wait for the editor before reopening the project.");
+  } else if (StartPackedProjectLoad(current_path, ProjectEntryMode::kEnter, &error, &file_rejected,
+                                    false)) {
+    return true;
+  }
+  if (!error.IsEmpty()) {
+    SetServiceMessageForCurrentProject(error);
+  }
+  return false;
+}
+
 bool ProjectModule::PreviewProject(const QString& projectUrlOrPath) {
   if (handler_.project_loading() || !ProjectSwitchBlockReason().isEmpty()) {
     return false;
@@ -638,6 +747,7 @@ bool ProjectModule::PreviewProject(const QString& projectUrlOrPath) {
     HandlePreviewLoadFailed(*project_path_opt, error.Render());
   } else {
     preview_error_message_ = error.Render();
+    ReportPreviewError();
     emit WelcomeProjectChanged();
   }
   return false;
@@ -695,7 +805,8 @@ bool ProjectModule::CloseProject(bool persist) {
 
 bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectPath,
                                            const ProjectEntryMode       entryMode,
-                                           i18n::LocalizedText* error, bool* fileRejected) {
+                                           i18n::LocalizedText* error, bool* fileRejected,
+                                           bool persistPrevious) {
   std::error_code ec;
   if (!std::filesystem::is_regular_file(projectPath, ec) || ec) {
     *fileRejected = true;
@@ -727,8 +838,9 @@ bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectP
   }
 
   // The loader thread unpacks the package, so the UI shows the loading state meanwhile.
-  const bool started = handler_.OpenPackedProject(
-      projectPath, workspace_dir, std::move(workspace_lock), project_name, entryMode);
+  const bool started =
+      handler_.OpenPackedProject(projectPath, workspace_dir, std::move(workspace_lock),
+                                 project_name, entryMode, persistPrevious);
   if (!started) {
     CleanupWorkspaceDirectory(workspace_dir);
   }

@@ -173,6 +173,12 @@ Error codes:
 | -32006 | `timeout` | The command did not reach its terminal state within `timeout_ms`. The operation can still finish later. |
 | -32007 | `failed` | The operation started and failed. `data.reason` holds the owner message. |
 
+An error that reports an owner message (`rejected`, `failed`, and the `not_ready` answers of an
+owner) also has the error record of the message (#1299): `data.category` (the stable code, for
+example `device_lost`, `kernel_missing`, `out_of_device_memory`, or `unclassified`),
+`data.scope` (`photo`, `function`, or `backend`), and `data.retry_possible`. `alcedo-cli` prints
+the category after the error name: `error -32007 failed (device_lost): ...`.
+
 ### 2.4 Completion behavior
 
 Every command states when it returns. A command returns only at a terminal state, or it returns

@@ -267,11 +267,9 @@ void ApplyExportColorProfile(ImageSpec&                                     spec
     return;
   }
 
+  // Each encoding pair has a profile; a pair with none throws, and the export writes no file.
   const std::vector<uint8_t> icc_bytes =
       ExportIccProfileResolver::ResolveIccProfileBytes(*color_profile);
-  if (icc_bytes.empty()) {
-    return;
-  }
 
   RemoveEmbeddedColorProfileMetadata(spec);
   spec.attribute("oiio:ColorSpace", ColorUtils::ColorSpaceToString(color_profile->encoding_space) +

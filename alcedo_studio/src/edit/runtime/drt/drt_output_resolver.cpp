@@ -4,11 +4,13 @@
 
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/drt/aces_odt_runtime.hpp"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
 #include "edit/runtime/drt/open_drt_runtime.hpp"
 
 namespace alcedo {
@@ -31,8 +33,30 @@ auto ToMethod(DrtMethod method, ColorUtils::ODTMethod* out) -> bool {
     case DrtMethod::FilmPrint:
       *out = ColorUtils::ODTMethod::FILM_PRINT;
       return true;
+    case DrtMethod::Aldrt:
+      *out = ColorUtils::ODTMethod::ALDRT;
+      return true;
   }
   return false;
+}
+
+/// Print material Negative Scan ends in linear AP1, and ALDRT shows it with the ALDRT values and
+/// the encodings of the document (ALDRT plan, phase AL3). The film print pass applies it.
+auto IsNegativeScan(DrtMethod method, const FilmPrintParams& film_print) -> bool {
+  return method == DrtMethod::FilmPrint &&
+         IsFilmNegativeScan(film_print.negative, film_print.print_material);
+}
+
+/// The method of the display transform: @ref ToMethod, with the method that shows Negative Scan.
+auto ToDisplayMethod(DrtMethod method, const FilmPrintParams& film_print,
+                     ColorUtils::ODTMethod* out) -> bool {
+  if (!ToMethod(method, out)) {
+    return false;
+  }
+  if (IsNegativeScan(method, film_print)) {
+    *out = ColorUtils::ODTMethod::ALDRT;
+  }
+  return true;
 }
 
 auto ToColorSpace(DrtColorSpace space, ColorUtils::ColorSpace* out) -> bool {
@@ -112,6 +136,23 @@ auto CheckFilmPrintEncoding(ColorUtils::ColorSpace requested_space, ColorUtils::
     return false;
   }
   return true;
+}
+
+/**
+ * @brief The display-linear scale of the ACES 2.0 output for the encoding stage.
+ *
+ * The ACES output has 1.0 at 100 nits. ST 2084 takes cd/m^2 (x 100); HLG takes 1.0 at the peak
+ * of the HLG reference display (x 100 / 1000); each other EOTF takes the output as it is.
+ */
+auto AcesDisplayLinearScale(ColorUtils::EOTF eotf) -> float {
+  switch (eotf) {
+    case ColorUtils::EOTF::ST2084:
+      return ColorUtils::ref_lum;
+    case ColorUtils::EOTF::HLG:
+      return ColorUtils::ref_lum / ColorUtils::kHlgReferenceDisplayPeakNits;
+    default:
+      return 1.0f;
+  }
 }
 
 auto ToOpenDrtDetail(const OpenDrtDetailedParams& p) -> odt_cpu::OpenDRTDetailedSettings {
@@ -194,19 +235,12 @@ auto DrtOutputResolver::Resolve(const DrtPayload&               payload,
   ColorUtils::ColorSpace encoding_space{};
   ColorUtils::ColorSpace limiting_space{};
   ColorUtils::EOTF       encoding_eotf{};
-  if (!ToMethod(payload.method, &method)) {
+  if (!ToDisplayMethod(payload.method, payload.film_print, &method)) {
     SetError(error, "DrtOutputResolver: unsupported DRT method " +
                         std::to_string(static_cast<int>(payload.method)) + ".");
     return false;
   }
-  // Print material Negative Scan ends in linear AP1, and the OpenDRT of the document shows it with
-  // the settings and the encodings of method OpenDRT (issue 661). The film print pass applies it.
-  const bool negative_scan =
-      payload.method == DrtMethod::FilmPrint &&
-      IsFilmNegativeScan(payload.film_print.negative, payload.film_print.print_material);
-  if (negative_scan) {
-    method = ColorUtils::ODTMethod::OPEN_DRT;
-  }
+  const bool negative_scan = IsNegativeScan(payload.method, payload.film_print);
   if (!ToColorSpace(payload.limiting_space, &limiting_space)) {
     SetError(error, "DrtOutputResolver: unsupported DRT limiting space " +
                         std::to_string(static_cast<int>(payload.limiting_space)) + ".");
@@ -235,28 +269,37 @@ auto DrtOutputResolver::Resolve(const DrtPayload&               payload,
           encoding_eotf, error)) {
     return false;
   }
-  if (peak_luminance <= 0.0f) {
+  // Each encoding space is valid with each EOTF (ALDRT plan, section 2.4). An SDR EOTF renders for
+  // the SDR peak, so the stored value of the disabled Peak Luminance control is not read.
+  if (ColorUtils::IsHdrDisplayEotf(encoding_eotf) &&
+      !(std::isfinite(peak_luminance) && peak_luminance > 0.0f)) {
     SetError(error, "DrtOutputResolver: peak_luminance must be positive.");
     return false;
   }
+  peak_luminance = ColorUtils::RenderedPeakLuminance(encoding_eotf, peak_luminance);
 
   ColorUtils::TO_OUTPUT_Params resolved{};
   resolved.method_         = method;
   resolved.encoding_space_ = encoding_space;
   resolved.eotf_           = encoding_eotf;
   resolved.peak_luminance_ = peak_luminance;
-  // The ACES and OpenDRT precompute reject inputs they cannot resolve, for example an OpenDRT
-  // encoding space and EOTF pair that has no display encoding.
+  // The ACES, OpenDRT, and ALDRT precompute reject inputs they cannot resolve, for example an
+  // ALDRT display without room for mid grey.
   try {
     if (method == ColorUtils::ODTMethod::ACES_2_0) {
       resolved.aces_params_ = odt_cpu::ResolveACESODTRuntime(limiting_space, peak_luminance);
       resolved.limit_to_display_matx_ =
           ColorUtils::RGB_TO_XYZ_f33(limiting_space) * ColorUtils::XYZ_TO_RGB_f33(encoding_space);
-      resolved.display_linear_scale_ =
-          (encoding_eotf == ColorUtils::EOTF::ST2084) ? ColorUtils::ref_lum : 1.0f;
+      resolved.display_linear_scale_ = AcesDisplayLinearScale(encoding_eotf);
     } else if (method == ColorUtils::ODTMethod::FILM_PRINT) {
       resolved.limit_to_display_matx_ = cv::Matx33f::eye();
       resolved.display_linear_scale_  = 1.0f;
+    } else if (method == ColorUtils::ODTMethod::ALDRT) {
+      // ALDRT renders into the primaries of the encoding space; Limiting Space is for ACES 2.0.
+      resolved.aldrt_params_ =
+          aldrt::ResolveRuntime(payload.aldrt, encoding_space, encoding_eotf, peak_luminance);
+      resolved.limit_to_display_matx_ = cv::Matx33f::eye();
+      resolved.display_linear_scale_  = aldrt::DisplayLinearScale(encoding_eotf);
     } else {
       resolved.open_drt_params_ = odt_cpu::ResolveOpenDRTRuntime(
           encoding_space, encoding_eotf, peak_luminance, ToOpenDrtSettings(payload));
@@ -281,6 +324,17 @@ auto DrtOutputResolver::ResolveNode(const DrtNodeModel&                         
   if (!Resolve(payload, export_encoding.has_value() ? &*export_encoding : nullptr, &resolved,
                &error)) {
     throw std::runtime_error(std::string(caller) + ": " + error);
+  }
+  return resolved;
+}
+
+auto DrtOutputResolver::ResolveNodeMethod(const DrtNodeModel& drt, std::string_view caller)
+    -> ColorUtils::ODTMethod {
+  const auto            method = drt.Params().Method();
+  ColorUtils::ODTMethod resolved{};
+  if (!ToDisplayMethod(method, drt.Params().FilmPrint(), &resolved)) {
+    throw std::runtime_error(std::string(caller) + ": DrtOutputResolver: unsupported DRT method " +
+                             std::to_string(static_cast<int>(method)) + ".");
   }
   return resolved;
 }

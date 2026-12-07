@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -22,6 +23,7 @@
 #include "app/ai_model_package_install.hpp"
 #include "app/ai_model_package_manifest.hpp"
 #include "app/package_archive_download.hpp"
+#include "app/package_error_records.hpp"
 #include "app/signed_feed_fetch.hpp"
 
 namespace alcedo {
@@ -68,6 +70,10 @@ struct AiModelPackageServiceOptions {
   std::unique_ptr<PackageArchiveDownloader>  downloader;
   /// Defaults to SettingsAiModelPackagePreferences.
   std::unique_ptr<AiModelPackagePreferences> preferences;
+  /// Shortest time between two state notifications of download progress (#1322). A tick within
+  /// it stores the progress without a notification; the tick that completes the download always
+  /// notifies.
+  std::chrono::milliseconds                  progress_notify_interval{200};
 
   /// Feed URL, key, and platform from this build's compile definitions.
   [[nodiscard]] static auto FromBuildConfiguration() -> AiModelPackageServiceOptions;
@@ -161,6 +167,8 @@ class AiModelPackageService final : public QObject {
   Q_PROPERTY(bool checking READ checking NOTIFY StateChanged)
   Q_PROPERTY(bool checked READ checked NOTIFY StateChanged)
   Q_PROPERTY(QString lastError READ last_error NOTIFY StateChanged)
+  /// The category token of lastError (#1304): `package_check_failed`, or "" without an error.
+  Q_PROPERTY(QString lastErrorCategory READ last_error_category NOTIFY StateChanged)
   Q_PROPERTY(QVariantList packages READ packages NOTIFY StateChanged)
   Q_PROPERTY(bool downloadStatementAccepted READ download_statement_accepted NOTIFY StateChanged)
 
@@ -175,6 +183,8 @@ class AiModelPackageService final : public QObject {
     AiModelPackageStatus     status   = AiModelPackageStatus::kNotInstalled;
     double                   progress = 0.0;
     QString                  error;
+    /// The error is of the removal: `package_remove_failed`, else `package_install_failed`.
+    bool                     removal_error = false;
   };
 
   AiModelPackageService(AiModelPackageServiceOptions options, QObject* parent = nullptr);
@@ -187,6 +197,14 @@ class AiModelPackageService final : public QObject {
   [[nodiscard]] auto     checking() const -> bool { return checking_; }
   [[nodiscard]] auto     checked() const -> bool { return manifest_.has_value(); }
   [[nodiscard]] auto     last_error() const -> QString { return last_error_; }
+  [[nodiscard]] auto     last_error_category() const -> QString {
+    return last_error_.isEmpty() ? QString()
+                                     : PackageErrorCategoryToken(ErrorCategory::PackageCheckFailed);
+  }
+  /// The sink of the error record of each new error of the check and the packages (#1304).
+  void SetErrorRecordSink(PackageErrorRecords::Sink sink) {
+    error_records_.SetSink(std::move(sink));
+  }
   [[nodiscard]] auto     download_statement_accepted() const -> bool;
   /// One map per known package: `id`, `name`, `status` (AiModelPackageStatus name), `action`
   /// ("", "install", "update", "repair", "retry"), `available` (the feed offers a supported
@@ -263,12 +281,17 @@ class AiModelPackageService final : public QObject {
   /// The last verified feed; PackageState::comparison.offer points into it.
   std::optional<AiModelPackageManifest>       manifest_;
   QString                                     last_error_;
+  PackageErrorRecords                         error_records_;
+  /// Reports each new error of the check and the packages (#1304).
+  void                                        ReportErrors();
   /// The single package action (download, installation, or removal) that is running.
   QString                                     active_package_id_;
   QString                                     active_request_id_;
   /// Model directory and the request of the running installation, fixed when it starts.
   std::filesystem::path                       active_model_directory_;
   std::optional<AiModelPackageInstallRequest> active_request_;
+  /// Time of the last progress notification of the running download; empty before its first.
+  std::optional<std::chrono::steady_clock::time_point> last_progress_notify_;
   bool                                        installing_ = false;
   bool                                        removing_   = false;
   bool                                        checking_   = false;

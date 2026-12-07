@@ -4,8 +4,18 @@
 
 #include "io/image/export_icc_profile_resolver.hpp"
 
+#include <lcms2.h>
+
+#include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
 #include <string_view>
+
+#include "color/color_encoding_catalog.hpp"
+#include "color/color_encoding_math.h"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -254,18 +264,172 @@ auto ReadFileBytes(const std::filesystem::path& path) -> std::vector<uint8_t> {
   return std::vector<uint8_t>(std::istreambuf_iterator<char>(input), {});
 }
 
+auto PairText(const ExportColorProfileConfig& config) -> std::string {
+  return ColorUtils::ColorSpaceToString(config.encoding_space) + " / " +
+         ColorUtils::EOTFToString(config.encoding_eotf);
+}
+
+struct ProfileCloser {
+  void operator()(void* profile) const { cmsCloseProfile(profile); }
+};
+using ProfileHandle = std::unique_ptr<void, ProfileCloser>;
+
+struct CurveFreer {
+  void operator()(cmsToneCurve* curve) const { cmsFreeToneCurve(curve); }
+};
+using CurveHandle = std::unique_ptr<cmsToneCurve, CurveFreer>;
+
+struct MluFreer {
+  void operator()(cmsMLU* mlu) const { cmsMLUfree(mlu); }
+};
+using MluHandle = std::unique_ptr<cmsMLU, MluFreer>;
+
+/// Entries of a tabulated curve: the size of the bundled ST 2084 and HLG profiles.
+constexpr int kTabulatedCurveEntries = 4096;
+
+/// Display light of the HLG reference display for code value @p code, 1 at code value 1: the
+/// inverse OETF and the 1.2 system gamma on the grey axis.
+auto DecodeHlgDisplay(float code) -> float {
+  return CeGammaDecode(CeHlgDecode(code), CE_HLG_OOTF_GAMMA);
+}
+
+auto BuildTabulatedCurve(float (*decode)(float)) -> CurveHandle {
+  std::vector<cmsUInt16Number> entries(kTabulatedCurveEntries);
+  for (int i = 0; i < kTabulatedCurveEntries; ++i) {
+    const float code  = static_cast<float>(i) / static_cast<float>(kTabulatedCurveEntries - 1);
+    const float light = std::clamp(decode(code), 0.0f, 1.0f);
+    entries[i]        = static_cast<cmsUInt16Number>(std::lround(light * 65535.0f));
+  }
+  return CurveHandle(
+      cmsBuildTabulatedToneCurve16(nullptr, kTabulatedCurveEntries, entries.data()));
+}
+
+/// The decode curve of @p eotf: code value to display light, 1 at code value 1.
+auto BuildDecodeCurve(ColorUtils::EOTF eotf) -> CurveHandle {
+  switch (eotf) {
+    case ColorUtils::EOTF::LINEAR:
+      return CurveHandle(cmsBuildGamma(nullptr, 1.0));
+    case ColorUtils::EOTF::GAMMA_2_2:
+      return CurveHandle(cmsBuildGamma(nullptr, CE_GAMMA_2_2_EXPONENT));
+    case ColorUtils::EOTF::GAMMA_2_6:
+      return CurveHandle(cmsBuildGamma(nullptr, CE_GAMMA_2_6_EXPONENT));
+    case ColorUtils::EOTF::GAMMA_1_8:
+      return CurveHandle(cmsBuildGamma(nullptr, CE_GAMMA_1_8_EXPONENT));
+    case ColorUtils::EOTF::BT1886:
+      return CurveHandle(cmsBuildGamma(nullptr, CE_BT1886_GAMMA));
+    case ColorUtils::EOTF::SRGB_PIECEWISE: {
+      // ICC parametric type 4 (IEC 61966-2-1): Y = ((a X + b)^g for X >= d, else c X.
+      const cmsFloat64Number params[5] = {2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045};
+      return CurveHandle(cmsBuildParametricToneCurve(nullptr, 4, params));
+    }
+    case ColorUtils::EOTF::ST2084:
+      return BuildTabulatedCurve(&CePqDecode);
+    case ColorUtils::EOTF::HLG:
+      return BuildTabulatedCurve(&DecodeHlgDisplay);
+  }
+  return nullptr;
+}
+
+/// The ITU-T H.273 ColourPrimaries code of @p space, or 0 when it has none.
+auto CicpColourPrimaries(ColorUtils::ColorSpace space) -> cmsUInt8Number {
+  switch (space) {
+    case ColorUtils::ColorSpace::REC709:
+      return 1;
+    case ColorUtils::ColorSpace::REC2020:
+      return 9;
+    case ColorUtils::ColorSpace::P3_D65:
+      return 12;
+    default:
+      return 0;
+  }
+}
+
+auto WriteCicpTag(cmsHPROFILE profile, const ExportColorProfileConfig& config) -> void {
+  const cmsUInt8Number primaries = CicpColourPrimaries(config.encoding_space);
+  if (primaries == 0) {
+    throw std::runtime_error("the encoding space has no cicp colour primaries code");
+  }
+  cmsVideoSignalType signal{};
+  signal.ColourPrimaries         = primaries;
+  signal.TransferCharacteristics = config.encoding_eotf == ColorUtils::EOTF::ST2084 ? 16 : 18;
+  signal.MatrixCoefficients      = 0;
+  signal.VideoFullRangeFlag      = 1;
+  if (!cmsWriteTag(profile, cmsSigcicpTag, &signal)) {
+    throw std::runtime_error("LittleCMS could not write the cicp tag");
+  }
+}
+
+auto WriteDescription(cmsHPROFILE profile, const ExportColorProfileConfig& config) -> void {
+  const MluHandle   description(cmsMLUalloc(nullptr, 1));
+  const std::string text = "Alcedo Studio " + PairText(config);
+  if (!description || !cmsMLUsetASCII(description.get(), "en", "US", text.c_str()) ||
+      !cmsWriteTag(profile, cmsSigProfileDescriptionTag, description.get())) {
+    throw std::runtime_error("LittleCMS could not write the description tag");
+  }
+}
+
 }  // namespace
 
 auto ExportIccProfileResolver::ResolveIccProfileBytes(const ExportColorProfileConfig& config)
     -> std::vector<uint8_t> {
 #if defined(__APPLE__)
-  if (const auto apple_bytes = ResolveAppleIccProfileBytes(config); !apple_bytes.empty()) {
+  if (auto apple_bytes = ResolveAppleIccProfileBytes(config); !apple_bytes.empty()) {
     return apple_bytes;
   }
 #endif
 
-  const auto path = ResolveConfigProfilePath(config);
-  return path.has_value() ? ReadFileBytes(*path) : std::vector<uint8_t>{};
+  const std::string_view file_name = ResolveConfigProfileFileName(config);
+  if (!file_name.empty()) {
+    const auto path  = ResolveConfigProfilePath(config);
+    auto       bytes = path.has_value() ? ReadFileBytes(*path) : std::vector<uint8_t>{};
+    if (bytes.empty()) {
+      throw std::runtime_error("No ICC profile for " + PairText(config) + ": the bundled file " +
+                               std::string(file_name) + " cannot be read.");
+    }
+    return bytes;
+  }
+  try {
+    return BuildDisplayIccProfile(config);
+  } catch (const std::runtime_error& failure) {
+    throw std::runtime_error("No ICC profile for " + PairText(config) + ": " + failure.what());
+  }
+}
+
+auto ExportIccProfileResolver::BuildDisplayIccProfile(const ExportColorProfileConfig& config)
+    -> std::vector<uint8_t> {
+  const auto&           xy = color::GamutPrimariesXy(
+      ColorUtils::ColorSpaceToGamutId(config.encoding_space));
+  const cmsCIExyY       white{xy[6], xy[7], 1.0};
+  const cmsCIExyYTRIPLE primaries{{xy[0], xy[1], 1.0}, {xy[2], xy[3], 1.0}, {xy[4], xy[5], 1.0}};
+  const CurveHandle     curve = BuildDecodeCurve(config.encoding_eotf);
+  if (!curve) {
+    throw std::runtime_error("LittleCMS could not build the curve of " +
+                             ColorUtils::EOTFToString(config.encoding_eotf));
+  }
+  cmsToneCurve*       curves[3] = {curve.get(), curve.get(), curve.get()};
+  const ProfileHandle profile(cmsCreateRGBProfile(&white, &primaries, curves));
+  if (!profile) {
+    throw std::runtime_error("LittleCMS could not build a profile for " +
+                             ColorUtils::ColorSpaceToString(config.encoding_space));
+  }
+  // Version 4.4 has the cicp tag.
+  cmsSetProfileVersion(profile.get(), 4.4);
+  WriteDescription(profile.get(), config);
+  if (config.encoding_eotf == ColorUtils::EOTF::ST2084 ||
+      config.encoding_eotf == ColorUtils::EOTF::HLG) {
+    WriteCicpTag(profile.get(), config);
+  }
+
+  cmsUInt32Number size = 0;
+  if (!cmsSaveProfileToMem(profile.get(), nullptr, &size) || size == 0) {
+    throw std::runtime_error("LittleCMS could not measure the profile");
+  }
+  std::vector<uint8_t> bytes(size);
+  if (!cmsSaveProfileToMem(profile.get(), bytes.data(), &size)) {
+    throw std::runtime_error("LittleCMS could not write the profile");
+  }
+  bytes.resize(size);
+  return bytes;
 }
 
 auto ExportIccProfileResolver::ResolveConfigProfilePath(const ExportColorProfileConfig& config)

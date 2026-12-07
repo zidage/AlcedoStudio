@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "color/color_encoding_math.h"
@@ -54,9 +55,9 @@
 #include "film_grain_colour_statistics.hpp"
 #include "gpu/transient_buffer_arena.hpp"
 #include "oklab_contrast_reference.hpp"
-#include "tone_zone_reference.hpp"
 #include "opencl/opencl_runtime.hpp"
 #include "tone_curve_test_curves.hpp"
+#include "tone_zone_reference.hpp"
 
 namespace alcedo {
 namespace {
@@ -642,7 +643,7 @@ class OpenClGradeFixture : public ::testing::Test {
     device_   = std::make_unique<OpenClRenderDevice>();
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     ResetProductLookToIdentity(document_);
     plan_ = GraphCompiler::Compile(document_, prepared_.CompileSource(), RenderRequest{});
@@ -1674,7 +1675,7 @@ TEST(GpuDagOpenClGrade, OpenClLlfRoiSamplesCanonicalReferenceWithSharedGeometryP
   constexpr std::uint32_t kHeight  = 64;
   const auto              prepared = RawInputLoader::FromDirectRgb(
       gpu_dag_test::MakeF32RgbaPlane(kWidth, kHeight), gpu_dag_test::FullSensor(kWidth, kHeight));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
       document.PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()));

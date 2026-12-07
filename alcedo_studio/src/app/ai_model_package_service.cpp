@@ -235,6 +235,7 @@ auto AiMaskModelSetReadinessFor(const AiModelInstallation& installation,
 
 AiModelPackageService::AiModelPackageService(AiModelPackageServiceOptions options, QObject* parent)
     : QObject(parent), options_(std::move(options)) {
+  connect(this, &AiModelPackageService::StateChanged, this, [this] { ReportErrors(); });
   if (!options_.preferences) {
     options_.preferences = std::make_unique<SettingsAiModelPackagePreferences>();
   }
@@ -330,7 +331,13 @@ auto AiModelPackageService::packages() const -> QVariantList {
         {QStringLiteral("cancelable"), active && !removing_},
         {QStringLiteral("removable"), idle && RemovableVersion(package.installation).has_value()},
         {QStringLiteral("progress"), package.progress},
-        {QStringLiteral("error"), package.error}});
+        {QStringLiteral("error"), package.error},
+        {QStringLiteral("errorCategory"),
+         package.error.isEmpty()
+             ? QString()
+             : PackageErrorCategoryToken(package.removal_error
+                                             ? ErrorCategory::PackageRemoveFailed
+                                             : ErrorCategory::PackageInstallFailed)}});
   }
   return list;
 }
@@ -452,6 +459,18 @@ void AiModelPackageService::FetchSmallFile(const QUrl& url, qint64 maximum_bytes
                 });
 }
 
+void AiModelPackageService::ReportErrors() {
+  std::vector<PackageErrorRecords::Error> errors{
+      {QStringLiteral("check"), ErrorCategory::PackageCheckFailed, last_error_}};
+  for (const PackageState& package : packages_) {
+    errors.push_back({package.id,
+                      package.removal_error ? ErrorCategory::PackageRemoveFailed
+                                            : ErrorCategory::PackageInstallFailed,
+                      package.error});
+  }
+  error_records_.Update(errors);
+}
+
 void AiModelPackageService::FailCheck(QString message) {
   checking_   = false;
   last_error_ = std::move(message);
@@ -493,7 +512,8 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
     return false;
   }
   if (ActionRunning() || checking_) {
-    package->error = tr("Another AI model action is running.");
+    package->error         = tr("Another AI model action is running.");
+    package->removal_error = false;
     emit PackageChanged(package_id);
     emit StateChanged();
     return false;
@@ -532,6 +552,7 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
   active_request_    = std::move(request);
   package->progress  = 0.0;
   package->error.clear();
+  last_progress_notify_.reset();
   const bool started = options_.downloader->Start(
       download,
       [this, package_id](qint64 downloaded, qint64 total) {
@@ -539,6 +560,15 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
         if (shut_down_ || current == nullptr || total <= 0) return;
         current->progress =
             std::clamp(static_cast<double>(downloaded) / static_cast<double>(total), 0.0, 1.0);
+        // Each notification gives the page a new package list (#1322): at most one per
+        // interval. The next notification, or the stage change after the download, publishes
+        // the stored progress.
+        const auto now = std::chrono::steady_clock::now();
+        if (current->progress < 1.0 && last_progress_notify_ &&
+            now - *last_progress_notify_ < options_.progress_notify_interval) {
+          return;
+        }
+        last_progress_notify_ = now;
         emit PackageChanged(package_id);
         emit StateChanged();
       },
@@ -559,7 +589,8 @@ auto AiModelPackageService::InstallPackage(const QString& package_id) -> bool {
     active_package_id_.clear();
     active_request_id_.clear();
     active_request_.reset();
-    package->error = tr("Another download is running. Try again after it finishes.");
+    package->error         = tr("Another download is running. Try again after it finishes.");
+    package->removal_error = false;
     SetPackageStatus(package_id, AiModelPackageStatus::kError);
     return false;
   }
@@ -610,7 +641,8 @@ void AiModelPackageService::FinishInstall(const QString&               package_i
     message = QString::fromStdString(outcome.error);
   }
   if (PackageState* package = MutablePackage(package_id); package != nullptr) {
-    package->error = message;
+    package->error         = message;
+    package->removal_error = false;
   }
   RefreshInstallations();
   emit PackageChanged(package_id);
@@ -636,7 +668,8 @@ auto AiModelPackageService::RemovePackage(const QString& package_id) -> bool {
   PackageState* package = MutablePackage(package_id);
   if (package == nullptr || shut_down_) return false;
   if (ActionRunning() || checking_) {
-    package->error = tr("Another AI model action is running.");
+    package->error         = tr("Another AI model action is running.");
+    package->removal_error = false;
     emit PackageChanged(package_id);
     emit StateChanged();
     return false;
@@ -668,7 +701,8 @@ void AiModelPackageService::FinishRemoval(const QString& package_id, QString err
   removing_ = false;
   active_package_id_.clear();
   if (PackageState* package = MutablePackage(package_id); package != nullptr) {
-    package->error = std::move(error);
+    package->error         = std::move(error);
+    package->removal_error = true;
   }
   RefreshInstallations();
   emit PackageChanged(package_id);

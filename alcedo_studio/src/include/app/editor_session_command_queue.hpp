@@ -155,6 +155,8 @@ struct EditorSessionCommand {
   EditorAdjustmentPatch                   patch{};
   EditorRenderReason                      view_reason = EditorRenderReason::ZoomPan;
   std::optional<ViewportRenderRegion>     view_region;
+  /// RequestViewChange during a comparison: the region of the B target (slot 1).
+  std::optional<ViewportRenderRegion>     comparison_view_region;
   version_ref_id_t                        version_id{};
   commit_hash_t                           commit_id{};
   AdjustmentTransferPackage               transfer_package{};

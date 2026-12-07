@@ -22,9 +22,11 @@
 #include <opencv2/core.hpp>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_with_method.hpp"
 #include "../support/editor_lease_test_support.hpp"
 #include "app/editor_comparison_inputs.hpp"
 #include "app/editor_comparison_types.hpp"
@@ -63,6 +65,7 @@
 #include "renderer/pipeline_task.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_mask_asset_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
+#include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 #ifdef HAVE_CUDA
 #include <cuda_runtime.h>
@@ -409,6 +412,17 @@ auto MakeReadyContext(std::uint64_t epoch, sl_element_id_t element_id, image_id_
   return context;
 }
 
+/// Make @p sink the target @p id and the primary target of a registry that @p scheduler
+/// presents to (#1326).
+auto PresentTo(EditorSessionRenderSchedulerPort& scheduler, alcedo::IFrameSink& sink,
+               alcedo::PresentationSinkId id = 7) -> std::shared_ptr<PresentationRegistry> {
+  auto registry = std::make_shared<PresentationRegistry>();
+  EXPECT_TRUE(registry->Register(id, PresentationTarget{.frame_sink = &sink}));
+  registry->SetPrimaryTarget(id);
+  scheduler.SetPresentationRegistry(registry);
+  return registry;
+}
+
 /// Editor lease port of one session, with the image it holds.
 struct HeldImage {
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port;
@@ -611,8 +625,8 @@ class EditorSessionRenderSchedulerPortGpuTest : public ::testing::Test {
     ASSERT_NE(exif, nullptr);
     imported.dng_profile_ = alcedo::ReadDngColorProfile(exif->exifData());
     ASSERT_TRUE(imported.color_matrices_valid_);
-    root_document_ =
-        std::make_shared<alcedo::PipelineDocument>(alcedo::CreateDefaultPipelineDocument());
+    root_document_ = std::make_shared<alcedo::PipelineDocument>(
+        alcedo::test::CreateDefaultPipelineDocumentWithMethod(alcedo::DrtMethod::Aces20));
     alcedo::BindImportedCameraProfile(*root_document_, imported);
     input_ = std::make_shared<alcedo::ImageBuffer>(std::move(bytes));
 
@@ -622,9 +636,10 @@ class EditorSessionRenderSchedulerPortGpuTest : public ::testing::Test {
     pipeline_scheduler_ = std::make_shared<alcedo::PipelineScheduler>(1);
     scheduler_          = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler_);
     scheduler_->SetPipelinePort(held_.pipeline_port);
-    scheduler_->SetSinkResolver([this] { return static_cast<alcedo::IFrameSink*>(&sink_); });
-    scheduler_->SetMaskCoverageSinkResolver(
-        [this] { return static_cast<alcedo::IMaskCoverageSink*>(&coverage_sink_); });
+    ASSERT_TRUE(registry_->Register(
+        7, PresentationTarget{.frame_sink = &sink_, .mask_coverage_sink = &coverage_sink_}));
+    registry_->SetPrimaryTarget(7);
+    scheduler_->SetPresentationRegistry(registry_);
     auto context  = MakeReadyContext(kEpoch, 22, 11);
     context.input = input_;
     scheduler_->InstallSessionContext(std::move(context));
@@ -745,6 +760,7 @@ class EditorSessionRenderSchedulerPortGpuTest : public ::testing::Test {
   HeldImage                                         held_;
   std::shared_ptr<alcedo::PipelineScheduler>        pipeline_scheduler_;
   std::shared_ptr<EditorSessionRenderSchedulerPort> scheduler_;
+  std::shared_ptr<PresentationRegistry> registry_ = std::make_shared<PresentationRegistry>();
 };
 
 TEST(EditorSessionRenderSchedulerPortTest,
@@ -753,7 +769,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(7, 22, 11));
 
   const auto request = MakeRequest(33, 7);
@@ -762,7 +778,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   // The frame reached the port's executor with the resolved sink attached.
   const auto executor = scheduler->interactive_executor();
   ASSERT_NE(executor, nullptr);
-  EXPECT_EQ(executor->GetFrameSink(), &sink);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
   // The port never binds or sizes the sink: the presenter binds the submission with the frame.
   // The fixture has no image bytes, so the render fails before it presents.
   EXPECT_EQ(sink.ensure_size_count(), 0);
@@ -779,7 +795,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(51, 22, 11));
   ASSERT_EQ(scheduler->interactive_executor(), nullptr);
 
@@ -791,13 +807,13 @@ TEST(EditorSessionRenderSchedulerPortTest,
   ASSERT_NE(executor, nullptr);
   EXPECT_TRUE(executor->Serves(alcedo::ExecutorRole::Interactive));
   EXPECT_FALSE(executor->Serves(alcedo::ExecutorRole::Batch));
-  EXPECT_EQ(executor->GetFrameSink(), &sink);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
 
   auto next          = MakeRequest(91, 51);
   next.intent.reason = alcedo::EditorRenderReason::SettledAdjustment;
   ASSERT_TRUE(ScheduleAndWait(*scheduler, next).has_value());
   EXPECT_EQ(scheduler->interactive_executor(), executor);
-  EXPECT_EQ(executor->GetFrameSink(), &sink);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
 }
 
 // While an export holds the GPU, the port renders nothing: frames are refused as suspended
@@ -808,7 +824,7 @@ TEST(EditorSessionRenderSchedulerPortTest, ExportReleaseRefusesFramesAndImageJob
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(52, 22, 11));
 
   const auto release = ReleaseForExportAndWait(*scheduler);
@@ -843,7 +859,7 @@ TEST(EditorSessionRenderSchedulerPortTest, ExportReleaseRefusesFramesAndImageJob
   ASSERT_TRUE(resumed.has_value());
   // The fixture has no image bytes, so the render fails, but the port no longer refuses it.
   EXPECT_FALSE(alcedo::IsPresentationSuspendedMessage(resumed->message)) << resumed->message;
-  EXPECT_EQ(executor->GetFrameSink(), &sink);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
 }
 
 // An export and semantic generation hold the release together: the editor renders again only
@@ -853,7 +869,7 @@ TEST(EditorSessionRenderSchedulerPortTest, TwoReleaseHoldersKeepFramesRefusedUnt
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(53, 22, 11));
 
   bool       first = false;
@@ -892,7 +908,7 @@ TEST(EditorSessionRenderSchedulerPortTest, TwoReleaseHoldersKeepFramesRefusedUnt
   ASSERT_TRUE(resumed.has_value());
   // The fixture has no image bytes, so the render fails, but the port no longer refuses it.
   EXPECT_FALSE(alcedo::IsPresentationSuspendedMessage(resumed->message)) << resumed->message;
-  EXPECT_EQ(executor->GetFrameSink(), &sink);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
 }
 
 TEST(EditorSessionRenderSchedulerPortTest, ViewDrivenReasonsDisableScopeFrameReplacement) {
@@ -981,7 +997,7 @@ TEST(EditorSessionRenderSchedulerPortTest, RenderOfAnImageWithoutAHeldLeaseFails
   auto               scheduler = std::make_shared<EditorSessionRenderSchedulerPort>();
   RecordingFrameSink sink;
   scheduler->SetPipelinePort(pipeline_port);
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(13, 22, 11));
   ASSERT_EQ(pipeline_port->CurrentPreview(22), nullptr);
 
@@ -1075,14 +1091,14 @@ TEST(EditorSessionRenderSchedulerPortTest,
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(9, 22, 11));
 
   ASSERT_TRUE(ScheduleAndWait(*scheduler, MakeRequest(100, 9)).has_value());
   EXPECT_EQ(scheduler->context_payload_load_count(), 0u);
   // The frame was submitted to the port's executor without an image pool.
   ASSERT_NE(scheduler->interactive_executor(), nullptr);
-  EXPECT_EQ(scheduler->interactive_executor()->GetFrameSink(), &sink);
+  EXPECT_EQ(scheduler->interactive_executor()->GetFrameSink(), registry->FrameSink(7));
   EXPECT_EQ(sink.ensure_size_count(), 0);
 }
 
@@ -1093,7 +1109,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
   std::atomic<int>   pool_resolve_count = 0;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->SetServices(EditorSessionSchedulerServices{
       [&pool_resolve_count]() -> std::shared_ptr<alcedo::ImagePoolService> {
         ++pool_resolve_count;
@@ -1123,7 +1139,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   scheduler->BindSessionContext(5, 22, 11, 7);
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
 
   const auto frame = ScheduleAndWait(*scheduler, MakeRequest(55, 5));
   ASSERT_TRUE(frame.has_value());
@@ -1139,7 +1155,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  PresentTo(*scheduler, sink, /*id=*/99);
   scheduler->InstallSessionContext(MakeReadyContext(12, 22, 11, /*sink_id=*/99));
 
   const auto resolves_before = scheduler->sink_resolve_count();
@@ -1162,7 +1178,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  PresentTo(*scheduler, sink, /*id=*/10);
   scheduler->InstallSessionContext(MakeReadyContext(4, 22, 11, /*sink_id=*/10));
 
   auto       request = MakeRequest(401, 4, /*sink_id=*/99);
@@ -1175,13 +1191,171 @@ TEST(EditorSessionRenderSchedulerPortTest,
   EXPECT_EQ(scheduler->session_context()->presentation_sink_id, 10u);
 }
 
+// A frame goes to the one target its intent names, not to every target (#1326): with two targets
+// registered, each frame attaches the sink of its own target. A target that is not registered
+// gets no frame.
+TEST(EditorSessionRenderSchedulerPortTest, FrameGoesToTheTargetItsIntentNames) {
+  HeldImage held;
+  auto      scheduler = MakeSchedulerHoldingImage(held);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  RecordingFrameSink sink_a;
+  RecordingFrameSink sink_b;
+  auto               registry = PresentTo(*scheduler, sink_a, /*id=*/7);
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &sink_b}));
+  // A context without a stamped sink id accepts the intents of both targets.
+  scheduler->InstallSessionContext(MakeReadyContext(6, 22, 11, /*sink_id=*/0));
+
+  ASSERT_TRUE(ScheduleAndWait(*scheduler, MakeRequest(410, 6, /*sink_id=*/8)).has_value());
+  const auto executor = scheduler->interactive_executor();
+  ASSERT_NE(executor, nullptr);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(8));
+
+  ASSERT_TRUE(ScheduleAndWait(*scheduler, MakeRequest(411, 6, /*sink_id=*/7)).has_value());
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
+
+  const auto unknown = ScheduleAndWait(*scheduler, MakeRequest(412, 6, /*sink_id=*/9));
+  ASSERT_TRUE(unknown.has_value());
+  EXPECT_FALSE(unknown->success);
+  EXPECT_NE(unknown->message.find("No presentation frame sink bound"), std::string::npos)
+      << unknown->message;
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
+}
+
+/// A comparison frame (#1326 step 3) of the held image of @p held: @p a to target @p target_a and
+/// @p b to target @p target_b.
+auto MakeComparisonRequest(std::uint64_t request_id, std::uint64_t image_load_request,
+                           std::shared_ptr<const alcedo::PipelineGraphSnapshot> a,
+                           std::shared_ptr<const alcedo::PipelineGraphSnapshot> b,
+                           alcedo::PresentationSinkId target_a = 7,
+                           alcedo::PresentationSinkId target_b = 8)
+    -> alcedo::EditorRenderRequest {
+  auto request   = MakeRequest(request_id, image_load_request, target_a);
+  auto frame     = std::make_shared<alcedo::EditorComparisonFrame>();
+  frame->pair_id = 1;
+  frame->documents[0].snapshot = std::move(a);
+  frame->documents[0].target   = target_a;
+  frame->documents[1].snapshot = std::move(b);
+  frame->documents[1].target   = target_b;
+  request.intent.comparison_frame = std::move(frame);
+  return request;
+}
+
+// #1326 step 3: a comparison frame needs both of its photo slot targets and documents of the held
+// image; otherwise it fails with the reason before it renders anything.
+TEST(EditorSessionRenderSchedulerPortTest, ComparisonFrameNeedsBothTargetsAndTheHeldImage) {
+  HeldImage held;
+  auto      scheduler = MakeSchedulerHoldingImage(held);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  RecordingFrameSink sink_a;
+  auto               registry = PresentTo(*scheduler, sink_a, /*id=*/7);
+  scheduler->InstallSessionContext(MakeReadyContext(6, 22, 11));
+  const auto current = held.pipeline_port->CurrentPreview(22);
+  ASSERT_NE(current, nullptr);
+
+  const auto no_b = ScheduleAndWait(*scheduler, MakeComparisonRequest(430, 6, current, current));
+  ASSERT_TRUE(no_b.has_value());
+  EXPECT_FALSE(no_b->success);
+  EXPECT_NE(no_b->message.find("comparison side B"), std::string::npos) << no_b->message;
+
+  RecordingFrameSink sink_b;
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &sink_b}));
+  HeldImage  other         = HoldImageInMemory(23);
+  ASSERT_TRUE(other.lease.has_value()) << other.error;
+  const auto other_preview = other.pipeline_port->CurrentPreview(23);
+  const auto foreign =
+      ScheduleAndWait(*scheduler, MakeComparisonRequest(431, 6, current, other_preview));
+  ASSERT_TRUE(foreign.has_value());
+  EXPECT_FALSE(foreign->success);
+  EXPECT_NE(foreign->message.find("does not belong to the loaded editor image"),
+            std::string::npos)
+      << foreign->message;
+  EXPECT_EQ(scheduler->sink_resolve_count(), 4u) << "each comparison frame leases two targets";
+}
+
+// A comparison frame holds a lease of both targets: unregistering side B waits for the frame.
+TEST(EditorSessionRenderSchedulerPortTest, UnregisterWaitsForTheComparisonFrameInFlight) {
+  HeldImage held = HoldImageInMemory(22);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  auto pipeline_scheduler = std::make_shared<alcedo::PipelineScheduler>(1);
+  auto scheduler          = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler);
+  scheduler->SetPipelinePort(held.pipeline_port);
+  RecordingFrameSink sink_a;
+  RecordingFrameSink sink_b;
+  auto               registry = PresentTo(*scheduler, sink_a);
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &sink_b}));
+  scheduler->InstallSessionContext(MakeReadyContext(8, 22, 11));
+  const auto current = held.pipeline_port->CurrentPreview(22);
+
+  // Occupy the single worker so that the frame stays in flight until the test releases it.
+  auto release  = std::make_shared<std::promise<void>>();
+  auto released = release->get_future().share();
+  pipeline_scheduler->ScheduleWork([released] { released.wait(); });
+  auto done  = std::make_shared<std::promise<void>>();
+  auto frame = done->get_future();
+  ASSERT_NE(scheduler->Schedule(MakeComparisonRequest(432, 8, current, current),
+                                [done](bool /*success*/, std::string /*message*/) {
+                                  done->set_value();
+                                }),
+            0u);
+
+  std::atomic<bool> unregistered{false};
+  std::thread       owner([&registry, &unregistered] {
+    registry->Unregister(8);
+    unregistered.store(true, std::memory_order_release);
+  });
+  std::this_thread::sleep_for(50ms);
+  EXPECT_FALSE(unregistered.load(std::memory_order_acquire));
+  release->set_value();
+  ASSERT_EQ(frame.wait_for(kFrameTimeout), std::future_status::ready);
+  owner.join();
+  EXPECT_TRUE(unregistered.load(std::memory_order_acquire));
+}
+
+// Unregistering a target waits for the frame in flight to it, which keeps presenting through the
+// target's chain until it completes.
+TEST(EditorSessionRenderSchedulerPortTest, UnregisterWaitsForTheFrameInFlightToTheTarget) {
+  HeldImage held = HoldImageInMemory(22);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  auto pipeline_scheduler = std::make_shared<alcedo::PipelineScheduler>(1);
+  auto scheduler          = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler);
+  scheduler->SetPipelinePort(held.pipeline_port);
+  RecordingFrameSink sink;
+  auto               registry = PresentTo(*scheduler, sink);
+  scheduler->InstallSessionContext(MakeReadyContext(8, 22, 11));
+
+  // Occupy the single worker so that the frame stays in flight until the test releases it.
+  auto release  = std::make_shared<std::promise<void>>();
+  auto released = release->get_future().share();
+  pipeline_scheduler->ScheduleWork([released] { released.wait(); });
+  auto done  = std::make_shared<std::promise<void>>();
+  auto frame = done->get_future();
+  ASSERT_NE(scheduler->Schedule(MakeRequest(420, 8),
+                                [done](bool /*success*/, std::string /*message*/) {
+                                  done->set_value();
+                                }),
+            0u);
+
+  std::atomic<bool> unregistered{false};
+  std::thread       owner([&registry, &unregistered] {
+    registry->Unregister(7);
+    unregistered.store(true, std::memory_order_release);
+  });
+  std::this_thread::sleep_for(50ms);
+  EXPECT_FALSE(unregistered.load(std::memory_order_acquire));
+  release->set_value();
+  ASSERT_EQ(frame.wait_for(kFrameTimeout), std::future_status::ready);
+  owner.join();
+  EXPECT_TRUE(unregistered.load(std::memory_order_acquire));
+  EXPECT_FALSE(registry->Contains(7));
+}
+
 TEST(EditorSessionRenderSchedulerPortTest,
      ForwardScheduleCompletionInvokedWithoutReverseCoordinator) {
   HeldImage held;
   auto      scheduler = MakeSchedulerHoldingImage(held);
   ASSERT_TRUE(held.lease.has_value()) << held.error;
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(7, 22, 11));
 
   auto             done   = std::make_shared<std::promise<void>>();
@@ -1209,7 +1383,7 @@ TEST(EditorSessionRenderSchedulerPortTest, ShutdownCancelsAndWaitsForTheInFlight
   auto scheduler          = std::make_shared<EditorSessionRenderSchedulerPort>(pipeline_scheduler);
   scheduler->SetPipelinePort(held.pipeline_port);
   RecordingFrameSink sink;
-  scheduler->SetSinkResolver([&sink] { return static_cast<alcedo::IFrameSink*>(&sink); });
+  const auto registry = PresentTo(*scheduler, sink);
   scheduler->InstallSessionContext(MakeReadyContext(8, 22, 11));
 
   // Occupy the single worker so that the frame stays in flight until the test releases it.
@@ -1726,7 +1900,7 @@ TEST_F(EditorSessionRenderSchedulerPortGpuTest,
   const auto queue_identity  = renderer->DebugQueueIdentity();
   const auto binding         = renderer->Binding();
   const auto ready_before    = sink_.ready_count();
-  ASSERT_EQ(executor->GetFrameSink(), &sink_);
+  ASSERT_EQ(executor->GetFrameSink(), registry_->FrameSink(7));
 
   const auto inputs = BuildInputs(alcedo::EditorComparisonSource::Root(),
                                   alcedo::EditorComparisonSource::Current());
@@ -1741,7 +1915,7 @@ TEST_F(EditorSessionRenderSchedulerPortGpuTest,
   EXPECT_EQ(renderer->DebugQueueIdentity(), queue_identity);
   EXPECT_EQ(renderer->Binding(), binding);
   EXPECT_EQ(sink_.ready_count(), ready_before);
-  EXPECT_EQ(executor->GetFrameSink(), &sink_);
+  EXPECT_EQ(executor->GetFrameSink(), registry_->FrameSink(7));
   ASSERT_EQ(pair->images.size(), 2u);
   const std::array<const alcedo::PipelineGraphSnapshot*, 2> documents{inputs.a.snapshot.get(),
                                                                       inputs.b.snapshot.get()};
@@ -2212,8 +2386,10 @@ TEST_F(EditorSessionRenderSchedulerPortGpuTest,
   HoldRoot(std::move(root));
   ASSERT_FALSE(HasFatalFailure());
   CudaArrayCoverageSink detail_coverage;
-  scheduler_->SetDetailMaskCoverageSinkResolver(
-      [&detail_coverage] { return static_cast<alcedo::IMaskCoverageSink*>(&detail_coverage); });
+  ASSERT_TRUE(registry_->Register(
+      7, PresentationTarget{.frame_sink                = &sink_,
+                            .mask_coverage_sink        = &coverage_sink_,
+                            .detail_mask_coverage_sink = &detail_coverage}));
 
   auto request                       = MakeRequest(950, kEpoch);
   request.intent.mask_coverage_probe = alcedo::MaskCoverageProbe{grade_id, mask.id};
@@ -2269,7 +2445,8 @@ TEST_F(EditorSessionRenderSchedulerPortGpuTest,
   ASSERT_FALSE(quality_texels.empty());
   EXPECT_EQ(quality_texels[0], 153.0f / 255.0f);
   EXPECT_EQ(detail_coverage.events.back(), "clear");
-  scheduler_->SetDetailMaskCoverageSinkResolver({});
+  ASSERT_TRUE(registry_->Register(
+      7, PresentationTarget{.frame_sink = &sink_, .mask_coverage_sink = &coverage_sink_}));
 #endif
 }
 

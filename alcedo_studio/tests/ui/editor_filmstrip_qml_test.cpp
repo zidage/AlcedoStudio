@@ -295,13 +295,18 @@ class FilmstripRouter final : public QObject {
   int               last_image_id_   = 0;
 };
 
-class FilmstripImageFlags final : public QObject {
+class FilmstripImageMarks final : public QObject {
   Q_OBJECT
 
  public:
   Q_INVOKABLE int photoFlagForImage(int image_id) const { return flags.value(image_id, 0); }
+  Q_INVOKABLE QVariantMap GetImageRating(uint, uint image_id) const {
+    return {{QStringLiteral("success"), ratings.contains(image_id)},
+            {QStringLiteral("rating"), ratings.value(image_id)}};
+  }
 
   QHash<int, int> flags;
+  QHash<uint, int> ratings;
 
  signals:
   void imageMarksFinished(const QVariantMap& result);
@@ -312,7 +317,7 @@ class FilmstripModules final : public QObject {
   Q_PROPERTY(FilmstripLibrary* library READ library CONSTANT)
   Q_PROPERTY(FilmstripRouter* workspaceRouter READ workspaceRouter CONSTANT)
   Q_PROPERTY(FilmstripSession* editorSession READ editorSession CONSTANT)
-  Q_PROPERTY(FilmstripImageFlags* images READ images CONSTANT)
+  Q_PROPERTY(FilmstripImageMarks* images READ images CONSTANT)
   Q_PROPERTY(FilmstripPolicy* interactionPolicy READ interactionPolicy CONSTANT)
 
  public:
@@ -324,14 +329,14 @@ class FilmstripModules final : public QObject {
   [[nodiscard]] FilmstripRouter*  workspaceRouter() const { return router_; }
   [[nodiscard]] FilmstripSession* editorSession() const { return session_; }
   [[nodiscard]] FilmstripPolicy*  interactionPolicy() const { return policy_; }
-  [[nodiscard]] FilmstripImageFlags* images() { return &image_flags_; }
+  [[nodiscard]] FilmstripImageMarks* images() { return &image_marks_; }
 
  private:
   FilmstripLibrary* library_ = nullptr;
   FilmstripRouter*  router_  = nullptr;
   FilmstripSession* session_ = nullptr;
   FilmstripPolicy*  policy_  = nullptr;
-  FilmstripImageFlags image_flags_;
+  FilmstripImageMarks image_marks_;
 };
 
 constexpr char kFilmstripHarnessQml[] = R"(
@@ -1219,6 +1224,7 @@ TEST(EditorFilmstripQmlTest, OpenImageOutsideListHasItsOwnSlotUntilAnotherImageO
   filmstrip->setProperty("host", QVariant::fromValue<QObject*>(host.get()));
 
   // The session shows an image that the list does not hold.
+  harness.modules_.images()->ratings.insert(6000, 3);
   harness.session_.setElementId(5000);
   harness.session_.setImageId(6000);
   host->setProperty("editorOutsideListImage", QVariantMap{{QStringLiteral("elementId"), 5000},
@@ -1227,6 +1233,7 @@ TEST(EditorFilmstripQmlTest, OpenImageOutsideListHasItsOwnSlotUntilAnotherImageO
   QTRY_VERIFY_WITH_TIMEOUT(slot->isVisible(), 2000);
   EXPECT_TRUE(harness.library_.isPinned(5000));
   EXPECT_EQ(filmstrip->property("currentFileName").toString(), QStringLiteral("outside.arw"));
+  EXPECT_EQ(filmstrip->property("openRating").toInt(), 3);
   EXPECT_EQ(filmstrip->property("focusIndex").toInt(), -1);
   // The list starts after the slot.
   EXPECT_GT(harness.list()->x(), slot->x() + slot->width());

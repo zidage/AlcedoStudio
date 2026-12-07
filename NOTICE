@@ -19,14 +19,17 @@ Selected attribution highlights:
 - Lensfun library/database (LGPL-3.0 and CC BY-SA 3.0)
 - Qt runtime components (LGPL family)
 - QuickQanava (BSD-3-Clause; vendored bezier is MIT)
+- Tabler Icons (MIT; database-cog UI icon)
 - Exiv2 (GPL-2.0-or-later)
 - LibRaw (CDDL-1.0 OR LGPL-2.1-or-later)
 - darktable and RCD-Demosaicing derived algorithm implementations in source files
 - ACES core and ACES looks referenced for color pipeline formulas and transforms
 
 Attribution/source pointers for adapted files:
-- alcedo/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
-  Adapted from darktable opposed highlight reconstruction implementation.
+- alcedo_studio/src/decoders/processor/operators/gpu/opencl_shader/highlight_reconstruct.cl and
+  alcedo_studio/src/decoders/processor/operators/gpu/cuda_highlight_reconstruct.cu
+  Adapted from darktable opposed highlight reconstruction implementation (deprecated OpenCL and
+  CUDA backends). The Vulkan and Metal backends use an own method (#1275).
 - alcedo/src/decoders/processor/operators/cpu/debayer_rcd.cpp
   Adapted from LuisSR/RCD-Demosaicing.
 - alcedo/src/decoders/processor/operators/gpu/cuda_debayer_rcd.cu

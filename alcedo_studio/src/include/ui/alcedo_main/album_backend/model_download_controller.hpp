@@ -159,6 +159,10 @@ class ModelDownloadController final : public QObject {
   // EMA download-speed tracking. Sampled in the ProgressChanged handler only
   // while phase == "downloading"; the baseline is re-primed whenever download
   // resumes so inter-asset validation gaps don't produce spikes.
+  // Shortest time between two StateChanged of download progress in one phase (#1322).
+  static constexpr std::chrono::milliseconds kProgressNotifyInterval{200};
+  // Empty before the first progress notification of a download.
+  std::optional<std::chrono::steady_clock::time_point> last_progress_notify_;
   std::chrono::steady_clock::time_point download_sample_time_{};
   quint64                               download_sample_bytes_ = 0;
   double                                download_speed_ema_    = 0.0;

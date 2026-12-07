@@ -63,8 +63,12 @@
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
+#include "../support/default_document_render_backend.hpp"
 #ifdef HAVE_OPENCL
 #include "edit/runtime/opencl/opencl_renderer.hpp"
+#endif
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
 namespace alcedo {
@@ -107,6 +111,13 @@ auto SameValuesTolerance(const cv::Mat& pixels) -> double {
 template <class Visit>
 auto VisitRenderer(PipelineExecutor& executor, ExecutorRole role, Visit&& visit) -> bool {
   const bool interactive = role == ExecutorRole::Interactive;
+#ifdef HAVE_VULKAN
+  if (auto* renderer =
+          interactive ? executor.DebugVulkanRenderer() : executor.DebugVulkanBatchRenderer()) {
+    visit(*renderer);
+    return true;
+  }
+#endif
 #ifdef HAVE_CUDA
   if (auto* renderer =
           interactive ? executor.DebugCudaRenderer() : executor.DebugCudaBatchRenderer()) {
@@ -274,8 +285,9 @@ auto RoleOf(RenderType type) -> ExecutorRole {
 /// One long-lived executor per role, as the editor port and the background services own them.
 struct RoleExecutors {
   std::shared_ptr<PipelineExecutor> interactive =
-      std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
-  std::shared_ptr<PipelineExecutor> batch = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+      test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
+  std::shared_ptr<PipelineExecutor> batch =
+      test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
 
   [[nodiscard]] auto For(RenderType type) const -> const std::shared_ptr<PipelineExecutor>& {
     return RoleOf(type) == ExecutorRole::Interactive ? interactive : batch;
@@ -329,7 +341,8 @@ class ExecutorSnapshotRenderTest : public ::testing::Test {
 // executor of the case's role that renders only that case.
 TEST_F(ExecutorSnapshotRenderTest, EveryRenderCaseMatchesARenderOnANewExecutorOfItsRole) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   for (const auto& sample : SampleImages()) {
     SCOPED_TRACE(sample.name);
     if (!std::filesystem::exists(sample.path)) {
@@ -356,7 +369,7 @@ TEST_F(ExecutorSnapshotRenderTest, EveryRenderCaseMatchesARenderOnANewExecutorOf
       }
       WritePixelsWhenRequested(sample.name + "_" + render_case.name, shared);
 
-      auto       isolated = std::make_shared<PipelineExecutor>(request.role);
+      auto       isolated = test::MakeDefaultDocumentRenderExecutor(request.role);
       const auto reference =
           RenderPixels(*isolated, *snapshot, loaded.input, MakeRequest(isolated, render_case));
       // Bayer and X-Trans renders of equal values vary by up to ~1e-5 between any two runs
@@ -372,10 +385,11 @@ TEST_F(ExecutorSnapshotRenderTest, EveryRenderCaseMatchesARenderOnANewExecutorOf
 // downstream of the edit.
 TEST_F(ExecutorSnapshotRenderTest, InteractiveRendersOfOneLineageReuseSourceAndPlan) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   auto           loaded    = Load(project, pipelines, LinearDngPath());
   ASSERT_TRUE(loaded.source.has_value());
-  auto       executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  auto       executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   const auto frame    = RenderCases().front();
 
   const auto first    = loaded.source->Freeze();
@@ -424,10 +438,11 @@ class RecordingHistogramSink final : public ICurveInputHistogramSink {
 // have gives a histogram without counts, and a render without a request counts nothing.
 TEST_F(ExecutorSnapshotRenderTest, InteractiveRenderGivesTheCurveInputHistogramToItsSink) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   auto           loaded    = Load(project, pipelines, LinearDngPath());
   ASSERT_TRUE(loaded.source.has_value());
-  auto       executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  auto       executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   auto       sink     = std::make_shared<RecordingHistogramSink>();
   const auto grade_id = loaded.source->Document().PrimaryGrade()->Id();
 
@@ -498,10 +513,11 @@ TEST_F(ExecutorSnapshotRenderTest, InteractiveRenderGivesTheCurveInputHistogramT
 // and no result of the previous binding is reused.
 TEST_F(ExecutorSnapshotRenderTest, InteractiveRenderOfAnotherLineageReleasesThePreviousBinding) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   auto           loaded    = Load(project, pipelines, LinearDngPath());
   ASSERT_TRUE(loaded.source.has_value());
-  auto       executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  auto       executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   const auto frame    = RenderCases().front();
 
   const auto first    = loaded.source->Freeze();
@@ -538,7 +554,8 @@ TEST_F(ExecutorSnapshotRenderTest, InteractiveRenderOfAnotherLineageReleasesTheP
 // not change the interactive executor that renders the same snapshot.
 TEST_F(ExecutorSnapshotRenderTest, BatchRenderReleasesItsResultsAndKeepsItsDevice) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   auto           loaded    = Load(project, pipelines, LinearDngPath());
   ASSERT_TRUE(loaded.source.has_value());
   const RoleExecutors executors;
@@ -585,7 +602,8 @@ TEST_F(ExecutorSnapshotRenderTest, BatchRenderReleasesItsResultsAndKeepsItsDevic
 // and keeps its device, so the next render starts a new binding on the same GPU streams.
 TEST_F(ExecutorSnapshotRenderTest, ReleaseBindingReleasesTheRendererResourcesAndKeepsItsDevice) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   auto           loaded    = Load(project, pipelines, LinearDngPath());
   ASSERT_TRUE(loaded.source.has_value());
   const RoleExecutors executors;
@@ -650,7 +668,7 @@ TEST(ExecutorRoleTest, ExecutorOfOneRoleRejectsRequestsOfTheOtherRole) {
 TEST(ExecutorRoleTest, SchedulerFailsARenderTaskWithoutASnapshot) {
   PipelineScheduler scheduler;
   PipelineTask      task;
-  task.pipeline_executor_                 = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+  task.pipeline_executor_ = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
   task.input_                             = std::make_shared<ImageBuffer>();
   task.options_.is_blocking_              = true;
   task.options_.is_callback_              = false;

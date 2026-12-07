@@ -242,6 +242,10 @@ class ElementStore {
   // then the Element rows. Same transaction-neutrality behavior as InsertElementRows.
   static void RemoveElementBatchRows(duckorm::Connection&                            conn,
                                      std::span<const std::shared_ptr<SleeveElement>> elements);
+  static void RemoveElementBatchRows(duckorm::Connection&             conn,
+                                     std::span<const sl_element_id_t> file_ids,
+                                     std::span<const sl_element_id_t> folder_ids,
+                                     std::span<const sl_element_id_t> element_ids);
   // Update the element row plus its child rows. For a folder, only the FolderContent rows of
   // the children added or removed since the last sync are written. Same
   // transaction-neutrality behavior as InsertElementRows; the caller clears the folder's
@@ -266,6 +270,14 @@ class ElementStore {
   void RemoveElement(const sl_element_id_t id);
   void RemoveElement(const std::shared_ptr<SleeveElement> element);
   void RemoveElements(std::span<const std::shared_ptr<SleeveElement>> elements);
+  /// Remove file elements and their dependent rows in the caller's transaction.
+  static void RemoveFilesInTransaction(duckorm::Connection&             conn,
+                                       std::span<const sl_element_id_t> file_ids);
+  /// Add the duplicate's album memberships to the retained entry and update its ref count.
+  /// Both file IDs must be valid. The caller owns the transaction and deletes the duplicate.
+  static void MergeFileAlbumMembershipsInTransaction(duckorm::Connection& conn,
+                                                     sl_element_id_t      duplicate_id,
+                                                     sl_element_id_t      retained_id);
   void UpdateElement(const std::shared_ptr<SleeveElement>& element);
   // Bulk-update a batch of elements in a single transaction.
   void UpdateElements(std::span<const std::shared_ptr<SleeveElement>> elements);

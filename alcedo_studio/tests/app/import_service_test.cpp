@@ -40,6 +40,47 @@ auto DirtyElementsWithFlag(const FileSystem& fs, SyncFlag flag)
 }
 }  // namespace
 
+// #1304: the files of an import that cannot be read give one import_files_failed record; an
+// unsupported, not selected, canceled, or Nikon HE file is not an error. The detail names each
+// file with its error, at most kImportFilesFailedDetailLimit, and counts the rest.
+TEST(ImportFilesFailedRecordTest, ErrorsOnlyAreListedUpToTheLimit) {
+  const auto entry = [](ImportErrorCode code, const char* path, const char* message) {
+    ImportLogEntry log_entry;
+    log_entry.error_code_    = code;
+    log_entry.source_path_   = path;
+    log_entry.error_message_ = message;
+    return log_entry;
+  };
+  ImportLogSnapshot snapshot;
+  snapshot.metadata_failed_ = {
+      entry(ImportErrorCode::UNSUPPORTED_FORMAT, "a.txt", "unsupported"),
+      entry(ImportErrorCode::EXCLUDED_TYPE, "b.jpg", "not selected"),
+      entry(ImportErrorCode::CANCELED, "c.arw", "canceled"),
+      entry(ImportErrorCode::UNSUPPORTED_NIKON_HE_RAW, "d.nef", "Nikon HE"),
+  };
+  EXPECT_FALSE(ImportFilesFailedRecord(snapshot).has_value());
+
+  snapshot.metadata_failed_.push_back(
+      entry(ImportErrorCode::METADATA_EXTRACTION_FAILED, "e.arw", "LibRaw: file is truncated"));
+  auto record = ImportFilesFailedRecord(snapshot);
+  ASSERT_TRUE(record.has_value());
+  EXPECT_EQ(record->category, ErrorCategory::ImportFilesFailed);
+  EXPECT_EQ(record->scope, ErrorScope::Function);
+  EXPECT_FALSE(record->retry_possible);
+  EXPECT_EQ(record->detail, "1 file(s) cannot be imported:\ne.arw: LibRaw: file is truncated");
+
+  for (std::size_t index = 0; index < kImportFilesFailedDetailLimit + 4; ++index) {
+    snapshot.metadata_failed_.push_back(entry(ImportErrorCode::READ_FAILED, "f.arw", ""));
+  }
+  record = ImportFilesFailedRecord(snapshot);
+  ASSERT_TRUE(record.has_value());
+  EXPECT_EQ(
+      record->detail.rfind(
+          std::to_string(kImportFilesFailedDetailLimit + 5) + " file(s) cannot be imported:", 0),
+      0u);
+  EXPECT_NE(record->detail.find("\n... and 5 more"), std::string::npos) << record->detail;
+}
+
 TEST_F(ImportServiceTests, InitTest) {
   {
     ProjectService project(db_path_, meta_path_);
@@ -943,7 +984,6 @@ class CustomRawImportLookSource final : public RawImportLookSource {
     look.saturation           = 1.15f;
     look.tone_curve_preset_id = "medium_contrast";
     look.drt_method           = DrtMethod::Aces20;
-    look.open_drt_look_preset = "colorful";
     look.lens_correction      = true;
     return look;
   }

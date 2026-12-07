@@ -101,11 +101,13 @@ Library or filmstrip                    Library only
 
 ### Keyboard and advance
 
-| Action | Default | Mark and advance |
-| --- | --- | --- |
-| Pick | `P` | `Shift+P` |
-| Mark for Deletion | `X` | `Shift+X` |
-| Clear Flag | `U` | `Shift+U` |
+| Action | Library | Library, then advance | Editor | Editor, then advance |
+| --- | --- | --- | --- | --- |
+| Pick | `P` | `Shift+P` | `K` | `Shift+K` |
+| Mark for Deletion | `X` | `Shift+X` | `X` | `Shift+X` |
+| Clear Flag | `U` | `Shift+U` | `U` | `Shift+U` |
+
+Editor uses `P` and `Shift+P` for the color probe (#1388).
 
 Register all six commands in the Keyboard settings. Use workspace scopes. Suppress the commands
 while editing text, capturing a shortcut, or working in a modal dialog. Use a single action for each
@@ -322,8 +324,9 @@ schedule for the committed flag.
 
 **Status** Implemented. Shortcut and navigation checks passed. Manual burst review is pending.
 
-Both workspaces register `P`, `X`, `U`, and the Shift variants. The Shift command uses the File ID
-resolved before the write. When the successor lies outside the loaded page, use
+Library registers `P`, `X`, and `U`. Editor registers `K`, `X`, and `U`. Both register the
+Shift variants. A Shift command uses the File ID resolved before the write. When the successor
+lies outside the loaded page, use
 `RequestOrderedFileIds`. The completion applies navigation only while the original workspace,
 photo, and list inputs still match.
 

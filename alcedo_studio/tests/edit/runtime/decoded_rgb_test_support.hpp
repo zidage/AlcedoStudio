@@ -18,6 +18,7 @@
 #include <span>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoders/processor/raw_rgb_normalization.hpp"
@@ -77,7 +78,7 @@ void VerifyRgbWhiteBalanceAndLevels() {
         auto input              = RawInputLoader::FromDirectRgb(plane, FullSensor(48, 32));
         input.rgb_linearization = raw_norm::BuildRgbLinearization(color, integer_codes);
         std::copy_n(color.cam_mul, 3, input.linearization.cam_mul);
-        auto document = CreateDefaultPipelineDocument();
+        auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
         EnsureTestCameraProfile(document);
         auto payload                   = document.Develop()->Params().Params();
         payload.highlights_reconstruct = highlights;
@@ -110,7 +111,7 @@ void VerifyRgbWhiteBalanceAndLevels() {
 template <typename Device>
 void VerifyRgbWarpPublishes() {
   auto input    = RawInputLoader::FromDirectRgb(MakeF32RgbaPlane(96, 64), FullSensor(96, 64));
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   EnsureTestCameraProfile(document);
   cv::Mat unwarped;
   for (bool warp_enabled : {false, true}) {
@@ -156,7 +157,7 @@ void VerifyCameraRgbFile(const char* filename, ImageType type, const char* backe
   Image image(1, path, type);
   MetadataExtractor::ExtractEXIF_ToImage(path, image);
   ASSERT_TRUE(image.HasRawColorContext());
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   ApplyImportedCameraProfile(document, image.GetRawColorContext());
   auto payload                   = document.Develop()->Params().Params();
   payload.highlights_reconstruct = false;

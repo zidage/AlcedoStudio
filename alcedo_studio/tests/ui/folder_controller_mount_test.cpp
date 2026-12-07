@@ -140,6 +140,34 @@ class FolderControllerMountTest : public ApplicationModuleHostTestFixture {
 // Issue #1078: the Library row reads the photos directly in the library root and counts the root
 // and the ordinary collections, without the mount trees. All Photos reads and counts every photo.
 // A mounted row carries the volume of its mount for the Disk section.
+// #1304: a mount command failure is a record for the error notice: an unreachable folder and a
+// storage failure have their own categories, every other refusal is mount_operation_refused. The
+// detail is the text of the command error.
+TEST(MountCommandErrorRecordTest, CategoryFollowsTheMountError) {
+  const auto record_of = [](MountError code) {
+    return MountCommandErrorRecord(std::make_exception_ptr(MountOperationError(code, "detail")));
+  };
+  EXPECT_EQ(record_of(MountError::kDirectoryUnreachable).category,
+            ErrorCategory::MountFolderUnreachable);
+  EXPECT_EQ(record_of(MountError::kStorageFailure).category, ErrorCategory::StorageFailed);
+  for (const MountError code :
+       {MountError::kNestedMount, MountError::kUnknownMount, MountError::kPhotoIsNotMissing,
+        MountError::kFileOutsideMount, MountError::kFileIsNotListed, MountError::kFileHasPhoto,
+        MountError::kFileUnreadable}) {
+    const ErrorRecord record = record_of(code);
+    EXPECT_EQ(record.category, ErrorCategory::MountOperationRefused);
+    EXPECT_EQ(record.scope, ErrorScope::Function);
+    EXPECT_FALSE(record.retry_possible);
+  }
+  EXPECT_EQ(record_of(MountError::kNestedMount).detail,
+            MountCommandErrorText(
+                std::make_exception_ptr(MountOperationError(MountError::kNestedMount, "detail")))
+                .toStdString());
+  EXPECT_EQ(
+      MountCommandErrorRecord(std::make_exception_ptr(std::runtime_error("disk full"))).category,
+      ErrorCategory::StorageFailed);
+}
+
 TEST_F(FolderControllerMountTest, LibraryRowLeavesOutTheMountedPhotosAndAllPhotosHasThem) {
   ASSERT_NO_FATAL_FAILURE(MountTrip());
 

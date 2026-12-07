@@ -14,11 +14,13 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,8 +29,10 @@
 #include <vector>
 
 #include "app/editor_session_types.hpp"
+#include "app/raw_import_look_settings.hpp"
 #include "automation/automation_protocol.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
@@ -70,16 +74,23 @@ auto WaitUntil(Predicate&& predicate, std::chrono::milliseconds timeout) -> bool
   return predicate();
 }
 
-/// The first editor backend of this platform and build.
-auto PlatformEditorBackend() -> std::optional<editor_rhi::EditorBackend> {
-  for (const auto backend : {editor_rhi::EditorBackend::OpenCl, editor_rhi::EditorBackend::Metal,
-                             editor_rhi::EditorBackend::Cuda}) {
+/// The first editor backend of @p backends on this platform and build.
+auto FirstEditorBackend(std::initializer_list<editor_rhi::EditorBackend> backends)
+    -> std::optional<editor_rhi::EditorBackend> {
+  for (const auto backend : backends) {
     if (editor_rhi::IsBackendSupportedOnThisPlatform(backend) &&
         editor_rhi::IsBackendAvailableInThisBuild(backend)) {
       return backend;
     }
   }
   return std::nullopt;
+}
+
+/// The editor backend of the session. A new document has ALDRT, which renders on Vulkan only
+/// (ALDRT plan, phase AL4), so Vulkan comes first.
+auto PlatformEditorBackend() -> std::optional<editor_rhi::EditorBackend> {
+  return FirstEditorBackend({editor_rhi::EditorBackend::Vulkan, editor_rhi::EditorBackend::OpenCl,
+                             editor_rhi::EditorBackend::Metal, editor_rhi::EditorBackend::Cuda});
 }
 
 /// A socket client of the session that collects the notifications.
@@ -130,9 +141,17 @@ class WatchingClient {
 
 class AutomationGuiSessionTest : public ui::test::ApplicationModuleHostTestFixture {
  protected:
+  /// The editor backend of the session.
+  [[nodiscard]] virtual auto SessionBackend() const -> std::optional<editor_rhi::EditorBackend> {
+    return PlatformEditorBackend();
+  }
+
+  /// Runs before the import of the CI RAW file.
+  virtual void BeforeImport() {}
+
   void SetUp() override {
     ApplicationModuleHostTestFixture::SetUp();
-    const auto backend = PlatformEditorBackend();
+    const auto backend = SessionBackend();
     if (!backend.has_value()) {
       GTEST_SKIP() << "no editor backend is available on this platform";
     }
@@ -152,6 +171,7 @@ class AutomationGuiSessionTest : public ui::test::ApplicationModuleHostTestFixtu
         host_->editor_session()->BindHeadlessPresentationSink(scope->frame_sink(), 1280, 720));
     ASSERT_TRUE(CreateTestProject(*host_));
 
+    BeforeImport();
     host_->import_export()->StartImport(ui::test::PathsToQStringList({raw_files.front()}));
     ASSERT_TRUE(WaitUntil([&] { return !host_->import_export()->ImportRunning(); },
                           std::chrono::minutes(2)));
@@ -401,10 +421,30 @@ TEST_F(AutomationGuiSessionTest, UserEditSendsHistoryChangedToWatchingClient) {
   EXPECT_TRUE(changed->value("held").toBool());
 }
 
+/// A session on a backend without ALDRT (OpenCL, Metal, or CUDA). The import look gives the new
+/// document ACES 2.0, so the first frame renders. The settings go to a temporary INI directory.
+class AutomationGuiSessionWithoutAldrtTest : public AutomationGuiSessionTest {
+ protected:
+  [[nodiscard]] auto SessionBackend() const -> std::optional<editor_rhi::EditorBackend> override {
+    return FirstEditorBackend({editor_rhi::EditorBackend::OpenCl, editor_rhi::EditorBackend::Metal,
+                               editor_rhi::EditorBackend::Cuda});
+  }
+
+  void BeforeImport() override {
+    ASSERT_TRUE(settings_dir_.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_dir_.path());
+    RawImportLookSettings().SetDrtMethod(DrtMethod::Aces20);
+  }
+
+  QTemporaryDir settings_dir_;
+};
+
 // When the render of an agent commit fails, editor.set and editor.batch_set answer at once with
-// the render error and the head commit; the commit stays (#367). The user writes an OpenDRT
-// encoding pair that the catalog does not offer, so every later frame fails to render.
-TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTimeout) {
+// the render error and the head commit; the commit stays (#367). The user writes method ALDRT,
+// which this session's backend (OpenCL, Metal, or CUDA) does not implement, so every later frame
+// fails to render.
+TEST_F(AutomationGuiSessionWithoutAldrtTest, FailedRenderOfCommitAnswersWithoutWaitingForTimeout) {
   int failed_frames = 0;
   QObject::connect(host_->editor_session(), &ui::EditorSessionController::SessionResultObserved,
                    host_.get(), [&failed_frames](const EditorSessionResult& result) {
@@ -415,10 +455,10 @@ TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTim
   ASSERT_TRUE(host_->editor_session()->submitPatch(
       QStringLiteral("odt"),
       QStringLiteral(
-          R"({"odt":{"method":"open_drt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
+          R"({"odt":{"method":"aldrt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
       true));
   ASSERT_TRUE(WaitUntil([&] { return failed_frames > 0; }, std::chrono::seconds(60)))
-      << "the unsupported OpenDRT output did not fail the render";
+      << "method ALDRT on a backend without ALDRT did not fail the render";
   ASSERT_TRUE(Result(QStringLiteral("control.acquire"), QJsonObject{{"holder_name", "test-agent"}})
                   .value("held")
                   .toBool());
@@ -434,7 +474,8 @@ TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTim
   ASSERT_TRUE(set.has_value());
   ASSERT_TRUE(set->error.has_value()) << "the frame of the commit cannot render";
   EXPECT_EQ(set->error->code, AutomationErrorCode::Failed);
-  EXPECT_TRUE(error_data(set).value("reason").toString().contains(QStringLiteral("OpenDRT")))
+  EXPECT_TRUE(error_data(set).value("reason").toString().contains(
+      QStringLiteral("ALDRT is not implemented on")))
       << error_data(set).value("reason").toString().toStdString();
   EXPECT_EQ(commits(), commits_before + 1) << "the commit stays";
   EXPECT_EQ(error_data(set).value("head_commit"), head());
@@ -519,9 +560,9 @@ TEST_F(AutomationGuiSessionTest, OtherNodeFieldsStayReachableWhileColorGradeIsSe
   EXPECT_EQ(white_balance.value("mode").toString(), QStringLiteral("custom"));
   EXPECT_NEAR(white_balance.value("kelvin").toDouble(), 5000.0, 1.0);
 
-  set(QStringLiteral("odt"), QJsonObject{{"look_preset", "arriba"}});
-  EXPECT_EQ(read(QStringLiteral("odt")).toObject().value("look_preset").toString(),
-            QStringLiteral("arriba"));
+  set(QStringLiteral("odt"), QJsonObject{{"method", "aces_2_0"}});
+  EXPECT_EQ(read(QStringLiteral("odt")).toObject().value("method").toString(),
+            QStringLiteral("aces_2_0"));
 
   set(QStringLiteral("exposure"), 1.0);
   EXPECT_NEAR(read(QStringLiteral("exposure")).toDouble(), 1.0, 1e-6);

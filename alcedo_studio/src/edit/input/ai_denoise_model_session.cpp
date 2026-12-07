@@ -100,7 +100,8 @@ auto DenoiseModelSession::InstalledModelVersion() -> std::string {
 
 auto DenoiseModelSession::Denoise(const PreparedRawInput& cfa, std::string_view model_version,
                                   const std::array<double, 9>& xyz_to_camera,
-                                  const TileProgress&          on_tile) -> PreparedRawInput {
+                                  const TileProgress& on_tile, const DenoiseRunMemory& memory)
+    -> PreparedRawInput {
   std::scoped_lock lock(run_mutex_);
   if (!platform_) {
     throw AiDenoiseError(AiDenoiseErrorKind::RunFailed,
@@ -143,7 +144,10 @@ auto DenoiseModelSession::Denoise(const PreparedRawInput& cfa, std::string_view 
     std::vector<float>      output(std::size_t{3} * mosaic.OutputWidth() * mosaic.OutputHeight());
     const nn::RgbPlanesView view{output, mosaic.OutputWidth(), mosaic.OutputHeight()};
     AiDenoiseOutputSums     sums(mosaic);
-    const auto              record = nn::DenoiseBayerMosaic(
+    auto                    options = options_;
+    options.reserve_bytes           = memory.reserve_bytes;
+    options.keep_held_tile_size     = memory.keep_held_tile_size;
+    const auto              record  = nn::DenoiseBayerMosaic(
         *session_, mosaic.View(), view,
         [&](const nn::UtNet2TileResult& tile) {
           sums.AddKept(view, tile.kept);
@@ -152,7 +156,7 @@ auto DenoiseModelSession::Denoise(const PreparedRawInput& cfa, std::string_view 
           }
         },
         {},
-        [] { return std::chrono::steady_clock::now(); }, options_);
+        [] { return std::chrono::steady_clock::now(); }, options);
     ++stats_.denoise_runs;
     stats_.last_input_gain = mosaic.curve.gain;
     const double gain      = AiDenoiseGainFactor(weights, mosaic.input_means, sums.Means());
@@ -163,7 +167,8 @@ auto DenoiseModelSession::Denoise(const PreparedRawInput& cfa, std::string_view 
         RawInputLoader::FromDenoisedBayer(cfa, std::move(plane), model_version, xyz_to_camera);
     ALCEDO_LOG_INFO(Render) << "AI Denoise: " << mosaic.area_width << " x " << mosaic.area_height
                             << " px in " << record.tile_count << " tiles of " << record.tile_size
-                            << ", session " << Seconds(loaded - started) << " s, tile loop "
+                            << " (" << (memory.reserve_bytes >> 20) << " MiB reserved), session "
+                            << Seconds(loaded - started) << " s, tile loop "
                             << Seconds(record.loop_time) << " s, total "
                             << Seconds(std::chrono::steady_clock::now() - started)
                             << " s, input gain " << mosaic.curve.gain << " ("

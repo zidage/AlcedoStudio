@@ -1,5 +1,6 @@
 alcedo THIRD-PARTY NOTICE
 Generated: 2026-02-27
+Updated: 2026-11-09
 
 Project license: GPL-3.0-only with additional permission under GPLv3 section 7 for required NVIDIA CUDA components
 Historical note: the v0.1.1 tag and earlier releases were Apache-2.0.
@@ -142,6 +143,15 @@ License text file: third_party_licenses/QuickQanava-licence.txt
 Bundled bezier (https://github.com/oysteinmyrmo/bezier, MIT):
 - third_party_licenses/QuickQanava-bezier-LICENSE.txt
 
+20c) Tabler Icons
+Upstream: https://github.com/tabler/tabler-icons
+License: MIT
+Copyright (c) 2020-2026 Paweł Kuna
+License text file: third_party_licenses/Tabler-Icons-LICENSE.txt
+Usage note: database-cog is bundled as a Project Maintenance UI icon. Its source stroke color
+and width are normalized to Alcedo's icon style; its path geometry is unchanged.
+Icon source: https://github.com/tabler/tabler-icons/blob/main/icons/outline/database-cog.svg
+
 21) CUDAToolkit / OpenMP / OpenGL
 Status: Referenced by CMake as system/runtime/toolchain components. They are not mirrored here from GitHub in this folder.
 Note: Distribution must comply with the respective vendor/runtime licenses used in the actual build environment.
@@ -157,7 +167,11 @@ License text file: third_party_licenses/aces-core-LICENSE.md
 Upstream: https://github.com/darktable-org/darktable
 License: GPL-3.0
 License text file: third_party_licenses/darktable-LICENSE
-Usage note: highlight reconstruction implementation in this project is marked as adapted from darktable.
+Usage note: the opposed highlight reconstruction of the deprecated OpenCL and CUDA backends is
+adapted from darktable. The Vulkan and Metal backends use a highlight reconstruction written from
+the paper of Zhang and Brainard (JOSA A, 2004) with no darktable code (#1275); the earlier Vulkan
+and Metal forms of the opposed method are kept, outside the build, in
+alcedo_studio/deprecated/opposed_highlight_reconstruction/.
 
 24) aces-looks
 Upstream: https://github.com/priikone/aces-looks
@@ -177,8 +191,13 @@ Usage note: debayer RCD implementations are marked as adapted from this source.
 
 C) File-level adaptation pointers in this repository
 
-- alcedo/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
-  Includes darktable GPL notice and adaptation note.
+- alcedo_studio/src/decoders/processor/operators/gpu/opencl_shader/highlight_reconstruct.cl
+- alcedo_studio/src/decoders/processor/operators/gpu/cuda_highlight_reconstruct.cu
+  The opposed highlight reconstruction of the deprecated OpenCL and CUDA backends (darktable).
+- alcedo_studio/deprecated/legacy_pipeline/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
+  Archived, outside the build. Includes darktable GPL notice and adaptation note.
+- alcedo_studio/deprecated/opposed_highlight_reconstruction/
+  Archived, outside the build: the Vulkan and Metal forms of the opposed method.
 
 - alcedo/src/decoders/processor/operators/cpu/debayer_rcd.cpp
   Includes adaptation note pointing to RCD-Demosaicing.
@@ -267,6 +286,22 @@ CC BY 4.0, the licenses of the public RawNIND weights
 License text file: third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
 Usage note: trained on the Raw Natural Image Noise Dataset (https://doi.org/10.14428/DVN/DEQCIM,
 CC BY-SA 4.0); exported as an FP16 ONNX graph; see the NOTICE.txt of the package.
+
+36) volk (the Vulkan function loader of the Vulkan backend, compiled into the program)
+Upstream: https://github.com/zeux/volk
+License: MIT
+License text file: third_party_licenses/volk-LICENSE.md
+
+37) Vulkan Memory Allocator 3.3.0 (the allocator of the Vulkan backend, compiled into the program)
+Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+License: MIT
+License text file: third_party_licenses/VulkanMemoryAllocator-LICENSE.txt
+
+38) MoltenVK 1.4.2 (macOS: Contents/Frameworks/libMoltenVK.dylib, the Vulkan driver of the Vulkan
+backend on Metal)
+Upstream: https://github.com/KhronosGroup/MoltenVK
+License: Apache-2.0
+License text file: third_party_licenses/MoltenVK-LICENSE.txt
 
 E) Redistribution reminder
 

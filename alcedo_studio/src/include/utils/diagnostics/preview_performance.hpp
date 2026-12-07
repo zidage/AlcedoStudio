@@ -131,6 +131,9 @@ class PreviewPerformance {
   static void NoteDevelopDecode(const PreviewDevelopDecodeParams& params);
   static void NoteDevelopLayout(PreviewDevelopLayout layout);
   static void NoteResourceSnapshot(const PreviewResourceSnapshot& snapshot);
+  /// Record successful texture creations grouped by extent, format, and active render pass.
+  static void NoteTextureAllocation(std::uint32_t width, std::uint32_t height,
+                                    std::string_view format, std::int64_t elapsed_ns);
 
   /**
    * @brief Identity of the innermost open pass or sub-stage on this thread.

@@ -63,6 +63,14 @@ def_library(AppDiagnostics
     PUBLIC_DEPS Qt6::Core PreviewPerformance AlcedoLog
 )
 
+# The error record of a backend error on its way to the UI and the rule that selects its display
+# position (#1299). Qt-free: the Vulkan library, the UI, and the automation host use it.
+def_library(ErrorRecord
+    SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/diagnostics/error_record.cpp
+        ${ALCEDO_SRC_ROOT}/include/utils/diagnostics/error_record.hpp
+)
+
 def_library(CudaDriverRequirements
     SOURCES ${ALCEDO_SRC_ROOT}/utils/cuda/cuda_driver_requirements.cpp
 )
@@ -97,6 +105,7 @@ def_library(LutMetadata
 # listings, and volume identity.
 set(ALCEDO_SOURCE_FILE_UTILS_SOURCES
     ${ALCEDO_SRC_ROOT}/utils/file/source_file.cpp
+    ${ALCEDO_SRC_ROOT}/utils/file/source_image_status.cpp
     ${ALCEDO_SRC_ROOT}/utils/file/source_file_fingerprint.cpp
     ${ALCEDO_SRC_ROOT}/utils/file/mount_directory_listing.cpp
     ${ALCEDO_SRC_ROOT}/include/utils/file/source_file_fingerprint.hpp

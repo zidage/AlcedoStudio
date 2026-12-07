@@ -27,6 +27,8 @@
 #include <variant>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
+#include "../support/storage_test_access.hpp"
 #include "app/export_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
@@ -51,7 +53,6 @@
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
-#include "../support/storage_test_access.hpp"
 
 namespace alcedo {
 namespace {
@@ -217,7 +218,8 @@ class LibraryHistoryAndExportTest : public ::testing::Test {
 // is the same document.
 TEST_F(LibraryHistoryAndExportTest, ImportCreatesTheRootOnAPrivateDocument) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -239,7 +241,8 @@ TEST_F(LibraryHistoryAndExportTest, ImportCreatesTheRootOnAPrivateDocument) {
 // The root is immutable: a second initialization is an error and the stored root stays.
 TEST_F(LibraryHistoryAndExportTest, InitializeImageRootRefusesAnImageThatAlreadyHasARoot) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto root_before = pipelines->LoadHistorySnapshot(ids.first).graph_->GetRootId();
@@ -253,7 +256,8 @@ TEST_F(LibraryHistoryAndExportTest, InitializeImageRootRefusesAnImageThatAlready
 // storage changes later.
 TEST_F(LibraryHistoryAndExportTest, HistorySnapshotIsReadFromStorageAndStaysImmutable) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -270,7 +274,8 @@ TEST_F(LibraryHistoryAndExportTest, HistorySnapshotIsReadFromStorageAndStaysImmu
 // for the image it holds, for reading or writing.
 TEST_F(LibraryHistoryAndExportTest, HistoryReadAndWriteRefuseTheImageTheEditorHolds) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto       edited       = AddExposureCommit(*pipelines, ids.first, 1.0f);
@@ -293,7 +298,8 @@ TEST_F(LibraryHistoryAndExportTest, HistoryReadAndWriteRefuseTheImageTheEditorHo
 // without another storage build.
 TEST_F(LibraryHistoryAndExportTest, PersistHistoryWritesTheNewStateAndPublishesItsSnapshot) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -335,7 +341,8 @@ TEST_F(LibraryHistoryAndExportTest, PersistHistoryWritesTheNewStateAndPublishesI
 // head back to the root makes it unedited again although the commit row stays.
 TEST_F(LibraryHistoryAndExportTest, PersistedHeadDecidesTheLibraryEditState) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto&                   store = project.GetStorage()->GetElementStore();
@@ -375,7 +382,8 @@ TEST_F(LibraryHistoryAndExportTest, PersistedHeadDecidesTheLibraryEditState) {
 // first writer's state, so no commit is lost silently.
 TEST_F(LibraryHistoryAndExportTest, PersistHistoryRejectsAStaleBaseAndLeavesStorageUnchanged) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -394,7 +402,8 @@ TEST_F(LibraryHistoryAndExportTest, PersistHistoryRejectsAStaleBaseAndLeavesStor
 // and writes a readable image.
 TEST_F(LibraryHistoryAndExportTest, ExportOfAnImportedImageWritesAReadableImage) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -411,7 +420,8 @@ TEST_F(LibraryHistoryAndExportTest, ExportOfAnImportedImageWritesAReadableImage)
 // it waits; an export queued afterwards renders the new state.
 TEST_F(LibraryHistoryAndExportTest, ExportRendersTheCommittedStateCapturedAtEnqueue) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   ExportService export_service(project.GetSleeveService(), project.GetImagePoolService(),
@@ -441,7 +451,8 @@ TEST_F(LibraryHistoryAndExportTest, ExportRendersTheCommittedStateCapturedAtEnqu
 // DRT node of the committed snapshot the export renders.
 TEST_F(LibraryHistoryAndExportTest, ExportIccProfileIsTheEncodingOfTheCommittedDrt) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   ExportService export_service(project.GetSleeveService(), project.GetImagePoolService(),
@@ -466,7 +477,8 @@ TEST_F(LibraryHistoryAndExportTest, ExportIccProfileIsTheEncodingOfTheCommittedD
 // real error and nothing is queued.
 TEST_F(LibraryHistoryAndExportTest, ExportOfAnImageWithoutHistoryIsRefusedAtEnqueue) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   ExportService  export_service(project.GetSleeveService(), project.GetImagePoolService(),
                                 pipelines);
 

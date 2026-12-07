@@ -2,6 +2,31 @@
 set(ALCEDO_TEST_APP_ROOT "${ALCEDO_TEST_ROOT}/app")
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
 
+add_executable(ProjectMaintenanceServiceTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_service_test.cpp)
+target_include_directories(ProjectMaintenanceServiceTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ProjectMaintenanceServiceTest PRIVATE ProjectMaintenanceService GTest::gtest_main)
+gtest_discover_tests(ProjectMaintenanceServiceTest TEST_PREFIX "ProjectMaintenanceServiceTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceServiceTest)
+alcedo_register_test_target(ProjectMaintenanceServiceTest app ci_core)
+
+add_executable(ProjectMaintenanceStorageTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_storage_test.cpp)
+target_include_directories(ProjectMaintenanceStorageTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ProjectMaintenanceStorageTest PRIVATE ProjectMaintenanceService GTest::gtest_main)
+gtest_discover_tests(ProjectMaintenanceStorageTest TEST_PREFIX "ProjectMaintenanceStorageTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceStorageTest)
+alcedo_register_test_target(ProjectMaintenanceStorageTest app ci_core)
+
+add_executable(ProjectMaintenanceApplyTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_apply_test.cpp)
+target_include_directories(ProjectMaintenanceApplyTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(ProjectMaintenanceApplyTest PRIVATE ProjectMaintenanceService ImportService GTest::gtest_main)
+target_compile_definitions(ProjectMaintenanceApplyTest PRIVATE ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
+gtest_discover_tests(ProjectMaintenanceApplyTest TEST_PREFIX "ProjectMaintenanceApplyTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceApplyTest)
+alcedo_register_test_target(ProjectMaintenanceApplyTest app ci_core)
+
 add_executable(UpdateManifestTest ${ALCEDO_TEST_ROOT}/app/update_manifest_test.cpp)
 target_include_directories(UpdateManifestTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(UpdateManifestTest PRIVATE UpdateService unofficial::ed25519::ed25519
@@ -609,6 +634,27 @@ target_link_libraries(StorageCliCompareProjectWriter
   GTest::gtest_main)
 alcedo_copy_duckdb_extensions(StorageCliCompareProjectWriter)
 alcedo_register_test_target(StorageCliCompareProjectWriter)
+
+# StorageInvariantCheck <database> (#1191): the storage invariant check (#805) on a saved project
+# database for the file management fuzz (scripts/file_fuzz/). Built with the test targets and
+# not installed. Exit codes: 0 no broken row, 1 broken rows, 2 usage or read error.
+add_executable(StorageInvariantCheck ${ALCEDO_TEST_ROOT}/app/storage_invariant_check_main.cpp)
+target_include_directories(StorageInvariantCheck PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(StorageInvariantCheck PRIVATE StorageInvariantsTestSupport)
+alcedo_copy_duckdb_extensions(StorageInvariantCheck)
+# ci_core: the macOS CI build tree holds it for the scheduled fuzz step (#1193).
+alcedo_register_test_target(StorageInvariantCheck app ci_core)
+
+add_executable(StorageInvariantCheckTest ${ALCEDO_TEST_ROOT}/app/storage_invariant_check_test.cpp)
+target_include_directories(StorageInvariantCheckTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(StorageInvariantCheckTest
+  StorageInvariantsTestSupport ProjectService PipelineMgmtService Qt6::Core GTest::gtest_main)
+target_compile_definitions(StorageInvariantCheckTest PRIVATE
+  ALCEDO_STORAGE_INVARIANT_CHECK_PATH="$<TARGET_FILE:StorageInvariantCheck>")
+add_dependencies(StorageInvariantCheckTest StorageInvariantCheck)
+gtest_discover_tests(StorageInvariantCheckTest TEST_PREFIX "StorageInvariantCheckTest.")
+alcedo_copy_duckdb_extensions(StorageInvariantCheckTest)
+alcedo_register_test_target(StorageInvariantCheckTest app)
 
 # Typed Image and AI search columns and the SQL that reads them (same plan, Phase S3).
 add_executable(LibrarySearchColumnsTest ${ALCEDO_TEST_ROOT}/app/library_search_columns_test.cpp)

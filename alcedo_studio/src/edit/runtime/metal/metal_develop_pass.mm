@@ -277,11 +277,10 @@ void EncodeNeural(MetalRenderDevice& device, const PreparedRawInput& input,
   auto  hlr_h          = neural_out.Height();
   if (hlr) {
     auto& hlr_dst = AcquireScratch(device.Workspace(), hlr_w, hlr_h, TextureFormat::Rgba32f);
-    auto& stats   = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(6 * sizeof(float));
-    device.Workspace().Device().FillDeviceMemory(stats.DevicePointer(), stats.Bytes(), 0,
-                                                 device.CommandContext());
+    auto& scratch = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(
+        metal::HighlightScratchBytes(hlr_w, hlr_h));
     device.Workspace().Device().EndCommandEncoders(device.CommandContext());
-    metal::EncodeHighlightReconstruct(command_buffer, hlr_src, Native(hlr_dst), stats.Native(), 0,
+    metal::EncodeHighlightReconstruct(command_buffer, hlr_src, Native(hlr_dst), scratch.Native(), 0,
                                       input.linearization.cam_mul, hlr_w, hlr_h);
     hlr_src = Native(hlr_dst);
   }
@@ -306,11 +305,10 @@ void EncodeLegacyDemosaic(MetalRenderDevice& device, void* command_buffer,
     auto* src = Native(rgb);
     if (hlr) {
       auto& hlr_dst = AcquireScratch(device.Workspace(), width, height, TextureFormat::Rgba32f);
-      auto& stats = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(6 * sizeof(float));
-      device.Workspace().Device().FillDeviceMemory(stats.DevicePointer(), stats.Bytes(), 0,
-                                                   device.CommandContext());
+      auto& scratch = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(
+          metal::HighlightScratchBytes(width, height));
       device.Workspace().Device().EndCommandEncoders(device.CommandContext());
-      metal::EncodeHighlightReconstruct(command_buffer, src, Native(hlr_dst), stats.Native(), 0,
+      metal::EncodeHighlightReconstruct(command_buffer, src, Native(hlr_dst), scratch.Native(), 0,
                                         input.linearization.cam_mul, width, height);
       src = Native(hlr_dst);
     }
@@ -334,12 +332,12 @@ void EncodeLegacyDemosaic(MetalRenderDevice& device, void* command_buffer,
         command_buffer, Native(r), Native(g), Native(b), Native(rgba),
         RectI{0, 0, static_cast<int>(width), static_cast<int>(height)}, identity, 0);
     auto& hlr_dst = AcquireScratch(device.Workspace(), width, height, TextureFormat::Rgba32f);
-    auto& stats   = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(6 * sizeof(float));
-    device.Workspace().Device().FillDeviceMemory(stats.DevicePointer(), stats.Bytes(), 0,
-                                                 device.CommandContext());
+    auto& scratch = device.Workspace().Device().AcquireRecordedWorkScratchBuffer(
+        metal::HighlightScratchBytes(width, height));
     device.Workspace().Device().EndCommandEncoders(device.CommandContext());
-    metal::EncodeHighlightReconstruct(command_buffer, Native(rgba), Native(hlr_dst), stats.Native(),
-                                      0, input.linearization.cam_mul, width, height);
+    metal::EncodeHighlightReconstruct(command_buffer, Native(rgba), Native(hlr_dst),
+                                      scratch.Native(), 0, input.linearization.cam_mul, width,
+                                      height);
     metal::EncodeCopyRgbaCropInverseOrient(
         command_buffer, Native(hlr_dst), Native(packed.Texture()), CropOrFull(input, width, height),
         input.linearization.cam_mul, input.sensor.orientation_flip);
@@ -379,10 +377,10 @@ void WarmUpMetalDagPlan(MetalBackend& backend, const ExecutionPlan& plan) {
   add(ALCEDO_METAL_XTRANS_INTERPOLATE_METALLIB_PATH, "xtrans_rgba", "Metal X-Trans interpolate");
 #endif
 #ifdef ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH
-  add(ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH, "hlr_accumulate_stats",
-      "Metal HighlightReconstruct");
-  add(ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH, "hlr_reconstruct_tex",
-      "Metal HighlightReconstruct");
+  for (const char* function :
+       {"hcg_cell_statistics", "hcg_reduce", "hcg_combine", "hcg_reconstruct"}) {
+    add(ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH, function, "Metal HighlightReconstruct");
+  }
 #endif
 #ifdef ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH
   add(ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH, "pack_planes_crop_inverse_orient", "Metal pack");
@@ -476,11 +474,10 @@ void ExecuteMetalDevelop(MetalRenderDevice& device, const ExecutionPlan& plan,
     auto* source = Native(uploaded);
     if (hlr && input.rgb_linearization.has_value()) {
       auto& corrected = AcquireScratch(workspace, width, height, TextureFormat::Rgba32f);
-      auto& stats     = workspace.Device().AcquireRecordedWorkScratchBuffer(6 * sizeof(float));
-      workspace.Device().FillDeviceMemory(stats.DevicePointer(), stats.Bytes(), 0,
-                                          device.CommandContext());
+      auto& scratch   = workspace.Device().AcquireRecordedWorkScratchBuffer(
+          metal::HighlightScratchBytes(width, height));
       command_buffer = CommandBuffer(device);
-      metal::EncodeHighlightReconstruct(command_buffer, source, Native(corrected), stats.Native(),
+      metal::EncodeHighlightReconstruct(command_buffer, source, Native(corrected), scratch.Native(),
                                         0, input.linearization.cam_mul, width, height);
       source = Native(corrected);
     }
@@ -516,8 +513,9 @@ void ExecuteMetalDevelop(MetalRenderDevice& device, const ExecutionPlan& plan,
       metal::EncodeCfaClamp01(command_buffer, Native(linear), width, height);
     }
 
-    const auto method =
-        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
+    const auto method = ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind,
+                                                     input.downsample_passes,
+                                                     DevelopDemosaicSupport{});
     if (method == RawDemosaicMethod::NeuralEngine) {
       diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
       diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);

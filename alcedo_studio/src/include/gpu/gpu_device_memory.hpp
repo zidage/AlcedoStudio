@@ -55,6 +55,19 @@ inline void AllocationFailed(std::string_view backend, std::string_view operatio
                             << " error=" << error;
 }
 
+/// Warning: an allocation takes the device heap above the memory limit of the backend; the
+/// system keeps a part of the process in shared memory from here.
+inline void AboveBudget(std::string_view backend, std::string_view operation,
+                        std::size_t requested_bytes, const GpuDeviceMemorySnapshot& memory,
+                        const GpuBackendAllocationTotals& totals) {
+  ALCEDO_LOG_WARN(GpuPool) << "gpu.alloc.above_budget backend=" << backend << " op=" << operation
+                           << " requested_bytes=" << requested_bytes
+                           << " device_free_bytes=" << (memory.valid ? memory.free_bytes : 0)
+                           << " device_total_bytes=" << (memory.valid ? memory.total_bytes : 0)
+                           << " live_bytes=" << totals.live_bytes
+                           << " live_allocations=" << totals.live_allocations;
+}
+
 /// Info: the first device allocation of a backend object.
 inline void FirstAllocation(std::string_view backend, std::string_view device,
                             std::size_t first_bytes, const GpuDeviceMemorySnapshot& memory) {

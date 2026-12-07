@@ -3,7 +3,6 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // Fixture for end-to-end tests of the editor commands: a headless session with one CI RAW file.
-// On Windows a build with CUDA uses the CUDA editor backend.
 
 #pragma once
 
@@ -16,21 +15,11 @@
 #include <cmath>
 
 #include "automation_e2e_session.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 
 namespace alcedo::automation::test {
 
 class AutomationEditorE2ETestBase : public AutomationE2ETestBase {
  protected:
-  void SetUp() override {
-    AutomationE2ETestBase::SetUp();
-#ifdef _WIN32
-    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Cuda)) {
-      extra_host_options_ = QStringList{"--editor-backend", "cuda"};
-    }
-#endif
-  }
-
   /// Starts a session with a new project that holds one CI RAW file and returns the project
   /// path. Sets element_ to the photo.
   auto StartWithOnePhoto(const QString& name) -> QString {

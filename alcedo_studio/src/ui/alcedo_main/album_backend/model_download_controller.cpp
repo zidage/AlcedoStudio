@@ -402,8 +402,10 @@ ModelDownloadController::ModelDownloadController(alcedo::ModelDownloadService& s
             if (downloading_profile_id_.isEmpty()) {
               return;
             }
+            const QString phase         = QString::fromStdString(progress.phase);
+            const bool    phase_changed = phase != model_download_phase_;
             model_download_progress_     = DownloadProgressPercent(progress);
-            model_download_phase_        = QString::fromStdString(progress.phase);
+            model_download_phase_        = phase;
             model_download_current_file_ = QString::fromStdString(progress.current_file);
             model_download_bytes_done_   = progress.bytes_downloaded;
             model_download_bytes_total_  = progress.bytes_total;
@@ -413,16 +415,25 @@ ModelDownloadController::ModelDownloadController(alcedo::ModelDownloadService& s
             model_download_files_done_  = static_cast<int>(progress.files_completed);
             model_download_files_total_ = static_cast<int>(progress.files_total);
             UpdateDownloadSpeed(progress);
-            if (download_canceling_) {
-              emit StateChanged();
-              return;
-            }
             const QString message = QString::fromStdString(progress.message);
             const auto    text    = message.isEmpty()
                                         ? PL_TEXT("Downloading model... %1%", model_download_progress_)
                                         : PL_TEXT("%1 (%2%)", message, model_download_progress_);
-            SetRowMessage(downloading_profile_id_, text, false);
+            if (!download_canceling_) {
+              SetRowMessage(downloading_profile_id_, text, false);
+            }
+            // Each StateChanged gives the page a new model list (#1322): within one phase, at
+            // most one per interval. The next notification publishes the stored state.
+            const auto now = std::chrono::steady_clock::now();
+            if (!phase_changed && model_download_progress_ < 100 && last_progress_notify_ &&
+                now - *last_progress_notify_ < kProgressNotifyInterval) {
+              return;
+            }
+            last_progress_notify_ = now;
             emit StateChanged();
+            if (download_canceling_) {
+              return;
+            }
             if (!background_task_id_.isEmpty()) {
               background_tasks_->UpdateTask(background_task_id_, text.Render(),
                                             model_download_bytes_label_, model_download_progress_);
@@ -567,6 +578,7 @@ void ModelDownloadController::ResetDownloadProgress() {
   model_download_files_total_ = 0;
   download_speed_ema_         = 0.0;
   download_speed_primed_      = false;
+  last_progress_notify_.reset();
 }
 
 void ModelDownloadController::UpdateDownloadSpeed(const alcedo::ModelDownloadProgress& progress) {

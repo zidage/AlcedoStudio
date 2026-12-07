@@ -258,9 +258,9 @@ auto DrtMethodText(const DrtParamsModel& params) -> std::string {
       }
       return text;
     }
-    case DrtMethod::OpenDrt:
+    case DrtMethod::Aldrt:
     default:
-      return "OpenDRT";
+      return "ALDRT";
   }
 }
 

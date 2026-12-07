@@ -36,9 +36,10 @@ if(ALCEDO_METAL_ENABLED)
     set(METAL_CVT_REF_SPACE_AIR "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/cvt_ref_space.air")
     set(METAL_CVT_REF_SPACE_METALLIB "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/cvt_ref_space.metallib"
         CACHE INTERNAL "Metal ConvertToRefSpace metallib path" FORCE)
-    set(METAL_HIGHLIGHT_RECONSTRUCT_SRC "${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_reconstruct.metal")
-    set(METAL_HIGHLIGHT_RECONSTRUCT_AIR "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_reconstruct.air")
-    set(METAL_HIGHLIGHT_RECONSTRUCT_METALLIB "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_reconstruct.metallib"
+    # The highlight reconstruction by a local censored Gaussian estimate (#1275).
+    set(METAL_HIGHLIGHT_RECONSTRUCT_SRC "${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_censored_gaussian.metal")
+    set(METAL_HIGHLIGHT_RECONSTRUCT_AIR "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_censored_gaussian.air")
+    set(METAL_HIGHLIGHT_RECONSTRUCT_METALLIB "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/highlight_censored_gaussian.metallib"
         CACHE INTERNAL "Metal HighlightReconstruct metallib path" FORCE)
     set(METAL_XTRANS_INTERPOLATE_SRC "${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_shader/xtrans_interpolate.metal")
     set(METAL_XTRANS_INTERPOLATE_AIR "${ALCEDO_BINARY_ROOT}/decoders/processor/operators/gpu/metal_shader/xtrans_interpolate.air")

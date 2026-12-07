@@ -263,6 +263,16 @@ TEST(UtNet2TileLoopTest, TileSizeSelectionUsesTheLargestThatFits) {
         << error.what();
   }
 
+  // A reserve for the work after the run (#1287): the largest tile size that leaves it free;
+  // when none does, the smallest tile size that fits.
+  const std::uint64_t reserve = std::uint64_t{4} << 30;
+  EXPECT_EQ(SelectUtNet2TileSize(table, reserve + bytes_of(1536), reserve), 1536);
+  EXPECT_EQ(SelectUtNet2TileSize(table, reserve + bytes_of(1536) - 1, reserve), 1024);
+  EXPECT_EQ(SelectUtNet2TileSize(table, reserve + bytes_of(1024) - 1, reserve), 768);
+  EXPECT_EQ(SelectUtNet2TileSize(table, reserve + bytes_of(768) - 1, reserve), 768);
+  EXPECT_EQ(SelectUtNet2TileSize(table, bytes_of(1536), reserve), 768);
+  EXPECT_THROW((void)SelectUtNet2TileSize(table, bytes_of(768) - 1, reserve), std::runtime_error);
+
   // The loop adds the memory that the session holds to the free memory.
   TestClock   clock;
   TestMosaic  mosaic(64, 48);
@@ -275,7 +285,30 @@ TEST(UtNet2TileLoopTest, TileSizeSelectionUsesTheLargestThatFits) {
       DenoiseBayerMosaic(session, mosaic.View(), output.View(), {}, NoCancel(), clock.Function())
           .tile_size,
       1536);
-  session.memory.held_bytes = 0;
+  // The reserve of the options leaves memory for the work after the run.
+  UtNet2TileLoopOptions reserved;
+  reserved.reserve_bytes = std::uint64_t{200} << 20;
+  EXPECT_EQ(DenoiseBayerMosaic(session, mosaic.View(), output.View(), {}, NoCancel(),
+                               clock.Function(), reserved)
+                .tile_size,
+            1024);
+  // A session that keeps its tile size runs no larger tiles than its memory holds.
+  UtNet2TileLoopOptions kept;
+  kept.keep_held_tile_size  = true;
+  session.memory            = {.budget_bytes = std::uint64_t{64} << 30,
+                               .usage_bytes  = bytes_of(1024),
+                               .held_bytes   = bytes_of(1024)};
+  EXPECT_EQ(DenoiseBayerMosaic(session, mosaic.View(), output.View(), {}, NoCancel(),
+                               clock.Function(), kept)
+                .tile_size,
+            1024);
+  EXPECT_EQ(
+      DenoiseBayerMosaic(session, mosaic.View(), output.View(), {}, NoCancel(), clock.Function())
+          .tile_size,
+      1536);
+  session.memory = {.budget_bytes = bytes_of(1536) + (std::uint64_t{100} << 20),
+                    .usage_bytes  = bytes_of(1536),
+                    .held_bytes   = 0};
   EXPECT_THROW((void)DenoiseBayerMosaic(session, mosaic.View(), output.View(), {}, NoCancel(),
                                         clock.Function()),
                std::runtime_error);

@@ -40,8 +40,9 @@ class EditorParameterCatalogAdapter : public QObject {
   /// The `{value, label}` choices of option property @p name of @p field, in menu order.
   Q_INVOKABLE QVariantList options(const QString& field, const QString& name) const;
 
-  /// The `{value, label}` EOTF choices of the display transform for @p encodingSpace.
-  Q_INVOKABLE QVariantList odtEotfOptions(const QString& encodingSpace) const;
+  /// True when the display transform reads the peak luminance for @p encodingEotf (the EOTF class
+  /// HDR). The panel enables Peak Luminance for such an EOTF only.
+  Q_INVOKABLE bool         odtEotfReadsPeakLuminance(const QString& encodingEotf) const;
 
   /// True when @p film is a colour reversal film: the film print then has no print material, and
   /// its flare slider is the flare of the loupe.

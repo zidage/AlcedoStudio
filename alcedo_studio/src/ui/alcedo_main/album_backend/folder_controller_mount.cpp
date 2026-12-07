@@ -78,6 +78,41 @@ auto MountCommandErrorText(std::exception_ptr error) -> QString {
   }
 }
 
+auto MountCommandErrorRecord(std::exception_ptr error) -> ErrorRecord {
+  ErrorCategory category = ErrorCategory::StorageFailed;
+  try {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  } catch (const MountOperationError& e) {
+    switch (e.Code()) {
+      case MountError::kDirectoryUnreachable:
+        category = ErrorCategory::MountFolderUnreachable;
+        break;
+      case MountError::kStorageFailure:
+        category = ErrorCategory::StorageFailed;
+        break;
+      default:
+        category = ErrorCategory::MountOperationRefused;
+        break;
+    }
+  } catch (...) {
+  }
+  return MakeErrorRecord(category, MountCommandErrorText(error).toStdString());
+}
+
+void FolderController::FailMountCommand(ErrorCategory category, const i18n::LocalizedText& text) {
+  status_->SetTaskState(text, 0, false);
+  ReportMountRecord(MakeErrorRecord(category, text.Render().toStdString()));
+}
+
+void FolderController::ReportMountRecord(const ErrorRecord& record) {
+  // The mount commands have no task entry: the record goes to the error notice (#1304).
+  if (error_records_ != nullptr) {
+    error_records_->Report(record);
+  }
+}
+
 // ── Row fields and cached mount states ──────────────────────────────────────
 
 void FolderController::AddMountFields(const ExistingFolderEntry& folder, QVariantMap& row) const {
@@ -383,6 +418,7 @@ void FolderController::ReportMountCommand(std::exception_ptr         error,
                                           const i18n::LocalizedText& done) {
   if (error) {
     status_->SetTaskState(PL_TEXT("%1", MountCommandErrorText(error)), 0, false);
+    ReportMountRecord(MountCommandErrorRecord(error));
     return;
   }
   status_->SetTaskState(done, 100, false);
@@ -392,7 +428,8 @@ void FolderController::ReportMountCommand(std::exception_ptr         error,
 void FolderController::MountFolder(const QUrl& directory) {
   const auto directory_path = ToPath(directory);
   if (!directory_path.has_value()) {
-    status_->SetTaskState(PL_TEXT("The folder cannot be reached."), 0, false);
+    FailMountCommand(ErrorCategory::MountFolderUnreachable,
+                     PL_TEXT("The folder cannot be reached."));
     return;
   }
   const auto refusal =
@@ -400,7 +437,7 @@ void FolderController::MountFolder(const QUrl& directory) {
         ReportMountCommand(error, PL_TEXT("Folder mounted."));
       });
   if (!refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 
@@ -410,7 +447,7 @@ void FolderController::SynchronizeMount(uint folderUiId) {
     return;
   }
   if (const auto refusal = StartSynchronize(*mount_id); !refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 
@@ -423,7 +460,7 @@ void FolderController::Unmount(uint folderUiId) {
     ReportMountCommand(error, PL_TEXT("Folder unmounted."));
   });
   if (!refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 
@@ -431,11 +468,13 @@ void FolderController::ShowMountedFolderInFileManager(uint folderUiId) {
   const auto      directory = MountedDirectoryOfRow(folderUiId);
   std::error_code ec;
   if (!directory.has_value() || !std::filesystem::is_directory(*directory, ec)) {
-    status_->SetTaskState(PL_TEXT("The folder cannot be reached."), 0, false);
+    FailMountCommand(ErrorCategory::MountFolderUnreachable,
+                     PL_TEXT("The folder cannot be reached."));
     return;
   }
   if (!QDesktopServices::openUrl(QUrl::fromLocalFile(album_util::PathToQString(*directory)))) {
-    status_->SetTaskState(PL_TEXT("Failed to open source directory."), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused,
+                     PL_TEXT("Failed to open source directory."));
   }
 }
 
@@ -446,14 +485,15 @@ void FolderController::LocateMountFolder(uint folderUiId, const QUrl& directory)
     return;
   }
   if (!directory_path.has_value()) {
-    status_->SetTaskState(PL_TEXT("The folder cannot be reached."), 0, false);
+    FailMountCommand(ErrorCategory::MountFolderUnreachable,
+                     PL_TEXT("The folder cannot be reached."));
     return;
   }
   const auto refusal = StartRelocateMountRoot(
       *mount_id, *directory_path,
       [this](std::exception_ptr error) { ReportMountCommand(error, PL_TEXT("Folder located.")); });
   if (!refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 
@@ -468,21 +508,21 @@ void FolderController::RemoveMissingPhotos(uint folderUiId) {
                                           static_cast<qulonglong>(removal.element_ids.size())));
       });
   if (!refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 
 void FolderController::LocateMissingPhoto(uint elementId, const QUrl& file) {
   const auto file_path = ToPath(file);
   if (!file_path.has_value()) {
-    status_->SetTaskState(PL_TEXT("The file cannot be read."), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("The file cannot be read."));
     return;
   }
   const auto refusal = StartLocateMissingPhoto(
       static_cast<sl_element_id_t>(elementId), *file_path,
       [this](std::exception_ptr error) { ReportMountCommand(error, PL_TEXT("Photo located.")); });
   if (!refusal.isEmpty()) {
-    status_->SetTaskState(PL_TEXT("%1", refusal), 0, false);
+    FailMountCommand(ErrorCategory::MountOperationRefused, PL_TEXT("%1", refusal));
   }
 }
 

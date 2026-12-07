@@ -83,11 +83,12 @@ DenoiseDeviceTooSlowError::DenoiseDeviceTooSlowError(double projected_seconds, d
       tile_count_(tile_count) {}
 
 auto SelectUtNet2TileSize(std::span<const UtNet2TileMemory> tile_memory,
-                          std::uint64_t                     available_bytes) -> int {
-  const UtNet2TileMemory* selected = nullptr;
-  const UtNet2TileMemory* smallest = nullptr;
+                          std::uint64_t available_bytes, std::uint64_t reserve_bytes) -> int {
+  const auto              with_reserve = available_bytes - std::min(reserve_bytes, available_bytes);
+  const UtNet2TileMemory* selected     = nullptr;
+  const UtNet2TileMemory* smallest     = nullptr;
   for (const auto& entry : tile_memory) {
-    if (entry.device_bytes <= available_bytes &&
+    if (entry.device_bytes <= with_reserve &&
         (selected == nullptr || entry.tile_size > selected->tile_size)) {
       selected = &entry;
     }
@@ -97,6 +98,9 @@ auto SelectUtNet2TileSize(std::span<const UtNet2TileMemory> tile_memory,
   }
   if (smallest == nullptr) {
     throw std::invalid_argument("AI Denoise: the tile memory table is empty");
+  }
+  if (selected == nullptr && smallest->device_bytes <= available_bytes) {
+    selected = smallest;
   }
   if (selected == nullptr) {
     throw std::runtime_error("AI Denoise: not enough device memory: tiles of " +
@@ -136,7 +140,12 @@ auto DenoiseBayerMosaic(UtNet2TileSession& session, const PackedMosaicView& mosa
     record.tile_size = options.tile_size;
   } else {
     const auto table = options.tile_memory.empty() ? session.TileMemory() : options.tile_memory;
-    record.tile_size = SelectUtNet2TileSize(table, AvailableTileMemory(session.DeviceMemory()));
+    const auto memory    = session.DeviceMemory();
+    auto       available = AvailableTileMemory(memory);
+    if (options.keep_held_tile_size && memory.held_bytes != 0) {
+      available = std::min(available, memory.held_bytes);
+    }
+    record.tile_size = SelectUtNet2TileSize(table, available, options.reserve_bytes);
   }
   const auto tiles =
       PlanOverlapTiles(mosaic.width, mosaic.height, record.tile_size, options.overlap, kAlignment);

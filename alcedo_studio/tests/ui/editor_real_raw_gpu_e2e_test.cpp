@@ -37,7 +37,10 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 namespace alcedo::ui::test {
 namespace {
 
-#ifdef __APPLE__
+// A RAW document has ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
+#if defined(HAVE_VULKAN)
+editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Vulkan;
+#elif defined(__APPLE__)
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
 #else
 editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;
@@ -125,7 +128,9 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
   // default preference unless explicitly requested — calling
   // SetRuntimeAcceleratorPreference(OpenCL) starts WarmUpOpenClRuntime on a
   // detached thread that races GL-shared present and deadlocks the GUI pump.
-  if (g_backend == editor_rhi::EditorBackend::Cuda) {
+  if (g_backend == editor_rhi::EditorBackend::Vulkan) {
+    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
+  } else if (g_backend == editor_rhi::EditorBackend::Cuda) {
     host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
   } else if (g_backend == editor_rhi::EditorBackend::Metal) {
     host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Metal);
@@ -444,6 +449,10 @@ int main(int argc, char** argv) {
   } else if (requested == "opencl") {
     alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::OpenCl;
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+  } else if (requested == "cuda") {
+    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Cuda;
+  } else if (requested == "vulkan") {
+    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Vulkan;
   }
 
   QApplication app(argc, argv);

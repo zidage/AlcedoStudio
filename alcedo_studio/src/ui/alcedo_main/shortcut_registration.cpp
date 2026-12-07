@@ -45,15 +45,16 @@ void RegisterPhotoFlagShortcuts(ShortcutRegistry* registry, bool editor) {
     Qt::Key               key;
     Qt::KeyboardModifiers modifiers;
   };
-  static constexpr PhotoShortcut actions[]{
+  const auto pick_key = editor ? Qt::Key_K : Qt::Key_P;
+  const PhotoShortcut actions[]{
       {"library.pickPhoto", "editor.pickPhoto", QT_TRANSLATE_NOOP("ShortcutRegistry", "Pick photo"),
-       Qt::Key_P, Qt::NoModifier},
+       pick_key, Qt::NoModifier},
       {"library.clearPhotoFlag", "editor.clearPhotoFlag",
        QT_TRANSLATE_NOOP("ShortcutRegistry", "Clear photo flag"), Qt::Key_U, Qt::NoModifier},
       {"library.markPhotoForDeletion", "editor.markPhotoForDeletion",
        QT_TRANSLATE_NOOP("ShortcutRegistry", "Mark photo for deletion"), Qt::Key_X, Qt::NoModifier},
       {"library.pickPhotoAndAdvance", "editor.pickPhotoAndAdvance",
-       QT_TRANSLATE_NOOP("ShortcutRegistry", "Pick photo and advance"), Qt::Key_P,
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Pick photo and advance"), pick_key,
        Qt::ShiftModifier},
       {"library.clearPhotoFlagAndAdvance", "editor.clearPhotoFlagAndAdvance",
        QT_TRANSLATE_NOOP("ShortcutRegistry", "Clear photo flag and advance"), Qt::Key_U,
@@ -103,6 +104,21 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   add(shortcut_id::kEditorRedo, "Redo", {Chord(Qt::Key_R, Qt::ControlModifier)});
   add(shortcut_id::kEditorSaveCurrentImage, "Save current image",
       {Chord(Qt::Key_S, Qt::ControlModifier)});
+  // Rating of the open photo (#1321): the bare digits, as in the Library (#1240). The viewport
+  // zoom takes Ctrl+1 and Home.
+  add(shortcut_id::kEditorClearRating, "Clear rating", {Chord(Qt::Key_0)});
+  add(shortcut_id::kEditorRate1, "Rate 1 star", {Chord(Qt::Key_1)});
+  add(shortcut_id::kEditorRate2, "Rate 2 stars", {Chord(Qt::Key_2)});
+  add(shortcut_id::kEditorRate3, "Rate 3 stars", {Chord(Qt::Key_3)});
+  add(shortcut_id::kEditorRate4, "Rate 4 stars", {Chord(Qt::Key_4)});
+  add(shortcut_id::kEditorRate5, "Rate 5 stars", {Chord(Qt::Key_5)});
+  // The color probe (#1388): P pins the live sample, Shift+P removes the pins, Alt+P turns the
+  // probe off and on (#1404).
+  add(shortcut_id::kEditorPinColorSample, "Pin color sample", {Chord(Qt::Key_P)});
+  add(shortcut_id::kEditorClearColorSamples, "Remove color sample pins",
+      {Chord(Qt::Key_P, Qt::ShiftModifier)});
+  add(shortcut_id::kEditorToggleColorProbe, "Turn color probe on or off",
+      {Chord(Qt::Key_P, Qt::AltModifier)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

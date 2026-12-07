@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "concurrency/thread_pool.hpp"
 #include "pipeline_task.hpp"
@@ -54,6 +55,20 @@ class PipelineScheduler {
    * @param task
    */
   void ScheduleTask(PipelineTask&& task);
+
+  /**
+   * @brief Schedule @p tasks as one work item: the worker runs them in order, so no other task or
+   *        work item runs between them (the two documents of an editor comparison frame, #1326).
+   *
+   * Each task runs as a task of ScheduleTask does: prepare, then Apply and present under the
+   * executor render lock. A task without a request id gets one new id, which every such task of
+   * the group shares. The group stops at the first task that fails or is abandoned (cancelled,
+   * or stale for its sink). The on_complete_ of the tasks are not called: @p on_complete runs
+   * once after the group, when no render lock is held, with success when every task succeeded
+   * and otherwise with the outcome of the task that stopped the group.
+   */
+  void ScheduleTaskGroup(std::vector<PipelineTask>&&                         tasks,
+                         std::function<void(bool success, std::string message)> on_complete);
 
   /// Run arbitrary work on the same pool as pipeline tasks (test producers,
   /// async failure completion). Prefer ScheduleTask for real renders.

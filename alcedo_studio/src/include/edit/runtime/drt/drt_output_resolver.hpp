@@ -33,13 +33,17 @@ class DrtOutputResolver {
    *                        the payload encoding fields. The live Model is not changed.
    * @param output          Receives the resolved transform. Unchanged on failure.
    * @param error           Receives the failure message. May be null.
-   * Method Film Print with print material Negative Scan resolves as method OpenDRT, because its
-   * form ends in linear AP1 that the OpenDRT of the document shows. The other film print forms
-   * encode Rec. 709 SDR only.
+   * Method Film Print with print material Negative Scan resolves as method ALDRT, because its
+   * form ends in linear AP1 that ALDRT shows with the ALDRT values and the encoding of the
+   * document. The other film print forms encode Rec. 709 SDR only.
+   *
+   * Method ALDRT resolves `aldrt_params_` (aldrt::ResolveRuntime) in the primaries of the
+   * encoding space; the limiting space is not read.
    *
    * @return false when the method, a color space, or the EOTF is not a known enumerator, the
-   *         peak luminance is not positive, or OpenDRT does not support the encoding space and
-   *         EOTF pair. No default transform is substituted.
+   *         peak luminance is not positive, OpenDRT does not support the encoding space and
+   *         EOTF pair, or ALDRT cannot resolve the display (a headroom at or below its mid grey).
+   *         No default transform is substituted.
    */
   [[nodiscard]] static auto Resolve(const DrtPayload&               payload,
                                     const ExportColorProfileConfig* export_encoding,
@@ -68,6 +72,19 @@ class DrtOutputResolver {
    * @throws std::runtime_error that starts with @p caller when the payload EOTF is not a known
    *         enumerator.
    */
+  /**
+   * @brief The method of the display transform of @p drt: the `method_` of @ref ResolveNode.
+   *
+   * Reads the method and the film print selection through the Model lock and runs no precompute,
+   * so a backend can check before any GPU start that it implements the method. Film Print with
+   * Negative Scan gives the method that shows the scan.
+   *
+   * @throws std::runtime_error that starts with @p caller when the method is not a known
+   *         enumerator.
+   */
+  [[nodiscard]] static auto ResolveNodeMethod(const DrtNodeModel& drt, std::string_view caller)
+      -> ColorUtils::ODTMethod;
+
   [[nodiscard]] static auto ResolveNodeEotf(
       const DrtNodeModel& drt, const std::optional<ExportColorProfileConfig>& export_encoding,
       std::string_view caller) -> ColorUtils::EOTF;

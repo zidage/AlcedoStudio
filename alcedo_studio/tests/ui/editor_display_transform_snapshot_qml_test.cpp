@@ -25,6 +25,7 @@
 #include <QVariantMap>
 #include <QWheelEvent>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -38,15 +39,17 @@
 #include <variant>
 #include <vector>
 
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_panel_projection.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
 #include "edit/graph/film_print_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
-#include "ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 #include "ui/alcedo_main/album_backend/editor_behavior_preferences.hpp"
+#include "ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
 namespace alcedo::ui::test {
@@ -202,24 +205,15 @@ class AdjustmentStackHarness {
   QList<QQmlError>            errors_;
 };
 
-auto MakeOpenDrtSnapshot(double         peak           = 100.0,
-                         const QString& encoding_space = QStringLiteral("rec709"),
-                         const QString& encoding_eotf  = QStringLiteral("gamma_2_2"),
-                         const QString& look_preset    = QStringLiteral("standard"),
-                         const QString& tonescale      = QStringLiteral("use_look_preset"),
-                         const QString& creative_white = QStringLiteral("use_look_preset"))
-    -> QVariantMap {
+/// The panel snapshot of a document with method ALDRT, the default (ALDRT plan, phase AL4).
+auto MakeAldrtSnapshot(double         peak           = 100.0,
+                       const QString& encoding_space = QStringLiteral("rec709"),
+                       const QString& encoding_eotf  = QStringLiteral("gamma_2_2")) -> QVariantMap {
   QVariantMap inner;
-  inner.insert(QStringLiteral("method"), QStringLiteral("open_drt"));
+  inner.insert(QStringLiteral("method"), QStringLiteral("aldrt"));
   inner.insert(QStringLiteral("encoding_space"), encoding_space);
   inner.insert(QStringLiteral("encoding_eotf"), encoding_eotf);
   inner.insert(QStringLiteral("peak_luminance"), peak);
-
-  QVariantMap open_drt;
-  open_drt.insert(QStringLiteral("look_preset"), look_preset);
-  open_drt.insert(QStringLiteral("tonescale_preset"), tonescale);
-  open_drt.insert(QStringLiteral("creative_white"), creative_white);
-  inner.insert(QStringLiteral("open_drt"), open_drt);
 
   QVariantMap odt_wrap;
   odt_wrap.insert(QStringLiteral("odt"), inner);
@@ -242,7 +236,7 @@ auto MakeFilmPrintSnapshot(double         halation       = 2.5,
   film_print.insert(QStringLiteral("halation"), halation);
   film_print.insert(QStringLiteral("enlarger_flare"), 0.05);
 
-  auto snapshot = MakeOpenDrtSnapshot();
+  auto snapshot = MakeAldrtSnapshot();
   auto odt_wrap = snapshot.value(QStringLiteral("odt")).toMap();
   auto inner    = odt_wrap.value(QStringLiteral("odt")).toMap();
   inner.insert(QStringLiteral("method"), QStringLiteral("film_print"));
@@ -318,7 +312,7 @@ void Unfold(const AdjustmentStackHarness& harness, const char* name) {
 // Panel loads via EditorAdjustmentStack and models are accessible.
 
 TEST(EditorDisplayTransformSnapshotQmlTest, PanelLoadsAndAllModelsAreAccessible) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -330,14 +324,12 @@ TEST(EditorDisplayTransformSnapshotQmlTest, PanelLoadsAndAllModelsAreAccessible)
   ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayEncodingEotfModel")), nullptr);
   ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayPeakLuminanceModel")), nullptr);
   ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayAcesLimitingSpaceModel")), nullptr);
-  ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayOpenDrtLookModel")), nullptr);
-  ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayOpenDrtTonescaleModel")), nullptr);
-  ASSERT_NE(harness.findModel<QObject>(QStringLiteral("displayOpenDrtCreativeWhiteModel")),
-            nullptr);
+  // The panel has no OpenDRT controls (ALDRT plan, section 2.5).
+  EXPECT_EQ(harness.findModel<QObject>(QStringLiteral("displayOpenDrtLookModel")), nullptr);
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, MethodModelDefaultIsOpenDrt) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+TEST(EditorDisplayTransformSnapshotQmlTest, MethodModelDefaultIsAldrt) {
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -346,19 +338,19 @@ TEST(EditorDisplayTransformSnapshotQmlTest, MethodModelDefaultIsOpenDrt) {
   auto* methodModel = harness.findModel<QObject>(QStringLiteral("displayMethodModel"));
   ASSERT_NE(methodModel, nullptr);
 
-  // defaultIndex is 1 (open_drt)
-  EXPECT_EQ(methodModel->property("defaultIndex").toInt(), 1);
+  // defaultIndex is 0 (aldrt)
+  EXPECT_EQ(methodModel->property("defaultIndex").toInt(), 0);
 
-  // Entries in the order of the catalog.
+  // Entries in the order of the catalog: ALDRT, ACES 2.0, Film Print.
   auto entries = methodModel->property("entries").toList();
   ASSERT_EQ(entries.size(), 3);
-  EXPECT_EQ(entries[0].toMap().value("value").toString().toStdString(), "aces_2_0");
-  EXPECT_EQ(entries[1].toMap().value("value").toString().toStdString(), "open_drt");
+  EXPECT_EQ(entries[0].toMap().value("value").toString().toStdString(), "aldrt");
+  EXPECT_EQ(entries[1].toMap().value("value").toString().toStdString(), "aces_2_0");
   EXPECT_EQ(entries[2].toMap().value("value").toString().toStdString(), "film_print");
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceListsTheModelSpaces) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -375,8 +367,16 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceListsTheModelSpaces) {
   EXPECT_EQ(entries[2].toMap().value("value").toString().toStdString(), "rec2020");
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceChangeSelectsAnEotfOfTheSpace) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+auto EntryValues(const QObject* model) -> std::vector<std::string> {
+  std::vector<std::string> values;
+  for (const auto& entry : model->property("entries").toList()) {
+    values.push_back(entry.toMap().value("value").toString().toStdString());
+  }
+  return values;
+}
+
+TEST(EditorDisplayTransformSnapshotQmlTest, EotfListIsEqualForEachEncodingSpace) {
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -387,26 +387,60 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EncodingSpaceChangeSelectsAnEotfOfTh
   ASSERT_NE(space_model, nullptr);
   ASSERT_NE(eotf_model, nullptr);
 
-  space_model->selectIndex(2);  // rec2020
-  QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  const std::vector<std::string> all_eotfs = {"srgb_piecewise", "gamma_2_2", "bt1886",
+                                              "gamma_2_6",      "gamma_1_8", "st2084",
+                                              "hlg",            "linear"};
+  EXPECT_EQ(EntryValues(eotf_model), all_eotfs);
 
-  const auto entries = eotf_model->property("entries").toList();
-  ASSERT_EQ(entries.size(), 2);
-  EXPECT_EQ(entries[0].toMap().value("value").toString().toStdString(), "st2084");
-  EXPECT_EQ(entries[1].toMap().value("value").toString().toStdString(), "hlg");
-  EXPECT_EQ(eotf_model->property("currentValue").toString().toStdString(), "st2084");
+  const std::array<alcedo::DrtColorSpace, 3> spaces = {
+      alcedo::DrtColorSpace::Rec709, alcedo::DrtColorSpace::P3D65, alcedo::DrtColorSpace::Rec2020};
+  for (int index : {2, 1, 0}) {
+    space_model->selectIndex(index);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    EXPECT_EQ(EntryValues(eotf_model), all_eotfs) << index;
+    // A space change keeps the EOTF of the document.
+    EXPECT_EQ(eotf_model->property("currentValue").toString().toStdString(), "gamma_2_2") << index;
+    ASSERT_GE(session.submitCount(), 1);
+    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    ASSERT_NE(drt, nullptr);
+    ASSERT_TRUE(drt->encoding_space.has_value());
+    EXPECT_EQ(*drt->encoding_space, spaces[index]);
+    ASSERT_TRUE(drt->encoding_eotf.has_value());
+    EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::Gamma22);
+  }
+}
 
-  ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
-  ASSERT_NE(drt, nullptr);
-  ASSERT_TRUE(drt->encoding_space.has_value());
-  EXPECT_EQ(*drt->encoding_space, alcedo::DrtColorSpace::Rec2020);
-  ASSERT_TRUE(drt->encoding_eotf.has_value());
-  EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::St2084);
+TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceIsEnabledForAnHdrEotfOnly) {
+  auto snapshot =
+      MakeAldrtSnapshot(/*peak=*/600.0, QStringLiteral("rec709"), QStringLiteral("st2084"));
+  DisplayTransformSession session(snapshot, 0);
+  AdjustmentStackHarness  harness(&session);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+
+  auto* eotf_model =
+      harness.findModel<EditorAdjustmentEnumModel>(QStringLiteral("displayEncodingEotfModel"));
+  auto* peak_model = harness.findModel<QObject>(QStringLiteral("displayPeakLuminanceModel"));
+  ASSERT_NE(eotf_model, nullptr);
+  ASSERT_NE(peak_model, nullptr);
+  EXPECT_TRUE(peak_model->property("enabled").toBool());
+
+  const auto values = EntryValues(eotf_model);
+  for (std::size_t index = 0; index < values.size(); ++index) {
+    eotf_model->selectIndex(static_cast<int>(index));
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const bool hdr = values[index] == "st2084" || values[index] == "hlg" || values[index] == "linear";
+    EXPECT_EQ(peak_model->property("enabled").toBool(), hdr) << values[index];
+    // The disabled control keeps the stored value, and each write carries it.
+    EXPECT_DOUBLE_EQ(peak_model->property("value").toDouble(), 600.0) << values[index];
+    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    ASSERT_NE(drt, nullptr);
+    ASSERT_TRUE(drt->peak_luminance.has_value());
+    EXPECT_EQ(*drt->peak_luminance, 600.0f) << values[index];
+  }
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceRangeIsCorrect) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -422,7 +456,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceRangeIsCorrect) {
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, SubmitterIsWiredOnModel) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -436,24 +470,8 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SubmitterIsWiredOnModel) {
   EXPECT_EQ(submitterObj, static_cast<QObject*>(&session));
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, OpenDrtModelEntriesAreCorrect) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
-  DisplayTransformSession session(snapshot, 0);
-  AdjustmentStackHarness  harness(&session);
-
-  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
-
-  auto* lookModel = harness.findModel<QObject>(QStringLiteral("displayOpenDrtLookModel"));
-  ASSERT_NE(lookModel, nullptr);
-
-  auto entries = lookModel->property("entries").toList();
-  ASSERT_EQ(entries.size(), 8);
-  EXPECT_EQ(entries[0].toMap().value("value").toString().toStdString(), "standard");
-  EXPECT_EQ(entries[1].toMap().value("value").toString().toStdString(), "arriba");
-}
-
 TEST(EditorDisplayTransformSnapshotQmlTest, SubmitterFieldKeyIsOdt) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
 
@@ -467,9 +485,8 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SubmitterFieldKeyIsOdt) {
 
 // Non-default ODT snapshot must project into every display model (load-only).
 TEST(EditorDisplayTransformSnapshotQmlTest, LoadFromSnapshotProjectsNonDefaultOdtFields) {
-  auto snapshot = MakeOpenDrtSnapshot(
-      /*peak=*/420.0, QStringLiteral("rec2020"), QStringLiteral("st2084"), QStringLiteral("umbra"),
-      QStringLiteral("aces_2_0"), QStringLiteral("d60"));
+  auto snapshot =
+      MakeAldrtSnapshot(/*peak=*/420.0, QStringLiteral("rec2020"), QStringLiteral("st2084"));
   DisplayTransformSession session(snapshot, 7);
   AdjustmentStackHarness  harness(&session);
 
@@ -479,24 +496,15 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LoadFromSnapshotProjectsNonDefaultOd
   auto* spaceModel  = harness.findModel<QObject>(QStringLiteral("displayEncodingSpaceModel"));
   auto* eotfModel   = harness.findModel<QObject>(QStringLiteral("displayEncodingEotfModel"));
   auto* peakModel   = harness.findModel<QObject>(QStringLiteral("displayPeakLuminanceModel"));
-  auto* lookModel   = harness.findModel<QObject>(QStringLiteral("displayOpenDrtLookModel"));
-  auto* toneModel   = harness.findModel<QObject>(QStringLiteral("displayOpenDrtTonescaleModel"));
-  auto* whiteModel = harness.findModel<QObject>(QStringLiteral("displayOpenDrtCreativeWhiteModel"));
   ASSERT_NE(methodModel, nullptr);
   ASSERT_NE(spaceModel, nullptr);
   ASSERT_NE(eotfModel, nullptr);
   ASSERT_NE(peakModel, nullptr);
-  ASSERT_NE(lookModel, nullptr);
-  ASSERT_NE(toneModel, nullptr);
-  ASSERT_NE(whiteModel, nullptr);
 
-  EXPECT_EQ(methodModel->property("currentValue").toString().toStdString(), "open_drt");
+  EXPECT_EQ(methodModel->property("currentValue").toString().toStdString(), "aldrt");
   EXPECT_EQ(spaceModel->property("currentValue").toString().toStdString(), "rec2020");
   EXPECT_EQ(eotfModel->property("currentValue").toString().toStdString(), "st2084");
   EXPECT_DOUBLE_EQ(peakModel->property("value").toDouble(), 420.0);
-  EXPECT_EQ(lookModel->property("currentValue").toString().toStdString(), "umbra");
-  EXPECT_EQ(toneModel->property("currentValue").toString().toStdString(), "aces_2_0");
-  EXPECT_EQ(whiteModel->property("currentValue").toString().toStdString(), "d60");
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, LoadFromSnapshotProjectsAcesMethodAndLimitingSpace) {
@@ -524,12 +532,12 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LoadFromSnapshotProjectsAcesMethodAn
   ASSERT_NE(limitModel, nullptr);
 
   EXPECT_EQ(methodModel->property("currentValue").toString().toStdString(), "aces_2_0");
-  EXPECT_EQ(methodModel->property("currentIndex").toInt(), 0);
+  EXPECT_EQ(methodModel->property("currentIndex").toInt(), 1);
   EXPECT_EQ(spaceModel->property("currentValue").toString().toStdString(), "p3_d65");
   EXPECT_EQ(limitModel->property("currentValue").toString().toStdString(), "rec2020");
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, DeclaredDefaultsPreferOpenDrtWhenSnapshotMissingOdt) {
+TEST(EditorDisplayTransformSnapshotQmlTest, DeclaredDefaultsPreferAldrtWhenSnapshotMissingOdt) {
   DisplayTransformSession session(QVariantMap{}, 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -542,15 +550,15 @@ TEST(EditorDisplayTransformSnapshotQmlTest, DeclaredDefaultsPreferOpenDrtWhenSna
   ASSERT_NE(peakModel, nullptr);
 
   // Without an odt patch, the panel must still land on declared product defaults
-  // (open_drt / gamma_2_2 / 100 nits), not construction zeros (index 0 / value 0).
-  EXPECT_EQ(methodModel->property("currentValue").toString().toStdString(), "open_drt");
-  EXPECT_EQ(methodModel->property("currentIndex").toInt(), 1);
+  // (aldrt / gamma_2_2 / 100 nits), not construction zeros (value 0).
+  EXPECT_EQ(methodModel->property("currentValue").toString().toStdString(), "aldrt");
+  EXPECT_EQ(methodModel->property("currentIndex").toInt(), 0);
   EXPECT_EQ(eotfModel->property("currentValue").toString().toStdString(), "gamma_2_2");
   EXPECT_DOUBLE_EQ(peakModel->property("value").toDouble(), 100.0);
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, MethodChangeEnqueuesDrtParameterUpdate) {
-  auto                    snapshot = MakeOpenDrtSnapshot();
+  auto                    snapshot = MakeAldrtSnapshot();
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -560,7 +568,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, MethodChangeEnqueuesDrtParameterUpda
   ASSERT_NE(method_model, nullptr);
   EXPECT_EQ(session.submitCount(), 0);
 
-  method_model->selectIndex(0);
+  method_model->selectIndex(1);  // aces_2_0
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
   ASSERT_GE(session.submitCount(), 1);
@@ -572,7 +580,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, MethodChangeEnqueuesDrtParameterUpda
 
 TEST(EditorDisplayTransformSnapshotQmlTest,
      WheelAndTouchpadScrollReachTheLastControlInBothMethods) {
-  DisplayTransformSession session(MakeOpenDrtSnapshot(), 0);
+  DisplayTransformSession session(MakeAldrtSnapshot(), 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   harness.window()->resize(400, 560);
@@ -585,7 +593,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   ASSERT_NE(last, nullptr);
   ASSERT_NE(method, nullptr);
   for (const int index : {1, 0}) {
-    SCOPED_TRACE(index == 1 ? "OpenDRT" : "ACES");
+    SCOPED_TRACE(index == 1 ? "ACES" : "ALDRT");
     method->selectIndex(index);
     scroll->setProperty("contentY", 0.0);
     QTest::qWait(100);
@@ -617,28 +625,28 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
 
 TEST(EditorDisplayTransformSnapshotQmlTest,
      FilmPrintSnapshotLoadsItsFieldsAndShowsOnlyItsControls) {
-  DisplayTransformSession session(MakeOpenDrtSnapshot(), 0);
+  DisplayTransformSession session(MakeAldrtSnapshot(), 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
 
   auto* film_controls = harness.findModel<QQuickItem>(QStringLiteral("displayFilmPrintControls"));
   auto* encoding      = harness.findModel<QQuickItem>(
       QStringLiteral("editorAdjustmentGroupShell_display_color_encoding"));
-  auto* look_combo = harness.findModel<QQuickItem>(QStringLiteral("displayOpenDrtLookCombo"));
+  auto* aldrt_section = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
   auto* limit_combo =
       harness.findModel<QQuickItem>(QStringLiteral("displayAcesLimitingSpaceCombo"));
   ASSERT_NE(film_controls, nullptr);
   ASSERT_NE(encoding, nullptr);
-  ASSERT_NE(look_combo, nullptr);
+  ASSERT_NE(aldrt_section, nullptr);
   ASSERT_NE(limit_combo, nullptr);
   ASSERT_TRUE(WaitFor([&] { return encoding->isVisible(); }));
   EXPECT_FALSE(film_controls->isVisible());
-  EXPECT_TRUE(look_combo->isVisible());
+  EXPECT_TRUE(aldrt_section->isVisible());
 
   session.setAdjustmentSnapshot(MakeFilmPrintSnapshot());
   ASSERT_TRUE(WaitFor([&] { return film_controls->isVisible(); }));
   EXPECT_FALSE(encoding->isVisible());
-  EXPECT_FALSE(look_combo->isVisible());
+  EXPECT_FALSE(aldrt_section->isVisible());
   EXPECT_FALSE(limit_combo->isVisible());
 
   const auto current = [&](const QString& name) {
@@ -654,14 +662,14 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   EXPECT_DOUBLE_EQ(value(QStringLiteral("displayFilmHalationModel")), 2.5);
   EXPECT_DOUBLE_EQ(value(QStringLiteral("displayFilmEnlargerFlareModel")), 0.05);
 
-  session.setAdjustmentSnapshot(MakeOpenDrtSnapshot());
+  session.setAdjustmentSnapshot(MakeAldrtSnapshot());
   ASSERT_TRUE(WaitFor([&] { return encoding->isVisible(); }));
   EXPECT_FALSE(film_controls->isVisible());
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintWritesRec709SdrOverAnHdrDocument) {
   DisplayTransformSession session(
-      MakeOpenDrtSnapshot(1000.0, QStringLiteral("rec2020"), QStringLiteral("st2084")), 0);
+      MakeAldrtSnapshot(1000.0, QStringLiteral("rec2020"), QStringLiteral("st2084")), 0);
   AdjustmentStackHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   auto* method = harness.findModel<EditorAdjustmentEnumModel>(QStringLiteral("displayMethodModel"));
@@ -688,7 +696,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintWritesRec709SdrOve
   EXPECT_EQ(*drt->film_negative, "kodak_5207");
   ASSERT_TRUE(drt->film_enlarger_flare.has_value());
   EXPECT_FLOAT_EQ(*drt->film_enlarger_flare, 0.01f);
-  EXPECT_FALSE(drt->look_preset.has_value());
+  EXPECT_FALSE(drt->stored_open_drt_json.has_value() && drt->stored_open_drt_json->has_value());
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest, FilmPrintControlWritesItsField) {
@@ -775,17 +783,17 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   EXPECT_DOUBLE_EQ(remembered.value("halation").toDouble(), 2.5);
 
   // A write of another method does not change them.
-  method->selectIndex(EntryIndex(method, QStringLiteral("open_drt")));
+  method->selectIndex(EntryIndex(method, QStringLiteral("aldrt")));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   EXPECT_EQ(preferences.film_print_ui_value(), remembered);
 
   // A document of another method shows the defaults of the film print. Its stored Film Grain
   // stays, so the selection of the film print writes only the method.
-  auto open_drt = MakeOpenDrtSnapshot();
-  InsertPostStrength(open_drt, QStringLiteral("film_grain"), 0.5);
-  session.setAdjustmentSnapshot(open_drt);
+  auto aldrt = MakeAldrtSnapshot();
+  InsertPostStrength(aldrt, QStringLiteral("film_grain"), 0.5);
+  session.setAdjustmentSnapshot(aldrt);
   ASSERT_TRUE(WaitFor([&] {
-    return method->property("currentValue").toString() == QStringLiteral("open_drt") &&
+    return method->property("currentValue").toString() == QStringLiteral("aldrt") &&
            negative->property("currentValue").toString() == QStringLiteral("kodak_5207");
   }));
 
@@ -816,9 +824,9 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
 
   // Without remembered settings the selection writes the defaults: As Shot (issue #672).
   panel->setProperty("editorBehavior", QVariant::fromValue(static_cast<QObject*>(nullptr)));
-  session.setAdjustmentSnapshot(open_drt);
+  session.setAdjustmentSnapshot(aldrt);
   ASSERT_TRUE(WaitFor([&] {
-    return method->property("currentValue").toString() == QStringLiteral("open_drt") &&
+    return method->property("currentValue").toString() == QStringLiteral("aldrt") &&
            negative->property("currentValue").toString() == QStringLiteral("kodak_5207");
   }));
   ASSERT_TRUE(QMetaObject::invokeMethod(panel, "selectMethod", Q_ARG(QVariant, film_print),
@@ -1303,44 +1311,43 @@ auto SameValue(const QVariant& a, const QVariant& b) -> bool {
   return std::abs(a.toDouble() - b.toDouble()) < 1e-4;
 }
 
-TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanShowsItsSettingsAndTheOpenDrtControls) {
+TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanShowsItsSettingsAndTheAldrtSection) {
   DisplayTransformSession session(MakeFilmPrintSnapshot(), 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   auto* scan_controls =
       harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanControls"));
-  auto* open_drt =
-      harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanOpenDrtControls"));
-  auto* look_combo =
-      harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanOpenDrtLookCombo"));
+  auto* aldrt = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
+  auto* contrast_slider =
+      harness.findModel<QQuickItem>(QStringLiteral("displayAldrtContrastSlider"));
   auto* encoding = harness.findModel<QQuickItem>(QStringLiteral("displayEncodingSpaceCombo"));
   auto* halation_slider =
       harness.findModel<QQuickItem>(QStringLiteral("displayFilmHalationSlider"));
   ASSERT_NE(scan_controls, nullptr);
-  ASSERT_NE(open_drt, nullptr);
-  ASSERT_NE(look_combo, nullptr);
+  ASSERT_NE(aldrt, nullptr);
+  ASSERT_NE(contrast_slider, nullptr);
   ASSERT_NE(encoding, nullptr);
   ASSERT_NE(halation_slider, nullptr);
-  // A print has no scan settings, no OpenDRT settings, and no encodings.
+  // A print has no scan settings, no ALDRT values, and no encodings.
   ASSERT_TRUE(WaitFor([&] { return halation_slider->isVisible(); }));
   EXPECT_FALSE(scan_controls->isVisible());
-  EXPECT_FALSE(open_drt->isVisible());
+  EXPECT_FALSE(aldrt->isVisible());
   EXPECT_FALSE(encoding->isVisible());
 
   session.setAdjustmentSnapshot(ProjectedSnapshot(NegativeScanDocument({})));
   ASSERT_TRUE(WaitFor([&] { return scan_controls->isVisible(); }));
-  ASSERT_TRUE(WaitFor([&] { return open_drt->isVisible(); }));
+  // ALDRT shows the scan: its section is open below the Scanner section.
+  ASSERT_TRUE(WaitFor([&] { return aldrt->isVisible() && contrast_slider->isVisible(); }));
   EXPECT_TRUE(encoding->isVisible());
-  // The Negative Scan, Scanner, and OpenDRT sections start folded; unfolded, they show their
-  // controls.
+  // The Negative Scan and Scanner sections start folded; unfolded, they show their controls.
   auto* scanner =
       harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanScannerControls"));
   ASSERT_NE(scanner, nullptr);
-  EXPECT_FALSE(look_combo->isVisible());
+  ASSERT_TRUE(WaitFor(
+      [&] { return aldrt->mapToScene(QPointF()).y() > scanner->mapToScene(QPointF()).y(); }));
   scan_controls->setProperty("expanded", true);
   scanner->setProperty("expanded", true);
-  open_drt->setProperty("expanded", true);
-  ASSERT_TRUE(WaitFor([&] { return look_combo->isVisible(); }));
+  QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   // Each setting has its control in the group.
   for (const auto& control : ScanControls()) {
     const auto item = QStringLiteral("displayFilm%1%2")
@@ -1353,12 +1360,12 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanShowsItsSettingsAndTheOp
 
   // A print hides the controls again.
   session.setAdjustmentSnapshot(MakeFilmPrintSnapshot());
-  ASSERT_TRUE(WaitFor([&] { return !scan_controls->isVisible() && !open_drt->isVisible(); }));
+  ASSERT_TRUE(WaitFor([&] { return !scan_controls->isVisible() && !aldrt->isVisible(); }));
 }
 
-// The Negative Scan, Scanner, and OpenDRT groups are folding sections that start folded (issue
-// 716). A click on a header unfolds the section; a click on its info glyph pins the explanation
-// and keeps the fold.
+// The Negative Scan and Scanner groups are folding sections that start folded (issue 716); the
+// section ALDRT starts open. A click on a header unfolds the section; a click on its info glyph
+// pins the explanation and keeps the fold.
 TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanGroupsFoldAndTheirInfoGlyphPinsTheText) {
   DisplayTransformSession session(ProjectedSnapshot(NegativeScanDocument({})), 0);
   AdjustmentStackHarness  harness(&session);
@@ -1368,19 +1375,18 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanGroupsFoldAndTheirInfoGl
   auto* scan = harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanControls"));
   auto* scanner =
       harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanScannerControls"));
-  auto* open_drt =
-      harness.findModel<QQuickItem>(QStringLiteral("displayNegativeScanOpenDrtControls"));
+  auto* aldrt    = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
   auto* exposure = harness.findModel<QQuickItem>(QStringLiteral("displayFilmScanExposureSlider"));
   auto* red      = harness.findModel<QQuickItem>(QStringLiteral("displayFilmScannerRedSlider"));
   ASSERT_NE(scan, nullptr);
   ASSERT_NE(scanner, nullptr);
-  ASSERT_NE(open_drt, nullptr);
+  ASSERT_NE(aldrt, nullptr);
   ASSERT_NE(exposure, nullptr);
   ASSERT_NE(red, nullptr);
   ASSERT_TRUE(WaitFor([&] { return scan->isVisible(); }));
   EXPECT_FALSE(scan->property("expanded").toBool());
   EXPECT_FALSE(scanner->property("expanded").toBool());
-  EXPECT_FALSE(open_drt->property("expanded").toBool());
+  EXPECT_TRUE(aldrt->property("expanded").toBool());
   EXPECT_FALSE(exposure->isVisible());
   EXPECT_FALSE(red->isVisible());
 
@@ -1434,7 +1440,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmPrintSettingsHaveInfoGlyphs) {
        {"displayTransformInfoHint", "displayFilmInfoHint", "displayFilmFormatInfoHint",
         "displayFilmGrainInfoHint", "displayFilmPrintInfoHint", "displayFilmSceneLightInfoHint",
         "displayNegativeScanInfoHint", "displayNegativeScanScannerInfoHint",
-        "displayNegativeScanOpenDrtInfoHint", "displayColorEncodingInfoHint"}) {
+        "displayColorEncodingInfoHint"}) {
     auto* hint = harness.findModel<QQuickItem>(QString::fromLatin1(name));
     ASSERT_NE(hint, nullptr) << name;
     EXPECT_TRUE(hint->isVisible()) << name;
@@ -1584,11 +1590,11 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanSettingsFollowTheProject
 // method.
 TEST(EditorDisplayTransformSnapshotQmlTest,
      PostTextureSectionHidesForFilmPrintAndReturnsWithItsValues) {
-  auto open_drt = MakeOpenDrtSnapshot();
-  InsertPostStrength(open_drt, QStringLiteral("halation"), 0.25);
-  InsertPostStrength(open_drt, QStringLiteral("film_grain"), 0.4);
+  auto aldrt = MakeAldrtSnapshot();
+  InsertPostStrength(aldrt, QStringLiteral("halation"), 0.25);
+  InsertPostStrength(aldrt, QStringLiteral("film_grain"), 0.4);
 
-  DisplayTransformSession session(open_drt, 0);
+  DisplayTransformSession session(aldrt, 0);
   session.setActiveAdjustmentPanel(QStringLiteral("post"));
   AdjustmentStackHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -1625,7 +1631,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   EXPECT_DOUBLE_EQ(grain_model->property("value").toDouble(), stored_grain);
   EXPECT_EQ(session.submitCount(), 0);
 
-  session.setAdjustmentSnapshot(open_drt);
+  session.setAdjustmentSnapshot(aldrt);
   ASSERT_TRUE(WaitFor([&] { return section->isVisible(); }));
   EXPECT_TRUE(slider->isVisible());
   EXPECT_TRUE(grain->isVisible());
@@ -1635,7 +1641,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
 }
 
 /// The panel snapshot of a document with the format @p format: with @p film_print, a film print of
-/// Kodak 5207 on 2383, else the default OpenDRT.
+/// Kodak 5207 on 2383, else the default ALDRT.
 auto FilmFormatSnapshot(alcedo::FilmFormat format, bool film_print = true) -> QVariantMap {
   auto document = alcedo::CreateDefaultPipelineDocument();
   if (film_print) {
@@ -1785,7 +1791,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmPrintStyleStartsOpenAndPrintSett
   }
 
   // Another method has no film print sections.
-  session.setAdjustmentSnapshot(MakeOpenDrtSnapshot());
+  session.setAdjustmentSnapshot(MakeAldrtSnapshot());
   ASSERT_TRUE(WaitFor([&] { return !style->isVisible() && !setting->isVisible(); }));
   EXPECT_EQ(session.submitCount(), 0);
 }
@@ -1818,7 +1824,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmPrintShowsFilmGrainUnderTheForma
   EXPECT_EQ(harness.findModel<QQuickItem>(QStringLiteral("postFilmGrainStockCaption")), nullptr);
 
   // Another method has no film print controls, so the slider is on the Post Processing page.
-  session.setAdjustmentSnapshot(MakeOpenDrtSnapshot());
+  session.setAdjustmentSnapshot(MakeAldrtSnapshot());
   ASSERT_TRUE(WaitFor([&] { return !grain->isVisible(); }));
   session.setActiveAdjustmentPanel(QStringLiteral("post"));
   ASSERT_TRUE(WaitFor([&] {
@@ -1841,7 +1847,7 @@ void ClickFilmPrintMethod(const AdjustmentStackHarness& harness) {
 // A selection of the film print turns on Film Grain at the datasheet granularity (100 %) when its
 // stored strength is 0: one settled write of the method, then one settled write of Film Grain.
 TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintTurnsOnFilmGrainAtTheDatasheet) {
-  DisplayTransformSession session(MakeOpenDrtSnapshot(), 0);
+  DisplayTransformSession session(MakeAldrtSnapshot(), 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   auto* model =
@@ -1850,7 +1856,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintTurnsOnFilmGrainAt
   ASSERT_TRUE(WaitFor([&] {
     return harness.findModel<QObject>(QStringLiteral("displayMethodModel"))
                ->property("currentValue")
-               .toString() == QStringLiteral("open_drt");
+               .toString() == QStringLiteral("aldrt");
   }));
   EXPECT_EQ(model->value(), 0.0);
 
@@ -1879,7 +1885,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintTurnsOnFilmGrainAt
 // A stored Film Grain strength stays: the selection of the film print writes only the method.
 // An old document with a strength and no film_format reads the format 35mm.
 TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintKeepsAStoredFilmGrain) {
-  auto snapshot = MakeOpenDrtSnapshot();
+  auto snapshot = MakeAldrtSnapshot();
   InsertPostStrength(snapshot, QStringLiteral("film_grain"), 0.3);
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
@@ -1918,16 +1924,16 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LeavingFilmPrintSetsFilmGrainToZero)
   ASSERT_TRUE(WaitFor([&] { return model->value() == 60.0; })) << model->value();
   ASSERT_EQ(method->currentValue(), QStringLiteral("film_print"));
 
-  int open_drt_index = -1;
+  int        aldrt_index = -1;
   const auto entries = method->property("entries").toList();
   for (int index = 0; index < entries.size(); ++index) {
-    if (entries[index].toMap().value(QStringLiteral("value")).toString() == "open_drt") {
-      open_drt_index = index;
+    if (entries[index].toMap().value(QStringLiteral("value")).toString() == "aldrt") {
+      aldrt_index = index;
     }
   }
-  ASSERT_GE(open_drt_index, 0);
-  ASSERT_TRUE(QMetaObject::invokeMethod(track, "selected", Q_ARG(int, open_drt_index),
-                                        Q_ARG(QString, QStringLiteral("open_drt"))));
+  ASSERT_GE(aldrt_index, 0);
+  ASSERT_TRUE(QMetaObject::invokeMethod(track, "selected", Q_ARG(int, aldrt_index),
+                                        Q_ARG(QString, QStringLiteral("aldrt"))));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
   ASSERT_GE(session.submitCount(), 2);
@@ -1935,7 +1941,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LeavingFilmPrintSetsFilmGrainToZero)
   const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().front());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->method.has_value());
-  EXPECT_EQ(*drt->method, alcedo::DrtMethod::OpenDrt);
+  EXPECT_EQ(*drt->method, alcedo::DrtMethod::Aldrt);
   int settled_grain = 0;
   for (std::size_t index = 1; index < session.writes().size(); ++index) {
     EXPECT_EQ(session.fieldKeys()[index], QStringLiteral("film_grain")) << index;
@@ -1947,12 +1953,12 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LeavingFilmPrintSetsFilmGrainToZero)
   EXPECT_FLOAT_EQ(grain->value, 0.0f);
   EXPECT_DOUBLE_EQ(model->value(), 0.0);
 
-  // Back to the film print: Film Grain is 0, so it turns on at 100 %. Then OpenDRT again.
+  // Back to the film print: Film Grain is 0, so it turns on at 100 %. Then ALDRT again.
   const int writes_before = session.submitCount();
   ClickFilmPrintMethod(harness);
   EXPECT_DOUBLE_EQ(model->value(), 100.0);
-  ASSERT_TRUE(QMetaObject::invokeMethod(track, "selected", Q_ARG(int, open_drt_index),
-                                        Q_ARG(QString, QStringLiteral("open_drt"))));
+  ASSERT_TRUE(QMetaObject::invokeMethod(track, "selected", Q_ARG(int, aldrt_index),
+                                        Q_ARG(QString, QStringLiteral("aldrt"))));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   EXPECT_DOUBLE_EQ(model->value(), 0.0);
   EXPECT_GT(session.submitCount(), writes_before);
@@ -1960,7 +1966,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LeavingFilmPrintSetsFilmGrainToZero)
 
 // A selection of another method that is not on the film print keeps the post Film Grain.
 TEST(EditorDisplayTransformSnapshotQmlTest, ChangingBetweenOtherMethodsKeepsFilmGrain) {
-  auto snapshot = MakeOpenDrtSnapshot();
+  auto snapshot = MakeAldrtSnapshot();
   InsertPostStrength(snapshot, QStringLiteral("film_grain"), 0.4);
   DisplayTransformSession session(snapshot, 0);
   AdjustmentStackHarness  harness(&session);
@@ -1977,7 +1983,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, ChangingBetweenOtherMethodsKeepsFilm
   const auto entries = method->property("entries").toList();
   for (int index = 0; index < entries.size(); ++index) {
     const QString value = entries[index].toMap().value(QStringLiteral("value")).toString();
-    if (value != QStringLiteral("open_drt") && value != QStringLiteral("film_print")) {
+    if (value != QStringLiteral("aldrt") && value != QStringLiteral("film_print")) {
       ASSERT_TRUE(QMetaObject::invokeMethod(track, "selected", Q_ARG(int, index),
                                             Q_ARG(QString, value)));
       QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
@@ -1987,6 +1993,108 @@ TEST(EditorDisplayTransformSnapshotQmlTest, ChangingBetweenOtherMethodsKeepsFilm
   ASSERT_EQ(session.submitCount(), 1);
   EXPECT_EQ(session.fieldKeys().back(), QStringLiteral("odt"));
   EXPECT_DOUBLE_EQ(model->value(), 40.0);
+}
+
+namespace {
+
+/// A document with method ALDRT and the value @p value of each ALDRT field that @p values names.
+auto AldrtDocument(const std::vector<std::pair<alcedo::AldrtField, float>>& values)
+    -> alcedo::PipelineDocument {
+  auto                       document = alcedo::CreateDefaultPipelineDocument();
+  alcedo::DrtParameterUpdate update;
+  update.method = alcedo::DrtMethod::Aldrt;
+  document.Drt()->Params().ApplyUpdate(update);
+  for (const auto& [field, value] : values) {
+    document.Drt()->Params().ApplyAldrtValue(field, value);
+  }
+  return document;
+}
+
+/// The model of the ALDRT field @p aldrt: `displayAldrt<Name>Model`.
+auto AldrtModelName(const alcedo::EditorAldrtField& aldrt) -> QString {
+  static const std::array<const char*, 7> kNames = {"Contrast", "MidGrey", "Purity",      "Rolloff",
+                                                    "Coupling", "HueFlow", "GamutHueFlow"};
+  return QStringLiteral("displayAldrt%1Model")
+      .arg(QString::fromLatin1(kNames[static_cast<std::size_t>(aldrt.aldrt_field)]));
+}
+
+}  // namespace
+
+// The section ALDRT (ALDRT plan, section 2.5): 7 sliders, each its own field with its own history
+// row. Each slider submits its own field key, not `odt`, with a scalar write of its value.
+TEST(EditorDisplayTransformSnapshotQmlTest, AldrtSlidersSubmitTheirOwnFieldKeys) {
+  DisplayTransformSession session(ProjectedSnapshot(AldrtDocument({})), 0);
+  AdjustmentStackHarness  harness(&session);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* section = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
+  ASSERT_NE(section, nullptr);
+  ASSERT_TRUE(WaitFor([&] { return section->isVisible(); }));
+  for (const auto& aldrt : alcedo::kAldrtFields) {
+    SCOPED_TRACE(std::string{aldrt.field_key});
+    auto* model = harness.findModel<EditorAdjustmentValueModel>(AldrtModelName(aldrt));
+    ASSERT_NE(model, nullptr);
+    const auto& spec = alcedo::AldrtFieldSpecOf(aldrt.aldrt_field);
+    EXPECT_EQ(model->property("fieldKey").toString().toStdString(), std::string{aldrt.field_key});
+    EXPECT_NEAR(model->value(), spec.default_value, 1e-6);
+    EXPECT_NEAR(model->minimum(), spec.minimum, 1e-6);
+    EXPECT_NEAR(model->maximum(), spec.maximum, 1e-6);
+    EXPECT_EQ(model->precision(), aldrt.decimals);
+
+    const auto count = session.submitCount();
+    model->editValue(model->minimum());
+    model->commitImmediately();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    ASSERT_GT(session.submitCount(), count);
+    EXPECT_EQ(session.fieldKeys().back().toStdString(), std::string{aldrt.field_key});
+    EXPECT_TRUE(session.settled().back());
+    const auto* write = std::get_if<alcedo::EditorScalarWrite>(&session.writes().back());
+    ASSERT_NE(write, nullptr);
+    EXPECT_NEAR(write->value, spec.minimum, 1e-6);
+  }
+}
+
+// loadFromSnapshot of the panel restores the 7 sliders from the projection of each document, and
+// the section shows for method ALDRT only.
+TEST(EditorDisplayTransformSnapshotQmlTest, SnapshotRestoresTheSevenAldrtValues) {
+  const std::vector<std::pair<alcedo::AldrtField, float>> values = {
+      {alcedo::AldrtField::Contrast, 1.5f},     {alcedo::AldrtField::MidGrey, 0.125f},
+      {alcedo::AldrtField::Purity, 1.75f},      {alcedo::AldrtField::Rolloff, 2.5f},
+      {alcedo::AldrtField::Coupling, 0.9f},     {alcedo::AldrtField::HueFlow, 1.25f},
+      {alcedo::AldrtField::GamutHueFlow, 0.25f}};
+  DisplayTransformSession session(ProjectedSnapshot(AldrtDocument(values)), 0);
+  AdjustmentStackHarness  harness(&session);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* section = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
+  auto* limit   = harness.findModel<QQuickItem>(QStringLiteral("displayAcesLimitingSpaceCombo"));
+  ASSERT_NE(section, nullptr);
+  ASSERT_NE(limit, nullptr);
+  ASSERT_TRUE(WaitFor([&] { return section->isVisible(); }));
+  EXPECT_FALSE(limit->isVisible());
+  const auto value_of = [&](const alcedo::EditorAldrtField& aldrt) {
+    return harness.findModel<EditorAdjustmentValueModel>(AldrtModelName(aldrt))->value();
+  };
+  for (const auto& [field, value] : values) {
+    EXPECT_NEAR(value_of(alcedo::kAldrtFields[static_cast<std::size_t>(field)]), value, 1e-6)
+        << alcedo::AldrtFieldSpecOf(field).key;
+  }
+
+  // Another document with the defaults: each slider returns to its default.
+  session.setAdjustmentSnapshot(ProjectedSnapshot(AldrtDocument({})));
+  ASSERT_TRUE(WaitFor([&] { return std::abs(value_of(alcedo::kAldrtFields[0]) - 1.2) < 1e-6; }));
+  for (const auto& aldrt : alcedo::kAldrtFields) {
+    EXPECT_NEAR(value_of(aldrt), alcedo::AldrtFieldSpecOf(aldrt.aldrt_field).default_value, 1e-6)
+        << aldrt.field_key;
+  }
+
+  // Another method hides the section; the stored values do not change.
+  auto aces     = MakeAldrtSnapshot();
+  auto odt_wrap = aces.value(QStringLiteral("odt")).toMap();
+  auto inner    = odt_wrap.value(QStringLiteral("odt")).toMap();
+  inner.insert(QStringLiteral("method"), QStringLiteral("aces_2_0"));
+  odt_wrap.insert(QStringLiteral("odt"), inner);
+  aces.insert(QStringLiteral("odt"), odt_wrap);
+  session.setAdjustmentSnapshot(aces);
+  ASSERT_TRUE(WaitFor([&] { return !section->isVisible(); }));
 }
 
 }  // namespace alcedo::ui::test

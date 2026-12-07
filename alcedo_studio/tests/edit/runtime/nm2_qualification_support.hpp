@@ -4,11 +4,14 @@
 
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <opencv2/core.hpp>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -16,9 +19,7 @@
 #include <string_view>
 #include <vector>
 
-#include <gtest/gtest.h>
-#include <opencv2/core.hpp>
-
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
@@ -93,7 +94,8 @@ inline void ConfigureThreeGradeLook(PipelineDocument& document) {
 }
 
 inline auto MakeThreeGradeDocument() -> std::shared_ptr<PipelineDocument> {
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   ConfigureThreeGradeLook(*document);
   return document;
 }

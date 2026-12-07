@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/import_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
@@ -133,7 +134,7 @@ auto RenderBlocking(RenderType render_type, const std::filesystem::path& path)
   }
   // Declared before the scheduler so it outlives the task.
   test::RenderSnapshotSource source(document);
-  auto                       pipeline = std::make_shared<PipelineExecutor>(
+  auto                       pipeline = test::MakeDefaultDocumentRenderExecutor(
       render_type == RenderType::THUMBNAIL || render_type == RenderType::FULL_RES_EXPORT
           ? ExecutorRole::Batch
           : ExecutorRole::Interactive);
@@ -192,8 +193,10 @@ TEST_F(CiRawWorkflowTest, RawImportPersistsAcrossProjectReload) {
     auto                      sleeve_service = project.GetSleeveService();
     auto                      image_pool     = project.GetImagePoolService();
 
-    ImportServiceImpl         import_service(sleeve_service, image_pool,
-                                             std::make_shared<PipelineMgmtService>(project.GetStorage()));
+    ImportServiceImpl         import_service(
+        sleeve_service, image_pool,
+        std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                      test::kDefaultDocumentRenderBackend));
 
     std::vector<image_path_t> paths;
     paths.reserve(raw_files.size());
@@ -247,6 +250,7 @@ TEST_F(CiRawWorkflowTest, DefaultPipelineRendersCiRawFixture) {
   ASSERT_FALSE(raw_bytes.empty());
 
   PipelineExecutor pipeline(ExecutorRole::Interactive);
+  pipeline.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto       document = MakeDefaultDocumentWithImportedCamera(raw_files.front());
   ASSERT_NE(document, nullptr) << raw_files.front().string();
   const auto snapshot = test::FreezeInNewLineage(*document);

@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "edit/pipeline/pipeline_accelerator.hpp"
+#include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
 
 namespace alcedo::automation {
@@ -38,9 +39,13 @@ struct HeadlessHostOptions {
   QString                                  session_name = QStringLiteral("default");
   /// `--session-dir <dir>`. Empty selects `DefaultAutomationSessionDir()`.
   QString                                  session_dir;
-  /// `--editor-backend cuda|opencl|metal`. Empty selects the saved setting, then the platform
-  /// default.
+  /// `--editor-backend vulkan|opencl|cuda|metal`, used as given. Empty selects
+  /// editor_rhi::ChooseEditorBackendForStart: on Windows Vulkan, falling back to the saved CUDA or
+  /// OpenCL choice (OpenCL without one) when Vulkan cannot start (#1284).
   std::optional<editor_rhi::EditorBackend> editor_backend;
+  /// `--batch-backend vulkan`: export and thumbnails on Vulkan in a development build (#1036,
+  /// phase VK17). Empty selects the saved setting, then the editor backend.
+  std::optional<AcceleratorBackendPreference> batch_backend;
   /// `--viewport WxH`: the presentation size of the editor session.
   int                                      viewport_width  = 1920;
   int                                      viewport_height = 1080;
@@ -48,6 +53,10 @@ struct HeadlessHostOptions {
   QString                                  settings_dir;
   /// `--log-file <path>`: the application log file.
   QString                                  log_file;
+  /// `--mount-watcher on|off`, a test entry point of the file management fuzz (#1191). With
+  /// `off` a change notification of a mount directory starts no scan; the scans of the project
+  /// open, `library.sync`, and the volume events stay (MountWatcherMode).
+  ui::MountWatcherMode                     mount_watcher = ui::MountWatcherMode::kOn;
 };
 
 /// The pipeline accelerator preference that matches @p backend.

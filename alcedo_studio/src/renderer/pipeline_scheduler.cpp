@@ -280,6 +280,44 @@ void PipelineScheduler::ScheduleTask(PipelineTask&& task) {
   });
 }
 
+void PipelineScheduler::ScheduleTaskGroup(
+    std::vector<PipelineTask>&& tasks, std::function<void(bool success, std::string message)> on_complete) {
+  {
+    std::lock_guard<std::mutex> lock(scheduler_lock_);
+    std::uint64_t               group_request_id = 0;
+    for (auto& task : tasks) {
+      task.task_id_ = id_generator_.GenerateID();
+      if (task.request_id_ == 0) {
+        if (group_request_id == 0) {
+          group_request_id = next_request_id_++;
+        }
+        task.request_id_ = group_request_id;
+      } else {
+        next_request_id_ = std::max(next_request_id_, task.request_id_ + 1);
+      }
+      task.options_.render_desc_.frame_metadata_.presentation_request_id = task.request_id_;
+    }
+  }
+  thread_pool_.Submit([this, tasks = std::move(tasks),
+                       on_complete = std::move(on_complete)]() mutable {
+    TaskOutcome outcome{.success = !tasks.empty(), .message = {}};
+    for (auto& task : tasks) {
+      diag::PreviewPerformance::NoteWorkerStart(task.request_id_);
+      outcome = RunTask(task);
+      if (!outcome.success) {
+        break;
+      }
+    }
+    // Every RunTask has returned: no render lock of the group is held.
+    if (on_complete) {
+      try {
+        on_complete(outcome.success, std::move(outcome.message));
+      } catch (...) {
+      }
+    }
+  });
+}
+
 auto PipelineScheduler::RunTask(PipelineTask& task) -> TaskOutcome {
   const auto set_blocking_value = [&task](std::shared_ptr<ImageBuffer> value) {
     if (!task.options_.is_blocking_ || !task.result_) {

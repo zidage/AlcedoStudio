@@ -46,6 +46,15 @@ enum class EditorAdjustmentField {
   FilmFormat,
   /// DCP camera profile reference of the Develop node (`camera_profile_file`).
   CameraProfileFile,
+  /// The 7 values of ALDRT (`aldrt_contrast` to `aldrt_gamut_hue_flow`): one field each. The
+  /// table kAldrtFields of app/editor_aldrt_fields.hpp maps them to AldrtField.
+  AldrtContrast,
+  AldrtMidGrey,
+  AldrtPurity,
+  AldrtRolloff,
+  AldrtCoupling,
+  AldrtHueFlow,
+  AldrtGamutHueFlow,
 };
 
 /// Every accepted field key with the adjustment it controls, including the aliases that panels

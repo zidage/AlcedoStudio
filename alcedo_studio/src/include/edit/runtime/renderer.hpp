@@ -160,6 +160,12 @@ class Renderer {
    * @throws std::runtime_error for invalid input, GPU execution, presentation, coverage
    *         publication, or download failure. Nothing is returned for a failed render. A failed
    *         coverage publication happens after the photo frame and its results are published.
+   *
+   * A backend with a device memory limit (`kEnforcesDeviceMemoryLimit`, Vulkan) runs a render
+   * that fails out of device memory one more time, after it gives back the GPU caches of this
+   * renderer (#1301). The second failure throws: at the smallest preview size
+   * (`DecodeRes::EIGHTH`) with `kSmallestRenderOutOfDeviceMemoryText` after the error text, so its
+   * error record has the backend scope.
    */
   [[nodiscard]] auto RenderImage(const PipelineGraphSnapshot&        snapshot,
                                  const std::shared_ptr<ImageBuffer>& input,
@@ -236,8 +242,12 @@ class Renderer {
   [[nodiscard]] auto PlanCache() const -> const StaticExecutionPlanCache& { return plan_cache_; }
 
  private:
-  void EnsureDevice();
-  void ReleaseDeviceResources();
+  /// One try of @ref RenderImage.
+  [[nodiscard]] auto RenderImageOnce(const PipelineGraphSnapshot&        snapshot,
+                                     const std::shared_ptr<ImageBuffer>& input,
+                                     const PipelineApplyRequest& request) -> RenderedPipelineImage;
+  void               EnsureDevice();
+  void               ReleaseDeviceResources();
 
   ExecutorRole                    role_;
   std::unique_ptr<RenderDevice>   device_;
@@ -331,6 +341,13 @@ void Renderer<Backend>::ReleaseDeviceResources() {
   device_->Workspace().ReleaseSessionResources();
   if constexpr (requires(RenderDevice& device) { device.ReleaseNeuralDemosaicWorkspace(); }) {
     device_->ReleaseNeuralDemosaicWorkspace();
+  }
+  if constexpr (requires(RenderDevice& device) {
+                  device.Workspace().Device().ReleaseKeptMemory();
+                }) {
+    // Vulkan (#1283): the memory that the exports of a queue kept for the next export, with the
+    // AI Denoise session (#1287).
+    device_->Workspace().Device().ReleaseKeptMemory();
   }
 }
 

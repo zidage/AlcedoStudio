@@ -515,6 +515,17 @@ alcedo_ui_gtest_discover_tests(EditorSessionRenderSchedulerPortTest
   PROPERTIES LABELS "editor_session")
 alcedo_register_test_target(EditorSessionRenderSchedulerPortTest ui)
 
+add_executable(PresentationRegistryTest
+    ${ALCEDO_TEST_ROOT}/ui/presentation_registry_test.cpp)
+target_include_directories(PresentationRegistryTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(PresentationRegistryTest
+  AlbumBackendLib
+  GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(PresentationRegistryTest
+  TEST_PREFIX "PresentationRegistryTest."
+  PROPERTIES LABELS "editor_session")
+alcedo_register_test_target(PresentationRegistryTest ui)
+
 # Resource and timing evidence of a comparison pair of a large Bayer RAW on the editor executor
 # (CUDA). Same LibRaw include order as the port test.
 add_executable(EditorComparisonLargeRawPairTest
@@ -533,6 +544,25 @@ alcedo_ui_gtest_discover_tests(EditorComparisonLargeRawPairTest
   PROPERTIES LABELS "editor_session;editor_comparison")
 alcedo_register_test_target(EditorComparisonLargeRawPairTest ui)
 
+# Comparison frames of a 45 MP RAW through the render port on Vulkan (#1326 step 3): both sides
+# present to their photo slot targets; timing and device memory evidence.
+add_executable(EditorComparisonPairFrameTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_pair_frame_test.cpp)
+target_include_directories(EditorComparisonPairFrameTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+if(TARGET puerhlab_libraw)
+  target_include_directories(EditorComparisonPairFrameTest BEFORE PRIVATE
+    $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
+endif()
+target_link_libraries(EditorComparisonPairFrameTest
+  AlbumBackendLib
+  AutomationHostLib
+  libraw::raw_r
+  GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(EditorComparisonPairFrameTest
+  TEST_PREFIX "EditorComparisonPairFrameTest."
+  PROPERTIES LABELS "editor_session;editor_comparison")
+alcedo_register_test_target(EditorComparisonPairFrameTest ui)
+
 # AI Denoise integration plan, DN7: the switch owner of the editor.
 def_ui_test(EditorAiDenoiseControlTest editor_ai_denoise_control_test.cpp)
 alcedo_register_test_target(EditorAiDenoiseControlTest ui)
@@ -545,6 +575,11 @@ def_ui_test(EditorViewportPlaceholderTest editor_viewport_placeholder_test.cpp)
 alcedo_register_test_target(EditorViewportPlaceholderTest ui)
 
 def_ui_test(AlbumBackendImportTest   album_backend_import_test.cpp)
+def_ui_test(ProjectMaintenanceModelTest project_maintenance_model_test.cpp)
+alcedo_register_test_target(ProjectMaintenanceModelTest ui)
+def_ui_test(ProjectMaintenanceControllerTest project_maintenance_controller_test.cpp)
+target_link_libraries(ProjectMaintenanceControllerTest PRIVATE AutomationHostLib)
+alcedo_register_test_target(ProjectMaintenanceControllerTest ui)
 alcedo_register_test_target(AlbumBackendImportTest ui)
 
 def_ui_test(AlbumBackendProjectTest  album_backend_project_test.cpp)
@@ -638,6 +673,14 @@ alcedo_register_test_target(MountScanCoordinatorTest ui)
 def_ui_test(AgentControlOwnerTest agent_control_owner_test.cpp "interaction_policy")
 alcedo_register_test_target(AgentControlOwnerTest ui)
 
+# The place that receives the error records and selects their display position (#1299).
+def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
+alcedo_register_test_target(ErrorRecordServiceTest ui)
+
+# "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
+def_ui_test(BackendStartServiceTest backend_start_service_test.cpp)
+alcedo_register_test_target(BackendStartServiceTest ui)
+
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 
@@ -691,17 +734,69 @@ target_link_libraries(PresetPreviewControllerTest PRIVATE BrowserPreviewImage)
 alcedo_register_test_target(PresetPreviewControllerTest ui)
 
 # Phase 0: deterministic editor RHI checks (backend parse, fixtures, lease schema).
-add_executable(EditorRhiContractsTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_rhi_contracts_test.cpp
+add_executable(EditorRhiBackendTypesTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_rhi_backend_types_test.cpp
 )
-target_include_directories(EditorRhiContractsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(EditorRhiContractsTest PRIVATE
-    EditorRhiContracts
+target_include_directories(EditorRhiBackendTypesTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(EditorRhiBackendTypesTest PRIVATE
+    EditorRhiBackendTypes
     GTest::gtest_main
     Qt6::Core
 )
-alcedo_ui_gtest_discover_tests(EditorRhiContractsTest TEST_PREFIX "EditorRhiContractsTest.")
-alcedo_register_test_target(EditorRhiContractsTest ui)
+alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
+alcedo_register_test_target(EditorRhiBackendTypesTest ui)
+
+# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage. The
+# Vulkan session marker of the GUI start (#1303).
+add_executable(EditorBackendStartOverrideTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
+)
+target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(EditorBackendStartOverrideTest PRIVATE
+    EditorBackendStartOverride
+    GTest::gtest_main
+    Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorBackendStartOverrideTest
+    TEST_PREFIX "EditorBackendStartOverrideTest.")
+alcedo_register_test_target(EditorBackendStartOverrideTest ui)
+
+# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, the start
+# override of a failure, and the child run with a shell child.
+add_executable(VulkanStartCheckTest
+    ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_test.cpp
+)
+target_include_directories(VulkanStartCheckTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(VulkanStartCheckTest PRIVATE
+    EditorBackendStartCheck
+    ErrorRecord
+    GTest::gtest_main
+    Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(VulkanStartCheckTest TEST_PREFIX "VulkanStartCheckTest.")
+alcedo_register_test_target(VulkanStartCheckTest ui)
+
+# The same check with alcedo-gpu-check on the GPU: the pass, the pipeline cache file, and the test
+# switch of the child (crash, hang, wrong image).
+if(TARGET alcedo_gpu_check AND ALCEDO_VULKAN_ENABLED)
+  add_executable(VulkanStartCheckGpuTest
+      ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_gpu_test.cpp
+  )
+  target_include_directories(VulkanStartCheckGpuTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+  target_link_libraries(VulkanStartCheckGpuTest PRIVATE
+      EditorBackendStartCheck
+      ErrorRecord
+      GTest::gtest_main
+      Qt6::Core
+  )
+  target_compile_definitions(VulkanStartCheckGpuTest PRIVATE
+      ALCEDO_GPU_CHECK_PATH="$<TARGET_FILE:alcedo_gpu_check>")
+  add_dependencies(VulkanStartCheckGpuTest alcedo_gpu_check)
+  alcedo_ui_gtest_discover_tests(VulkanStartCheckGpuTest TEST_PREFIX "VulkanStartCheckGpuTest."
+      PROPERTIES LABELS "gpu;vulkan")
+  alcedo_register_test_target(VulkanStartCheckGpuTest gpu)
+endif()
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)
@@ -759,6 +854,27 @@ if(TARGET EditorRhiHarness)
       LABELS "gpu;editor_rhi;cuda;production"
       WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
     )
+  endif()
+  if(WIN32 AND ALCEDO_VULKAN_ENABLED)
+    # Phase VK18 of #1036: the production viewport on Qt Quick Vulkan with the Vulkan lease adapter.
+    foreach(_vk_case IN ITEMS lease-presentation continuous-submit hide-show minimize-restore
+                              renderer-recreation)
+      string(REPLACE "-" ";" _vk_words "${_vk_case}")
+      set(_vk_name "")
+      foreach(_vk_word IN LISTS _vk_words)
+        string(SUBSTRING "${_vk_word}" 0 1 _vk_first)
+        string(SUBSTRING "${_vk_word}" 1 -1 _vk_rest)
+        string(TOUPPER "${_vk_first}" _vk_first)
+        string(APPEND _vk_name "${_vk_first}${_vk_rest}")
+      endforeach()
+      add_test(NAME EditorRhiHarness.VulkanProduction${_vk_name}
+        COMMAND EditorRhiHarness --editor-backend=vulkan --case=production-${_vk_case}
+      )
+      set_tests_properties(EditorRhiHarness.VulkanProduction${_vk_name} PROPERTIES
+        LABELS "gpu;editor_rhi;vulkan;production"
+        WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
+      )
+    endforeach()
   endif()
 endif()
 
@@ -1919,6 +2035,71 @@ alcedo_ui_gtest_discover_tests(EditorScopeControllerTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorScopeControllerTest ui)
 
+# Inspect cards (#1379): layout rules, the editor/inspectCards settings round trip, and the scope
+# mask union of the expanded cards.
+add_executable(EditorInspectCardsModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_inspect_cards_model_test.cpp
+)
+target_include_directories(EditorInspectCardsModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorInspectCardsModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
+    TEST_PREFIX "EditorInspectCardsModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
+# Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
+# readings land on which sample.
+add_executable(EditorColorProbeModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_color_probe_model_test.cpp
+)
+target_include_directories(EditorColorProbeModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorColorProbeModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorColorProbeModelTest
+    TEST_PREFIX "EditorColorProbeModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorColorProbeModelTest ui)
+
+# Color probe markers (#1388 step 2): the histogram bin, the waveform and RGB Parade cell, the
+# Vectorscope cell, and the Navigator point of a sample.
+add_executable(EditorScopeProbeMarkersTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_scope_probe_markers_test.cpp
+)
+target_include_directories(EditorScopeProbeMarkersTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorScopeProbeMarkersTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        EditScope
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+)
+alcedo_ui_gtest_discover_tests(EditorScopeProbeMarkersTest
+    TEST_PREFIX "EditorScopeProbeMarkersTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorScopeProbeMarkersTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest
@@ -2051,17 +2232,17 @@ alcedo_ui_gtest_discover_tests(EditorAdjustmentHeaderQmlTest
     PROPERTIES LABELS "workspace_qml;adjustment_header")
 alcedo_register_test_target(EditorAdjustmentHeaderQmlTest ui)
 
-# Editor comparison presentation: SDR conversion and pair store/provider, source-space
-# alignment of the production canvas, and the production view and panel QML.
-add_executable(EditorComparisonImageProviderTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_image_provider_test.cpp
+# SDR conversion and placement of rendered images (browser previews and render.preview), and
+# the production comparison view and panel QML.
+add_executable(ComparisonPresentationImageTest
+    ${ALCEDO_TEST_ROOT}/ui/comparison_presentation_image_test.cpp
     ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
 )
-target_include_directories(EditorComparisonImageProviderTest
+target_include_directories(ComparisonPresentationImageTest
     PUBLIC ${ALCEDO_INCLUDE_DIR}
     PRIVATE ${ALCEDO_TEST_DIR}
 )
-target_link_libraries(EditorComparisonImageProviderTest
+target_link_libraries(ComparisonPresentationImageTest
     PRIVATE
         AlbumBackendLib
         lcms2::lcms2
@@ -2075,44 +2256,14 @@ target_link_libraries(EditorComparisonImageProviderTest
         Qt6::Svg
         Qt6::Widgets
 )
-target_compile_definitions(EditorComparisonImageProviderTest
+target_compile_definitions(ComparisonPresentationImageTest
     PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
 )
-set_target_properties(EditorComparisonImageProviderTest PROPERTIES AUTOMOC ON)
-alcedo_ui_gtest_discover_tests(EditorComparisonImageProviderTest
-    TEST_PREFIX "EditorComparisonImageProviderTest."
+set_target_properties(ComparisonPresentationImageTest PROPERTIES AUTOMOC ON)
+alcedo_ui_gtest_discover_tests(ComparisonPresentationImageTest
+    TEST_PREFIX "ComparisonPresentationImageTest."
     PROPERTIES LABELS "editor_comparison")
-alcedo_register_test_target(EditorComparisonImageProviderTest ui)
-
-add_executable(EditorComparisonGeometryTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_geometry_test.cpp
-    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
-)
-target_include_directories(EditorComparisonGeometryTest
-    PUBLIC ${ALCEDO_INCLUDE_DIR}
-    PRIVATE ${ALCEDO_TEST_DIR}
-)
-target_link_libraries(EditorComparisonGeometryTest
-    PRIVATE
-        AlbumBackendLib
-        GTest::gtest
-        Qt6::Core
-        Qt6::Test
-        Qt6::Qml
-        Qt6::Quick
-        Qt6::QuickControls2
-        Qt6::QuickEffects
-        Qt6::Svg
-        Qt6::Widgets
-)
-target_compile_definitions(EditorComparisonGeometryTest
-    PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
-)
-set_target_properties(EditorComparisonGeometryTest PROPERTIES AUTOMOC ON)
-alcedo_ui_gtest_discover_tests(EditorComparisonGeometryTest
-    TEST_PREFIX "EditorComparisonGeometryTest."
-    PROPERTIES LABELS "editor_comparison")
-alcedo_register_test_target(EditorComparisonGeometryTest ui)
+alcedo_register_test_target(ComparisonPresentationImageTest ui)
 
 add_executable(EditorComparisonControllerTest
     ${ALCEDO_TEST_ROOT}/ui/editor_comparison_controller_test.cpp
@@ -2567,6 +2718,24 @@ alcedo_ui_gtest_discover_tests(EditorOverlayInteractionTest
     PROPERTIES LABELS "editor_rhi;interaction")
 alcedo_register_test_target(EditorOverlayInteractionTest ui)
 
+# The write slot of the next editor frame: an image that no display frame reads (#1267).
+add_executable(DirectPresentSlotSelectionTest
+    ${ALCEDO_TEST_ROOT}/ui/direct_present_slot_selection_test.cpp
+)
+target_include_directories(DirectPresentSlotSelectionTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(DirectPresentSlotSelectionTest
+    PRIVATE
+        EditorRhiViewport
+        GTest::gtest_main
+)
+alcedo_ui_gtest_discover_tests(DirectPresentSlotSelectionTest
+    TEST_PREFIX "DirectPresentSlotSelectionTest."
+    PROPERTIES LABELS "editor_rhi;presentation")
+alcedo_register_test_target(DirectPresentSlotSelectionTest ui)
+
 # Minimized editor window: the viewport sink refuses frames at once instead of
 # waiting for a scene-graph consumer, and the target is writable after restore.
 add_executable(EditorViewportSuspensionTest
@@ -2591,6 +2760,31 @@ alcedo_ui_gtest_discover_tests(EditorViewportSuspensionTest
     TEST_PREFIX "EditorViewportSuspensionTest."
     PROPERTIES LABELS "editor_rhi;presentation")
 alcedo_register_test_target(EditorViewportSuspensionTest ui)
+
+# #1326 step 2: the photo slot regions of the viewport, and the frames, sessions, geometry, and
+# render region of each photo slot through its own sink and queue.
+add_executable(ViewportPhotoSlotsTest
+    ${ALCEDO_TEST_ROOT}/ui/viewport_photo_slots_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
+)
+target_include_directories(ViewportPhotoSlotsTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(ViewportPhotoSlotsTest
+    PRIVATE
+        EditorRhiViewport
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Test
+        Qt6::Quick
+        Qt6::Widgets
+)
+alcedo_ui_gtest_discover_tests(ViewportPhotoSlotsTest
+    TEST_PREFIX "ViewportPhotoSlotsTest."
+    PROPERTIES LABELS "editor_rhi;presentation")
+alcedo_register_test_target(ViewportPhotoSlotsTest ui)
 
 # SM8.5: the coverage presentation channel with real native targets, a real QRhi, and a real
 # render device. The backend comes from ALCEDO_TEST_EDITOR_BACKEND (one process per test).
@@ -2639,6 +2833,18 @@ if(ALCEDO_METAL_ENABLED)
         TEST_PREFIX "MaskCoveragePresentationTest.Metal."
         TEST_LIST MaskCoveragePresentationMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
+endif()
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
+    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(MaskCoveragePresentationTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
+        TEST_PREFIX "MaskCoveragePresentationTest.Vulkan."
+        TEST_LIST MaskCoveragePresentationVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
 endif()
 alcedo_register_test_target(MaskCoveragePresentationTest ui)
 
@@ -2774,6 +2980,18 @@ if(ALCEDO_METAL_ENABLED)
         TEST_LIST ViewportCoverageCompositeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
+    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(ViewportCoverageCompositeTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
+        TEST_PREFIX "ViewportCoverageCompositeTest.Vulkan."
+        TEST_LIST ViewportCoverageCompositeVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+endif()
 alcedo_register_test_target(ViewportCoverageCompositeTest ui)
 
 # Mask ranges MR3: the coverage of one probed Mask from the photo render, in the viewport coverage
@@ -2822,6 +3040,18 @@ if(ALCEDO_METAL_ENABLED)
         TEST_PREFIX "MaskRangeCoverageProbeTest.Metal."
         TEST_LIST MaskRangeCoverageProbeMetalTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
+endif()
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
+    # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
+    # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
+    # Metal textures.
+    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeVulkanPasses)
+    add_dependencies(MaskRangeCoverageProbeTest AlcedoVulkanKernels)
+    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
+        TEST_PREFIX "MaskRangeCoverageProbeTest.Vulkan."
+        TEST_LIST MaskRangeCoverageProbeVulkanTests
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
+                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
 endif()
 alcedo_register_test_target(MaskRangeCoverageProbeTest ui)
 
@@ -3397,14 +3627,20 @@ target_compile_definitions(EditorPreviewPresentTrajectoryTest
 )
 alcedo_register_test_target(EditorPreviewPresentTrajectoryTest ui)
 
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-  add_test(NAME EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped
+# The CUDA trajectory is not registered from ALDRT phase AL4: a RAW document has ALDRT, which
+# renders on Vulkan only. ALCEDO_TEST_EDITOR_BACKEND=cuda still selects it for a manual run of a
+# document with another method.
+
+if(ALCEDO_VULKAN_EDITOR_ENABLED)
+  # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan (Qt Quick
+  # Metal on macOS, phase VK24). The test shows a window.
+  add_test(NAME EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped
     COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=cuda
+      ALCEDO_TEST_EDITOR_BACKEND=vulkan
       $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
   )
-  set_tests_properties(EditorPreviewPresentTrajectoryTest.CudaSubmitWriteToFrameSwapped PROPERTIES
-    LABELS "gpu;cuda;preview_performance"
+  set_tests_properties(EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped PROPERTIES
+    LABELS "gpu;vulkan;preview_performance"
     TIMEOUT 1800
     WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
   )

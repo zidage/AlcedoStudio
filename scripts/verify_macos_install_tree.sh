@@ -4,11 +4,13 @@ set -euo pipefail
 install_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/install"
 bundle_name="AlcedoStudio"
 skip_metal_assets=0
+skip_vulkan_assets=0
 require_film_print_resources=0
 
 usage() {
   cat <<USAGE
-Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-metal-asset-check] [--require-film-print-resources]
+Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-metal-asset-check]
+          [--skip-vulkan-asset-check] [--require-film-print-resources]
 
 Verify that the macOS .app install tree contains the payload needed on a clean user Mac.
 USAGE
@@ -26,6 +28,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-metal-asset-check)
       skip_metal_assets=1
+      shift
+      ;;
+    --skip-vulkan-asset-check)
+      skip_vulkan_assets=1
       shift
       ;;
     --require-film-print-resources)
@@ -173,6 +179,25 @@ if [[ "$skip_metal_assets" -eq 0 ]]; then
   PATH=/usr/bin:/bin:/usr/sbin:/sbin "${macos_dir}/alcedo-gpu-check" --metal
 fi
 
+if [[ "$skip_vulkan_assets" -eq 0 ]]; then
+  # Vulkan through MoltenVK (#1036, VK24): the package ships MoltenVK and no Vulkan loader, and
+  # the kernel folder sits next to the executable. Create every compute pipeline from the
+  # packaged folder; a build computer also has the build folder, so the output must name it.
+  vulkan_dir="${macos_dir}/vulkan"
+  assert_file "${frameworks_dir}/libMoltenVK.dylib"
+  assert_file "${vulkan_dir}/runtime-assets.sha256"
+  compgen -G "${vulkan_dir}/*.spv" >/dev/null || fail "no Vulkan kernel module in ${vulkan_dir}"
+  compgen -G "${vulkan_dir}/*.kernels" >/dev/null || fail "no Vulkan kernel list in ${vulkan_dir}"
+  assert_executable "${macos_dir}/alcedo-gpu-check"
+  vulkan_output="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin "${macos_dir}/alcedo-gpu-check" --vulkan 2>&1)" ||
+    fail "installed Vulkan kernel check failed: ${vulkan_output}"
+  vulkan_dir_physical="$(cd "$vulkan_dir" && pwd -P)"
+  if ! grep -qF "kernels=${vulkan_dir_physical}" <<<"$vulkan_output"; then
+    fail "installed Vulkan kernel check did not use the packaged kernel folder: ${vulkan_output}"
+  fi
+  grep -E 'Vulkan device=|gpu.kernels.ok' <<<"$vulkan_output" || true
+fi
+
 # A run from the build tree writes the sidecar log next to alcedo_mind; logs must not be packaged.
 if [[ -e "${macos_dir}/log" ]]; then
   fail "build-tree log directory is packaged: ${macos_dir}/log"
@@ -304,6 +329,20 @@ assert_file_contains \
 assert_file_contains \
   "${resources_dir}/third_party_licenses/QuickQanava-bezier-LICENSE.txt" \
   "Permission is hereby granted"
+
+assert_file_contains "${resources_dir}/NOTICE" "Tabler Icons"
+assert_file_contains "${resources_dir}/THIRD_PARTY_NOTICE.txt" "Tabler Icons"
+assert_file_contains "${resources_dir}/THIRD_PARTY_NOTICE.txt" "third_party_licenses/Tabler-Icons-LICENSE.txt"
+assert_file_contains "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" "MIT License"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  "Copyright (c) 2020-2026 Pawe"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  "The above copyright notice and this permission notice shall be included"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  'THE SOFTWARE IS PROVIDED "AS IS"'
 
 qml_probe_out="$(mktemp "${TMPDIR:-/tmp}/alcedo_qml_import.XXXXXX")"
 if ! "$main_exe" --verify-qml-imports >"$qml_probe_out" 2>&1; then

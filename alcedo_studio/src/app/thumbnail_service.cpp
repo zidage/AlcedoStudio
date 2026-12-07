@@ -56,8 +56,10 @@ constexpr DecodeRes ResolutionToDecodeRes(ThumbnailResolution res) {
   return DecodeRes::QUARTER;
 }
 
-/// Disk cache schema. 3: entries are keyed by the committed snapshot's head and chain.
-constexpr uint32_t kDiskCacheSchemaVersion = 3;
+/// Disk cache schema. 3: entries are keyed by the committed snapshot's head and chain. 4: a
+/// document made before ALDRT renders with ALDRT and keeps its history (ALDRT plan, section 2.3,
+/// rule 8), so the entries of schema 3 show a rendering that the document no longer has.
+constexpr uint32_t kDiskCacheSchemaVersion = 4;
 
 /// RAW decode workers. Decode is CPU work, so it runs here and not on the render executors.
 /// Each decode holds the encoded file and LibRaw's full-size CFA (about 75 MB for 20 MP), so the
@@ -294,8 +296,8 @@ struct ThumbnailService::State {
         storage_(std::move(storage_service)),
         project_uuid_(std::move(project_uuid)),
         executors_(batch_executor_count,
-                   pipeline_service_ ? pipeline_service_->GetAcceleratorBackendPreference()
-                                     : AcceleratorBackendPreference::Auto,
+                   pipeline_service_ ? pipeline_service_->GetBatchAcceleratorBackendPreference()
+                                     : AcceleratorBackendPreference::TestDefault,
                    pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                    pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),
         render_scheduler_(executors_.Size()),

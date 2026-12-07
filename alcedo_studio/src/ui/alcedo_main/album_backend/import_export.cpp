@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "edit/input/ai_denoise_error.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_behavior_preferences.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
@@ -69,10 +70,6 @@ auto           SanitizeBitDepth(ImageFormatType format, ExportFormatOptions::BIT
     default:
       return ExportFormatOptions::BIT_DEPTH::BIT_8;
   }
-}
-
-auto TokenText(std::string_view token) -> QString {
-  return QString::fromUtf8(token.data(), static_cast<qsizetype>(token.size()));
 }
 
 auto ExportStatusKey(const sl_element_id_t elementId, const image_id_t imageId) -> QString {
@@ -534,6 +531,13 @@ void ImportExportHandler::SubmitImportJob(const std::shared_ptr<ImportJob>& job,
     emit ImportStateChanged();
     emit importStateChanged();
     status_->SetTaskState(import_status_text_, 0, false);
+    ReportImportRecord(MakeErrorRecord(ErrorCategory::ImportFailed, e.what()));
+  }
+}
+
+void ImportExportHandler::ReportImportRecord(const ErrorRecord& record) {
+  if (error_records_ != nullptr) {
+    error_records_->Report(record);
   }
 }
 
@@ -709,8 +713,14 @@ void ImportExportHandler::StartExportWithRecipeOptionsForTargets(
 
   if (queue_result.queued_count_ == 0) {
     export_status_text_ = PL_TEXT("No export tasks were queued.");
+    export_error_details_.clear();
     if (!queue_result.first_error_.isEmpty()) {
-      export_error_summary_text_ = PL_TEXT("%1", queue_result.first_error_);
+      // No queue row runs: the record goes to the error notice (#1304).
+      export_error_details_ << queue_result.first_error_;
+      if (error_records_ != nullptr) {
+        error_records_->Report(
+            MakeErrorRecord(ErrorCategory::ExportFailed, queue_result.first_error_.toStdString()));
+      }
     }
     emit ExportStateChanged();
     emit exportStateChanged();
@@ -719,7 +729,8 @@ void ImportExportHandler::StartExportWithRecipeOptionsForTargets(
   }
 
   export_item_statuses_.clear();
-  export_item_ai_denoise_errors_.clear();
+  export_item_errors_.clear();
+  export_error_details_.clear();
   ++export_run_id_;
   for (const auto& [elementId, imageId] : queue_result.queued_targets_) {
     export_item_statuses_.insert(ExportStatusKey(elementId, imageId), QStringLiteral("queued"));
@@ -772,6 +783,10 @@ void ImportExportHandler::FailExportBeforeRender(int queuedCount, int skippedCou
   ExportResult failed;
   failed.failed_stage_ = "release_editor_gpu_resources";
   failed.message_      = "Releasing the editor GPU resources failed: " + error;
+  // No photo of the run renders: one record for the error notice (#1304).
+  if (error_records_ != nullptr) {
+    error_records_->Report(ExportErrorRecord(false, failed.failed_stage_, failed.message_));
+  }
   FinishExport(std::make_shared<std::vector<ExportResult>>(
                    static_cast<std::size_t>(std::max(queuedCount, 0)), failed),
                skippedCount);
@@ -805,13 +820,19 @@ void ImportExportHandler::RenderQueuedExport(int skippedCount) {
                       ExportItemStatusOf(progress.task_success_, progress.task_source_missing_,
                                          progress.task_message_);
                   self->export_item_statuses_.insert(status_key, status);
-                  if (status == QStringLiteral("ai_denoise")) {
-                    const auto error = alcedo::ParseAiDenoiseRenderError(progress.task_message_);
-                    self->export_item_ai_denoise_errors_.insert(
-                        status_key,
-                        QVariantMap{{QStringLiteral("kind"),
-                                     TokenText(alcedo::AiDenoiseErrorKindToken(error->kind))},
-                                    {QStringLiteral("text"), QString::fromStdString(error->text)}});
+                  if (!progress.task_success_) {
+                    // The record of the photo (#1304): the queue row shows it; a backend record
+                    // also opens the backend error dialog.
+                    const ErrorRecord record =
+                        ExportErrorRecord(progress.task_source_missing_,
+                                          progress.task_failed_stage_, progress.task_message_);
+                    self->export_item_errors_.insert(status_key, ErrorRecordVariant(record));
+                    if (self->export_error_details_.size() < 8 && !record.detail.empty()) {
+                      self->export_error_details_ << QString::fromStdString(record.detail);
+                    }
+                    if (self->error_records_ != nullptr) {
+                      self->error_records_->Report(record, FunctionErrorDisplay::ReportingPath);
+                    }
                   }
                   state_changed = true;
                 }
@@ -907,6 +928,8 @@ void ImportExportHandler::FinishImport(const ImportResult& result) {
     emit ImportStateChanged();
     emit importStateChanged();
     status_->SetTaskState(import_status_text_, 0, false);
+    ReportImportRecord(MakeErrorRecord(ErrorCategory::ImportFailed,
+                                       "Import finished but no log snapshot is available."));
     return;
   }
 
@@ -948,6 +971,9 @@ void ImportExportHandler::FinishImport(const ImportResult& result) {
         project->GetSleeveService()->Sync();
         project->GetImagePoolService()->SyncWithStorage();
       }
+    } catch (const std::exception& e) {
+      outcome.state_saved_ = false;
+      outcome.state_error_ = e.what();
     } catch (...) {
       outcome.state_saved_ = false;
     }
@@ -1008,13 +1034,6 @@ void ImportExportHandler::CompleteImport(const ImportResult&                    
         result.imported_, result.duplicates_skipped, result.canceled_, result.excluded_type_,
         result.unsupported_, errors);
   }
-  if (!outcome.state_saved_) {
-    status_->SetServiceMessage(PL_TEXT("Import finished, but saving project state failed."));
-  } else if (!outcome.package_saved_) {
-    status_->SetServiceMessage(outcome.package_error_.isEmpty()
-                                   ? PL_TEXT("Import finished, but project packing failed.")
-                                   : PL_TEXT("%1", outcome.package_error_));
-  }
   import_running_     = false;
   import_canceling_   = false;
   import_phase_       = ImportPhaseState::Idle;
@@ -1034,6 +1053,24 @@ void ImportExportHandler::CompleteImport(const ImportResult&                    
 
   status_->SetTaskState(task_text, 100, false);
   status_->ScheduleIdleTaskStateReset(1800);
+
+  // The errors of the import go to the error notice (#1304), after the import end message.
+  if (!outcome.state_saved_) {
+    ReportImportRecord(MakeErrorRecord(
+        ErrorCategory::ProjectSaveFailed,
+        outcome.state_error_.empty()
+            ? std::string("Import finished, but saving project state failed.")
+            : "Import finished, but saving project state failed: " + outcome.state_error_));
+  } else if (!outcome.package_saved_) {
+    ReportImportRecord(
+        MakeErrorRecord(ErrorCategory::ProjectSaveFailed,
+                        outcome.package_error_.isEmpty()
+                            ? std::string("Import finished, but project packing failed.")
+                            : outcome.package_error_.toStdString()));
+  }
+  if (auto files_failed = ImportFilesFailedRecord(*snapshot)) {
+    ReportImportRecord(*files_failed);
+  }
 
   // Only files whose metadata import succeeded are in the library. Failed entries were
   // deleted by SyncImports, and unsupported Nikon HE files wait for recovery.
@@ -1075,17 +1112,17 @@ void ImportExportHandler::FinishExport(const std::shared_ptr<std::vector<ExportR
     export_gpu_resource_release_.resume();
   }
 
-  int         ok   = 0;
-  int         fail = 0;
-  QStringList errors;
+  int ok   = 0;
+  int fail = 0;
   if (results) {
     for (const auto& r : *results) {
       if (r.success_) {
         ++ok;
       } else {
         ++fail;
-        if (!r.message_.empty() && errors.size() < 8) {
-          errors << QString::fromUtf8(r.message_.c_str());
+        if (export_error_details_.isEmpty() && !r.message_.empty()) {
+          // A run that failed before its photos rendered has no row record.
+          export_error_details_ << QString::fromStdString(r.message_);
         }
       }
     }
@@ -1097,10 +1134,6 @@ void ImportExportHandler::FinishExport(const std::shared_ptr<std::vector<ExportR
   export_succeeded_          = ok;
   export_failed_             = fail;
   export_skipped_            = skippedCount;
-  export_error_summary_text_ = {};
-  if (!errors.isEmpty()) {
-    export_error_summary_text_ = PL_TEXT("%1", errors.join('\n'));
-  }
 
   export_status_text_ =
       PL_TEXT("Export complete. Written %1/%2 image(s), failed %3.", ok, total, fail);
@@ -1384,10 +1417,10 @@ auto ImportExportHandler::BuildExportQueue(
 }
 
 void ImportExportHandler::ResetExportProgressState(const i18n::LocalizedText& status) {
-  export_status_text_        = status;
-  export_error_summary_text_ = {};
+  export_status_text_ = status;
+  export_error_details_.clear();
   export_item_statuses_.clear();
-  export_item_ai_denoise_errors_.clear();
+  export_item_errors_.clear();
   export_total_     = 0;
   export_completed_ = 0;
   export_succeeded_ = 0;
@@ -1398,10 +1431,10 @@ void ImportExportHandler::ResetExportProgressState(const i18n::LocalizedText& st
 }
 
 void ImportExportHandler::SetExportFailureState(const i18n::LocalizedText& message) {
-  export_status_text_        = message;
-  export_error_summary_text_ = {};
+  export_status_text_ = message;
+  export_error_details_.clear();
   export_item_statuses_.clear();
-  export_item_ai_denoise_errors_.clear();
+  export_item_errors_.clear();
   emit ExportStateChanged();
   emit exportStateChanged();
   status_->SetTaskState(message, 0, false);

@@ -67,14 +67,47 @@ auto ProjectPackageService::WritePackedProject(const std::filesystem::path& pack
   return project_pack::WritePackedProject(packed_path, meta_path, db_path, error_out);
 }
 
+void ProjectPackageService::SetOpenedPackageChecksum(uint64_t checksum) {
+  saved_package_checksum_ = checksum;
+}
+
+auto ProjectPackageService::SaveProjectPackage(const std::filesystem::path& packed_path,
+                                               const std::filesystem::path& meta_path,
+                                               const std::filesystem::path& db_path,
+                                               QString*                     error_out) -> bool {
+  return project_pack::WritePackedProject(packed_path, meta_path, db_path, error_out,
+                                          &saved_package_checksum_);
+}
+
+auto ProjectPackageService::SaveMaintenanceMarks(const std::filesystem::path& packed_path,
+                                                 const std::filesystem::path& meta_path,
+                                                 const std::filesystem::path& db_path,
+                                                 QString*                     error_out) -> bool {
+  return project_pack::WritePackedProjectIfCurrent(packed_path, meta_path, db_path, error_out,
+                                                   saved_package_checksum_);
+}
+
+auto ProjectPackageService::LockCurrentProjectPackage(const std::filesystem::path& packed_path,
+                                                      QString*                     error_out) const
+    -> std::unique_ptr<QLockFile> {
+  auto lock = project_pack::LockPackedProjectWrite(packed_path, error_out);
+  if (!lock ||
+      !project_pack::CheckPackedProjectChecksum(packed_path, saved_package_checksum_, error_out)) {
+    return {};
+  }
+  return lock;
+}
+
 auto ProjectPackageService::UnpackProjectToWorkspace(const std::filesystem::path& packed_path,
                                                      const std::filesystem::path& workspace_dir,
-                                                     const QString& project_name,
-                                                     std::filesystem::path* db_path_out,
-                                                     std::filesystem::path* meta_path_out,
-                                                     QString* error_out) const -> bool {
+                                                     const QString&               project_name,
+                                                     std::filesystem::path*       db_path_out,
+                                                     std::filesystem::path*       meta_path_out,
+                                                     QString*                     error_out,
+                                                     uint64_t* opened_checksum) const -> bool {
   return project_pack::UnpackProjectToWorkspace(packed_path, workspace_dir, project_name,
-                                                db_path_out, meta_path_out, error_out);
+                                                db_path_out, meta_path_out, error_out,
+                                                opened_checksum);
 }
 
 }  // namespace alcedo

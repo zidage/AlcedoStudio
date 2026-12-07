@@ -111,7 +111,8 @@ class EditorAiMaskModelSetTest : public EditorMaskCoveragePreviewTest {
     EXPECT_EQ(tool_->model_set_state(), state);
     EXPECT_FALSE(tool_->ready());
     EXPECT_FALSE(tool_->busy());
-    EXPECT_TRUE(tool_->error_text().isEmpty()) << tool_->error_text().toStdString();
+    EXPECT_TRUE(tool_->error().isEmpty())
+        << tool_->error().value(QStringLiteral("detail")).toString().toStdString();
     EXPECT_EQ(runtime_requests_, 0) << "no sidecar runtime was requested";
     Drain();
     QCoreApplication::processEvents();

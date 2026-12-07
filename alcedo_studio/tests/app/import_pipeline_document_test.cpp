@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/import_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
@@ -36,7 +37,8 @@ TEST(ImportPipelineDocumentTest, ImportCreatesRenderableDocumentWithoutStageMirr
 
   ProjectService    project(work / "project.db", work / "project.json");
   auto              pool = project.GetImagePoolService();
-  auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl importer(project.GetSleeveService(), pool, import_pipelines);
   auto              job        = std::make_shared<ImportJob>();
   auto              completion = std::make_shared<std::promise<ImportResult>>();
@@ -99,7 +101,7 @@ TEST(ImportPipelineDocumentTest, ImportCreatesRenderableDocumentWithoutStageMirr
   EXPECT_FALSE(expected.camera_profile.dng_profile.IsBound());
   EXPECT_EQ(ResolveDevelopColorTransform(expected).error, ColorTransformError::UnboundDngProfile);
 
-  PipelineMgmtService pipelines(project.GetStorage(), AcceleratorBackendPreference::CUDA);
+  PipelineMgmtService pipelines(project.GetStorage(), test::kDefaultDocumentRenderBackend);
   const auto          snapshot = pipelines.AcquireCommittedSnapshot(element_id);
   ASSERT_NE(snapshot, nullptr);
   EXPECT_TRUE(snapshot->IsCommitted());
@@ -146,7 +148,8 @@ TEST(ImportPipelineDocumentTest, ImportBindsCameraProfileOnDocumentOnly) {
 
   ProjectService    project(work / "project.db", work / "project.json");
   auto              pool      = project.GetImagePoolService();
-  auto              pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                      test::kDefaultDocumentRenderBackend);
   ImportServiceImpl importer(project.GetSleeveService(), pool, pipelines);
   auto              job        = std::make_shared<ImportJob>();
   auto              completion = std::make_shared<std::promise<ImportResult>>();

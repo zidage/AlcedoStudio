@@ -465,7 +465,9 @@ auto ResolveDevelopSourceLayout(const PipelineDocument& document, DevelopCompile
   if (develop == nullptr || source.neural_output_extent.Empty()) {
     return source;
   }
-  if (ResolveDevelopDemosaicMethod(develop->Params().Params(), source) !=
+  // The plan is the same for each backend: whether the method is Neural Engine does not depend
+  // on the LMMSE support of the backend.
+  if (ResolveDevelopDemosaicMethod(develop->Params().Params(), source, DevelopDemosaicSupport{}) !=
       RawDemosaicMethod::NeuralEngine) {
     return source;
   }
