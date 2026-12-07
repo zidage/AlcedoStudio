@@ -527,23 +527,6 @@ alcedo_ui_gtest_discover_tests(PresentationRegistryTest
   PROPERTIES LABELS "editor_session")
 alcedo_register_test_target(PresentationRegistryTest ui)
 
-# Resource and timing evidence of a comparison pair of a large Bayer RAW on the editor executor
-# (CUDA). Same LibRaw include order as the port test.
-add_executable(EditorComparisonLargeRawPairTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_large_raw_pair_test.cpp)
-target_include_directories(EditorComparisonLargeRawPairTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-if(TARGET puerhlab_libraw)
-  target_include_directories(EditorComparisonLargeRawPairTest BEFORE PRIVATE
-    $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
-endif()
-target_link_libraries(EditorComparisonLargeRawPairTest
-  AlbumBackendLib
-  libraw::raw_r
-  GTest::gtest_main)
-alcedo_ui_gtest_discover_tests(EditorComparisonLargeRawPairTest
-  TEST_PREFIX "EditorComparisonLargeRawPairTest."
-  PROPERTIES LABELS "editor_session;editor_comparison")
-alcedo_register_test_target(EditorComparisonLargeRawPairTest ui)
 
 # Comparison frames of a 45 MP RAW through the render port on Vulkan (#1326 step 3): both sides
 # present to their photo slot targets; timing and device memory evidence.
@@ -782,45 +765,6 @@ endif()
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)
-  if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    add_test(NAME EditorRhiHarness.CudaDirectPresentation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=direct-presentation
-    )
-    set_tests_properties(EditorRhiHarness.CudaDirectPresentation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
-  if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    add_test(NAME EditorRhiHarness.CudaProductionLeasePresentation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-lease-presentation
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionLeasePresentation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionContinuousSubmit
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-continuous-submit
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionContinuousSubmit PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionHideShow
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-hide-show
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionHideShow PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionRendererRecreation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-renderer-recreation
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionRendererRecreation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
   if(WIN32 AND ALCEDO_VULKAN_ENABLED)
     # Phase VK18 of #1036: the production viewport on Qt Quick Vulkan with the Vulkan lease adapter.
     foreach(_vk_case IN ITEMS lease-presentation continuous-submit hide-show minimize-restore
@@ -2778,14 +2722,6 @@ if(WIN32)
     # editor_startup.hpp includes Windows.h; keep winsock.h out so winsock2.h users compile.
     target_compile_definitions(MaskCoveragePresentationTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-        TEST_PREFIX "MaskCoveragePresentationTest.Cuda."
-        TEST_LIST MaskCoveragePresentationCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeMetal)
     alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
@@ -2915,14 +2851,6 @@ target_link_libraries(ViewportCoverageCompositeTest
 if(WIN32)
     target_compile_definitions(ViewportCoverageCompositeTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-        TEST_PREFIX "ViewportCoverageCompositeTest.Cuda."
-        TEST_LIST ViewportCoverageCompositeCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeMetal)
     alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
@@ -2965,14 +2893,6 @@ target_link_libraries(MaskRangeCoverageProbeTest
 )
 if(WIN32)
     target_compile_definitions(MaskRangeCoverageProbeTest PRIVATE WIN32_LEAN_AND_MEAN)
-endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-        TEST_PREFIX "MaskRangeCoverageProbeTest.Cuda."
-        TEST_LIST MaskRangeCoverageProbeCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
 endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeMetal)
@@ -3583,20 +3503,6 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     LABELS "gpu;vulkan;preview_performance"
     TIMEOUT 1800
     WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
-  )
-endif()
-
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-  add_test(NAME EditorRealRawGpuE2eTest.CudaSustainedImageSwitches
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=cuda
-      ALCEDO_REAL_RAW_E2E_SWITCHES=8
-      $<TARGET_FILE:EditorRealRawGpuE2eTest>
-  )
-  set_tests_properties(EditorRealRawGpuE2eTest.CudaSustainedImageSwitches PROPERTIES
-    LABELS "gpu;cuda;real_raw;phase5b"
-    TIMEOUT 1800
-    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRealRawGpuE2eTest>
   )
 endif()
 

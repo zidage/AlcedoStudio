@@ -26,10 +26,6 @@
 #include "app/editor_session_types.hpp"
 #include "ui/main_qml_test_fixture.hpp"
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime_api.h>
-#endif
-
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -999,17 +995,6 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
           }
         }
         bool copied = false;
-#ifdef HAVE_CUDA
-        if (mapping.memory_domain == alcedo::FrameMemoryDomain::CudaDevice &&
-            mapping.target_type == alcedo::FrameWriteTargetType::CudaArray) {
-          const auto result =
-              cudaMemcpy2DToArray(reinterpret_cast<cudaArray_t>(mapping.image_array), 0, 0,
-                                  pixels.data(), static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(h), cudaMemcpyHostToDevice);
-          copied = result == cudaSuccess;
-        }
-#endif
         sink->UnmapResource();
         if (!copied) {
           return false;

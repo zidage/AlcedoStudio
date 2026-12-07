@@ -61,11 +61,7 @@
 #else
 #include <cmath>
 #define A2R_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define A2R_INLINE static __host__ __device__ inline
-#else
 #define A2R_INLINE static inline
-#endif
 #define A2R_POW   powf
 #define A2R_SQRT  sqrtf
 #define A2R_ATAN2 atan2f

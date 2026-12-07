@@ -45,7 +45,7 @@ class ILeaseTargetAdapter {
   }
 
   // Wait until the producer GPU write is ordered before Qt Quick samples.
-  // CUDA: stream/device sync. OpenCL: clFinish after release. Returns false on error.
+  // Returns false on error.
   [[nodiscard]] virtual auto WaitProducerWriteComplete(const WritableTargetLease& lease) -> bool {
     (void)lease;
     return true;
@@ -71,24 +71,6 @@ class ILeaseTargetAdapter {
   virtual void NoteRendererFrameSubmitted() {}
 
   [[nodiscard]] virtual auto lastError() const -> const std::string& = 0;
-};
-
-class CudaD3D11LeaseAdapter final : public ILeaseTargetAdapter {
- public:
-  CudaD3D11LeaseAdapter();
-  ~CudaD3D11LeaseAdapter() override;
-
-  [[nodiscard]] auto backend() const -> EditorBackend override { return EditorBackend::Cuda; }
-  [[nodiscard]] auto CreateTarget(QRhi* rhi, const QSize& size, TargetGeneration generation,
-                                  LeaseFrameLayer layer) -> std::optional<WritableTargetLease> override;
-  void DestroyTarget(const WritableTargetLease& lease) override;
-  [[nodiscard]] auto WaitProducerWriteComplete(const WritableTargetLease& lease) -> bool override;
-  [[nodiscard]] auto lastError() const -> const std::string& override { return last_error_; }
-
- private:
-  struct State;
-  std::unique_ptr<State> state_;
-  std::string last_error_;
 };
 
 /**

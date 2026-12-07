@@ -29,7 +29,7 @@ auto BindFromSample(const std::filesystem::path& path, ImageType type)
   return {ctx, document.Develop()->Params().Params()};
 }
 
-TEST(GpuDagCudaDrtProduct, BindDevelopCameraProfileCopiesDngColorMatricesFromMetadataExtractor) {
+TEST(DevelopCameraProfileImport, BindDevelopCameraProfileCopiesDngColorMatricesFromMetadataExtractor) {
   const auto sample =
       std::filesystem::path(TEST_IMG_PATH) / "raw" / "bad_dng" / "bad_color_dng.dng";
   if (!std::filesystem::exists(sample)) {
@@ -61,7 +61,7 @@ TEST(GpuDagCudaDrtProduct, BindDevelopCameraProfileCopiesDngColorMatricesFromMet
   EXPECT_NE(resolved.transform.camera_to_ap1[0], 1.0f);
 }
 
-TEST(GpuDagCudaDrtProduct, BindDevelopCameraProfileCopiesNonDngCameraMatricesFromMetadataExtractor) {
+TEST(DevelopCameraProfileImport, BindDevelopCameraProfileCopiesNonDngCameraMatricesFromMetadataExtractor) {
   const auto sample =
       std::filesystem::path(TEST_IMG_PATH) / "raw" / "cct_test" / "_DSC8085.ARW";
   if (!std::filesystem::exists(sample)) {

@@ -37,11 +37,7 @@
 #else
 #include <cmath>
 #define RL_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define RL_INLINE static __host__ __device__ inline
-#else
 #define RL_INLINE static inline
-#endif
 #define RL_POW   powf
 #define RL_FLOOR floorf
 #endif

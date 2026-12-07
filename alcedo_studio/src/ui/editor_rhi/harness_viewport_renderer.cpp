@@ -27,11 +27,6 @@
 #import <Metal/Metal.h>
 #endif
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-#include "ui/edit_viewer/d3d_cuda_interop_utils.hpp"
-#include "ui/editor_rhi/cuda_adapter_discovery.hpp"
-#endif
-
 namespace alcedo::editor_rhi {
 namespace {
 
@@ -84,29 +79,6 @@ void HarnessViewportRenderer::releasePipelineResources() {
 }
 
 void HarnessViewportRenderer::releaseSharedTarget() {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  if (present_.image_array || present_.mipmapped_array || present_.external_memory ||
-      present_.d3d11_texture || present_.shared_handle) {
-    if (present_.mipmapped_array) {
-      cudaFreeMipmappedArray(present_.mipmapped_array);
-      present_.mipmapped_array = nullptr;
-    }
-    present_.image_array = nullptr;
-    if (present_.external_memory) {
-      cudaDestroyExternalMemory(present_.external_memory);
-      present_.external_memory = nullptr;
-      NativeResourceCounters::Instance().OnDestroyExternalMemory();
-    }
-    if (present_.shared_handle) {
-      CloseHandle(present_.shared_handle);
-      present_.shared_handle = nullptr;
-    }
-    if (present_.d3d11_texture) {
-      present_.d3d11_texture.Reset();
-      NativeResourceCounters::Instance().OnDestroySharedTexture();
-    }
-  }
-#endif
 #if defined(__APPLE__) && defined(HAVE_METAL)
   if (present_.metal_texture_owner) {
     present_.metal_texture_owner.reset();
@@ -132,30 +104,6 @@ void HarnessViewportRenderer::initialize(QRhiCommandBuffer* /*cb*/) {
     releaseSharedTarget();
     observed_rhi_ = r;
   }
-
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  d3d11_device_ = nullptr;
-  cuda_device_  = -1;
-  if (r->backend() == QRhi::D3D11) {
-    const auto* native = static_cast<const QRhiD3D11NativeHandles*>(r->nativeHandles());
-    d3d11_device_      = native ? static_cast<ID3D11Device*>(native->dev) : nullptr;
-    if (d3d11_device_) {
-      int current = -1;
-      if (cudaGetDevice(&current) == cudaSuccess && current >= 0 &&
-          D3D11DeviceMatchesCudaDevice(d3d11_device_, current)) {
-        cuda_device_ = current;
-        (void)BindCudaDeviceOnCurrentThread(cuda_device_, "HarnessViewportRenderer::initialize");
-      } else {
-        const auto discovery = DiscoverCudaAdapters();
-        if (discovery.preferred.has_value() &&
-            D3D11DeviceMatchesCudaDevice(d3d11_device_, discovery.preferred->device_index)) {
-          cuda_device_ = discovery.preferred->device_index;
-          (void)BindCudaDeviceOnCurrentThread(cuda_device_, "HarnessViewportRenderer::initialize");
-        }
-      }
-    }
-  }
-#endif
 
   releasePipelineResources();
   static_ready_ = false;
@@ -188,91 +136,7 @@ auto HarnessViewportRenderer::ensureSharedTarget(int width, int height) -> bool 
   releaseSharedTarget();
 
   if (backend_ == EditorBackend::Cuda) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    if (!d3d11_device_ || cuda_device_ < 0) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("CUDA/D3D11 device not available on render thread"));
-      }
-      return false;
-    }
-    if (!BindCudaDeviceOnCurrentThread(cuda_device_, "ensureSharedTarget")) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("cudaSetDevice failed on render thread"));
-      }
-      return false;
-    }
-
-    D3D11_TEXTURE2D_DESC desc{};
-    desc.Width            = static_cast<UINT>(width);
-    desc.Height           = static_cast<UINT>(height);
-    desc.MipLevels        = 1;
-    desc.ArraySize        = 1;
-    desc.Format           = DXGI_FORMAT_R32G32B32A32_FLOAT;
-    desc.SampleDesc.Count = 1;
-    desc.Usage            = D3D11_USAGE_DEFAULT;
-    desc.BindFlags        = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    desc.MiscFlags        = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
-
-    if (FAILED(d3d11_device_->CreateTexture2D(&desc, nullptr,
-                                              present_.d3d11_texture.GetAddressOf()))) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("CreateTexture2D failed for shared present target"));
-      }
-      return false;
-    }
-    NativeResourceCounters::Instance().OnCreateSharedTexture();
-
-    Microsoft::WRL::ComPtr<IDXGIResource1> dxgi_resource;
-    if (FAILED(present_.d3d11_texture.As(&dxgi_resource)) || !dxgi_resource) {
-      releaseSharedTarget();
-      return false;
-    }
-    if (FAILED(dxgi_resource->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr,
-                                                 &present_.shared_handle)) ||
-        !present_.shared_handle) {
-      releaseSharedTarget();
-      return false;
-    }
-
-    const unsigned long long handle_size = static_cast<unsigned long long>(width) *
-                                           static_cast<unsigned long long>(height) *
-                                           static_cast<unsigned long long>(kRgba32fPixelBytes);
-    const cudaExternalMemoryHandleDesc handle_desc = MakeDedicatedCudaExternalMemoryHandleDesc(
-        present_.shared_handle, cudaExternalMemoryHandleTypeD3D11Resource, handle_size);
-    if (cudaImportExternalMemory(&present_.external_memory, &handle_desc) != cudaSuccess) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("cudaImportExternalMemory failed"));
-      }
-      releaseSharedTarget();
-      return false;
-    }
-    NativeResourceCounters::Instance().OnCreateExternalMemory();
-
-    cudaExternalMemoryMipmappedArrayDesc array_desc{};
-    array_desc.offset     = 0;
-    array_desc.formatDesc = cudaCreateChannelDesc(32, 32, 32, 32, cudaChannelFormatKindFloat);
-    array_desc.extent     = cudaExtent{static_cast<size_t>(width), static_cast<size_t>(height), 0};
-    array_desc.flags      = cudaArrayColorAttachment;
-    array_desc.numLevels  = 1;
-    if (cudaExternalMemoryGetMappedMipmappedArray(
-            &present_.mipmapped_array, present_.external_memory, &array_desc) != cudaSuccess) {
-      releaseSharedTarget();
-      return false;
-    }
-    if (cudaGetMipmappedArrayLevel(&present_.image_array, present_.mipmapped_array, 0) !=
-        cudaSuccess) {
-      releaseSharedTarget();
-      return false;
-    }
-
-    present_.texture_handle = reinterpret_cast<std::uintptr_t>(present_.d3d11_texture.Get());
-    present_.width          = width;
-    present_.height         = height;
-    present_.lifetime_token = std::make_shared<LeaseLifetimeToken>();
-    return true;
-#else
     return false;
-#endif
   }
 
   if (backend_ == EditorBackend::OpenCl) {
@@ -339,29 +203,7 @@ auto HarnessViewportRenderer::fillSharedTargetWithFixture() -> bool {
   }
 
   if (backend_ == EditorBackend::Cuda) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    if (!present_.image_array || cuda_device_ < 0) {
-      return false;
-    }
-    if (!BindCudaDeviceOnCurrentThread(cuda_device_, "fillSharedTargetWithFixture")) {
-      return false;
-    }
-    const size_t      row_bytes = expected_.row_bytes();
-    const cudaError_t err =
-        cudaMemcpy2DToArray(present_.image_array, 0, 0, expected_.data(), row_bytes, row_bytes,
-                            static_cast<size_t>(expected_.height), cudaMemcpyHostToDevice);
-    if (err != cudaSuccess) {
-      if (item_) {
-        item_->setLastError(
-            QStringLiteral("cudaMemcpy2DToArray failed: %1").arg(cudaGetErrorString(err)));
-      }
-      return false;
-    }
-    cudaDeviceSynchronize();
-    return true;
-#else
     return false;
-#endif
   }
 
   if (backend_ == EditorBackend::OpenCl) {
@@ -558,9 +400,6 @@ void HarnessViewportRenderer::render(QRhiCommandBuffer* cb) {
   completed_lease_.target.generation    = {1, 1, 1, 1};
   completed_lease_.target.native_handle = present_.texture_handle;
   completed_lease_.target.writable_resource =
-#if defined(_WIN32) && defined(HAVE_CUDA)
-      backend_ == EditorBackend::Cuda ? reinterpret_cast<std::uintptr_t>(present_.image_array) :
-#endif
                                         present_.texture_handle;
   completed_lease_.target.lifetime_token = present_.lifetime_token;
   completed_lease_.generation            = completed_lease_.target.generation;

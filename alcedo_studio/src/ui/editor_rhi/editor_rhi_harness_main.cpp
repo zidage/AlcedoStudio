@@ -45,10 +45,6 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-#include <cuda_runtime_api.h>
-#endif
-
 namespace {
 
 using alcedo::editor_rhi::CompletedFrameLease;
@@ -58,9 +54,7 @@ using alcedo::editor_rhi::HarnessFixtureImage;
 using alcedo::editor_rhi::HarnessFixtureKind;
 using alcedo::editor_rhi::HarnessViewportItem;
 using alcedo::editor_rhi::LeaseFrameLayer;
-using alcedo::editor_rhi::LeaseWritableResourceKind;
 using alcedo::editor_rhi::NativeResourceCounters;
-using alcedo::editor_rhi::WritableTargetLease;
 using alcedo::editor_rhi::WritableTargetRequest;
 
 enum class HarnessCase {
@@ -391,47 +385,6 @@ auto ReportUpdateRate(UpdateRateRecord& record, EditorBackend backend, int live_
   return static_cast<int>(updates);
 }
 
-auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixtureImage& fixture)
-    -> bool {
-  if (!lease.valid() || fixture.width != lease.dimensions.width ||
-      fixture.height != lease.dimensions.height) {
-    Log("FillLeaseWithFixture: invalid lease or size mismatch lease=%dx%d fixture=%dx%d",
-        lease.dimensions.width, lease.dimensions.height, fixture.width, fixture.height);
-    return false;
-  }
-  if (!alcedo::editor_rhi::ProducerAcquireWritable(lease)) {
-    Log("FillLeaseWithFixture: ProducerAcquireWritable failed kind=%d",
-        static_cast<int>(lease.writable_kind));
-    return false;
-  }
-  bool ok = false;
-  if (lease.writable_kind == LeaseWritableResourceKind::CudaArray) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    // Match the process CUDA device selected at startup (device 0 by default).
-    (void)cudaSetDevice(0);
-    auto* array = reinterpret_cast<cudaArray_t>(lease.writable_resource);
-    const size_t row_bytes = fixture.row_bytes();
-    const cudaError_t err =
-        cudaMemcpy2DToArray(array, 0, 0, fixture.data(), row_bytes, row_bytes,
-                            static_cast<size_t>(fixture.height), cudaMemcpyHostToDevice);
-    ok = err == cudaSuccess;
-    if (!ok) {
-      Log("FillLeaseWithFixture: cudaMemcpy2DToArray failed: %s", cudaGetErrorString(err));
-    }
-#else
-    ok = false;
-#endif
-  }
-  (void)alcedo::editor_rhi::ProducerReleaseWritable(lease);
-  if (ok) {
-    ok = alcedo::editor_rhi::ProducerWaitWritableComplete(lease);
-    if (!ok) {
-      Log("FillLeaseWithFixture: ProducerWaitWritableComplete failed");
-    }
-  }
-  return ok;
-}
-
 #if defined(_WIN32) && defined(HAVE_VULKAN)
 /// Writes @p fixture into the frame image @p target through the production present copy of the
 /// Vulkan backend (VulkanBackend::PresentTexture2D, phase VK18). GUI thread only.
@@ -489,10 +442,7 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
   sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
   sink->EnsureSize(fixture.width, fixture.height);
 
-  const auto active  = alcedo::editor_rhi::ActiveEditorBackend();
-  const auto domain  = active == EditorBackend::Vulkan ? alcedo::FrameMemoryDomain::VulkanDevice
-                                                        : alcedo::FrameMemoryDomain::CudaDevice;
-  auto mapping = sink->MapResourceForWrite(domain);
+  auto mapping = sink->MapResourceForWrite(alcedo::FrameMemoryDomain::VulkanDevice);
   if (!mapping) {
     item->requestPresentUpdate();
     Log("SubmitFixtureFrame: map failed live=%d gen=%llu id=%llu consumer=%d",
@@ -505,17 +455,7 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
 
   // Mapping is already acquired by DirectFrameSink::MapResourceForWrite.
   bool filled = false;
-  if (mapping.target_type == alcedo::FrameWriteTargetType::CudaArray && mapping.image_array) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    (void)cudaSetDevice(0);
-    auto* array = reinterpret_cast<cudaArray_t>(mapping.image_array);
-    const size_t row_bytes = fixture.row_bytes();
-    filled = cudaMemcpy2DToArray(array, 0, 0, fixture.data(), row_bytes, row_bytes,
-                                 static_cast<size_t>(fixture.height),
-                                 cudaMemcpyHostToDevice) == cudaSuccess;
-#endif
-  } else if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage &&
-             mapping.image_array) {
+  if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage && mapping.image_array) {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
     filled = FillVulkanTarget(
         *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array), fixture);
@@ -649,10 +589,9 @@ int main(int argc, char* argv[]) {
     Log("EditorRhiHarness: startup failed before window: %s", startup.error.c_str());
     return 10;
   }
-  Log("EditorRhiHarness: startup ok api=%s adapter=%s cuda_device=%d luid=%s",
+  Log("EditorRhiHarness: startup ok api=%s adapter=%s",
       startup.diagnostics.qt_graphics_api.c_str(),
-      startup.diagnostics.adapter_description.c_str(), startup.diagnostics.cuda_device_index,
-      startup.diagnostics.cuda_luid.c_str());
+      startup.diagnostics.adapter_description.c_str());
   if (!startup.diagnostics.notes.empty()) {
     Log("EditorRhiHarness: %s", startup.diagnostics.notes.c_str());
   }
@@ -1180,9 +1119,7 @@ int main(int argc, char* argv[]) {
         *worker = std::thread([record, prod, &production_fixture, pipeline_ms, pipeline_copies]() {
           auto*      sink   = prod->frameSink();
           const auto active = alcedo::editor_rhi::ActiveEditorBackend();
-          const auto domain = active == EditorBackend::Vulkan
-                                  ? alcedo::FrameMemoryDomain::VulkanDevice
-                                  : alcedo::FrameMemoryDomain::CudaDevice;
+          const auto domain = alcedo::FrameMemoryDomain::VulkanDevice;
 #if defined(_WIN32) && defined(HAVE_VULKAN)
           std::unique_ptr<alcedo::VulkanBackend>        backend;
           std::unique_ptr<alcedo::VulkanCommandContext> context;

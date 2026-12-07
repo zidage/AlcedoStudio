@@ -50,9 +50,6 @@
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_CUDA
-#include "edit/runtime/cuda/cuda_product_renderer.hpp"
-#endif
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
@@ -125,11 +122,6 @@ auto ReadExportedPixels(const std::filesystem::path& path) -> cv::Mat {
 auto SessionRenderStats(PipelineExecutor& executor) -> RenderSessionStats {
 #ifdef HAVE_VULKAN
   if (auto* renderer = executor.DebugVulkanRenderer()) {
-    return renderer->Stats();
-  }
-#endif
-#ifdef HAVE_CUDA
-  if (auto* renderer = executor.DebugCudaRenderer()) {
     return renderer->Stats();
   }
 #endif

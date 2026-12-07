@@ -751,18 +751,6 @@ gtest_discover_tests(GraphImageCacheRetentionTest TEST_PREFIX "GraphImageCacheRe
   PROPERTIES LABELS "ci_core_flow;edit;runtime")
 alcedo_register_test_target(GraphImageCacheRetentionTest edit ci_core)
 
-# GPU DAG Phase G3: CUDA GeometryResamplePass.
-if(ALCEDO_CUDA_ENABLED)
-  qt_add_executable(PipelineDocumentRenderTest
-    ${ALCEDO_TEST_ROOT}/edit/pipeline/pipeline_document_render_test.cpp)
-  target_include_directories(PipelineDocumentRenderTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(PipelineDocumentRenderTest PRIVATE
-    GTest::gtest_main EditPipeline EditRuntimeCuda Image ThreadPool)
-  gtest_discover_tests(PipelineDocumentRenderTest TEST_PREFIX "PipelineDocumentRenderTest."
-    PROPERTIES LABELS "gpu;edit;pipeline;product")
-  alcedo_register_test_target(PipelineDocumentRenderTest gpu)
-endif()
-
 # GPU DAG Phase G4: CPU RawInputLoader / GraphCompiler (no CUDA required).
 add_executable(DngColorProfileTest ${ALCEDO_TEST_ROOT}/edit/runtime/dng_color_profile_test.cpp)
 target_include_directories(DngColorProfileTest PRIVATE ${ALCEDO_INCLUDE_DIR})
@@ -806,7 +794,9 @@ add_executable(GpuDagRawInputTest
   ${ALCEDO_TEST_ROOT}/edit/runtime/cached_versus_fresh_pixel_fixture_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/branch_join_plan_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/grade_lut_cache_test.cpp
-  ${ALCEDO_TEST_ROOT}/edit/runtime/static_execution_plan_cache_test.cpp)
+  ${ALCEDO_TEST_ROOT}/edit/runtime/static_execution_plan_cache_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/runtime/transient_buffer_arena_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/runtime/develop_camera_profile_import_test.cpp)
 target_include_directories(GpuDagRawInputTest PUBLIC ${ALCEDO_INCLUDE_DIR}
   PRIVATE ${ALCEDO_TEST_ROOT}/edit/runtime ${ALCEDO_TEST_ROOT}/edit)
 target_link_libraries(GpuDagRawInputTest PRIVATE GTest::gtest_main EditInput EditRuntime
@@ -832,137 +822,6 @@ endif()
 gtest_discover_tests(GpuDagRawInputTest TEST_PREFIX "GpuDagRawInputTest."
   PROPERTIES LABELS "ci_core_flow;edit;input")
 alcedo_register_test_target(GpuDagRawInputTest edit)
-
-# GPU DAG Phase G4: CUDA Develop Endpoint.
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(GpuDagCudaDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_develop_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_lens_calib_test.cpp)
-  target_include_directories(GpuDagCudaDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaDevelopTest PRIVATE GTest::gtest_main EditRuntimeCuda
-    EditRuntimeLens EditInput DemosaicNet Image NnSafetensors opencv_imgproc Qt6::Gui)
-  gtest_discover_tests(GpuDagCudaDevelopTest TEST_PREFIX "GpuDagCudaDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaDevelopTest gpu)
-endif()
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(GpuDagCudaPrimaryGradeTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_primary_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_multi_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_lut_resource_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_scene_work_pair_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_preview_gpu_timing_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_preview_interactive_baseline_test.cpp)
-  target_include_directories(GpuDagCudaPrimaryGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaPrimaryGradeTest PRIVATE GTest::gtest_main EditRuntimeCuda EditInput
-    PreviewPerformance)
-  target_compile_definitions(GpuDagCudaPrimaryGradeTest PRIVATE
-    ALCEDO_NEIGHBOR_GRADE_EXPECTED_PIXEL_DIR="${ALCEDO_TEST_ROOT}/resources/expected_pixels/cuda_neighbor_grade"
-    ALCEDO_CI_RAW_FIXTURE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images/ci_rawfiles"
-    ALCEDO_XTRANS_RAW_FIXTURE="${ALCEDO_TEST_ROOT}/resources/sample_images/raw/xtrans_edge/DSCF0019.RAF")
-  # The DRT/Post Film Grain reads the 5207 grain data of the film stock bundle, as the product
-  # does, from config/film_print next to the executable.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagCudaPrimaryGradeTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagCudaPrimaryGradeTest>/config/film_print"
-      VERBATIM)
-  endif()
-  gtest_discover_tests(GpuDagCudaPrimaryGradeTest TEST_PREFIX "GpuDagCudaPrimaryGradeTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaPrimaryGradeTest gpu)
-
-  add_executable(GpuDagCudaDrtProductTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_drt_product_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_drt_expected_output_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_diffusion_filter_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_grain_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_grain_negative_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_print_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_product_plan_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_result_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_product_scope_present_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_nm2_qualification_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/develop_camera_profile_import_test.cpp)
-  target_include_directories(GpuDagCudaDrtProductTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  # The frame presenter gets scope analysis from EditScope. This target must not link the legacy
-  # pipeline (FramePresenterLinksScopeWithoutEditPipeline checks its link line).
-  target_link_libraries(GpuDagCudaDrtProductTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditRuntimeFilm EditScope EditInput Image)
-  target_compile_definitions(GpuDagCudaDrtProductTest PRIVATE
-    ALCEDO_DRT_EXPECTED_PARAMETER_DIR="${ALCEDO_TEST_ROOT}/resources/expected_parameters/drt")
-  # The film print cases read the resources from config/film_print next to the executable, as the
-  # product does. They are not in Git, so with no resource directory these cases skip.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagCudaDrtProductTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagCudaDrtProductTest>/config/film_print"
-      VERBATIM)
-  endif()
-  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
-    target_compile_definitions(GpuDagCudaDrtProductTest PRIVATE
-      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
-  endif()
-  gtest_discover_tests(GpuDagCudaDrtProductTest TEST_PREFIX "GpuDagCudaDrtProductTest."
-    PROPERTIES LABELS "gpu;edit;runtime;product")
-  alcedo_register_test_target(GpuDagCudaDrtProductTest gpu)
-
-  # Raster input through the CUDA develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
-  add_executable(GpuDagCudaRasterDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_raster_develop_test.cpp)
-  target_include_directories(GpuDagCudaRasterDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaRasterDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditInput Image PreviewPerformance)
-  target_compile_definitions(GpuDagCudaRasterDevelopTest PRIVATE
-    ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
-  gtest_discover_tests(GpuDagCudaRasterDevelopTest TEST_PREFIX "GpuDagCudaRasterDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;raster")
-  alcedo_register_test_target(GpuDagCudaRasterDevelopTest gpu)
-
-  # CUDA DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
-  # OpenColorIO.
-  add_executable(GpuDagCudaDisplayToAp1Test
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_display_to_ap1_test.cpp)
-  target_include_directories(GpuDagCudaDisplayToAp1Test PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaDisplayToAp1Test PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditRuntimeDrt Image OpenColorIO::OpenColorIO)
-  gtest_discover_tests(GpuDagCudaDisplayToAp1Test TEST_PREFIX "GpuDagCudaDisplayToAp1Test."
-    PROPERTIES LABELS "gpu;edit;runtime;color")
-  alcedo_register_test_target(GpuDagCudaDisplayToAp1Test gpu)
-
-  # Geometry panel render requests through PipelineScheduler and the executor (G10.1).
-  add_executable(GpuDagCudaDocumentGeometryRequestTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_document_geometry_request_test.cpp)
-  target_include_directories(GpuDagCudaDocumentGeometryRequestTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaDocumentGeometryRequestTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditInput Image EditPipeline PipelineScheduler)
-  gtest_discover_tests(GpuDagCudaDocumentGeometryRequestTest
-    TEST_PREFIX "GpuDagCudaDocumentGeometryRequestTest."
-    PROPERTIES LABELS "gpu;edit;runtime;product")
-  alcedo_register_test_target(GpuDagCudaDocumentGeometryRequestTest gpu)
-
-  add_executable(GpuDagCudaMaskTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_mask_test.cpp)
-  target_include_directories(GpuDagCudaMaskTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaMaskTest PRIVATE GTest::gtest_main EditRuntimeCuda EditInput)
-  gtest_discover_tests(GpuDagCudaMaskTest TEST_PREFIX "GpuDagCudaMaskTest."
-    PROPERTIES LABELS "gpu;edit;runtime;mask")
-  alcedo_register_test_target(GpuDagCudaMaskTest gpu)
-
-  add_executable(GpuDagCudaWorkspaceTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/parameter_arena_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/transient_and_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/transient_buffer_arena_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/texture_lease_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/graph_image_cache_test.cpp)
-  target_include_directories(GpuDagCudaWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeCuda)
-  gtest_discover_tests(GpuDagCudaWorkspaceTest TEST_PREFIX "GpuDagCudaWorkspaceTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaWorkspaceTest gpu)
-endif()
 
 if(ALCEDO_METAL_ENABLED)
   add_executable(GpuDagMetalWorkspaceTest

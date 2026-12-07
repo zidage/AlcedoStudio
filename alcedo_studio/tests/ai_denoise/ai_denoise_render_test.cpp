@@ -37,11 +37,6 @@
 #include "edit/runtime/render_progress.hpp"
 #include "image/image_buffer.hpp"
 #include "support/render_snapshot_source.hpp"
-#ifdef HAVE_CUDA
-#include <cuda_runtime.h>
-
-#include "edit/runtime/cuda/cuda_product_renderer.hpp"
-#endif
 #include "../support/default_document_with_method.hpp"
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
@@ -435,33 +430,6 @@ void VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform() {
   EXPECT_TRUE(cv::checkRange(RenderHost(second, on_source, image, DecodeRes::FULL, request)));
   EXPECT_EQ(session->Stats().denoise_runs, 5U);
 }
-
-#ifdef HAVE_CUDA
-auto HasCudaDevice() -> bool {
-  int count = 0;
-  return ::cudaGetDeviceCount(&count) == cudaSuccess && count > 0;
-}
-
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnDirectMlOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<CudaRenderer>();
-}
-#endif
 
 // DN7: on Windows the executors are in the EditPipeline DLL, which has its own copy of the
 // process session. The graph locator that the application sets through

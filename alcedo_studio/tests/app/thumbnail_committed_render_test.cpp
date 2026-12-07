@@ -194,11 +194,6 @@ auto PublishWorkingAsCommitted(PipelineMgmtService& pipelines, const EditorStand
 }
 
 auto HasBatchRenderer([[maybe_unused]] PipelineExecutor& executor) -> bool {
-#ifdef HAVE_CUDA
-  if (executor.DebugCudaBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
 #ifdef HAVE_METAL
   if (executor.DebugMetalBatchRenderer() != nullptr) {
     return true;

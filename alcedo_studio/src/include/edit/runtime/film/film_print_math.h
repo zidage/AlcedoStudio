@@ -43,11 +43,7 @@
 #else
 #include <cmath>
 #include <cstdint>
-#ifdef __CUDACC__
-#define FILM_KERNEL_INLINE static __host__ __device__ inline
-#else
 #define FILM_KERNEL_INLINE static inline
-#endif
 #define FILM_KERNEL_VALUES const
 #define FILM_KERNEL_PARAMS const
 #define FILM_KERNEL_PRIVATE

@@ -110,8 +110,6 @@ struct FrameWriteMapping {
   FrameMemoryDomain    memory_domain         = FrameMemoryDomain::HostVisible;
   FrameWriteTargetType target_type           = FrameWriteTargetType::LinearBuffer;
   std::uintptr_t       native_object         = 0;
-  void*                cuda_signal_semaphore = nullptr;
-  std::uint64_t        cuda_signal_value     = 0;
   /// Set on an empty mapping when the sink refused the write because its
   /// viewport is suspended. The frame is not an error: the owner renders again
   /// when presentation resumes.

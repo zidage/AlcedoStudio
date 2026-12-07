@@ -72,11 +72,6 @@
 #include "ui/editor_rhi/viewport_mask_coverage_layer.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-#if defined(HAVE_CUDA)
-#include "edit/runtime/cuda/cuda_frame_presenter.hpp"
-#include "edit/runtime/cuda/cuda_mask_pass.hpp"
-#include "edit/runtime/cuda/cuda_render_device.hpp"
-#endif
 #if defined(HAVE_METAL)
 #include "edit/runtime/metal/metal_frame_presenter.hpp"
 #include "edit/runtime/metal/metal_mask_pass.hpp"
@@ -354,11 +349,7 @@ class DeviceCoverageProducer final : public CoverageProducer {
 inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProducer> {
   switch (backend) {
     case EditorBackend::Cuda:
-#if defined(HAVE_CUDA)
-      return std::make_unique<DeviceCoverageProducer<CudaRenderDevice>>();
-#else
       break;
-#endif
     case EditorBackend::OpenCl:
       break;
     case EditorBackend::Metal:
@@ -381,15 +372,7 @@ inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProdu
 inline auto MakeRhi(EditorBackend backend) -> std::unique_ptr<QRhi> {
   switch (backend) {
     case EditorBackend::Cuda: {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-      QRhiD3D11InitParams    params;
-      QRhiD3D11NativeHandles adapter;
-      adapter.adapterLuidLow  = g_startup.cuda_adapter->luid.LowPart;
-      adapter.adapterLuidHigh = g_startup.cuda_adapter->luid.HighPart;
-      return std::unique_ptr<QRhi>(QRhi::create(QRhi::D3D11, &params, {}, &adapter));
-#else
       return nullptr;
-#endif
     }
     case EditorBackend::OpenCl:
       return nullptr;

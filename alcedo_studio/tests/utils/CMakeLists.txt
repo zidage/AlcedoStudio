@@ -1,14 +1,6 @@
 # Utility test target ownership.
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
 
-add_executable(CudaDriverRequirementsTest
-    ${ALCEDO_TEST_ROOT}/utils/cuda_driver_requirements_test.cpp
-    ${ALCEDO_SRC_DIR}/utils/cuda/cuda_driver_requirements.cpp
-)
-target_include_directories(CudaDriverRequirementsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(CudaDriverRequirementsTest PRIVATE GTest::gtest_main)
-gtest_discover_tests(CudaDriverRequirementsTest TEST_PREFIX "CudaDriverRequirementsTest.")
-alcedo_register_test_target(CudaDriverRequirementsTest core)
 
 # The error record of a backend error and the rule that selects its display position (#1299).
 add_executable(ErrorRecordTest ${ALCEDO_TEST_ROOT}/utils/error_record_test.cpp)

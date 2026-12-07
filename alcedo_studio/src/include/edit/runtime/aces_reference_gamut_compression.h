@@ -19,11 +19,7 @@
 #define ACES_RGC_POW    AlcedoPow
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define ACES_RGC_INLINE static __host__ __device__ inline
-#else
 #define ACES_RGC_INLINE static inline
-#endif
 #define ACES_RGC_POW powf
 #endif
 

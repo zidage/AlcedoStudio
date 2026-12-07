@@ -57,9 +57,6 @@
 #include "support/test_temp_directory.hpp"
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_CUDA
-#include "edit/runtime/cuda/cuda_product_renderer.hpp"
-#endif
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
@@ -111,13 +108,6 @@ auto VisitRenderer(PipelineExecutor& executor, ExecutorRole role, Visit&& visit)
 #ifdef HAVE_VULKAN
   if (auto* renderer =
           interactive ? executor.DebugVulkanRenderer() : executor.DebugVulkanBatchRenderer()) {
-    visit(*renderer);
-    return true;
-  }
-#endif
-#ifdef HAVE_CUDA
-  if (auto* renderer =
-          interactive ? executor.DebugCudaRenderer() : executor.DebugCudaBatchRenderer()) {
     visit(*renderer);
     return true;
   }

@@ -68,11 +68,7 @@
 #define CE_SQRT   sqrt
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define CE_INLINE static __host__ __device__ inline
-#else
 #define CE_INLINE static inline
-#endif
 #define CE_POW  powf
 #define CE_EXP  expf
 #define CE_EXP2 exp2f

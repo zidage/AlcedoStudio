@@ -132,11 +132,7 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
   }
   switch (backend) {
     case EditorBackend::Cuda:
-#if defined(HAVE_CUDA)
-      return true;
-#else
       return false;
-#endif
     case EditorBackend::OpenCl:
       return false;
     case EditorBackend::Metal:
@@ -164,8 +160,6 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #if defined(_WIN32)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
-#elif defined(HAVE_CUDA)
-  return EditorBackend::Cuda;
 #else
   return std::nullopt;
 #endif

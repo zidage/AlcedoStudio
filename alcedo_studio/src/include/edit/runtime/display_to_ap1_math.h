@@ -40,11 +40,7 @@
 #else
 #include <cmath>
 #define D2A_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define D2A_INLINE static __host__ __device__ inline
-#else
 #define D2A_INLINE static inline
-#endif
 #define D2A_POW powf
 #endif
 

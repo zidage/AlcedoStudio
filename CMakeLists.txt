@@ -114,17 +114,13 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
-# CUDA and Metal compute are OFF on each platform (phase VO6, #1413). Their code stays in the tree
-# until the archive phases VO8 and VO9; an option set ON builds that backend again. The OpenCL
-# backend is archived (phase VO7, #1414).
-option(ALCEDO_ENABLE_CUDA "Compile the deprecated CUDA backend when the CUDA toolkit is available." OFF)
+# Metal compute is OFF on each platform (phase VO6, #1413). Its code stays in the tree until the
+# archive phase VO9; the option set ON builds that backend again. The OpenCL and CUDA backends are
+# archived (phases VO7 and VO8, #1414 and #1415).
 option(ALCEDO_ENABLE_METAL "Compile the deprecated Metal compute backend on Apple platforms." OFF)
 option(ALCEDO_ENABLE_BRUSH_MASK
        "Compile the detached Brush mask module (model, overlay geometry, sampling); not part of the shipped product."
        OFF)
-option(ALCEDO_BUILD_CUDA_DLLS
-       "Build first-party CUDA implementation targets as DLLs to reduce incremental link time."
-       ${WIN32})
 option(ALCEDO_BUILD_TESTS "Build alcedo tests and demos." ON)
 # Sanitizer of the first-party code (#809): "address" (MSVC or Clang AddressSanitizer) or
 # "thread" (Clang ThreadSanitizer). Third-party code built in the tree is not instrumented.
@@ -347,60 +343,6 @@ find_package(Qt6 REQUIRED COMPONENTS ${ALCEDO_QT_COMPONENTS})
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
-
-# CUDA
-set(ALCEDO_CUDA_ENABLED OFF)
-if(ALCEDO_ENABLE_CUDA)
-    find_package(CUDAToolkit QUIET)
-endif()
-if (ALCEDO_ENABLE_CUDA AND CUDAToolkit_FOUND)
-    enable_language(CUDA)
-    add_definitions(-DHAVE_CUDA)
-    set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
-    if(WIN32)
-        # NVCC --relocatable-ptx reads library inputs with fatbinary as well as
-        # the linker. fatbinary does not resolve bare .lib names through /LIBPATH.
-        foreach(_cuda_library_list IN ITEMS CMAKE_CUDA_STANDARD_LIBRARIES CMAKE_CXX_STANDARD_LIBRARIES
-                CMAKE_CUDA_RUNTIME_LIBRARY_LINK_OPTIONS_SHARED
-                CMAKE_CUDA_RUNTIME_LIBRARY_LINK_OPTIONS_STATIC)
-            if(_cuda_library_list MATCHES "_STANDARD_LIBRARIES$")
-                separate_arguments(_cuda_library_names WINDOWS_COMMAND "${${_cuda_library_list}}")
-            else()
-                set(_cuda_library_names "${${_cuda_library_list}}")
-            endif()
-            set(_cuda_library_paths "")
-            foreach(_cuda_library_name IN LISTS _cuda_library_names)
-                unset(_cuda_library_path CACHE)
-                find_file(_cuda_library_path NAMES "${_cuda_library_name}" "${_cuda_library_name}.lib"
-                    PATHS "${CUDAToolkit_LIBRARY_DIR}" $ENV{LIB} NO_DEFAULT_PATH REQUIRED)
-                list(APPEND _cuda_library_paths "${_cuda_library_path}")
-            endforeach()
-            if(_cuda_library_list MATCHES "_STANDARD_LIBRARIES$")
-                list(JOIN _cuda_library_paths "\" \"" _cuda_quoted_libraries)
-                if(_cuda_library_list STREQUAL "CMAKE_CXX_STANDARD_LIBRARIES")
-                    set(ALCEDO_CUDA_DEVICE_LINK_STANDARD_LIBRARIES "\"${_cuda_quoted_libraries}\"")
-                else()
-                    set(${_cuda_library_list} "\"${_cuda_quoted_libraries}\"")
-                endif()
-            else()
-                set(${_cuda_library_list} "${_cuda_library_paths}")
-            endif()
-        endforeach()
-    endif()
-    set(CMAKE_CUDA_ARCHITECTURES 60-real 61-real 70-real 75-real 80-real 86-real 86-virtual 89-real 90-real)
-    include_directories(SYSTEM ${CUDAToolkit_INCLUDE_DIRS})
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:-O3>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:--use_fast_math>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:--extra-device-vectorization>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Debug>>:-G>)
-    if(MSVC)
-        add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
-        list(APPEND CMAKE_CUDA_HOST_COMPILER_OPTIONS /W4 /external:anglebrackets /external:W0 /D_DEBUG /EHsc /arch:AVX2 /openmp)
-    endif()
-    set(ALCEDO_CUDA_ENABLED ON)
-elseif(ALCEDO_ENABLE_CUDA)
-    message(STATUS "CUDA toolkit not found; building without CUDA backends.")
-endif()
 
 # Metal
 set(ALCEDO_METAL_ENABLED OFF)
@@ -1371,18 +1313,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         list(APPEND ALCEDO_RUNTIME_SEARCH_DIRS "${ALCEDO_MIND_TARGET_DIR}")
     endif()
 
-    get_property(_cuda_targets GLOBAL PROPERTY ALCEDO_CUDA_RUNTIME_TARGETS)
-    if(_cuda_targets)
-        set(_cuda_module_names "")
-        foreach(_target IN LISTS _cuda_targets)
-            string(APPEND _cuda_module_names "$<TARGET_FILE_NAME:${_target}>\n")
-        endforeach()
-        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/cuda-runtime-modules.txt"
-            CONTENT "${_cuda_module_names}")
-        install(FILES "${CMAKE_BINARY_DIR}/cuda-runtime-modules.txt"
-            DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    endif()
-
     set(_third_party_exiv2_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/bin")
     set(_third_party_duckdb_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
 
@@ -1398,11 +1328,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     endif()
     if(_qt6_core_loc)
         get_filename_component(_qt6_bin_dir "${_qt6_core_loc}" DIRECTORY)
-    endif()
-
-    set(_cuda_bin_dir "")
-    if(ALCEDO_CUDA_ENABLED AND CUDAToolkit_BIN_DIR)
-        set(_cuda_bin_dir "${CUDAToolkit_BIN_DIR}")
     endif()
 
     set(_directml_scan_library "")
@@ -1424,7 +1349,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
              \"${_third_party_duckdb_bin}\"
              \"${_vcpkg_bin_dir}\"
              \"${_qt6_bin_dir}\"
-             \"${_cuda_bin_dir}\"
              \${ALCEDO_RUNTIME_DEP_DIRS}
          )
          file(GET_RUNTIME_DEPENDENCIES
@@ -1455,15 +1379,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
          foreach(_dep IN LISTS _resolved)
              file(INSTALL DESTINATION \"\${_bindir}\" TYPE SHARED_LIBRARY FILES \"\${_dep}\")
          endforeach()
-         if(NOT \"${_cuda_bin_dir}\" STREQUAL \"\")
-             file(GLOB _cuda_runtime_dlls \"${_cuda_bin_dir}/cudart64_*.dll\")
-             foreach(_cuda_runtime_dll IN LISTS _cuda_runtime_dlls)
-                 file(INSTALL DESTINATION \"\${_bindir}\" TYPE SHARED_LIBRARY FILES \"\${_cuda_runtime_dll}\")
-             endforeach()
-             if(NOT _cuda_runtime_dlls)
-                 message(WARNING \"[alcedo] cudart64_*.dll not found in: ${_cuda_bin_dir}\")
-             endif()
-         endif()
          if(_unresolved)
              list(JOIN _unresolved \"\\n  \" _unresolved_text)
              message(FATAL_ERROR \"[alcedo] Unresolved runtime deps:\\n  \${_unresolved_text}\")

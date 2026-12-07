@@ -7,12 +7,6 @@
 #include <string>
 #include <stdexcept>
 
-#ifdef HAVE_CUDA
-#include "utils/cuda/cuda_driver_requirements.hpp"
-
-#include <opencv2/core/cuda.hpp>
-#endif
-
 #ifdef HAVE_VULKAN
 #include "vulkan/vulkan_context.hpp"
 #endif
@@ -21,20 +15,7 @@ namespace alcedo {
 namespace {
 
 auto IsCudaRuntimeAvailable() -> bool {
-#ifdef HAVE_CUDA
-  try {
-#if defined(_WIN32)
-    if (!cuda::CheckDriverSupport().IsSupported()) {
-      return false;
-    }
-#endif
-    return cv::cuda::getCudaEnabledDeviceCount() > 0;
-  } catch (...) {
-    return false;
-  }
-#else
   return false;
-#endif
 }
 
 auto TryOpenClRuntime() -> bool {
@@ -143,11 +124,7 @@ auto IsCompiledGpuBackend(GpuBackendKind backend) -> bool {
     case GpuBackendKind::None:
       return true;
     case GpuBackendKind::CUDA:
-#ifdef HAVE_CUDA
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::OpenCL:
       return false;
     case GpuBackendKind::Metal:
@@ -169,11 +146,7 @@ auto IsCompiledGpuBackend(GpuBackendKind backend) -> bool {
 auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
   switch (backend) {
     case GpuBackendKind::CUDA:
-#ifdef HAVE_CUDA
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Metal:
 #ifdef HAVE_METAL
       return true;
@@ -197,11 +170,7 @@ auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
 auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool {
   switch (backend) {
     case GpuBackendKind::CUDA:
-#ifdef HAVE_CUDA
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Metal:
 #ifdef HAVE_METAL
       return true;

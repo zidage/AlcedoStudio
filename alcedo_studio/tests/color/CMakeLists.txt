@@ -11,12 +11,3 @@ gtest_discover_tests(ColorEncodingCatalogTest TEST_PREFIX "ColorEncodingCatalogT
   PROPERTIES LABELS "color")
 alcedo_register_test_target(ColorEncodingCatalogTest core)
 
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(ColorEncodingCudaTest ${ALCEDO_TEST_ROOT}/color/color_encoding_cuda_test.cu)
-  target_include_directories(ColorEncodingCudaTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(ColorEncodingCudaTest PRIVATE GTest::gtest_main CUDA::cudart)
-  gtest_discover_tests(ColorEncodingCudaTest TEST_PREFIX "ColorEncodingCudaTest."
-    PROPERTIES LABELS "gpu;color")
-  alcedo_register_test_target(ColorEncodingCudaTest gpu)
-endif()
-

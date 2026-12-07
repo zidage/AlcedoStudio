@@ -1265,9 +1265,6 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
       << "a thumbnail render must not end the editor lease";
   // The render ran on the service's own batch executors: the editor executor never created a
   // batch renderer.
-#ifdef HAVE_CUDA
-  EXPECT_EQ(editor_executor->DebugCudaBatchRenderer(), nullptr);
-#endif
 #ifdef HAVE_METAL
   EXPECT_EQ(editor_executor->DebugMetalBatchRenderer(), nullptr);
 #endif

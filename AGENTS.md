@@ -35,9 +35,9 @@ If the requested path cannot be implemented, **fail with the real error** and st
 Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
 `docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
 Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). CUDA, OpenCL, and
-Metal compute leave the build in the phases of that plan. Their options (`ALCEDO_ENABLE_CUDA`,
-`ALCEDO_ENABLE_OPENCL`, `ALCEDO_ENABLE_METAL`) are OFF by default and in each preset (#1413); their
-code stays in the tree until its archive phase.
+Metal compute leave the build in the phases of that plan. The OpenCL and CUDA backends are archived
+in `alcedo_studio/deprecated/` (#1414, #1415). The Metal compute option (`ALCEDO_ENABLE_METAL`) is
+OFF by default and in each preset (#1413); its code stays in the tree until its archive phase.
 
 - A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
   implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
@@ -327,10 +327,10 @@ reserved for local state and ignored through their nested `.gitignore` files.
 
 ## Build Commands
 
-### Windows (MSVC + CUDA)
+### Windows (MSVC)
 
 **Build time allowance:** Start Windows configure/build/link timeout budgets at **10–20 minutes**
-per invocation (at least 10 minutes; prefer 20 minutes for CUDA builds, broad target sets, or
+per invocation (at least 10 minutes; prefer 20 minutes for broad target sets, or
 relinking the application). Increase the budget for a clean build or when compiler/linker progress
 continues; 20 minutes is a starting allowance, not a hard upper limit. Do not terminate or restart
 a healthy build merely because a short tool wait returned no output. Keep the same process/session
@@ -468,9 +468,9 @@ These rules come from the Windows development machine. They apply to every agent
   a whole existing file; it adds unrelated changes. Format new files completely. For existing files,
   format only the changed lines (`git clang-format`), and then review the diff for unrelated
   realignment.
-- Some test targets exist only when a CMake option is on (for example `CudaImageGeometryOpsTest`
-  needs `ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST`). Check the test `CMakeLists.txt` before you
-  name a target on the build command line.
+- Some test targets exist only when a CMake option is on (for example the CI targets need
+  `ALCEDO_BUILD_CI_TESTS`). Check the test `CMakeLists.txt` before you name a target on the build
+  command line.
 
 ### Windows test runtime
 
@@ -522,7 +522,6 @@ These façade services are the **only** API surface the UI layer may call. They 
 - **Qt path is hardcoded** in `CMakeLists.txt` (~line 142) to `D:/misc/Qt/6.9.3/msvc2022_64`. Override with `-DCMAKE_PREFIX_PATH`.
 - **Submodules** (`third_party/lensfun`, `third_party/libultrahdr`, `third_party/QuickQanava`) must be initialized before configuring: `git submodule update --init --recursive` for lensfun/libultrahdr, and `git submodule update --init alcedo_studio/src/third_party/QuickQanava` (no nested checkout).
 - **Windows packages** are resolved via vcpkg; macOS via Homebrew.
-- **CUDA** requires Toolkit 12.8 and compute capability ≥ 6.0. CUDA files have their own compile database entry.
 - **SIMD**: The C++ build uses AVX/AVX2 SIMD flags.
 - **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ACES 2.0 with optional CUBE LUT.
 - **DuckDB ownership rule**: DuckDB connections must be requested from `DBController` at the operation boundary. Storage controllers must not own long-lived `duckdb_connection` / `ConnectionGuard` instances, including `SemanticStorageController`; this keeps connection lifetime, transaction scope, and cross-controller serialization explicit.

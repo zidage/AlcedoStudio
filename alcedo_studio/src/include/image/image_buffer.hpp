@@ -12,10 +12,6 @@
 
 #include "image/gpu_backend.hpp"
 
-#ifdef HAVE_CUDA
-#include <opencv2/core/cuda.hpp>
-#endif
-
 #ifdef HAVE_METAL
 #include "metal_image.hpp"
 #endif
@@ -29,12 +25,6 @@ class GpuImageWrapper {
   auto operator=(const GpuImageWrapper&) -> GpuImageWrapper&     = delete;
   GpuImageWrapper(GpuImageWrapper&&) noexcept                    = default;
   auto operator=(GpuImageWrapper&&) noexcept -> GpuImageWrapper& = default;
-
-#ifdef HAVE_CUDA
-  explicit GpuImageWrapper(cv::cuda::GpuMat&& image);
-  auto GetCUDAImage() -> cv::cuda::GpuMat&;
-  auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
 
 #ifdef HAVE_METAL
   explicit GpuImageWrapper(metal::MetalImage&& image);
@@ -57,9 +47,6 @@ class GpuImageWrapper {
 
  private:
   GpuBackendKind backend_ = GpuBackendKind::None;
-#ifdef HAVE_CUDA
-  cv::cuda::GpuMat cuda_image_;
-#endif
 #ifdef HAVE_METAL
   metal::MetalImage metal_image_;
 #endif
@@ -93,9 +80,6 @@ class ImageBuffer {
 
   ImageBuffer(cv::Mat& data);
   ImageBuffer(cv::Mat&& data);
-#ifdef HAVE_CUDA
-  ImageBuffer(cv::cuda::GpuMat&& data);
-#endif
 #ifdef HAVE_METAL
   ImageBuffer(metal::MetalImage&& data);
 #endif
@@ -111,10 +95,6 @@ class ImageBuffer {
   auto GetCPUData() -> cv::Mat&;
   auto GetBuffer() -> std::vector<uint8_t>&;
 
-#ifdef HAVE_CUDA
-  auto GetCUDAImage() -> cv::cuda::GpuMat&;
-  auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
 #ifdef HAVE_METAL
   auto GetMetalImage() -> metal::MetalImage&;
   auto GetMetalImage() const -> const metal::MetalImage&;

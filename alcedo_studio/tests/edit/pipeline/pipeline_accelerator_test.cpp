@@ -21,7 +21,7 @@ namespace {
 // The build compiles Vulkan only (#1413): the tests that name no backend render on Vulkan. A build
 // with a deprecated backend keeps that backend as the test default. #488 removes the test default.
 TEST(PipelineAcceleratorTest, TestDefaultResolvesToVulkanWhenNoOtherBackendIsCompiled) {
-#if defined(HAVE_CUDA) || defined(HAVE_METAL)
+#if defined(HAVE_METAL)
   GTEST_SKIP() << "This build compiles a deprecated backend; the test default prefers it.";
 #elif !defined(HAVE_VULKAN)
   GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF).";

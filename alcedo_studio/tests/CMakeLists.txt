@@ -36,8 +36,6 @@ option(ALCEDO_BUILD_APP_TESTS "Enable application service test category targets.
 option(ALCEDO_BUILD_STORAGE_TESTS "Enable storage/Sleeve test category targets." ON)
 option(ALCEDO_BUILD_DEMO_TARGETS "Enable GUI/demo target category targets." OFF)
 option(ALCEDO_BUILD_CI_TESTS "Enable the GitHub CI test targets (ci_core, ci_raw, ci_vulkan, ci_automation)." OFF)
-option(ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST
-       "Enable CudaImageGeometryOpsTest discovery and execution." ON)
 
 add_custom_target(alcedo_tests_all)
 add_custom_target(alcedo_tests_core)
@@ -86,7 +84,6 @@ add_subdirectory(ai_denoise)
 add_subdirectory(io)
 add_subdirectory(image)
 add_subdirectory(edit)
-add_subdirectory(cuda)
 add_subdirectory(vulkan)
 add_subdirectory(ci)
 add_subdirectory(app)

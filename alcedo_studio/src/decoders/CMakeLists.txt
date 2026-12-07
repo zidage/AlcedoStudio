@@ -4,17 +4,6 @@
 
 # --- RawProcessorOp: RAW GPU operators used by the GPU DAG develop passes ---
 set(RAW_OP_GPU_SRCS)
-if(ALCEDO_CUDA_ENABLED)
-    list(APPEND RAW_OP_GPU_SRCS
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_color_space_conv.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_debayer_rcd.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_dng_warp.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_highlight_reconstruct.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_image_ops.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_white_balance.cu
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_xtrans_interpolate.cu
-    )
-endif()
 if(ALCEDO_METAL_ENABLED)
     list(APPEND RAW_OP_GPU_SRCS
         ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_encode.cpp
@@ -22,17 +11,12 @@ if(ALCEDO_METAL_ENABLED)
 endif()
 
 # RawProcessorOp Target
-def_cuda_library(RawProcessorOp
+def_library(RawProcessorOp
     SOURCES ${RAW_OP_GPU_SRCS}
     PUBLIC_DEPS ImageBuffer libraw::raw_r Exiv2 hwy::hwy Eigen3::Eigen
 )
 target_link_libraries(RawProcessorOp PRIVATE OpenMP::OpenMP_CXX)
 
-if(ALCEDO_CUDA_ENABLED)
-    set_target_properties(RawProcessorOp PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-    set_target_properties(RawProcessorOp PROPERTIES CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-    target_compile_definitions(RawProcessorOp PUBLIC HAVE_CUDA)
-endif()
 if(ALCEDO_METAL_ENABLED)
     add_dependencies(RawProcessorOp RawProcessorOpMetalShaders MetalGeometryUtilsShaders)
     target_link_libraries(RawProcessorOp PRIVATE MetalGeometryUtils MetalImage MetalContext)
@@ -65,12 +49,8 @@ endif()
 def_library(AcceleratorBackend
     SOURCES ${ALCEDO_SRC_ROOT}/edit/pipeline/pipeline_accelerator.cpp
     PUBLIC_DEPS Image
-    PRIVATE_DEPS ${ALCEDO_OPENCV_CORE_DEPS} CudaDriverRequirements
+    PRIVATE_DEPS ${ALCEDO_OPENCV_CORE_DEPS}
 )
-if(ALCEDO_CUDA_ENABLED)
-    target_compile_definitions(AcceleratorBackend PUBLIC HAVE_CUDA)
-    target_include_directories(AcceleratorBackend PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(AcceleratorBackend PUBLIC HAVE_METAL)
 
@@ -82,19 +62,12 @@ endif()
 # --- Edit Pipeline ---
 # The executor binds a PipelineDocument and dispatches to the GPU DAG renderer of the resolved
 # backend. The legacy stage pipeline is archived (G10.9).
-def_cuda_library(EditPipeline
+def_library(EditPipeline
     SOURCES ${ALCEDO_SRC_ROOT}/edit/pipeline/pipeline_executor.cpp
     PUBLIC_DEPS ImageBuffer EditGraph EditLutResources
-    PRIVATE_DEPS ThreadPool CudaDriverRequirements AcceleratorBackend
+    PRIVATE_DEPS ThreadPool AcceleratorBackend
 )
 
-if(ALCEDO_CUDA_ENABLED)
-    set_target_properties(EditPipeline PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-    set_target_properties(EditPipeline PROPERTIES CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-    target_compile_definitions(EditPipeline PUBLIC HAVE_CUDA)
-    target_include_directories(EditPipeline PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
-    target_link_libraries(EditPipeline PRIVATE CUDA::cudart)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditPipeline PUBLIC HAVE_METAL)
     target_link_libraries(EditPipeline PRIVATE MetalImage MetalContext)
@@ -105,38 +78,6 @@ def_library(PipelineScheduler
     SOURCES ${RENDERER_SRCS}
     PUBLIC_DEPS EditPipeline ThreadPool ImageLoader
     PRIVATE_DEPS PreviewPerformance)
-
-# Hard-coded DemosaicNet modules + lazy model cache. Owned by the CUDA Neural Engine develop path
-# (cuda_demosaicnet.cu), NOT by RawProcessorOp.
-if(ALCEDO_CUDA_ENABLED)
-    def_cuda_library(DemosaicNet
-        SOURCES
-            ${ALCEDO_SRC_ROOT}/decoders/processor/nn/demosaicnet_bayer.cu
-            ${ALCEDO_SRC_ROOT}/decoders/processor/nn/demosaicnet_xtrans.cu
-            ${ALCEDO_SRC_ROOT}/decoders/processor/nn/demosaicnet_cache.cpp
-            ${ALCEDO_SRC_ROOT}/decoders/processor/nn/demosaicnet_profiler.cpp
-        PUBLIC_DEPS
-            CudaUtils
-    )
-    set_target_properties(DemosaicNet PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-    target_compile_definitions(DemosaicNet PUBLIC HAVE_CUDA)
-    target_compile_definitions(DemosaicNet PRIVATE
-        ALCEDO_DEMOASICNET_MODEL_DIR="${ALCEDO_SRC_ROOT}/config/models"
-    )
-
-    # Product-path Neural preprocess (phase-align + gamma) + GpuMat demosaic entry.
-    # Stays on CudaDemosaicNetEntry (not generic DemosaicNet modules) so LibRaw CFA types link.
-    def_cuda_library(CudaDemosaicNetEntry
-        SOURCES
-            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/cuda_demosaicnet.cu
-            ${ALCEDO_SRC_ROOT}/decoders/processor/nn/demosaicnet_preprocess.cu
-        PUBLIC_DEPS
-            DemosaicNet
-            libraw::raw_r
-    )
-    set_target_properties(CudaDemosaicNetEntry PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-    target_compile_definitions(CudaDemosaicNetEntry PUBLIC HAVE_CUDA)
-endif()
 
 # AI Denoise: the overlap tile planner, the tile loop, and the tile input and output of the UtNet2
 # sessions (all platforms; no ONNX Runtime type).

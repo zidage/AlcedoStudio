@@ -514,7 +514,6 @@ target_link_libraries(AlbumBackendLib
         PipelineScheduler
         ImageLoader
         xxHash
-        CudaDriverRequirements
         PreviewPerformance
 )
 
@@ -649,7 +648,6 @@ set(ALCEDO_MAIN_SOURCES
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/application_module_qml_types.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/i18n.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/language_manager.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/utils/cuda/cuda_driver_requirements.hpp"
 )
 if(WIN32)
     list(APPEND ALCEDO_MAIN_SOURCES
@@ -1183,7 +1181,6 @@ set(ALCEDO_TEST_HOST_SOURCES
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/application_module_qml_types.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/i18n.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/language_manager.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/utils/cuda/cuda_driver_requirements.hpp"
 )
 add_executable(alcedo_studio_test_host ${ALCEDO_TEST_HOST_SOURCES})
 set_target_properties(alcedo_studio_test_host PROPERTIES

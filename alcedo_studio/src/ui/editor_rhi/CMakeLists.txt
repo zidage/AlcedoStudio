@@ -12,26 +12,17 @@ set(EDITOR_RHI_BACKEND_TYPE_SRCS
     "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/native_resource_counters.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/harness_fixtures.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/editor_startup.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/cuda_adapter_discovery.hpp"
 )
 set(EDITOR_RHI_STARTUP_SRCS
     "${ALCEDO_EDITOR_RHI_ROOT}/editor_startup.cpp"
     "${ALCEDO_EDITOR_RHI_ROOT}/vblank_update_gate.cpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/vblank_update_gate.hpp"
 )
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    list(APPEND EDITOR_RHI_STARTUP_SRCS
-        "${ALCEDO_EDITOR_RHI_ROOT}/cuda_adapter_discovery.cpp"
-    )
-endif()
 
 def_library(EditorRhiBackendTypes
     SOURCES ${EDITOR_RHI_BACKEND_TYPE_SRCS}
     PUBLIC_DEPS Qt6::Core AlcedoLog
 )
-if(ALCEDO_CUDA_ENABLED)
-    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_CUDA)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
 endif()
@@ -129,10 +120,6 @@ def_library(EditorRhiViewport
         opencv_core
     PRIVATE_DEPS AppDiagnostics EditorBackendStartCheck
 )
-if(ALCEDO_CUDA_ENABLED)
-    target_compile_definitions(EditorRhiViewport PUBLIC HAVE_CUDA)
-    target_link_libraries(EditorRhiViewport PUBLIC CUDA::cudart)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiViewport PUBLIC MetalContext alcedo::metal_cpp)
@@ -207,10 +194,6 @@ if(APPLE)
         "-framework Foundation"
     )
 endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_CUDA)
-    target_link_libraries(EditorRhiHarnessLib PUBLIC CUDA::cudart)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiHarnessLib PUBLIC MetalContext alcedo::metal_cpp)
@@ -259,13 +242,4 @@ if(COMMAND qt_finalize_target)
     qt_finalize_target(EditorRhiHarness)
 elseif(COMMAND qt_finalize_executable)
     qt_finalize_executable(EditorRhiHarness)
-endif()
-
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    add_custom_target(run_editor_rhi_harness_cuda
-        COMMAND EditorRhiHarness --editor-backend=cuda --case=direct-presentation
-        DEPENDS EditorRhiHarness
-        WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-        USES_TERMINAL
-    )
 endif()

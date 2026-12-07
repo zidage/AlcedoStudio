@@ -24,7 +24,6 @@
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
-#include "utils/cuda/cuda_driver_requirements.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
 namespace alcedo::ui {
@@ -82,16 +81,6 @@ class ThumbnailModelLoadingGuard {
 [[maybe_unused]] constexpr const char* kAcceleratorTranslationStrings[] = {
     QT_TRANSLATE_NOOP("Alcedo", "CPU"),
     QT_TRANSLATE_NOOP("Alcedo", "Auto"),
-    QT_TRANSLATE_NOOP("Alcedo", "Detected CUDA driver compatibility: %1."),
-    QT_TRANSLATE_NOOP("Alcedo", "No usable NVIDIA CUDA driver was detected."),
-    QT_TRANSLATE_NOOP("Alcedo", "Failed to query the installed NVIDIA CUDA driver."),
-    QT_TRANSLATE_NOOP("Alcedo",
-                      "This machine has an NVIDIA graphics card, but it does not meet Alcedo's "
-                      "CUDA runtime requirements. CUDA requires an NVIDIA graphics driver with "
-                      "CUDA %1 or newer.\n\n%2\n\nAlcedo will use %3 instead."),
-    QT_TRANSLATE_NOOP("Alcedo",
-                      "CUDA acceleration is not supported on this machine because no NVIDIA "
-                      "graphics card was detected.\n\nAlcedo will use %1 instead."),
     QT_TRANSLATE_NOOP("Alcedo", "Unknown accelerator backend."),
     QT_TRANSLATE_NOOP("Alcedo", "Selected accelerator backend is unavailable."),
     QT_TRANSLATE_NOOP("Alcedo", "Failed to switch accelerator backend: %1"),
@@ -344,8 +333,6 @@ void ProjectModule::StartAcceleratorPreparation() { StartOpenClPreparationIfNeed
 void ProjectModule::InitializeAcceleratorSettings() {
   const QString stored_key = QSettings{}.value(QLatin1String(kAcceleratorBackendKey)).toString();
   const auto    stored_preference = AcceleratorPreferenceFromKey(stored_key);
-  const bool    stored_cuda_preference =
-      stored_preference.has_value() && *stored_preference == AcceleratorBackendPreference::CUDA;
 
 #if defined(__APPLE__)
   metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
@@ -363,69 +350,6 @@ void ProjectModule::InitializeAcceleratorSettings() {
       editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
   // A build with Vulkan starts every session on Vulkan, with no second backend (#1284, #1409).
   accelerator_is_vulkan_only_ = editor_rhi::VulkanStartsEverySession();
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  const auto cuda_support = cuda::CheckDriverSupport();
-  // CUDA is deprecated and not the default from VK19, so the CUDA notice is for a saved CUDA
-  // choice only. A saved CUDA fallback of a Vulkan start is not offered when CUDA is unavailable.
-  if (!cuda_backend_available_ && stored_cuda_preference && !accelerator_is_vulkan_only_) {
-    const QString fallback_backend =
-        opencl_backend_available_ ? QStringLiteral("OpenCL")
-                                  : AcceleratorPreferenceLabel(AcceleratorBackendPreference::CPU);
-
-    if (cuda_support.nvidia_adapter_detected) {
-      accelerator_warning_id_ = QStringLiteral("cuda-driver:%1:%2:%3")
-                                    .arg(static_cast<int>(cuda_support.status))
-                                    .arg(cuda_support.detected_cuda_driver_version)
-                                    .arg(cuda::kMinimumSupportedCudaDriverVersion);
-      const QString required_version =
-          QString::fromStdString(cuda::FormatCudaVersion(cuda::kMinimumSupportedCudaDriverVersion));
-      const QString detected_version = QString::fromStdString(
-          cuda::FormatCudaVersion(cuda_support.detected_cuda_driver_version));
-
-      QString detail;
-      switch (cuda_support.status) {
-        case cuda::DriverSupportStatus::kDriverTooOld:
-          detail = PL_TEXT("Detected CUDA driver compatibility: %1.", detected_version).Render();
-          break;
-        case cuda::DriverSupportStatus::kDriverUnavailable:
-          detail = PL_TEXT("No usable NVIDIA CUDA driver was detected.").Render();
-          break;
-        case cuda::DriverSupportStatus::kQueryFailed:
-          detail = PL_TEXT("Failed to query the installed NVIDIA CUDA driver.").Render();
-          break;
-        case cuda::DriverSupportStatus::kSupported:
-          break;
-      }
-      if (!cuda_support.detail.empty()) {
-        const QString raw_detail = QString::fromStdString(cuda_support.detail);
-        detail = detail.isEmpty() ? raw_detail : detail + QStringLiteral("\n") + raw_detail;
-      }
-
-      accelerator_warning_text_ = PL_TEXT(
-          "This machine has an NVIDIA graphics card, but it does not meet Alcedo's CUDA "
-          "runtime requirements. CUDA requires an NVIDIA graphics driver with CUDA %1 or newer.\n\n"
-          "%2\n\nAlcedo will use %3 instead.",
-          required_version, detail, fallback_backend);
-    } else {
-      accelerator_warning_id_   = QStringLiteral("cuda-no-nvidia");
-      accelerator_warning_text_ = PL_TEXT(
-          "CUDA acceleration is not supported on this machine because no NVIDIA graphics card was "
-          "detected.\n\nAlcedo will use %1 instead.",
-          fallback_backend);
-    }
-
-    if (stored_cuda_preference) {
-      const QString stored_cuda_warning =
-          PL_TEXT("The saved CUDA accelerator setting is unavailable. Alcedo will use %1 instead.",
-                  fallback_backend)
-              .Render();
-      accelerator_warning_text_ =
-          accelerator_warning_text_.IsEmpty()
-              ? PL_TEXT("%1", stored_cuda_warning)
-              : PL_TEXT("%1\n\n%2", accelerator_warning_text_.Render(), stored_cuda_warning);
-    }
-  }
-#endif
 #endif
   RebuildAcceleratorOptions();
 

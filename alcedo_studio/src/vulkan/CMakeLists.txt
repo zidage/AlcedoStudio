@@ -257,11 +257,9 @@ set(_alcedo_vulkan_context_sources
 )
 
 # VulkanContext is a process singleton. It has one link form on each platform (#1413), the rule
-# of AlcedoLog in utils/CMakeLists.txt: a DLL on Windows, static elsewhere. On Windows a
-# first-party target can be a DLL (EditPipeline and the other def_cuda_library targets with
-# ALCEDO_BUILD_CUDA_DLLS), and a static VulkanContext would then give that DLL and the executable
-# a copy each. One DLL gives one copy with or without the other DLLs. Other platforms build every
-# first-party target static, so the executable holds the one copy.
+# of AlcedoLog in utils/CMakeLists.txt: a DLL on Windows, static elsewhere. One DLL gives one copy
+# whatever other first-party DLL links it. Other platforms build every first-party target static,
+# so the executable holds the one copy.
 if(WIN32)
     def_library(VulkanContext
         TYPE SHARED
@@ -270,7 +268,8 @@ if(WIN32)
         PRIVATE_DEPS volk::volk AlcedoLog Sha256Digest
     )
     set_target_properties(VulkanContext PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    # Same /GL- note as def_cuda_library: the CMake export scan needs regular COFF.
+    # CMake cannot extract an automatic .def from MSVC /GL objects: the export scan needs regular
+    # COFF. A DLL is already an optimization boundary.
     target_compile_options(VulkanContext PRIVATE
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>>:/GL->
     )

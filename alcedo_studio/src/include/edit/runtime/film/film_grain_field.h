@@ -41,11 +41,7 @@
 #define FILM_GRAIN_FIELD_PARAMS  constant
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define FILM_GRAIN_FIELD_INLINE static __host__ __device__ inline
-#else
 #define FILM_GRAIN_FIELD_INLINE static inline
-#endif
 #define FILM_GRAIN_FIELD_UINT  unsigned int
 #define FILM_GRAIN_FIELD_LOG   logf
 #define FILM_GRAIN_FIELD_SQRT  sqrtf

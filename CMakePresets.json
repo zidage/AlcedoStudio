@@ -17,7 +17,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -37,7 +36,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -59,7 +57,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
@@ -79,7 +76,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -96,7 +92,6 @@
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
@@ -110,7 +105,6 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
@@ -125,7 +119,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
@@ -142,7 +135,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
@@ -160,7 +152,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -180,7 +171,6 @@
       "binaryDir": "${sourceDir}/build/macos-debug-tsan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -200,7 +190,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
@@ -224,7 +213,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
-        "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",

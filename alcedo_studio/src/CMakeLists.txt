@@ -32,7 +32,6 @@ add_subdirectory(nn)
 
 add_subdirectory(vulkan)
 
-add_subdirectory(cuda)
 
 add_subdirectory(metal)
 

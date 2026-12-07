@@ -12,9 +12,7 @@ namespace alcedo {
 
 namespace {
 auto DefaultGpuBackend() -> GpuBackendKind {
-#ifdef HAVE_CUDA
-  return GpuBackendKind::CUDA;
-#elif defined(HAVE_METAL)
+#if defined(HAVE_METAL)
   return GpuBackendKind::Metal;
 #else
   return GpuBackendKind::None;
@@ -31,25 +29,6 @@ auto ResolveGpuBackend(GpuBackendKind backend) -> GpuBackendKind {
   return backend == GpuBackendKind::None ? DefaultGpuBackend() : backend;
 }
 }  // namespace
-
-#ifdef HAVE_CUDA
-GpuImageWrapper::GpuImageWrapper(cv::cuda::GpuMat&& image)
-    : backend_(GpuBackendKind::CUDA), cuda_image_(std::move(image)) {}
-
-auto GpuImageWrapper::GetCUDAImage() -> cv::cuda::GpuMat& {
-  if (backend_ != GpuBackendKind::CUDA) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not CUDA.");
-  }
-  return cuda_image_;
-}
-
-auto GpuImageWrapper::GetCUDAImage() const -> const cv::cuda::GpuMat& {
-  if (backend_ != GpuBackendKind::CUDA) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not CUDA.");
-  }
-  return cuda_image_;
-}
-#endif
 
 #ifdef HAVE_METAL
 GpuImageWrapper::GpuImageWrapper(metal::MetalImage&& image)
@@ -74,10 +53,6 @@ auto GpuImageWrapper::Backend() const -> GpuBackendKind { return backend_; }
 
 auto GpuImageWrapper::Empty() const -> bool {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.empty();
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       return metal_image_.Empty();
@@ -91,10 +66,6 @@ auto GpuImageWrapper::Empty() const -> bool {
 
 auto GpuImageWrapper::Width() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.cols;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       return static_cast<int>(metal_image_.Width());
@@ -108,10 +79,6 @@ auto GpuImageWrapper::Width() const -> int {
 
 auto GpuImageWrapper::Height() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.rows;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       return static_cast<int>(metal_image_.Height());
@@ -125,10 +92,6 @@ auto GpuImageWrapper::Height() const -> int {
 
 auto GpuImageWrapper::Type() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.type();
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       return metal::MetalImage::CVTypeFromPixelFormat(metal_image_.Format());
@@ -147,11 +110,6 @@ void GpuImageWrapper::Create(int width, int height, int type, GpuBackendKind bac
     backend_ = resolved_backend;
   }
   switch (resolved_backend) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.create(height, width, type);
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_.Create(static_cast<uint32_t>(width), static_cast<uint32_t>(height),
@@ -172,11 +130,6 @@ void GpuImageWrapper::Upload(const cv::Mat& cpu_data, GpuBackendKind backend) {
     backend_ = resolved_backend;
   }
   switch (resolved_backend) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.upload(cpu_data);
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_.Upload(cpu_data);
@@ -191,11 +144,6 @@ void GpuImageWrapper::Upload(const cv::Mat& cpu_data, GpuBackendKind backend) {
 
 void GpuImageWrapper::Download(cv::Mat& cpu_data) const {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.download(cpu_data);
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_.Download(cpu_data);
@@ -217,11 +165,6 @@ void GpuImageWrapper::ShareFrom(const GpuImageWrapper& src) {
   Release();
   backend_ = src.backend_;
   switch (src.backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_ = src.cuda_image_;
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_ = src.metal_image_;
@@ -242,12 +185,6 @@ void GpuImageWrapper::CopyTo(GpuImageWrapper& dst) const {
   dst.Release();
   dst.backend_ = backend_;
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      dst.cuda_image_.create(cuda_image_.rows, cuda_image_.cols, cuda_image_.type());
-      cuda_image_.copyTo(dst.cuda_image_);
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_.CopyTo(dst.metal_image_);
@@ -268,11 +205,6 @@ void GpuImageWrapper::ConvertTo(GpuImageWrapper& dst, int type, double alpha, do
   dst.Release();
   dst.backend_ = backend_;
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.convertTo(dst.cuda_image_, type, alpha, beta);
-      return;
-#endif
 #ifdef HAVE_METAL
     case GpuBackendKind::Metal:
       metal_image_.ConvertTo(dst.metal_image_, metal::MetalImage::PixelFormatFromCVType(type),
@@ -287,9 +219,6 @@ void GpuImageWrapper::ConvertTo(GpuImageWrapper& dst, int type, double alpha, do
 }
 
 void GpuImageWrapper::Release() {
-#ifdef HAVE_CUDA
-  cuda_image_.release();
-#endif
 #ifdef HAVE_METAL
   metal_image_.Release();
 #endif
@@ -324,11 +253,6 @@ ImageBuffer::ImageBuffer(ImageBuffer&& other) noexcept
   other.gpu_data_valid_ = false;
   other.buffer_valid_   = false;
 }
-
-#ifdef HAVE_CUDA
-ImageBuffer::ImageBuffer(cv::cuda::GpuMat&& data)
-    : gpu_data_(std::move(data)), gpu_data_valid_(true) {}
-#endif
 
 #ifdef HAVE_METAL
 ImageBuffer::ImageBuffer(metal::MetalImage&& data)
@@ -379,22 +303,6 @@ auto ImageBuffer::GetBuffer() -> std::vector<uint8_t>& {
   }
   return *buffer_;
 }
-
-#ifdef HAVE_CUDA
-auto ImageBuffer::GetCUDAImage() -> cv::cuda::GpuMat& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetCUDAImage();
-}
-
-auto ImageBuffer::GetCUDAImage() const -> const cv::cuda::GpuMat& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetCUDAImage();
-}
-#endif
 
 #ifdef HAVE_METAL
 auto ImageBuffer::GetMetalImage() -> metal::MetalImage& {

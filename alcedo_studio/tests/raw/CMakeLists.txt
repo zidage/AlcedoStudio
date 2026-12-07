@@ -25,28 +25,6 @@ if(ALCEDO_METAL_ENABLED)
   alcedo_register_test_target(MetalRawOpsTest raw gpu)
 endif()
 
-# --- CUDA-guarded raw targets ---
-
-if(ALCEDO_CUDA_ENABLED AND ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST)
-  add_executable(CudaImageGeometryOpsTest ${ALCEDO_TEST_ROOT}/raw/cuda_image_geometry_ops_test.cpp)
-  target_include_directories(CudaImageGeometryOpsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(CudaImageGeometryOpsTest PRIVATE GTest::gtest_main RawProcessorOp EditRuntimeLens ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(CudaImageGeometryOpsTest TEST_PREFIX "CudaImageGeometryOpsTest.")
-  alcedo_register_test_target(CudaImageGeometryOpsTest raw gpu)
-endif()
-
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(CudaRawOpsTest ${ALCEDO_TEST_ROOT}/raw/cuda_raw_ops_test.cpp)
-  target_include_directories(CudaRawOpsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(CudaRawOpsTest PRIVATE GTest::gtest_main RawProcessorOp
-                                               CudaDemosaicNetEntry CUDA::cudart
-                                               ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(CudaRawOpsTest TEST_PREFIX "CudaRawOpsTest.")
-  alcedo_register_test_target(CudaRawOpsTest raw gpu)
-endif()
-
-# --- OpenCL + CUDA guarded raw targets ---
-
 # The Vulkan LMMSE Bayer demosaic against a host form of its equations, and its error against RCD.
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(VulkanLmmseDemosaicTest ${ALCEDO_TEST_ROOT}/raw/vulkan_lmmse_demosaic_test.cpp)

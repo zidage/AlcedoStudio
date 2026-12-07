@@ -14,11 +14,7 @@
 
 namespace alcedo {
 
-#if defined(__CUDACC__)
-#define ALCEDO_HD __host__ __device__
-#else
 #define ALCEDO_HD
-#endif
 
 enum class RawInputKind {
   BayerRaw,

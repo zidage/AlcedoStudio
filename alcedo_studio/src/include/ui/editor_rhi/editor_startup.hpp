@@ -9,10 +9,6 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-#include "ui/editor_rhi/cuda_adapter_discovery.hpp"
-#endif
-
 #include <QQuickWindow>
 
 class QVulkanInstance;
@@ -20,14 +16,10 @@ class QVulkanInstance;
 namespace alcedo::editor_rhi {
 
 struct EditorStartupDiagnostics {
-  EditorBackend backend = EditorBackend::Cuda;
+  EditorBackend backend = EditorBackend::Vulkan;
   std::string   backend_name;
   std::string   qt_graphics_api;
   std::string   adapter_description;
-  std::string   cuda_device_name;
-  int           cuda_device_index = -1;
-  std::string   cuda_luid;
-  std::string   dxgi_luid;
   std::string   notes;
 };
 
@@ -35,9 +27,6 @@ struct EditorStartupResult {
   bool                     ok = false;
   std::string              error;
   EditorStartupDiagnostics diagnostics{};
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  std::optional<CudaAdapterInfo> cuda_adapter;
-#endif
 };
 
 // Applies graphics API and platform interop setup before any QQuickWindow exists.
@@ -46,8 +35,6 @@ struct EditorStartupResult {
 // plugins are loaded, and before the first QQuickWindow / QQmlApplicationEngine load
 // that creates a window.
 //
-// On CUDA: discovers CUDA LUID, finds matching DXGI adapter, records adapter for
-// QQuickGraphicsDevice::fromAdapter on the first QQuickWindow.
 // On Vulkan: creates the Vulkan context with the display device (see PrepareVulkanEditorContext).
 // On Metal: selects the Phase 9-qualified Metal API and shared-texture path.
 [[nodiscard]] auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResult;
@@ -61,9 +48,8 @@ struct EditorStartupResult {
 // The part of the start of @p backend that needs no QGuiApplication (#1301), so a start reports a
 // failure of the backend before the application exists:
 // - Vulkan: PrepareVulkanEditorContext;
-// - CUDA (Windows): the CUDA adapter discovery and its DXGI adapter;
 // - Metal: nothing; its start needs the application.
-// The OpenCL backend is archived (#1414); its start reports that error.
+// The OpenCL and CUDA backends are archived (#1414, #1415); their start reports that error.
 // Returns the error, or an empty string. ApplyEditorBackendBeforeWindow repeats the checks.
 [[nodiscard]] auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string;
 

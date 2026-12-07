@@ -17,18 +17,6 @@
 #include "ui/editor_rhi/harness_fixtures.hpp"
 #include "ui/editor_rhi/harness_viewport_item.hpp"
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#include <cuda_runtime_api.h>
-#include <d3d11.h>
-#include <dxgi.h>
-#include <dxgi1_2.h>
-#include <wrl/client.h>
-#endif
-
 namespace alcedo::editor_rhi {
 
 class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
@@ -48,13 +36,6 @@ class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
     std::uintptr_t                      texture_handle = 0;
     std::shared_ptr<LeaseLifetimeToken> lifetime_token{};
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> d3d11_texture;
-    HANDLE                                  shared_handle   = nullptr;
-    cudaExternalMemory_t                    external_memory = nullptr;
-    cudaMipmappedArray_t                    mipmapped_array = nullptr;
-    cudaArray_t                             image_array     = nullptr;
-#endif
 #if defined(__APPLE__) && defined(HAVE_METAL)
     std::shared_ptr<const void> metal_texture_owner{};
 #endif
@@ -90,10 +71,6 @@ class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
   bool                        static_ready_ = false;
   QRhi*                       observed_rhi_ = nullptr;
 
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  ID3D11Device* d3d11_device_ = nullptr;
-  int           cuda_device_  = -1;
-#endif
 };
 
 }  // namespace alcedo::editor_rhi

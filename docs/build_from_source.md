@@ -11,7 +11,7 @@ This guide is synced with the current top-level `CMakeLists.txt` and `CMakePrese
 | CMake 3.21+ (preset minimum). | CMake 3.21+（preset 最低要求）。 |
 | Ninja and Git. | Ninja 和 Git。 |
 | Qt 6.3+ with deployment tools (`qt_generate_deploy_qml_app_script`). | Qt 6.3+，并且包含部署工具（`qt_generate_deploy_qml_app_script`）。 |
-| Windows: Visual Studio 2022 (MSVC x64), optional CUDA Toolkit 12.8+. | Windows：Visual Studio 2022（MSVC x64），可选 CUDA Toolkit 12.8+。 |
+| Windows: Visual Studio 2022 (MSVC x64). | Windows：Visual Studio 2022（MSVC x64）。 |
 | macOS: Xcode Command Line Tools and Homebrew dependencies. | macOS：Xcode Command Line Tools 和 Homebrew 依赖。 |
 
 Required Qt components from CMake:
@@ -48,8 +48,8 @@ git submodule update --init alcedo_studio/src/third_party/QuickQanava
 
 ## 3) Windows (MSVC + presets) / Windows（MSVC + 预设）
 
-Use the wrapper so MSVC/CUDA env vars are prepared first:
-先使用封装脚本注入 MSVC/CUDA 环境变量：
+Use the wrapper so MSVC env vars are prepared first:
+先使用封装脚本注入 MSVC 环境变量：
 
 ```powershell
 cmd /c scripts\msvc_env.cmd ...
@@ -300,8 +300,6 @@ Runtime resolution: Metal loads metallibs from the compile-time path first, then
 | Option | English | 中文 |
 | --- | --- | --- |
 | `ALCEDO_ENABLE_VULKAN` | Vulkan backend, the only product backend. Default ON. | Vulkan 后端，唯一的产品后端。默认 ON。 |
-| `ALCEDO_ENABLE_CUDA` | Deprecated CUDA backend. Default OFF; the code leaves the tree in a later phase (#1408). | 已弃用的 CUDA 后端。默认 OFF；代码在后续阶段移出（#1408）。 |
-| `ALCEDO_ENABLE_OPENCL` | Deprecated OpenCL backend. Default OFF; the code leaves the tree in a later phase (#1408). | 已弃用的 OpenCL 后端。默认 OFF；代码在后续阶段移出（#1408）。 |
 | `ALCEDO_ENABLE_METAL` | Deprecated Metal compute backend. Default OFF; the macOS editor display uses Metal without it. | 已弃用的 Metal 计算后端。默认 OFF；macOS 编辑器显示不依赖它使用 Metal。 |
 | `ALCEDO_BUILD_TESTS` | Build tests/demos. | 构建测试与示例。 |
 | `ALCEDO_DEPLOY_SOFTWARE_OPENGL` | Bundle `opengl32sw.dll` during Windows deploy. | Windows 部署时打包 `opengl32sw.dll`。 |

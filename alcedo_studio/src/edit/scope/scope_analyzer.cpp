@@ -14,12 +14,6 @@
 
 #include "color/color_encoding_catalog.hpp"
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime_api.h>
-
-#include "edit/scope/detail/scope_cuda_shared.cuh"
-#endif
-
 #ifdef HAVE_METAL
 #include "edit/scope/detail/scope_metal_shared.hpp"
 #endif
@@ -308,10 +302,6 @@ auto ReadVulkanCounts(const SharedGpuImageHandle& image, int width, int height)
 
 }  // namespace
 
-#ifdef HAVE_CUDA
-auto CreateCudaScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
-#endif
-
 #ifndef HAVE_METAL
 auto CreateMetalScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<NullScopeAnalyzer>();
@@ -326,9 +316,6 @@ auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 
 auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers;
-#ifdef HAVE_CUDA
-  analyzers.push_back(CreateCudaScopeAnalyzer());
-#endif
 #ifdef HAVE_METAL
   analyzers.push_back(CreateMetalScopeAnalyzer());
 #endif
@@ -534,43 +521,6 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   snapshot.session_epoch      = output.session_epoch;
   snapshot.display_generation = output.display_generation;
 
-#ifdef HAVE_CUDA
-  if (output.histogram_valid && output.histogram_buffer &&
-      output.histogram_buffer.backend == GpuBackend::Cuda) {
-    const auto* resource = static_cast<const scope::cuda_detail::CudaDeviceBufferResource*>(
-        output.histogram_buffer.resource.get());
-    if (resource && resource->device_ptr && output.histogram_bins > 0) {
-      std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
-      const size_t          expected_bytes = counts.size() * sizeof(uint32_t);
-      if (resource->size_bytes >= expected_bytes &&
-          cudaMemcpy(counts.data(), resource->device_ptr, expected_bytes, cudaMemcpyDeviceToHost) ==
-              cudaSuccess) {
-        snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
-      }
-    }
-  }
-
-  if (output.waveform_valid && output.waveform_image &&
-      output.waveform_image.backend == GpuBackend::Cuda) {
-    const auto* resource = static_cast<const scope::cuda_detail::CudaLinearImageResource*>(
-        output.waveform_image.resource.get());
-    if (resource && resource->device_ptr && output.waveform_width > 0 &&
-        output.waveform_height > 0) {
-      std::vector<float> rgba(static_cast<size_t>(output.waveform_width) *
-                                  static_cast<size_t>(output.waveform_height) * 4U,
-                              0.0f);
-      const size_t row_bytes = static_cast<size_t>(output.waveform_width) * sizeof(float) * 4U;
-      const auto   copy_status =
-          cudaMemcpy2D(rgba.data(), row_bytes, resource->device_ptr, resource->row_bytes, row_bytes,
-                       static_cast<size_t>(output.waveform_height), cudaMemcpyDeviceToHost);
-      if (copy_status == cudaSuccess) {
-        snapshot.waveform =
-            NormalizeWaveformToUnitRange(rgba, output.waveform_width, output.waveform_height);
-      }
-    }
-  }
-#endif
-
 #ifdef HAVE_METAL
   if (output.histogram_valid && output.histogram_buffer &&
       output.histogram_buffer.backend == GpuBackend::Metal) {
@@ -680,7 +630,7 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   }
 #endif
 
-#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_VULKAN)
+#if !defined(HAVE_METAL) && !defined(HAVE_VULKAN)
   (void)output;
 #endif
 

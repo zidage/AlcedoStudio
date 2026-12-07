@@ -150,18 +150,7 @@ auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string {
   switch (backend) {
     case EditorBackend::Vulkan:
       return PrepareVulkanEditorContext();
-    case EditorBackend::Cuda: {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-      const auto discovery = DiscoverCudaAdapters();
-      if (!discovery.ok || !discovery.preferred.has_value()) {
-        return discovery.error.empty() ? "CUDA adapter discovery failed" : discovery.error;
-      }
-      if (!FindDxgiAdapterForLuid(discovery.preferred->luid).has_value()) {
-        return "CUDA preferred device LUID has no matching DXGI adapter";
-      }
-#endif
-      return {};
-    }
+    case EditorBackend::Cuda:
     case EditorBackend::OpenCl:
     case EditorBackend::Metal:
       return {};
@@ -207,37 +196,8 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
 
   switch (backend) {
     case EditorBackend::Cuda: {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-      QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-
-      const auto discovery = DiscoverCudaAdapters();
-      if (!discovery.ok || !discovery.preferred.has_value()) {
-        result.error = discovery.error.empty() ? "CUDA adapter discovery failed" : discovery.error;
-        return result;
-      }
-      result.cuda_adapter = discovery.preferred;
-
-      const auto dxgi     = FindDxgiAdapterForLuid(discovery.preferred->luid);
-      if (!dxgi.has_value()) {
-        result.error = "CUDA preferred device LUID has no matching DXGI adapter";
-        return result;
-      }
-
-      result.diagnostics.cuda_device_index   = discovery.preferred->device_index;
-      result.diagnostics.cuda_device_name    = discovery.preferred->name;
-      result.diagnostics.cuda_luid           = DescribeLuid(discovery.preferred->luid);
-      result.diagnostics.dxgi_luid           = DescribeLuid(dxgi->luid);
-      result.diagnostics.adapter_description = dxgi->description;
-      result.diagnostics.notes =
-          "CUDA/D3D11 adapter LUID matched before first QQuickWindow; "
-          "bind via QQuickGraphicsDevice::fromAdapter on the window";
-      result.ok = true;
-      SetActiveEditorBackend(backend);
+      result.error = "The CUDA backend was removed; Vulkan is the only backend (#1408)";
       return result;
-#else
-      result.error = "CUDA backend requires Windows + HAVE_CUDA";
-      return result;
-#endif
     }
     case EditorBackend::OpenCl: {
       result.error = "The OpenCL backend was removed; Vulkan is the only backend (#1408)";
@@ -362,13 +322,6 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
     if (VulkanVblankUpdateGateEnabled()) {
       InstallVblankUpdateGate(window);
     }
-  }
-#endif
-#if defined(_WIN32) && defined(HAVE_CUDA)
-  if (startup.diagnostics.backend == EditorBackend::Cuda && startup.cuda_adapter.has_value()) {
-    const LUID& luid = startup.cuda_adapter->luid;
-    window->setGraphicsDevice(QQuickGraphicsDevice::fromAdapter(
-        static_cast<quint32>(luid.LowPart), static_cast<qint32>(luid.HighPart)));
   }
 #endif
 #if defined(__APPLE__) && defined(HAVE_VULKAN)
