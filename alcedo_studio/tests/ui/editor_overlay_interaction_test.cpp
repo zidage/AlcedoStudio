@@ -814,25 +814,16 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
   auto* sink = viewport.frameSink();
   ASSERT_NE(sink, nullptr);
 
-  const bool metal_present =
-      alcedo::editor_rhi::ActiveEditorBackend() == alcedo::editor_rhi::EditorBackend::Metal;
-
   // QualityBase full frame establishes the render reference (e.g. 4K preview).
   alcedo::FramePreviewMetadata quality_meta{};
   quality_meta.frame_role         = alcedo::FrameRole::QualityBase;
   quality_meta.preview_generation = 1;
   sink->BindFrameSubmission({quality_meta, alcedo::FramePresentationMode::ViewportTransformed});
   sink->EnsureSize(2048, 1536);
-  // CUDA/OpenCL: EnsureSize of a shared write target publishes render-ref size.
-  // Metal zero-copy: EnsureSize is presentation-viewport bookkeeping only;
-  // render-ref is published later from SubmitMetalFrame with the real texture.
-  if (metal_present) {
-    EXPECT_EQ(target_size_signals, 0);
-  } else {
-    EXPECT_EQ(target_size_signals, 1);
-    EXPECT_EQ(last_w, 2048);
-    EXPECT_EQ(last_h, 1536);
-  }
+  // EnsureSize of a shared write target publishes the render-reference size.
+  EXPECT_EQ(target_size_signals, 1);
+  EXPECT_EQ(last_w, 2048);
+  EXPECT_EQ(last_h, 1536);
 
   EditorInteractionController controller;
   controller.setViewportMetrics(800, 600, 1.0);
@@ -851,30 +842,19 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
   sink->EnsureSize(1600, 900);
 
   // Must not emit targetSizeRequested — render reference stays full-frame.
-  if (metal_present) {
-    EXPECT_EQ(target_size_signals, 1);
-  } else {
-    EXPECT_EQ(target_size_signals, 1);
-  }
+  EXPECT_EQ(target_size_signals, 1);
   EXPECT_EQ(last_w, 2048);
   EXPECT_EQ(last_h, 1536);
   EXPECT_EQ(controller.renderReferenceWidth(), 2048);
   EXPECT_EQ(controller.renderReferenceHeight(), 1536);
 
-  // CUDA/OpenCL track the detail write size for MapResourceForWrite.
-  // Metal does not allocate shared write slots; Detail EnsureSize must not
-  // overwrite the last full-frame bookkeeping size used for change detection.
-  if (metal_present) {
-    EXPECT_EQ(sink->GetWidth(), 2048);
-    EXPECT_EQ(sink->GetHeight(), 1536);
-  } else {
-    EXPECT_EQ(sink->GetWidth(), 1600);
-    EXPECT_EQ(sink->GetHeight(), 900);
-  }
+  // The sink tracks the detail write size for MapResourceForWrite.
+  EXPECT_EQ(sink->GetWidth(), 1600);
+  EXPECT_EQ(sink->GetHeight(), 900);
 }
 
 TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDetailTarget) {
-  DirectPresentQueue queue(EditorBackend::Cuda);
+  DirectPresentQueue queue;
   queue.InvalidateSessionEpoch(1, 42);
   queue.SetConsumerAvailable(true);
 
@@ -886,7 +866,6 @@ TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDe
     EXPECT_TRUE(prepared.need_create);
 
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
     native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
     native.writable_kind     = LeaseWritableResourceKind::CudaArray;
     native.native_handle     = handle;

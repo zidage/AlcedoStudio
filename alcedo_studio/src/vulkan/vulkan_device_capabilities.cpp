@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -186,6 +187,24 @@ auto FormatVulkanApiVersion(uint32_t api_version) -> std::string {
   return std::to_string(VK_API_VERSION_MAJOR(api_version)) + "." +
          std::to_string(VK_API_VERSION_MINOR(api_version)) + "." +
          std::to_string(VK_API_VERSION_PATCH(api_version));
+}
+
+auto FormatVulkanDriverVersion(uint32_t vendor_id, uint32_t version) -> std::string {
+  constexpr uint32_t kNvidia = 0x10DE;
+  constexpr uint32_t kIntel  = 0x8086;
+  char               text[48];
+  if (vendor_id == kNvidia) {
+    std::snprintf(text, sizeof(text), "%u.%u.%u.%u", (version >> 22) & 0x3ffU,
+                  (version >> 14) & 0xffU, (version >> 6) & 0xffU, version & 0x3fU);
+#ifdef _WIN32
+  } else if (vendor_id == kIntel) {
+    std::snprintf(text, sizeof(text), "%u.%u", version >> 14, version & 0x3fffU);
+#endif
+  } else {
+    std::snprintf(text, sizeof(text), "%u.%u.%u", VK_API_VERSION_MAJOR(version),
+                  VK_API_VERSION_MINOR(version), VK_API_VERSION_PATCH(version));
+  }
+  return text;
 }
 
 auto ReadVulkanDeviceCapabilities(VkPhysicalDevice physical_device) -> VulkanDeviceCapabilities {

@@ -152,17 +152,9 @@ qt_add_shaders(EditorRhiViewport "editor_rhi_viewport_shaders"
         "${ALCEDO_EDITOR_RHI_ROOT}/shaders/editor_viewport.frag"
 )
 
-set(EDITOR_RHI_HARNESS_VIEWPORT_SRCS
-    "${ALCEDO_EDITOR_RHI_ROOT}/harness_viewport_item.cpp"
-    "${ALCEDO_EDITOR_RHI_ROOT}/harness_viewport_renderer.cpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/harness_viewport_item.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/editor_rhi/harness_viewport_renderer.hpp"
-)
-
 def_library(EditorRhiHarnessLib
     SOURCES
         ${EDITOR_RHI_STARTUP_SRCS}
-        ${EDITOR_RHI_HARNESS_VIEWPORT_SRCS}
     PUBLIC_DEPS
         EditorRhiBackendTypes
         Qt6::Core
@@ -176,10 +168,6 @@ def_library(EditorRhiHarnessLib
 if(APPLE)
     set_source_files_properties(
         "${ALCEDO_EDITOR_RHI_ROOT}/editor_startup.cpp"
-        PROPERTIES LANGUAGE OBJCXX
-    )
-    set_source_files_properties(
-        "${ALCEDO_EDITOR_RHI_ROOT}/harness_viewport_renderer.cpp"
         PROPERTIES LANGUAGE OBJCXX
     )
     target_link_libraries(EditorRhiHarnessLib PRIVATE
@@ -196,16 +184,6 @@ endif()
 if(WIN32)
     target_link_libraries(EditorRhiHarnessLib PRIVATE d3d11 dxgi opengl32)
 endif()
-
-qt_add_shaders(EditorRhiHarnessLib "editor_rhi_harness_shaders"
-    PREFIX
-        "/shaders/editor_rhi"
-    BASE
-        "${ALCEDO_EDITOR_RHI_ROOT}/shaders"
-    FILES
-        "${ALCEDO_EDITOR_RHI_ROOT}/shaders/harness_image.vert"
-        "${ALCEDO_EDITOR_RHI_ROOT}/shaders/harness_image.frag"
-)
 
 add_executable(EditorRhiHarness
     "${ALCEDO_EDITOR_RHI_ROOT}/editor_rhi_harness_main.cpp"

@@ -174,7 +174,6 @@ TEST(DirectPresentSlotSelectionTest, FirstImageIsCreatedInThePreferredSlot) {
 
 auto Native(std::uintptr_t handle) -> DirectPresentQueue::SlotNative {
   DirectPresentQueue::SlotNative native;
-  native.backend           = EditorBackend::Cuda;
   native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
   native.writable_kind     = LeaseWritableResourceKind::CudaArray;
   native.native_handle     = handle;
@@ -198,7 +197,7 @@ void WriteReady(DirectPresentQueue& queue, int slot, std::uint64_t request_id) {
 TEST(DirectPresentSlotSelectionTest, QueueReplacesTheReadyFrameOfTheSameRoleOnly) {
   constexpr std::uint64_t kEpoch = 1;
   constexpr std::uint64_t kImage = 42;
-  DirectPresentQueue      queue(EditorBackend::Cuda);
+  DirectPresentQueue      queue;
   queue.SetConsumerAvailable(true);
   ASSERT_TRUE(queue.PublishCreatedSlot(0, kWidth, kHeight, Native(0x1000), kEpoch, kImage));
   ASSERT_TRUE(queue.PublishCreatedSlot(1, kWidth, kHeight, Native(0x2000), kEpoch, kImage));

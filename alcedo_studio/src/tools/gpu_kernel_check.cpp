@@ -86,26 +86,6 @@ void RunStartCheckTestFault() {
   }
 }
 
-// The driver version of `VkPhysicalDeviceProperties::driverVersion` in the form of the vendor:
-// NVIDIA 10.8.8.6 bits, Intel on Windows 18.14 bits, others the Vulkan version form.
-auto FormatVulkanDriverVersion(uint32_t vendor_id, uint32_t version) -> std::string {
-  constexpr uint32_t kNvidia = 0x10DE;
-  constexpr uint32_t kIntel  = 0x8086;
-  char               text[48];
-  if (vendor_id == kNvidia) {
-    std::snprintf(text, sizeof(text), "%u.%u.%u.%u", (version >> 22) & 0x3ffU,
-                  (version >> 14) & 0xffU, (version >> 6) & 0xffU, version & 0x3fU);
-#ifdef _WIN32
-  } else if (vendor_id == kIntel) {
-    std::snprintf(text, sizeof(text), "%u.%u", version >> 14, version & 0x3fffU);
-#endif
-  } else {
-    std::snprintf(text, sizeof(text), "%u.%u.%u", VK_API_VERSION_MAJOR(version),
-                  VK_API_VERSION_MINOR(version), VK_API_VERSION_PATCH(version));
-  }
-  return text;
-}
-
 // Creates the pipeline of each kernel of the kernel folder that the application uses: the
 // packaged folder next to the executable when it has an asset list, else the build folder. Then
 // renders the built-in Bayer image through the Develop pass (the Vulkan start check, #1302).
@@ -131,7 +111,7 @@ void VerifyVulkan(const QString& bin, const QString& pipeline_cache_folder) {
   // A copy: VulkanContext::Destroy below ends the capabilities of the context.
   const std::string device_name = capabilities.name;
   const std::string driver =
-      FormatVulkanDriverVersion(capabilities.vendor_id, capabilities.driver_version);
+      vk::FormatVulkanDriverVersion(capabilities.vendor_id, capabilities.driver_version);
   std::cout << "Vulkan device=" << capabilities.name << " driver=" << driver
             << " api=" << vk::FormatVulkanApiVersion(capabilities.api_version)
             << " kernels=" << folder.folder.string() << std::endl;

@@ -240,12 +240,12 @@ TEST_F(VulkanScopeProbeTest, DefaultAnalyzerReadsTheProbeOfAVulkanFrame) {
                   });
 }
 
-// A frame that the analyzer did not stage (another backend) has no probe values and no copy.
+// A frame that the analyzer did not stage (no Vulkan image) has no probe values and no copy.
 TEST_F(VulkanScopeProbeTest, FrameThatTheAnalyzerDidNotStageReadsNothing) {
   auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
   frame.image =
-      SharedGpuImageHandle{GpuBackend::OpenCL,        std::make_shared<int>(1),          4, 4, 0,
+      SharedGpuImageHandle{GpuBackend::None,          std::make_shared<int>(1),          4, 4, 0,
                            FramePixelFormat::RGBA32F, FrameWriteTargetType::LinearBuffer};
   frame.width  = 4;
   frame.height = 4;

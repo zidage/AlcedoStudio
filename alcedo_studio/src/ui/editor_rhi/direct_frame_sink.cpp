@@ -12,7 +12,6 @@
 #include <utility>
 
 #include "edit/scope/scope_analyzer.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
@@ -34,10 +33,7 @@ auto SuspendedMapping() -> FrameWriteMapping {
 DirectFrameSink::DirectFrameSink(EditorViewportItem* item, int photo_slot)
     : item_(item), photo_slot_(photo_slot) {}
 
-DirectFrameSink::~DirectFrameSink() {
-  ClearMappedSlot();
-  ClearPendingImportedFrames();
-}
+DirectFrameSink::~DirectFrameSink() { ClearMappedSlot(); }
 
 auto DirectFrameSink::Queue() const -> DirectPresentQueue* {
   return item_ != nullptr ? item_->photoSlotQueue(photo_slot_).get() : nullptr;
@@ -61,13 +57,6 @@ auto DirectFrameSink::LayerIndexForRole(FrameRole role) -> std::size_t {
     default:
       return 0;
   }
-}
-
-auto DirectFrameSink::IsMetalPresentPath() const -> bool {
-  if (Queue() == nullptr) {
-    return ActiveEditorBackend() == EditorBackend::Metal;
-  }
-  return Queue()->backend() == EditorBackend::Metal;
 }
 
 void DirectFrameSink::ClearMappedSlot() {
@@ -207,9 +196,8 @@ auto DirectFrameSink::ReserveWritableSlot(int width, int height) -> std::optiona
               height);
     return std::nullopt;
   }
-  qCInfo(editorPresentLog,
-         "[EditorPresent] producer acquired native target %dx%d slot=%d backend=%s", width, height,
-         *slot, ToString(queue->backend()));
+  qCInfo(editorPresentLog, "[EditorPresent] producer acquired native target %dx%d slot=%d",
+         width, height, *slot);
   return slot;
 }
 
@@ -219,7 +207,6 @@ void DirectFrameSink::EnsureSize(int width, int height) {
   }
   const std::uint64_t session_epoch    = SessionEpoch();
   const std::uint64_t image_identity   = ImageIdentity();
-  const bool          metal_present    = IsMetalPresentPath();
   bool                emit_target_size = false;
   std::uint64_t       request_id       = 0;
   FrameRole           frame_role       = FrameRole::InteractivePrimary;
@@ -244,20 +231,10 @@ void DirectFrameSink::EnsureSize(int width, int height) {
       request_id = bound_submission_.metadata.presentation_request_id;
       frame_role = bound_submission_.metadata.frame_role;
     }
-    // Metal zero-copy: production EnsureSize uses the presentation *viewport*
-    // size, not the pipeline MTLTexture size. Emitting that as the render
-    // reference rewrites zoom/pan math to the viewport aspect and causes FIT
-    // snaps / ROI thrash when a real frame arrives. Publish render-reference
-    // geometry from SubmitMetalFrame with the real texture size instead.
-    emit_target_size = geometry_changed && is_render_reference && !metal_present;
-    // CUDA/OpenCL track the requested write size here. Metal must wait for
-    // SubmitMetalFrame: updating width_/height_ before the actual MTLTexture arrives makes that
-    // submission look unchanged and suppresses the render-reference notification needed by
-    // zoom, pan, and ROI routing.
-    if (!metal_present) {
-      width_  = width;
-      height_ = height;
-    }
+    emit_target_size = geometry_changed && is_render_reference;
+    // The requested write size of the target.
+    width_  = width;
+    height_ = height;
     last_sized_session_epoch_  = session_epoch;
     last_sized_image_identity_ = image_identity;
   }
@@ -277,14 +254,6 @@ void DirectFrameSink::EnsureSize(int width, int height) {
           item->notePhotoSlotRenderReferenceSize(slot, width, height);
         },
         connection);
-  }
-
-  // Metal presents by importing the pipeline's own MTLTexture (SubmitMetalFrame).
-  // Shared-slot allocation is CUDA/Vulkan only — skip the failed handshake.
-  if (metal_present) {
-    std::lock_guard lock(mutex_);
-    prepared_slot_index_ = -1;
-    return;
   }
 
   auto            slot = ReserveWritableSlot(width, height);
@@ -331,10 +300,8 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
         return SuspendedMapping();
       }
       qCWarning(editorPresentLog,
-                "[EditorPresent] MapResourceForWrite: no writable slot %dx%d domain=%d "
-                "active_backend=%s queue_backend=%s",
-                width, height, static_cast<int>(preferred_domain), ToString(ActiveEditorBackend()),
-                ToString(Queue()->backend()));
+                "[EditorPresent] MapResourceForWrite: no writable slot %dx%d domain=%d", width,
+                height, static_cast<int>(preferred_domain));
       return {};
     }
     slot_index = *reserved;
@@ -370,7 +337,6 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
 
   // Synthetic lease for the producer acquire helpers.
   WritableTargetLease lease;
-  lease.backend           = begun->native.backend;
   lease.handle_kind       = begun->native.handle_kind;
   lease.writable_kind     = begun->native.writable_kind;
   lease.dimensions        = {begun->width, begun->height};
@@ -449,7 +415,6 @@ void DirectFrameSink::UnmapResource() {
   auto snap = Queue()->SlotAt(slot_index);
   if (snap.has_value()) {
     WritableTargetLease lease;
-    lease.backend           = snap->native.backend;
     lease.handle_kind       = snap->native.handle_kind;
     lease.writable_kind     = snap->native.writable_kind;
     lease.dimensions        = {snap->width, snap->height};
@@ -567,45 +532,6 @@ void DirectFrameSink::SubmitFinalDisplayFrame(const FinalDisplayFrameView& frame
   (void)frame;
 }
 
-auto DirectFrameSink::DrainPendingImportedFrames(std::uint64_t session_epoch,
-                                                 std::uint64_t image_identity)
-    -> std::vector<ImportedGpuFrame> {
-  std::lock_guard               lock(mutex_);
-  std::vector<ImportedGpuFrame> out;
-  out.reserve(pending_imported_.size());
-  for (auto& slot : pending_imported_) {
-    if (!slot.has_value() || !slot->valid()) {
-      slot.reset();
-      continue;
-    }
-    if (session_epoch != 0 && slot->session_epoch != 0 && slot->session_epoch != session_epoch) {
-      slot.reset();
-      continue;
-    }
-    if (image_identity != 0 && slot->image_identity != 0 &&
-        slot->image_identity != image_identity) {
-      slot.reset();
-      continue;
-    }
-    out.push_back(std::move(*slot));
-    slot.reset();
-  }
-  return out;
-}
-
-void DirectFrameSink::ClearPendingImportedFrames() {
-  std::lock_guard lock(mutex_);
-  for (auto& slot : pending_imported_) {
-    slot.reset();
-  }
-}
-
-auto DirectFrameSink::HasPendingImportedFrame() const -> bool {
-  std::lock_guard lock(mutex_);
-  return std::any_of(pending_imported_.begin(), pending_imported_.end(),
-                     [](const auto& slot) { return slot.has_value(); });
-}
-
 auto DirectFrameSink::GetWidth() const -> int {
   std::lock_guard lock(mutex_);
   return width_;
@@ -634,12 +560,6 @@ void DirectFrameSink::SetViewState(const ViewerViewState& state) {
 auto DirectFrameSink::HasWritableTargetForNextFrame() const -> bool {
   if (!item_) {
     return false;
-  }
-  // Metal does not pre-allocate shared write targets; a submit is always possible
-  // once geometry is known and the consumer is live.
-  if (IsMetalPresentPath()) {
-    std::lock_guard lock(mutex_);
-    return width_ > 0 && height_ > 0;
   }
   if (Queue() == nullptr) {
     return false;

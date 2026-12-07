@@ -41,8 +41,11 @@ Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
 - A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
   implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
   names the operator and the backend; it does not use a substitute.
-- A start uses one backend: Vulkan in a build with Vulkan, or the backend that `--editor-backend`
-  names (#1409). A start that fails (the Vulkan start check, the Vulkan context, the Qt Quick device
+- A start uses Vulkan, the one backend value (#1409, #1417): `EditorBackend` is gone, and
+  `AcceleratorBackendPreference`, `GpuBackendKind`, and the scope `GpuBackend` name Vulkan and an
+  empty value only. No command line option or stored setting selects a backend; the start removes
+  the stored `gpu/acceleratorBackend` of older versions (`RemoveRetiredBackendChoice`). A start
+  that fails (the Vulkan start check, the Vulkan context, the Qt Quick device
   of the window) reports the real error with the log file and the link to the last release with
   the CUDA, OpenCL, and Metal backends, and ends with a nonzero exit code; the headless host returns
   the error record to its caller. No start tries a second backend, and no start override or
@@ -66,8 +69,8 @@ Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
   Print, which shows through ALDRT) fails before any GPU start with the error
   `ALDRT is not implemented on <backend>.`; it does not render ACES 2.0 or another substitute.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
-  the value of an executor or a service that a test creates without a backend (OpenCL, then CUDA
-  on Windows). The application always passes the backend of the start. It is to be removed (#488);
+  the value of an executor or a service that a test creates without a backend (Vulkan when its
+  context starts). The application always passes the backend of the start. It is to be removed (#488);
   do not build new code or tests on it. A test that renders a default document (ALDRT) uses
   `test::kDefaultDocumentRenderBackend` (Vulkan) from `tests/support/default_document_render_backend.hpp`;
   a test of a backend without ALDRT renders a document from

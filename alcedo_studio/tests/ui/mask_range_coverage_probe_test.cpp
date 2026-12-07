@@ -175,8 +175,7 @@ TEST_F(MaskRangeCoverageProbeTest, ProbeChangesNoPhotoPixelAndNoResultKey) {
 /// 3D LUT), and Grade 2 is a clean Grade.
 auto MakeOrangeFirstGradeDocument() -> PipelineDocument {
   auto       document = multi_grade_test::MakeIdentityGradeDocument();
-  const auto cube     = std::filesystem::absolute("build/tmp/mask_range_probe/" +
-                                                  std::string{ToString(g_backend)} + "/orange.cube");
+  const auto cube     = std::filesystem::absolute("build/tmp/mask_range_probe/vulkan/orange.cube");
   multi_grade_test::WriteConstantRgbCube(cube, 0.62f, 0.38f, 0.12f);
   multi_grade_test::GradeAdjustment<LmtModel>(document, kPrimaryGrade, type_ids::Lmt())
       .SetCubePath(cube.string());

@@ -78,18 +78,6 @@ auto InstalledVersion() -> QString {
       PipelineExecutor::ProcessAiDenoiseSession()->InstalledModelVersion());
 }
 
-/// The editor backend of the in-process host on this platform.
-auto PlatformEditorBackend() -> std::optional<editor_rhi::EditorBackend> {
-  for (const auto backend : {editor_rhi::EditorBackend::Cuda, editor_rhi::EditorBackend::Metal,
-                             editor_rhi::EditorBackend::OpenCl}) {
-    if (editor_rhi::IsBackendSupportedOnThisPlatform(backend) &&
-        editor_rhi::IsBackendAvailableInThisBuild(backend)) {
-      return backend;
-    }
-  }
-  return std::nullopt;
-}
-
 class AutomationDenoiseCommandsTest : public ui::test::ApplicationModuleHostTestFixture {
  protected:
   auto Folder() const -> QString { return ui::test::PathToQString(temp_dir_); }
@@ -98,18 +86,17 @@ class AutomationDenoiseCommandsTest : public ui::test::ApplicationModuleHostTest
   /// RAW file (a Bayer Sony ARW), and opens it in the editor. Returns false with a test failure
   /// or a skip.
   auto OpenCiPhoto(InProcessAutomationSession& session) -> bool {
-    const auto backend = PlatformEditorBackend();
-    if (!backend.has_value()) {
+    if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
       ADD_FAILURE() << "this build has no editor backend";
       return false;
     }
-    const QString backend_error = StartHeadlessEditorBackend(*backend);
+    const QString backend_error = StartHeadlessEditorBackend();
     if (!backend_error.isEmpty()) {
       ADD_FAILURE() << backend_error.toStdString();
       return false;
     }
     session.host().project()->SetRuntimeAcceleratorPreference(
-        HeadlessAcceleratorPreference(*backend));
+        AcceleratorBackendPreference::Vulkan);
     if (!session.host().editor_session()->BindHeadlessPresentationSink(&sink_, 1280, 720)) {
       ADD_FAILURE() << "the headless sink was not bound";
       return false;

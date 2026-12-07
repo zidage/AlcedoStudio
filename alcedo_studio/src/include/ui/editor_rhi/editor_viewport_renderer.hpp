@@ -19,7 +19,6 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_layer.hpp"
@@ -106,7 +105,6 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   void               connectFrameEnd(QQuickWindow* window);
   void               fulfillTargetRequests(PhotoSlotState& slot);
   void               consumeDirectFrames(PhotoSlotState& slot);
-  void               consumeImportedGpuFrames(PhotoSlotState& slot);
   [[nodiscard]] auto selectedPrimaryLayer(const PhotoSlotState& slot) const -> const LayerState*;
   [[nodiscard]] auto selectedDetailLayer(const PhotoSlotState& slot) const -> const LayerState*;
   [[nodiscard]] auto hasVisibleDetailPatch(const PhotoSlotState& slot) const -> bool;
@@ -138,7 +136,6 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   // submitted QRhi frames (VulkanLeaseAdapter::NoteRendererFrameSubmitted).
   QMetaObject::Connection                               frame_end_connection_;
   QQuickWindow*                                         frame_end_window_ = nullptr;
-  EditorBackend                        backend_                  = EditorBackend::Cuda;
   QRhi*                                rhi_                      = nullptr;
   bool                                 content_dirty_            = false;
   std::string                          target_error_;

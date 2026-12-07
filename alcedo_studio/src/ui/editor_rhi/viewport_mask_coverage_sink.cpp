@@ -38,7 +38,6 @@ auto ImageChangedMapping() -> FrameWriteMapping {
 auto SlotLease(const DirectPresentQueue::SlotSnapshot& slot, LeaseFrameLayer layer)
     -> WritableTargetLease {
   WritableTargetLease lease;
-  lease.backend           = slot.native.backend;
   lease.handle_kind       = slot.native.handle_kind;
   lease.writable_kind     = slot.native.writable_kind;
   lease.layer             = layer;

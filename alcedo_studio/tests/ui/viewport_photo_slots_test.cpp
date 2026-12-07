@@ -25,7 +25,6 @@
 #include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
@@ -228,8 +227,6 @@ constexpr int           kHeight = 48;
 class ViewportPhotoSlotRoutingTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    // Shared targets (CUDA) are the path that maps a write target of a slot queue.
-    SetActiveEditorBackend(EditorBackend::Cuda);
     viewport_ = std::make_unique<EditorViewportItem>();
     viewport_->setPhotoSlotImageIdentity(0, kImageA);
     viewport_->setPhotoSlotSessionEpoch(0, kEpochA);
@@ -251,7 +248,6 @@ class ViewportPhotoSlotRoutingTest : public ::testing::Test {
     const auto prepared = Queue(slot).PrepareWrite(kWidth, kHeight, epoch, image);
     ASSERT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
     native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
     native.writable_kind     = LeaseWritableResourceKind::CudaArray;
     native.native_handle     = native_handle;

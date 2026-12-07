@@ -1674,6 +1674,18 @@
         <translation>CPU</translation>
     </message>
     <message>
+        <source>Not run at this start</source>
+        <translation>本次启动未运行</translation>
+    </message>
+    <message>
+        <source>Passed for this driver and Alcedo version</source>
+        <translation>已通过（此驱动与 Alcedo 版本）</translation>
+    </message>
+    <message>
+        <source>Passed at this start</source>
+        <translation>本次启动已通过</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>Auto</source>
         <translation>自动</translation>
@@ -9012,6 +9024,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Try Vulkan Again</source>
         <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Driver version</source>
+        <translation>驱动版本</translation>
+    </message>
+    <message>
+        <source>Start check</source>
+        <translation>启动检查</translation>
     </message>
     <message>
         <source>Language / Theme</source>

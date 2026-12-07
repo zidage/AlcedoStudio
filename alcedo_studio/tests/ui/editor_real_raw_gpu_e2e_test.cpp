@@ -37,14 +37,6 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 namespace alcedo::ui::test {
 namespace {
 
-// A RAW document has ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
-#if defined(HAVE_VULKAN)
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Vulkan;
-#elif defined(__APPLE__)
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
-#else
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;
-#endif
 editor_rhi::EditorStartupResult g_startup{};
 
 auto                            MainQmlUrl() -> QUrl {
@@ -111,15 +103,8 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
   }
 
   ApplicationModuleHost host;
-  // Match production main.cpp: RHI backend and pipeline accelerator must agree
-  // or DirectFrameSink rejects the present mapping of the other backend.
-  if (g_backend == editor_rhi::EditorBackend::Vulkan) {
-    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
-  } else if (g_backend == editor_rhi::EditorBackend::Cuda) {
-    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
-  } else if (g_backend == editor_rhi::EditorBackend::Metal) {
-    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Metal);
-  }
+  // Match production main.cpp: the pipeline accelerator is the Vulkan backend of the display.
+  host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
   ASSERT_TRUE(CreateTestProject(host));
   host.import_export()->StartImport(PathsToQStringList(raw_files));
   WaitForImportFinished(host);
@@ -370,12 +355,8 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
 
     EXPECT_EQ(viewport->lastPresentedSessionEpoch(), viewport->sessionEpoch());
     EXPECT_EQ(viewport->imageIdentity(), key.image_id);
-    // CUDA/OpenCL keep renderer-owned interop targets in DirectPresentQueue slots.
-    // Metal imports the completed producer texture directly, so a composed Metal
-    // frame intentionally has no queue-owned native target to count.
-    if (g_backend != editor_rhi::EditorBackend::Metal) {
-      EXPECT_GT(viewport->liveTargetCount(), 0);
-    }
+    // The renderer owns the Vulkan targets in DirectPresentQueue slots.
+    EXPECT_GT(viewport->liveTargetCount(), 0);
     EXPECT_TRUE(viewport->presentationAvailable());
   }
 
@@ -408,18 +389,8 @@ int main(int argc, char** argv) {
   alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
 
-  const QByteArray requested = qgetenv("ALCEDO_TEST_EDITOR_BACKEND").toLower();
-  if (requested == "metal") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Metal;
-  } else if (requested == "cuda") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Cuda;
-  } else if (requested == "vulkan") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Vulkan;
-  }
-
   QApplication app(argc, argv);
-  alcedo::ui::test::g_startup =
-      alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(alcedo::ui::test::g_backend);
+  alcedo::ui::test::g_startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

@@ -44,24 +44,11 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
 #endif
 }
 
-// macOS renders with Metal or Vulkan (user decision 2026-11-30, #1036 phase VK24).
-TEST(PipelineAcceleratorTest, CudaAndOpenClPreferencesAreUnavailableOnMacOs) {
-#if !defined(__APPLE__)
-  GTEST_SKIP() << "macOS rule.";
-#else
-  for (const auto preference :
-       {AcceleratorBackendPreference::CUDA, AcceleratorBackendPreference::OpenCL}) {
-    try {
-      (void)ResolveAcceleratorBackend(preference);
-      FAIL() << "ResolveAcceleratorBackend(" << AcceleratorBackendPreferenceToString(preference)
-             << ") did not throw on macOS.";
-    } catch (const std::runtime_error& error) {
-      EXPECT_EQ(std::string(error.what()),
-                "Requested accelerator backend is unavailable: " +
-                    std::string(AcceleratorBackendPreferenceToString(preference)) + ".");
-    }
-  }
-#endif
+// The empty value of a module before the start and of tests that need no render (#1417).
+TEST(PipelineAcceleratorTest, NonePreferenceResolvesToNoBackend) {
+  EXPECT_EQ(ResolveAcceleratorBackend(AcceleratorBackendPreference::None), GpuBackendKind::None);
+  EXPECT_EQ(AcceleratorBackendPreferenceToString(AcceleratorBackendPreference::None), "none");
+  EXPECT_FALSE(IsImplementedMergedPipelineBackend(GpuBackendKind::None));
 }
 
 TEST(PipelineAcceleratorTest, VulkanPreferenceResolvesToVulkanAndCreatesTheContext) {

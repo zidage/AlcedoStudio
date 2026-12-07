@@ -26,16 +26,12 @@
 #include <alcedo/metal/Metal.hpp>
 #endif
 
-#include <QOffscreenSurface>
 #include <QQuickGraphicsDevice>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QStandardPaths>
-#include <QSurfaceFormat>
 #include <QVersionNumber>
 #include <exception>
-#include <memory>
-#include <sstream>
 
 namespace alcedo::editor_rhi {
 
@@ -62,24 +58,14 @@ auto EditorVulkanMetalDisplayObjects() -> EditorVulkanMetalDisplay {
 }
 #endif
 
-auto QtGraphicsApiOf(EditorBackend backend) -> QSGRendererInterface::GraphicsApi {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      return QSGRendererInterface::Direct3D11;
-    case EditorBackend::OpenCl:
-      return QSGRendererInterface::OpenGL;
-    case EditorBackend::Metal:
-      return QSGRendererInterface::Metal;
-    case EditorBackend::Vulkan:
+auto EditorQtGraphicsApi() -> QSGRendererInterface::GraphicsApi {
 #if defined(__APPLE__)
-      // The Qt of macOS has no Vulkan (QT_FEATURE_vulkan off); Qt Quick displays with Metal and
-      // samples the frame images as Metal textures (phase VK24).
-      return QSGRendererInterface::Metal;
+  // The Qt of macOS has no Vulkan (QT_FEATURE_vulkan off); Qt Quick displays with Metal and
+  // samples the frame images as Metal textures (phase VK24).
+  return QSGRendererInterface::Metal;
 #else
-      return QSGRendererInterface::Vulkan;
+  return QSGRendererInterface::Vulkan;
 #endif
-  }
-  return QSGRendererInterface::Unknown;
 }
 
 /// ALCEDO_VULKAN_VBLANK_UPDATES=0 leaves the frame rate to the swapchain, for measurements of
@@ -90,8 +76,8 @@ auto VulkanVblankUpdateGateEnabled() -> bool {
 
 #if defined(HAVE_VULKAN)
 namespace {
-/// Reads the kernel inventory of @p context, so that a start without readable kernels uses the
-/// fallback backend (#1284). The kernel modules themselves load at their first use. Throws on an
+/// Reads the kernel inventory of @p context, so that a start without readable kernels reports the
+/// error (#1284, #1409). The kernel modules themselves load at their first use. Throws on an
 /// inventory that cannot be read.
 [[maybe_unused]] auto CheckVulkanKernelInventory(alcedo::vulkan::VulkanContext& context)
     -> std::string {
@@ -139,20 +125,12 @@ auto PrepareVulkanEditorContext() -> std::string {
 #endif
 }
 
-auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string {
-  if (!IsBackendSupportedOnThisPlatform(backend) || !IsBackendAvailableInThisBuild(backend)) {
+auto ProbeEditorBackendBeforeApplication() -> std::string {
+  if (!IsVulkanEditorAvailableInThisBuild()) {
     // ApplyEditorBackendBeforeWindow gives the error text.
     return {};
   }
-  switch (backend) {
-    case EditorBackend::Vulkan:
-      return PrepareVulkanEditorContext();
-    case EditorBackend::Cuda:
-    case EditorBackend::OpenCl:
-    case EditorBackend::Metal:
-      return {};
-  }
-  return {};
+  return PrepareVulkanEditorContext();
 }
 
 void ConfigureVulkanPipelineCacheFolder() {
@@ -174,123 +152,94 @@ void StoreVulkanPipelineCache() {
 #endif
 }
 
-auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResult {
+auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
   EditorStartupResult result;
-  result.diagnostics.backend         = backend;
-  result.diagnostics.backend_name    = ToString(backend);
-  result.diagnostics.qt_graphics_api = QtGraphicsApiName(backend);
+  result.diagnostics.backend_name    = "vulkan";
+  result.diagnostics.qt_graphics_api = EditorQtGraphicsApiName();
 
-  if (!IsBackendSupportedOnThisPlatform(backend)) {
-    result.error =
-        std::string("editor backend ") + ToString(backend) + " is not supported on this platform";
-    return result;
-  }
-  if (!IsBackendAvailableInThisBuild(backend)) {
-    result.error = std::string("editor backend ") + ToString(backend) +
-                   " is not available in this build (missing compile feature)";
-    return result;
-  }
-
-  switch (backend) {
-    case EditorBackend::Cuda: {
-      result.error = "The CUDA backend was removed; Vulkan is the only backend (#1408)";
-      return result;
-    }
-    case EditorBackend::OpenCl: {
-      result.error = "The OpenCL backend was removed; Vulkan is the only backend (#1408)";
-      return result;
-    }
-    case EditorBackend::Vulkan: {
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
-      QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
-      if (VulkanVblankUpdateGateEnabled()) {
-        PrepareVblankUpdateGate();
-      }
-      if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
-        result.error = "Vulkan editor startup failed: " + error;
-        return result;
-      }
-      if (alcedo::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
-        // The test switch of #1301: a device start that fails after the context check.
-        result.error =
-            "QVulkanInstance::create failed for the Vulkan instance of Alcedo (test fault "
-            "ALCEDO_VULKAN_TEST_FAULT=device_create_failed)";
-        return result;
-      }
-      try {
-        auto&            context  = alcedo::vulkan::VulkanContext::Instance();
-        QVulkanInstance* instance = EditorVulkanInstance();
-        if (!instance->isValid()) {
-          QByteArrayList extensions;
-          for (const auto& name : context.InstanceExtensions()) {
-            extensions.push_back(QByteArray::fromStdString(name));
-          }
-          instance->setVkInstance(context.VulkanInstance());
-          instance->setExtensions(extensions);
-          instance->setApiVersion(QVersionNumber(1, 3));
-          if (!instance->create()) {
-            result.error = "QVulkanInstance::create failed for the Vulkan instance of Alcedo";
-            return result;
-          }
-        }
-        result.diagnostics.adapter_description = context.Capabilities().name;
-      } catch (const std::exception& error) {
-        result.error = std::string("Vulkan editor startup failed: ") + error.what();
-        return result;
-      }
-      result.diagnostics.notes =
-          "Vulkan pipeline device and display device on one physical device; Qt Quick uses the "
-          "display device through fromDeviceObjects";
-      result.ok = true;
-      SetActiveEditorBackend(backend);
-      return result;
-#elif defined(__APPLE__) && defined(HAVE_VULKAN)
-      QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
-      if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
-        result.error = "Vulkan editor startup failed: " + error;
-        return result;
-      }
-      try {
-        auto& context = alcedo::vulkan::VulkanContext::Instance();
-        auto& display = VulkanMetalDisplaySlot();
-        if (display.queue == nullptr) {
-          // Qt Quick gets a command queue of its own: the pipeline queue of MoltenVK would order
-          // every display frame after the running render.
-          auto*              device = static_cast<MTL::Device*>(context.MetalDevice());
-          MTL::CommandQueue* queue  = device->newCommandQueue();
-          if (queue == nullptr) {
-            result.error = "Vulkan editor startup failed: no Metal command queue on " +
-                           context.Capabilities().name;
-            return result;
-          }
-          display.device = device;
-          display.queue  = queue;
-        }
-        result.diagnostics.adapter_description = context.Capabilities().name;
-      } catch (const std::exception& error) {
-        result.error = std::string("Vulkan editor startup failed: ") + error.what();
-        return result;
-      }
-      result.diagnostics.notes =
-          "Vulkan pipeline device (MoltenVK); Qt Quick renders with Metal on its MTLDevice and "
-          "samples the frame images as Metal textures";
-      result.ok = true;
-      SetActiveEditorBackend(backend);
-      return result;
-#else
-      result.error =
-          "Vulkan backend requires Windows, Linux, or macOS + HAVE_VULKAN";
-      return result;
-#endif
-    }
-    case EditorBackend::Metal: {
-      result.error = "The Metal backend was removed; Vulkan is the only backend (#1408)";
-      return result;
-    }
+  QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+  if (VulkanVblankUpdateGateEnabled()) {
+    PrepareVblankUpdateGate();
   }
-
-  result.error = "unknown editor backend";
+  if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
+    result.error = "Vulkan editor startup failed: " + error;
+    return result;
+  }
+  if (alcedo::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
+    // The test switch of #1301: a device start that fails after the context check.
+    result.error =
+        "QVulkanInstance::create failed for the Vulkan instance of Alcedo (test fault "
+        "ALCEDO_VULKAN_TEST_FAULT=device_create_failed)";
+    return result;
+  }
+  try {
+    auto&            context  = alcedo::vulkan::VulkanContext::Instance();
+    QVulkanInstance* instance = EditorVulkanInstance();
+    if (!instance->isValid()) {
+      QByteArrayList extensions;
+      for (const auto& name : context.InstanceExtensions()) {
+        extensions.push_back(QByteArray::fromStdString(name));
+      }
+      instance->setVkInstance(context.VulkanInstance());
+      instance->setExtensions(extensions);
+      instance->setApiVersion(QVersionNumber(1, 3));
+      if (!instance->create()) {
+        result.error = "QVulkanInstance::create failed for the Vulkan instance of Alcedo";
+        return result;
+      }
+    }
+    result.diagnostics.adapter_description = context.Capabilities().name;
+    result.diagnostics.driver_version      = alcedo::vulkan::FormatVulkanDriverVersion(
+        context.Capabilities().vendor_id, context.Capabilities().driver_version);
+  } catch (const std::exception& error) {
+    result.error = std::string("Vulkan editor startup failed: ") + error.what();
+    return result;
+  }
+  result.diagnostics.notes =
+      "Vulkan pipeline device and display device on one physical device; Qt Quick uses the "
+      "display device through fromDeviceObjects";
+  result.ok = true;
   return result;
+#elif defined(__APPLE__) && defined(HAVE_VULKAN)
+  QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+  if (const std::string error = PrepareVulkanEditorContext(); !error.empty()) {
+    result.error = "Vulkan editor startup failed: " + error;
+    return result;
+  }
+  try {
+    auto& context = alcedo::vulkan::VulkanContext::Instance();
+    auto& display = VulkanMetalDisplaySlot();
+    if (display.queue == nullptr) {
+      // Qt Quick gets a command queue of its own: the pipeline queue of MoltenVK would order
+      // every display frame after the running render.
+      auto*              device = static_cast<MTL::Device*>(context.MetalDevice());
+      MTL::CommandQueue* queue  = device->newCommandQueue();
+      if (queue == nullptr) {
+        result.error = "Vulkan editor startup failed: no Metal command queue on " +
+                       context.Capabilities().name;
+        return result;
+      }
+      display.device = device;
+      display.queue  = queue;
+    }
+    result.diagnostics.adapter_description = context.Capabilities().name;
+    result.diagnostics.driver_version      = alcedo::vulkan::FormatVulkanDriverVersion(
+        context.Capabilities().vendor_id, context.Capabilities().driver_version);
+  } catch (const std::exception& error) {
+    result.error = std::string("Vulkan editor startup failed: ") + error.what();
+    return result;
+  }
+  result.diagnostics.notes =
+      "Vulkan pipeline device (MoltenVK); Qt Quick renders with Metal on its MTLDevice and "
+      "samples the frame images as Metal textures";
+  result.ok = true;
+  return result;
+#else
+  result.error =
+      "Vulkan backend requires Windows, Linux, or macOS + HAVE_VULKAN";
+  return result;
+#endif
 }
 
 void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult& startup) {
@@ -298,70 +247,26 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
     return;
   }
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
-  if (startup.diagnostics.backend == EditorBackend::Vulkan) {
-    // Qt Quick renders on the display device of the Vulkan context (decision B5).
-    const auto& context = alcedo::vulkan::VulkanContext::Instance();
-    window->setVulkanInstance(EditorVulkanInstance());
-    window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceObjects(
-        context.PhysicalDevice(), context.DisplayQueue().device,
-        static_cast<int>(context.DisplayQueue().family_index),
-        static_cast<int>(context.DisplayQueue().queue_index)));
-    if (VulkanVblankUpdateGateEnabled()) {
-      InstallVblankUpdateGate(window);
-    }
+  // Qt Quick renders on the display device of the Vulkan context (decision B5).
+  const auto& context = alcedo::vulkan::VulkanContext::Instance();
+  window->setVulkanInstance(EditorVulkanInstance());
+  window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceObjects(
+      context.PhysicalDevice(), context.DisplayQueue().device,
+      static_cast<int>(context.DisplayQueue().family_index),
+      static_cast<int>(context.DisplayQueue().queue_index)));
+  if (VulkanVblankUpdateGateEnabled()) {
+    InstallVblankUpdateGate(window);
   }
 #endif
 #if defined(__APPLE__) && defined(HAVE_VULKAN)
-  if (startup.diagnostics.backend == EditorBackend::Vulkan) {
-    // Qt Quick renders with Metal on the MTLDevice of the Vulkan context (phase VK24).
-    const auto display = EditorVulkanMetalDisplayObjects();
-    if (display.device != nullptr && display.queue != nullptr) {
-      window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndCommandQueue(
-          reinterpret_cast<MTLDevice*>(display.device),
-          reinterpret_cast<MTLCommandQueue*>(display.queue)));
-    }
+  // Qt Quick renders with Metal on the MTLDevice of the Vulkan context (phase VK24).
+  const auto display = EditorVulkanMetalDisplayObjects();
+  if (display.device != nullptr && display.queue != nullptr) {
+    window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndCommandQueue(
+        reinterpret_cast<MTLDevice*>(display.device),
+        reinterpret_cast<MTLCommandQueue*>(display.queue)));
   }
 #endif
-}
-
-auto QueryOpenGlHdrFormatSupportDiagnostic() -> std::string {
-  std::ostringstream oss;
-  oss << "OpenGL HDR format support probe (Phase 9 input, not a renderer switch):\n";
-
-  QRhiGles2InitParams gl_params;
-  gl_params.format = QSurfaceFormat::defaultFormat();
-  QOffscreenSurface surface;
-  surface.setFormat(gl_params.format);
-  surface.create();
-  if (!surface.isValid()) {
-    oss << "  status=unavailable reason=offscreen_surface_invalid\n";
-    return oss.str();
-  }
-  gl_params.fallbackSurface = &surface;
-
-  std::unique_ptr<QRhi> rhi(QRhi::create(QRhi::OpenGLES2, &gl_params));
-  if (!rhi) {
-    oss << "  status=unavailable reason=failed_to_create_opengl_qrhi\n";
-    return oss.str();
-  }
-
-  const bool rgba16f = rhi->isTextureFormatSupported(QRhiTexture::RGBA16F);
-  auto       report  = [&](QRhiSwapChain::Format format, const char* name) {
-    bool format_ok = false;
-    if (QRhiSwapChain* sc = rhi->newSwapChain()) {
-      format_ok = sc->isFormatSupported(format);
-      delete sc;
-    }
-    oss << "  format=" << name << " isFormatSupported=" << (format_ok ? "true" : "false")
-        << " rgba16f_texture=" << (rgba16f ? "true" : "false") << "\n";
-  };
-
-  report(QRhiSwapChain::SDR, "SDR");
-  report(QRhiSwapChain::HDRExtendedSrgbLinear, "HDRExtendedSrgbLinear");
-  report(QRhiSwapChain::HDR10, "HDR10");
-  report(QRhiSwapChain::HDRExtendedDisplayP3Linear, "HDRExtendedDisplayP3Linear");
-  oss << "  note=record_on_representative_NVIDIA_AMD_HDR_and_SDR_displays\n";
-  return oss.str();
 }
 
 }  // namespace alcedo::editor_rhi

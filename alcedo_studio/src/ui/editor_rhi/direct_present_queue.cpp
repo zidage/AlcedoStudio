@@ -119,7 +119,7 @@ auto SelectDirectPresentWriteSlotGeneric(const DirectPresentSlotInfo* slot_infos
   return {selected_slot, !reusable(slot_infos[selected_slot])};
 }
 
-DirectPresentQueue::DirectPresentQueue(EditorBackend backend) : backend_(backend) {}
+DirectPresentQueue::DirectPresentQueue() = default;
 
 auto DirectPresentQueue::IsValidSlot(int index) const -> bool {
   return index >= 0 && index < kSlotCount;
@@ -773,7 +773,6 @@ auto DirectPresentQueue::CurrentImageIdentity() const -> std::uint64_t {
 auto DirectPresentQueue::DiagnosticsSnapshot() const -> Diagnostics {
   std::lock_guard lock(mutex_);
   Diagnostics     diag;
-  diag.backend                        = backend_;
   diag.target_generation              = target_generation_;
   diag.session_epoch               = session_epoch_;
   diag.image_identity                 = image_identity_;

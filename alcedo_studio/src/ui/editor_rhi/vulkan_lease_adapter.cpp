@@ -324,7 +324,6 @@ auto VulkanLeaseAdapter::CreateTarget(QRhi* rhi, const QSize& size, TargetGenera
     const auto&         created = *state_->targets.back();
 
     WritableTargetLease lease;
-    lease.backend       = EditorBackend::Vulkan;
     lease.handle_kind   = LeaseNativeHandleKind::VulkanImage;
     lease.writable_kind = LeaseWritableResourceKind::VulkanImage;
     lease.pixel_format  = LeasePixelFormat::Rgba32f;

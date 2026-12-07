@@ -778,7 +778,7 @@ if(TARGET EditorRhiHarness)
         string(APPEND _vk_name "${_vk_first}${_vk_rest}")
       endforeach()
       add_test(NAME EditorRhiHarness.VulkanProduction${_vk_name}
-        COMMAND EditorRhiHarness --editor-backend=vulkan --case=production-${_vk_case}
+        COMMAND EditorRhiHarness --case=production-${_vk_case}
       )
       set_tests_properties(EditorRhiHarness.VulkanProduction${_vk_name} PROPERTIES
         LABELS "gpu;editor_rhi;vulkan;production"
@@ -2697,7 +2697,7 @@ alcedo_ui_gtest_discover_tests(ViewportPhotoSlotsTest
 alcedo_register_test_target(ViewportPhotoSlotsTest ui)
 
 # SM8.5: the coverage presentation channel with real native targets, a real QRhi, and a real
-# render device. The backend comes from ALCEDO_TEST_EDITOR_BACKEND (one process per test).
+# render device of the Vulkan editor (#1408).
 add_executable(MaskCoveragePresentationTest
     ${ALCEDO_TEST_ROOT}/ui/mask_coverage_presentation_test.cpp
 )
@@ -2731,8 +2731,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
         TEST_PREFIX "MaskCoveragePresentationTest.Vulkan."
         TEST_LIST MaskCoveragePresentationVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(MaskCoveragePresentationTest ui)
 
@@ -2853,8 +2852,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
         TEST_PREFIX "ViewportCoverageCompositeTest.Vulkan."
         TEST_LIST ViewportCoverageCompositeVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(ViewportCoverageCompositeTest ui)
 
@@ -2889,8 +2887,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
         TEST_PREFIX "MaskRangeCoverageProbeTest.Vulkan."
         TEST_LIST MaskRangeCoverageProbeVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(MaskRangeCoverageProbeTest ui)
 
@@ -3466,17 +3463,11 @@ target_compile_definitions(EditorPreviewPresentTrajectoryTest
 )
 alcedo_register_test_target(EditorPreviewPresentTrajectoryTest ui)
 
-# The CUDA trajectory is not registered from ALDRT phase AL4: a RAW document has ALDRT, which
-# renders on Vulkan only. ALCEDO_TEST_EDITOR_BACKEND=cuda still selects it for a manual run of a
-# document with another method.
-
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
   # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan (Qt Quick
   # Metal on macOS, phase VK24). The test shows a window.
   add_test(NAME EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=vulkan
-      $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
+    COMMAND $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
   )
   set_tests_properties(EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped PROPERTIES
     LABELS "gpu;vulkan;preview_performance"

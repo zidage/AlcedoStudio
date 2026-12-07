@@ -5,8 +5,7 @@
 /// @file mask_coverage_presentation_test_support.hpp
 /// @brief Shared real-resource harness of the coverage presentation tests (SM8.5, SM8.6).
 ///
-/// The harness runs the production path with the resources of one backend (selected by
-/// ALCEDO_TEST_EDITOR_BACKEND: cuda or vulkan on Windows, metal or vulkan on macOS): a
+/// The harness runs the production path with the resources of the Vulkan editor: a
 /// render device on its own thread writes AI Mask coverage through PresentMaskCoverage (and, for
 /// SM8.6, a photo frame through the production FramePresenter), the viewport sinks hand the frames
 /// to the native targets that the real lease adapter creates on a real QRhi, and
@@ -64,7 +63,6 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_startup.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/lease_target_adapters.hpp"
@@ -76,7 +74,6 @@ namespace alcedo::editor_rhi::coverage_test {
 
 using namespace std::chrono_literals;
 
-inline EditorBackend           g_backend = EditorBackend::Cuda;
 inline EditorStartupResult     g_startup{};
 
 inline constexpr Extent2D      kAnalysis{64, 48};
@@ -339,62 +336,39 @@ class DeviceCoverageProducer final : public CoverageProducer {
   Device device_{};
 };
 
-inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProducer> {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      break;
-    case EditorBackend::OpenCl:
-      break;
-    case EditorBackend::Metal:
-      break;
-    case EditorBackend::Vulkan:
+inline auto MakeProducer() -> std::unique_ptr<CoverageProducer> {
 #if defined(ALCEDO_TEST_VULKAN_EDITOR)
-      return std::make_unique<DeviceCoverageProducer<VulkanRenderDevice>>();
+  return std::make_unique<DeviceCoverageProducer<VulkanRenderDevice>>();
 #else
-      break;
-#endif
-  }
   return nullptr;
+#endif
 }
 
 /// The QRhi of the viewport's graphics API on the device that the editor startup selected.
-inline auto MakeRhi(EditorBackend backend) -> std::unique_ptr<QRhi> {
-  switch (backend) {
-    case EditorBackend::Cuda: {
-      return nullptr;
-    }
-    case EditorBackend::OpenCl:
-      return nullptr;
-    case EditorBackend::Metal: {
-      return nullptr;
-    }
-    case EditorBackend::Vulkan: {
+inline auto MakeRhi() -> std::unique_ptr<QRhi> {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
-      // The QRhi of the editor windows: the display device of the Vulkan context (decision B5).
-      const auto&             context = vulkan::VulkanContext::Instance();
-      QRhiVulkanInitParams    params;
-      QRhiVulkanNativeHandles device;
-      params.inst              = EditorVulkanInstance();
-      device.physDev           = context.PhysicalDevice();
-      device.dev               = context.DisplayQueue().device;
-      device.gfxQueueFamilyIdx = context.DisplayQueue().family_index;
-      device.gfxQueueIdx       = context.DisplayQueue().queue_index;
-      return std::unique_ptr<QRhi>(QRhi::create(QRhi::Vulkan, &params, {}, &device));
+  // The QRhi of the editor windows: the display device of the Vulkan context (decision B5).
+  const auto&             context = vulkan::VulkanContext::Instance();
+  QRhiVulkanInitParams    params;
+  QRhiVulkanNativeHandles device;
+  params.inst              = EditorVulkanInstance();
+  device.physDev           = context.PhysicalDevice();
+  device.dev               = context.DisplayQueue().device;
+  device.gfxQueueFamilyIdx = context.DisplayQueue().family_index;
+  device.gfxQueueIdx       = context.DisplayQueue().queue_index;
+  return std::unique_ptr<QRhi>(QRhi::create(QRhi::Vulkan, &params, {}, &device));
 #elif defined(ALCEDO_TEST_VULKAN_EDITOR)
-      // macOS (phase VK24): the Metal QRhi of the editor windows, on the MTLDevice of the Vulkan
-      // context and the command queue of Qt Quick.
-      const auto             display = EditorVulkanMetalDisplayObjects();
-      QRhiMetalInitParams    params;
-      QRhiMetalNativeHandles device;
-      device.dev      = reinterpret_cast<MTLDevice*>(display.device);
-      device.cmdQueue = reinterpret_cast<MTLCommandQueue*>(display.queue);
-      return std::unique_ptr<QRhi>(QRhi::create(QRhi::Metal, &params, {}, &device));
+  // macOS (phase VK24): the Metal QRhi of the editor windows, on the MTLDevice of the Vulkan
+  // context and the command queue of Qt Quick.
+  const auto             display = EditorVulkanMetalDisplayObjects();
+  QRhiMetalInitParams    params;
+  QRhiMetalNativeHandles device;
+  device.dev      = reinterpret_cast<MTLDevice*>(display.device);
+  device.cmdQueue = reinterpret_cast<MTLCommandQueue*>(display.queue);
+  return std::unique_ptr<QRhi>(QRhi::create(QRhi::Metal, &params, {}, &device));
 #else
-      return nullptr;
-#endif
-    }
-  }
   return nullptr;
+#endif
 }
 
 /**
@@ -408,13 +382,12 @@ class CoverageChannelTest : public ::testing::Test {
  protected:
   void SetUp() override {
     if (!g_startup.ok) {
-      GTEST_SKIP() << "editor backend " << ToString(g_backend)
-                   << " is unavailable: " << g_startup.error;
+      GTEST_SKIP() << "editor backend vulkan is unavailable: " << g_startup.error;
     }
-    rhi_ = MakeRhi(g_backend);
-    ASSERT_NE(rhi_, nullptr) << "QRhi creation failed for " << ToString(g_backend);
-    adapter_  = MakeLeaseTargetAdapter(g_backend);
-    producer_ = render_thread_.Post([] { return MakeProducer(g_backend); }).get();
+    rhi_ = MakeRhi();
+    ASSERT_NE(rhi_, nullptr) << "QRhi creation failed for vulkan";
+    adapter_  = MakeLeaseTargetAdapter();
+    producer_ = render_thread_.Post([] { return MakeProducer(); }).get();
     ASSERT_NE(producer_, nullptr);
 
     viewport_ = std::make_unique<EditorViewportItem>();
@@ -561,10 +534,6 @@ class CoverageChannelTest : public ::testing::Test {
     return MaskCoverageCandidateSelection{pixels, kAnalysis, edge};
   }
 
-  [[nodiscard]] auto UsesQueuedTargets() const -> bool {
-    return g_backend != EditorBackend::Metal;
-  }
-
   std::unique_ptr<QRhi>                rhi_;
   std::unique_ptr<ILeaseTargetAdapter> adapter_;
   RenderThread                         render_thread_;
@@ -585,15 +554,8 @@ inline auto RunCoverageChannelTests(int argc, char** argv) -> int {
 #endif
   alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
-  const QByteArray requested = qgetenv("ALCEDO_TEST_EDITOR_BACKEND").toLower();
-#if defined(__APPLE__)
-  // Metal, or Vulkan through MoltenVK with Qt Quick on Metal (phase VK24).
-  g_backend = requested == "vulkan" ? EditorBackend::Vulkan : EditorBackend::Metal;
-#else
-  g_backend = requested == "vulkan" ? EditorBackend::Vulkan : EditorBackend::Cuda;
-#endif
   QGuiApplication app(argc, argv);
-  g_startup = ApplyEditorBackendBeforeWindow(g_backend);
+  g_startup = ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

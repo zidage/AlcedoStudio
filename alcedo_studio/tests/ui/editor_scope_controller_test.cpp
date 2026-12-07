@@ -89,7 +89,7 @@ class DeferredRecordingScopeAnalyzer final : public IScopeAnalyzer {
 
 auto MakeFrame() -> FinalDisplayFrameView {
   FinalDisplayFrameView frame;
-  frame.image.backend   = GpuBackend::Cuda;
+  frame.image.backend   = GpuBackend::Vulkan;
   frame.image.resource  = std::make_shared<int>(1);
   frame.image.width     = 4;
   frame.image.height    = 4;

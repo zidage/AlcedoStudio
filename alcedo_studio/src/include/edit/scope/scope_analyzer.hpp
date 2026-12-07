@@ -17,11 +17,8 @@ namespace alcedo {
 
 enum class GpuBackend : uint32_t {
   None   = 0,
-  Cuda   = 1,
-  Metal  = 2,
-  OpenCL = 3,
-  /// The pipeline device of `VulkanContext` (#1036, phase VK17).
-  Vulkan = 4,
+  /// The pipeline device of `VulkanContext` (#1036, phase VK17), the only GPU backend (#1408).
+  Vulkan = 1,
 };
 
 enum class AnalysisDomain : uint32_t {

@@ -73,8 +73,7 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
     root_        = ui::test::PathToQString(temp_dir_);
     session_dir_ = QDir(root_).filePath(QStringLiteral("sessions"));
     log_path_    = QDir(root_).filePath(QStringLiteral("host.log"));
-    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan)) {
-      extra_host_options_ = QStringList{"--editor-backend", "vulkan"};
+    if (editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
       SaveVulkanStartCheckPass();
     }
   }

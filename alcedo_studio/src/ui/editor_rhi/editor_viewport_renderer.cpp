@@ -23,29 +23,6 @@ using alcedo::diag::editorPresentLog;
 namespace alcedo::editor_rhi {
 namespace {
 
-auto BackendForRhi(QRhi* rhi) -> EditorBackend {
-  if (!rhi) {
-    return ActiveEditorBackend();
-  }
-  switch (rhi->backend()) {
-    case QRhi::OpenGLES2:
-      return EditorBackend::OpenCl;
-    case QRhi::Metal:
-#if defined(__APPLE__)
-      // The Vulkan editor displays with Metal on macOS (#1036, phase VK24).
-      if (ActiveEditorBackend() == EditorBackend::Vulkan) {
-        return EditorBackend::Vulkan;
-      }
-#endif
-      return EditorBackend::Metal;
-    case QRhi::Vulkan:
-      return EditorBackend::Vulkan;
-    case QRhi::D3D11:
-    default:
-      return EditorBackend::Cuda;
-  }
-}
-
 auto BuildNormalizedRoi(const std::optional<ViewportRenderRegion>& region)
     -> std::optional<FrameRoiRect> {
   if (!region.has_value() || region->reference_width_ <= 0 || region->reference_height_ <= 0) {
@@ -248,50 +225,28 @@ void EditorViewportRenderer::initialize(QRhiCommandBuffer* /*command_buffer*/) {
       update();
     }
     rhi_                = next_rhi;
-    // Process-wide backend selected in main() is authoritative. Deriving only
-    // from QRhi can silently flip CUDA↔OpenCL when setGraphicsApi did not take
-    // effect, which produces host_upload frames and a black viewport.
-    const auto active   = ActiveEditorBackend();
-    const auto from_rhi = BackendForRhi(rhi_);
-    backend_            = active;
-    adapter_            = MakeLeaseTargetAdapter(backend_);
-    if (active != from_rhi) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] RHI/backend mismatch: active=%s rhi_inferred=%s rhi_api=%d. "
-                "Present will use active=%s; OpenCL requires OpenGL QRhi.",
-                ToString(active), ToString(from_rhi), static_cast<int>(rhi_->backend()),
-                ToString(active));
-      target_error_ = std::string("RHI/backend mismatch: active=") + ToString(active) +
-                      " rhi=" + ToString(from_rhi);
-    }
+    adapter_            = MakeLeaseTargetAdapter();
 #if defined(__APPLE__)
     // Qt Quick displays the Vulkan frames with Metal on macOS (phase VK24).
     constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Metal;
 #else
     constexpr QRhi::Implementation kVulkanDisplayRhi = QRhi::Vulkan;
 #endif
-    if (backend_ == EditorBackend::Vulkan && rhi_->backend() != kVulkanDisplayRhi) {
+    if (rhi_->backend() != kVulkanDisplayRhi) {
       qCWarning(editorPresentLog,
                 "[EditorPresent] Vulkan present selected but Qt RHI is not %s (api=%d).",
-                QtGraphicsApiName(EditorBackend::Vulkan), static_cast<int>(rhi_->backend()));
-      target_error_ = std::string("Vulkan present requires a ") +
-                      QtGraphicsApiName(EditorBackend::Vulkan) +
+                EditorQtGraphicsApiName(), static_cast<int>(rhi_->backend()));
+      target_error_ = std::string("Vulkan present requires a ") + EditorQtGraphicsApiName() +
                       " QRhi; graphics API selection failed";
     }
-    if (backend_ == EditorBackend::OpenCl && rhi_->backend() != QRhi::OpenGLES2) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] OpenCL present selected but Qt RHI is not OpenGL (api=%d). "
-                "Native targets cannot be created; frames fall back to empty host_upload.",
-                static_cast<int>(rhi_->backend()));
-      target_error_ = "OpenCL present requires OpenGL QRhi; graphics API selection failed";
-    }
-    qCWarning(editorPresentLog, "[EditorPresent] render thread initialized backend=%s rhi_api=%d",
-              ToString(backend_), static_cast<int>(rhi_->backend()));
+    qCWarning(editorPresentLog,
+              "[EditorPresent] render thread initialized backend=vulkan rhi_api=%d",
+              static_cast<int>(rhi_->backend()));
     if (item_) {
-      item_->setBackendName(QString::fromUtf8(ToString(backend_)));
+      item_->setBackendName(QStringLiteral("vulkan"));
       item_->setStatusText(target_error_.empty()
                                ? QStringLiteral("render thread initialized (%1)")
-                                     .arg(QString::fromUtf8(QtGraphicsApiName(backend_)))
+                                     .arg(QString::fromUtf8(EditorQtGraphicsApiName()))
                                : QString::fromStdString(target_error_));
     }
   }
@@ -335,7 +290,6 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     // other slot stay.
     releaseSlotLayers(slot);
     releaseQueuedNatives(slot);
-    item_->photoSlotFrameSink(slot.index)->ClearPendingImportedFrames();
     if (slot.index == 0) {
       // Coverage of the previous image closes before the new image is displayed.
       coverage_layer_.Release();
@@ -491,7 +445,6 @@ void EditorViewportRenderer::fulfillTargetRequests(PhotoSlotState& slot) {
     }
 
     DirectPresentQueue::SlotNative native;
-    native.backend           = lease->backend;
     native.handle_kind       = lease->handle_kind;
     native.writable_kind     = lease->writable_kind;
     native.native_handle     = lease->native_handle;
@@ -614,124 +567,6 @@ void EditorViewportRenderer::consumeDirectFrames(PhotoSlotState& slot) {
       item_->setStatusText(QStringLiteral("imported frame role=%1 gen=%2")
                                .arg(static_cast<int>(role))
                                .arg(frame->slot.preview_metadata.preview_generation));
-    }
-  }
-}
-
-void EditorViewportRenderer::consumeImportedGpuFrames(PhotoSlotState& slot) {
-  if (!rhi_ || !item_ || !item_->photoSlotFrameSink(slot.index)) {
-    return;
-  }
-  auto pending = item_->photoSlotFrameSink(slot.index)
-                     ->DrainPendingImportedFrames(slot.session_epoch, slot.image_identity);
-  for (auto& frame : pending) {
-    if (!frame.valid()) {
-      continue;
-    }
-    const FrameRole     role       = frame.preview_metadata.frame_role;
-    const std::uint64_t request_id = frame.preview_metadata.presentation_request_id;
-    diag::NoteRenderE2eConsumeBegin(request_id);
-    qCDebug(editorPresentLog,
-            "[EditorPresent] consuming Metal import request=%llu image=%llu epoch=%llu "
-            "role=%d mode=%d size=%dx%d roi=%.6f,%.6f,%.6f,%.6f handle=%llu",
-            static_cast<unsigned long long>(request_id),
-            static_cast<unsigned long long>(frame.image_identity),
-            static_cast<unsigned long long>(frame.session_epoch), static_cast<int>(role),
-            static_cast<int>(frame.presentation_mode), frame.width, frame.height,
-            frame.preview_metadata.source_roi_norm.x, frame.preview_metadata.source_roi_norm.y,
-            frame.preview_metadata.source_roi_norm.width,
-            frame.preview_metadata.source_roi_norm.height,
-            static_cast<unsigned long long>(frame.texture_handle));
-    if (role == FrameRole::DetailPatch) {
-      qCDebug(editorPresentLog) << "[ROI_TRACE][renderer-metal-import-begin] request="
-                                << frame.preview_metadata.presentation_request_id
-                                << " size=" << frame.width << 'x' << frame.height
-                                << " native=" << frame.texture_handle;
-    }
-
-    auto& layer = slot.layers[layerIndex(layerForRole(role))];
-    // Same native object already bound for this layer: keep QRhi wrapper, refresh
-    // metadata/owner only (zero-copy path can re-submit the same MTLTexture).
-    if (layer.valid && layer.texture && layer.imported_native_handle == frame.texture_handle &&
-        layer.width == frame.width && layer.height == frame.height) {
-      layer.imported_owner                     = std::move(frame.owner);
-      layer.presentation_mode                  = frame.presentation_mode;
-      layer.preview_metadata                   = frame.preview_metadata;
-      layer.geometry                           = frame.geometry;
-      layer.ready_frame                        = {};
-      layer.ready_frame.slot.width             = frame.width;
-      layer.ready_frame.slot.height            = frame.height;
-      layer.ready_frame.slot.presentation_mode = frame.presentation_mode;
-      layer.ready_frame.slot.preview_metadata  = frame.preview_metadata;
-      layer.ready_frame.slot.session_epoch     = frame.session_epoch;
-      layer.ready_frame.slot.image_identity    = frame.image_identity;
-      layer.ready_frame.slot.sequence          = frame.sequence;
-      layer.texture->setNativeLayout(frame.native_layout);
-      content_dirty_ = true;
-      diag::NoteRenderE2eImported(layer.preview_metadata.presentation_request_id);
-      if (role == FrameRole::DetailPatch) {
-        qCDebug(editorPresentLog) << "[ROI_TRACE][renderer-metal-reused] request="
-                                  << layer.preview_metadata.presentation_request_id
-                                  << " size=" << layer.width << 'x' << layer.height;
-      }
-      continue;
-    }
-
-    releaseLayer(slot, layer);
-    auto* texture = rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame.width, frame.height), 1);
-    if (!texture ||
-        !texture->createFrom({static_cast<quint64>(frame.texture_handle), frame.native_layout})) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] QRhi Metal import failed for request=%llu handle=%llu",
-                static_cast<unsigned long long>(frame.preview_metadata.presentation_request_id),
-                static_cast<unsigned long long>(frame.texture_handle));
-      diag::NoteRenderE2eTerminal(frame.preview_metadata.presentation_request_id,
-                                  "metal-qrhi-import-failed");
-      destroyResource(texture);
-      if (role == FrameRole::DetailPatch) {
-        qCDebug(editorPresentLog) << "[ROI_TRACE][renderer-drop] request="
-                                  << frame.preview_metadata.presentation_request_id
-                                  << " reason=metal-qrhi-import-failed native="
-                                  << frame.texture_handle;
-      }
-      if (item_) {
-        item_->setStatusText(QStringLiteral("failed to import Metal frame (zero-copy)"));
-      }
-      continue;
-    }
-    // Keep the imported texture layout explicit.
-    texture->setNativeLayout(frame.native_layout);
-    layer.texture                            = texture;
-    layer.width                              = frame.width;
-    layer.height                             = frame.height;
-    layer.imported                           = true;
-    layer.valid                              = true;
-    layer.slot_index                         = -1;  // producer-owned; not a DirectPresentQueue slot
-    layer.imported_owner                     = std::move(frame.owner);
-    layer.imported_native_handle             = frame.texture_handle;
-    layer.presentation_mode                  = frame.presentation_mode;
-    layer.preview_metadata                   = frame.preview_metadata;
-    layer.geometry                           = frame.geometry;
-    layer.ready_frame                        = {};
-    layer.ready_frame.slot.width             = frame.width;
-    layer.ready_frame.slot.height            = frame.height;
-    layer.ready_frame.slot.presentation_mode = frame.presentation_mode;
-    layer.ready_frame.slot.preview_metadata  = frame.preview_metadata;
-    layer.ready_frame.slot.session_epoch     = frame.session_epoch;
-    layer.ready_frame.slot.image_identity    = frame.image_identity;
-    layer.ready_frame.slot.sequence          = frame.sequence;
-    NativeResourceCounters::Instance().OnCreateImportedQRhiTexture();
-    content_dirty_ = true;
-    diag::NoteRenderE2eImported(layer.preview_metadata.presentation_request_id);
-    if (role == FrameRole::DetailPatch) {
-      qCDebug(editorPresentLog) << "[ROI_TRACE][renderer-metal-imported] request="
-                                << layer.preview_metadata.presentation_request_id
-                                << " size=" << layer.width << 'x' << layer.height;
-    }
-    if (item_) {
-      item_->setStatusText(QStringLiteral("imported Metal frame role=%1 gen=%2")
-                               .arg(static_cast<int>(role))
-                               .arg(frame.preview_metadata.preview_generation));
     }
   }
 }
@@ -961,11 +796,9 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
 
   // Targets are producer-driven. Matches the pre-refactor surface: create the
   // exact output slot requested by EnsureSize, with no speculative pool.
-  // Metal skips shared-slot allocation and consumes zero-copy imports instead.
   for (auto& slot : slots_) {
     fulfillTargetRequests(slot);
     consumeDirectFrames(slot);
-    consumeImportedGpuFrames(slot);
   }
   // The coverage channels belong to the image session of the editor slot.
   const auto& editor_slot = slots_[0];

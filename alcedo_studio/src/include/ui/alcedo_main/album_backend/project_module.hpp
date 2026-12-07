@@ -61,14 +61,13 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_PROPERTY(bool serviceReady READ ServiceReady NOTIFY ServiceStateChanged)
   Q_PROPERTY(QString serviceMessage READ ServiceMessage NOTIFY ServiceStateChanged)
   Q_PROPERTY(QVariantList recentProjects READ RecentProjects NOTIFY RecentProjectsChanged)
-  Q_PROPERTY(QVariantList acceleratorOptions READ AcceleratorOptions NOTIFY AcceleratorStateChanged)
-  Q_PROPERTY(QString acceleratorBackend READ AcceleratorBackend NOTIFY AcceleratorStateChanged)
-  // True when each start uses Vulkan (a build with Vulkan, #1409): Settings shows the backend in
-  // use and no backend list. The saved value of the list stays as it is.
-  Q_PROPERTY(bool acceleratorIsVulkanOnly READ AcceleratorIsVulkanOnly NOTIFY
-                 AcceleratorStateChanged)
+  // Settings > Acceleration (#1417): the Vulkan device of this process, its driver version, and
+  // the state of the Vulkan start check of this start. Empty before the start sets them.
+  Q_PROPERTY(QString acceleratorDevice READ AcceleratorDevice NOTIFY AcceleratorStateChanged)
   Q_PROPERTY(
-      QString acceleratorBackendInUse READ AcceleratorBackendInUse NOTIFY AcceleratorStateChanged)
+      QString acceleratorDriverVersion READ AcceleratorDriverVersion NOTIFY AcceleratorStateChanged)
+  Q_PROPERTY(
+      QString acceleratorStartCheck READ AcceleratorStartCheck NOTIFY AcceleratorStateChanged)
   Q_PROPERTY(QString acceleratorWarning READ AcceleratorWarning NOTIFY AcceleratorStateChanged)
   Q_PROPERTY(
       bool acceleratorPreparing READ AcceleratorPreparing NOTIFY AcceleratorPreparationStateChanged)
@@ -102,16 +101,16 @@ class ProjectModule final : public QObject, public IUiStatusSink {
     return accelerator_preference_;
   }
   void         SetRuntimeAcceleratorPreference(AcceleratorBackendPreference preference);
-  /// The backend of the export and thumbnail renders of projects opened later, when it is not
-  /// @ref accelerator_preference: Vulkan from the headless option `--batch-backend vulkan`
-  /// (#1036, phase VK17). Empty otherwise.
-  [[nodiscard]] auto batch_accelerator_preference() const
-      -> std::optional<AcceleratorBackendPreference> {
-    return batch_accelerator_preference_;
-  }
-  void SetRuntimeBatchAcceleratorPreference(std::optional<AcceleratorBackendPreference> preference) {
-    batch_accelerator_preference_ = preference;
-  }
+  /// The state of the Vulkan start check (#1302) of this start.
+  enum class StartCheckState {
+    NotRun,     ///< The start ran no check (a test host).
+    PassSaved,  ///< A saved pass of this GPU driver and application version: no child.
+    Passed,     ///< The child of this start passed.
+  };
+  /// The Vulkan device of this process, its driver version, and the start check of this start, as
+  /// Settings > Acceleration shows them. The GUI start sets them after the Vulkan start.
+  void SetAcceleratorStartInfo(const QString& device, const QString& driver_version,
+                               StartCheckState start_check);
   /// The receiver of the error record of a failed accelerator preparation (#1299).
   void         SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   /// LUT resolver (the application LUT library) that projects opened later pass to their
@@ -126,11 +125,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   bool         ServiceReady() const { return service_ready_; }
   QString      ServiceMessage() const { return service_message_text_.Render(); }
   QVariantList RecentProjects() const { return recent_projects_; }
-  QVariantList AcceleratorOptions() const { return accelerator_options_; }
-  QString      AcceleratorBackend() const { return accelerator_backend_key_; }
-  bool         AcceleratorIsVulkanOnly() const { return accelerator_is_vulkan_only_; }
-  /// The display label of the backend of this process (@ref accelerator_preference).
-  QString      AcceleratorBackendInUse() const;
+  QString      AcceleratorDevice() const { return accelerator_device_; }
+  QString      AcceleratorDriverVersion() const { return accelerator_driver_version_; }
+  /// The translated state of the start check of this start; empty before the start sets it.
+  QString      AcceleratorStartCheck() const;
   QString      AcceleratorWarning() const {
     return IsAcceleratorWarningAcknowledged() ? QString{} : accelerator_warning_text_.Render();
   }
@@ -167,7 +165,6 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   // ── Project lifecycle Q_INVOKABLE ──────────────────────────────────────
   Q_INVOKABLE bool   PromptAndLoadProject();
   Q_INVOKABLE bool   PromptAndCreateProject();
-  Q_INVOKABLE bool   SetAcceleratorBackend(const QString& backendKey);
   Q_INVOKABLE void   StartAcceleratorPreparation();
   Q_INVOKABLE void   AcknowledgeAcceleratorWarning();
   Q_INVOKABLE bool   LoadProject(const QString& metaFileUrlOrPath);
@@ -199,7 +196,6 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   bool               CloseProject(bool persist);
 
   // ── Internals used by ProjectHandler / host ────────────────────────────
-  void               InitializeAcceleratorSettings();
   void               RefreshTranslations();
   void               LoadRecentProjectsFromSettings();
   void               RegisterRecentProject(const std::filesystem::path& projectPath);
@@ -237,9 +233,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   void WelcomeProjectChanged();
 
  private:
-  void           StartOpenClPreparationIfNeeded();
   void           SetAcceleratorPreparationState(bool preparing, const i18n::LocalizedText& status);
-  void           RebuildAcceleratorOptions();
   bool           IsAcceleratorWarningAcknowledged() const;
   void           PersistAcceleratorWarningAcknowledgement() const;
   void           PersistRecentProjects() const;
@@ -263,24 +257,17 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   QVariantList                 recent_projects_{};
   QString                      welcome_project_path_{};
   QString                      preview_error_message_{};
-  // Set in the constructor (InitializeAcceleratorSettings) and by the start
-  // (SetRuntimeAcceleratorPreference).
-  AcceleratorBackendPreference accelerator_preference_ = AcceleratorBackendPreference::CPU;
-  std::optional<AcceleratorBackendPreference> batch_accelerator_preference_;
+  // Set by the start (SetRuntimeAcceleratorPreference): Vulkan.
+  AcceleratorBackendPreference accelerator_preference_ = AcceleratorBackendPreference::None;
   std::shared_ptr<const LutResourceResolver> lut_resources_;
-  QString                      accelerator_backend_key_{};
+  QString                      accelerator_device_{};
+  QString                      accelerator_driver_version_{};
+  std::optional<StartCheckState> accelerator_start_check_{};
   QString                      accelerator_warning_id_{};
-  QVariantList                 accelerator_options_{};
   i18n::LocalizedText          accelerator_warning_text_{};
   i18n::LocalizedText          accelerator_preparation_status_text_{};
   bool                         accelerator_preparing_       = false;
   bool                         accelerator_prepare_started_ = false;
-  bool                         cuda_backend_available_      = false;
-  bool                         opencl_backend_available_    = false;
-  bool                         vulkan_backend_available_    = false;
-  bool                         metal_backend_available_     = false;
-  // Windows with Vulkan (#1284): the list holds the fallback backends of the Vulkan start.
-  bool                                        accelerator_is_vulkan_only_ = false;
   i18n::LocalizedText          task_status_text_{};
   int                          task_progress_       = 0;
   bool                         task_cancel_visible_ = false;

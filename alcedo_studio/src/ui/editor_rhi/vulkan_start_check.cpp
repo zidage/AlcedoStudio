@@ -384,10 +384,6 @@ auto IsVulkanStartCheckPassSaved(const std::optional<VulkanStartCheckPass>& stor
          stored->app_version == app_version;
 }
 
-auto VulkanStartCheckApplies(EditorBackend backend) -> bool {
-  return backend == EditorBackend::Vulkan;
-}
-
 auto EvaluateVulkanStartCheckRun(const ChildProcessRun& run, const std::filesystem::path& program,
                                  std::chrono::milliseconds time_limit) -> VulkanStartCheckResult {
   VulkanStartCheckResult result;

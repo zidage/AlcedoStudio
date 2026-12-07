@@ -5,13 +5,10 @@
 
 namespace alcedo {
 
+/// The GPU backend of an image or a pipeline: Vulkan, the only GPU backend (#1408). `None` is an
+/// image without a GPU copy or an executor without a backend.
 enum class GpuBackendKind {
   None,
-  CUDA,
-  OpenCL,
-  Metal,
-  /// In development (#1036). Only a build with ALCEDO_ENABLE_VULKAN resolves to it, and no
-  /// renderer accepts it before the phase VK17 of the Vulkan plan.
   Vulkan,
 };
 

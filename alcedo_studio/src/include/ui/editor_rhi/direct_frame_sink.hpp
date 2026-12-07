@@ -34,28 +34,6 @@ class EditorViewportItem;
 // region of the view state of its slot.
 class DirectFrameSink final : public alcedo::IFrameSink {
  public:
-  // Zero-copy GPU present payload for backends that publish their own texture
-  // (Metal). Lifetime is held by `owner` until the renderer releases the layer.
-  struct ImportedGpuFrame {
-    int width = 0;
-    int height = 0;
-    std::uintptr_t texture_handle = 0;
-    // Passed to QRhiTexture::createFrom / setNativeLayout. Metal uses 0 today.
-    int native_layout = 0;
-    FramePresentationMode presentation_mode = FramePresentationMode::FullFrame;
-    FramePreviewMetadata preview_metadata{};
-    // ResolveRenderGeometry result of the frame, from the bound FrameCompletionSubmission.
-    ResolvedRenderGeometry geometry{};
-    std::shared_ptr<const void> owner{};
-    std::uint64_t session_epoch = 0;
-    std::uint64_t image_identity = 0;
-    std::uint64_t sequence = 0;
-
-    [[nodiscard]] auto valid() const -> bool {
-      return width > 0 && height > 0 && texture_handle != 0 && owner != nullptr;
-    }
-  };
-
   /// The sink of photo slot @p photo_slot of @p item.
   DirectFrameSink(EditorViewportItem* item, int photo_slot);
   ~DirectFrameSink() override;
@@ -76,17 +54,6 @@ class DirectFrameSink final : public alcedo::IFrameSink {
       -> std::optional<ViewportRenderRegion> override;
 
   void SetViewState(const ViewerViewState& state);
-  // Drain newest pending zero-copy imports for the active image session.
-  // One entry per frame role; older undisplayed frames for that role are dropped.
-  [[nodiscard]] auto DrainPendingImportedFrames(std::uint64_t session_epoch,
-                                                std::uint64_t image_identity)
-      -> std::vector<ImportedGpuFrame>;
-  // Drop all pending imports (image switch / renderer teardown).
-  void ClearPendingImportedFrames();
-  /// True while a GPU import waits for render-thread consume.
-  /// Cheap check for the presentation-opportunity arm; stale entries are still
-  /// reported and are discarded on drain.
-  [[nodiscard]] auto HasPendingImportedFrame() const -> bool;
   [[nodiscard]] auto HasWritableTargetForNextFrame() const -> bool;
   [[nodiscard]] auto submitted_frame_count() const -> std::uint64_t;
   [[nodiscard]] auto latest_accepted_request_id() const -> std::uint64_t;
@@ -100,7 +67,6 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   [[nodiscard]] auto ImageIdentity() const -> std::uint64_t;
   [[nodiscard]] auto MakeSizeRequestLocked() const -> DirectPresentQueue::SizeRequest;
   auto ReserveWritableSlot(int width, int height) -> std::optional<int>;
-  [[nodiscard]] auto IsMetalPresentPath() const -> bool;
   static auto LayerIndexForRole(FrameRole role) -> std::size_t;
   [[nodiscard]] auto AcceptSubmissionRequestId(std::uint64_t request_id) -> bool;
 
@@ -118,9 +84,6 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   FrameCompletionSubmission bound_submission_{};
   bool bound_submission_valid_ = false;
   std::uint64_t latest_accepted_request_id_ = 0;
-  // Latest pending import per FrameRole (Interactive / Quality / Detail).
-  std::array<std::optional<ImportedGpuFrame>, 3> pending_imported_{};
-  std::uint64_t imported_sequence_ = 0;
   ViewerViewState view_state_{};
   std::uint64_t submitted_frame_count_ = 0;
 };

@@ -203,11 +203,11 @@ TEST_F(VulkanScopeWaveformTest, EveryColumnReceivesTheSameTotal) {
   }
 }
 
-// A frame of another backend goes through unchanged and adds no output.
-TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
+// A frame without the Vulkan backend goes through unchanged and adds no output.
+TEST_F(VulkanScopeAnalyzerTest, FramesWithoutTheVulkanBackendAreNotAnalyzed) {
   auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
-  frame.image       = SharedGpuImageHandle{GpuBackend::Cuda,
+  frame.image       = SharedGpuImageHandle{GpuBackend::None,
                                      std::make_shared<int>(0),
                                      16,
                                      16,

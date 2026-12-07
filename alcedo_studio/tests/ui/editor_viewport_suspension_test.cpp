@@ -22,7 +22,6 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
@@ -40,8 +39,6 @@ constexpr auto          kFailFastLimit = 1s;
 class EditorViewportSuspensionTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    // Shared targets (CUDA/OpenCL) are the path that maps a write target.
-    SetActiveEditorBackend(EditorBackend::Cuda);
     viewport_ = std::make_unique<EditorViewportItem>();
     viewport_->setImageIdentity(kImageIdentity);
     viewport_->setSessionEpoch(kSessionEpoch);
@@ -59,7 +56,6 @@ class EditorViewportSuspensionTest : public ::testing::Test {
     const auto prepared = queue().PrepareWrite(width, height, kSessionEpoch, kImageIdentity);
     EXPECT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
     native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
     native.writable_kind     = LeaseWritableResourceKind::CudaArray;
     native.native_handle     = 0x1000;

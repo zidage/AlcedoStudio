@@ -33,14 +33,14 @@ namespace alcedo::editor_rhi {
 
 EditorViewportItem::EditorViewportItem(QQuickItem* parent)
     : QQuickRhiItem(parent),
-      coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())),
-      detail_coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())) {
+      coverage_queue_(std::make_shared<DirectPresentQueue>()),
+      detail_coverage_queue_(std::make_shared<DirectPresentQueue>()) {
   setColorBufferFormat(QQuickRhiItem::TextureFormat::RGBA32F);
   setMirrorVertically(false);
   setAlphaBlending(false);
   for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
     auto& photo         = photo_slots_[static_cast<std::size_t>(slot)];
-    photo.present_queue = std::make_shared<DirectPresentQueue>(ActiveEditorBackend());
+    photo.present_queue = std::make_shared<DirectPresentQueue>();
     photo.frame_sink    = std::make_shared<DirectFrameSink>(this, slot);
   }
   coverage_sink_ = std::make_shared<ViewportMaskCoverageSink>(this, coverage_queue_);
@@ -250,7 +250,6 @@ void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
   const auto next  = photo.session_epoch.load(std::memory_order_acquire) + 1;
   photo.session_epoch.store(next, std::memory_order_release);
   invalidatePhotoSlotSession(0);
-  photo.frame_sink->ClearPendingImportedFrames();
   stopInteractivePresentLoop();
   emit SessionEpochChanged();
   notifyDiagnosticsChanged();
@@ -393,8 +392,6 @@ void EditorViewportItem::setMaskCoverageOpacity(qreal opacity) {
 void EditorViewportItem::cancelPendingFrames() {
   for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
     invalidatePhotoSlotSession(slot);
-    auto& sink = *photo_slots_[static_cast<std::size_t>(slot)].frame_sink;
-    sink.ClearPendingImportedFrames();
   }
   requestPresentUpdate();
 }

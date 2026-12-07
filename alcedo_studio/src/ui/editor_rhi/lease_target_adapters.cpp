@@ -17,16 +17,8 @@
 
 namespace alcedo::editor_rhi {
 
-auto MakeLeaseTargetAdapter(EditorBackend backend) -> std::unique_ptr<ILeaseTargetAdapter> {
-  switch (backend) {
-    case EditorBackend::Cuda:
-    case EditorBackend::OpenCl:
-    case EditorBackend::Metal:
-      return std::make_unique<UnsupportedLeaseTargetAdapter>(backend);
-    case EditorBackend::Vulkan:
-      return std::make_unique<VulkanLeaseAdapter>();
-  }
-  return std::make_unique<UnsupportedLeaseTargetAdapter>(backend);
+auto MakeLeaseTargetAdapter() -> std::unique_ptr<ILeaseTargetAdapter> {
+  return std::make_unique<VulkanLeaseAdapter>();
 }
 
 auto ProducerAcquireWritable(const WritableTargetLease& lease) -> bool {

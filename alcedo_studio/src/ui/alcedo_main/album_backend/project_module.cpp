@@ -23,7 +23,6 @@
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
 namespace alcedo::ui {
@@ -37,7 +36,6 @@ using namespace std::chrono_literals;
 namespace {
 
 constexpr auto   kRecentProjectsKey                 = "projects/recent";
-constexpr auto   kAcceleratorBackendKey             = "gpu/acceleratorBackend";
 constexpr auto   kAcceleratorWarningAcknowledgedKey = "gpu/acceleratorWarningAcknowledged";
 constexpr int    kMaxRecentProjects                 = 12;
 constexpr size_t kAlbumMetadataPageSize             = 1000;
@@ -93,93 +91,6 @@ class ThumbnailModelLoadingGuard {
     QT_TRANSLATE_NOOP("Alcedo", "The accelerator change will apply after Alcedo restarts."),
 };
 
-auto AcceleratorPreferenceKey(AcceleratorBackendPreference preference) -> QString {
-  switch (preference) {
-    case AcceleratorBackendPreference::CPU:
-      return QStringLiteral("cpu");
-    case AcceleratorBackendPreference::TestDefault:
-      // Not a Settings value: the application never selects the test default (#488).
-      return QStringLiteral("test-default");
-    case AcceleratorBackendPreference::CUDA:
-      return QStringLiteral("cuda");
-    case AcceleratorBackendPreference::OpenCL:
-      return QStringLiteral("opencl");
-    case AcceleratorBackendPreference::Metal:
-      return QStringLiteral("metal");
-    case AcceleratorBackendPreference::Vulkan:
-      return QStringLiteral("vulkan");
-  }
-  return QStringLiteral("cpu");
-}
-
-auto AcceleratorPreferenceLabel(AcceleratorBackendPreference preference) -> QString {
-  switch (preference) {
-    case AcceleratorBackendPreference::CUDA:
-      // CUDA is deprecated from VK19 (#1036); its archive is phase VK23.
-      return Tr("CUDA (Deprecated)");
-    case AcceleratorBackendPreference::OpenCL:
-      // OpenCL is deprecated from VK19 (#1036): the start fallback of Vulkan; archive phase VK22.
-      return Tr("OpenCL (Deprecated)");
-    case AcceleratorBackendPreference::Metal:
-      // Metal is deprecated from ALDRT phase AL4 (decision D1): the start fallback of Vulkan.
-      return Tr("Metal (Deprecated)");
-    case AcceleratorBackendPreference::Vulkan:
-      return QStringLiteral("Vulkan");
-    case AcceleratorBackendPreference::CPU:
-    case AcceleratorBackendPreference::TestDefault:
-      break;
-  }
-  return Tr("CPU");
-}
-
-auto AcceleratorPreferenceFromKey(const QString& key)
-    -> std::optional<AcceleratorBackendPreference> {
-  const QString normalized = key.trimmed().toLower();
-  if (normalized == QLatin1String("cuda")) {
-    return AcceleratorBackendPreference::CUDA;
-  }
-  if (normalized == QLatin1String("opencl")) {
-    return AcceleratorBackendPreference::OpenCL;
-  }
-  if (normalized == QLatin1String("metal")) {
-    return AcceleratorBackendPreference::Metal;
-  }
-  if (normalized == QLatin1String("vulkan")) {
-    return AcceleratorBackendPreference::Vulkan;
-  }
-  if (normalized == QLatin1String("cpu")) {
-    return AcceleratorBackendPreference::CPU;
-  }
-  // A saved "auto" of an old release is not a backend: InitializeAcceleratorSettings replaces it
-  // with the first entry of the list.
-  return std::nullopt;
-}
-
-auto AcceleratorOption(AcceleratorBackendPreference preference) -> QVariantMap {
-  return QVariantMap{
-      {QStringLiteral("label"), AcceleratorPreferenceLabel(preference)},
-      {QStringLiteral("value"), AcceleratorPreferenceKey(preference)},
-  };
-}
-
-auto CanResolveAccelerator(AcceleratorBackendPreference preference) -> bool {
-  try {
-    (void)ResolveAcceleratorBackend(preference);
-    return true;
-  } catch (...) {
-    return false;
-  }
-}
-
-auto FindOptionIndex(const QVariantList& options, const QString& backendKey) -> int {
-  for (int i = 0; i < options.size(); ++i) {
-    if (options[i].toMap().value(QStringLiteral("value")).toString() == backendKey) {
-      return i;
-    }
-  }
-  return -1;
-}
-
 auto NormalizeRecentProjectPath(const std::filesystem::path& projectPath) -> QString {
   if (projectPath.empty()) {
     return {};
@@ -213,7 +124,6 @@ ProjectModule::ProjectModule(QObject* parent) : QObject(parent), handler_(*this)
   QObject::connect(&i18n::TranslationNotifier::Instance(),
                    &i18n::TranslationNotifier::LanguageChanged, this,
                    &ProjectModule::RefreshTranslations);
-  InitializeAcceleratorSettings();
   SetServiceState(false, PL_TEXT("Select a project: load a .alcd package or create a new "
                                  "packed project."));
   task_status_text_ = PL_TEXT("Open or create a project to begin.");
@@ -226,26 +136,32 @@ void ProjectModule::SetLifecycleHooks(ProjectLifecycleHooks hooks) {
 }
 
 void ProjectModule::SetRuntimeAcceleratorPreference(const AcceleratorBackendPreference preference) {
-  // The RHI backend selected by main.cpp is the process-wide source of truth.
-  // QSettings is only the next-launch request and may differ when a command-line
-  // override is active or when settings changed during the previous process.
+  // The backend of the start (Vulkan, #1408) is the backend of each project opened later.
   accelerator_preference_ = preference;
-  // A build that starts each session on Vulkan keeps the saved choice (#1284, #1409); the backend
-  // in use is acceleratorBackendInUse.
-  if (!accelerator_is_vulkan_only_) {
-    accelerator_backend_key_ = AcceleratorPreferenceKey(preference);
-  }
   emit AcceleratorStateChanged();
-  // OpenCL kernel registration/compile used to run when the user selected the
-  // backend (pre PR #72). Backend is now locked before QApplication; kick the
-  // same warm-up here so programs are registered and compiled even if QML never
-  // reaches ProjectLaunchController.start(). The QML timer remains a no-op once
-  // accelerator_prepare_started_ is set.
-  StartOpenClPreparationIfNeeded();
 }
 
-QString ProjectModule::AcceleratorBackendInUse() const {
-  return AcceleratorPreferenceLabel(accelerator_preference_);
+void ProjectModule::SetAcceleratorStartInfo(const QString& device, const QString& driver_version,
+                                            const StartCheckState start_check) {
+  accelerator_device_         = device;
+  accelerator_driver_version_ = driver_version;
+  accelerator_start_check_    = start_check;
+  emit AcceleratorStateChanged();
+}
+
+QString ProjectModule::AcceleratorStartCheck() const {
+  if (!accelerator_start_check_.has_value()) {
+    return {};
+  }
+  switch (*accelerator_start_check_) {
+    case StartCheckState::NotRun:
+      return Tr("Not run at this start");
+    case StartCheckState::PassSaved:
+      return Tr("Passed for this driver and Alcedo version");
+    case StartCheckState::Passed:
+      return Tr("Passed at this start");
+  }
+  return {};
 }
 
 void ProjectModule::SetServiceMessage(const i18n::LocalizedText& message) {
@@ -317,126 +233,14 @@ void ProjectModule::SetAcceleratorPreparationState(bool                       pr
   emit AcceleratorPreparationStateChanged();
 }
 
-void ProjectModule::StartOpenClPreparationIfNeeded() {
-  if (accelerator_prepare_started_ || accelerator_preparing_ ||
-      accelerator_preference_ != AcceleratorBackendPreference::OpenCL) {
+void ProjectModule::StartAcceleratorPreparation() {
+  // Vulkan needs no preparation before a project opens: the start check and the Vulkan context
+  // ran before the window (#1302, #1409).
+  if (accelerator_prepare_started_ || accelerator_preparing_) {
     return;
   }
-
   accelerator_prepare_started_ = true;
-
   SetAcceleratorPreparationState(false, {});
-}
-
-void ProjectModule::StartAcceleratorPreparation() { StartOpenClPreparationIfNeeded(); }
-
-void ProjectModule::InitializeAcceleratorSettings() {
-  const QString stored_key = QSettings{}.value(QLatin1String(kAcceleratorBackendKey)).toString();
-  const auto    stored_preference = AcceleratorPreferenceFromKey(stored_key);
-
-#if defined(__APPLE__)
-  metal_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::Metal);
-  // Vulkan through MoltenVK (#1036 phase VK24) starts every session from ALDRT phase AL4
-  // (decision D1), with no second backend (#1409). As on Windows, the check creates no Vulkan
-  // context.
-  vulkan_backend_available_ =
-      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
-  accelerator_is_vulkan_only_ = editor_rhi::VulkanStartsEverySession();
-#else
-  cuda_backend_available_   = CanResolveAccelerator(AcceleratorBackendPreference::CUDA);
-  opencl_backend_available_ = CanResolveAccelerator(AcceleratorBackendPreference::OpenCL);
-  // The check creates no Vulkan context: main.cpp has made it when the editor runs on Vulkan.
-  vulkan_backend_available_ =
-      editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan);
-  // A build with Vulkan starts every session on Vulkan, with no second backend (#1284, #1409).
-  accelerator_is_vulkan_only_ = editor_rhi::VulkanStartsEverySession();
-#endif
-  RebuildAcceleratorOptions();
-
-  const bool stored_is_listed =
-      stored_preference.has_value() &&
-      FindOptionIndex(accelerator_options_, AcceleratorPreferenceKey(*stored_preference)) >= 0;
-  if (stored_is_listed) {
-    accelerator_backend_key_ = AcceleratorPreferenceKey(*stored_preference);
-  } else if (!accelerator_options_.isEmpty()) {
-    accelerator_backend_key_ =
-        accelerator_options_.front().toMap().value(QStringLiteral("value")).toString();
-  } else {
-    accelerator_backend_key_ = AcceleratorPreferenceKey(AcceleratorBackendPreference::CPU);
-  }
-
-  if (accelerator_is_vulkan_only_) {
-    // Every start uses Vulkan; the start sets the backend in use (SetRuntimeAcceleratorPreference).
-    // The saved value stays as it is (#1284), and Settings shows no list (#1409).
-    accelerator_preference_ = AcceleratorBackendPreference::Vulkan;
-    return;
-  }
-  accelerator_preference_ = AcceleratorPreferenceFromKey(accelerator_backend_key_)
-                                .value_or(AcceleratorBackendPreference::CPU);
-  if (!stored_is_listed) {
-    QSettings{}.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
-  }
-}
-
-void ProjectModule::RebuildAcceleratorOptions() {
-  QVariantList options;
-#if defined(__APPLE__)
-  // A build with Vulkan starts every session on Vulkan (ALDRT plan, decision D1) and Settings shows
-  // no list (#1409). A build without Vulkan lists Metal as its backend.
-  if (vulkan_backend_available_ && !accelerator_is_vulkan_only_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
-  }
-  if (metal_backend_available_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Metal));
-  }
-#else
-  // A build with Vulkan starts every session on Vulkan (#1284) and Settings shows no list (#1409).
-  // A build without Vulkan lists OpenCL, then CUDA. CUDA is deprecated and offered only when its
-  // runtime supports it.
-  if (vulkan_backend_available_ && !accelerator_is_vulkan_only_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::Vulkan));
-  }
-  if (opencl_backend_available_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::OpenCL));
-  }
-  if (cuda_backend_available_) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::CUDA));
-  }
-#endif
-  if (options.isEmpty()) {
-    options.push_back(AcceleratorOption(AcceleratorBackendPreference::CPU));
-  }
-  accelerator_options_ = options;
-}
-
-bool ProjectModule::SetAcceleratorBackend(const QString& backendKey) {
-  const auto preference = AcceleratorPreferenceFromKey(backendKey);
-  if (!preference.has_value()) {
-    SetServiceMessageForCurrentProject(PL_TEXT("Unknown accelerator backend."));
-    return false;
-  }
-
-  const QString normalized_key = AcceleratorPreferenceKey(*preference);
-  if (FindOptionIndex(accelerator_options_, normalized_key) < 0) {
-    SetServiceMessageForCurrentProject(PL_TEXT("Selected accelerator backend is unavailable."));
-    return false;
-  }
-
-  if (normalized_key == accelerator_backend_key_) {
-    return true;
-  }
-
-  // The graphics API and frame presentation backend were selected before the
-  // first QQuickWindow. Keep the active pipeline unchanged and persist only the
-  // next-launch preference; main.cpp consumes it on the next process start.
-  accelerator_backend_key_ = normalized_key;
-  QSettings settings;
-  settings.setValue(QLatin1String(kAcceleratorBackendKey), accelerator_backend_key_);
-  settings.sync();
-  emit AcceleratorStateChanged();
-  SetServiceMessageForCurrentProject(
-      PL_TEXT("The accelerator change will apply after Alcedo restarts."));
-  return true;
 }
 
 void ProjectModule::AcknowledgeAcceleratorWarning() {
@@ -819,7 +623,6 @@ void ProjectModule::RefreshTranslations() {
     lifecycle_hooks_.refresh_translations();
   }
   emit ServiceStateChanged();
-  RebuildAcceleratorOptions();
   emit AcceleratorStateChanged();
   emit TaskStateChanged();
   emit ProjectLoadStateChanged();

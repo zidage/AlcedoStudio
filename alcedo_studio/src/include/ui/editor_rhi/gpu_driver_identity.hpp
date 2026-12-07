@@ -28,4 +28,9 @@ auto RemoveRetiredVulkanStartOverride(QSettings& settings) -> bool;
 // No start writes or reads it (#1410). Returns true when a stored marker was removed.
 auto RemoveRetiredVulkanSessionKeys(QSettings& settings) -> bool;
 
+// Removes the stored backend choice of Settings > Acceleration of older versions
+// (gpu/acceleratorBackend, #1417). Vulkan is the only backend, so no start reads it. Returns true
+// when a stored choice was removed.
+auto RemoveRetiredBackendChoice(QSettings& settings) -> bool;
+
 }  // namespace alcedo::editor_rhi

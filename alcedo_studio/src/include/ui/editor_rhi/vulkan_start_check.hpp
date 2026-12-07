@@ -12,8 +12,6 @@
 #include <string_view>
 #include <vector>
 
-#include "ui/editor_rhi/editor_backend.hpp"
-
 class QSettings;
 
 namespace alcedo::editor_rhi {
@@ -83,10 +81,6 @@ void ClearVulkanStartCheckPass(QSettings& settings);
 [[nodiscard]] auto IsVulkanStartCheckPassSaved(const std::optional<VulkanStartCheckPass>& stored,
                                                std::string_view driver_identity,
                                                std::string_view app_version) -> bool;
-
-// True when a start on @p backend runs the check: each start on Vulkan, also with
-// --editor-backend=vulkan (#1409).
-[[nodiscard]] auto VulkanStartCheckApplies(EditorBackend backend) -> bool;
 
 struct VulkanStartCheckResult {
   enum class State {

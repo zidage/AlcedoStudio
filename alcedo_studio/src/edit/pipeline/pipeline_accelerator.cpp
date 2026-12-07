@@ -4,7 +4,6 @@
 
 #include "edit/pipeline/pipeline_accelerator.hpp"
 
-#include <string>
 #include <stdexcept>
 
 #ifdef HAVE_VULKAN
@@ -13,18 +12,6 @@
 
 namespace alcedo {
 namespace {
-
-auto IsCudaRuntimeAvailable() -> bool {
-  return false;
-}
-
-auto TryOpenClRuntime() -> bool {
-  return false;
-}
-
-void PrepareExplicitOpenClRuntime() {
-  throw std::runtime_error("OpenCL accelerator backend is not compiled.");
-}
 
 // Creates the VulkanContext of the process when it does not exist. A device without the
 // requirements of the plan throws with the device name and the absent requirement.
@@ -37,8 +24,8 @@ void PrepareExplicitVulkanRuntime() {
 #endif
 }
 
-// TestDefault with no other compiled backend (#1413): the build compiles Vulkan only, so a test
-// executor without a backend renders on Vulkan. #488 removes TestDefault.
+// TestDefault (#1413): a test executor without a backend renders on Vulkan. #488 removes
+// TestDefault.
 auto TryVulkanRuntime() -> bool {
 #ifdef HAVE_VULKAN
   try {
@@ -52,58 +39,26 @@ auto TryVulkanRuntime() -> bool {
 #endif
 }
 
-[[noreturn]] void ThrowUnavailableBackend(std::string_view backend) {
-  throw std::runtime_error("Requested accelerator backend is unavailable: " + std::string(backend) +
-                           ".");
+auto IsCompiledVulkan() -> bool {
+#ifdef HAVE_VULKAN
+  return true;
+#else
+  return false;
+#endif
 }
 
 }  // namespace
 
 auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBackendKind {
-#if defined(__APPLE__)
-  // macOS renders with Metal or with Vulkan through MoltenVK (user decision 2026-11-30, plan
-  // #1036 phase VK24).
-  if (preference == AcceleratorBackendPreference::CUDA ||
-      preference == AcceleratorBackendPreference::OpenCL) {
-    ThrowUnavailableBackend(AcceleratorBackendPreferenceToString(preference));
-  }
-#endif
-
   switch (preference) {
-    case AcceleratorBackendPreference::CPU:
+    case AcceleratorBackendPreference::None:
       return GpuBackendKind::None;
-
-    case AcceleratorBackendPreference::CUDA:
-      if (IsCudaRuntimeAvailable()) {
-        return GpuBackendKind::CUDA;
-      }
-      ThrowUnavailableBackend("cuda");
-
-    case AcceleratorBackendPreference::OpenCL:
-      PrepareExplicitOpenClRuntime();
-      return GpuBackendKind::OpenCL;
-
     case AcceleratorBackendPreference::Vulkan:
       PrepareExplicitVulkanRuntime();
       return GpuBackendKind::Vulkan;
-
-    case AcceleratorBackendPreference::Metal:
-      ThrowUnavailableBackend("metal");
-
     case AcceleratorBackendPreference::TestDefault:
-#if defined(__APPLE__)
       return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
-#else
-      if (TryOpenClRuntime()) {
-        return GpuBackendKind::OpenCL;
-      }
-      if (IsCudaRuntimeAvailable()) {
-        return GpuBackendKind::CUDA;
-      }
-      return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
-#endif
   }
-
   return GpuBackendKind::None;
 }
 
@@ -111,75 +66,27 @@ auto IsCompiledGpuBackend(GpuBackendKind backend) -> bool {
   switch (backend) {
     case GpuBackendKind::None:
       return true;
-    case GpuBackendKind::CUDA:
-      return false;
-    case GpuBackendKind::OpenCL:
-      return false;
-    case GpuBackendKind::Metal:
-      return false;
     case GpuBackendKind::Vulkan:
-#ifdef HAVE_VULKAN
-      return true;
-#else
-      return false;
-#endif
+      return IsCompiledVulkan();
   }
   return false;
 }
 
 auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
-  switch (backend) {
-    case GpuBackendKind::CUDA:
-      return false;
-    case GpuBackendKind::Metal:
-      return false;
-    case GpuBackendKind::OpenCL:
-      return false;
-    case GpuBackendKind::Vulkan:
-#ifdef HAVE_VULKAN
-      return true;
-#else
-      return false;
-#endif
-    case GpuBackendKind::None:
-      return false;
-  }
-  return false;
+  return backend == GpuBackendKind::Vulkan && IsCompiledVulkan();
 }
 
 auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool {
-  switch (backend) {
-    case GpuBackendKind::CUDA:
-      return false;
-    case GpuBackendKind::Metal:
-      return false;
-    case GpuBackendKind::OpenCL:
-      return false;
-    case GpuBackendKind::Vulkan:
-#ifdef HAVE_VULKAN
-      return true;
-#else
-      return false;
-#endif
-    case GpuBackendKind::None:
-      return false;
-  }
-  return false;
+  return backend == GpuBackendKind::Vulkan && IsCompiledVulkan();
 }
 
 auto AcceleratorBackendPreferenceToString(AcceleratorBackendPreference preference)
     -> std::string_view {
   switch (preference) {
-    case AcceleratorBackendPreference::CPU:
-      return "cpu";
+    case AcceleratorBackendPreference::None:
+      return "none";
     case AcceleratorBackendPreference::TestDefault:
       return "test-default";
-    case AcceleratorBackendPreference::CUDA:
-      return "cuda";
-    case AcceleratorBackendPreference::OpenCL:
-      return "opencl";
-    case AcceleratorBackendPreference::Metal:
-      return "metal";
     case AcceleratorBackendPreference::Vulkan:
       return "vulkan";
   }

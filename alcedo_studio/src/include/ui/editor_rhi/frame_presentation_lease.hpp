@@ -9,8 +9,6 @@
 #include <memory>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend.hpp"
-
 namespace alcedo::editor_rhi {
 
 // Backend-neutral presentation lease protocol used by DirectPresentQueue
@@ -117,7 +115,6 @@ struct LeaseLifetimeToken {
 
 // Published by the render thread for the producer to write into.
 struct WritableTargetLease {
-  EditorBackend                       backend       = EditorBackend::Cuda;
   LeaseNativeHandleKind               handle_kind   = LeaseNativeHandleKind::None;
   LeaseWritableResourceKind           writable_kind = LeaseWritableResourceKind::None;
   LeasePixelFormat                    pixel_format  = LeasePixelFormat::Rgba32f;
@@ -195,39 +192,19 @@ struct MetalSharedTextureLeasePayload {
   int            mtl_pixel_format = 0;
 };
 
-[[nodiscard]] inline auto LeaseHandleKindForBackend(EditorBackend backend)
-    -> LeaseNativeHandleKind {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      return LeaseNativeHandleKind::D3D11Texture2D;
-    case EditorBackend::OpenCl:
-      return LeaseNativeHandleKind::None;
-    case EditorBackend::Metal:
-      return LeaseNativeHandleKind::MetalTexture;
-    case EditorBackend::Vulkan:
+// The presentation handle kind of an editor target: the Metal texture of the frame image on macOS,
+// where Qt Quick renders with Metal (phase VK24); the VkImage of the display device elsewhere.
+[[nodiscard]] inline auto EditorLeaseHandleKind() -> LeaseNativeHandleKind {
 #if defined(__APPLE__)
-      // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
-      return LeaseNativeHandleKind::MetalTexture;
+  return LeaseNativeHandleKind::MetalTexture;
 #else
-      return LeaseNativeHandleKind::VulkanImage;
+  return LeaseNativeHandleKind::VulkanImage;
 #endif
-  }
-  return LeaseNativeHandleKind::None;
 }
 
-[[nodiscard]] inline auto LeaseWritableKindForBackend(EditorBackend backend)
-    -> LeaseWritableResourceKind {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      return LeaseWritableResourceKind::CudaArray;
-    case EditorBackend::OpenCl:
-      return LeaseWritableResourceKind::None;
-    case EditorBackend::Metal:
-      return LeaseWritableResourceKind::MetalTexture;
-    case EditorBackend::Vulkan:
-      return LeaseWritableResourceKind::VulkanImage;
-  }
-  return LeaseWritableResourceKind::None;
+// The writable resource kind of an editor target: the image of the Vulkan pipeline device.
+[[nodiscard]] inline auto EditorLeaseWritableKind() -> LeaseWritableResourceKind {
+  return LeaseWritableResourceKind::VulkanImage;
 }
 
 [[nodiscard]] inline auto ToString(LeaseNativeHandleKind kind) -> const char* {

@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <chrono>
@@ -137,11 +138,12 @@ TEST_F(AutomationHeadlessSessionTest, StartPingStopRemovesSessionFile) {
   EXPECT_FALSE(QFile::exists(session_file));
 }
 
-// #1409: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device) and the saved choice names
-// CUDA: the host starts no second backend, returns the error, and the session does not start.
+// #1409: Vulkan cannot start (ALCEDO_VULKAN_DEVICE=no-such-device) and the stored choice of an
+// older version names CUDA: the host starts no second backend, returns the error, and the session
+// does not start.
 TEST_F(AutomationHeadlessSessionTest, VulkanThatCannotStartEndsTheStart) {
-  if (!editor_rhi::VulkanStartsEverySession()) {
-    GTEST_SKIP() << "this build starts no session on Vulkan";
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "this build has no Vulkan";
   }
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -171,7 +173,7 @@ TEST_F(AutomationHeadlessSessionTest, VulkanThatCannotStartEndsTheStart) {
   EXPECT_FALSE(log.contains(QStringLiteral("editor.backend="))) << log.toStdString();
 }
 
-/// Starts a headless session without --editor-backend in the settings folder of @p dir, stops it
+/// Starts a headless session in the settings folder of @p dir, stops it
 /// when it started, and returns its log (the headless log is written at the exit). @p fault: the
 /// test switch of the Vulkan start check child, or null. @p expect_start: the session starts.
 auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, const char* fault,
@@ -199,16 +201,15 @@ auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, cons
   return ReadText(log_path);
 }
 
-auto BackendLine(editor_rhi::EditorBackend backend) -> QString {
-  return QStringLiteral("editor.backend=") + QLatin1String(editor_rhi::ToString(backend));
-}
+/// The log line of a start on Vulkan.
+auto VulkanBackendLine() -> QString { return QStringLiteral("editor.backend=vulkan"); }
 
 // #1302, #1409: a Vulkan start check child that crashes or returns a wrong image ends the start
 // with the start_check_failed record and no second backend. The failure stores nothing, so the
 // next start runs the check again and starts on Vulkan.
 TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckEndsTheStart) {
-  if (!editor_rhi::VulkanStartsEverySession()) {
-    GTEST_SKIP() << "this build starts no session on Vulkan";
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "this build has no Vulkan";
   }
   for (const char* fault : {"crash", "wrong_image"}) {
     SCOPED_TRACE(fault);
@@ -226,7 +227,7 @@ TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckEndsTheStart) {
     const QString second = StartAndStopReadLog(dir, QStringLiteral("second.log"), nullptr);
     EXPECT_TRUE(second.contains(QStringLiteral("vulkan.start_check result=passed")))
         << second.toStdString();
-    EXPECT_TRUE(second.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+    EXPECT_TRUE(second.contains(VulkanBackendLine()))
         << second.toStdString();
   }
 }
@@ -234,23 +235,49 @@ TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckEndsTheStart) {
 // #1302: a passed check is saved; the second start with the same GPU driver and application
 // version starts no child and uses Vulkan.
 TEST_F(AutomationHeadlessSessionTest, PassedVulkanStartCheckIsSavedForTheNextStart) {
-  if (!editor_rhi::VulkanStartsEverySession()) {
-    GTEST_SKIP() << "this build starts no session on Vulkan";
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "this build has no Vulkan";
   }
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
   const QString first = StartAndStopReadLog(dir, QStringLiteral("first.log"), nullptr);
   EXPECT_TRUE(first.contains(QStringLiteral("vulkan.start_check result=passed")))
       << first.toStdString();
-  EXPECT_TRUE(first.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+  EXPECT_TRUE(first.contains(VulkanBackendLine()))
       << first.toStdString();
 
   const QString second = StartAndStopReadLog(dir, QStringLiteral("second.log"), nullptr);
   EXPECT_TRUE(second.contains(QStringLiteral("vulkan.start_check result=saved")))
       << second.toStdString();
   EXPECT_TRUE(second.contains(QStringLiteral(" ms=0"))) << second.toStdString();
-  EXPECT_TRUE(second.contains(BackendLine(editor_rhi::EditorBackend::Vulkan)))
+  EXPECT_TRUE(second.contains(VulkanBackendLine()))
       << second.toStdString();
+}
+
+// #1417: the stored backend choice of an older version (gpu/acceleratorBackend=opencl) selects
+// nothing. The start removes it and starts on Vulkan.
+TEST_F(AutomationHeadlessSessionTest, StoredBackendChoiceOfAnOlderVersionStartsOnVulkan) {
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "this build has no Vulkan";
+  }
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString settings_folder = dir.filePath(QStringLiteral("settings/Alcedo"));
+  ASSERT_TRUE(QDir().mkpath(settings_folder));
+  const QString settings_path = settings_folder + QStringLiteral("/Alcedo.ini");
+  {
+    QFile settings(settings_path);
+    ASSERT_TRUE(settings.open(QIODevice::WriteOnly));
+    settings.write("[gpu]\nacceleratorBackend=opencl\n");
+  }
+
+  const QString log = StartAndStopReadLog(dir, QStringLiteral("host.log"), nullptr);
+  EXPECT_TRUE(log.contains(
+      QStringLiteral("editor.backend.settings_choice.removed reason=vulkan_only")))
+      << log.toStdString();
+  EXPECT_TRUE(log.contains(VulkanBackendLine())) << log.toStdString();
+  const QSettings written(settings_path, QSettings::IniFormat);
+  EXPECT_FALSE(written.contains(QStringLiteral("gpu/acceleratorBackend")));
 }
 
 /// Encode a 24x16 JPEG whose pixels depend on @p seed at @p path.
@@ -352,28 +379,21 @@ auto WaitUntil(Predicate&& predicate, std::chrono::milliseconds timeout) -> bool
   return predicate();
 }
 
-/// One editor backend per test process. ctest runs each case alone, so the process-wide active
-/// backend never changes inside a process.
-class AutomationHeadlessSessionBackendTest
-    : public ui::test::ApplicationModuleHostTestFixture,
-      public ::testing::WithParamInterface<editor_rhi::EditorBackend> {};
+/// The in-process host on the Vulkan backend.
+class AutomationHeadlessSessionBackendTest : public ui::test::ApplicationModuleHostTestFixture {};
 
-TEST_P(AutomationHeadlessSessionBackendTest, EditorOpenReachesInteractiveWithHeadlessSink) {
-  const editor_rhi::EditorBackend backend = GetParam();
-  if (!editor_rhi::IsBackendSupportedOnThisPlatform(backend) ||
-      !editor_rhi::IsBackendAvailableInThisBuild(backend)) {
-    GTEST_SKIP() << "platform unavailable: " << editor_rhi::ToString(backend)
-                 << " is not supported on this platform or not built";
+TEST_F(AutomationHeadlessSessionBackendTest, EditorOpenReachesInteractiveWithHeadlessSink) {
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "this build has no Vulkan";
   }
   const auto raw_files = CollectCiRawFiles();
   ASSERT_FALSE(raw_files.empty()) << "the CI RAW files are missing under " << TEST_IMG_PATH;
-  const QString backend_error = StartHeadlessEditorBackend(backend);
+  const QString backend_error = StartHeadlessEditorBackend();
   ASSERT_TRUE(backend_error.isEmpty()) << backend_error.toStdString();
-  ASSERT_EQ(editor_rhi::ActiveEditorBackend(), backend);
 
   HeadlessFrameSink     sink;
   ApplicationModuleHost host;
-  host.project()->SetRuntimeAcceleratorPreference(HeadlessAcceleratorPreference(backend));
+  host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
   ASSERT_TRUE(host.editor_session()->BindHeadlessPresentationSink(&sink, 1280, 720));
   ASSERT_TRUE(CreateTestProject(host));
 
@@ -404,15 +424,6 @@ TEST_P(AutomationHeadlessSessionBackendTest, EditorOpenReachesInteractiveWithHea
   EXPECT_GT(sink.GetHeight(), 0);
   host.Shutdown();
 }
-
-INSTANTIATE_TEST_SUITE_P(EditorBackends, AutomationHeadlessSessionBackendTest,
-                         ::testing::Values(editor_rhi::EditorBackend::Cuda,
-                                           editor_rhi::EditorBackend::OpenCl,
-                                           editor_rhi::EditorBackend::Metal,
-                                           editor_rhi::EditorBackend::Vulkan),
-                         [](const ::testing::TestParamInfo<editor_rhi::EditorBackend>& info) {
-                           return std::string(editor_rhi::ToString(info.param));
-                         });
 
 }  // namespace
 }  // namespace alcedo::automation

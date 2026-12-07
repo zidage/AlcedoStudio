@@ -15,7 +15,6 @@
 
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
 namespace alcedo::editor_rhi {
@@ -64,7 +63,6 @@ class DirectPresentQueue final {
   };
 
   struct SlotNative {
-    EditorBackend             backend           = EditorBackend::Cuda;
     LeaseNativeHandleKind     handle_kind       = LeaseNativeHandleKind::None;
     LeaseWritableResourceKind writable_kind     = LeaseWritableResourceKind::None;
     std::uintptr_t            native_handle     = 0;
@@ -103,7 +101,6 @@ class DirectPresentQueue final {
   };
 
   struct Diagnostics {
-    EditorBackend backend                     = EditorBackend::Cuda;
     std::uint64_t target_generation           = 0;
     std::uint64_t session_epoch               = 0;
     std::uint64_t image_identity              = 0;
@@ -131,9 +128,7 @@ class DirectPresentQueue final {
     bool superseded  = false;
   };
 
-  explicit DirectPresentQueue(EditorBackend backend);
-
-  [[nodiscard]] auto backend() const -> EditorBackend { return backend_; }
+  DirectPresentQueue();
 
   // Producer: select a write slot (legacy SelectDirectPresentWriteSlot rules).
   // Does not block. When need_create is true, the producer must NoteSizeRequest
@@ -248,7 +243,6 @@ class DirectPresentQueue final {
 
   mutable std::mutex           mutex_;
   std::condition_variable      wake_;
-  EditorBackend                backend_;
   // Starts unavailable: producers must not block on WaitForWritableSlot until
   // a visible exposed window publishes consumer availability.
   bool                         consumer_available_          = false;

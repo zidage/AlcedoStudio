@@ -11,7 +11,6 @@
 #include <optional>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
 class QRhi;
@@ -24,7 +23,6 @@ class ILeaseTargetAdapter {
  public:
   virtual ~ILeaseTargetAdapter() = default;
 
-  [[nodiscard]] virtual auto backend() const -> EditorBackend = 0;
   [[nodiscard]] virtual auto CreateTarget(QRhi* rhi, const QSize& size,
                                           TargetGeneration generation,
                                           LeaseFrameLayer layer = LeaseFrameLayer::InteractivePrimary)
@@ -111,7 +109,6 @@ class VulkanLeaseAdapter final : public ILeaseTargetAdapter {
   VulkanLeaseAdapter();
   ~VulkanLeaseAdapter() override;
 
-  [[nodiscard]] auto backend() const -> EditorBackend override { return EditorBackend::Vulkan; }
   [[nodiscard]] auto CreateTarget(QRhi* rhi, const QSize& size, TargetGeneration generation,
                                   LeaseFrameLayer layer)
       -> std::optional<WritableTargetLease> override;
@@ -130,24 +127,20 @@ class VulkanLeaseAdapter final : public ILeaseTargetAdapter {
 
 class UnsupportedLeaseTargetAdapter final : public ILeaseTargetAdapter {
  public:
-  explicit UnsupportedLeaseTargetAdapter(EditorBackend backend) : backend_(backend) {}
-
-  [[nodiscard]] auto backend() const -> EditorBackend override { return backend_; }
   [[nodiscard]] auto CreateTarget(QRhi*, const QSize&, TargetGeneration, LeaseFrameLayer)
       -> std::optional<WritableTargetLease> override {
-    last_error_ = "native lease adapter is not implemented for this backend";
+    last_error_ = "native lease adapter creates no target";
     return std::nullopt;
   }
   void DestroyTarget(const WritableTargetLease&) override {}
   [[nodiscard]] auto lastError() const -> const std::string& override { return last_error_; }
 
  private:
-  EditorBackend backend_;
   std::string last_error_;
 };
 
-[[nodiscard]] auto MakeLeaseTargetAdapter(EditorBackend backend)
-    -> std::unique_ptr<ILeaseTargetAdapter>;
+// The adapter of the editor: VulkanLeaseAdapter.
+[[nodiscard]] auto MakeLeaseTargetAdapter() -> std::unique_ptr<ILeaseTargetAdapter>;
 
 // Shared helpers used by DirectFrameSink (pipeline worker) without owning the
 // adapter instance. These look up resources from lease fields only. Vulkan:

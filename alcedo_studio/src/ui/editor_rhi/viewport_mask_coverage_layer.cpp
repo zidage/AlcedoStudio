@@ -9,7 +9,6 @@
 #include <utility>
 
 #include "ui/edit_viewer/frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -79,7 +78,6 @@ void ViewportMaskCoverageLayer::FulfillTargetRequests(QRhi* rhi, ILeaseTargetAda
       continue;
     }
     DirectPresentQueue::SlotNative native;
-    native.backend           = lease->backend;
     native.handle_kind       = lease->handle_kind;
     native.writable_kind     = lease->writable_kind;
     native.native_handle     = lease->native_handle;

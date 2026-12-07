@@ -32,6 +32,8 @@ namespace {
 constexpr auto kRetiredStartOverrideGroup = "gpu/vulkanStartOverride";
 // The settings group of the Vulkan session marker of older versions (#1303).
 constexpr auto kRetiredSessionKeysGroup = "gpu/vulkanSessionMarker";
+// The backend choice of Settings > Acceleration of older versions (#1417).
+constexpr auto kRetiredBackendChoiceKey = "gpu/acceleratorBackend";
 
 // Removes the keys of @p group. Returns true when the group held a key.
 auto RemoveSettingsGroup(QSettings& settings, const char* group) -> bool {
@@ -112,6 +114,15 @@ auto RemoveRetiredVulkanStartOverride(QSettings& settings) -> bool {
 
 auto RemoveRetiredVulkanSessionKeys(QSettings& settings) -> bool {
   return RemoveSettingsGroup(settings, kRetiredSessionKeysGroup);
+}
+
+auto RemoveRetiredBackendChoice(QSettings& settings) -> bool {
+  if (!settings.contains(QLatin1String(kRetiredBackendChoiceKey))) {
+    return false;
+  }
+  settings.remove(QLatin1String(kRetiredBackendChoiceKey));
+  settings.sync();
+  return true;
 }
 
 }  // namespace alcedo::editor_rhi

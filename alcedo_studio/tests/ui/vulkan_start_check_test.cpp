@@ -18,7 +18,6 @@
 #include <optional>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/gpu_driver_identity.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
@@ -113,14 +112,6 @@ TEST(VulkanStartCheckRunTest, TimeLimitAndSignalAndStartFailureFail) {
   EXPECT_EQ(result.state, VulkanStartCheckResult::State::Failed);
   EXPECT_EQ(result.reason,
             "the check program cannot start: the program is missing: alcedo-gpu-check");
-}
-
-// Each start on Vulkan runs the check, also a start with --editor-backend=vulkan (#1409).
-TEST(VulkanStartCheckRuleTest, EachVulkanStartRunsTheCheck) {
-  EXPECT_TRUE(VulkanStartCheckApplies(EditorBackend::Vulkan));
-  EXPECT_FALSE(VulkanStartCheckApplies(EditorBackend::OpenCl));
-  EXPECT_FALSE(VulkanStartCheckApplies(EditorBackend::Cuda));
-  EXPECT_FALSE(VulkanStartCheckApplies(EditorBackend::Metal));
 }
 
 TEST(VulkanStartCheckRuleTest, APassHoldsForItsDriverAndApplicationVersion) {
@@ -250,6 +241,23 @@ TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheSessionKeysOfAnOlderVersion)
   EXPECT_TRUE(settings_->allKeys().filter(QStringLiteral("vulkanSessionMarker")).isEmpty());
   EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
   EXPECT_FALSE(RemoveRetiredVulkanSessionKeys(*settings_));
+}
+
+// The start removes the backend choice of Settings > Acceleration of an older version (#1417) and
+// leaves the other settings alone.
+TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheBackendChoiceOfAnOlderVersion) {
+  EXPECT_FALSE(RemoveRetiredBackendChoice(*settings_));
+  settings_->setValue(QStringLiteral("gpu/acceleratorBackend"), QStringLiteral("opencl"));
+  settings_->setValue(QStringLiteral("gpu/acceleratorWarningAcknowledged"), QStringLiteral("w1"));
+  WriteVulkanStartCheckPass(*settings_,
+                            VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
+
+  EXPECT_TRUE(RemoveRetiredBackendChoice(*settings_));
+  EXPECT_FALSE(settings_->contains(QStringLiteral("gpu/acceleratorBackend")));
+  EXPECT_EQ(settings_->value(QStringLiteral("gpu/acceleratorWarningAcknowledged")).toString(),
+            QStringLiteral("w1"));
+  EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_FALSE(RemoveRetiredBackendChoice(*settings_));
 }
 
 // ---- The child run with a shell child
