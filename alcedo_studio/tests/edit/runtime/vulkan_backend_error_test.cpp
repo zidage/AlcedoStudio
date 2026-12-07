@@ -51,7 +51,9 @@ struct RenderInput {
 };
 
 auto LoadBayerInput() -> RenderInput {
-  const auto path = std::filesystem::path(TEST_IMG_PATH) / "raw/street/_DSC0155.NEF";
+  // The smallest Bayer RAW of the CI fixtures (git LFS), so the CI runner has it.
+  const auto path = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles" /
+                    "Tag @ryanbreitkreutz - Free files from @signatureeditscoDSC00830.ARW";
   if (!std::filesystem::exists(path)) {
     throw std::runtime_error("missing test RAW " + path.string());
   }

@@ -1472,16 +1472,24 @@ if(COMMAND alcedo_copy_onnxruntime_directml_runtime AND TARGET alcedo_main)
 endif()
 
 # The Vulkan start check (#1302) runs alcedo-gpu-check from the folder of the application
-# executable. On Windows and Linux the program is built into that folder; on macOS the
-# executable is in the bundle, so the build-tree bundle gets a copy, as the installed bundle
-# does. src/tools makes alcedo_main depend on alcedo_gpu_check, so the program is built first.
-if(APPLE AND ALCEDO_MACOS_BUNDLE AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+# executable. On Windows the program is built into that folder (ALCEDO_BINARY_ROOT). Elsewhere
+# alcedo_main is built into this folder or into its bundle, so the build tree gets a copy there, as
+# the installed bundle does; without it each start on Vulkan, the headless host of the automation
+# tests included, reports the check program missing. src/tools makes alcedo_main depend on
+# alcedo_gpu_check, so the program is built first.
+if(NOT WIN32 AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+    if(APPLE AND ALCEDO_MACOS_BUNDLE)
+        set(_gpu_check_dest_dir "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS")
+    else()
+        set(_gpu_check_dest_dir "$<TARGET_FILE_DIR:alcedo_main>")
+    endif()
     add_custom_command(TARGET alcedo_main POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_gpu_check_dest_dir}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:alcedo_gpu_check>"
-            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS/"
+            "${_gpu_check_dest_dir}/"
         VERBATIM
     )
+    unset(_gpu_check_dest_dir)
 endif()
 
 # aria2c is bundled next to alcedo_main for accelerated model downloads.
