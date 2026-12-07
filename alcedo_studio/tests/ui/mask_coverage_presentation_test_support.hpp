@@ -72,13 +72,6 @@
 #include "ui/editor_rhi/viewport_mask_coverage_layer.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-#if defined(HAVE_METAL)
-#include "edit/runtime/metal/metal_frame_presenter.hpp"
-#include "edit/runtime/metal/metal_mask_pass.hpp"
-#include "edit/runtime/metal/metal_pass_encoder.hpp"
-#include "metal/metal_context.hpp"
-#endif
-
 namespace alcedo::editor_rhi::coverage_test {
 
 using namespace std::chrono_literals;
@@ -353,11 +346,7 @@ inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProdu
     case EditorBackend::OpenCl:
       break;
     case EditorBackend::Metal:
-#if defined(HAVE_METAL)
-      return std::make_unique<DeviceCoverageProducer<MetalRenderDevice>>();
-#else
       break;
-#endif
     case EditorBackend::Vulkan:
 #if defined(ALCEDO_TEST_VULKAN_EDITOR)
       return std::make_unique<DeviceCoverageProducer<VulkanRenderDevice>>();
@@ -377,15 +366,7 @@ inline auto MakeRhi(EditorBackend backend) -> std::unique_ptr<QRhi> {
     case EditorBackend::OpenCl:
       return nullptr;
     case EditorBackend::Metal: {
-#if defined(HAVE_METAL)
-      QRhiMetalInitParams    params;
-      QRhiMetalNativeHandles device;
-      device.dev      = reinterpret_cast<MTLDevice*>(MetalContext::Instance().Device());
-      device.cmdQueue = reinterpret_cast<MTLCommandQueue*>(MetalContext::Instance().Queue());
-      return std::unique_ptr<QRhi>(QRhi::create(QRhi::Metal, &params, {}, &device));
-#else
       return nullptr;
-#endif
     }
     case EditorBackend::Vulkan: {
 #if defined(_WIN32) && defined(HAVE_VULKAN)

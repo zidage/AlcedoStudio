@@ -43,4 +43,3 @@ function(check_layout name source_root relative)
 endfunction()
 
 check_layout(vulkan "${_work}/source" "raw/raw_core.spv")
-check_layout(metal "" "mask.metallib")

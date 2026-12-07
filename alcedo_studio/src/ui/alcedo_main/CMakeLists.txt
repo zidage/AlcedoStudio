@@ -1362,34 +1362,9 @@ else()
     )
 endif()
 
-if(APPLE AND ALCEDO_METAL_ENABLED AND ALCEDO_METAL_RUNTIME_LIBS)
-    if(ALCEDO_MACOS_BUNDLE)
-        set(_alcedo_metallib_runtime_dir "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/metallib")
-    else()
-        set(_alcedo_metallib_runtime_dir "$<TARGET_FILE_DIR:alcedo_main>/metallib")
-    endif()
-
-    # Ensure every packaged metallib is built before POST_BUILD copy, even when
-    # an intermediate static lib is not linked into a particular configuration.
-    add_dependencies(alcedo_main ${ALCEDO_METAL_SHADER_TARGETS})
-
-    # Recreate the directory so it holds exactly ALCEDO_METAL_RUNTIME_LIBS. The bundle install copies
-    # this directory, so a metallib removed from the list (for example the archived fused pipeline
-    # library) must not survive from an earlier build.
-    add_custom_command(TARGET alcedo_main POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E rm -rf "${_alcedo_metallib_runtime_dir}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${_alcedo_metallib_runtime_dir}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${ALCEDO_METAL_RUNTIME_LIBS}
-            "${_alcedo_metallib_runtime_dir}"
-        COMMAND_EXPAND_LISTS
-        VERBATIM
-    )
-endif()
-
 # Ship DemosaicNet weights next to the executable for build-tree and installed
 # bundles. Runtime resolves config/models/{bayer,xtrans}.safetensors relative
-# to the executable (see Metal/OpenCL/CUDA demosaicnet caches).
+# to the executable (the model cache of VulkanDemosaicNet).
 set(_alcedo_demosaicnet_model_src_dir "${ALCEDO_SRC_ROOT}/config/models")
 set(_alcedo_demosaicnet_model_files
     "${_alcedo_demosaicnet_model_src_dir}/bayer.safetensors"

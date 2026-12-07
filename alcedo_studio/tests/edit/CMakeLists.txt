@@ -788,7 +788,6 @@ add_executable(GpuDagRawInputTest
   ${ALCEDO_TEST_ROOT}/edit/runtime/film_grain_post_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/film_grain_negative_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/graph_compiler_test.cpp
-  ${ALCEDO_TEST_ROOT}/edit/runtime/renderer_metal_instantiate_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/result_content_key_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/runtime_invalidation_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/cached_versus_fresh_pixel_fixture_test.cpp
@@ -801,9 +800,6 @@ target_include_directories(GpuDagRawInputTest PUBLIC ${ALCEDO_INCLUDE_DIR}
   PRIVATE ${ALCEDO_TEST_ROOT}/edit/runtime ${ALCEDO_TEST_ROOT}/edit)
 target_link_libraries(GpuDagRawInputTest PRIVATE GTest::gtest_main EditInput EditRuntime
   EditRuntimeFilm Image)
-if(ALCEDO_METAL_ENABLED)
-  target_link_libraries(GpuDagRawInputTest PRIVATE EditRuntimeMetal)
-endif()
 target_compile_definitions(GpuDagRawInputTest PRIVATE
   ALCEDO_RUNTIME_HEADER_ROOT="${ALCEDO_INCLUDE_DIR}/edit/runtime"
   ALCEDO_INPUT_HEADER_ROOT="${ALCEDO_INCLUDE_DIR}/edit/input"
@@ -822,139 +818,4 @@ endif()
 gtest_discover_tests(GpuDagRawInputTest TEST_PREFIX "GpuDagRawInputTest."
   PROPERTIES LABELS "ci_core_flow;edit;input")
 alcedo_register_test_target(GpuDagRawInputTest edit)
-
-if(ALCEDO_METAL_ENABLED)
-  add_executable(GpuDagMetalWorkspaceTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_workspace_test.cpp)
-  target_include_directories(GpuDagMetalWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeMetal)
-  target_compile_definitions(GpuDagMetalWorkspaceTest PRIVATE
-    ALCEDO_METAL_UTILS_METALLIB_PATH="${METAL_UTILS_METALLIB}")
-  add_dependencies(GpuDagMetalWorkspaceTest MetalUtilsShaders)
-  gtest_discover_tests(GpuDagMetalWorkspaceTest TEST_PREFIX "GpuDagMetalWorkspaceTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalWorkspaceTest gpu)
-
-  add_executable(GpuDagMetalDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_develop_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_lens_calib_test.cpp)
-  target_include_directories(GpuDagMetalDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeLens EditInput RawProcessorOp MetalDemosaicNetEntry Image
-    NnSafetensors opencv_imgproc Qt6::Gui)
-  target_compile_definitions(GpuDagMetalDevelopTest PRIVATE
-    ALCEDO_METAL_NEURAL_EXPECTED_PIXEL_DIR="${ALCEDO_TEST_ROOT}/resources/expected_pixels/metal_neural_develop"
-    ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH="${METAL_TO_LINEAR_REF_METALLIB}"
-    ALCEDO_METAL_GEOMETRY_RESAMPLE_METALLIB_PATH="${METAL_GEOMETRY_RESAMPLE_METALLIB}"
-    ALCEDO_METAL_CAMERA_COLOR_METALLIB_PATH="${METAL_CAMERA_COLOR_METALLIB}")
-  add_dependencies(GpuDagMetalDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  gtest_discover_tests(GpuDagMetalDevelopTest TEST_PREFIX "GpuDagMetalDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDevelopTest gpu)
-
-  add_executable(GpuDagMetalGradeTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_llf_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_mask_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_multi_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_lut_resource_test.cpp)
-  target_include_directories(GpuDagMetalGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalGradeTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditInput RawProcessorOp MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalGradeTest PRIVATE
-    ALCEDO_METAL_PRIMARY_GRADE_METALLIB_PATH="${METAL_PRIMARY_GRADE_METALLIB}"
-    ALCEDO_METAL_LOCAL_TONE_METALLIB_PATH="${METAL_LOCAL_TONE_METALLIB}"
-    ALCEDO_METAL_MASK_METALLIB_PATH="${METAL_MASK_METALLIB}")
-  add_dependencies(GpuDagMetalGradeTest GpuDagMetalShaders)
-  # The DRT/Post Film Grain reads the 5207 grain data of the film stock bundle, as the product
-  # does, from config/film_print next to the executable.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagMetalGradeTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagMetalGradeTest>/config/film_print"
-      VERBATIM)
-  endif()
-  gtest_discover_tests(GpuDagMetalGradeTest TEST_PREFIX "GpuDagMetalGradeTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalGradeTest gpu)
-
-  add_executable(GpuDagMetalDrtTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_drt_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_diffusion_filter_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_grain_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_grain_negative_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_print_test.cpp)
-  target_include_directories(GpuDagMetalDrtTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalDrtTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeFilm EditInput RawProcessorOp
-    MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalDrtTest PRIVATE
-    ALCEDO_METAL_DRT_METALLIB_PATH="${METAL_DRT_METALLIB}"
-    ALCEDO_DRT_EXPECTED_PARAMETER_DIR="${ALCEDO_TEST_ROOT}/resources/expected_parameters/drt")
-  add_dependencies(GpuDagMetalDrtTest GpuDagMetalShaders)
-  # The film print cases read the resources from config/film_print next to the executable, as the
-  # product does. They are not in Git, so with no resource directory these cases skip.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagMetalDrtTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagMetalDrtTest>/config/film_print"
-      VERBATIM)
-  endif()
-  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
-    target_compile_definitions(GpuDagMetalDrtTest PRIVATE
-      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
-  endif()
-  gtest_discover_tests(GpuDagMetalDrtTest TEST_PREFIX "GpuDagMetalDrtTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDrtTest gpu)
-
-  # Metal DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
-  # OpenColorIO.
-  add_executable(GpuDagMetalDisplayToAp1Test
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_display_to_ap1_test.cpp)
-  target_include_directories(GpuDagMetalDisplayToAp1Test PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalDisplayToAp1Test PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeDrt Image OpenColorIO::OpenColorIO)
-  add_dependencies(GpuDagMetalDisplayToAp1Test GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalDisplayToAp1Test TEST_PREFIX "GpuDagMetalDisplayToAp1Test."
-    PROPERTIES LABELS "gpu;edit;runtime;metal;color")
-  alcedo_register_test_target(GpuDagMetalDisplayToAp1Test gpu)
-
-  # Raster input through the Metal develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
-  add_executable(GpuDagMetalRasterDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_raster_develop_test.cpp)
-  target_include_directories(GpuDagMetalRasterDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalRasterDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditInput Image)
-  target_compile_definitions(GpuDagMetalRasterDevelopTest PRIVATE
-    ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
-  add_dependencies(GpuDagMetalRasterDevelopTest GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalRasterDevelopTest TEST_PREFIX "GpuDagMetalRasterDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal;raster")
-  alcedo_register_test_target(GpuDagMetalRasterDevelopTest gpu)
-
-  add_executable(GpuDagMetalRendererTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_renderer_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_nm2_qualification_test.cpp)
-  target_include_directories(GpuDagMetalRendererTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalRendererTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditPipeline EditInput RawProcessorOp MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalRendererTest PRIVATE
-    ALCEDO_METAL_DRT_METALLIB_PATH="${METAL_DRT_METALLIB}")
-  add_dependencies(GpuDagMetalRendererTest GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalRendererTest TEST_PREFIX "GpuDagMetalRendererTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalRendererTest gpu)
-
-  # Local bisection tool: render one RAW through the Metal DAG and dump PNG/PFM.
-  add_executable(DagRawDump
-    ${ALCEDO_TEST_ROOT}/edit/runtime/dag_raw_dump_main.cpp)
-  target_include_directories(DagRawDump PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(DagRawDump PRIVATE
-    EditRuntimeMetal EditPipeline EditInput RawProcessorOp MetalDemosaicNetEntry
-    Image opencv_imgproc opencv_imgcodecs Qt6::Gui)
-  add_dependencies(DagRawDump GpuDagMetalShaders RawProcessorOpMetalShaders)
-endif()
 

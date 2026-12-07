@@ -16,15 +16,6 @@ target_link_libraries(SingleThumbnailLoad PRIVATE GTest::gtest_main libraw::raw 
 target_compile_definitions(SingleThumbnailLoad PRIVATE LIBRAW_NODLL)
 alcedo_register_test_target(SingleThumbnailLoad raw)
 
-if(ALCEDO_METAL_ENABLED)
-  add_executable(MetalRawOpsTest ${ALCEDO_TEST_ROOT}/raw/metal_raw_ops_test.cpp)
-  target_include_directories(MetalRawOpsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(MetalRawOpsTest PRIVATE GTest::gtest_main RawProcessorOp
-                                                MetalImage MetalContext ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(MetalRawOpsTest TEST_PREFIX "MetalRawOpsTest.")
-  alcedo_register_test_target(MetalRawOpsTest raw gpu)
-endif()
-
 # The Vulkan LMMSE Bayer demosaic against a host form of its equations, and its error against RCD.
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(VulkanLmmseDemosaicTest ${ALCEDO_TEST_ROOT}/raw/vulkan_lmmse_demosaic_test.cpp)

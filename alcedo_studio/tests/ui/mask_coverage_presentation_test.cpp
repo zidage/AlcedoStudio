@@ -39,14 +39,6 @@ class ImageChangeBeforePublicationSink final : public IMaskCoverageSink {
   auto PublishCoverage() -> MaskCoveragePublication override { return sink_.PublishCoverage(); }
   void AbandonCoverageTarget() override { sink_.AbandonCoverageTarget(); }
   void ClearCoverage() override { sink_.ClearCoverage(); }
-#if defined(HAVE_METAL)
-  auto SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                           const MaskCoverageMetalFrame&   frame)
-      -> MaskCoveragePublication override {
-    change_image_();
-    return sink_.SubmitMetalCoverage(presentation, frame);
-  }
-#endif
 
  private:
   IMaskCoverageSink&    sink_;

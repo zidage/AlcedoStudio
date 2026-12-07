@@ -23,10 +23,6 @@
 #include <algorithm>
 #include <cstring>
 
-#if defined(__APPLE__) && defined(HAVE_METAL)
-#import <Metal/Metal.h>
-#endif
-
 namespace alcedo::editor_rhi {
 namespace {
 
@@ -79,12 +75,6 @@ void HarnessViewportRenderer::releasePipelineResources() {
 }
 
 void HarnessViewportRenderer::releaseSharedTarget() {
-#if defined(__APPLE__) && defined(HAVE_METAL)
-  if (present_.metal_texture_owner) {
-    present_.metal_texture_owner.reset();
-    NativeResourceCounters::Instance().OnDestroySharedTexture();
-  }
-#endif
   present_.width          = 0;
   present_.height         = 0;
   present_.texture_handle = 0;
@@ -143,54 +133,6 @@ auto HarnessViewportRenderer::ensureSharedTarget(int width, int height) -> bool 
     return false;
   }
 
-#if defined(__APPLE__) && defined(HAVE_METAL)
-  if (backend_ == EditorBackend::Metal) {
-    QRhi* r = rhi();
-    if (!r || r->backend() != QRhi::Metal) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("Qt Quick Metal device is unavailable"));
-      }
-      return false;
-    }
-    const auto*   native = static_cast<const QRhiMetalNativeHandles*>(r->nativeHandles());
-    id<MTLDevice> device = native ? (__bridge id<MTLDevice>)native->dev : nil;
-    if (!device) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("QRhi Metal device handle is unavailable"));
-      }
-      return false;
-    }
-
-    MTLTextureDescriptor* desc =
-        [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
-                                                           width:static_cast<NSUInteger>(width)
-                                                          height:static_cast<NSUInteger>(height)
-                                                       mipmapped:NO];
-    desc.usage             = MTLTextureUsageShaderRead;
-    desc.storageMode       = MTLStorageModeShared;
-    id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
-    if (!texture) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("failed to allocate shared Metal texture"));
-      }
-      return false;
-    }
-
-    // newTextureWithDescriptor returns +1 under this non-ARC translation
-    // unit. The shared owner transfers that retain and balances it with
-    // CFRelease after the QRhi wrapper is gone.
-    void* retained_texture       = (__bridge void*)texture;
-    present_.metal_texture_owner = std::shared_ptr<const void>(
-        retained_texture, [](const void* ptr) { CFRelease(const_cast<void*>(ptr)); });
-    present_.texture_handle = reinterpret_cast<std::uintptr_t>(retained_texture);
-    present_.width          = width;
-    present_.height         = height;
-    present_.lifetime_token = std::make_shared<LeaseLifetimeToken>();
-    NativeResourceCounters::Instance().OnCreateSharedTexture();
-    return true;
-  }
-#endif
-
   if (item_) {
     item_->setLastError(QStringLiteral("selected shared-texture backend is unavailable"));
   }
@@ -209,24 +151,6 @@ auto HarnessViewportRenderer::fillSharedTargetWithFixture() -> bool {
   if (backend_ == EditorBackend::OpenCl) {
     return false;
   }
-#if defined(__APPLE__) && defined(HAVE_METAL)
-  if (backend_ == EditorBackend::Metal) {
-    id<MTLTexture> texture =
-        present_.metal_texture_owner
-            ? (__bridge id<MTLTexture>)const_cast<void*>(present_.metal_texture_owner.get())
-            : nil;
-    if (!texture) {
-      return false;
-    }
-    const MTLRegion region = MTLRegionMake2D(0, 0, static_cast<NSUInteger>(expected_.width),
-                                             static_cast<NSUInteger>(expected_.height));
-    [texture replaceRegion:region
-               mipmapLevel:0
-                 withBytes:expected_.data()
-               bytesPerRow:expected_.row_bytes()];
-    return true;
-  }
-#endif
   return false;
 }
 

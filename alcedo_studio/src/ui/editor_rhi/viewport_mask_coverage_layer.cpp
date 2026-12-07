@@ -110,9 +110,7 @@ auto ViewportMaskCoverageLayer::ConsumeNewest(QRhi* rhi, std::uint64_t session_e
   if (!queue_ || rhi == nullptr) {
     return false;
   }
-  return queue_->backend() == EditorBackend::Metal
-             ? ConsumeMetal(rhi, session_epoch, image_identity)
-             : ConsumeQueued(rhi, session_epoch, image_identity);
+  return ConsumeQueued(rhi, session_epoch, image_identity);
 }
 
 auto ViewportMaskCoverageLayer::ConsumeQueued(QRhi* rhi, std::uint64_t session_epoch,
@@ -153,31 +151,6 @@ auto ViewportMaskCoverageLayer::ConsumeQueued(QRhi* rhi, std::uint64_t session_e
           sink_ ? sink_->PresentationOfSlot(slot.index) : MaskCoveragePresentation{}, sequence);
   native_handle_ = slot.native.native_handle;
   return true;
-}
-
-auto ViewportMaskCoverageLayer::ConsumeMetal(QRhi* rhi, std::uint64_t session_epoch,
-                                             std::uint64_t image_identity) -> bool {
-#ifdef HAVE_METAL
-  if (!sink_) {
-    return false;
-  }
-  auto pending = sink_->TakePendingMetalCoverage(session_epoch, image_identity);
-  if (!pending.has_value() || ClearedBySink(pending->sequence)) {
-    return false;
-  }
-  auto* texture =
-      Import(rhi, pending->frame.width, pending->frame.height, pending->frame.texture_handle);
-  if (texture == nullptr) {
-    return false;
-  }
-  Install(texture, -1, std::move(pending->frame.owner), pending->presentation, pending->sequence);
-  return true;
-#else
-  (void)rhi;
-  (void)session_epoch;
-  (void)image_identity;
-  return false;
-#endif
 }
 
 auto ViewportMaskCoverageLayer::Import(QRhi* rhi, int width, int height,

@@ -288,19 +288,19 @@ The macOS `.app` must be self-contained for a clean Apple Silicon Mac:
 | Payload | Bundle path | Notes |
 | --- | --- | --- |
 | DemosaicNet weights | `Contents/MacOS/config/models/{bayer,xtrans}.safetensors` | Required for Neural Engine demosaic; checked by `scripts/verify_macos_install_tree.sh` |
-| Metal libraries | `Contents/Resources/metallib/*.metallib` | Built with `xcrun metal` / `metallib` at build time (includes `demosaicnet_io.metallib`) |
+| Vulkan kernels | `Contents/MacOS/vulkan/` | SPIR-V modules and their inventories, with `runtime-assets.sha256` |
+| MoltenVK | `Contents/Frameworks/libMoltenVK.dylib` | The Vulkan driver of the bundle |
 | DuckDB extensions | `Contents/Resources/duckdb_extensions/` | `vss` + `fts` |
 | Semantic sidecar | `Contents/MacOS/alcedo_mind` | Linked against system CoreML / Swift |
 | aria2c | `Contents/MacOS/aria2c` | Optional model downloads (not DemosaicNet weights) |
 
-Runtime resolution: Metal loads metallibs from the compile-time path first, then falls back to `Contents/Resources/metallib/` (see `ComputePipelineCache::ResolveMetallibPath`). DemosaicNet loads weights from `ALCEDO_DEMOASICNET_MODEL_DIR`, then `<exe>/config/models/`. Always re-run CMake configure after packaging-related CMake changes so install rules pick up new assets.
+Runtime resolution: Vulkan reads the kernel folder next to the executable when it holds `runtime-assets.sha256`, and the build kernel folder otherwise. The bundle holds no `metallib` folder: the Metal compute backend is archived (#1416). DemosaicNet loads weights from `ALCEDO_DEMOASICNET_MODEL_DIR`, then `<exe>/config/models/`. Always re-run CMake configure after packaging-related CMake changes so install rules pick up new assets.
 
 ## 8) Frequently Used CMake Cache Options / 常用 CMake 缓存选项
 
 | Option | English | 中文 |
 | --- | --- | --- |
 | `ALCEDO_ENABLE_VULKAN` | Vulkan backend, the only product backend. Default ON. | Vulkan 后端，唯一的产品后端。默认 ON。 |
-| `ALCEDO_ENABLE_METAL` | Deprecated Metal compute backend. Default OFF; the macOS editor display uses Metal without it. | 已弃用的 Metal 计算后端。默认 OFF；macOS 编辑器显示不依赖它使用 Metal。 |
 | `ALCEDO_BUILD_TESTS` | Build tests/demos. | 构建测试与示例。 |
 | `ALCEDO_DEPLOY_SOFTWARE_OPENGL` | Bundle `opengl32sw.dll` during Windows deploy. | Windows 部署时打包 `opengl32sw.dll`。 |
 | `ALCEDO_QT_DEPLOY_TOOL_OPTIONS` | Semicolon-separated options passed to Qt deploy tool. | 传递给 Qt 部署工具的分号分隔参数。 |

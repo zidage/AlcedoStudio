@@ -114,8 +114,6 @@ TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
 #elif defined(__APPLE__) && defined(HAVE_VULKAN)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
-#elif defined(__APPLE__) && defined(HAVE_METAL)
-  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Metal);
 #else
   GTEST_SKIP() << "No GPU backend default in this build.";
 #endif

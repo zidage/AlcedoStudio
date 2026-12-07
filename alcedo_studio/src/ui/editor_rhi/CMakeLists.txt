@@ -23,9 +23,6 @@ def_library(EditorRhiBackendTypes
     SOURCES ${EDITOR_RHI_BACKEND_TYPE_SRCS}
     PUBLIC_DEPS Qt6::Core AlcedoLog
 )
-if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
-endif()
 
 # The start state of the GUI start, the headless host, and alcedo-cli sessions: the GPU driver
 # identity and the application version that the saved start check pass (#1302) holds, and the
@@ -120,10 +117,6 @@ def_library(EditorRhiViewport
         opencv_core
     PRIVATE_DEPS AppDiagnostics EditorBackendStartCheck
 )
-if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(EditorRhiViewport PUBLIC HAVE_METAL)
-    target_link_libraries(EditorRhiViewport PUBLIC MetalContext alcedo::metal_cpp)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     # The Vulkan pairing of the editor (#1036): the display device of VulkanContext, the shared
     # frame images, and Qt Quick on Vulkan (Windows, phase VK18); the frame images as Metal
@@ -193,10 +186,6 @@ if(APPLE)
         "-framework Metal"
         "-framework Foundation"
     )
-endif()
-if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_METAL)
-    target_link_libraries(EditorRhiHarnessLib PUBLIC MetalContext alcedo::metal_cpp)
 endif()
 if(ALCEDO_VULKAN_ENABLED)
     target_link_libraries(EditorRhiHarnessLib PUBLIC VulkanContext)

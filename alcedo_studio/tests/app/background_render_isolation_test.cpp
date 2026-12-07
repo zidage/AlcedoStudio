@@ -52,9 +52,6 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
 #include "../support/default_document_render_backend.hpp"
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
@@ -90,12 +87,6 @@ void VisitInteractiveRenderer(PipelineExecutor& executor, Visit&& visit) {
     return;
   }
 #endif
-#ifdef HAVE_METAL
-  if (auto* renderer = executor.DebugMetalRenderer()) {
-    visit(*renderer);
-    return;
-  }
-#endif
   (void)executor;
   (void)visit;
 }
@@ -123,11 +114,6 @@ auto InteractiveBinding(PipelineExecutor& executor) -> std::optional<RenderBindi
 auto HasBatchRenderer(PipelineExecutor& executor) -> bool {
 #ifdef HAVE_VULKAN
   if (executor.DebugVulkanBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (executor.DebugMetalBatchRenderer() != nullptr) {
     return true;
   }
 #endif

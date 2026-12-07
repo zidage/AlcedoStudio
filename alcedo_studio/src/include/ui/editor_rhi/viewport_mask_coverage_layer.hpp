@@ -112,7 +112,6 @@ class ViewportMaskCoverageLayer {
 
  private:
   auto ConsumeQueued(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity) -> bool;
-  auto ConsumeMetal(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity) -> bool;
   auto Import(QRhi* rhi, int width, int height, std::uintptr_t native_handle) -> QRhiTexture*;
   void Install(QRhiTexture* texture, int slot_index, std::shared_ptr<const void> owner,
                const MaskCoveragePresentation& presentation, std::uint64_t sequence);

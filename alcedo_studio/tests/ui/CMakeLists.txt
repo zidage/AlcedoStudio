@@ -2722,13 +2722,6 @@ if(WIN32)
     # editor_startup.hpp includes Windows.h; keep winsock.h out so winsock2.h users compile.
     target_compile_definitions(MaskCoveragePresentationTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-        TEST_PREFIX "MaskCoveragePresentationTest.Metal."
-        TEST_LIST MaskCoveragePresentationMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
-endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
     # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
@@ -2851,13 +2844,6 @@ target_link_libraries(ViewportCoverageCompositeTest
 if(WIN32)
     target_compile_definitions(ViewportCoverageCompositeTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-        TEST_PREFIX "ViewportCoverageCompositeTest.Metal."
-        TEST_LIST ViewportCoverageCompositeMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
-endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
     # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
@@ -2893,13 +2879,6 @@ target_link_libraries(MaskRangeCoverageProbeTest
 )
 if(WIN32)
     target_compile_definitions(MaskRangeCoverageProbeTest PRIVATE WIN32_LEAN_AND_MEAN)
-endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-        TEST_PREFIX "MaskRangeCoverageProbeTest.Metal."
-        TEST_LIST MaskRangeCoverageProbeMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the

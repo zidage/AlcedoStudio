@@ -34,10 +34,9 @@ If the requested path cannot be implemented, **fail with the real error** and st
 
 Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
 `docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
-Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). CUDA, OpenCL, and
-Metal compute leave the build in the phases of that plan. The OpenCL and CUDA backends are archived
-in `alcedo_studio/deprecated/` (#1414, #1415). The Metal compute option (`ALCEDO_ENABLE_METAL`) is
-OFF by default and in each preset (#1413); its code stays in the tree until its archive phase.
+Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). The OpenCL, CUDA,
+and Metal compute backends are archived in `alcedo_studio/deprecated/` (#1414, #1415, #1416). The
+Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
 
 - A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
   implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
@@ -583,20 +582,16 @@ Use when adding or editing Alcedo QML under `alcedo_main` (workspace, editor adj
 - If the wrapper fails before reaching CMake, inspect `scripts/msvc_env.cmd` before changing presets or toolchain arguments.
 
 ### raw-processor-module
-Use when modifying the RAW Processor module in alcedo, shared Metal GPU utilities, or Metal RAW shaders and their CMake wiring.
+Use when modifying the RAW Processor module in alcedo or its Vulkan RAW kernels and their CMake wiring.
 
 **Workflow:**
 - Keep RAW pipeline entrypoint changes in `alcedo_studio/src/decoders/processor/raw_processor.cpp`.
 - Keep RAW GPU operator code under `alcedo_studio/src/decoders/processor/operators/gpu/`.
-- For Metal implementations in the RAW Processor module, place shader sources in `alcedo_studio/src/decoders/processor/operators/gpu/metal_shader/`.
-- When adding or renaming a RAW Processor Metal shader, update `alcedo_studio/src/CMakeLists.txt` so the `.metal` file is compiled to `.air`, linked to `.metallib`, added to `RawProcessorOpMetalShaders`, and exposed to the matching C++ source via `target_compile_definitions(...)`.
-- Keep shared Metal image geometry helpers such as crop, resize, and warp outside `edit/operators/`; place them under `alcedo_studio/src/metal/metal_utils/` with a dedicated utility name such as `geometry_utils`, and keep operators focused on orchestration.
+- A RAW GPU operator has a Vulkan implementation only; the Metal RAW shaders are archived in `alcedo_studio/deprecated/metal_backend/` (#1416).
 
 **Rules:**
-- Match RAW Metal operator behavior to the corresponding CPU or CUDA implementation before changing pipeline flow.
-- Prefer adding dedicated RAW operator entrypoints instead of putting Metal shader dispatch directly into `raw_processor.cpp`.
-- If a RAW Metal operator changes output format or dimensions, update the RAW Processor integration and any RAW-stage tests in the same change.
-- Do not create Metal compute pipelines on every operator invocation. Shared Metal utilities must retrieve immutable pipeline states through `ComputePipelineCache` (or an equivalent centralized cache) so they are safely reused across concurrent command buffers.
+- Prefer adding dedicated RAW operator entrypoints instead of putting GPU dispatch directly into `raw_processor.cpp`.
+- If a RAW operator changes output format or dimensions, update the RAW Processor integration and any RAW-stage tests in the same change.
 
 ### gpt-taste
 Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.

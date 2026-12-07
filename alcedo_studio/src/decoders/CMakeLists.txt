@@ -2,34 +2,6 @@
 # 3. Processors & Operators
 # ==============================================================================
 
-# --- RawProcessorOp: RAW GPU operators used by the GPU DAG develop passes ---
-set(RAW_OP_GPU_SRCS)
-if(ALCEDO_METAL_ENABLED)
-    list(APPEND RAW_OP_GPU_SRCS
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_encode.cpp
-    )
-endif()
-
-# RawProcessorOp Target
-def_library(RawProcessorOp
-    SOURCES ${RAW_OP_GPU_SRCS}
-    PUBLIC_DEPS ImageBuffer libraw::raw_r Exiv2 hwy::hwy Eigen3::Eigen
-)
-target_link_libraries(RawProcessorOp PRIVATE OpenMP::OpenMP_CXX)
-
-if(ALCEDO_METAL_ENABLED)
-    add_dependencies(RawProcessorOp RawProcessorOpMetalShaders MetalGeometryUtilsShaders)
-    target_link_libraries(RawProcessorOp PRIVATE MetalGeometryUtils MetalImage MetalContext)
-    target_compile_definitions(RawProcessorOp PRIVATE
-        ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH="${METAL_TO_LINEAR_REF_METALLIB}"
-        ALCEDO_METAL_DEBAYER_RCD_METALLIB_PATH="${METAL_DEBAYER_RCD_METALLIB}"
-        ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH="${METAL_HIGHLIGHT_RECONSTRUCT_METALLIB}"
-        ALCEDO_METAL_XTRANS_INTERPOLATE_METALLIB_PATH="${METAL_XTRANS_INTERPOLATE_METALLIB}"
-        ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH="${METAL_CVT_REF_SPACE_METALLIB}"
-        ALCEDO_METAL_GEOMETRY_UTILS_METALLIB_PATH="${METAL_GEOMETRY_UTILS_METALLIB}"
-    )
-endif()
-
 # --- RawProcessorOpVulkan: the Vulkan RAW encode functions (#1036, phases VK4 and VK5) ---
 # The Vulkan forms of the OpenCL RAW encode functions of the Develop pass, the LMMSE demosaic, and
 # the highlight reconstruction of #1275. The kernels are the groups raw_core, debayer_rcd,
@@ -51,10 +23,6 @@ def_library(AcceleratorBackend
     PUBLIC_DEPS Image
     PRIVATE_DEPS ${ALCEDO_OPENCV_CORE_DEPS}
 )
-if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(AcceleratorBackend PUBLIC HAVE_METAL)
-
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     target_link_libraries(AcceleratorBackend PRIVATE VulkanContext)
 endif()
@@ -67,11 +35,6 @@ def_library(EditPipeline
     PUBLIC_DEPS ImageBuffer EditGraph EditLutResources
     PRIVATE_DEPS ThreadPool AcceleratorBackend
 )
-
-if(ALCEDO_METAL_ENABLED)
-    target_compile_definitions(EditPipeline PUBLIC HAVE_METAL)
-    target_link_libraries(EditPipeline PRIVATE MetalImage MetalContext)
-endif()
 
 set(RENDERER_SRCS ${ALCEDO_SRC_ROOT}/renderer/pipeline_scheduler.cpp)
 def_library(PipelineScheduler

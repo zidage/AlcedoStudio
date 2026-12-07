@@ -12,10 +12,6 @@
 
 #include "image/gpu_backend.hpp"
 
-#ifdef HAVE_METAL
-#include "metal_image.hpp"
-#endif
-
 namespace alcedo {
 class GpuImageWrapper {
  public:
@@ -26,11 +22,6 @@ class GpuImageWrapper {
   GpuImageWrapper(GpuImageWrapper&&) noexcept                    = default;
   auto operator=(GpuImageWrapper&&) noexcept -> GpuImageWrapper& = default;
 
-#ifdef HAVE_METAL
-  explicit GpuImageWrapper(metal::MetalImage&& image);
-  auto GetMetalImage() -> metal::MetalImage&;
-  auto GetMetalImage() const -> const metal::MetalImage&;
-#endif
   auto Backend() const -> GpuBackendKind;
   auto Empty() const -> bool;
   auto Width() const -> int;
@@ -47,9 +38,6 @@ class GpuImageWrapper {
 
  private:
   GpuBackendKind backend_ = GpuBackendKind::None;
-#ifdef HAVE_METAL
-  metal::MetalImage metal_image_;
-#endif
 };
 
 class ImageBuffer {
@@ -80,9 +68,6 @@ class ImageBuffer {
 
   ImageBuffer(cv::Mat& data);
   ImageBuffer(cv::Mat&& data);
-#ifdef HAVE_METAL
-  ImageBuffer(metal::MetalImage&& data);
-#endif
   ImageBuffer(std::vector<uint8_t>&& buffer);
 
   void ReadFromVectorBuffer(std::vector<uint8_t>&& buffer);
@@ -95,10 +80,6 @@ class ImageBuffer {
   auto GetCPUData() -> cv::Mat&;
   auto GetBuffer() -> std::vector<uint8_t>&;
 
-#ifdef HAVE_METAL
-  auto GetMetalImage() -> metal::MetalImage&;
-  auto GetMetalImage() const -> const metal::MetalImage&;
-#endif
   auto        GetGPUBackend() const -> GpuBackendKind;
   auto        GetGPUWidth() const -> int;
   auto        GetGPUHeight() const -> int;

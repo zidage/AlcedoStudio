@@ -32,10 +32,6 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-#ifdef HAVE_METAL
-#include "metal/metal_context.hpp"
-#endif
-
 namespace alcedo::automation {
 namespace {
 
@@ -202,11 +198,6 @@ auto StartHeadlessEditorBackend(editor_rhi::EditorBackend backend) -> QString {
     return QStringLiteral("editor backend %1 cannot start: %2")
         .arg(QLatin1String(editor_rhi::ToString(backend)), QString::fromUtf8(exception.what()));
   }
-#ifdef HAVE_METAL
-  if (backend == editor_rhi::EditorBackend::Metal && MetalContext::Instance().Device() == nullptr) {
-    return QStringLiteral("editor backend metal cannot start: no Metal device");
-  }
-#endif
   editor_rhi::SetActiveEditorBackend(backend);
   return {};
 }

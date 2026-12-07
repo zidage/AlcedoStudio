@@ -50,9 +50,6 @@
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
 #include "../support/default_document_render_backend.hpp"
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
@@ -122,11 +119,6 @@ auto ReadExportedPixels(const std::filesystem::path& path) -> cv::Mat {
 auto SessionRenderStats(PipelineExecutor& executor) -> RenderSessionStats {
 #ifdef HAVE_VULKAN
   if (auto* renderer = executor.DebugVulkanRenderer()) {
-    return renderer->Stats();
-  }
-#endif
-#ifdef HAVE_METAL
-  if (auto* renderer = executor.DebugMetalRenderer()) {
     return renderer->Stats();
   }
 #endif

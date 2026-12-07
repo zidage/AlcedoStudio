@@ -57,9 +57,6 @@
 #include "support/test_temp_directory.hpp"
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
 #include "../support/default_document_render_backend.hpp"
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
@@ -108,13 +105,6 @@ auto VisitRenderer(PipelineExecutor& executor, ExecutorRole role, Visit&& visit)
 #ifdef HAVE_VULKAN
   if (auto* renderer =
           interactive ? executor.DebugVulkanRenderer() : executor.DebugVulkanBatchRenderer()) {
-    visit(*renderer);
-    return true;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (auto* renderer =
-          interactive ? executor.DebugMetalRenderer() : executor.DebugMetalBatchRenderer()) {
     visit(*renderer);
     return true;
   }

@@ -25,9 +25,6 @@
 // The Metal device and command queue of Qt Quick in the Vulkan editor (phase VK24).
 #include <alcedo/metal/Metal.hpp>
 #endif
-#if defined(__APPLE__) && defined(HAVE_METAL)
-#include "metal/metal_context.hpp"
-#endif
 
 #include <QOffscreenSurface>
 #include <QQuickGraphicsDevice>
@@ -287,18 +284,8 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
 #endif
     }
     case EditorBackend::Metal: {
-#if defined(__APPLE__) && defined(HAVE_METAL)
-      QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
-      (void)alcedo::MetalContext::Instance();
-      result.diagnostics.notes =
-          "Metal API selected; Qt Quick presents from the process MetalContext device";
-      result.ok = true;
-      SetActiveEditorBackend(backend);
+      result.error = "The Metal backend was removed; Vulkan is the only backend (#1408)";
       return result;
-#else
-      result.error = "Metal backend requires macOS + HAVE_METAL";
-      return result;
-#endif
     }
   }
 
@@ -332,16 +319,6 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
       window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndCommandQueue(
           reinterpret_cast<MTLDevice*>(display.device),
           reinterpret_cast<MTLCommandQueue*>(display.queue)));
-    }
-  }
-#endif
-#if defined(__APPLE__) && defined(HAVE_METAL)
-  if (startup.diagnostics.backend == EditorBackend::Metal) {
-    auto& context = alcedo::MetalContext::Instance();
-    if (context.Device() != nullptr && context.Queue() != nullptr) {
-      window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndCommandQueue(
-          reinterpret_cast<MTLDevice*>(context.Device()),
-          reinterpret_cast<MTLCommandQueue*>(context.Queue())));
     }
   }
 #endif

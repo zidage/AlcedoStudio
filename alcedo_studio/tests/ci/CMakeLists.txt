@@ -397,30 +397,6 @@ set_tests_properties(RawProcessorCheckRejectsCMakeTargetLink
              FAIL_REGULAR_EXPRESSION "decoders/CMakeLists"
              LABELS "ci_core_flow;legacy_removal")
 
-if(ALCEDO_METAL_ENABLED)
-  string(REPLACE ";" "|" _metal_runtime_libs "${ALCEDO_METAL_RUNTIME_LIBS}")
-  add_test(NAME NoLegacyMetalMetallibIsPackaged
-    COMMAND ${CMAKE_COMMAND} -DALCEDO_SOURCE_ROOT=${ALCEDO_ROOT_DIR}/src
-            "-DMETAL_RUNTIME_LIBS=${_metal_runtime_libs}"
-            -DCHECK=NoLegacyMetalMetallibIsPackaged
-            -P ${ALCEDO_TEST_ROOT}/ci/legacy_removal_source_checks.cmake)
-  set_tests_properties(NoLegacyMetalMetallibIsPackaged
-    PROPERTIES LABELS "ci_core_flow;legacy_removal;metal")
-
-  set(_g10_10_bundle_fixture "${CMAKE_CURRENT_BINARY_DIR}/g10_10_metal_bundle_fixture")
-  file(WRITE "${_g10_10_bundle_fixture}/fused_pipeline.metallib" "")
-  add_test(NAME MetalMetallibCheckRejectsFusedPipelineAndMissingDagLibrary
-    COMMAND ${CMAKE_COMMAND} -DALCEDO_SOURCE_ROOT=${ALCEDO_ROOT_DIR}/src
-            "-DMETAL_RUNTIME_LIBS=a/fused_pipeline.metallib|a/drt.metallib"
-            -DMETALLIB_DIR=${_g10_10_bundle_fixture}
-            -DCHECK=NoLegacyMetalMetallibIsPackaged
-            -P ${ALCEDO_TEST_ROOT}/ci/legacy_removal_source_checks.cmake)
-  set_tests_properties(MetalMetallibCheckRejectsFusedPipelineAndMissingDagLibrary
-    PROPERTIES PASS_REGULAR_EXPRESSION "runtime list: fused_pipeline\.metallib.*misses geometry_resample\.metallib.*bundle: .*fused_pipeline\.metallib"
-               FAIL_REGULAR_EXPRESSION "misses drt\.metallib"
-               LABELS "ci_core_flow;legacy_removal;metal")
-endif()
-
 # Issue #710: Advanced Content Analysis is archived outside the build. No CMake file under src or
 # tests may name an archived file.
 add_test(NAME NoCMakeFileNamesArchivedAdvancedContentAnalysisFile

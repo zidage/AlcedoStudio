@@ -161,8 +161,8 @@ done
 assert_min_size "${macos_dir}/config/models/bayer.safetensors" 10240
 assert_min_size "${macos_dir}/config/models/xtrans.safetensors" 10240
 
-# Vulkan is the only backend (#1408). The build leaves out the Metal compute backend since #1413,
-# so the bundle holds no metallib.
+# Vulkan is the only backend (#1408). The Metal compute backend is archived (#1416), so the bundle
+# holds no metallib.
 metallib_files="$(find "$macos_dir" "$resources_dir" -name '*.metallib' -print)"
 if [[ -e "${resources_dir}/metallib" || -n "$metallib_files" ]]; then
   fail "Metal compute files are in the bundle: ${resources_dir}/metallib ${metallib_files}"

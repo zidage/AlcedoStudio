@@ -152,22 +152,6 @@ struct ViewerGpuFrameUpload {
   }
 };
 
-#ifdef HAVE_METAL
-struct ViewerMetalFrame {
-  int                         width          = 0;
-  int                         height         = 0;
-  std::uintptr_t              texture_handle = 0;
-  std::shared_ptr<const void> owner{};
-  ViewerDisplayConfig         display_config{};
-  FramePresentationMode       presentation_mode = FramePresentationMode::FullFrame;
-  FramePreviewMetadata        preview_metadata  = {};
-
-  explicit                    operator bool() const {
-    return width > 0 && height > 0 && texture_handle != 0 && owner != nullptr;
-  }
-};
-#endif
-
 class IFrameSink {
  public:
   virtual ~IFrameSink() {}
@@ -188,9 +172,6 @@ class IFrameSink {
   }
 
   virtual void SubmitHostFrame(const ViewerFrame&) {}
-#ifdef HAVE_METAL
-  virtual void SubmitMetalFrame(const ViewerMetalFrame&) {}
-#endif
   virtual void SubmitFinalDisplayFrame(const FinalDisplayFrameView&) {}
 
   // Get the size of the frame

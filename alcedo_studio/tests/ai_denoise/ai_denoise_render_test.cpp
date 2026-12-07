@@ -3,8 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The AI Denoise model run in the renderer (integration plan, DN6, DN10): a test platform through
-// the CUDA, OpenCL, and Metal renderers, and the FP16 graph on the platform of the build (DirectML
-// on Windows, Core ML on the Neural Engine on macOS) with a RAW file.
+// the Vulkan renderer, and the FP16 graph on the platform of the build (DirectML on Windows, Core
+// ML on the Neural Engine on macOS) with a RAW file.
 
 #include <gtest/gtest.h>
 
@@ -38,9 +38,8 @@
 #include "image/image_buffer.hpp"
 #include "support/render_snapshot_source.hpp"
 #include "../support/default_document_with_method.hpp"
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
+#include "../edit/runtime/vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
@@ -447,35 +446,24 @@ TEST(AiDenoiseRenderTest, ExecutorsUseTheSessionWhoseGraphLocatorTheApplicationS
   process->SetGraphLocator({});
 }
 
-#ifdef HAVE_METAL
-auto HasMetalDevice() -> bool {
-  try {
-    return BindSystemDefaultMetalPresentationDevice() != nullptr;
-  } catch (...) {
-    return false;
-  }
+// The Vulkan context of the run, with the validation layer, for each case on Vulkan.
+using AiDenoiseVulkanRenderTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+TEST_F(AiDenoiseVulkanRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutput) {
+  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<MetalRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, ModelErrorIsTheRenderErrorWithItsKind) {
+  VerifyModelErrorIsTheRenderErrorWithItsKind<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<MetalRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, RenderThatReadsTheRawReportsItsStepsInOrder) {
+  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<MetalRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, RawPhotoRendersWithTheFp16GraphOfThePlatform) {
+  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<VulkanRenderer>();
 }
-
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnCoreMlOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<MetalRenderer>();
-}
-#endif
 
 }  // namespace
 }  // namespace alcedo

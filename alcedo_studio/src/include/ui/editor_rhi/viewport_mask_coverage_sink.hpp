@@ -32,20 +32,10 @@ class EditorViewportItem;
  * checks the same identity again before it imports the frame.
  *
  * Owner: EditorViewportItem. Thread: the producing render thread for the IMaskCoverageSink calls;
- * the scene-graph render thread for @ref PresentationOfSlot and @ref TakePendingMetalCoverage.
+ * the scene-graph render thread for @ref PresentationOfSlot.
  */
 class ViewportMaskCoverageSink final : public IMaskCoverageSink {
  public:
-#ifdef HAVE_METAL
-  /// A submitted Metal coverage frame that waits for the render thread.
-  struct PendingMetalCoverage {
-    MaskCoverageMetalFrame   frame{};
-    MaskCoveragePresentation presentation{};
-    /// Publication sequence of the frame (@ref PublishedCount after its publication).
-    std::uint64_t            sequence = 0;
-  };
-#endif
-
   /// @p layer labels the native targets of @p queue: MaskCoverage for the base channel,
   /// DetailMaskCoverage for the detail ROI channel.
   ViewportMaskCoverageSink(EditorViewportItem* item, std::shared_ptr<DirectPresentQueue> queue,
@@ -60,24 +50,10 @@ class ViewportMaskCoverageSink final : public IMaskCoverageSink {
   /**
    * @brief Hide the displayed coverage and every frame published so far (IMaskCoverageSink).
    *
-   * Records the current publication sequence as @ref ClearedThrough and drops a submitted Metal
-   * frame; the render thread releases the displayed frame and skips the queued frames whose
-   * sequence is not above it. Thread: any; it does not touch a mapped target.
+   * Records the current publication sequence as @ref ClearedThrough; the render thread releases
+   * the displayed frame and skips the queued frames whose sequence is not above it. Thread: any; it does not touch a mapped target.
    */
   void ClearCoverage() override;
-#ifdef HAVE_METAL
-  auto               SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                                         const MaskCoverageMetalFrame& frame) -> MaskCoveragePublication override;
-  /// Take the newest submitted Metal frame of the given image session; frames of another session
-  /// are dropped.
-  [[nodiscard]] auto TakePendingMetalCoverage(std::uint64_t session_epoch,
-                                              std::uint64_t image_identity)
-      -> std::optional<PendingMetalCoverage>;
-#endif
-  /// Drop a submitted Metal frame that the render thread has not taken (image change, close).
-  void               ClearPendingMetalCoverage();
-  /// True while a submitted Metal frame waits for the render thread.
-  [[nodiscard]] auto HasPendingMetalCoverage() const -> bool;
 
   /// Metadata of the frame published into queue slot @p slot_index. Valid while the slot is Ready
   /// or RendererReading: the producer does not write the slot again before the renderer recycles
@@ -120,9 +96,6 @@ class ViewportMaskCoverageSink final : public IMaskCoverageSink {
   MaskCoveragePresentation                                             mapped_presentation_{};
   std::array<MaskCoveragePresentation, DirectPresentQueue::kSlotCount> slot_presentations_{};
   std::array<std::uint64_t, DirectPresentQueue::kSlotCount>            slot_sequences_{};
-#ifdef HAVE_METAL
-  std::optional<PendingMetalCoverage> pending_metal_;
-#endif
   std::uint64_t published_count_ = 0;
   std::uint64_t cleared_through_ = 0;
   bool          display_lost_    = false;

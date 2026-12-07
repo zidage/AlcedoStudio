@@ -241,9 +241,7 @@ void EditorViewportItem::invalidatePhotoSlotSession(int slot) {
   }
   // Coverage belongs to the image session of the editor: its frames end with the session.
   coverage_queue_->InvalidateSessionEpoch(epoch, identity);
-  coverage_sink_->ClearPendingMetalCoverage();
   detail_coverage_queue_->InvalidateSessionEpoch(epoch, identity);
-  detail_coverage_sink_->ClearPendingMetalCoverage();
 }
 
 void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {

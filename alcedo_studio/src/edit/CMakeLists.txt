@@ -155,12 +155,7 @@ set(EDIT_RUNTIME_SRCS
     ${ALCEDO_SRC_ROOT}/edit/runtime/runtime_invalidation.cpp
     ${ALCEDO_SRC_ROOT}/edit/runtime/static_execution_plan_cache.cpp
 )
-if(NOT ALCEDO_METAL_ENABLED)
-    list(APPEND EDIT_RUNTIME_SRCS
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_backend_host.cpp
-    )
-endif()
-# DRT output resolution shared by the CUDA, OpenCL, and Metal DRT passes.
+# DRT output resolution of the Vulkan DRT pass.
 def_library(EditRuntimeDrt
     SOURCES
         ${ALCEDO_SRC_ROOT}/edit/runtime/drt/drt_output_resolver.cpp
@@ -180,28 +175,16 @@ def_library(ProfileToneCurve
     PUBLIC_DEPS EditGraph EditRuntimeDrt Image
 )
 
-# Lens calibration shared by the CUDA, OpenCL, and Metal Develop passes: the Lensfun resolver and the
-# lens and CUDA geometry kernels.
+# Lens calibration of the Vulkan Develop pass: the Lensfun resolver. The Vulkan lens kernels are in
+# EditRuntimeLensVulkan.
 set(EDIT_RUNTIME_LENS_SRCS
     ${ALCEDO_SRC_ROOT}/edit/runtime/lens/lens_calibration_resolver.cpp
 )
-if(ALCEDO_METAL_ENABLED)
-    list(APPEND EDIT_RUNTIME_LENS_SRCS
-        ${ALCEDO_SRC_ROOT}/edit/runtime/lens/metal/metal_lens_calib.cpp
-    )
-endif()
 def_library(EditRuntimeLens
     SOURCES ${EDIT_RUNTIME_LENS_SRCS}
     PUBLIC_DEPS EditGraph EditGeometry ${ALCEDO_OPENCV_CORE_DEPS}
     PRIVATE_DEPS puerhlab_lensfun AlcedoLog
 )
-if(ALCEDO_METAL_ENABLED)
-    add_dependencies(EditRuntimeLens LensCalibrationMetalShaders)
-    target_link_libraries(EditRuntimeLens PRIVATE MetalGeometryUtils MetalImage MetalContext)
-    target_compile_definitions(EditRuntimeLens PRIVATE
-        ALCEDO_METAL_LENS_CALIB_METALLIB_PATH="${METAL_LENS_CALIB_METALLIB}"
-    )
-endif()
 if(DEFINED ALCEDO_LENSFUN_INCLUDE_DIR AND NOT "${ALCEDO_LENSFUN_INCLUDE_DIR}" STREQUAL "")
     target_include_directories(EditRuntimeLens SYSTEM BEFORE PRIVATE "${ALCEDO_LENSFUN_INCLUDE_DIR}")
 endif()
@@ -217,15 +200,12 @@ if(WIN32 AND TARGET puerhlab_lensfun)
         VERBATIM)
 endif()
 
-# Histogram and waveform analysis of the presented display frame. The CUDA, OpenCL, and Metal
-# frame presenters link it.
+# Histogram and waveform analysis of the presented display frame. The Vulkan frame presenter
+# links it.
 set(EDIT_SCOPE_SRCS
     ${ALCEDO_SRC_ROOT}/edit/scope/scope_analyzer.cpp
     ${ALCEDO_SRC_ROOT}/edit/scope/final_display_frame_tap.cpp
 )
-if(ALCEDO_METAL_ENABLED)
-    list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/metal_scope_analyzer.cpp)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/vulkan_scope_analyzer.cpp)
 endif()
@@ -235,14 +215,6 @@ def_library(EditScope
 )
 # The Vectorscope's luma weights come from the display primaries (#1379).
 target_link_libraries(EditScope PRIVATE ColorEncodingCatalog)
-if(ALCEDO_METAL_ENABLED)
-    add_dependencies(EditScope ScopeAnalyzerMetalShaders)
-    target_compile_definitions(EditScope PUBLIC HAVE_METAL)
-    target_compile_definitions(EditScope PRIVATE
-        ALCEDO_METAL_SCOPE_ANALYZER_METALLIB_PATH="${METAL_SCOPE_ANALYZER_METALLIB}"
-    )
-    target_link_libraries(EditScope PUBLIC MetalContext alcedo::metal_cpp)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     # The Vulkan analyzer runs the kernel group `scope` on its own VulkanBackend (phase VK17).
     target_link_libraries(EditScope PUBLIC VulkanContext PRIVATE EditRuntimeVulkan)
@@ -275,66 +247,6 @@ def_library(EditRuntime
 )
 if(ALCEDO_ENABLE_BRUSH_MASK)
     target_link_libraries(EditRuntime PUBLIC EditMaskBrush)
-endif()
-
-if(ALCEDO_METAL_ENABLED)
-    def_library(EditRuntimeMetal
-        SOURCES
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_ai_mask_coverage.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_backend.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_develop_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_diffusion_filter_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_display_to_ap1_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_drt_params.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_drt_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_film_grain_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_film_print_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_frame_presenter.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_local_tone_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_mask_pass.mm
-            ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_primary_grade_pass.mm
-        PUBLIC_DEPS EditRuntime MetalContext alcedo::metal_cpp
-        PRIVATE_DEPS RawProcessorOp EditRuntimeFilm EditRuntimeLens EditScope MetalGeometryUtils MetalImage MetalDemosaicNetEntry PreviewPerformance
-    )
-    target_compile_definitions(EditRuntimeMetal PUBLIC HAVE_METAL)
-    target_compile_definitions(EditRuntimeMetal PRIVATE
-        ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH="${METAL_TO_LINEAR_REF_METALLIB}"
-        ALCEDO_METAL_DEBAYER_RCD_METALLIB_PATH="${METAL_DEBAYER_RCD_METALLIB}"
-        ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH="${METAL_HIGHLIGHT_RECONSTRUCT_METALLIB}"
-        ALCEDO_METAL_XTRANS_INTERPOLATE_METALLIB_PATH="${METAL_XTRANS_INTERPOLATE_METALLIB}"
-        ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH="${METAL_CVT_REF_SPACE_METALLIB}"
-        ALCEDO_METAL_GEOMETRY_UTILS_METALLIB_PATH="${METAL_GEOMETRY_UTILS_METALLIB}"
-        ALCEDO_METAL_GEOMETRY_RESAMPLE_METALLIB_PATH="${METAL_GEOMETRY_RESAMPLE_METALLIB}"
-        ALCEDO_METAL_CAMERA_COLOR_METALLIB_PATH="${METAL_CAMERA_COLOR_METALLIB}"
-        ALCEDO_METAL_PRIMARY_GRADE_METALLIB_PATH="${METAL_PRIMARY_GRADE_METALLIB}"
-        ALCEDO_METAL_LOCAL_TONE_METALLIB_PATH="${METAL_LOCAL_TONE_METALLIB}"
-        ALCEDO_METAL_MASK_METALLIB_PATH="${METAL_MASK_METALLIB}"
-        ALCEDO_METAL_DRT_METALLIB_PATH="${METAL_DRT_METALLIB}"
-        ALCEDO_METAL_DISPLAY_TO_AP1_METALLIB_PATH="${METAL_DISPLAY_TO_AP1_METALLIB}"
-        ALCEDO_METAL_DEMOSAICNET_IO_METALLIB_PATH="${METAL_DEMOSAICNET_IO_METALLIB}"
-    )
-    set_source_files_properties(
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_ai_mask_coverage.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_backend.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_develop_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_diffusion_filter_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_display_to_ap1_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_drt_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_film_grain_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_film_print_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_frame_presenter.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_local_tone_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_mask_pass.mm
-        ${ALCEDO_SRC_ROOT}/edit/runtime/metal/metal_primary_grade_pass.mm
-        PROPERTIES LANGUAGE OBJCXX
-    )
-    add_dependencies(EditRuntimeMetal GpuDagMetalShaders RawProcessorOpMetalShaders MetalGeometryUtilsShaders)
-    target_link_libraries(EditRuntimeMetal PUBLIC
-        "-framework Foundation"
-        "-framework Metal"
-        "-framework MetalPerformanceShaders"
-        "-framework MetalPerformanceShadersGraph"
-    )
 endif()
 
 # Vulkan render backend (#1036, phase VK2): resources, transfers, and submission of the shared
@@ -387,9 +299,6 @@ if(ALCEDO_VULKAN_ENABLED)
     )
 endif()
 
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(EditPipeline PRIVATE EditRuntimeMetal EditInput EditGraph)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     # The Vulkan renderer of PipelineExecutor (#1036, phase VK17).
     target_link_libraries(EditPipeline PRIVATE EditRuntimeVulkanPasses EditInput EditGraph)

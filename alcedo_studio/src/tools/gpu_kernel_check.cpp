@@ -33,12 +33,6 @@
 #include <crtdbg.h>
 #include <cstdlib>
 #endif
-#ifdef HAVE_METAL
-#include <alcedo/metal/Metal.hpp>
-
-#include "metal/compute_pipeline_cache.hpp"
-#include "metal/metal_context.hpp"
-#endif
 
 namespace {
 
@@ -184,40 +178,6 @@ void EndProcessOnCrashWithoutDialog() {
 }
 #endif
 
-#ifdef HAVE_METAL
-void VerifyMetal(const QString& bin) {
-  auto       pool   = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
-  const auto root   = QDir(bin).filePath("../Resources/metallib");
-  const auto assets = VerifyAssets(root);
-  auto*      device = alcedo::MetalContext::Instance().Device();
-  Require(device != nullptr, "Metal device is unavailable");
-  std::cout << "Metal device=" << device->name()->utf8String() << std::endl;
-  std::size_t kernel_count = 0;
-  for (const auto& asset : assets) {
-    Require(asset.endsWith(".metallib"), "Unexpected Metal asset: " + asset.toStdString());
-    const auto path    = QDir(root).filePath(asset).toStdString();
-    NS::Error* error   = nullptr;
-    auto       library = NS::TransferPtr(
-        device->newLibrary(NS::String::string(path.c_str(), NS::UTF8StringEncoding), &error));
-    Require(static_cast<bool>(library),
-            "Cannot load " + path +
-                (error ? ": " + std::string(error->localizedDescription()->utf8String()) : ""));
-    auto* functions = library->functionNames();
-    Require(functions != nullptr && functions->count() > 0, "No Metal functions in " + path);
-    for (NS::UInteger i = 0; i < functions->count(); ++i) {
-      const auto* name = functions->object<NS::String>(i);
-      std::cout << "Metal library=" << asset.toStdString() << " function=" << name->utf8String()
-                << std::endl;
-      (void)alcedo::metal::ComputePipelineCache::Instance().GetPipelineState(
-          path.c_str(), name->utf8String(), name->utf8String());
-      ++kernel_count;
-    }
-  }
-  std::cout << "gpu.kernels.ok=metal libraries=" << assets.size() << " kernels=" << kernel_count
-            << std::endl;
-}
-#endif
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -235,16 +195,10 @@ int main(int argc, char** argv) {
     }
 #endif
     Require(args.size() == 2,
-            "Usage: alcedo-gpu-check --metal|--vulkan [--pipeline-cache-folder <folder>]");
+            "Usage: alcedo-gpu-check --vulkan [--pipeline-cache-folder <folder>]");
 #ifdef HAVE_VULKAN
     if (args[1] == "--vulkan") {
       VerifyVulkan(app.applicationDirPath(), QString());
-      return 0;
-    }
-#endif
-#ifdef HAVE_METAL
-    if (args[1] == "--metal") {
-      VerifyMetal(app.applicationDirPath());
       return 0;
     }
 #endif

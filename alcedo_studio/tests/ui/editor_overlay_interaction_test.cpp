@@ -828,20 +828,6 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
   // render-ref is published later from SubmitMetalFrame with the real texture.
   if (metal_present) {
     EXPECT_EQ(target_size_signals, 0);
-#ifdef HAVE_METAL
-    const auto owner = std::make_shared<int>(1);
-    sink->SubmitMetalFrame(
-        alcedo::ViewerMetalFrame{2048,
-                                 1536,
-                                 reinterpret_cast<std::uintptr_t>(owner.get()),
-                                 std::shared_ptr<const void>(owner, owner.get()),
-                                 {},
-                                 alcedo::FramePresentationMode::ViewportTransformed,
-                                 quality_meta});
-    EXPECT_EQ(target_size_signals, 1);
-    EXPECT_EQ(last_w, 2048);
-    EXPECT_EQ(last_h, 1536);
-#endif
   } else {
     EXPECT_EQ(target_size_signals, 1);
     EXPECT_EQ(last_w, 2048);

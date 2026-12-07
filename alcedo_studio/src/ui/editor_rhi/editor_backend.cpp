@@ -136,11 +136,7 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
     case EditorBackend::OpenCl:
       return false;
     case EditorBackend::Metal:
-#if defined(HAVE_METAL)
-      return true;
-#else
       return false;
-#endif
     case EditorBackend::Vulkan:
 #if defined(HAVE_VULKAN)
       return true;
@@ -166,8 +162,6 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #elif defined(__APPLE__)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
-#elif defined(HAVE_METAL)
-  return EditorBackend::Metal;
 #else
   return std::nullopt;
 #endif

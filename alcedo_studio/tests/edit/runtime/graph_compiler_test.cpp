@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -29,7 +30,6 @@
 #include "edit/operators/models/adjustment_catalog.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
-#include "edit/runtime/metal/metal_backend.hpp"
 #include "edit/runtime/pass_kind.hpp"
 #include "edit/runtime/result_content_key.hpp"
 #include "multi_grade_runtime_test_support.hpp"
@@ -319,23 +319,25 @@ TEST(GpuDagGraphCompiler, GraphCompilerPassListIsBackendNativeTypeFree) {
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
   auto       document = CreateDefaultPipelineDocument();
-  const auto cuda_plan =
-      GraphCompiler::CompileStatic(document, prepared.CompileSource(), /*cuda*/ 1U);
-  const auto metal_plan = GraphCompiler::CompileStatic(document, prepared.CompileSource(),
-                                                       kMetalDagBackendCapabilityVersion);
+  // Two backend capability versions give the same passes and different static keys.
+  constexpr std::uint32_t kFirstVersion  = 1U;
+  constexpr std::uint32_t kSecondVersion = 2U;
+  const auto              first_plan =
+      GraphCompiler::CompileStatic(document, prepared.CompileSource(), kFirstVersion);
+  const auto second_plan =
+      GraphCompiler::CompileStatic(document, prepared.CompileSource(), kSecondVersion);
 
-  ASSERT_EQ(cuda_plan.passes.size(), metal_plan.passes.size());
-  ASSERT_FALSE(cuda_plan.passes.empty());
-  for (std::size_t i = 0; i < cuda_plan.passes.size(); ++i) {
-    EXPECT_EQ(cuda_plan.passes[i].kind, metal_plan.passes[i].kind);
+  ASSERT_EQ(first_plan.passes.size(), second_plan.passes.size());
+  ASSERT_FALSE(first_plan.passes.empty());
+  for (std::size_t i = 0; i < first_plan.passes.size(); ++i) {
+    EXPECT_EQ(first_plan.passes[i].kind, second_plan.passes[i].kind);
   }
-  EXPECT_EQ(cuda_plan.static_key.backend_capability_version, 1U);
-  EXPECT_EQ(metal_plan.static_key.backend_capability_version, kMetalDagBackendCapabilityVersion);
-  EXPECT_NE(cuda_plan.static_key, metal_plan.static_key);
-  EXPECT_NE(kMetalDagBackendCapabilityVersion, 1U);
-  EXPECT_EQ(cuda_plan.sensor_linear_output, metal_plan.sensor_linear_output);
-  EXPECT_EQ(cuda_plan.geometry_output, metal_plan.geometry_output);
-  EXPECT_EQ(cuda_plan.develop_output, metal_plan.develop_output);
+  EXPECT_EQ(first_plan.static_key.backend_capability_version, kFirstVersion);
+  EXPECT_EQ(second_plan.static_key.backend_capability_version, kSecondVersion);
+  EXPECT_NE(first_plan.static_key, second_plan.static_key);
+  EXPECT_EQ(first_plan.sensor_linear_output, second_plan.sensor_linear_output);
+  EXPECT_EQ(first_plan.geometry_output, second_plan.geometry_output);
+  EXPECT_EQ(first_plan.develop_output, second_plan.develop_output);
 }
 
 auto DirectRgbSource() -> DevelopCompileSource {

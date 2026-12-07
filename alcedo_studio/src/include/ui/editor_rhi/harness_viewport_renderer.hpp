@@ -36,9 +36,6 @@ class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
     std::uintptr_t                      texture_handle = 0;
     std::shared_ptr<LeaseLifetimeToken> lifetime_token{};
 
-#if defined(__APPLE__) && defined(HAVE_METAL)
-    std::shared_ptr<const void> metal_texture_owner{};
-#endif
   };
 
   void                        releaseSharedTarget();

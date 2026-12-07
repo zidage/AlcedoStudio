@@ -114,10 +114,8 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
-# Metal compute is OFF on each platform (phase VO6, #1413). Its code stays in the tree until the
-# archive phase VO9; the option set ON builds that backend again. The OpenCL and CUDA backends are
-# archived (phases VO7 and VO8, #1414 and #1415).
-option(ALCEDO_ENABLE_METAL "Compile the deprecated Metal compute backend on Apple platforms." OFF)
+# The OpenCL, CUDA, and Metal compute backends are archived in alcedo_studio/deprecated/ (phases
+# VO7 to VO9, #1414 to #1416).
 option(ALCEDO_ENABLE_BRUSH_MASK
        "Compile the detached Brush mask module (model, overlay geometry, sampling); not part of the shipped product."
        OFF)
@@ -343,15 +341,6 @@ find_package(Qt6 REQUIRED COMPONENTS ${ALCEDO_QT_COMPONENTS})
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
-
-# Metal
-set(ALCEDO_METAL_ENABLED OFF)
-if(ALCEDO_ENABLE_METAL AND APPLE)
-    add_compile_definitions(HAVE_METAL)
-    set(ALCEDO_METAL_ENABLED ON)
-elseif(ALCEDO_ENABLE_METAL)
-    message(STATUS "Metal support is only available on Apple platforms; building without Metal backends.")
-endif()
 
 # Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
 # ON on each platform: Vulkan is the only product backend (#1408, phase VO6). The build needs
@@ -943,29 +932,17 @@ function(alcedo_install_gpu_asset_checksums source_root destination)
     install(SCRIPT "${_script}")
 endfunction()
 
-function(alcedo_install_metal_runtime_libs destination)
-    if(NOT ALCEDO_METAL_ENABLED)
-        # The build tree bundle can keep the metallib folder of an earlier Metal build (#1413).
-        install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}\")")
-        return()
-    endif()
-    if(NOT ALCEDO_METAL_RUNTIME_LIBS)
-        message(FATAL_ERROR
-            "[alcedo] ALCEDO_METAL_ENABLED but ALCEDO_METAL_RUNTIME_LIBS is empty. "
-            "Metal shaders were not registered for packaging.")
-    endif()
-    # The bundle copy can contain libraries left by an earlier build. Install
-    # exactly the registered libraries before writing their checksums.
+# The Metal compute backend is archived (#1416), so a package holds no metallib folder. The build
+# tree bundle can keep the folder of an earlier Metal build, and the bundle install copies it.
+function(alcedo_remove_installed_metal_runtime_libs destination)
     install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}\")")
-    install(FILES ${ALCEDO_METAL_RUNTIME_LIBS} DESTINATION "${destination}")
-    alcedo_install_gpu_asset_checksums("" "${destination}" ${ALCEDO_METAL_RUNTIME_LIBS})
 endfunction()
 
 # Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
 # VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
 # executable and then reads no build folder, so the package is the only kernel source. The files
 # are the global property ALCEDO_VULKAN_KERNEL_FILES of alcedo_add_slang_kernels; a stale folder of
-# an earlier install is removed first, as for the Metal libraries.
+# an earlier install is removed first.
 function(alcedo_install_vulkan_kernels destination)
     if(NOT ALCEDO_VULKAN_ENABLED)
         return()
@@ -1123,7 +1100,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_install_demosaicnet_models("${_config_dir}" "${_bundle_macos_dest}")
         alcedo_install_film_print_resources("${_bundle_macos_dest}")
         alcedo_remove_installed_lut_payloads("${_bundle_macos_dest}/LUTs")
-        alcedo_install_metal_runtime_libs("${_bundle_resources_dest}/metallib")
+        alcedo_remove_installed_metal_runtime_libs("${_bundle_resources_dest}/metallib")
         # Vulkan through MoltenVK (#1036, VK24): the kernel folder next to the executable, as
         # ResolveVulkanKernelFolder expects, and MoltenVK in Frameworks.
         alcedo_install_vulkan_kernels("${_bundle_macos_dest}")
@@ -1276,7 +1253,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         endif()
 
         if(APPLE)
-            alcedo_install_metal_runtime_libs("${CMAKE_INSTALL_BINDIR}/metallib")
+            alcedo_remove_installed_metal_runtime_libs("${CMAKE_INSTALL_BINDIR}/metallib")
         endif()
         install(TARGETS alcedo_update_installer
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

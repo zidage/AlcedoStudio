@@ -21,11 +21,9 @@ namespace alcedo::automation {
 /// Presentation target of the headless host. It replaces the QML viewport so that the editor
 /// session can present frames and reach Interactive without a window.
 ///
-/// CUDA writes the frame into a host-visible RGBA32F buffer. OpenCL writes into an OpenCL
-/// RGBA32F image of the active OpenCL context. Vulkan writes into an RGBA32F frame image of the
-/// pipeline device (`CreateVulkanPipelineFrameImage`, #1292). Metal hands over its texture through
-/// `SubmitMetalFrame`, which the sink does not keep. Render workers call the sink; the GUI
-/// thread reads the size and the frame count. A mutex guards the buffers.
+/// Vulkan writes into an RGBA32F frame image of the pipeline device
+/// (`CreateVulkanPipelineFrameImage`, #1292). Render workers call the sink; the GUI thread reads
+/// the size and the frame count. A mutex guards the buffers.
 class HeadlessFrameSink final : public IFrameSink {
  public:
   HeadlessFrameSink() = default;

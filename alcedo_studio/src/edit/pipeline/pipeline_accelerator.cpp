@@ -88,19 +88,11 @@ auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBa
       return GpuBackendKind::Vulkan;
 
     case AcceleratorBackendPreference::Metal:
-#ifdef HAVE_METAL
-      return GpuBackendKind::Metal;
-#else
       ThrowUnavailableBackend("metal");
-#endif
 
     case AcceleratorBackendPreference::TestDefault:
 #if defined(__APPLE__)
-#ifdef HAVE_METAL
-      return GpuBackendKind::Metal;
-#else
       return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
-#endif
 #else
       if (TryOpenClRuntime()) {
         return GpuBackendKind::OpenCL;
@@ -108,11 +100,7 @@ auto ResolveAcceleratorBackend(AcceleratorBackendPreference preference) -> GpuBa
       if (IsCudaRuntimeAvailable()) {
         return GpuBackendKind::CUDA;
       }
-#ifdef HAVE_METAL
-      return GpuBackendKind::Metal;
-#else
       return TryVulkanRuntime() ? GpuBackendKind::Vulkan : GpuBackendKind::None;
-#endif
 #endif
   }
 
@@ -128,11 +116,7 @@ auto IsCompiledGpuBackend(GpuBackendKind backend) -> bool {
     case GpuBackendKind::OpenCL:
       return false;
     case GpuBackendKind::Metal:
-#ifdef HAVE_METAL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Vulkan:
 #ifdef HAVE_VULKAN
       return true;
@@ -148,11 +132,7 @@ auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
     case GpuBackendKind::CUDA:
       return false;
     case GpuBackendKind::Metal:
-#ifdef HAVE_METAL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::OpenCL:
       return false;
     case GpuBackendKind::Vulkan:
@@ -172,11 +152,7 @@ auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool {
     case GpuBackendKind::CUDA:
       return false;
     case GpuBackendKind::Metal:
-#ifdef HAVE_METAL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::OpenCL:
       return false;
     case GpuBackendKind::Vulkan:

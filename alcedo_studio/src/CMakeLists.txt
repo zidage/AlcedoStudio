@@ -32,9 +32,6 @@ add_subdirectory(nn)
 
 add_subdirectory(vulkan)
 
-
-add_subdirectory(metal)
-
 # ==============================================================================
 add_subdirectory(image)
 add_subdirectory(decoders)

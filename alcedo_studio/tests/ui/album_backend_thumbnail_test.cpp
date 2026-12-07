@@ -28,27 +28,11 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "ui/album_backend_test_fixture.hpp"
-#ifdef HAVE_METAL
-#include "image/metal_image.hpp"
-#endif
 
 namespace alcedo::ui::test {
 namespace {
 
 using ThumbnailTests = ApplicationModuleHostTestFixture;
-
-auto MetalAvailable() -> bool {
-#ifdef HAVE_METAL
-  auto* device = MTL::CreateSystemDefaultDevice();
-  if (device == nullptr) {
-    return false;
-  }
-  device->release();
-  return true;
-#else
-  return false;
-#endif
-}
 
 // The thumbnail suite is backend-agnostic: it exercises thumbnail lifecycle
 // and re-request behavior, not accelerator throughput. Pin an explicit backend
@@ -239,109 +223,6 @@ TEST_F(ThumbnailTests, ThumbnailModelEditStateRolesFollowUpdateEditState) {
   EXPECT_EQ(role(1, AlbumThumbnailModel::EditVersionName).toString(), QStringLiteral("Cool"));
   // A row that is not loaded is not patched.
   EXPECT_FALSE(model.updateEditState(999999, 0, kEditedAtNs, "Default"));
-}
-
-TEST_F(ThumbnailTests, MetalThumbnailGridLifecycleWithGeometryOperatorsProducesProviderUrl) {
-#ifndef HAVE_METAL
-  GTEST_SKIP() << "Metal is not enabled in this build.";
-#else
-  if (!MetalAvailable()) {
-    GTEST_SKIP() << "Metal device is unavailable in this environment.";
-  }
-
-  ApplicationModuleHost backend;
-  ASSERT_TRUE(CreateTestProject(backend));
-
-  auto images = CollectRawTestImages("still_life", 1);
-  if (images.empty()) {
-    images = CollectRawTestImages("airplane", 1);
-  }
-  if (images.empty()) {
-    GTEST_SKIP() << "No RAW test image available for thumbnail regression.";
-  }
-
-  backend.import_export()->StartImport(PathsToQStringList(images));
-  WaitForImportFinished(backend);
-
-  ASSERT_FALSE(backend.import_export()->ImportRunning());
-  ASSERT_GE(backend.library()->ShownCount(), 1);
-
-  const QVariantMap first_row = backend.library()->Thumbnails().front().toMap();
-  const auto        element_id =
-      static_cast<sl_element_id_t>(first_row.value("elementId").toUInt());
-  const auto image_id = static_cast<image_id_t>(first_row.value("imageId").toUInt());
-  ASSERT_NE(element_id, 0);
-  ASSERT_NE(image_id, 0);
-
-  ProjectService project(db_path_, meta_path_);
-  auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
-  // Crop the image with one commit on its stored history, as a library edit does; thumbnails
-  // render the stored history.
-  {
-    auto base = pipeline_service->LoadHistorySnapshot(element_id);
-    auto cropped =
-        ClonePipelineDocument(pipeline_service->AcquireCommittedSnapshot(element_id)->Document());
-    EditorParameterTarget read_target;
-    read_target.owner_kind = EditorParameterOwnerKind::Document;
-    read_target.field_key  = "crop_rotate";
-    nlohmann::json before;
-    nlohmann::json after;
-    std::string    error;
-    ASSERT_TRUE(ReadEditorParameterJson(cropped, read_target, &before, &error)) << error;
-    cropped.Geometry().SetCropRect({0.12f, 0.08f, 0.62f, 0.58f});
-    ASSERT_TRUE(ReadEditorParameterJson(cropped, read_target, &after, &error)) << error;
-
-    PipelineEditBatch  batch;
-    SetParameterChange change;
-    change.target.owner_kind = PipelineParameterOwnerKind::Document;
-    change.target.field_key  = "crop_rotate";
-    change.before_value      = std::move(before);
-    change.after_value       = std::move(after);
-    change.before_enabled    = true;
-    change.after_enabled     = true;
-    batch.operation_kind     = PipelineEditOperationKind::SetParameter;
-    batch.presentation_key   = "history.operation.set_parameter";
-    batch.changes.push_back(std::move(change));
-
-    CommitGraph graph  = *base.graph_;
-    auto        commit = EditCommit::MakePipelineEdit(graph.GetRootId(),
-                                                      graph.GetActiveVersionRef().head_commit_hash, batch);
-    const auto  head   = commit.GetCommitHash();
-    ASSERT_TRUE(graph.InsertCommit(std::move(commit)));
-    graph.MoveWorkingHead(graph.GetActiveVersionId(), head);
-    ASSERT_NE(pipeline_service->PersistHistory(base, graph), nullptr);
-  }
-
-  QSignalSpy thumb_spy(backend.library(), &LibraryModule::ThumbnailUpdated);
-
-  backend.library()->SetThumbnailVisible(static_cast<uint>(element_id), static_cast<uint>(image_id), true);
-
-  ASSERT_TRUE(WaitForSignal(thumb_spy, 30000))
-      << "Timed out waiting for ThumbnailUpdated after requesting visible thumbnail.";
-  ProcessEvents(500);
-
-  const QString first_thumb_url = WaitForThumbnailUrl(backend, element_id, true, 10000);
-  ASSERT_FALSE(first_thumb_url.isEmpty())
-      << "ThumbnailGridView-style pinning did not produce a thumbUrl.";
-
-  const QVariantMap loaded_row = WaitForThumbnailRow(
-      backend, element_id,
-      [](const QVariantMap& row) {
-        return !row.value("thumbUrl").toString().isEmpty() &&
-               !row.value("thumbLoading").toBool() &&
-               !row.value("thumbMissingSource").toBool();
-      },
-      10000);
-  ASSERT_FALSE(loaded_row.isEmpty())
-      << "Loaded thumbnail row did not clear loading state or unexpectedly marked source missing.";
-
-  backend.library()->SetThumbnailVisible(static_cast<uint>(element_id), static_cast<uint>(image_id), false);
-  ProcessEvents(500);
-
-  const QString cleared_thumb_url = WaitForThumbnailUrl(backend, element_id, false, 5000);
-  EXPECT_TRUE(cleared_thumb_url.isEmpty())
-      << "ThumbnailGridView-style unpinning should clear the visible thumbUrl.";
-#endif
 }
 
 TEST_F(ThumbnailTests, MissingSourceThumbnailStopsLoadingAndSetsMissingFlag) {

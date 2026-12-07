@@ -68,9 +68,6 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   void UnmapResource() override;
   void NotifyFrameReady(const FrameCompletionSubmission& submission) override;
   void BindFrameSubmission(const FrameCompletionSubmission& submission) override;
-#ifdef HAVE_METAL
-  void SubmitMetalFrame(const ViewerMetalFrame& frame) override;
-#endif
   void SubmitFinalDisplayFrame(const FinalDisplayFrameView&) override;
 
   [[nodiscard]] int GetWidth() const override;

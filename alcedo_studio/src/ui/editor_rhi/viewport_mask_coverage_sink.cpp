@@ -254,9 +254,6 @@ void ViewportMaskCoverageSink::ClearCoverage() {
   {
     std::lock_guard lock(mutex_);
     cleared_through_ = published_count_;
-#ifdef HAVE_METAL
-    pending_metal_.reset();
-#endif
   }
   item_->requestPresentUpdate();
 }
@@ -265,55 +262,6 @@ void ViewportMaskCoverageSink::ResetMappedLocked() {
   mapped_slot_         = -1;
   unmapped_            = false;
   mapped_presentation_ = {};
-}
-
-#ifdef HAVE_METAL
-auto ViewportMaskCoverageSink::SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                                                   const MaskCoverageMetalFrame&   frame)
-    -> MaskCoveragePublication {
-  if (!frame) {
-    throw std::invalid_argument("ViewportMaskCoverageSink: the Metal coverage frame is empty");
-  }
-  if (!MatchesViewportImage(presentation.identity)) {
-    return MaskCoveragePublication::DiscardedForImageChange;
-  }
-  {
-    std::lock_guard lock(mutex_);
-    ++published_count_;
-    pending_metal_ = PendingMetalCoverage{frame, presentation, published_count_};
-  }
-  item_->requestPresentUpdate();
-  return MaskCoveragePublication::Published;
-}
-
-auto ViewportMaskCoverageSink::TakePendingMetalCoverage(std::uint64_t session_epoch,
-                                                        std::uint64_t image_identity)
-    -> std::optional<PendingMetalCoverage> {
-  std::lock_guard lock(mutex_);
-  auto            pending = std::move(pending_metal_);
-  pending_metal_.reset();
-  if (pending.has_value() && (pending->presentation.identity.session_epoch != session_epoch ||
-                              pending->presentation.identity.image_identity != image_identity)) {
-    return std::nullopt;
-  }
-  return pending;
-}
-#endif
-
-void ViewportMaskCoverageSink::ClearPendingMetalCoverage() {
-#ifdef HAVE_METAL
-  std::lock_guard lock(mutex_);
-  pending_metal_.reset();
-#endif
-}
-
-auto ViewportMaskCoverageSink::HasPendingMetalCoverage() const -> bool {
-#ifdef HAVE_METAL
-  std::lock_guard lock(mutex_);
-  return pending_metal_.has_value();
-#else
-  return false;
-#endif
 }
 
 auto ViewportMaskCoverageSink::PresentationOfSlot(int slot_index) const

@@ -44,9 +44,6 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   void NotifyFrameReady(const FrameCompletionSubmission& submission) override;
   void BindFrameSubmission(const FrameCompletionSubmission& submission) override;
   void SubmitHostFrame(const ViewerFrame& frame) override;
-#ifdef HAVE_METAL
-  void SubmitMetalFrame(const ViewerMetalFrame& frame) override;
-#endif
   void SubmitFinalDisplayFrame(const FinalDisplayFrameView& frame) override;
   auto GetWidth() const -> int override;
   auto GetHeight() const -> int override;
