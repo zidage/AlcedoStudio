@@ -378,9 +378,6 @@ class ViewportCompositeFixture : public CoverageChannelTest {
     delete photo.texture;
     photo.texture = nullptr;
     if (photo.slot >= 0) {
-      if (g_backend == EditorBackend::OpenCl) {
-        FinishOpenGlBeforeOpenClSharedTextureReuse();
-      }
       adapter_->NoteRendererRelease(photo.native);
       viewport_->present_queue()->CompleteRendererRead(photo.slot);
       photo.slot   = -1;

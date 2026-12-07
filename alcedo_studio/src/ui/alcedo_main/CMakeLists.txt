@@ -550,6 +550,7 @@ target_include_directories(AlcedoQanGraph
 )
 target_link_libraries(AlcedoQanGraph
     PUBLIC
+        AppDiagnostics
         AppTheme
         EditorNodeGraphProjection
         QuickQanava
@@ -901,10 +902,6 @@ target_compile_definitions(alcedo_main PRIVATE
 
 alcedo_copy_linked_runtime_dlls(alcedo_main)
 
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(alcedo_main PRIVATE OpenGL::GL)
-endif()
-
 set(ALCEDO_MAIN_QML_MODULE_OPTIONS)
 if(NOT ALCEDO_GENERATE_QMLTYPES)
     list(APPEND ALCEDO_MAIN_QML_MODULE_OPTIONS NO_GENERATE_QMLTYPES)
@@ -1216,9 +1213,6 @@ target_link_libraries(alcedo_studio_test_host
         Qt6::Svg
         Qt6::QuickEffects
 )
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(alcedo_studio_test_host PRIVATE OpenGL::GL)
-endif()
 alcedo_copy_linked_runtime_dlls(alcedo_studio_test_host)
 if(COMMAND qt_finalize_target)
     qt_finalize_target(alcedo_studio_test_host)

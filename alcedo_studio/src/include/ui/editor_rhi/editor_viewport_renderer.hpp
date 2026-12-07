@@ -106,7 +106,6 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   void               connectFrameEnd(QQuickWindow* window);
   void               fulfillTargetRequests(PhotoSlotState& slot);
   void               consumeDirectFrames(PhotoSlotState& slot);
-  void               consumeHostFrames(PhotoSlotState& slot, QRhiResourceUpdateBatch* updates);
   void               consumeImportedGpuFrames(PhotoSlotState& slot);
   [[nodiscard]] auto selectedPrimaryLayer(const PhotoSlotState& slot) const -> const LayerState*;
   [[nodiscard]] auto selectedDetailLayer(const PhotoSlotState& slot) const -> const LayerState*;

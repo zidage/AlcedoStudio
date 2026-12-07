@@ -207,13 +207,13 @@ TEST_F(VulkanScopeWaveformTest, EveryColumnReceivesTheSameTotal) {
 TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
   auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
-  frame.image       = SharedGpuImageHandle{GpuBackend::OpenCL,
+  frame.image       = SharedGpuImageHandle{GpuBackend::Cuda,
                                      std::make_shared<int>(0),
                                      16,
                                      16,
                                      0,
                                      FramePixelFormat::RGBA32F,
-                                     FrameWriteTargetType::OpenClImage};
+                                     FrameWriteTargetType::CudaArray};
   frame.width       = 16;
   frame.height      = 16;
   const auto staged = analyzer->StageFrame(frame, MakeRequest(1));

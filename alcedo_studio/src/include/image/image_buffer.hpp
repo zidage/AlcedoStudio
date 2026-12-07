@@ -20,10 +20,6 @@
 #include "metal_image.hpp"
 #endif
 
-#ifdef HAVE_OPENCL
-#include "image/opencl_image.hpp"
-#endif
-
 namespace alcedo {
 class GpuImageWrapper {
  public:
@@ -38,12 +34,6 @@ class GpuImageWrapper {
   explicit GpuImageWrapper(cv::cuda::GpuMat&& image);
   auto GetCUDAImage() -> cv::cuda::GpuMat&;
   auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
-
-#ifdef HAVE_OPENCL
-  explicit GpuImageWrapper(opencl::OpenClImage&& image);
-  auto GetOpenClImage() -> opencl::OpenClImage&;
-  auto GetOpenClImage() const -> const opencl::OpenClImage&;
 #endif
 
 #ifdef HAVE_METAL
@@ -69,9 +59,6 @@ class GpuImageWrapper {
   GpuBackendKind backend_ = GpuBackendKind::None;
 #ifdef HAVE_CUDA
   cv::cuda::GpuMat cuda_image_;
-#endif
-#ifdef HAVE_OPENCL
-  opencl::OpenClImage opencl_image_;
 #endif
 #ifdef HAVE_METAL
   metal::MetalImage metal_image_;
@@ -109,9 +96,6 @@ class ImageBuffer {
 #ifdef HAVE_CUDA
   ImageBuffer(cv::cuda::GpuMat&& data);
 #endif
-#ifdef HAVE_OPENCL
-  ImageBuffer(opencl::OpenClImage&& data);
-#endif
 #ifdef HAVE_METAL
   ImageBuffer(metal::MetalImage&& data);
 #endif
@@ -130,10 +114,6 @@ class ImageBuffer {
 #ifdef HAVE_CUDA
   auto GetCUDAImage() -> cv::cuda::GpuMat&;
   auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
-#ifdef HAVE_OPENCL
-  auto GetOpenClImage() -> opencl::OpenClImage&;
-  auto GetOpenClImage() const -> const opencl::OpenClImage&;
 #endif
 #ifdef HAVE_METAL
   auto GetMetalImage() -> metal::MetalImage&;

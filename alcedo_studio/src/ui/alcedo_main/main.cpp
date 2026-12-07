@@ -338,10 +338,7 @@ int main(int argc, char* argv[]) {
 
   // Graphics API must be locked before QApplication creates any RHI/window
   // scaffolding. ApplyEditorBackendBeforeWindow repeats the same selection after
-  // QApp for adapter init; doing both keeps OpenCL from silently landing on D3D11.
-  if (editor_backend == alcedo::editor_rhi::EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
+  // QApp for adapter init.
   // Vulkan displays with Vulkan on Windows and with Metal on macOS (#1036, phase VK24).
   QQuickWindow::setGraphicsApi(alcedo::editor_rhi::QtGraphicsApiOf(editor_backend));
 

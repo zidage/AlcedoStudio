@@ -112,8 +112,6 @@ TEST(EditorBackendParseTest, GraphicsApiNamesMatchStartupSelection) {
 TEST(EditorBackendDefaultTest, WindowsDefaultIsVulkanWhenBuilt) {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
-#elif defined(_WIN32) && defined(HAVE_OPENCL)
-  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::OpenCl);
 #elif defined(__APPLE__) && defined(HAVE_VULKAN)
   EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::Vulkan);
 #elif defined(__APPLE__) && defined(HAVE_METAL)

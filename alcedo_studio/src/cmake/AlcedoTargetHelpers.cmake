@@ -90,7 +90,6 @@ function(alcedo_copy_linked_runtime_dlls target_name)
     "${CMAKE_BINARY_DIR}/alcedo_studio/src/decoders"
     "${CMAKE_BINARY_DIR}/alcedo_studio/src/edit"
     "${CMAKE_BINARY_DIR}/alcedo_studio/src/image"
-    "${CMAKE_BINARY_DIR}/alcedo_studio/src/opencl"
     "${CMAKE_BINARY_DIR}/alcedo_studio/src/utils"
   )
   if(DEFINED CUDAToolkit_BIN_DIR AND NOT "${CUDAToolkit_BIN_DIR}" STREQUAL "")

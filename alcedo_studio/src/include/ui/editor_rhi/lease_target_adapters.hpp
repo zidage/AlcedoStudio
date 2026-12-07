@@ -33,7 +33,7 @@ class ILeaseTargetAdapter {
   // after a cancelled target with no active write.
   virtual void DestroyTarget(const WritableTargetLease& lease) = 0;
 
-  // Producer-side OpenCL GL acquire/release. No-ops for backends that do not
+  // Producer-side acquire/release of the target. No-ops for backends that do not
   // require explicit interop acquire. Returns false on failure.
   [[nodiscard]] virtual auto AcquireForProducerWrite(const WritableTargetLease& lease) -> bool {
     (void)lease;
@@ -82,26 +82,6 @@ class CudaD3D11LeaseAdapter final : public ILeaseTargetAdapter {
   [[nodiscard]] auto CreateTarget(QRhi* rhi, const QSize& size, TargetGeneration generation,
                                   LeaseFrameLayer layer) -> std::optional<WritableTargetLease> override;
   void DestroyTarget(const WritableTargetLease& lease) override;
-  [[nodiscard]] auto WaitProducerWriteComplete(const WritableTargetLease& lease) -> bool override;
-  [[nodiscard]] auto lastError() const -> const std::string& override { return last_error_; }
-
- private:
-  struct State;
-  std::unique_ptr<State> state_;
-  std::string last_error_;
-};
-
-class OpenClOpenGlLeaseAdapter final : public ILeaseTargetAdapter {
- public:
-  OpenClOpenGlLeaseAdapter();
-  ~OpenClOpenGlLeaseAdapter() override;
-
-  [[nodiscard]] auto backend() const -> EditorBackend override { return EditorBackend::OpenCl; }
-  [[nodiscard]] auto CreateTarget(QRhi* rhi, const QSize& size, TargetGeneration generation,
-                                  LeaseFrameLayer layer) -> std::optional<WritableTargetLease> override;
-  void DestroyTarget(const WritableTargetLease& lease) override;
-  [[nodiscard]] auto AcquireForProducerWrite(const WritableTargetLease& lease) -> bool override;
-  [[nodiscard]] auto ReleaseAfterProducerWrite(const WritableTargetLease& lease) -> bool override;
   [[nodiscard]] auto WaitProducerWriteComplete(const WritableTargetLease& lease) -> bool override;
   [[nodiscard]] auto lastError() const -> const std::string& override { return last_error_; }
 
@@ -203,11 +183,5 @@ class UnsupportedLeaseTargetAdapter final : public ILeaseTargetAdapter {
 [[nodiscard]] auto ProducerWritableIdle(LeaseWritableResourceKind kind,
                                         std::uintptr_t            writable_resource) -> bool;
 [[nodiscard]] auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool;
-
-// OpenCL/GL sharing: every GL command that samples or deletes a shared texture
-// must complete before the next clEnqueueAcquireGLObjects. Call on the render
-// thread with the QRhi OpenGL context current, before CompleteRendererRead or
-// glDeleteTextures. No-op when no OpenGL context is current (worker thread).
-void FinishOpenGlBeforeOpenClSharedTextureReuse();
 
 }  // namespace alcedo::editor_rhi

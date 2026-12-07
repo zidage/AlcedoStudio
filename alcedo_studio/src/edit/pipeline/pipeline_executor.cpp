@@ -22,10 +22,6 @@
 #include "edit/runtime/metal/metal_mask_pass.hpp"
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_mask_pass.hpp"
-#include "edit/runtime/opencl/opencl_renderer.hpp"
-#endif
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_mask_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
@@ -35,7 +31,7 @@ namespace alcedo {
 
 namespace {
 
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
+#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_VULKAN)
 /** @brief Renderer of the request role; created on first use. */
 template <class RendererType, class Renderers>
 auto RoleRenderer(Renderers& renderers, const PipelineApplyRequest& request,
@@ -145,13 +141,6 @@ auto PipelineExecutor::Render(const PipelineGraphSnapshot&        snapshot,
         .RenderImage(snapshot, input, request);
   }
 #endif
-#ifdef HAVE_OPENCL
-  if (resolved_accelerator_backend_ == GpuBackendKind::OpenCL) {
-    return RoleRenderer<OpenClRenderer>(opencl_renderers_, request, lut_resources_, mask_assets_,
-                                        ai_denoise_)
-        .RenderImage(snapshot, input, request);
-  }
-#endif
 #ifdef HAVE_VULKAN
   if (resolved_accelerator_backend_ == GpuBackendKind::Vulkan) {
     return RoleRenderer<VulkanRenderer>(vulkan_renderers_, request, lut_resources_, mask_assets_,
@@ -181,12 +170,6 @@ auto PipelineExecutor::PresentMaskCoverage(const MaskCoverageSelection&     sele
 #ifdef HAVE_METAL
   if (resolved_accelerator_backend_ == GpuBackendKind::Metal) {
     return PresentInteractiveMaskCoverage(metal_renderers_.interactive, selection, mask, identity,
-                                          sink);
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (resolved_accelerator_backend_ == GpuBackendKind::OpenCL) {
-    return PresentInteractiveMaskCoverage(opencl_renderers_.interactive, selection, mask, identity,
                                           sink);
   }
 #endif
@@ -226,9 +209,6 @@ void PipelineExecutor::ReleaseBinding() {
 #ifdef HAVE_METAL
   ReleaseRoleRenderers(metal_renderers_);
 #endif
-#ifdef HAVE_OPENCL
-  ReleaseRoleRenderers(opencl_renderers_);
-#endif
 #ifdef HAVE_VULKAN
   ReleaseRoleRenderers(vulkan_renderers_);
 #endif
@@ -243,9 +223,6 @@ auto PipelineExecutor::DeviceResourceBytes() const -> std::size_t {
 #endif
 #ifdef HAVE_METAL
   bytes += RoleRendererDeviceBytes(metal_renderers_);
-#endif
-#ifdef HAVE_OPENCL
-  bytes += RoleRendererDeviceBytes(opencl_renderers_);
 #endif
 #ifdef HAVE_VULKAN
   bytes += RoleRendererDeviceBytes(vulkan_renderers_);

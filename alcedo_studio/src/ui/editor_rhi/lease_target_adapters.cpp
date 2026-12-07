@@ -30,17 +30,6 @@
 #include "ui/editor_rhi/cuda_adapter_discovery.hpp"
 #endif
 
-#if defined(HAVE_OPENCL)
-#include <CL/cl.h>
-#include <CL/cl_gl.h>
-
-#include <QOpenGLContext>
-#include <QOpenGLFunctions>
-
-#include "opencl/opencl_context.hpp"
-#include "utils/diagnostics/app_logging.hpp"
-#endif
-
 namespace alcedo::editor_rhi {
 
 #if defined(_WIN32) && defined(HAVE_CUDA)
@@ -63,22 +52,6 @@ struct CudaD3D11LeaseAdapter::State {
 };
 #else
 struct CudaD3D11LeaseAdapter::State {};
-#endif
-
-#if defined(HAVE_OPENCL)
-struct OpenClOpenGlLeaseAdapter::State {
-  struct Target {
-    GLuint texture = 0;
-    cl_mem image = nullptr;
-    std::uintptr_t native_handle = 0;
-    bool acquired = false;
-    std::shared_ptr<LeaseLifetimeToken> lifetime_token;
-  };
-
-  std::vector<std::unique_ptr<Target>> targets;
-};
-#else
-struct OpenClOpenGlLeaseAdapter::State {};
 #endif
 
 CudaD3D11LeaseAdapter::CudaD3D11LeaseAdapter() : state_(std::make_unique<State>()) {}
@@ -285,248 +258,11 @@ auto CudaD3D11LeaseAdapter::WaitProducerWriteComplete(const WritableTargetLease&
 #endif
 }
 
-OpenClOpenGlLeaseAdapter::OpenClOpenGlLeaseAdapter() : state_(std::make_unique<State>()) {}
-
-OpenClOpenGlLeaseAdapter::~OpenClOpenGlLeaseAdapter() {
-#if defined(HAVE_OPENCL)
-  if (state_) {
-    while (!state_->targets.empty()) {
-      WritableTargetLease lease;
-      lease.native_handle = state_->targets.back()->native_handle;
-      DestroyTarget(lease);
-    }
-  }
-#endif
-}
-
-auto OpenClOpenGlLeaseAdapter::CreateTarget(QRhi* rhi, const QSize& size,
-                                            TargetGeneration generation, LeaseFrameLayer layer)
-    -> std::optional<WritableTargetLease> {
-#if defined(HAVE_OPENCL)
-  if (!rhi || rhi->backend() != QRhi::OpenGLES2 || !size.isValid() || size.width() <= 0 ||
-      size.height() <= 0) {
-    last_error_ = "OpenCL lease target requires an OpenGL QRhi and a positive size";
-    return std::nullopt;
-  }
-  if (!OpenClContext::Instance().IsInitialized() ||
-      !OpenClContext::Instance().GLSharingEnabled()) {
-    last_error_ = "OpenCL GL sharing is not initialized";
-    return std::nullopt;
-  }
-  auto* context = QOpenGLContext::currentContext();
-  if (!context) {
-    last_error_ = "OpenCL lease target requires the render-thread OpenGL context";
-    return std::nullopt;
-  }
-
-  auto target = std::make_unique<State::Target>();
-  const auto cleanup_target = [&target, context]() {
-    if (target->image) {
-      clReleaseMemObject(target->image);
-      target->image = nullptr;
-      NativeResourceCounters::Instance().OnDestroyOpenClImage();
-    }
-    if (target->texture != 0) {
-      context->functions()->glDeleteTextures(1, &target->texture);
-      target->texture = 0;
-      NativeResourceCounters::Instance().OnDestroySharedTexture();
-    }
-  };
-  auto* functions = context->functions();
-  functions->initializeOpenGLFunctions();
-  functions->glGenTextures(1, &target->texture);
-  functions->glBindTexture(GL_TEXTURE_2D, target->texture);
-  functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  functions->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, size.width(), size.height(), 0, GL_RGBA,
-                          GL_FLOAT, nullptr);
-  functions->glBindTexture(GL_TEXTURE_2D, 0);
-  functions->glFlush();
-  if (target->texture == 0) {
-    last_error_ = "glGenTextures failed for OpenCL lease target";
-    return std::nullopt;
-  }
-  NativeResourceCounters::Instance().OnCreateSharedTexture();
-
-  cl_int error = CL_SUCCESS;
-  target->image = clCreateFromGLTexture(OpenClContext::Instance().Context(), CL_MEM_WRITE_ONLY,
-                                        GL_TEXTURE_2D, 0, target->texture, &error);
-  if (error != CL_SUCCESS || !target->image) {
-    last_error_ = "clCreateFromGLTexture failed for lease target";
-    cleanup_target();
-    return std::nullopt;
-  }
-  NativeResourceCounters::Instance().OnCreateOpenClImage();
-  target->native_handle = static_cast<std::uintptr_t>(target->texture);
-  target->lifetime_token = std::make_shared<LeaseLifetimeToken>();
-  state_->targets.push_back(std::move(target));
-
-  WritableTargetLease lease;
-  lease.backend = EditorBackend::OpenCl;
-  lease.handle_kind = LeaseNativeHandleKind::OpenGLTexture2D;
-  lease.writable_kind = LeaseWritableResourceKind::OpenClImage;
-  lease.pixel_format = LeasePixelFormat::Rgba32f;
-  lease.dimensions = {size.width(), size.height()};
-  lease.generation = generation;
-  lease.layer = layer;
-  lease.native_handle = state_->targets.back()->native_handle;
-  lease.writable_resource =
-      reinterpret_cast<std::uintptr_t>(state_->targets.back()->image);
-  // sync_object remains 0; OpenCL/GL ordering uses acquire/release + clFinish.
-  lease.sync_object = 0;
-  lease.lifetime_token = state_->targets.back()->lifetime_token;
-  return lease;
-#else
-  (void)rhi;
-  (void)size;
-  (void)generation;
-  (void)layer;
-  last_error_ = "OpenCL/OpenGL lease adapter is unavailable in this build";
-  return std::nullopt;
-#endif
-}
-
-void OpenClOpenGlLeaseAdapter::DestroyTarget(const WritableTargetLease& lease) {
-#if defined(HAVE_OPENCL)
-  if (!state_ || lease.native_handle == 0) {
-    return;
-  }
-  const auto it = std::find_if(
-      state_->targets.begin(), state_->targets.end(), [&lease](const auto& target) {
-        return target && target->native_handle == lease.native_handle;
-      });
-  if (it == state_->targets.end()) {
-    return;
-  }
-  auto& target = *it;
-  if (target->acquired && target->image) {
-    cl_mem image = target->image;
-    (void)clEnqueueReleaseGLObjects(OpenClContext::Instance().ProductQueue(), 1, &image, 0, nullptr,
-                                    nullptr);
-    (void)clFinish(OpenClContext::Instance().ProductQueue());
-    target->acquired = false;
-  }
-  FinishOpenGlBeforeOpenClSharedTextureReuse();
-  if (target->image) {
-    clReleaseMemObject(target->image);
-    target->image = nullptr;
-    NativeResourceCounters::Instance().OnDestroyOpenClImage();
-  }
-  if (target->texture != 0 && QOpenGLContext::currentContext()) {
-    QOpenGLContext::currentContext()->functions()->glDeleteTextures(1, &target->texture);
-  }
-  if (target->texture != 0) {
-    target->texture = 0;
-    NativeResourceCounters::Instance().OnDestroySharedTexture();
-  }
-  state_->targets.erase(it);
-#else
-  (void)lease;
-#endif
-}
-
-auto OpenClOpenGlLeaseAdapter::AcquireForProducerWrite(const WritableTargetLease& lease) -> bool {
-#if defined(HAVE_OPENCL)
-  if (lease.writable_kind != LeaseWritableResourceKind::OpenClImage ||
-      lease.writable_resource == 0) {
-    last_error_ = "OpenCL acquire requires a valid cl_mem writable resource";
-    return false;
-  }
-  auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-  const cl_int error =
-      clEnqueueAcquireGLObjects(OpenClContext::Instance().ProductQueue(), 1, &image, 0, nullptr,
-                                nullptr);
-  if (error != CL_SUCCESS) {
-    last_error_ = "clEnqueueAcquireGLObjects failed: " + std::to_string(error);
-    return false;
-  }
-  if (state_) {
-    for (auto& target : state_->targets) {
-      if (target && target->native_handle == lease.native_handle) {
-        target->acquired = true;
-        break;
-      }
-    }
-  }
-  return true;
-#else
-  (void)lease;
-  return false;
-#endif
-}
-
-auto OpenClOpenGlLeaseAdapter::ReleaseAfterProducerWrite(const WritableTargetLease& lease)
-    -> bool {
-#if defined(HAVE_OPENCL)
-  if (lease.writable_kind != LeaseWritableResourceKind::OpenClImage ||
-      lease.writable_resource == 0) {
-    last_error_ = "OpenCL release requires a valid cl_mem writable resource";
-    return false;
-  }
-  auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-  const cl_int error =
-      clEnqueueReleaseGLObjects(OpenClContext::Instance().ProductQueue(), 1, &image, 0, nullptr,
-                                nullptr);
-  if (error != CL_SUCCESS) {
-    last_error_ = "clEnqueueReleaseGLObjects failed: " + std::to_string(error);
-    return false;
-  }
-  if (state_) {
-    for (auto& target : state_->targets) {
-      if (target && target->native_handle == lease.native_handle) {
-        target->acquired = false;
-        break;
-      }
-    }
-  }
-  return true;
-#else
-  (void)lease;
-  return false;
-#endif
-}
-
-auto OpenClOpenGlLeaseAdapter::WaitProducerWriteComplete(const WritableTargetLease& lease)
-    -> bool {
-#if defined(HAVE_OPENCL)
-  (void)lease;
-  const cl_int error = clFinish(OpenClContext::Instance().ProductQueue());
-  if (error != CL_SUCCESS) {
-    last_error_ = "clFinish failed after OpenCL producer write: " + std::to_string(error);
-    return false;
-  }
-  if (QOpenGLContext::currentContext()) {
-    QOpenGLContext::currentContext()->functions()->glFlush();
-  }
-  return true;
-#else
-  (void)lease;
-  return false;
-#endif
-}
-
-void FinishOpenGlBeforeOpenClSharedTextureReuse() {
-#if defined(HAVE_OPENCL)
-  QOpenGLContext* context = QOpenGLContext::currentContext();
-  if (context == nullptr) {
-    return;
-  }
-  QOpenGLFunctions* functions = context->functions();
-  if (functions == nullptr) {
-    return;
-  }
-  functions->glFinish();
-#endif
-}
-
 auto MakeLeaseTargetAdapter(EditorBackend backend) -> std::unique_ptr<ILeaseTargetAdapter> {
   switch (backend) {
     case EditorBackend::Cuda:
       return std::make_unique<CudaD3D11LeaseAdapter>();
     case EditorBackend::OpenCl:
-      return std::make_unique<OpenClOpenGlLeaseAdapter>();
     case EditorBackend::Metal:
       return std::make_unique<UnsupportedLeaseTargetAdapter>(backend);
     case EditorBackend::Vulkan:
@@ -536,27 +272,6 @@ auto MakeLeaseTargetAdapter(EditorBackend backend) -> std::unique_ptr<ILeaseTarg
 }
 
 auto ProducerAcquireWritable(const WritableTargetLease& lease) -> bool {
-  if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-#if defined(HAVE_OPENCL)
-    if (lease.writable_resource == 0) {
-      return false;
-    }
-    auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-    const cl_int error =
-        clEnqueueAcquireGLObjects(OpenClContext::Instance().ProductQueue(), 1, &image, 0, nullptr,
-                                  nullptr);
-    if (error != CL_SUCCESS) {
-      qCWarning(alcedo::diag::gpuLog,
-                "ProducerAcquireWritable: clEnqueueAcquireGLObjects failed: %d "
-                "(OpenCL/GL share group mismatch?)",
-                static_cast<int>(error));
-      return false;
-    }
-    return true;
-#else
-    return false;
-#endif
-  }
   if (lease.writable_kind == LeaseWritableResourceKind::VulkanImage) {
     return VulkanProducerWaitReusable(lease.writable_resource);
   }
@@ -564,18 +279,7 @@ auto ProducerAcquireWritable(const WritableTargetLease& lease) -> bool {
 }
 
 auto ProducerReleaseWritable(const WritableTargetLease& lease) -> bool {
-  if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-#if defined(HAVE_OPENCL)
-    if (lease.writable_resource == 0) {
-      return false;
-    }
-    auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-    return clEnqueueReleaseGLObjects(OpenClContext::Instance().ProductQueue(), 1, &image, 0, nullptr,
-                                     nullptr) == CL_SUCCESS;
-#else
-    return false;
-#endif
-  }
+  (void)lease;
   return true;
 }
 
@@ -591,13 +295,6 @@ auto ProducerWaitWritableComplete(const WritableTargetLease& lease) -> bool {
   if (lease.writable_kind == LeaseWritableResourceKind::CudaArray) {
 #if defined(_WIN32) && defined(HAVE_CUDA)
     return cudaDeviceSynchronize() == cudaSuccess;
-#else
-    return false;
-#endif
-  }
-  if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-#if defined(HAVE_OPENCL)
-    return clFinish(OpenClContext::Instance().ProductQueue()) == CL_SUCCESS;
 #else
     return false;
 #endif

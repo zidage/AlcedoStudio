@@ -29,10 +29,6 @@
 #include <wrl/client.h>
 #endif
 
-#if defined(HAVE_OPENCL)
-#include <CL/cl.h>
-#endif
-
 namespace alcedo::editor_rhi {
 
 class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
@@ -58,10 +54,6 @@ class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
     cudaExternalMemory_t                    external_memory = nullptr;
     cudaMipmappedArray_t                    mipmapped_array = nullptr;
     cudaArray_t                             image_array     = nullptr;
-#endif
-#if defined(HAVE_OPENCL)
-    unsigned int gl_texture   = 0;
-    cl_mem       opencl_image = nullptr;
 #endif
 #if defined(__APPLE__) && defined(HAVE_METAL)
     std::shared_ptr<const void> metal_texture_owner{};

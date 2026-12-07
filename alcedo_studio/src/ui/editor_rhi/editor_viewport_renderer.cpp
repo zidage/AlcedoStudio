@@ -148,15 +148,6 @@ void EditorViewportRenderer::releaseLayer(PhotoSlotState& slot, LayerState& laye
   // before destroying a layer texture so a view-driven stale-detail release is
   // safe even when no replacement frame is available yet.
   composite_.ForgetTexture(layer.texture);
-  // OpenCL/GL: the slot queue recycles this native texture on the next
-  // producer write (second node switch, or Add Mask releasing an auxiliary
-  // layer). CompleteRendererRead only drops the CPU import; glFinish waits for
-  // the previous scene-graph sample before OpenCL may acquire the texture.
-  const bool wait_gl_before_recycle =
-      backend_ == EditorBackend::OpenCl && layer.imported && layer.slot_index >= 0;
-  if (wait_gl_before_recycle) {
-    FinishOpenGlBeforeOpenClSharedTextureReuse();
-  }
   destroyResource(layer.texture);
   if (layer.imported) {
     NativeResourceCounters::Instance().OnDestroyImportedQRhiTexture();
@@ -627,95 +618,6 @@ void EditorViewportRenderer::consumeDirectFrames(PhotoSlotState& slot) {
   }
 }
 
-void EditorViewportRenderer::consumeHostFrames(PhotoSlotState&          slot,
-                                               QRhiResourceUpdateBatch* updates) {
-  if (!rhi_ || !updates || !item_ || !item_->photoSlotFrameSink(slot.index)) {
-    return;
-  }
-
-  auto pending = item_->photoSlotFrameSink(slot.index)
-                     ->DrainPendingHostFrames(slot.session_epoch, slot.image_identity);
-  for (auto& frame : pending) {
-    if (!frame || frame.width <= 0 || frame.height <= 0 || frame.row_bytes == 0) {
-      continue;
-    }
-    const auto role           = frame.preview_metadata.frame_role;
-    const auto request_id     = frame.preview_metadata.presentation_request_id;
-    const auto minimum_stride = static_cast<std::size_t>(frame.width) * sizeof(float) * 4U;
-    if (frame.row_bytes < minimum_stride ||
-        frame.row_bytes > static_cast<std::size_t>(std::numeric_limits<quint32>::max())) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] host frame has unsupported stride request=%llu stride=%zu",
-                static_cast<unsigned long long>(request_id), frame.row_bytes);
-      diag::NoteRenderE2eTerminal(request_id, "host-frame-invalid-stride");
-      continue;
-    }
-    const auto height = static_cast<std::size_t>(frame.height);
-    if (height > std::numeric_limits<std::size_t>::max() / frame.row_bytes) {
-      diag::NoteRenderE2eTerminal(request_id, "host-frame-size-overflow");
-      continue;
-    }
-    const auto byte_count = frame.row_bytes * height;
-    if (!frame.pixels ||
-        byte_count > static_cast<std::size_t>(std::numeric_limits<qsizetype>::max())) {
-      diag::NoteRenderE2eTerminal(request_id, "host-frame-invalid-pixels");
-      continue;
-    }
-
-    diag::NoteRenderE2eConsumeBegin(request_id);
-    auto& layer = slot.layers[layerIndex(layerForRole(role))];
-    releaseLayer(slot, layer);
-
-    auto* texture = rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame.width, frame.height), 1);
-    if (!texture || !texture->create()) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] host QRhi texture creation failed request=%llu size=%dx%d",
-                static_cast<unsigned long long>(request_id), frame.width, frame.height);
-      diag::NoteRenderE2eTerminal(request_id, "host-qrhi-create-failed");
-      destroyResource(texture);
-      continue;
-    }
-
-    // QByteArray owns a copy of the worker-produced pixels until the resource
-    // update batch is consumed by QRhi. This avoids a render-thread race with
-    // a short-lived cv::Mat or shared vector held by the pipeline worker.
-    const QByteArray                        bytes(reinterpret_cast<const char*>(frame.pixels.get()),
-                                                  static_cast<qsizetype>(byte_count));
-    QRhiTextureSubresourceUploadDescription description(bytes);
-    description.setDataStride(static_cast<quint32>(frame.row_bytes));
-    description.setSourceSize(QSize(frame.width, frame.height));
-    updates->uploadTexture(texture,
-                           QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, description)));
-
-    layer.texture    = texture;
-    layer.width      = frame.width;
-    layer.height     = frame.height;
-    layer.imported   = false;
-    layer.valid      = true;
-    layer.slot_index = -1;
-    layer.imported_owner.reset();
-    layer.imported_native_handle             = 0;
-    layer.presentation_mode                  = frame.presentation_mode;
-    layer.preview_metadata                   = frame.preview_metadata;
-    layer.geometry                           = frame.geometry;
-    layer.ready_frame                        = {};
-    layer.ready_frame.slot.width             = frame.width;
-    layer.ready_frame.slot.height            = frame.height;
-    layer.ready_frame.slot.presentation_mode = frame.presentation_mode;
-    layer.ready_frame.slot.preview_metadata  = frame.preview_metadata;
-    layer.ready_frame.slot.session_epoch     = frame.preview_metadata.session_epoch;
-    layer.ready_frame.slot.image_identity    = frame.preview_metadata.image_identity;
-    layer.ready_frame.slot.sequence          = request_id;
-    content_dirty_                           = true;
-    diag::NoteRenderE2eDisplayed(request_id);
-    if (item_) {
-      item_->setStatusText(QStringLiteral("uploaded host frame role=%1 gen=%2")
-                               .arg(static_cast<int>(role))
-                               .arg(frame.preview_metadata.preview_generation));
-    }
-  }
-}
-
 void EditorViewportRenderer::consumeImportedGpuFrames(PhotoSlotState& slot) {
   if (!rhi_ || !item_ || !item_->photoSlotFrameSink(slot.index)) {
     return;
@@ -1065,10 +967,6 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
     consumeDirectFrames(slot);
     consumeImportedGpuFrames(slot);
   }
-  auto* updates = rhi_->nextResourceUpdateBatch();
-  for (auto& slot : slots_) {
-    consumeHostFrames(slot, updates);
-  }
   // The coverage channels belong to the image session of the editor slot.
   const auto& editor_slot = slots_[0];
   if (adapter_) {
@@ -1077,16 +975,13 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
     detail_coverage_layer_.FulfillTargetRequests(rhi_, *adapter_, editor_slot.session_epoch,
                                                  editor_slot.image_identity);
   }
-  if (coverage_layer_.ConsumeNewest(rhi_, editor_slot.session_epoch, editor_slot.image_identity,
-                                    updates)) {
+  if (coverage_layer_.ConsumeNewest(rhi_, editor_slot.session_epoch, editor_slot.image_identity)) {
     content_dirty_ = true;
   }
   if (detail_coverage_layer_.ConsumeNewest(rhi_, editor_slot.session_epoch,
-                                           editor_slot.image_identity, updates)) {
+                                           editor_slot.image_identity)) {
     content_dirty_ = true;
   }
-
-  command_buffer->resourceUpdate(updates);
 
   // One draw per displayed photo slot, in the order of the arrangement.
   const auto regions = ComputeViewportSlotRegions(render_target->pixelSize(), slot_layout_);

@@ -253,7 +253,6 @@ void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
   photo.session_epoch.store(next, std::memory_order_release);
   invalidatePhotoSlotSession(0);
   photo.frame_sink->ClearPendingImportedFrames();
-  photo.frame_sink->ClearPendingHostFrames();
   stopInteractivePresentLoop();
   emit SessionEpochChanged();
   notifyDiagnosticsChanged();
@@ -398,7 +397,6 @@ void EditorViewportItem::cancelPendingFrames() {
     invalidatePhotoSlotSession(slot);
     auto& sink = *photo_slots_[static_cast<std::size_t>(slot)].frame_sink;
     sink.ClearPendingImportedFrames();
-    sink.ClearPendingHostFrames();
   }
   requestPresentUpdate();
 }

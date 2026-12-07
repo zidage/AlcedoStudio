@@ -64,9 +64,6 @@
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
 #include "../support/default_document_render_backend.hpp"
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_renderer.hpp"
-#endif
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
@@ -128,13 +125,6 @@ auto VisitRenderer(PipelineExecutor& executor, ExecutorRole role, Visit&& visit)
 #ifdef HAVE_METAL
   if (auto* renderer =
           interactive ? executor.DebugMetalRenderer() : executor.DebugMetalBatchRenderer()) {
-    visit(*renderer);
-    return true;
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (auto* renderer =
-          interactive ? executor.DebugOpenClRenderer() : executor.DebugOpenClBatchRenderer()) {
     visit(*renderer);
     return true;
   }

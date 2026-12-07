@@ -79,10 +79,10 @@ target_compile_definitions(AiDenoiseLoaderTest PRIVATE
 gtest_discover_tests(AiDenoiseLoaderTest TEST_PREFIX "AiDenoiseLoaderTest.")
 alcedo_register_test_target(AiDenoiseLoaderTest core ci_core)
 
-# DN6, DN10: the model run in the CUDA, OpenCL, and Metal renderers (a test platform), and the
+# DN6, DN10: the model run in the CUDA and Metal renderers (a test platform), and the
 # FP16 graph on the platform of the build (DirectML, Core ML) with a RAW file
 # (ALCEDO_AI_DENOISE_TEST_ASSETS).
-if(ALCEDO_CUDA_ENABLED OR ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED)
+if(ALCEDO_CUDA_ENABLED OR ALCEDO_METAL_ENABLED)
   add_executable(AiDenoiseRenderTest
     ${ALCEDO_TEST_ROOT}/ai_denoise/ai_denoise_render_test.cpp
   )
@@ -91,10 +91,6 @@ if(ALCEDO_CUDA_ENABLED OR ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED)
     EditScope Image)
   if(ALCEDO_CUDA_ENABLED)
     target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeCuda EditRuntimeFilm)
-  endif()
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeOpenCl RawProcessorOp
-      OpenClDemosaicNet OpenClProgramLibrary)
   endif()
   if(ALCEDO_METAL_ENABLED)
     target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeMetal)

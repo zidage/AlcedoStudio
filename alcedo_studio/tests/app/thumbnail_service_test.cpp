@@ -1271,9 +1271,6 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
 #ifdef HAVE_METAL
   EXPECT_EQ(editor_executor->DebugMetalBatchRenderer(), nullptr);
 #endif
-#ifdef HAVE_OPENCL
-  EXPECT_EQ(editor_executor->DebugOpenClBatchRenderer(), nullptr);
-#endif
 
   thumbnail_service.ReleaseThumbnail(ThumbnailCacheKey{element_id, ThumbnailResolution::k256});
   pipeline_service->ReleaseEditorLease(element_id);

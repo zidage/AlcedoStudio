@@ -87,33 +87,3 @@ if(ALCEDO_METAL_ENABLED)
   alcedo_register_test_target(MetalDemosaicNetModuleTest gpu)
 endif()
 
-if(ALCEDO_OPENCL_ENABLED)
-  if(WIN32)
-    add_executable(PackagedOpenClPathTest ${ALCEDO_TEST_ROOT}/opencl/packaged_source_path_test.cpp)
-    target_link_libraries(PackagedOpenClPathTest PRIVATE GTest::gtest_main OpenClProgramLibrary)
-    target_compile_definitions(PackagedOpenClPathTest PRIVATE
-      ALCEDO_TEST_SOURCE_ROOT="${ALCEDO_SRC_DIR}")
-    gtest_discover_tests(PackagedOpenClPathTest TEST_PREFIX "PackagedOpenClPathTest.")
-    alcedo_register_test_target(PackagedOpenClPathTest core)
-  endif()
-  add_executable(OpenClRuntimeTest ${ALCEDO_TEST_ROOT}/opencl/opencl_runtime_test.cpp)
-  target_include_directories(OpenClRuntimeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(OpenClRuntimeTest PRIVATE GTest::gtest_main OpenClProgramLibrary)
-  target_compile_definitions(OpenClRuntimeTest PRIVATE HAVE_OPENCL)
-  gtest_discover_tests(OpenClRuntimeTest TEST_PREFIX "OpenClRuntimeTest.")
-  alcedo_register_test_target(OpenClRuntimeTest gpu)
-
-  add_executable(OpenClDemosaicNetTest ${ALCEDO_TEST_ROOT}/opencl/opencl_demosaicnet_test.cpp)
-  target_include_directories(OpenClDemosaicNetTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(OpenClDemosaicNetTest PRIVATE
-    GTest::gtest_main
-    OpenClDemosaicNet
-    OpenClProgramLibrary
-    NnSafetensors
-  )
-  target_compile_definitions(OpenClDemosaicNetTest PRIVATE
-    ALCEDO_DEMOASICNET_MODEL_DIR="${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/models"
-  )
-  gtest_discover_tests(OpenClDemosaicNetTest TEST_PREFIX "OpenClDemosaicNetTest.")
-  alcedo_register_test_target(OpenClDemosaicNetTest gpu)
-endif()

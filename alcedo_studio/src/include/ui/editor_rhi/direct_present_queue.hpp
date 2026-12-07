@@ -181,11 +181,10 @@ class DirectPresentQueue final {
   // older undisplayed ready frames for that layer are superseded and recycled.
   [[nodiscard]] auto ConsumeNewestReady(FrameRole layer, std::uint64_t session_epoch,
                                         std::uint64_t image_identity) -> std::optional<ReadyFrame>;
-  // Marks a RendererReading slot Available. The render thread must finish GPU
-  // sampling first: OpenCL acquires the same GL texture on the next write, and
-  // destroying the QRhi wrapper is not a GPU wait. CUDA/D3D11 serialize in the
-  // graphics/compute runtime; OpenCL needs an explicit glFinish (see
-  // FinishOpenGlBeforeOpenClSharedTextureReuse).
+  // Marks a RendererReading slot Available. Destroying the QRhi wrapper is not a
+  // GPU wait: CUDA/D3D11 serialize in the graphics/compute runtime, and Vulkan
+  // waits for the frames that sampled the target before the next write
+  // (ProducerAcquireWritable).
   void               CompleteRendererRead(int slot_index);
 
   // Diagnostic: every composed primary frame increments composed_frame_count

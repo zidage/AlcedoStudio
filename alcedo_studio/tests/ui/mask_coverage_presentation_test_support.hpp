@@ -6,7 +6,7 @@
 /// @brief Shared real-resource harness of the coverage presentation tests (SM8.5, SM8.6).
 ///
 /// The harness runs the production path with the resources of one backend (selected by
-/// ALCEDO_TEST_EDITOR_BACKEND: cuda, opencl, or vulkan on Windows, metal or vulkan on macOS): a
+/// ALCEDO_TEST_EDITOR_BACKEND: cuda or vulkan on Windows, metal or vulkan on macOS): a
 /// render device on its own thread writes AI Mask coverage through PresentMaskCoverage (and, for
 /// SM8.6, a photo frame through the production FramePresenter), the viewport sinks hand the frames
 /// to the native targets that the real lease adapter creates on a real QRhi, and
@@ -31,9 +31,6 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
-#include <QOffscreenSurface>
-#include <QOpenGLContext>
-#include <QSurfaceFormat>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -79,13 +76,6 @@
 #include "edit/runtime/cuda/cuda_frame_presenter.hpp"
 #include "edit/runtime/cuda/cuda_mask_pass.hpp"
 #include "edit/runtime/cuda/cuda_render_device.hpp"
-#endif
-#if defined(HAVE_OPENCL)
-#include "edit/runtime/opencl/opencl_frame_presenter.hpp"
-#include "edit/runtime/opencl/opencl_mask_pass.hpp"
-#include "edit/runtime/opencl/opencl_pass_encoder.hpp"
-#include "opencl/opencl_context.hpp"
-#include "opencl/opencl_runtime.hpp"
 #endif
 #if defined(HAVE_METAL)
 #include "edit/runtime/metal/metal_frame_presenter.hpp"
@@ -370,11 +360,7 @@ inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProdu
       break;
 #endif
     case EditorBackend::OpenCl:
-#if defined(HAVE_OPENCL)
-      return std::make_unique<DeviceCoverageProducer<OpenClRenderDevice>>();
-#else
       break;
-#endif
     case EditorBackend::Metal:
 #if defined(HAVE_METAL)
       return std::make_unique<DeviceCoverageProducer<MetalRenderDevice>>();
@@ -392,8 +378,7 @@ inline auto MakeProducer(EditorBackend backend) -> std::unique_ptr<CoverageProdu
 }
 
 /// The QRhi of the viewport's graphics API on the device that the editor startup selected.
-inline auto MakeRhi(EditorBackend backend, std::unique_ptr<QOffscreenSurface>& surface)
-    -> std::unique_ptr<QRhi> {
+inline auto MakeRhi(EditorBackend backend) -> std::unique_ptr<QRhi> {
   switch (backend) {
     case EditorBackend::Cuda: {
 #if defined(_WIN32) && defined(HAVE_CUDA)
@@ -406,14 +391,8 @@ inline auto MakeRhi(EditorBackend backend, std::unique_ptr<QOffscreenSurface>& s
       return nullptr;
 #endif
     }
-    case EditorBackend::OpenCl: {
-      QRhiGles2InitParams params;
-      params.format       = QSurfaceFormat::defaultFormat();
-      params.shareContext = QOpenGLContext::globalShareContext();
-      surface.reset(QRhiGles2InitParams::newFallbackSurface(params.format));
-      params.fallbackSurface = surface.get();
-      return std::unique_ptr<QRhi>(QRhi::create(QRhi::OpenGLES2, &params));
-    }
+    case EditorBackend::OpenCl:
+      return nullptr;
     case EditorBackend::Metal: {
 #if defined(HAVE_METAL)
       QRhiMetalInitParams    params;
@@ -468,15 +447,8 @@ class CoverageChannelTest : public ::testing::Test {
       GTEST_SKIP() << "editor backend " << ToString(g_backend)
                    << " is unavailable: " << g_startup.error;
     }
-#ifdef ALCEDO_TEST_OPENCL_WITHOUT_GL_SHARING
-    ASSERT_FALSE(OpenClContext::Instance().GLSharingEnabled());
-#endif
-    rhi_ = MakeRhi(g_backend, surface_);
+    rhi_ = MakeRhi(g_backend);
     ASSERT_NE(rhi_, nullptr) << "QRhi creation failed for " << ToString(g_backend);
-    if (g_backend == EditorBackend::OpenCl) {
-      // The OpenCL lease adapter creates and deletes GL textures in the current context.
-      ASSERT_TRUE(rhi_->makeThreadLocalNativeContextCurrent());
-    }
     adapter_  = MakeLeaseTargetAdapter(g_backend);
     producer_ = render_thread_.Post([] { return MakeProducer(g_backend); }).get();
     ASSERT_NE(producer_, nullptr);
@@ -563,10 +535,8 @@ class CoverageChannelTest : public ::testing::Test {
       ADD_FAILURE() << "beginOffscreenFrame failed";
       return false;
     }
-    auto*      updates  = rhi_->nextResourceUpdateBatch();
-    const bool consumed = layer.ConsumeNewest(rhi_.get(), viewport_->sessionEpoch(),
-                                              viewport_->imageIdentity(), updates);
-    command_buffer->resourceUpdate(updates);
+    const bool consumed =
+        layer.ConsumeNewest(rhi_.get(), viewport_->sessionEpoch(), viewport_->imageIdentity());
     rhi_->endOffscreenFrame();
     return consumed;
   }
@@ -628,19 +598,9 @@ class CoverageChannelTest : public ::testing::Test {
   }
 
   [[nodiscard]] auto UsesQueuedTargets() const -> bool {
-#if defined(__linux__) && defined(HAVE_OPENCL)
-    if (g_backend == EditorBackend::OpenCl && !OpenClContext::Instance().GLSharingEnabled()) {
-      return false;
-    }
-#endif
     return g_backend != EditorBackend::Metal;
   }
 
-  [[nodiscard]] auto UsesHostUpload() const -> bool {
-    return g_backend == EditorBackend::OpenCl && !UsesQueuedTargets();
-  }
-
-  std::unique_ptr<QOffscreenSurface>   surface_;
   std::unique_ptr<QRhi>                rhi_;
   std::unique_ptr<ILeaseTargetAdapter> adapter_;
   RenderThread                         render_thread_;
@@ -666,19 +626,9 @@ inline auto RunCoverageChannelTests(int argc, char** argv) -> int {
   // Metal, or Vulkan through MoltenVK with Qt Quick on Metal (phase VK24).
   g_backend = requested == "vulkan" ? EditorBackend::Vulkan : EditorBackend::Metal;
 #else
-  g_backend = requested == "opencl"   ? EditorBackend::OpenCl
-              : requested == "vulkan" ? EditorBackend::Vulkan
-                                      : EditorBackend::Cuda;
+  g_backend = requested == "vulkan" ? EditorBackend::Vulkan : EditorBackend::Cuda;
 #endif
-  if (g_backend == EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
   QGuiApplication app(argc, argv);
-#ifdef ALCEDO_TEST_OPENCL_WITHOUT_GL_SHARING
-  // A device without GL sharing still renders on the GPU. Keep this process on
-  // the plain context to exercise the real readback and QRhi upload path.
-  (void)TryInitializeOpenClRuntime();
-#endif
   g_startup = ApplyEditorBackendBeforeWindow(g_backend);
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

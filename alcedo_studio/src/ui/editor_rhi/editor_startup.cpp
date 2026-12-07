@@ -29,10 +29,7 @@
 #include "metal/metal_context.hpp"
 #endif
 
-#include <QCoreApplication>
-#include <QGuiApplication>
 #include <QOffscreenSurface>
-#include <QOpenGLContext>
 #include <QQuickGraphicsDevice>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -43,147 +40,7 @@
 #include <memory>
 #include <sstream>
 
-#if (defined(Q_OS_WIN) || defined(Q_OS_LINUX)) && defined(HAVE_OPENCL)
-#include <QtGui/qopenglcontext_platform.h>
-#if defined(Q_OS_LINUX) && defined(ALCEDO_HAS_OPENGL_GLX)
-#include <GL/glx.h>
-#endif
-#if defined(Q_OS_WIN)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <GL/gl.h>
-#include <windows.h>
-#endif
-
-#include "opencl/opencl_runtime.hpp"
-#endif
-
 namespace alcedo::editor_rhi {
-namespace {
-
-#if (defined(Q_OS_WIN) || defined(Q_OS_LINUX)) && defined(HAVE_OPENCL)
-class OpenClGlSharingBootstrap {
- public:
-  auto Initialize() -> bool {
-    if (initialized_) {
-      return true;
-    }
-
-    context_ = std::make_unique<QOpenGLContext>();
-    if (auto* global_share_context = QOpenGLContext::globalShareContext()) {
-      context_->setShareContext(global_share_context);
-      context_->setFormat(global_share_context->format());
-    }
-    if (!context_->create()) {
-      error_ = "failed to create hidden OpenGL context for OpenCL sharing";
-      context_.reset();
-      return false;
-    }
-
-    surface_ = std::make_unique<QOffscreenSurface>();
-    surface_->setFormat(context_->format());
-    surface_->create();
-    if (!surface_->isValid() || !context_->makeCurrent(surface_.get())) {
-      error_ = "failed to make hidden OpenGL context current for OpenCL sharing";
-      surface_.reset();
-      context_.reset();
-      return false;
-    }
-
-    alcedo::OpenClInitializationOptions options;
-#if defined(Q_OS_WIN)
-    auto* native_context = context_->nativeInterface<QNativeInterface::QWGLContext>();
-    HGLRC hglrc          = native_context ? native_context->nativeContext() : nullptr;
-    HDC   hdc            = wglGetCurrentDC();
-    if (hglrc == nullptr || hdc == nullptr) {
-      error_ = "failed to resolve WGL context handles for OpenCL sharing";
-      context_->doneCurrent();
-      surface_.reset();
-      context_.reset();
-      return false;
-    }
-    options.gl_context_api    = alcedo::OpenClGlContextApi::Wgl;
-    options.gl_context        = hglrc;
-    options.gl_device_context = hdc;
-#elif defined(Q_OS_LINUX)
-    bool native_handles_resolved = false;
-#if QT_CONFIG(egl)
-    if (auto* native_context = context_->nativeInterface<QNativeInterface::QEGLContext>()) {
-      const auto egl_context = native_context->nativeContext();
-      const auto egl_display = native_context->display();
-      if (egl_context != nullptr && egl_display != nullptr) {
-        options.gl_context_api    = alcedo::OpenClGlContextApi::Egl;
-        options.gl_context        = egl_context;
-        options.gl_device_context = egl_display;
-        native_handles_resolved   = true;
-      }
-    }
-#endif
-#if defined(ALCEDO_HAS_OPENGL_GLX) && QT_CONFIG(xcb_glx_plugin)
-    if (!native_handles_resolved) {
-      auto*      native_context = context_->nativeInterface<QNativeInterface::QGLXContext>();
-      const auto glx_context    = native_context ? native_context->nativeContext() : nullptr;
-      const auto glx_display    = glXGetCurrentDisplay();
-      if (glx_context != nullptr && glx_display != nullptr) {
-        options.gl_context_api    = alcedo::OpenClGlContextApi::Glx;
-        options.gl_context        = reinterpret_cast<void*>(glx_context);
-        options.gl_device_context = reinterpret_cast<void*>(glx_display);
-        native_handles_resolved   = true;
-      }
-    }
-#endif
-    if (!native_handles_resolved) {
-      error_ = "failed to resolve GLX/EGL context handles for OpenCL sharing";
-      context_->doneCurrent();
-      surface_.reset();
-      context_.reset();
-      return false;
-    }
-#endif
-    initialized_              = alcedo::TryInitializeOpenClRuntime(options);
-    context_->doneCurrent();
-
-    if (!initialized_) {
-      error_ = "TryInitializeOpenClRuntime failed with OpenGL sharing options";
-      surface_.reset();
-      context_.reset();
-    }
-    return initialized_;
-  }
-
-  void Release() {
-    context_.reset();
-    surface_.reset();
-    initialized_ = false;
-  }
-
-  [[nodiscard]] auto error() const -> const std::string& { return error_; }
-
- private:
-  std::unique_ptr<QOpenGLContext>    context_;
-  std::unique_ptr<QOffscreenSurface> surface_;
-  bool                               initialized_ = false;
-  std::string                        error_;
-};
-
-// Retain the share group until Qt starts application teardown.
-auto SharedOpenClGlBootstrap() -> OpenClGlSharingBootstrap& {
-  static OpenClGlSharingBootstrap bootstrap;
-#if defined(Q_OS_LINUX)
-  // A process-static QOffscreenSurface destructor runs after Qt's thread-local
-  // OpenGL state is gone. Release EGL/GLX objects from QGuiApplication teardown.
-  static const bool cleanup_registered = [] {
-    qAddPostRoutine([] { bootstrap.Release(); });
-    return true;
-  }();
-  (void)cleanup_registered;
-#endif
-  return bootstrap;
-}
-#endif
-
-}  // namespace
 
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
 // Every editor window keeps a pointer to the instance, and the VkInstance is not destroyed before
@@ -383,52 +240,8 @@ auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResul
 #endif
     }
     case EditorBackend::OpenCl: {
-#if (defined(Q_OS_WIN) || defined(Q_OS_LINUX)) && defined(HAVE_OPENCL)
-      // The composition root must enable sharing before constructing the
-      // application. Reapplying this attribute here is too late and produces a
-      // misleading Qt warning even when the pre-application setup was correct.
-      if (!QCoreApplication::testAttribute(Qt::AA_ShareOpenGLContexts)) {
-        result.error = "OpenCL backend requires Qt::AA_ShareOpenGLContexts before QGuiApplication";
-        return result;
-      }
-      QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
-
-      auto& bootstrap = SharedOpenClGlBootstrap();
-      if (bootstrap.Initialize()) {
-        result.diagnostics.opencl_gl_sharing = true;
-        result.diagnostics.notes =
-            "OpenCL initialized with OpenGL sharing; Qt Quick uses OpenGL render loop";
-        result.ok = true;
-        SetActiveEditorBackend(backend);
-        return result;
-      }
-
-#if defined(Q_OS_LINUX)
-      // A Linux device may expose OpenCL but not the platform-specific
-      // GL-sharing extension (or the current Qt session may not expose native
-      // handles). Keep the OpenCL compute pipeline usable in that case: it
-      // downloads the final image and submits a host frame for the Qt Quick
-      // upload path.
-      try {
-        alcedo::InitializeOpenClRuntime();
-        result.diagnostics.notes =
-            "OpenCL initialized without GL sharing; final frames use OpenCL readback to "
-            "Qt Quick OpenGL host upload";
-        result.ok = true;
-        SetActiveEditorBackend(backend);
-        return result;
-      } catch (const std::exception& error) {
-        result.error = std::string("OpenCL GPU initialization failed: ") + error.what();
-      }
-#else
-      result.error =
-          bootstrap.error().empty() ? "OpenCL/OpenGL sharing bootstrap failed" : bootstrap.error();
-#endif
+      result.error = "The OpenCL backend was removed; Vulkan is the only backend (#1408)";
       return result;
-#else
-      result.error = "OpenCL backend requires Windows/Linux + HAVE_OPENCL";
-      return result;
-#endif
     }
     case EditorBackend::Vulkan: {
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)

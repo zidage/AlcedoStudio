@@ -57,9 +57,6 @@
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
 #include "../support/default_document_render_backend.hpp"
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_renderer.hpp"
-#endif
 #ifdef HAVE_VULKAN
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
@@ -138,11 +135,6 @@ auto SessionRenderStats(PipelineExecutor& executor) -> RenderSessionStats {
 #endif
 #ifdef HAVE_METAL
   if (auto* renderer = executor.DebugMetalRenderer()) {
-    return renderer->Stats();
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (auto* renderer = executor.DebugOpenClRenderer()) {
     return renderer->Stats();
   }
 #endif

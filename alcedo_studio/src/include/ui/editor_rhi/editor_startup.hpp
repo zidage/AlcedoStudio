@@ -28,7 +28,6 @@ struct EditorStartupDiagnostics {
   int           cuda_device_index = -1;
   std::string   cuda_luid;
   std::string   dxgi_luid;
-  bool          opencl_gl_sharing = false;
   std::string   notes;
 };
 
@@ -49,9 +48,7 @@ struct EditorStartupResult {
 //
 // On CUDA: discovers CUDA LUID, finds matching DXGI adapter, records adapter for
 // QQuickGraphicsDevice::fromAdapter on the first QQuickWindow.
-// On OpenCL: bootstraps a shareable OpenGL context topology and initializes OpenCL
-// with GL sharing when available. Linux GPUs without GL sharing use automatic
-// readback for presentation. Failure to initialize a GPU is reported.
+// On Vulkan: creates the Vulkan context with the display device (see PrepareVulkanEditorContext).
 // On Metal: selects the Phase 9-qualified Metal API and shared-texture path.
 [[nodiscard]] auto ApplyEditorBackendBeforeWindow(EditorBackend backend) -> EditorStartupResult;
 
@@ -65,7 +62,8 @@ struct EditorStartupResult {
 // failure of the backend before the application exists:
 // - Vulkan: PrepareVulkanEditorContext;
 // - CUDA (Windows): the CUDA adapter discovery and its DXGI adapter;
-// - OpenCL and Metal: nothing; their start needs the application.
+// - Metal: nothing; its start needs the application.
+// The OpenCL backend is archived (#1414); its start reports that error.
 // Returns the error, or an empty string. ApplyEditorBackendBeforeWindow repeats the checks.
 [[nodiscard]] auto ProbeEditorBackendBeforeApplication(EditorBackend backend) -> std::string;
 

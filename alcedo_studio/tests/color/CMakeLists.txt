@@ -20,13 +20,3 @@ if(ALCEDO_CUDA_ENABLED)
   alcedo_register_test_target(ColorEncodingCudaTest gpu)
 endif()
 
-if(ALCEDO_OPENCL_ENABLED)
-  add_executable(ColorEncodingOpenClTest ${ALCEDO_TEST_ROOT}/color/color_encoding_opencl_test.cpp)
-  target_include_directories(ColorEncodingOpenClTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(ColorEncodingOpenClTest PRIVATE GTest::gtest_main OpenCL::OpenCL)
-  target_compile_definitions(ColorEncodingOpenClTest PRIVATE
-    ALCEDO_COLOR_ENCODING_MATH_SOURCE_PATH="${ALCEDO_INCLUDE_DIR}/color/color_encoding_math.h")
-  gtest_discover_tests(ColorEncodingOpenClTest TEST_PREFIX "ColorEncodingOpenClTest."
-    PROPERTIES LABELS "gpu;opencl;color")
-  alcedo_register_test_target(ColorEncodingOpenClTest gpu)
-endif()

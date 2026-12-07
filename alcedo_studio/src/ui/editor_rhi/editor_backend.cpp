@@ -138,11 +138,7 @@ auto IsBackendAvailableInThisBuild(EditorBackend backend) -> bool {
       return false;
 #endif
     case EditorBackend::OpenCl:
-#if defined(HAVE_OPENCL)
-      return true;
-#else
       return false;
-#endif
     case EditorBackend::Metal:
 #if defined(HAVE_METAL)
       return true;
@@ -168,8 +164,6 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #if defined(_WIN32)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
-#elif defined(HAVE_OPENCL)
-  return EditorBackend::OpenCl;
 #elif defined(HAVE_CUDA)
   return EditorBackend::Cuda;
 #else
@@ -186,8 +180,6 @@ auto DefaultEditorBackendForPlatform() -> std::optional<EditorBackend> {
 #elif defined(__linux__)
 #if defined(HAVE_VULKAN)
   return EditorBackend::Vulkan;
-#elif defined(HAVE_OPENCL)
-  return EditorBackend::OpenCl;
 #else
   return std::nullopt;
 #endif

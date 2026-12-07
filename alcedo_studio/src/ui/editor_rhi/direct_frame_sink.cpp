@@ -11,10 +11,6 @@
 #include <chrono>
 #include <utility>
 
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_context.hpp"
-#endif
-
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
@@ -41,7 +37,6 @@ DirectFrameSink::DirectFrameSink(EditorViewportItem* item, int photo_slot)
 DirectFrameSink::~DirectFrameSink() {
   ClearMappedSlot();
   ClearPendingImportedFrames();
-  ClearPendingHostFrames();
 }
 
 auto DirectFrameSink::Queue() const -> DirectPresentQueue* {
@@ -75,21 +70,11 @@ auto DirectFrameSink::IsMetalPresentPath() const -> bool {
   return Queue()->backend() == EditorBackend::Metal;
 }
 
-auto DirectFrameSink::UsesHostPresentation() const -> bool {
-#if defined(__linux__) && defined(HAVE_OPENCL)
-  const auto backend = Queue() != nullptr ? Queue()->backend() : ActiveEditorBackend();
-  return backend == EditorBackend::OpenCl && !OpenClContext::Instance().GLSharingEnabled();
-#else
-  return false;
-#endif
-}
-
 void DirectFrameSink::ClearMappedSlot() {
   std::lock_guard lock(mutex_);
   if (has_mapped_slot_ && Queue() != nullptr) {
     Queue()->AbandonWrite(mapped_slot_index_);
   }
-  mapped_host_.reset();
   has_mapped_slot_         = false;
   unmapped_pending_submit_ = false;
   mapped_slot_index_       = -1;
@@ -295,8 +280,8 @@ void DirectFrameSink::EnsureSize(int width, int height) {
   }
 
   // Metal presents by importing the pipeline's own MTLTexture (SubmitMetalFrame).
-  // Shared-slot allocation is CUDA/OpenCL only — skip the failed handshake.
-  if (metal_present || UsesHostPresentation()) {
+  // Shared-slot allocation is CUDA/Vulkan only — skip the failed handshake.
+  if (metal_present) {
     std::lock_guard lock(mutex_);
     prepared_slot_index_ = -1;
     return;
@@ -320,33 +305,6 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
     prepared_slot_index_ = -1;
     qCDebug(editorPresentLog, "[EditorPresent] MapResourceForWrite: presentation suspended");
     return SuspendedMapping();
-  }
-
-  if (UsesHostPresentation() && preferred_domain == FrameMemoryDomain::OpenClDevice) {
-    std::lock_guard lock(mutex_);
-    if (mapped_host_.has_value() || width_ <= 0 || height_ <= 0) {
-      return {};
-    }
-    auto pixels = std::make_shared<std::vector<float>>(static_cast<std::size_t>(width_) *
-                                                       static_cast<std::size_t>(height_) * 4);
-    ViewerFrame frame;
-    frame.width     = width_;
-    frame.height    = height_;
-    frame.row_bytes = static_cast<std::size_t>(width_) * sizeof(float) * 4;
-    frame.pixels    = std::shared_ptr<const void>(pixels, pixels->data());
-    if (bound_submission_valid_) {
-      frame.presentation_mode = bound_submission_.mode;
-      frame.preview_metadata  = bound_submission_.metadata;
-      frame.geometry          = bound_submission_.geometry;
-    }
-    FrameWriteMapping mapping;
-    mapping.data             = pixels->data();
-    mapping.row_bytes        = frame.row_bytes;
-    mapping.memory_domain    = FrameMemoryDomain::HostVisible;
-    mapping.target_type      = FrameWriteTargetType::LinearBuffer;
-    mapped_host_             = std::move(frame);
-    unmapped_pending_submit_ = false;
-    return mapping;
   }
 
   int width      = 0;
@@ -410,7 +368,7 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
     }
   }
 
-  // Synthetic lease for shared OpenCL acquire helpers.
+  // Synthetic lease for the producer acquire helpers.
   WritableTargetLease lease;
   lease.backend           = begun->native.backend;
   lease.handle_kind       = begun->native.handle_kind;
@@ -449,20 +407,6 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
     mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
     mapping.memory_domain = FrameMemoryDomain::CudaDevice;
     mapping.target_type   = FrameWriteTargetType::CudaArray;
-  } else if (begun->native.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-    if (preferred_domain != FrameMemoryDomain::OpenClDevice &&
-        preferred_domain != FrameMemoryDomain::HostVisible) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] MapResourceForWrite: domain mismatch (slot=OpenClImage, "
-                "preferred=%d)",
-                static_cast<int>(preferred_domain));
-      (void)ProducerReleaseWritable(lease);
-      Queue()->AbandonWrite(slot_index);
-      return {};
-    }
-    mapping.data          = reinterpret_cast<void*>(begun->native.writable_resource);
-    mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
-    mapping.target_type   = FrameWriteTargetType::OpenClImage;
   } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage) {
     if (preferred_domain != FrameMemoryDomain::VulkanDevice) {
       qCWarning(editorPresentLog,
@@ -496,10 +440,6 @@ void DirectFrameSink::UnmapResource() {
   int slot_index = -1;
   {
     std::lock_guard lock(mutex_);
-    if (mapped_host_.has_value()) {
-      unmapped_pending_submit_ = true;
-      return;
-    }
     if (!has_mapped_slot_ || Queue() == nullptr) {
       return;
     }
@@ -522,11 +462,7 @@ void DirectFrameSink::UnmapResource() {
     // CUDA's producer already synchronizes its dedicated render stream before
     // UnmapResource. A second cudaDeviceSynchronize here stalls on unrelated
     // thumbnail/import streams and made every slider frame pay a global GPU
-    // barrier. OpenCL release remains asynchronous and still needs completion
-    // before Qt samples the shared GL texture.
-    if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-      (void)ProducerWaitWritableComplete(lease);
-    }
+    // barrier.
   }
   Queue()->EndWrite(slot_index);
 
@@ -541,23 +477,6 @@ void DirectFrameSink::BindFrameSubmission(const FrameCompletionSubmission& submi
 }
 
 void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submission) {
-  std::optional<ViewerFrame> host_frame;
-  {
-    std::lock_guard lock(mutex_);
-    if (mapped_host_.has_value() && unmapped_pending_submit_) {
-      host_frame = std::move(mapped_host_);
-      mapped_host_.reset();
-      unmapped_pending_submit_ = false;
-    }
-  }
-  if (host_frame) {
-    if (host_frame->preview_metadata.session_epoch != SessionEpoch() ||
-        host_frame->preview_metadata.image_identity != ImageIdentity()) {
-      diag::NoteRenderE2eTerminal(submission.metadata.presentation_request_id, "stale-host-image");
-      return;
-    }
-    SubmitHostFrame(*host_frame);
-  }
   int                   slot_index = -1;
   FramePresentationMode mode       = submission.mode;
   FramePreviewMetadata  metadata   = submission.metadata;
@@ -585,9 +504,6 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
             item->NotePresentedFrameGeometry(slot, geometry, request_id);
           },
           connection);
-    }
-    if (UsesHostPresentation()) {
-      return;
     }
     if (!has_mapped_slot_ || !unmapped_pending_submit_) {
       if (metadata.frame_role == FrameRole::DetailPatch) {
@@ -644,44 +560,6 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
           static_cast<unsigned long long>(SessionEpoch()), slot_index);
   item_->requestPresentUpdate();
   diag::NoteRenderE2ePresentWake(metadata.presentation_request_id);
-}
-
-void DirectFrameSink::SubmitHostFrame(const ViewerFrame& frame) {
-#if defined(__linux__)
-  if (!frame || !item_ || !UsesHostPresentation()) {
-    qCWarning(editorPresentLog, "[EditorPresent] SubmitHostFrame rejected: invalid frame or item");
-    return;
-  }
-
-  const auto request_id = frame.preview_metadata.presentation_request_id;
-  {
-    std::lock_guard lock(mutex_);
-    if (!AcceptSubmissionRequestId(request_id)) {
-      diag::NoteRenderE2eTerminal(request_id, "stale-host-request");
-      return;
-    }
-    const auto layer = LayerIndexForRole(frame.preview_metadata.frame_role);
-    if (pending_host_[layer].has_value()) {
-      const auto superseded = pending_host_[layer]->preview_metadata.presentation_request_id;
-      diag::NoteRenderE2eTerminal(superseded, "superseded-host-frame");
-    }
-    pending_host_[layer] = frame;
-    ++submitted_frame_count_;
-  }
-
-  item_->setDisplayConfig(frame.display_config);
-  diag::NoteRenderE2eProducerReady(request_id);
-  qCDebug(editorPresentLog,
-          "[EditorPresent] queued host frame request=%llu image=%llu epoch=%llu size=%dx%d",
-          static_cast<unsigned long long>(request_id),
-          static_cast<unsigned long long>(ImageIdentity()),
-          static_cast<unsigned long long>(SessionEpoch()), frame.width, frame.height);
-  item_->requestPresentUpdate();
-  diag::NoteRenderE2ePresentWake(request_id);
-#else
-  // Host submission is used by the Linux OpenCL presentation path.
-  (void)frame;
-#endif
 }
 
 #ifdef HAVE_METAL
@@ -784,11 +662,8 @@ void DirectFrameSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
 #endif
 
 void DirectFrameSink::SubmitFinalDisplayFrame(const FinalDisplayFrameView& frame) {
-  // Scope taps keep the GPU image; the host upload carries its display encoding.
-  std::lock_guard lock(mutex_);
-  if (mapped_host_) {
-    mapped_host_->display_config = frame.display_config;
-  }
+  // Scope taps keep the GPU image; the viewport needs nothing of it.
+  (void)frame;
 }
 
 auto DirectFrameSink::DrainPendingImportedFrames(std::uint64_t session_epoch,
@@ -824,45 +699,9 @@ void DirectFrameSink::ClearPendingImportedFrames() {
   }
 }
 
-auto DirectFrameSink::DrainPendingHostFrames(std::uint64_t session_epoch,
-                                             std::uint64_t image_identity)
-    -> std::vector<ViewerFrame> {
-  std::lock_guard          lock(mutex_);
-  std::vector<ViewerFrame> out;
-  out.reserve(pending_host_.size());
-  for (auto& slot : pending_host_) {
-    if (!slot.has_value() || !slot->operator bool()) {
-      slot.reset();
-      continue;
-    }
-    if (session_epoch != 0 && slot->preview_metadata.session_epoch != 0 &&
-        slot->preview_metadata.session_epoch != session_epoch) {
-      slot.reset();
-      continue;
-    }
-    if (image_identity != 0 && slot->preview_metadata.image_identity != 0 &&
-        slot->preview_metadata.image_identity != image_identity) {
-      slot.reset();
-      continue;
-    }
-    out.push_back(std::move(*slot));
-    slot.reset();
-  }
-  return out;
-}
-
-void DirectFrameSink::ClearPendingHostFrames() {
-  std::lock_guard lock(mutex_);
-  for (auto& slot : pending_host_) {
-    slot.reset();
-  }
-}
-
 auto DirectFrameSink::HasPendingImportedFrame() const -> bool {
   std::lock_guard lock(mutex_);
   return std::any_of(pending_imported_.begin(), pending_imported_.end(),
-                     [](const auto& slot) { return slot.has_value(); }) ||
-         std::any_of(pending_host_.begin(), pending_host_.end(),
                      [](const auto& slot) { return slot.has_value(); });
 }
 
@@ -897,7 +736,7 @@ auto DirectFrameSink::HasWritableTargetForNextFrame() const -> bool {
   }
   // Metal does not pre-allocate shared write targets; a submit is always possible
   // once geometry is known and the consumer is live.
-  if (IsMetalPresentPath() || UsesHostPresentation()) {
+  if (IsMetalPresentPath()) {
     std::lock_guard lock(mutex_);
     return width_ > 0 && height_ > 0;
   }

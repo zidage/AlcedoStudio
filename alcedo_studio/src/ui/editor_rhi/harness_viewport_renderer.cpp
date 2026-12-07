@@ -27,13 +27,6 @@
 #import <Metal/Metal.h>
 #endif
 
-#if defined(HAVE_OPENCL)
-#include <CL/cl_gl.h>
-
-#include "opencl/opencl_context.hpp"
-#include "opencl/opencl_runtime.hpp"
-#endif
-
 #if defined(_WIN32) && defined(HAVE_CUDA)
 #include "ui/edit_viewer/d3d_cuda_interop_utils.hpp"
 #include "ui/editor_rhi/cuda_adapter_discovery.hpp"
@@ -117,21 +110,6 @@ void HarnessViewportRenderer::releaseSharedTarget() {
 #if defined(__APPLE__) && defined(HAVE_METAL)
   if (present_.metal_texture_owner) {
     present_.metal_texture_owner.reset();
-    NativeResourceCounters::Instance().OnDestroySharedTexture();
-  }
-#endif
-#if defined(HAVE_OPENCL)
-  if (present_.opencl_image) {
-    clReleaseMemObject(present_.opencl_image);
-    present_.opencl_image = nullptr;
-    NativeResourceCounters::Instance().OnDestroyOpenClImage();
-  }
-  if (present_.gl_texture != 0) {
-    if (QOpenGLContext::currentContext()) {
-      QOpenGLFunctions* functions = QOpenGLContext::currentContext()->functions();
-      functions->glDeleteTextures(1, &present_.gl_texture);
-    }
-    present_.gl_texture = 0;
     NativeResourceCounters::Instance().OnDestroySharedTexture();
   }
 #endif
@@ -298,60 +276,7 @@ auto HarnessViewportRenderer::ensureSharedTarget(int width, int height) -> bool 
   }
 
   if (backend_ == EditorBackend::OpenCl) {
-#if defined(HAVE_OPENCL)
-    if (!OpenClContext::Instance().IsInitialized() ||
-        !OpenClContext::Instance().GLSharingEnabled()) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("OpenCL GL sharing is not initialized"));
-      }
-      return false;
-    }
-    QOpenGLContext* ctx = QOpenGLContext::currentContext();
-    if (!ctx) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("no current OpenGL context on render thread"));
-      }
-      return false;
-    }
-    QOpenGLFunctions* functions = ctx->functions();
-    functions->initializeOpenGLFunctions();
-    functions->glGenTextures(1, &present_.gl_texture);
-    functions->glBindTexture(GL_TEXTURE_2D, present_.gl_texture);
-    functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    functions->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    functions->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, width, height, 0, GL_RGBA, GL_FLOAT,
-                            nullptr);
-    functions->glBindTexture(GL_TEXTURE_2D, 0);
-    functions->glFlush();
-    if (present_.gl_texture == 0) {
-      return false;
-    }
-    NativeResourceCounters::Instance().OnCreateSharedTexture();
-
-    cl_int error = CL_SUCCESS;
-    present_.opencl_image =
-        clCreateFromGLTexture(OpenClContext::Instance().Context(), CL_MEM_WRITE_ONLY, GL_TEXTURE_2D,
-                              0, present_.gl_texture, &error);
-    if (error != CL_SUCCESS || present_.opencl_image == nullptr) {
-      if (item_) {
-        item_->setLastError(
-            QStringLiteral("clCreateFromGLTexture failed with error %1").arg(error));
-      }
-      releaseSharedTarget();
-      return false;
-    }
-    NativeResourceCounters::Instance().OnCreateOpenClImage();
-
-    present_.texture_handle = static_cast<std::uintptr_t>(present_.gl_texture);
-    present_.width          = width;
-    present_.height         = height;
-    present_.lifetime_token = std::make_shared<LeaseLifetimeToken>();
-    return true;
-#else
     return false;
-#endif
   }
 
 #if defined(__APPLE__) && defined(HAVE_METAL)
@@ -440,45 +365,7 @@ auto HarnessViewportRenderer::fillSharedTargetWithFixture() -> bool {
   }
 
   if (backend_ == EditorBackend::OpenCl) {
-#if defined(HAVE_OPENCL)
-    if (!present_.opencl_image) {
-      return false;
-    }
-    cl_command_queue queue = OpenClContext::Instance().Queue();
-    cl_int error = clEnqueueAcquireGLObjects(queue, 1, &present_.opencl_image, 0, nullptr, nullptr);
-    if (error != CL_SUCCESS) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("clEnqueueAcquireGLObjects failed: %1").arg(error));
-      }
-      return false;
-    }
-    const size_t origin[3] = {0, 0, 0};
-    const size_t region[3] = {static_cast<size_t>(expected_.width),
-                              static_cast<size_t>(expected_.height), 1};
-    error = clEnqueueWriteImage(queue, present_.opencl_image, CL_TRUE, origin, region, 0, 0,
-                                expected_.data(), 0, nullptr, nullptr);
-    if (error != CL_SUCCESS) {
-      clEnqueueReleaseGLObjects(queue, 1, &present_.opencl_image, 0, nullptr, nullptr);
-      if (item_) {
-        item_->setLastError(QStringLiteral("clEnqueueWriteImage failed: %1").arg(error));
-      }
-      return false;
-    }
-    error = clEnqueueReleaseGLObjects(queue, 1, &present_.opencl_image, 0, nullptr, nullptr);
-    if (error != CL_SUCCESS) {
-      if (item_) {
-        item_->setLastError(QStringLiteral("clEnqueueReleaseGLObjects failed: %1").arg(error));
-      }
-      return false;
-    }
-    clFinish(queue);
-    if (QOpenGLContext::currentContext()) {
-      QOpenGLContext::currentContext()->functions()->glFlush();
-    }
-    return true;
-#else
     return false;
-#endif
   }
 #if defined(__APPLE__) && defined(HAVE_METAL)
   if (backend_ == EditorBackend::Metal) {
@@ -673,10 +560,6 @@ void HarnessViewportRenderer::render(QRhiCommandBuffer* cb) {
   completed_lease_.target.writable_resource =
 #if defined(_WIN32) && defined(HAVE_CUDA)
       backend_ == EditorBackend::Cuda ? reinterpret_cast<std::uintptr_t>(present_.image_array) :
-#endif
-#if defined(HAVE_OPENCL)
-      backend_ == EditorBackend::OpenCl ? reinterpret_cast<std::uintptr_t>(present_.opencl_image)
-                                        :
 #endif
                                         present_.texture_handle;
   completed_lease_.target.lifetime_token = present_.lifetime_token;

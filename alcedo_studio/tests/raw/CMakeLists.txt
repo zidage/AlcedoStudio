@@ -47,14 +47,6 @@ endif()
 
 # --- OpenCL + CUDA guarded raw targets ---
 
-if(ALCEDO_CUDA_ENABLED AND ALCEDO_OPENCL_ENABLED)
-  add_executable(OpenClCudaFullPipelineBenchmark ${ALCEDO_TEST_ROOT}/raw/opencl_cuda_full_pipeline_benchmark.cpp)
-  target_include_directories(OpenClCudaFullPipelineBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(OpenClCudaFullPipelineBenchmark PRIVATE GTest::gtest_main OpenClProgramLibrary AcceleratorBackend EditPipeline PipelineScheduler ThreadPool ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(OpenClCudaFullPipelineBenchmark TEST_PREFIX "OpenClCudaBenchmark.")
-  alcedo_register_test_target(OpenClCudaFullPipelineBenchmark raw gpu)
-endif()
-
 # The Vulkan LMMSE Bayer demosaic against a host form of its equations, and its error against RCD.
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(VulkanLmmseDemosaicTest ${ALCEDO_TEST_ROOT}/raw/vulkan_lmmse_demosaic_test.cpp)

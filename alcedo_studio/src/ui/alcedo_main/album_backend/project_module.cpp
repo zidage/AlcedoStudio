@@ -16,15 +16,10 @@
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
-#include <thread>
 #include <utility>
 
 #include "app/project_package_backend.hpp"
 #include "app/project_package_service.hpp"
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_program_library.hpp"
-#include "opencl/opencl_runtime.hpp"
-#endif
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
@@ -235,11 +230,7 @@ ProjectModule::ProjectModule(QObject* parent) : QObject(parent), handler_(*this)
   task_status_text_ = PL_TEXT("Open or create a project to begin.");
 }
 
-ProjectModule::~ProjectModule() {
-  if (opencl_preparation_thread_.joinable()) {
-    opencl_preparation_thread_.join();
-  }
-}
+ProjectModule::~ProjectModule() = default;
 
 void ProjectModule::SetLifecycleHooks(ProjectLifecycleHooks hooks) {
   lifecycle_hooks_ = std::move(hooks);
@@ -345,62 +336,7 @@ void ProjectModule::StartOpenClPreparationIfNeeded() {
 
   accelerator_prepare_started_ = true;
 
-#ifdef HAVE_OPENCL
-  // A failed preparation can be retried. Its completed worker remains joinable.
-  if (opencl_preparation_thread_.joinable()) {
-    opencl_preparation_thread_.join();
-  }
-  // A driver compiler crash ends the process inside clBuildProgram, so the program name has to
-  // be on disk before the call. Flush after each line instead of waiting for the log buffer.
-  OpenClProgramLibrary::Instance().SetBuildTraceSink([](std::string_view message) {
-    qCInfo(diag::appLog).noquote() << QString::fromUtf8(message.data(),
-                                                        static_cast<qsizetype>(message.size()));
-    diag::FlushApplicationLog();
-  });
-  SetAcceleratorPreparationState(true,
-                                 PL_TEXT("Compiling OpenCL kernels. This happens every launch."));
-  QPointer<ProjectModule> self(this);
-  opencl_preparation_thread_ = std::thread([self]() {
-    QString error_text;
-    try {
-      WarmUpOpenClRuntime();
-    } catch (const std::exception& error) {
-      error_text = QString::fromUtf8(error.what());
-    } catch (...) {
-      error_text = QStringLiteral("Unknown OpenCL preparation error.");
-    }
-
-    if (!self) {
-      return;
-    }
-    QMetaObject::invokeMethod(
-        self,
-        [self, error_text]() {
-          if (!self) {
-            return;
-          }
-          if (error_text.isEmpty()) {
-            self->SetAcceleratorPreparationState(false, PL_TEXT("OpenCL acceleration is ready."));
-            self->SetServiceMessageForCurrentProject(PL_TEXT("OpenCL acceleration is ready."));
-            return;
-          }
-
-          self->accelerator_prepare_started_ = false;
-          self->SetAcceleratorPreparationState(
-              false, PL_TEXT("OpenCL preparation failed: %1", error_text));
-          // The backend cannot start: a backend record, which shows in the backend error dialog
-          // and not in the service message (#1299).
-          if (self->error_records_ != nullptr) {
-            self->error_records_->Report(
-                MakeErrorRecord(ErrorCategory::DeviceCreateFailed,
-                                "OpenCL preparation failed: " + error_text.toStdString()));
-          }
-        },
-        Qt::QueuedConnection);
-  });
-#else
   SetAcceleratorPreparationState(false, {});
-#endif
 }
 
 void ProjectModule::StartAcceleratorPreparation() { StartOpenClPreparationIfNeeded(); }

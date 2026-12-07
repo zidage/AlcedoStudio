@@ -184,9 +184,6 @@ auto StartProject(alcedo::ui::ApplicationModuleHost& modules,
 }
 
 auto ConfigureGraphicsApi(alcedo::editor_rhi::EditorBackend backend) -> bool {
-  if (backend == alcedo::editor_rhi::EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
   const auto api = alcedo::editor_rhi::QtGraphicsApiOf(backend);
   if (api == QSGRendererInterface::Unknown) {
     return false;

@@ -791,22 +791,6 @@ if(TARGET EditorRhiHarness)
       WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
     )
   endif()
-  if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    add_test(NAME EditorRhiHarness.OpenClDirectPresentation
-      COMMAND EditorRhiHarness --editor-backend=opencl --case=direct-presentation
-    )
-    set_tests_properties(EditorRhiHarness.OpenClDirectPresentation PROPERTIES
-      LABELS "gpu;editor_rhi;opencl"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.OpenClProductionLeasePresentation
-      COMMAND EditorRhiHarness --editor-backend=opencl --case=production-lease-presentation
-    )
-    set_tests_properties(EditorRhiHarness.OpenClProductionLeasePresentation PROPERTIES
-      LABELS "gpu;editor_rhi;opencl;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
   if(WIN32 AND ALCEDO_CUDA_ENABLED)
     add_test(NAME EditorRhiHarness.CudaProductionLeasePresentation
       COMMAND EditorRhiHarness --editor-backend=cuda --case=production-lease-presentation
@@ -2777,10 +2761,13 @@ target_include_directories(MaskCoveragePresentationTest
     PUBLIC ${ALCEDO_INCLUDE_DIR}
     PRIVATE ${ALCEDO_TEST_DIR}
 )
+# EditScope: the support header wraps the sink in a FinalDisplayFrameTapSink. A build without
+# CUDA has no other target that brings it.
 target_link_libraries(MaskCoveragePresentationTest
     PRIVATE
         EditorRhiViewport
         EditInput
+        EditScope
         GTest::gtest
         Qt6::Core
         Qt6::Gui
@@ -2798,16 +2785,6 @@ if(ALCEDO_CUDA_ENABLED)
         TEST_LIST MaskCoveragePresentationCudaTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
                    ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-            TEST_PREFIX "MaskCoveragePresentationTest.OpenCl."
-            TEST_LIST MaskCoveragePresentationOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
 endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeMetal)
@@ -2928,6 +2905,7 @@ target_link_libraries(ViewportCoverageCompositeTest
         EditorRhiViewport
         EditorMaskCoveragePreview
         EditInput
+        EditScope
         GTest::gtest
         Qt6::Core
         Qt6::Gui
@@ -2944,16 +2922,6 @@ if(ALCEDO_CUDA_ENABLED)
         TEST_LIST ViewportCoverageCompositeCudaTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
                    ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-            TEST_PREFIX "ViewportCoverageCompositeTest.OpenCl."
-            TEST_LIST ViewportCoverageCompositeOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
 endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeMetal)
@@ -3005,16 +2973,6 @@ if(ALCEDO_CUDA_ENABLED)
         TEST_LIST MaskRangeCoverageProbeCudaTests
         PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
                    ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-            TEST_PREFIX "MaskRangeCoverageProbeTest.OpenCl."
-            TEST_LIST MaskRangeCoverageProbeOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
 endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeMetal)
@@ -3637,20 +3595,6 @@ if(WIN32 AND ALCEDO_CUDA_ENABLED)
   )
   set_tests_properties(EditorRealRawGpuE2eTest.CudaSustainedImageSwitches PROPERTIES
     LABELS "gpu;cuda;real_raw;phase5b"
-    TIMEOUT 1800
-    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRealRawGpuE2eTest>
-  )
-endif()
-
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-  add_test(NAME EditorRealRawGpuE2eTest.OpenClSustainedImageSwitches
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=opencl
-      ALCEDO_REAL_RAW_E2E_SWITCHES=8
-      $<TARGET_FILE:EditorRealRawGpuE2eTest>
-  )
-  set_tests_properties(EditorRealRawGpuE2eTest.OpenClSustainedImageSwitches PROPERTIES
-    LABELS "gpu;opencl;real_raw;phase5b"
     TIMEOUT 1800
     WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRealRawGpuE2eTest>
   )

@@ -32,9 +32,6 @@ def_library(EditorRhiBackendTypes
 if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_CUDA)
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_OPENCL)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiBackendTypes PUBLIC HAVE_METAL)
 endif()
@@ -136,18 +133,6 @@ if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_CUDA)
     target_link_libraries(EditorRhiViewport PUBLIC CUDA::cudart)
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditorRhiViewport PUBLIC HAVE_OPENCL)
-    # OpenClProgramLibrary owns runtime init, program registration, and warm-up.
-    # Linking only OpenClContext left editor_startup able to call
-    # TryInitializeOpenClRuntime via transitive deps, but production warm-up /
-    # registration must share the same static library as raw/edit GetProgram.
-    target_link_libraries(EditorRhiViewport PUBLIC OpenClProgramLibrary OpenCL::OpenCL)
-endif()
-if(ALCEDO_OPENCL_ENABLED AND ALCEDO_OPENGL_GLX_ENABLED)
-    target_compile_definitions(EditorRhiViewport PRIVATE ALCEDO_HAS_OPENGL_GLX)
-    target_link_libraries(EditorRhiViewport PRIVATE OpenGL::GLX)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiViewport PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiViewport PUBLIC MetalContext alcedo::metal_cpp)
@@ -226,14 +211,6 @@ if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_CUDA)
     target_link_libraries(EditorRhiHarnessLib PUBLIC CUDA::cudart)
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_OPENCL)
-    target_link_libraries(EditorRhiHarnessLib PUBLIC OpenClProgramLibrary OpenCL::OpenCL)
-endif()
-if(ALCEDO_OPENCL_ENABLED AND ALCEDO_OPENGL_GLX_ENABLED)
-    target_compile_definitions(EditorRhiHarnessLib PRIVATE ALCEDO_HAS_OPENGL_GLX)
-    target_link_libraries(EditorRhiHarnessLib PRIVATE OpenGL::GLX)
-endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditorRhiHarnessLib PUBLIC HAVE_METAL)
     target_link_libraries(EditorRhiHarnessLib PUBLIC MetalContext alcedo::metal_cpp)
@@ -275,6 +252,9 @@ if(ALCEDO_VULKAN_ENABLED)
     target_link_libraries(EditorRhiHarness PRIVATE EditRuntimeVulkan)
     add_dependencies(EditorRhiHarness AlcedoVulkanKernels)
 endif()
+# The first-party DLLs (AlcedoLog, PreviewPerformance, VulkanContext) are in the shared build-tree
+# runtime folder; the harness starts from there, as alcedo-gpu-check does.
+set_target_properties(EditorRhiHarness PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${ALCEDO_BINARY_ROOT}")
 if(COMMAND qt_finalize_target)
     qt_finalize_target(EditorRhiHarness)
 elseif(COMMAND qt_finalize_executable)
@@ -284,14 +264,6 @@ endif()
 if(WIN32 AND ALCEDO_CUDA_ENABLED)
     add_custom_target(run_editor_rhi_harness_cuda
         COMMAND EditorRhiHarness --editor-backend=cuda --case=direct-presentation
-        DEPENDS EditorRhiHarness
-        WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-        USES_TERMINAL
-    )
-endif()
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    add_custom_target(run_editor_rhi_harness_opencl
-        COMMAND EditorRhiHarness --editor-backend=opencl --case=direct-presentation
         DEPENDS EditorRhiHarness
         WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
         USES_TERMINAL

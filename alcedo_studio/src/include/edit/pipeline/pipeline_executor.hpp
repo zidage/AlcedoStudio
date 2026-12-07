@@ -23,7 +23,7 @@
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
+#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_VULKAN)
 // Renderer<Backend> is defined in backend headers that pull in CUDA / OpenCL / Metal / Vulkan
 // device types; this header is included by app and UI code that must not see them. The members below
 // hold renderers only through shared_ptr, and pipeline_executor.cpp includes every definition.
@@ -39,11 +39,6 @@ using CudaProductRenderer = CudaRenderer;
 class MetalBackend;
 using MetalRenderer        = Renderer<MetalBackend>;
 using MetalProductRenderer = MetalRenderer;
-#endif
-#ifdef HAVE_OPENCL
-class OpenClBackend;
-using OpenClRenderer        = Renderer<OpenClBackend>;
-using OpenClProductRenderer = OpenClRenderer;
 #endif
 #ifdef HAVE_VULKAN
 class VulkanBackend;
@@ -97,9 +92,6 @@ class PipelineExecutor {
 #endif
 #ifdef HAVE_METAL
   RoleRenderers<MetalRenderer> metal_renderers_;
-#endif
-#ifdef HAVE_OPENCL
-  RoleRenderers<OpenClRenderer> opencl_renderers_;
 #endif
 #ifdef HAVE_VULKAN
   RoleRenderers<VulkanRenderer> vulkan_renderers_;
@@ -265,14 +257,6 @@ class PipelineExecutor {
   }
   [[nodiscard]] auto DebugMetalBatchRenderer() -> MetalRenderer* {
     return metal_renderers_.batch.get();
-  }
-#endif
-#ifdef HAVE_OPENCL
-  [[nodiscard]] auto DebugOpenClRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugOpenClBatchRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.batch.get();
   }
 #endif
 #ifdef HAVE_VULKAN

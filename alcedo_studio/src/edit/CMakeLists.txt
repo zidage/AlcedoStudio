@@ -196,11 +196,6 @@ if(ALCEDO_METAL_ENABLED)
         ${ALCEDO_SRC_ROOT}/edit/runtime/lens/metal/metal_lens_calib.cpp
     )
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    list(APPEND EDIT_RUNTIME_LENS_SRCS
-        ${ALCEDO_SRC_ROOT}/edit/runtime/lens/opencl/opencl_lens_calib_ops.cpp
-    )
-endif()
 def_cuda_library(EditRuntimeLens
     SOURCES ${EDIT_RUNTIME_LENS_SRCS}
     PUBLIC_DEPS EditGraph EditGeometry ${ALCEDO_OPENCV_CORE_DEPS}
@@ -216,9 +211,6 @@ if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditRuntimeLens PRIVATE
         ALCEDO_METAL_LENS_CALIB_METALLIB_PATH="${METAL_LENS_CALIB_METALLIB}"
     )
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(EditRuntimeLens PUBLIC ImageBuffer PRIVATE OpenClContext OpenClProgramLibrary)
 endif()
 if(DEFINED ALCEDO_LENSFUN_INCLUDE_DIR AND NOT "${ALCEDO_LENSFUN_INCLUDE_DIR}" STREQUAL "")
     target_include_directories(EditRuntimeLens SYSTEM BEFORE PRIVATE "${ALCEDO_LENSFUN_INCLUDE_DIR}")
@@ -247,9 +239,6 @@ endif()
 if(ALCEDO_METAL_ENABLED)
     list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/metal_scope_analyzer.cpp)
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/opencl_scope_analyzer.cpp)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/vulkan_scope_analyzer.cpp)
 endif()
@@ -271,10 +260,6 @@ if(ALCEDO_METAL_ENABLED)
         ALCEDO_METAL_SCOPE_ANALYZER_METALLIB_PATH="${METAL_SCOPE_ANALYZER_METALLIB}"
     )
     target_link_libraries(EditScope PUBLIC MetalContext alcedo::metal_cpp)
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditScope PUBLIC HAVE_OPENCL)
-    target_link_libraries(EditScope PUBLIC OpenClContext PRIVATE OpenClProgramLibrary)
 endif()
 if(ALCEDO_VULKAN_ENABLED)
     # The Vulkan analyzer runs the kernel group `scope` on its own VulkanBackend (phase VK17).
@@ -398,28 +383,6 @@ if(ALCEDO_CUDA_ENABLED)
         PRIVATE_DEPS EditInput RawProcessorOp EditRuntimeFilm EditRuntimeLens EditScope CudaDemosaicNetEntry PreviewPerformance
     )
     target_compile_definitions(EditRuntimeCuda PUBLIC HAVE_CUDA)
-endif()
-
-if(ALCEDO_OPENCL_ENABLED)
-    def_library(EditRuntimeOpenCl
-        SOURCES
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_backend.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_develop_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_diffusion_filter_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_display_to_ap1_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_drt_params.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_drt_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_film_grain_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_film_print_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_frame_presenter.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_local_tone_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_ai_mask_coverage.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_mask_pass.cpp
-            ${ALCEDO_SRC_ROOT}/edit/runtime/opencl/opencl_primary_grade_pass.cpp
-        PUBLIC_DEPS EditRuntime EditInput RawProcessorOp OpenClDemosaicNet OpenClContext OpenClProgramLibrary OpenCL::OpenCL
-        PRIVATE_DEPS EditRuntimeFilm EditRuntimeLens EditScope OpenClGeometryUtils PreviewPerformance
-    )
-    target_compile_definitions(EditRuntimeOpenCl PUBLIC HAVE_OPENCL)
 endif()
 
 # Vulkan render backend (#1036, phase VK2): resources, transfers, and submission of the shared

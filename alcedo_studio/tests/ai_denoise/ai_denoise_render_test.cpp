@@ -42,10 +42,6 @@
 
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #endif
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_renderer.hpp"
-#include "opencl/opencl_runtime.hpp"
-#endif
 #include "../support/default_document_with_method.hpp"
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
@@ -482,28 +478,6 @@ TEST(AiDenoiseRenderTest, ExecutorsUseTheSessionWhoseGraphLocatorTheApplicationS
   }
   process->SetGraphLocator({});
 }
-
-#ifdef HAVE_OPENCL
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<OpenClRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<OpenClRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<OpenClRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnDirectMlOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<OpenClRenderer>();
-}
-#endif
 
 #ifdef HAVE_METAL
 auto HasMetalDevice() -> bool {

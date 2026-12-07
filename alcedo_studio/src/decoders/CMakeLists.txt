@@ -20,11 +20,6 @@ if(ALCEDO_METAL_ENABLED)
         ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/metal_encode.cpp
     )
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    list(APPEND RAW_OP_GPU_SRCS
-        ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/opencl_encode.cpp
-    )
-endif()
 
 # RawProcessorOp Target
 def_cuda_library(RawProcessorOp
@@ -49,10 +44,6 @@ if(ALCEDO_METAL_ENABLED)
         ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH="${METAL_CVT_REF_SPACE_METALLIB}"
         ALCEDO_METAL_GEOMETRY_UTILS_METALLIB_PATH="${METAL_GEOMETRY_UTILS_METALLIB}"
     )
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(RawProcessorOp PUBLIC OpenClProgramLibrary)
-    target_compile_definitions(RawProcessorOp PUBLIC HAVE_OPENCL)
 endif()
 
 # --- RawProcessorOpVulkan: the Vulkan RAW encode functions (#1036, phases VK4 and VK5) ---
@@ -84,10 +75,6 @@ if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(AcceleratorBackend PUBLIC HAVE_METAL)
 
 endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(AcceleratorBackend PUBLIC HAVE_OPENCL)
-    target_link_libraries(AcceleratorBackend PRIVATE OpenClProgramLibrary)
-endif()
 if(ALCEDO_VULKAN_ENABLED)
     target_link_libraries(AcceleratorBackend PRIVATE VulkanContext)
 endif()
@@ -111,10 +98,6 @@ endif()
 if(ALCEDO_METAL_ENABLED)
     target_compile_definitions(EditPipeline PUBLIC HAVE_METAL)
     target_link_libraries(EditPipeline PRIVATE MetalImage MetalContext)
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_compile_definitions(EditPipeline PUBLIC HAVE_OPENCL)
-    target_link_libraries(EditPipeline PRIVATE OpenClProgramLibrary EditRuntimeOpenCl)
 endif()
 
 set(RENDERER_SRCS ${ALCEDO_SRC_ROOT}/renderer/pipeline_scheduler.cpp)

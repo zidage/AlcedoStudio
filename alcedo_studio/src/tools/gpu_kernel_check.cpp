@@ -14,11 +14,6 @@
 #include <string>
 #include <vector>
 
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_backend_program_registry.hpp"
-#include "opencl/opencl_context.hpp"
-#include "opencl/opencl_program_library.hpp"
-#endif
 #ifdef HAVE_VULKAN
 #include <QElapsedTimer>
 #include <QThread>
@@ -77,55 +72,6 @@ auto VerifyAssets(const QString& root) -> QStringList {
   Require(!paths.empty(), "GPU asset checksum list is empty");
   return paths;
 }
-
-#ifdef HAVE_OPENCL
-void VerifyOpenCl(const QString& bin) {
-  const auto root   = bin + "/opencl";
-  const auto assets = VerifyAssets(root);
-  alcedo::RegisterOpenClBackendPrograms();
-  auto&      library = alcedo::OpenClProgramLibrary::Instance();
-  const auto names   = library.RegisteredProgramNames();
-  Require(!names.empty(), "No OpenCL programs are registered");
-  const auto source_root = std::filesystem::path(ALCEDO_OPENCL_SHADER_SOURCE_ROOT);
-  for (const auto& name : names) {
-    const auto sources = library.RegisteredSourcePaths(name);
-    Require(!sources.empty(), "OpenCL program has no sources: " + name);
-    for (const auto& source : sources) {
-      const auto relative = source.lexically_relative(source_root);
-      Require(!relative.empty() && !relative.is_absolute() && *relative.begin() != "..",
-              "OpenCL source is outside the source root: " + name);
-      Require(assets.contains(QString::fromStdString(relative.generic_string())),
-              "OpenCL source is absent from the package inventory: " + relative.generic_string());
-    }
-  }
-  library.SetBuildTraceSink([](std::string_view message) { std::cout << message << std::endl; });
-  auto& context = alcedo::OpenClContext::Instance();
-  context.Initialize();
-  const auto& device = context.Capabilities();
-  std::cout << "OpenCL device=" << device.name << " driver=" << device.driver_version << std::endl;
-  std::size_t kernel_count = 0;
-  for (const auto& name : names) {
-    const auto program = library.GetProgram(name);
-    cl_uint    count   = 0;
-    auto       error   = clCreateKernelsInProgram(program, 0, nullptr, &count);
-    Require(error == CL_SUCCESS && count > 0,
-            "Cannot enumerate kernels in " + name + ": OpenCL error " + std::to_string(error));
-    std::vector<cl_kernel> kernels(count, nullptr);
-    error = clCreateKernelsInProgram(program, count, kernels.data(), nullptr);
-    for (auto kernel : kernels) {
-      if (kernel != nullptr) {
-        clReleaseKernel(kernel);
-      }
-    }
-    Require(error == CL_SUCCESS,
-            "Cannot create kernels in " + name + ": OpenCL error " + std::to_string(error));
-    kernel_count += count;
-    std::cout << "OpenCL program=" << name << " kernels=" << count << std::endl;
-  }
-  std::cout << "gpu.kernels.ok=opencl programs=" << names.size() << " kernels=" << kernel_count
-            << std::endl;
-}
-#endif
 
 #ifdef HAVE_VULKAN
 // The test switch of the Vulkan start check (#1302): ALCEDO_VULKAN_START_CHECK_TEST_FAULT=crash
@@ -289,13 +235,7 @@ int main(int argc, char** argv) {
     }
 #endif
     Require(args.size() == 2,
-            "Usage: alcedo-gpu-check --opencl|--metal|--vulkan [--pipeline-cache-folder <folder>]");
-#ifdef HAVE_OPENCL
-    if (args[1] == "--opencl") {
-      VerifyOpenCl(app.applicationDirPath());
-      return 0;
-    }
-#endif
+            "Usage: alcedo-gpu-check --metal|--vulkan [--pipeline-cache-folder <folder>]");
 #ifdef HAVE_VULKAN
     if (args[1] == "--vulkan") {
       VerifyVulkan(app.applicationDirPath(), QString());

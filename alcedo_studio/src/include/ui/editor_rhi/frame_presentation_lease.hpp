@@ -33,7 +33,6 @@ enum class LeasePixelFormat : std::uint8_t {
 enum class LeaseNativeHandleKind : std::uint8_t {
   None = 0,
   D3D11Texture2D,   // ID3D11Texture2D*  (presentation handle)
-  OpenGLTexture2D,  // GLuint texture name
   MetalTexture,     // MTLTexture* (id) as opaque pointer
   VulkanImage,      // VkImage of the display device
 };
@@ -43,7 +42,6 @@ enum class LeaseNativeHandleKind : std::uint8_t {
 enum class LeaseWritableResourceKind : std::uint8_t {
   None = 0,
   CudaArray,     // cudaArray_t as opaque pointer
-  OpenClImage,   // cl_mem image
   MetalTexture,  // same as presentation handle for Metal
   VulkanImage,   // vulkan::VulkanPresentTarget* (the image of the pipeline device)
 };
@@ -203,7 +201,7 @@ struct MetalSharedTextureLeasePayload {
     case EditorBackend::Cuda:
       return LeaseNativeHandleKind::D3D11Texture2D;
     case EditorBackend::OpenCl:
-      return LeaseNativeHandleKind::OpenGLTexture2D;
+      return LeaseNativeHandleKind::None;
     case EditorBackend::Metal:
       return LeaseNativeHandleKind::MetalTexture;
     case EditorBackend::Vulkan:
@@ -223,7 +221,7 @@ struct MetalSharedTextureLeasePayload {
     case EditorBackend::Cuda:
       return LeaseWritableResourceKind::CudaArray;
     case EditorBackend::OpenCl:
-      return LeaseWritableResourceKind::OpenClImage;
+      return LeaseWritableResourceKind::None;
     case EditorBackend::Metal:
       return LeaseWritableResourceKind::MetalTexture;
     case EditorBackend::Vulkan:
@@ -238,8 +236,6 @@ struct MetalSharedTextureLeasePayload {
       return "none";
     case LeaseNativeHandleKind::D3D11Texture2D:
       return "d3d11_texture2d";
-    case LeaseNativeHandleKind::OpenGLTexture2D:
-      return "opengl_texture2d";
     case LeaseNativeHandleKind::MetalTexture:
       return "metal_texture";
     case LeaseNativeHandleKind::VulkanImage:
@@ -254,8 +250,6 @@ struct MetalSharedTextureLeasePayload {
       return "none";
     case LeaseWritableResourceKind::CudaArray:
       return "cuda_array";
-    case LeaseWritableResourceKind::OpenClImage:
-      return "opencl_image";
     case LeaseWritableResourceKind::MetalTexture:
       return "metal_texture";
     case LeaseWritableResourceKind::VulkanImage:

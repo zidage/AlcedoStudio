@@ -13,10 +13,6 @@
 #include <opencv2/core/cuda.hpp>
 #endif
 
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_runtime.hpp"
-#endif
-
 #ifdef HAVE_VULKAN
 #include "vulkan/vulkan_context.hpp"
 #endif
@@ -42,19 +38,11 @@ auto IsCudaRuntimeAvailable() -> bool {
 }
 
 auto TryOpenClRuntime() -> bool {
-#ifdef HAVE_OPENCL
-  return TryInitializeOpenClRuntime();
-#else
   return false;
-#endif
 }
 
 void PrepareExplicitOpenClRuntime() {
-#ifdef HAVE_OPENCL
-  InitializeOpenClRuntime();
-#else
   throw std::runtime_error("OpenCL accelerator backend is not compiled.");
-#endif
 }
 
 // Creates the VulkanContext of the process when it does not exist. A device without the
@@ -161,11 +149,7 @@ auto IsCompiledGpuBackend(GpuBackendKind backend) -> bool {
       return false;
 #endif
     case GpuBackendKind::OpenCL:
-#ifdef HAVE_OPENCL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Metal:
 #ifdef HAVE_METAL
       return true;
@@ -197,11 +181,7 @@ auto IsImplementedMergedPipelineBackend(GpuBackendKind backend) -> bool {
       return false;
 #endif
     case GpuBackendKind::OpenCL:
-#ifdef HAVE_OPENCL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Vulkan:
 #ifdef HAVE_VULKAN
       return true;
@@ -229,11 +209,7 @@ auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool {
       return false;
 #endif
     case GpuBackendKind::OpenCL:
-#ifdef HAVE_OPENCL
-      return true;
-#else
       return false;
-#endif
     case GpuBackendKind::Vulkan:
 #ifdef HAVE_VULKAN
       return true;

@@ -48,10 +48,6 @@
 #if defined(_WIN32) && defined(HAVE_CUDA)
 #include <cuda_runtime_api.h>
 #endif
-#if defined(HAVE_OPENCL)
-#include <CL/cl.h>
-#include "opencl/opencl_context.hpp"
-#endif
 
 namespace {
 
@@ -425,22 +421,6 @@ auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixture
 #else
     ok = false;
 #endif
-  } else if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-#if defined(HAVE_OPENCL)
-    auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-    const size_t origin[3] = {0, 0, 0};
-    const size_t region[3] = {static_cast<size_t>(fixture.width),
-                              static_cast<size_t>(fixture.height), 1};
-    const cl_int err =
-        clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(), image, CL_TRUE, origin,
-                            region, 0, 0, fixture.data(), 0, nullptr, nullptr);
-    ok = err == CL_SUCCESS;
-    if (!ok) {
-      Log("FillLeaseWithFixture: clEnqueueWriteImage failed: %d", err);
-    }
-#else
-    ok = false;
-#endif
   }
   (void)alcedo::editor_rhi::ProducerReleaseWritable(lease);
   if (ok) {
@@ -510,9 +490,8 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
   sink->EnsureSize(fixture.width, fixture.height);
 
   const auto active  = alcedo::editor_rhi::ActiveEditorBackend();
-  const auto domain  = active == EditorBackend::OpenCl   ? alcedo::FrameMemoryDomain::OpenClDevice
-                       : active == EditorBackend::Vulkan ? alcedo::FrameMemoryDomain::VulkanDevice
-                                                         : alcedo::FrameMemoryDomain::CudaDevice;
+  const auto domain  = active == EditorBackend::Vulkan ? alcedo::FrameMemoryDomain::VulkanDevice
+                                                        : alcedo::FrameMemoryDomain::CudaDevice;
   auto mapping = sink->MapResourceForWrite(domain);
   if (!mapping) {
     item->requestPresentUpdate();
@@ -534,15 +513,6 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
     filled = cudaMemcpy2DToArray(array, 0, 0, fixture.data(), row_bytes, row_bytes,
                                  static_cast<size_t>(fixture.height),
                                  cudaMemcpyHostToDevice) == cudaSuccess;
-#endif
-  } else if (mapping.target_type == alcedo::FrameWriteTargetType::OpenClImage && mapping.data) {
-#if defined(HAVE_OPENCL)
-    auto* image = reinterpret_cast<cl_mem>(mapping.data);
-    const size_t origin[3] = {0, 0, 0};
-    const size_t region[3] = {static_cast<size_t>(fixture.width),
-                              static_cast<size_t>(fixture.height), 1};
-    filled = clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(), image, CL_TRUE, origin,
-                                 region, 0, 0, fixture.data(), 0, nullptr, nullptr) == CL_SUCCESS;
 #endif
   } else if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage &&
              mapping.image_array) {
@@ -667,12 +637,6 @@ int main(int argc, char* argv[]) {
   Log("EditorRhiHarness: backend=%s case=%s fixture=%s raw_fixture=%s", ToString(backend),
       CaseName(harness_case), ToString(fixture), SmallRealRawFixtureRelativePath().c_str());
 
-#if defined(Q_OS_WIN)
-  if (backend == EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
-#endif
-
   QGuiApplication app(argc, argv);
   QCoreApplication::setApplicationName(QStringLiteral("EditorRhiHarness"));
   QCoreApplication::setOrganizationName(QStringLiteral("Alcedo"));
@@ -685,10 +649,10 @@ int main(int argc, char* argv[]) {
     Log("EditorRhiHarness: startup failed before window: %s", startup.error.c_str());
     return 10;
   }
-  Log("EditorRhiHarness: startup ok api=%s adapter=%s cuda_device=%d luid=%s opencl_gl=%d",
+  Log("EditorRhiHarness: startup ok api=%s adapter=%s cuda_device=%d luid=%s",
       startup.diagnostics.qt_graphics_api.c_str(),
       startup.diagnostics.adapter_description.c_str(), startup.diagnostics.cuda_device_index,
-      startup.diagnostics.cuda_luid.c_str(), startup.diagnostics.opencl_gl_sharing ? 1 : 0);
+      startup.diagnostics.cuda_luid.c_str());
   if (!startup.diagnostics.notes.empty()) {
     Log("EditorRhiHarness: %s", startup.diagnostics.notes.c_str());
   }
@@ -790,12 +754,11 @@ int main(int argc, char* argv[]) {
     QTimer::singleShot(250, &app, [&state]() {
       const auto live = NativeResourceCounters::Instance().LiveTotal();
       Log("EditorRhiHarness: live_resources_at_teardown total=%lld shared=%lld imported=%lld "
-          "extmem=%lld opencl_images=%lld",
+          "extmem=%lld",
           static_cast<long long>(live),
           static_cast<long long>(NativeResourceCounters::Instance().LiveSharedTextures()),
           static_cast<long long>(NativeResourceCounters::Instance().LiveImportedQRhiTextures()),
-          static_cast<long long>(NativeResourceCounters::Instance().LiveExternalMemories()),
-          static_cast<long long>(NativeResourceCounters::Instance().LiveOpenClImages()));
+          static_cast<long long>(NativeResourceCounters::Instance().LiveExternalMemories()));
       // Live counts may remain non-zero until process destruction of the window
       // tree; treat that as a soft diagnostic here. Hard leak fail is reserved
       // for a rising counter across repeated cases in CI soak jobs.
@@ -1217,8 +1180,7 @@ int main(int argc, char* argv[]) {
         *worker = std::thread([record, prod, &production_fixture, pipeline_ms, pipeline_copies]() {
           auto*      sink   = prod->frameSink();
           const auto active = alcedo::editor_rhi::ActiveEditorBackend();
-          const auto domain = active == EditorBackend::OpenCl ? alcedo::FrameMemoryDomain::OpenClDevice
-                              : active == EditorBackend::Vulkan
+          const auto domain = active == EditorBackend::Vulkan
                                   ? alcedo::FrameMemoryDomain::VulkanDevice
                                   : alcedo::FrameMemoryDomain::CudaDevice;
 #if defined(_WIN32) && defined(HAVE_VULKAN)

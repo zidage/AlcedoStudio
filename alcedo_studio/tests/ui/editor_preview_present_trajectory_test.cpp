@@ -994,9 +994,6 @@ int main(int argc, char** argv) {
   const QByteArray requested = qgetenv("ALCEDO_TEST_EDITOR_BACKEND").toLower();
   if (requested == "metal") {
     alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Metal;
-  } else if (requested == "opencl") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::OpenCl;
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
   } else if (requested == "vulkan") {
     alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Vulkan;
   }

@@ -173,14 +173,14 @@ TEST_F(MaskCoveragePresentationTest, CoverageTransferUsesTheAvailablePresentatio
   ASSERT_EQ(Present(Candidate(pixels), plain, Identity(31)), MaskCoveragePublication::Published);
   const auto first = Counters();
   // The candidate uploads once; a display without device sharing reads back each result.
-  EXPECT_EQ(first.device_to_host - start.device_to_host, UsesHostUpload() ? 1u : 0u);
+  EXPECT_EQ(first.device_to_host - start.device_to_host, 0u);
   EXPECT_EQ(first.host_to_device - start.host_to_device, 1u);
 
   // The same candidate with another invert and opacity does not upload again.
   MaskCoverageDisplayRequest inverted{plain.geometry, true, 0.5f};
   ASSERT_EQ(Present(Candidate(pixels), inverted, Identity(32)), MaskCoveragePublication::Published);
   const auto second = Counters();
-  EXPECT_EQ(second.device_to_host - first.device_to_host, UsesHostUpload() ? 1u : 0u);
+  EXPECT_EQ(second.device_to_host - first.device_to_host, 0u);
   EXPECT_EQ(second.host_to_device, first.host_to_device);
   ASSERT_TRUE(Consume());
   ExpectDisplayed(ExpectedCoverageR8(pixels, inverted), "inverted half-opacity coverage");

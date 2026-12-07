@@ -331,7 +331,7 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
   using editor_rhi::LeaseNativeHandleKind;
   using editor_rhi::LeaseWritableResourceKind;
 
-  DirectPresentQueue queue(EditorBackend::OpenCl);
+  DirectPresentQueue queue(EditorBackend::Cuda);
   queue.SetConsumerAvailable(true);
   queue.InvalidateSessionEpoch(1, 42);
 
@@ -342,9 +342,9 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
     EXPECT_TRUE(prepared.ok);
     if (prepared.need_create) {
       DirectPresentQueue::SlotNative native{};
-      native.backend           = EditorBackend::OpenCl;
-      native.handle_kind       = LeaseNativeHandleKind::OpenGLTexture2D;
-      native.writable_kind     = LeaseWritableResourceKind::OpenClImage;
+      native.backend           = EditorBackend::Cuda;
+      native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
+      native.writable_kind     = LeaseWritableResourceKind::CudaArray;
       native.native_handle     = handle;
       native.writable_resource = handle + 100;
       EXPECT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 42));

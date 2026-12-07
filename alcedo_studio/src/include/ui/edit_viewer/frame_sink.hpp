@@ -91,7 +91,6 @@ enum class FramePixelFormat {
 enum class FrameMemoryDomain {
   HostVisible,
   CudaDevice,
-  OpenClDevice,
   /// An image of the Vulkan pipeline device (phase VK18).
   VulkanDevice,
 };
@@ -99,7 +98,6 @@ enum class FrameMemoryDomain {
 enum class FrameWriteTargetType {
   LinearBuffer,
   CudaArray,
-  OpenClImage,
   /// `FrameWriteMapping::image_array` is a `vulkan::VulkanPresentTarget` (phase VK18).
   VulkanImage,
 };

@@ -114,11 +114,11 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
-# CUDA, OpenCL, and Metal compute are OFF on each platform (phase VO6, #1413). Their code stays in
-# the tree until the archive phases VO7 to VO9; an option set ON builds that backend again.
+# CUDA and Metal compute are OFF on each platform (phase VO6, #1413). Their code stays in the tree
+# until the archive phases VO8 and VO9; an option set ON builds that backend again. The OpenCL
+# backend is archived (phase VO7, #1414).
 option(ALCEDO_ENABLE_CUDA "Compile the deprecated CUDA backend when the CUDA toolkit is available." OFF)
 option(ALCEDO_ENABLE_METAL "Compile the deprecated Metal compute backend on Apple platforms." OFF)
-option(ALCEDO_ENABLE_OPENCL "Compile the deprecated OpenCL backend when the OpenCL SDK/ICD loader is available." OFF)
 option(ALCEDO_ENABLE_BRUSH_MASK
        "Compile the detached Brush mask module (model, overlay geometry, sampling); not part of the shipped product."
        OFF)
@@ -411,44 +411,6 @@ elseif(ALCEDO_ENABLE_METAL)
     message(STATUS "Metal support is only available on Apple platforms; building without Metal backends.")
 endif()
 
-# OpenCL
-set(ALCEDO_OPENCL_ENABLED OFF)
-if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)))
-    find_package(OpenCL QUIET)
-endif()
-if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)) AND OpenCL_FOUND)
-    add_compile_definitions(HAVE_OPENCL)
-    # HAVE_OPENCL is a project-wide feature definition because several public
-    # image/editor headers expose OpenCL-backed types.  Those headers can be
-    # parsed by targets that do not link OpenCL::OpenCL directly, so make the
-    # package's header directory available at the directory scope as well as
-    # through the imported link target.
-    set(_alcedo_opencl_include_dirs "${OpenCL_INCLUDE_DIRS}")
-    if(TARGET OpenCL::OpenCL)
-        get_target_property(_alcedo_opencl_target_include_dirs
-            OpenCL::OpenCL INTERFACE_INCLUDE_DIRECTORIES)
-        if(_alcedo_opencl_target_include_dirs)
-            list(APPEND _alcedo_opencl_include_dirs
-                ${_alcedo_opencl_target_include_dirs})
-        endif()
-    endif()
-    list(REMOVE_DUPLICATES _alcedo_opencl_include_dirs)
-    # Not on Windows (#1197): there the OpenCL headers are in the vcpkg include directory, which
-    # also holds the headers of the vcpkg LibRaw port. A directory-scope include comes before the
-    # bundled LibRaw of every target, so the code would compile against the wrong LibRaw. Windows
-    # targets get the OpenCL headers through OpenCL::OpenCL.
-    if(_alcedo_opencl_include_dirs AND NOT WIN32)
-        include_directories(SYSTEM ${_alcedo_opencl_include_dirs})
-    endif()
-    unset(_alcedo_opencl_include_dirs)
-    unset(_alcedo_opencl_target_include_dirs)
-    set(ALCEDO_OPENCL_ENABLED ON)
-elseif(ALCEDO_ENABLE_OPENCL AND NOT WIN32 AND NOT (UNIX AND NOT APPLE))
-    message(STATUS "The OpenCL editor backend requires Windows or Linux.")
-elseif(ALCEDO_ENABLE_OPENCL)
-    message(STATUS "OpenCL SDK/ICD loader not found; building without OpenCL support.")
-endif()
-
 # Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
 # ON on each platform: Vulkan is the only product backend (#1408, phase VO6). The build needs
 # slangc and spirv-val of the Vulkan SDK, volk, and VulkanMemoryAllocator: vcpkg on Windows; on
@@ -592,20 +554,8 @@ find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 # Eigen3
 find_package(Eigen3 CONFIG REQUIRED)
 
-set(ALCEDO_OPENGL_GLX_ENABLED OFF)
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    find_package(OpenGL REQUIRED)
-elseif(UNIX AND NOT APPLE AND ALCEDO_OPENCL_ENABLED)
-    # Linux Qt installations may use either X11/GLX or Wayland/EGL. GLX is
-    # optional here; the EGL bootstrap remains available when only EGL exists.
-    find_package(OpenGL QUIET COMPONENTS GLX)
-    if(OpenGL_GLX_FOUND)
-        set(ALCEDO_OPENGL_GLX_ENABLED ON)
-    endif()
-endif()
-
 # The editor RHI targets are built on every desktop platform and use both
-# qt_add_shaders() and Qt private GUI headers, including the Linux OpenCL path.
+# qt_add_shaders() and Qt private GUI headers.
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools GuiPrivate)
 
 # Profiler/hwy/lcms2
@@ -1069,47 +1019,6 @@ function(alcedo_install_metal_runtime_libs destination)
     alcedo_install_gpu_asset_checksums("" "${destination}" ${ALCEDO_METAL_RUNTIME_LIBS})
 endfunction()
 
-# Install the OpenCL program sources under ${destination}/opencl, mirroring their
-# paths below alcedo_studio/src. OpenClProgramLibrary treats a packaged shader
-# directory as authoritative, so any source a program registers but the package
-# omits fails at runtime with "failed to open source file". The .cl directories
-# go in whole; the shared headers come from ALCEDO_OPENCL_PACKAGED_HEADERS, the
-# same list that feeds the program source defines in src/opencl/CMakeLists.txt.
-function(alcedo_install_opencl_sources destination)
-    if(NOT ALCEDO_OPENCL_ENABLED)
-        return()
-    endif()
-    set(_src_root "${CMAKE_SOURCE_DIR}/alcedo_studio/src")
-    set(_sources "")
-    foreach(_shader_dir IN ITEMS
-            decoders/processor/operators/gpu/opencl_shader
-            edit/runtime/lens/opencl/shader
-            edit/scope/opencl_shader
-            opencl/opencl_shader
-            edit/runtime/opencl/shader)
-        install(DIRECTORY "${_src_root}/${_shader_dir}/"
-            DESTINATION "${destination}/opencl/${_shader_dir}")
-        file(GLOB_RECURSE _shader_sources CONFIGURE_DEPENDS
-            "${_src_root}/${_shader_dir}/*.cl" "${_src_root}/${_shader_dir}/*.h")
-        list(APPEND _sources ${_shader_sources})
-    endforeach()
-    if(NOT ALCEDO_OPENCL_PACKAGED_HEADERS)
-        message(FATAL_ERROR
-            "[alcedo] ALCEDO_OPENCL_ENABLED but ALCEDO_OPENCL_PACKAGED_HEADERS is empty. "
-            "OpenCL program headers were not registered for packaging.")
-    endif()
-    foreach(_header IN LISTS ALCEDO_OPENCL_PACKAGED_HEADERS)
-        file(RELATIVE_PATH _rel_header "${_src_root}" "${_header}")
-        if(IS_ABSOLUTE "${_rel_header}" OR _rel_header MATCHES "^\\.\\./")
-            message(FATAL_ERROR "[alcedo] OpenCL header is outside alcedo_studio/src: ${_header}")
-        endif()
-        get_filename_component(_rel_dir "${_rel_header}" DIRECTORY)
-        install(FILES "${_header}" DESTINATION "${destination}/opencl/${_rel_dir}")
-        list(APPEND _sources "${_header}")
-    endforeach()
-    alcedo_install_gpu_asset_checksums("${_src_root}" "${destination}/opencl" ${_sources})
-endfunction()
-
 # Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
 # VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
 # executable and then reads no build folder, so the package is the only kernel source. The files
@@ -1272,7 +1181,6 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_install_demosaicnet_models("${_config_dir}" "${_bundle_macos_dest}")
         alcedo_install_film_print_resources("${_bundle_macos_dest}")
         alcedo_remove_installed_lut_payloads("${_bundle_macos_dest}/LUTs")
-        alcedo_install_opencl_sources("${_bundle_macos_dest}")
         alcedo_install_metal_runtime_libs("${_bundle_resources_dest}/metallib")
         # Vulkan through MoltenVK (#1036, VK24): the kernel folder next to the executable, as
         # ResolveVulkanKernelFolder expects, and MoltenVK in Frameworks.
@@ -1386,7 +1294,6 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_install_film_print_resources("${CMAKE_INSTALL_BINDIR}")
 
         alcedo_remove_installed_lut_payloads("${CMAKE_INSTALL_BINDIR}/LUTs")
-        alcedo_install_opencl_sources("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_vulkan_kernels("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_duckdb_extensions("${CMAKE_INSTALL_BINDIR}")
 
