@@ -174,6 +174,20 @@ auto FormatPreviewSlowest(const PreviewRequestRecord& record) -> std::string {
         << FormatPreviewMegabytes(record.resources.scene_work_used_bytes)
         << " scene_work_allocs=" << record.resources.scene_work_allocation_count;
   }
+  if (!record.texture_allocations.empty()) {
+    out << " | texture_create_ms=" << FormatPreviewMilliseconds(record.cpu.allocation_ns);
+    for (const auto& allocation : record.texture_allocations) {
+      out << ' ';
+      if (allocation.pass_index < record.passes.size()) {
+        const auto& pass = record.passes[allocation.pass_index];
+        out << pass.owner << '/' << PreviewPassKindName(pass.kind);
+      } else {
+        out << "outside_pass";
+      }
+      out << '=' << allocation.count << '*' << allocation.width << 'x' << allocation.height << '/'
+          << allocation.format;
+    }
+  }
   return out.str();
 }
 
@@ -191,6 +205,9 @@ void PreviewWindowAccum::AddPresentedIntervals(const PreviewRequestRecord& recor
   }
   apply_ns.push_back(record.cpu.apply_ns);
   encode_ns.push_back(record.cpu.encode_ns);
+  if (!record.texture_allocations.empty()) {
+    allocation_ns.push_back(record.cpu.allocation_ns);
+  }
   wait_ns.push_back(record.cpu.wait_ns);
   if (record.extra_schedule_wait_ns > 0) {
     extra_schedule_ns.push_back(record.extra_schedule_wait_ns);
@@ -236,6 +253,11 @@ auto FormatPreviewWindow(const PreviewWindowAccum& window, const std::uint64_t l
   out << " apply_ms p50=" << FormatPreviewMilliseconds(PreviewQuantileNs(window.apply_ns, 0.50))
       << " encode_ms p50=" << FormatPreviewMilliseconds(PreviewQuantileNs(window.encode_ns, 0.50))
       << " wait_ms p50=" << FormatPreviewMilliseconds(PreviewQuantileNs(window.wait_ns, 0.50));
+  if (!window.allocation_ns.empty()) {
+    out << " texture_create_ms p50="
+        << FormatPreviewMilliseconds(PreviewQuantileNs(window.allocation_ns, 0.50))
+        << " p95=" << FormatPreviewMilliseconds(PreviewQuantileNs(window.allocation_ns, 0.95));
+  }
   if (!window.extra_schedule_ns.empty()) {
     out << " extra_sched_ms p50="
         << FormatPreviewMilliseconds(PreviewQuantileNs(window.extra_schedule_ns, 0.50))

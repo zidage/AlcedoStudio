@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "color/color_encoding_catalog.hpp"
+
 #ifdef HAVE_CUDA
 #include <cuda_runtime_api.h>
 
@@ -25,6 +27,12 @@
 #ifdef HAVE_OPENCL
 #include "edit/scope/detail/scope_opencl_shared.hpp"
 #include "opencl/opencl_context.hpp"
+#endif
+
+#ifdef HAVE_VULKAN
+#include <span>
+
+#include "edit/scope/detail/scope_vulkan_shared.hpp"
 #endif
 
 namespace alcedo {
@@ -92,6 +100,63 @@ class CompositeScopeAnalyzer final : public IScopeAnalyzer {
       }
     }
     return staged;
+  }
+
+  /// A type that any analyzer computes; a frame of a backend without it adds no plot.
+  [[nodiscard]] auto SupportedScopeMask() const -> uint32_t override {
+    uint32_t mask = 0U;
+    for (const auto& analyzer : analyzers_) {
+      if (analyzer) {
+        mask |= analyzer->SupportedScopeMask();
+      }
+    }
+    return mask;
+  }
+
+  /// Whether any analyzer reads probe values (#1388).
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override {
+    return std::any_of(analyzers_.begin(), analyzers_.end(), [](const auto& analyzer) {
+      return analyzer && analyzer->SupportsProbeSampling();
+    });
+  }
+
+  /// The values of the analyzer that staged @p frame: each analyzer reads only frames of its own
+  /// backend and returns nothing for the others.
+  auto SampleProbes(const FinalDisplayFrameView& frame, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    for (const auto& analyzer : analyzers_) {
+      if (!analyzer || !analyzer->SupportsProbeSampling()) {
+        continue;
+      }
+      std::vector<ScopeProbeValue> values = analyzer->SampleProbes(frame, pixels);
+      if (!values.empty()) {
+        return values;
+      }
+    }
+    return {};
+  }
+
+  /// The host copy of the analyzer that staged @p frame.
+  auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> override {
+    for (const auto& analyzer : analyzers_) {
+      if (!analyzer || !analyzer->SupportsProbeSampling()) {
+        continue;
+      }
+      auto image = analyzer->ReadProbeImage(frame);
+      if (image) {
+        return image;
+      }
+    }
+    return nullptr;
+  }
+
+  void ReleaseProbeImages() override {
+    for (const auto& analyzer : analyzers_) {
+      if (analyzer) {
+        analyzer->ReleaseProbeImages();
+      }
+    }
   }
 
  private:
@@ -177,6 +242,75 @@ auto NormalizeWaveformCountsToUnitRange(const std::vector<uint32_t>& rgba, int w
   return NormalizeWaveformToUnitRange(waveform, width, height);
 }
 
+/// Bytes of the packed RGBA8 Overview of @p output; 0 without a size.
+[[maybe_unused]] auto OverviewBytes(const ScopeOutputSet& output) -> size_t {
+  if (output.overview_width <= 0 || output.overview_height <= 0) {
+    return 0U;
+  }
+  return static_cast<size_t>(output.overview_width) * static_cast<size_t>(output.overview_height) *
+         4U;
+}
+
+#ifdef HAVE_METAL
+/// The packed uint4 cells of a waveform or parade count image of @p width x @p height cells,
+/// read from the rows of @p resource.
+auto ReadMetalCountRows(const scope::metal_detail::MetalLinearImageResource& resource, int width,
+                        int height) -> std::vector<uint32_t> {
+  std::vector<uint32_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4U, 0U);
+  const size_t          row_bytes = static_cast<size_t>(width) * sizeof(uint32_t) * 4U;
+  const auto*           src_bytes = static_cast<const std::byte*>(resource.buffer->contents());
+  for (int y = 0; y < height; ++y) {
+    std::memcpy(rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(width) * 4U,
+                src_bytes + static_cast<size_t>(y) * resource.row_bytes, row_bytes);
+  }
+  return rgba;
+}
+#endif
+
+#ifdef HAVE_VULKAN
+/// The normalized density of a waveform or parade count image of @p width x @p height uint4
+/// cells. The analyzer writes packed rows (row_bytes = width * 16); other rows read nothing.
+auto ReadVulkanCounts(const SharedGpuImageHandle& image, int width, int height)
+    -> ScopeWaveformRenderData {
+  if (width <= 0 || height <= 0) {
+    return {};
+  }
+  const auto* resource =
+      static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(image.resource.get());
+  std::vector<uint32_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4U, 0U);
+  if (resource == nullptr ||
+      resource->row_bytes != static_cast<size_t>(width) * 4U * sizeof(uint32_t) ||
+      !resource->Read(std::as_writable_bytes(std::span(rgba)))) {
+    return {};
+  }
+  return NormalizeWaveformCountsToUnitRange(rgba, width, height);
+}
+#endif
+
+/// The luma weights the Vectorscope of @p output used.
+[[maybe_unused]] auto VectorscopeLumaOf(const ScopeOutputSet& output) -> ScopeVectorscopeLuma {
+  return {output.vectorscope_luma_red, output.vectorscope_luma_blue};
+}
+
+/// Cells of the Vectorscope of @p output; 0 without a size.
+[[maybe_unused]] auto VectorscopeCells(const ScopeOutputSet& output) -> size_t {
+  if (output.vectorscope_size <= 0) {
+    return 0U;
+  }
+  return static_cast<size_t>(output.vectorscope_size) *
+         static_cast<size_t>(output.vectorscope_size);
+}
+
+[[maybe_unused]] auto MakeOverview(std::vector<uint8_t> rgba, const ScopeOutputSet& output)
+    -> ScopeOverviewRenderData {
+  ScopeOverviewRenderData data;
+  data.width  = output.overview_width;
+  data.height = output.overview_height;
+  data.rgba   = std::move(rgba);
+  data.valid  = true;
+  return data;
+}
+
 }  // namespace
 
 #ifdef HAVE_CUDA
@@ -195,6 +329,12 @@ auto CreateOpenClScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 }
 #endif
 
+#ifndef HAVE_VULKAN
+auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
+  return std::make_shared<NullScopeAnalyzer>();
+}
+#endif
+
 auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers;
 #ifdef HAVE_CUDA
@@ -205,6 +345,9 @@ auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 #endif
 #ifdef HAVE_METAL
   analyzers.push_back(CreateMetalScopeAnalyzer());
+#endif
+#ifdef HAVE_VULKAN
+  analyzers.push_back(CreateVulkanScopeAnalyzer());
 #endif
   if (analyzers.empty()) {
     return std::make_shared<NullScopeAnalyzer>();
@@ -271,6 +414,128 @@ auto BuildScopeHistogramRenderData(const std::vector<uint32_t>& counts, int bins
     const float ratio = static_cast<float>(counts[i]) / reference;
     data.rgb[i]       = std::sqrt(std::min(ratio, 1.0f));
     data.peak_cut[i]  = ratio > 1.0f ? 1U : 0U;
+  }
+  data.valid = true;
+  return data;
+}
+
+auto ComputeScopeOverviewSize(int width, int height, int long_edge) -> ScopeOverviewSize {
+  if (width <= 0 || height <= 0 || long_edge <= 0) {
+    return {};
+  }
+  const int frame_long = std::max(width, height);
+  const int out_long   = std::min(long_edge, frame_long);
+  const int out_short =
+      std::max(1, static_cast<int>(std::lround(static_cast<double>(std::min(width, height)) *
+                                               out_long / static_cast<double>(frame_long))));
+  return width >= height ? ScopeOverviewSize{out_long, out_short}
+                         : ScopeOverviewSize{out_short, out_long};
+}
+
+auto ScopeProbePixelOfImageUv(float u, float v, int frame_width, int frame_height,
+                              const FrameRoiRect& source_roi) -> std::optional<ScopeProbePixel> {
+  if (frame_width <= 0 || frame_height <= 0 || source_roi.width <= 0.0f ||
+      source_roi.height <= 0.0f) {
+    return std::nullopt;
+  }
+  const float frame_u = (u - source_roi.x) / source_roi.width;
+  const float frame_v = (v - source_roi.y) / source_roi.height;
+  if (!(frame_u >= 0.0f && frame_u <= 1.0f && frame_v >= 0.0f && frame_v <= 1.0f)) {
+    return std::nullopt;
+  }
+  return ScopeProbePixel{
+      std::min(static_cast<int>(frame_u * static_cast<float>(frame_width)), frame_width - 1),
+      std::min(static_cast<int>(frame_v * static_cast<float>(frame_height)), frame_height - 1)};
+}
+
+auto ScopeProbeImage::Sample(const ScopeProbePixel& pixel) const -> ScopeProbeValue {
+  if (codes == nullptr || width <= 0 || height <= 0) {
+    return {};
+  }
+  constexpr float kScale = 1.0f / 65535.0f;
+  std::uint32_t   red    = 0U;
+  std::uint32_t   green  = 0U;
+  std::uint32_t   blue   = 0U;
+  std::uint32_t   count  = 0U;
+  for (int y = std::max(pixel.y - 1, 0); y <= std::min(pixel.y + 1, height - 1); ++y) {
+    for (int x = std::max(pixel.x - 1, 0); x <= std::min(pixel.x + 1, width - 1); ++x) {
+      const std::uint16_t* texel =
+          codes + (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                   static_cast<std::size_t>(x)) *
+                      4U;
+      red += texel[0];
+      green += texel[1];
+      blue += texel[2];
+      ++count;
+    }
+  }
+  if (count == 0U) {
+    return {};
+  }
+  const float scale = kScale / static_cast<float>(count);
+  return {static_cast<float>(red) * scale, static_cast<float>(green) * scale,
+          static_cast<float>(blue) * scale};
+}
+
+auto ScopeBinOf(float value, int bins) -> int {
+  if (bins <= 0) {
+    return 0;
+  }
+  const float position = std::clamp(value, 0.0f, 1.0f);
+  return std::min(static_cast<int>(position * static_cast<float>(bins - 1) + 0.5f), bins - 1);
+}
+
+auto ScopeParadeChannelColumns(int parade_width) -> int {
+  const int width = parade_width > 0 ? parade_width : ScopeRequest{}.parade_width;
+  return std::max(1, width / 3);
+}
+
+auto ComputeScopeVectorscopeLuma(ColorUtils::ColorSpace space) -> ScopeVectorscopeLuma {
+  const auto  matrix = color::RgbToXyzMatrix(ColorUtils::ColorSpaceToGamutId(space));
+  // Row-major: the Y row is the second row.
+  const auto  red    = static_cast<float>(matrix[3]);
+  const auto  blue   = static_cast<float>(matrix[5]);
+  if (!(red > 0.0f) || !(blue > 0.0f) || !(red + blue < 1.0f)) {
+    return {};
+  }
+  return {red, blue};
+}
+
+auto ScopeVectorscopeChroma(float red, float green, float blue, const ScopeVectorscopeLuma& luma)
+    -> std::array<float, 2> {
+  const float r = std::clamp(red, 0.0f, 1.0f);
+  const float g = std::clamp(green, 0.0f, 1.0f);
+  const float b = std::clamp(blue, 0.0f, 1.0f);
+  const float y = luma.red * r + (1.0f - luma.red - luma.blue) * g + luma.blue * b;
+  return {(b - y) / (2.0f * (1.0f - luma.blue)), (r - y) / (2.0f * (1.0f - luma.red))};
+}
+
+auto ScopeVectorscopeCell(float cb, float cr, int size) -> std::array<int, 2> {
+  if (size <= 0) {
+    return {0, 0};
+  }
+  return {ScopeBinOf(cb + 0.5f, size), size - 1 - ScopeBinOf(cr + 0.5f, size)};
+}
+
+auto BuildScopeVectorscopeRenderData(const std::vector<uint32_t>& counts, int size,
+                                     const ScopeVectorscopeLuma& luma)
+    -> ScopeVectorscopeRenderData {
+  ScopeVectorscopeRenderData data;
+  const size_t               cells = static_cast<size_t>(std::max(size, 0)) * std::max(size, 0);
+  if (size <= 0 || counts.size() < cells) {
+    return data;
+  }
+  const uint32_t peak = *std::max_element(counts.begin(), counts.begin() + cells);
+  data.size           = size;
+  data.luma           = luma;
+  data.density.resize(cells, 0.0f);
+  if (peak > 0U) {
+    const double scale = 1.0 / std::log1p(static_cast<double>(peak));
+    for (size_t i = 0; i < cells; ++i) {
+      if (counts[i] > 0U) {
+        data.density[i] = static_cast<float>(std::log1p(static_cast<double>(counts[i])) * scale);
+      }
+    }
   }
   data.valid = true;
   return data;
@@ -398,23 +663,95 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
         output.waveform_image.resource.get());
     if (resource && resource->buffer && output.waveform_width > 0 && output.waveform_height > 0 &&
         resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
-      std::vector<uint32_t> rgba(static_cast<size_t>(output.waveform_width) *
-                                     static_cast<size_t>(output.waveform_height) * 4U,
-                                 0U);
-      const size_t row_bytes = static_cast<size_t>(output.waveform_width) * sizeof(uint32_t) * 4U;
-      const auto*  src_bytes = static_cast<const std::byte*>(resource->buffer->contents());
-      for (int y = 0; y < output.waveform_height; ++y) {
-        std::memcpy(
-            rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(output.waveform_width) * 4U,
-            src_bytes + static_cast<size_t>(y) * resource->row_bytes, row_bytes);
-      }
-      snapshot.waveform =
-          NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width, output.waveform_height);
+      snapshot.waveform = NormalizeWaveformCountsToUnitRange(
+          ReadMetalCountRows(*resource, output.waveform_width, output.waveform_height),
+          output.waveform_width, output.waveform_height);
+    }
+  }
+
+  if (output.parade_valid && output.parade_image &&
+      output.parade_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalLinearImageResource*>(
+        output.parade_image.resource.get());
+    if (resource && resource->buffer && output.parade_width > 0 && output.parade_height > 0 &&
+        resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
+      snapshot.parade = NormalizeWaveformCountsToUnitRange(
+          ReadMetalCountRows(*resource, output.parade_width, output.parade_height),
+          output.parade_width, output.parade_height);
+    }
+  }
+
+  if (output.vectorscope_valid && output.vectorscope_image &&
+      output.vectorscope_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
+        output.vectorscope_image.resource.get());
+    const size_t cells = VectorscopeCells(output);
+    if (resource && resource->buffer && cells > 0U &&
+        resource->size_bytes >= cells * sizeof(uint32_t)) {
+      std::vector<uint32_t> counts(cells, 0U);
+      std::memcpy(counts.data(), resource->buffer->contents(), cells * sizeof(uint32_t));
+      snapshot.vectorscope = BuildScopeVectorscopeRenderData(counts, output.vectorscope_size,
+                                                             VectorscopeLumaOf(output));
+    }
+  }
+
+  if (output.overview_valid && output.overview_image &&
+      output.overview_image.backend == GpuBackend::Metal) {
+    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
+        output.overview_image.resource.get());
+    const size_t bytes = OverviewBytes(output);
+    if (resource && resource->buffer && bytes > 0U && resource->size_bytes >= bytes) {
+      std::vector<uint8_t> rgba(bytes);
+      std::memcpy(rgba.data(), resource->buffer->contents(), bytes);
+      snapshot.overview = MakeOverview(std::move(rgba), output);
     }
   }
 #endif
 
-#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_OPENCL)
+#ifdef HAVE_VULKAN
+  if (output.histogram_valid && output.histogram_buffer &&
+      output.histogram_buffer.backend == GpuBackend::Vulkan && output.histogram_bins > 0) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.histogram_buffer.resource.get());
+    std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
+    if (resource != nullptr && resource->Read(std::as_writable_bytes(std::span(counts)))) {
+      snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
+    }
+  }
+  if (output.waveform_valid && output.waveform_image &&
+      output.waveform_image.backend == GpuBackend::Vulkan) {
+    snapshot.waveform =
+        ReadVulkanCounts(output.waveform_image, output.waveform_width, output.waveform_height);
+  }
+  if (output.parade_valid && output.parade_image &&
+      output.parade_image.backend == GpuBackend::Vulkan) {
+    snapshot.parade =
+        ReadVulkanCounts(output.parade_image, output.parade_width, output.parade_height);
+  }
+  if (output.vectorscope_valid && output.vectorscope_image &&
+      output.vectorscope_image.backend == GpuBackend::Vulkan) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.vectorscope_image.resource.get());
+    std::vector<uint32_t> counts(VectorscopeCells(output), 0U);
+    if (resource != nullptr && !counts.empty() &&
+        resource->Read(std::as_writable_bytes(std::span(counts)))) {
+      snapshot.vectorscope = BuildScopeVectorscopeRenderData(counts, output.vectorscope_size,
+                                                             VectorscopeLumaOf(output));
+    }
+  }
+  if (output.overview_valid && output.overview_image &&
+      output.overview_image.backend == GpuBackend::Vulkan) {
+    const auto* resource = static_cast<const scope::vulkan_detail::VulkanReadbackResource*>(
+        output.overview_image.resource.get());
+    std::vector<uint8_t> rgba(OverviewBytes(output));
+    if (resource != nullptr && !rgba.empty() &&
+        resource->Read(std::as_writable_bytes(std::span(rgba)))) {
+      snapshot.overview = MakeOverview(std::move(rgba), output);
+    }
+  }
+#endif
+
+#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_OPENCL) && !defined(HAVE_VULKAN)
   (void)output;
 #endif
 

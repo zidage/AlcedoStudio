@@ -337,10 +337,16 @@ static inline uint CurveInputHistogramBin(float value) {
   return uint(fmin(fmax(value * 256.0f, 0.0f), 255.0f));
 }
 
+// Code of one ACEScc value in the curve input map: CurveInputMapCode (curve_input_histogram.hpp).
+static inline uint CurveInputMapCode(float value) {
+  return uint(fmin(fmax((value + 0.5f) * 32767.5f, 0.0f), 65535.0f) + 0.5f);
+}
+
 // Histogram of the curve input (issue #888). Each thread takes samples of the grid
 // (x, y) = (column * step, row * step), applies the adjustments before the Curve, and adds the
 // three bins to the threadgroup counts; each threadgroup then adds its counts to @p counts (red
-// bins 0..255, green 256..511, blue 512..767).
+// bins 0..255, green 256..511, blue 512..767). Each sample also writes its values to @p map:
+// 2 uint per sample, red | green << 16, then blue (curve input map, color probe #1388).
 kernel void primary_grade_curve_input_histogram(
     texture2d<float, access::read> src [[texture(0)]],
     device const uchar* parameter_base [[buffer(0)]],
@@ -348,6 +354,7 @@ kernel void primary_grade_curve_input_histogram(
     constant CurveInputHistogramDispatch& dispatch [[buffer(2)]],
     device const float4* lmt_lut [[buffer(3)]],
     device atomic_uint* counts [[buffer(4)]],
+    device uint* map [[buffer(5)]],
     uint thread_index [[thread_index_in_threadgroup]],
     uint threads_per_group [[threads_per_threadgroup]],
     uint global_index [[thread_position_in_grid]],
@@ -373,6 +380,8 @@ kernel void primary_grade_curve_input_histogram(
                               memory_order_relaxed);
     atomic_fetch_add_explicit(&group_counts[512u + CurveInputHistogramBin(c.z)], 1u,
                               memory_order_relaxed);
+    map[2u * sample]      = CurveInputMapCode(c.x) | (CurveInputMapCode(c.y) << 16u);
+    map[2u * sample + 1u] = CurveInputMapCode(c.z);
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
   for (uint i = thread_index; i < 768u; i += threads_per_group) {

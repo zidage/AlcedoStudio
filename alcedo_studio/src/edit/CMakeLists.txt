@@ -88,6 +88,7 @@ set(EDIT_GRAPH_SRCS
     ${ALCEDO_SRC_ROOT}/edit/graph/develop_color_transform.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/develop_node_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/develop_raster_input.cpp
+    ${ALCEDO_SRC_ROOT}/edit/graph/aldrt_params.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/drt_node_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/pipeline_document.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/pipeline_graph.cpp
@@ -163,6 +164,7 @@ endif()
 def_library(EditRuntimeDrt
     SOURCES
         ${ALCEDO_SRC_ROOT}/edit/runtime/drt/drt_output_resolver.cpp
+        ${ALCEDO_SRC_ROOT}/edit/runtime/drt/aldrt_runtime.cpp
         ${ALCEDO_SRC_ROOT}/edit/runtime/drt/aces_odt_runtime.cpp
         ${ALCEDO_SRC_ROOT}/edit/runtime/drt/aces2_reference_runtime.cpp
         ${ALCEDO_SRC_ROOT}/edit/runtime/drt/open_drt_runtime.cpp
@@ -248,10 +250,15 @@ endif()
 if(ALCEDO_OPENCL_ENABLED)
     list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/opencl_scope_analyzer.cpp)
 endif()
+if(ALCEDO_VULKAN_ENABLED)
+    list(APPEND EDIT_SCOPE_SRCS ${ALCEDO_SRC_ROOT}/edit/scope/vulkan_scope_analyzer.cpp)
+endif()
 def_cuda_library(EditScope
     SOURCES ${EDIT_SCOPE_SRCS}
     PUBLIC_DEPS EditGeometry ${ALCEDO_OPENCV_CORE_DEPS}
 )
+# The Vectorscope's luma weights come from the display primaries (#1379).
+target_link_libraries(EditScope PRIVATE ColorEncodingCatalog)
 if(ALCEDO_CUDA_ENABLED)
     target_compile_definitions(EditScope PUBLIC HAVE_CUDA)
     target_include_directories(EditScope PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
@@ -268,6 +275,10 @@ endif()
 if(ALCEDO_OPENCL_ENABLED)
     target_compile_definitions(EditScope PUBLIC HAVE_OPENCL)
     target_link_libraries(EditScope PUBLIC OpenClContext PRIVATE OpenClProgramLibrary)
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan analyzer runs the kernel group `scope` on its own VulkanBackend (phase VK17).
+    target_link_libraries(EditScope PUBLIC VulkanContext PRIVATE EditRuntimeVulkan)
 endif()
 
 # Host tables of the film print DRT method: resources and spectral table stages. No GPU.
@@ -411,6 +422,56 @@ if(ALCEDO_OPENCL_ENABLED)
     target_compile_definitions(EditRuntimeOpenCl PUBLIC HAVE_OPENCL)
 endif()
 
+# Vulkan render backend (#1036, phase VK2): resources, transfers, and submission of the shared
+# device and workspace templates. The pass encoders follow in the later phases.
+if(ALCEDO_VULKAN_ENABLED)
+    def_library(EditRuntimeVulkan
+        SOURCES
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_ai_mask_coverage.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_backend.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_buffer_view.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_command_context.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_dng_warp.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_geometry.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_kernel_dispatch.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_staging_buffers.cpp
+            ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_submission_split.cpp
+        PUBLIC_DEPS EditRuntime VulkanContext
+        PRIVATE_DEPS AlcedoLog PreviewPerformance
+    )
+    # The lens calibration of the Develop pass on Vulkan (#1036, phase VK5); its kernel group is
+    # in src/vulkan/CMakeLists.txt.
+    def_library(EditRuntimeLensVulkan
+        SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/lens/vulkan/vulkan_lens_calib.cpp
+        PUBLIC_DEPS EditRuntimeVulkan EditRuntimeLens
+    )
+    # The pass encoders of the Vulkan backend (#1036): the Develop pass from phase VK6; the
+    # geometry resample, the camera color, and the raster input passes from phase VK7; the point
+    # stages of the Color Grade from phase VK8; the neighborhood kernels (Clarity, Sharpen,
+    # Halation) from phase VK9; the Local Laplacian stage (Shadows, Highlights) from phase VK10;
+    # MaskEvaluate, MaskUnion, and the coverage displays from phase VK11; the DiffusionFilter and
+    # the DRT from phase VK12; the film print from phase VK13; Negative Scan and the film grain from
+    # phase VK14; the neural Develop branch from phase VK16; the host download from phase VK17.
+    def_library(EditRuntimeVulkanPasses
+        SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_develop_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_diffusion_filter_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_display_to_ap1_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_drt_params.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_drt_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_film_grain_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_film_print_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_frame_presenter.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_geometry_camera_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_local_tone_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_mask_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_neighbor_dispatch.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_primary_grade_pass.cpp
+        PUBLIC_DEPS EditRuntimeVulkan EditInput
+        PRIVATE_DEPS RawProcessorOpVulkan EditRuntimeLensVulkan EditRuntimeLens PreviewPerformance
+                     EditRuntimeDrt EditRuntimeFilm VulkanDemosaicNet AlcedoLog
+    )
+endif()
+
 if(ALCEDO_CUDA_ENABLED)
     # The existing scheduler owns PipelineExecutor. Its CUDA branch is a thin adapter into
     # EditRuntimeCuda.
@@ -418,4 +479,8 @@ if(ALCEDO_CUDA_ENABLED)
 endif()
 if(ALCEDO_METAL_ENABLED)
     target_link_libraries(EditPipeline PRIVATE EditRuntimeMetal EditInput EditGraph)
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan renderer of PipelineExecutor (#1036, phase VK17).
+    target_link_libraries(EditPipeline PRIVATE EditRuntimeVulkanPasses EditInput EditGraph)
 endif()

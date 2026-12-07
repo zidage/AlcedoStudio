@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/geometry/types.hpp"
@@ -478,7 +479,8 @@ class MetalLlfFixture : public ::testing::Test {
     (void)BindSystemDefaultMetalPresentationDevice();
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
-    document_ = CreateDefaultPipelineDocument();
+    document_ =
+        ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     plan_ = GraphCompiler::Compile(document_, prepared_.CompileSource(), RenderRequest{});
   }
@@ -602,7 +604,8 @@ TEST(GpuDagMetalGrade, MetalLlfRoiSamplesCanonicalReferenceWithSharedGeometryPla
   constexpr std::uint32_t kHeight = 64;
   auto prepared = RawInputLoader::FromDirectRgb(MakeSplitPlane(kWidth, kHeight, 1.0f, 0.05f),
                                                 gpu_dag_test::FullSensor(kWidth, kHeight));
-  auto document = CreateDefaultPipelineDocument();
+  auto document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   ResetProductLookToIdentity(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
@@ -668,7 +671,8 @@ TEST(GpuDagMetalGrade, MetalLlfMatchesCudaReferenceWithinTolerance) {
   constexpr std::uint32_t kHeight = 32;
   auto prepared = RawInputLoader::FromDirectRgb(MakeSplitPlane(kWidth, kHeight, 0.08f, 0.45f),
                                                 gpu_dag_test::FullSensor(kWidth, kHeight));
-  auto document = CreateDefaultPipelineDocument();
+  auto document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   ResetProductLookToIdentity(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
@@ -695,13 +699,15 @@ TEST(GpuDagMetalGrade, MetalLlfMatchesCudaReferenceWithinTolerance) {
                                                        gpu_dag_test::FullSensor(64, 64));
   auto bright_prepared = RawInputLoader::FromDirectRgb(MakeNeighborhoodPlane(64, 64, 0.45f, 0.08f),
                                                        gpu_dag_test::FullSensor(64, 64));
-  auto dark_document   = CreateDefaultPipelineDocument();
+  auto dark_document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(dark_document);
   ResetProductLookToIdentity(dark_document);
   dynamic_cast<ShadowsModel*>(
       dark_document.PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()))
       ->SetValue(80.0f);
-  auto bright_document = CreateDefaultPipelineDocument();
+  auto bright_document =
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(bright_document);
   ResetProductLookToIdentity(bright_document);
   dynamic_cast<HighlightsModel*>(

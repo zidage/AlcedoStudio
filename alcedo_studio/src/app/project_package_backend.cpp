@@ -192,9 +192,8 @@ auto HashPackedProjectHeaderFields(XXH3_state_t* state, uint64_t meta_size, uint
 
 enum class PayloadCopyResult : uint8_t { kCopied, kReadFailed, kWriteFailed, kHashFailed };
 
-/// Copies exactly @p size bytes from @p in to @p out in chunks of @p buffer and feeds the same
-/// bytes to @p state.
-auto CopyPayloadChunks(std::istream& in, std::ostream& out, uint64_t size, XXH3_state_t* state,
+/// Reads exactly @p size bytes into the checksum state and writes them when @p out is supplied.
+auto CopyPayloadChunks(std::istream& in, std::ostream* out, uint64_t size, XXH3_state_t* state,
                        std::vector<char>* buffer) -> PayloadCopyResult {
   uint64_t remaining = size;
   while (remaining > 0) {
@@ -206,9 +205,11 @@ auto CopyPayloadChunks(std::istream& in, std::ostream& out, uint64_t size, XXH3_
     if (XXH3_64bits_update(state, buffer->data(), static_cast<size_t>(chunk)) == XXH_ERROR) {
       return PayloadCopyResult::kHashFailed;
     }
-    out.write(buffer->data(), chunk);
-    if (!out) {
-      return PayloadCopyResult::kWriteFailed;
+    if (out) {
+      out->write(buffer->data(), chunk);
+      if (!(*out)) {
+        return PayloadCopyResult::kWriteFailed;
+      }
     }
     remaining -= static_cast<uint64_t>(chunk);
   }
@@ -291,6 +292,10 @@ class PackedProjectReader {
   }
 
   [[nodiscard]] auto metadata() const -> const std::string& { return meta_; }
+  [[nodiscard]] auto checksum() const -> uint64_t { return checksum_; }
+
+  /// Read the database payload once to verify the package without writing an unpacked copy.
+  auto VerifyChecksum(QString* errorOut) -> bool { return VerifyDatabase(nullptr, errorOut); }
 
   /// Copies the database payload to @p db_path and verifies the checksum. A failure removes
   /// @p db_path.
@@ -313,21 +318,32 @@ class PackedProjectReader {
       }
       return false;
     }
+    const bool verified = VerifyDatabase(&out, errorOut);
+    out.close();
+    if (!verified || !out.fail()) {
+      return verified;
+    }
+    if (errorOut) {
+      *errorOut =
+          Tr("Failed to materialize project database: %1").arg(album_util::PathToQString(db_path));
+    }
+    return false;
+  }
+
+  auto VerifyDatabase(std::ostream* out, QString* errorOut) -> bool {
     std::vector<char> buffer(kPackedProjectCopyChunkBytes);
     const auto        result = CopyPayloadChunks(in_, out, db_size_, state_.get(), &buffer);
-    out.close();
     if (result == PayloadCopyResult::kReadFailed) {
       if (errorOut) {
         *errorOut = Tr("Failed to read packed database payload.");
       }
       return false;
     }
-    if (result != PayloadCopyResult::kCopied || out.fail()) {
+    if (result != PayloadCopyResult::kCopied) {
       if (errorOut) {
         *errorOut = result == PayloadCopyResult::kHashFailed
                         ? Tr("Failed to compute packed project checksum.")
-                        : Tr("Failed to materialize project database: %1")
-                              .arg(album_util::PathToQString(db_path));
+                        : Tr("Failed to write packed database payload.");
       }
       return false;
     }
@@ -913,7 +929,8 @@ namespace {
 /// filled in after both payloads were copied through the hash state.
 auto WritePackedProjectFile(const std::filesystem::path& temp_path,
                             const std::filesystem::path& meta_path,
-                            const std::filesystem::path& db_path, QString* errorOut) -> bool {
+                            const std::filesystem::path& db_path, uint64_t& checksum,
+                            QString* errorOut) -> bool {
   std::ifstream   meta_in(meta_path, std::ios::binary);
   std::error_code ec;
   const uint64_t  meta_size = std::filesystem::file_size(meta_path, ec);
@@ -973,7 +990,7 @@ auto WritePackedProjectFile(const std::filesystem::path& temp_path,
        QT_TRANSLATE_NOOP(ALCEDO_I18N_CONTEXT, "Failed to read project database: %1")},
   };
   for (const auto& payload : payloads) {
-    const auto result = CopyPayloadChunks(*payload.in, out, payload.size, state.get(), &buffer);
+    const auto result = CopyPayloadChunks(*payload.in, &out, payload.size, state.get(), &buffer);
     if (result == PayloadCopyResult::kCopied) {
       continue;
     }
@@ -993,8 +1010,9 @@ auto WritePackedProjectFile(const std::filesystem::path& temp_path,
     return false;
   }
 
+  checksum = XXH3_64bits_digest(state.get());
   out.seekp(static_cast<std::streamoff>(kPackedProjectChecksumOffset));
-  if (!out || !WriteU64Le(out, XXH3_64bits_digest(state.get()))) {
+  if (!out || !WriteU64Le(out, checksum)) {
     if (errorOut) {
       *errorOut = Tr("Failed to write packed project header.");
     }
@@ -1012,9 +1030,69 @@ auto WritePackedProjectFile(const std::filesystem::path& temp_path,
 
 }  // namespace
 
-auto WritePackedProject(const std::filesystem::path& packedPath,
-                        const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
-                        QString* errorOut) -> bool {
+auto LockPackedProjectWrite(const std::filesystem::path& packedPath, QString* errorOut)
+    -> std::unique_ptr<QLockFile> {
+  std::error_code ec;
+  auto            lock_path = std::filesystem::weakly_canonical(packedPath, ec);
+  if (ec) {
+    if (errorOut) {
+      *errorOut =
+          Tr("Failed to resolve packed project path: %1").arg(QString::fromStdString(ec.message()));
+    }
+    return {};
+  }
+  lock_path += ".write.lock";
+  auto lock = std::make_unique<QLockFile>(album_util::PathToQString(lock_path));
+  lock->setStaleLockTime(0);
+  if (!lock->tryLock(0)) {
+    if (errorOut) {
+      *errorOut = lock->error() == QLockFile::LockFailedError
+                      ? Tr("Another session is writing this project package.")
+                      : Tr("Failed to lock project package for writing: %1")
+                            .arg(album_util::PathToQString(packedPath));
+    }
+    return {};
+  }
+  return lock;
+}
+
+PackedProjectChanged::PackedProjectChanged()
+    : std::runtime_error(
+          Tr(QT_TRANSLATE_NOOP(ALCEDO_I18N_CONTEXT, "The project package changed on disk."))
+              .toStdString()) {}
+
+auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
+                                std::optional<uint64_t> expected, QString* errorOut) -> bool {
+  std::error_code ec;
+  const bool      exists = std::filesystem::exists(packedPath, ec);
+  if (ec) {
+    if (errorOut) {
+      *errorOut =
+          Tr("Failed to inspect project package: %1").arg(QString::fromStdString(ec.message()));
+    }
+    return false;
+  }
+  if (!exists && !expected) {
+    return true;
+  }
+  if (exists && expected) {
+    PackedProjectReader reader;
+    if (!reader.Open(packedPath, errorOut)) {
+      return false;
+    }
+    if (reader.checksum() == *expected) {
+      return reader.VerifyChecksum(errorOut);
+    }
+  }
+  throw PackedProjectChanged();
+}
+
+namespace {
+
+auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
+                            const std::filesystem::path& metaPath,
+                            const std::filesystem::path& dbPath, QString* errorOut,
+                            std::optional<uint64_t>* sessionChecksum, bool requireCurrent) -> bool {
   if (!album_util::EnsureDirectoryExists(packedPath.parent_path())) {
     if (errorOut) {
       *errorOut = Tr("Packed project destination folder is not writable.");
@@ -1022,16 +1100,28 @@ auto WritePackedProject(const std::filesystem::path& packedPath,
     return false;
   }
 
+  const auto lock = LockPackedProjectWrite(packedPath, errorOut);
+  if (!lock ||
+      (requireCurrent && !CheckPackedProjectChecksum(packedPath, *sessionChecksum, errorOut))) {
+    return false;
+  }
   auto temp_path = packedPath;
   temp_path += ".tmp";
   std::error_code ec;
-  if (!WritePackedProjectFile(temp_path, metaPath, dbPath, errorOut)) {
+  uint64_t        checksum = 0;
+  if (!WritePackedProjectFile(temp_path, metaPath, dbPath, checksum, errorOut)) {
     std::filesystem::remove(temp_path, ec);
     return false;
   }
 
   if (std::filesystem::exists(packedPath, ec) && !ec) {
-    std::filesystem::remove(packedPath, ec);
+#ifdef _WIN32
+    if (!ReplaceFileW(packedPath.c_str(), temp_path.c_str(), nullptr, 0, nullptr, nullptr)) {
+      ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+    }
+#else
+    std::filesystem::rename(temp_path, packedPath, ec);
+#endif
     if (ec) {
       if (errorOut) {
         *errorOut = Tr("Failed to replace existing packed project file: %1")
@@ -1040,19 +1130,37 @@ auto WritePackedProject(const std::filesystem::path& packedPath,
       std::filesystem::remove(temp_path, ec);
       return false;
     }
-  }
-  ec.clear();
-  std::filesystem::rename(temp_path, packedPath, ec);
-  if (ec) {
-    if (errorOut) {
-      *errorOut = Tr("Failed to finalize packed project file: %1")
-                      .arg(album_util::PathToQString(packedPath));
+  } else {
+    ec.clear();
+    std::filesystem::rename(temp_path, packedPath, ec);
+    if (ec) {
+      if (errorOut) {
+        *errorOut = Tr("Failed to finalize packed project file: %1")
+                        .arg(album_util::PathToQString(packedPath));
+      }
+      std::filesystem::remove(temp_path, ec);
+      return false;
     }
-    std::filesystem::remove(temp_path, ec);
-    return false;
   }
-
+  if (sessionChecksum) {
+    *sessionChecksum = checksum;
+  }
   return true;
+}
+
+}  // namespace
+
+auto WritePackedProject(const std::filesystem::path& packedPath,
+                        const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
+                        QString* errorOut, std::optional<uint64_t>* sessionChecksum) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, sessionChecksum, false);
+}
+
+auto WritePackedProjectIfCurrent(const std::filesystem::path& packedPath,
+                                 const std::filesystem::path& metaPath,
+                                 const std::filesystem::path& dbPath, QString* errorOut,
+                                 std::optional<uint64_t>& sessionChecksum) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, &sessionChecksum, true);
 }
 
 auto ReadPackedProject(const std::filesystem::path& packedPath, std::string* metaBytes,
@@ -1066,11 +1174,9 @@ auto ReadPackedProject(const std::filesystem::path& packedPath, std::string* met
 }
 
 auto UnpackProjectToWorkspace(const std::filesystem::path& packedPath,
-                              const std::filesystem::path& workspaceDir,
-                              const QString& projectName,
-                              std::filesystem::path* dbPathOut,
-                              std::filesystem::path* metaPathOut,
-                              QString* errorOut) -> bool {
+                              const std::filesystem::path& workspaceDir, const QString& projectName,
+                              std::filesystem::path* dbPathOut, std::filesystem::path* metaPathOut,
+                              QString* errorOut, uint64_t* openedChecksum) -> bool {
   PackedProjectReader reader;
   if (!reader.Open(packedPath, errorOut)) {
     return false;
@@ -1134,6 +1240,9 @@ auto UnpackProjectToWorkspace(const std::filesystem::path& packedPath,
 
   *dbPathOut   = db_path;
   *metaPathOut = meta_path;
+  if (openedChecksum) {
+    *openedChecksum = reader.checksum();
+  }
   return true;
 }
 

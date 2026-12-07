@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "support/render_snapshot_source.hpp"
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoders/processor/nn/metal_demosaicnet_cache.hpp"
@@ -29,6 +29,7 @@
 #include "edit/scope/final_display_frame_tap.hpp"
 #include "edit/scope/scope_analyzer.hpp"
 #include "image/image_buffer.hpp"
+#include "support/render_snapshot_source.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
 namespace alcedo {
@@ -151,7 +152,8 @@ class MetalRendererFixture : public ::testing::Test {
       GTEST_SKIP() << "No Metal device available.";
     }
     (void)BindSystemDefaultMetalPresentationDevice();
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     gpu_dag_test::EnsureTestCameraProfile(*document_);
     source_         = std::make_unique<test::RenderSnapshotSource>(document_);
     renderer_       = std::make_unique<MetalRenderer>(ExecutorRole::Interactive, MakeUnpacker());
@@ -433,7 +435,8 @@ TEST_F(MetalRendererFixture, MetalRendererRecompilesGeometryWhenBayerSwitchesToN
     GTEST_SKIP() << "Bayer Neural Engine weights are not available: " << cache.LastError();
   }
 
-  auto large_document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto large_document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*large_document);
   // Method switches are successive states of one loaded document: one lineage, frozen per render.
   const test::RenderSnapshotSource large_source(large_document);

@@ -86,7 +86,7 @@ QtObject {
     property string busyStage: ""
     property int busyStep: 0
     property int busyStepCount: 0
-    property string errorText: ""
+    property var error: ({})
     property string noticeText: ""
     property string modelSetState: "notInstalled"
     property bool editingStoredMask: false
@@ -103,7 +103,7 @@ QtObject {
     property var people: []
     property bool peopleActive: false
     property string previewStatus: ""
-    property string previewError: ""
+    property var previewError: ({})
     property int cancelCount: 0
     function cancel() { cancelCount += 1 }
 }

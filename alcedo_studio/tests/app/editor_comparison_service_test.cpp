@@ -57,6 +57,9 @@ constexpr sl_element_id_t kElementId      = 42;
 constexpr image_id_t      kImageId        = 420;
 constexpr sl_element_id_t kOtherElementId = 43;
 constexpr image_id_t      kOtherImageId   = 430;
+/// Presentation targets: the editor target (photo slot 0) and side B of a comparison (slot 1).
+constexpr PresentationSinkId kEditorSinkId     = 1;
+constexpr PresentationSinkId kComparisonSinkId = 2;
 
 auto ComparisonTestPath(std::string_view name) -> std::filesystem::path {
   const auto stamp =
@@ -192,7 +195,8 @@ class EditorComparisonServiceTest : public ::testing::Test {
         pipeline_, history_, std::make_shared<test::FakeEditorTaskPort>(), scheduler_, checkpoints_,
         std::make_shared<test::FakeEditorThumbnailPort>(), nullptr, nullptr, images_);
     service_ = runtime_->service.get();
-    service_->SetPresentationSinkId(1);
+    service_->SetPresentationSinkId(kEditorSinkId);
+    service_->SetComparisonPresentationSinkId(kComparisonSinkId);
     service_->SetPresentationSize(640, 480);
     Drain();
   }
@@ -235,6 +239,25 @@ class EditorComparisonServiceTest : public ::testing::Test {
     (void)service_->OpenComparison(kind);
     Drain();
     ASSERT_TRUE(service_->comparison_state().active()) << LastMessage();
+  }
+
+  /// The frames of a comparison pair (#1326 step 3) that the coordinator scheduled, in order.
+  auto PairFrames() const -> std::vector<EditorRenderRequest> {
+    std::vector<EditorRenderRequest> frames;
+    for (const auto& request : scheduler_->scheduled) {
+      if (request.intent.comparison_frame) {
+        frames.push_back(request);
+      }
+    }
+    return frames;
+  }
+
+  /// Report the last scheduled frame as the render port does: ready, or failed with @p message.
+  void CompleteLastFrame(bool success = true, std::string message = {}) {
+    ASSERT_FALSE(scheduler_->scheduled.empty());
+    runtime_->coordinator->NotifySchedulerCompleted(scheduler_->scheduled.back().request_id,
+                                                    success, std::move(message));
+    Drain();
   }
 
   auto Handle() const -> EditorHistoryGuardHandle { return {kElementId, true}; }
@@ -295,15 +318,17 @@ TEST_F(EditorComparisonServiceTest,
   const auto commits_before = Graph()->CommitCount();
   const auto head_before    = Graph()->GetActiveVersionRef().head_commit_hash;
 
-  // Projected decisions: every write, history move, Version write, Paste, and view change is off.
+  // Projected decisions: every write, history move, Version write, and Paste is off. View
+  // changes stay on: they render both sides of the pair (#1326 step 3).
   for (const auto action :
        {EditorAction::PreviewAdjustment, EditorAction::CommitAdjustment, EditorAction::Undo,
         EditorAction::Redo, EditorAction::MoveHead, EditorAction::DiscardChanges,
         EditorAction::CheckoutVersion, EditorAction::CreateRootVersion,
         EditorAction::BranchVersion, EditorAction::RenameVersion, EditorAction::RemoveVersion,
-        EditorAction::ApplyPaste, EditorAction::RequestViewChange, EditorAction::OpenComparison}) {
+        EditorAction::ApplyPaste, EditorAction::OpenComparison}) {
     EXPECT_FALSE(Decision(action).allowed) << EditorActionName(action);
   }
+  EXPECT_TRUE(Decision(EditorAction::RequestViewChange).allowed);
   EXPECT_TRUE(Decision(EditorAction::SelectImage).allowed);
   EXPECT_TRUE(Decision(EditorAction::CloseEditor).allowed);
   EXPECT_TRUE(Decision(EditorAction::Shutdown).allowed);
@@ -314,7 +339,7 @@ TEST_F(EditorComparisonServiceTest,
   EXPECT_EQ(service_->CommitAdjustment(settled).kind, EditorSessionResultKind::Rejected);
   EXPECT_EQ(service_->Undo().kind, EditorSessionResultKind::Rejected);
   EXPECT_EQ(service_->CreateRootVersion("Blocked").kind, EditorSessionResultKind::Rejected);
-  EXPECT_EQ(service_->RequestViewChange(EditorRenderReason::ZoomPan, std::nullopt).kind,
+  EXPECT_NE(service_->RequestViewChange(EditorRenderReason::ZoomPan, std::nullopt).kind,
             EditorSessionResultKind::Rejected);
   EXPECT_EQ(service_->OpenComparison(EditorComparisonKind::Versions).kind,
             EditorSessionResultKind::Rejected);
@@ -364,31 +389,38 @@ TEST_F(EditorComparisonServiceTest,
             EditorSessionResultKind::Accepted);
 
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
-  const auto& first = images_->jobs.front().request;
-  ASSERT_EQ(first.snapshots.size(), 2u);
-  const auto captured = first.snapshots[1];
+  ASSERT_EQ(PairFrames().size(), 1u);
+  EXPECT_TRUE(images_->jobs.empty()) << "the pair renders as viewport frames, not an image job";
+  const auto first = PairFrames().front();
+  const auto& documents = first.intent.comparison_frame->documents;
+  const auto  captured  = documents[1].snapshot;
   EXPECT_FLOAT_EQ(ExposureEv(captured->Document()), 2.0f) << "B includes the unreleased value";
-  EXPECT_FLOAT_EQ(ExposureEv(first.snapshots[0]->Document()),
+  EXPECT_FLOAT_EQ(ExposureEv(documents[0].snapshot->Document()),
                   ExposureEv(lease_.root_->document))
       << "A is the imported root";
   EXPECT_EQ(captured, Working()) << "the capture is the published working document";
-  EXPECT_EQ(first.element_id, kElementId);
-  EXPECT_EQ(first.image_id, kImageId);
+  EXPECT_EQ(first.intent.element_id, kElementId);
+  EXPECT_EQ(first.intent.image_id, kImageId);
+  // The first frame of a pair is one Quality request with A in the editor slot and B in the
+  // comparison slot.
+  EXPECT_EQ(first.intent.reason, EditorRenderReason::ComparisonSourcesChanged);
+  EXPECT_EQ(first.intent.quality, EditorRenderQuality::Quality);
+  EXPECT_EQ(documents[0].target, kEditorSinkId);
+  EXPECT_EQ(documents[1].target, kComparisonSinkId);
+  EXPECT_EQ(first.intent.comparison_frame->pair_id, service_->comparison_state().pair_id);
   // The pending value settled through the normal seal: one commit of the user's edit, no save.
   EXPECT_EQ(Graph()->CommitCount(), commits_before + 1);
   EXPECT_EQ(Graph()->GetActiveVersionId(), active_version);
   EXPECT_EQ(checkpoints_->materialize_count, 0);
 
   // Later selections reuse the same capture for Current.
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
-  Drain();
+  CompleteLastFrame();
   (void)service_->SelectComparisonSources(EditorComparisonKind::Versions,
                                           EditorComparisonSource::Current(),
                                           EditorComparisonSource::Root());
   Drain();
-  ASSERT_EQ(images_->jobs.size(), 2u);
-  EXPECT_EQ(images_->jobs.back().request.snapshots[0], captured);
+  ASSERT_EQ(PairFrames().size(), 2u);
+  EXPECT_EQ(PairFrames().back().intent.comparison_frame->documents[0].snapshot, captured);
   EXPECT_EQ(service_->comparison_state().kind, EditorComparisonKind::Versions);
   (void)service_->CloseComparison(false, std::nullopt);
   Drain();
@@ -414,21 +446,21 @@ TEST_F(EditorComparisonServiceTest,
   ASSERT_FALSE(current.lens_enabled);
 
   OpenComparison(EditorComparisonKind::Versions);
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
-  Drain();
+  CompleteLastFrame();
   (void)service_->SelectComparisonSources(EditorComparisonKind::Versions,
                                           EditorComparisonSource::Version(look_a),
                                           EditorComparisonSource::Current());
   Drain();
   ASSERT_EQ(service_->comparison_state().status, EditorComparisonStatus::Rendering)
       << service_->comparison_state().error;
-  const auto& a = *images_->jobs.back().request.snapshots[0];
+  const auto  pair_frame = PairFrames().back();
+  const auto& a          = *pair_frame.intent.comparison_frame->documents[0].snapshot;
   // Comparing reads Look A with the current sensor settings and its own white balance.
   EXPECT_TRUE(DevelopPayloadOf(a).highlights_reconstruct);
   EXPECT_FALSE(DevelopPayloadOf(a).lens_enabled);
   EXPECT_FLOAT_EQ(DevelopPayloadOf(a).custom_cct, 4100.0f);
   EXPECT_EQ(Graph()->GetActiveVersionId(), look_b) << "comparing did not check out Look A";
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
+  CompleteLastFrame();
   (void)service_->CloseComparison(false, std::nullopt);
   Drain();
 
@@ -446,8 +478,7 @@ TEST_F(EditorComparisonServiceTest, ClosePreservesViewTransformAndRefreshesCurre
   OpenInteractive();
   const auto active_version = Graph()->GetActiveVersionId();
   OpenComparison();
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
-  Drain();
+  CompleteLastFrame();
   ASSERT_EQ(service_->comparison_state().status, EditorComparisonStatus::Ready);
   const auto frames_before = scheduler_->scheduled.size();
 
@@ -465,12 +496,11 @@ TEST_F(EditorComparisonServiceTest, ClosePreservesViewTransformAndRefreshesCurre
   Drain();
 
   EXPECT_FALSE(service_->comparison_state().active());
-  EXPECT_EQ(images_->cancelled.size(), 0u) << "a finished job is not cancelled";
-  EXPECT_TRUE(service_->TakeComparisonImages(images_->next_id).empty())
-      << "close released the pair the GUI had not taken";
   ASSERT_EQ(scheduler_->scheduled.size(), frames_before + 1);
   const auto& refresh = scheduler_->scheduled.back().intent;
   EXPECT_EQ(refresh.reason, EditorRenderReason::ComparisonClosed);
+  EXPECT_FALSE(refresh.comparison_frame) << "slot 0 shows the editor document again";
+  EXPECT_EQ(refresh.presentation_sink_id, kEditorSinkId);
   EXPECT_EQ(refresh.quality, EditorRenderQuality::Quality);
   EXPECT_EQ(refresh.element_id, kElementId);
   ASSERT_TRUE(refresh.view_region.has_value());
@@ -488,56 +518,107 @@ TEST_F(EditorComparisonServiceTest, ClosePreservesViewTransformAndRefreshesCurre
   EXPECT_EQ(scheduler_->scheduled.size(), frames_after);
 }
 
-TEST_F(EditorComparisonServiceTest, QueuedPairCompletionAfterImageSwitchCannotReopenComparison) {
+TEST_F(EditorComparisonServiceTest, PairFrameAfterImageSwitchCannotReopenComparison) {
   OpenInteractive();
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
-  const auto job_id = images_->jobs.front().id;
+  ASSERT_EQ(PairFrames().size(), 1u);
+  const auto pair_frame = PairFrames().back();
 
   // The user selects another image while the pair renders. The switch reaches the owner first.
   (void)service_->Switch(kOtherElementId, kOtherImageId);
   Drain();
   EXPECT_FALSE(service_->comparison_state().active());
-  ASSERT_EQ(images_->cancelled.size(), 1u);
-  EXPECT_EQ(images_->cancelled.front(), job_id);
 
-  // The worker finishes B anyway and queues its completion behind the switch.
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
+  // The worker finishes the pair anyway and reports it behind the switch.
+  runtime_->coordinator->NotifySchedulerCompleted(pair_frame.request_id, true);
   CompleteFrames();
   EXPECT_EQ(service_->identity().element_id, kOtherElementId);
   const auto state = service_->comparison_state();
   EXPECT_FALSE(state.active());
   EXPECT_EQ(state.pair_id, 0u);
-  EXPECT_TRUE(service_->TakeComparisonImages(job_id).empty());
   EXPECT_TRUE(Decision(EditorAction::PreviewAdjustment).allowed);
+  for (const auto& request : scheduler_->scheduled) {
+    if (request.intent.element_id == kOtherElementId) {
+      EXPECT_FALSE(request.intent.comparison_frame) << "the new image renders its own document";
+    }
+  }
 
-  // A completion that is queued before Close is reduced, then Close drops the pair.
+  // A frame result that is reduced before Close makes the pair Ready; Close then ends it.
   OpenComparison();
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
+  CompleteLastFrame();
+  EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Ready);
   (void)service_->CloseComparison(false, std::nullopt);
   Drain();
   EXPECT_FALSE(service_->comparison_state().active());
-  EXPECT_TRUE(service_->TakeComparisonImages(images_->jobs.back().id).empty());
 }
 
-TEST_F(EditorComparisonServiceTest, ShutdownDuringPairCancelsTheJobAndIgnoresItsCompletion) {
+TEST_F(EditorComparisonServiceTest, ShutdownDuringPairIgnoresItsLaterFrameResult) {
   OpenInteractive();
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
-  const auto job_id = images_->jobs.front().id;
+  ASSERT_EQ(PairFrames().size(), 1u);
+  const auto pair_frame = PairFrames().back();
 
   (void)service_->Shutdown();
   Drain();
   EXPECT_EQ(service_->state(), EditorSessionState::ShuttingDown);
   EXPECT_FALSE(service_->comparison_state().active());
-  ASSERT_EQ(images_->cancelled.size(), 1u);
-  EXPECT_EQ(images_->cancelled.front(), job_id);
 
-  // The render port reports the cancelled job after the session began shutting down.
-  images_->CompleteLast(EditorImageRenderStatus::Cancelled);
+  // The render port reports the frame after the session began shutting down.
+  runtime_->coordinator->NotifySchedulerCompleted(pair_frame.request_id, false,
+                                                  "Cancelled during execution");
   Drain();
   EXPECT_FALSE(service_->comparison_state().active());
-  EXPECT_TRUE(service_->TakeComparisonImages(job_id).empty());
+}
+
+// #1326 step 3: a view change during a comparison renders both sides as one request, each side
+// with the render region of its own photo slot. A pure zoom or pan renders nothing.
+TEST_F(EditorComparisonServiceTest, ViewChangeDuringComparisonRendersBothSidesInOneRequest) {
+  OpenInteractive();
+  OpenComparison();
+  CompleteLastFrame();
+  ASSERT_EQ(service_->comparison_state().status, EditorComparisonStatus::Ready);
+  const auto pair_id       = service_->comparison_state().pair_id;
+  const auto frames_before = scheduler_->scheduled.size();
+
+  (void)service_->RequestComparisonViewChange(EditorRenderReason::ZoomPan, std::nullopt,
+                                              std::nullopt);
+  Drain();
+  EXPECT_EQ(scheduler_->scheduled.size(), frames_before) << "zoom and pan reuse both frames";
+
+  ViewportRenderRegion region_a;
+  region_a.x_                = 100;
+  region_a.y_                = 50;
+  region_a.scale_x_          = 0.25f;
+  region_a.scale_y_          = 0.25f;
+  region_a.reference_width_  = 2560;
+  region_a.reference_height_ = 1707;
+  region_a.target_width_     = 640;
+  region_a.target_height_    = 480;
+  auto region_b              = region_a;
+  region_b.x_                = 80;
+  region_b.reference_width_  = 1280;
+  (void)service_->RequestComparisonViewChange(EditorRenderReason::DetailRefresh, region_a,
+                                              region_b);
+  Drain();
+  ASSERT_EQ(scheduler_->scheduled.size(), frames_before + 1) << LastMessage();
+  const auto& detail = scheduler_->scheduled.back().intent;
+  EXPECT_EQ(detail.quality, EditorRenderQuality::Detail);
+  ASSERT_TRUE(detail.comparison_frame);
+  EXPECT_EQ(detail.comparison_frame->pair_id, pair_id);
+  const auto& documents = detail.comparison_frame->documents;
+  EXPECT_EQ(documents[0].target, kEditorSinkId);
+  EXPECT_EQ(documents[1].target, kComparisonSinkId);
+  ASSERT_TRUE(documents[0].view_region.has_value());
+  ASSERT_TRUE(documents[1].view_region.has_value());
+  EXPECT_EQ(documents[0].view_region->x_, 100);
+  EXPECT_EQ(documents[1].view_region->x_, 80);
+  EXPECT_EQ(documents[1].view_region->reference_width_, 1280);
+  EXPECT_FALSE(detail.mask_coverage_probe.has_value());
+  EXPECT_FALSE(detail.curve_input_histogram.has_value());
+
+  // A failed detail frame keeps the pair on screen.
+  CompleteLastFrame(false, "vkQueueSubmit failed");
+  EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Ready);
 }
 
 TEST_F(EditorComparisonServiceTest, HdrDocumentDisablesEntryAndSelectedHdrVersionReportsReason) {
@@ -552,7 +633,7 @@ TEST_F(EditorComparisonServiceTest, HdrDocumentDisablesEntryAndSelectedHdrVersio
             EditorSessionResultKind::Rejected);
   Drain();
   EXPECT_FALSE(service_->comparison_state().active());
-  EXPECT_TRUE(images_->jobs.empty());
+  EXPECT_TRUE(PairFrames().empty());
 
   // An SDR working Version: entry is admitted; selecting the HLG Version reports why.
   const auto hdr_version = Graph()->GetActiveVersionId();
@@ -564,9 +645,8 @@ TEST_F(EditorComparisonServiceTest, HdrDocumentDisablesEntryAndSelectedHdrVersio
   RepublishAvailability();
   ASSERT_TRUE(Decision(EditorAction::OpenComparison).allowed);
   OpenComparison(EditorComparisonKind::Versions);
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
-  Drain();
-  const auto jobs_before = images_->jobs.size();
+  CompleteLastFrame();
+  const auto frames_before = PairFrames().size();
   (void)service_->SelectComparisonSources(EditorComparisonKind::Versions,
                                           EditorComparisonSource::Version(hdr_version),
                                           EditorComparisonSource::Current());
@@ -575,14 +655,20 @@ TEST_F(EditorComparisonServiceTest, HdrDocumentDisablesEntryAndSelectedHdrVersio
   EXPECT_TRUE(state.active()) << "the comparison stays open for another selection";
   EXPECT_EQ(state.status, EditorComparisonStatus::Failed);
   EXPECT_NE(state.error.find("HDR"), std::string::npos) << state.error;
-  EXPECT_EQ(images_->jobs.size(), jobs_before) << "no image job for an HDR selection";
+  EXPECT_EQ(PairFrames().size(), frames_before) << "no pair frame for an HDR selection";
+  // Without a pair, a frame renders the working document into the editor slot.
+  (void)service_->RequestComparisonViewChange(EditorRenderReason::ScopeRefresh, std::nullopt,
+                                              std::nullopt);
+  Drain();
+  ASSERT_FALSE(scheduler_->scheduled.empty());
+  EXPECT_FALSE(scheduler_->scheduled.back().intent.comparison_frame);
 }
 
-TEST_F(EditorComparisonServiceTest, PairPublishesOnceAndRenderFailureKeepsComparisonOpen) {
+TEST_F(EditorComparisonServiceTest, PairIsReadyAfterItsFirstFullFrameAndFailureKeepsItOpen) {
   OpenInteractive();
   OpenComparison();
   EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Rendering);
-  // Selections that need new images wait for the rendering pair.
+  // Selections that need new documents wait for the rendering pair.
   EXPECT_EQ(service_
                 ->SelectComparisonSources(EditorComparisonKind::Versions,
                                           EditorComparisonSource::Current(),
@@ -591,29 +677,28 @@ TEST_F(EditorComparisonServiceTest, PairPublishesOnceAndRenderFailureKeepsCompar
             EditorSessionResultKind::Rejected);
   Drain();
 
-  images_->CompleteLast(EditorImageRenderStatus::Completed);
-  Drain();
+  CompleteLastFrame();
   auto state = service_->comparison_state();
   ASSERT_EQ(state.status, EditorComparisonStatus::Ready);
-  EXPECT_EQ(state.pair_id, images_->jobs.back().id);
-  EXPECT_EQ(service_->TakeComparisonImages(state.pair_id).size(), 2u);
-  EXPECT_TRUE(service_->TakeComparisonImages(state.pair_id).empty()) << "taken once";
+  EXPECT_EQ(state.pair_id, PairFrames().back().intent.comparison_frame->pair_id);
 
-  // A render failure keeps the comparison open with the real error; Retry renders again.
+  // A render failure keeps the comparison open with the real error; Retry builds a new pair.
   ASSERT_EQ(service_->RetryComparison().kind, EditorSessionResultKind::Accepted);
-  images_->CompleteLast(EditorImageRenderStatus::Failed, "CUDA download failed");
   Drain();
+  ASSERT_EQ(PairFrames().size(), 2u);
+  EXPECT_NE(PairFrames().back().intent.comparison_frame->pair_id, state.pair_id)
+      << "each pair has its own id";
+  CompleteLastFrame(false, "CUDA download failed");
   state = service_->comparison_state();
   EXPECT_EQ(state.status, EditorComparisonStatus::Failed);
   EXPECT_EQ(state.error, "CUDA download failed");
   EXPECT_FALSE(Decision(EditorAction::PreviewAdjustment).allowed);
 
-  images_->reject_reason = "Another image job is accepted";
   ASSERT_EQ(service_->RetryComparison().kind, EditorSessionResultKind::Accepted);
   Drain();
-  state = service_->comparison_state();
-  EXPECT_EQ(state.status, EditorComparisonStatus::Failed);
-  EXPECT_EQ(state.error, "Another image job is accepted");
+  EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Rendering);
+  CompleteLastFrame();
+  EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Ready);
 }
 
 TEST_F(EditorComparisonServiceTest, PreviewImagesRenderRootAndWorkingValuesWithRequestedGeometry) {
@@ -693,8 +778,10 @@ TEST_F(EditorComparisonServiceTest, PreviewImagesRootKeepsTheStoredDevelopSettin
   EXPECT_EQ((*outcome)->status, EditorPreviewImagesStatus::Completed) << (*outcome)->message;
 
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 2u);
-  const auto compare_root = DevelopPayloadOf(*images_->jobs.back().request.snapshots[0]);
+  EXPECT_EQ(images_->jobs.size(), 1u) << "the comparison renders through the viewport";
+  ASSERT_EQ(PairFrames().size(), 1u);
+  const auto compare_root =
+      DevelopPayloadOf(*PairFrames().back().intent.comparison_frame->documents[0].snapshot);
   EXPECT_EQ(compare_root.highlights_reconstruct, current.highlights_reconstruct)
       << "the editor comparison keeps the current sensor settings";
   EXPECT_EQ(compare_root.lens_enabled, current.lens_enabled);
@@ -729,21 +816,20 @@ TEST_F(EditorComparisonServiceTest, PreviewImagesCurrentOnlyRenderOnlyTheWorking
   EXPECT_EQ((*outcome)->status, EditorPreviewImagesStatus::Completed) << (*outcome)->message;
 }
 
-// Issue #598: the port runs accepted image jobs in order, so preview images wait for the
-// comparison job instead of failing, and the comparison job keeps running.
-TEST_F(EditorComparisonServiceTest, PreviewImagesQueueBehindTheComparisonJobAndLeaveIt) {
+// Issue #598: preview images render as an image job while a comparison is open. The pair renders
+// as viewport frames (#1326 step 3), so the image job neither waits for nor ends the pair.
+TEST_F(EditorComparisonServiceTest, PreviewImagesRenderDuringAComparisonAndLeaveIt) {
   OpenInteractive();
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
+  ASSERT_EQ(PairFrames().size(), 1u);
 
   auto       outcome = std::make_shared<std::optional<EditorPreviewImagesResult>>();
   const auto record = [outcome](EditorPreviewImagesResult result) { *outcome = std::move(result); };
   (void)service_->RenderPreviewImages(EditorImageRenderRequest{}.geometry,
                                       EditorPreviewImageSet::CurrentAndRoot, record);
   Drain();
-  EXPECT_FALSE(outcome->has_value()) << "the preview job waits; it is not refused";
-  ASSERT_EQ(images_->jobs.size(), 2u) << "a second job was accepted";
-  EXPECT_TRUE(images_->cancelled.empty()) << "the comparison job was not cancelled";
+  EXPECT_FALSE(outcome->has_value()) << "the preview job is accepted; it is not refused";
+  ASSERT_EQ(images_->jobs.size(), 1u);
   EXPECT_EQ(service_->comparison_state().status, EditorComparisonStatus::Rendering);
 
   images_->CompleteLast(EditorImageRenderStatus::Failed, "device lost");
@@ -836,11 +922,11 @@ TEST_F(EditorComparisonServiceTest, AiMaskAnalysisKeyOnlyStartsNoJob) {
   EXPECT_TRUE(images_->jobs.empty()) << "a key needs no render";
 }
 
-// Issue #598: the analysis render waits for the comparison job instead of failing.
-TEST_F(EditorComparisonServiceTest, AiMaskAnalysisQueuesBehindTheComparisonJob) {
+// Issue #598: the analysis render is an image job that a comparison does not refuse.
+TEST_F(EditorComparisonServiceTest, AiMaskAnalysisRendersDuringAComparisonAndReportsItsFailure) {
   OpenInteractive();
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
+  ASSERT_EQ(PairFrames().size(), 1u);
 
   auto       outcome = std::make_shared<std::optional<EditorAiMaskAnalysisResult>>();
   const auto record  = [outcome](EditorAiMaskAnalysisResult result) {
@@ -848,9 +934,8 @@ TEST_F(EditorComparisonServiceTest, AiMaskAnalysisQueuesBehindTheComparisonJob) 
   };
   (void)service_->RenderAiMaskAnalysisImage(EditorAiMaskAnalysisContent::KeyAndPixels, record);
   Drain();
-  EXPECT_FALSE(outcome->has_value()) << "the analysis job waits; it is not refused";
-  ASSERT_EQ(images_->jobs.size(), 2u) << "a second job was accepted";
-  EXPECT_TRUE(images_->cancelled.empty()) << "the comparison job was not cancelled";
+  EXPECT_FALSE(outcome->has_value()) << "the analysis job is accepted; it is not refused";
+  ASSERT_EQ(images_->jobs.size(), 1u);
   images_->CompleteLast(EditorImageRenderStatus::Failed, "device lost");
   ASSERT_TRUE(outcome->has_value());
   EXPECT_EQ((*outcome)->status, EditorAiMaskAnalysisStatus::Failed);
@@ -861,7 +946,7 @@ TEST_F(EditorComparisonServiceTest, AiMaskAnalysisQueuesBehindTheComparisonJob) 
   outcome->reset();
   (void)service_->RenderAiMaskAnalysisImage(EditorAiMaskAnalysisContent::KeyAndPixels, record);
   Drain();
-  ASSERT_EQ(images_->jobs.size(), 3u);
+  ASSERT_EQ(images_->jobs.size(), 2u);
   images_->CompleteLast(EditorImageRenderStatus::Completed);
   ASSERT_TRUE(outcome->has_value());
   EXPECT_EQ((*outcome)->status, EditorAiMaskAnalysisStatus::Failed);
@@ -961,10 +1046,10 @@ TEST_F(EditorComparisonServiceTest, LutPreviewIsRejectedWithoutTheRequestedOpenI
   EXPECT_TRUE(images_->jobs.empty());
 }
 
-TEST_F(EditorComparisonServiceTest, LutPreviewQueuesBehindTheComparisonJobAndReportsItsFailure) {
+TEST_F(EditorComparisonServiceTest, LutPreviewRendersDuringAComparisonAndReportsItsFailure) {
   OpenInteractive();
   OpenComparison();
-  ASSERT_EQ(images_->jobs.size(), 1u);
+  ASSERT_EQ(PairFrames().size(), 1u);
 
   auto                    outcome = std::make_shared<std::optional<EditorBrowserPreviewResult>>();
   EditorLutPreviewRequest request;
@@ -973,8 +1058,7 @@ TEST_F(EditorComparisonServiceTest, LutPreviewQueuesBehindTheComparisonJobAndRep
   (void)service_->RenderLutPreview(
       request, [outcome](EditorBrowserPreviewResult result) { *outcome = std::move(result); });
   Drain();
-  ASSERT_EQ(images_->jobs.size(), 2u);
-  EXPECT_TRUE(images_->cancelled.empty()) << "the comparison job was not cancelled";
+  ASSERT_EQ(images_->jobs.size(), 1u);
   EXPECT_FALSE(outcome->has_value());
 
   images_->CompleteLast(EditorImageRenderStatus::Failed, "device lost");

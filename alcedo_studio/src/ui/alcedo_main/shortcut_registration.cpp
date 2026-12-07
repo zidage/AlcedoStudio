@@ -44,12 +44,13 @@ void RegisterPhotoRatingShortcuts(ShortcutRegistry* registry) {
     AddSpec(registry, id, "Photo Ratings", label, {Chord(key)}, shortcut_scope::kWorkspacePhotoRatings,
             ShortcutInputKind::KeyChord, false);
   };
-  add(shortcut_id::kPhotoRatingClear, "Clear rating", Qt::Key_0);
-  add(shortcut_id::kPhotoRatingSet1, "Set rating to 1 star", Qt::Key_1);
-  add(shortcut_id::kPhotoRatingSet2, "Set rating to 2 stars", Qt::Key_2);
-  add(shortcut_id::kPhotoRatingSet3, "Set rating to 3 stars", Qt::Key_3);
-  add(shortcut_id::kPhotoRatingSet4, "Set rating to 4 stars", Qt::Key_4);
-  add(shortcut_id::kPhotoRatingSet5, "Set rating to 5 stars", Qt::Key_5);
+  // Keep the Editor command IDs so existing custom bindings still apply.
+  add(shortcut_id::kEditorClearRating, "Clear rating", Qt::Key_0);
+  add(shortcut_id::kEditorRate1, "Rate 1 star", Qt::Key_1);
+  add(shortcut_id::kEditorRate2, "Rate 2 stars", Qt::Key_2);
+  add(shortcut_id::kEditorRate3, "Rate 3 stars", Qt::Key_3);
+  add(shortcut_id::kEditorRate4, "Rate 4 stars", Qt::Key_4);
+  add(shortcut_id::kEditorRate5, "Rate 5 stars", Qt::Key_5);
 }
 
 }  // namespace
@@ -89,6 +90,13 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   AddSpec(registry, shortcut_id::kEditorResetView, "Editor", "Reset view",
           {Chord(Qt::Key_Home), Chord(Qt::Key_0, Qt::ControlModifier)},
           shortcut_scope::kEditorViewport, ShortcutInputKind::KeyChord, false);
+  // The color probe (#1388): P pins the live sample, Shift+P removes the pins, Alt+P turns the
+  // probe off and on (#1404).
+  add(shortcut_id::kEditorPinColorSample, "Pin color sample", {Chord(Qt::Key_P)});
+  add(shortcut_id::kEditorClearColorSamples, "Remove color sample pins",
+      {Chord(Qt::Key_P, Qt::ShiftModifier)});
+  add(shortcut_id::kEditorToggleColorProbe, "Turn color probe on or off",
+      {Chord(Qt::Key_P, Qt::AltModifier)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

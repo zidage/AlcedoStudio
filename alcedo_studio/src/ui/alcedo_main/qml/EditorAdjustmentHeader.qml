@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Selected-node name, image-owned EXIF tokens, and Mask tool buttons under the
-// scope slot. Node switching does not reread EXIF; the session publishes the
-// four tokens when the open image identity changes. Add Radial / Add Gradient /
+// Selected-node name and Mask tool buttons at the top of the right column. The
+// EXIF of the photo is in the photo strip of the Inspect area (#1399; DESIGN.md
+// "Photo strip"). Add Radial / Add Gradient /
 // Add AI Mask arm creation on the selected Color Grade. On a locked
 // (deletion-protected) Color Grade the stored Default Behavior decides: ask,
 // insert a new layer first, or draw on the locked node. Edit AI Mask opens the
@@ -16,10 +16,6 @@ Item {
 
     property var theme: null
     property string nodeName: ""
-    property string focalText: "\u2014"
-    property string apertureText: "\u2014"
-    property string shutterText: "\u2014"
-    property string isoText: "\u2014"
     property var maskCreation: null
     /// EditorAiMaskTool (SM9); opens a new AI Mask, or the selected AI Mask.
     property var aiMaskTool: null
@@ -130,60 +126,10 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: root.nodeName
 
-    component ExifToken: Label {
-        Layout.fillWidth: true
-        Layout.preferredWidth: 0
-        Layout.minimumWidth: 0
-        Layout.preferredHeight: appTheme.lineHeightCaption
-        color: root.colText
-        font.family: appTheme.monoFontFamily
-        font.pixelSize: appTheme.fontSizeCaption
-        font.weight: appTheme.fontWeightRegular
-        lineHeight: appTheme.lineHeightCaption
-        lineHeightMode: Text.FixedHeight
-        elide: Text.ElideRight
-        wrapMode: Text.NoWrap
-        maximumLineCount: 1
-        verticalAlignment: Text.AlignVCenter
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
-    }
-
     ColumnLayout {
         id: headerColumn
         anchors.fill: parent
         spacing: appTheme.spaceXs
-
-        RowLayout {
-            id: exifRow
-            objectName: "editorAdjustmentHeaderExif"
-            Layout.fillWidth: true
-            Layout.preferredWidth: 0
-            Layout.minimumWidth: 0
-            Layout.preferredHeight: appTheme.lineHeightCaption
-            spacing: appTheme.spaceXs
-
-            ExifToken {
-                objectName: "editorAdjustmentHeaderFocal"
-                text: root.focalText
-                horizontalAlignment: Text.AlignLeft
-            }
-            ExifToken {
-                objectName: "editorAdjustmentHeaderAperture"
-                text: root.apertureText
-                horizontalAlignment: Text.AlignHCenter
-            }
-            ExifToken {
-                objectName: "editorAdjustmentHeaderShutter"
-                text: root.shutterText
-                horizontalAlignment: Text.AlignHCenter
-            }
-            ExifToken {
-                objectName: "editorAdjustmentHeaderIso"
-                text: root.isoText
-                horizontalAlignment: Text.AlignRight
-            }
-        }
 
         RowLayout {
             id: nameRow

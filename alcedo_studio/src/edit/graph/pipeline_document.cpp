@@ -189,10 +189,6 @@ void ApplyRawImportLook(ColorGradeNodeModel& grade, const RawImportLook& look) {
   curve->SetPoints(preset->PointList());
 }
 
-constexpr std::array<std::string_view, 7> kRawImportOpenDrtLookPresets = {
-    "standard", "arriba", "sylvan", "colorful", "aery", "dystopic", "umbra",
-};
-
 auto InClosedRange(float value, float min, float max) -> bool {
   return std::isfinite(value) && value >= min && value <= max;
 }
@@ -461,15 +457,16 @@ auto CreateDefaultRasterPipelineDocument(const RasterColorDescription& source_co
   document.Graph().AddNode(std::move(grade));
   document.SetDefaultGradeId(NodeId{"grade.primary"});
 
-  auto drt           = DrtNodeModel::MakeDefault(NodeId{"drt"});
-  auto drt_payload   = drt->Params().Params();
-  drt_payload.method = DrtMethod::Aces20;
+  auto drt         = DrtNodeModel::MakeDefault(NodeId{"drt"});
+  auto drt_payload = drt->Params().Params();
   if (source_color.referral_ == RasterReferral::SceneLinear) {
+    drt_payload.method         = kDefaultPipelineDrtMethod;
     drt_payload.limiting_space = DrtColorSpace::Rec709;
     drt_payload.encoding_space = DrtColorSpace::Rec709;
     drt_payload.encoding_eotf  = DrtEotf::SrgbPiecewise;
     drt_payload.peak_luminance = 100.0f;
   } else {
+    drt_payload.method         = DrtMethod::Aces20;
     drt_payload.limiting_space = NearestDrtSpace(source_color.primaries_xy_);
     drt_payload.encoding_space = drt_payload.limiting_space;
     drt_payload.encoding_eotf  = NearestDrtEotf(source_color.transfer_[0]);
@@ -486,10 +483,6 @@ auto CreateDefaultRasterPipelineDocument(const RasterColorDescription& source_co
   return document;
 }
 
-auto RawImportOpenDrtLookPresets() -> std::span<const std::string_view> {
-  return kRawImportOpenDrtLookPresets;
-}
-
 auto DescribeRawImportLookError(const RawImportLook& look) -> std::string {
   if (!InClosedRange(look.exposure_ev, kRawImportLookMinExposureEv, kRawImportLookMaxExposureEv)) {
     return "RAW import look exposure must be in [-10, 10] EV";
@@ -500,12 +493,8 @@ auto DescribeRawImportLookError(const RawImportLook& look) -> std::string {
   if (FindToneCurvePreset(look.tone_curve_preset_id) == nullptr) {
     return "RAW import look names an unknown Tone Curve preset: " + look.tone_curve_preset_id;
   }
-  if (look.drt_method != DrtMethod::Aces20 && look.drt_method != DrtMethod::OpenDrt) {
-    return "RAW import look DRT method must be ACES 2.0 or OpenDRT";
-  }
-  if (std::ranges::find(kRawImportOpenDrtLookPresets, look.open_drt_look_preset) ==
-      kRawImportOpenDrtLookPresets.end()) {
-    return "RAW import look names an unknown OpenDRT look preset: " + look.open_drt_look_preset;
+  if (look.drt_method != DrtMethod::Aldrt && look.drt_method != DrtMethod::Aces20) {
+    return "RAW import look DRT method must be ALDRT or ACES 2.0";
   }
   return {};
 }
@@ -530,10 +519,9 @@ auto CreateDefaultPipelineDocument(const RawImportLook& look) -> PipelineDocumen
   ApplyRawImportLook(*grade, look);
   document.Graph().AddNode(std::move(grade));
   document.SetDefaultGradeId(NodeId{"grade.primary"});
-  auto drt                = DrtNodeModel::MakeDefault(NodeId{"drt"});
-  auto drt_payload        = drt->Params().Params();
-  drt_payload.method      = look.drt_method;
-  drt_payload.look_preset = look.open_drt_look_preset;
+  auto drt           = DrtNodeModel::MakeDefault(NodeId{"drt"});
+  auto drt_payload   = drt->Params().Params();
+  drt_payload.method = look.drt_method;
   drt->Params().ReplaceParams(std::move(drt_payload));
   document.Graph().AddNode(std::move(drt));
   document.Graph().Connect(NodeId{"develop"}, PortId{"image"}, NodeId{"grade.primary"},

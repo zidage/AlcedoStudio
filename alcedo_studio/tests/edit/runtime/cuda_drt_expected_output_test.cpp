@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "drt_expected_data_support.hpp"
@@ -100,7 +101,7 @@ class CudaDrtExpectedOutputFixture : public ::testing::Test {
 // Primary failure chain: the DRT pass rethrows the resolver message, the render publishes no
 // display image, and the same device renders once the parameter is valid again.
 TEST_F(CudaDrtExpectedOutputFixture, CudaDrtRejectsUnknownEotfWithoutPublishingDisplay) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   auto payload          = document.Drt()->Params().Params();
   payload.encoding_eotf = static_cast<DrtEotf>(42);

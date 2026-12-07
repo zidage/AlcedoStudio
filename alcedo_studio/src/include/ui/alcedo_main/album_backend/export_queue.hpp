@@ -25,10 +25,11 @@ namespace alcedo::ui {
 /// - An entry joins an export run when the run starts while the entry is in the queue and the
 ///   run has a status for the entry (ImportExportHandler::exportItemStatuses). Only the entries
 ///   of the current run show a run status; every other entry is queued for the next export.
-/// - An entry leaves the queue when its run reports it as succeeded or failed, when its element
-///   is deleted, and when the project changes. An entry that its run reports as missing or as
-///   ai_denoise (an AI Denoise render error, integration plan DN8) stays in the queue with that
-///   status, and joins the next export run again.
+/// - An entry leaves the queue when its run reports it as succeeded, when its element is deleted,
+///   and when the project changes. An entry that its run reports as failed, missing, or ai_denoise
+///   (an AI Denoise render error, integration plan DN8) stays in the queue with that status and
+///   its error record (ImportExportHandler::exportItemErrors, #1304), and joins the next export
+///   run again.
 class ExportQueue final : public QObject {
   Q_OBJECT
   Q_PROPERTY(int count READ Count NOTIFY QueueChanged)
@@ -75,7 +76,7 @@ class ExportQueue final : public QObject {
 
   /// Applies the export state of ImportExportHandler: when @p run_id is a new run, the entries
   /// with a status in @p statuses join it; then the entries of the run whose status is
-  /// succeeded or failed leave the queue, and the missing and ai_denoise ones stay. Called on
+  /// succeeded leave the queue, and the failed, missing, and ai_denoise ones stay. Called on
   /// ImportExportHandler::ExportStateChanged.
   void                     ApplyExportState(quint64 run_id, const QVariantMap& statuses);
 

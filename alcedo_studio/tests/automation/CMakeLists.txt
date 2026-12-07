@@ -40,6 +40,13 @@ alcedo_add_automation_test(AutomationNewOutputFileTest
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 
+# The category of the error record in the owner error answer (#1299).
+alcedo_add_automation_test(AutomationOwnerErrorDataTest
+    SOURCES automation_owner_error_data_test.cpp
+    LIBRARIES AutomationHostLib
+    LABEL ci_automation_flow
+    CATEGORIES ci_automation)
+
 alcedo_add_automation_test(AutomationServerTest
     SOURCES automation_server_test.cpp
     LIBRARIES AutomationHostLib Qt6::Network)

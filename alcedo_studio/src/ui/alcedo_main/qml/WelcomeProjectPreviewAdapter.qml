@@ -27,7 +27,12 @@ QtObject {
                                           ? root.welcomeProjectPath
                                           : (root.recentProjects && root.recentProjects.length > 0
                                              ? String(root.recentProjects[0].path || "") : "")
-    readonly property string errorText: root.projectModule ? String(root.projectModule.previewErrorMessage || "") : ""
+    // The error record of the last failed preview load (#1304): its title, and its detail.
+    readonly property var previewError: root.projectModule ? root.projectModule.previewError : ({})
+    readonly property string errorText: previewError && previewError.title !== undefined
+                                        ? String(previewError.title) : ""
+    readonly property string errorDetail: previewError && previewError.detail !== undefined
+                                          ? String(previewError.detail) : ""
     readonly property var recentProjects: root.projectModule ? root.projectModule.recentProjects : []
     readonly property bool loadRunning: !!root.projectModule && root.projectModule.projectLoading
     readonly property var overview: root.projectModule ? root.projectModule.projectOverview : ({})

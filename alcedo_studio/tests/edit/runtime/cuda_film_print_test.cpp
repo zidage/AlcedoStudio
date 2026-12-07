@@ -783,6 +783,8 @@ TEST_F(CudaFilmPrintFixture, AsShotFollowsTheColourTemperatureOfTheRawDecode) {
   for (const std::string& material :
        {std::string{"kodak_2383"}, std::string{kFilmNegativeScanId}}) {
     SCOPED_TRACE(material);
+    // Negative Scan shows through ALDRT, which CUDA does not implement: its linear AP1.
+    plan_.film_scan_linear_output = material == kFilmNegativeScanId;
     auto document = FilmPrintDocument("kodak_5207", material, std::string{kFilmAsShotLightId});
     // A RAW file in mode As Shot uses its solved temperature: the same as mode Custom at it.
     film_print_test::SetRawAsShot(document, 5650.0);
@@ -860,6 +862,9 @@ auto LargestDifference(const std::vector<Rgba>& a, const std::vector<Rgba>& b) -
 }
 
 TEST_F(CudaFilmPrintFixture, NegativeScanBuildsNoFlareCanvasAndReadsNoPrescanWithAutoColourOff) {
+  // Negative Scan shows through ALDRT, which CUDA does not implement (ALDRT plan,
+  // phase AL3): the test reads the linear AP1 of the scan stages.
+  plan_.film_scan_linear_output = true;
   const auto         field    = PatchField(128, 96, 40, 40, 8);
   auto               document = NegativeScanDocument();
   DrtParameterUpdate strong;
@@ -879,7 +884,6 @@ TEST_F(CudaFilmPrintFixture, NegativeScanBuildsNoFlareCanvasAndReadsNoPrescanWit
   for (const auto& pixel : pixels) {
     ASSERT_TRUE(std::isfinite(pixel.r) && std::isfinite(pixel.g) && std::isfinite(pixel.b));
     ASSERT_GE((std::min)({pixel.r, pixel.g, pixel.b}), 0.0f);
-    ASSERT_LE((std::max)({pixel.r, pixel.g, pixel.b}), 1.0f + 1e-6f);
     ASSERT_EQ(pixel.a, 0.75f);
   }
 
@@ -906,6 +910,9 @@ TEST_F(CudaFilmPrintFixture, NegativeScanBuildsNoFlareCanvasAndReadsNoPrescanWit
 }
 
 TEST_F(CudaFilmPrintFixture, NegativeScanAutoColourReadsThePrescanOfTheFullFrame) {
+  // Negative Scan shows through ALDRT, which CUDA does not implement (ALDRT plan,
+  // phase AL3): the test reads the linear AP1 of the scan stages.
+  plan_.film_scan_linear_output      = true;
   constexpr std::uint32_t kWidth  = 256;
   constexpr std::uint32_t kHeight = 192;
   const auto              field   = PatchField(kWidth, kHeight, 60, 50, 24);
@@ -966,6 +973,9 @@ TEST_F(CudaFilmPrintFixture, NegativeScanAutoColourReadsThePrescanOfTheFullFrame
 }
 
 TEST_F(CudaFilmPrintFixture, NegativeScanQualityBasePublishesThePrescanForTheDetailPatch) {
+  // Negative Scan shows through ALDRT, which CUDA does not implement (ALDRT plan,
+  // phase AL3): the test reads the linear AP1 of the scan stages.
+  plan_.film_scan_linear_output    = true;
   // A settled edit, an undo, or a redo renders a QualityBase of the full frame and then the Detail
   // patch, an ROI. The QualityBase keeps only the sensor result and the prescan, so the patch has
   // the auto colour of the full frame, and not one of the pixels of the viewport.
@@ -995,6 +1005,9 @@ TEST_F(CudaFilmPrintFixture, NegativeScanQualityBasePublishesThePrescanForTheDet
 }
 
 TEST_F(CudaFilmPrintFixture, NegativeScanRenderingSettingsBuildNoTableAndAScannerSettingDoes) {
+  // Negative Scan shows through ALDRT, which CUDA does not implement (ALDRT plan,
+  // phase AL3): the test reads the linear AP1 of the scan stages.
+  plan_.film_scan_linear_output = true;
   const auto field    = PatchField(64, 48, 20, 20, 8);
   auto       document = NegativeScanDocument("kodak_portra_400");
   SetView({64, 48}, {64, 48}, Matrix3x3::Identity());
@@ -1028,6 +1041,9 @@ TEST_F(CudaFilmPrintFixture, NegativeScanRenderingSettingsBuildNoTableAndAScanne
 }
 
 TEST_F(CudaFilmPrintFixture, NegativeScanAndAPrintMaterialChangeKeepTheResultsOfEachOther) {
+  // Negative Scan shows through ALDRT, which CUDA does not implement (ALDRT plan,
+  // phase AL3): the test reads the linear AP1 of the scan stages.
+  plan_.film_scan_linear_output    = true;
   constexpr std::uint32_t kSize    = 128;
   const auto              field    = PatchField(kSize, kSize, 40, 40, 16);
   auto                    document = FilmPrintDocument("kodak_portra_400", "kodak_endura_premier");
@@ -1090,47 +1106,26 @@ TEST_F(CudaFilmPrintFixture, NegativeScanReadsTheMediumLightCastOfTheSceneLight)
   EXPECT_LE(largest, 2e-5);
 }
 
-TEST_F(CudaFilmPrintFixture, NegativeScanShowsItsLinearAp1ThroughTheOpenDrtOfTheDocument) {
-  // Negative Scan ends in linear AP1. Method OpenDRT with the same settings on that value gives the
-  // same display codes, for an SDR and an HDR encoding.
+TEST_F(CudaFilmPrintFixture, NegativeScanOnCudaReportsThatAldrtIsNotImplemented) {
+  // Negative Scan shows its linear AP1 through ALDRT (ALDRT plan, phase AL3), which has a Vulkan
+  // implementation only: the render fails with the named error and renders no substitute.
   const auto values = RampAndColourValues();
-  struct Encoding {
-    const char*   name;
-    DrtColorSpace space;
-    DrtEotf       eotf;
-    float         peak;
-  };
-  for (const auto& encoding :
-       {Encoding{"Rec. 709 sRGB", DrtColorSpace::Rec709, DrtEotf::SrgbPiecewise, 100.0f},
-        Encoding{"Rec. 2020 PQ 1000 nits", DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0f}}) {
-    SCOPED_TRACE(encoding.name);
-    for (const auto* auto_colour : {"off", "neutral"}) {
-      SCOPED_TRACE(auto_colour);
-      auto               scan = NegativeScanDocument("kodak_5219", auto_colour);
-      DrtParameterUpdate output;
-      output.encoding_space   = encoding.space;
-      output.encoding_eotf    = encoding.eotf;
-      output.peak_luminance   = encoding.peak;
-      output.look_preset      = std::string{"arriba"};
-      output.tonescale_preset = std::string{"use_look_preset"};
-      scan.Drt()->Params().ApplyUpdate(output);
-      plan_.film_scan_linear_output = true;
-      const auto linear             = RenderDrt(scan, values);
-      plan_.film_scan_linear_output = false;
-      const auto shown              = RenderDrt(scan, values);
-
-      auto open_drt = CreateDefaultPipelineDocument();
-      output.method = DrtMethod::OpenDrt;
-      open_drt.Drt()->Params().ApplyUpdate(output);
-      const auto expected = RenderDrt(open_drt, linear);
-      const auto largest  = LargestDifference(shown, expected);
-      std::cout << "Negative Scan against method OpenDRT on its linear AP1, " << encoding.name
-                << ", auto " << auto_colour << ": largest " << largest << " codes\n";
-      EXPECT_LE(largest, 0.1);
-      for (const auto& pixel : shown) {
-        ASSERT_EQ(pixel.a, 0.75f);
-      }
-    }
+  const auto scan   = NegativeScanDocument("kodak_5219", "off");
+  try {
+    (void)RenderDrt(scan, values);
+    ADD_FAILURE() << "Negative Scan rendered on CUDA";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on CUDA."),
+              std::string::npos)
+        << error.what();
+  }
+  device_.CancelRender();
+  // The scan stages before the display transform still render: the linear AP1 test output.
+  const auto linear = RenderScanLinear(scan, values);
+  ASSERT_EQ(linear.size(), values.size());
+  for (const auto& pixel : linear) {
+    ASSERT_TRUE(std::isfinite(pixel.r) && std::isfinite(pixel.g) && std::isfinite(pixel.b));
+    ASSERT_EQ(pixel.a, 0.75f);
   }
 }
 

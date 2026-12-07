@@ -6,6 +6,7 @@
 
 #include <QMetaObject>
 #include <QPointer>
+#include <QScopeGuard>
 #include <exception>
 #include <optional>
 #include <stdexcept>
@@ -34,15 +35,18 @@ bool ProjectHandler::InitializeServices(
     const std::filesystem::path& workspaceDir, project_pack::ProjectWorkspaceLock workspaceLock,
     const std::filesystem::path& recentProjectPath, ProjectEntryMode entryMode) {
   return StartProjectLoad(dbPath, metaPath, openMode, packagePath, workspaceDir,
-                          std::move(workspaceLock), recentProjectPath, std::nullopt, entryMode);
+                          std::move(workspaceLock), recentProjectPath, std::nullopt, entryMode,
+                          true);
 }
 
 bool ProjectHandler::OpenPackedProject(const std::filesystem::path&       packagePath,
                                        const std::filesystem::path&       workspaceDir,
                                        project_pack::ProjectWorkspaceLock workspaceLock,
-                                       const QString& projectName, ProjectEntryMode entryMode) {
+                                       const QString& projectName, ProjectEntryMode entryMode,
+                                       bool persistPrevious) {
   return StartProjectLoad({}, {}, ProjectOpenMode::kLoadExisting, packagePath, workspaceDir,
-                          std::move(workspaceLock), packagePath, projectName, entryMode);
+                          std::move(workspaceLock), packagePath, projectName, entryMode,
+                          persistPrevious);
 }
 
 bool ProjectHandler::RequestEnterLoadedProject() {
@@ -69,7 +73,7 @@ bool ProjectHandler::StartProjectLoad(
     ProjectOpenMode openMode, const std::filesystem::path& packagePath,
     const std::filesystem::path& workspaceDir, project_pack::ProjectWorkspaceLock workspaceLock,
     const std::filesystem::path& recentProjectPath, std::optional<QString> unpackProjectName,
-    ProjectEntryMode entryMode) {
+    ProjectEntryMode entryMode, bool persistPrevious) {
   if (project_loading_) {
     project_module_.SetServiceMessageForCurrentProject(PL_TEXT("A project load is already in progress."));
     return false;
@@ -100,6 +104,7 @@ bool ProjectHandler::StartProjectLoad(
 
   const auto request_id = ++project_load_request_id_;
   const auto accelerator_preference = project_module_.accelerator_preference();
+  const auto batch_accelerator_preference = project_module_.batch_accelerator_preference();
   auto                    lut_resources          = project_module_.lut_resources();
 
   auto old_project   = project_;
@@ -108,20 +113,19 @@ bool ProjectHandler::StartProjectLoad(
   auto old_meta      = meta_path_;
   auto old_package   = project_package_path_;
   auto old_workspace = project_workspace_dir_;
-  // A project that the user did not enter has no user changes. Its package stays as it is on
-  // disk, so the loader skips the persist sequence for it.
-  const bool old_project_entered = project_entered_;
+  // A preview has no user changes. A confirmed reopen explicitly drops the previous workspace
+  // after the on-disk package loads. Neither case needs to save the previous project.
+  const bool              save_previous          = persistPrevious && project_entered_;
 
   QPointer<ProjectModule> self(&project_module_);
   std::thread([self, request_id, mount_scan_worker_ended = std::move(mount_scan_worker_ended),
-               old_project = std::move(old_project),
-               old_pipeline = std::move(old_pipeline), old_thumbnail = std::move(old_thumbnail),
-               old_meta = std::move(old_meta), old_package = std::move(old_package),
-               old_workspace = std::move(old_workspace), old_project_entered,
-               started_as_preview = entryMode == ProjectEntryMode::kPreview, dbPath = std::filesystem::path(dbPath),
-               metaPath = std::filesystem::path(metaPath), packagePath, workspaceDir,
-               workspace_lock = std::move(workspaceLock), recentProjectPath, openMode,
-               accelerator_preference,
+               old_project = std::move(old_project), old_pipeline = std::move(old_pipeline),
+               old_thumbnail = std::move(old_thumbnail), old_meta = std::move(old_meta),
+               old_package = std::move(old_package), old_workspace = std::move(old_workspace),
+               save_previous, started_as_preview = entryMode == ProjectEntryMode::kPreview,
+               dbPath = std::filesystem::path(dbPath), metaPath = std::filesystem::path(metaPath),
+               packagePath, workspaceDir, workspace_lock = std::move(workspaceLock),
+               recentProjectPath, openMode, accelerator_preference, batch_accelerator_preference,
                lut_resources     = std::move(lut_resources),
                unpackProjectName = std::move(unpackProjectName)]() mutable {
     struct LoadResult {
@@ -149,7 +153,7 @@ bool ProjectHandler::StartProjectLoad(
       if (mount_scan_worker_ended.valid()) {
         mount_scan_worker_ended.wait();
       }
-      if (old_pipeline && old_project_entered) {
+      if (old_pipeline && save_previous) {
         old_pipeline->Sync();
       }
       // The thumbnail cache index is not part of the project package; flush it for every project.
@@ -160,7 +164,7 @@ bool ProjectHandler::StartProjectLoad(
         }
       }
 
-      if (old_project && old_project_entered && !old_meta.empty()) {
+      if (old_project && save_previous && !old_meta.empty()) {
         old_project->GetSleeveService()->Sync();
         old_project->GetImagePoolService()->SyncWithStorage();
         old_project->SaveProject(old_meta);
@@ -175,7 +179,7 @@ bool ProjectHandler::StartProjectLoad(
           std::filesystem::path snapshot_path;
           if (!package_service->BuildTempDbSnapshotPath(&snapshot_path, &package_error) ||
               !package_service->CreateLiveDbSnapshot(old_project, snapshot_path, &package_error) ||
-              !package_service->WritePackedProject(old_package, old_meta, snapshot_path,
+              !package_service->SaveProjectPackage(old_package, old_meta, snapshot_path,
                                                    &package_error)) {
             std::error_code ec;
             if (!snapshot_path.empty()) {
@@ -193,11 +197,13 @@ bool ProjectHandler::StartProjectLoad(
 
       result->workspace_to_cleanup_ = old_workspace;
 
+      uint64_t opened_package_checksum = 0;
       if (unpackProjectName.has_value()) {
         ProjectPackageService package_service;
         QString               unpack_error;
         if (!package_service.UnpackProjectToWorkspace(packagePath, workspaceDir, *unpackProjectName,
-                                                      &dbPath, &metaPath, &unpack_error)) {
+                                                      &dbPath, &metaPath, &unpack_error,
+                                                      &opened_package_checksum)) {
           const QByteArray err =
               (unpack_error.isEmpty() ? PL_TEXT("Failed to unpack project package.").Render()
                                       : unpack_error)
@@ -207,10 +213,19 @@ bool ProjectHandler::StartProjectLoad(
       }
 
       result->project_   = std::make_shared<ProjectService>(dbPath, metaPath, openMode);
+      if (unpackProjectName) {
+        result->project_->GetProjectPackageService()->SetOpenedPackageChecksum(
+            opened_package_checksum);
+      }
       result->pipeline_             = std::make_shared<PipelineMgmtService>(
-          result->project_->GetStorage(), accelerator_preference, lut_resources);
-      qCInfo(alcedo::diag::appLog, "pipeline.accelerator backend=%s source=active-editor-backend",
-             AcceleratorBackendPreferenceToString(accelerator_preference).data());
+          result->project_->GetStorage(), accelerator_preference, lut_resources,
+          batch_accelerator_preference);
+      qCInfo(alcedo::diag::appLog,
+             "pipeline.accelerator backend=%s batch=%s source=active-editor-backend",
+             AcceleratorBackendPreferenceToString(accelerator_preference).data(),
+             AcceleratorBackendPreferenceToString(
+                 batch_accelerator_preference.value_or(accelerator_preference))
+                 .data());
       result->thumbnail_ = std::make_shared<ThumbnailService>(
           result->project_->GetSleeveService(), result->project_->GetImagePoolService(),
           result->pipeline_, result->project_->GetStorage(), result->project_->GetProjectUUID());
@@ -496,7 +511,8 @@ namespace {
 auto PackageProjectFiles(const std::shared_ptr<ProjectService>& project,
                          const std::filesystem::path&           db_path,
                          const std::filesystem::path&           meta_path,
-                         const std::filesystem::path& package_path, QString* errorOut) -> bool {
+                         const std::filesystem::path& package_path, QString* errorOut,
+                         bool require_current_package = false) -> bool {
   if (!project || db_path.empty() || meta_path.empty() || package_path.empty()) {
     return true;
   }
@@ -514,18 +530,17 @@ auto PackageProjectFiles(const std::shared_ptr<ProjectService>& project,
     return false;
   }
 
-  const bool snapshot_ok = package_service->CreateLiveDbSnapshot(project, snapshot_path, errorOut);
-  if (!snapshot_ok) {
+  const auto remove_snapshot = qScopeGuard([&snapshot_path] {
     std::error_code ec;
     std::filesystem::remove(snapshot_path, ec);
+  });
+  if (!package_service->CreateLiveDbSnapshot(project, snapshot_path, errorOut)) {
     return false;
   }
-
-  const bool packed_ok =
-      package_service->WritePackedProject(package_path, meta_path, snapshot_path, errorOut);
-  std::error_code ec;
-  std::filesystem::remove(snapshot_path, ec);
-  return packed_ok;
+  return require_current_package ? package_service->SaveMaintenanceMarks(package_path, meta_path,
+                                                                         snapshot_path, errorOut)
+                                 : package_service->SaveProjectPackage(package_path, meta_path,
+                                                                       snapshot_path, errorOut);
 }
 
 }  // namespace
@@ -535,9 +550,12 @@ bool ProjectHandler::PackageCurrentProjectFiles(QString* errorOut) const {
   return PackageProjectFiles(project_, db_path_, meta_path_, project_package_path_, errorOut);
 }
 
-auto ProjectHandler::MakeSaveAndPackageJob() const -> std::function<bool(QString*)> {
+auto ProjectHandler::MakeSaveAndPackageJob(bool require_current_package) const
+    -> std::function<bool(QString*)> {
   return [project = project_, db_path = db_path_, meta_path = meta_path_,
-          package_path = project_package_path_, mutex = package_mutex_](QString* errorOut) {
+          package_path = project_package_path_, mutex = package_mutex_,
+          require_current_package](QString* errorOut) {
+    std::lock_guard lock(*mutex);
     if (!project) {
       return false;
     }
@@ -548,8 +566,29 @@ auto ProjectHandler::MakeSaveAndPackageJob() const -> std::function<bool(QString
     } catch (...) {
       return false;
     }
+    return PackageProjectFiles(project, db_path, meta_path, package_path, errorOut,
+                               require_current_package);
+  };
+}
+
+auto ProjectHandler::MakeMaintenanceJob(std::shared_ptr<ProjectMaintenancePackage> operation,
+                                        std::vector<MaintenanceRemoval>            removals,
+                                        std::filesystem::path backup_directory) const
+    -> std::function<void()> {
+  return [project = project_, path = project_package_path_, mutex = package_mutex_,
+          operation = std::move(operation), removals = std::move(removals),
+          journal_directory = editor_journal_directory(),
+          backup_directory  = std::move(backup_directory)] {
     std::lock_guard lock(*mutex);
-    return PackageProjectFiles(project, db_path, meta_path, package_path, errorOut);
+    operation->Apply(project, path, removals, journal_directory, backup_directory);
+  };
+}
+
+auto ProjectHandler::MakeMaintenanceRestoreJob(
+    std::shared_ptr<ProjectMaintenancePackage> operation) const -> std::function<void()> {
+  return [operation = std::move(operation), mutex = package_mutex_] {
+    std::lock_guard lock(*mutex);
+    operation->Restore();
   };
 }
 

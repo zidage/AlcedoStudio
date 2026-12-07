@@ -29,6 +29,7 @@
 #include <ultrahdr_api.h>
 #endif
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/import_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
@@ -38,12 +39,12 @@
 #include "io/image/export_color_profile_config.hpp"
 #include "io/image/export_icc_profile_resolver.hpp"
 #include "io/image/image_writer.hpp"
+#include "support/storage_invariants.hpp"
+#include "support/test_temp_directory.hpp"
 #include "type/supported_file_type.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 #include "utils/string/convert.hpp"
-#include "support/storage_invariants.hpp"
-#include "support/test_temp_directory.hpp"
 
 namespace alcedo {
 namespace {
@@ -225,7 +226,8 @@ TEST_F(ExportServiceTests, ExportOneImage_WritesReadableFile) {
     ProjectService project(db_path_, meta_path_);
     auto           sleeve_service   = project.GetSleeveService();
     auto           image_pool       = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
     auto              paths = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -322,7 +324,8 @@ TEST_F(ExportServiceTests, DISABLED_ExportHdrJpeg_WritesUltraHdrFile) {
     ProjectService project(db_path_, meta_path_);
     auto           sleeve_service   = project.GetSleeveService();
     auto           image_pool       = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
     auto              paths = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -418,7 +421,8 @@ TEST_F(ExportServiceTests, DISABLED_BatchExport_LimitedCount_WritesReadableFiles
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
 
@@ -498,7 +502,8 @@ TEST_F(ExportServiceTests, DISABLED_Manual_KeepExportFiles) {
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              paths = CollectSupportedBatchImportImages(/*max_count=*/2);
@@ -566,12 +571,45 @@ TEST_F(ExportServiceTests, DISABLED_Manual_KeepExportFiles) {
   std::cout << "[Manual Export] Kept export outputs under: " << export_dir_.string() << std::endl;
 }
 
+// #1304: the record of a failed export task. A missing source is a photo record; a Vulkan or AI
+// Denoise text keeps its category; another text is a write failure in the output stages and an
+// export failure in the others. The detail is the task message.
+TEST(ExportErrorRecordTest, CategoryFollowsTheSourceTheKnownTextAndTheStage) {
+  const ErrorRecord missing =
+      ExportErrorRecord(true, "load-source", "ExportService: the source file a.arw does not exist");
+  EXPECT_EQ(missing.category, ErrorCategory::SourceFileMissing);
+  EXPECT_EQ(missing.scope, ErrorScope::Photo);
+  EXPECT_EQ(missing.detail, "ExportService: the source file a.arw does not exist");
+
+  EXPECT_EQ(ExportErrorRecord(false, "render", "vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)")
+                .category,
+            ErrorCategory::DeviceLost);
+  EXPECT_EQ(ExportErrorRecord(false, "render",
+                              "AI Denoise error (model_not_installed): the model is not installed")
+                .category,
+            ErrorCategory::AiDenoiseModelNotInstalled);
+
+  for (const char* stage : {"prepare-output", "encode", "verify", "commit"}) {
+    const ErrorRecord write =
+        ExportErrorRecord(false, stage, "ExportService: output file already exists");
+    EXPECT_EQ(write.category, ErrorCategory::FileWriteFailed) << stage;
+    EXPECT_EQ(write.scope, ErrorScope::Function) << stage;
+    EXPECT_TRUE(write.retry_possible) << stage;
+  }
+  for (const char* stage : {"prepare-name", "prepare-recipe", "render", ""}) {
+    EXPECT_EQ(ExportErrorRecord(false, stage, "Unknown export error").category,
+              ErrorCategory::ExportFailed)
+        << stage;
+  }
+}
+
 // Enqueue needs a recipe and a committed history; an explicit output color that is not valid is
 // refused. A refused task is not queued.
 TEST_F(ExportServiceTests, EnqueueRefusesTasksThatCannotResolveTheirCommittedState) {
   ProjectService project(db_path_, meta_path_);
   ExportService  export_service(project.GetSleeveService(), project.GetImagePoolService(),
-                                std::make_shared<PipelineMgmtService>(project.GetStorage()));
+                                std::make_shared<PipelineMgmtService>(
+                                   project.GetStorage(), test::kDefaultDocumentRenderBackend));
   ExportTask     task;
   task.sleeve_id_       = 987654;
   task.options_.format_ = ImageFormatType::JPEG;
@@ -596,7 +634,8 @@ TEST_F(ExportServiceTests, MissingPhotosFailAloneAndTheRunExportsTheOtherPhotos)
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   const auto        fixtures = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -764,7 +803,8 @@ TEST_F(ExportServiceTests, ReexportedRasterUsesExportProfileNotSourceIcc) {
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              import_job = std::make_shared<ImportJob>();
   std::promise<ImportResult> import_done;
@@ -819,7 +859,8 @@ TEST_F(ExportServiceTests, ExportPixelsAndIccUseTheSameRecipeColorConfiguration)
   ProjectService project(db_path_, meta_path_);
   auto           sleeve_service   = project.GetSleeveService();
   auto           image_pool       = project.GetImagePoolService();
-  auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              import_job = std::make_shared<ImportJob>();
   std::promise<ImportResult> import_done;

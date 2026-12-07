@@ -268,10 +268,14 @@ class EditorParameterCatalog {
                                                   const EditorParameterSource& source)
       -> std::optional<double>;
 
-  /// The EOTF choices of the display transform for @p encoding_space, in menu order. Empty for
-  /// a space that is not an `odt.encoding_space` option.
-  [[nodiscard]] static auto OdtEotfOptions(std::string_view encoding_space)
-      -> std::span<const EditorParameterOption>;
+  /**
+   * @brief True when the display transform reads `odt.peak_luminance` for @p encoding_eotf.
+   *
+   * The EOTF class HDR of the ALDRT plan, section 2.4: `st2084`, `hlg`, and `linear`. The panel
+   * enables Peak Luminance for them only, and `editor.catalog` lists them as
+   * `peak_luminance_eotfs`.
+   */
+  [[nodiscard]] static auto OdtEotfReadsPeakLuminance(std::string_view encoding_eotf) -> bool;
 
   /// Film Grain strength in UI percent that a change to method `film_print` writes when the
   /// stored strength is 0: the datasheet granularity of the film.

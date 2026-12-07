@@ -7,6 +7,7 @@ param(
     [string]$InstallDir = "$PSScriptRoot\..\build\install",
     [string]$CudaBinDir = "$env:CUDA_PATH\bin",
     [switch]$SkipOpenCLAssetCheck,
+    [switch]$SkipVulkanAssetCheck,
     [switch]$RequireFilmPrintResources
 )
 
@@ -150,6 +151,43 @@ if (-not $SkipOpenCLAssetCheck) {
     }
 }
 
+if (-not $SkipVulkanAssetCheck) {
+    # Vulkan is the Windows default backend (#1036, VK19). The kernel folder next to the executable
+    # must have its asset list: without it the application reads the kernel folder of the build
+    # computer, which a user PC does not have.
+    Assert-File (Join-Path $binDir 'VulkanContext.dll')
+    $vulkanKernelDir = Join-Path $binDir 'vulkan'
+    Assert-File (Join-Path $vulkanKernelDir 'runtime-assets.sha256')
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.spv'
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.kernels'
+
+    # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
+    $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
+    if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
+        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it uses the OpenCL fallback." -ForegroundColor Yellow
+    } else {
+        $gpuCheck = Join-Path $binDir 'alcedo-gpu-check.exe'
+        Assert-File $gpuCheck
+        $savedGpuPath = $env:Path
+        try {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            # stdout only: Windows PowerShell 5.1 turns redirected stderr lines into errors under Stop.
+            $vulkanOutput = & $gpuCheck --vulkan
+            $vulkanExit = $LASTEXITCODE
+        } finally {
+            $env:Path = $savedGpuPath
+        }
+        $vulkanText = ($vulkanOutput | Out-String)
+        if ($vulkanExit -ne 0) { throw "Installed Vulkan kernel check failed: $vulkanText" }
+        # The check must have read the packaged folder, not the build folder of this computer.
+        $expectedFolder = "kernels=$vulkanKernelDir"
+        if ($vulkanText.IndexOf($expectedFolder, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Installed Vulkan kernel check did not use the packaged kernel folder ($expectedFolder): $vulkanText"
+        }
+        Write-Host (($vulkanText -split "`n") | Where-Object { $_ -match 'Vulkan device=|gpu.kernels.ok' })
+    }
+}
+
 $exeIconScript = Join-Path $PSScriptRoot 'verify_windows_exe_icon.ps1'
 $committedIco = (Resolve-Path -LiteralPath (
     Join-Path $PSScriptRoot '..\alcedo_studio\src\config\ICON\alcedo_icon.ico'
@@ -188,6 +226,22 @@ Assert-FileContains `
 Assert-FileContains `
     -Path (Join-Path $noticeDir 'QuickQanava-bezier-LICENSE.txt') `
     -Needle 'Permission is hereby granted'
+
+Assert-FileContains -Path (Join-Path $binDir 'NOTICE') -Needle 'Tabler Icons'
+Assert-FileContains -Path (Join-Path $binDir 'THIRD_PARTY_NOTICE.txt') -Needle 'Tabler Icons'
+Assert-FileContains `
+    -Path (Join-Path $binDir 'THIRD_PARTY_NOTICE.txt') `
+    -Needle 'third_party_licenses/Tabler-Icons-LICENSE.txt'
+Assert-FileContains -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') -Needle 'MIT License'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'Copyright (c) 2020-2026 Pawe'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'The above copyright notice and this permission notice shall be included'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'THE SOFTWARE IS PROVIDED "AS IS"'
 
 $mainExe = Join-Path $binDir 'alcedo_main.exe'
 $qmlStdoutPath = Join-Path $installRoot 'qml_import_probe_stdout.txt'

@@ -58,9 +58,9 @@ inline constexpr std::array<std::string_view, 30> kFilmNegativeIds = {
 
 /// Print material `negative_scan` (lab step P14): no print. It selects the Negative Scan form of
 /// FP6: a virtual film scanner reads the negative, a straight-line inversion with one gamma per
-/// medium about the grey of the balance light of the stock makes the positive, and the OpenDRT of
-/// the document shows it. The stock bundle names it in its metadata `negative_scan`, not in its list
-/// of print materials.
+/// medium about the grey of the balance light of the stock makes the positive, and ALDRT shows it
+/// with the ALDRT values and the encoding of the document. The stock bundle names it in its
+/// metadata `negative_scan`, not in its list of print materials.
 inline constexpr std::string_view kFilmNegativeScanId = "negative_scan";
 
 /// Print material identifiers. The first is @ref kFilmNegativeScanId; the others are the print

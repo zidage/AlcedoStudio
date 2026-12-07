@@ -10,6 +10,8 @@
 #pragma once
 
 #include <QColor>
+#include <QPoint>
+#include <QRect>
 #include <QSize>
 #include <algorithm>
 #include <array>
@@ -20,6 +22,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,6 +152,8 @@ struct ImportedPhoto {
   FramePresentationMode       mode    = FramePresentationMode::FullFrame;
   ResolvedRenderGeometry      geometry{};
   int                         slot = -1;
+  /// The native handle of the imported queue slot; the adapter learns of its release.
+  std::uintptr_t              native = 0;
   std::shared_ptr<const void> owner{};
 };
 
@@ -206,15 +211,25 @@ class ViewportCompositeFixture : public CoverageChannelTest {
                  const ViewportCompositeUniforms& uniforms,
                  ViewportCompositeOutcome* outcome = nullptr, ViewportCompositePass* pass = nullptr)
       -> std::vector<float> {
+    const QRect                           whole(QPoint(0, 0), size);
+    const ViewportCompositePass::SlotDraw slot{textures, uniforms, whole, whole};
+    return CompositeSlots(size, std::span<const ViewportCompositePass::SlotDraw>(&slot, 1), outcome,
+                          pass);
+  }
+
+  /// Draw the photo slots @p slot_draws in one render pass of @p pass (the production pass by
+  /// default) into an RGBA32F render target of @p size and read it back, top row first.
+  auto CompositeSlots(QSize size, std::span<const ViewportCompositePass::SlotDraw> slot_draws,
+                      ViewportCompositeOutcome* outcome = nullptr,
+                      ViewportCompositePass*    pass    = nullptr) -> std::vector<float> {
     auto&              target         = TargetOfSize(size);
     QRhiCommandBuffer* command_buffer = nullptr;
     if (rhi_->beginOffscreenFrame(&command_buffer) != QRhi::FrameOpSuccess) {
       ADD_FAILURE() << "beginOffscreenFrame failed";
       return {};
     }
-    const auto result =
-        (pass != nullptr ? *pass : pass_)
-            .Record(rhi_.get(), command_buffer, target.render_target, textures, uniforms);
+    const auto result = (pass != nullptr ? *pass : pass_)
+                            .Record(rhi_.get(), command_buffer, target.render_target, slot_draws);
     if (outcome != nullptr) {
       *outcome = result;
     }
@@ -323,15 +338,20 @@ class ViewportCompositeFixture : public CoverageChannelTest {
     if (UsesQueuedTargets()) {
       const auto frame = viewport_->present_queue()->ConsumeNewestReady(role, epoch, image);
       if (frame.has_value()) {
+        // Vulkan: the import layout and the ownership acquire of the adapter (phase VK18).
+        const int layout = adapter_->ImportedNativeLayout();
         photo.texture =
             rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame->slot.width, frame->slot.height), 1);
-        EXPECT_TRUE(
-            photo.texture->createFrom({static_cast<quint64>(frame->slot.native.native_handle), 0}));
+        EXPECT_TRUE(photo.texture->createFrom(
+            {static_cast<quint64>(frame->slot.native.native_handle), layout}));
+        EXPECT_TRUE(adapter_->NoteRendererImport(frame->slot.native.native_handle))
+            << adapter_->lastError();
         photo.width    = frame->slot.width;
         photo.height   = frame->slot.height;
         photo.mode     = frame->slot.presentation_mode;
         photo.geometry = frame->slot.geometry;
         photo.slot     = frame->slot.index;
+        photo.native   = frame->slot.native.native_handle;
       }
     } else {
       auto frames = viewport_->frameSink()->DrainPendingImportedFrames(epoch, image);
@@ -361,8 +381,10 @@ class ViewportCompositeFixture : public CoverageChannelTest {
       if (g_backend == EditorBackend::OpenCl) {
         FinishOpenGlBeforeOpenClSharedTextureReuse();
       }
+      adapter_->NoteRendererRelease(photo.native);
       viewport_->present_queue()->CompleteRendererRead(photo.slot);
-      photo.slot = -1;
+      photo.slot   = -1;
+      photo.native = 0;
     }
     photo.owner.reset();
   }

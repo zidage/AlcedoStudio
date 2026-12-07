@@ -14,12 +14,13 @@
 #include <opencv2/imgproc.hpp>
 #include <vector>
 
-#include "support/render_snapshot_source.hpp"
+#include "../support/default_document_with_method.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
 #include "image/image_buffer.hpp"
 #include "renderer/pipeline_scheduler.hpp"
+#include "support/render_snapshot_source.hpp"
 
 namespace alcedo {
 namespace {
@@ -79,7 +80,8 @@ auto CiRawFixturePath() -> std::filesystem::path {
 }
 
 auto MakeDefaultDocument() -> std::shared_ptr<PipelineDocument> {
-  return std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  return std::make_shared<PipelineDocument>(
+      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
 }
 
 auto RenderBlocking(RenderType render_type, std::vector<uint8_t> raw_bytes)

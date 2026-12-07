@@ -19,6 +19,7 @@
 
 #include "app/image_pool_service.hpp"
 #include "app/pipeline_service.hpp"
+#include "edit/pipeline/pipeline_accelerator.hpp"
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
 #include "image/image.hpp"
@@ -41,11 +42,12 @@ inline auto HashMatRows(const cv::Mat& mat) -> uint64_t {
   return hash;
 }
 
-/// Render the committed history of @p element_id at 512 px on the batch executor and hash the
-/// host pixels. Returns 0 after a test failure.
+/// Render the committed history of @p element_id at 512 px on a batch executor of @p backend and
+/// hash the host pixels. Returns 0 after a test failure. A document with ALDRT, the default method,
+/// renders on Vulkan only (aldrt_display_transform_plan.md, phase AL4).
 inline auto RenderCommittedElementHash(PipelineMgmtService& pipelines, ImagePoolService& pool,
-                                       sl_element_id_t element_id, image_id_t image_id)
-    -> uint64_t {
+                                       sl_element_id_t element_id, image_id_t image_id,
+                                       AcceleratorBackendPreference backend) -> uint64_t {
   auto image = pool.Read<std::shared_ptr<Image>>(
       image_id, [](const std::shared_ptr<Image>& img) { return img; });
   if (image == nullptr) {
@@ -71,6 +73,7 @@ inline auto RenderCommittedElementHash(PipelineMgmtService& pipelines, ImagePool
   }
   auto                         input    = std::make_shared<ImageBuffer>(std::move(*bytes));
   auto                         executor = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+  executor->SetAcceleratorBackendPreference(backend);
   std::shared_ptr<ImageBuffer> result;
   {
     std::unique_lock<std::mutex> render_lock(executor->GetRenderLock());

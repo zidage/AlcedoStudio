@@ -892,7 +892,7 @@ TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDe
   queue.InvalidateSessionEpoch(1, 42);
   queue.SetConsumerAvailable(true);
 
-  const auto occupy_layer = [&](FrameRole role, std::uintptr_t handle) {
+  const auto write_frame = [&](FrameRole role, std::uintptr_t handle) {
     constexpr int width    = 1600;
     constexpr int height   = 900;
     const auto    prepared = queue.PrepareWrite(width, height, 1, 42);
@@ -911,6 +911,9 @@ TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDe
     FramePreviewMetadata metadata{};
     metadata.frame_role = role;
     queue.NotifyReady(prepared.slot_index, FramePresentationMode::ViewportTransformed, metadata);
+  };
+  const auto occupy_layer = [&](FrameRole role, std::uintptr_t handle) {
+    write_frame(role, handle);
     const auto consumed = queue.ConsumeNewestReady(role, 1, 42);
     EXPECT_TRUE(consumed.has_value());
     return consumed ? consumed->slot.index : -1;
@@ -922,8 +925,10 @@ TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDe
   ASSERT_GE(interactive_slot, 0);
   ASSERT_GE(quality_slot, 0);
   ASSERT_GE(detail_slot, 0);
+  // A quality frame waits for the next scene-graph pass in the remaining slot.
+  write_frame(FrameRole::QualityBase, 4);
 
-  // Three persistent renderer layers occupy the fixed three-slot queue.
+  // The persistent renderer layers and the waiting frame occupy every slot of the queue.
   EXPECT_FALSE(queue.PrepareWrite(1600, 900, 1, 42).ok);
 
   // synchronize() now performs this release as soon as the view ROI differs.
@@ -1125,6 +1130,127 @@ TEST(EditorOverlayInteractionTest, ViewChangeReportedForZoomPanDetailAndResize) 
   controller.setViewportMetrics(1024, 768, 1.0);
   ASSERT_FALSE(spy.empty());
   EXPECT_EQ(last_kind(), static_cast<int>(EditorInteractionController::ViewChangeKind::Resize));
+}
+
+namespace {
+
+void ExpectRectNear(const QRectF& actual, const QRectF& expected, const char* label) {
+  constexpr double kTolerance = 1.0e-4;
+  EXPECT_NEAR(actual.x(), expected.x(), kTolerance) << label;
+  EXPECT_NEAR(actual.y(), expected.y(), kTolerance) << label;
+  EXPECT_NEAR(actual.width(), expected.width(), kTolerance) << label;
+  EXPECT_NEAR(actual.height(), expected.height(), kTolerance) << label;
+}
+
+}  // namespace
+
+// Navigator card (#1379): the visible part of the photograph in image UV.
+TEST(EditorOverlayInteractionTest, VisibleImageRectFollowsZoomPanAndTheRenderReference) {
+  EditorInteractionController controller;
+  QSignalSpy spy(&controller, &EditorInteractionController::visibleImageRectChanged);
+  ASSERT_TRUE(spy.isValid());
+  EXPECT_TRUE(controller.visibleImageRect().isEmpty());  // No frame yet.
+
+  controller.setViewportMetrics(800, 600, 1.5);
+  ConfigureImage(controller, 4000, 3000);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.0, 0.0, 1.0, 1.0), "fit");
+  EXPECT_GE(spy.count(), 1);
+
+  controller.applyViewTransformForTest(2.0f, 0.0f, 0.0f);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.25, 0.25, 0.5, 0.5), "zoomed");
+
+  // A pan past the edge is clamped: the view shows the left half.
+  controller.applyViewTransformForTest(2.0f, 10.0f, 0.0f);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.0, 0.25, 0.5, 0.5), "left edge");
+
+  // A wide photograph is letterboxed: at 2x it still shows more than half of its height.
+  controller.applyViewTransformForTest(1.0f, 0.0f, 0.0f);
+  controller.setRenderReferenceSize(4000, 2000);
+  controller.applyViewTransformForTest(2.0f, 0.0f, 0.0f);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.25, 0.125, 0.5, 0.75), "wide");
+
+  // A rotation to portrait (or a portrait crop) changes the render reference; the rect follows.
+  const int before = spy.count();
+  controller.setRenderReferenceSize(3000, 4000);
+  EXPECT_GT(spy.count(), before);
+  const double half_u = 0.5 / (2.0 * (0.75 / (800.0 / 600.0)));
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.5 - half_u, 0.25, 2.0 * half_u, 0.5),
+                 "portrait");
+}
+
+TEST(EditorOverlayInteractionTest, CenterOnImagePointPansAndClampsAtTheEdges) {
+  EditorInteractionController controller;
+  controller.setViewportMetrics(800, 600, 1.0);
+  ConfigureImage(controller, 4000, 3000);
+
+  // At fit the whole photograph is visible: nothing moves.
+  controller.centerOnImagePoint(0.1, 0.1);
+  EXPECT_FLOAT_EQ(controller.panX(), 0.0f);
+  EXPECT_FLOAT_EQ(controller.panY(), 0.0f);
+
+  controller.applyViewTransformForTest(4.0f, 0.0f, 0.0f);
+  controller.centerOnImagePoint(0.375, 0.625);
+  EXPECT_FLOAT_EQ(controller.zoom(), 4.0f);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.25, 0.5, 0.25, 0.25), "centered");
+
+  controller.centerOnImagePoint(0.0, 1.0);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.0, 0.75, 0.25, 0.25), "corner");
+
+  controller.setInteractionEnabled(false);
+  controller.centerOnImagePoint(0.5, 0.5);
+  ExpectRectNear(controller.visibleImageRect(), QRectF(0.0, 0.75, 0.25, 0.25), "disabled");
+}
+
+TEST(EditorOverlayInteractionTest, NavigatorWheelZoomsAboutThePointer) {
+  EditorInteractionController controller;
+  controller.setViewportMetrics(800, 600, 1.0);
+  ConfigureImage(controller, 4000, 3000);
+
+  // An on-screen point keeps its place in the viewport.
+  const QPointF anchor = controller.imageUvToItemPoint(0.75, 0.4);
+  controller.zoomAtImagePoint(0.75, 0.4, 120);
+  EXPECT_NEAR(controller.zoom(), ViewTransformController::kWheelZoomStep, 1.0e-4f);
+  const QPointF after = controller.imageUvToItemPoint(0.75, 0.4);
+  EXPECT_NEAR(after.x(), anchor.x(), 1.0e-2);
+  EXPECT_NEAR(after.y(), anchor.y(), 1.0e-2);
+
+  // An off-screen point becomes the center of the view.
+  controller.applyViewTransformForTest(4.0f, 0.0f, 0.0f);
+  controller.zoomAtImagePoint(0.8, 0.2, 120);
+  const QRectF rect = controller.visibleImageRect();
+  EXPECT_NEAR(rect.center().x(), 0.8, 1.0e-4);
+  EXPECT_NEAR(rect.center().y(), 0.2, 1.0e-4);
+
+  // Zooming out past fit lands at fit, centered.
+  controller.zoomAtImagePoint(0.8, 0.2, -120 * 40);
+  EXPECT_FLOAT_EQ(controller.zoom(), ViewTransformController::kMinInteractiveZoom);
+  EXPECT_FLOAT_EQ(controller.panX(), 0.0f);
+  EXPECT_FLOAT_EQ(controller.panY(), 0.0f);
+}
+
+// A box drag is one view input sequence: the detail render waits for the end of the drag.
+TEST(EditorOverlayInteractionTest, NavigatorDragRoutesOneDetailRefreshAfterTheDrag) {
+  EditorInteractionController controller;
+  controller.setViewportMetrics(800, 600, 1.0);
+  ConfigureImage(controller, 4000, 3000);
+  controller.applyViewTransformForTest(4.0f, 0.0f, 0.0f);
+  QTest::qWait(200);
+  QSignalSpy change_spy(&controller, &EditorInteractionController::viewChangeReported);
+  ASSERT_TRUE(change_spy.isValid());
+
+  controller.beginViewInputSequence();
+  for (int i = 0; i < 5; ++i) {
+    controller.centerOnImagePoint(0.3 + 0.05 * i, 0.5);
+  }
+  QTest::qWait(200);
+  EXPECT_EQ(change_spy.count(), 0);
+
+  controller.finishViewInputSequence();
+  QTest::qWait(200);
+  QCoreApplication::processEvents();
+  ASSERT_EQ(change_spy.count(), 1);
+  EXPECT_EQ(change_spy.takeLast().at(0).toInt(),
+            static_cast<int>(EditorInteractionController::ViewChangeKind::DetailRefresh));
 }
 
 }  // namespace alcedo::editor_rhi

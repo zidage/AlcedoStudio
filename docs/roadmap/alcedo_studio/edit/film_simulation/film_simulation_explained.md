@@ -47,7 +47,7 @@ flowchart LR
     E --> I["反转片<br/>看片台"]
     G --> J["Rec. 709 SDR"]
     I --> J
-    H --> K["OpenDRT<br/>（SDR 或 HDR）"]
+    H --> K["ALDRT<br/>（SDR 或 HDR）"]
 ```
 
 ![同一张照片在各阶段的样子](https://github.com/zidage/alcedo-film-lab/raw/main/docs/images/stages.jpg)
@@ -161,7 +161,7 @@ flowchart LR
 - **产品默认调色。** RAW 文档的默认调色是曝光 +1.5 EV、对比度 15、饱和度 1.3，位于胶片之前。从其他方法切换到 Film Print 时，如果饱和度
   仍是导入时的默认值，同一个历史批次把它写成 1.0（实验室 U80），一次撤销同时恢复两者。
 - **入口色域压缩。** 印放和反转片形式在入口使用 ACES Reference Gamut Compression（RGC，把 AP1 之外的颜色压回色域边界，规则
-  `entry_reference_gamut_compression`），与其他 DRT 方法相同。Negative Scan 的入口直接进入 FP1，它的输出之后交给 OpenDRT。
+  `entry_reference_gamut_compression`），与其他 DRT 方法相同。Negative Scan 的入口直接进入 FP1，它的输出之后交给 ALDRT。
 - **后续步骤。** Clarity、Sharpen、Film Grain 在 Film Print 之后运行。选中 Film Print 时，调度跳过原有的 Halation 算子
   （`drt_post_schedule.cpp`），光晕由胶片模型按感光层计算。
 
@@ -441,7 +441,7 @@ B 段采用幂 2 轴的依据：均匀轴在 +5 档附近（染料量趋于零�
 | 3. 反相 | `generic_density_inversion`、`medium_light_cast` | `x = contrast × ((D - D_aim) / γ + δ) + shift` | γ、δ：介质；D_aim：片种 |
 | 4. 正像 | | `E = 0.18 × 10^x` | |
 | 5. 黑点 | `black_at_film_base` | `E' = 0.18 (E - b E_base) / (0.18 - b E_base)`，负值取 0 | 片基 |
-| 6. 显示 | | E' 作为线性 AP1 交给文档的 OpenDRT（0.18 映射为 0.18），可输出 HDR | |
+| 6. 显示 | | E' 作为线性 AP1 交给 ALDRT，使用文档的 ALDRT 值和编码（0.18 映射为 Mid Grey），可输出 HDR | |
 
 - **γ 按介质取一组**（照相：0.562、0.559、0.620；电影：0.478、0.546、0.528），是该介质片种池（照相：Portra 160/400/800、Ektar 100、Gold 200、C200；
   电影：5203、5207、5213、5219）在 18 % 灰处斜率的平均。反相因此是一条直线，**片种的趾部、肩部、交叉和反差全部保留**，它们正是片种的性格。
@@ -486,7 +486,7 @@ B 段采用幂 2 轴的依据：均匀轴在 +5 档附近（染料量趋于零�
   自动颜色。QualityBase 只保存传感器结果和预扫描（`kFilmScanPrescanPort`）；预扫描尺寸固定，不会替换交互帧的高细节结果。参数确定、撤销和重做
   只渲染 QualityBase 和细节补丁，因此细节补丁读取 QualityBase 的预扫描。
 - 选择 Negative Scan 时同时选择 As Shot（`OdtConstrain`），一次撤销恢复两者。
-- Negative Scan 的链：FP1 到 FP5（与印放相同），然后扫描、反相、OpenDRT（`ScanDisplayKernel` 调用 `DrtDisplayPixel`）。
+- Negative Scan 的链：FP1 到 FP5（与印放相同），然后扫描、反相、ALDRT（`ScanDisplayKernel` 调用 `DrtDisplayPixel`）。ALDRT 只有 Vulkan 实现，Metal、OpenCL 和 CUDA 对 Negative Scan 报告 `ALDRT is not implemented on <backend>.`。
 
 ### 4.8 输出 C：反转片与看片台
 
@@ -542,7 +542,7 @@ DrtPostExecutor::Execute -> CudaDrtOps::DispatchFilmPrint -> RecordCudaFilmPrint
   -> DisplayKernel                                    FP6
 ```
 
-Negative Scan 的最后一步是 `ScanDisplayKernel`：读扫描仪表、反相，然后调用 OpenDRT 的 `DrtDisplayPixel`。
+Negative Scan 的最后一步是 `ScanDisplayKernel`：读扫描仪表、反相，然后用 ALDRT 调用 `DrtDisplayPixel`。
 
 ### 5.3 规范结果与视口
 
@@ -603,7 +603,7 @@ Negative Scan 另有两组控件：
 - **Negative Scan：** Auto Color（off、neutral、warm、cool，默认 neutral）、Auto Color Strength（0 到 1，默认 0.5）、Auto Density（0 到 1，默认 0；把整帧的平均水平移向灰的份额）、
   Scan Contrast（0.5 到 1.5，默认 1）、Scan Exposure（±3 档）、Cyan/Magenta/Yellow（±0.3，log10）、Black at Film Base（0 到 1.5，默认 1）。
 - **Scanner：** 三个波段中心（红 600 到 720 nm、绿 500 到 590 nm、蓝 400 到 490 nm）、带宽（10 到 120 nm，默认 40）、扫描仪光源（halogen 或 equal energy）。
-- 另外显示 OpenDRT 的预设和 Color & Encoding 区。
+- 另外显示 ALDRT 区（7 个 ALDRT 滑块，每个是独立的字段）和 Color & Encoding 区。
 
 数据规则：
 

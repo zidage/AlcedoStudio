@@ -31,6 +31,7 @@
 #include "ui/alcedo_main/album_backend/album_section_model.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/library_selection.hpp"
 #include "ui/alcedo_main/album_backend/library_selection_marks.hpp"
 #include "ui/alcedo_main/album_backend/search_controller.hpp"
@@ -174,6 +175,9 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
 
   [[nodiscard]] auto thumbs() -> ThumbnailManager& { return thumbs_; }
   [[nodiscard]] auto thumbs() const -> const ThumbnailManager& { return thumbs_; }
+  /// The receiver of the error records of the thumbnail renders (#1299); null in tests.
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
+  [[nodiscard]] auto error_records() const -> ErrorRecordService* { return error_records_; }
   [[nodiscard]] auto selection() -> LibrarySelection* { return &selection_; }
   [[nodiscard]] auto selection() const -> const LibrarySelection* { return &selection_; }
   [[nodiscard]] auto selection_marks() -> LibrarySelectionMarks* { return &selection_marks_; }
@@ -492,6 +496,7 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   StatsEngine*       stats_   = nullptr;
 
   ThumbnailManager    thumbs_;
+  QPointer<ErrorRecordService>             error_records_;
   /// The destination of the display window; null without a window.
   QPointer<WindowDisplayDestination>       display_source_;
   QMetaObject::Connection                  display_connection_;

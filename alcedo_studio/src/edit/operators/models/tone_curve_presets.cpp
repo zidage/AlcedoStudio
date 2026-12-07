@@ -23,10 +23,13 @@ inline constexpr std::array<CurvePoint, 12> kFilmLikePointsBeforeShoulder{{{0.00
 inline constexpr std::array<CurvePoint, 13> kFilmLikePointsBeforeToe{{{0.00000f, 0.14493f}, {0.24811f, 0.26545f}, {0.28192f, 0.28731f}, {0.32285f, 0.32092f}, {0.36954f, 0.36613f}, {0.41359f, 0.41359f}, {0.50517f, 0.53603f}, {0.57179f, 0.64589f}, {0.59180f, 0.68831f}, {0.63221f, 0.76256f}, {0.66469f, 0.79612f}, {0.71636f, 0.84267f}, {1.00000f, 0.95434f}}};
 // #910, before the points placed by hand of #914.
 inline constexpr std::array<CurvePoint, 13> kFilmLikePointsBeforeHandShape{{{0.00000f, 0.00000f}, {0.17357f, 0.21516f}, {0.28192f, 0.28731f}, {0.32285f, 0.32092f}, {0.36954f, 0.36613f}, {0.41359f, 0.41359f}, {0.50517f, 0.53603f}, {0.57179f, 0.64589f}, {0.59180f, 0.68831f}, {0.63221f, 0.76256f}, {0.66469f, 0.79612f}, {0.71636f, 0.84267f}, {1.00000f, 0.95434f}}};
+// #914, before the shoulder of Kodak 2383.
+inline constexpr std::array<CurvePoint, 7> kClDigitalPointsBefore2383Shoulder{{{0.00000f, 0.00000f}, {0.18528f, 0.14532f}, {0.41359f, 0.41359f}, {0.52774f, 0.57341f}, {0.64190f, 0.76176f}, {0.78459f, 0.88733f}, {1.00000f, 0.95434f}}};
 // clang-format on
 
-const std::array<std::span<const CurvePoint>, 3> kClDigitalEarlierPoints{
-    kFilmLikePointsBeforeShoulder, kFilmLikePointsBeforeToe, kFilmLikePointsBeforeHandShape};
+const std::array<std::span<const CurvePoint>, 4> kClDigitalEarlierPoints{
+    kFilmLikePointsBeforeShoulder, kFilmLikePointsBeforeToe, kFilmLikePointsBeforeHandShape,
+    kClDigitalPointsBefore2383Shoulder};
 
 const std::array<ToneCurvePreset, 8> kPresets{{
     {"linear", "Linear", "", kLinearPoints},

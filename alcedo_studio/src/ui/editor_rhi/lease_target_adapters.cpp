@@ -529,6 +529,8 @@ auto MakeLeaseTargetAdapter(EditorBackend backend) -> std::unique_ptr<ILeaseTarg
       return std::make_unique<OpenClOpenGlLeaseAdapter>();
     case EditorBackend::Metal:
       return std::make_unique<UnsupportedLeaseTargetAdapter>(backend);
+    case EditorBackend::Vulkan:
+      return std::make_unique<VulkanLeaseAdapter>();
   }
   return std::make_unique<UnsupportedLeaseTargetAdapter>(backend);
 }
@@ -555,6 +557,9 @@ auto ProducerAcquireWritable(const WritableTargetLease& lease) -> bool {
     return false;
 #endif
   }
+  if (lease.writable_kind == LeaseWritableResourceKind::VulkanImage) {
+    return VulkanProducerWaitReusable(lease.writable_resource);
+  }
   return lease.writable_resource != 0;
 }
 
@@ -570,6 +575,14 @@ auto ProducerReleaseWritable(const WritableTargetLease& lease) -> bool {
 #else
     return false;
 #endif
+  }
+  return true;
+}
+
+auto ProducerWritableIdle(LeaseWritableResourceKind kind, std::uintptr_t writable_resource)
+    -> bool {
+  if (kind == LeaseWritableResourceKind::VulkanImage) {
+    return VulkanProducerWritableIdle(writable_resource);
   }
   return true;
 }

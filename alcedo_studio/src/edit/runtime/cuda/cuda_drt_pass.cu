@@ -56,6 +56,10 @@ struct CudaDrtOps {
 
   static constexpr const char* kErrorPrefix = "ExecuteCudaDrt";
   static constexpr bool        kImplementsFilmPrint = true;
+  /// ALDRT has a Vulkan implementation only: a document with ALDRT (or Negative Scan through
+  /// ALDRT) fails with "ALDRT is not implemented on CUDA." before any GPU start.
+  static constexpr bool        kImplementsAldrt     = false;
+  static constexpr const char* kBackendName         = "CUDA";
 
   static void DispatchFilmGrain(CudaRenderDevice& device, const FrameSceneBinding& src,
                                 const FrameSceneBinding& dst, const FilmGrainPlan& grain,

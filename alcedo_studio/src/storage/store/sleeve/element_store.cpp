@@ -957,6 +957,31 @@ void ElementStore::RemoveElementBatchRows(
     }
   }
 
+  RemoveElementBatchRows(conn, file_ids, folder_ids, element_ids);
+}
+
+void ElementStore::RemoveFilesInTransaction(duckorm::Connection&             conn,
+                                            std::span<const sl_element_id_t> file_ids) {
+  RemoveElementBatchRows(conn, file_ids, {}, file_ids);
+}
+
+void ElementStore::MergeFileAlbumMembershipsInTransaction(duckorm::Connection& conn,
+                                                          sl_element_id_t      duplicate_id,
+                                                          sl_element_id_t      retained_id) {
+  duckorm::execute(conn, duckorm::expr::raw(std::format(
+                             "INSERT INTO FolderContent SELECT folder_id,{} FROM FolderContent "
+                             "WHERE element_id={} ON CONFLICT DO NOTHING",
+                             retained_id, duplicate_id)));
+  duckorm::execute(conn, duckorm::expr::raw(std::format(
+                             "UPDATE Element SET ref_count=(SELECT count(*) FROM FolderContent "
+                             "WHERE element_id={0}) WHERE id={0}",
+                             retained_id)));
+}
+
+void ElementStore::RemoveElementBatchRows(duckorm::Connection&             conn,
+                                          std::span<const sl_element_id_t> file_ids,
+                                          std::span<const sl_element_id_t> folder_ids,
+                                          std::span<const sl_element_id_t> element_ids) {
   FolderMapper folder_mapper(conn);
   if (!file_ids.empty()) {
     DeleteSemanticAndAiRowsForFiles(conn, file_ids);

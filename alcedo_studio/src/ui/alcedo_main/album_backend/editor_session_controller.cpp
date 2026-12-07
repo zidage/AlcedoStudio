@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <exception>
 #include <optional>
+#include <utility>
 
 #include "app/editor_adjustment_context.hpp"
 #include "app/editor_panel_projection.hpp"
@@ -42,6 +43,7 @@ namespace {
 constexpr auto   kFilmstripCollapsedKey          = "editor/filmstripCollapsed";
 constexpr auto   kFilmstripExpandedHeightKey     = "editor/filmstripExpandedHeight";
 constexpr auto   kActiveAdjustmentPanelKey       = "editor/activeAdjustmentPanel";
+constexpr auto   kColorProbeEnabledKey           = "editor/colorProbeEnabled";
 // Floor matches the default expanded dock (minimum scale = current proportion).
 // Ceiling is intentionally high: QML clamps live drag to ≤ 50% of the window.
 // 168 px leaves an unobstructed thumbnail of about 80 px above the two caption lines (stars and
@@ -118,9 +120,43 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   connect(&actions_, &EditorActionAvailabilityModel::AvailabilityChanged, this,
           &EditorSessionController::ActionAvailabilityChanged);
   scope_controller_ = std::make_unique<EditorScopeController>(this);
+  // The card types whose kernels the scope analyzer has (#1379): every backend has the histogram
+  // and the waveform; the Navigator's Overview is in Vulkan and Metal.
+  inspect_cards_    = std::make_unique<EditorInspectCardsModel>(
+      EditorInspectCardsModel::TypesForScopeMask(scope_controller_->supported_scope_mask()), this);
+  // Each photo slot has a scope tap (#1379 step 5); the cards give the mask of each slot.
+  const auto apply_scope_masks = [this]() {
+    for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+      scope_controller_->SetScopeMask(inspect_cards_->TargetScopeMask(slot), slot);
+    }
+  };
+  apply_scope_masks();
+  connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
+          apply_scope_masks);
+  // The color probe (#1388): the model owns the samples, the scope controller reads their values
+  // from the staged frames. A change of image removes the samples.
+  color_probe_ = std::make_unique<EditorColorProbeModel>(this);
+  color_probe_->SetAvailable(scope_controller_->probe_supported());
+  // On or off (#1404) is a preference: it stays across images and restarts.
+  color_probe_->SetEnabled(QSettings{}.value(QLatin1String(kColorProbeEnabledKey), true).toBool());
+  connect(color_probe_.get(), &EditorColorProbeModel::EnabledChanged, this, [this]() {
+    QSettings{}.setValue(QLatin1String(kColorProbeEnabledKey), color_probe_->enabled());
+  });
+  connect(color_probe_.get(), &EditorColorProbeModel::PointsChanged, scope_controller_.get(),
+          [this]() { scope_controller_->SetProbePoints(color_probe_->ProbePoints()); });
+  connect(scope_controller_.get(), &EditorScopeController::ProbeReadingsReady, color_probe_.get(),
+          [this](int slot, const std::vector<ColorProbeReading>& readings) {
+            color_probe_->ApplyReadings(slot, readings);
+          });
+  connect(scope_controller_.get(), &EditorScopeController::ImageIdentityChanged, color_probe_.get(),
+          [this]() { color_probe_->Clear(); });
   curve_histogram_controller_ = std::make_unique<EditorCurveHistogramController>(this);
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::RequestChanged, this,
           &EditorSessionController::ApplyCurveHistogramRequest);
+  // The samples read their curve inputs from the map of the Tone Curve histogram (#1388).
+  connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::InputMapChanged,
+          color_probe_.get(),
+          [this]() { color_probe_->SetCurveInputMap(curve_histogram_controller_->input_map()); });
   mask_creation_    = std::make_unique<EditorMaskCreationAdapter>(this);
   connect(mask_creation_.get(), &EditorMaskCreationAdapter::maskCreationChanged, this,
           &EditorSessionController::SyncMaskAdjustmentPanel);
@@ -129,12 +165,8 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
         session_backend_->state() != alcedo::EditorSessionState::Interactive) {
       return;
     }
-    std::optional<alcedo::ViewportRenderRegion> region;
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
-    }
     session_backend_->RequestViewChange(alcedo::EditorRenderReason::ScopeRefresh,
-                                        std::move(region));
+                                        presentation_view_region());
   });
   scope_controller_->SetImageIdentity(image_id(), SessionEpoch());
   curve_histogram_controller_->SetImageIdentity(image_id(), SessionEpoch());
@@ -150,6 +182,12 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
 }
 
 EditorSessionController::~EditorSessionController() {
+  // The render port may hold the registry past this controller: the viewport sinks and the scope
+  // taps go with it.
+  UnregisterPresentationTarget();
+  for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
+    presentation_registry_->RemoveTap(scope_controller_->frame_tap(slot));
+  }
   if (session_backend_) {
     session_backend_->SetChangeNotifier({});
     session_backend_->SetRenderProgressObserver({});
@@ -320,6 +358,10 @@ void EditorSessionController::SetCopiedPackageAvailable(bool available) {
   ApplyActionAvailability();
 }
 
+void EditorSessionController::SetErrorRecordService(ErrorRecordService* records) {
+  error_records_ = records;
+}
+
 void EditorSessionController::SetAlbumCatalog(IAlbumCatalog* album_catalog) {
   album_catalog_ = album_catalog;
 }
@@ -334,12 +376,8 @@ void EditorSessionController::NotifyLutResourcesChanged() {
       session_backend_->state() != alcedo::EditorSessionState::Interactive) {
     return;
   }
-  std::optional<alcedo::ViewportRenderRegion> region;
-  if (auto* sink = presentation_frame_sink()) {
-    region = sink->GetViewportRenderRegion();
-  }
   session_backend_->RequestViewChange(alcedo::EditorRenderReason::ResourceChanged,
-                                      std::move(region));
+                                      presentation_view_region());
 }
 
 auto EditorSessionController::mask_thumbnail_service() const
@@ -405,7 +443,7 @@ void EditorSessionController::OnBackendChanged() {
   }
   SyncIdentityFromBackend();
   SyncViewportIdentity();
-  SyncAiDenoiseError();
+  SyncRenderError();
   SyncRenderProgress();
   ApplyActionAvailability();
 
@@ -482,20 +520,27 @@ void EditorSessionController::OnBackendChanged() {
   }
 }
 
-void EditorSessionController::SyncAiDenoiseError() {
+void EditorSessionController::SyncRenderError() {
+  const auto  current = session_backend_ ? session_backend_->render_error() : std::nullopt;
   QVariantMap error;
-  if (const auto current = session_backend_ ? session_backend_->ai_denoise_error() : std::nullopt;
-      current.has_value()) {
-    const auto kind = alcedo::AiDenoiseErrorKindToken(current->kind);
-    error.insert(QStringLiteral("kind"),
-                 QString::fromUtf8(kind.data(), static_cast<qsizetype>(kind.size())));
-    error.insert(QStringLiteral("text"), QString::fromStdString(current->text));
+  if (current.has_value()) {
+    error = ErrorRecordVariant(*current);
   }
-  if (error == ai_denoise_error_) {
+  if (error == render_error_) {
     return;
   }
-  ai_denoise_error_ = std::move(error);
-  emit AiDenoiseErrorChanged();
+  render_error_ = std::move(error);
+  emit RenderErrorChanged();
+  if (current.has_value() && error_records_ != nullptr) {
+    // The AI Denoise alert of the viewport shows the AI Denoise records itself (DN7).
+    const auto category   = current->category;
+    const bool ai_denoise = category == alcedo::ErrorCategory::AiDenoiseModelNotInstalled ||
+                            category == alcedo::ErrorCategory::AiDenoiseDeviceTooSlow ||
+                            category == alcedo::ErrorCategory::AiDenoiseRunFailed ||
+                            category == alcedo::ErrorCategory::AiDenoiseSensorNotSupported;
+    error_records_->Report(*current, ai_denoise ? FunctionErrorDisplay::ReportingPath
+                                                : FunctionErrorDisplay::ServiceMessage);
+  }
 }
 
 void EditorSessionController::SyncRenderProgress() {
@@ -626,9 +671,10 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   const auto camera_make  = QString::fromStdString(display.camera_make);
   const auto camera_model = QString::fromStdString(display.camera_model);
   const auto file_name    = QString::fromStdWString(display.file_name);
+  const auto exif_lens    = QString::fromStdString(display.lens_model).trimmed();
   if (auto_lens_make_ == lens_make && auto_lens_model_ == lens_model &&
       camera_make_ == camera_make && camera_model_ == camera_model &&
-      image_file_name_ == file_name) {
+      image_file_name_ == file_name && exif_lens_text_ == exif_lens) {
     return;
   }
   auto_lens_make_  = lens_make;
@@ -636,6 +682,7 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   camera_make_     = camera_make;
   camera_model_    = camera_model;
   image_file_name_ = file_name;
+  exif_lens_text_  = exif_lens;
   emit ImageExifChanged();
 }
 
@@ -717,6 +764,9 @@ void EditorSessionController::SyncViewportIdentity() {
     if (presentation_active) {
       item->setImageIdentity(target_image_id);
       item->setSessionEpoch(target_generation);
+      // Side B of a comparison is a document of the same image session (#1326 step 3).
+      item->setPhotoSlotImageIdentity(1, target_image_id);
+      item->setPhotoSlotSessionEpoch(1, target_generation);
     }
   }
 }
@@ -1426,6 +1476,10 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
     QObject::disconnect(presented_geometry_connection_);
     presented_geometry_connection_ = {};
   }
+  if (photo_slot_geometry_connection_) {
+    QObject::disconnect(photo_slot_geometry_connection_);
+    photo_slot_geometry_connection_ = {};
+  }
   if (presentation_suspended_connection_) {
     QObject::disconnect(presentation_suspended_connection_);
     presentation_suspended_connection_ = {};
@@ -1434,12 +1488,34 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
     QObject::disconnect(mask_coverage_lost_connection_);
     mask_coverage_lost_connection_ = {};
   }
+  if (viewport_destroyed_connection_) {
+    QObject::disconnect(viewport_destroyed_connection_);
+    viewport_destroyed_connection_ = {};
+  }
+  // The frame in flight to the previous viewport completes before its target goes.
+  UnregisterPresentationTarget();
   presentation_viewport_ = viewportItem;
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(viewportItem)) {
-    if (scope_controller_) {
-      scope_controller_->SetDownstreamSink(item->frameSink());
-    }
+    // The viewport item names its target (#1326); the scope observes it.
+    const auto target_id =
+        static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item));
+    RegisterPresentationTarget(
+        target_id,
+        PresentationTarget{.frame_sink                = item->frameSink(),
+                           .mask_coverage_sink        = item->maskCoverageSink(),
+                           .detail_mask_coverage_sink = item->detailMaskCoverageSink()},
+        /*observe_scope=*/true);
+    RegisterComparisonTarget(item);
+    viewport_destroyed_connection_ =
+        connect(item, &QObject::destroyed, this, [this, target_id] {
+          if (presentation_target_id_ == target_id) {
+            UnregisterPresentationTarget();
+          }
+        });
     SyncViewportIdentity();
+    photo_slot_geometry_connection_ =
+        connect(item, &editor_rhi::EditorViewportItem::PresentedFrameGeometryChanged, this,
+                [this, item](int slot) { OnPhotoSlotGeometryChanged(item, slot); });
     SyncViewportDisplayConfig();
     // Forward the presented frame's resolved geometry to the interaction
     // controller so Mask pointer mapping shares the displayed frame's
@@ -1491,8 +1567,6 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
       session_backend_->SetPresentationSinkId(
           static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item)));
     }
-  } else if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(nullptr);
   }
   emit PresentationBindingChanged();
 }
@@ -1625,16 +1699,24 @@ void EditorSessionController::unbindPresentationViewport() {
     QObject::disconnect(presented_geometry_connection_);
     presented_geometry_connection_ = {};
   }
+  if (photo_slot_geometry_connection_) {
+    QObject::disconnect(photo_slot_geometry_connection_);
+    photo_slot_geometry_connection_ = {};
+  }
   if (presentation_suspended_connection_) {
     QObject::disconnect(presentation_suspended_connection_);
     presentation_suspended_connection_ = {};
   }
+  if (viewport_destroyed_connection_) {
+    QObject::disconnect(viewport_destroyed_connection_);
+    viewport_destroyed_connection_ = {};
+  }
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    // Suspended first: a frame in flight that waits for the scene graph fails at once, so the
+    // target can go without waiting for the GUI thread.
     item->suspendPresentation();
   }
-  if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(nullptr);
-  }
+  UnregisterPresentationTarget();
   presentation_viewport_.clear();
   if (session_backend_) {
     session_backend_->SetPresentationSinkId(0);
@@ -1661,10 +1743,10 @@ auto EditorSessionController::BindHeadlessPresentationSink(alcedo::IFrameSink* s
   if (session_backend_ == nullptr || sink == nullptr || width <= 0 || height <= 0) {
     return false;
   }
-  headless_presentation_sink_ = sink;
   // The same identity rule as bindPresentationViewport: the sink address names the target.
-  session_backend_->SetPresentationSinkId(
-      static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink)));
+  const auto id = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  RegisterPresentationTarget(id, PresentationTarget{.frame_sink = sink}, /*observe_scope=*/false);
+  session_backend_->SetPresentationSinkId(id);
   session_backend_->SetPresentationSize(width, height);
   emit PresentationBindingChanged();
   return true;
@@ -1675,38 +1757,103 @@ auto EditorSessionController::presentation_viewport() const -> QObject* {
 }
 
 auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return headless_presentation_sink_;
-  }
-  // Production attach path: resolve the bound QML viewport to its direct sink.
-  // Pipeline code must call this (not construct a parallel sink).
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  if (!item) {
-    return nullptr;
-  }
-  if (scope_controller_) {
-    scope_controller_->SetDownstreamSink(item->frameSink());
-    return scope_controller_->frame_sink();
-  }
-  return item->frameSink();
+  return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
 
-auto EditorSessionController::presentation_mask_coverage_sink() const
-    -> alcedo::IMaskCoverageSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return nullptr;
-  }
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  return item ? item->maskCoverageSink() : nullptr;
+auto EditorSessionController::presentation_target_frame_sink() const -> alcedo::IFrameSink* {
+  return presentation_registry_->TargetFrameSink(presentation_registry_->primary_target());
 }
 
-auto EditorSessionController::presentation_detail_mask_coverage_sink() const
-    -> alcedo::IMaskCoverageSink* {
-  if (headless_presentation_sink_ != nullptr) {
-    return nullptr;
+auto EditorSessionController::presentation_view_region() const
+    -> std::optional<alcedo::ViewportRenderRegion> {
+  return presentation_registry_->ViewportRenderRegion(presentation_registry_->primary_target());
+}
+
+void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSinkId id,
+                                                         PresentationTarget         target,
+                                                         bool observe_scope) {
+  UnregisterPresentationTarget();
+  if (!presentation_registry_->Register(id, target)) {
+    return;
   }
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  return item ? item->detailMaskCoverageSink() : nullptr;
+  presentation_target_id_ = id;
+  if (observe_scope) {
+    presentation_registry_->AddTap(
+        id, scope_controller_->frame_tap(EditorScopeController::kPrimarySlot));
+  }
+  presentation_registry_->SetPrimaryTarget(id);
+}
+
+void EditorSessionController::UnregisterPresentationTarget() {
+  if (comparison_target_id_ != 0) {
+    if (session_backend_) {
+      session_backend_->SetComparisonPresentationSinkId(0);
+    }
+    presentation_registry_->Unregister(std::exchange(comparison_target_id_, 0));
+  }
+  if (presentation_target_id_ == 0) {
+    return;
+  }
+  presentation_registry_->Unregister(std::exchange(presentation_target_id_, 0));
+}
+
+void EditorSessionController::RegisterComparisonTarget(editor_rhi::EditorViewportItem* item) {
+  auto*      sink = item->photoSlotFrameSink(1);
+  // The same identity rule as the editor target: the sink address names the target.
+  const auto id   = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  if (!presentation_registry_->Register(id, PresentationTarget{.frame_sink = sink})) {
+    return;
+  }
+  comparison_target_id_ = id;
+  // Side B has its own scope tap (#1379 step 5); it stages nothing while no card follows B.
+  presentation_registry_->AddTap(
+      id, scope_controller_->frame_tap(EditorScopeController::kComparisonSlot));
+  if (session_backend_) {
+    session_backend_->SetComparisonPresentationSinkId(id);
+  }
+}
+
+void EditorSessionController::SetComparisonPresentation(
+    bool active, const editor_rhi::ViewportSlotLayout& layout) {
+  if (active != comparison_presented_) {
+    comparison_presented_ = active;
+    // During a comparison each scope card follows its side; after it every card follows the
+    // editor target again (#1379 step 5).
+    inspect_cards_->SetComparisonActive(active);
+    // One image UV probes side A and side B (#1388 step 4).
+    color_probe_->SetComparisonActive(active);
+    scope_controller_->SetComparisonActive(active);
+  }
+  if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    item->setPhotoSlotLayout(active ? layout : editor_rhi::ViewportSlotLayout{});
+  }
+}
+
+void EditorSessionController::OnPhotoSlotGeometryChanged(editor_rhi::EditorViewportItem* item,
+                                                         int                             slot) {
+  auto* interaction =
+      qobject_cast<editor_rhi::EditorInteractionController*>(interaction_controller_.data());
+  if (interaction == nullptr || item == nullptr) {
+    return;
+  }
+  const bool comparison = session_backend_ && session_backend_->comparison_state().active();
+  if (comparison || comparison_presented_ || slot == 1) {
+    // Slot 1 follows the view of slot 0 through the geometry of both frames.
+    interaction->applyViewStateToViewport(item);
+  }
+  const bool zoomed = interaction->viewerViewState().allow_detail_patch;
+  if (slot == 1 && comparison && zoomed) {
+    // The first frame of a pair is a full frame; with both geometries known, the zoomed view
+    // renders the detail regions of A and B.
+    submitViewChange(static_cast<int>(
+        editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh));
+    return;
+  }
+  if (slot == 0 && !comparison && std::exchange(detail_after_comparison_, false) && zoomed) {
+    // Slot 0 shows the editor document again: its detail region replaces that of side A.
+    submitViewChange(static_cast<int>(
+        editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh));
+  }
 }
 
 auto EditorSessionController::render_busy() const -> bool {
@@ -1761,6 +1908,8 @@ auto ReasonName(alcedo::EditorRenderReason reason) -> const char* {
       return "MaskCoverageProbeChanged";
     case R::CurveInputHistogramRequested:
       return "CurveInputHistogramRequested";
+    case R::ComparisonSourcesChanged:
+      return "ComparisonSourcesChanged";
   }
   return "Unknown";
 }
@@ -1872,9 +2021,18 @@ void EditorSessionController::submitViewChange(int kind) {
   // viewStateChanged), so the region matches the just-applied view (D5).
   std::optional<alcedo::ViewportRenderRegion> region{std::nullopt};
   if (reason == alcedo::EditorRenderReason::DetailRefresh) {
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
+    region = presentation_view_region();
+  }
+  if (comparison_target_id_ != 0 && session_backend_->comparison_state().active()) {
+    // The frame renders both sides of the pair (#1326 step 3): side B has the region of its own
+    // photo slot, which follows the view of slot 0 through the geometry of its frame.
+    std::optional<alcedo::ViewportRenderRegion> comparison_region{std::nullopt};
+    if (reason == alcedo::EditorRenderReason::DetailRefresh) {
+      comparison_region = presentation_registry_->ViewportRenderRegion(comparison_target_id_);
     }
+    session_backend_->RequestComparisonViewChange(reason, std::move(region),
+                                                  std::move(comparison_region));
+    return;
   }
   session_backend_->RequestViewChange(reason, std::move(region));
 }
@@ -2335,9 +2493,10 @@ void EditorSessionController::CloseComparison(bool refresh_current_view) {
   }
   std::optional<alcedo::ViewportRenderRegion> region;
   if (refresh_current_view) {
-    if (auto* sink = presentation_frame_sink()) {
-      region = sink->GetViewportRenderRegion();
-    }
+    region = presentation_view_region();
+    // Slot 0 still shows side A until the refresh arrives; a zoomed view then renders the detail
+    // region of the editor document (OnPhotoSlotGeometryChanged).
+    detail_after_comparison_ = session_backend_->comparison_state().active();
   }
   (void)session_backend_->CloseComparison(refresh_current_view, std::move(region));
 }

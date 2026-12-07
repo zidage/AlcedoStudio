@@ -607,14 +607,24 @@ auto Fail(ColorTransformError error) -> ColorTransformResult {
   return ColorTransformResult{false, error, {}};
 }
 
+/// `Develop color transform failed (<token>): <text>`: the error record conversion
+/// (utils/diagnostics/error_record.hpp) reads the marker and keeps the text as the detail.
+auto ColorTransformFailureText(ColorTransformError error, const std::string& text) -> std::string {
+  return "Develop color transform failed (" + std::string(ColorTransformErrorToken(error)) +
+         "): " + text;
+}
+
 auto UnboundCameraProfileFileMessage(const DevelopCameraProfileFile& reference) -> std::string {
-  return "camera profile \"" + reference.profile_name + "\" for \"" + reference.camera_model +
-         "\" is not in the DCP folder";
+  return ColorTransformFailureText(ColorTransformError::UnboundCameraProfileFile,
+                                   "camera profile \"" + reference.profile_name + "\" for \"" +
+                                       reference.camera_model + "\" is not in the DCP folder");
 }
 
 auto UnmergedCameraProfileFileMessage(const DevelopCameraProfileFile& reference) -> std::string {
-  return "camera profile \"" + reference.profile_name + "\" for \"" + reference.camera_model +
-         "\" is not bound to the DNG profile of the source file";
+  return ColorTransformFailureText(ColorTransformError::UnboundCameraProfileFile,
+                                   "camera profile \"" + reference.profile_name + "\" for \"" +
+                                       reference.camera_model +
+                                       "\" is not bound to the DNG profile of the source file");
 }
 
 /// The reference is bound, and its source tables belong to the DNG profile of the image.
@@ -956,7 +966,29 @@ auto ColorTransformFailureMessage(const DevelopPayload& develop, ColorTransformE
     return reference.IsBound() ? UnmergedCameraProfileFileMessage(reference)
                                : UnboundCameraProfileFileMessage(reference);
   }
-  return std::string(ColorTransformErrorMessage(error));
+  return ColorTransformFailureText(error, std::string(ColorTransformErrorMessage(error)));
+}
+
+auto ColorTransformErrorToken(ColorTransformError error) -> std::string_view {
+  switch (error) {
+    case ColorTransformError::Ok:
+      return "ok";
+    case ColorTransformError::MissingCameraMatrices:
+      return "missing_camera_matrices";
+    case ColorTransformError::SingularCameraMatrix:
+      return "singular_camera_matrix";
+    case ColorTransformError::NonFiniteMatrix:
+      return "non_finite_matrix";
+    case ColorTransformError::InvalidAsShotNeutral:
+      return "invalid_as_shot_neutral";
+    case ColorTransformError::InvalidWhitePoint:
+      return "invalid_white_point";
+    case ColorTransformError::UnboundDngProfile:
+      return "unbound_dng_profile";
+    case ColorTransformError::UnboundCameraProfileFile:
+      return "unbound_camera_profile_file";
+  }
+  return "color_transform_error";
 }
 
 auto WhiteBalanceTemperatureTintToXy(double cct, double tint) -> std::array<double, 2> {

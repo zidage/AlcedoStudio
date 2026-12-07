@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
-// Right-side editor tools: histogram/waveform scope slot, selected-node
-// name/EXIF header, a stable adjustment navbar, and stacked panel bodies.
+// Right-side editor tools: selected-node name header, a stable adjustment
+// navbar, and stacked panel bodies. The scopes are Inspect cards of the left
+// panel (EditorInspectCards, #1379); the EXIF is in its photo strip (#1399).
 // The navbar does not hide pages when the selected node changes. Color Grade,
 // Develop, and geometry writes still require the owning node. Post Processing
 // (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node.
@@ -83,10 +84,28 @@ Item {
           enabled: root.comparisonActive, page: 2 }
     ]
 
-    readonly property int preferredPanelWidth: appTheme.editorSidePanelWidth
+    // Drag-resized width (#1401): the host (Main.qml) keeps it so it outlasts the editor
+    // Loader; the local value stands in without one (panel tests). The workspace's edge
+    // handle sets it; preferredPanelWidth clamps it.
+    readonly property bool _hostKeepsWidth: !!root.host
+                                            && root.host.editorAdjustmentStackWidth !== undefined
+    property real _localPanelWidth: appTheme.editorSidePanelWidth
+    readonly property real requestedPanelWidth: root._hostKeepsWidth
+                                                ? root.host.editorAdjustmentStackWidth
+                                                : root._localPanelWidth
     readonly property int minimumPanelWidth: appTheme.editorSidePanelWidthMin
-    readonly property int maximumPanelWidth: appTheme.editorSidePanelWidthMax
+    // Widest the stack may be; the workspace keeps its viewport minimum.
+    property real maximumPanelWidth: appTheme.editorSidePanelWidthMax
+    readonly property int preferredPanelWidth: Math.round(
+        Math.max(minimumPanelWidth, Math.min(requestedPanelWidth, maximumPanelWidth)))
     property bool expanded: true
+
+    function setPanelWidth(width) {
+        if (root._hostKeepsWidth)
+            root.host.editorAdjustmentStackWidth = width
+        else
+            root._localPanelWidth = width
+    }
 
     property real stackExpandProgress: 1
     property bool foldManualDrive: false
@@ -99,7 +118,7 @@ Item {
     implicitHeight: 400
     Layout.preferredWidth: stackWidth
     Layout.minimumWidth: foldAtRestExpanded ? minimumPanelWidth : 0
-    Layout.maximumWidth: foldAtRestExpanded ? maximumPanelWidth : preferredPanelWidth
+    Layout.maximumWidth: preferredPanelWidth
     Layout.fillHeight: true
     opacity: stackExpandProgress
     enabled: expanded
@@ -227,17 +246,6 @@ Item {
             anchors.margins: appTheme.spaceMd
             spacing: appTheme.spaceMd
 
-            EditorScopePanel {
-                id: scopeSlot
-                objectName: "editorScopeSlot"
-                Layout.fillWidth: true
-                Layout.preferredHeight: appTheme.editorScopeHeight
-                Layout.minimumHeight: appTheme.editorScopeHeightMin
-                theme: root.theme
-                editorSession: root.editorSession
-                controlsEnabled: root.controlsEnabled
-            }
-
             EditorAdjustmentHeader {
                 id: adjustmentHeader
                 Layout.fillWidth: true
@@ -245,18 +253,6 @@ Item {
                 nodeName: root.nodeController
                           ? String(root.nodeController.selectedNodeName || "")
                           : ""
-                focalText: root.editorSession
-                            ? String(root.editorSession.exifFocalText || "\u2014")
-                            : "\u2014"
-                apertureText: root.editorSession
-                              ? String(root.editorSession.exifApertureText || "\u2014")
-                              : "\u2014"
-                shutterText: root.editorSession
-                              ? String(root.editorSession.exifShutterText || "\u2014")
-                              : "\u2014"
-                isoText: root.editorSession
-                         ? String(root.editorSession.exifIsoText || "\u2014")
-                         : "\u2014"
                 maskCreation: root.editorSession ? root.editorSession.maskCreation : null
                 aiMaskTool: root.aiMaskTool
                 selectedNodeKind: root.nodeController

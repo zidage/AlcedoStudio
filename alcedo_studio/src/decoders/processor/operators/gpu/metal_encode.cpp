@@ -9,13 +9,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 #include <alcedo/metal/Metal.hpp>
 
+#include "decoders/processor/operators/highlight_censored_gaussian.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_utils/geometry_utils.hpp"
 
@@ -62,9 +65,43 @@ struct XTransParams {
   uint32_t rgb_fc[36];
 };
 
-struct HighlightParams {
-  float    clips[4];
-  float    clipdark[4];
+/// The parameter records of highlight_censored_gaussian.metal.
+struct HcgStatisticsParams {
+  float    clip_r;
+  float    clip_g;
+  float    clip_b;
+  float    censor_start;
+  float    min_value;
+  uint32_t width;
+  uint32_t height;
+};
+
+struct HcgReduceParams {
+  uint32_t source_width;
+  uint32_t source_height;
+  uint32_t width;
+  uint32_t height;
+};
+
+struct HcgCombineParams {
+  uint32_t width;
+  uint32_t height;
+  uint32_t coarser_width;
+  uint32_t coarser_height;
+  float    coarser_weight;
+  uint32_t has_coarser;
+};
+
+struct HcgReconstructParams {
+  float    clip_r;
+  float    clip_g;
+  float    clip_b;
+  float    censor_start;
+  float    min_value;
+  float    prior_weight;
+  float    prior_variance;
+  float    variance_floor;
+  float    chroma_keep;
   uint32_t width;
   uint32_t height;
 };
@@ -82,13 +119,9 @@ struct PackOrientParams {
   float    scale_b;
 };
 
-constexpr float    kHilightMagic    = 0.987f;
-constexpr float    kChromaRingLo    = 0.2f;
-constexpr float    kMinGain         = 1e-6f;
-constexpr uint32_t kHighlightBlockX = 16;
-constexpr uint32_t kHighlightBlockY = 16;
+constexpr float kMinGain = 1e-6f;
 
-auto CommandBuffer(void* command_buffer) -> MTL::CommandBuffer* {
+auto            CommandBuffer(void* command_buffer) -> MTL::CommandBuffer* {
   auto* buffer = static_cast<MTL::CommandBuffer*>(command_buffer);
   if (buffer == nullptr) {
     throw std::runtime_error("Metal encode: command buffer is null");
@@ -117,18 +150,7 @@ void Dispatch(MTL::ComputeCommandEncoder* encoder, MTL::ComputePipelineState* pi
   const auto thread_width = std::max<NS::UInteger>(1, pipeline->threadExecutionWidth());
   const auto thread_height =
       std::max<NS::UInteger>(1, pipeline->maxTotalThreadsPerThreadgroup() / thread_width);
-  encoder->dispatchThreads(MTL::Size{width, height, 1},
-                           MTL::Size{thread_width, thread_height, 1});
-}
-
-void DispatchHighlightReconstruct(MTL::ComputeCommandEncoder* encoder, uint32_t width,
-                                  uint32_t height) {
-  // The statistics kernel uses fixed 16x16 lane indices for its halo load and reduction.
-  // Full threadgroups initialize all 256 reduction slots at partial image edges.
-  const MTL::Size threads_per_group{kHighlightBlockX, kHighlightBlockY, 1};
-  const MTL::Size threadgroups_per_grid{(width + kHighlightBlockX - 1) / kHighlightBlockX,
-                                        (height + kHighlightBlockY - 1) / kHighlightBlockY, 1};
-  encoder->dispatchThreadgroups(threadgroups_per_grid, threads_per_group);
+  encoder->dispatchThreads(MTL::Size{width, height, 1}, MTL::Size{thread_width, thread_height, 1});
 }
 
 auto Encoder(MTL::CommandBuffer* buffer) -> NS::SharedPtr<MTL::ComputeCommandEncoder> {
@@ -137,13 +159,6 @@ auto Encoder(MTL::CommandBuffer* buffer) -> NS::SharedPtr<MTL::ComputeCommandEnc
     throw std::runtime_error("Metal encode: failed to create compute encoder");
   }
   return encoder;
-}
-
-auto ChannelRatio(float value, float green) -> float {
-  if (!std::isfinite(value) || value <= 0.0f) {
-    return 1.0f;
-  }
-  return std::clamp(value / green, 0.25f, 4.0f);
 }
 
 auto InverseScale(const float* cam_mul) -> std::array<float, 3> {
@@ -185,8 +200,8 @@ void EncodeToLinearRef(void* command_buffer, void* src_r16u, void* dst_r32f,
 #ifndef ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH
   throw std::runtime_error("Metal ToLinearRef metallib path is not configured.");
 #else
-  auto pipeline = Pipeline(ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH, "to_linear_ref_r16u",
-                           "Metal ToLinearRef");
+  auto pipeline =
+      Pipeline(ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH, "to_linear_ref_r16u", "Metal ToLinearRef");
 #endif
   ToLinearRefParams params = {};
   params.width             = static_cast<uint32_t>(src->width());
@@ -207,7 +222,7 @@ void EncodeToLinearRef(void* command_buffer, void* src_r16u, void* dst_r32f,
   params.black_tile_width  = static_cast<uint32_t>(std::max(linearization.black_tile_width, 0));
   params.black_tile_height = static_cast<uint32_t>(std::max(linearization.black_tile_height, 0));
 
-  WBParams wb = {};
+  WBParams wb              = {};
   for (int c = 0; c < 4; ++c) {
     wb.black_level[c]    = linearization.black_level[c];
     wb.white_level[c]    = linearization.white_level[c];
@@ -215,7 +230,7 @@ void EncodeToLinearRef(void* command_buffer, void* src_r16u, void* dst_r32f,
   }
   wb.apply_white_balance = linearization.apply_as_shot_wb != 0 ? 1U : 0U;
 
-  auto compute = Encoder(buffer);
+  auto compute           = Encoder(buffer);
   compute->setComputePipelineState(pipeline.get());
   compute->setTexture(src, 0);
   compute->setTexture(dst, 1);
@@ -226,8 +241,7 @@ void EncodeToLinearRef(void* command_buffer, void* src_r16u, void* dst_r32f,
   compute->endEncoding();
 }
 
-void EncodeCfaClamp01(void* command_buffer, void* r32f, std::uint32_t width,
-                      std::uint32_t height) {
+void EncodeCfaClamp01(void* command_buffer, void* r32f, std::uint32_t width, std::uint32_t height) {
   auto* buffer = CommandBuffer(command_buffer);
   auto* image  = Texture(r32f, "cfa clamp");
 #ifndef ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH
@@ -264,7 +278,8 @@ void EncodeBayerRcd(void* command_buffer, void* linear_cfa, void* r, void* g, vo
       .width  = width,
       .height = height,
       .rgb_fc = {static_cast<uint32_t>(pattern.rgb_fc[0]), static_cast<uint32_t>(pattern.rgb_fc[1]),
-                 static_cast<uint32_t>(pattern.rgb_fc[2]), static_cast<uint32_t>(pattern.rgb_fc[3])},
+                 static_cast<uint32_t>(pattern.rgb_fc[2]),
+                 static_cast<uint32_t>(pattern.rgb_fc[3])},
   };
 
   auto dispatch = [&](const char* name, auto bind) {
@@ -309,10 +324,10 @@ void EncodeBayerRcd(void* command_buffer, void* linear_cfa, void* r, void* g, vo
 void EncodeXTrans(void* command_buffer, void* linear_cfa, void* green, void* rgba,
                   const XTransPattern6x6& pattern, std::uint32_t width, std::uint32_t height,
                   int passes) {
-  auto* buffer     = CommandBuffer(command_buffer);
-  auto* raw        = Texture(linear_cfa, "X-Trans CFA");
-  auto* green_tex  = Texture(green, "X-Trans green");
-  auto* output     = Texture(rgba, "X-Trans RGBA");
+  auto* buffer    = CommandBuffer(command_buffer);
+  auto* raw       = Texture(linear_cfa, "X-Trans CFA");
+  auto* green_tex = Texture(green, "X-Trans green");
+  auto* output    = Texture(rgba, "X-Trans RGBA");
 #ifndef ALCEDO_METAL_XTRANS_INTERPOLATE_METALLIB_PATH
   throw std::runtime_error("Metal X-Trans interpolate metallib path is not configured.");
 #else
@@ -352,50 +367,111 @@ void EncodeXTrans(void* command_buffer, void* linear_cfa, void* green, void* rgb
   }
 }
 
+auto HighlightScratchBytes(std::uint32_t width, std::uint32_t height) -> std::size_t {
+  return highlight_censored_gaussian::ScratchFloats(width, height) * sizeof(float);
+}
+
 void EncodeHighlightReconstruct(void* command_buffer, void* src_rgba, void* dst_rgba,
-                                void* stats_buffer, std::uint32_t stats_offset, const float* cam_mul,
-                                std::uint32_t width, std::uint32_t height) {
-  auto* buffer = CommandBuffer(command_buffer);
-  auto* src    = Texture(src_rgba, "HLR source");
-  auto* dst    = Texture(dst_rgba, "HLR destination");
-  auto* stats  = static_cast<MTL::Buffer*>(stats_buffer);
-  if (stats == nullptr) {
-    throw std::runtime_error("Metal encode: HLR stats buffer is null");
+                                void* scratch_buffer, std::uint32_t scratch_offset,
+                                const float* cam_mul, std::uint32_t width, std::uint32_t height) {
+  namespace hcg = highlight_censored_gaussian;
+  auto* buffer  = CommandBuffer(command_buffer);
+  auto* src     = Texture(src_rgba, "HLR source");
+  auto* dst     = Texture(dst_rgba, "HLR destination");
+  auto* scratch = static_cast<MTL::Buffer*>(scratch_buffer);
+  if (scratch == nullptr) {
+    throw std::runtime_error("Metal encode: HLR scratch buffer is null");
+  }
+  if (scratch_offset % sizeof(float) != 0 ||
+      scratch->length() < scratch_offset + HighlightScratchBytes(width, height)) {
+    throw std::runtime_error("Metal encode: HLR scratch buffer of " +
+                             std::to_string(scratch->length()) + " bytes at offset " +
+                             std::to_string(scratch_offset) + " is smaller than the " +
+                             std::to_string(HighlightScratchBytes(width, height)) + " bytes of a " +
+                             std::to_string(width) + " x " + std::to_string(height) + " region");
   }
 #ifndef ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH
   throw std::runtime_error("Metal HighlightReconstruct metallib path is not configured.");
 #else
   const char* lib = ALCEDO_METAL_HIGHLIGHT_RECONSTRUCT_METALLIB_PATH;
 #endif
-  HighlightParams params = {};
-  const float     green  = std::isfinite(cam_mul[1]) && cam_mul[1] > 0.0f ? cam_mul[1] : 1.0f;
-  params.clips[0]        = kHilightMagic * ChannelRatio(cam_mul[0], green);
-  params.clips[1]        = kHilightMagic;
-  params.clips[2]        = kHilightMagic * ChannelRatio(cam_mul[2], green);
-  params.clipdark[0]     = kChromaRingLo * params.clips[0];
-  params.clipdark[1]     = kChromaRingLo * params.clips[1];
-  params.clipdark[2]     = kChromaRingLo * params.clips[2];
-  params.width           = width;
-  params.height          = height;
+  if (width == 0 || height == 0) {
+    return;
+  }
+  const auto            clip       = hcg::ClipLevels(std::span<const float, 4>(cam_mul, 4));
+  const auto            levels     = hcg::PyramidLevels(width, height);
+  const auto            cells      = hcg::PyramidCells(width, height);
+  constexpr std::size_t kCellBytes = hcg::kMomentCount * sizeof(float);
+  const auto            moments_at = [&](std::size_t level) -> NS::UInteger {
+    return scratch_offset + levels[level].first_cell * kCellBytes;
+  };
+  const auto combined_at = [&](std::size_t level) -> NS::UInteger {
+    return scratch_offset + (cells + levels[level].first_cell) * kCellBytes;
+  };
+
   {
-    auto pipeline = Pipeline(lib, "hlr_accumulate_stats", "Metal HighlightReconstruct");
+    HcgStatisticsParams params{clip[0],        clip[1], clip[2], hcg::kCensorStart,
+                               hcg::kMinValue, width,   height};
+    auto pipeline = Pipeline(lib, "hcg_cell_statistics", "Metal HighlightReconstruct");
     auto compute  = Encoder(buffer);
     compute->setComputePipelineState(pipeline.get());
     compute->setTexture(src, 0);
-    compute->setBuffer(stats, stats_offset, 0);
+    compute->setBuffer(scratch, moments_at(0), 0);
     compute->setBytes(&params, sizeof(params), 1);
-    DispatchHighlightReconstruct(compute.get(), width, height);
+    Dispatch(compute.get(), pipeline.get(), levels[0].width, levels[0].height);
+    compute->endEncoding();
+  }
+  for (std::size_t level = 0; level + 1 < levels.size(); ++level) {
+    HcgReduceParams params{levels[level].width, levels[level].height, levels[level + 1].width,
+                           levels[level + 1].height};
+    auto            pipeline = Pipeline(lib, "hcg_reduce", "Metal HighlightReconstruct");
+    auto            compute  = Encoder(buffer);
+    compute->setComputePipelineState(pipeline.get());
+    compute->setBuffer(scratch, moments_at(level), 0);
+    compute->setBuffer(scratch, moments_at(level + 1), 1);
+    compute->setBytes(&params, sizeof(params), 2);
+    Dispatch(compute.get(), pipeline.get(), params.width, params.height);
+    compute->endEncoding();
+  }
+  for (std::size_t level = levels.size(); level-- > 0;) {
+    const bool       has_coarser = level + 1 < levels.size();
+    HcgCombineParams params{levels[level].width,
+                            levels[level].height,
+                            has_coarser ? levels[level + 1].width : 1U,
+                            has_coarser ? levels[level + 1].height : 1U,
+                            hcg::kHighlightLevelWeight,
+                            has_coarser ? 1U : 0U};
+    auto             pipeline = Pipeline(lib, "hcg_combine", "Metal HighlightReconstruct");
+    auto             compute  = Encoder(buffer);
+    compute->setComputePipelineState(pipeline.get());
+    compute->setBuffer(scratch, moments_at(level), 0);
+    // The last level has no coarser level; the kernel does not read binding 1 then.
+    compute->setBuffer(scratch, has_coarser ? combined_at(level + 1) : combined_at(level), 1);
+    compute->setBuffer(scratch, combined_at(level), 2);
+    compute->setBytes(&params, sizeof(params), 3);
+    Dispatch(compute.get(), pipeline.get(), params.width, params.height);
     compute->endEncoding();
   }
   {
-    auto pipeline = Pipeline(lib, "hlr_reconstruct_tex", "Metal HighlightReconstruct");
-    auto compute  = Encoder(buffer);
+    HcgReconstructParams params{clip[0],
+                                clip[1],
+                                clip[2],
+                                hcg::kCensorStart,
+                                hcg::kMinValue,
+                                hcg::kPriorWeight,
+                                hcg::kPriorVariance,
+                                hcg::kVarianceFloor,
+                                hcg::kAllCensoredChromaKeep,
+                                width,
+                                height};
+    auto                 pipeline = Pipeline(lib, "hcg_reconstruct", "Metal HighlightReconstruct");
+    auto                 compute  = Encoder(buffer);
     compute->setComputePipelineState(pipeline.get());
     compute->setTexture(src, 0);
     compute->setTexture(dst, 1);
-    compute->setBuffer(stats, stats_offset, 0);
+    compute->setBuffer(scratch, combined_at(0), 0);
     compute->setBytes(&params, sizeof(params), 1);
-    DispatchHighlightReconstruct(compute.get(), width, height);
+    Dispatch(compute.get(), pipeline.get(), width, height);
     compute->endEncoding();
   }
 }
@@ -413,9 +489,9 @@ void EncodePackPlanesCropInverseOrient(void* command_buffer, void* r, void* g, v
   auto pipeline = Pipeline(ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH,
                            "pack_planes_crop_inverse_orient", "Metal pack");
 #endif
-  const auto scale                    = InverseScale(cam_mul);
-  const auto [dst_width, dst_height]  = OrientedSize(static_cast<uint32_t>(crop.width),
-                                                    static_cast<uint32_t>(crop.height), flip);
+  const auto scale = InverseScale(cam_mul);
+  const auto [dst_width, dst_height] =
+      OrientedSize(static_cast<uint32_t>(crop.width), static_cast<uint32_t>(crop.height), flip);
   PackOrientParams params{
       .src_x      = static_cast<uint32_t>(crop.x),
       .src_y      = static_cast<uint32_t>(crop.y),
@@ -447,12 +523,12 @@ void EncodeCopyRgbaCropInverseOrient(void* command_buffer, void* src_rgba, void*
 #ifndef ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH
   throw std::runtime_error("Metal ApplyInverseCamMul metallib path is not configured.");
 #else
-  auto pipeline = Pipeline(ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH, "copy_rgba_crop_inverse_orient",
-                           "Metal pack");
+  auto pipeline = Pipeline(ALCEDO_METAL_CVT_REF_SPACE_METALLIB_PATH,
+                           "copy_rgba_crop_inverse_orient", "Metal pack");
 #endif
-  const auto scale                   = InverseScale(cam_mul);
-  const auto [dst_width, dst_height] = OrientedSize(static_cast<uint32_t>(crop.width),
-                                                    static_cast<uint32_t>(crop.height), flip);
+  const auto scale = InverseScale(cam_mul);
+  const auto [dst_width, dst_height] =
+      OrientedSize(static_cast<uint32_t>(crop.width), static_cast<uint32_t>(crop.height), flip);
   PackOrientParams params{
       .src_x      = static_cast<uint32_t>(crop.x),
       .src_y      = static_cast<uint32_t>(crop.y),

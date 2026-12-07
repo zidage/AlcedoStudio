@@ -21,6 +21,7 @@
 #include "app/lut_library_service.hpp"
 #include "app/lut_package_manifest.hpp"
 #include "app/package_archive_download.hpp"
+#include "app/package_error_records.hpp"
 #include "app/signed_feed_fetch.hpp"
 
 namespace alcedo {
@@ -118,6 +119,8 @@ class LutPackageService final : public QObject {
   Q_PROPERTY(bool checking READ checking NOTIFY StateChanged)
   Q_PROPERTY(bool checked READ checked NOTIFY StateChanged)
   Q_PROPERTY(QString lastError READ last_error NOTIFY StateChanged)
+  /// The category token of lastError (#1304): `package_check_failed`, or "" without an error.
+  Q_PROPERTY(QString lastErrorCategory READ last_error_category NOTIFY StateChanged)
   Q_PROPERTY(QVariantList packages READ packages NOTIFY StateChanged)
 
  public:
@@ -141,12 +144,21 @@ class LutPackageService final : public QObject {
   [[nodiscard]] auto checking() const -> bool { return checking_; }
   [[nodiscard]] auto checked() const -> bool { return !feed_manifest_.isEmpty(); }
   [[nodiscard]] auto last_error() const -> QString { return last_error_; }
+  [[nodiscard]] auto last_error_category() const -> QString {
+    return last_error_.isEmpty() ? QString()
+                                 : PackageErrorCategoryToken(ErrorCategory::PackageCheckFailed);
+  }
+  /// The sink of the error record of each new error of the check and the packages (#1304).
+  void SetErrorRecordSink(PackageErrorRecords::Sink sink) {
+    error_records_.SetSink(std::move(sink));
+  }
   /// One map per listed package for Settings: `id`, `name` (feed name, else the ID),
   /// `revision`, `installedRevision`, `fileCount`, `installedFileCount`, `archiveBytes`,
   /// `status` (LutPackageStatus name), `action` ("", "install", "update", "repair",
   /// "retry"), `busy` (a transfer stage or the removal runs), `cancelable`, `removable`
   /// (installed and no package action or check runs), `localVerificationComplete`,
-  /// `progress` (0-1, download), and `error`. Installed packages the feed does not list
+  /// `progress` (0-1, download), `error`, and `errorCategory` (`package_install_failed`,
+  /// `package_remove_failed`, or "", #1304). Installed packages the feed does not list
   /// (the feed was not checked, failed, or dropped them) follow with status `installed`,
   /// so they can still be removed.
   [[nodiscard]] auto packages() const -> QVariantList;
@@ -204,6 +216,9 @@ class LutPackageService final : public QObject {
   QByteArray                feed_manifest_;
   QByteArray                feed_signature_;
   QString                   last_error_;
+  PackageErrorRecords       error_records_;
+  /// Reports each new error of the check and the packages (#1304).
+  void                      ReportErrors();
   /// The single package action (download or activation) that is running.
   QString                   active_package_id_;
   QString                   active_request_id_;

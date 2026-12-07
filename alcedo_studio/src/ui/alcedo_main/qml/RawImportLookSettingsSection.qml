@@ -20,7 +20,6 @@ ColumnLayout {
     property color dangerColor: appTheme.dangerColor
 
     readonly property int labelWidth: 160
-    readonly property bool openDrtSelected: model ? model.drtMethod === "open_drt" : true
     readonly property real axisGrey: model ? model.axisGrey : 0.4135
     readonly property real axisStop: model ? model.axisStop : 0.0571
     // Room under the plot for the EV labels, and at each side for half of the widest label.
@@ -104,20 +103,6 @@ ColumnLayout {
         function selectIndex(index) {
             if (section.model && index >= 0 && index < entries.length)
                 section.model.setDrtMethod(entries[index].value)
-        }
-    }
-
-    QtObject {
-        id: openDrtLookControl
-        property string label: ""
-        property bool enabled: section.model !== null
-        readonly property var entries: section.model ? section.model.openDrtLookPresets : []
-        readonly property int currentIndex: section.model
-                                            ? section.indexOfValue(entries, section.model.openDrtLookPreset)
-                                            : -1
-        function selectIndex(index) {
-            if (section.model && index >= 0 && index < entries.length)
-                section.model.setOpenDrtLookPreset(entries[index].value)
         }
     }
 
@@ -261,24 +246,6 @@ ColumnLayout {
                 controlHeight: 36
                 showResetButton: false
                 model: drtMethodControl
-            }
-        }
-
-        // The value stays while ACES 2.0 is selected; the import stores it for both methods.
-        LookRow {
-            objectName: "rawImportOpenDrtLookRow"
-            visible: section.openDrtSelected
-            label: qsTr("OpenDRT Look")
-            labelWidth: section.labelWidth
-            textColor: section.textColor
-            onResetRequested: section.resetRow("openDrtLookPreset")
-
-            AdjustmentCombo {
-                controlObjectName: "rawImportOpenDrtLookCombo"
-                Layout.fillWidth: true
-                controlHeight: 36
-                showResetButton: false
-                model: openDrtLookControl
             }
         }
 

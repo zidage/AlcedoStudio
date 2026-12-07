@@ -12,6 +12,7 @@ bundle_name="AlcedoStudio"
 jobs="8"
 qt_prefix=""
 require_metal_assets=1
+require_vulkan_assets=1
 codesign_identity="-"
 codesign_options=""
 codesign_options_set=0
@@ -40,11 +41,13 @@ Options:
   --no-codesign              Disable bundle signing
   --jobs N                   Parallel build jobs (default: 8)
   --skip-metal-asset-check   Do not require Metal metallib assets in verification
+  --skip-vulkan-asset-check  Do not require MoltenVK and the Vulkan kernels in verification
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
   --film-print-resource-dir PATH
-                             Required (or set ALCEDO_FILM_PRINT_RESOURCE_DIR). Ship the film print
-                             resources of this directory, and require them in each verification.
+                             Ship the film print resources of this directory, and require them in
+                             each verification. Default: ALCEDO_FILM_PRINT_RESOURCE_DIR, then the
+                             directory in the CMake cache of the build directory.
                              Made by build_product_resources.py of alcedo-film-lab.
   -h, --help                 Show this help
 USAGE
@@ -102,6 +105,10 @@ while [[ $# -gt 0 ]]; do
       require_metal_assets=0
       shift
       ;;
+    --skip-vulkan-asset-check)
+      require_vulkan_assets=0
+      shift
+      ;;
     --film-print-resource-dir)
       film_print_resource_dir="$2"
       shift 2
@@ -134,6 +141,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -z "$film_print_resource_dir" && -f "${build_dir}/CMakeCache.txt" ]]; then
+  # The directory of the last configure of this build tree. The verification below reads its
+  # schema, so an outdated directory stops the script.
+  film_print_resource_dir="$(sed -n 's/^ALCEDO_FILM_PRINT_RESOURCE_DIR:[A-Z]*=\(.*\)$/\1/p' \
+    "${build_dir}/CMakeCache.txt" | head -n1)"
+  if [[ -n "$film_print_resource_dir" ]]; then
+    echo "Film print resources of the CMake cache of ${build_dir}: ${film_print_resource_dir}"
+  fi
+fi
 if [[ -z "$film_print_resource_dir" ]]; then
   echo "Film print resources are required: pass --film-print-resource-dir DIR or set ALCEDO_FILM_PRINT_RESOURCE_DIR." >&2
   exit 2
@@ -297,6 +313,9 @@ verify_args=(
 if [[ "$require_metal_assets" -eq 0 ]]; then
   verify_args+=(--skip-metal-asset-check)
 fi
+if [[ "$require_vulkan_assets" -eq 0 ]]; then
+  verify_args+=(--skip-vulkan-asset-check)
+fi
 "${script_dir}/verify_macos_install_tree.sh" "${verify_args[@]}"
 
 echo
@@ -330,6 +349,9 @@ if [[ -d "$staging_root" ]]; then
     if [[ "$require_metal_assets" -eq 0 ]]; then
       staged_verify_args+=(--skip-metal-asset-check)
     fi
+    if [[ "$require_vulkan_assets" -eq 0 ]]; then
+      staged_verify_args+=(--skip-vulkan-asset-check)
+    fi
     "${script_dir}/verify_macos_install_tree.sh" "${staged_verify_args[@]}"
   done < <(find "$staging_root" -name "${bundle_name}.app" -type d -print0)
 fi
@@ -343,6 +365,9 @@ mkdir -p "${package_verify_dir}/zip" "${package_verify_dir}/dmg"
 package_verify_args=(--bundle-name "$bundle_name" ${film_print_verify_args[@]+"${film_print_verify_args[@]}"})
 if [[ "$require_metal_assets" -eq 0 ]]; then
   package_verify_args+=(--skip-metal-asset-check)
+fi
+if [[ "$require_vulkan_assets" -eq 0 ]]; then
+  package_verify_args+=(--skip-vulkan-asset-check)
 fi
 
 echo

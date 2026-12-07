@@ -36,6 +36,8 @@ enum class ODTMethod : int {
   ACES_2_0   = 0,
   OPEN_DRT   = 1,
   FILM_PRINT = 2,
+  /// The Alcedo display transform (aldrt_display_transform_plan.md). Vulkan only.
+  ALDRT      = 3,
 };
 
 enum class EOTF : int {
@@ -58,6 +60,29 @@ static_assert(static_cast<int>(EOTF::BT1886) == CE_TF_BT1886);
 static_assert(static_cast<int>(EOTF::GAMMA_2_2) == CE_TF_GAMMA_2_2);
 static_assert(static_cast<int>(EOTF::GAMMA_1_8) == CE_TF_GAMMA_1_8);
 static_assert(static_cast<int>(EOTF::SRGB_PIECEWISE) == CE_TF_SRGB);
+
+/// Peak luminance of an SDR display, in nits: the rendering peak of each SDR EOTF.
+inline constexpr float kSdrDisplayPeakNits         = 100.0f;
+/// Peak of the HLG reference display, in nits (ITU-R BT.2100): display light 1.0 of the HLG
+/// encoding stage.
+inline constexpr float kHlgReferenceDisplayPeakNits = 1000.0f;
+
+/**
+ * @brief True for the EOTF class HDR: ST 2084, HLG, and Linear.
+ *
+ * The class of the ALDRT plan, section 2.4. Each display transform reads the peak luminance of
+ * the document for an HDR EOTF only; an SDR EOTF renders for @ref kSdrDisplayPeakNits, and the
+ * Peak Luminance control is disabled for it.
+ */
+constexpr auto IsHdrDisplayEotf(EOTF eotf) -> bool {
+  return eotf == EOTF::ST2084 || eotf == EOTF::HLG || eotf == EOTF::LINEAR;
+}
+
+/// The peak luminance that a display transform renders for: @p peak_luminance for an HDR EOTF,
+/// @ref kSdrDisplayPeakNits for an SDR EOTF.
+constexpr auto RenderedPeakLuminance(EOTF eotf, float peak_luminance) -> float {
+  return IsHdrDisplayEotf(eotf) ? peak_luminance : kSdrDisplayPeakNits;
+}
 
 /// The catalog gamut of @p cs. The enum keeps the DRT node's serialized values.
 inline auto ColorSpaceToGamutId(ColorSpace cs) -> color::ColorGamutId {
@@ -154,6 +179,9 @@ inline auto ODTMethodFromString(std::string_view method_str) -> ODTMethod {
   if (method_str == "film_print") {
     return ODTMethod::FILM_PRINT;
   }
+  if (method_str == "aldrt") {
+    return ODTMethod::ALDRT;
+  }
   return ODTMethod::OPEN_DRT;
 }
 
@@ -165,6 +193,8 @@ inline auto ODTMethodToString(ODTMethod method) -> std::string {
       return "open_drt";
     case ODTMethod::FILM_PRINT:
       return "film_print";
+    case ODTMethod::ALDRT:
+      return "aldrt";
     default:
       return "open_drt";
   }
@@ -508,6 +538,34 @@ struct OpenDRTParams {
   float ts_s1_          = 0.0f;
 };
 
+/**
+ * @brief The resolved runtime of ALDRT for one display (aldrt::ResolveRuntime).
+ *
+ * Every value is equal for all pixels. The host reference (aldrt::RenderPixel) reads the values in
+ * double precision; the Vulkan parameter block holds them as floats. Each matrix is row major and
+ * maps a column vector.
+ */
+struct AldrtParams {
+  double                contrast       = 1.20;   ///< g: slope of the tone curve below the shoulder
+  double                mid_grey_out   = 0.10;   ///< display output of scene 0.18
+  double                purity         = 1.28;   ///< purity factor before the dye coupling
+  double                rolloff        = 1.28;   ///< power on the dye coupling
+  double                coupling       = 1.00;   ///< part of the dye coupling that is applied
+  double                hue_flow       = 0.80;   ///< rate of the hue flow in the shoulder
+  double                hue_flow_gamut = 0.70;   ///< rate of the hue flow from the display gamut
+  double                headroom       = 1.0;    ///< h: peak / reference white
+  double                tone_a         = 1.0;    ///< a of N' = a u / (u + b): the asymptote h
+  double                tone_b         = 9.0;    ///< b = h / mid_grey_out - 1
+  std::array<double, 9> ap1_to_render{};         ///< linear AP1 to the rendering basis
+  std::array<double, 9> render_to_norm{};        ///< rendering basis to the norm basis BT.2020
+  std::array<double, 9> render_to_display{};     ///< rendering basis to the display primaries
+  std::array<double, 3> plane_yellow{};          ///< unit vector of the log-ratio plane (575 nm)
+  std::array<double, 3> plane_green{};           ///< unit vector perpendicular to it (505 nm side)
+  /// cos and sin of half of each zero of the hue flow field.
+  std::array<double, 4> half_zero_cos{};
+  std::array<double, 4> half_zero_sin{};
+};
+
 struct TO_OUTPUT_Params {
   ODTMethod        method_               = ODTMethod::OPEN_DRT;
   ColorSpace       encoding_space_       = ColorSpace::REC709;
@@ -516,6 +574,8 @@ struct TO_OUTPUT_Params {
   float            display_linear_scale_ = 1.0f;
   ODTParams        aces_params_          = {};
   OpenDRTParams    open_drt_params_      = {};
+  /// Set when @ref method_ is @ref ODTMethod::ALDRT.
+  AldrtParams      aldrt_params_         = {};
   cv::Matx33f      limit_to_display_matx_ = cv::Matx33f::eye();
 };
 

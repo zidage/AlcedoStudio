@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/grade_owned_mask_support.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
@@ -71,7 +72,7 @@ class OpenClMaskFixture : public ::testing::Test {
     height_   = height;
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
                                               gpu_dag_test::FullSensor(width, height));
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
   }
 

@@ -73,9 +73,12 @@ Commands:
                                   print one JSON line per request.
   schema                          Print the command schemas.
   session start --headless (--project <path> | --create <folder>,<name>)
-        [--editor-backend cuda|opencl|metal] [--viewport <w>x<h>] [--settings-dir <dir>]
-        [--log-file <path>] [--host-binary <path>]
+        [--editor-backend vulkan|opencl|cuda|metal] [--batch-backend vulkan]
+        [--viewport <w>x<h>] [--settings-dir <dir>] [--log-file <path>] [--host-binary <path>]
+        [--mount-watcher on|off]
                                   Start a headless session and wait until it answers.
+                                  --mount-watcher off: a change of a mounted directory
+                                  starts no scan until library.sync (a test option).
   session stop                    Shut the session down and wait for its process to exit.
   session list                    List the session files and their state.
   session prune                   Remove the stale session records. Keep every other file
@@ -273,9 +276,17 @@ auto PrintResponse(const CliOptions& options, const AutomationResponse& response
       }
       WriteOut(ToJsonText(QJsonObject{{"error", object}}, QJsonDocument::Compact) + '\n');
     } else {
+      // An owner error names the category of its error record (#1299): `failed (device_lost)`.
+      QString name = automation::AutomationErrorName(error.code);
+      if (error.data.isObject()) {
+        const QString category = error.data.toObject().value("category").toString();
+        if (!category.isEmpty()) {
+          name += QStringLiteral(" (%1)").arg(category);
+        }
+      }
       QString text = QStringLiteral("error %1 %2: %3\n")
                          .arg(static_cast<int>(error.code))
-                         .arg(automation::AutomationErrorName(error.code), error.message);
+                         .arg(name, error.message);
       if (!error.data.isUndefined()) {
         text += ToJsonText(error.data, QJsonDocument::Indented) + '\n';
       }
@@ -519,7 +530,9 @@ auto ParseStartOptions(const QStringList& words, QStringList* host_arguments, QS
       *host_arguments << word << QFileInfo(value.left(comma)).absoluteFilePath()
                       << value.mid(comma + 1);
       project = true;
-    } else if (word == QStringLiteral("--editor-backend") || word == QStringLiteral("--viewport")) {
+    } else if (word == QStringLiteral("--editor-backend") ||
+               word == QStringLiteral("--batch-backend") || word == QStringLiteral("--viewport") ||
+               word == QStringLiteral("--mount-watcher")) {
       if (!take_value(&value)) return false;
       *host_arguments << word << value;
     } else if (word == QStringLiteral("--settings-dir")) {

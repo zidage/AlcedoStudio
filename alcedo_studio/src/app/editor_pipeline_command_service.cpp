@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "app/dcp_camera_profile_binding.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -178,6 +179,11 @@ auto ReadEditorParameterJson(const PipelineDocument& document, const EditorParam
           *json = {{"film_format", std::string{FilmFormatId(drt->Params().FilmFormat())}}};
           return true;
         }
+        if (const auto* aldrt = FindEditorAldrtField(target.field_key); aldrt != nullptr) {
+          *json = {{std::string{EditorAldrtModelKey(*aldrt)},
+                    AldrtFieldValue(drt->Params().Aldrt(), aldrt->aldrt_field)}};
+          return true;
+        }
         *json = drt->Params().OutputTransformJson();
         return true;
       }
@@ -289,12 +295,13 @@ auto FilmPrintEntryCurveTarget(const PipelineDocument& document,
 
 namespace {
 
-/// The DRT method of a DRT Model JSON (`odt`): the default OpenDRT without a known `method`.
+/// The DRT method of a DRT Model JSON (`odt`), as the Model reads it: `open_drt`, a missing
+/// method, and an unknown method read as ALDRT (ALDRT plan, section 2.3).
 auto MethodOfOdtJson(const nlohmann::json& odt) -> DrtMethod {
   const auto method = odt.value("method", std::string{});
   if (method == "aces_2_0") return DrtMethod::Aces20;
   if (method == "film_print") return DrtMethod::FilmPrint;
-  return DrtMethod::OpenDrt;
+  return DrtMethod::Aldrt;
 }
 
 /// The fitted profile curve that the RGB curve follows for @p reference on the DRT @p method, or
@@ -448,7 +455,7 @@ auto CompleteCurrentPanelParameterTarget(const PipelineDocument& document, std::
     return target;
   }
   if (target.field_key == "odt" || target.field_key == "diffusion" ||
-      target.field_key == "film_format") {
+      target.field_key == "film_format" || FindEditorAldrtField(target.field_key) != nullptr) {
     const auto* drt = document.Drt();
     if (drt == nullptr) {
       SetError(error, "DRT node is missing");

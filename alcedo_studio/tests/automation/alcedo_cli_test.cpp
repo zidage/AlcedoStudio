@@ -47,6 +47,7 @@ extern char** environ;
 
 #include "automation/automation_session_file.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
+#include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_server.hpp"
 #include "ui/alcedo_main/automation/automation_session_commands.hpp"
 
@@ -284,6 +285,18 @@ class AlcedoCliTest : public ::testing::Test {
     };
     EXPECT_TRUE(session->registry.Register(std::move(reject)));
 
+    // An owner error with the error record of a lost device (#1299).
+    AutomationCommandSpec device_lost;
+    device_lost.method        = QStringLiteral("test.device_lost");
+    device_lost.description   = QStringLiteral("Always fails with a backend error record.");
+    device_lost.params_schema = QJsonObject{{"type", "object"}, {"additionalProperties", false}};
+    device_lost.result_schema = QJsonObject{{"type", "object"}};
+    device_lost.handler       = [](const QJsonObject&, AutomationReply reply) {
+      SendAutomationOwnerError(reply, AutomationErrorCode::Failed,
+                                     QStringLiteral("vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)"));
+    };
+    EXPECT_TRUE(session->registry.Register(std::move(device_lost)));
+
     session->server = std::make_unique<AutomationServer>(session->registry);
     const QString socket_name =
         QStringLiteral("alcedo-cli-test-%1-%2").arg(QCoreApplication::applicationPid()).arg(name);
@@ -375,6 +388,26 @@ TEST_F(AlcedoCliTest, CommandErrorExitsOneWithCode) {
   const CliRun text_run = RunCli({"call", "test.reject"});
   EXPECT_EQ(text_run.exit_code, 1);
   EXPECT_TRUE(text_run.stderr_text.contains(QStringLiteral("-32002 rejected")));
+}
+
+TEST_F(AlcedoCliTest, OwnerErrorPrintsTheCategoryOfItsErrorRecord) {
+  StartSession(QStringLiteral("default"));
+
+  const CliRun json_run = RunCli({"--json", "call", "test.device_lost"});
+  EXPECT_EQ(json_run.exit_code, 1);
+  const QJsonObject data = QJsonDocument::fromJson(json_run.stdout_text.toUtf8())
+                               .object()
+                               .value("error")
+                               .toObject()
+                               .value("data")
+                               .toObject();
+  EXPECT_EQ(data.value("category"), QJsonValue("device_lost"));
+  EXPECT_EQ(data.value("scope"), QJsonValue("backend"));
+
+  const CliRun text_run = RunCli({"call", "test.device_lost"});
+  EXPECT_EQ(text_run.exit_code, 1);
+  EXPECT_TRUE(text_run.stderr_text.contains(QStringLiteral("-32007 failed (device_lost):")))
+      << text_run.stderr_text.toStdString();
 }
 
 TEST_F(AlcedoCliTest, WatchPrintsNotification) {
@@ -472,7 +505,8 @@ TEST_F(AlcedoCliTest, SchemaListsRegisteredCommands) {
   for (const QJsonValue& command : commands) {
     methods.push_back(command.toObject().value("method").toString());
   }
-  EXPECT_EQ(methods, (QStringList{"session.describe", "session.ping", "test.reject"}));
+  EXPECT_EQ(methods,
+            (QStringList{"session.describe", "session.ping", "test.device_lost", "test.reject"}));
 }
 
 TEST_F(AlcedoCliTest, SilentSocketExitsThreeWithSocketName) {

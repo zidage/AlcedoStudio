@@ -18,17 +18,18 @@
 #include <type_traits>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/grade_owned_mask_support.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/input/raw_input_loader.hpp"
-#include "edit/runtime/pipeline_apply_request.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/graph_compiler.hpp"
+#include "edit/runtime/pipeline_apply_request.hpp"
 #include "edit/runtime/renderer.hpp"
 #include "edit/runtime/result_content_key.hpp"
 #include "edit/runtime/result_persistence.hpp"
@@ -145,7 +146,8 @@ class CudaResultCacheProductFixture : public ::testing::Test {
     if (!HasCudaDevice()) {
       GTEST_SKIP() << "No CUDA device available.";
     }
-    document_ = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    document_ = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     gpu_dag_test::EnsureTestCameraProfile(*document_);
     source_   = std::make_unique<test::RenderSnapshotSource>(document_);
     renderer_ = std::make_unique<CudaProductRenderer>(ExecutorRole::Interactive, MakeUnpacker());
@@ -394,7 +396,8 @@ TEST_F(CudaResultCacheProductFixture, RebindToNewLineageReleasesPreviousBindingB
   EXPECT_EQ(first_binding->lineage, source_->Lineage());
 
   // Same document content in a new lineage models a reload of the image history.
-  auto reloaded = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto reloaded = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*reloaded);
   source_->Rebind(reloaded);
   renderer_->ResetStats();
@@ -443,9 +446,12 @@ TEST_F(CudaResultCacheProductFixture,
 }
 
 TEST_F(CudaResultCacheProductFixture, ThreeSequentialImagePinsDoNotRetainPreviousImageGpuTextures) {
-  auto document_a = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
-  auto document_b = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
-  auto document_c = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document_a = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
+  auto document_b = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
+  auto document_c = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document_a);
   gpu_dag_test::EnsureTestCameraProfile(*document_b);
   gpu_dag_test::EnsureTestCameraProfile(*document_c);
@@ -688,7 +694,8 @@ TEST_F(CudaResultCacheProductFixture, ParallelBatchRendersCompleteAndReleaseWork
 
   std::vector<Worker> workers(static_cast<std::size_t>(kWorkers));
   for (int i = 0; i < kWorkers; ++i) {
-    auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+    auto document = std::make_shared<PipelineDocument>(
+        test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
     gpu_dag_test::EnsureTestCameraProfile(*document);
     workers[static_cast<std::size_t>(i)].renderer =
         std::make_unique<CudaProductRenderer>(ExecutorRole::Batch, MakeUnpacker());
@@ -1024,7 +1031,7 @@ class CudaResultCacheDeviceFixture : public ::testing::Test {
     }
     input_    = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
-    document_ = CreateDefaultPipelineDocument();
+    document_ = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
   }
 

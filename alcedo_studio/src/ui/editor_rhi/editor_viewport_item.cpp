@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -32,13 +33,16 @@ namespace alcedo::editor_rhi {
 
 EditorViewportItem::EditorViewportItem(QQuickItem* parent)
     : QQuickRhiItem(parent),
-      present_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())),
       coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())),
       detail_coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())) {
   setColorBufferFormat(QQuickRhiItem::TextureFormat::RGBA32F);
   setMirrorVertically(false);
   setAlphaBlending(false);
-  frame_sink_    = std::make_shared<DirectFrameSink>(this);
+  for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
+    auto& photo         = photo_slots_[static_cast<std::size_t>(slot)];
+    photo.present_queue = std::make_shared<DirectPresentQueue>(ActiveEditorBackend());
+    photo.frame_sink    = std::make_shared<DirectFrameSink>(this, slot);
+  }
   coverage_sink_ = std::make_shared<ViewportMaskCoverageSink>(this, coverage_queue_);
   detail_coverage_sink_ = std::make_shared<ViewportMaskCoverageSink>(
       this, detail_coverage_queue_, LeaseFrameLayer::DetailMaskCoverage);
@@ -72,7 +76,9 @@ EditorViewportItem::EditorViewportItem(QQuickItem* parent)
   // The queue remains unavailable until EditorViewportRenderer::synchronize()
   // runs on the scene-graph thread. This prevents a producer from waiting on a
   // window that is exposed but has not created this item's renderer yet.
-  present_queue_->SetConsumerAvailable(false);
+  for (auto& photo : photo_slots_) {
+    photo.present_queue->SetConsumerAvailable(false);
+  }
   coverage_queue_->SetConsumerAvailable(false);
   detail_coverage_queue_->SetConsumerAvailable(false);
 }
@@ -80,7 +86,9 @@ EditorViewportItem::EditorViewportItem(QQuickItem* parent)
 EditorViewportItem::~EditorViewportItem() {
   stopInteractivePresentLoop();
   detachWindow();
-  present_queue_->Shutdown();
+  for (auto& photo : photo_slots_) {
+    photo.present_queue->Shutdown();
+  }
   coverage_queue_->Shutdown();
   detail_coverage_queue_->Shutdown();
   setStatusText(QStringLiteral("viewport shutting down"));
@@ -104,31 +112,31 @@ auto EditorViewportItem::backendName() const -> QString {
 }
 
 auto EditorViewportItem::targetGeneration() const -> qulonglong {
-  return present_queue_->DiagnosticsSnapshot().target_generation;
+  return present_queue()->DiagnosticsSnapshot().target_generation;
 }
 
 auto EditorViewportItem::lastPresentedSessionEpoch() const -> qulonglong {
-  return present_queue_->DiagnosticsSnapshot().last_composed_session_epoch;
+  return present_queue()->DiagnosticsSnapshot().last_composed_session_epoch;
 }
 
 auto EditorViewportItem::lastPresentedRequestId() const -> qulonglong {
-  return present_queue_->DiagnosticsSnapshot().last_composed_request_id;
+  return present_queue()->DiagnosticsSnapshot().last_composed_request_id;
 }
 
 auto EditorViewportItem::presentedFrameCount() const -> qulonglong {
-  return present_queue_->DiagnosticsSnapshot().composed_frame_count;
+  return present_queue()->DiagnosticsSnapshot().composed_frame_count;
 }
 
 auto EditorViewportItem::droppedStaleFrameCount() const -> qulonglong {
-  return present_queue_->DiagnosticsSnapshot().dropped_stale_frame_count;
+  return present_queue()->DiagnosticsSnapshot().dropped_stale_frame_count;
 }
 
 auto EditorViewportItem::liveTargetCount() const -> int {
-  return static_cast<int>(present_queue_->DiagnosticsSnapshot().live_target_count);
+  return static_cast<int>(present_queue()->DiagnosticsSnapshot().live_target_count);
 }
 
 auto EditorViewportItem::presentationAvailable() const -> bool {
-  return present_queue_->DiagnosticsSnapshot().consumer_available;
+  return present_queue()->DiagnosticsSnapshot().consumer_available;
 }
 
 auto EditorViewportItem::statusText() const -> QString {
@@ -168,55 +176,89 @@ void EditorViewportItem::setDisplayConfig(const ViewerDisplayConfig& config) {
 }
 
 void EditorViewportItem::setImageIdentity(qulonglong identity) {
-  const auto previous = image_identity_.exchange(identity, std::memory_order_acq_rel);
+  setPhotoSlotImageIdentity(0, identity);
+}
+
+void EditorViewportItem::setPhotoSlotImageIdentity(int slot, qulonglong identity) {
+  auto& photo = photo_slots_.at(static_cast<std::size_t>(slot));
+  if (identity != 0) {
+    // A clean exit after an opened photo keeps the Vulkan session marker until a frame shows
+    // (#1303).
+    NoteEditorPhotoOpened();
+  }
+  const auto previous = photo.image_identity.exchange(identity, std::memory_order_acq_rel);
   if (previous == identity) {
     return;
   }
-  presented_mask_geometry_   = {};
-  presented_mask_request_id_ = 0;
-  emit ImageIdentityChanged();
+  photo.presented_geometry   = {};
+  photo.presented_request_id = 0;
+  if (slot == 0) {
+    emit ImageIdentityChanged();
+  }
 }
 
-void EditorViewportItem::NotePresentedMaskGeometry(const ResolvedRenderGeometry& geometry,
-                                                   qulonglong                    request_id) {
-  if (request_id != 0 && request_id <= presented_mask_request_id_) {
+void EditorViewportItem::NotePresentedFrameGeometry(int                           slot,
+                                                    const ResolvedRenderGeometry& geometry,
+                                                    qulonglong                    request_id) {
+  auto& photo = photo_slots_.at(static_cast<std::size_t>(slot));
+  if (request_id != 0 && request_id <= photo.presented_request_id) {
     return;
   }
-  presented_mask_geometry_   = geometry;
-  presented_mask_request_id_ = request_id;
-  emit PresentedMaskGeometryChanged();
+  photo.presented_geometry   = geometry;
+  photo.presented_request_id = request_id;
+  if (slot == 0) {
+    emit PresentedMaskGeometryChanged();
+  }
+  emit PresentedFrameGeometryChanged(slot);
 }
 
-void EditorViewportItem::setSessionEpoch(qulonglong epoch) {
-  const auto previous = session_epoch_.exchange(epoch, std::memory_order_acq_rel);
+void EditorViewportItem::notePhotoSlotRenderReferenceSize(int slot, int width, int height) {
+  if (slot == 0) {
+    emit targetSizeRequested(width, height);
+  }
+  emit photoSlotTargetSizeRequested(slot, width, height);
+}
+
+void EditorViewportItem::setSessionEpoch(qulonglong epoch) { setPhotoSlotSessionEpoch(0, epoch); }
+
+void EditorViewportItem::setPhotoSlotSessionEpoch(int slot, qulonglong epoch) {
+  auto&      photo    = photo_slots_.at(static_cast<std::size_t>(slot));
+  const auto previous = photo.session_epoch.exchange(epoch, std::memory_order_acq_rel);
   if (previous == epoch) {
     return;
   }
-  present_queue_->InvalidateSessionEpoch(epoch, imageIdentity());
-  // Coverage belongs to one image session: its frames end with the session.
-  coverage_queue_->InvalidateSessionEpoch(epoch, imageIdentity());
-  coverage_sink_->ClearPendingMetalCoverage();
-  detail_coverage_queue_->InvalidateSessionEpoch(epoch, imageIdentity());
-  detail_coverage_sink_->ClearPendingMetalCoverage();
-  stopInteractivePresentLoop();
-  emit SessionEpochChanged();
+  invalidatePhotoSlotSession(slot);
+  if (slot == 0) {
+    stopInteractivePresentLoop();
+    emit SessionEpochChanged();
+  }
   notifyDiagnosticsChanged();
   requestPresentUpdate();
 }
 
+void EditorViewportItem::invalidatePhotoSlotSession(int slot) {
+  auto&      photo    = photo_slots_.at(static_cast<std::size_t>(slot));
+  const auto epoch    = photo.session_epoch.load(std::memory_order_acquire);
+  const auto identity = photo.image_identity.load(std::memory_order_acquire);
+  photo.present_queue->InvalidateSessionEpoch(epoch, identity);
+  if (slot != 0) {
+    return;
+  }
+  // Coverage belongs to the image session of the editor: its frames end with the session.
+  coverage_queue_->InvalidateSessionEpoch(epoch, identity);
+  coverage_sink_->ClearPendingMetalCoverage();
+  detail_coverage_queue_->InvalidateSessionEpoch(epoch, identity);
+  detail_coverage_sink_->ClearPendingMetalCoverage();
+}
+
 void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
   setImageIdentity(imageIdentity);
-  const auto next = session_epoch_.load(std::memory_order_acquire) + 1;
-  session_epoch_.store(next, std::memory_order_release);
-  present_queue_->InvalidateSessionEpoch(next, imageIdentity);
-  coverage_queue_->InvalidateSessionEpoch(next, imageIdentity);
-  coverage_sink_->ClearPendingMetalCoverage();
-  detail_coverage_queue_->InvalidateSessionEpoch(next, imageIdentity);
-  detail_coverage_sink_->ClearPendingMetalCoverage();
-  if (frame_sink_) {
-    frame_sink_->ClearPendingImportedFrames();
-    frame_sink_->ClearPendingHostFrames();
-  }
+  auto&      photo = photo_slots_[0];
+  const auto next  = photo.session_epoch.load(std::memory_order_acquire) + 1;
+  photo.session_epoch.store(next, std::memory_order_release);
+  invalidatePhotoSlotSession(0);
+  photo.frame_sink->ClearPendingImportedFrames();
+  photo.frame_sink->ClearPendingHostFrames();
   stopInteractivePresentLoop();
   emit SessionEpochChanged();
   notifyDiagnosticsChanged();
@@ -224,41 +266,75 @@ void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
 }
 
 void EditorViewportItem::setViewState(const ViewerViewState& state) {
+  setPhotoSlotViewState(0, state);
+}
+
+void EditorViewportItem::setPhotoSlotViewState(int slot, const ViewerViewState& state) {
+  auto& photo = photo_slots_.at(static_cast<std::size_t>(slot));
   view_state_push_count_.fetch_add(1, std::memory_order_acq_rel);
   {
     std::lock_guard lock(mutex_);
-    view_state_ = state;
+    photo.view_state = state;
   }
-  if (frame_sink_) {
-    frame_sink_->SetViewState(state);
-  }
+  photo.frame_sink->SetViewState(state);
   requestPresentUpdateOnGuiThread();
 }
 
 void EditorViewportItem::setViewTransform(float zoom, float panX, float panY) {
-  ViewerViewState copy;
+  std::array<std::optional<ViewerViewState>, kViewportPhotoSlotCount> changed;
   {
     std::lock_guard lock(mutex_);
-    auto&           transform = view_state_.snapshot.view_transform;
-    if (std::abs(transform.zoom - zoom) <= 1.0e-6f &&
-        std::abs(transform.pan.x() - panX) <= 1.0e-6f &&
-        std::abs(transform.pan.y() - panY) <= 1.0e-6f) {
+    for (std::size_t slot = 0; slot < photo_slots_.size(); ++slot) {
+      auto& state     = photo_slots_[slot].view_state;
+      auto& transform = state.snapshot.view_transform;
+      if (std::abs(transform.zoom - zoom) <= 1.0e-6f &&
+          std::abs(transform.pan.x() - panX) <= 1.0e-6f &&
+          std::abs(transform.pan.y() - panY) <= 1.0e-6f) {
+        continue;
+      }
+      transform.zoom = zoom;
+      transform.pan  = QVector2D(panX, panY);
+      changed[slot]  = state;
+    }
+  }
+  bool any_changed = false;
+  for (std::size_t slot = 0; slot < photo_slots_.size(); ++slot) {
+    if (changed[slot].has_value()) {
+      photo_slots_[slot].frame_sink->SetViewState(*changed[slot]);
+      any_changed = true;
+    }
+  }
+  if (any_changed) {
+    requestPresentUpdateOnGuiThread();
+  }
+}
+
+auto EditorViewportItem::photoSlotLayout() const -> ViewportSlotLayout {
+  std::lock_guard lock(mutex_);
+  return photo_slot_layout_;
+}
+
+void EditorViewportItem::setPhotoSlotLayout(const ViewportSlotLayout& layout) {
+  {
+    std::lock_guard lock(mutex_);
+    if (photo_slot_layout_ == layout) {
       return;
     }
-    transform.zoom = zoom;
-    transform.pan  = QVector2D(panX, panY);
-    copy           = view_state_;
-  }
-  if (frame_sink_) {
-    frame_sink_->SetViewState(copy);
+    photo_slot_layout_ = layout;
   }
   requestPresentUpdateOnGuiThread();
 }
 
-auto EditorViewportItem::frameSink() -> DirectFrameSink* { return frame_sink_.get(); }
+auto EditorViewportItem::frameSink() -> DirectFrameSink* { return photoSlotFrameSink(0); }
+
+auto EditorViewportItem::photoSlotFrameSink(int slot) -> DirectFrameSink* {
+  return photo_slots_.at(static_cast<std::size_t>(slot)).frame_sink.get();
+}
 
 void EditorViewportItem::requestRendererInvalidation() {
-  present_queue_->InvalidateTargetGeneration();
+  for (auto& photo : photo_slots_) {
+    photo.present_queue->InvalidateTargetGeneration();
+  }
   coverage_queue_->InvalidateTargetGeneration();
   detail_coverage_queue_->InvalidateTargetGeneration();
   requestPresentUpdate();
@@ -323,14 +399,11 @@ void EditorViewportItem::setMaskCoverageOpacity(qreal opacity) {
 }
 
 void EditorViewportItem::cancelPendingFrames() {
-  present_queue_->InvalidateSessionEpoch(sessionEpoch(), imageIdentity());
-  coverage_queue_->InvalidateSessionEpoch(sessionEpoch(), imageIdentity());
-  coverage_sink_->ClearPendingMetalCoverage();
-  detail_coverage_queue_->InvalidateSessionEpoch(sessionEpoch(), imageIdentity());
-  detail_coverage_sink_->ClearPendingMetalCoverage();
-  if (frame_sink_) {
-    frame_sink_->ClearPendingImportedFrames();
-    frame_sink_->ClearPendingHostFrames();
+  for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
+    invalidatePhotoSlotSession(slot);
+    auto& sink = *photo_slots_[static_cast<std::size_t>(slot)].frame_sink;
+    sink.ClearPendingImportedFrames();
+    sink.ClearPendingHostFrames();
   }
   requestPresentUpdate();
 }
@@ -340,8 +413,10 @@ void EditorViewportItem::suspendPresentation() {
   presentation_requested_.store(false, std::memory_order_release);
   // Suspend before dropping the consumer so a producer woken by the consumer
   // change sees the suspension and fails at once.
-  present_queue_->SetPresentationSuspended(true);
-  present_queue_->SetConsumerAvailable(false);
+  for (auto& photo : photo_slots_) {
+    photo.present_queue->SetPresentationSuspended(true);
+    photo.present_queue->SetConsumerAvailable(false);
+  }
   coverage_queue_->SetPresentationSuspended(true);
   coverage_queue_->SetConsumerAvailable(false);
   detail_coverage_queue_->SetPresentationSuspended(true);
@@ -355,7 +430,9 @@ void EditorViewportItem::suspendPresentation() {
 void EditorViewportItem::resumePresentation() {
   presentation_requested_.store(true, std::memory_order_release);
   // Producers wait for the next synchronize() again, as at startup.
-  present_queue_->SetPresentationSuspended(false);
+  for (auto& photo : photo_slots_) {
+    photo.present_queue->SetPresentationSuspended(false);
+  }
   coverage_queue_->SetPresentationSuspended(false);
   detail_coverage_queue_->SetPresentationSuspended(false);
   requestPresentUpdate();
@@ -392,7 +469,8 @@ void EditorViewportItem::continueInteractivePresentLoop() {
   if (!presentation_requested_.load(std::memory_order_acquire)) {
     return;
   }
-  if (present_queue_ == nullptr || !present_queue_->HasReadyFrame()) {
+  if (std::none_of(photo_slots_.begin(), photo_slots_.end(),
+                   [](const PhotoSlot& photo) { return photo.present_queue->HasReadyFrame(); })) {
     return;
   }
   requestPresentUpdateOnGuiThread();
@@ -461,9 +539,9 @@ void EditorViewportItem::attachWindow(QQuickWindow* window) {
 #ifdef _WIN32
   // Created before the screenChanged connection below, so that its own screenChanged slot reads
   // the new monitor first.
-  display_destination_connection_ =
-      connect(WindowDisplayDestination::ForWindow(attached_window_),
-              &WindowDisplayDestination::DestinationChanged, this, [this] { applyDisplayConfig(); });
+  display_destination_connection_ = connect(WindowDisplayDestination::ForWindow(attached_window_),
+                                            &WindowDisplayDestination::DestinationChanged, this,
+                                            [this] { applyDisplayConfig(); });
 #endif
   window_screen_connection_ =
       connect(attached_window_, &QWindow::screenChanged, this, [this](QScreen*) {
@@ -473,10 +551,17 @@ void EditorViewportItem::attachWindow(QQuickWindow* window) {
   // sceneGraphInvalidated is emitted on the render thread. Direct connection
   // is required so blocked producers are released before Qt destroys QRhi
   // resources; the queue operation itself is thread-safe.
+  std::array<std::shared_ptr<DirectPresentQueue>, kViewportPhotoSlotCount> photo_queues;
+  for (std::size_t slot = 0; slot < photo_slots_.size(); ++slot) {
+    photo_queues[slot] = photo_slots_[slot].present_queue;
+  }
   scene_graph_invalidated_connection_ = connect(
       attached_window_, &QQuickWindow::sceneGraphInvalidated, this,
-      [queue = present_queue_, coverage = coverage_queue_, detail = detail_coverage_queue_] {
-        queue->SetConsumerAvailable(false);
+      [queues = std::move(photo_queues), coverage = coverage_queue_,
+       detail = detail_coverage_queue_] {
+        for (const auto& queue : queues) {
+          queue->SetConsumerAvailable(false);
+        }
         coverage->SetConsumerAvailable(false);
         detail->SetConsumerAvailable(false);
       },
@@ -500,9 +585,23 @@ void EditorViewportItem::attachWindow(QQuickWindow* window) {
   after_rendering_connection_ = connect(
       attached_window_, &QQuickWindow::afterRendering, this,
       [this] { continueInteractivePresentLoop(); }, Qt::QueuedConnection);
+  // frameSwapped runs on the render thread after the frame went to the swap chain. The first swap
+  // after a composed editor frame removes the Vulkan session marker (#1303) on the GUI thread.
   frame_swapped_connection_ = connect(
       attached_window_, &QQuickWindow::frameSwapped, this,
-      [] { diag::NoteRenderE2eFrameSwapped(); }, Qt::DirectConnection);
+      [this] {
+        diag::NoteRenderE2eFrameSwapped();
+        if (!frame_shown_noted_.load(std::memory_order_acquire) &&
+            std::any_of(photo_slots_.begin(), photo_slots_.end(),
+                        [](const PhotoSlot& photo) {
+                          return photo.present_queue->DiagnosticsSnapshot().composed_frame_count >
+                                 0;
+                        }) &&
+            !frame_shown_noted_.exchange(true, std::memory_order_acq_rel)) {
+          QMetaObject::invokeMethod(this, [] { NoteEditorFrameShown(); }, Qt::QueuedConnection);
+        }
+      },
+      Qt::DirectConnection);
   after_frame_end_connection_ = connect(
       attached_window_, &QQuickWindow::afterFrameEnd, this, [] { diag::NoteRenderE2eFrameEnd(); },
       Qt::DirectConnection);
@@ -605,9 +704,13 @@ void EditorViewportItem::resetWindowDisplayConfig() {
   if (!attached_window_ || thread() != QThread::currentThread()) {
     return;
   }
-  const auto native_handle = reinterpret_cast<void*>(attached_window_->winId());
-  if (native_handle) {
-    (void)ColorManager::ApplyWindowColorSpace(native_handle, ViewerDisplayConfig{});
+  // A window without a native handle has no color space to reset. winId() would create a new
+  // native window, and ~QQuickWindow detaches this item after its native window is gone.
+  if (attached_window_->handle() != nullptr) {
+    const auto native_handle = reinterpret_cast<void*>(attached_window_->winId());
+    if (native_handle) {
+      (void)ColorManager::ApplyWindowColorSpace(native_handle, ViewerDisplayConfig{});
+    }
   }
   const bool previous = window_color_space_applied_.exchange(false, std::memory_order_acq_rel);
   if (previous) {
@@ -615,9 +718,9 @@ void EditorViewportItem::resetWindowDisplayConfig() {
   }
 }
 
-auto EditorViewportItem::viewStateSnapshot() const -> ViewerViewState {
+auto EditorViewportItem::photoSlotViewState(int slot) const -> ViewerViewState {
   std::lock_guard lock(mutex_);
-  return view_state_;
+  return photo_slots_.at(static_cast<std::size_t>(slot)).view_state;
 }
 
 void EditorViewportItem::setBackendName(const QString& name) {
@@ -643,7 +746,7 @@ void EditorViewportItem::setStatusText(const QString& text) {
 }
 
 void EditorViewportItem::notifyDiagnosticsChanged() {
-  const auto diag                  = present_queue_->DiagnosticsSnapshot();
+  const auto diag                  = present_queue()->DiagnosticsSnapshot();
   const bool available             = diag.consumer_available;
   const auto target_gen            = diag.target_generation;
   const auto presented_image_gen   = diag.last_composed_session_epoch;

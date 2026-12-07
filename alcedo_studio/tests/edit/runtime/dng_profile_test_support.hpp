@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../../image/dcp_test_file_writer.hpp"
+#include "../../support/default_document_with_method.hpp"
 #include "decoded_rgb_test_support.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -150,7 +151,7 @@ void VerifyDcpCameraProfile(const char* backend) {
   Image image(1, path, ImageType::ARW);
   MetadataExtractor::ExtractEXIF_ToImage(path, image);
   ASSERT_TRUE(image.HasRawColorContext());
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   ApplyImportedCameraProfile(document, image.GetRawColorContext());
   auto payload = document.Develop()->Params().Params();
   ASSERT_FALSE(payload.camera_profile.dng_profile) << "an ARW file has no embedded DNG profile";
@@ -193,7 +194,9 @@ void VerifyDcpCameraProfile(const char* backend) {
   const cv::Mat dcp_display = DownloadRgb(device, output);
   ASSERT_EQ(dcp_display.size(), import_display.size());
   ASSERT_TRUE(cv::checkRange(dcp_display));
-  EXPECT_GT(cv::norm(import_display, dcp_display, cv::NORM_L1) / (import_display.total() * 3), .005)
+  // The mean change of the display: 0.0046 with ACES 2.0 on OpenCL (the document of this check from
+  // ALDRT phase AL4); an unchanged display gives 0.
+  EXPECT_GT(cv::norm(import_display, dcp_display, cv::NORM_L1) / (import_display.total() * 3), .002)
       << backend << ": the DCP profile left the display unchanged";
   SaveDngRender(dcp_display, backend, "dcp_profile");
   ExpectCameraPassMatchesScalarProfile(device, dcp_plan, dcp_payload, backend);
@@ -222,7 +225,7 @@ void VerifyCanonDngProfile(const char* backend) {
   auto  input = RawInputLoader::LoadEncoded(bytes, DecodeRes::FULL);
   Image image(1, path, ImageType::DNG);
   MetadataExtractor::ExtractEXIF_ToImage(path, image);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   ApplyImportedCameraProfile(document, image.GetRawColorContext());
   auto payload = document.Develop()->Params().Params();
   ASSERT_TRUE(payload.camera_profile.dng_profile);

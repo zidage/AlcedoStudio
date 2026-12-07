@@ -166,11 +166,15 @@ struct XyzToCameraResult {
 
 [[nodiscard]] auto ColorTransformErrorMessage(ColorTransformError error) -> std::string_view;
 
+/// The stable token of @p error, for example `singular_camera_matrix`.
+[[nodiscard]] auto ColorTransformErrorToken(ColorTransformError error) -> std::string_view;
+
 /**
  * @brief Message for a failed @ref ResolveDevelopColorTransform of @p develop.
  *
- * For `UnboundCameraProfileFile` it names the profile and the camera model of the reference; for
- * the other errors it equals @ref ColorTransformErrorMessage.
+ * The form is `Develop color transform failed (<token of @p error>): <text>`, which the error
+ * record conversion (#1299) reads. For `UnboundCameraProfileFile` the text names the profile and
+ * the camera model of the reference; for the other errors it is @ref ColorTransformErrorMessage.
  */
 [[nodiscard]] auto      ColorTransformFailureMessage(const DevelopPayload& develop,
                                                      ColorTransformError   error) -> std::string;

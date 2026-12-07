@@ -35,12 +35,25 @@ auto SuspendedMapping() -> FrameWriteMapping {
 
 }  // namespace
 
-DirectFrameSink::DirectFrameSink(EditorViewportItem* item) : item_(item) {}
+DirectFrameSink::DirectFrameSink(EditorViewportItem* item, int photo_slot)
+    : item_(item), photo_slot_(photo_slot) {}
 
 DirectFrameSink::~DirectFrameSink() {
   ClearMappedSlot();
   ClearPendingImportedFrames();
   ClearPendingHostFrames();
+}
+
+auto DirectFrameSink::Queue() const -> DirectPresentQueue* {
+  return item_ != nullptr ? item_->photoSlotQueue(photo_slot_).get() : nullptr;
+}
+
+auto DirectFrameSink::SessionEpoch() const -> std::uint64_t {
+  return item_ != nullptr ? item_->photoSlotSessionEpoch(photo_slot_) : 0;
+}
+
+auto DirectFrameSink::ImageIdentity() const -> std::uint64_t {
+  return item_ != nullptr ? item_->photoSlotImageIdentity(photo_slot_) : 0;
 }
 
 auto DirectFrameSink::LayerIndexForRole(FrameRole role) -> std::size_t {
@@ -56,16 +69,15 @@ auto DirectFrameSink::LayerIndexForRole(FrameRole role) -> std::size_t {
 }
 
 auto DirectFrameSink::IsMetalPresentPath() const -> bool {
-  if (!item_ || !item_->present_queue()) {
+  if (Queue() == nullptr) {
     return ActiveEditorBackend() == EditorBackend::Metal;
   }
-  return item_->present_queue()->backend() == EditorBackend::Metal;
+  return Queue()->backend() == EditorBackend::Metal;
 }
 
 auto DirectFrameSink::UsesHostPresentation() const -> bool {
 #if defined(__linux__) && defined(HAVE_OPENCL)
-  const auto backend =
-      item_ && item_->present_queue() ? item_->present_queue()->backend() : ActiveEditorBackend();
+  const auto backend = Queue() != nullptr ? Queue()->backend() : ActiveEditorBackend();
   return backend == EditorBackend::OpenCl && !OpenClContext::Instance().GLSharingEnabled();
 #else
   return false;
@@ -74,8 +86,8 @@ auto DirectFrameSink::UsesHostPresentation() const -> bool {
 
 void DirectFrameSink::ClearMappedSlot() {
   std::lock_guard lock(mutex_);
-  if (has_mapped_slot_ && item_ && item_->present_queue()) {
-    item_->present_queue()->AbandonWrite(mapped_slot_index_);
+  if (has_mapped_slot_ && Queue() != nullptr) {
+    Queue()->AbandonWrite(mapped_slot_index_);
   }
   mapped_host_.reset();
   has_mapped_slot_         = false;
@@ -100,8 +112,8 @@ auto DirectFrameSink::MakeSizeRequestLocked() const -> DirectPresentQueue::SizeR
   request.width          = width_;
   request.height         = height_;
   request.preferred_slot = prepared_slot_index_;
-  request.session_epoch  = item_ ? item_->sessionEpoch() : 0;
-  request.image_identity = item_ ? item_->imageIdentity() : 0;
+  request.session_epoch  = SessionEpoch();
+  request.image_identity = ImageIdentity();
   if (bound_submission_valid_) {
     request.layer_generation = bound_submission_.metadata.presentation_request_id;
     request.frame_role       = bound_submission_.metadata.frame_role;
@@ -110,19 +122,26 @@ auto DirectFrameSink::MakeSizeRequestLocked() const -> DirectPresentQueue::SizeR
 }
 
 auto DirectFrameSink::ReserveWritableSlot(int width, int height) -> std::optional<int> {
-  if (!item_ || !item_->present_queue() || width <= 0 || height <= 0) {
+  if (Queue() == nullptr || width <= 0 || height <= 0) {
     return std::nullopt;
   }
-  auto*      queue          = item_->present_queue().get();
-  const auto session_epoch  = item_->sessionEpoch();
-  const auto image_identity = item_->imageIdentity();
+  auto*      queue          = Queue();
+  const auto session_epoch  = SessionEpoch();
+  const auto image_identity = ImageIdentity();
   // A minimized or hidden viewport services no target request; do not queue
   // one or wait for it.
   if (queue->PresentationSuspended()) {
     return std::nullopt;
   }
 
-  auto       prepare        = queue->PrepareWrite(width, height, session_epoch, image_identity);
+  std::optional<FrameRole> frame_role;
+  {
+    std::lock_guard lock(mutex_);
+    if (bound_submission_valid_) {
+      frame_role = bound_submission_.metadata.frame_role;
+    }
+  }
+  auto prepare = queue->PrepareWrite(width, height, session_epoch, image_identity, frame_role);
 
   DirectPresentQueue::SizeRequest request;
   {
@@ -137,6 +156,14 @@ auto DirectFrameSink::ReserveWritableSlot(int width, int height) -> std::optiona
 
   if (prepare.ok && !prepare.need_create) {
     return prepare.slot_index;
+  }
+  if (prepare.ok && prepare.reuse_slot >= 0) {
+    // A display frame still reads every compatible image (Vulkan, #1267). This frame writes the
+    // one released first and waits for it at Map; the render thread adds an image so the next
+    // frames do not wait. Neither thread waits for the other here.
+    queue->NoteSizeRequest(request);
+    item_->requestPresentUpdate();
+    return prepare.reuse_slot;
   }
 
   // Legacy BlockingQueuedConnection resize equivalent for QQuickRhiItem:
@@ -205,8 +232,8 @@ void DirectFrameSink::EnsureSize(int width, int height) {
   if (width <= 0 || height <= 0 || !item_) {
     return;
   }
-  const std::uint64_t session_epoch    = item_->sessionEpoch();
-  const std::uint64_t image_identity   = item_->imageIdentity();
+  const std::uint64_t session_epoch    = SessionEpoch();
+  const std::uint64_t image_identity   = ImageIdentity();
   const bool          metal_present    = IsMetalPresentPath();
   bool                emit_target_size = false;
   std::uint64_t       request_id       = 0;
@@ -260,7 +287,10 @@ void DirectFrameSink::EnsureSize(int width, int height) {
     const auto connection =
         (item_->thread() == QThread::currentThread()) ? Qt::DirectConnection : Qt::QueuedConnection;
     QMetaObject::invokeMethod(
-        item_, [item = item_, width, height] { emit item->targetSizeRequested(width, height); },
+        item_,
+        [item = item_, slot = photo_slot_, width, height] {
+          item->notePhotoSlotRenderReferenceSize(slot, width, height);
+        },
         connection);
   }
 
@@ -278,11 +308,11 @@ void DirectFrameSink::EnsureSize(int width, int height) {
 }
 
 auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) -> FrameWriteMapping {
-  if (!item_ || !item_->present_queue()) {
+  if (Queue() == nullptr) {
     qCWarning(editorPresentLog, "[EditorPresent] MapResourceForWrite: no item/present_queue");
     return {};
   }
-  auto* queue = item_->present_queue().get();
+  auto* queue = Queue();
   // The window is minimized or hidden. The frame is refused without waiting so
   // the render lock is released at once; the owner renders again on resume.
   if (queue->PresentationSuspended()) {
@@ -346,7 +376,7 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
                 "[EditorPresent] MapResourceForWrite: no writable slot %dx%d domain=%d "
                 "active_backend=%s queue_backend=%s",
                 width, height, static_cast<int>(preferred_domain), ToString(ActiveEditorBackend()),
-                ToString(item_->present_queue()->backend()));
+                ToString(Queue()->backend()));
       return {};
     }
     slot_index = *reserved;
@@ -396,7 +426,7 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
     qCWarning(editorPresentLog,
               "[EditorPresent] MapResourceForWrite: ProducerAcquireWritable failed kind=%d",
               static_cast<int>(lease.writable_kind));
-    item_->present_queue()->AbandonWrite(slot_index);
+    Queue()->AbandonWrite(slot_index);
     return {};
   }
 
@@ -413,7 +443,7 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
                 "preferred=%d) — pipeline backend and Qt RHI/present backend disagree",
                 static_cast<int>(preferred_domain));
       (void)ProducerReleaseWritable(lease);
-      item_->present_queue()->AbandonWrite(slot_index);
+      Queue()->AbandonWrite(slot_index);
       return {};
     }
     mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
@@ -427,17 +457,31 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
                 "preferred=%d)",
                 static_cast<int>(preferred_domain));
       (void)ProducerReleaseWritable(lease);
-      item_->present_queue()->AbandonWrite(slot_index);
+      Queue()->AbandonWrite(slot_index);
       return {};
     }
     mapping.data          = reinterpret_cast<void*>(begun->native.writable_resource);
     mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
     mapping.target_type   = FrameWriteTargetType::OpenClImage;
+  } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage) {
+    if (preferred_domain != FrameMemoryDomain::VulkanDevice) {
+      qCWarning(editorPresentLog,
+                "[EditorPresent] MapResourceForWrite: domain mismatch (slot=VulkanImage, "
+                "preferred=%d)",
+                static_cast<int>(preferred_domain));
+      (void)ProducerReleaseWritable(lease);
+      Queue()->AbandonWrite(slot_index);
+      return {};
+    }
+    // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
+    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
   } else {
     qCWarning(editorPresentLog, "[EditorPresent] MapResourceForWrite: unsupported writable_kind=%d",
               static_cast<int>(begun->native.writable_kind));
     (void)ProducerReleaseWritable(lease);
-    item_->present_queue()->AbandonWrite(slot_index);
+    Queue()->AbandonWrite(slot_index);
     return {};
   }
 
@@ -456,13 +500,13 @@ void DirectFrameSink::UnmapResource() {
       unmapped_pending_submit_ = true;
       return;
     }
-    if (!has_mapped_slot_ || !item_ || !item_->present_queue()) {
+    if (!has_mapped_slot_ || Queue() == nullptr) {
       return;
     }
     slot_index = mapped_slot_index_;
   }
 
-  auto snap = item_->present_queue()->SlotAt(slot_index);
+  auto snap = Queue()->SlotAt(slot_index);
   if (snap.has_value()) {
     WritableTargetLease lease;
     lease.backend           = snap->native.backend;
@@ -484,7 +528,7 @@ void DirectFrameSink::UnmapResource() {
       (void)ProducerWaitWritableComplete(lease);
     }
   }
-  item_->present_queue()->EndWrite(slot_index);
+  Queue()->EndWrite(slot_index);
 
   std::lock_guard lock(mutex_);
   unmapped_pending_submit_ = true;
@@ -507,8 +551,8 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
     }
   }
   if (host_frame) {
-    if (host_frame->preview_metadata.session_epoch != item_->sessionEpoch() ||
-        host_frame->preview_metadata.image_identity != item_->imageIdentity()) {
+    if (host_frame->preview_metadata.session_epoch != SessionEpoch() ||
+        host_frame->preview_metadata.image_identity != ImageIdentity()) {
       diag::NoteRenderE2eTerminal(submission.metadata.presentation_request_id, "stale-host-image");
       return;
     }
@@ -537,8 +581,8 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
       const auto request_id = metadata.presentation_request_id;
       QMetaObject::invokeMethod(
           item_,
-          [item = item_, geometry, request_id] {
-            item->NotePresentedMaskGeometry(geometry, request_id);
+          [item = item_, slot = photo_slot_, geometry, request_id] {
+            item->NotePresentedFrameGeometry(slot, geometry, request_id);
           },
           connection);
     }
@@ -574,7 +618,7 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
     bound_submission_valid_  = false;
     ++submitted_frame_count_;
   }
-  if (!item_ || !item_->present_queue() || slot_index < 0) {
+  if (Queue() == nullptr || slot_index < 0) {
     if (metadata.frame_role == FrameRole::DetailPatch) {
       qCDebug(editorPresentLog) << "[ROI_TRACE][sink-drop] request="
                                 << metadata.presentation_request_id
@@ -585,21 +629,19 @@ void DirectFrameSink::NotifyFrameReady(const FrameCompletionSubmission& submissi
   }
   if (metadata.frame_role == FrameRole::DetailPatch) {
     qCDebug(editorPresentLog) << "[ROI_TRACE][sink-notify-ready] request="
-                              << metadata.presentation_request_id
-                              << " image=" << item_->imageIdentity()
-                              << " session_epoch=" << item_->sessionEpoch()
-                              << " slot=" << slot_index
+                              << metadata.presentation_request_id << " image=" << ImageIdentity()
+                              << " session_epoch=" << SessionEpoch() << " slot=" << slot_index
                               << " roi_norm=" << metadata.source_roi_norm.x << ','
                               << metadata.source_roi_norm.y << ',' << metadata.source_roi_norm.width
                               << ',' << metadata.source_roi_norm.height;
   }
-  item_->present_queue()->NotifyReady(slot_index, mode, metadata, submission.geometry);
+  Queue()->NotifyReady(slot_index, mode, metadata, submission.geometry);
   diag::NoteRenderE2eProducerReady(metadata.presentation_request_id);
   qCDebug(editorPresentLog,
           "[EditorPresent] submitted frame request=%llu image=%llu epoch=%llu slot=%d",
           static_cast<unsigned long long>(metadata.presentation_request_id),
-          static_cast<unsigned long long>(item_->imageIdentity()),
-          static_cast<unsigned long long>(item_->sessionEpoch()), slot_index);
+          static_cast<unsigned long long>(ImageIdentity()),
+          static_cast<unsigned long long>(SessionEpoch()), slot_index);
   item_->requestPresentUpdate();
   diag::NoteRenderE2ePresentWake(metadata.presentation_request_id);
 }
@@ -632,8 +674,8 @@ void DirectFrameSink::SubmitHostFrame(const ViewerFrame& frame) {
   qCDebug(editorPresentLog,
           "[EditorPresent] queued host frame request=%llu image=%llu epoch=%llu size=%dx%d",
           static_cast<unsigned long long>(request_id),
-          static_cast<unsigned long long>(item_->imageIdentity()),
-          static_cast<unsigned long long>(item_->sessionEpoch()), frame.width, frame.height);
+          static_cast<unsigned long long>(ImageIdentity()),
+          static_cast<unsigned long long>(SessionEpoch()), frame.width, frame.height);
   item_->requestPresentUpdate();
   diag::NoteRenderE2ePresentWake(request_id);
 #else
@@ -666,8 +708,8 @@ void DirectFrameSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
   imported.owner                      = frame.owner;
   imported.presentation_mode          = frame.presentation_mode;
   imported.preview_metadata           = frame.preview_metadata;
-  imported.session_epoch              = item_->sessionEpoch();
-  imported.image_identity             = item_->imageIdentity();
+  imported.session_epoch              = SessionEpoch();
+  imported.image_identity             = ImageIdentity();
 
   std::uint64_t request_id            = 0;
   bool          emit_render_reference = false;
@@ -712,18 +754,17 @@ void DirectFrameSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
   }
 
   diag::NoteRenderE2eProducerReady(request_id);
-  qCDebug(editorPresentLog,
-          "[EditorPresent] queued Metal import request=%llu image=%llu epoch=%llu role=%d mode=%d "
-          "size=%dx%d roi=%.6f,%.6f,%.6f,%.6f handle=%llu (zero-copy)",
-          static_cast<unsigned long long>(request_id),
-          static_cast<unsigned long long>(item_->imageIdentity()),
-          static_cast<unsigned long long>(item_->sessionEpoch()),
-          static_cast<int>(frame.preview_metadata.frame_role),
-          static_cast<int>(frame.presentation_mode), frame.width, frame.height,
-          frame.preview_metadata.source_roi_norm.x, frame.preview_metadata.source_roi_norm.y,
-          frame.preview_metadata.source_roi_norm.width,
-          frame.preview_metadata.source_roi_norm.height,
-          static_cast<unsigned long long>(frame.texture_handle));
+  qCDebug(
+      editorPresentLog,
+      "[EditorPresent] queued Metal import request=%llu image=%llu epoch=%llu role=%d mode=%d "
+      "size=%dx%d roi=%.6f,%.6f,%.6f,%.6f handle=%llu (zero-copy)",
+      static_cast<unsigned long long>(request_id), static_cast<unsigned long long>(ImageIdentity()),
+      static_cast<unsigned long long>(SessionEpoch()),
+      static_cast<int>(frame.preview_metadata.frame_role),
+      static_cast<int>(frame.presentation_mode), frame.width, frame.height,
+      frame.preview_metadata.source_roi_norm.x, frame.preview_metadata.source_roi_norm.y,
+      frame.preview_metadata.source_roi_norm.width, frame.preview_metadata.source_roi_norm.height,
+      static_cast<unsigned long long>(frame.texture_handle));
 
   if (emit_render_reference) {
     // Publish the real MTLTexture size as the interaction render reference
@@ -731,7 +772,10 @@ void DirectFrameSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
     const auto connection =
         (item_->thread() == QThread::currentThread()) ? Qt::DirectConnection : Qt::QueuedConnection;
     QMetaObject::invokeMethod(
-        item_, [item = item_, ref_w, ref_h] { emit item->targetSizeRequested(ref_w, ref_h); },
+        item_,
+        [item = item_, slot = photo_slot_, ref_w, ref_h] {
+          item->notePhotoSlotRenderReferenceSize(slot, ref_w, ref_h);
+        },
         connection);
   }
   item_->requestPresentUpdate();
@@ -857,12 +901,11 @@ auto DirectFrameSink::HasWritableTargetForNextFrame() const -> bool {
     std::lock_guard lock(mutex_);
     return width_ > 0 && height_ > 0;
   }
-  if (!item_->present_queue()) {
+  if (Queue() == nullptr) {
     return false;
   }
   std::lock_guard lock(mutex_);
-  return item_->present_queue()->HasWritableSlot(width_, height_, item_->sessionEpoch(),
-                                                 item_->imageIdentity());
+  return Queue()->HasWritableSlot(width_, height_, SessionEpoch(), ImageIdentity());
 }
 
 auto DirectFrameSink::submitted_frame_count() const -> std::uint64_t {

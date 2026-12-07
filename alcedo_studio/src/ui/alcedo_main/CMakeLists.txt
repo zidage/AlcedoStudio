@@ -42,6 +42,7 @@ def_library(EditorViewerLogic
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/view_transform_controller.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/crop_interaction_controller.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/frame_sink.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/edit_viewer/frame_sink_tap.hpp"
     PUBLIC_DEPS
         Qt6::Core
         Qt6::Gui
@@ -109,6 +110,25 @@ def_library(BackgroundTaskController
     PUBLIC_DEPS Qt6::Core
 )
 
+# The place that receives the error records and selects their display position (#1299).
+def_library(ErrorRecordService
+    SOURCES
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/error_record_service.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/error_record_service.hpp"
+    PUBLIC_DEPS Qt6::Core UiLocalization ErrorRecord
+    PRIVATE_DEPS AppDiagnostics
+)
+
+# "Use <backend> and Restart" of the backend error dialog and "Try Vulkan Again" (#1300).
+def_library(BackendStartService
+    SOURCES
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/backend_start_service.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/backend_start_service.hpp"
+    PUBLIC_DEPS Qt6::Core ErrorRecordService EditorRhiBackendTypes EditorBackendStartOverride
+                EditorBackendStartCheck
+    PRIVATE_DEPS AppDiagnostics
+)
+
 # The change notifications of the mounted directories (mounted_folder_plan.md, MF7, P11).
 set(MOUNT_DIRECTORY_WATCHER_SRCS
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/mount_directory_watcher_qt.cpp"
@@ -139,6 +159,7 @@ def_library(MountScanCoordinator
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
     PUBLIC_DEPS
         Qt6::Core
+        ErrorRecord
         BackgroundTaskController
         MountDirectoryWatcher
         MountService
@@ -173,6 +194,7 @@ def_library(EditorPlotPane
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_histogram_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_polyline_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_handle_layer.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_probe_layer.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/plot_pane/plot_pane.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_view_transform.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_primitives.hpp"
@@ -181,6 +203,7 @@ def_library(EditorPlotPane
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_polyline_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_handle_layer.hpp"
+        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/plot_pane/plot_pane.hpp"
     PUBLIC_DEPS
         Qt6::Core
@@ -191,6 +214,10 @@ def_library(EditorPlotPane
 )
 
 add_library(AlbumBackendLib STATIC
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_maintenance_controller.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_maintenance_model.cpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/project_maintenance_controller.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/project_maintenance_model.hpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/application_module_host.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_module.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_module.cpp"
@@ -206,7 +233,6 @@ add_library(AlbumBackendLib STATIC
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/mask_thumbnail_coordinator.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/mask_thumbnail_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/comparison_presentation_image.cpp"
-        "${ALCEDO_UI_SHELL_ROOT}/album_backend/comparison_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_comparison_controller.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/system_icon_image_provider.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/folder_controller.cpp"
@@ -234,8 +260,12 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_viewport_placeholder.hpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_panel_presentation.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_curve_histogram_controller.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_color_probe_model.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_inspect_cards_model.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_controller.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_navigator_item.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_item.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_scope_probe_markers.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_history_operation_publisher.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_adjustment_models.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_history_models.cpp"
@@ -281,6 +311,7 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_thumbnail_port.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_mask_asset_port.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_session_render_scheduler_port.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/presentation_registry.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/workspace_router.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_launch_coordinator.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/application_close_coordinator.cpp"
@@ -328,7 +359,6 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mask_thumbnail_coordinator.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/mask_thumbnail_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/comparison_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_comparison_controller.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/system_icon_image_provider.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/folder_controller.hpp"
@@ -347,8 +377,12 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_action_availability_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_controller.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_navigator_item.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_item.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_scope_probe_markers.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
@@ -395,6 +429,7 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_thumbnail_port.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_mask_asset_port.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/presentation_registry.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/workspace_router.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_behavior_preferences.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_behavior_preferences.hpp"
@@ -424,6 +459,8 @@ target_link_libraries(AlbumBackendLib
     PUBLIC
         UiLocalization
         BackgroundTaskController
+        ErrorRecordService
+        BackendStartService
         AgentControlOwner
         MountScanCoordinator
         DisplayProfileReadout
@@ -436,6 +473,7 @@ target_link_libraries(AlbumBackendLib
         Qt6::Qml
         Qt6::QuickControls2
         ProjectService
+        ProjectMaintenanceService
         ImportService
         # Import defaults settings: the look of RAW history roots (#918).
         RawImportLookSettings
@@ -553,6 +591,7 @@ def_library(AutomationHostLib
         "${ALCEDO_UI_SHELL_ROOT}/automation/automation_command_support.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_command_support.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/project_commands.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/automation/commands/maintenance_commands.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_project_commands.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/automation_task_tracker.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_task_tracker.hpp"
@@ -560,6 +599,7 @@ def_library(AutomationHostLib
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_task_commands.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/library_commands.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/mount_commands.cpp"
+        "${ALCEDO_UI_SHELL_ROOT}/automation/commands/folder_commands.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_library_commands.hpp"
         "${ALCEDO_UI_SHELL_ROOT}/automation/commands/export_commands.cpp"
         "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/automation/automation_export_commands.hpp"
@@ -643,6 +683,12 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE)
     add_executable(alcedo_main MACOSX_BUNDLE ${ALCEDO_MAIN_SOURCES})
 else()
     add_executable(alcedo_main ${ALCEDO_MAIN_SOURCES})
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    # The Vulkan renderers read the kernel modules and inventories of the build folder
+    # (ALCEDO_VULKAN_KERNEL_BUILD_ROOT); without them every Vulkan render fails with "the kernel
+    # ... is not in the kernel inventory".
+    add_dependencies(alcedo_main AlcedoVulkanKernels)
 endif()
 
 add_executable(alcedo_update_installer
@@ -987,11 +1033,14 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailEditMark.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailColorLabelDots.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailDeleteMark.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/SourceChangedThumbnailIcon.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailPinBinding.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailLayoutAnimation.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/JustifiedThumbnailTile.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTaskBar.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/BackendErrorDialog.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTasksDialog.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/ProjectMaintenanceDialog.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/AgentSessionCard.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/RotatingTaskBorder.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/WorkspaceHost.qml"
@@ -1016,7 +1065,6 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/PresetTile.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DropGuideOverlay.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ApplyPresetDialog.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonCanvas.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonView.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorComparisonPanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorAdjustmentStack.qml"
@@ -1035,7 +1083,16 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorRenderProgress.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ViewportRenderAlert.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorAiMaskPanel.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorScopePanel.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectCards.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectCard.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectNavigatorBody.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectScopeBody.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectPhotoStrip.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorPanelResizeHandle.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeMarkers.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorColorProbeReadout.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCap.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/KeyCapCombo.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorTonePanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorToneCurveSection.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLookPanel.qml"
@@ -1429,6 +1486,19 @@ endif()
 # DirectML.dll of the AI Mask sidecar differs from the DirectML.dll of the package.
 if(COMMAND alcedo_copy_onnxruntime_directml_runtime AND TARGET alcedo_main)
     alcedo_copy_onnxruntime_directml_runtime(alcedo_main)
+endif()
+
+# The Vulkan start check (#1302) runs alcedo-gpu-check from the folder of the application
+# executable. On Windows and Linux the program is built into that folder; on macOS the
+# executable is in the bundle, so the build-tree bundle gets a copy, as the installed bundle
+# does. src/tools makes alcedo_main depend on alcedo_gpu_check, so the program is built first.
+if(APPLE AND ALCEDO_MACOS_BUNDLE AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+    add_custom_command(TARGET alcedo_main POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:alcedo_gpu_check>"
+            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS/"
+        VERBATIM
+    )
 endif()
 
 # aria2c is bundled next to alcedo_main for accelerated model downloads.

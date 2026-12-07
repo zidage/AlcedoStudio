@@ -9,7 +9,7 @@ endif()
 #set(CMAKE_CXX_COMPILER "clang++")
 # Compiler flags.
 
-project(alcedo VERSION 0.3.7 LANGUAGES C CXX)
+project(alcedo VERSION 0.3.8 LANGUAGES C CXX)
 
 # Update metadata is compiled into the application. Release builds must set a
 # real Ed25519 public key. An empty key disables network update checks instead
@@ -440,7 +440,11 @@ if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)) AND OpenCL_FOUND)
         endif()
     endif()
     list(REMOVE_DUPLICATES _alcedo_opencl_include_dirs)
-    if(_alcedo_opencl_include_dirs)
+    # Not on Windows (#1197): there the OpenCL headers are in the vcpkg include directory, which
+    # also holds the headers of the vcpkg LibRaw port. A directory-scope include comes before the
+    # bundled LibRaw of every target, so the code would compile against the wrong LibRaw. Windows
+    # targets get the OpenCL headers through OpenCL::OpenCL.
+    if(_alcedo_opencl_include_dirs AND NOT WIN32)
         include_directories(SYSTEM ${_alcedo_opencl_include_dirs})
     endif()
     unset(_alcedo_opencl_include_dirs)
@@ -450,6 +454,41 @@ elseif(ALCEDO_ENABLE_OPENCL AND NOT WIN32 AND NOT (UNIX AND NOT APPLE))
     message(STATUS "The OpenCL editor backend requires Windows or Linux.")
 elseif(ALCEDO_ENABLE_OPENCL)
     message(STATUS "OpenCL SDK/ICD loader not found; building without OpenCL support.")
+endif()
+
+# Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
+# ON by default on Windows (user decision 2026-11-28) and on macOS (user decision 2026-11-30,
+# phase VK24: Vulkan through MoltenVK, next to Metal). The Linux build has no Vulkan path yet, so
+# the option is OFF there. The build needs slangc and spirv-val of the Vulkan SDK, volk, and
+# VulkanMemoryAllocator: vcpkg on Windows; on macOS Homebrew (vulkan-volk, molten-vk,
+# spirv-tools) and scripts/install_vulkan_tools_macos.sh (Slang and VMA) in ALCEDO_VULKAN_TOOLS_DIR.
+# volk loads the Vulkan loader (or the MoltenVK of a macOS package) at run time, so the build does
+# not link it.
+if(WIN32 OR APPLE)
+    set(_alcedo_vulkan_default ON)
+else()
+    set(_alcedo_vulkan_default OFF)
+endif()
+option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ${_alcedo_vulkan_default})
+unset(_alcedo_vulkan_default)
+set(ALCEDO_VULKAN_TOOLS_DIR "$ENV{ALCEDO_VULKAN_TOOLS_DIR}" CACHE PATH
+    "macOS: folder of scripts/install_vulkan_tools_macos.sh (slang/ and vma/).")
+set(ALCEDO_VULKAN_ENABLED OFF)
+if(ALCEDO_ENABLE_VULKAN)
+    if(NOT WIN32 AND ALCEDO_VULKAN_TOOLS_DIR)
+        list(APPEND CMAKE_PREFIX_PATH "${ALCEDO_VULKAN_TOOLS_DIR}/vma")
+        list(APPEND CMAKE_PROGRAM_PATH "${ALCEDO_VULKAN_TOOLS_DIR}/slang/bin")
+    endif()
+    find_package(volk CONFIG REQUIRED)
+    find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+    add_compile_definitions(HAVE_VULKAN)
+    set(ALCEDO_VULKAN_ENABLED ON)
+endif()
+# The Vulkan editor: Qt Quick on Vulkan on Windows (VK18), Qt Quick on Metal with the frame images
+# as Metal textures on macOS (VK24, needs the Metal build for metal-cpp).
+set(ALCEDO_VULKAN_EDITOR_ENABLED OFF)
+if(ALCEDO_VULKAN_ENABLED AND (WIN32 OR (APPLE AND ALCEDO_ENABLE_METAL) OR (UNIX AND NOT APPLE)))
+    set(ALCEDO_VULKAN_EDITOR_ENABLED ON)
 endif()
 
 # Dependencies
@@ -1085,11 +1124,61 @@ function(alcedo_install_opencl_sources destination)
     alcedo_install_gpu_asset_checksums("${_src_root}" "${destination}/opencl" ${_sources})
 endfunction()
 
+# Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
+# VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
+# executable and then reads no build folder, so the package is the only kernel source. The files
+# are the global property ALCEDO_VULKAN_KERNEL_FILES of alcedo_add_slang_kernels; a stale folder of
+# an earlier install is removed first, as for the Metal libraries.
+function(alcedo_install_vulkan_kernels destination)
+    if(NOT ALCEDO_VULKAN_ENABLED)
+        return()
+    endif()
+    get_property(_kernel_files GLOBAL PROPERTY ALCEDO_VULKAN_KERNEL_FILES)
+    if(NOT _kernel_files)
+        message(FATAL_ERROR
+            "[alcedo] ALCEDO_VULKAN_ENABLED but ALCEDO_VULKAN_KERNEL_FILES is empty. "
+            "The Vulkan kernel groups were not registered for packaging.")
+    endif()
+    install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}/vulkan\")")
+    install(FILES ${_kernel_files} DESTINATION "${destination}/vulkan")
+    alcedo_install_gpu_asset_checksums("${ALCEDO_VULKAN_KERNEL_BUILD_ROOT}" "${destination}/vulkan"
+        ${_kernel_files})
+endfunction()
+
+# Install MoltenVK as ${destination}/libMoltenVK.dylib (macOS bundle Contents/Frameworks; #1036,
+# VK24). The package has no Vulkan loader: VulkanContext loads this library and takes
+# vkGetInstanceProcAddr from it. The install name becomes @rpath/libMoltenVK.dylib, so the bundle
+# names no folder of the build computer; the signing step of the bundle signs the file again.
+function(alcedo_install_moltenvk destination)
+    if(NOT ALCEDO_VULKAN_ENABLED)
+        return()
+    endif()
+    find_library(ALCEDO_MOLTENVK_LIBRARY NAMES MoltenVK
+        HINTS /opt/homebrew/opt/molten-vk/lib /usr/local/opt/molten-vk/lib "$ENV{VULKAN_SDK}/lib"
+        DOC "libMoltenVK.dylib of the macOS package")
+    if(NOT ALCEDO_MOLTENVK_LIBRARY)
+        message(FATAL_ERROR
+            "[alcedo] ALCEDO_VULKAN_ENABLED needs MoltenVK for the macOS package "
+            "(brew install molten-vk), or set ALCEDO_MOLTENVK_LIBRARY.")
+    endif()
+    file(REAL_PATH "${ALCEDO_MOLTENVK_LIBRARY}" _moltenvk_real_path)
+    install(FILES "${_moltenvk_real_path}" DESTINATION "${destination}" RENAME libMoltenVK.dylib)
+    install(CODE
+        "set(_alcedo_moltenvk \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}/libMoltenVK.dylib\")
+         execute_process(
+             COMMAND install_name_tool -id @rpath/libMoltenVK.dylib \"\${_alcedo_moltenvk}\"
+             RESULT_VARIABLE _alcedo_moltenvk_id_result)
+         if(NOT _alcedo_moltenvk_id_result EQUAL 0)
+             message(FATAL_ERROR \"Failed to set the install name of \${_alcedo_moltenvk}\")
+         endif()
+        ")
+endfunction()
+
 # Ship Alcedo LICENSE/NOTICE plus gathered third-party texts, including the
-# QuickQanava BSD-3-Clause and vendored bezier MIT notices required for binary
-# redistribution. @p destination is next to the Windows executable or inside
-# the macOS bundle Resources directory so THIRD_PARTY_NOTICE.txt relative paths
-# to third_party_licenses/ remain valid.
+# QuickQanava BSD-3-Clause, vendored bezier MIT, and Tabler Icons MIT notices
+# required for binary redistribution. @p destination is next to the Windows
+# executable or inside the macOS bundle Resources directory so THIRD_PARTY_NOTICE.txt
+# relative paths to third_party_licenses/ remain valid.
 function(alcedo_install_legal_notices destination)
     set(_alcedo_notice_root "${CMAKE_SOURCE_DIR}")
     set(_alcedo_required_notices
@@ -1098,6 +1187,7 @@ function(alcedo_install_legal_notices destination)
         "${_alcedo_notice_root}/THIRD_PARTY_NOTICE.txt"
         "${_alcedo_notice_root}/third_party_licenses/QuickQanava-licence.txt"
         "${_alcedo_notice_root}/third_party_licenses/QuickQanava-bezier-LICENSE.txt"
+        "${_alcedo_notice_root}/third_party_licenses/Tabler-Icons-LICENSE.txt"
     )
     foreach(_alcedo_notice IN LISTS _alcedo_required_notices)
         if(NOT EXISTS "${_alcedo_notice}")
@@ -1198,6 +1288,10 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_remove_installed_lut_payloads("${_bundle_macos_dest}/LUTs")
         alcedo_install_opencl_sources("${_bundle_macos_dest}")
         alcedo_install_metal_runtime_libs("${_bundle_resources_dest}/metallib")
+        # Vulkan through MoltenVK (#1036, VK24): the kernel folder next to the executable, as
+        # ResolveVulkanKernelFolder expects, and MoltenVK in Frameworks.
+        alcedo_install_vulkan_kernels("${_bundle_macos_dest}")
+        alcedo_install_moltenvk("${_bundle_frameworks_dest}")
         alcedo_install_duckdb_extensions("${_bundle_resources_dest}")
         if(ALCEDO_BUILD_SEMANTIC_SIDECAR AND ALCEDO_MIND_BINARY)
             install(CODE
@@ -1307,6 +1401,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
 
         alcedo_remove_installed_lut_payloads("${CMAKE_INSTALL_BINDIR}/LUTs")
         alcedo_install_opencl_sources("${CMAKE_INSTALL_BINDIR}")
+        alcedo_install_vulkan_kernels("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_duckdb_extensions("${CMAKE_INSTALL_BINDIR}")
 
         if(ALCEDO_BUILD_SEMANTIC_SIDECAR AND ALCEDO_MIND_BINARY)
@@ -1722,6 +1817,20 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE AND TARGET ${ALCEDO_MAIN_BIN})
         message(STATUS \"Patched GCC runtime chain for macOS bundle\")
         "
     )
+
+    # alcedo-gpu-check links libraries of Homebrew through the Develop pass of the Vulkan start
+    # check (#1302). macdeployqt changes the library paths of the bundle executable only, so this
+    # step points the same libraries of the helper at Contents/Frameworks. It runs before the
+    # bundle is signed.
+    if(TARGET alcedo_gpu_check)
+        install(CODE
+            "set(ALCEDO_HELPER_EXECUTABLE
+                 \"\${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app/Contents/MacOS/alcedo-gpu-check\")
+             set(ALCEDO_FRAMEWORKS_DIR
+                 \"\${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app/Contents/Frameworks\")"
+        )
+        install(SCRIPT "${CMAKE_SOURCE_DIR}/scripts/cmake/bundle_macos_helper_dependencies.cmake")
+    endif()
 
     if(ALCEDO_MACOS_VERIFY_BUNDLE_DEPS)
         install(CODE

@@ -633,11 +633,24 @@ TEST_F(LutPackageServiceTest, ArchiveHashMismatchKeepsInstalledPackage) {
   downloads_->sources[r2.descriptor["artifact"]["url"].get<std::string>()] = wrong.archive;
   ServeFeed({&r2});
   Check();
+  std::vector<ErrorRecord> records;
+  packages_->SetErrorRecordSink(
+      [&records](const ErrorRecord& record) { records.push_back(record); });
   ASSERT_TRUE(Install(kSpectral));
 
   const LutPackageService::PackageState* state = packages_->Package(QString::fromLatin1(kSpectral));
   EXPECT_EQ(state->status, LutPackageStatus::kError);
   EXPECT_NE(state->error.indexOf(QStringLiteral("SHA-256")), -1) << state->error.toStdString();
+  // #1304: the row has the category of its error, and the error is reported one time.
+  const QVariantList rows = packages_->packages();
+  ASSERT_FALSE(rows.isEmpty());
+  EXPECT_EQ(rows.front().toMap().value(QStringLiteral("errorCategory")).toString(),
+            QStringLiteral("package_install_failed"));
+  ASSERT_EQ(records.size(), 1u);
+  EXPECT_EQ(records.front().category, ErrorCategory::PackageInstallFailed);
+  EXPECT_EQ(QString::fromStdString(records.front().detail), state->error);
+  emit packages_->StateChanged();
+  EXPECT_EQ(records.size(), 1u) << "an error that stays is reported one time";
   EXPECT_EQ(Receipt(kSpectral)->content_directory, before->content_directory);
   EXPECT_EQ(Receipt(kSpectral)->revision, "r1");
   EXPECT_EQ(ContentDirectories(kSpectral), (std::vector<std::string>{before->content_directory}));

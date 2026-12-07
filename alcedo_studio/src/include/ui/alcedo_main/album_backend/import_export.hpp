@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -24,6 +25,7 @@
 #include "type/supported_file_type.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
 #include "ui/alcedo_main/album_backend/editor_gpu_resource_release.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/folder_import_scan_model.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
@@ -87,16 +89,14 @@ class ImportExportHandler final : public QObject {
   Q_PROPERTY(bool exportInFlight READ ExportInFlight NOTIFY ExportStateChanged)
   Q_PROPERTY(QString exportStatus READ ExportStatus NOTIFY ExportStateChanged)
   Q_PROPERTY(QVariantMap exportItemStatuses READ ExportItemStatuses NOTIFY ExportStateChanged)
-  /// The AI Denoise error of each photo of the last run whose status is `ai_denoise`, keyed like
-  /// exportItemStatuses: {kind (the token of AiDenoiseErrorKind), text}.
-  Q_PROPERTY(QVariantMap exportItemAiDenoiseErrors READ ExportItemAiDenoiseErrors NOTIFY
-                 ExportStateChanged)
+  /// The error record of each photo of the last run that failed, keyed like exportItemStatuses
+  /// (ErrorRecordVariant of ExportErrorRecord, #1304). The queue row shows it.
+  Q_PROPERTY(QVariantMap exportItemErrors READ ExportItemErrors NOTIFY ExportStateChanged)
   Q_PROPERTY(int exportTotal READ ExportTotal NOTIFY ExportStateChanged)
   Q_PROPERTY(int exportCompleted READ ExportCompleted NOTIFY ExportStateChanged)
   Q_PROPERTY(int exportSucceeded READ ExportSucceeded NOTIFY ExportStateChanged)
   Q_PROPERTY(int exportFailed READ ExportFailed NOTIFY ExportStateChanged)
   Q_PROPERTY(int exportSkipped READ ExportSkipped NOTIFY ExportStateChanged)
-  Q_PROPERTY(QString exportErrorSummary READ ExportErrorSummary NOTIFY ExportStateChanged)
 
  public:
   ImportExportHandler(ProjectModule* project, LibraryModule* library, FolderController* folders,
@@ -242,21 +242,20 @@ class ImportExportHandler final : public QObject {
   [[nodiscard]] bool ExportInFlight() const { return export_inflight_; }
   [[nodiscard]] auto ExportStatus() const -> QString { return export_status_text_.Render(); }
   [[nodiscard]] auto export_status() const -> QString { return export_status_text_.Render(); }
+  /// The details of the error records of the last run, at most 8, one on each line. For
+  /// automation (`export.status`, the export task message); the UI shows the records.
   [[nodiscard]] auto ExportErrorSummary() const -> QString {
-    return export_error_summary_text_.Render();
+    return export_error_details_.join(QLatin1Char('\n'));
   }
-  [[nodiscard]] auto export_error_summary() const -> QString {
-    return export_error_summary_text_.Render();
-  }
+  /// The service that receives the error record of each failed photo (#1304); null in tests.
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   /// The state of each photo of the last export run, keyed "elementId:imageId": queued, running,
   /// succeeded, failed, missing (the photo is not in the project or its source file does not
   /// exist), or ai_denoise (its render failed with an AI Denoise error); the other photos of the
   /// run export as usual.
   [[nodiscard]] auto ExportItemStatuses() const -> QVariantMap { return export_item_statuses_; }
   [[nodiscard]] auto export_item_statuses() const -> QVariantMap { return export_item_statuses_; }
-  [[nodiscard]] auto ExportItemAiDenoiseErrors() const -> QVariantMap {
-    return export_item_ai_denoise_errors_;
-  }
+  [[nodiscard]] auto ExportItemErrors() const -> QVariantMap { return export_item_errors_; }
   /// The number of the export run that ExportItemStatuses describes: 0 before the first run,
   /// then a new number each time a run fills ExportItemStatuses with its queued photos.
   [[nodiscard]] auto ExportRunId() const -> quint64 { return export_run_id_; }
@@ -307,10 +306,16 @@ class ImportExportHandler final : public QObject {
 
   /// Result of writing a finished import to the project on finalize_thread_.
   struct ImportFinalizeOutcome {
-    bool    state_saved_   = true;
-    bool    package_saved_ = true;
-    QString package_error_{};
+    bool        state_saved_   = true;
+    bool        package_saved_ = true;
+    QString     package_error_{};
+    /// The error text of a failed state save; empty when the save gave no text.
+    std::string state_error_{};
   };
+
+  /// Reports @p record to the error notice (#1304): the import has no task entry. After the
+  /// import state change, so the notice replaces the import end message.
+  void              ReportImportRecord(const ErrorRecord& record);
 
   void              StartImportResolvedPaths(std::vector<image_path_t> paths, bool preserveTarget,
                                              ImportCategoryMask allowedCategories,
@@ -389,9 +394,10 @@ class ImportExportHandler final : public QObject {
   bool                          export_inflight_ = false;
   QString                       default_export_folder_{};
   i18n::LocalizedText           export_status_text_{};
-  i18n::LocalizedText           export_error_summary_text_{};
+  QStringList                   export_error_details_{};
   QVariantMap                   export_item_statuses_{};
-  QVariantMap                   export_item_ai_denoise_errors_{};
+  QVariantMap                   export_item_errors_{};
+  QPointer<ErrorRecordService>  error_records_;
   quint64                       export_run_id_           = 0;
   int                           export_total_           = 0;
   int                           export_completed_        = 0;

@@ -164,6 +164,60 @@ TEST_F(ShortcutRegistryTest, RegisteredDefaultsResolveOnlyInsideTheirDeclaredSco
   EXPECT_EQ(registry->commandIdForKey(filmstrip, Qt::Key_Up, Qt::NoModifier), QString());
 }
 
+// The color probe (#1388): P pins the live sample and Shift+P removes the pins, in the editor.
+TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor  = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString library = QLatin1String(shortcut_scope::kWorkspaceLibrary);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorPinColorSample));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::ShiftModifier),
+            QLatin1String(shortcut_id::kEditorClearColorSamples));
+  EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::NoModifier), QString());
+  // Alt+P turns the probe off and on (#1404).
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::AltModifier),
+            QLatin1String(shortcut_id::kEditorToggleColorProbe));
+}
+
+// The key caps of a binding: one entry per key, modifiers first, in native text (#1404).
+TEST_F(ShortcutRegistryTest, KeyCapsSplitTheFirstBindingIntoKeys) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+
+  EXPECT_EQ(registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorPinColorSample)),
+            QStringList{QStringLiteral("P")});
+  const QStringList shift_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorClearColorSamples));
+  ASSERT_EQ(shift_p.size(), 2);
+  EXPECT_EQ(shift_p.back(), QStringLiteral("P"));
+  const QStringList alt_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(alt_p.size(), 2);
+  EXPECT_EQ(alt_p.back(), QStringLiteral("P"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(shift_p.front(), QStringLiteral("Shift"));
+  EXPECT_EQ(alt_p.front(), QStringLiteral("Alt"));
+#endif
+  // The keys follow the current binding.
+  ASSERT_TRUE(registry
+                  ->saveCandidate(QLatin1String(shortcut_id::kEditorToggleColorProbe), Qt::Key_K,
+                                  static_cast<int>(Qt::ControlModifier | Qt::ShiftModifier),
+                                  kKeyChord)
+                  .value(QStringLiteral("succeeded"))
+                  .toBool());
+  const QStringList rebound =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(rebound.size(), 3);
+  EXPECT_EQ(rebound.back(), QStringLiteral("K"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(rebound,
+            (QStringList{QStringLiteral("Ctrl"), QStringLiteral("Shift"), QStringLiteral("K")}));
+#endif
+  EXPECT_TRUE(registry->shortcutKeyCaps(QStringLiteral("no.such.command")).isEmpty());
+}
+
 TEST_F(ShortcutRegistryTest, DisjointScopesMayShareOneBinding) {
   auto registry = MakeRegistry();
   EXPECT_TRUE(registry->FinalizeRegistration().isEmpty());
@@ -192,9 +246,9 @@ TEST_F(ShortcutRegistryTest, PhotoRatingDefaultsShareOneSettingsBindingPerValue)
   auto registry = MakeRegistry();
   ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
   const QString scope = QLatin1String(shortcut_scope::kWorkspacePhotoRatings);
-  const char* commands[] = {shortcut_id::kPhotoRatingClear, shortcut_id::kPhotoRatingSet1,
-                            shortcut_id::kPhotoRatingSet2, shortcut_id::kPhotoRatingSet3,
-                            shortcut_id::kPhotoRatingSet4, shortcut_id::kPhotoRatingSet5};
+  const char* commands[] = {shortcut_id::kEditorClearRating, shortcut_id::kEditorRate1,
+                            shortcut_id::kEditorRate2, shortcut_id::kEditorRate3,
+                            shortcut_id::kEditorRate4, shortcut_id::kEditorRate5};
   for (int rating = 0; rating <= 5; ++rating) {
     const QString id = QLatin1String(commands[rating]);
     EXPECT_EQ(registry->commandIdForKey(scope, Qt::Key_0 + rating, Qt::NoModifier), id);
@@ -206,9 +260,9 @@ TEST_F(ShortcutRegistryTest, PhotoRatingDefaultsShareOneSettingsBindingPerValue)
     const auto result =
         registry->saveCandidate(QLatin1String(command), Qt::Key_4, Qt::NoModifier, kKeyChord);
     EXPECT_EQ(result.value(QStringLiteral("conflictingCommandId")).toString(),
-              QLatin1String(shortcut_id::kPhotoRatingSet4));
+              QLatin1String(shortcut_id::kEditorRate4));
   }
-  const QString set4 = QLatin1String(shortcut_id::kPhotoRatingSet4);
+  const QString set4 = QLatin1String(shortcut_id::kEditorRate4);
   EXPECT_TRUE(registry->saveCandidate(set4, Qt::Key_F8, Qt::NoModifier, kKeyChord)
                   .value(QStringLiteral("succeeded"))
                   .toBool());
@@ -236,18 +290,31 @@ TEST_F(ShortcutRegistryTest, ViewportResetAndNodesFitMayShareCtrlZero) {
   EXPECT_TRUE(registry->commandIdForKey(viewport, Qt::Key_1, Qt::NoModifier).isEmpty());
 }
 
-TEST_F(ShortcutRegistryTest, NewPhotoDefaultsReportConflictingSavedCustomBinding) {
-  const QString file = QStringLiteral("rating-conflict.ini");
-  const QString undo = QLatin1String(shortcut_id::kEditorUndo);
-  const QStringList saved{QStringLiteral("chord:1")};
-  WriteSavedOverride(file, undo, QStringLiteral("custom"), saved);
+TEST_F(ShortcutRegistryTest, SavedEditorRatingBindingAppliesInSharedRatingScope) {
+  const QString file = QStringLiteral("editor-rating.ini");
+  const QString rate4 = QStringLiteral("editor.rate4");
+  WriteSavedOverride(file, rate4, QStringLiteral("custom"), {QStringLiteral("chord:F8")});
   auto registry = MakeRegistry(file);
   ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
-  EXPECT_FALSE(Assigned(*registry, undo));
-  EXPECT_FALSE(RowError(*registry, undo).isEmpty());
-  EXPECT_TRUE(registry->matches(QLatin1String(shortcut_id::kPhotoRatingSet1), Qt::Key_1, Qt::NoModifier));
+
+  const QString scope = QLatin1String(shortcut_scope::kWorkspacePhotoRatings);
+  EXPECT_EQ(registry->commandIdForKey(scope, Qt::Key_F8, Qt::NoModifier), rate4);
+  EXPECT_TRUE(registry->commandIdForKey(scope, Qt::Key_4, Qt::NoModifier).isEmpty());
+}
+
+TEST_F(ShortcutRegistryTest, SharedRatingDefaultsReportConflictingSavedLibraryBinding) {
+  const QString file = QStringLiteral("rating-conflict.ini");
+  const QString select_all = QLatin1String(shortcut_id::kLibrarySelectAll);
+  const QStringList saved{QStringLiteral("chord:1")};
+  WriteSavedOverride(file, select_all, QStringLiteral("custom"), saved);
+  auto registry = MakeRegistry(file);
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  EXPECT_FALSE(Assigned(*registry, select_all));
+  EXPECT_FALSE(RowError(*registry, select_all).isEmpty());
+  EXPECT_TRUE(registry->matches(QLatin1String(shortcut_id::kEditorRate1), Qt::Key_1, Qt::NoModifier));
   QSettings settings(SettingsPath(file), QSettings::IniFormat);
-  EXPECT_EQ(settings.value(QStringLiteral("keyboardShortcuts/v1/editor.undo/bindings")).toStringList(),
+  EXPECT_EQ(settings.value(QStringLiteral("keyboardShortcuts/v1/library.selectAll/bindings"))
+                .toStringList(),
             saved);
 }
 

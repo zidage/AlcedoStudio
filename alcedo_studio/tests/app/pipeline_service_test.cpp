@@ -21,11 +21,13 @@
 #include <utility>
 #include <vector>
 
+#include "../support/storage_test_access.hpp"
 #include "app/editor_working_document.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "app/pipeline_root_state.hpp"
 #include "app/project_service.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -48,7 +50,6 @@
 #include "support/editor_parameter_target_test.hpp"
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
-#include "../support/storage_test_access.hpp"
 
 namespace alcedo {
 
@@ -264,7 +265,8 @@ TEST_F(PipelineMapperTests, EditorPersistedEditsOfSeveralImagesSurviveProjectReo
   }
 }
 
-TEST_F(PipelineMapperTests, DefaultOutputTransformUsesOpenDRT) {
+// ALDRT is the default method from ALDRT phase AL4.
+TEST_F(PipelineMapperTests, DefaultOutputTransformUsesAldrt) {
   ProjectService      project(db_path_, meta_path_);
   PipelineMgmtService pipeline_service(project.GetStorage());
   InitializeDefaultRoot(pipeline_service, 42);
@@ -275,7 +277,7 @@ TEST_F(PipelineMapperTests, DefaultOutputTransformUsesOpenDRT) {
     ASSERT_NE(lease.document_, nullptr);
     ASSERT_NE(lease.document_->Drt(), nullptr);
     const auto& drt = lease.document_->Drt()->Params();
-    EXPECT_EQ(drt.Method(), DrtMethod::OpenDrt);
+    EXPECT_EQ(drt.Method(), DrtMethod::Aldrt);
     EXPECT_EQ(drt.EncodingEotf(), DrtEotf::Gamma22);
     EXPECT_EQ(drt.LimitingSpace(), DrtColorSpace::Rec709);
     exported = drt.ToJson().dump();
@@ -305,12 +307,8 @@ TEST_F(PipelineMapperTests, OutputTransformPersistencePreservesSharedAndMethodSp
     update.encoding_eotf          = DrtEotf::St2084;
     update.peak_luminance         = 600.0f;
     update.limiting_space         = DrtColorSpace::P3D65;
-    update.look_preset            = "umbra";
-    update.tonescale_preset       = "aces_2_0";
-    update.creative_white         = "d60";
-    update.creative_white_limit   = 23.5f;
-    update.display_grey_luminance = 12.5f;
     lease.document_->Drt()->Params().ApplyUpdate(std::move(update));
+    lease.document_->Drt()->Params().ApplyAldrtValue(AldrtField::HueFlow, 1.25f);
 
     std::string error;
     ASSERT_TRUE(pipeline_service.PersistEditorHistory(
@@ -329,11 +327,8 @@ TEST_F(PipelineMapperTests, OutputTransformPersistencePreservesSharedAndMethodSp
   EXPECT_EQ(drt.EncodingEotf(), DrtEotf::St2084);
   EXPECT_FLOAT_EQ(drt.PeakLuminance(), 600.0f);
   EXPECT_EQ(drt.LimitingSpace(), DrtColorSpace::P3D65);
-  EXPECT_EQ(drt.LookPreset(), "umbra");
-  EXPECT_EQ(drt.TonescalePreset(), "aces_2_0");
-  EXPECT_EQ(drt.CreativeWhite(), "d60");
-  EXPECT_FLOAT_EQ(drt.CreativeWhiteLimit(), 23.5f);
-  EXPECT_FLOAT_EQ(drt.DisplayGreyLuminance(), 12.5f);
+  // The ALDRT values are kept with each method.
+  EXPECT_FLOAT_EQ(drt.Aldrt().hue_flow, 1.25f);
   reopened.ReleaseEditorLease(43);
 }
 

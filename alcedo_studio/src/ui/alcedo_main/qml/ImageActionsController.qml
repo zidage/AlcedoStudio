@@ -575,9 +575,15 @@ Item {
 
     function requestSetSelectionRating(rating) {
         const result = appModules.libraryMutations.RateSelectionAsUser(rating)
-        if (result.success === true && result.batch === false
-                && Number(result.elementId) === Number(root.focusedImageTarget.elementId || 0)) {
-            root.refreshFocusedImageInspection()
+        if (result.success === true && result.batch === false) {
+            const elementId = Number(result.elementId)
+            if (elementId === Number(root.focusedImageTarget.elementId || 0)) {
+                root.refreshFocusedImageInspection()
+            }
+            const session = appModules.editorSession
+            if (session && session.hasImage && elementId === Number(session.elementId)) {
+                root.editorImageRatingRevision += 1
+            }
         }
         if (result.message) {
             host.showSnackbar(result.message)
@@ -634,14 +640,16 @@ Item {
         }
         function onImageRatingsFinished(result) {
             const focusedElementId = Number(root.focusedImageTarget.elementId || 0)
+            const session = appModules.editorSession
+            const openElementId = session && session.hasImage ? Number(session.elementId) : 0
             const ratedIds = result && result.ratedElementIds ? result.ratedElementIds : []
             const failedIds = result && result.failedElementIds ? result.failedElementIds : []
             const touched = ratedIds.concat(failedIds)
-            for (let i = 0; i < touched.length; ++i) {
-                if (focusedElementId > 0 && Number(touched[i]) === focusedElementId) {
-                    root.refreshFocusedImageInspection()
-                    break
-                }
+            if (focusedElementId > 0 && touched.some(id => Number(id) === focusedElementId)) {
+                root.refreshFocusedImageInspection()
+            }
+            if (openElementId > 0 && touched.some(id => Number(id) === openElementId)) {
+                root.editorImageRatingRevision += 1
             }
             if (result && result.message) {
                 host.showSnackbar(result.message)
@@ -679,6 +687,21 @@ Item {
         if (result && result.message) {
             host.showSnackbar(result.message)
         }
+    }
+
+    // The revision tells the filmstrip to reread the rating for an open photo outside the list.
+    property int editorImageRatingRevision: 0
+    // The filmstrip header stars use the same single-photo write as a Library card.
+    function requestSetOpenEditorImageRating(rating) {
+        const session = appModules.editorSession
+        if (!session || session.hasImage !== true) {
+            return
+        }
+        root.requestSetCardImageRating({
+            elementId: Number(session.elementId || 0),
+            imageId: Number(session.imageId || 0)
+        }, rating)
+        root.editorImageRatingRevision += 1
     }
 
     function requestSetFocusedImageRating(rating) {

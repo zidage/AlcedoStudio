@@ -56,8 +56,12 @@
 #ifdef HAVE_METAL
 #include "edit/runtime/metal/metal_renderer.hpp"
 #endif
+#include "../support/default_document_render_backend.hpp"
 #ifdef HAVE_OPENCL
 #include "edit/runtime/opencl/opencl_renderer.hpp"
+#endif
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
 namespace alcedo {
@@ -122,6 +126,11 @@ auto ReadExportedPixels(const std::filesystem::path& path) -> cv::Mat {
 
 /// Counters of the interactive renderer that @p executor uses; zero when none exists.
 auto SessionRenderStats(PipelineExecutor& executor) -> RenderSessionStats {
+#ifdef HAVE_VULKAN
+  if (auto* renderer = executor.DebugVulkanRenderer()) {
+    return renderer->Stats();
+  }
+#endif
 #ifdef HAVE_CUDA
   if (auto* renderer = executor.DebugCudaRenderer()) {
     return renderer->Stats();
@@ -240,6 +249,7 @@ class ExecutorIsolationTest : public ::testing::Test {
   static auto RenderOnNewExecutor(const PipelineDocument&             document,
                                   const std::shared_ptr<ImageBuffer>& input) -> cv::Mat {
     PipelineExecutor executor(ExecutorRole::Interactive);
+    executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
     const auto       snapshot = test::FreezeInNewLineage(document);
     const auto       request  = MakeRequest(ExecutorRole::Interactive);
     std::shared_ptr<ImageBuffer> output;
@@ -302,13 +312,15 @@ class ExecutorIsolationTest : public ::testing::Test {
 // shows a parameter change and matches a render of the same values on a new executor.
 TEST_F(ExecutorIsolationTest, EditorSessionRenderShowsParameterChangeWithoutInterleavedOneShot) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
   ASSERT_NE(lease.document_, nullptr);
   EditorWorkingDocument working(ids.first, lease.document_);
   PipelineExecutor      editor_executor(ExecutorRole::Interactive);
+  editor_executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto            input = LoadEncodedInput(*project.GetImagePoolService(), ids.second);
   ASSERT_NE(input, nullptr);
   auto* exposure = PrimaryExposure(working.Document());
@@ -335,14 +347,17 @@ TEST_F(ExecutorIsolationTest, EditorSessionRenderShowsParameterChangeWithoutInte
 // reads a snapshot of the same working document between the edit and the editor frame.
 TEST_F(ExecutorIsolationTest, EditorSessionRenderShowsParameterChangeAfterInterleavedOneShot) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
   ASSERT_NE(lease.document_, nullptr);
   EditorWorkingDocument working(ids.first, lease.document_);
   PipelineExecutor      editor_executor(ExecutorRole::Interactive);
+  editor_executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   PipelineExecutor      one_shot_executor(ExecutorRole::Batch);
+  one_shot_executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto            input = LoadEncodedInput(*project.GetImagePoolService(), ids.second);
   ASSERT_NE(input, nullptr);
   auto* exposure = PrimaryExposure(working.Document());
@@ -370,7 +385,8 @@ TEST_F(ExecutorIsolationTest, EditorSessionRenderShowsParameterChangeAfterInterl
 // same sequence can be compared with a build of the dirty-bit protocol.
 TEST_F(ExecutorIsolationTest, EditorSessionEditSequenceReexecutesOnlyPassesDownstreamOfTheEdit) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
@@ -389,6 +405,7 @@ TEST_F(ExecutorIsolationTest, EditorSessionEditSequenceReexecutesOnlyPassesDowns
   ASSERT_NE(shadows_of(), nullptr);
 
   PipelineExecutor                             executor(ExecutorRole::Interactive);
+  executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   std::map<std::string, EditorFramePassCounts> frames;
   const auto render_frame = [&](const std::string& name, const std::function<void()>& edit) {
     edit();
@@ -449,7 +466,8 @@ TEST_F(ExecutorIsolationTest, EditorSessionEditSequenceReexecutesOnlyPassesDowns
 // preview, produce the same pixels.
 TEST_F(ExecutorIsolationTest, RepeatedExportOfEditorOwnedImageWithoutPreviewIsUnchanged) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
@@ -468,13 +486,15 @@ TEST_F(ExecutorIsolationTest, RepeatedExportOfEditorOwnedImageWithoutPreviewIsUn
 // owns its working document and its Interactive executor; export uses neither.
 TEST_F(ExecutorIsolationTest, ExportDuringUnsettledEditorPreviewUsesCommittedState) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
   ASSERT_NE(lease.document_, nullptr);
   EditorWorkingDocument working(ids.first, lease.document_);
   PipelineExecutor      editor_executor(ExecutorRole::Interactive);
+  editor_executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto            input = LoadEncodedInput(*project.GetImagePoolService(), ids.second);
   ASSERT_NE(input, nullptr);
 
@@ -509,7 +529,8 @@ TEST_F(ExecutorIsolationTest, ExportDuringUnsettledEditorPreviewUsesCommittedSta
 // reads the committed snapshot, as a thumbnail render does, for the whole editor-open call.
 TEST_F(ExecutorIsolationTest, EditorOpenNeverExposesWorkingSpaceProfileOnCommittedRawSnapshot) {
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   {

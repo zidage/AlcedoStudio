@@ -35,6 +35,7 @@ enum class LeaseNativeHandleKind : std::uint8_t {
   D3D11Texture2D,   // ID3D11Texture2D*  (presentation handle)
   OpenGLTexture2D,  // GLuint texture name
   MetalTexture,     // MTLTexture* (id) as opaque pointer
+  VulkanImage,      // VkImage of the display device
 };
 
 // Writable resource handed to the producer. Distinct from the presentation
@@ -44,6 +45,7 @@ enum class LeaseWritableResourceKind : std::uint8_t {
   CudaArray,     // cudaArray_t as opaque pointer
   OpenClImage,   // cl_mem image
   MetalTexture,  // same as presentation handle for Metal
+  VulkanImage,   // vulkan::VulkanPresentTarget* (the image of the pipeline device)
 };
 
 // DirectPresentQueue keeps these layer identities independent from the edit-viewer
@@ -59,7 +61,7 @@ enum class LeaseFrameLayer : std::uint8_t {
 };
 
 // Mirrors alcedo::FramePresentationMode without pulling edit-viewer headers into
-// the contracts library. Convert at the IFrameSink / renderer boundary.
+// the backend types library (EditorRhiBackendTypes). Convert at the IFrameSink / renderer boundary.
 enum class LeasePresentationMode : std::uint8_t {
   FullFrame = 0,
   RoiFrame  = 1,
@@ -204,6 +206,13 @@ struct MetalSharedTextureLeasePayload {
       return LeaseNativeHandleKind::OpenGLTexture2D;
     case EditorBackend::Metal:
       return LeaseNativeHandleKind::MetalTexture;
+    case EditorBackend::Vulkan:
+#if defined(__APPLE__)
+      // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
+      return LeaseNativeHandleKind::MetalTexture;
+#else
+      return LeaseNativeHandleKind::VulkanImage;
+#endif
   }
   return LeaseNativeHandleKind::None;
 }
@@ -217,6 +226,8 @@ struct MetalSharedTextureLeasePayload {
       return LeaseWritableResourceKind::OpenClImage;
     case EditorBackend::Metal:
       return LeaseWritableResourceKind::MetalTexture;
+    case EditorBackend::Vulkan:
+      return LeaseWritableResourceKind::VulkanImage;
   }
   return LeaseWritableResourceKind::None;
 }
@@ -231,6 +242,8 @@ struct MetalSharedTextureLeasePayload {
       return "opengl_texture2d";
     case LeaseNativeHandleKind::MetalTexture:
       return "metal_texture";
+    case LeaseNativeHandleKind::VulkanImage:
+      return "vulkan_image";
   }
   return "unknown";
 }
@@ -245,6 +258,8 @@ struct MetalSharedTextureLeasePayload {
       return "opencl_image";
     case LeaseWritableResourceKind::MetalTexture:
       return "metal_texture";
+    case LeaseWritableResourceKind::VulkanImage:
+      return "vulkan_image";
   }
   return "unknown";
 }

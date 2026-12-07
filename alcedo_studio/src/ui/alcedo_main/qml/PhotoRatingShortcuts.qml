@@ -11,11 +11,13 @@ Item {
                                           ? "workspace.photoRatings" : ""
 
     Repeater {
-        model: 6
+        model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
+                "editor.rate4", "editor.rate5"]
         delegate: RegisteredShortcut {
             required property int index
+            required property string modelData
 
-            commandId: index === 0 ? "photoRating.clear" : "photoRating.set" + index
+            commandId: modelData
             activeScope: root.ratingScope
             commandEnabled: root.inputAvailable
             onActivated: root.ratingRequested(index)

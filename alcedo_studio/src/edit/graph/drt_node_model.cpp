@@ -30,12 +30,16 @@ auto MethodToString(DrtMethod method) -> const char* {
       return "aces_2_0";
     case DrtMethod::FilmPrint:
       return "film_print";
+    case DrtMethod::Aldrt:
+      return "aldrt";
     case DrtMethod::OpenDrt:
     default:
       return "open_drt";
   }
 }
 
+/// `open_drt` (a document made before ALDRT), `aldrt`, and an unknown string read as ALDRT (ALDRT
+/// plan, section 2.3, rule 1).
 auto MethodFromString(std::string_view text) -> DrtMethod {
   if (text == "aces_2_0") {
     return DrtMethod::Aces20;
@@ -43,7 +47,7 @@ auto MethodFromString(std::string_view text) -> DrtMethod {
   if (text == "film_print") {
     return DrtMethod::FilmPrint;
   }
-  return DrtMethod::OpenDrt;
+  return DrtMethod::Aldrt;
 }
 
 auto SpaceToString(DrtColorSpace space) -> const char* {
@@ -134,123 +138,6 @@ auto DetailedEqual(const OpenDrtDetailedParams& lhs, const OpenDrtDetailedParams
                   rhs.brlp_r, rhs.brlp_g, rhs.brlp_b, rhs.hc_r, rhs.hc_r_rng, rhs.hs_r,
                   rhs.hs_r_rng, rhs.hs_g, rhs.hs_g_rng, rhs.hs_b, rhs.hs_b_rng, rhs.hs_c,
                   rhs.hs_c_rng, rhs.hs_m, rhs.hs_m_rng, rhs.hs_y, rhs.hs_y_rng);
-}
-
-auto DetailedToJson(const OpenDrtDetailedParams& params) -> nlohmann::json {
-  return {{"tn_con", params.tn_con},
-          {"tn_sh", params.tn_sh},
-          {"tn_toe", params.tn_toe},
-          {"tn_off", params.tn_off},
-          {"tn_hcon", params.tn_hcon},
-          {"tn_hcon_pv", params.tn_hcon_pv},
-          {"tn_hcon_st", params.tn_hcon_st},
-          {"tn_lcon", params.tn_lcon},
-          {"tn_lcon_w", params.tn_lcon_w},
-          {"cwp_lm", params.cwp_lm},
-          {"rs_sa", params.rs_sa},
-          {"rs_rw", params.rs_rw},
-          {"rs_bw", params.rs_bw},
-          {"pt_lml", params.pt_lml},
-          {"pt_lml_r", params.pt_lml_r},
-          {"pt_lml_g", params.pt_lml_g},
-          {"pt_lml_b", params.pt_lml_b},
-          {"pt_lmh", params.pt_lmh},
-          {"pt_lmh_r", params.pt_lmh_r},
-          {"pt_lmh_b", params.pt_lmh_b},
-          {"ptl_c", params.ptl_c},
-          {"ptl_m", params.ptl_m},
-          {"ptl_y", params.ptl_y},
-          {"ptm_low", params.ptm_low},
-          {"ptm_low_rng", params.ptm_low_rng},
-          {"ptm_low_st", params.ptm_low_st},
-          {"ptm_high", params.ptm_high},
-          {"ptm_high_rng", params.ptm_high_rng},
-          {"ptm_high_st", params.ptm_high_st},
-          {"brl", params.brl},
-          {"brl_r", params.brl_r},
-          {"brl_g", params.brl_g},
-          {"brl_b", params.brl_b},
-          {"brl_rng", params.brl_rng},
-          {"brl_st", params.brl_st},
-          {"brlp", params.brlp},
-          {"brlp_r", params.brlp_r},
-          {"brlp_g", params.brlp_g},
-          {"brlp_b", params.brlp_b},
-          {"hc_r", params.hc_r},
-          {"hc_r_rng", params.hc_r_rng},
-          {"hs_r", params.hs_r},
-          {"hs_r_rng", params.hs_r_rng},
-          {"hs_g", params.hs_g},
-          {"hs_g_rng", params.hs_g_rng},
-          {"hs_b", params.hs_b},
-          {"hs_b_rng", params.hs_b_rng},
-          {"hs_c", params.hs_c},
-          {"hs_c_rng", params.hs_c_rng},
-          {"hs_m", params.hs_m},
-          {"hs_m_rng", params.hs_m_rng},
-          {"hs_y", params.hs_y},
-          {"hs_y_rng", params.hs_y_rng}};
-}
-
-void DetailedFromJson(const nlohmann::json& json, OpenDrtDetailedParams& params) {
-  if (!json.is_object()) {
-    return;
-  }
-#define ALCEDO_READ_ODRT(field) params.field = json_util::ReadFloat(json, #field, params.field)
-  ALCEDO_READ_ODRT(tn_con);
-  ALCEDO_READ_ODRT(tn_sh);
-  ALCEDO_READ_ODRT(tn_toe);
-  ALCEDO_READ_ODRT(tn_off);
-  ALCEDO_READ_ODRT(tn_hcon);
-  ALCEDO_READ_ODRT(tn_hcon_pv);
-  ALCEDO_READ_ODRT(tn_hcon_st);
-  ALCEDO_READ_ODRT(tn_lcon);
-  ALCEDO_READ_ODRT(tn_lcon_w);
-  ALCEDO_READ_ODRT(cwp_lm);
-  ALCEDO_READ_ODRT(rs_sa);
-  ALCEDO_READ_ODRT(rs_rw);
-  ALCEDO_READ_ODRT(rs_bw);
-  ALCEDO_READ_ODRT(pt_lml);
-  ALCEDO_READ_ODRT(pt_lml_r);
-  ALCEDO_READ_ODRT(pt_lml_g);
-  ALCEDO_READ_ODRT(pt_lml_b);
-  ALCEDO_READ_ODRT(pt_lmh);
-  ALCEDO_READ_ODRT(pt_lmh_r);
-  ALCEDO_READ_ODRT(pt_lmh_b);
-  ALCEDO_READ_ODRT(ptl_c);
-  ALCEDO_READ_ODRT(ptl_m);
-  ALCEDO_READ_ODRT(ptl_y);
-  ALCEDO_READ_ODRT(ptm_low);
-  ALCEDO_READ_ODRT(ptm_low_rng);
-  ALCEDO_READ_ODRT(ptm_low_st);
-  ALCEDO_READ_ODRT(ptm_high);
-  ALCEDO_READ_ODRT(ptm_high_rng);
-  ALCEDO_READ_ODRT(ptm_high_st);
-  ALCEDO_READ_ODRT(brl);
-  ALCEDO_READ_ODRT(brl_r);
-  ALCEDO_READ_ODRT(brl_g);
-  ALCEDO_READ_ODRT(brl_b);
-  ALCEDO_READ_ODRT(brl_rng);
-  ALCEDO_READ_ODRT(brl_st);
-  ALCEDO_READ_ODRT(brlp);
-  ALCEDO_READ_ODRT(brlp_r);
-  ALCEDO_READ_ODRT(brlp_g);
-  ALCEDO_READ_ODRT(brlp_b);
-  ALCEDO_READ_ODRT(hc_r);
-  ALCEDO_READ_ODRT(hc_r_rng);
-  ALCEDO_READ_ODRT(hs_r);
-  ALCEDO_READ_ODRT(hs_r_rng);
-  ALCEDO_READ_ODRT(hs_g);
-  ALCEDO_READ_ODRT(hs_g_rng);
-  ALCEDO_READ_ODRT(hs_b);
-  ALCEDO_READ_ODRT(hs_b_rng);
-  ALCEDO_READ_ODRT(hs_c);
-  ALCEDO_READ_ODRT(hs_c_rng);
-  ALCEDO_READ_ODRT(hs_m);
-  ALCEDO_READ_ODRT(hs_m_rng);
-  ALCEDO_READ_ODRT(hs_y);
-  ALCEDO_READ_ODRT(hs_y_rng);
-#undef ALCEDO_READ_ODRT
 }
 
 /// Range of the display peak luminance in nits. The editor offers 100 to 1000; a larger range
@@ -511,11 +398,10 @@ auto FilmPrintToJson(const FilmPrintParams& params) -> nlohmann::json {
 
 auto DrtParamsModel::IsDefault() const -> bool {
   return Read([](const DrtPayload& payload) {
-    return payload.method == DrtMethod::OpenDrt &&
-           payload.encoding_space == DrtColorSpace::Rec709 &&
+    return payload.method == DrtMethod::Aldrt && payload.encoding_space == DrtColorSpace::Rec709 &&
            payload.encoding_eotf == DrtEotf::Gamma22 && payload.peak_luminance == 100.0f &&
            payload.diffusion_strength == kDiffusionStrengthMin &&
-           payload.film_format == FilmFormat::Film35mm;
+           payload.film_format == FilmFormat::Film35mm && payload.aldrt == AldrtParams{};
   });
 }
 
@@ -579,6 +465,20 @@ auto DrtParamsModel::FilmFormat() const -> alcedo::FilmFormat {
   return Read([](const DrtPayload& payload) { return payload.film_format; });
 }
 
+auto DrtParamsModel::Aldrt() const -> AldrtParams {
+  return Read([](const DrtPayload& payload) { return payload.aldrt; });
+}
+
+void DrtParamsModel::ApplyAldrtValue(AldrtField field, float value) {
+  // Validate before the Model lock: a rejected value changes nothing.
+  auto checked = AldrtParams{};
+  (void)SetAldrtFieldValue(checked, field, value);
+  MutateWithDirtyFields([field, value](DrtPayload& payload) {
+    return SetAldrtFieldValue(payload.aldrt, field, value) ? DirtyFieldMask{DrtDirty::Aldrt}
+                                                           : DirtyFieldMask{};
+  });
+}
+
 void DrtParamsModel::ApplyFilmFormat(alcedo::FilmFormat format) {
   (void)FilmFormatId(format);  // Throws for a value outside the enum.
   MutateWithDirtyFields([format](DrtPayload& payload) {
@@ -629,6 +529,11 @@ void DrtParamsModel::ApplyUpdate(DrtParameterUpdate update) {
     if (update.peak_luminance.has_value() && payload.peak_luminance != *update.peak_luminance) {
       payload.peak_luminance = *update.peak_luminance;
       changed |= DirtyFieldMask{DrtDirty::Encoding};
+    }
+    if (update.stored_open_drt_json.has_value() &&
+        payload.stored_open_drt_json != *update.stored_open_drt_json) {
+      payload.stored_open_drt_json = std::move(*update.stored_open_drt_json);
+      changed |= DirtyFieldMask{DrtDirty::StoredOpenDrt};
     }
     if (update.look_preset.has_value() && payload.look_preset != *update.look_preset) {
       payload.look_preset = std::move(*update.look_preset);
@@ -735,25 +640,27 @@ auto DrtParamsModel::ToJson() const -> nlohmann::json {
   if (format != alcedo::FilmFormat::Film35mm) {
     json["film_format"] = std::string{FilmFormatId(format)};
   }
+  if (auto aldrt = AldrtParamsToJson(Aldrt()); !aldrt.empty()) {
+    json["aldrt"] = std::move(aldrt);
+  }
   return json;
 }
 
 auto DrtParamsModel::OutputTransformJson() const -> nlohmann::json {
   const auto     payload = PayloadCopy();
-  nlohmann::json json    = {{"method", MethodToString(payload.method)},
+  // A document made before ALDRT keeps its method string while it keeps its OpenDRT object (ALDRT
+  // plan, section 2.3, rule 4).
+  const char*    method  = payload.method == DrtMethod::Aldrt && payload.stored_open_drt_json
+                               ? "open_drt"
+                               : MethodToString(payload.method);
+  nlohmann::json json    = {{"method", method},
                             {"encoding_space", SpaceToString(payload.encoding_space)},
                             {"encoding_eotf", EotfToString(payload.encoding_eotf)},
                             {"limiting_space", SpaceToString(payload.limiting_space)},
-                            {"peak_luminance", payload.peak_luminance},
-                            {"open_drt",
-                             {{"look_preset", payload.look_preset},
-                              {"tonescale_preset", payload.tonescale_preset},
-                              {"creative_white", payload.creative_white},
-                              {"creative_white_limit", payload.creative_white_limit},
-                              {"display_grey_luminance", payload.display_grey_luminance},
-                              {"hdr_grey_boost", payload.hdr_grey_boost},
-                              {"hdr_purity", payload.hdr_purity},
-                              {"parameters", DetailedToJson(payload.parameters)}}}};
+                            {"peak_luminance", payload.peak_luminance}};
+  if (payload.stored_open_drt_json.has_value()) {
+    json["open_drt"] = *payload.stored_open_drt_json;
+  }
   if (payload.method == DrtMethod::FilmPrint) {
     json["film_print"] = FilmPrintToJson(payload.film_print);
   }
@@ -766,36 +673,25 @@ void DrtParamsModel::LoadJson(const nlohmann::json& json) {
   auto       film_print         = ReadFilmPrint(json);
   const auto film_format        = ReadFilmFormat(json);
   const auto peak_luminance     = ReadPeakLuminance(json, PeakLuminance());
+  const auto aldrt              = ReadAldrtParams(json);
+  std::optional<nlohmann::json> stored_open_drt_json;
+  if (const auto it = json.find("open_drt"); it != json.end() && it->is_object()) {
+    stored_open_drt_json = *it;
+  }
   Mutate(DrtDirty::All, [&](DrtPayload& payload) {
-    payload.method = MethodFromString(json_util::ReadString(json, "method", "open_drt"));
+    payload.method = MethodFromString(json_util::ReadString(json, "method", "aldrt"));
     payload.encoding_space =
         SpaceFromString(json_util::ReadString(json, "encoding_space", "rec709"));
     payload.encoding_eotf =
         EotfFromString(json_util::ReadString(json, "encoding_eotf", "gamma_2_2"));
     payload.limiting_space =
         SpaceFromString(json_util::ReadString(json, "limiting_space", "rec709"));
-    payload.peak_luminance = peak_luminance;
-    if (json.contains("open_drt") && json["open_drt"].is_object()) {
-      const auto& open_drt = json["open_drt"];
-      payload.look_preset  = json_util::ReadString(open_drt, "look_preset", payload.look_preset);
-      payload.tonescale_preset =
-          json_util::ReadString(open_drt, "tonescale_preset", payload.tonescale_preset);
-      payload.creative_white =
-          json_util::ReadString(open_drt, "creative_white", payload.creative_white);
-      payload.creative_white_limit =
-          json_util::ReadFloat(open_drt, "creative_white_limit", payload.creative_white_limit);
-      payload.display_grey_luminance =
-          json_util::ReadFloat(open_drt, "display_grey_luminance", payload.display_grey_luminance);
-      payload.hdr_grey_boost =
-          json_util::ReadFloat(open_drt, "hdr_grey_boost", payload.hdr_grey_boost);
-      payload.hdr_purity = json_util::ReadFloat(open_drt, "hdr_purity", payload.hdr_purity);
-      if (open_drt.contains("parameters")) {
-        DetailedFromJson(open_drt["parameters"], payload.parameters);
-      }
-    }
-    payload.diffusion_strength = diffusion_strength;
-    payload.film_print         = std::move(film_print);
-    payload.film_format        = film_format;
+    payload.peak_luminance       = peak_luminance;
+    payload.stored_open_drt_json = std::move(stored_open_drt_json);
+    payload.diffusion_strength   = diffusion_strength;
+    payload.film_print           = std::move(film_print);
+    payload.film_format          = film_format;
+    payload.aldrt                = aldrt;
   });
 }
 

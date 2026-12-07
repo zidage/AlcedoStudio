@@ -21,6 +21,7 @@
 #include "app/pipeline_history_applier.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/adjustment_ownership.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -46,6 +47,7 @@
 #include "json.hpp"
 #include "support/document_transfer_test_support.hpp"
 #include "support/editor_parameter_target_test.hpp"
+#include "support/stored_open_drt_params.hpp"
 #include "support/test_temp_directory.hpp"
 
 namespace alcedo {
@@ -934,6 +936,85 @@ TEST(DocumentTransferTest, DrtPasteFromSourceWith35mmSetsTargetFormatTo35mm) {
   const auto working = ApplyPasteToClone(PlanSelectivePaste(package, target), target);
   EXPECT_EQ(working.Drt()->Params().FilmFormat(), FilmFormat::Film35mm);
   EXPECT_FALSE(working.Drt()->Params().ToJson().contains("film_format"));
+}
+
+TEST(DocumentTransferTest, TransferPlanWritesOnlyTheAldrtFieldsThatDiffer) {
+  // Each ALDRT value is an editor field of its own (ALDRT plan, phase AL3): a paste writes one
+  // change for each value that differs from the target, and no change for an equal value.
+  auto source = CreateDefaultPipelineDocument();
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::Purity, 1.6f);
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::MidGrey, 0.12f);
+  source.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+
+  AdjustmentTransferSelection selection;
+  selection.nodes.push_back(
+      {source.Drt()->Id(), {{AdjustmentTransferItemKind::DrtParameters, std::nullopt}}});
+  const auto package = AdjustmentTransferPackageBuilder::Build(source, selection);
+
+  // The target has the contrast of the source already and another hue flow.
+  auto       target  = CreateDefaultPipelineDocument();
+  target.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+  target.Drt()->Params().ApplyAldrtValue(AldrtField::HueFlow, 1.5f);
+  const auto            prepared = PlanSelectivePaste(package, target);
+  std::set<std::string> fields;
+  for (const auto& change : prepared.batch.changes) {
+    if (const auto* set = std::get_if<SetParameterChange>(&change)) {
+      fields.insert(set->target.field_key);
+    }
+  }
+  EXPECT_EQ(fields, (std::set<std::string>{"aldrt_purity", "aldrt_mid_grey", "aldrt_hue_flow"}));
+  for (const auto& change : prepared.batch.changes) {
+    const auto* set = std::get_if<SetParameterChange>(&change);
+    if (set != nullptr && set->target.field_key == "aldrt_purity") {
+      EXPECT_EQ(set->before_value, (nlohmann::json{{"purity", 1.28f}}));
+      EXPECT_EQ(set->after_value, (nlohmann::json{{"purity", 1.6f}}));
+    }
+  }
+  const auto working = ApplyPasteToClone(prepared, target);
+  EXPECT_EQ(working.Drt()->Params().Aldrt(), source.Drt()->Params().Aldrt());
+  EXPECT_EQ(working.Drt()->Params().ToJson().dump(), source.Drt()->Params().ToJson().dump());
+}
+
+// ALDRT plan, section 2.3, rule 7: a preset or a transfer package made before ALDRT holds DRT
+// params with the method `open_drt` and the OpenDRT object. It applies as an ALDRT document with
+// the stored default ALDRT values: the plan writes the method and the encoding, and each ALDRT
+// value of the target that differs from its stored default (the purity set here, and the roll-off
+// of a new document). The `odt` change has no OpenDRT object.
+TEST(DocumentTransferTest, PresetOfBeforeAppliesAsAldrtWithDefaultValues) {
+  auto source = CreateDefaultPipelineDocument();
+  source.Drt()->Params().LoadJson(test::StoredOpenDrtParamsJson());
+  AdjustmentTransferSelection selection;
+  selection.nodes.push_back(
+      {source.Drt()->Id(), {{AdjustmentTransferItemKind::DrtParameters, std::nullopt}}});
+  const auto package = AdjustmentTransferPackageBuilder::Build(source, selection);
+  ASSERT_TRUE(package.drt_post_.params.has_value());
+  ASSERT_EQ(package.drt_post_.params->at("method"), "open_drt");
+  ASSERT_TRUE(package.drt_post_.params->contains("open_drt"));
+
+  auto target = CreateDefaultPipelineDocument();
+  target.Drt()->Params().ApplyAldrtValue(AldrtField::Purity, 1.6f);
+  const auto            prepared = PlanSelectivePaste(package, target);
+  std::set<std::string> fields;
+  for (const auto& change : prepared.batch.changes) {
+    const auto* set = std::get_if<SetParameterChange>(&change);
+    if (set == nullptr) continue;
+    fields.insert(set->target.field_key);
+    if (set->target.field_key == "odt") {
+      EXPECT_EQ(set->after_value.at("method"), "aldrt");
+      EXPECT_FALSE(set->after_value.contains("open_drt"));
+    }
+  }
+  EXPECT_EQ(fields, (std::set<std::string>{"odt", "aldrt_purity", "aldrt_rolloff"}));
+
+  const auto working = ApplyPasteToClone(prepared, target);
+  const auto drt     = working.Drt()->Params().Params();
+  EXPECT_EQ(drt.method, DrtMethod::Aldrt);
+  EXPECT_EQ(drt.aldrt, AldrtStoredDefaults());
+  EXPECT_EQ(drt.encoding_space, DrtColorSpace::Rec2020);
+  EXPECT_EQ(drt.encoding_eotf, DrtEotf::St2084);
+  EXPECT_FLOAT_EQ(drt.peak_luminance, 1000.0f);
+  EXPECT_FALSE(drt.stored_open_drt_json.has_value());
+  EXPECT_EQ(working.Drt()->Params().ToJson().at("method"), "aldrt");
 }
 
 TEST(DocumentTransferTest, PartialDrtPasteKeepsUnselectedTargetRootValues) {

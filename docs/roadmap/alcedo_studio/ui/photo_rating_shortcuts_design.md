@@ -59,7 +59,7 @@ shown otherwise.
 | Area | Current owner | Observed behavior |
 | --- | --- | --- |
 | Keyboard input | `shortcut_registration.cpp`, `shortcut_registry.cpp`, `qml/RegisteredShortcut.qml`, `qml/Main.qml` | The registry owns command defaults, saved bindings, and scope conflicts. The QML wrapper reads the owning window's focus and suppresses shortcuts during editable focus. Main exposes the active workspace scope. |
-| Viewport navigation | `qml/EditorWorkspace.qml` | The viewport item directly handles `0`, `1`, and `Home` when it has focus and viewport input is enabled. Nodes owns separate registry commands for `Ctrl+0` and `Home`. |
+| Viewport navigation | `qml/EditorWorkspace.qml` | On the upstream base, the focused viewport directly handles `Ctrl+1` and `Home`, following [PR #1330](https://github.com/zidage/AlcedoStudio/pull/1330). Nodes owns separate registry commands for `Ctrl+0` and `Home`. |
 | Dialogs and search | `qml/AppDialogs.qml`, `qml/SearchPalette.qml` | The dialog owner has an aggregate open check. The modal Search Palette and the image context menu are outside that check. |
 | Photo targets | `album_backend/library_selection.cpp`, `album_backend/editor_session_controller.cpp`, `album_backend/workspace_router.cpp` | The Library and filmstrip share one selection. `LibrarySelection::SelectedItems()` supplies the complete selection. The Editor session exposes its open photo identity independently of the filmstrip list. |
 | Rating entry points | `album_backend/library_mutation_operations.cpp`, `qml/ImageActionsController.qml`, `qml/LibraryMarksControl.qml` | The menu applies its clicked-item rule. The Library marks control rates the complete selection. `RateTargetsAsUser` checks user-control permission and dispatches single or batch writes. A Library card also checks the rating lock before calling the single-write path. |
@@ -79,13 +79,14 @@ comparison input scope. This is a standalone design.
 
 | Command IDs | Settings group and label | Default | Active input scope |
 | --- | --- | --- | --- |
-| `photoRating.clear` | Photo Ratings / Clear rating | `0` | Library or Editor |
-| `photoRating.set1` | Photo Ratings / Set rating to 1 star | `1` | Library or Editor |
-| `photoRating.set2` through `photoRating.set5` | Photo Ratings / Set rating to 2 through 5 stars, one row per value | `2` through `5` | Library or Editor |
+| `editor.clearRating` | Photo Ratings / Clear rating | `0` | Library or Editor |
+| `editor.rate1` | Photo Ratings / Rate 1 star | `1` | Library or Editor |
+| `editor.rate2` through `editor.rate5` | Photo Ratings / Rate 2 through 5 stars, one row per value | `2` through `5` | Library or Editor |
 | `editor.zoomToActualPixels` | Editor / Zoom to actual pixels | `Ctrl+1` | Editor viewport focus |
 | `editor.resetView` | Editor / Reset view | `Home`, `Ctrl+0` | Editor viewport focus |
 
-Use one `workspace.photoRatings` scope for the six photo commands. It overlaps
+Keep the six command IDs and saved bindings from PR #1330. Use one
+`workspace.photoRatings` scope for those commands so they work in either workspace. It overlaps
 both workspace scopes, the application scope, and coactive Editor scopes.
 Resolve conflicts against this shared scope, including a mode command that
 can run while rating is available. Use an `editor.viewport` local scope for
@@ -170,7 +171,7 @@ defaults because the bare viewport digits move to the rating commands.
 
 1. Read root and applicable nested `AGENTS.md` files. Read
    `alcedo-qml-ui` and `alcedo-msvc-cmake` again before implementation.
-2. Add stable IDs and scopes in
+2. Reuse the existing rating IDs and add the shared rating and viewport scopes in
    `alcedo_studio/src/include/ui/alcedo_main/shortcut_registry.hpp`.
    Register the table in `shortcut_registration.cpp`. Update scope checks in
    `shortcut_registry.cpp`. Add English and Simplified Chinese entries to the
@@ -179,9 +180,9 @@ defaults because the bare viewport digits move to the rating commands.
    implementation. Use the router, selection, and session that the operation
    already has. Add the single-photo rating-lock check to this entry point.
    Leave the context-menu target rule and the CLI route in their current owners.
-4. Add a proposed `qml/PhotoRatingShortcuts.qml` component for the six
-   `RegisteredShortcut` bindings. Register it in `ALCEDO_MAIN_QML_FILES`.
-   Instantiate it from `Main.qml`. Read the existing target-count and
+4. Move the six existing `RegisteredShortcut` bindings into
+   `qml/PhotoRatingShortcuts.qml`. Register it in `ALCEDO_MAIN_QML_FILES` and
+   instantiate it once from `Main.qml`. Read the existing target-count and
    editor-session properties for activation. Connect it to the rating
    request and result presentation in `ImageActionsController.qml`.
 5. Use `AppDialogs.qml` to expose the input state for the rating and viewport
@@ -200,7 +201,7 @@ defaults because the bare viewport digits move to the rating commands.
 
 | Target | Test behavior and required observation |
 | --- | --- |
-| `ShortcutRegistryTest` | `PhotoRatingDefaultsShareOneSettingsBindingPerValue` checks six visible bindings, both workspace conflicts, coactive Editor mode conflicts, and rebind or reset. `ViewportResetAndNodesFitMayShareCtrlZero` checks the viewport and Nodes scopes and both reset defaults. `NewPhotoDefaultsReportConflictingSavedCustomBinding` checks a saved custom collision and verifies that the saved setting remains intact. |
+| `ShortcutRegistryTest` | `PhotoRatingDefaultsShareOneSettingsBindingPerValue` checks six visible bindings, both workspace conflicts, coactive Editor mode conflicts, and rebind or reset. `SavedEditorRatingBindingAppliesInSharedRatingScope` verifies that a custom binding stored under the original ID still applies. `SharedRatingDefaultsReportConflictingSavedLibraryBinding` verifies that a conflicting Library binding stays saved. `ViewportResetAndNodesFitMayShareCtrlZero` checks the viewport and Nodes scopes and both reset defaults. |
 | `LibraryMutationOperationsTest` | `RatingUsesSharedSelectionBeforeOpenEditorPhoto` rates a selection that excludes the open photo. `EmptySelectionRatesOpenPhotoOnlyInEditor` checks the open photo outside the result, the Library with no selection, and the Editor with no targets. `ClearingRatingsWritesZeroForEverySelectedPhoto` reopens the project and checks zero on each target and the original rating on an unselected photo. `RatingRefusesLockedTargetWithoutChangingOtherRatings` checks both a single locked target and a selection containing one locked target. |
 | `PhotoRatingShortcutQmlTest` cases in `RegisteredShortcutQmlTest` | `DigitShortcutsSetAbsoluteRatingsOnceInBothWorkspaces` uses the production component and checks the values 0 through 5, repeat behavior, and scope switching. `EditableFocusAndOpenDialogsKeepDigits` checks the shortcut against text and numeric entry, search, dialogs, and shortcut recording. `BusyRatingReportsReasonWithoutResubmitting` checks one refusal and no automatic submission after the busy state ends. |
 | Existing rating and shortcut tests | Run `AlbumBackendRatingTest`, `RegisteredShortcutQmlTest`, `ShortcutSettingsQmlTest`, `EditorFilmstripQmlTest`, and `ImageContextMenuTargetsQmlTest`. Verify batch publication, project persistence, settings behavior, and menu targets. |
@@ -319,3 +320,19 @@ The user confirmed that the manual test passed on the staged Windows
 Release build of Alcedo Studio 0.3.7 on 2026-11-28.
 
 Temporary evidence was collected under `build/tmp/photo_rating_shortcuts/`.
+
+### Upstream integration | 2026-12-06
+
+PR #1240 incorporates upstream `main` at `0314e91cc`. The shared rating commands
+keep the six IDs and default keys from PR #1330. Existing settings overrides
+apply in both workspaces. The filmstrip header stars still rate the open photo
+directly, and the filmstrip rereads the open photo's rating when a keyboard
+write changes it.
+
+The Windows Release build linked `alcedo_main` and all five targeted test
+executables. CTest reported 78 of 79 passing in 61.08 seconds.
+`LibraryMutationOperationsTest`, `EditorFilmstripQmlTest`,
+`RegisteredShortcutQmlTest`, and `ShortcutRegistryTest` all passed.
+`ShortcutSettingsQmlTest` passed 16 of 17. The About-navigation assertion
+still fails as documented in [#978](https://github.com/zidage/AlcedoStudio/issues/978).
+The macOS and manual app checks were not repeated for this update.

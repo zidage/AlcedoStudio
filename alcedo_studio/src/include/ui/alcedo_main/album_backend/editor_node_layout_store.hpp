@@ -123,6 +123,8 @@ class EditorNodeLayoutStore : public QObject {
   [[nodiscard]] auto  current_key() const -> EditorNodeLayoutKey { return current_key_; }
   [[nodiscard]] auto  metrics() const -> const EditorNodeLayoutMetrics& { return metrics_; }
 
+  /// Per-layout panel width. The rail no longer reads it: since #1401 the Nodes and Mask Groups
+  /// pages share the drag-resized width of the left panel (EditorWorkspaceRail.toolPanelWidth).
   [[nodiscard]] auto  preferred_panel_width() const -> int;
   void                set_preferred_panel_width(int width);
 

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/">Project website</a> · <a href="https://aoraw.org/zh-cn/">项目网页</a> · <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> · <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.6">Download v0.3.6</a>
+  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.7">Download v0.3.7</a>
 </p>
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
@@ -49,11 +49,14 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 - **AI Masks**  
   Select the subject, background, sky, or people with one click, or select any object with points, a drawn path, or a box. Add and subtract selections, adjust Feather and Expand, and restrict any mask by luminance and hue ranges. The models run on your device; saved masks stay in the project and render without running the models again.
 
+- **AI Denoise**  
+  A neural network removes noise and demosaics Bayer RAW files in one step, in the editor and on export. It runs on your device with DirectML on Windows and the Apple Neural Engine on Apple Silicon, in about half a second for a 45 MP photo on an RTX 3080 or an M4 Mac.
+
 - **Local Asset Management (DuckDB & Local CLIP)**  
-  Catalogs are backed by an embedded DuckDB engine for sub-millisecond filtering across massive libraries. An on-device multilingual CLIP model tags photos upon import for natural language search without cloud dependencies. Nested collections, star ratings, and edit marks organize the library.
+  Catalogs are backed by an embedded DuckDB engine for sub-millisecond filtering across massive libraries. An on-device multilingual CLIP model tags photos upon import for natural language search without cloud dependencies. Import photos into the project, or mount folders that follow changes on disk. Nested collections, star ratings, and edit marks organize the library.
 
 - **Branching Version History (Git-like DAG)**  
-  Every adjustment is recorded in a non-linear version tree. Branch new variations from any step, undo changes permanently, or copy partial/complete Looks across images.
+  Every adjustment is recorded in a non-linear version tree. Branch new variations from any step, undo changes permanently, or copy partial/complete Looks across images. Save any Version as an edit preset and apply it to other photos.
 
 - **Full CLI & Agent Collaboration**  
   Every UI action—from culling and slider adjustments to branching history—maps 1:1 to `alcedo-cli`. Paired with [alcedo-skills](https://github.com/zidage/alcedo-skills), agents like Claude Code or Codex can run batch jobs headlessly or collaborate directly in the live window via a "preview → evaluate → adjust" loop.
@@ -64,7 +67,9 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](docs/supported_raw_formats.md) and [supported cameras](docs/supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
 
-It offers two demosaicing methods. RCD is the default for Bayer sensors, and the Neural Engine, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction based on an improved inpaint-opposed method from darktable and RawTherapee, lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+It offers two demosaicing methods. RCD is the default for Bayer sensors, and the Neural Engine, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004) on the Vulkan and Metal backends (the deprecated OpenCL and CUDA backends use an improved inpaint-opposed method from darktable and RawTherapee), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+
+AI Denoise replaces demosaicing for Bayer files with a UtNet2 network that removes noise and demosaics in one step. The model is fine-tuned from the public [RawNIND](https://github.com/trougnouf/rawnind_jddc) weights and runs as an FP16 graph with DirectML on Windows and the Apple Neural Engine on Apple Silicon. Download the model in Settings > AI Models, then turn on AI Denoise in RAW Decode. To enable it on several photos, copy and paste the RAW Decode settings. While the first frame renders, the editor shows the library preview of the photo with the current render step and its progress. If the model cannot run on a photo, the editor and the export queue row show the reason with an action to turn AI Denoise off.
 
 ### Scene-Referred Color Pipeline
 
@@ -132,11 +137,17 @@ Alongside the built-in film LUT pack, you can use your own 3D CUBE LUTs: drop th
 
 ### Versions and Edit History
 
-Each photo can store multiple named versions, or branch into a new version from any step in history. Adjustments are recorded in a Git-like history inside the project file, making every step reversible. You can copy an entire Look, or select specific adjustments, across photos. For architecture details, see the [edit history design notes](https://zidage.github.io/AlcedoStudio_docs/en/docs/developer/edit-history-architecture).
+Each photo can store multiple named versions, or branch into a new version from any step in history. Adjustments are recorded in a Git-like history inside the project file, making every step reversible. You can copy an entire Look, or select specific adjustments, across photos.
+
+Edit presets live next to the Versions. Drag a Version into Presets to save it, or drag a preset into Versions to apply it as a new Version. The preset browser offers search with grid and list previews, applies a preset to several Library photos at once, and adds preset files shared by others. Export Version in the context menu saves a Version as an `.alcpreset` file.
+
+For architecture details, see the [edit history design notes](https://zidage.github.io/AlcedoStudio_docs/en/docs/developer/edit-history-architecture).
 
 ### Library and Search
 
 The library is stored in a [DuckDB](https://duckdb.org/) database, keeping browsing, filtering, and search responsive as your collection expands. The album inspector groups photos by date, camera, lens, tag, and rating; selecting any group filters the catalog instantly. Nested collections form a compact tree with inline create and rename, drag to move, and photo counts. Photo cards show edit marks and star ratings, and larger cards let you rate a photo by clicking a star.
+
+Besides importing, you can mount folders from the Collections sidebar. A mounted collection follows changes on disk, and a photo keeps its edits when it moves within the mount. The Disk section groups mounted folders by drive and marks offline drives. You can reconnect a folder, locate a missing photo, or remove missing entries, and folder views list subfolders above the photos. Import Folder can remember whether to import or mount.
 
 Alcedo supports EXIF queries by camera, lens, date, ISO, focal length, and aperture, and natural-language search via on-device multilingual CLIP models that can also auto-tag on import. Download and activate the CLIP models in Settings > AI Models. The search palette puts recent searches, commands, filters, and photo previews in one window, and Enter applies the search to the Library.
 
@@ -148,9 +159,9 @@ Alcedo exports to JPEG, PNG, TIFF, OpenEXR, and Ultra HDR JPEG, supporting 8, 16
 
 alcedo-cli is installed alongside the application (inside the app bundle on macOS). Agents, shell scripts, or terminal users can perform any UI action through the CLI:
 
-- **Projects and Library**: Create, open, and save projects; import folders; list, rate, select, and delete photos; inspect metadata and thumbnails; query via search rules including natural-language queries.
+- **Projects and Library**: Create, open, and save projects; import or mount folders; list, rate, select, and delete photos; inspect metadata and thumbnails; query via search rules including natural-language queries.
 - **Editing**: Open photos, inspect and set any adjustment, update multiple fields atomically, manipulate nodes and LUTs, list Film Print stocks, undo/redo, and read edit histories.
-- **Versions**: Create, branch, switch, rename, and delete versions; copy and paste adjustments across photos.
+- **Versions**: Create, branch, switch, rename, and delete versions; copy and paste adjustments across photos; list, save, and apply edit presets.
 - **Output**: Render previews for inspection, export using identical settings to the UI panel, and monitor background tasks until completion.
 
 Agents operate in two modes. Headless sessions run in the background for batch workflows. Alternatively, an agent can take control of your active window: editing controls are locked during its operations while viewport panning, zooming, and scopes remain active. Agent sessions are pinned to the task island and background tasks dialog, listing executed commands; clicking Stop immediately returns control. Agent edits are badged in the history with rationales for easy review and rollback.
@@ -187,6 +198,19 @@ Paired with the `alcedo` skill in [alcedo-skills](https://github.com/zidage/alce
 - **macOS**: 13.3 or later, Apple Silicon (M1 or newer), using Metal.
 - Minimum 8 GB RAM; 16 GB or more recommended for large libraries.
 
+## Frequently Asked Features
+
+Features that users ask for most often. Each one has an issue: add a 👍 or a comment there to support it or to describe your use.
+
+| Feature | Issue |
+| --- | --- |
+| Rate the open photo in the editor | [#1321](https://github.com/zidage/AlcedoStudio/issues/1321) |
+| White balance eyedropper, HSL eyedropper, and an Orange HSL band | [#1323](https://github.com/zidage/AlcedoStudio/issues/1323) |
+| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
+| Zoom and pan in the comparison view | [#1326](https://github.com/zidage/AlcedoStudio/issues/1326) |
+| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
+| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+
 ## Documentation
 
 User guides and developer notes are available on the [documentation site](https://zidage.github.io/AlcedoStudio_docs/docs/intro). For building from source, see [docs/build_from_source.md](docs/build_from_source.md). Release notes are located in [docs/changelog/](docs/changelog/). To control Alcedo Studio from scripts, terminals, or AI agents, refer to the [alcedo-cli documentation](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md).
@@ -198,9 +222,11 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - Film simulation LUTs from [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm).
 - The Film Print spectral simulation is inspired by [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm) and [DhaliwalX/fotufilm-engine](https://github.com/DhaliwalX/fotufilm-engine). Its film data uses the digitized datasheets of [spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and the Astia 100F profile of fotufilm (CC BY-SA 4.0).
 - AI Masks use [SAM 2.1](https://github.com/facebookresearch/sam2) (Hiera tiny) for point, path, and box selection, and [S3OD](https://github.com/KupynOrest/s3od) ([s3od-synth weights](https://huggingface.co/okupyn/s3od-synth), with a [DINOv3](https://github.com/facebookresearch/dinov3) image encoder) for Subject matting.
+- AI Denoise uses a UtNet2 model fine-tuned in [alcedo-denoise-lab](https://github.com/zidage/alcedo-denoise-lab) from the public [RawNIND](https://github.com/trougnouf/rawnind_jddc) weights of Benoit Brummer and Christophe De Vleeschouwer (CC BY 4.0), trained on the [Raw Natural Image Noise Dataset](https://doi.org/10.14428/DVN/DEQCIM).
 - Camera color matrices from [rawtoaces-data](https://github.com/AcademySoftwareFoundation/rawtoaces-data).
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
-- Inpaint-opposed highlight reconstruction adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
+- Highlight reconstruction of the Vulkan and Metal backends written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
+- Inpaint-opposed highlight reconstruction of the deprecated OpenCL and CUDA backends adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
 - RCD demosaicing adapted from [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing).
 - OpenDRT ported from Jed Smith's [open-display-transform](https://github.com/jedypod/open-display-transform).
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).

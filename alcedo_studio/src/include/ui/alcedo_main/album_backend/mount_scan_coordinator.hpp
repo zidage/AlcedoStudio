@@ -23,11 +23,12 @@
 
 #include "app/mount_service.hpp"
 #include "type/type.hpp"
+#include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/mount_directory_watcher.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo::ui {
 
-class BackgroundTaskController;
 class MountScanHold;
 
 /// What asked for a scan (Mounted Folder Plan, MF7).
@@ -44,6 +45,17 @@ enum class MountScanTrigger : std::uint8_t {
   /// canceled, or a volume arrived while the mount was offline.
   kVolumeChange,
 };
+
+/**
+ * @brief Whether a change notification of a mount directory starts a scan (#1191).
+ *
+ * kOff is a test entry point of `alcedo_main --headless --mount-watcher off`: the file
+ * management fuzz needs the counts of each `library.sync`, and a scan that a notification
+ * starts changes them at a time that depends on the file system. With kOff the watcher still
+ * watches each mount, so the volume events of a watched mount stay; only the
+ * kDirectoryChange trigger is gone. The GUI host always uses kOn.
+ */
+enum class MountWatcherMode : std::uint8_t { kOn, kOff };
 
 /// Time after the last change notification of a mount before its scan starts (section 14).
 inline constexpr std::chrono::milliseconds kMountScanWatcherDelay{5000};
@@ -113,6 +125,19 @@ class MountScanClock {
                                         std::function<void()> callback) = 0;
   virtual void               StopTimer(mount_id_t mount_id)             = 0;
   virtual void               StopAllTimers()                            = 0;
+  /// True while a timer runs: it was started and has not fired or stopped.
+  [[nodiscard]] virtual auto HasRunningTimer() const -> bool            = 0;
+};
+
+/// What a mount of the coordinator does now (MountScanCoordinator::ScanActivity).
+enum class MountScanActivity : std::uint8_t {
+  /// No scan of the mount runs or waits.
+  kIdle,
+  /// A scan of the mount waits for the worker or for the end of a hold.
+  kQueued,
+  kRunning,
+  /// A hold stopped the last scan of the mount; it waits to run again.
+  kPaused,
 };
 
 /// Called on the UI thread with the result of the scan that a RequestScan asked for. A request
@@ -136,6 +161,8 @@ struct MountScanCoordinatorDependencies {
   std::unique_ptr<MountScanClock>        clock;
   /// Required.
   std::unique_ptr<MountDirectoryWatcher> watcher;
+  /// kOff: a change notification starts no scan (MountWatcherMode).
+  MountWatcherMode                       watcher_mode         = MountWatcherMode::kOn;
   std::chrono::milliseconds              watcher_delay        = kMountScanWatcherDelay;
   std::chrono::milliseconds              activation_interval  = kMountScanActivationInterval;
   std::chrono::milliseconds              volume_arrival_delay = kMountScanVolumeArrivalDelay;
@@ -146,6 +173,10 @@ struct MountScanCoordinatorDependencies {
   std::function<void(mount_id_t, const MountScanResult&)> on_scan_ended;
   /// The volume identity of a mount point for IsArrivedVolumeAt; empty takes ReadVolumeIdentity.
   std::function<std::string(const std::filesystem::path&)> read_volume_identity;
+  /// Called on the UI thread with the error record of a scan that could not store its changes
+  /// (`storage_failed`) or save the project (`project_save_failed`); the task entry shows it
+  /// (#1304). Can be empty.
+  std::function<void(const ErrorRecord&)>                  report_error;
 };
 
 /**
@@ -157,7 +188,8 @@ struct MountScanCoordinatorDependencies {
  *
  * Triggers: Start (project open), an activation of the application after the activation
  * interval or more in the background, the watcher delay after the last change notification of
- * a mount, the volume events of the watcher, and RequestScan.
+ * a mount, the volume events of the watcher, and RequestScan. With MountWatcherMode::kOff a
+ * change notification starts no scan; the other triggers stay.
  *
  * Volume events (#1020): the removal of the volume of a watched mount, or the cancel of that
  * removal, requests a scan of the mount at once; the scan finds the mount offline or watches it
@@ -177,7 +209,10 @@ struct MountScanCoordinatorDependencies {
  * for a mount that waits for its scan changes nothing.
  *
  * The background task of a scan (BackgroundTaskKind::MountScan) shows only when the scan changes
- * the library. A scan that RequestScan started with kSynchronize shows from its start. An
+ * the library. A scan that RequestScan started with kSynchronize shows from its start. A
+ * kSynchronize request that waits (for the worker, for a hold, or for the end of the running scan
+ * of the same mount) shows a Queued task at once, which the scan takes over when it starts
+ * (#1189); a cancel of that task drops the request, and the running scan continues. An
  * automatic scan shows when it starts to import new files, or at its end when it moved, changed,
  * returned, or lost photos. An automatic scan that finds the mount offline shows only when the
  * mount was not offline before.
@@ -303,6 +338,20 @@ class MountScanCoordinator final : public QObject {
   [[nodiscard]] auto HasPendingScans() const -> bool;
   /// True while the worker that BeginStop stopped has not ended. It can still write its batch.
   [[nodiscard]] auto HasStoppedWorker() const -> bool { return stopped_worker_.has_value(); }
+  /// True while a watcher delay or a volume arrival delay runs: a scan request follows without a
+  /// new event.
+  [[nodiscard]] auto HasPendingTimers() const -> bool { return clock_->HasRunningTimer(); }
+  /// What the mount @p mount_id does now; kIdle for a mount that the coordinator does not hold.
+  [[nodiscard]] auto ScanActivity(mount_id_t mount_id) const -> MountScanActivity;
+  /**
+   * @brief The task of the scan that a kSynchronize request of @p mount_id that returned just now
+   *        waits for (#1189).
+   *
+   * The task of the next scan of the mount when one waits (a Queued task, or the task of a scan
+   * that a hold stopped), else the task of the running scan of the mount. Empty when neither
+   * exists.
+   */
+  [[nodiscard]] auto SynchronizeTaskId(mount_id_t mount_id) const -> QString;
 
   /**
    * @brief True when the volume that VolumeWithoutMountArrived reported is still at its mount
@@ -346,8 +395,12 @@ class MountScanCoordinator final : public QObject {
     bool                            watched      = false;
     /// Callbacks of the requests for the next scan of the mount that starts.
     std::vector<MountScanEndedCallback> on_next_scan_ended;
-    /// The task of a scan that a hold stopped; the next scan of the mount takes it over.
-    QString                             paused_task_id;
+    /// The task of the next scan of the mount: the task of a scan that a hold stopped, or the
+    /// Queued task of a kSynchronize request that waits. The next scan of the mount takes it
+    /// over.
+    QString                             next_scan_task_id;
+    /// A hold stopped the last scan of the mount, and it waits to run again.
+    bool                                next_scan_paused = false;
   };
 
   struct HoldState {
@@ -414,12 +467,17 @@ class MountScanCoordinator final : public QObject {
                      MountReachability previous_reachability, bool save_failed);
   void UpdateWatch(mount_id_t mount_id, MountState& state, const MountScanResult& result);
   auto RegisterTask(mount_id_t mount_id, const MountState& state, const QString& detail,
-                    int progress_percent) -> QString;
-  void CancelByUser(quint64 generation, mount_id_t mount_id);
+                    int                 progress_percent,
+                    BackgroundTaskState task_state = BackgroundTaskState::Running) -> QString;
+  /// Give a kSynchronize request that waits a Queued task, unless the next scan has a task.
+  void RegisterWaitingSynchronizeTask(mount_id_t mount_id, MountState& state);
+  /// The user cancel of the task @p task_id: of the running scan, or of the next scan of the
+  /// mount.
+  void CancelByUser(quint64 generation, mount_id_t mount_id, const QString& task_id);
   /// The cancel of the running scan: requires `running_`.
   void CancelRunningScanByUser();
-  /// End the paused task of @p state as Canceled.
-  void CancelPausedTask(MountState& state);
+  /// End the task of the next scan of @p state as Canceled.
+  void CancelNextScanTask(MountState& state);
   void WhenHoldReady(quint64 hold_id, std::function<void()> on_ready);
   void ReleaseHold(quint64 hold_id);
   /// Run the waiting starts of the holds when no worker runs.
@@ -428,11 +486,13 @@ class MountScanCoordinator final : public QObject {
   BackgroundTaskController*                               tasks_ = nullptr;
   std::unique_ptr<MountScanClock>                         clock_;
   std::unique_ptr<MountDirectoryWatcher>                  watcher_;
+  MountWatcherMode                                        watcher_mode_;
   std::chrono::milliseconds                               watcher_delay_;
   std::chrono::milliseconds                               activation_interval_;
   std::chrono::milliseconds                               volume_arrival_delay_;
   std::function<void(mount_id_t)>                         on_batch_stored_;
   std::function<void(mount_id_t, const MountScanResult&)> on_scan_ended_;
+  std::function<void(const ErrorRecord&)>                  report_error_;
   std::function<std::string(const std::filesystem::path&)> read_volume_identity_;
 
   std::shared_ptr<MountScanPort>                          port_;

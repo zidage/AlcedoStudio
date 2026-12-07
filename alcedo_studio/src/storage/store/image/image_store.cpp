@@ -5,6 +5,7 @@
 #include "storage/store/image/image_store.hpp"
 
 #include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <vector>
@@ -86,6 +87,19 @@ void ImageStore::RemoveImagesWithoutFileBinding() {
   auto db_lock = guard_.Lock();
   image_mapper_.RemoveWhere(
       duckorm::expr::raw("NOT EXISTS (SELECT 1 FROM FileImage fi WHERE fi.image_id = Image.id)"));
+}
+
+void ImageStore::RemoveUnreferencedImagesInTransaction(duckdb_connection&          connection,
+                                                       std::span<const image_id_t> ids) {
+  for (auto id : ids) {
+    if (duckorm::select_int64(
+            connection,
+            duckorm::expr::raw(std::format("SELECT count(*) FROM FileImage WHERE image_id={}", id)))
+            .value() != 0) {
+      continue;
+    }
+    ImageMapper(connection).RemoveById(id);
+  }
 }
 
 /**

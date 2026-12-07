@@ -117,6 +117,13 @@ struct UtNet2TileLoopOptions {
   /// The table of the tile size selection; empty (the product) selects the table of the session
   /// (`UtNet2TileSession::TileMemory`).
   std::span<const UtNet2TileMemory> tile_memory  = {};
+  /// Device memory that the selection leaves free for the work after the run (the Develop of an
+  /// export on Vulkan, #1287); see `SelectUtNet2TileSize`.
+  std::uint64_t                     reserve_bytes = 0;
+  /// True: a session that holds memory (`DeviceMemoryState::held_bytes`) runs tiles no larger
+  /// than that memory holds, so the work after the run keeps the rest (an export on Vulkan that
+  /// keeps the session, #1287).
+  bool                              keep_held_tile_size = false;
   /// `slow_device_limit` (plan 2.4, section 9) in seconds for each megapixel of the mosaic.
   double slow_device_limit_seconds_per_megapixel = UtNet2Spec::kSlowDeviceLimitSecondsPerMegapixel;
   /// The measured tiles before the first slow-device check
@@ -147,10 +154,14 @@ using UtNet2CancelCheck  = std::function<bool()>;
 /// A steady clock: `std::chrono::steady_clock::now` in the product, a test clock in the tests.
 using UtNet2SteadyClock  = std::function<std::chrono::steady_clock::time_point()>;
 
-/// The largest tile size of `tile_memory` whose device memory is at most `available_bytes`.
-/// Throws `std::runtime_error` (the memory error of plan 2.4) when the smallest does not fit.
+/// The largest tile size of `tile_memory` whose device memory is at most `available_bytes`
+/// minus `reserve_bytes`. When none is, the smallest tile size whose device memory is at most
+/// `available_bytes` (the work after the run then has the most memory left). Throws
+/// `std::runtime_error` (the memory error of plan 2.4) when the smallest does not fit
+/// `available_bytes`.
 [[nodiscard]] auto SelectUtNet2TileSize(std::span<const UtNet2TileMemory> tile_memory,
-                                        std::uint64_t                     available_bytes) -> int;
+                                        std::uint64_t available_bytes,
+                                        std::uint64_t reserve_bytes = 0) -> int;
 
 /// Denoises `mosaic` into `output` (3, 2 mosaic.height, 2 mosaic.width) with `session`.
 ///

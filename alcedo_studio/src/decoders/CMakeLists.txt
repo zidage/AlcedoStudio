@@ -55,6 +55,21 @@ if(ALCEDO_OPENCL_ENABLED)
     target_compile_definitions(RawProcessorOp PUBLIC HAVE_OPENCL)
 endif()
 
+# --- RawProcessorOpVulkan: the Vulkan RAW encode functions (#1036, phases VK4 and VK5) ---
+# The Vulkan forms of the OpenCL RAW encode functions of the Develop pass, the LMMSE demosaic, and
+# the highlight reconstruction of #1275. The kernels are the groups raw_core, debayer_rcd,
+# demosaic_lmmse, xtrans_interpolate, raw_pack, and highlight_censored_gaussian of
+# src/vulkan/CMakeLists.txt.
+if(ALCEDO_VULKAN_ENABLED)
+    def_library(RawProcessorOpVulkan
+        SOURCES
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_raw_encode.cpp
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_lmmse_demosaic.cpp
+            ${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_highlight_reconstruct.cpp
+        PUBLIC_DEPS EditRuntimeVulkan
+    )
+endif()
+
 # --- Accelerator Backend Selection ---
 def_library(AcceleratorBackend
     SOURCES ${ALCEDO_SRC_ROOT}/edit/pipeline/pipeline_accelerator.cpp
@@ -72,6 +87,9 @@ endif()
 if(ALCEDO_OPENCL_ENABLED)
     target_compile_definitions(AcceleratorBackend PUBLIC HAVE_OPENCL)
     target_link_libraries(AcceleratorBackend PRIVATE OpenClProgramLibrary)
+endif()
+if(ALCEDO_VULKAN_ENABLED)
+    target_link_libraries(AcceleratorBackend PRIVATE VulkanContext)
 endif()
 
 # --- Edit Pipeline ---

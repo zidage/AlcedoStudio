@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include "io/image/export_color_profile_config.hpp"
@@ -177,9 +178,13 @@ auto CreateExportProfileColorSpace(const ViewerDisplayConfig& config) -> CGColor
 
   const ExportColorProfileConfig export_config{config.encoding_space, config.encoding_eotf,
                                                config.peak_luminance};
-  const std::vector<uint8_t>     icc_bytes =
-      ExportIccProfileResolver::ResolveIccProfileBytes(export_config);
-  if (icc_bytes.empty()) {
+  std::vector<uint8_t>           icc_bytes;
+  try {
+    icc_bytes = ExportIccProfileResolver::ResolveIccProfileBytes(export_config);
+  } catch (const std::runtime_error& error) {
+    // The caller tags the layer with the closest named color space and logs the pair.
+    qCWarning(alcedo::diag::editorLog).noquote()
+        << QStringLiteral("ColorManager: %1").arg(QString::fromUtf8(error.what()));
     return nullptr;
   }
 

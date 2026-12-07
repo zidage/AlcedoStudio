@@ -28,8 +28,9 @@ namespace alcedo::editor_rhi {
  * Creates the native RGBA32F targets that the coverage queue requests (through the viewport's
  * lease adapter, layer MaskCoverage), imports the newest completed frame as a QRhiTexture, and
  * keeps the displayed frame until a replacement is imported. Only then does it release the
- * previous frame: CUDA and OpenCL return its queue slot (OpenCL waits for OpenGL first), and Metal
- * drops its texture owner. A failed import keeps the displayed frame.
+ * previous frame: CUDA, OpenCL, and Vulkan return its queue slot (OpenCL waits for OpenGL first;
+ * Vulkan records the release with the adapter), and Metal drops its texture owner. A failed import
+ * keeps the displayed frame.
  *
  * Frames of another image session are never imported: the queue filters its slot identity, and
  * this layer checks the identity that the frame carries.
@@ -131,6 +132,11 @@ class ViewportMaskCoverageLayer {
   std::uint64_t                             applied_clear_ = 0;
   std::string                               last_error_;
   std::function<void(const QRhiTexture*)>   texture_release_observer_;
+  /// The adapter of the last FulfillTargetRequests: the owner of the targets of the queue. The
+  /// Vulkan adapter acquires an imported frame image and records its release (phase VK18).
+  ILeaseTargetAdapter*                      adapter_       = nullptr;
+  /// Native handle of the displayed queued frame, or 0.
+  std::uintptr_t                            native_handle_ = 0;
 };
 
 }  // namespace alcedo::editor_rhi

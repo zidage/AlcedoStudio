@@ -4,13 +4,14 @@
 
 #include <cuda_runtime.h>
 #include <gtest/gtest.h>
-#include <opencv2/core.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <opencv2/core.hpp>
 #include <span>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/grade_owned_mask_support.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
@@ -60,7 +61,8 @@ auto RenderHost(CudaProductRenderer& renderer, const test::RenderSnapshotSource&
 TEST(GpuDagCudaDrtProduct, ProductRendererCompilesStaticPlanOnlyForTopologyOrSourceLayoutChange) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
 
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
   const auto          source = test::RenderSnapshotSource(document);
   CudaProductRenderer renderer(ExecutorRole::Interactive, MakeUnpacker());
@@ -136,7 +138,8 @@ TEST(GpuDagCudaDrtProduct, ProductRendererCompilesStaticPlanOnlyForTopologyOrSou
 TEST(GpuDagCudaDrtProduct, ProductRendererReusesPreparedSourceAfterSwitchingEncodedBuffers) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
 
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
   const auto          source = test::RenderSnapshotSource(document);
   CudaProductRenderer renderer(ExecutorRole::Interactive, MakeUnpacker());
@@ -158,7 +161,8 @@ TEST(GpuDagCudaDrtProduct,
      ProductRendererViewportAndMaxEdgeResampleDecodedSourceWithoutSizeMismatch) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
 
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
   const auto          source = test::RenderSnapshotSource(document);
   CudaProductRenderer renderer(ExecutorRole::Interactive, MakeUnpacker());
@@ -186,7 +190,8 @@ TEST(GpuDagCudaDrtProduct,
 TEST(GpuDagCudaDrtProduct, ProductRendererRendersCat02TintWithoutTintAdjustment) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
 
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   ASSERT_EQ(document->PrimaryGrade()->FindAdjustmentByType(type_ids::Tint()), nullptr);
   auto* cat02 = dynamic_cast<Cat02WhiteBalanceModel*>(
       document->PrimaryGrade()->FindAdjustmentByType(type_ids::Cat02WhiteBalance()));
@@ -203,7 +208,8 @@ TEST(GpuDagCudaDrtProduct, ProductRendererRendersCat02TintWithoutTintAdjustment)
 TEST(GpuDagCudaDrtProduct, ShadowControlExecutesLocalLaplacianWorkspacePath) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
 
-  auto  document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   auto* shadows  = dynamic_cast<ShadowsModel*>(
       document->PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()));
   ASSERT_NE(shadows, nullptr);
@@ -235,7 +241,8 @@ void ExpectMatchingPixels(ImageBuffer& cached, ImageBuffer& fresh) {
 TEST(GpuDagCudaDrtProduct,
      RepeatedFullCropAndExposureEditsBoundTextureEntriesAndBytesAndPreserveSourceHits) {
   if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  auto document = std::make_shared<PipelineDocument>(CreateDefaultPipelineDocument());
+  auto document = std::make_shared<PipelineDocument>(
+      test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document);
   const auto          source = test::RenderSnapshotSource(document);
   CudaProductRenderer renderer(ExecutorRole::Interactive, MakeUnpacker());

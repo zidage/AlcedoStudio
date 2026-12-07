@@ -130,7 +130,8 @@ OpenCL, and Metal.
 `BindDcpCameraProfile` resolves a stored reference through the library in every document build
 (editor, thumbnail, export, comparison, and analysis renders). A reference that the library cannot
 resolve stays unbound, and its render fails with `ColorTransformError::UnboundCameraProfileFile`
-and the message `camera profile "<name>" for "<camera>" is not in the DCP folder`. The project
+and the message `Develop color transform failed (unbound_camera_profile_file): camera profile
+"<name>" for "<camera>" is not in the DCP folder` (the marker gives the error record of #1299). The project
 still opens, the combo shows the stored name in the warning color, and the user can select another
 entry. When the library file of the identity has another fingerprint, the library file renders and
 the reference takes its fingerprint.

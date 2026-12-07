@@ -143,6 +143,69 @@ TEST_F(EditorSessionRenderControllerTest, FirstReadyFrameEntersInteractiveState)
   EXPECT_TRUE(saw_first_frame);
 }
 
+// #1299: each failed frame gives the error record of its message, and a ready frame clears it.
+TEST_F(EditorSessionRenderControllerTest, FailedFrameSetsRenderErrorRecordAndReadyFrameClearsIt) {
+  OpenImage();
+  PresentFirstFrame();
+  lifecycle_->MarkFirstFrameReady();
+  const auto count_changes = [this] {
+    return std::count_if(events_.begin(), events_.end(), [](const EditorRenderEvent& event) {
+      return event.kind == EditorRenderEventKind::RenderErrorChanged;
+    });
+  };
+  const auto render_settled_edit = [this](bool success, const std::string& message) {
+    const auto request_id = render_->RouteInitialRender(
+        MakeCommand(EditorRenderReason::SettledAdjustment), lifecycle_->identity(),
+        lifecycle_->active_image_load_request());
+    ASSERT_NE(request_id, 0u);
+    coordinator_->NotifySchedulerCompleted(request_id, success, message);
+  };
+  EXPECT_FALSE(render_->render_error().has_value());
+
+  render_settled_edit(false, "vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::DeviceLost);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Backend);
+  EXPECT_EQ(count_changes(), 1);
+
+  // A later frame that fails with a text that no conversion knows (here an admission
+  // rejection) keeps the frame on screen and the record.
+  render_settled_edit(false, "Scheduler rejected the request");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::DeviceLost);
+  EXPECT_EQ(count_changes(), 1);
+
+  // A known error of the photo replaces it.
+  render_settled_edit(false,
+                      "ExecuteVulkanCameraColor: Develop color transform failed "
+                      "(singular_camera_matrix): singular camera matrix");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::ColorTransformFailed);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Photo);
+  EXPECT_EQ(count_changes(), 2);
+
+  render_settled_edit(true, {});
+  EXPECT_FALSE(render_->render_error().has_value());
+  EXPECT_EQ(count_changes(), 3);
+}
+
+// #1299: a first frame that fails with an unknown text stops the photo: the record has the
+// photo scope, so the viewport alert shows it.
+TEST_F(EditorSessionRenderControllerTest, FailedFirstFrameWithUnknownTextGivesPhotoRecord) {
+  OpenImage();
+  auto* sched = dynamic_cast<EditorSessionBootstrapSchedulerPort*>(scheduler_.get());
+  ASSERT_NE(sched, nullptr);
+  ASSERT_FALSE(sched->scheduled().empty());
+  coordinator_->NotifySchedulerCompleted(sched->scheduled().front().request_id, false,
+                                         "LibRaw: data corrupted");
+  ASSERT_TRUE(render_->render_error().has_value());
+  EXPECT_EQ(render_->render_error()->category, ErrorCategory::Unclassified);
+  EXPECT_EQ(render_->render_error()->scope, ErrorScope::Photo);
+  EXPECT_TRUE(std::any_of(events_.begin(), events_.end(), [](const EditorRenderEvent& event) {
+    return event.kind == EditorRenderEventKind::RenderFailed;
+  }));
+}
+
 TEST_F(EditorSessionRenderControllerTest, QualityBaseFollowsInteractivePrimaryFirstFrame) {
   OpenImage();
   PresentFirstFrame();

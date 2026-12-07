@@ -66,10 +66,11 @@ CONTRAST_SHAPES = {"soft_contrast": 1.15, "medium_contrast": 1.3, "strong_contra
 CONTRAST_WIDTH_STOPS = 3.0
 # Presets placed by hand (#914): inner points as (input, output) in EV from 18% grey on the curve
 # axis. The curve also has the end points (0, 0) and (1, AXIS_AT_PEAK). Cl. Digit: one S
-# with a convex toe below the identity line, the steepest slope between +2 and +4 EV, and a
-# concave shoulder that reaches the display peak at x = 1.
+# with a convex toe below the identity line and, above grey, the shoulder of the Kodak 2383
+# preset (slope about 1.2 up to +4 EV, then a concave roll) that reaches the display peak at
+# x = 1. The shoulder of #914 (steepest slope 1.8 at +2.8 EV) pushed skies to white through ALDRT.
 HAND_PRESETS = {
-    "cl_digital": [(-4.0, -4.7), (0.0, 0.0), (2.0, 2.8), (4.0, 6.1), (6.5, 8.3)],
+    "cl_digital": [(-4.0, -4.7), (0.0, 0.0), (2.0, 2.6), (5.0, 6.1), (8.2, 8.5)],
 }
 HAND_TABLE_EVS = tuple(float(ev) for ev in range(-7, 11))
 SLOPE_STEPS = 1024            # slope samples of the shape report on the curve axis

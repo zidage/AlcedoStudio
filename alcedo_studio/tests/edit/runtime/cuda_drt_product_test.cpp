@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -186,7 +187,7 @@ class CudaDrtProductFixture : public ::testing::Test {
                                 std::vector<Rgba>* grade) {
     constexpr std::uint32_t kWidth   = 64;
     constexpr std::uint32_t kHeight  = 48;
-    auto                    document = CreateDefaultPipelineDocument();
+    auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     auto                    params   = document.Drt()->Params().Params();
     params.method                    = method;
     document.Drt()->Params().ReplaceParams(params);
@@ -260,7 +261,7 @@ class CudaDrtProductFixture : public ::testing::Test {
   void RenderCrushedExposureAndExpectDark(DrtMethod method, float exposure_ev, HostImagePlane plane,
                                           std::uint32_t width, std::uint32_t height,
                                           float max_rgb_ceiling) {
-    auto document = CreateDefaultPipelineDocument();
+    auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
     auto params   = document.Drt()->Params().Params();
     params.method = method;
     document.Drt()->Params().ReplaceParams(params);
@@ -288,7 +289,7 @@ class CudaDrtProductFixture : public ::testing::Test {
 };
 
 TEST(GpuDagCudaDrtProduct, DefaultCudaPipelineBuildsThreeVisibleNodes) {
-  const auto document = CreateDefaultPipelineDocument();
+  const auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   EXPECT_EQ(document.Graph().Nodes().size(), 3U);
   EXPECT_EQ(document.Graph().Edges().size(), 2U);
   ASSERT_NE(document.Develop(), nullptr);
@@ -298,7 +299,7 @@ TEST(GpuDagCudaDrtProduct, DefaultCudaPipelineBuildsThreeVisibleNodes) {
 }
 
 TEST_F(CudaDrtProductFixture, FilmPrintHdrRenderReportsTheOutputErrorFirst) {
-  auto               document = CreateDefaultPipelineDocument();
+  auto               document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   DrtParameterUpdate update;
   update.method        = DrtMethod::FilmPrint;
   update.encoding_eotf = DrtEotf::St2084;
@@ -313,21 +314,21 @@ TEST_F(CudaDrtProductFixture, FilmPrintHdrRenderReportsTheOutputErrorFirst) {
 }
 
 TEST_F(CudaDrtProductFixture, CudaDrtOpenDrtProducesFiniteDisplayReferredOutput) {
-  auto       document = CreateDefaultPipelineDocument();
+  auto       document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   const auto pixels   = Render(document);
   EXPECT_TRUE(AllFiniteDisplayValues(pixels));
   EXPECT_NEAR(pixels.front().a, 1.0f, 1.0e-6f);
 }
 
 TEST_F(CudaDrtProductFixture, CudaDrtPackedWriteDoesNotCopyFullDto) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   OperatorModelFullDtoCopyCount::Reset();
   EXPECT_TRUE(AllFiniteDisplayValues(Render(document)));
   EXPECT_EQ(OperatorModelFullDtoCopyCount::Peek(), 0);
 }
 
 TEST_F(CudaDrtProductFixture, CudaDrtAces20ProducesFiniteDisplayReferredOutput) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto params   = document.Drt()->Params().Params();
   params.method = DrtMethod::Aces20;
   document.Drt()->Params().ReplaceParams(params);
@@ -335,7 +336,7 @@ TEST_F(CudaDrtProductFixture, CudaDrtAces20ProducesFiniteDisplayReferredOutput) 
 }
 
 TEST_F(CudaDrtProductFixture, ChangingDrtPeakLuminanceKeepsDevelopCacheAndReexecutesGrade) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   Render(document);
   auto* develop =
       device_.Workspace().Images().Find(GraphValueId{NodeId{"develop"}, PortId{"image"}});
@@ -365,8 +366,30 @@ TEST_F(CudaDrtProductFixture, ChangingDrtPeakLuminanceKeepsDevelopCacheAndReexec
             nullptr);
 }
 
+// ALDRT has a Vulkan implementation only (aldrt_display_transform_plan.md, section 2.6).
+TEST_F(CudaDrtProductFixture, CudaDrtReportsThatAldrtIsNotImplemented) {
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
+  gpu_dag_test::EnsureTestCameraProfile(document);
+  auto params   = document.Drt()->Params().Params();
+  params.method = DrtMethod::Aldrt;
+  document.Drt()->Params().ReplaceParams(params);
+  const auto plan = GraphCompiler::Compile(document, input_.CompileSource(), RenderRequest{});
+  try {
+    (void)device_.Execute(plan, input_, document);
+    FAIL() << "CUDA rendered a document with ALDRT";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string(error.what()).find("ALDRT is not implemented on CUDA."),
+              std::string::npos)
+        << error.what();
+  }
+  EXPECT_FALSE(device_.Workspace().IsRendering());
+  params.method = DrtMethod::Aces20;
+  document.Drt()->Params().ReplaceParams(params);
+  EXPECT_FALSE(Render(document).empty());
+}
+
 TEST_F(CudaDrtProductFixture, CudaBackendFailureDoesNotEnterCpuImageProcessing) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   gpu_dag_test::EnsureTestCameraProfile(document);
   std::string reported;
   device_.SetErrorReporter([&reported](std::string_view message) { reported = message; });
@@ -394,8 +417,8 @@ auto MakeConstantRgb(std::uint32_t width, std::uint32_t height, float value) -> 
 }
 
 TEST_F(CudaDrtProductFixture, DrtInputIsNotHardClampedToForwardLimitBeforeTonescale) {
-  auto low_doc  = CreateDefaultPipelineDocument();
-  auto high_doc = CreateDefaultPipelineDocument();
+  auto low_doc  = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
+  auto high_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto params   = low_doc.Drt()->Params().Params();
   params.method = DrtMethod::Aces20;
   low_doc.Drt()->Params().ReplaceParams(params);
@@ -442,12 +465,12 @@ TEST_F(CudaDrtProductFixture,
   const auto prepared =
       RawInputLoader::FromUnpackedCfa(plane, pattern, gpu_dag_test::DefaultLinearization(),
                                       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
-  auto on_doc                    = CreateDefaultPipelineDocument();
+  auto on_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto payload                   = on_doc.Develop()->Params().Params();
   payload.demosaic_method        = "legacy";
   payload.highlights_reconstruct = true;
   on_doc.Develop()->Params().ReplaceParams(payload);
-  auto off_doc                   = CreateDefaultPipelineDocument();
+  auto off_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   payload.highlights_reconstruct = false;
   off_doc.Develop()->Params().ReplaceParams(payload);
   gpu_dag_test::EnsureTestCameraProfile(on_doc);
@@ -476,8 +499,8 @@ TEST_F(CudaDrtProductFixture,
 }
 
 TEST_F(CudaDrtProductFixture, OpenDrtAndAcesStillLimitDisplayReferredOutput) {
-  auto open_doc = CreateDefaultPipelineDocument();
-  auto aces_doc = CreateDefaultPipelineDocument();
+  auto open_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
+  auto aces_doc = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto aces     = aces_doc.Drt()->Params().Params();
   aces.method   = DrtMethod::Aces20;
   aces_doc.Drt()->Params().ReplaceParams(aces);
@@ -501,7 +524,7 @@ TEST_F(CudaDrtProductFixture, OpenDrtAndAcesStillLimitDisplayReferredOutput) {
 }
 
 TEST_F(CudaDrtProductFixture, CudaDefaultPipelineSecondRenderCreatesNoGpuAllocation) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   Render(document);
   device_.Workspace().Device().ResetCounters();
   Render(document);
@@ -538,7 +561,7 @@ void ApplyUnmaskedReferencePostAndDrt(PipelineDocument& document) {
 
 TEST_F(CudaDrtProductFixture, Aces20HueSweepStaysFiniteWithoutIsolatedBlackPixels) {
   constexpr std::uint32_t kHues    = 360;
-  auto                    document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto                    params   = document.Drt()->Params().Params();
   params.method                    = DrtMethod::Aces20;
   document.Drt()->Params().ReplaceParams(params);
@@ -563,7 +586,7 @@ TEST_F(CudaDrtProductFixture, Aces20HueSweepStaysFiniteWithoutIsolatedBlackPixel
 }
 
 TEST_F(CudaDrtProductFixture, Aces20ExtremeChromaticHdrStaysFiniteAndNotBlack) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto params   = document.Drt()->Params().Params();
   params.method = DrtMethod::Aces20;
   document.Drt()->Params().ReplaceParams(params);
@@ -635,7 +658,7 @@ TEST_F(CudaDrtProductFixture, OpenDrtDarkChromaticNoiseWithSharpenHasNoWhitePixe
 TEST_F(CudaDrtProductFixture, OpenDrtDarkSingleChannelSpikesHaveNoIsolatedWhitePixels) {
   constexpr std::uint32_t kWidth   = 64;
   constexpr std::uint32_t kHeight  = 48;
-  auto                    document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto                    params   = document.Drt()->Params().Params();
   params.method                    = DrtMethod::OpenDrt;
   document.Drt()->Params().ReplaceParams(params);
@@ -648,7 +671,7 @@ TEST_F(CudaDrtProductFixture, OpenDrtDarkSingleChannelSpikesHaveNoIsolatedWhiteP
 TEST_F(CudaDrtProductFixture, Aces20DarkSingleChannelSpikesHaveNoIsolatedWhitePixels) {
   constexpr std::uint32_t kWidth   = 64;
   constexpr std::uint32_t kHeight  = 48;
-  auto                    document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto                    params   = document.Drt()->Params().Params();
   params.method                    = DrtMethod::Aces20;
   document.Drt()->Params().ReplaceParams(params);
@@ -696,7 +719,7 @@ TEST_F(CudaDrtProductFixture, Aces20NearBlackBayerRawHasNoIsolatedWhitePixels) {
       RawInputLoader::FromUnpackedCfa(gpu_dag_test::MakeDarkU16CfaPlane(kWidth, kHeight, pattern),
                                       pattern, gpu_dag_test::NearBlackLinearization(),
                                       gpu_dag_test::FullSensor(kWidth, kHeight), DecodeRes::FULL);
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   auto params   = document.Drt()->Params().Params();
   params.method = DrtMethod::Aces20;
   document.Drt()->Params().ReplaceParams(params);
@@ -710,18 +733,18 @@ TEST_F(CudaDrtProductFixture, Aces20NearBlackBayerRawHasNoIsolatedWhitePixels) {
 }
 
 TEST_F(CudaDrtProductFixture, DrtPostRunsAfterDisplayTransformAndIgnoresGradeMix) {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   ApplyUnmaskedReferencePostAndDrt(document);
   const auto pixels = Render(document);
   ASSERT_TRUE(AllFiniteDisplayValues(pixels));
 
-  auto mix_off_clarity = CreateDefaultPipelineDocument();
+  auto mix_off_clarity = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   mix_off_clarity.PrimaryGrade()->SetMix(0.0f);
   auto* on =
       dynamic_cast<ClarityModel*>(mix_off_clarity.Drt()->FindAdjustmentByType(type_ids::Clarity()));
   ASSERT_NE(on, nullptr);
   on->SetValue(40.0f);
-  auto mix_off_identity = CreateDefaultPipelineDocument();
+  auto mix_off_identity = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::OpenDrt);
   mix_off_identity.PrimaryGrade()->SetMix(0.0f);
   const auto on_pixels  = Render(mix_off_clarity);
   const auto off_pixels = Render(mix_off_identity);

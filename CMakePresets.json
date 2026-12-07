@@ -54,6 +54,7 @@
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
         "ALCEDO_BUILD_TESTS": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }
@@ -111,6 +112,24 @@
         "ALCEDO_ENABLE_CUDA": "OFF",
         "ALCEDO_ENABLE_METAL": "OFF",
         "ALCEDO_ENABLE_OPENCL": "ON",
+        "ALCEDO_BUILD_TESTS": "OFF",
+        "ALCEDO_BUILD_ARIA2C_FETCH": "OFF",
+        "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
+      }
+    },
+    {
+      "name": "linux_release",
+      "displayName": "Linux Release",
+      "description": "Linux x86_64 release: Vulkan compute with Qt Quick Vulkan presentation",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
+        "ALCEDO_ENABLE_CUDA": "OFF",
+        "ALCEDO_ENABLE_METAL": "OFF",
+        "ALCEDO_ENABLE_OPENCL": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_BUILD_ARIA2C_FETCH": "OFF",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
@@ -205,6 +224,8 @@
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
         "ALCEDO_QT_PREFIX": "/Users/zidage/Qt/6.9.3/macos",
+        "ALCEDO_ENABLE_VULKAN": "ON",
+        "ALCEDO_VULKAN_TOOLS_DIR": "/Users/zidage/Projects/vulkan_tools",
         "PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF": "ON",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
@@ -260,6 +281,10 @@
       "targets": [
         "alcedo_main"
       ]
+    },
+    {
+      "name": "linux_release",
+      "configurePreset": "linux_release"
     },
     {
       "name": "macos_debug",
