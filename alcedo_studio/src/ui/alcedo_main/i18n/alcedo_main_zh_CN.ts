@@ -11441,45 +11441,6 @@ The verified backup was restored and reopened.</source>
     </message>
 </context>
 <context>
-    <name>ShortcutRegistry</name>
-    <message>
-        <source>Photo Ratings</source>
-        <translation>照片评分</translation>
-    </message>
-    <message>
-        <source>Clear rating</source>
-        <translation>清除评分</translation>
-    </message>
-    <message>
-        <source>Rate 1 star</source>
-        <translation>设为 1 星</translation>
-    </message>
-    <message>
-        <source>Rate 2 stars</source>
-        <translation>设为 2 星</translation>
-    </message>
-    <message>
-        <source>Rate 3 stars</source>
-        <translation>设为 3 星</translation>
-    </message>
-    <message>
-        <source>Rate 4 stars</source>
-        <translation>设为 4 星</translation>
-    </message>
-    <message>
-        <source>Rate 5 stars</source>
-        <translation>设为 5 星</translation>
-    </message>
-    <message>
-        <source>Zoom to actual pixels</source>
-        <translation>缩放至实际像素大小</translation>
-    </message>
-    <message>
-        <source>Reset view</source>
-        <translation>重置视图</translation>
-    </message>
-</context>
-<context>
     <name>SourceChangedThumbnailIcon</name>
     <message>
         <source>Source changed since import</source>

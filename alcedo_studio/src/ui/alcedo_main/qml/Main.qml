@@ -1018,22 +1018,6 @@ ApplicationWindow {
     // active workspace, so Ctrl+A / Ctrl+S resolve to exactly one owner.
     readonly property string activeShortcutScope: "workspace." + root.activeWorkspace
 
-    readonly property bool photoShortcutInputBlocked: appDialogs.photoShortcutInputBlocked
-        || (root.activeWorkspace === "editor" && workspaceHost.editorItem
-            && workspaceHost.editorItem.lockedNodeMaskPromptVisible)
-
-    PhotoRatingShortcuts {
-        workspace: root.activeWorkspace
-        inputAvailable: root.backendInteractive && appModules.project.projectEntered
-                        && !root.photoShortcutInputBlocked
-                        && (root.selectedCount > 0
-                            || (root.activeWorkspace === "editor"
-                                && appModules.editorSession.hasImage
-                                && appModules.editorSession.elementId > 0
-                                && appModules.editorSession.imageId > 0))
-        onRatingRequested: rating => imageActionsController.requestSetSelectionRating(rating)
-    }
-
     RegisteredShortcut {
         objectName: "librarySelectAllShortcut"
         commandId: "library.selectAll"
@@ -1084,6 +1068,33 @@ ApplicationWindow {
                         && appModules.editorSession.closeInFlight !== true
         suppressWhileEditing: false
         onActivated: appModules.editorSession.PersistCurrentImage()
+    }
+
+    // The index of each rating command is its rating.
+    Repeater {
+        id: ratingShortcuts
+        model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
+                "editor.rate4", "editor.rate5"]
+
+        readonly property bool editorActive: root.activeWorkspace === "editor"
+        readonly property bool inputAvailable: root.backendInteractive
+            && appModules.project.projectEntered && !appDialogs.photoShortcutInputBlocked
+            && (editorActive || root.activeWorkspace === "library")
+            && !(editorActive && workspaceHost.editorItem
+                 && workspaceHost.editorItem.lockedNodeMaskPromptVisible)
+            && (root.selectedCount > 0
+                || (editorActive && appModules.editorSession && appModules.editorSession.hasImage))
+
+        delegate: RegisteredShortcut {
+            required property int index
+            required property string modelData
+
+            objectName: "editorRatingShortcut" + index
+            commandId: modelData
+            activeScope: "application"
+            commandEnabled: ratingShortcuts.inputAvailable
+            onActivated: imageActionsController.requestSetSelectionRating(index)
+        }
     }
 
     // The color probe of the editor (#1388): pin the live sample, remove the pins. A focused

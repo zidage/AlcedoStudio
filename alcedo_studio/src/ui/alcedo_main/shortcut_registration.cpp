@@ -36,23 +36,6 @@ void AddSpec(ShortcutRegistry* registry, const char* id, const char* group, cons
   registry->Register(std::move(spec));
 }
 
-void RegisterPhotoRatingShortcuts(ShortcutRegistry* registry) {
-  if (registry == nullptr) {
-    return;
-  }
-  const auto add = [registry](const char* id, const char* label, Qt::Key key) {
-    AddSpec(registry, id, "Photo Ratings", label, {Chord(key)}, shortcut_scope::kWorkspacePhotoRatings,
-            ShortcutInputKind::KeyChord, false);
-  };
-  // Keep the Editor command IDs so existing custom bindings still apply.
-  add(shortcut_id::kEditorClearRating, "Clear rating", Qt::Key_0);
-  add(shortcut_id::kEditorRate1, "Rate 1 star", Qt::Key_1);
-  add(shortcut_id::kEditorRate2, "Rate 2 stars", Qt::Key_2);
-  add(shortcut_id::kEditorRate3, "Rate 3 stars", Qt::Key_3);
-  add(shortcut_id::kEditorRate4, "Rate 4 stars", Qt::Key_4);
-  add(shortcut_id::kEditorRate5, "Rate 5 stars", Qt::Key_5);
-}
-
 }  // namespace
 
 void RegisterLibraryShortcuts(ShortcutRegistry* registry) {
@@ -76,20 +59,23 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   if (registry == nullptr) {
     return;
   }
-  auto add = [registry](const char* id, const char* description, QList<ShortcutInput> defaults) {
-    AddSpec(registry, id, "Editor", description, std::move(defaults),
-            shortcut_scope::kWorkspaceEditor, ShortcutInputKind::KeyChord, false);
+  auto add = [registry](const char* id, const char* description, QList<ShortcutInput> defaults,
+                        const char* scope = shortcut_scope::kWorkspaceEditor) {
+    AddSpec(registry, id, "Editor", description, std::move(defaults), scope,
+            ShortcutInputKind::KeyChord, false);
   };
   add(shortcut_id::kEditorUndo, "Undo", {Chord(Qt::Key_Z, Qt::ControlModifier)});
   add(shortcut_id::kEditorRedo, "Redo", {Chord(Qt::Key_R, Qt::ControlModifier)});
   add(shortcut_id::kEditorSaveCurrentImage, "Save current image",
       {Chord(Qt::Key_S, Qt::ControlModifier)});
-  AddSpec(registry, shortcut_id::kEditorZoomToActualPixels, "Editor", "Zoom to actual pixels",
-          {Chord(Qt::Key_1, Qt::ControlModifier)}, shortcut_scope::kEditorViewport,
-          ShortcutInputKind::KeyChord, false);
-  AddSpec(registry, shortcut_id::kEditorResetView, "Editor", "Reset view",
-          {Chord(Qt::Key_Home), Chord(Qt::Key_0, Qt::ControlModifier)},
-          shortcut_scope::kEditorViewport, ShortcutInputKind::KeyChord, false);
+  // Both workspaces use the same IDs so saved rating bindings still apply.
+  const char* rating_scope = shortcut_scope::kApplication;
+  add(shortcut_id::kEditorClearRating, "Clear rating", {Chord(Qt::Key_0)}, rating_scope);
+  add(shortcut_id::kEditorRate1, "Rate 1 star", {Chord(Qt::Key_1)}, rating_scope);
+  add(shortcut_id::kEditorRate2, "Rate 2 stars", {Chord(Qt::Key_2)}, rating_scope);
+  add(shortcut_id::kEditorRate3, "Rate 3 stars", {Chord(Qt::Key_3)}, rating_scope);
+  add(shortcut_id::kEditorRate4, "Rate 4 stars", {Chord(Qt::Key_4)}, rating_scope);
+  add(shortcut_id::kEditorRate5, "Rate 5 stars", {Chord(Qt::Key_5)}, rating_scope);
   // The color probe (#1388): P pins the live sample, Shift+P removes the pins, Alt+P turns the
   // probe off and on (#1404).
   add(shortcut_id::kEditorPinColorSample, "Pin color sample", {Chord(Qt::Key_P)});
@@ -196,7 +182,6 @@ void RegisterNodesPanelShortcuts(ShortcutRegistry* registry) {
 void RegisterBuiltinShortcuts(ShortcutRegistry* registry) {
   RegisterLibraryShortcuts(registry);
   RegisterEditorShortcuts(registry);
-  RegisterPhotoRatingShortcuts(registry);
   RegisterFilmstripShortcuts(registry);
   RegisterVersionsShortcuts(registry);
   RegisterLutShortcuts(registry);

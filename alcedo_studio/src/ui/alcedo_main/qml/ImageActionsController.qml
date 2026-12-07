@@ -645,8 +645,11 @@ Item {
             const ratedIds = result && result.ratedElementIds ? result.ratedElementIds : []
             const failedIds = result && result.failedElementIds ? result.failedElementIds : []
             const touched = ratedIds.concat(failedIds)
-            if (focusedElementId > 0 && touched.some(id => Number(id) === focusedElementId)) {
-                root.refreshFocusedImageInspection()
+            for (let i = 0; i < touched.length; ++i) {
+                if (focusedElementId > 0 && Number(touched[i]) === focusedElementId) {
+                    root.refreshFocusedImageInspection()
+                    break
+                }
             }
             if (openElementId > 0 && touched.some(id => Number(id) === openElementId)) {
                 root.editorImageRatingRevision += 1

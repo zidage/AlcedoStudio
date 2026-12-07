@@ -7072,45 +7072,6 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>ShortcutRegistry</name>
-    <message>
-        <source>Photo Ratings</source>
-        <translation>Photo Ratings</translation>
-    </message>
-    <message>
-        <source>Clear rating</source>
-        <translation>Clear rating</translation>
-    </message>
-    <message>
-        <source>Rate 1 star</source>
-        <translation>Rate 1 star</translation>
-    </message>
-    <message>
-        <source>Rate 2 stars</source>
-        <translation>Rate 2 stars</translation>
-    </message>
-    <message>
-        <source>Rate 3 stars</source>
-        <translation>Rate 3 stars</translation>
-    </message>
-    <message>
-        <source>Rate 4 stars</source>
-        <translation>Rate 4 stars</translation>
-    </message>
-    <message>
-        <source>Rate 5 stars</source>
-        <translation>Rate 5 stars</translation>
-    </message>
-    <message>
-        <source>Zoom to actual pixels</source>
-        <translation>Zoom to actual pixels</translation>
-    </message>
-    <message>
-        <source>Reset view</source>
-        <translation>Reset view</translation>
-    </message>
-</context>
-<context>
     <name>ProjectMaintenanceDialog</name>
     <message>
         <source>Reopening loads the saved project and discards unsaved changes in this session.</source>

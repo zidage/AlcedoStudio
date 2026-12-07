@@ -389,9 +389,8 @@ bottom part of the photo only (`bgDeepColor` gradient from transparent to alpha
 0.78). The photo, the shade, the stars, and the edit mark are one layer with
 one rounded mask, so none of them shows outside the photo corners. An
 unrated image has no overlay and no shade. There is no container around the
-stars. Use the context menu or press 1 through 5 to rate the filmstrip selection.
-Press 0 to clear the rating. When the selection is empty, the keys apply to
-the open photo. The Saving and Rendering badges of the editing tile sit on
+stars, and they are display only: the user rates with the context menu and the
+keyboard shortcuts. The Saving and Rendering badges of the editing tile sit on
 the top-left corner of the photo. Every slot in the strip has the same size.
 The tile width fits the 3:2 slot to the slot height. The dock minimum and
 default height is 168 px (`EditorFilmstrip.minExpandedHeight`,
@@ -515,10 +514,10 @@ wordmark and the small import progress ring.
 
 ### Library thumbnail cards
 
-Press 1 through 5 to rate the Library selection or press 0 to clear its ratings.
-The Library and Editor share these bindings in Settings > Keyboard. A text
-field, numeric field, or dialog has priority over the rating keys. With viewport
-focus, Ctrl+1 zooms to actual pixels. Home and Ctrl+0 reset the view.
+In the Library and Editor, press `1` through `5` to rate every selected photo,
+or press `0` to clear their ratings. With an empty Editor selection, the keys
+rate the open photo. Both workspaces use the existing Editor rating bindings
+in Settings > Keyboard.
 
 The Library cards (`ThumbnailGridView.qml` and the photo cells of
 `AlbumSectionView.qml`) and the editor filmstrip tiles use one language for the
@@ -890,7 +889,7 @@ on every page and with the Inspect cards alone; the stack in the gap before its 
 | Edge | `spaceSm` wide, size-horizontal cursor; a 1 px `textMutedColor` line, `panelRadius` short of the ends, fades in on hover and while dragged |
 | Widths | Three: the left panel on the LUT page (default `editorLutBrowserPanelWidth`, minimum `editorLutBrowserPanelWidthMin`), the left panel on every other page (default `editorSidePanelWidth`, minimum `editorSidePanelWidthMin`), the stack (the same two tokens). The main window keeps them for the session, as it keeps the collections sidebar width |
 | Maximum | The row width less the rail, the other side's requested width, the 360 px viewport minimum, and the gaps. Each side reads the other's requested width, not its clamped one, so the clamps do not depend on each other |
-| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. Dragging back out before releasing reopens the folded panel. A release while folded keeps the width from the start of the drag |
+| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. Dragging back out before release reopens the panel. A release while folded keeps the width from the start of the drag |
 | Double click | Restores the default width of the shown page |
 
 ### Photo strip

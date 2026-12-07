@@ -871,7 +871,7 @@ Item {
                         }
                     }
 
-                    // DragThreshold allows a left-button drag
+                    // Phase 5D: TapHandler.gesturePolicy uses DragThreshold so a left-button drag
                     // (now owned by viewportPanDrag above) cancels the tap instead
                     // of being held as a would-be double-tap. A clean double-click
                     // (two clicks without a drag) still fires onDoubleTapped and
@@ -970,7 +970,17 @@ Item {
                             if (!root.viewportInputEnabled) {
                                 return
                             }
-                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            // The bare digits rate the open photo (editor.rate1 and the others
+                            // in Main), so the zoom keys are Home and Ctrl+1.
+                            if (event.key === Qt.Key_Home) {
+                                editorInteraction.resetView()
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_1
+                                       && (event.modifiers & Qt.ControlModifier)) {
+                                // 1:1 (actual pixels).
+                                editorInteraction.zoomToActualPixels()
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                 // Geometry: Enter leaves the panel for Tone.
                                 if (typeof adjustmentStack.returnFromGeometryToTone === "function"
                                         && adjustmentStack.returnFromGeometryToTone()) {
@@ -1322,27 +1332,6 @@ Item {
     // transient Mask mode finishes.
     readonly property bool maskEditScopeActive: !!(root.maskCreation
                                                  && root.maskCreation.maskControlsActive)
-
-    readonly property string viewportShortcutScope: viewportInteractionLayer.activeFocus
-                                                    ? "editor.viewport" : ""
-    readonly property bool viewportShortcutsAllowed: root.viewportInputEnabled
-                                                     && !root.lockedNodeMaskPromptVisible
-                                                     && (!root.host
-                                                         || root.host.photoShortcutInputBlocked !== true)
-
-    RegisteredShortcut {
-        commandId: "editor.zoomToActualPixels"
-        activeScope: root.viewportShortcutScope
-        commandEnabled: root.viewportShortcutsAllowed
-        onActivated: editorInteraction.zoomToActualPixels()
-    }
-
-    RegisteredShortcut {
-        commandId: "editor.resetView"
-        activeScope: root.viewportShortcutScope
-        commandEnabled: root.viewportShortcutsAllowed
-        onActivated: editorInteraction.resetView()
-    }
 
     RegisteredShortcut {
         objectName: "maskFinishEditShortcut"
