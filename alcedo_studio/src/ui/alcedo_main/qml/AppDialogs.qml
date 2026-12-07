@@ -37,6 +37,13 @@ Item {
     property alias backgroundTasksDialog: backgroundTasksDialogObj
     property alias projectMaintenanceDialog: projectMaintenanceDialogObj
 
+    readonly property bool photoShortcutInputBlocked: root.anyDialogOpened()
+                                                       || globalSearchDialogObj.visible
+                                                       || imageContextMenuObj.visible
+                                                       || importDialogObj.visible
+                                                       || lutImportDialogObj.visible
+                                                       || locatePhotoDialogObj.visible
+
     // Every extension of the import categories, read from C++
     // (ImportExportHandler::SupportedImportPatterns). The dialog filter ignores case on
     // Windows and macOS.

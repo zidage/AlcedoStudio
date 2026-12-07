@@ -573,6 +573,23 @@ Item {
         }
     }
 
+    function requestSetSelectionRating(rating) {
+        const result = appModules.libraryMutations.RateSelectionAsUser(rating)
+        if (result.success === true && result.batch === false) {
+            const elementId = Number(result.elementId)
+            if (elementId === Number(root.focusedImageTarget.elementId || 0)) {
+                root.refreshFocusedImageInspection()
+            }
+            const session = appModules.editorSession
+            if (session && session.hasImage && elementId === Number(session.elementId)) {
+                root.editorImageRatingRevision += 1
+            }
+        }
+        if (result.message) {
+            host.showSnackbar(result.message)
+        }
+    }
+
     function requestSetImageRating(rating) {
         if (!root.pendingRatingTarget || Number(root.pendingRatingTarget.imageId) <= 0) {
             return
@@ -623,6 +640,8 @@ Item {
         }
         function onImageRatingsFinished(result) {
             const focusedElementId = Number(root.focusedImageTarget.elementId || 0)
+            const session = appModules.editorSession
+            const openElementId = session && session.hasImage ? Number(session.elementId) : 0
             const ratedIds = result && result.ratedElementIds ? result.ratedElementIds : []
             const failedIds = result && result.failedElementIds ? result.failedElementIds : []
             const touched = ratedIds.concat(failedIds)
@@ -631,6 +650,9 @@ Item {
                     root.refreshFocusedImageInspection()
                     break
                 }
+            }
+            if (openElementId > 0 && touched.some(id => Number(id) === openElementId)) {
+                root.editorImageRatingRevision += 1
             }
             if (result && result.message) {
                 host.showSnackbar(result.message)
@@ -670,11 +692,9 @@ Item {
         }
     }
 
-    // Rates the photo open in the editor (#1321): the stars of the filmstrip header and the editor
-    // rating shortcuts. The checks and the write are those of a star click on a Library card. The
-    // revision tells the filmstrip to read the stored rating again: a photo outside the Library
-    // list has no list row whose change would show the new rating.
+    // The revision tells the filmstrip to reread the rating for an open photo outside the list.
     property int editorImageRatingRevision: 0
+    // The filmstrip header stars use the same single-photo write as a Library card.
     function requestSetOpenEditorImageRating(rating) {
         const session = appModules.editorSession
         if (!session || session.hasImage !== true) {

@@ -21,6 +21,7 @@ Item {
     // True while the workspace width follows the collections sidebar fold (WorkspaceHost). The
     // viewport keeps its size and scales the presented frame, and renders once at the final size.
     property bool geometryAnimating: false
+    readonly property bool lockedNodeMaskPromptVisible: adjustmentStack.lockedNodeMaskPromptVisible
 
     readonly property color colPanel: theme ? theme.colGlassPanel : "#1C1C1D"
     readonly property color colStroke: theme ? theme.colGlassStroke : Qt.rgba(1, 1, 1, 0.08)

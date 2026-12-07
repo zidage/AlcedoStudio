@@ -21,6 +21,7 @@
 
 #include "app/editor_session_service.hpp"
 #include "app/editor_session_types.hpp"
+#include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/saved_project_invariants.hpp"
 
@@ -127,6 +128,18 @@ auto DeleteAndWait(LibraryMutationOperations& operations, const QVariantList& ta
   return finished.takeFirst().at(0).toMap();
 }
 
+void SelectPhoto(ApplicationModuleHost& host, const PopulatedProject::ImageKey& photo) {
+  host.library()->selection()->SetImageSelected(photo.file_id_, photo.image_id_, QString(), false,
+                                                true);
+}
+
+void ExpectStoredRating(ApplicationModuleHost& host, const PopulatedProject::ImageKey& photo,
+                        int rating) {
+  const QVariantMap result = host.images()->GetImageRating(photo.file_id_, photo.image_id_);
+  EXPECT_TRUE(result.value("success").toBool());
+  EXPECT_EQ(result.value("rating").toInt(), rating);
+}
+
 class LibraryMutationOperationsTest : public ApplicationModuleHostTestFixture {
  protected:
   /// Checks the storage invariants of each project package that the test saved (#805).
@@ -204,14 +217,18 @@ TEST_F(LibraryMutationOperationsTest, DeleteOpenImageInEditorWorkspaceShowsEmpty
   EXPECT_FALSE(editor.has_image());
 }
 
-TEST_F(LibraryMutationOperationsTest, BatchRatingUsesBatchPath) {
+TEST_F(LibraryMutationOperationsTest, LibrarySelectionRatingStartsOneBatch) {
   ApplicationModuleHost host;
   const QVariantList    rows = ImportCiRawFiles(host, 2);
   ASSERT_EQ(rows.size(), 2);
-  LibraryMutationOperations* operations = host.library_mutations();
+  for (const QVariant& value : rows) {
+    const QVariantMap row = value.toMap();
+    host.library()->selection()->SetImageSelected(row.value("elementId").toUInt(),
+                                                  row.value("imageId").toUInt(), {}, false, true);
+  }
 
-  QSignalSpy                 finished(host.images(), &ImageController::ImageRatingsFinished);
-  const QVariantMap          result = operations->RateTargets(rows, 4);
+  QSignalSpy        finished(host.images(), &ImageController::ImageRatingsFinished);
+  const QVariantMap result = host.library_mutations()->RateSelectionAsUser(4);
   EXPECT_TRUE(result.value(QStringLiteral("batch")).toBool());
   EXPECT_TRUE(result.value(QStringLiteral("started")).toBool());
   const QString task_id = result.value(QStringLiteral("taskId")).toString();
@@ -240,6 +257,54 @@ TEST_F(LibraryMutationOperationsTest, SingleRatingUsesDirectPathAndRejectsOutOfR
   EXPECT_TRUE(result.value(QStringLiteral("success")).toBool())
       << result.value(QStringLiteral("message")).toString().toStdString();
   EXPECT_EQ(result.value(QStringLiteral("rating")).toInt(), 2);
+}
+
+TEST_F(LibraryMutationOperationsTest, ClearingEditorRatingsUsesSelectionBeforeOpenPhoto) {
+  const auto project = CreatePopulatedPackedProject(
+      temp_dir_, {}, 3, {{.rating_ = 2}, {.rating_ = 3}, {.rating_ = 4}});
+  ASSERT_TRUE(project.has_value());
+  ApplicationModuleHost host;
+  ASSERT_TRUE(LoadPackedProject(host, project->packed_path_));
+  const auto&             photos = project->images_;
+  ImmediateSessionBackend backend;
+  EditorSessionController editor(&backend);
+  WorkspaceRouter         router(&editor);
+  router.OpenEditor(photos[2].file_id_, photos[2].image_id_);
+  ASSERT_TRUE(editor.has_image());
+  LibraryMutationOperations operations(host.images(), host.library()->selection(), host.folders(),
+                                       &editor, &router);
+  SelectPhoto(host, photos[0]);
+  SelectPhoto(host, photos[1]);
+  QSignalSpy finished(host.images(), &ImageController::ImageRatingsFinished);
+  ASSERT_TRUE(operations.RateSelectionAsUser(0).value("started").toBool());
+  ASSERT_TRUE(WaitForSignal(finished, 60000));
+  EXPECT_TRUE(finished.first().first().toMap().value("success").toBool());
+  ExpectStoredRating(host, photos[0], 0);
+  ExpectStoredRating(host, photos[1], 0);
+  ExpectStoredRating(host, photos[2], 4);
+}
+
+TEST_F(LibraryMutationOperationsTest, EmptySelectionRatesOpenPhotoOnlyInEditor) {
+  const auto project = CreatePopulatedPackedProject(temp_dir_, {}, 1);
+  ASSERT_TRUE(project.has_value());
+  ApplicationModuleHost host;
+  ASSERT_TRUE(LoadPackedProject(host, project->packed_path_));
+  const auto&             photo = project->images_.front();
+  ImmediateSessionBackend backend;
+  EditorSessionController editor(&backend);
+  WorkspaceRouter         router(&editor);
+  router.OpenEditor(photo.file_id_, photo.image_id_);
+  ASSERT_TRUE(editor.has_image());
+  LibraryMutationOperations operations(host.images(), host.library()->selection(), host.folders(),
+                                       &editor, &router);
+  const QVariantMap         result = operations.RateSelectionAsUser(3);
+  EXPECT_TRUE(result.value("success").toBool());
+  EXPECT_EQ(result.value("elementId").toUInt(), photo.file_id_);
+  ExpectStoredRating(host, photo, 3);
+
+  router.OpenLibrary();
+  EXPECT_FALSE(operations.RateSelectionAsUser(4).value("success").toBool());
+  ExpectStoredRating(host, photo, 3);
 }
 
 // Issue 957: a menu on a selected image acts on the whole selection, from the Library grid and

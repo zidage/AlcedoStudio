@@ -1070,11 +1070,20 @@ ApplicationWindow {
         onActivated: appModules.editorSession.PersistCurrentImage()
     }
 
-    // Rating of the open photo (#1321): Clear rating, then Rate 1 to 5 stars. The index of a
-    // command is its rating.
+    // The index of each rating command is its rating.
     Repeater {
+        id: ratingShortcuts
         model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
                 "editor.rate4", "editor.rate5"]
+
+        readonly property bool editorActive: root.activeWorkspace === "editor"
+        readonly property bool inputAvailable: root.backendInteractive
+            && appModules.project.projectEntered && !appDialogs.photoShortcutInputBlocked
+            && (editorActive || root.activeWorkspace === "library")
+            && !(editorActive && workspaceHost.editorItem
+                 && workspaceHost.editorItem.lockedNodeMaskPromptVisible)
+            && (root.selectedCount > 0
+                || (editorActive && appModules.editorSession && appModules.editorSession.hasImage))
 
         delegate: RegisteredShortcut {
             required property int index
@@ -1082,11 +1091,9 @@ ApplicationWindow {
 
             objectName: "editorRatingShortcut" + index
             commandId: modelData
-            activeScope: root.activeShortcutScope
-            commandEnabled: !appDialogs.anyDialogOpened()
-                            && appModules.editorSession
-                            && appModules.editorSession.hasImage === true
-            onActivated: root.requestSetOpenEditorImageRating(index)
+            activeScope: "application"
+            commandEnabled: ratingShortcuts.inputAvailable
+            onActivated: imageActionsController.requestSetSelectionRating(index)
         }
     }
 

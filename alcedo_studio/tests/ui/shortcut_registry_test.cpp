@@ -164,29 +164,41 @@ TEST_F(ShortcutRegistryTest, RegisteredDefaultsResolveOnlyInsideTheirDeclaredSco
   EXPECT_EQ(registry->commandIdForKey(filmstrip, Qt::Key_Up, Qt::NoModifier), QString());
 }
 
-TEST_F(ShortcutRegistryTest, EditorRatingTakesTheBareDigits) {
+TEST_F(ShortcutRegistryTest, SharedRatingKeepsTheEditorCommandsAndBareDigits) {
   auto registry = MakeRegistry();
   ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
-  const QString editor = QLatin1String(shortcut_scope::kWorkspaceEditor);
-  const QString nodes  = QLatin1String(shortcut_scope::kEditorNodes);
+  const QString ratings = QLatin1String(shortcut_scope::kApplication);
+  const QString nodes   = QLatin1String(shortcut_scope::kEditorNodes);
 
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_0, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_0, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorClearRating));
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_1, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorRate1));
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_2, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_2, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorRate2));
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_3, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_3, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorRate3));
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_4, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_4, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorRate4));
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_5, Qt::NoModifier),
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_5, Qt::NoModifier),
             QLatin1String(shortcut_id::kEditorRate5));
 
   // Ctrl+1 stays free for the viewport zoom; Ctrl+0 stays with the Nodes graph.
-  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::ControlModifier), QString());
+  EXPECT_EQ(registry->commandIdForKey(ratings, Qt::Key_1, Qt::ControlModifier), QString());
   EXPECT_EQ(registry->commandIdForKey(nodes, Qt::Key_0, Qt::ControlModifier),
             QLatin1String(shortcut_id::kNodesFitGraph));
+}
+
+TEST_F(ShortcutRegistryTest, SavedEditorRatingBindingAppliesInSharedRatingScope) {
+  const QString file  = QStringLiteral("editor-rating.ini");
+  const QString rate4 = QStringLiteral("editor.rate4");
+  WriteSavedOverride(file, rate4, QStringLiteral("custom"), {QStringLiteral("chord:F8")});
+  auto registry = MakeRegistry(file);
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+
+  const QString scope = QLatin1String(shortcut_scope::kApplication);
+  EXPECT_EQ(registry->commandIdForKey(scope, Qt::Key_F8, Qt::NoModifier), rate4);
+  EXPECT_TRUE(registry->commandIdForKey(scope, Qt::Key_4, Qt::NoModifier).isEmpty());
 }
 
 // The color probe (#1388): P pins the live sample and Shift+P removes the pins, in the editor.
