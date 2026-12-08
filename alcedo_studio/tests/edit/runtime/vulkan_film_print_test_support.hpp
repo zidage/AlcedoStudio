@@ -167,7 +167,7 @@ inline auto RenderFilm(VulkanRenderDevice& device, const ExecutionPlan& plan,
   try {
     auto& workspace = device.Workspace();
     workspace.PrepareResultValidity(plan, document, input);
-    // A DRT/Post write (Film Grain of ACES 2.0 and OpenDRT) writes a scene-work member first.
+    // A DRT/Post write (Film Grain of ACES 2.0 and ALDRT) writes a scene-work member first.
     if (!plan.drt.post_adjustments.empty()) {
       workspace.EnsureSceneWorkImages({extent.width, extent.height});
     }

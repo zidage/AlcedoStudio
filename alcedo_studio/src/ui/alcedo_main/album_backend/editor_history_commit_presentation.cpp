@@ -144,7 +144,8 @@ auto PrettyToken(QString raw) -> QString {
       {"GAMMA_2_2", "Gamma 2.2"},
       {"GAMMA_2_4", "Gamma 2.4"},
       {"ST2084", "PQ"},
-      {"OPEN_DRT", "OpenDRT"},
+      // The method string of a document made before ALDRT reads as ALDRT (ALDRT plan, section 2.3).
+      {"open_drt", "ALDRT"},
       {"HLG", "HLG"},
   };
   for (const auto& [from, to] : kMap) {

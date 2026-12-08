@@ -4,7 +4,7 @@
 #ifndef ALCEDO_FILM_GRAIN_POST_H
 #define ALCEDO_FILM_GRAIN_POST_H
 
-// The DRT/Post Film Grain of ACES 2.0 and OpenDRT: the step that applies the mixed unit grain of
+// The DRT/Post Film Grain of ACES 2.0 and ALDRT: the step that applies the mixed unit grain of
 // film_grain_field.h to one display pixel (plan 'film_grain_format_and_stock_plan.md', section 6.3,
 // row "apply post path"). Shared by the host tests and the backend kernels.
 //

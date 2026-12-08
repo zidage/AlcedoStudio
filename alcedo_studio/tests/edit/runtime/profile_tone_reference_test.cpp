@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// Neutral responses of ACES 2.0 and OpenDRT and their inverse tables
+// Neutral responses of ACES 2.0 and ALDRT and their inverse tables
 // (dcp_profile_tone_curve_study.md, section 6.1, phase T1), the highlight shoulder (section 6.6),
 // and the CIEDE2000 record of sections 8 and 11 against an SDK-style rendering of the same curve:
 // the profile tone stage of T2 (archived by #911) and the RGB curve that #911 imports in its place.
@@ -38,10 +38,10 @@ namespace {
 
 using Rgb = std::array<float, 3>;
 
-constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::OpenDrt};
+constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::Aldrt};
 
 auto                               MethodName(DrtMethod method) -> const char* {
-  return method == DrtMethod::Aces20 ? "ACES 2.0" : "OpenDRT";
+  return method == DrtMethod::Aces20 ? "ACES 2.0" : "ALDRT";
 }
 
 /// A camera-like curve: 128 points of a power curve with a shoulder, 0.444 at scene 0.18, near
@@ -61,11 +61,8 @@ TEST(ProfileToneReferenceTest, NeutralResponsesRenderMidGreyAndReachThePeak) {
   // ACES 2.0 SDR renders scene 0.18 at 10 nits (OpenColorIO ToneScaleParams, study section 3.1).
   EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20)->Forward(0.18f), 0.100f,
               1.5e-3f);
-  // OpenDRT places its 10 nit display grey with the contrast tn_con = 1.66, and the default
-  // Rec.709 gamma 2.2 encoding renders with the average surround, power ts_p = 1.66 / 1.1. The
-  // lower power lifts scene 0.18 to 0.1 ^ (1 / 1.1) before the toe: 12.4 nits.
-  EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::OpenDrt)->Forward(0.18f), 0.1237f,
-              1e-3f);
+  // ALDRT renders scene 0.18 at its mid grey output 0.10.
+  EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt)->Forward(0.18f), 0.100f, 1e-6f);
   for (const auto method : kMethods) {
     const auto response = ProfileToneNeutralResponse::Resolve(method);
     EXPECT_NEAR(response->Forward(response->SceneAtPeak()), 1.0f, 1e-5f) << MethodName(method);
@@ -136,7 +133,10 @@ TEST(ProfileToneReferenceTest, HighlightShoulderKeepsTheCurveBelowTheKneeAndStay
 TEST(ProfileToneReferenceTest, ResolveBuildsEachMethodOnceAndRejectsFilmPrint) {
   EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20),
             ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20));
-  EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::OpenDrt)->Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt)->Method(), DrtMethod::Aldrt);
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  EXPECT_THROW((void)ProfileToneNeutralResponse::Resolve(static_cast<DrtMethod>(1)),
+               std::invalid_argument);
   EXPECT_THROW((void)ProfileToneNeutralResponse::Resolve(DrtMethod::FilmPrint),
                std::invalid_argument);
 }

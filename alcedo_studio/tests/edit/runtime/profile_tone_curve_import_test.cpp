@@ -29,10 +29,10 @@
 namespace alcedo {
 namespace {
 
-constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::OpenDrt};
+constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::Aldrt};
 
 auto                               MethodName(DrtMethod method) -> const char* {
-  return method == DrtMethod::Aces20 ? "ACES 2.0" : "OpenDRT";
+  return method == DrtMethod::Aces20 ? "ACES 2.0" : "ALDRT";
 }
 
 /// CIE L* of display light relative to the peak, the metric of the fit.
@@ -151,8 +151,8 @@ TEST(ProfileToneCurveImportTest, FitGivesMonotonePointsThatRenderTheProfileWithi
 
 TEST(ProfileToneCurveImportTest, FitIsDeterministic) {
   const auto curve = CameraLikeCurve();
-  const auto first = FitProfileToneCurve(*curve, DrtMethod::OpenDrt);
-  const auto again = FitProfileToneCurve(*curve, DrtMethod::OpenDrt);
+  const auto first = FitProfileToneCurve(*curve, DrtMethod::Aldrt);
+  const auto again = FitProfileToneCurve(*curve, DrtMethod::Aldrt);
   EXPECT_EQ(first.points, again.points);
   EXPECT_EQ(first.error_lightness, again.error_lightness);
 }
@@ -160,12 +160,12 @@ TEST(ProfileToneCurveImportTest, FitIsDeterministic) {
 TEST(ProfileToneCurveImportTest, CacheKeepsOneFitPerCurveAndMethod) {
   const auto curve = CameraLikeCurve();
   const auto aces  = ProfileToneCurvePoints(curve, DrtMethod::Aces20);
-  const auto open  = ProfileToneCurvePoints(curve, DrtMethod::OpenDrt);
+  const auto aldrt = ProfileToneCurvePoints(curve, DrtMethod::Aldrt);
   // Another object with the same points has the same fingerprint.
   const auto copy  = CameraLikeCurve();
   EXPECT_EQ(ProfileToneCurvePoints(copy, DrtMethod::Aces20), aces);
-  EXPECT_NE(aces, open);
-  EXPECT_NE(aces->points, open->points);
+  EXPECT_NE(aces, aldrt);
+  EXPECT_NE(aces->points, aldrt->points);
   EXPECT_EQ(aces->points, FitProfileToneCurve(*curve, DrtMethod::Aces20).points);
   EXPECT_THROW((void)ProfileToneCurvePoints(curve, DrtMethod::FilmPrint), std::invalid_argument);
   EXPECT_THROW((void)ProfileToneCurvePoints(nullptr, DrtMethod::Aces20), std::invalid_argument);

@@ -134,7 +134,8 @@ TEST_F(RawImportLookSettingsTest, SettersRejectValuesOutsideTheTableAndKeepTheSt
   EXPECT_THROW(settings.SetSaturationPercent(-101.0), std::invalid_argument);
   EXPECT_THROW(settings.SetToneCurvePreset("filmic"), std::invalid_argument);
   EXPECT_THROW(settings.SetDrtMethod(DrtMethod::FilmPrint), std::invalid_argument);
-  EXPECT_THROW(settings.SetDrtMethod(DrtMethod::OpenDrt), std::invalid_argument);
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  EXPECT_THROW(settings.SetDrtMethod(static_cast<DrtMethod>(1)), std::invalid_argument);
   EXPECT_FLOAT_EQ(settings.Read().exposure_ev, 2.0f);
   EXPECT_FALSE(Contains(RawImportLookField::Saturation));
   EXPECT_FALSE(Contains(RawImportLookField::ToneCurvePreset));

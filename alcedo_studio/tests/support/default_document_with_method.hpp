@@ -14,11 +14,8 @@ namespace alcedo::test {
 /**
  * The default RAW document with the display transform @p method and the other default DRT values.
  *
- * ALDRT, the default method, renders on Vulkan only (aldrt_display_transform_plan.md, phase AL4).
- * A test that renders on OpenCL, CUDA, or Metal uses this document: with @ref DrtMethod::Aces20
- * when it checks a stage in front of the display transform (Develop, Color Grade, masks, LUTs,
- * caches, geometry), and with @ref DrtMethod::OpenDrt when it checks the OpenDRT kernel or the
- * OpenDRT rendering of before (phase AL5 archives those tests with the OpenDRT code).
+ * A test uses this document when it needs a method other than ALDRT, the default method: for
+ * example @ref DrtMethod::Aces20 for the ACES 2.0 kernel.
  */
 [[nodiscard]] inline auto CreateDefaultPipelineDocumentWithMethod(DrtMethod method)
     -> PipelineDocument {

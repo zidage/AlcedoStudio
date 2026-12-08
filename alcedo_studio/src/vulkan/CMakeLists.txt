@@ -149,8 +149,7 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS ai_mask_morphology_r8 ai_mask_feather_rows_r32f ai_mask_feather_columns_r8
 )
 
-# Phase VK12: the DiffusionFilter and the display transform of the DRT (OpenCL program
-# opencl_dag_drt: drt.cl with the ACES 2.0 and OpenDRT math of cst.cl).
+# Phase VK12: the DiffusionFilter and the display transform of the DRT (ACES 2.0 and ALDRT).
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP diffusion_filter
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/diffusion_filter.slang"

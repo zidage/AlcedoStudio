@@ -6,9 +6,9 @@ Alcedo Studio moves from GPL-3.0-only to a permissive licence. The project canno
 - The maintainer keeps a private copy for reference. It is not public, and no build uses it.
 - The Git history before this change still holds the files. Each revision in that history keeps the licence that it had: GPL-3.0-only.
 - Do not restore one of these files, and do not write new code from them. A replacement comes from papers and public specifications only.
-- The paths below are relative to `alcedo_studio/deprecated/`.
+- The paths below are relative to `alcedo_studio/deprecated/`. The paths of the section "OpenDRT of the host code and the Vulkan backend" are relative to the repository root.
 
-Source revision of the removed archive files: `90573184e`.
+Source revision of the removed archive files: `90573184e`. The section "OpenDRT of the host code and the Vulkan backend" states its own source revision.
 
 ## RCD demosaic
 
@@ -116,3 +116,37 @@ The OpenDRT output transform of the CUDA, OpenCL, and Metal backends and of the 
 | `opencl_backend/tests/resources/expected_parameters/drt/opencl_opendrt_standard_rec2020_hlg_1000nit_expected_params.bin` |
 | `opencl_backend/tests/resources/expected_parameters/drt/opencl_opendrt_standard_rec2020_pq_1000nit_expected_params.bin` |
 | `opencl_backend/tests/resources/expected_parameters/drt/opencl_opendrt_standard_rec709_gamma22_expected_params.bin` |
+
+## OpenDRT of the host code and the Vulkan backend
+
+Upstream: [open-display-transform](https://github.com/jedypod/open-display-transform) v1.1.0 of Jed Smith, GPL-3.0.
+
+The OpenDRT output transform of the host code and of the Vulkan backend, the last OpenDRT code of the repository. It is removed for the licence migration and is not distributed any more (#1349). ALDRT is the display transform of the application; ACES 2.0 and Film Print stay. A stored document with the method `open_drt` opens as ALDRT: the model keeps the stored object unchanged and reads no value from it (`docs/roadmap/alcedo_studio/edit/aldrt_display_transform_plan.md`, section 2.3).
+
+The paths of this section are relative to the repository root. Source revision of the removed files and of the cut parts: `66b01f719`.
+
+Removed files:
+
+| Removed path | Purpose |
+| --- | --- |
+| `alcedo_studio/src/config/DRTs/OpenDRT.dctl` | The upstream DCTL source of OpenDRT v1.1.0, kept as the reference of the port. No build step read it. |
+| `alcedo_studio/src/edit/runtime/drt/open_drt_runtime.cpp` | The host parameter resolution: the look, tonescale, and creative white preset tables, the display gamut and EOTF selection, the tonescale precompute, and the cache of the resolved parameter sets. |
+| `alcedo_studio/src/include/edit/runtime/drt/open_drt_runtime.hpp` | The preset enumerations, the settings structures, and the declarations of the host parameter resolution. |
+| `alcedo_studio/tests/edit/runtime/drt_expected_data_support.hpp` | The configuration matrix (ACES 2.0 and two OpenDRT looks, four encodings) of the stored parameter blocks of the archived backends. No test of the build used it. |
+
+Shared files with cut parts (the files stay; the named parts are removed):
+
+| Path | Cut parts |
+| --- | --- |
+| `alcedo_studio/src/edit/runtime/vulkan/shader/drt_display.slangh` | The kernel math: `DrtOpenDrtTransformFwd`, the `DrtOdrt*` functions, `DrtRows`, `kDrtOpenDrtSqrt3`, and the OpenDRT branch of `DrtDisplayPixel`. |
+| `alcedo_studio/src/include/edit/runtime/vulkan/vulkan_drt_layout.h` | The 82 `ALCEDO_VK_DRT_ODRT_*` words of the GPU parameter block. |
+| `alcedo_studio/src/edit/runtime/vulkan/vulkan_drt_params.cpp` | `PutOpenDrt`, which copied the resolved parameter set into the parameter block. |
+| `alcedo_studio/src/include/edit/operators/utils/color_utils.hpp` | `OpenDRTParams` (the resolved parameter set with its default values), `ODTMethod::OPEN_DRT`, `TO_OUTPUT_Params::open_drt_params_`, `ODTMethodFromString`, and `ODTMethodToString`. |
+| `alcedo_studio/src/include/edit/graph/drt_node_model.hpp` | `OpenDrtDetailedParams` (53 detailed values with their defaults), the OpenDRT fields of `DrtPayload` and of `DrtParameterUpdate` (look, tonescale, and creative white presets, 4 scalars, the detailed values), their accessors of `DrtParamsModel`, `DrtMethod::OpenDrt`, and `DrtDirty::OpenDrt`. |
+| `alcedo_studio/src/edit/graph/drt_node_model.cpp` | `DetailedEqual`, the OpenDRT accessors, and the OpenDRT part of `DrtParamsModel::ApplyUpdate`. |
+| `alcedo_studio/src/edit/runtime/drt/drt_output_resolver.cpp` | `ToOpenDrtDetail`, `ToOpenDrtSettings`, and the OpenDRT branch of `DrtOutputResolver::Resolve`. |
+| `alcedo_studio/src/edit/runtime/profile_tone_reference.cpp` | `OpenDrtNeutral` (the achromatic path of the transform), `SafePow`, and `DefaultOpenDrtParams`. |
+| `alcedo_studio/src/include/edit/runtime/profile_tone_reference.hpp` | The OpenDRT parameter member of `ProfileToneNeutralResponse`. |
+| `alcedo_studio/tests/edit/runtime/drt_output_resolver_test.cpp` | The tests of the OpenDRT parameter resolution. |
+| `alcedo_studio/tests/edit/runtime/vulkan_drt_test.cpp` | The checks of the OpenDRT words of the parameter block and the OpenDRT kernel cases. |
+| `alcedo_studio/tests/edit/runtime/profile_tone_reference_test.cpp` | The checks of the OpenDRT neutral response. |

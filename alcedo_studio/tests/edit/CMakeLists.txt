@@ -98,7 +98,7 @@ gtest_discover_tests(Aces2ForwardTest TEST_PREFIX "Aces2ForwardTest."
   PROPERTIES LABELS "edit;runtime;color")
 alcedo_register_test_target(Aces2ForwardTest edit)
 
-# Profile tone curve: ACES 2.0 and OpenDRT neutral responses, inverse tables, the CIEDE2000
+# Profile tone curve: ACES 2.0 and ALDRT neutral responses, inverse tables, the CIEDE2000
 # measurement record (DCP profile tone curve study, phase T1), and the import of the curve into
 # points of the RGB curve (#911).
 add_executable(ProfileToneReferenceTest
@@ -425,7 +425,7 @@ if(ALCEDO_VULKAN_ENABLED)
   endif()
   alcedo_register_test_target(ExportStageBenchmark gpu)
 
-  # The DRT dispatch times of ALDRT, OpenDRT, and ACES 2.0 on Vulkan (ALDRT plan, phase AL1). A
+  # The DRT dispatch times of ALDRT and ACES 2.0 on Vulkan (ALDRT plan, phase AL1). A
   # measurement tool for the Release build with its own arguments; not a ctest test.
   add_executable(DrtDisplayBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/drt_display_benchmark.cpp)
   target_include_directories(DrtDisplayBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})

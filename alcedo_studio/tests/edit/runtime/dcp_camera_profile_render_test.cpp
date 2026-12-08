@@ -803,7 +803,7 @@ TEST(DcpCameraProfileRender, ProfileToneSwitchKeepsEveryResultKey) {
   const auto dcp   = ToneDcp();
   auto&      model = document.Develop()->Params();
 
-  for (const auto method : {DrtMethod::Aces20, DrtMethod::OpenDrt, DrtMethod::FilmPrint}) {
+  for (const auto method : {DrtMethod::Aces20, DrtMethod::Aldrt, DrtMethod::FilmPrint}) {
     SetDrtMethod(document, method);
     SelectTone(model, dcp, false);
     const auto off = BuildFrameResultContentKeys(plan, prepared, document);

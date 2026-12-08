@@ -110,11 +110,6 @@
     </message>
     <message>
         <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation>OpenDRT — jedypod/open-display-transform</translation>
-    </message>
-    <message>
-        <location line="+12"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation>ACES 2.0 — aces-aswf/aces-core</translation>
     </message>
@@ -200,8 +195,8 @@
         <translation>RCD 去马赛克</translation>
     </message>
     <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ALDRT display transform</source>
+        <translation>ALDRT 显示变换</translation>
     </message>
     <message>
         <source>ACES 2.0 output transforms</source>
@@ -3980,11 +3975,6 @@ Original source files on disk will be kept.</source>
         <location line="+108"/>
         <source>ACES 2.0</source>
         <translation>ACES 2.0</translation>
-    </message>
-    <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -11224,10 +11214,6 @@ The verified backup was restored and reopened.</source>
         <translation>显示变换</translation>
     </message>
     <message>
-        <source>OpenDRT Look</source>
-        <translation>OpenDRT 外观</translation>
-    </message>
-    <message>
         <source>Lens Correction</source>
         <translation>镜头校正</translation>
     </message>
@@ -11333,10 +11319,6 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>The display transform must be ALDRT or ACES 2.0.</source>
         <translation>显示变换必须是 ALDRT 或 ACES 2.0。</translation>
-    </message>
-    <message>
-        <source>No OpenDRT look preset has the id %1.</source>
-        <translation>没有 ID 为 %1 的 OpenDRT 外观预设。</translation>
     </message>
 </context>
 <context>

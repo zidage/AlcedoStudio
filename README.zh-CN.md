@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 ## 核心特性
 
 - **场景参考的节点式色彩管线**  
-  从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由内置的 ACES 2.0 或 OpenDRT 显示渲染变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
+  从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由 ALDRT（Alcedo 显示变换）或内置的 ACES 2.0 输出变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
 
 - **基于 DAG 的 GPU 交互管线**  
   调色处理采用有向无环图（DAG）架构，全链路基于 Vulkan（macOS 上通过 MoltenVK）的 32 位浮点计算。每个节点与蒙版独立缓存中间结果，调整滑块时只重算后面的变化，而不需要从头重跑整张照片。拖动时即时响应，松开后自动呈现完整画质；放大查看时也仅对当前屏幕区域渲染 1:1 细节，处理高像素大文件完全不需要等待漫长的离线代理。
@@ -80,11 +80,11 @@ flowchart LR
     A[RAW 文件] --> B[解码与去马赛克]
     B --> C[场景线性图像]
     C --> D[在 ACEScc 中调色]
-    D --> E[显示渲染变换：<br/>ACES 2.0、OpenDRT 或胶片印片]
+    D --> E[显示渲染变换：<br/>ALDRT、ACES 2.0 或胶片印片]
     E --> F[SDR、广色域或 HDR 显示器]
 ```
 
-显示渲染变换可以选择 ACES 2.0 输出变换、OpenDRT 或胶片印片。使用 ACES 2.0 和 OpenDRT 时，可以设置目标色彩空间、传递函数和峰值亮度。在配备 HDR 显示屏的 Mac 上，编辑器可以直接预览 HDR 效果。
+显示渲染变换可以选择 ALDRT、ACES 2.0 输出变换或胶片印片。使用 ALDRT 和 ACES 2.0 时，可以设置目标色彩空间、传递函数和峰值亮度。在配备 HDR 显示屏的 Mac 上，编辑器可以直接预览 HDR 效果。
 
 胶片印片是一种光谱胶片模拟。它把调色后的场景线性图像当作照到胶片上的光：为每个像素重建光谱，按各感光层的光谱灵敏度计算曝光，模拟乳剂中的光扩散和光晕，再按特性曲线和层间抑制完成显影。显影后的胶片进入三种输出之一：
 
@@ -100,11 +100,11 @@ flowchart LR
     E --> I[反转片<br/>灯箱观看]
     G --> J[Rec. 709 SDR]
     I --> J
-    H --> K[OpenDRT：SDR 或 HDR]
+    H --> K[ALDRT：SDR 或 HDR]
 ```
 
 - **印片**：30 款负片可以搭配任一摄影相纸或电影印片胶片，包括 Cine Look（Kodak Vision 2383）。
-- **负片扫描**：虚拟扫描器读取并反转负片，再由 OpenDRT 形成 SDR 或 HDR 画面。可以调整扫描曝光、对比度、青、品、黄和黑位。“中性”自动校色在缩放和平移时保持全画面的色彩平衡。
+- **负片扫描**：虚拟扫描器读取并反转负片，再由 ALDRT 形成 SDR 或 HDR 画面。可以调整扫描曝光、对比度、青、品、黄和黑位。“中性”自动校色在缩放和平移时保持全画面的色彩平衡。
 - **反转片**：5 款彩色反转片以灯箱观看方式呈现。
 
 “场景光”默认使用“按拍摄参数”，读取 RAW 白平衡的色温与色调。片幅（16mm、35mm 或 70mm）决定颗粒相对画面的大小，较小片幅也会放大光扩散和光晕。颗粒在印片或扫描之前形成于胶片层中，并使用所选片种的颗粒度数据。胶片浏览器可以按工艺和品牌筛选，并显示每款胶片的色卡。胶片印片在 GPU 上通过 Vulkan 运行，所需胶片数据随安装包提供。物理原理、数据来源和 GPU 实现请参阅[胶片模拟说明](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md)。
@@ -180,7 +180,7 @@ alcedo-cli session stop
 <table>
   <tr>
     <td width="50%"><img src="docs/images/library.jpg" alt="图库网格，相册检查器按相机和镜头分组"/></td>
-    <td width="50%"><img src="docs/images/display-transform.jpg" alt="显示变换面板，显示 OpenDRT 和 HDR 输出设置"/></td>
+    <td width="50%"><img src="docs/images/display-transform.jpg" alt="显示变换面板，显示 HDR 输出设置"/></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/nodes.jpg" alt="节点编辑器中有多个 Color Grade 节点，画面上显示蒙版"/></td>
@@ -230,14 +230,14 @@ Alcedo Studio 基于许多开源项目及其作者的工作。
 - 高光重建依据 [Zhang 与 Brainard，"Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301)（JOSA A，2004）编写。
 - 早期版本包含 inpaint-opposed 高光重建（因许可证迁移已移除，见 [`alcedo_studio/deprecated/license_migration/`](alcedo_studio/deprecated/license_migration/README.md)），改编自 [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) 和 [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc)。
 - RCD 去马赛克改编自 [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing)。
-- OpenDRT 移植自 Jed Smith 的 [open-display-transform](https://github.com/jedypod/open-display-transform)。
+- ALDRT（Alcedo 显示变换）依据公开发表的论文和规范编写：[Naka 与 Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001)（1966）的色调曲线、[ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) 和 [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408)，以及 ACES Reference Gamut Compression。
 - ACES 2.0 输出变换依据 [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core) 实现。
 - 胶片颗粒基于 [Realistic Film Grain Rendering](https://doi.org/10.5201/ipol.2017.192)（IPOL 2017）。
 - RAW 解码使用 [LibRaw](https://www.libraw.org/)，镜头校正使用 [Lensfun](https://lensfun.github.io/)，元数据使用 [Exiv2](https://exiv2.org/)，图像读写使用 [OpenImageIO](https://github.com/AcademySoftwareFoundation/OpenImageIO) 和 [OpenCV](https://opencv.org/)，色彩管理使用 [OpenColorIO](https://opencolorio.org/)，图库使用 [DuckDB](https://duckdb.org/)，界面使用 [Qt](https://www.qt.io/) 和 [QuickQanava](https://github.com/cneben/QuickQanava)。
 
 完整的第三方组件及其许可证列表请参阅 [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt) 和 [third_party_licenses/](third_party_licenses/)。
 
-ACES 是美国电影艺术与科学学院（A.M.P.A.S.）的商标。Alcedo Studio 是独立项目，与 A.M.P.A.S.、Academy Software Foundation、Jed Smith 以及上文提到的其他上游作者均无关联，也未获得其认证或背书。文中提及这些名称仅用于标明相应的技术。Kodak、Fujifilm 等胶片名称是其所有者的商标，在此仅用于标明胶片印片所模拟的胶片。
+ACES 是美国电影艺术与科学学院（A.M.P.A.S.）的商标。Alcedo Studio 是独立项目，与 A.M.P.A.S.、Academy Software Foundation 以及上文提到的其他上游作者均无关联，也未获得其认证或背书。文中提及这些名称仅用于标明相应的技术。Kodak、Fujifilm 等胶片名称是其所有者的商标，在此仅用于标明胶片印片所模拟的胶片。
 
 ## 许可证
 

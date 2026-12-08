@@ -316,7 +316,8 @@ TEST(GpuDagModelGraph, RawImportLookOutsideTheRangesIsRejected) {
   rejected([](RawImportLook& look) { look.saturation = 2.1f; });
   rejected([](RawImportLook& look) { look.tone_curve_preset_id = "filmic"; });
   rejected([](RawImportLook& look) { look.drt_method = DrtMethod::FilmPrint; });
-  rejected([](RawImportLook& look) { look.drt_method = DrtMethod::OpenDrt; });
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  rejected([](RawImportLook& look) { look.drt_method = static_cast<DrtMethod>(1); });
 
   RawImportLook limits;
   limits.exposure_ev = kRawImportLookMinExposureEv;

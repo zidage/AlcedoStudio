@@ -43,8 +43,8 @@ struct ProfileToneCurveFit {
   std::vector<CurvePoint> points;
   /// Largest CIE L* difference of display light between the curve through `N_m` and the target
   /// over the fit samples. L* weighs the deep shadows as the eye does; 8-bit codes with gamma 2.2
-  /// overstate them, where the floor of a curve output of at least 0 (the scene offset of OpenDRT)
-  /// meets the true black of a profile.
+  /// overstate them, where the floor of a curve output of at least 0 meets the true black of a
+  /// profile.
   float                   error_lightness = 0.0f;
 };
 

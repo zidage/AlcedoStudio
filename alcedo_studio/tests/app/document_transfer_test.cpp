@@ -831,9 +831,8 @@ TEST(DocumentTransferTest, UncheckedMaskSetAddsNoMask) {
 TEST(DocumentTransferTest, DrtOnlyPasteKeepsTargetRootGrades) {
   auto source = CreateDefaultPipelineDocument();
   ASSERT_TRUE(AddCleanColorGrade(source, NodeId{"drt"}, NodeId{"grade.b"}).empty());
-  auto drt_payload                   = source.Drt()->Params().Params();
-  drt_payload.peak_luminance         = 250.0f;
-  drt_payload.display_grey_luminance = 42.0f;
+  auto drt_payload           = source.Drt()->Params().Params();
+  drt_payload.peak_luminance = 250.0f;
   source.Drt()->Params().ReplaceParams(drt_payload);
   const auto                  source_drt_json = source.Drt()->Params().ToJson();
 

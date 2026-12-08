@@ -63,9 +63,13 @@ ColumnLayout {
               url: "https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc" } ] },
         { subject: qsTr("RCD demosaicing"), links: [
             { name: "LuisSR/RCD-Demosaicing", url: "https://github.com/LuisSR/RCD-Demosaicing" } ] },
-        { subject: qsTr("OpenDRT"), links: [
-            { name: "jedypod/open-display-transform",
-              url: "https://github.com/jedypod/open-display-transform" } ] },
+        { subject: qsTr("ALDRT display transform"), links: [
+            { name: "Naka and Rushton, 1966", detail: "J. Physiol.",
+              url: "https://doi.org/10.1113/jphysiol.1966.sp008001" },
+            { name: "ITU-R BT.2390", url: "https://www.itu.int/pub/R-REP-BT.2390" },
+            { name: "ITU-R BT.2408", url: "https://www.itu.int/pub/R-REP-BT.2408" },
+            { name: "ACES Reference Gamut Compression",
+              url: "https://github.com/aces-aswf/aces-core" } ] },
         { subject: qsTr("ACES 2.0 output transforms"), links: [
             { name: "aces-aswf/aces-core", url: "https://github.com/aces-aswf/aces-core" } ] },
         { subject: qsTr("Film grain"), links: [

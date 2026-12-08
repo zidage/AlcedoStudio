@@ -171,7 +171,7 @@ TEST(DrtFilmPrintModelTest, UpperRangeValuesRoundTrip) {
 }
 
 TEST(DrtFilmPrintModelTest, OtherMethodsOmitTheObjectAndKeepTheirBytes) {
-  for (const auto method : {DrtMethod::OpenDrt, DrtMethod::Aces20}) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     DrtParamsModel     reference;
     DrtParameterUpdate method_update;
     method_update.method = method;
@@ -203,7 +203,7 @@ TEST(DrtFilmPrintModelTest, FieldsPersistInMemoryWhenTheUserLeavesTheMethod) {
   DrtParamsModel params;
   params.ApplyUpdate(FilmPrintUpdate());
   DrtParameterUpdate other;
-  other.method = DrtMethod::OpenDrt;
+  other.method = DrtMethod::Aldrt;
   params.ApplyUpdate(other);
   EXPECT_EQ(params.FilmPrint().negative, "kodak_portra_400");
   other.method = DrtMethod::FilmPrint;
@@ -325,7 +325,7 @@ TEST(DrtFilmPrintModelTest, FieldChangeMarksOnlyItsFilmPrintField) {
   DrtParamsModel params;
   const auto     other_fields = DirtyFieldMask{static_cast<std::uint64_t>(DrtDirty::Method) |
                                            static_cast<std::uint64_t>(DrtDirty::Encoding) |
-                                           static_cast<std::uint64_t>(DrtDirty::OpenDrt) |
+                                           static_cast<std::uint64_t>(DrtDirty::Aldrt) |
                                            static_cast<std::uint64_t>(DrtDirty::Diffusion)};
   const auto     other_before = params.FieldsRevision(other_fields);
   const std::array<DrtDirty, 3> film_fields{DrtDirty::FilmExposure, DrtDirty::FilmHalation,
@@ -530,9 +530,9 @@ TEST(DrtFilmPrintModelTest, AsShotIsASceneLightAndNegativeScanWritesOnlyKeysAway
   document.Drt()->Params().ApplyUpdate(back);
   EXPECT_FALSE(document.Drt()->Params().ToJson().at("film_print").contains("auto"));
   // Another method keeps the settings in memory and writes no film print object.
-  DrtParameterUpdate open;
-  open.method = DrtMethod::OpenDrt;
-  document.Drt()->Params().ApplyUpdate(open);
+  DrtParameterUpdate aldrt;
+  aldrt.method = DrtMethod::Aldrt;
+  document.Drt()->Params().ApplyUpdate(aldrt);
   EXPECT_FALSE(document.Drt()->Params().ToJson().contains("film_print"));
   EXPECT_EQ(document.Drt()->Params().FilmPrint().scan.yellow, 0.125f);
 }

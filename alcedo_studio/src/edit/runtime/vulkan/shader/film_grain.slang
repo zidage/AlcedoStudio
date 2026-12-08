@@ -3,7 +3,7 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The kernel group film_grain (plan #1036, phase VK14): the DRT/Post Film Grain of ACES 2.0 and
-// OpenDRT (film_grain_post_rgba32f of opencl/shader/film_grain_post.cl) and the grain in the
+// ALDRT (film_grain_post_rgba32f of opencl/shader/film_grain_post.cl) and the grain in the
 // negative of the film print alone (film_grain_negative_amounts of film_grain_negative.cl), with
 // the steps of film_grain.slangh. The names, the bindings, and the push constant layouts are in
 // include/vulkan/vulkan_film_grain_kernels.hpp.

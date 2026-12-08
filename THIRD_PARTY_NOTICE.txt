@@ -197,14 +197,11 @@ C) File-level adaptation pointers in this repository
 - alcedo_studio/src/decoders/processor/operators/gpu/vulkan_shader/debayer_rcd.slang
   The Slang form of the RCD demosaic (RCD-Demosaicing).
 
-- alcedo_studio/src/edit/runtime/drt/open_drt_runtime.cpp
-- alcedo_studio/src/edit/runtime/vulkan/shader/drt_display.slangh
-  GPLv3-derived logic adapted from OpenDRT v1.1.0 (https://github.com/jedypod/open-display-transform).
-
 - alcedo_studio/deprecated/license_migration/README.md
   The record of the files removed for the licence migration: the archived CPU, CUDA, OpenCL, and
   Metal forms of the RCD demosaic, the opposed highlight reconstruction (darktable), the AMaZE
-  demosaic, and the archived forms of OpenDRT. The files are not distributed any more.
+  demosaic, and each form of the OpenDRT display transform (v1.1.0, adapted from
+  https://github.com/jedypod/open-display-transform). The files are not distributed any more.
 
 - alcedo_studio/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
   ACES core links are referenced in comments for ported formulas.

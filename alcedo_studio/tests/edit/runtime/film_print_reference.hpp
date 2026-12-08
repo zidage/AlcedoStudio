@@ -34,7 +34,7 @@ struct Rgb {
  * has the light table form of FP6. Print material Negative Scan has no entry gamut compression (the
  * lab option is off for the scan): FP1 to FP5, the scan density T of its scanner table
  * (@ref ScanDensity), and its FP6 up to linear AP1 (@ref NegativeScanLinear); the display transform
- * after it is the OpenDRT of the document.
+ * after it is the ALDRT of the document.
  */
 class FilmPrintPointReference {
  public:

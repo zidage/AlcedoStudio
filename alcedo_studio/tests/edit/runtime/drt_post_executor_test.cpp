@@ -34,7 +34,7 @@ auto Disabled() -> GradeNeighborParams {
 
 TEST(DrtPostSchedule, DisabledNeighborhoodsCopySceneThenDisplay) {
   const GradeNeighborParams order[] = {Disabled(), Disabled()};
-  const auto                schedule = MakeDrtPostSchedule(order, DrtMethod::OpenDrt);
+  const auto                schedule = MakeDrtPostSchedule(order, DrtMethod::Aldrt);
   const auto trace    = MakeDrtPostDecisionTrace(schedule);
   EXPECT_TRUE(trace.copy_scene_to_post);
   EXPECT_EQ(trace.enabled_neighborhood_count, 0U);
@@ -48,7 +48,7 @@ TEST(DrtPostSchedule, EnabledNeighborhoodsKeepCompilerOrderAndPingPongDestinatio
   const GradeNeighborParams order[] = {Disabled(), Enabled(AdjustmentBehavior::Sharpen),
                                        Enabled(AdjustmentBehavior::Clarity),
                                        Enabled(AdjustmentBehavior::FilmGrain)};
-  const auto                schedule = MakeDrtPostSchedule(order, DrtMethod::OpenDrt);
+  const auto                schedule = MakeDrtPostSchedule(order, DrtMethod::Aldrt);
   const auto trace    = MakeDrtPostDecisionTrace(schedule);
   EXPECT_FALSE(trace.copy_scene_to_post);
   ASSERT_EQ(trace.enabled_neighborhood_count, 3U);
@@ -74,7 +74,7 @@ TEST(DrtPostSchedule, FilmPrintScheduleHasNoHalationAndOtherMethodsKeepIt) {
   EXPECT_EQ(static_cast<AdjustmentBehavior>(film.enabled[0].behavior), AdjustmentBehavior::Clarity);
   EXPECT_EQ(static_cast<AdjustmentBehavior>(film.enabled[1].behavior), AdjustmentBehavior::Sharpen);
 
-  for (const auto method : {DrtMethod::OpenDrt, DrtMethod::Aces20}) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     const auto other = MakeDrtPostSchedule(order, method);
     ASSERT_EQ(other.enabled.size(), 4U);
     EXPECT_EQ(static_cast<AdjustmentBehavior>(other.enabled[2].behavior),
@@ -93,7 +93,7 @@ TEST(DrtPostSchedule, FilmPrintWithGrainInTheNegativeHasNoFilmGrainWrite) {
   EXPECT_EQ(static_cast<AdjustmentBehavior>(negative.enabled[0].behavior),
             AdjustmentBehavior::Sharpen);
   EXPECT_FALSE(DrtPostNeighborhoodRuns(DrtMethod::FilmPrint, order[2]));
-  for (const auto method : {DrtMethod::OpenDrt, DrtMethod::Aces20}) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     EXPECT_TRUE(DrtPostNeighborhoodRuns(method, order[2]));
     EXPECT_EQ(MakeDrtPostSchedule(order, method).enabled.size(), 3U);
   }
@@ -109,7 +109,7 @@ TEST(DrtPostSchedule, FilmPrintWithOnlyHalationEnabledCopiesTheDisplayTransform)
   const auto                film    = MakeDrtPostSchedule(order, DrtMethod::FilmPrint);
   EXPECT_TRUE(film.enabled.empty());
   EXPECT_TRUE(film.copy_scene_to_post);
-  EXPECT_FALSE(MakeDrtPostSchedule(order, DrtMethod::OpenDrt).copy_scene_to_post);
+  EXPECT_FALSE(MakeDrtPostSchedule(order, DrtMethod::Aldrt).copy_scene_to_post);
 }
 
 struct FakeNeighborTexture {};

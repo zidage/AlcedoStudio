@@ -27,11 +27,11 @@ struct VulkanDrtResult {
 };
 
 /**
- * @brief Run ACES 2.0 or OpenDRT, then the display-referred DRT finish (phase VK12): the Vulkan
- *        form of `ExecuteOpenClDrt`, through the shared `DrtPostExecutor`.
+ * @brief Run ACES 2.0 or ALDRT, then the display-referred DRT finish (phase VK12), through the
+ *        shared `DrtPostExecutor`.
  *
  * Reads the linear AP1 output of the DiffusionFilter pass (@p scene) and writes the RGBA32F
- * display output of @p plan. The DRT parameters (`PackVulkanDrtParams`, 11 096 bytes) are the
+ * display output of @p plan. The DRT parameters (`PackVulkanDrtParams`, 10 972 bytes) are the
  * slot `drt.output` of the parameter arena; the slot is packed again only when the DRT revision
  * changes or the frame overrides the output color. Clarity, Sharpen, and Halation of the finish
  * run the neighborhood kernels of phase VK9 (`VulkanNeighborOps`). Every dispatch records into the

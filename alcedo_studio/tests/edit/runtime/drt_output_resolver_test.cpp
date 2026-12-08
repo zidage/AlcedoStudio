@@ -55,6 +55,10 @@ TEST(DrtOutputResolver, DrtOutputResolverRejectsUnknownMethodAndColorSpaces) {
   method.method = static_cast<DrtMethod>(9);
   EXPECT_FALSE(DrtOutputResolver::Resolve(method, nullptr, &output, &error));
   EXPECT_EQ(error, "DrtOutputResolver: unsupported DRT method 9.");
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  method.method = static_cast<DrtMethod>(1);
+  EXPECT_FALSE(DrtOutputResolver::Resolve(method, nullptr, &output, &error));
+  EXPECT_EQ(error, "DrtOutputResolver: unsupported DRT method 1.");
 
   DrtPayload encoding;
   encoding.encoding_space = static_cast<DrtColorSpace>(7);
@@ -154,35 +158,8 @@ TEST(DrtOutputResolver, EachEncodingSpaceResolvesWithEachEotfForAldrtAndAces) {
   }
 }
 
-TEST(DrtOutputResolver, EachEncodingSpaceResolvesWithEachEotfForOpenDrt) {
-  // OpenDRT stays until AL5; its gamut follows the space and its tone intent follows the EOTF.
-  for (const auto [space, display_gamut] :
-       {std::pair{DrtColorSpace::Rec709, 0}, std::pair{DrtColorSpace::P3D65, 1},
-        std::pair{DrtColorSpace::Rec2020, 2}}) {
-    for (const auto eotf : kDrtEotfs) {
-      const std::string label = PairLabel(space, eotf);
-      DrtPayload        payload;
-      payload.method         = DrtMethod::OpenDrt;
-      payload.encoding_space = space;
-      payload.encoding_eotf  = eotf;
-      payload.peak_luminance = 1000.0f;
-      ColorUtils::TO_OUTPUT_Params output;
-      std::string                  error;
-      ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error))
-          << label << ": " << error;
-      EXPECT_EQ(output.open_drt_params_.display_gamut_, display_gamut) << label;
-      // Display light 1.0 is 100 nits for SDR (rendered for 100 nits) and Linear, and 1000 nits
-      // for HLG; ST 2084 takes units of 100 nits.
-      const float expected_dsc = eotf == DrtEotf::St2084 ? 0.01f
-                                 : eotf == DrtEotf::Hlg  ? 0.1f
-                                                         : 1.0f;
-      EXPECT_FLOAT_EQ(output.open_drt_params_.ts_dsc_, expected_dsc) << label;
-    }
-  }
-}
-
 TEST(DrtOutputResolver, PeakLuminanceIsNotReadForAnSdrEotf) {
-  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20, DrtMethod::OpenDrt}) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     for (const auto eotf : {DrtEotf::SrgbPiecewise, DrtEotf::Gamma22, DrtEotf::Bt1886,
                             DrtEotf::Gamma26, DrtEotf::Gamma18}) {
       const std::string label = std::to_string(static_cast<int>(method)) + " " +
@@ -208,8 +185,6 @@ TEST(DrtOutputResolver, PeakLuminanceIsNotReadForAnSdrEotf) {
         EXPECT_EQ(output.aces_params_.ts_params_.forward_limit_,
                   reference.aces_params_.ts_params_.forward_limit_)
             << label;
-        EXPECT_EQ(output.open_drt_params_.ts_s1_, reference.open_drt_params_.ts_s1_) << label;
-        EXPECT_EQ(output.open_drt_params_.ts_dsc_, reference.open_drt_params_.ts_dsc_) << label;
       }
     }
   }
@@ -234,45 +209,6 @@ TEST(DrtOutputResolver, HlgDisplayScaleIsTheSt2084ScaleOverTheHlgReferencePeak) 
                     pq.display_linear_scale_ / ColorUtils::kHlgReferenceDisplayPeakNits)
         << static_cast<int>(method);
   }
-}
-
-TEST(DrtOutputResolver, OpenDrtResolvesSrgbPiecewiseForRec709AndP3D65) {
-  for (const auto [space, encoding_space, display_gamut] :
-       {std::tuple{DrtColorSpace::Rec709, ColorUtils::ColorSpace::REC709, 0},
-        std::tuple{DrtColorSpace::P3D65, ColorUtils::ColorSpace::P3_D65, 1}}) {
-    DrtPayload payload;
-    payload.method         = DrtMethod::OpenDrt;
-    payload.encoding_space = space;
-    payload.encoding_eotf  = DrtEotf::SrgbPiecewise;
-    ColorUtils::TO_OUTPUT_Params output;
-    std::string                  error;
-    ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &output, &error)) << error;
-    EXPECT_EQ(output.method_, ColorUtils::ODTMethod::OPEN_DRT);
-    EXPECT_EQ(output.encoding_space_, encoding_space);
-    EXPECT_EQ(output.eotf_, ColorUtils::EOTF::SRGB_PIECEWISE);
-    EXPECT_EQ(output.display_linear_scale_, 1.0f);
-    EXPECT_EQ(output.open_drt_params_.display_gamut_, display_gamut);
-    EXPECT_EQ(output.open_drt_params_.surround_, 2);
-    EXPECT_EQ(output.open_drt_params_.display_eotf_, 1);
-
-    // The sRGB display shares the gamma 2.2 tonescale; only the encoding curve differs.
-    DrtPayload gamma_payload    = payload;
-    gamma_payload.encoding_eotf = DrtEotf::Gamma22;
-    ColorUtils::TO_OUTPUT_Params gamma_output;
-    ASSERT_TRUE(DrtOutputResolver::Resolve(gamma_payload, nullptr, &gamma_output, &error)) << error;
-    EXPECT_EQ(output.open_drt_params_.ts_s1_, gamma_output.open_drt_params_.ts_s1_);
-    EXPECT_EQ(output.open_drt_params_.ts_dsc_, gamma_output.open_drt_params_.ts_dsc_);
-  }
-
-  // Export to an sRGB file with OpenDRT resolves through the same display encoding.
-  DrtPayload payload;
-  payload.method = DrtMethod::OpenDrt;
-  ExportColorProfileConfig     export_encoding{ColorUtils::ColorSpace::REC709,
-                                           ColorUtils::EOTF::SRGB_PIECEWISE, 100.0f};
-  ColorUtils::TO_OUTPUT_Params output;
-  std::string                  error;
-  ASSERT_TRUE(DrtOutputResolver::Resolve(payload, &export_encoding, &output, &error)) << error;
-  EXPECT_EQ(output.eotf_, ColorUtils::EOTF::SRGB_PIECEWISE);
 }
 
 TEST(DrtOutputResolver, AcesResolutionFillsTablesAndPqDisplayScale) {
@@ -500,7 +436,6 @@ TEST(DrtOutputResolver, ResolveNodeMethodGivesTheMethodOfTheDisplayTransform) {
   for (const auto& [method, expected] :
        {std::pair{DrtMethod::Aldrt, ColorUtils::ODTMethod::ALDRT},
         std::pair{DrtMethod::Aces20, ColorUtils::ODTMethod::ACES_2_0},
-        std::pair{DrtMethod::OpenDrt, ColorUtils::ODTMethod::OPEN_DRT},
         std::pair{DrtMethod::FilmPrint, ColorUtils::ODTMethod::FILM_PRINT}}) {
     payload.method = method;
     node->Params().ReplaceParams(payload);

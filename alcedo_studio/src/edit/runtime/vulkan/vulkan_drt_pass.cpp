@@ -91,7 +91,7 @@ struct VulkanDrtOps : VulkanNeighborOps {
   static constexpr bool        kImplementsAldrt     = true;
   static constexpr const char* kBackendName         = "Vulkan";
 
-  /// The DRT/Post Film Grain of ACES 2.0 and OpenDRT (phase VK14).
+  /// The DRT/Post Film Grain of ACES 2.0 and ALDRT (phase VK14).
   static void DispatchFilmGrain(VulkanRenderDevice& device, const FrameSceneBinding& src,
                                 const FrameSceneBinding& dst, const FilmGrainPlan& grain,
                                 FilmGrainDisplayEncoding      encoding,

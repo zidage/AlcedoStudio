@@ -12,7 +12,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -31,10 +30,8 @@ auto MethodToString(DrtMethod method) -> const char* {
     case DrtMethod::FilmPrint:
       return "film_print";
     case DrtMethod::Aldrt:
-      return "aldrt";
-    case DrtMethod::OpenDrt:
     default:
-      return "open_drt";
+      return "aldrt";
   }
 }
 
@@ -117,27 +114,6 @@ auto EotfFromString(std::string_view text) -> DrtEotf {
     return DrtEotf::SrgbPiecewise;
   }
   return DrtEotf::Gamma22;
-}
-
-auto DetailedEqual(const OpenDrtDetailedParams& lhs, const OpenDrtDetailedParams& rhs) -> bool {
-  return std::tie(lhs.tn_con, lhs.tn_sh, lhs.tn_toe, lhs.tn_off, lhs.tn_hcon, lhs.tn_hcon_pv,
-                  lhs.tn_hcon_st, lhs.tn_lcon, lhs.tn_lcon_w, lhs.cwp_lm, lhs.rs_sa, lhs.rs_rw,
-                  lhs.rs_bw, lhs.pt_lml, lhs.pt_lml_r, lhs.pt_lml_g, lhs.pt_lml_b, lhs.pt_lmh,
-                  lhs.pt_lmh_r, lhs.pt_lmh_b, lhs.ptl_c, lhs.ptl_m, lhs.ptl_y, lhs.ptm_low,
-                  lhs.ptm_low_rng, lhs.ptm_low_st, lhs.ptm_high, lhs.ptm_high_rng, lhs.ptm_high_st,
-                  lhs.brl, lhs.brl_r, lhs.brl_g, lhs.brl_b, lhs.brl_rng, lhs.brl_st, lhs.brlp,
-                  lhs.brlp_r, lhs.brlp_g, lhs.brlp_b, lhs.hc_r, lhs.hc_r_rng, lhs.hs_r,
-                  lhs.hs_r_rng, lhs.hs_g, lhs.hs_g_rng, lhs.hs_b, lhs.hs_b_rng, lhs.hs_c,
-                  lhs.hs_c_rng, lhs.hs_m, lhs.hs_m_rng, lhs.hs_y, lhs.hs_y_rng) ==
-         std::tie(rhs.tn_con, rhs.tn_sh, rhs.tn_toe, rhs.tn_off, rhs.tn_hcon, rhs.tn_hcon_pv,
-                  rhs.tn_hcon_st, rhs.tn_lcon, rhs.tn_lcon_w, rhs.cwp_lm, rhs.rs_sa, rhs.rs_rw,
-                  rhs.rs_bw, rhs.pt_lml, rhs.pt_lml_r, rhs.pt_lml_g, rhs.pt_lml_b, rhs.pt_lmh,
-                  rhs.pt_lmh_r, rhs.pt_lmh_b, rhs.ptl_c, rhs.ptl_m, rhs.ptl_y, rhs.ptm_low,
-                  rhs.ptm_low_rng, rhs.ptm_low_st, rhs.ptm_high, rhs.ptm_high_rng, rhs.ptm_high_st,
-                  rhs.brl, rhs.brl_r, rhs.brl_g, rhs.brl_b, rhs.brl_rng, rhs.brl_st, rhs.brlp,
-                  rhs.brlp_r, rhs.brlp_g, rhs.brlp_b, rhs.hc_r, rhs.hc_r_rng, rhs.hs_r,
-                  rhs.hs_r_rng, rhs.hs_g, rhs.hs_g_rng, rhs.hs_b, rhs.hs_b_rng, rhs.hs_c,
-                  rhs.hs_c_rng, rhs.hs_m, rhs.hs_m_rng, rhs.hs_y, rhs.hs_y_rng);
 }
 
 /// Range of the display peak luminance in nits. The editor offers 100 to 1000; a larger range
@@ -425,34 +401,6 @@ auto DrtParamsModel::PeakLuminance() const -> float {
   return Read([](const DrtPayload& payload) { return payload.peak_luminance; });
 }
 
-auto DrtParamsModel::LookPreset() const -> std::string {
-  return Read([](const DrtPayload& payload) { return payload.look_preset; });
-}
-
-auto DrtParamsModel::TonescalePreset() const -> std::string {
-  return Read([](const DrtPayload& payload) { return payload.tonescale_preset; });
-}
-
-auto DrtParamsModel::CreativeWhite() const -> std::string {
-  return Read([](const DrtPayload& payload) { return payload.creative_white; });
-}
-
-auto DrtParamsModel::CreativeWhiteLimit() const -> float {
-  return Read([](const DrtPayload& payload) { return payload.creative_white_limit; });
-}
-
-auto DrtParamsModel::DisplayGreyLuminance() const -> float {
-  return Read([](const DrtPayload& payload) { return payload.display_grey_luminance; });
-}
-
-auto DrtParamsModel::HdrGreyBoost() const -> float {
-  return Read([](const DrtPayload& payload) { return payload.hdr_grey_boost; });
-}
-
-auto DrtParamsModel::HdrPurity() const -> float {
-  return Read([](const DrtPayload& payload) { return payload.hdr_purity; });
-}
-
 auto DrtParamsModel::DiffusionStrength() const -> float {
   return Read([](const DrtPayload& payload) { return payload.diffusion_strength; });
 }
@@ -534,41 +482,6 @@ void DrtParamsModel::ApplyUpdate(DrtParameterUpdate update) {
         payload.stored_open_drt_json != *update.stored_open_drt_json) {
       payload.stored_open_drt_json = std::move(*update.stored_open_drt_json);
       changed |= DirtyFieldMask{DrtDirty::StoredOpenDrt};
-    }
-    if (update.look_preset.has_value() && payload.look_preset != *update.look_preset) {
-      payload.look_preset = std::move(*update.look_preset);
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.tonescale_preset.has_value() &&
-        payload.tonescale_preset != *update.tonescale_preset) {
-      payload.tonescale_preset = std::move(*update.tonescale_preset);
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.creative_white.has_value() && payload.creative_white != *update.creative_white) {
-      payload.creative_white = std::move(*update.creative_white);
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.creative_white_limit.has_value() &&
-        payload.creative_white_limit != *update.creative_white_limit) {
-      payload.creative_white_limit = *update.creative_white_limit;
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.display_grey_luminance.has_value() &&
-        payload.display_grey_luminance != *update.display_grey_luminance) {
-      payload.display_grey_luminance = *update.display_grey_luminance;
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.hdr_grey_boost.has_value() && payload.hdr_grey_boost != *update.hdr_grey_boost) {
-      payload.hdr_grey_boost = *update.hdr_grey_boost;
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.hdr_purity.has_value() && payload.hdr_purity != *update.hdr_purity) {
-      payload.hdr_purity = *update.hdr_purity;
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
-    }
-    if (update.parameters.has_value() && !DetailedEqual(payload.parameters, *update.parameters)) {
-      payload.parameters = *update.parameters;
-      changed |= DirtyFieldMask{DrtDirty::OpenDrt};
     }
     auto& film = payload.film_print;
     if (update.film_negative.has_value() && film.negative != *update.film_negative) {

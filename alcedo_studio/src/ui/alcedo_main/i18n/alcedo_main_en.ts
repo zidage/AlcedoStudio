@@ -110,11 +110,6 @@
     </message>
     <message>
         <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2338,11 +2333,6 @@ Original source files on disk will be kept.</source>
         <location line="-183"/>
         <location line="+108"/>
         <source>ACES 2.0</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

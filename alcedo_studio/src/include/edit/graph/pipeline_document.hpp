@@ -245,7 +245,7 @@ struct RawImportLook {
  * The primary Color Grade is @ref ColorGradeNodeModel::MakeDefault with the exposure, the
  * saturation, and the RGB curve of the Tone Curve preset of @p look; contrast stays 0, because the
  * curve carries the contrast of the look. The DRT is @ref DrtNodeModel::MakeDefault with the method
- * and OpenDRT look preset of @p look, and Develop has `lens_enabled` of @p look. The editor
+ * of @p look, and Develop has `lens_enabled` of @p look. The editor
  * sliders and the curve Reset go to the catalog identity values (0 EV, the identity curve), not to
  * this look.
  *

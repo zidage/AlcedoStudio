@@ -3,7 +3,7 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The film grain on the Vulkan backend (#1036, phase VK14): the DRT/Post Film Grain of ACES 2.0
-// and OpenDRT, and the grain in the negative of the film print (a print, a colour reversal film on
+// and ALDRT, and the grain in the negative of the film print (a print, a colour reversal film on
 // the light table, Negative Scan). The display output of the DRT pass with grain is finite, in the
 // display range, and keeps the alpha of the scene; the statistical checks of the grain
 // (film_grain_post_checks.hpp, film_grain_negative_checks.hpp, film_print_grain_checks.hpp; no
@@ -33,7 +33,7 @@ namespace {
 
 using namespace vulkan_film_print_test;
 
-/// A document with method @p method (OpenDRT or ACES 2.0), Film Grain at @p strength, and the film
+/// A document with method @p method (ALDRT or ACES 2.0), Film Grain at @p strength, and the film
 /// format @p format.
 auto PostGrainDocument(DrtMethod method, float strength, FilmFormat format,
                        DrtEotf eotf = DrtEotf::SrgbPiecewise) -> PipelineDocument {
@@ -236,15 +236,15 @@ TEST_F(VulkanFilmGrainTest, PostFilmGrainKeepsTheDisplayFiniteAndTheAlphaOfTheSc
     DrtEotf     eotf;
     float       reference_per_render;
   };
-  for (const auto& c : {Case{"OpenDRT 35mm sRGB", DrtMethod::OpenDrt, FilmFormat::Film35mm,
+  for (const auto& c : {Case{"ALDRT 35mm sRGB", DrtMethod::Aldrt, FilmFormat::Film35mm,
                              DrtEotf::SrgbPiecewise, 1.0f},
-                        Case{"OpenDRT 16mm gamma 2.2", DrtMethod::OpenDrt, FilmFormat::Film16mm,
+                        Case{"ALDRT 16mm gamma 2.2", DrtMethod::Aldrt, FilmFormat::Film16mm,
                              DrtEotf::Gamma22, 1.0f},
                         Case{"ACES 2.0 70mm BT.1886", DrtMethod::Aces20, FilmFormat::Film70mm,
                              DrtEotf::Bt1886, 1.0f},
-                        Case{"OpenDRT 35mm zoomed", DrtMethod::OpenDrt, FilmFormat::Film35mm,
+                        Case{"ALDRT 35mm zoomed", DrtMethod::Aldrt, FilmFormat::Film35mm,
                              DrtEotf::SrgbPiecewise, 0.5f},
-                        Case{"OpenDRT 16mm fit view", DrtMethod::OpenDrt, FilmFormat::Film16mm,
+                        Case{"ALDRT 16mm fit view", DrtMethod::Aldrt, FilmFormat::Film16mm,
                              DrtEotf::SrgbPiecewise, 2.0f}}) {
     SCOPED_TRACE(c.label);
     const auto document = PostGrainDocument(c.method, 1.0f, c.format, c.eotf);
@@ -458,7 +458,7 @@ TEST_F(VulkanFilmGrainTest, DeviceHasTheSharedMemoryOfTheGrainKernels) {
 }
 
 TEST_F(VulkanFilmGrainTest, GrainRecordsIntoTheOpenRecordingAndAStableRenderCreatesNothing) {
-  // The post grain of OpenDRT and ACES 2.0 and the grain of the negative of a print: no submission
+  // The post grain of ALDRT and ACES 2.0 and the grain of the negative of a print: no submission
   // and no wait in the DRT pass; the same frame again creates no pipeline and no buffer, and the
   // texture pool does not grow. A full frame and a region of interest (the view of the other grain
   // tests). The images that a render takes from the pool are not counted: this harness writes and
@@ -469,7 +469,7 @@ TEST_F(VulkanFilmGrainTest, GrainRecordsIntoTheOpenRecordingAndAStableRenderCrea
   const auto              field   = PatchField(kWidth, kHeight, 60, 40, 10);
   for (const bool region : {false, true}) {
     for (const auto& document :
-         {PostGrainDocument(DrtMethod::OpenDrt, 1.0f, FilmFormat::Film35mm),
+         {PostGrainDocument(DrtMethod::Aldrt, 1.0f, FilmFormat::Film35mm),
           PostGrainDocument(DrtMethod::Aces20, 1.0f, FilmFormat::Film70mm),
           film_print_grain_test::Document("kodak_5207", "kodak_2383", 1.0f), ScanGrainDocument()}) {
       auto plan = GrainPlan(document, kWidth, kHeight);

@@ -13,7 +13,7 @@
 
 // Point stages of the film print, shared by the host, CUDA, OpenCL C, and Metal. Plan: Film Print
 // DRT Plan, section 3, steps FP1, FP4, FP5, and FP6 (the print, light table, and Negative Scan
-// forms). The Negative Scan form ends in linear AP1; the backend applies the OpenDRT of the document
+// forms). The Negative Scan form ends in linear AP1; the backend applies the ALDRT of the document
 // after it. The
 // stages are those of `fast_kernels.py` of alcedo-film-lab. The product arithmetic is float32. A
 // host file can define FILM_KERNEL_DOUBLE before an include, inside its own namespace, for a
@@ -130,7 +130,7 @@ typedef struct {
   FILM_KERNEL_UINT light_table;
   // 1: print material Negative Scan (lab step P14). The print table is the scanner table T of the
   // negative over the record, and FP6 has the Negative Scan form, with no enlarger flare: the linear
-  // AP1 of FilmKernelNegativeScanPixel, then the OpenDRT of the document. Read by the backend kernel.
+  // AP1 of FilmKernelNegativeScanPixel, then the ALDRT of the document. Read by the backend kernel.
   FILM_KERNEL_UINT scan;
 } FilmKernelParams;
 

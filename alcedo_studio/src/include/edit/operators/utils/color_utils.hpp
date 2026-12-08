@@ -34,9 +34,9 @@ enum class ColorSpace : int {
 
 enum class ODTMethod : int {
   ACES_2_0   = 0,
-  OPEN_DRT   = 1,
+  // The value 1 is not used (the method of a document made before ALDRT).
   FILM_PRINT = 2,
-  /// The Alcedo display transform (aldrt_display_transform_plan.md). Vulkan only.
+  /// The Alcedo display transform (aldrt_display_transform_plan.md).
   ALDRT      = 3,
 };
 
@@ -169,34 +169,6 @@ inline auto ColorSpaceToString(ColorSpace cs) -> std::string {
       return "adobe_rgb";
     default:
       return "rec709";
-  }
-}
-
-inline auto ODTMethodFromString(std::string_view method_str) -> ODTMethod {
-  if (method_str == "aces_2_0") {
-    return ODTMethod::ACES_2_0;
-  }
-  if (method_str == "film_print") {
-    return ODTMethod::FILM_PRINT;
-  }
-  if (method_str == "aldrt") {
-    return ODTMethod::ALDRT;
-  }
-  return ODTMethod::OPEN_DRT;
-}
-
-inline auto ODTMethodToString(ODTMethod method) -> std::string {
-  switch (method) {
-    case ODTMethod::ACES_2_0:
-      return "aces_2_0";
-    case ODTMethod::OPEN_DRT:
-      return "open_drt";
-    case ODTMethod::FILM_PRINT:
-      return "film_print";
-    case ODTMethod::ALDRT:
-      return "aldrt";
-    default:
-      return "open_drt";
   }
 }
 
@@ -451,93 +423,6 @@ struct ODTParams {
   float                                                      chroma_compress_scale_;
 };
 
-struct OpenDRTParams {
-  int   tn_hcon_enable_ = 0;
-  int   tn_lcon_enable_ = 0;
-  int   pt_enable_      = 1;
-  int   ptl_enable_     = 1;
-  int   ptm_enable_     = 1;
-  int   brl_enable_     = 1;
-  int   brlp_enable_    = 1;
-  int   hc_enable_      = 1;
-  int   hs_rgb_enable_  = 1;
-  int   hs_cmy_enable_  = 1;
-  int   creative_white_ = 2;
-  int   surround_       = 2;
-  int   clamp_          = 1;
-  int   display_gamut_  = 0;
-  int   display_eotf_   = 1;
-
-  float tn_con_         = 1.66f;
-  float tn_sh_          = 0.5f;
-  float tn_toe_         = 0.003f;
-  float tn_off_         = 0.005f;
-  float tn_hcon_        = 0.0f;
-  float tn_hcon_pv_     = 1.0f;
-  float tn_hcon_st_     = 4.0f;
-  float tn_lcon_        = 0.0f;
-  float tn_lcon_w_      = 0.5f;
-  float cwp_lm_         = 0.25f;
-  float rs_sa_          = 0.35f;
-  float rs_rw_          = 0.25f;
-  float rs_bw_          = 0.55f;
-  float pt_lml_         = 0.25f;
-  float pt_lml_r_       = 0.5f;
-  float pt_lml_g_       = 0.0f;
-  float pt_lml_b_       = 0.1f;
-  float pt_lmh_         = 0.25f;
-  float pt_lmh_r_       = 0.5f;
-  float pt_lmh_b_       = 0.0f;
-  float ptl_c_          = 0.06f;
-  float ptl_m_          = 0.08f;
-  float ptl_y_          = 0.06f;
-  float ptm_low_        = 0.4f;
-  float ptm_low_rng_    = 0.25f;
-  float ptm_low_st_     = 0.5f;
-  float ptm_high_       = -0.8f;
-  float ptm_high_rng_   = 0.35f;
-  float ptm_high_st_    = 0.4f;
-  float brl_            = 0.0f;
-  float brl_r_          = -2.5f;
-  float brl_g_          = -1.5f;
-  float brl_b_          = -1.5f;
-  float brl_rng_        = 0.5f;
-  float brl_st_         = 0.35f;
-  float brlp_           = -0.5f;
-  float brlp_r_         = -1.25f;
-  float brlp_g_         = -1.25f;
-  float brlp_b_         = -0.25f;
-  float hc_r_           = 1.0f;
-  float hc_r_rng_       = 0.3f;
-  float hs_r_           = 0.6f;
-  float hs_r_rng_       = 0.6f;
-  float hs_g_           = 0.35f;
-  float hs_g_rng_       = 1.0f;
-  float hs_b_           = 0.66f;
-  float hs_b_rng_       = 1.0f;
-  float hs_c_           = 0.25f;
-  float hs_c_rng_       = 1.0f;
-  float hs_m_           = 0.0f;
-  float hs_m_rng_       = 1.0f;
-  float hs_y_           = 0.0f;
-  float hs_y_rng_       = 1.0f;
-
-  float ts_x1_          = 0.0f;
-  float ts_y1_          = 0.0f;
-  float ts_x0_          = 0.0f;
-  float ts_y0_          = 0.0f;
-  float ts_s0_          = 0.0f;
-  float ts_p_           = 0.0f;
-  float ts_s10_         = 0.0f;
-  float ts_m1_          = 0.0f;
-  float ts_m2_          = 0.0f;
-  float ts_s_           = 0.0f;
-  float ts_dsc_         = 0.0f;
-  float pt_cmp_Lf_      = 0.0f;
-  float s_Lp100_        = 0.0f;
-  float ts_s1_          = 0.0f;
-};
-
 /**
  * @brief The resolved runtime of ALDRT for one display (aldrt::ResolveRuntime).
  *
@@ -567,13 +452,12 @@ struct AldrtParams {
 };
 
 struct TO_OUTPUT_Params {
-  ODTMethod        method_               = ODTMethod::OPEN_DRT;
+  ODTMethod        method_               = ODTMethod::ALDRT;
   ColorSpace       encoding_space_       = ColorSpace::REC709;
   EOTF             eotf_                 = EOTF::GAMMA_2_2;
   float            peak_luminance_       = 100.0f;
   float            display_linear_scale_ = 1.0f;
   ODTParams        aces_params_          = {};
-  OpenDRTParams    open_drt_params_      = {};
   /// Set when @ref method_ is @ref ODTMethod::ALDRT.
   AldrtParams      aldrt_params_         = {};
   cv::Matx33f      limit_to_display_matx_ = cv::Matx33f::eye();
