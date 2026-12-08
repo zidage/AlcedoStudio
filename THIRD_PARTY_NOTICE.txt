@@ -2,13 +2,13 @@ alcedo THIRD-PARTY NOTICE
 Generated: 2026-02-27
 Updated: 2026-12-08
 
-Project license: GPL-3.0-only with additional permission under GPLv3 section 7 for required NVIDIA CUDA components
-Historical note: the v0.1.1 tag and earlier releases were Apache-2.0.
+Project license: Apache-2.0
+Historical note: the v0.1.1 tag and earlier releases were Apache-2.0; the releases from v0.1.2 to v0.3.8-preview were GPL-3.0-only (see NOTICE).
 This file documents third-party components referenced by CMake and additional upstream sources explicitly requested by maintainers.
 Full license texts are stored in ./third_party_licenses/.
 
 IMPORTANT
-Some components listed below are under copyleft licenses (GPL/LGPL/CDDL/CC BY-SA). If you redistribute binaries or modified sources, you must satisfy those licenses in addition to the project GPL terms and the CUDA additional permission.
+Some components listed below are under copyleft licenses (GPL/LGPL/CDDL/CC BY-SA). If you redistribute binaries or modified sources, you must satisfy those licenses in addition to the project license (Apache-2.0).
 
 A) Components used from CMakeLists.txt
 
@@ -163,14 +163,6 @@ License text file: third_party_licenses/aces-looks-LICENSE.md
 
 C) File-level adaptation pointers in this repository
 
-- alcedo_studio/deprecated/license_migration/README.md
-  The record of the files removed for the licence migration: each form of the RCD demosaic
-  (adapted from https://github.com/LuisSR/RCD-Demosaicing: CPU, CUDA, OpenCL, Metal, and Vulkan),
-  the opposed highlight reconstruction (darktable), the AMaZE demosaic (RawTherapee), and each
-  form of the OpenDRT display transform (v1.1.0, adapted from
-  https://github.com/jedypod/open-display-transform). The files are not distributed any more,
-  and no code of RCD-Demosaicing, darktable, or RawTherapee is left in the repository.
-
 - alcedo_studio/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
   ACES core links are referenced in comments for ported formulas.
 
@@ -208,7 +200,7 @@ Usage note: the license text is distributed with the weights (DINOv3 License, se
 
 26) People and sky locator, Sky model (AI Mask: People and Sky)
 Upstream: trained by Alcedo Studio (alcedo-ai-mask-lab)
-License: GPL-3.0 (the root LICENSE of this repository, without the additional permission)
+License: Apache-2.0 (the root LICENSE of this repository)
 Usage note: the people and sky locator is trained on COCO 2017 and Open Images V7. The Sky model
 is trained on MaSS13K (https://github.com/xiechenxi99/mass13k), which does not state a clear
 license; for commercial use of the Sky model or its output, contact the authors of the dataset.
@@ -247,9 +239,10 @@ License text files:
 from the public RawNIND weights (downloaded at run time, see the beginning of this section)
 Upstream: https://github.com/zidage/alcedo-denoise-lab; starting weights
 https://github.com/trougnouf/rawnind_jddc (Benoit Brummer and Christophe De Vleeschouwer)
-License: GPL-3.0 (the root LICENSE of this repository, without the additional permission) and
-CC BY 4.0, the licenses of the public RawNIND weights
-License text file: third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
+License: GPL-3.0 and CC BY 4.0, the licenses of the public RawNIND weights
+License text files:
+- third_party_licenses/RawNIND-weights-GPL-3.0.txt
+- third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
 Usage note: trained on the Raw Natural Image Noise Dataset (https://doi.org/10.14428/DVN/DEQCIM,
 CC BY-SA 4.0); exported as an FP16 ONNX graph; see the NOTICE.txt of the package.
 

@@ -41,10 +41,10 @@ alcedo_assert_file_contains(
   "QuickQanava")
 alcedo_assert_file_contains(
   "${ALCEDO_SOURCE_DIR}/LICENSE"
-  "GNU GENERAL PUBLIC LICENSE")
+  "Apache License")
 alcedo_assert_file_contains(
   "${ALCEDO_SOURCE_DIR}/LICENSE"
-  "Version 3")
+  "Version 2.0, January 2004")
 
 message(STATUS
   "QuickQanava BSD-3-Clause and bezier MIT notice texts are present.")

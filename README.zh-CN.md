@@ -8,7 +8,7 @@
 
 <p align="right"><a href="./README.md">English</a> | <a href="./README.zh-CN.md"><strong>简体中文</strong></a></p>
 
-![License](https://img.shields.io/badge/License-GPLv3-blue)
+![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 ![C++](https://img.shields.io/badge/C++-20-blue)
 ![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)-lightgrey)
 
@@ -239,4 +239,4 @@ ACES 是美国电影艺术与科学学院（A.M.P.A.S.）的商标。Alcedo Stud
 
 ## 许可证
 
-Alcedo Studio 使用 GNU 通用公共许可证 v3.0（GPL-3.0-only）。请参阅 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+Alcedo Studio 使用 Apache 许可证 2.0 版（Apache-2.0）。v0.1.2 至 v0.3.8-preview 版本使用 GPL-3.0-only 许可证。请参阅 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。

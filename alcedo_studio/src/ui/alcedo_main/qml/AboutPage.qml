@@ -157,7 +157,7 @@ ColumnLayout {
                     MetaKey { text: qsTr("License") }
                     MetaValue {
                         objectName: "aboutLicenseLabel"
-                        text: qsTr("GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.")
+                        text: qsTr("Apache License, Version 2.0")
                     }
                 }
 
@@ -402,7 +402,7 @@ ColumnLayout {
         ListElement { name: "glad"; license: "MIT" }
         ListElement { name: "GoogleTest"; license: "BSD-3-Clause" }
         ListElement { name: "Google Highway"; license: "Apache-2.0 OR BSD-3-Clause" }
-        ListElement { name: "Lensfun"; license: "GPL-3.0 / LGPL-3.0" }
+        ListElement { name: "Lensfun"; license: "LGPL-3.0" }
         ListElement { name: "Lensfun data"; license: "CC-BY-SA-3.0" }
         ListElement { name: "LibRaw"; license: "CDDL-1.0 / LGPL-2.1" }
         ListElement { name: "Little-CMS (lcms2)"; license: "MIT" }

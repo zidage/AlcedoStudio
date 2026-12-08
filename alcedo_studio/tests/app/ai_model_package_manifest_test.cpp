@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -241,8 +240,8 @@ TEST(AiModelPackageManifestTest, PythonPreparedFeedVerifiesInCpp) {
   }
   EXPECT_EQ(license_names,
             (QStringList{QStringLiteral("Apache-2.0"), QStringLiteral("MIT"),
-                         QStringLiteral("DINOv3 License"), QStringLiteral("GPL-3.0")}));
-  EXPECT_EQ(license_files.front(), QStringLiteral("licenses/SAM2-Apache-2.0.txt"));
+                         QStringLiteral("DINOv3 License")}));
+  EXPECT_EQ(license_files.front(), QStringLiteral("licenses/Apache-2.0.txt"));
   for (const QString platform : {QStringLiteral("windows-x86_64"), QStringLiteral("macos-arm64")}) {
     const AiModelPackageArtifact* artifact = entry.Artifact(platform);
     ASSERT_NE(artifact, nullptr) << platform.toStdString();

@@ -8,7 +8,7 @@
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
 
-![License](https://img.shields.io/badge/License-GPLv3-blue)
+![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 ![C++](https://img.shields.io/badge/C++-20-blue)
 ![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)-lightgrey)
 
@@ -239,4 +239,4 @@ ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.
 
 ## License
 
-Alcedo Studio is licensed under the GNU General Public License v3.0 (GPL-3.0-only). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Alcedo Studio is licensed under the Apache License, Version 2.0 (Apache-2.0). The releases from v0.1.2 to v0.3.8-preview were licensed under GPL-3.0-only. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

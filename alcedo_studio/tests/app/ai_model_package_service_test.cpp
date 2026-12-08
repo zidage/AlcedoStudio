@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/ai_model_package_service.hpp"
 
@@ -663,7 +662,7 @@ TEST_F(AiModelPackageServiceTest, PythonPreparedPackageInstallsOnEachPlatform) {
     Check();
     ASSERT_TRUE(service_->checked()) << service_->last_error().toStdString();
     EXPECT_EQ(Row().value(QStringLiteral("action")).toString(), QStringLiteral("install"));
-    EXPECT_EQ(Row().value(QStringLiteral("licenses")).toList().size(), 4);
+    EXPECT_EQ(Row().value(QStringLiteral("licenses")).toList().size(), 3);
     ASSERT_TRUE(Install()) << State().error.toStdString();
     EXPECT_EQ(State().status, AiModelPackageStatus::kCurrent) << State().error.toStdString();
 
@@ -675,8 +674,8 @@ TEST_F(AiModelPackageServiceTest, PythonPreparedPackageInstallsOnEachPlatform) {
     // Every listed file; installed.json and package-inventory.json are not listed.
     EXPECT_EQ(files.size(), artifact["file_count"].get<std::size_t>());
     for (const char* path :
-         {"model_set.json", "NOTICE.txt", "people_sky_head.json", "licenses/SAM2-Apache-2.0.txt",
-          "licenses/S3OD-MIT.txt", "licenses/DINOv3-License.md", "licenses/GPL-3.0.txt"}) {
+         {"model_set.json", "NOTICE.txt", "people_sky_head.json", "licenses/Apache-2.0.txt",
+          "licenses/S3OD-MIT.txt", "licenses/DINOv3-License.md"}) {
       EXPECT_TRUE(files.contains(path)) << path;
     }
     const Json model_set = Json::parse(files.at("model_set.json"));

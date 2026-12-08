@@ -1886,7 +1886,7 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
         "Alcedo Studio — RAW photo editor and digital asset manager")
     set(CPACK_PACKAGE_DESCRIPTION
-        "Alcedo Studio is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. Development after v0.1.1 is licensed under GPL-3.0-only; see the included license agreement for details.")
+        "Alcedo Studio is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. Alcedo Studio is licensed under the Apache License, Version 2.0; see the included license agreement for details.")
     set(CPACK_PACKAGE_HOMEPAGE_URL "https://alcedo.studio")
     set(CPACK_PACKAGE_CONTACT "https://github.com/zidage/AlcedoStudio")
 

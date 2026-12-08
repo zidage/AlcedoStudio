@@ -59,12 +59,7 @@
         <translation>版权所有 © 2026 Yurun Zi</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation>链接</translation>
     </message>
@@ -229,8 +224,8 @@
         <translation>许可证</translation>
     </message>
     <message>
-        <source>GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
+        <source>Apache License, Version 2.0</source>
+        <translation>Apache 许可证 2.0 版</translation>
     </message>
     <message>
         <source>GitHub</source>
