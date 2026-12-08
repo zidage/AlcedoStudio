@@ -4,6 +4,7 @@
 #include "edit/runtime/drt/aces_odt_runtime.hpp"
 
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
@@ -116,12 +117,12 @@ void InitTSParams(float peak_luminance, ColorUtils::ODTParams* odt) {
 
   const float r_hit  = r_hit_min + (r_hit_max - r_hit_min) * (log(n / n_r) / log(10000.f / 100.f));
   const float m_0    = (n / n_r);
-  const float m_1    = 0.5f * (m_0 + sqrt(m_0 * (m_0 + 4.f * t_1)));
+  const float m_1    = 0.5f * (m_0 + std::sqrt(m_0 * (m_0 + 4.f * t_1)));
   const float u      = pow((r_hit / m_1) / ((r_hit / m_1) + 1), g);
   const float m      = m_1 / u;
   const float w_i    = log(n / 100.f) / log(2.f);
   const float c_t    = c_d / n_r * (1.f + w_i * w_g);
-  const float g_ip   = 0.5f * (c_t + sqrt(c_t * (c_t + 4.f * t_1)));
+  const float g_ip   = 0.5f * (c_t + std::sqrt(c_t * (c_t + 4.f * t_1)));
   const float g_ipp2 = -(m_1 * pow((g_ip / m), (1.f / g))) / (pow(g_ip / m, 1.f / g) - 1.f);
   const float w_2    = c / g_ipp2;
   const float s_2    = w_2 * m_1;
