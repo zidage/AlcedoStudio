@@ -28,7 +28,7 @@ void NoteRenderE2eWorkerStart(std::uint64_t request_id);
 void NoteRenderE2eSinkSubmit(std::uint64_t request_id);
 
 /// Producer finished GPU/host write and handed the frame to the present queue
-/// (NotifyFrameReady / SubmitMetalFrame). Covers pipeline + pool wait after
+/// (NotifyFrameReady). Covers pipeline + pool wait after
 /// schedule.
 void NoteRenderE2eProducerReady(std::uint64_t request_id);
 

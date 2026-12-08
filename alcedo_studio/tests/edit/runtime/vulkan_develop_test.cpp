@@ -2,12 +2,10 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Develop pass of the Vulkan backend against the Develop pass of a reference backend on the
-// same GPU (#1036, phase VK6, decision B9). The reference backend is OpenCL when the build has
-// OpenCL (Windows), else Metal (macOS, where the build has no OpenCL). Both sides run the product
-// functions on the same prepared input and compare `develop.sensor_linear`. With highlight
-// reconstruction the Vulkan Develop has the method of #1275, which the reference backends do not
-// have: those cases compare the Develop with the chain of the Vulkan encode functions.
+// The Develop pass of the Vulkan backend (#1036, phase VK6): `develop.sensor_linear` of real RAW
+// files and of synthetic inputs has the output size and finite values; the Develop with highlight
+// reconstruction and the LMMSE Develop equal the chain of the Vulkan encode functions bit for bit;
+// the lens stage changes the image; the recording, scratch, and failure rules of the pass.
 
 #include <gtest/gtest.h>
 
@@ -44,14 +42,13 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
-#include "vulkan/vulkan_context.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
 constexpr const char* kClippedBayerRaw = "raw/street/_DSC0155.NEF";
 constexpr const char* kXTransRaw       = "raw/xtrans_edge/DSCF0019.RAF";
@@ -89,19 +86,6 @@ auto MakeDocument(bool highlights_reconstruct, const char* demosaic_method = "le
   return document;
 }
 
-/// One Develop on a new render device of @p Device; returns `develop.sensor_linear`.
-template <class Device, class Execute>
-auto RenderDevelop(const PipelineDocument& document, const PreparedRawInput& input, Execute execute)
-    -> std::vector<float> {
-  const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
-  Device     device;
-  device.BeginRender();
-  execute(device, plan, input, document);
-  device.EndRender();
-  device.WaitIdle();
-  return DownloadImage(device, plan.sensor_linear_output);
-}
-
 /// The width of `develop.sensor_linear` of @p input.
 auto DevelopWidth(const PreparedRawInput& input) -> std::uint32_t {
   return GraphCompiler::Compile(CreateDefaultPipelineDocument(), input.CompileSource(),
@@ -109,91 +93,60 @@ auto DevelopWidth(const PreparedRawInput& input) -> std::uint32_t {
       .source.develop_output_extent.width;
 }
 
-auto RenderVulkan(const PipelineDocument& document, const PreparedRawInput& input)
-    -> std::vector<float> {
-  return RenderDevelop<VulkanRenderDevice>(document, input, ExecuteVulkanDevelop);
+/// The extent of `develop.sensor_linear` of @p input with @p document.
+auto DevelopExtent(const PipelineDocument& document, const PreparedRawInput& input) -> Extent2D {
+  return GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{})
+      .source.develop_output_extent;
 }
 
-auto RenderReference(const PipelineDocument& document, const PreparedRawInput& input)
+/// One Develop on a new Vulkan render device; returns `develop.sensor_linear`.
+auto RenderVulkan(const PipelineDocument& document, const PreparedRawInput& input)
     -> std::vector<float> {
-  return RenderDevelop<ReferenceRenderDevice>(document, input, ExecuteReferenceDevelop);
+  const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
+  VulkanRenderDevice device;
+  device.BeginRender();
+  ExecuteVulkanDevelop(device, plan, input, document);
+  device.EndRender();
+  device.WaitIdle();
+  return DownloadImage(device, plan.sensor_linear_output);
 }
 
 class VulkanDevelopTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-
   static auto RequireSample(const char* relative) -> std::shared_ptr<const PreparedRawInput> {
     auto input = LoadEncoded(std::filesystem::path(TEST_IMG_PATH) / relative);
     EXPECT_NE(input, nullptr) << "test image is missing: " << relative;
     return input;
   }
 
-  /// The Develop of @p input without highlight reconstruction on both backends.
-  static void ExpectDevelopEqualsTheReferenceBackend(const std::string&      label,
-                                                     const PreparedRawInput& input,
-                                                     const Tolerance&        tolerance) {
+  /// The Develop of @p input without highlight reconstruction: the output size, finite values.
+  static void ExpectDevelopGivesFiniteValues(const std::string&      label,
+                                             const PreparedRawInput& input) {
     const auto document = MakeDocument(false);
-    ExpectEqualToReference(label, RenderReference(document, input), RenderVulkan(document, input),
-                           DevelopWidth(input), tolerance);
+    const auto extent   = DevelopExtent(document, input);
+    ExpectFiniteImage(label, RenderVulkan(document, input), extent.width, extent.height);
   }
 };
 
-// The tolerances of the measurement of this phase (plan, VK6 completion record).
-/// The demosaic and highlight cases where the two backends round the RCD steps differently: the
-/// bound is the root mean square; the largest value only catches a gross error.
-constexpr Tolerance kRoundingDemosaicTolerance = {0.5, 0.5, 0, 2.5e-4};
-
-/// The tolerance of the demosaic and highlight cases on the GPU of the Vulkan context.
-auto                DemosaicTolerance() -> Tolerance {
-#if defined(HAVE_OPENCL)
-  // Intel Iris Xe: on a clipped Bayer RAW the red and blue RCD steps of the Intel Vulkan and
-  // OpenCL drivers differ by up to 0.058 at about 2600 of 24 million texels (rms 1.4e-5; 1.2e-4
-  // with the highlight reconstruction, which spreads them). Accepted by the user 2026-11-27
-  // (#1213). Other GPUs: the RCD tolerance of VK4 against OpenCL (B9).
-  constexpr std::uint32_t kIntelVendorId = 0x8086;
-  if (vulkan::VulkanContext::Instance().Capabilities().vendor_id == kIntelVendorId) {
-    return kRoundingDemosaicTolerance;
-  }
-  return Uniform(1.0e-4);
-#else
-  // Metal: the Metal RAW kernels have fast math and contract products into FMAs, the OpenCL and
-  // Vulkan kernels do not: on the Apple M4 the RCD and X-Trans results of Metal differ from Vulkan
-  // by up to 0.47 (rms 1.3e-4) at a few edges of the image. With Metal built without fast math and
-  // contraction, the two were equal bit for bit (VK6 record).
-  return kRoundingDemosaicTolerance;
-#endif
-}
-constexpr Tolerance kDevelopTolerance = Uniform(1.0e-4);
-constexpr Tolerance kLensTolerance    = Uniform(5.0e-4);
-/// 1e-5 inside (the DNG warp tolerance of VK5); 8 ulp of a coordinate below 16384 in the border
-/// band, where the bilinear footprint reaches outside the source and a value difference is the
-/// position difference (VK5 record).
-constexpr Tolerance kWarpTolerance    = {1.0e-5, 8.0 * 0x1p-10, 16};
-
-TEST_F(VulkanDevelopTest, BayerRawEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, BayerRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kClippedBayerRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::Bayer2x2);
-  ExpectDevelopEqualsTheReferenceBackend("Bayer NEF", *input, DemosaicTolerance());
+  ExpectDevelopGivesFiniteValues("Bayer NEF", *input);
 }
 
-TEST_F(VulkanDevelopTest, XTransRawEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, XTransRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kXTransRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::XTrans6x6);
-  ExpectDevelopEqualsTheReferenceBackend("X-Trans RAF", *input, DemosaicTolerance());
+  ExpectDevelopGivesFiniteValues("X-Trans RAF", *input);
 }
 
-TEST_F(VulkanDevelopTest, LinearDngEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, LinearDngDevelopsToFiniteValues) {
   const auto input = RequireSample(kLinearDng);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->input_kind, RawInputKind::DebayeredRgb);
-  ExpectDevelopEqualsTheReferenceBackend("linear DNG", *input, kDevelopTolerance);
+  ExpectDevelopGivesFiniteValues("linear DNG", *input);
 }
 
 // ---- Highlight reconstruction
@@ -300,7 +253,7 @@ TEST_F(VulkanDevelopTest, HighlightDevelopOfALinearDngEqualsTheEncodeFunctions) 
   ExpectHighlightDevelopEqualsTheEncodeFunctions("linear DNG", *input);
 }
 
-TEST_F(VulkanDevelopTest, DngWarpOfARealDngEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, DngWarpOfARealDngGivesFiniteValues) {
   // The OpcodeList3 WarpRectilinear of a real DNG on a position ramp of its sensor size (plan
   // section 11): `develop.sensor_unwarped` to `develop.sensor_linear` in the Develop pass.
   const auto dng = LoadEncoded(std::filesystem::path(ALCEDO_CI_RAW_FIXTURE_ROOT) / kWarpDng);
@@ -311,18 +264,14 @@ TEST_F(VulkanDevelopTest, DngWarpOfARealDngEqualsTheReferenceBackend) {
   auto input = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
                                              gpu_dag_test::FullSensor(width, height));
   input.dng_warp_rectilinear = dng->dng_warp_rectilinear;
-  const auto document        = MakeDocument(false);
-  const auto vulkan          = RenderVulkan(document, input);
-  const auto expected        = RenderReference(document, input);
-  ExpectEqualToReference("WarpRectilinear of a real DNG (" +
-                             std::to_string(dng->dng_warp_rectilinear->coefficient_set_count) +
-                             " sets)",
-                         expected, vulkan, width, kWarpTolerance);
+  ExpectFiniteImage("WarpRectilinear of a real DNG (" +
+                        std::to_string(dng->dng_warp_rectilinear->coefficient_set_count) + " sets)",
+                    RenderVulkan(MakeDocument(false), input), width, height);
 }
 
-TEST_F(VulkanDevelopTest, LensCalibrationEqualsTheReferenceBackend) {
-  // A position ramp (R = (x + 0.5) / width, G = (y + 0.5) / height; plan section 11) with the
-  // Lensfun profile of the OpenCL vignetting test: a value difference is a position difference.
+TEST_F(VulkanDevelopTest, LensCalibrationChangesTheImage) {
+  // A position ramp (R = (x + 0.5) / width, G = (y + 0.5) / height; plan section 11) with a
+  // Lensfun profile that has vignetting, distortion, and TCA.
   constexpr std::uint32_t kWidth  = 640;
   constexpr std::uint32_t kHeight = 480;
   auto input = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(kWidth, kHeight),
@@ -350,14 +299,12 @@ TEST_F(VulkanDevelopTest, LensCalibrationEqualsTheReferenceBackend) {
   const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
   ASSERT_TRUE(plan.Contains(GpuPassKind::Lens));
 
-  const auto vulkan   = RenderVulkan(document, input);
-  const auto expected = RenderReference(document, input);
-  const auto without  = RenderVulkan(plain, input);
+  const auto vulkan  = RenderVulkan(document, input);
+  const auto without = RenderVulkan(plain, input);
+  ExpectFiniteImage("lens vignetting, distortion, TCA", vulkan, kWidth, kHeight);
   ASSERT_EQ(vulkan.size(), without.size());
   // The lens stage ran.
   EXPECT_GT(Compare(without, vulkan, Uniform(1.0e-3)).above, 0U);
-  ExpectEqualToReference("lens vignetting, distortion, TCA", expected, vulkan, kWidth,
-                         kLensTolerance);
 }
 
 TEST_F(VulkanDevelopTest, DevelopRecordsIntoOneRecordingWithoutASubmission) {
@@ -561,20 +508,6 @@ TEST_F(VulkanDevelopTest, BayerRawWithoutASavedMethodDevelopsWithLmmse) {
                            RenderVulkan(MakeDocument(hlr, "default"), *input), width, Uniform(0.0),
                            "the LMMSE method");
   }
-}
-
-TEST_F(VulkanDevelopTest, ReferenceBackendDevelopsABayerRawWithRcdForDefaultAndLmmse) {
-  // The reference backend (OpenCL or Metal) has no LMMSE demosaic. Its Bayer default stays RCD,
-  // and a photo with the saved method `lmmse` renders with that default, without an error
-  // (#1282).
-  const auto input = RequireSample(kClippedBayerRaw);
-  ASSERT_NE(input, nullptr);
-  const std::uint32_t width  = DevelopWidth(*input);
-  const auto          legacy = RenderReference(MakeDocument(false, "legacy"), *input);
-  ExpectEqualToReference("default", legacy, RenderReference(MakeDocument(false, "default"), *input),
-                         width, Uniform(0.0), "the Legacy method");
-  ExpectEqualToReference("lmmse", legacy, RenderReference(MakeDocument(false, "lmmse"), *input),
-                         width, Uniform(0.0), "the Legacy method");
 }
 
 TEST(DevelopDemosaicMethodTest, LmmseIsABayerMethodOfTheFullSize) {

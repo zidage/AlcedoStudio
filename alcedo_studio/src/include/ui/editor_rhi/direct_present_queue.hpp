@@ -9,13 +9,13 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <vector>
 
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
 namespace alcedo::editor_rhi {
@@ -64,7 +64,6 @@ class DirectPresentQueue final {
   };
 
   struct SlotNative {
-    EditorBackend             backend           = EditorBackend::Cuda;
     LeaseNativeHandleKind     handle_kind       = LeaseNativeHandleKind::None;
     LeaseWritableResourceKind writable_kind     = LeaseWritableResourceKind::None;
     std::uintptr_t            native_handle     = 0;
@@ -103,7 +102,6 @@ class DirectPresentQueue final {
   };
 
   struct Diagnostics {
-    EditorBackend backend                     = EditorBackend::Cuda;
     std::uint64_t target_generation           = 0;
     std::uint64_t session_epoch               = 0;
     std::uint64_t image_identity              = 0;
@@ -131,9 +129,14 @@ class DirectPresentQueue final {
     bool superseded  = false;
   };
 
-  explicit DirectPresentQueue(EditorBackend backend);
+  /// Whether the producer may write the target of a slot now, without waiting for a display
+  /// frame that still samples it.
+  using WritableIdleQuery = std::function<bool(const SlotNative&)>;
 
-  [[nodiscard]] auto backend() const -> EditorBackend { return backend_; }
+  /// @param writable_idle The idle query of the slot targets. Empty: the query of the lease
+  /// adapter (ProducerWritableIdle). The slot policy tests give a query for targets that have no
+  /// device image.
+  explicit DirectPresentQueue(WritableIdleQuery writable_idle = {});
 
   // Producer: select a write slot (legacy SelectDirectPresentWriteSlot rules).
   // Does not block. When need_create is true, the producer must NoteSizeRequest
@@ -181,11 +184,9 @@ class DirectPresentQueue final {
   // older undisplayed ready frames for that layer are superseded and recycled.
   [[nodiscard]] auto ConsumeNewestReady(FrameRole layer, std::uint64_t session_epoch,
                                         std::uint64_t image_identity) -> std::optional<ReadyFrame>;
-  // Marks a RendererReading slot Available. The render thread must finish GPU
-  // sampling first: OpenCL acquires the same GL texture on the next write, and
-  // destroying the QRhi wrapper is not a GPU wait. CUDA/D3D11 serialize in the
-  // graphics/compute runtime; OpenCL needs an explicit glFinish (see
-  // FinishOpenGlBeforeOpenClSharedTextureReuse).
+  // Marks a RendererReading slot Available. Destroying the QRhi wrapper is not a
+  // GPU wait: Vulkan waits for the frames that sampled the target before the next
+  // write (ProducerAcquireWritable).
   void               CompleteRendererRead(int slot_index);
 
   // Diagnostic: every composed primary frame increments composed_frame_count
@@ -247,9 +248,9 @@ class DirectPresentQueue final {
   [[nodiscard]] auto MatchesSizeRequestLocked(const SizeRequest& request, int slot_index) const
       -> bool;
 
+  WritableIdleQuery            writable_idle_;
   mutable std::mutex           mutex_;
   std::condition_variable      wake_;
-  EditorBackend                backend_;
   // Starts unavailable: producers must not block on WaitForWritableSlot until
   // a visible exposed window publishes consumer availability.
   bool                         consumer_available_          = false;
@@ -273,8 +274,7 @@ class DirectPresentQueue final {
   std::deque<SlotNative>       release_queue_;
 };
 
-// Platform-agnostic slot selection (also used by OpenCL). Mirrors the helpers
-// historically gated behind CUDA-only headers.
+// Platform-agnostic slot selection.
 struct DirectPresentSlotInfo {
   int           width         = 0;
   int           height        = 0;

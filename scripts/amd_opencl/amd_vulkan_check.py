@@ -9,11 +9,12 @@ cannot run a render, so this finds compiler crashes and pipeline errors, not wro
 The pipelines are made by alcedo-vulkan-pipeline-probe (CMake target alcedo_vulkan_pipeline_probe),
 which uses the shader module registry, the pipeline cache and the kernel catalog of the product.
 
-The driver comes from the package that `amd_opencl_check.py fetch <version>` downloads, and goes
-to <repo>/.amd_opencl/vulkan/<version>[-legacy]/ (gitignored). Logs go to .amd_opencl/runs/vulkan/.
+`fetch <version>` downloads the Adrenalin package to <repo>/.amd_opencl/installers/, and
+`extract <version>` puts its Vulkan driver in <repo>/.amd_opencl/vulkan/<version>[-legacy]/
+(both gitignored). Logs go to .amd_opencl/runs/vulkan/.
 
 Typical use:
-  python scripts/amd_opencl/amd_opencl_check.py fetch 26.10.2
+  python scripts/amd_opencl/amd_vulkan_check.py fetch 26.10.2
   python scripts/amd_opencl/amd_vulkan_check.py extract 26.10.2
   cmd /c scripts\\msvc_env.cmd --build build/release --target alcedo_vulkan_pipeline_probe
   python scripts/amd_opencl/amd_vulkan_check.py check
@@ -29,10 +30,16 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
-from amd_opencl_check import DRIVER_BRANCHES, INSTALLERS, REPO, WORK, _seven_zip
-
+REPO = Path(__file__).resolve().parents[2]
+WORK = REPO / ".amd_opencl"
+INSTALLERS = WORK / "installers"
+# Adrenalin ships two driver branches. Display/ (<version>) serves RDNA2 and newer; Display2/
+# (<version>-legacy) serves Polaris, Vega, the Vega iGPU of Ryzen APUs and RDNA1.
+DRIVER_BRANCHES = {"": "Display", "-legacy": "Display2"}
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 VULKAN_DRIVERS = WORK / "vulkan"
 RUNS = WORK / "runs" / "vulkan"
 PROBE_NAME = "alcedo-vulkan-pipeline-probe.exe"
@@ -43,10 +50,35 @@ LIST_NULL_GPUS = "ALL"
 PROCESS_TIMEOUT_SECONDS = 3600
 
 
+def _seven_zip() -> str:
+    for candidate in (shutil.which("7z"), r"C:\Program Files\7-Zip\7z.exe"):
+        if candidate and Path(candidate).exists():
+            return candidate
+    raise SystemExit("7-Zip (7z) is required to extract the driver package")
+
+
+def fetch(version: str) -> None:
+    installer = INSTALLERS / f"adrenalin-{version}.exe"
+    if installer.exists():
+        print(f"{installer} already present")
+        return
+    INSTALLERS.mkdir(parents=True, exist_ok=True)
+    notes = f"https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{version.replace('.', '-')}.html"
+    request = urllib.request.Request(notes, headers={"User-Agent": BROWSER_UA})
+    page = urllib.request.urlopen(request, timeout=120).read().decode("utf-8", "replace")
+    links = sorted(set(re.findall(r"https://drivers\.amd\.com/[^\"' <>]+\.exe", page)))
+    if not links:
+        raise SystemExit(f"no driver download link on {notes}")
+    print(f"downloading {links[0]} (about 1.6 GB)")
+    request = urllib.request.Request(links[0], headers={"User-Agent": BROWSER_UA, "Referer": "https://www.amd.com/"})
+    with urllib.request.urlopen(request, timeout=3600) as response, open(installer, "wb") as out:
+        shutil.copyfileobj(response, out, length=8 << 20)
+
+
 def extract(version: str) -> None:
     installer = INSTALLERS / f"adrenalin-{version}.exe"
     if not installer.exists():
-        raise SystemExit(f"{installer} is absent; run: amd_opencl_check.py fetch {version}")
+        raise SystemExit(f"{installer} is absent; run: amd_vulkan_check.py fetch {version}")
     for suffix, folder in DRIVER_BRANCHES.items():
         target = VULKAN_DRIVERS / f"{version}{suffix}"
         if (target / "amdvlk64.dll").exists():
@@ -178,6 +210,8 @@ def check(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    fetch_parser = sub.add_parser("fetch", help="download an Adrenalin package")
+    fetch_parser.add_argument("version", help="Adrenalin version, for example 26.10.2")
     extract_parser = sub.add_parser("extract", help="extract the Vulkan driver of a fetched Adrenalin package")
     extract_parser.add_argument("version", help="Adrenalin version, for example 26.10.2")
     check_parser = sub.add_parser("check", help="create every catalog pipeline on the null devices")
@@ -187,6 +221,9 @@ def main() -> int:
                               "(default: the folder the probe finds)")
     check_parser.add_argument("--probe", help=f"path of {PROBE_NAME}")
     args = parser.parse_args()
+    if args.command == "fetch":
+        fetch(args.version)
+        return 0
     if args.command == "extract":
         extract(args.version)
         return 0

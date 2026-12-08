@@ -3,8 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The AI Denoise model run in the renderer (integration plan, DN6, DN10): a test platform through
-// the CUDA, OpenCL, and Metal renderers, and the FP16 graph on the platform of the build (DirectML
-// on Windows, Core ML on the Neural Engine on macOS) with a RAW file.
+// the Vulkan renderer, and the FP16 graph on the platform of the build (DirectML on Windows, Core
+// ML on the Neural Engine on macOS) with a RAW file.
 
 #include <gtest/gtest.h>
 
@@ -37,19 +37,9 @@
 #include "edit/runtime/render_progress.hpp"
 #include "image/image_buffer.hpp"
 #include "support/render_snapshot_source.hpp"
-#ifdef HAVE_CUDA
-#include <cuda_runtime.h>
-
-#include "edit/runtime/cuda/cuda_product_renderer.hpp"
-#endif
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_renderer.hpp"
-#include "opencl/opencl_runtime.hpp"
-#endif
 #include "../support/default_document_with_method.hpp"
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
+#include "../edit/runtime/vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
@@ -440,33 +430,6 @@ void VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform() {
   EXPECT_EQ(session->Stats().denoise_runs, 5U);
 }
 
-#ifdef HAVE_CUDA
-auto HasCudaDevice() -> bool {
-  int count = 0;
-  return ::cudaGetDeviceCount(&count) == cudaSuccess && count > 0;
-}
-
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<CudaRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnDirectMlOnCuda) {
-  if (!HasCudaDevice()) GTEST_SKIP() << "No CUDA device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<CudaRenderer>();
-}
-#endif
-
 // DN7: on Windows the executors are in the EditPipeline DLL, which has its own copy of the
 // process session. The graph locator that the application sets through
 // PipelineExecutor::ProcessAiDenoiseSession() must reach the session of the executors.
@@ -483,57 +446,24 @@ TEST(AiDenoiseRenderTest, ExecutorsUseTheSessionWhoseGraphLocatorTheApplicationS
   process->SetGraphLocator({});
 }
 
-#ifdef HAVE_OPENCL
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<OpenClRenderer>();
+// The Vulkan context of the run, with the validation layer, for each case on Vulkan.
+using AiDenoiseVulkanRenderTest = vulkan_workspace_test::VulkanWorkspaceFixture;
+
+TEST_F(AiDenoiseVulkanRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutput) {
+  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<OpenClRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, ModelErrorIsTheRenderErrorWithItsKind) {
+  VerifyModelErrorIsTheRenderErrorWithItsKind<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<OpenClRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, RenderThatReadsTheRawReportsItsStepsInOrder) {
+  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<VulkanRenderer>();
 }
 
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnDirectMlOnOpenCl) {
-  if (!TryInitializeOpenClRuntime()) GTEST_SKIP() << "No OpenCL device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<OpenClRenderer>();
+TEST_F(AiDenoiseVulkanRenderTest, RawPhotoRendersWithTheFp16GraphOfThePlatform) {
+  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<VulkanRenderer>();
 }
-#endif
-
-#ifdef HAVE_METAL
-auto HasMetalDevice() -> bool {
-  try {
-    return BindSystemDefaultMetalPresentationDevice() != nullptr;
-  } catch (...) {
-    return false;
-  }
-}
-
-TEST(AiDenoiseRenderTest, FullSizeRenderWithTheSwitchOnRendersTheModelOutputOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyFullSizeRenderWithTheSwitchOnRendersTheModelOutput<MetalRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, ModelErrorIsTheRenderErrorWithItsKindOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyModelErrorIsTheRenderErrorWithItsKind<MetalRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RenderThatReadsTheRawReportsItsStepsInOrderOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyRenderThatReadsTheRawReportsItsStepsInOrder<MetalRenderer>();
-}
-
-TEST(AiDenoiseRenderTest, RawPhotoRendersWithTheFp16GraphOnCoreMlOnMetal) {
-  if (!HasMetalDevice()) GTEST_SKIP() << "No Metal device available.";
-  VerifyRawPhotoRendersWithTheFp16GraphOfThePlatform<MetalRenderer>();
-}
-#endif
 
 }  // namespace
 }  // namespace alcedo

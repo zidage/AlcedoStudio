@@ -186,14 +186,6 @@ void FinalDisplayFrameTapSink::SubmitHostFrame(const ViewerFrame& frame) {
   }
 }
 
-#ifdef HAVE_METAL
-void FinalDisplayFrameTapSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
-  if (auto* sink = downstream_sink()) {
-    sink->SubmitMetalFrame(frame);
-  }
-}
-#endif
-
 void FinalDisplayFrameTapSink::ObserveFrameSubmission(const FrameCompletionSubmission& submission) {
   std::lock_guard<std::mutex> lock(mutex_);
   bound_submission_       = submission;

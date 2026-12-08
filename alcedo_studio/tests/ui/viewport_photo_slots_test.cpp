@@ -5,17 +5,13 @@
 /// @file viewport_photo_slots_test.cpp
 /// @brief #1326 step 2: the photo slots of EditorViewportItem.
 ///
-/// The regions of the slot arrangements, and the routing of each slot: the frame sink of a slot
-/// writes into the present queue of its slot only, a new image session of one slot drops only the
-/// frames of that slot, and the presented geometry, render-reference size, and render region
-/// belong to the slot. The frames go through the production DirectFrameSink and DirectPresentQueue
-/// with shared CUDA targets whose native handles the test publishes, as the render thread does.
+/// The regions of the slot arrangements, the view mapping of each slot, and the per-slot state of
+/// the viewport: the render region of a slot sink and the slot layout.
 
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 #include <gtest/gtest.h>
 
-#include <QSignalSpy>
 #include <cmath>
 #include <limits>
 
@@ -24,10 +20,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
-#include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
-#include "ui/editor_rhi/frame_presentation_lease.hpp"
 
 namespace alcedo::editor_rhi {
 namespace {
@@ -218,132 +211,14 @@ TEST(ViewportSlotRegions, EmptyTargetHasNoRegion) {
   EXPECT_TRUE(ComputeViewportSlotRegions(QSize(40, 0), layout).empty());
 }
 
-constexpr std::uint64_t kImageA = 42;
-constexpr std::uint64_t kEpochA = 1;
-constexpr std::uint64_t kImageB = 77;
-constexpr std::uint64_t kEpochB = 5;
-constexpr int           kWidth  = 64;
-constexpr int           kHeight = 48;
-
-class ViewportPhotoSlotRoutingTest : public ::testing::Test {
+class ViewportPhotoSlotStateTest : public ::testing::Test {
  protected:
-  void SetUp() override {
-    // Shared targets (CUDA) are the path that maps a write target of a slot queue.
-    SetActiveEditorBackend(EditorBackend::Cuda);
-    viewport_ = std::make_unique<EditorViewportItem>();
-    viewport_->setPhotoSlotImageIdentity(0, kImageA);
-    viewport_->setPhotoSlotSessionEpoch(0, kEpochA);
-    viewport_->setPhotoSlotImageIdentity(1, kImageB);
-    viewport_->setPhotoSlotSessionEpoch(1, kEpochB);
-    // Stands in for EditorViewportRenderer::synchronize() on a shown window.
-    viewport_->resumePresentation();
-    for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
-      Queue(slot).SetConsumerAvailable(true);
-    }
-  }
-
-  auto Queue(int slot) -> DirectPresentQueue& { return *viewport_->photoSlotQueue(slot); }
-
-  /// Publish a target of the slot queue as the render thread does after a size request.
-  void PublishTarget(int slot, std::uintptr_t native_handle) {
-    const auto epoch    = viewport_->photoSlotSessionEpoch(slot);
-    const auto image    = viewport_->photoSlotImageIdentity(slot);
-    const auto prepared = Queue(slot).PrepareWrite(kWidth, kHeight, epoch, image);
-    ASSERT_TRUE(prepared.ok);
-    DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
-    native.native_handle     = native_handle;
-    native.writable_resource = native_handle + 1;
-    ASSERT_TRUE(
-        Queue(slot).PublishCreatedSlot(prepared.slot_index, kWidth, kHeight, native, epoch, image));
-  }
-
-  /// One quality frame of @p request_id through the frame sink of @p slot: bind, size, map,
-  /// write, unmap, and notify, as FramePresenter does.
-  void PresentFrame(int slot, std::uint64_t request_id, Extent2D reference) {
-    auto&                     sink = *viewport_->photoSlotFrameSink(slot);
-    FrameCompletionSubmission submission;
-    submission.metadata.frame_role              = FrameRole::QualityBase;
-    submission.metadata.presentation_request_id = request_id;
-    submission.metadata.session_epoch           = viewport_->photoSlotSessionEpoch(slot);
-    submission.metadata.image_identity          = viewport_->photoSlotImageIdentity(slot);
-    submission.mode                             = FramePresentationMode::FullFrame;
-    submission.geometry.render_extent           = {kWidth, kHeight};
-    submission.geometry.full_reference_extent   = reference;
-    sink.BindFrameSubmission(submission);
-    sink.EnsureSize(kWidth, kHeight);
-    const auto mapping = sink.MapResourceForWrite(FrameMemoryDomain::CudaDevice);
-    ASSERT_TRUE(static_cast<bool>(mapping)) << "slot " << slot;
-    sink.UnmapResource();
-    sink.NotifyFrameReady(submission);
-  }
+  void SetUp() override { viewport_ = std::make_unique<EditorViewportItem>(); }
 
   std::unique_ptr<EditorViewportItem> viewport_;
 };
 
-TEST_F(ViewportPhotoSlotRoutingTest, SlotSinkPresentsOnlyIntoTheQueueOfItsSlot) {
-  EXPECT_EQ(viewport_->photoSlotFrameSink(0), viewport_->frameSink());
-  EXPECT_EQ(viewport_->photoSlotFrameSink(1)->photo_slot(), 1);
-  EXPECT_NE(viewport_->photoSlotQueue(1), viewport_->present_queue());
-  PublishTarget(1, 0x2000);
-  QSignalSpy slot_size_spy(viewport_.get(), &EditorViewportItem::photoSlotTargetSizeRequested);
-  QSignalSpy editor_size_spy(viewport_.get(), &EditorViewportItem::targetSizeRequested);
-  QSignalSpy slot_geometry_spy(viewport_.get(), &EditorViewportItem::PresentedFrameGeometryChanged);
-  QSignalSpy mask_geometry_spy(viewport_.get(), &EditorViewportItem::PresentedMaskGeometryChanged);
-
-  PresentFrame(1, 9, {640, 480});
-
-  EXPECT_TRUE(Queue(1).HasReadyFrame());
-  EXPECT_FALSE(Queue(0).HasReadyFrame());
-  const auto frame = Queue(1).ConsumeNewestReady(FrameRole::QualityBase, kEpochB, kImageB);
-  ASSERT_TRUE(frame.has_value());
-  EXPECT_EQ(frame->slot.preview_metadata.presentation_request_id, 9u);
-  EXPECT_EQ(frame->slot.native.native_handle, 0x2000u);
-  // The size and geometry of the frame belong to slot 1, not to the editor slot.
-  ASSERT_EQ(slot_size_spy.count(), 1);
-  EXPECT_EQ(slot_size_spy.at(0).at(0).toInt(), 1);
-  EXPECT_EQ(slot_size_spy.at(0).at(1).toInt(), kWidth);
-  EXPECT_EQ(slot_size_spy.at(0).at(2).toInt(), kHeight);
-  EXPECT_EQ(editor_size_spy.count(), 0);
-  ASSERT_EQ(slot_geometry_spy.count(), 1);
-  EXPECT_EQ(slot_geometry_spy.at(0).at(0).toInt(), 1);
-  EXPECT_EQ(mask_geometry_spy.count(), 0);
-  EXPECT_EQ(viewport_->presentedFrameGeometry(1).full_reference_extent, (Extent2D{640, 480}));
-  EXPECT_TRUE(viewport_->presentedMaskGeometry().full_reference_extent.Empty());
-}
-
-TEST_F(ViewportPhotoSlotRoutingTest, NewSessionOfOneSlotDropsOnlyTheFramesOfThatSlot) {
-  PublishTarget(0, 0x1000);
-  PublishTarget(1, 0x2000);
-  PresentFrame(0, 3, {640, 480});
-  PresentFrame(1, 4, {800, 600});
-  ASSERT_TRUE(Queue(0).HasReadyFrame());
-  ASSERT_TRUE(Queue(1).HasReadyFrame());
-  QSignalSpy editor_epoch_spy(viewport_.get(), &EditorViewportItem::SessionEpochChanged);
-  QSignalSpy editor_image_spy(viewport_.get(), &EditorViewportItem::ImageIdentityChanged);
-
-  // Slot 1 opens another image.
-  viewport_->setPhotoSlotImageIdentity(1, kImageB + 1);
-  viewport_->setPhotoSlotSessionEpoch(1, kEpochB + 1);
-
-  EXPECT_FALSE(Queue(1).HasReadyFrame());
-  EXPECT_FALSE(
-      Queue(1).ConsumeNewestReady(FrameRole::QualityBase, kEpochB + 1, kImageB + 1).has_value());
-  EXPECT_TRUE(viewport_->presentedFrameGeometry(1).full_reference_extent.Empty());
-  // The editor slot keeps its frame, its geometry, and its session.
-  const auto frame = Queue(0).ConsumeNewestReady(FrameRole::QualityBase, kEpochA, kImageA);
-  ASSERT_TRUE(frame.has_value());
-  EXPECT_EQ(frame->slot.preview_metadata.presentation_request_id, 3u);
-  EXPECT_EQ(viewport_->presentedMaskGeometry().full_reference_extent, (Extent2D{640, 480}));
-  EXPECT_EQ(viewport_->sessionEpoch(), kEpochA);
-  EXPECT_EQ(viewport_->imageIdentity(), kImageA);
-  EXPECT_EQ(editor_epoch_spy.count(), 0);
-  EXPECT_EQ(editor_image_spy.count(), 0);
-}
-
-TEST_F(ViewportPhotoSlotRoutingTest, SlotSinkReportsTheRenderRegionOfItsSlot) {
+TEST_F(ViewportPhotoSlotStateTest, SlotSinkReportsTheRenderRegionOfItsSlot) {
   ViewerViewState state;
   state.snapshot.viewport_render_region_cache =
       ViewportRenderRegion{10, 20, 0.5f, 0.25f, 640, 480, 320, 120};
@@ -365,7 +240,7 @@ TEST_F(ViewportPhotoSlotRoutingTest, SlotSinkReportsTheRenderRegionOfItsSlot) {
   EXPECT_TRUE(viewport_->photoSlotFrameSink(1)->GetViewportRenderRegion().has_value());
 }
 
-TEST_F(ViewportPhotoSlotRoutingTest, SlotLayoutIsViewportStateThatStartsAsSingle) {
+TEST_F(ViewportPhotoSlotStateTest, SlotLayoutIsViewportStateThatStartsAsSingle) {
   EXPECT_EQ(viewport_->photoSlotLayout(), ViewportSlotLayout{});
   ViewportSlotLayout layout;
   layout.arrangement      = ViewportSlotArrangement::Divider;

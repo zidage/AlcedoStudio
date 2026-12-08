@@ -56,27 +56,11 @@
 #include "type/type.hpp"
 #include "utils/cache/lru_cache.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_METAL
-#include "image/metal_image.hpp"
-#endif
 
 namespace alcedo {
 
 namespace {
 using namespace std::chrono_literals;
-
-auto MetalAvailable() -> bool {
-#ifdef HAVE_METAL
-  auto* device = MTL::CreateSystemDefaultDevice();
-  if (device == nullptr) {
-    return false;
-  }
-  device->release();
-  return true;
-#else
-  return false;
-#endif
-}
 
 static uint64_t HashBytesFnv1a64(const uint8_t* data, size_t size) {
   // FNV-1a 64-bit
@@ -965,84 +949,6 @@ TEST_F(ThumbnailServiceTests, DISABLED_GenerateThumbnailAndCallbacks) {
   EXPECT_EQ(no_pin_guard->pin_count_, 0);
 }
 
-TEST_F(ThumbnailServiceTests, MetalGeometryPipelineThumbnailStillRenders) {
-#ifndef HAVE_METAL
-  GTEST_SKIP() << "Metal is not enabled in this build.";
-#else
-  if (!MetalAvailable()) {
-    GTEST_SKIP() << "Metal device is unavailable in this environment.";
-  }
-
-  const auto raw_path =
-      std::filesystem::path(TEST_IMG_PATH) / "raw" / "still_life" / "DSC_2674.NEF";
-  if (!std::filesystem::exists(raw_path)) {
-    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
-  }
-
-  ProjectService             project(db_path_, meta_path_);
-  auto                       fs_service = project.GetSleeveService();
-  auto                       img_pool   = project.GetImagePoolService();
-  auto                       import_pipelines = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-
-  std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-  std::promise<ImportResult> final_result;
-  auto                       final_result_future = final_result.get_future();
-  import_job->on_finished_                       = [&final_result](const ImportResult& result) {
-    final_result.set_value(result);
-  };
-
-  import_job = import_service.ImportToFolder({raw_path}, L"", {}, import_job);
-  ASSERT_NE(import_job, nullptr);
-  ASSERT_EQ(final_result_future.wait_for(60s), std::future_status::ready);
-
-  const auto import_result = final_result_future.get();
-  ASSERT_EQ(import_result.imported_, 1u);
-  ASSERT_EQ(import_result.failed_, 0u);
-  ASSERT_NE(import_job->import_log_, nullptr);
-
-  const auto snapshot = import_job->import_log_->Snapshot();
-  ASSERT_EQ(snapshot.created_.size(), 1u);
-
-  import_service.SyncImports(snapshot, L"");
-  project.GetSleeveService()->Sync();
-  project.GetImagePoolService()->SyncWithStorage();
-  project.SaveProject(meta_path_);
-
-  const auto element_id       = snapshot.created_.front().element_id_;
-  const auto image_id         = snapshot.created_.front().image_id_;
-
-  auto       pipeline_service = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  // Model the editor: hold the lease, crop its document, and publish it as the committed state.
-  auto       lease            = pipeline_service->AcquireEditorLease(element_id);
-  ASSERT_NE(lease.document_, nullptr);
-  lease.document_->Geometry().SetCropRect({0.10f, 0.10f, 0.65f, 0.60f});
-  const auto head = lease.graph_.GetActiveVersionRef().head_commit_hash;
-  pipeline_service->PublishCommitted(PipelineGraphSnapshot::Committed(
-      lease.document_->Freeze(), element_id, PipelineLineageId::Next(), head,
-      lease.graph_.ChainHashForHead(head)));
-
-  ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
-  auto             guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id);
-  pipeline_service->ReleaseEditorLease(element_id);
-
-  ASSERT_NE(guard, nullptr);
-  ASSERT_NE(guard->thumbnail_buffer_, nullptr);
-
-  auto* buffer = guard->thumbnail_buffer_.get();
-  if (!buffer->cpu_data_valid_ && buffer->gpu_data_valid_) {
-    ASSERT_NO_THROW(buffer->SyncToCPU());
-  }
-  ASSERT_TRUE(buffer->cpu_data_valid_);
-  const cv::Mat& mat = buffer->GetCPUData();
-  ASSERT_FALSE(mat.empty());
-  EXPECT_EQ(mat.type(), CV_8UC4);
-  EXPECT_LE(std::max(mat.cols, mat.rows), 1024);
-#endif
-}
-
 TEST_F(ThumbnailServiceTests, ThumbnailRenderUsesInjectedRawMetadataForDng) {
   const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
   if (!std::filesystem::exists(raw_path)) {
@@ -1265,15 +1171,6 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
       << "a thumbnail render must not end the editor lease";
   // The render ran on the service's own batch executors: the editor executor never created a
   // batch renderer.
-#ifdef HAVE_CUDA
-  EXPECT_EQ(editor_executor->DebugCudaBatchRenderer(), nullptr);
-#endif
-#ifdef HAVE_METAL
-  EXPECT_EQ(editor_executor->DebugMetalBatchRenderer(), nullptr);
-#endif
-#ifdef HAVE_OPENCL
-  EXPECT_EQ(editor_executor->DebugOpenClBatchRenderer(), nullptr);
-#endif
 
   thumbnail_service.ReleaseThumbnail(ThumbnailCacheKey{element_id, ThumbnailResolution::k256});
   pipeline_service->ReleaseEditorLease(element_id);

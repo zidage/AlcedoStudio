@@ -3,8 +3,9 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The Vulkan start check in a child process (#1302): the evaluation of a child run, the saved
-// pass, the start override of a failure, and the child run itself with a shell child. The checks
-// with alcedo-gpu-check on the GPU are in VulkanStartCheckGpuTest.
+// pass, a failure that stores nothing (#1409), the removal of the start override of older
+// versions, and the child run itself with a shell child. The checks with alcedo-gpu-check on the
+// GPU are in VulkanStartCheckGpuTest.
 
 #include "ui/editor_rhi/vulkan_start_check.hpp"
 
@@ -17,8 +18,7 @@
 #include <optional>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend.hpp"
-#include "ui/editor_rhi/editor_backend_start_override.hpp"
+#include "ui/editor_rhi/gpu_driver_identity.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
 #if defined(_WIN32)
@@ -114,20 +114,6 @@ TEST(VulkanStartCheckRunTest, TimeLimitAndSignalAndStartFailureFail) {
             "the check program cannot start: the program is missing: alcedo-gpu-check");
 }
 
-TEST(VulkanStartCheckRuleTest, OnlyAVulkanChoiceWithAFallbackRunsTheCheck) {
-  EXPECT_TRUE(VulkanStartCheckApplies(
-      EditorBackendStartChoice{EditorBackend::Vulkan, EditorBackendSource::Default,
-                               EditorBackend::OpenCl}));
-  // --editor-backend=vulkan has no fallback.
-  EXPECT_FALSE(VulkanStartCheckApplies(
-      EditorBackendStartChoice{EditorBackend::Vulkan, EditorBackendSource::CommandLine,
-                               std::nullopt}));
-  // An active start override starts on the fallback backend.
-  EXPECT_FALSE(VulkanStartCheckApplies(
-      EditorBackendStartChoice{EditorBackend::OpenCl, EditorBackendSource::StartOverride,
-                               std::nullopt}));
-}
-
 TEST(VulkanStartCheckRuleTest, APassHoldsForItsDriverAndApplicationVersion) {
   const VulkanStartCheckPass pass{kDriver, kAppVersion, "RTX 3080", "566.36.0.0", 812};
   EXPECT_TRUE(IsVulkanStartCheckPassSaved(pass, kDriver, kAppVersion));
@@ -190,10 +176,12 @@ TEST_F(VulkanStartCheckSettingsTest, SavedPassStartsNoChild) {
   EXPECT_EQ(result.state, VulkanStartCheckResult::State::Saved);
   EXPECT_EQ(result.device, "RTX 3080");
   EXPECT_EQ(result.elapsed_ms, 0);
-  EXPECT_FALSE(ReadVulkanStartOverride(*settings_).has_value());
+  EXPECT_TRUE(settings_->allKeys().filter(QStringLiteral("vulkanStartOverride")).isEmpty());
 }
 
-TEST_F(VulkanStartCheckSettingsTest, FailureWritesTheStartOverrideAndRemovesThePass) {
+// A failure gives the detail of the record start_check_failed, removes the saved pass, and stores
+// nothing else (#1409): the next start runs the check again and no start moves to another backend.
+TEST_F(VulkanStartCheckSettingsTest, FailureGivesTheRecordAndStoresNoOverride) {
   // A pass of the old driver; the new driver runs the check again.
   WriteVulkanStartCheckPass(*settings_,
                             VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
@@ -201,16 +189,75 @@ TEST_F(VulkanStartCheckSettingsTest, FailureWritesTheStartOverrideAndRemovesTheP
   ASSERT_EQ(result.state, VulkanStartCheckResult::State::Failed);
   EXPECT_NE(result.reason.find("the program is missing"), std::string::npos) << result.reason;
   EXPECT_FALSE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_TRUE(settings_->allKeys().isEmpty()) << settings_->allKeys().join(u',').toStdString();
 
-  const auto stored = ReadVulkanStartOverride(*settings_);
-  ASSERT_TRUE(stored.has_value());
-  EXPECT_EQ(stored->category, ErrorCategoryToken(ErrorCategory::StartCheckFailed));
-  EXPECT_EQ(stored->detail, result.detail);
-  EXPECT_EQ(stored->driver_identity, kNewDriver);
-  EXPECT_EQ(stored->app_version, kAppVersion);
-  // The override is the saved failure: the next start with these values uses the fallback.
-  EXPECT_EQ(ResolveVulkanStartOverride(*settings_, kNewDriver, kAppVersion).state,
-            VulkanStartOverrideState::Active);
+  const ErrorRecord record = MakeErrorRecord(ErrorCategory::StartCheckFailed, result.detail);
+  EXPECT_EQ(record.scope, ErrorScope::Backend);
+  EXPECT_FALSE(record.retry_possible);
+  EXPECT_NE(record.detail.find("Vulkan start check failed: the check program cannot start"),
+            std::string::npos)
+      << record.detail;
+
+  // The next start with the same values runs the check again.
+  const auto again = RunVulkanStartCheck(*settings_, MissingProgram(), kNewDriver, kAppVersion);
+  EXPECT_EQ(again.state, VulkanStartCheckResult::State::Failed);
+}
+
+// The start removes the start override of an older version (#1300, #1409) and leaves the other
+// settings alone.
+TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheStartOverrideOfAnOlderVersion) {
+  EXPECT_FALSE(RemoveRetiredVulkanStartOverride(*settings_));
+  settings_->setValue(QStringLiteral("gpu/vulkanStartOverride/category"),
+                      QStringLiteral("device_lost"));
+  settings_->setValue(QStringLiteral("gpu/vulkanStartOverride/detail"), QStringLiteral("lost"));
+  settings_->setValue(QStringLiteral("gpu/vulkanStartOverride/driverIdentity"),
+                      QString::fromLatin1(kDriver));
+  settings_->setValue(QStringLiteral("gpu/vulkanStartOverride/appVersion"),
+                      QString::fromLatin1(kAppVersion));
+  WriteVulkanStartCheckPass(*settings_,
+                            VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
+
+  EXPECT_TRUE(RemoveRetiredVulkanStartOverride(*settings_));
+  EXPECT_TRUE(settings_->allKeys().filter(QStringLiteral("vulkanStartOverride")).isEmpty());
+  EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_FALSE(RemoveRetiredVulkanStartOverride(*settings_));
+}
+
+// The start removes the Vulkan session marker of an older version (#1303, #1410) and leaves the
+// other settings alone.
+TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheSessionKeysOfAnOlderVersion) {
+  EXPECT_FALSE(RemoveRetiredVulkanSessionKeys(*settings_));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/driverIdentity"),
+                      QString::fromLatin1(kDriver));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/appVersion"),
+                      QString::fromLatin1(kAppVersion));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/startedAt"),
+                      QStringLiteral("2026-12-01T09:30:00Z"));
+  settings_->setValue(QStringLiteral("gpu/vulkanSessionMarker/processId"), 4242);
+  WriteVulkanStartCheckPass(*settings_,
+                            VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
+
+  EXPECT_TRUE(RemoveRetiredVulkanSessionKeys(*settings_));
+  EXPECT_TRUE(settings_->allKeys().filter(QStringLiteral("vulkanSessionMarker")).isEmpty());
+  EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_FALSE(RemoveRetiredVulkanSessionKeys(*settings_));
+}
+
+// The start removes the backend choice of Settings > Acceleration of an older version (#1417) and
+// leaves the other settings alone.
+TEST_F(VulkanStartCheckSettingsTest, StartRemovesTheBackendChoiceOfAnOlderVersion) {
+  EXPECT_FALSE(RemoveRetiredBackendChoice(*settings_));
+  settings_->setValue(QStringLiteral("gpu/acceleratorBackend"), QStringLiteral("opencl"));
+  settings_->setValue(QStringLiteral("gpu/acceleratorWarningAcknowledged"), QStringLiteral("w1"));
+  WriteVulkanStartCheckPass(*settings_,
+                            VulkanStartCheckPass{kDriver, kAppVersion, "RTX 3080", "566.36", 812});
+
+  EXPECT_TRUE(RemoveRetiredBackendChoice(*settings_));
+  EXPECT_FALSE(settings_->contains(QStringLiteral("gpu/acceleratorBackend")));
+  EXPECT_EQ(settings_->value(QStringLiteral("gpu/acceleratorWarningAcknowledged")).toString(),
+            QStringLiteral("w1"));
+  EXPECT_TRUE(ReadVulkanStartCheckPass(*settings_).has_value());
+  EXPECT_FALSE(RemoveRetiredBackendChoice(*settings_));
 }
 
 // ---- The child run with a shell child

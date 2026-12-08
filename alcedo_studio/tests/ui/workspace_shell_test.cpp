@@ -26,15 +26,6 @@
 #include "app/editor_session_types.hpp"
 #include "ui/main_qml_test_fixture.hpp"
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime_api.h>
-#endif
-#ifdef HAVE_OPENCL
-#include <CL/cl.h>
-
-#include "opencl/opencl_context.hpp"
-#endif
-
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -51,7 +42,6 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/view_transform_controller.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
@@ -1004,28 +994,6 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
           }
         }
         bool copied = false;
-#ifdef HAVE_CUDA
-        if (mapping.memory_domain == alcedo::FrameMemoryDomain::CudaDevice &&
-            mapping.target_type == alcedo::FrameWriteTargetType::CudaArray) {
-          const auto result =
-              cudaMemcpy2DToArray(reinterpret_cast<cudaArray_t>(mapping.image_array), 0, 0,
-                                  pixels.data(), static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(h), cudaMemcpyHostToDevice);
-          copied = result == cudaSuccess;
-        }
-#endif
-#ifdef HAVE_OPENCL
-        if (mapping.memory_domain == alcedo::FrameMemoryDomain::OpenClDevice &&
-            mapping.target_type == alcedo::FrameWriteTargetType::OpenClImage) {
-          const size_t origin[] = {0, 0, 0};
-          const size_t region[] = {static_cast<size_t>(w), static_cast<size_t>(h), 1};
-          copied                = clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(),
-                                                      reinterpret_cast<cl_mem>(mapping.data), CL_TRUE, origin,
-                                                      region, static_cast<size_t>(w) * sizeof(float) * 4u, 0,
-                                                      pixels.data(), 0, nullptr, nullptr) == CL_SUCCESS;
-        }
-#endif
         sink->UnmapResource();
         if (!copied) {
           return false;

@@ -11,7 +11,6 @@ package_out_dir="${repo_root}/build/macos-release/package"
 bundle_name="AlcedoStudio"
 jobs="8"
 qt_prefix=""
-require_metal_assets=1
 require_vulkan_assets=1
 codesign_identity="-"
 codesign_options=""
@@ -40,7 +39,6 @@ Options:
   --codesign-timestamp       Request a trusted timestamp when signing
   --no-codesign              Disable bundle signing
   --jobs N                   Parallel build jobs (default: 8)
-  --skip-metal-asset-check   Do not require Metal metallib assets in verification
   --skip-vulkan-asset-check  Do not require MoltenVK and the Vulkan kernels in verification
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
@@ -100,10 +98,6 @@ while [[ $# -gt 0 ]]; do
     --jobs)
       jobs="$2"
       shift 2
-      ;;
-    --skip-metal-asset-check)
-      require_metal_assets=0
-      shift
       ;;
     --skip-vulkan-asset-check)
       require_vulkan_assets=0
@@ -310,9 +304,6 @@ verify_args=(
   --bundle-name "$bundle_name"
   ${film_print_verify_args[@]+"${film_print_verify_args[@]}"}
 )
-if [[ "$require_metal_assets" -eq 0 ]]; then
-  verify_args+=(--skip-metal-asset-check)
-fi
 if [[ "$require_vulkan_assets" -eq 0 ]]; then
   verify_args+=(--skip-vulkan-asset-check)
 fi
@@ -346,9 +337,6 @@ if [[ -d "$staging_root" ]]; then
       --bundle-name "$bundle_name"
       ${film_print_verify_args[@]+"${film_print_verify_args[@]}"}
     )
-    if [[ "$require_metal_assets" -eq 0 ]]; then
-      staged_verify_args+=(--skip-metal-asset-check)
-    fi
     if [[ "$require_vulkan_assets" -eq 0 ]]; then
       staged_verify_args+=(--skip-vulkan-asset-check)
     fi
@@ -363,9 +351,6 @@ package_verify_dir="${package_out_dir}/_package_verify"
 rm -rf "$package_verify_dir"
 mkdir -p "${package_verify_dir}/zip" "${package_verify_dir}/dmg"
 package_verify_args=(--bundle-name "$bundle_name" ${film_print_verify_args[@]+"${film_print_verify_args[@]}"})
-if [[ "$require_metal_assets" -eq 0 ]]; then
-  package_verify_args+=(--skip-metal-asset-check)
-fi
 if [[ "$require_vulkan_assets" -eq 0 ]]; then
   package_verify_args+=(--skip-vulkan-asset-check)
 fi

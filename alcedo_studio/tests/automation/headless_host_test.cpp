@@ -71,7 +71,7 @@ TEST(HeadlessHostTest, CreateOptionTakesFolderAndName) {
   QString             error;
 
   ASSERT_TRUE(ParseHeadlessHostOptions({"--headless", "--create", "D:/Photos", "trip", "--session",
-                                        "ci", "--viewport", "1280x720", "--editor-backend=cuda"},
+                                        "ci", "--viewport", "1280x720"},
                                        &options, &error))
       << error.toStdString();
   EXPECT_EQ(options.create_folder, QStringLiteral("D:/Photos"));
@@ -79,28 +79,17 @@ TEST(HeadlessHostTest, CreateOptionTakesFolderAndName) {
   EXPECT_EQ(options.session_name, QStringLiteral("ci"));
   EXPECT_EQ(options.viewport_width, 1280);
   EXPECT_EQ(options.viewport_height, 720);
-  ASSERT_TRUE(options.editor_backend.has_value());
-  EXPECT_EQ(*options.editor_backend, editor_rhi::EditorBackend::Cuda);
 }
 
-// Phase VK17 of #1036: export and thumbnails on Vulkan; no other value is a batch backend.
-TEST(HeadlessHostTest, BatchBackendOptionAcceptsVulkanOnly) {
-  HeadlessHostOptions options;
-  QString             error;
-  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd", "--batch-backend", "Vulkan"},
-                                       &options, &error))
-      << error.toStdString();
-  ASSERT_TRUE(options.batch_backend.has_value());
-  EXPECT_EQ(*options.batch_backend, AcceleratorBackendPreference::Vulkan);
-
-  HeadlessHostOptions none;
-  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd"}, &none, &error));
-  EXPECT_FALSE(none.batch_backend.has_value());
-
-  HeadlessHostOptions opencl;
-  EXPECT_FALSE(ParseHeadlessHostOptions({"--project", "a.alcd", "--batch-backend=opencl"}, &opencl,
-                                        &error));
-  EXPECT_EQ(error, QStringLiteral("--batch-backend must be vulkan"));
+// Vulkan is the only backend (#1417): the backend options of older versions are unknown options.
+TEST(HeadlessHostTest, BackendOptionsAreRejected) {
+  for (const QString& option :
+       {QStringLiteral("--editor-backend=vulkan"), QStringLiteral("--batch-backend=vulkan")}) {
+    HeadlessHostOptions options;
+    QString             error;
+    EXPECT_FALSE(ParseHeadlessHostOptions({"--project", "a.alcd", option}, &options, &error));
+    EXPECT_EQ(error, QStringLiteral("unknown option '%1'").arg(option));
+  }
 }
 
 TEST(HeadlessHostTest, ProjectAndCreateTogetherAreRejected) {

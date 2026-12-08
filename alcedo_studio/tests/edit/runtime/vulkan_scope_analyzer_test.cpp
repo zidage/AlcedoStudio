@@ -2,14 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The scope analyzer of the Vulkan backend against the OpenCL scope analyzer on the same GPU
-// (#1036, phase VK17, decision B9): the histogram counts and the waveform row totals of one
-// RGBA32F image. The bin of a sample is the float arithmetic of scope_analyzer.cl; a sample whose
-// value lands within one ulp of a bin edge can go to the next bin when a driver fuses the multiply
-// and the add, so the comparison allows a few moved samples and requires equal totals. The Vulkan
-// waveform splits each sample over the columns it covers (#599); its own test checks the columns. The Overview, the RGB
-// Parade, and the Vectorscope of the Inspect cards (#1379) have no OpenCL counterpart; their tests
-// check known pixels. The color probe (#1388) has its own test (vulkan_scope_probe_test.cpp).
+// The scope analyzer of the Vulkan backend (#1036, phase VK17) on known images: the histogram
+// counts every sample of one RGBA32F image, the waveform splits each sample over the columns it
+// covers (#599), and a frame of another backend is not analyzed. The Overview, the RGB Parade,
+// and the Vectorscope of the Inspect cards (#1379) check known pixels. The color probe (#1388)
+// has its own test (vulkan_scope_probe_test.cpp).
 
 #ifndef HAVE_VULKAN
 #error "VulkanScopeAnalyzerTest needs HAVE_VULKAN"
@@ -21,8 +18,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <random>
@@ -30,13 +25,10 @@
 #include <utility>
 #include <vector>
 
-#include "../../vulkan/vulkan_opencl_comparison.hpp"
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "edit/runtime/vulkan/vulkan_command_context.hpp"
-#include "edit/scope/detail/scope_opencl_shared.hpp"
 #include "edit/scope/detail/scope_vulkan_shared.hpp"
 #include "edit/scope/scope_analyzer.hpp"
-#include "opencl/opencl_context.hpp"
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
@@ -130,104 +122,7 @@ auto AnalyzeOnVulkan(const std::vector<float>& pixels, const ScopeRequest& reque
   return counts;
 }
 
-auto AnalyzeOnOpenCl(const std::vector<float>& pixels, const ScopeRequest& request) -> Counts {
-  auto&           context = OpenClContext::Instance();
-  cl_image_format format{CL_RGBA, CL_FLOAT};
-  cl_image_desc   desc{};
-  desc.image_type   = CL_MEM_OBJECT_IMAGE2D;
-  desc.image_width  = kWidth;
-  desc.image_height = kHeight;
-  cl_int error      = CL_SUCCESS;
-  auto   image      = std::make_shared<scope::opencl_detail::OpenClImageResource>();
-  image->image =
-      clCreateImage(context.Context(), CL_MEM_READ_WRITE, &format, &desc, nullptr, &error);
-  image->width       = kWidth;
-  image->height      = kHeight;
-  image->owns_memory = true;
-  EXPECT_EQ(error, CL_SUCCESS);
-  const std::size_t origin[3] = {0, 0, 0};
-  const std::size_t region[3] = {kWidth, kHeight, 1};
-  EXPECT_EQ(clEnqueueWriteImage(context.ProductQueue(), image->image, CL_TRUE, origin, region, 0, 0,
-                                pixels.data(), 0, nullptr, nullptr),
-            CL_SUCCESS);
-
-  auto                  analyzer = CreateOpenClScopeAnalyzer();
-  FinalDisplayFrameView frame;
-  frame.image        = SharedGpuImageHandle{GpuBackend::OpenCL,
-                                     image,
-                                     kWidth,
-                                     kHeight,
-                                     0,
-                                     FramePixelFormat::RGBA32F,
-                                     FrameWriteTargetType::OpenClImage};
-  frame.ready_signal = GpuSignalHandle{
-      GpuBackend::OpenCL, std::make_shared<scope::opencl_detail::OpenClEventSignalResource>()};
-  frame.width       = kWidth;
-  frame.height      = kHeight;
-  const auto staged = analyzer->StageFrame(frame, request);
-  EXPECT_TRUE(static_cast<bool>(staged));
-  analyzer->SubmitFrame(staged, request);
-  (void)clFinish(context.ScopeQueue());
-  const auto output = analyzer->GetLatestOutput();
-  EXPECT_TRUE(output.histogram_valid);
-  EXPECT_TRUE(output.waveform_valid);
-
-  Counts counts;
-  counts.histogram.resize(static_cast<std::size_t>(output.histogram_bins) * 3);
-  counts.waveform.resize(static_cast<std::size_t>(output.waveform_width) * output.waveform_height *
-                         4);
-  const auto* histogram = static_cast<const scope::opencl_detail::OpenClBufferResource*>(
-      output.histogram_buffer.resource.get());
-  const auto* waveform = static_cast<const scope::opencl_detail::OpenClLinearImageResource*>(
-      output.waveform_image.resource.get());
-  EXPECT_EQ(clEnqueueReadBuffer(context.ScopeQueue(), histogram->buffer, CL_TRUE, 0,
-                                counts.histogram.size() * sizeof(uint32_t), counts.histogram.data(),
-                                0, nullptr, nullptr),
-            CL_SUCCESS);
-  const std::size_t row = static_cast<std::size_t>(output.waveform_width) * 4 * sizeof(uint32_t);
-  for (int y = 0; y < output.waveform_height; ++y) {
-    EXPECT_EQ(clEnqueueReadBuffer(
-                  context.ScopeQueue(), waveform->buffer, CL_TRUE,
-                  static_cast<std::size_t>(y) * waveform->row_bytes, row,
-                  counts.waveform.data() + static_cast<std::size_t>(y) * output.waveform_width * 4,
-                  0, nullptr, nullptr),
-              CL_SUCCESS);
-  }
-  analyzer->ReleaseResources();
-  return counts;
-}
-
-struct CountDifference {
-  std::uint64_t reference_total = 0;
-  std::uint64_t vulkan_total    = 0;
-  std::uint64_t absolute        = 0;  ///< sum of |vulkan - reference| over the bins
-};
-
-auto Compare(const std::vector<uint32_t>& reference, const std::vector<uint32_t>& vulkan)
-    -> CountDifference {
-  CountDifference difference;
-  for (std::size_t i = 0; i < reference.size() && i < vulkan.size(); ++i) {
-    difference.reference_total += reference[i];
-    difference.vulkan_total += vulkan[i];
-    difference.absolute +=
-        reference[i] > vulkan[i] ? reference[i] - vulkan[i] : vulkan[i] - reference[i];
-  }
-  return difference;
-}
-
-class VulkanScopeAnalyzerTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    if (IsSkipped() || HasFatalFailure()) {
-      return;
-    }
-    const std::string reason = vulkan_opencl_comparison::PrepareOpenClOnTheVulkanDevice();
-    if (!reason.empty()) {
-      GTEST_SKIP() << reason;
-    }
-  }
-};
+using VulkanScopeAnalyzerTest = vulkan_workspace_test::VulkanWorkspaceFixture;
 
 /// The four slots of each row of a waveform count image, summed over its @p columns.
 auto RowTotals(const std::vector<uint32_t>& counts, int columns, int rows)
@@ -244,47 +139,37 @@ auto RowTotals(const std::vector<uint32_t>& counts, int columns, int rows)
   return totals;
 }
 
-// The histogram equals the OpenCL histogram. The Vulkan waveform splits each sample over the
-// columns it covers (#599), so its rows hold the OpenCL row totals times the columns (with a
-// step of 1 each sample covers one frame column, width 1 times 384 units).
-TEST_F(VulkanScopeAnalyzerTest, CountsEqualTheOpenClAnalyzer) {
+// The histogram counts each sample once in each of the three channels. The waveform splits each
+// sample over the columns it covers (#599), so with a step of 1 (each sample covers one frame
+// column, width 1 times 384 units) each row total is a multiple of the columns, and the rows hold
+// each sample once in each slot of a channel.
+TEST_F(VulkanScopeAnalyzerTest, CountsHoldEverySample) {
   const auto pixels = MakePixels();
   for (const int step : {1, 4}) {
-    const auto request = MakeRequest(step);
-    const auto vulkan  = AnalyzeOnVulkan(pixels, request);
-    const auto opencl  = AnalyzeOnOpenCl(pixels, request);
-    ASSERT_EQ(vulkan.histogram.size(), opencl.histogram.size());
-    ASSERT_EQ(vulkan.waveform.size(), opencl.waveform.size());
-    const auto histogram = Compare(opencl.histogram, vulkan.histogram);
-    std::printf("[scope] step %d: histogram total %llu, moved %llu\n", step,
-                static_cast<unsigned long long>(histogram.reference_total),
-                static_cast<unsigned long long>(histogram.absolute));
+    const auto          request = MakeRequest(step);
+    const auto          vulkan  = AnalyzeOnVulkan(pixels, request);
     const std::uint64_t samples = static_cast<std::uint64_t>((kWidth + step - 1) / step) *
                                   static_cast<std::uint64_t>((kHeight + step - 1) / step);
-    EXPECT_EQ(histogram.reference_total, samples * 3);
-    EXPECT_EQ(histogram.vulkan_total, histogram.reference_total);
-    // Each moved sample changes two bins by one.
-    EXPECT_LE(histogram.absolute, 8U);
+    std::uint64_t       histogram_total = 0;
+    for (const auto count : vulkan.histogram) {
+      histogram_total += count;
+    }
+    EXPECT_EQ(histogram_total, samples * 3) << "step " << step;
     if (step != 1) {
       continue;
     }
-    const int  columns = request.waveform_width;
-    const int  rows    = request.waveform_height;
-    const auto vulkan_rows = RowTotals(vulkan.waveform, columns, rows);
-    const auto opencl_rows = RowTotals(opencl.waveform, columns, rows);
-    std::vector<uint32_t> vulkan_scaled(vulkan_rows.size());
-    std::vector<uint32_t> opencl_scaled(opencl_rows.size());
-    for (std::size_t i = 0; i < vulkan_rows.size(); ++i) {
-      EXPECT_EQ(vulkan_rows[i] % static_cast<uint64_t>(columns), 0U) << i;
-      vulkan_scaled[i] = static_cast<uint32_t>(vulkan_rows[i] / static_cast<uint64_t>(columns));
-      opencl_scaled[i] = static_cast<uint32_t>(opencl_rows[i]);
+    const int                    columns = request.waveform_width;
+    const int                    rows    = request.waveform_height;
+    const auto                   totals  = RowTotals(vulkan.waveform, columns, rows);
+    std::array<std::uint64_t, 4> slot_totals{};
+    for (std::size_t i = 0; i < totals.size(); ++i) {
+      EXPECT_EQ(totals[i] % static_cast<uint64_t>(columns), 0U) << i;
+      slot_totals[i % 4] += totals[i] / static_cast<uint64_t>(columns);
     }
-    const auto waveform = Compare(opencl_scaled, vulkan_scaled);
-    std::printf("[scope] step 1: waveform row total %llu, moved %llu\n",
-                static_cast<unsigned long long>(waveform.reference_total),
-                static_cast<unsigned long long>(waveform.absolute));
-    EXPECT_EQ(waveform.vulkan_total, waveform.reference_total);
-    EXPECT_LE(waveform.absolute, 16U);
+    EXPECT_EQ(slot_totals[0], samples);
+    EXPECT_EQ(slot_totals[1], samples);
+    EXPECT_EQ(slot_totals[2], samples);
+    EXPECT_EQ(slot_totals[3], 3 * samples);
   }
 }
 
@@ -318,17 +203,17 @@ TEST_F(VulkanScopeWaveformTest, EveryColumnReceivesTheSameTotal) {
   }
 }
 
-// A frame of another backend goes through unchanged and adds no output.
-TEST_F(VulkanScopeAnalyzerTest, FramesOfOtherBackendsAreNotAnalyzed) {
+// A frame without the Vulkan backend goes through unchanged and adds no output.
+TEST_F(VulkanScopeAnalyzerTest, FramesWithoutTheVulkanBackendAreNotAnalyzed) {
   auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
-  frame.image       = SharedGpuImageHandle{GpuBackend::OpenCL,
-                                     std::make_shared<scope::opencl_detail::OpenClImageResource>(),
+  frame.image       = SharedGpuImageHandle{GpuBackend::None,
+                                     std::make_shared<int>(0),
                                      16,
                                      16,
                                      0,
                                      FramePixelFormat::RGBA32F,
-                                     FrameWriteTargetType::OpenClImage};
+                                     FrameWriteTargetType::LinearBuffer};
   frame.width       = 16;
   frame.height      = 16;
   const auto staged = analyzer->StageFrame(frame, MakeRequest(1));

@@ -46,11 +46,6 @@ class PresentationRegistry::Route final : public alcedo::IFrameSink {
   void SubmitHostFrame(const alcedo::ViewerFrame& frame) override {
     target_->SubmitHostFrame(frame);
   }
-#ifdef HAVE_METAL
-  void SubmitMetalFrame(const alcedo::ViewerMetalFrame& frame) override {
-    target_->SubmitMetalFrame(frame);
-  }
-#endif
   void SubmitFinalDisplayFrame(const alcedo::FinalDisplayFrameView& frame) override {
     target_->SubmitFinalDisplayFrame(frame);
     for (auto* tap : TapsNow()) {

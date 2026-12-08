@@ -17,6 +17,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
@@ -34,6 +35,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "OFF",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF",
@@ -53,8 +55,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
-        "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
+        "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }
@@ -71,6 +73,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/vcpkg/scripts/buildsystems/vcpkg.cmake",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "ON",
         "ALCEDO_BUILD_DEMO_TARGETS": "ON",
@@ -85,6 +88,7 @@
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }
     },
@@ -96,24 +100,7 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
-      }
-    },
-    {
-      "name": "linux_opencl_debug",
-      "displayName": "Linux OpenCL Debug",
-      "description": "Linux x86_64 OpenCL compute with Qt Quick OpenGL presentation",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/linux-opencl-debug",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
-        "ALCEDO_ENABLE_CUDA": "OFF",
-        "ALCEDO_ENABLE_METAL": "OFF",
-        "ALCEDO_ENABLE_OPENCL": "ON",
-        "ALCEDO_BUILD_TESTS": "OFF",
-        "ALCEDO_BUILD_ARIA2C_FETCH": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }
     },
@@ -126,9 +113,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
-        "ALCEDO_ENABLE_CUDA": "OFF",
-        "ALCEDO_ENABLE_METAL": "OFF",
-        "ALCEDO_ENABLE_OPENCL": "OFF",
         "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_BUILD_ARIA2C_FETCH": "OFF",
@@ -138,13 +122,13 @@
     {
       "name": "macos_debug",
       "displayName": "macOS Debug",
-      "description": "macOS: Metal-enabled app build without the legacy OpenGL editor",
+      "description": "macOS: Vulkan through MoltenVK with Qt Quick on Metal",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/macos-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_MACOS_BUNDLE": "OFF",
         "PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF": "ON",
@@ -154,13 +138,13 @@
     {
       "name": "macos_debug_tests",
       "displayName": "macOS Debug Tests",
-      "description": "macOS: Debug test build for the Metal backend path, CMake Tools, and clangd",
+      "description": "macOS: Debug test build of the Vulkan backend, CMake Tools, and clangd",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/macos-debug-tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "ON",
         "ALCEDO_BUILD_CI_TESTS": "ON",
@@ -178,7 +162,7 @@
       "binaryDir": "${sourceDir}/build/macos-debug-tsan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ALCEDO_ENABLE_CUDA": "OFF",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "OFF",
         "ALCEDO_MACOS_BUNDLE": "OFF",
@@ -188,16 +172,15 @@
       }
     },
     {
-      "name": "macos_arm_metal_ci",
-      "displayName": "macOS arm64 Metal CI",
-      "description": "macOS arm64 CI build with Metal enabled and headless tests",
+      "name": "macos_arm_vulkan_ci",
+      "displayName": "macOS arm64 Vulkan CI",
+      "description": "macOS arm64 CI build with Vulkan through MoltenVK and headless tests",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/macos-arm-metal-ci",
+      "binaryDir": "${sourceDir}/build/macos-arm-vulkan-ci",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
-        "ALCEDO_ENABLE_METAL": "ON",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "ON",
         "ALCEDO_BUILD_TESTS_BY_DEFAULT": "OFF",
         "ALCEDO_BUILD_CI_TESTS": "ON",
@@ -212,22 +195,21 @@
     {
       "name": "macos_release",
       "displayName": "macOS Release",
-      "description": "macOS: Metal-enabled app build without the legacy OpenGL editor",
+      "description": "macOS: Vulkan through MoltenVK with Qt Quick on Metal",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/macos-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "ALCEDO_ENABLE_CUDA": "OFF",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
+        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_BUILD_TESTS": "OFF",
         "ALCEDO_MACOS_BUNDLE": "ON",
         "ALCEDO_REQUIRE_UPDATE_KEY": "ON",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "13.3",
         "ALCEDO_QT_PREFIX": "/Users/zidage/Qt/6.9.3/macos",
-        "ALCEDO_ENABLE_VULKAN": "ON",
         "ALCEDO_VULKAN_TOOLS_DIR": "/Users/zidage/Projects/vulkan_tools",
         "PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF": "ON",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/install",
         "ALCEDO_ENABLE_BRUSH_MASK": "OFF"
       }
     }
@@ -270,19 +252,6 @@
       "jobs": 8
     },
     {
-      "name": "linux_opencl_debug",
-      "configurePreset": "linux_opencl_debug",
-      "jobs": 4
-    },
-    {
-      "name": "linux_opencl_debug_app",
-      "configurePreset": "linux_opencl_debug",
-      "jobs": 4,
-      "targets": [
-        "alcedo_main"
-      ]
-    },
-    {
       "name": "linux_release",
       "configurePreset": "linux_release"
     },
@@ -300,13 +269,13 @@
       ]
     },
     {
-      "name": "macos_arm_metal_ci",
-      "configurePreset": "macos_arm_metal_ci",
+      "name": "macos_arm_vulkan_ci",
+      "configurePreset": "macos_arm_vulkan_ci",
       "jobs": 4,
       "targets": [
         "alcedo_tests_ci_core",
         "alcedo_tests_ci_raw",
-        "alcedo_tests_ci_metal",
+        "alcedo_tests_ci_vulkan",
         "alcedo_tests_ci_automation"
       ]
     },
@@ -340,11 +309,11 @@
       }
     },
     {
-      "name": "macos_arm_metal_ci",
-      "configurePreset": "macos_arm_metal_ci",
+      "name": "macos_arm_vulkan_ci",
+      "configurePreset": "macos_arm_vulkan_ci",
       "filter": {
         "include": {
-          "label": "ci_core_flow|ci_raw_flow|ci_metal_runtime|ci_automation_flow"
+          "label": "ci_core_flow|ci_raw_flow|ci_vulkan_runtime|ci_automation_flow"
         }
       },
       "output": {

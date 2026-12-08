@@ -76,9 +76,6 @@ auto ParseOptions(int argc, char** argv) -> std::optional<HostOptions> {
   parser.addOption(QCommandLineOption(
       {QStringLiteral("reuse-project")},
       QStringLiteral("Open an existing project without starting a new import.")));
-  parser.addOption(QCommandLineOption(
-      {QStringLiteral("editor-backend")},
-      QStringLiteral("Editor backend token: cuda, opencl, or metal."), QStringLiteral("backend")));
 
   const QStringList arguments = BuildArgumentList(argc, argv);
   if (!parser.parse(arguments)) {
@@ -108,21 +105,6 @@ auto ParseOptions(int argc, char** argv) -> std::optional<HostOptions> {
     return std::nullopt;
   }
   return options;
-}
-
-auto ToAcceleratorPreference(alcedo::editor_rhi::EditorBackend backend)
-    -> alcedo::AcceleratorBackendPreference {
-  switch (backend) {
-    case alcedo::editor_rhi::EditorBackend::Cuda:
-      return alcedo::AcceleratorBackendPreference::CUDA;
-    case alcedo::editor_rhi::EditorBackend::OpenCl:
-      return alcedo::AcceleratorBackendPreference::OpenCL;
-    case alcedo::editor_rhi::EditorBackend::Metal:
-      return alcedo::AcceleratorBackendPreference::Metal;
-    case alcedo::editor_rhi::EditorBackend::Vulkan:
-      return alcedo::AcceleratorBackendPreference::Vulkan;
-  }
-  return alcedo::AcceleratorBackendPreference::CPU;
 }
 
 auto CollectImportPaths(const std::filesystem::path& root) -> std::vector<image_path_t> {
@@ -183,18 +165,6 @@ auto StartProject(alcedo::ui::ApplicationModuleHost& modules,
       alcedo::ui::album_util::PathToQString(project_path), QStringLiteral("automation_project"));
 }
 
-auto ConfigureGraphicsApi(alcedo::editor_rhi::EditorBackend backend) -> bool {
-  if (backend == alcedo::editor_rhi::EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
-  const auto api = alcedo::editor_rhi::QtGraphicsApiOf(backend);
-  if (api == QSGRendererInterface::Unknown) {
-    return false;
-  }
-  QQuickWindow::setGraphicsApi(api);
-  return true;
-}
-
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -207,22 +177,11 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  const auto backend_parse = alcedo::editor_rhi::ParseEditorBackendArgs(argc, argv);
-  if (backend_parse.present && !backend_parse.error.empty()) {
-    qCritical("Invalid --editor-backend: %s", backend_parse.error.c_str());
-    return 1;
-  }
-  const auto editor_backend = backend_parse.backend.has_value()
-                                  ? *backend_parse.backend
-                                  : alcedo::editor_rhi::DefaultEditorBackendForPlatform();
-  if (!editor_backend.has_value()) {
+  if (!alcedo::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
     qCritical("No editor backend is available for this build.");
     return 1;
   }
-  if (!ConfigureGraphicsApi(*editor_backend)) {
-    qCritical("Could not configure the requested editor graphics API.");
-    return 1;
-  }
+  QQuickWindow::setGraphicsApi(alcedo::editor_rhi::EditorQtGraphicsApi());
 
   alcedo::TimeProvider::Refresh();
 
@@ -240,10 +199,9 @@ int main(int argc, char* argv[]) {
                      [] { alcedo::diag::PreviewPerformance::Shutdown(); });
   }
 
-  const auto startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(*editor_backend);
+  const auto startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
   if (!startup.ok) {
-    qCritical("Editor backend startup failed (%s): %s",
-              alcedo::editor_rhi::ToString(*editor_backend), startup.error.c_str());
+    qCritical("Editor backend startup failed (vulkan): %s", startup.error.c_str());
     return 1;
   }
 
@@ -253,7 +211,8 @@ int main(int argc, char* argv[]) {
   alcedo::ui::AppTheme::ApplyApplicationFont(app);
 
   alcedo::ui::ApplicationModuleHost app_modules;
-  app_modules.project()->SetRuntimeAcceleratorPreference(ToAcceleratorPreference(*editor_backend));
+  app_modules.project()->SetRuntimeAcceleratorPreference(
+      alcedo::AcceleratorBackendPreference::Vulkan);
   alcedo::ui::RegisterApplicationModuleTypes();
   alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
 

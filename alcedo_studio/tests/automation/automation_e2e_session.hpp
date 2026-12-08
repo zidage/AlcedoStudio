@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSettings>
 #include <QStringList>
 #include <algorithm>
 #include <filesystem>
@@ -30,6 +31,8 @@
 #include "type/supported_file_type.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
+#include "ui/editor_rhi/gpu_driver_identity.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
 
 #ifndef ALCEDO_MAIN_PATH
 #error "ALCEDO_MAIN_PATH must name the alcedo_main program"
@@ -70,8 +73,8 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
     root_        = ui::test::PathToQString(temp_dir_);
     session_dir_ = QDir(root_).filePath(QStringLiteral("sessions"));
     log_path_    = QDir(root_).filePath(QStringLiteral("host.log"));
-    if (editor_rhi::IsBackendAvailableInThisBuild(editor_rhi::EditorBackend::Vulkan)) {
-      extra_host_options_ = QStringList{"--editor-backend", "vulkan"};
+    if (editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+      SaveVulkanStartCheckPass();
     }
   }
 
@@ -113,6 +116,29 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
                        "--log-file",     log_path_,
                        "--host-binary",  QStringLiteral(ALCEDO_MAIN_PATH)} +
            extra_host_options_;
+  }
+
+  /// Saves a passed Vulkan start check of this computer and version in the settings of the
+  /// session, so the host starts without the check child (#1302). These tests cover the commands;
+  /// AutomationHeadlessSessionTest and VulkanStartCheckGpuTest cover the check. On the macOS CI
+  /// runner (a paravirtual GPU) one check takes 20 to 30 s, at its time limit (#1432).
+  void SaveVulkanStartCheckPass() const {
+    // The host reads <settings dir>/<organization>/<application>.ini (QSettings::IniFormat). On
+    // macOS a default QSettings names the folder by the organization domain.
+#ifdef __APPLE__
+    const QString organization_folder = QStringLiteral("alcedo.app");
+#else
+    const QString organization_folder = QStringLiteral("Alcedo");
+#endif
+    QSettings settings(QDir(root_).filePath(QStringLiteral("settings/%1/Alcedo.ini")
+                                                .arg(organization_folder)),
+                       QSettings::IniFormat);
+    editor_rhi::VulkanStartCheckPass pass;
+    pass.driver_identity = editor_rhi::CurrentGpuDriverIdentity();
+    pass.app_version     = editor_rhi::CurrentApplicationVersion();
+    pass.device          = "saved by the automation test";
+    editor_rhi::WriteVulkanStartCheckPass(settings, pass);
+    settings.sync();
   }
 
   /// Starts a session with a new project and returns the project path.

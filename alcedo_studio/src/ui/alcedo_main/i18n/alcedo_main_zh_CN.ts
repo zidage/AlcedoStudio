@@ -1276,10 +1276,6 @@
         <translation>GPU 操作失败</translation>
     </message>
     <message>
-        <source>The last session ended unexpectedly</source>
-        <translation>上次会话意外结束</translation>
-    </message>
-    <message>
         <source>The GPU start check failed</source>
         <translation>GPU 启动检查失败</translation>
     </message>
@@ -1290,6 +1286,10 @@
     <message>
         <source>Log file: %1</source>
         <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
     <message>
         <source>AI Denoise model not installed</source>
@@ -1672,6 +1672,18 @@
         <location filename="../album_backend/project_module.cpp" line="+82"/>
         <source>CPU</source>
         <translation>CPU</translation>
+    </message>
+    <message>
+        <source>Not run at this start</source>
+        <translation>本次启动未运行</translation>
+    </message>
+    <message>
+        <source>Passed for this driver and Alcedo version</source>
+        <translation>已通过（此驱动与 Alcedo 版本）</translation>
+    </message>
+    <message>
+        <source>Passed at this start</source>
+        <translation>本次启动已通过</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -5755,16 +5767,12 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>退出</translation>
     </message>
     <message>
-        <source>Use %1 and Restart</source>
-        <translation>使用 %1 并重启</translation>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
     </message>
     <message>
-        <source>Try Vulkan Again</source>
-        <translation>重新尝试 Vulkan</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>继续</translation>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
 </context>
 <context>
@@ -9016,6 +9024,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Try Vulkan Again</source>
         <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Driver version</source>
+        <translation>驱动版本</translation>
+    </message>
+    <message>
+        <source>Start check</source>
+        <translation>启动检查</translation>
     </message>
     <message>
         <source>Language / Theme</source>

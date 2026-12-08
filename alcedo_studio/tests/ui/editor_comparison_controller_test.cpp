@@ -248,7 +248,7 @@ TEST_F(EditorComparisonControllerTest, RenderFailureShowsTheErrorRecordTitleAndR
   // is a photo that cannot be rendered, a known one names its condition.
   backend_.Publish([] {
     auto state  = OpenState(7, EditorComparisonStatus::Failed, 1);
-    state.error = "CUDA download failed";
+    state.error = "Vulkan download failed";
     return state;
   }());
   EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));

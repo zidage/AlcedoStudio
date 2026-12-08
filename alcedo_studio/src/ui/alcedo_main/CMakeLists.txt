@@ -119,16 +119,6 @@ def_library(ErrorRecordService
     PRIVATE_DEPS AppDiagnostics
 )
 
-# "Use <backend> and Restart" of the backend error dialog and "Try Vulkan Again" (#1300).
-def_library(BackendStartService
-    SOURCES
-        "${ALCEDO_UI_SHELL_ROOT}/album_backend/backend_start_service.cpp"
-        "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/backend_start_service.hpp"
-    PUBLIC_DEPS Qt6::Core ErrorRecordService EditorRhiBackendTypes EditorBackendStartOverride
-                EditorBackendStartCheck
-    PRIVATE_DEPS AppDiagnostics
-)
-
 # The change notifications of the mounted directories (mounted_folder_plan.md, MF7, P11).
 set(MOUNT_DIRECTORY_WATCHER_SRCS
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/mount_directory_watcher_qt.cpp"
@@ -460,7 +450,10 @@ target_link_libraries(AlbumBackendLib
         UiLocalization
         BackgroundTaskController
         ErrorRecordService
-        BackendStartService
+        # The start of main.cpp and the headless host: the Vulkan start check (#1302), the session
+        # marker (#1303), and the removal of the start override of older versions (#1409).
+        EditorBackendStartCheck
+        EditorBackendStartState
         AgentControlOwner
         MountScanCoordinator
         DisplayProfileReadout
@@ -521,7 +514,6 @@ target_link_libraries(AlbumBackendLib
         PipelineScheduler
         ImageLoader
         xxHash
-        CudaDriverRequirements
         PreviewPerformance
 )
 
@@ -557,6 +549,7 @@ target_include_directories(AlcedoQanGraph
 )
 target_link_libraries(AlcedoQanGraph
     PUBLIC
+        AppDiagnostics
         AppTheme
         EditorNodeGraphProjection
         QuickQanava
@@ -655,7 +648,6 @@ set(ALCEDO_MAIN_SOURCES
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/application_module_qml_types.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/i18n.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/language_manager.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/utils/cuda/cuda_driver_requirements.hpp"
 )
 if(WIN32)
     list(APPEND ALCEDO_MAIN_SOURCES
@@ -907,10 +899,6 @@ target_compile_definitions(alcedo_main PRIVATE
 )
 
 alcedo_copy_linked_runtime_dlls(alcedo_main)
-
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(alcedo_main PRIVATE OpenGL::GL)
-endif()
 
 set(ALCEDO_MAIN_QML_MODULE_OPTIONS)
 if(NOT ALCEDO_GENERATE_QMLTYPES)
@@ -1193,7 +1181,6 @@ set(ALCEDO_TEST_HOST_SOURCES
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/application_module_qml_types.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/i18n.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/language_manager.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/utils/cuda/cuda_driver_requirements.hpp"
 )
 add_executable(alcedo_studio_test_host ${ALCEDO_TEST_HOST_SOURCES})
 set_target_properties(alcedo_studio_test_host PROPERTIES
@@ -1223,9 +1210,6 @@ target_link_libraries(alcedo_studio_test_host
         Qt6::Svg
         Qt6::QuickEffects
 )
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(alcedo_studio_test_host PRIVATE OpenGL::GL)
-endif()
 alcedo_copy_linked_runtime_dlls(alcedo_studio_test_host)
 if(COMMAND qt_finalize_target)
     qt_finalize_target(alcedo_studio_test_host)
@@ -1378,34 +1362,9 @@ else()
     )
 endif()
 
-if(APPLE AND ALCEDO_METAL_ENABLED AND ALCEDO_METAL_RUNTIME_LIBS)
-    if(ALCEDO_MACOS_BUNDLE)
-        set(_alcedo_metallib_runtime_dir "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/metallib")
-    else()
-        set(_alcedo_metallib_runtime_dir "$<TARGET_FILE_DIR:alcedo_main>/metallib")
-    endif()
-
-    # Ensure every packaged metallib is built before POST_BUILD copy, even when
-    # an intermediate static lib is not linked into a particular configuration.
-    add_dependencies(alcedo_main ${ALCEDO_METAL_SHADER_TARGETS})
-
-    # Recreate the directory so it holds exactly ALCEDO_METAL_RUNTIME_LIBS. The bundle install copies
-    # this directory, so a metallib removed from the list (for example the archived fused pipeline
-    # library) must not survive from an earlier build.
-    add_custom_command(TARGET alcedo_main POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E rm -rf "${_alcedo_metallib_runtime_dir}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${_alcedo_metallib_runtime_dir}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${ALCEDO_METAL_RUNTIME_LIBS}
-            "${_alcedo_metallib_runtime_dir}"
-        COMMAND_EXPAND_LISTS
-        VERBATIM
-    )
-endif()
-
 # Ship DemosaicNet weights next to the executable for build-tree and installed
 # bundles. Runtime resolves config/models/{bayer,xtrans}.safetensors relative
-# to the executable (see Metal/OpenCL/CUDA demosaicnet caches).
+# to the executable (the model cache of VulkanDemosaicNet).
 set(_alcedo_demosaicnet_model_src_dir "${ALCEDO_SRC_ROOT}/config/models")
 set(_alcedo_demosaicnet_model_files
     "${_alcedo_demosaicnet_model_src_dir}/bayer.safetensors"
@@ -1488,16 +1447,24 @@ if(COMMAND alcedo_copy_onnxruntime_directml_runtime AND TARGET alcedo_main)
 endif()
 
 # The Vulkan start check (#1302) runs alcedo-gpu-check from the folder of the application
-# executable. On Windows and Linux the program is built into that folder; on macOS the
-# executable is in the bundle, so the build-tree bundle gets a copy, as the installed bundle
-# does. src/tools makes alcedo_main depend on alcedo_gpu_check, so the program is built first.
-if(APPLE AND ALCEDO_MACOS_BUNDLE AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+# executable. On Windows the program is built into that folder (ALCEDO_BINARY_ROOT). Elsewhere
+# alcedo_main is built into this folder or into its bundle, so the build tree gets a copy there, as
+# the installed bundle does; without it each start on Vulkan, the headless host of the automation
+# tests included, reports the check program missing. src/tools makes alcedo_main depend on
+# alcedo_gpu_check, so the program is built first.
+if(NOT WIN32 AND ALCEDO_VULKAN_ENABLED AND TARGET alcedo_main)
+    if(APPLE AND ALCEDO_MACOS_BUNDLE)
+        set(_gpu_check_dest_dir "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS")
+    else()
+        set(_gpu_check_dest_dir "$<TARGET_FILE_DIR:alcedo_main>")
+    endif()
     add_custom_command(TARGET alcedo_main POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_gpu_check_dest_dir}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:alcedo_gpu_check>"
-            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/MacOS/"
+            "${_gpu_check_dest_dir}/"
         VERBATIM
     )
+    unset(_gpu_check_dest_dir)
 endif()
 
 # aria2c is bundled next to alcedo_main for accelerated model downloads.

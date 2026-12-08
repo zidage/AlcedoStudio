@@ -37,8 +37,6 @@ enum class ErrorCategory : std::uint8_t {
   OutOfHostMemory,
   /// Another failed Vulkan call.
   GpuCallFailed,
-  /// The last Vulkan session ended without a clean exit (#1303).
-  PreviousSessionCrashed,
   /// The Vulkan start check in a child process failed (#1302).
   StartCheckFailed,
   /// AI Denoise: the model is not in the model folder.
@@ -99,8 +97,8 @@ enum class ErrorScope : std::uint8_t {
 enum class ErrorAction : std::uint8_t {
   /// Run the failed work again.
   Retry,
-  /// Start the application again on another backend (#1300).
-  UseOtherBackend,
+  /// End the application: the backend renders no photo (#1409; Vulkan is the only backend).
+  Quit,
   /// Copy the detail text to the clipboard.
   CopyDetails,
 };
@@ -131,7 +129,7 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
 [[nodiscard]] auto ErrorCategoryFromToken(std::string_view token) -> std::optional<ErrorCategory>;
 /// The token of @p scope: `photo`, `function`, or `backend`.
 [[nodiscard]] auto ErrorScopeToken(ErrorScope scope) -> std::string_view;
-/// The token of @p action: `retry`, `use_other_backend`, or `copy_details`.
+/// The token of @p action: `retry`, `quit`, or `copy_details`.
 [[nodiscard]] auto ErrorActionToken(ErrorAction action) -> std::string_view;
 
 /**
@@ -140,26 +138,17 @@ auto               operator==(const ErrorRecord& a, const ErrorRecord& b) -> boo
  * This is the one table of the scope and the retry of each category:
  *
  * - backend, no retry: `kernel_missing`, `pipeline_compile_failed`, `device_create_failed`,
- *   `device_lost`, `previous_session_crashed`, `start_check_failed`;
+ *   `device_lost`, `start_check_failed`;
  * - function, retry: `out_of_device_memory`, `out_of_host_memory`, `export_failed`,
  *   `file_write_failed`;
  * - function, no retry: `gpu_call_failed`, `ai_denoise_*` (except the sensor), `unclassified`;
  * - photo, no retry: `ai_denoise_sensor_not_supported`, `color_transform_failed`,
  *   `source_file_missing`.
  *
- * A backend record has the actions UseOtherBackend and CopyDetails; a record with a possible retry
- * starts with Retry; each record has CopyDetails.
+ * A backend record has the actions Quit and CopyDetails; a record with a possible retry starts
+ * with Retry; each record has CopyDetails.
  */
 [[nodiscard]] auto MakeErrorRecord(ErrorCategory category, std::string detail) -> ErrorRecord;
-
-/**
- * @brief True for a category that a start reports after it chose the fallback backend instead of
- *        Vulkan: `start_check_failed` (#1302) and `previous_session_crashed` (#1303).
- *
- * The session of such a record runs on the fallback backend, so the backend error dialog offers
- * Continue and Try Vulkan Again instead of Quit and Use <backend> and Restart.
- */
-[[nodiscard]] auto IsStartFallbackCategory(ErrorCategory category) -> bool;
 
 /**
  * @brief The category of a failed Vulkan call from its operation and the name of its `VkResult`.
@@ -227,8 +216,8 @@ inline constexpr std::string_view kSmallestRenderOutOfDeviceMemoryText =
     -> ErrorRecord;
 
 /**
- * @brief The record of a backend that cannot start (#1301): the start of the editor backend, or
- *        a start failure that the next start reads.
+ * @brief The record of a backend that cannot start (#1301): the start of the editor backend
+ *        before the window, and the Qt Quick device of the window.
  *
  * @ref ErrorRecordFromMessage of @p error, with the category `device_create_failed` for every
  * category other than `kernel_missing` and `pipeline_compile_failed`: the text of a failed start

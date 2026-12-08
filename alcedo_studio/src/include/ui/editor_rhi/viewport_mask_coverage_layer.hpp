@@ -28,9 +28,8 @@ namespace alcedo::editor_rhi {
  * Creates the native RGBA32F targets that the coverage queue requests (through the viewport's
  * lease adapter, layer MaskCoverage), imports the newest completed frame as a QRhiTexture, and
  * keeps the displayed frame until a replacement is imported. Only then does it release the
- * previous frame: CUDA, OpenCL, and Vulkan return its queue slot (OpenCL waits for OpenGL first;
- * Vulkan records the release with the adapter), and Metal drops its texture owner. A failed import
- * keeps the displayed frame.
+ * previous frame: it returns the queue slot and records the release with the adapter. A failed
+ * import keeps the displayed frame.
  *
  * Frames of another image session are never imported: the queue filters its slot identity, and
  * this layer checks the identity that the frame carries.
@@ -67,8 +66,8 @@ class ViewportMaskCoverageLayer {
 
   /// Import the newest completed frame of the image session and then release the previous one.
   /// @return True when a new frame became the displayed frame.
-  auto ConsumeNewest(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity,
-                     QRhiResourceUpdateBatch* updates = nullptr) -> bool;
+  auto ConsumeNewest(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity)
+      -> bool;
 
   /// Release the displayed frame (hide, image change, close). Idempotent.
   void Release();
@@ -103,7 +102,7 @@ class ViewportMaskCoverageLayer {
   [[nodiscard]] auto Presentation() const -> const MaskCoveragePresentation& {
     return presentation_;
   }
-  /// Queue slot of the displayed CUDA or OpenCL frame, or -1.
+  /// Queue slot of the displayed frame, or -1.
   [[nodiscard]] auto SlotIndex() const -> int { return slot_index_; }
   /// Number of native targets that this layer created and has not destroyed.
   [[nodiscard]] auto NativeTargetCount() const -> std::size_t { return owned_natives_.size(); }
@@ -112,7 +111,6 @@ class ViewportMaskCoverageLayer {
 
  private:
   auto ConsumeQueued(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity) -> bool;
-  auto ConsumeMetal(QRhi* rhi, std::uint64_t session_epoch, std::uint64_t image_identity) -> bool;
   auto Import(QRhi* rhi, int width, int height, std::uintptr_t native_handle) -> QRhiTexture*;
   void Install(QRhiTexture* texture, int slot_index, std::shared_ptr<const void> owner,
                const MaskCoveragePresentation& presentation, std::uint64_t sequence);

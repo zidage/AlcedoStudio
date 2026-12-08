@@ -124,78 +124,50 @@ TEST_F(ProjectTests, ServiceState_InitiallyNotReady) {
 }
 
 TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "This build has no Vulkan.";
+  }
   ApplicationModuleHost backend;
-  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::OpenCL);
+  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
   QSignalSpy project_spy(backend.project(), &ProjectModule::ProjectChanged);
 
-  EXPECT_EQ(backend.project()->accelerator_preference(),
-            AcceleratorBackendPreference::OpenCL);
-  if (backend.project()->AcceleratorChoiceIsFallback()) {
-    // The list names the fallback of the Vulkan start; the backend in use is separate (#1284).
-    EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("OpenCL (Deprecated)"));
-  } else {
-    EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
-  }
+  EXPECT_EQ(backend.project()->accelerator_preference(), AcceleratorBackendPreference::Vulkan);
 
   ASSERT_TRUE(
-      backend.project()->CreateProjectInFolderNamed(PathToQString(temp_dir_), "opencl_project"));
+      backend.project()->CreateProjectInFolderNamed(PathToQString(temp_dir_), "vulkan_project"));
   WaitForSignal(project_spy, 15000);
   ASSERT_TRUE(WaitForProjectLoadToFinish(backend));
 
   const auto pipeline_service = backend.project()->handler().pipeline_service();
   ASSERT_NE(pipeline_service, nullptr);
   EXPECT_EQ(pipeline_service->GetAcceleratorBackendPreference(),
-            AcceleratorBackendPreference::OpenCL);
+            AcceleratorBackendPreference::Vulkan);
 }
 
-// Windows with Vulkan starts every session on Vulkan (#1284): Settings lists the fallback
-// backends, shows the backend in use, and does not rewrite the saved value.
-TEST_F(ProjectTests, AcceleratorSettingsListFallbackBackendsAndKeepTheSavedValue) {
-  if (!editor_rhi::VulkanStartsEverySession()) {
-    GTEST_SKIP() << "Only Windows builds with Vulkan start every session on Vulkan.";
-  }
-  // QSettings{} of ProjectModule reads an INI file in the temp directory of this test.
-  const QSettings::Format previous_format = QSettings::defaultFormat();
-  QSettings::setDefaultFormat(QSettings::IniFormat);
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, PathToQString(temp_dir_));
-  struct RestoreFormat {
-    QSettings::Format format;
-    ~RestoreFormat() { QSettings::setDefaultFormat(format); }
-  } restore_format{previous_format};
-  constexpr auto kKey = "gpu/acceleratorBackend";
+// Settings > Acceleration shows the Vulkan device, its driver version, and the start check of this
+// start (#1417). The start sets them; before that they are empty.
+TEST_F(ProjectTests, AcceleratorSettingsShowTheVulkanStartInfo) {
+  ApplicationModuleHost backend;
+  ProjectModule&        project = *backend.project();
+  EXPECT_TRUE(project.AcceleratorDevice().isEmpty());
+  EXPECT_TRUE(project.AcceleratorDriverVersion().isEmpty());
+  EXPECT_TRUE(project.AcceleratorStartCheck().isEmpty());
 
-  for (const QString& saved : {QStringLiteral("vulkan"), QStringLiteral("opencl"), QString{}}) {
-    SCOPED_TRACE(saved.toStdString());
-    {
-      QSettings settings;
-      settings.clear();
-      if (!saved.isEmpty()) {
-        settings.setValue(QLatin1String(kKey), saved);
-      }
-      settings.sync();
-    }
+  QSignalSpy state_spy(&project, &ProjectModule::AcceleratorStateChanged);
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::Passed);
+  EXPECT_EQ(state_spy.count(), 1);
+  EXPECT_EQ(project.AcceleratorDevice(), QStringLiteral("Test GPU"));
+  EXPECT_EQ(project.AcceleratorDriverVersion(), QStringLiteral("1.2.3"));
+  EXPECT_EQ(project.AcceleratorStartCheck(), QStringLiteral("Passed at this start"));
 
-    ApplicationModuleHost backend;
-    backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
-    EXPECT_TRUE(backend.project()->AcceleratorChoiceIsFallback());
-    EXPECT_EQ(backend.project()->AcceleratorBackendInUse(), QStringLiteral("Vulkan"));
-    QStringList option_values;
-    for (const QVariant& option : backend.project()->AcceleratorOptions()) {
-      option_values.push_back(option.toMap().value(QStringLiteral("value")).toString());
-    }
-    EXPECT_FALSE(option_values.contains(QStringLiteral("vulkan")));
-    if (option_values.contains(QStringLiteral("opencl"))) {
-      // No saved value and "vulkan" fall back to OpenCL.
-      EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
-    }
-
-    const QSettings settings;
-    if (saved.isEmpty()) {
-      EXPECT_FALSE(settings.contains(QLatin1String(kKey)));
-    } else {
-      EXPECT_EQ(settings.value(QLatin1String(kKey)).toString(), saved);
-    }
-  }
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::PassSaved);
+  EXPECT_EQ(project.AcceleratorStartCheck(),
+            QStringLiteral("Passed for this driver and Alcedo version"));
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::NotRun);
+  EXPECT_EQ(project.AcceleratorStartCheck(), QStringLiteral("Not run at this start"));
 }
 
 // ── Create project — happy path ────────────────────────────────────────────

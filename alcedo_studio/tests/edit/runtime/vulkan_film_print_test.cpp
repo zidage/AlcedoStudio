@@ -3,12 +3,12 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // The film print on the Vulkan backend (#1036, phases VK13 and VK14): the display output of a
-// print, of a colour reversal film on the light table, and of print material Negative Scan against
-// the film print of a reference backend on the same GPU (decision B9): CUDA on an NVIDIA GPU of a
-// build with CUDA (the user's request for phase VK13), else OpenCL on Windows and Metal on macOS.
-// The cases: the point stages alone, the image plane (spread, Halation, inhibitor at full and half
+// print, of a colour reversal film on the light table, and of print material Negative Scan. The
+// cases: the point stages alone, the image plane (spread, Halation, inhibitor at full and half
 // size, Enlarger flare and loupe flare, the negative grade), Negative Scan with and without auto
-// colour, and a region of interest that samples the published canvases and the prescan; the
+// colour, and a region of interest that samples the published canvases and the prescan, each with
+// finite values in the display range and the alpha of the scene; the display of Negative Scan
+// against the host ALDRT of its linear AP1; the fused spread against the separate passes; the
 // canonical results, the steady state, the recording rule, and the errors before a command. The
 // grain of the negative is in vulkan_film_grain_test.cpp.
 
@@ -36,11 +36,11 @@ namespace alcedo {
 namespace {
 
 using namespace vulkan_film_print_test;
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
-// ---- Comparisons with the reference backend -----------------------------------------------------
+// ---- Display range of the film print ------------------------------------------------------------
 
-TEST_F(VulkanFilmPrintComparisonTest, PointStagesEqualTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, PointStagesStayInTheDisplayRange) {
   // One row has no image plane (rule 'no_image_plane_steps_on_ramps'): only the point stages run.
   const auto    linear = PointInputs();
   const auto    width  = static_cast<std::uint32_t>(linear.size() / 4);
@@ -68,11 +68,11 @@ TEST_F(VulkanFilmPrintComparisonTest, PointStagesEqualTheReferenceBackend) {
     const auto label = "point " + c.negative + " " + c.material + " eotf " +
                        std::to_string(static_cast<int>(c.eotf));
     SCOPED_TRACE(label);
-    ExpectEqualRenders(label, FilmDocument(c.negative, c.material, c.eotf), plan, linear);
+    (void)ExpectRenderInRange(label, FilmDocument(c.negative, c.material, c.eotf), plan, linear);
   }
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, ImagePlaneEqualsTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, ImagePlaneStaysInTheDisplayRange) {
   constexpr std::uint32_t kWidth  = 320;
   constexpr std::uint32_t kHeight = 200;
   const auto              linear  = PatchField(kWidth, kHeight, 150, 80, 12);
@@ -105,11 +105,11 @@ TEST_F(VulkanFilmPrintComparisonTest, ImagePlaneEqualsTheReferenceBackend) {
     if (c.halation >= 0.0f) update.film_halation = c.halation;
     if (c.flare >= 0.0f) update.film_enlarger_flare = c.flare;
     document.Drt()->Params().ApplyUpdate(update);
-    ExpectEqualRenders(c.label, document, plan, linear);
+    (void)ExpectRenderInRange(c.label, document, plan, linear);
   }
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, HalfSizeInhibitorAndReducedFlareEqualTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, HalfSizeInhibitorAndReducedFlareStayInTheDisplayRange) {
   // A long edge of 4200 gives the half-size inhibitor; an odd height has a last cell of three rows.
   constexpr std::uint32_t kWidth        = 4200;
   const auto              grade         = NegativeGradeStock();
@@ -130,50 +130,32 @@ TEST_F(VulkanFilmPrintComparisonTest, HalfSizeInhibitorAndReducedFlareEqualTheRe
       const auto label =
           negative + " " + material + " " + std::to_string(kWidth) + "x" + std::to_string(height);
       SCOPED_TRACE(label);
-      ExpectEqualRenders(label, document, plan, linear);
+      (void)ExpectRenderInRange(label, document, plan, linear);
     }
   }
   std::printf("flare canvas reduced a second time: %s\n", reduced_flare ? "yes" : "no");
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, RegionAfterAFullFrameEqualsTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, RegionAfterAFullFrameSamplesThePublishedCanvases) {
   // A full frame publishes the Halation and flare canvases; the zoomed region samples them.
   constexpr std::uint32_t kWidth  = 512;
   constexpr std::uint32_t kHeight = 384;
   for (const auto* negative : {"kodak_5207", "fuji_velvia_50"}) {
     SCOPED_TRACE(negative);
-    WithReference([&]<class Reference>(const char* name) {
-      const auto         document = FilmDocument(negative);
-      const auto         field    = PatchField(kWidth, kHeight, 300, 200, 16);
-      VulkanRenderDevice vulkan_device;
-      Reference          reference_device;
-      ExecutionPlan      full;
-      SetView(full, {kWidth, kHeight}, {kWidth, kHeight});
-      (void)RenderFilm(vulkan_device, full, document, field);
-      (void)RenderFilm(reference_device, full, document, field);
+    const auto         document = FilmDocument(negative);
+    const auto         field    = PatchField(kWidth, kHeight, 300, 200, 16);
+    VulkanRenderDevice device;
+    ExecutionPlan      full;
+    SetView(full, {kWidth, kHeight}, {kWidth, kHeight});
+    (void)RenderFilm(device, full, document, field);
 
-      // The right half of the frame at twice its pixel size.
-      ExecutionPlan region;
-      SetView(region, {kWidth, kHeight}, {kWidth, kHeight * 2},
-              Matrix3x3::Translate(static_cast<float>(kWidth / 2), 0.0f) *
-                  Matrix3x3::Scale(0.5f, 0.5f));
-      std::vector<float> zoomed(static_cast<std::size_t>(kWidth) * kHeight * 2 * 4);
-      for (std::uint32_t y = 0; y < kHeight * 2; ++y) {
-        for (std::uint32_t x = 0; x < kWidth; ++x) {
-          const auto from = (static_cast<std::size_t>(y / 2) * kWidth + kWidth / 2 + x / 2) * 4;
-          const auto to   = (static_cast<std::size_t>(y) * kWidth + x) * 4;
-          std::copy_n(field.begin() + static_cast<std::ptrdiff_t>(from), 4,
-                      zoomed.begin() + static_cast<std::ptrdiff_t>(to));
-        }
-      }
-      const auto vulkan    = RenderFilm(vulkan_device, region, document, zoomed);
-      const auto samples   = vulkan_device.PassStats().film_canvas_sample;
-      const auto reference = RenderFilm(reference_device, region, document, zoomed);
-      EXPECT_EQ(samples, reference_device.PassStats().film_canvas_sample);
-      EXPECT_EQ(samples, 2U);
-      ExpectEqualToReference(std::string("region ") + negative, reference, vulkan, kWidth,
-                             ToleranceFor(name, region), name);
-    });
+    // The right half of the frame at twice its pixel size.
+    ExecutionPlan region;
+    SetZoomedRightHalf(region, kWidth, kHeight);
+    const auto output = RenderFilm(device, region, document, ZoomRightHalf(field, kWidth, kHeight));
+    EXPECT_EQ(device.PassStats().film_canvas_sample, 2U);
+    EXPECT_EQ(output.size(), static_cast<std::size_t>(kWidth) * kHeight * 2 * 4);
+    ExpectDisplayRange(std::string("region ") + negative, output, 0.75f);
   }
 }
 
@@ -421,9 +403,8 @@ TEST_F(VulkanFilmPrintTest, HdrOutputAndARenderThatHasNotBegunFailBeforeACommand
 // ---- Negative Scan (phase VK14) -----------------------------------------------------------------
 //
 // Negative Scan shows its linear AP1 through ALDRT with the ALDRT values and the encoding of the
-// document (aldrt_display_transform_plan.md, phase AL3). ALDRT has a Vulkan implementation only, so
-// a comparison with the reference backend reads the linear AP1 of the scan stages (the test output
-// `film_scan_linear_output`), and the display on Vulkan is compared with the host ALDRT
+// document (aldrt_display_transform_plan.md, phase AL3). The tests read the linear AP1 of the scan
+// stages (the test output `film_scan_linear_output`) and compare the display with the host ALDRT
 // (aldrt::RenderPixel) of that linear AP1.
 
 /// The largest difference of the display-linear value from aldrt::RenderPixel, relative to the
@@ -498,10 +479,10 @@ void ExpectScanDisplayIsAldrtOfItsLinearAp1(const std::string&        label,
   EXPECT_LE(difference, kScanAldrtTolerance) << label;
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, NegativeScanPointStagesEqualTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, NegativeScanPointStagesGiveTheHostAldrtOfTheirLinearAp1) {
   // One row has no image plane: FP1 without the entry compression, FP4, FP5, the scanner table,
-  // and the scan form, compared as linear AP1; then ALDRT of the document on Vulkan. Auto colour
-  // is off: a row has too few pixels for the prescan rule.
+  // and the scan form give a finite linear AP1 with no value below 0; then ALDRT of the document
+  // on Vulkan. Auto colour is off: a row has too few pixels for the prescan rule.
   const auto    linear = PointInputs();
   const auto    width  = static_cast<std::uint32_t>(linear.size() / 4);
   ExecutionPlan plan;
@@ -538,15 +519,15 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanPointStagesEqualTheReferenceBa
     SCOPED_TRACE(c.label);
     auto document = ScanDocument(c.negative, "off", c.eotf);
     document.Drt()->Params().ApplyUpdate(c.update);
-    ExpectEqualRenders("scan point linear AP1, " + c.label, document, linear_plan, linear);
+    (void)ExpectRenderInRange("scan point linear AP1, " + c.label, document, linear_plan, linear);
     ExpectScanDisplayIsAldrtOfItsLinearAp1("scan point " + c.label, document, plan, linear);
   }
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, NegativeScanImagePlaneAndAutoColourEqualTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, NegativeScanImagePlaneAndAutoColourGiveTheHostAldrtOfTheirLinearAp1) {
   // The image plane before FP6 is that of a print; FP6 reads the scanner table. Auto colour builds
-  // the prescan, and the host computes the shift from it on each backend. The comparison reads the
-  // linear AP1; the display on Vulkan is the host ALDRT of it.
+  // the prescan, and the host computes the shift from it. The linear AP1 is finite with no value
+  // below 0; the display is the host ALDRT of it.
   constexpr std::uint32_t kWidth  = 320;
   constexpr std::uint32_t kHeight = 200;
   const auto              linear  = PatchField(kWidth, kHeight, 150, 80, 12);
@@ -566,7 +547,7 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanImagePlaneAndAutoColourEqualTh
     const auto label    = std::string("scan ") + c.negative + " auto " + c.auto_colour;
     const auto document = ScanDocument(c.negative, c.auto_colour, c.eotf);
     SCOPED_TRACE(label);
-    ExpectEqualRenders(label + ", linear AP1", document, linear_plan, linear);
+    (void)ExpectRenderInRange(label + ", linear AP1", document, linear_plan, linear);
     ExpectScanDisplayIsAldrtOfItsLinearAp1(label, document, plan, linear);
   }
   {
@@ -581,43 +562,30 @@ TEST_F(VulkanFilmPrintComparisonTest, NegativeScanImagePlaneAndAutoColourEqualTh
   }
 }
 
-TEST_F(VulkanFilmPrintComparisonTest, NegativeScanRegionAfterAFullFrameEqualsTheReferenceBackend) {
+TEST_F(VulkanFilmPrintTest, NegativeScanRegionAfterAFullFrameKeepsTheShiftOfTheFullFrame) {
   // A full frame publishes the Halation canvas and the prescan; the zoomed region samples both, so
-  // it has the shift of the full frame. The comparison reads the linear AP1 of the scan.
+  // it has the shift of the full frame. The test reads the linear AP1 of the scan.
   constexpr std::uint32_t kWidth   = 512;
   constexpr std::uint32_t kHeight  = 384;
   const auto              document = ScanDocument("kodak_5207", "neutral");
   const auto              field    = PatchField(kWidth, kHeight, 300, 200, 16);
-  WithReference([&]<class Reference>(const char* name) {
-    VulkanRenderDevice vulkan_device;
-    Reference          reference_device;
-    ExecutionPlan      full;
-    SetView(full, {kWidth, kHeight}, {kWidth, kHeight});
-    full.film_scan_linear_output = true;
-    (void)RenderFilm(vulkan_device, full, document, field);
-    (void)RenderFilm(reference_device, full, document, field);
-    const auto shift = vulkan_device.PassStats().film_scan_auto_shift;
-    std::printf("auto shift of the full frame: Vulkan %.9g %.9g %.9g, %s %.9g %.9g %.9g\n",
-                shift[0], shift[1], shift[2], name,
-                reference_device.PassStats().film_scan_auto_shift[0],
-                reference_device.PassStats().film_scan_auto_shift[1],
-                reference_device.PassStats().film_scan_auto_shift[2]);
-    for (std::size_t k = 0; k < 3; ++k) {
-      EXPECT_NEAR(shift[k], reference_device.PassStats().film_scan_auto_shift[k], 1e-5) << k;
-    }
+  VulkanRenderDevice      device;
+  ExecutionPlan           full;
+  SetView(full, {kWidth, kHeight}, {kWidth, kHeight});
+  full.film_scan_linear_output = true;
+  (void)RenderFilm(device, full, document, field);
+  const auto shift = device.PassStats().film_scan_auto_shift;
+  std::printf("auto shift of the full frame: %.9g %.9g %.9g\n", shift[0], shift[1], shift[2]);
 
-    ExecutionPlan region;
-    SetZoomedRightHalf(region, kWidth, kHeight);
-    region.film_scan_linear_output = true;
-    const auto zoomed              = ZoomRightHalf(field, kWidth, kHeight);
-    const auto vulkan    = RenderFilm(vulkan_device, region, document, zoomed);
-    const auto reference = RenderFilm(reference_device, region, document, zoomed);
-    EXPECT_EQ(vulkan_device.PassStats().film_canvas_sample, 2U);
-    EXPECT_EQ(vulkan_device.PassStats().film_canvas_rebuild, 0U);
-    EXPECT_EQ(vulkan_device.PassStats().film_scan_auto_shift, shift);
-    ExpectEqualToReference("scan region", reference, vulkan, kWidth, ToleranceFor(name, region),
-                           name);
-  });
+  ExecutionPlan region;
+  SetZoomedRightHalf(region, kWidth, kHeight);
+  region.film_scan_linear_output = true;
+  const auto output = RenderFilm(device, region, document, ZoomRightHalf(field, kWidth, kHeight));
+  EXPECT_EQ(device.PassStats().film_canvas_sample, 2U);
+  EXPECT_EQ(device.PassStats().film_canvas_rebuild, 0U);
+  EXPECT_EQ(device.PassStats().film_scan_auto_shift, shift);
+  EXPECT_EQ(output.size(), static_cast<std::size_t>(kWidth) * kHeight * 2 * 4);
+  ExpectDisplayRange("scan region", output, 0.75f, false);
 }
 
 TEST_F(VulkanFilmPrintTest, NegativeScanAutoColourReadsThePrescanOnceAndPublishesIt) {

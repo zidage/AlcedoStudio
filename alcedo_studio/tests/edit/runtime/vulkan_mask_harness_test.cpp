@@ -3,9 +3,9 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // MaskEvaluate, MaskUnion, and the AI Mask coverage on the Vulkan backend (#1036, phase VK11):
-// the shared checks of the OpenCL, CUDA, and Metal mask tests against their independent
-// references, and the recording, pipeline, memory priority, and failure rules of the passes. The
-// comparisons with the reference backend are in vulkan_mask_test.cpp.
+// the shared mask checks against their independent references, and the recording, pipeline,
+// memory priority, and failure rules of the passes. The Mask cases of the render paths are in
+// vulkan_mask_test.cpp.
 
 #include <gtest/gtest.h>
 

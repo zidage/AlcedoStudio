@@ -29,15 +29,13 @@ option(ALCEDO_BUILD_CORE_TESTS "Enable small core/unit test category targets." O
 option(ALCEDO_BUILD_IMAGE_TESTS "Enable image and ImageBuffer test category targets." ON)
 option(ALCEDO_BUILD_IO_TESTS "Enable IO/export/metadata test category targets." ON)
 option(ALCEDO_BUILD_RAW_TESTS "Enable RAW decode/processor test category targets." ON)
-option(ALCEDO_BUILD_GPU_TESTS "Enable CUDA/Metal GPU test category targets." ON)
+option(ALCEDO_BUILD_GPU_TESTS "Enable GPU backend test category targets." ON)
 option(ALCEDO_BUILD_EDIT_TESTS "Enable edit operator and pipeline test category targets." ON)
 option(ALCEDO_BUILD_UI_TESTS "Enable Qt/UI test category targets." ON)
 option(ALCEDO_BUILD_APP_TESTS "Enable application service test category targets." ON)
 option(ALCEDO_BUILD_STORAGE_TESTS "Enable storage/Sleeve test category targets." ON)
 option(ALCEDO_BUILD_DEMO_TARGETS "Enable GUI/demo target category targets." OFF)
-option(ALCEDO_BUILD_CI_TESTS "Enable zero-extra-cost GitHub CI test targets." OFF)
-option(ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST
-       "Enable CudaImageGeometryOpsTest discovery and execution." ON)
+option(ALCEDO_BUILD_CI_TESTS "Enable the GitHub CI test targets (ci_core, ci_raw, ci_vulkan, ci_automation)." OFF)
 
 add_custom_target(alcedo_tests_all)
 add_custom_target(alcedo_tests_core)
@@ -52,7 +50,7 @@ add_custom_target(alcedo_tests_storage)
 add_custom_target(alcedo_tests_demos)
 add_custom_target(alcedo_tests_ci_core)
 add_custom_target(alcedo_tests_ci_raw)
-add_custom_target(alcedo_tests_ci_metal)
+add_custom_target(alcedo_tests_ci_vulkan)
 add_custom_target(alcedo_tests_ci_automation)
 
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
@@ -86,7 +84,6 @@ add_subdirectory(ai_denoise)
 add_subdirectory(io)
 add_subdirectory(image)
 add_subdirectory(edit)
-add_subdirectory(cuda)
 add_subdirectory(vulkan)
 add_subdirectory(ci)
 add_subdirectory(app)
@@ -110,28 +107,3 @@ set_tests_properties(PackagedNoticeSourcesContainQuickQanavaAndBezierClauses PRO
     LABELS "quickqanava;legal_notices"
 )
 
-# A CPU-only OpenCL ICD must never become an image-processing backend.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ALCEDO_OPENCL_ENABLED)
-    add_executable(OpenClGpuSelectionTest opencl/opencl_gpu_selection_test.cpp)
-    target_include_directories(OpenClGpuSelectionTest PRIVATE ${ALCEDO_INCLUDE_DIR})
-    target_link_libraries(OpenClGpuSelectionTest PRIVATE OpenClContext GTest::gtest_main)
-    gtest_discover_tests(OpenClGpuSelectionTest TEST_PREFIX "OpenClGpuSelectionTest.")
-    alcedo_register_test_target(OpenClGpuSelectionTest gpu)
-endif()
-
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ALCEDO_OPENCL_ENABLED)
-    # Start a real GPU context without GL sharing so the production sink must upload host pixels.
-    add_executable(MaskCoverageHostUploadTest ui/mask_coverage_presentation_test.cpp)
-    target_include_directories(MaskCoverageHostUploadTest
-        PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-    target_compile_definitions(MaskCoverageHostUploadTest
-        PRIVATE ALCEDO_TEST_OPENCL_WITHOUT_GL_SHARING)
-    target_link_libraries(MaskCoverageHostUploadTest PRIVATE
-        EditorRhiViewport EditRuntimeOpenCl EditInput GTest::gtest
-        Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::OpenGL)
-    gtest_discover_tests(MaskCoverageHostUploadTest
-        TEST_PREFIX "MaskCoverageHostUploadTest."
-        DISCOVERY_MODE PRE_TEST
-        PROPERTIES ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    alcedo_register_test_target(MaskCoverageHostUploadTest gpu)
-endif()

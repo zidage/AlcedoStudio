@@ -525,7 +525,7 @@ TEST_F(PipelineFrameSinkTest, SetAcceleratorBackendPreservesFrameSink) {
   exec->AttachFrameSink(&sink);
   EXPECT_EQ(exec->GetFrameSink(), &sink);
 
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
   EXPECT_EQ(exec->GetFrameSink(), &sink);
 }
 
@@ -729,8 +729,8 @@ TEST_F(PipelineFrameSinkTest, AcceleratorPreferenceResolvesRuntimeBackend) {
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(),
             ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault));
 
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
-  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
+  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::None);
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(), GpuBackendKind::None);
 }
 

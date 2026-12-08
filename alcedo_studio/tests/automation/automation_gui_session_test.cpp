@@ -14,13 +14,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocalSocket>
-#include <QSettings>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,7 +27,6 @@
 #include <vector>
 
 #include "app/editor_session_types.hpp"
-#include "app/raw_import_look_settings.hpp"
 #include "automation/automation_protocol.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -44,6 +41,7 @@
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/alcedo_main/automation/headless_host.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -72,25 +70,6 @@ auto WaitUntil(Predicate&& predicate, std::chrono::milliseconds timeout) -> bool
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   return predicate();
-}
-
-/// The first editor backend of @p backends on this platform and build.
-auto FirstEditorBackend(std::initializer_list<editor_rhi::EditorBackend> backends)
-    -> std::optional<editor_rhi::EditorBackend> {
-  for (const auto backend : backends) {
-    if (editor_rhi::IsBackendSupportedOnThisPlatform(backend) &&
-        editor_rhi::IsBackendAvailableInThisBuild(backend)) {
-      return backend;
-    }
-  }
-  return std::nullopt;
-}
-
-/// The editor backend of the session. A new document has ALDRT, which renders on Vulkan only
-/// (ALDRT plan, phase AL4), so Vulkan comes first.
-auto PlatformEditorBackend() -> std::optional<editor_rhi::EditorBackend> {
-  return FirstEditorBackend({editor_rhi::EditorBackend::Vulkan, editor_rhi::EditorBackend::OpenCl,
-                             editor_rhi::EditorBackend::Metal, editor_rhi::EditorBackend::Cuda});
 }
 
 /// A socket client of the session that collects the notifications.
@@ -141,28 +120,19 @@ class WatchingClient {
 
 class AutomationGuiSessionTest : public ui::test::ApplicationModuleHostTestFixture {
  protected:
-  /// The editor backend of the session.
-  [[nodiscard]] virtual auto SessionBackend() const -> std::optional<editor_rhi::EditorBackend> {
-    return PlatformEditorBackend();
-  }
-
-  /// Runs before the import of the CI RAW file.
-  virtual void BeforeImport() {}
-
   void SetUp() override {
     ApplicationModuleHostTestFixture::SetUp();
-    const auto backend = SessionBackend();
-    if (!backend.has_value()) {
+    if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
       GTEST_SKIP() << "no editor backend is available on this platform";
     }
     const auto raw_files = CollectCiRawFiles();
     ASSERT_FALSE(raw_files.empty()) << "the CI RAW files are missing under " << TEST_IMG_PATH;
-    const QString backend_error = StartHeadlessEditorBackend(*backend);
+    const QString backend_error = StartHeadlessEditorBackend();
     ASSERT_TRUE(backend_error.isEmpty()) << backend_error.toStdString();
 
     sink_ = std::make_unique<HeadlessFrameSink>();
     host_ = std::make_unique<ApplicationModuleHost>();
-    host_->project()->SetRuntimeAcceleratorPreference(HeadlessAcceleratorPreference(*backend));
+    host_->project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
     // The GUI viewport receives its frames through the scope tap; route the headless sink the
     // same way so the scope controller sees the frames of this session.
     ui::EditorScopeController* scope = host_->editor_session()->scope_controller();
@@ -171,7 +141,6 @@ class AutomationGuiSessionTest : public ui::test::ApplicationModuleHostTestFixtu
         host_->editor_session()->BindHeadlessPresentationSink(scope->frame_sink(), 1280, 720));
     ASSERT_TRUE(CreateTestProject(*host_));
 
-    BeforeImport();
     host_->import_export()->StartImport(ui::test::PathsToQStringList({raw_files.front()}));
     ASSERT_TRUE(WaitUntil([&] { return !host_->import_export()->ImportRunning(); },
                           std::chrono::minutes(2)));
@@ -419,98 +388,6 @@ TEST_F(AutomationGuiSessionTest, UserEditSendsHistoryChangedToWatchingClient) {
       client.WaitForNotification(QStringLiteral("control.changed"), std::chrono::seconds(5));
   ASSERT_TRUE(changed.has_value());
   EXPECT_TRUE(changed->value("held").toBool());
-}
-
-/// A session on a backend without ALDRT (OpenCL, Metal, or CUDA). The import look gives the new
-/// document ACES 2.0, so the first frame renders. The settings go to a temporary INI directory.
-class AutomationGuiSessionWithoutAldrtTest : public AutomationGuiSessionTest {
- protected:
-  [[nodiscard]] auto SessionBackend() const -> std::optional<editor_rhi::EditorBackend> override {
-    return FirstEditorBackend({editor_rhi::EditorBackend::OpenCl, editor_rhi::EditorBackend::Metal,
-                               editor_rhi::EditorBackend::Cuda});
-  }
-
-  void BeforeImport() override {
-    ASSERT_TRUE(settings_dir_.isValid());
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_dir_.path());
-    RawImportLookSettings().SetDrtMethod(DrtMethod::Aces20);
-  }
-
-  QTemporaryDir settings_dir_;
-};
-
-// When the render of an agent commit fails, editor.set and editor.batch_set answer at once with
-// the render error and the head commit; the commit stays (#367). The user writes method ALDRT,
-// which this session's backend (OpenCL, Metal, or CUDA) does not implement, so every later frame
-// fails to render.
-TEST_F(AutomationGuiSessionWithoutAldrtTest, FailedRenderOfCommitAnswersWithoutWaitingForTimeout) {
-  int failed_frames = 0;
-  QObject::connect(host_->editor_session(), &ui::EditorSessionController::SessionResultObserved,
-                   host_.get(), [&failed_frames](const EditorSessionResult& result) {
-                     if (result.kind == EditorSessionResultKind::FrameFailed) {
-                       ++failed_frames;
-                     }
-                   });
-  ASSERT_TRUE(host_->editor_session()->submitPatch(
-      QStringLiteral("odt"),
-      QStringLiteral(
-          R"({"odt":{"method":"aldrt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
-      true));
-  ASSERT_TRUE(WaitUntil([&] { return failed_frames > 0; }, std::chrono::seconds(60)))
-      << "method ALDRT on a backend without ALDRT did not fail the render";
-  ASSERT_TRUE(Result(QStringLiteral("control.acquire"), QJsonObject{{"holder_name", "test-agent"}})
-                  .value("held")
-                  .toBool());
-
-  const auto error_data = [](const std::optional<AutomationResponse>& response) {
-    return response->error->data.toObject();
-  };
-  const auto  commits = [&] { return host_->editor_session()->history_snapshot().commits.size(); };
-  const auto  head = [&] { return Result(QStringLiteral("editor.history")).value("head_commit"); };
-  std::size_t commits_before = commits();
-  const auto  started        = std::chrono::steady_clock::now();
-  const auto  set            = SetExposure(2.3);
-  ASSERT_TRUE(set.has_value());
-  ASSERT_TRUE(set->error.has_value()) << "the frame of the commit cannot render";
-  EXPECT_EQ(set->error->code, AutomationErrorCode::Failed);
-  EXPECT_TRUE(error_data(set).value("reason").toString().contains(
-      QStringLiteral("ALDRT is not implemented on")))
-      << error_data(set).value("reason").toString().toStdString();
-  EXPECT_EQ(commits(), commits_before + 1) << "the commit stays";
-  EXPECT_EQ(error_data(set).value("head_commit"), head());
-  EXPECT_NEAR(Result(QStringLiteral("editor.get"), QJsonObject{{"fields", QJsonArray{"exposure"}}})
-                  .value("values")
-                  .toObject()
-                  .value("exposure")
-                  .toDouble(),
-              2.3, 1e-6);
-
-  // A batch stops at the change whose frame fails; that change is committed, so it is applied.
-  commits_before   = commits();
-  const auto batch = Call(
-      QStringLiteral("editor.batch_set"),
-      QJsonObject{{"changes", QJsonArray{QJsonObject{{"field", "exposure"}, {"value", 0.35}},
-                                         QJsonObject{{"field", "exposure"}, {"value", 0.65}}}}});
-  ASSERT_TRUE(batch.has_value());
-  ASSERT_TRUE(batch->error.has_value());
-  EXPECT_EQ(batch->error->code, AutomationErrorCode::Failed);
-  EXPECT_EQ(error_data(batch).value("applied").toInt(), 1);
-  EXPECT_EQ(commits(), commits_before + 1);
-  EXPECT_EQ(error_data(batch).value("head_commit"), head());
-
-  // An undo to values that cannot render either answers the same way; the head stays moved.
-  const auto undo = Call(QStringLiteral("editor.undo"));
-  ASSERT_TRUE(undo.has_value());
-  ASSERT_TRUE(undo->error.has_value());
-  EXPECT_EQ(undo->error->code, AutomationErrorCode::Failed);
-  EXPECT_EQ(commits(), commits_before + 1);
-  EXPECT_EQ(error_data(undo).value("head_commit"), head());
-  EXPECT_NE(error_data(undo).value("head_commit"), error_data(batch).value("head_commit"));
-
-  // The answers came from the failed renders, not from the 120 s command timeout.
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(60));
-  EXPECT_FALSE(Result(QStringLiteral("control.release")).value("held").toBool());
 }
 
 // With a Color Grade selected in the window, the agent still reads and writes the fields of the

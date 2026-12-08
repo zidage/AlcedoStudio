@@ -199,8 +199,6 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
   RecordConstruction("ErrorRecordService", error_records_.get());
   project_->SetErrorRecordService(error_records_.get());
-  backend_start_ = std::make_unique<BackendStartService>(error_records_.get(), this);
-  RecordConstruction("BackendStartService", backend_start_.get());
   library_ = std::make_unique<LibraryModule>(project_.get(), this);
   RecordConstruction("LibraryModule", library_.get());
   library_->SetErrorRecordService(error_records_.get());
@@ -1192,7 +1190,6 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   destroy(images_, "ImageController");
   destroy(folders_, "FolderController");
   destroy(library_, "LibraryModule");
-  destroy(backend_start_, "BackendStartService");
   destroy(error_records_, "ErrorRecordService");
   const auto project_services = WatchProjectServices(project_.get());
   destroy(project_, "ProjectModule");

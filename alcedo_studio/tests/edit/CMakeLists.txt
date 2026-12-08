@@ -205,19 +205,14 @@ if(ALCEDO_VULKAN_ENABLED)
   alcedo_register_test_target(GpuDagVulkanWorkspaceTest gpu)
 endif()
 
-# The Develop pass of Vulkan against the Develop pass of a reference backend on the same GPU
-# (#1036, phase VK6, decision B9): OpenCL when the build has it (Windows), else Metal (macOS).
-if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
+# The Vulkan pass tests (#1036, #1411): each pass on the Vulkan backend alone, checked by the size
+# and range of its result, the effect of its parameters, and host evaluations of its equations.
+if(ALCEDO_VULKAN_ENABLED)
+  # The Develop pass of Vulkan on real RAW inputs (#1036, phase VK6).
   add_executable(VulkanDevelopTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_develop_test.cpp)
   target_include_directories(VulkanDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanDevelopTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses RawProcessorOpVulkan EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanDevelopTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanDevelopTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   target_compile_definitions(VulkanDevelopTest PRIVATE
     ALCEDO_LENS_PROFILE_DB_DIR="${ALCEDO_SRC_DIR}/config/lens_calib"
     ALCEDO_CI_RAW_FIXTURE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images/ci_rawfiles")
@@ -227,71 +222,37 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanDevelopTest gpu)
 
-  # The Neural Engine demosaic of the Vulkan Develop (#1036, phase VK16): the DemosaicNet modules and
-  # the neural branch against the reference backend (CUDA on NVIDIA in a CUDA build, else OpenCL or
-  # Metal), the model cache, and the failure rules.
+  # The Neural Engine demosaic of the Vulkan Develop (#1036, phase VK16): the DemosaicNet modules,
+  # the neural branch, the model cache, and the failure rules.
   add_executable(VulkanNeuralDevelopTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_neural_develop_test.cpp)
   target_include_directories(VulkanNeuralDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanNeuralDevelopTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses VulkanDemosaicNet EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanNeuralDevelopTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanNeuralDevelopTest PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanNeuralDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(VulkanNeuralDevelopTest PRIVATE EditRuntimeCuda)
-    target_compile_definitions(VulkanNeuralDevelopTest PRIVATE
-      ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE=1)
-  endif()
   add_dependencies(VulkanNeuralDevelopTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanNeuralDevelopTest TEST_PREFIX "VulkanNeuralDevelopTest."
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanNeuralDevelopTest gpu)
 
-  # The time of the full-resolution neural Develop on Vulkan, CUDA, and OpenCL (Metal on macOS) on
-  # the same GPU (#1036, phase VK16). A benchmark that runs by hand on an idle GPU in a Release
-  # build; not a ctest test.
+  # The time of the full-resolution neural Develop on Vulkan (#1036, phase VK16). A benchmark that
+  # runs by hand on an idle GPU in a Release build; not a ctest test.
   add_executable(VulkanNeuralDevelopBenchmark
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_neural_develop_benchmark.cpp)
   target_include_directories(VulkanNeuralDevelopBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses VulkanNn EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanNeuralDevelopBenchmark GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(VulkanNeuralDevelopBenchmark PRIVATE EditRuntimeCuda)
-    target_compile_definitions(VulkanNeuralDevelopBenchmark PRIVATE
-      ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE=1)
-  endif()
   add_dependencies(VulkanNeuralDevelopBenchmark AlcedoVulkanKernels)
   alcedo_register_test_target(VulkanNeuralDevelopBenchmark gpu)
 
   # GeometryResample, CameraToAp1, the raster input, and DisplayToAp1 of Vulkan against the host
-  # evaluation, OpenColorIO, and the reference backend (#1036, phase VK7). Only test targets link
-  # OpenColorIO.
+  # evaluation and OpenColorIO (#1036, phase VK7). Only test targets link OpenColorIO.
   add_executable(VulkanGeometryColorTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_geometry_color_test.cpp)
   target_include_directories(VulkanGeometryColorTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanGeometryColorTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt Image
     opencv_imgproc Qt6::Gui OpenColorIO::OpenColorIO)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanGeometryColorTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanGeometryColorTest PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanGeometryColorTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   target_compile_definitions(VulkanGeometryColorTest PRIVATE
     ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
   add_dependencies(VulkanGeometryColorTest AlcedoVulkanKernels)
@@ -300,60 +261,39 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;color")
   alcedo_register_test_target(VulkanGeometryColorTest gpu)
 
-  # The point stages of the Color Grade on Vulkan against the reference backend, the host curve
-  # input histogram, and the LUT cache (#1036, phase VK8).
+  # The point stages of the Color Grade on Vulkan, the host curve input histogram, and the LUT
+  # cache (#1036, phase VK8).
   add_executable(VulkanPrimaryGradeTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_primary_grade_test.cpp)
   target_include_directories(VulkanPrimaryGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanPrimaryGradeTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanPrimaryGradeTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanPrimaryGradeTest PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanPrimaryGradeTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   add_dependencies(VulkanPrimaryGradeTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanPrimaryGradeTest TEST_PREFIX "VulkanPrimaryGradeTest."
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
   alcedo_register_test_target(VulkanPrimaryGradeTest gpu)
 
-  # The neighborhood kernels (Sharpen, Clarity, Halation) on Vulkan against the OpenCL kernels and
-  # a host evaluation (#1036, phase VK9).
+  # The neighborhood kernels (Sharpen, Clarity, Halation) on Vulkan against a host evaluation
+  # (#1036, phase VK9).
   add_executable(VulkanNeighborhoodTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_neighborhood_test.cpp)
   target_include_directories(VulkanNeighborhoodTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanNeighborhoodTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanNeighborhoodTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanNeighborhoodTest PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanNeighborhoodTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   add_dependencies(VulkanNeighborhoodTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanNeighborhoodTest TEST_PREFIX "VulkanNeighborhoodTest."
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
   alcedo_register_test_target(VulkanNeighborhoodTest gpu)
 
-  # The Local Laplacian stage of the Color Grade (Shadows, Highlights) on Vulkan against the
-  # reference backend (#1036, phase VK10).
+  # The Local Laplacian stage of the Color Grade (Shadows, Highlights) on Vulkan (#1036, phase
+  # VK10).
   add_executable(VulkanLocalToneTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_local_tone_test.cpp)
   target_include_directories(VulkanLocalToneTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanLocalToneTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanLocalToneTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanLocalToneTest PRIVATE
-      EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanLocalToneTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   add_dependencies(VulkanLocalToneTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanLocalToneTest TEST_PREFIX "VulkanLocalToneTest."
     DISCOVERY_TIMEOUT 60
@@ -361,61 +301,38 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   alcedo_register_test_target(VulkanLocalToneTest gpu)
 
   # MaskEvaluate, MaskUnion, the AI Mask Feather and Expand, and the coverage displays on Vulkan
-  # against the reference backend and the shared independent references (#1036, phase VK11).
+  # against the shared independent references (#1036, phase VK11).
   add_executable(VulkanMaskTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_mask_test.cpp
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_mask_harness_test.cpp)
   target_include_directories(VulkanMaskTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanMaskTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanMaskTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanMaskTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanMaskTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   add_dependencies(VulkanMaskTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanMaskTest TEST_PREFIX "VulkanMaskTest."
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;mask")
   alcedo_register_test_target(VulkanMaskTest gpu)
 
-  # The DiffusionFilter and the DRT on Vulkan against the reference backend, the CPU reference of
-  # the scatter, and the OpenCL parameter bytes (#1036, phase VK12).
+  # The DiffusionFilter and the DRT on Vulkan against the CPU reference of the scatter and the
+  # host ALDRT (#1036, phase VK12).
   add_executable(VulkanDrtTest
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_diffusion_filter_test.cpp
     ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_drt_test.cpp)
   target_include_directories(VulkanDrtTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanDrtTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanDrtTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanDrtTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanDrtTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
   add_dependencies(VulkanDrtTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanDrtTest TEST_PREFIX "VulkanDrtTest."
     DISCOVERY_TIMEOUT 60
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;drt")
   alcedo_register_test_target(VulkanDrtTest gpu)
 
-  # The film print on Vulkan against the reference backend: CUDA on an NVIDIA GPU of a build with
-  # CUDA, else OpenCL or Metal (#1036, phase VK13).
+  # The film print on Vulkan (#1036, phase VK13).
   add_executable(VulkanFilmPrintTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_film_print_test.cpp)
   target_include_directories(VulkanFilmPrintTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanFilmPrintTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt EditRuntimeFilm)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanFilmPrintTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(VulkanFilmPrintTest PRIVATE EditRuntimeCuda)
-    target_compile_definitions(VulkanFilmPrintTest PRIVATE ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE=1)
-  endif()
   add_dependencies(VulkanFilmPrintTest AlcedoVulkanKernels)
   # The film print reads the resources from config/film_print next to the executable, as the
   # product does. They are not in Git, so with no resource directory the cases skip.
@@ -431,23 +348,12 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;film")
   alcedo_register_test_target(VulkanFilmPrintTest gpu)
 
-  # The film grain on Vulkan (#1036, phase VK14): the DRT/Post Film Grain and the grain of the
-  # negative against the reference backend of the film print test, and the statistical checks of
-  # the OpenCL and CUDA grain tests.
+  # The film grain on Vulkan (#1036, phase VK14): the DRT/Post Film Grain, the grain of the
+  # negative, and the statistical checks of the grain.
   add_executable(VulkanFilmGrainTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_film_grain_test.cpp)
   target_include_directories(VulkanFilmGrainTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanFilmGrainTest PRIVATE
     GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph EditRuntimeDrt EditRuntimeFilm)
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeOpenCl OpenClProgramLibrary)
-  else()
-    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeMetal EditRuntimeLens RawProcessorOp)
-    add_dependencies(VulkanFilmGrainTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  endif()
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(VulkanFilmGrainTest PRIVATE EditRuntimeCuda)
-    target_compile_definitions(VulkanFilmGrainTest PRIVATE ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE=1)
-  endif()
   if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
     target_compile_definitions(VulkanFilmGrainTest PRIVATE
       ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
@@ -499,11 +405,11 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   add_dependencies(VulkanBackendErrorTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanBackendErrorTest TEST_PREFIX "VulkanBackendErrorTest."
     DISCOVERY_TIMEOUT 60
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
-  alcedo_register_test_target(VulkanBackendErrorTest gpu)
+    PROPERTIES LABELS "ci_vulkan_runtime;gpu;edit;runtime;vulkan")
+  alcedo_register_test_target(VulkanBackendErrorTest gpu ci_vulkan)
 
-  # The stage times of a full-resolution export on Vulkan, CUDA, or OpenCL (#1283). A
-  # measurement tool for the Release build with its own arguments; not a ctest test.
+  # The stage times of a full-resolution export on Vulkan (#1283). A measurement tool for the
+  # Release build with its own arguments; not a ctest test.
   add_executable(ExportStageBenchmark ${ALCEDO_TEST_ROOT}/edit/runtime/export_stage_benchmark.cpp)
   target_include_directories(ExportStageBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(ExportStageBenchmark PRIVATE
@@ -529,7 +435,7 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   alcedo_register_test_target(DrtDisplayBenchmark gpu)
 
   # The color probe of the Vulkan scope analyzer (#1388): the probe kernel and the host copy of a
-  # staged frame. No OpenCL, so it runs on macOS with MoltenVK too.
+  # staged frame.
   add_executable(VulkanScopeProbeTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_scope_probe_test.cpp)
   target_include_directories(VulkanScopeProbeTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(VulkanScopeProbeTest PRIVATE GTest::gtest_main EditScope EditRuntimeVulkan)
@@ -548,67 +454,58 @@ if(ALCEDO_VULKAN_ENABLED AND (ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED))
   add_dependencies(ColorProbeBenchmark AlcedoVulkanKernels)
   alcedo_register_test_target(ColorProbeBenchmark gpu)
 
-  # The Vulkan scope analyzer against the OpenCL scope analyzer on the same GPU (#1036, phase VK17).
-  if(ALCEDO_OPENCL_ENABLED)
-    add_executable(VulkanScopeAnalyzerTest
-      ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_scope_analyzer_test.cpp)
-    target_include_directories(VulkanScopeAnalyzerTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-    target_link_libraries(VulkanScopeAnalyzerTest PRIVATE
-      GTest::gtest_main EditScope EditRuntimeVulkan OpenClContext OpenClProgramLibrary)
-    add_dependencies(VulkanScopeAnalyzerTest AlcedoVulkanKernels)
-    gtest_discover_tests(VulkanScopeAnalyzerTest TEST_PREFIX "VulkanScopeAnalyzerTest."
-      DISCOVERY_TIMEOUT 60
-      PROPERTIES LABELS "gpu;edit;scope;vulkan")
-    alcedo_register_test_target(VulkanScopeAnalyzerTest gpu)
-  endif()
-endif()
+  # The Vulkan scope analyzer: the waveform, Parade, Vectorscope, and histogram counts of each
+  # sample (#1036, phase VK17).
+  add_executable(VulkanScopeAnalyzerTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_scope_analyzer_test.cpp)
+  target_include_directories(VulkanScopeAnalyzerTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanScopeAnalyzerTest PRIVATE
+    GTest::gtest_main EditScope EditRuntimeVulkan)
+  add_dependencies(VulkanScopeAnalyzerTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanScopeAnalyzerTest TEST_PREFIX "VulkanScopeAnalyzerTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;scope;vulkan")
+  alcedo_register_test_target(VulkanScopeAnalyzerTest gpu)
 
-# Vulkan against OpenCL on the same GPU (#1036, phase VK3, decision B9): the shared color math
-# and the crop and resize of the Develop pass. The OpenCL side runs the product sources.
-if(ALCEDO_VULKAN_ENABLED AND ALCEDO_OPENCL_ENABLED)
+  # The shared color math of the Vulkan kernels against the host form of color_encoding_math.h and
+  # the host OkLab reference (#1036, phase VK3).
   add_executable(VulkanColorMathTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_color_math_test.cpp)
   target_include_directories(VulkanColorMathTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(VulkanColorMathTest PRIVATE
-    GTest::gtest_main EditRuntimeVulkan OpenClProgramLibrary)
-  target_compile_definitions(VulkanColorMathTest PRIVATE
-    ALCEDO_COLOR_ENCODING_MATH_H_PATH="${ALCEDO_INCLUDE_DIR}/color/color_encoding_math.h"
-    ALCEDO_OPENCL_OKLAB_CL_PATH="${ALCEDO_SRC_DIR}/edit/runtime/opencl/shader/oklab.cl")
+  target_link_libraries(VulkanColorMathTest PRIVATE GTest::gtest_main EditRuntimeVulkan)
   add_dependencies(VulkanColorMathTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanColorMathTest TEST_PREFIX "VulkanColorMathTest."
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan;opencl")
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanColorMathTest gpu)
 
+  # The crop and resize of the Develop pass on Vulkan (#1036, phase VK3).
   add_executable(VulkanGeometryTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_geometry_test.cpp)
   target_include_directories(VulkanGeometryTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(VulkanGeometryTest PRIVATE
-    GTest::gtest_main EditRuntimeVulkan OpenClGeometryUtils OpenClProgramLibrary)
+  target_link_libraries(VulkanGeometryTest PRIVATE GTest::gtest_main EditRuntimeVulkan)
   add_dependencies(VulkanGeometryTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanGeometryTest TEST_PREFIX "VulkanGeometryTest."
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan;opencl")
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanGeometryTest gpu)
 
-  # Phase VK5: the lens calibration (also against the CPU reference of the OpenCL lens test) and
-  # the DNG WarpRectilinear of the Develop pass.
+  # Phase VK5: the lens calibration against the CPU reference, and the DNG WarpRectilinear of the
+  # Develop pass against the host positions of its equations.
   add_executable(VulkanLensCalibTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_lens_calib_test.cpp)
   target_include_directories(VulkanLensCalibTest PUBLIC ${ALCEDO_INCLUDE_DIR})
   target_link_libraries(VulkanLensCalibTest PRIVATE
-    GTest::gtest_main EditRuntimeLensVulkan EditRuntimeLens OpenClGeometryUtils
-    OpenClProgramLibrary ImageBuffer)
+    GTest::gtest_main EditRuntimeLensVulkan EditRuntimeLens ImageBuffer)
   add_dependencies(VulkanLensCalibTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanLensCalibTest TEST_PREFIX "VulkanLensCalibTest."
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan;opencl")
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanLensCalibTest gpu)
 
   add_executable(VulkanDngWarpTest ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_dng_warp_test.cpp)
   target_include_directories(VulkanDngWarpTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(VulkanDngWarpTest PRIVATE
-    GTest::gtest_main EditRuntimeVulkan EditRuntimeOpenCl EditInput OpenClProgramLibrary)
+  target_link_libraries(VulkanDngWarpTest PRIVATE GTest::gtest_main EditRuntimeVulkan EditInput)
   target_compile_definitions(VulkanDngWarpTest PRIVATE
     ALCEDO_CI_RAW_FIXTURE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images/ci_rawfiles")
   add_dependencies(VulkanDngWarpTest AlcedoVulkanKernels)
   gtest_discover_tests(VulkanDngWarpTest TEST_PREFIX "VulkanDngWarpTest."
     DISCOVERY_TIMEOUT 60
-    PROPERTIES LABELS "gpu;edit;runtime;vulkan;opencl")
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan")
   alcedo_register_test_target(VulkanDngWarpTest gpu)
 endif()
 
@@ -854,18 +751,6 @@ gtest_discover_tests(GraphImageCacheRetentionTest TEST_PREFIX "GraphImageCacheRe
   PROPERTIES LABELS "ci_core_flow;edit;runtime")
 alcedo_register_test_target(GraphImageCacheRetentionTest edit ci_core)
 
-# GPU DAG Phase G3: CUDA GeometryResamplePass.
-if(ALCEDO_CUDA_ENABLED)
-  qt_add_executable(PipelineDocumentRenderTest
-    ${ALCEDO_TEST_ROOT}/edit/pipeline/pipeline_document_render_test.cpp)
-  target_include_directories(PipelineDocumentRenderTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(PipelineDocumentRenderTest PRIVATE
-    GTest::gtest_main EditPipeline EditRuntimeCuda Image ThreadPool)
-  gtest_discover_tests(PipelineDocumentRenderTest TEST_PREFIX "PipelineDocumentRenderTest."
-    PROPERTIES LABELS "gpu;edit;pipeline;product")
-  alcedo_register_test_target(PipelineDocumentRenderTest gpu)
-endif()
-
 # GPU DAG Phase G4: CPU RawInputLoader / GraphCompiler (no CUDA required).
 add_executable(DngColorProfileTest ${ALCEDO_TEST_ROOT}/edit/runtime/dng_color_profile_test.cpp)
 target_include_directories(DngColorProfileTest PRIVATE ${ALCEDO_INCLUDE_DIR})
@@ -903,20 +788,18 @@ add_executable(GpuDagRawInputTest
   ${ALCEDO_TEST_ROOT}/edit/runtime/film_grain_post_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/film_grain_negative_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/graph_compiler_test.cpp
-  ${ALCEDO_TEST_ROOT}/edit/runtime/renderer_metal_instantiate_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/result_content_key_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/runtime_invalidation_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/cached_versus_fresh_pixel_fixture_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/branch_join_plan_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/runtime/grade_lut_cache_test.cpp
-  ${ALCEDO_TEST_ROOT}/edit/runtime/static_execution_plan_cache_test.cpp)
+  ${ALCEDO_TEST_ROOT}/edit/runtime/static_execution_plan_cache_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/runtime/transient_buffer_arena_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/runtime/develop_camera_profile_import_test.cpp)
 target_include_directories(GpuDagRawInputTest PUBLIC ${ALCEDO_INCLUDE_DIR}
   PRIVATE ${ALCEDO_TEST_ROOT}/edit/runtime ${ALCEDO_TEST_ROOT}/edit)
 target_link_libraries(GpuDagRawInputTest PRIVATE GTest::gtest_main EditInput EditRuntime
   EditRuntimeFilm Image)
-if(ALCEDO_METAL_ENABLED)
-  target_link_libraries(GpuDagRawInputTest PRIVATE EditRuntimeMetal)
-endif()
 target_compile_definitions(GpuDagRawInputTest PRIVATE
   ALCEDO_RUNTIME_HEADER_ROOT="${ALCEDO_INCLUDE_DIR}/edit/runtime"
   ALCEDO_INPUT_HEADER_ROOT="${ALCEDO_INCLUDE_DIR}/edit/input"
@@ -936,384 +819,3 @@ gtest_discover_tests(GpuDagRawInputTest TEST_PREFIX "GpuDagRawInputTest."
   PROPERTIES LABELS "ci_core_flow;edit;input")
 alcedo_register_test_target(GpuDagRawInputTest edit)
 
-# GPU DAG Phase G4: CUDA Develop Endpoint.
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(GpuDagCudaDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_develop_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_lens_calib_test.cpp)
-  target_include_directories(GpuDagCudaDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaDevelopTest PRIVATE GTest::gtest_main EditRuntimeCuda
-    EditRuntimeLens EditInput DemosaicNet Image NnSafetensors opencv_imgproc Qt6::Gui)
-  gtest_discover_tests(GpuDagCudaDevelopTest TEST_PREFIX "GpuDagCudaDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaDevelopTest gpu)
-endif()
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(GpuDagCudaPrimaryGradeTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_primary_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_multi_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_lut_resource_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_scene_work_pair_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_preview_gpu_timing_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_preview_interactive_baseline_test.cpp)
-  target_include_directories(GpuDagCudaPrimaryGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaPrimaryGradeTest PRIVATE GTest::gtest_main EditRuntimeCuda EditInput
-    PreviewPerformance)
-  target_compile_definitions(GpuDagCudaPrimaryGradeTest PRIVATE
-    ALCEDO_NEIGHBOR_GRADE_EXPECTED_PIXEL_DIR="${ALCEDO_TEST_ROOT}/resources/expected_pixels/cuda_neighbor_grade"
-    ALCEDO_CI_RAW_FIXTURE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images/ci_rawfiles"
-    ALCEDO_XTRANS_RAW_FIXTURE="${ALCEDO_TEST_ROOT}/resources/sample_images/raw/xtrans_edge/DSCF0019.RAF")
-  # The DRT/Post Film Grain reads the 5207 grain data of the film stock bundle, as the product
-  # does, from config/film_print next to the executable.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagCudaPrimaryGradeTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagCudaPrimaryGradeTest>/config/film_print"
-      VERBATIM)
-  endif()
-  gtest_discover_tests(GpuDagCudaPrimaryGradeTest TEST_PREFIX "GpuDagCudaPrimaryGradeTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaPrimaryGradeTest gpu)
-
-  add_executable(GpuDagCudaDrtProductTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_drt_product_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_drt_expected_output_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_diffusion_filter_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_grain_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_grain_negative_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_film_print_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_product_plan_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_result_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_product_scope_present_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_nm2_qualification_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/develop_camera_profile_import_test.cpp)
-  target_include_directories(GpuDagCudaDrtProductTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  # The frame presenter gets scope analysis from EditScope. This target must not link the legacy
-  # pipeline (FramePresenterLinksScopeWithoutEditPipeline checks its link line).
-  target_link_libraries(GpuDagCudaDrtProductTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditRuntimeFilm EditScope EditInput Image)
-  target_compile_definitions(GpuDagCudaDrtProductTest PRIVATE
-    ALCEDO_DRT_EXPECTED_PARAMETER_DIR="${ALCEDO_TEST_ROOT}/resources/expected_parameters/drt")
-  # The film print cases read the resources from config/film_print next to the executable, as the
-  # product does. They are not in Git, so with no resource directory these cases skip.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagCudaDrtProductTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagCudaDrtProductTest>/config/film_print"
-      VERBATIM)
-  endif()
-  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
-    target_compile_definitions(GpuDagCudaDrtProductTest PRIVATE
-      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
-  endif()
-  gtest_discover_tests(GpuDagCudaDrtProductTest TEST_PREFIX "GpuDagCudaDrtProductTest."
-    PROPERTIES LABELS "gpu;edit;runtime;product")
-  alcedo_register_test_target(GpuDagCudaDrtProductTest gpu)
-
-  # Raster input through the CUDA develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
-  add_executable(GpuDagCudaRasterDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_raster_develop_test.cpp)
-  target_include_directories(GpuDagCudaRasterDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaRasterDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditInput Image PreviewPerformance)
-  target_compile_definitions(GpuDagCudaRasterDevelopTest PRIVATE
-    ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
-  gtest_discover_tests(GpuDagCudaRasterDevelopTest TEST_PREFIX "GpuDagCudaRasterDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;raster")
-  alcedo_register_test_target(GpuDagCudaRasterDevelopTest gpu)
-
-  # CUDA DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
-  # OpenColorIO.
-  add_executable(GpuDagCudaDisplayToAp1Test
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_display_to_ap1_test.cpp)
-  target_include_directories(GpuDagCudaDisplayToAp1Test PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaDisplayToAp1Test PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditRuntimeDrt Image OpenColorIO::OpenColorIO)
-  gtest_discover_tests(GpuDagCudaDisplayToAp1Test TEST_PREFIX "GpuDagCudaDisplayToAp1Test."
-    PROPERTIES LABELS "gpu;edit;runtime;color")
-  alcedo_register_test_target(GpuDagCudaDisplayToAp1Test gpu)
-
-  # Geometry panel render requests through PipelineScheduler and the executor (G10.1).
-  add_executable(GpuDagCudaDocumentGeometryRequestTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_document_geometry_request_test.cpp)
-  target_include_directories(GpuDagCudaDocumentGeometryRequestTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagCudaDocumentGeometryRequestTest PRIVATE
-    GTest::gtest_main EditRuntimeCuda EditInput Image EditPipeline PipelineScheduler)
-  gtest_discover_tests(GpuDagCudaDocumentGeometryRequestTest
-    TEST_PREFIX "GpuDagCudaDocumentGeometryRequestTest."
-    PROPERTIES LABELS "gpu;edit;runtime;product")
-  alcedo_register_test_target(GpuDagCudaDocumentGeometryRequestTest gpu)
-
-  add_executable(GpuDagCudaMaskTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/cuda_mask_test.cpp)
-  target_include_directories(GpuDagCudaMaskTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaMaskTest PRIVATE GTest::gtest_main EditRuntimeCuda EditInput)
-  gtest_discover_tests(GpuDagCudaMaskTest TEST_PREFIX "GpuDagCudaMaskTest."
-    PROPERTIES LABELS "gpu;edit;runtime;mask")
-  alcedo_register_test_target(GpuDagCudaMaskTest gpu)
-
-  add_executable(GpuDagCudaWorkspaceTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/parameter_arena_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/transient_and_cache_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/transient_buffer_arena_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/texture_lease_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/graph_image_cache_test.cpp)
-  target_include_directories(GpuDagCudaWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagCudaWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeCuda)
-  gtest_discover_tests(GpuDagCudaWorkspaceTest TEST_PREFIX "GpuDagCudaWorkspaceTest."
-    PROPERTIES LABELS "gpu;edit;runtime")
-  alcedo_register_test_target(GpuDagCudaWorkspaceTest gpu)
-endif()
-
-if(ALCEDO_METAL_ENABLED)
-  add_executable(GpuDagMetalWorkspaceTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_workspace_test.cpp)
-  target_include_directories(GpuDagMetalWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalWorkspaceTest PRIVATE GTest::gtest_main EditRuntimeMetal)
-  target_compile_definitions(GpuDagMetalWorkspaceTest PRIVATE
-    ALCEDO_METAL_UTILS_METALLIB_PATH="${METAL_UTILS_METALLIB}")
-  add_dependencies(GpuDagMetalWorkspaceTest MetalUtilsShaders)
-  gtest_discover_tests(GpuDagMetalWorkspaceTest TEST_PREFIX "GpuDagMetalWorkspaceTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalWorkspaceTest gpu ci_metal)
-
-  add_executable(GpuDagMetalDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_develop_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_lens_calib_test.cpp)
-  target_include_directories(GpuDagMetalDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeLens EditInput RawProcessorOp MetalDemosaicNetEntry Image
-    NnSafetensors opencv_imgproc Qt6::Gui)
-  target_compile_definitions(GpuDagMetalDevelopTest PRIVATE
-    ALCEDO_METAL_NEURAL_EXPECTED_PIXEL_DIR="${ALCEDO_TEST_ROOT}/resources/expected_pixels/metal_neural_develop"
-    ALCEDO_METAL_TO_LINEAR_REF_METALLIB_PATH="${METAL_TO_LINEAR_REF_METALLIB}"
-    ALCEDO_METAL_GEOMETRY_RESAMPLE_METALLIB_PATH="${METAL_GEOMETRY_RESAMPLE_METALLIB}"
-    ALCEDO_METAL_CAMERA_COLOR_METALLIB_PATH="${METAL_CAMERA_COLOR_METALLIB}")
-  add_dependencies(GpuDagMetalDevelopTest GpuDagMetalShaders RawProcessorOpMetalShaders)
-  gtest_discover_tests(GpuDagMetalDevelopTest TEST_PREFIX "GpuDagMetalDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDevelopTest gpu ci_metal)
-
-  add_executable(GpuDagMetalGradeTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_llf_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_mask_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_multi_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_lut_resource_test.cpp)
-  target_include_directories(GpuDagMetalGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalGradeTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditInput RawProcessorOp MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalGradeTest PRIVATE
-    ALCEDO_METAL_PRIMARY_GRADE_METALLIB_PATH="${METAL_PRIMARY_GRADE_METALLIB}"
-    ALCEDO_METAL_LOCAL_TONE_METALLIB_PATH="${METAL_LOCAL_TONE_METALLIB}"
-    ALCEDO_METAL_MASK_METALLIB_PATH="${METAL_MASK_METALLIB}")
-  add_dependencies(GpuDagMetalGradeTest GpuDagMetalShaders)
-  # The DRT/Post Film Grain reads the 5207 grain data of the film stock bundle, as the product
-  # does, from config/film_print next to the executable.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagMetalGradeTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagMetalGradeTest>/config/film_print"
-      VERBATIM)
-  endif()
-  gtest_discover_tests(GpuDagMetalGradeTest TEST_PREFIX "GpuDagMetalGradeTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalGradeTest gpu ci_metal)
-
-  add_executable(GpuDagMetalDrtTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_drt_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_diffusion_filter_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_grain_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_grain_negative_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_film_print_test.cpp)
-  target_include_directories(GpuDagMetalDrtTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagMetalDrtTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeFilm EditInput RawProcessorOp
-    MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalDrtTest PRIVATE
-    ALCEDO_METAL_DRT_METALLIB_PATH="${METAL_DRT_METALLIB}"
-    ALCEDO_DRT_EXPECTED_PARAMETER_DIR="${ALCEDO_TEST_ROOT}/resources/expected_parameters/drt")
-  add_dependencies(GpuDagMetalDrtTest GpuDagMetalShaders)
-  # The film print cases read the resources from config/film_print next to the executable, as the
-  # product does. They are not in Git, so with no resource directory these cases skip.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagMetalDrtTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagMetalDrtTest>/config/film_print"
-      VERBATIM)
-  endif()
-  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
-    target_compile_definitions(GpuDagMetalDrtTest PRIVATE
-      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
-  endif()
-  gtest_discover_tests(GpuDagMetalDrtTest TEST_PREFIX "GpuDagMetalDrtTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalDrtTest gpu ci_metal)
-
-  # Metal DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
-  # OpenColorIO.
-  add_executable(GpuDagMetalDisplayToAp1Test
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_display_to_ap1_test.cpp)
-  target_include_directories(GpuDagMetalDisplayToAp1Test PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalDisplayToAp1Test PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditRuntimeDrt Image OpenColorIO::OpenColorIO)
-  add_dependencies(GpuDagMetalDisplayToAp1Test GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalDisplayToAp1Test TEST_PREFIX "GpuDagMetalDisplayToAp1Test."
-    PROPERTIES LABELS "gpu;edit;runtime;metal;color")
-  alcedo_register_test_target(GpuDagMetalDisplayToAp1Test gpu ci_metal)
-
-  # Raster input through the Metal develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
-  add_executable(GpuDagMetalRasterDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_raster_develop_test.cpp)
-  target_include_directories(GpuDagMetalRasterDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalRasterDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditInput Image)
-  target_compile_definitions(GpuDagMetalRasterDevelopTest PRIVATE
-    ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
-  add_dependencies(GpuDagMetalRasterDevelopTest GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalRasterDevelopTest TEST_PREFIX "GpuDagMetalRasterDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal;raster")
-  alcedo_register_test_target(GpuDagMetalRasterDevelopTest gpu ci_metal)
-
-  add_executable(GpuDagMetalRendererTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_renderer_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/metal_nm2_qualification_test.cpp)
-  target_include_directories(GpuDagMetalRendererTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagMetalRendererTest PRIVATE
-    GTest::gtest_main EditRuntimeMetal EditPipeline EditInput RawProcessorOp MetalDemosaicNetEntry)
-  target_compile_definitions(GpuDagMetalRendererTest PRIVATE
-    ALCEDO_METAL_DRT_METALLIB_PATH="${METAL_DRT_METALLIB}")
-  add_dependencies(GpuDagMetalRendererTest GpuDagMetalShaders)
-  gtest_discover_tests(GpuDagMetalRendererTest TEST_PREFIX "GpuDagMetalRendererTest."
-    PROPERTIES LABELS "gpu;edit;runtime;metal")
-  alcedo_register_test_target(GpuDagMetalRendererTest gpu ci_metal)
-
-  # Local bisection tool: render one RAW through the Metal DAG and dump PNG/PFM.
-  add_executable(DagRawDump
-    ${ALCEDO_TEST_ROOT}/edit/runtime/dag_raw_dump_main.cpp)
-  target_include_directories(DagRawDump PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(DagRawDump PRIVATE
-    EditRuntimeMetal EditPipeline EditInput RawProcessorOp MetalDemosaicNetEntry
-    Image opencv_imgproc opencv_imgcodecs Qt6::Gui)
-  add_dependencies(DagRawDump GpuDagMetalShaders RawProcessorOpMetalShaders)
-endif()
-
-if(ALCEDO_OPENCL_ENABLED)
-  add_executable(GpuDagOpenClWorkspaceTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_workspace_test.cpp)
-  target_include_directories(GpuDagOpenClWorkspaceTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagOpenClWorkspaceTest PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl OpenClProgramLibrary)
-  target_compile_definitions(GpuDagOpenClWorkspaceTest PRIVATE
-    ALCEDO_RUNTIME_HEADER_ROOT="${ALCEDO_INCLUDE_DIR}/edit/runtime"
-    ALCEDO_OPENCL_SHADER_SOURCE_ROOT="${ALCEDO_SRC_DIR}")
-  gtest_discover_tests(GpuDagOpenClWorkspaceTest TEST_PREFIX "GpuDagOpenClWorkspaceTest."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl")
-  alcedo_register_test_target(GpuDagOpenClWorkspaceTest gpu)
-
-  add_executable(GpuDagOpenClDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_develop_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_lens_calib_test.cpp)
-  target_include_directories(GpuDagOpenClDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagOpenClDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl EditInput RawProcessorOp OpenClDemosaicNet
-    OpenClProgramLibrary Image NnSafetensors opencv_imgproc Qt6::Gui)
-  target_compile_definitions(GpuDagOpenClDevelopTest PRIVATE
-    ALCEDO_OPENCL_SHADER_SOURCE_ROOT="${ALCEDO_SRC_DIR}"
-    ALCEDO_DEMOASICNET_MODEL_DIR="${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/models"
-    ALCEDO_TEST_IMAGE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images")
-  gtest_discover_tests(GpuDagOpenClDevelopTest TEST_PREFIX "GpuDagOpenClDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl")
-  alcedo_register_test_target(GpuDagOpenClDevelopTest gpu)
-
-  add_executable(GpuDagOpenClGradeTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_diffusion_filter_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_film_grain_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_film_grain_negative_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_film_print_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_mask_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_multi_grade_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_lut_resource_test.cpp)
-  target_include_directories(GpuDagOpenClGradeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(GpuDagOpenClGradeTest PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl EditRuntimeFilm EditInput OpenClProgramLibrary)
-  # OpenClFilmGrainPostTest compares the standard deviation of the grain with the CUDA pass.
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(GpuDagOpenClGradeTest PRIVATE EditRuntimeCuda)
-    target_compile_definitions(GpuDagOpenClGradeTest PRIVATE HAVE_CUDA)
-  endif()
-  target_compile_definitions(GpuDagOpenClGradeTest PRIVATE
-    ALCEDO_OPENCL_SHADER_SOURCE_ROOT="${ALCEDO_SRC_DIR}")
-  # The film print cases read the resources from config/film_print next to the executable, as the
-  # product does. They are not in Git, so with no resource directory these cases skip.
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagOpenClGradeTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagOpenClGradeTest>/config/film_print"
-      VERBATIM)
-  endif()
-  if(ALCEDO_FILM_PRINT_EXPECTED_DIR)
-    target_compile_definitions(GpuDagOpenClGradeTest PRIVATE
-      ALCEDO_FILM_PRINT_EXPECTED_DIR="${ALCEDO_FILM_PRINT_EXPECTED_DIR}")
-  endif()
-  gtest_discover_tests(GpuDagOpenClGradeTest TEST_PREFIX "GpuDagOpenClGradeTest."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl")
-  alcedo_register_test_target(GpuDagOpenClGradeTest gpu)
-
-  # Raster input through the OpenCL develop graph: LinearizeRaster, DisplayToAp1, cache behavior.
-  add_executable(GpuDagOpenClRasterDevelopTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_raster_develop_test.cpp)
-  target_include_directories(GpuDagOpenClRasterDevelopTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagOpenClRasterDevelopTest PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl EditInput Image OpenClProgramLibrary)
-  target_compile_definitions(GpuDagOpenClRasterDevelopTest PRIVATE
-    ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
-  gtest_discover_tests(GpuDagOpenClRasterDevelopTest TEST_PREFIX "GpuDagOpenClRasterDevelopTest."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl;raster")
-  alcedo_register_test_target(GpuDagOpenClRasterDevelopTest gpu)
-
-  # OpenCL DisplayToAp1 kernels against OpenColorIO 2.5.1 (raster input). Only test targets link
-  # OpenColorIO.
-  add_executable(GpuDagOpenClDisplayToAp1Test
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_display_to_ap1_test.cpp)
-  target_include_directories(GpuDagOpenClDisplayToAp1Test PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagOpenClDisplayToAp1Test PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl EditRuntimeDrt OpenClProgramLibrary Image
-    OpenColorIO::OpenColorIO)
-  gtest_discover_tests(GpuDagOpenClDisplayToAp1Test TEST_PREFIX "GpuDagOpenClDisplayToAp1Test."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl;color")
-  alcedo_register_test_target(GpuDagOpenClDisplayToAp1Test gpu)
-
-  add_executable(GpuDagOpenClDrtProductTest
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_drt_product_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_drt_parameter_bytes_test.cpp
-    ${ALCEDO_TEST_ROOT}/edit/runtime/opencl_nm2_qualification_test.cpp)
-  target_include_directories(GpuDagOpenClDrtProductTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(GpuDagOpenClDrtProductTest PRIVATE
-    GTest::gtest_main EditRuntimeOpenCl EditScope EditInput RawProcessorOp
-    OpenClDemosaicNet OpenClProgramLibrary Image)
-  target_compile_definitions(GpuDagOpenClDrtProductTest PRIVATE
-    ALCEDO_OPENCL_SHADER_SOURCE_ROOT="${ALCEDO_SRC_DIR}"
-    ALCEDO_DRT_EXPECTED_PARAMETER_DIR="${ALCEDO_TEST_ROOT}/resources/expected_parameters/drt")
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(GpuDagOpenClDrtProductTest PRIVATE EditRuntimeCuda)
-    target_compile_definitions(GpuDagOpenClDrtProductTest PRIVATE HAVE_CUDA)
-  endif()
-  target_link_libraries(GpuDagOpenClDrtProductTest PRIVATE EditRuntimeFilm)
-  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
-    add_custom_command(TARGET GpuDagOpenClDrtProductTest POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
-        "$<TARGET_FILE_DIR:GpuDagOpenClDrtProductTest>/config/film_print"
-      VERBATIM)
-  endif()
-  gtest_discover_tests(GpuDagOpenClDrtProductTest TEST_PREFIX "GpuDagOpenClDrtProductTest."
-    PROPERTIES LABELS "gpu;edit;runtime;opencl;product")
-  alcedo_register_test_target(GpuDagOpenClDrtProductTest gpu)
-endif()

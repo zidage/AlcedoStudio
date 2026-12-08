@@ -10,7 +10,7 @@ namespace alcedo::editor_rhi {
 
 auto DescribeLease(const WritableTargetLease& lease) -> std::string {
   std::ostringstream oss;
-  oss << "lease backend=" << ToString(lease.backend)
+  oss << "lease"
       << " handle=" << ToString(lease.handle_kind)
       << " writable=" << ToString(lease.writable_kind) << " size=" << lease.dimensions.width
       << "x" << lease.dimensions.height << " target_gen=" << lease.generation.target_generation

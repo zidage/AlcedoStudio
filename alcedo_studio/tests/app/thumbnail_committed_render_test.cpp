@@ -193,22 +193,7 @@ auto PublishWorkingAsCommitted(PipelineMgmtService& pipelines, const EditorStand
   return snapshot;
 }
 
-auto HasBatchRenderer(PipelineExecutor& executor) -> bool {
-#ifdef HAVE_CUDA
-  if (executor.DebugCudaBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (executor.DebugMetalBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (executor.DebugOpenClBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
+auto HasBatchRenderer([[maybe_unused]] PipelineExecutor& executor) -> bool {
   return false;
 }
 

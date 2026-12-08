@@ -14,11 +14,6 @@
 #include <string>
 #include <vector>
 
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_backend_program_registry.hpp"
-#include "opencl/opencl_context.hpp"
-#include "opencl/opencl_program_library.hpp"
-#endif
 #ifdef HAVE_VULKAN
 #include <QElapsedTimer>
 #include <QThread>
@@ -37,12 +32,6 @@
 
 #include <crtdbg.h>
 #include <cstdlib>
-#endif
-#ifdef HAVE_METAL
-#include <alcedo/metal/Metal.hpp>
-
-#include "metal/compute_pipeline_cache.hpp"
-#include "metal/metal_context.hpp"
 #endif
 
 namespace {
@@ -78,55 +67,6 @@ auto VerifyAssets(const QString& root) -> QStringList {
   return paths;
 }
 
-#ifdef HAVE_OPENCL
-void VerifyOpenCl(const QString& bin) {
-  const auto root   = bin + "/opencl";
-  const auto assets = VerifyAssets(root);
-  alcedo::RegisterOpenClBackendPrograms();
-  auto&      library = alcedo::OpenClProgramLibrary::Instance();
-  const auto names   = library.RegisteredProgramNames();
-  Require(!names.empty(), "No OpenCL programs are registered");
-  const auto source_root = std::filesystem::path(ALCEDO_OPENCL_SHADER_SOURCE_ROOT);
-  for (const auto& name : names) {
-    const auto sources = library.RegisteredSourcePaths(name);
-    Require(!sources.empty(), "OpenCL program has no sources: " + name);
-    for (const auto& source : sources) {
-      const auto relative = source.lexically_relative(source_root);
-      Require(!relative.empty() && !relative.is_absolute() && *relative.begin() != "..",
-              "OpenCL source is outside the source root: " + name);
-      Require(assets.contains(QString::fromStdString(relative.generic_string())),
-              "OpenCL source is absent from the package inventory: " + relative.generic_string());
-    }
-  }
-  library.SetBuildTraceSink([](std::string_view message) { std::cout << message << std::endl; });
-  auto& context = alcedo::OpenClContext::Instance();
-  context.Initialize();
-  const auto& device = context.Capabilities();
-  std::cout << "OpenCL device=" << device.name << " driver=" << device.driver_version << std::endl;
-  std::size_t kernel_count = 0;
-  for (const auto& name : names) {
-    const auto program = library.GetProgram(name);
-    cl_uint    count   = 0;
-    auto       error   = clCreateKernelsInProgram(program, 0, nullptr, &count);
-    Require(error == CL_SUCCESS && count > 0,
-            "Cannot enumerate kernels in " + name + ": OpenCL error " + std::to_string(error));
-    std::vector<cl_kernel> kernels(count, nullptr);
-    error = clCreateKernelsInProgram(program, count, kernels.data(), nullptr);
-    for (auto kernel : kernels) {
-      if (kernel != nullptr) {
-        clReleaseKernel(kernel);
-      }
-    }
-    Require(error == CL_SUCCESS,
-            "Cannot create kernels in " + name + ": OpenCL error " + std::to_string(error));
-    kernel_count += count;
-    std::cout << "OpenCL program=" << name << " kernels=" << count << std::endl;
-  }
-  std::cout << "gpu.kernels.ok=opencl programs=" << names.size() << " kernels=" << kernel_count
-            << std::endl;
-}
-#endif
-
 #ifdef HAVE_VULKAN
 // The test switch of the Vulkan start check (#1302): ALCEDO_VULKAN_START_CHECK_TEST_FAULT=crash
 // ends the process with an access violation after the device is created, hang waits without an
@@ -144,26 +84,6 @@ void RunStartCheckTestFault() {
       QThread::sleep(1);
     }
   }
-}
-
-// The driver version of `VkPhysicalDeviceProperties::driverVersion` in the form of the vendor:
-// NVIDIA 10.8.8.6 bits, Intel on Windows 18.14 bits, others the Vulkan version form.
-auto FormatVulkanDriverVersion(uint32_t vendor_id, uint32_t version) -> std::string {
-  constexpr uint32_t kNvidia = 0x10DE;
-  constexpr uint32_t kIntel  = 0x8086;
-  char               text[48];
-  if (vendor_id == kNvidia) {
-    std::snprintf(text, sizeof(text), "%u.%u.%u.%u", (version >> 22) & 0x3ffU,
-                  (version >> 14) & 0xffU, (version >> 6) & 0xffU, version & 0x3fU);
-#ifdef _WIN32
-  } else if (vendor_id == kIntel) {
-    std::snprintf(text, sizeof(text), "%u.%u", version >> 14, version & 0x3fffU);
-#endif
-  } else {
-    std::snprintf(text, sizeof(text), "%u.%u.%u", VK_API_VERSION_MAJOR(version),
-                  VK_API_VERSION_MINOR(version), VK_API_VERSION_PATCH(version));
-  }
-  return text;
 }
 
 // Creates the pipeline of each kernel of the kernel folder that the application uses: the
@@ -191,7 +111,7 @@ void VerifyVulkan(const QString& bin, const QString& pipeline_cache_folder) {
   // A copy: VulkanContext::Destroy below ends the capabilities of the context.
   const std::string device_name = capabilities.name;
   const std::string driver =
-      FormatVulkanDriverVersion(capabilities.vendor_id, capabilities.driver_version);
+      vk::FormatVulkanDriverVersion(capabilities.vendor_id, capabilities.driver_version);
   std::cout << "Vulkan device=" << capabilities.name << " driver=" << driver
             << " api=" << vk::FormatVulkanApiVersion(capabilities.api_version)
             << " kernels=" << folder.folder.string() << std::endl;
@@ -238,40 +158,6 @@ void EndProcessOnCrashWithoutDialog() {
 }
 #endif
 
-#ifdef HAVE_METAL
-void VerifyMetal(const QString& bin) {
-  auto       pool   = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
-  const auto root   = QDir(bin).filePath("../Resources/metallib");
-  const auto assets = VerifyAssets(root);
-  auto*      device = alcedo::MetalContext::Instance().Device();
-  Require(device != nullptr, "Metal device is unavailable");
-  std::cout << "Metal device=" << device->name()->utf8String() << std::endl;
-  std::size_t kernel_count = 0;
-  for (const auto& asset : assets) {
-    Require(asset.endsWith(".metallib"), "Unexpected Metal asset: " + asset.toStdString());
-    const auto path    = QDir(root).filePath(asset).toStdString();
-    NS::Error* error   = nullptr;
-    auto       library = NS::TransferPtr(
-        device->newLibrary(NS::String::string(path.c_str(), NS::UTF8StringEncoding), &error));
-    Require(static_cast<bool>(library),
-            "Cannot load " + path +
-                (error ? ": " + std::string(error->localizedDescription()->utf8String()) : ""));
-    auto* functions = library->functionNames();
-    Require(functions != nullptr && functions->count() > 0, "No Metal functions in " + path);
-    for (NS::UInteger i = 0; i < functions->count(); ++i) {
-      const auto* name = functions->object<NS::String>(i);
-      std::cout << "Metal library=" << asset.toStdString() << " function=" << name->utf8String()
-                << std::endl;
-      (void)alcedo::metal::ComputePipelineCache::Instance().GetPipelineState(
-          path.c_str(), name->utf8String(), name->utf8String());
-      ++kernel_count;
-    }
-  }
-  std::cout << "gpu.kernels.ok=metal libraries=" << assets.size() << " kernels=" << kernel_count
-            << std::endl;
-}
-#endif
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -289,22 +175,10 @@ int main(int argc, char** argv) {
     }
 #endif
     Require(args.size() == 2,
-            "Usage: alcedo-gpu-check --opencl|--metal|--vulkan [--pipeline-cache-folder <folder>]");
-#ifdef HAVE_OPENCL
-    if (args[1] == "--opencl") {
-      VerifyOpenCl(app.applicationDirPath());
-      return 0;
-    }
-#endif
+            "Usage: alcedo-gpu-check --vulkan [--pipeline-cache-folder <folder>]");
 #ifdef HAVE_VULKAN
     if (args[1] == "--vulkan") {
       VerifyVulkan(app.applicationDirPath(), QString());
-      return 0;
-    }
-#endif
-#ifdef HAVE_METAL
-    if (args[1] == "--metal") {
-      VerifyMetal(app.applicationDirPath());
       return 0;
     }
 #endif

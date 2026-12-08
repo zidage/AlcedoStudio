@@ -14,21 +14,6 @@
 
 #include "color/color_encoding_catalog.hpp"
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime_api.h>
-
-#include "edit/scope/detail/scope_cuda_shared.cuh"
-#endif
-
-#ifdef HAVE_METAL
-#include "edit/scope/detail/scope_metal_shared.hpp"
-#endif
-
-#ifdef HAVE_OPENCL
-#include "edit/scope/detail/scope_opencl_shared.hpp"
-#include "opencl/opencl_context.hpp"
-#endif
-
 #ifdef HAVE_VULKAN
 #include <span>
 
@@ -251,22 +236,6 @@ auto NormalizeWaveformCountsToUnitRange(const std::vector<uint32_t>& rgba, int w
          4U;
 }
 
-#ifdef HAVE_METAL
-/// The packed uint4 cells of a waveform or parade count image of @p width x @p height cells,
-/// read from the rows of @p resource.
-auto ReadMetalCountRows(const scope::metal_detail::MetalLinearImageResource& resource, int width,
-                        int height) -> std::vector<uint32_t> {
-  std::vector<uint32_t> rgba(static_cast<size_t>(width) * static_cast<size_t>(height) * 4U, 0U);
-  const size_t          row_bytes = static_cast<size_t>(width) * sizeof(uint32_t) * 4U;
-  const auto*           src_bytes = static_cast<const std::byte*>(resource.buffer->contents());
-  for (int y = 0; y < height; ++y) {
-    std::memcpy(rgba.data() + static_cast<size_t>(y) * static_cast<size_t>(width) * 4U,
-                src_bytes + static_cast<size_t>(y) * resource.row_bytes, row_bytes);
-  }
-  return rgba;
-}
-#endif
-
 #ifdef HAVE_VULKAN
 /// The normalized density of a waveform or parade count image of @p width x @p height uint4
 /// cells. The analyzer writes packed rows (row_bytes = width * 16); other rows read nothing.
@@ -313,22 +282,6 @@ auto ReadVulkanCounts(const SharedGpuImageHandle& image, int width, int height)
 
 }  // namespace
 
-#ifdef HAVE_CUDA
-auto CreateCudaScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer>;
-#endif
-
-#ifndef HAVE_METAL
-auto CreateMetalScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
-  return std::make_shared<NullScopeAnalyzer>();
-}
-#endif
-
-#ifndef HAVE_OPENCL
-auto CreateOpenClScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
-  return std::make_shared<NullScopeAnalyzer>();
-}
-#endif
-
 #ifndef HAVE_VULKAN
 auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<NullScopeAnalyzer>();
@@ -337,15 +290,6 @@ auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
 
 auto CreateDefaultScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   std::vector<std::shared_ptr<IScopeAnalyzer>> analyzers;
-#ifdef HAVE_CUDA
-  analyzers.push_back(CreateCudaScopeAnalyzer());
-#endif
-#ifdef HAVE_OPENCL
-  analyzers.push_back(CreateOpenClScopeAnalyzer());
-#endif
-#ifdef HAVE_METAL
-  analyzers.push_back(CreateMetalScopeAnalyzer());
-#endif
 #ifdef HAVE_VULKAN
   analyzers.push_back(CreateVulkanScopeAnalyzer());
 #endif
@@ -548,166 +492,6 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   snapshot.session_epoch      = output.session_epoch;
   snapshot.display_generation = output.display_generation;
 
-#ifdef HAVE_CUDA
-  if (output.histogram_valid && output.histogram_buffer &&
-      output.histogram_buffer.backend == GpuBackend::Cuda) {
-    const auto* resource = static_cast<const scope::cuda_detail::CudaDeviceBufferResource*>(
-        output.histogram_buffer.resource.get());
-    if (resource && resource->device_ptr && output.histogram_bins > 0) {
-      std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
-      const size_t          expected_bytes = counts.size() * sizeof(uint32_t);
-      if (resource->size_bytes >= expected_bytes &&
-          cudaMemcpy(counts.data(), resource->device_ptr, expected_bytes, cudaMemcpyDeviceToHost) ==
-              cudaSuccess) {
-        snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
-      }
-    }
-  }
-
-  if (output.waveform_valid && output.waveform_image &&
-      output.waveform_image.backend == GpuBackend::Cuda) {
-    const auto* resource = static_cast<const scope::cuda_detail::CudaLinearImageResource*>(
-        output.waveform_image.resource.get());
-    if (resource && resource->device_ptr && output.waveform_width > 0 &&
-        output.waveform_height > 0) {
-      std::vector<float> rgba(static_cast<size_t>(output.waveform_width) *
-                                  static_cast<size_t>(output.waveform_height) * 4U,
-                              0.0f);
-      const size_t row_bytes = static_cast<size_t>(output.waveform_width) * sizeof(float) * 4U;
-      const auto   copy_status =
-          cudaMemcpy2D(rgba.data(), row_bytes, resource->device_ptr, resource->row_bytes, row_bytes,
-                       static_cast<size_t>(output.waveform_height), cudaMemcpyDeviceToHost);
-      if (copy_status == cudaSuccess) {
-        snapshot.waveform =
-            NormalizeWaveformToUnitRange(rgba, output.waveform_width, output.waveform_height);
-      }
-    }
-  }
-#endif
-
-#ifdef HAVE_OPENCL
-  if (output.histogram_valid && output.histogram_buffer &&
-      output.histogram_buffer.backend == GpuBackend::OpenCL) {
-    const auto* resource = static_cast<const scope::opencl_detail::OpenClBufferResource*>(
-        output.histogram_buffer.resource.get());
-    if (resource && resource->buffer && output.histogram_bins > 0 &&
-        OpenClContext::Instance().IsInitialized()) {
-      std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
-      const size_t          expected_bytes = counts.size() * sizeof(uint32_t);
-      if (resource->size_bytes >= expected_bytes &&
-          clEnqueueReadBuffer(OpenClContext::Instance().ScopeQueue(), resource->buffer, CL_TRUE, 0,
-                              expected_bytes, counts.data(), 0, nullptr, nullptr) == CL_SUCCESS) {
-        snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
-      }
-    }
-  }
-
-  if (output.waveform_valid && output.waveform_image &&
-      output.waveform_image.backend == GpuBackend::OpenCL) {
-    const auto* resource = static_cast<const scope::opencl_detail::OpenClLinearImageResource*>(
-        output.waveform_image.resource.get());
-    if (resource && resource->buffer && output.waveform_width > 0 && output.waveform_height > 0 &&
-        OpenClContext::Instance().IsInitialized()) {
-      std::vector<uint32_t> rgba(static_cast<size_t>(output.waveform_width) *
-                                     static_cast<size_t>(output.waveform_height) * 4U,
-                                 0U);
-      const size_t row_bytes = static_cast<size_t>(output.waveform_width) * sizeof(uint32_t) * 4U;
-      if (resource->row_bytes == row_bytes) {
-        if (clEnqueueReadBuffer(OpenClContext::Instance().ScopeQueue(), resource->buffer, CL_TRUE,
-                                0, rgba.size() * sizeof(uint32_t), rgba.data(), 0, nullptr,
-                                nullptr) == CL_SUCCESS) {
-          snapshot.waveform = NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width,
-                                                                 output.waveform_height);
-        }
-      } else if (resource->row_bytes >= row_bytes) {
-        bool read_ok = true;
-        for (int y = 0; y < output.waveform_height; ++y) {
-          const cl_int err =
-              clEnqueueReadBuffer(OpenClContext::Instance().ScopeQueue(), resource->buffer, CL_TRUE,
-                                  static_cast<size_t>(y) * resource->row_bytes, row_bytes,
-                                  rgba.data() + static_cast<size_t>(y) *
-                                                    static_cast<size_t>(output.waveform_width) * 4U,
-                                  0, nullptr, nullptr);
-          if (err != CL_SUCCESS) {
-            read_ok = false;
-            break;
-          }
-        }
-        if (read_ok) {
-          snapshot.waveform = NormalizeWaveformCountsToUnitRange(rgba, output.waveform_width,
-                                                                 output.waveform_height);
-        }
-      }
-    }
-  }
-#endif
-
-#ifdef HAVE_METAL
-  if (output.histogram_valid && output.histogram_buffer &&
-      output.histogram_buffer.backend == GpuBackend::Metal) {
-    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
-        output.histogram_buffer.resource.get());
-    if (resource && resource->buffer && output.histogram_bins > 0) {
-      std::vector<uint32_t> counts(static_cast<size_t>(output.histogram_bins) * 3U, 0U);
-      const size_t          expected_bytes = counts.size() * sizeof(uint32_t);
-      if (resource->size_bytes >= expected_bytes) {
-        std::memcpy(counts.data(), resource->buffer->contents(), expected_bytes);
-        snapshot.histogram = BuildScopeHistogramRenderData(counts, output.histogram_bins);
-      }
-    }
-  }
-
-  if (output.waveform_valid && output.waveform_image &&
-      output.waveform_image.backend == GpuBackend::Metal) {
-    const auto* resource = static_cast<const scope::metal_detail::MetalLinearImageResource*>(
-        output.waveform_image.resource.get());
-    if (resource && resource->buffer && output.waveform_width > 0 && output.waveform_height > 0 &&
-        resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
-      snapshot.waveform = NormalizeWaveformCountsToUnitRange(
-          ReadMetalCountRows(*resource, output.waveform_width, output.waveform_height),
-          output.waveform_width, output.waveform_height);
-    }
-  }
-
-  if (output.parade_valid && output.parade_image &&
-      output.parade_image.backend == GpuBackend::Metal) {
-    const auto* resource = static_cast<const scope::metal_detail::MetalLinearImageResource*>(
-        output.parade_image.resource.get());
-    if (resource && resource->buffer && output.parade_width > 0 && output.parade_height > 0 &&
-        resource->storage == scope::metal_detail::MetalLinearImageStorage::UInt32RGBA) {
-      snapshot.parade = NormalizeWaveformCountsToUnitRange(
-          ReadMetalCountRows(*resource, output.parade_width, output.parade_height),
-          output.parade_width, output.parade_height);
-    }
-  }
-
-  if (output.vectorscope_valid && output.vectorscope_image &&
-      output.vectorscope_image.backend == GpuBackend::Metal) {
-    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
-        output.vectorscope_image.resource.get());
-    const size_t cells = VectorscopeCells(output);
-    if (resource && resource->buffer && cells > 0U &&
-        resource->size_bytes >= cells * sizeof(uint32_t)) {
-      std::vector<uint32_t> counts(cells, 0U);
-      std::memcpy(counts.data(), resource->buffer->contents(), cells * sizeof(uint32_t));
-      snapshot.vectorscope = BuildScopeVectorscopeRenderData(counts, output.vectorscope_size,
-                                                             VectorscopeLumaOf(output));
-    }
-  }
-
-  if (output.overview_valid && output.overview_image &&
-      output.overview_image.backend == GpuBackend::Metal) {
-    const auto* resource = static_cast<const scope::metal_detail::MetalBufferResource*>(
-        output.overview_image.resource.get());
-    const size_t bytes = OverviewBytes(output);
-    if (resource && resource->buffer && bytes > 0U && resource->size_bytes >= bytes) {
-      std::vector<uint8_t> rgba(bytes);
-      std::memcpy(rgba.data(), resource->buffer->contents(), bytes);
-      snapshot.overview = MakeOverview(std::move(rgba), output);
-    }
-  }
-#endif
-
 #ifdef HAVE_VULKAN
   if (output.histogram_valid && output.histogram_buffer &&
       output.histogram_buffer.backend == GpuBackend::Vulkan && output.histogram_bins > 0) {
@@ -751,7 +535,7 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   }
 #endif
 
-#if !defined(HAVE_CUDA) && !defined(HAVE_METAL) && !defined(HAVE_OPENCL) && !defined(HAVE_VULKAN)
+#ifndef HAVE_VULKAN
   (void)output;
 #endif
 

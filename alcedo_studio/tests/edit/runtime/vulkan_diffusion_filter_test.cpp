@@ -2,10 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The DiffusionFilter pass on the Vulkan backend (#1036, phase VK12): the shared checks of the
-// OpenCL test against the CPU reference (diffusion_filter_reference.hpp), the comparison with the
-// same pass of the reference backend on the same GPU (decision B9: OpenCL on Windows, Metal on
-// macOS), the published scatter image, and the recording rule.
+// The DiffusionFilter pass on the Vulkan backend (#1036, phase VK12): the output against the CPU
+// reference of the scatter (diffusion_filter_reference.hpp), the energy and the spread of the
+// glow, the published scatter image, the input from a scene-work member, and the recording rule.
 
 #include <gtest/gtest.h>
 
@@ -14,7 +13,6 @@
 #include <cstdint>
 #include <span>
 #include <stdexcept>
-#include <type_traits>
 #include <vector>
 
 #include "diffusion_filter_reference.hpp"
@@ -28,18 +26,14 @@
 #include "edit/runtime/vulkan/vulkan_diffusion_filter_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
 using namespace diffusion_filter_test;
-using namespace vulkan_reference;
-
-/// The largest relative difference of the DiffusionFilter output (linear AP1) from the reference
-/// backend.
-constexpr double kDiffusionTolerance = 1.0e-5;
+using namespace vulkan_pass_test;
 
 /// Where the pass reads its ACEScc input: a cached image (the Develop or Camera Color output) or
 /// a scene-work member (the output of a Grade).
@@ -92,10 +86,10 @@ auto AsRgba(const std::vector<float>& values) -> std::vector<Rgba> {
  * the RGBA32F values of its output. @p publish ends the render and publishes its results; else
  * the render is cancelled.
  */
-template <class Device>
-auto RenderDiffusion(Device& device, const ExecutionPlan& plan, const PipelineDocument& document,
-                     const std::vector<Rgb>& linear, bool publish,
-                     SceneInput input = SceneInput::CachedImage) -> std::vector<float> {
+auto RenderDiffusion(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                     const PipelineDocument& document, const std::vector<Rgb>& linear,
+                     bool publish, SceneInput input = SceneInput::CachedImage)
+    -> std::vector<float> {
   const auto       width   = plan.geometry.render_extent.width;
   const auto       height  = plan.geometry.render_extent.height;
   const auto       encoded = Encode(linear);
@@ -114,20 +108,11 @@ auto RenderDiffusion(Device& device, const ExecutionPlan& plan, const PipelineDo
     scene = FrameSceneBinding::CachedImage(scene_id);
   } else {
     auto& member = workspace.SceneWork().Member(SceneWorkMember::Member1);
-    if constexpr (requires { member.Storage(); }) {
-      workspace.Device().UploadBufferRange(member.Storage(), 0, bytes, device.CommandContext());
-    } else {
-      workspace.Device().UploadTexture2D(member, bytes, device.CommandContext());
-    }
+    workspace.Device().UploadBufferRange(member.Storage(), 0, bytes, device.CommandContext());
     scene = FrameSceneBinding::WorkImage(SceneWorkMember::Member1);
   }
-  FrameSceneBinding output{};
-  if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-    output = PassEncoder<VulkanBackend, GpuPassKind::DiffusionFilter>::Encode(
-        device, plan, prepared, document, scene);
-  } else {
-    output = ExecuteReferenceDiffusionFilter(device, plan, document, scene);
-  }
+  const auto output = PassEncoder<VulkanBackend, GpuPassKind::DiffusionFilter>::Encode(
+      device, plan, prepared, document, scene);
   EXPECT_TRUE(output.IsWorkImage());
   if (input == SceneInput::WorkMember) {
     EXPECT_NE(output.member, SceneWorkMember::Member1) << "the output must be the free member";
@@ -177,9 +162,8 @@ class VulkanDiffusionFilterTest : public vulkan_workspace_test::VulkanWorkspaceF
   ExecutionPlan                       plan_;
 };
 
-/// The input of the comparisons: a point light, a bright patch, and a texture of every seventh
-/// texel on a dark field.
-auto ComparisonField(std::uint32_t width, std::uint32_t height) -> std::vector<Rgb> {
+/// A point light, a bright patch, and a texture of every seventh texel on a dark field.
+auto MixedField(std::uint32_t width, std::uint32_t height) -> std::vector<Rgb> {
   auto linear = PointLightField(width, height, width / 3, height / 2);
   for (std::uint32_t y = height / 5; y < height / 5 + 6 && y < height; ++y) {
     for (std::uint32_t x = 2 * width / 3; x < 2 * width / 3 + 9 && x < width; ++x) {
@@ -192,7 +176,7 @@ auto ComparisonField(std::uint32_t width, std::uint32_t height) -> std::vector<R
   return linear;
 }
 
-// ---- The shared checks of the OpenCL test (opencl_diffusion_filter_test.cpp) ----------------
+// ---- Against the CPU reference and the glow ---------------------------------------------------
 
 TEST_F(VulkanDiffusionFilterTest, ZeroStrengthDecodesAcesccToLinearAp1) {
   constexpr std::uint32_t kWidth  = 37;
@@ -387,73 +371,28 @@ TEST_F(VulkanDiffusionFilterTest, PreviewAndFullResolutionReadTheSameGlow) {
   }
 }
 
-// ---- Against the reference backend on the same GPU (B9) ---------------------------------------
+// ---- Input from a scene-work member -----------------------------------------------------------
 
-class VulkanDiffusionFilterComparisonTest : public VulkanDiffusionFilterTest {
- protected:
-  void SetUp() override {
-    VulkanDiffusionFilterTest::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-};
-
-TEST_F(VulkanDiffusionFilterComparisonTest, FilterEqualsTheReferenceBackend) {
+TEST_F(VulkanDiffusionFilterTest, SceneWorkMemberInputRendersFiniteValues) {
   struct Case {
     const char*   name;
     std::uint32_t width;
     std::uint32_t height;
     float         strength;
-    SceneInput    input;
   };
   const std::vector<Case> cases = {
-      {"strength 0 (decode), cached image", 203, 157, 0.0F, SceneInput::CachedImage},
-      {"strength 0 (decode), scene-work member", 203, 157, 0.0F, SceneInput::WorkMember},
-      {"strength 0.6, cached image", 173, 97, 0.6F, SceneInput::CachedImage},
-      {"strength 1, scene-work member", 256, 192, 1.0F, SceneInput::WorkMember},
-      {"strength 0.8, capped canvas 2200 x 240", 2200, 240, 0.8F, SceneInput::CachedImage},
+      {"strength 0 (decode), scene-work member", 203, 157, 0.0F},
+      {"strength 1, scene-work member", 256, 192, 1.0F},
   };
   for (const auto& c : cases) {
-    const auto            linear   = ComparisonField(c.width, c.height);
-    const auto            document = DocumentWithStrength(c.strength);
-    const auto            plan     = FullFrame(c.width, c.height);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto vulkan = RenderDiffusion(vulkan_device, plan, document, linear, false, c.input);
-    const auto reference =
-        RenderDiffusion(reference_device, plan, document, linear, false, c.input);
-    ExpectEqualToReference(c.name, reference, vulkan, c.width, Uniform(kDiffusionTolerance));
+    const auto         linear   = MixedField(c.width, c.height);
+    const auto         document = DocumentWithStrength(c.strength);
+    const auto         plan     = FullFrame(c.width, c.height);
+    VulkanRenderDevice device;
+    const auto         values =
+        RenderDiffusion(device, plan, document, linear, false, SceneInput::WorkMember);
+    ExpectFiniteImage(c.name, values, c.width, c.height);
   }
-}
-
-TEST_F(VulkanDiffusionFilterComparisonTest, RegionAfterAFullFrameEqualsTheReferenceBackend) {
-  constexpr std::uint32_t kWidth   = 256;
-  constexpr std::uint32_t kHeight  = 192;
-  constexpr std::uint32_t kRoiX    = 96;
-  constexpr std::uint32_t kRoiY    = 40;
-  constexpr std::uint32_t kRoiSize = 128;
-  const auto              linear   = ComparisonField(kWidth, kHeight);
-  const auto              document = DocumentWithStrength(0.8F);
-  std::vector<Rgb>        roi(static_cast<std::size_t>(kRoiSize) * kRoiSize);
-  for (std::uint32_t y = 0; y < kRoiSize; ++y) {
-    for (std::uint32_t x = 0; x < kRoiSize; ++x) {
-      roi[static_cast<std::size_t>(y) * kRoiSize + x] =
-          linear[static_cast<std::size_t>(y + kRoiY) * kWidth + x + kRoiX];
-    }
-  }
-  const auto full_plan = FullFrame(kWidth, kHeight);
-  const auto region_plan =
-      MakeView({kWidth, kHeight}, {kRoiSize, kRoiSize},
-               Matrix3x3::Translate(static_cast<float>(kRoiX), static_cast<float>(kRoiY)));
-  VulkanRenderDevice    vulkan_device;
-  ReferenceRenderDevice reference_device;
-  (void)RenderDiffusion(vulkan_device, full_plan, document, linear, true);
-  (void)RenderDiffusion(reference_device, full_plan, document, linear, true);
-  const auto vulkan = RenderDiffusion(vulkan_device, region_plan, document, roi, true);
-  EXPECT_EQ(vulkan_device.PassStats().diffusion_scatter_sample, 1U);
-  const auto reference = RenderDiffusion(reference_device, region_plan, document, roi, true);
-  ExpectEqualToReference("region after a full frame", reference, vulkan, kRoiSize,
-                         Uniform(kDiffusionTolerance));
 }
 
 // ---- Recording and failure rules --------------------------------------------------------------
@@ -461,7 +400,7 @@ TEST_F(VulkanDiffusionFilterComparisonTest, RegionAfterAFullFrameEqualsTheRefere
 TEST_F(VulkanDiffusionFilterTest, PassRecordsIntoTheOpenRecordingWithoutASubmission) {
   constexpr std::uint32_t kWidth   = 173;
   constexpr std::uint32_t kHeight  = 97;
-  const auto              linear   = ComparisonField(kWidth, kHeight);
+  const auto              linear   = MixedField(kWidth, kHeight);
   const auto              document = DocumentWithStrength(0.6F);
   plan_                            = FullFrame(kWidth, kHeight);
   const auto layout                = Layout(0.6F);

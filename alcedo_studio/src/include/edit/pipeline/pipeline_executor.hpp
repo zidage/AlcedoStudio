@@ -23,29 +23,12 @@
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL) || defined(HAVE_VULKAN)
-// Renderer<Backend> is defined in backend headers that pull in CUDA / OpenCL / Metal / Vulkan
-// device types; this header is included by app and UI code that must not see them. The members below
-// hold renderers only through shared_ptr, and pipeline_executor.cpp includes every definition.
+#ifdef HAVE_VULKAN
+// Renderer<Backend> is defined in backend headers that pull in Vulkan device types; this header is
+// included by app and UI code that must not see them. The members below hold renderers only
+// through shared_ptr, and pipeline_executor.cpp includes every definition.
 template <class Backend>
 class Renderer;
-#endif
-#ifdef HAVE_CUDA
-class CudaBackend;
-using CudaRenderer        = Renderer<CudaBackend>;
-using CudaProductRenderer = CudaRenderer;
-#endif
-#ifdef HAVE_METAL
-class MetalBackend;
-using MetalRenderer        = Renderer<MetalBackend>;
-using MetalProductRenderer = MetalRenderer;
-#endif
-#ifdef HAVE_OPENCL
-class OpenClBackend;
-using OpenClRenderer        = Renderer<OpenClBackend>;
-using OpenClProductRenderer = OpenClRenderer;
-#endif
-#ifdef HAVE_VULKAN
 class VulkanBackend;
 using VulkanRenderer = Renderer<VulkanBackend>;
 #endif
@@ -92,15 +75,6 @@ class PipelineExecutor {
     std::shared_ptr<RendererType> interactive;
     std::shared_ptr<RendererType> batch;
   };
-#ifdef HAVE_CUDA
-  RoleRenderers<CudaRenderer> cuda_renderers_;
-#endif
-#ifdef HAVE_METAL
-  RoleRenderers<MetalRenderer> metal_renderers_;
-#endif
-#ifdef HAVE_OPENCL
-  RoleRenderers<OpenClRenderer> opencl_renderers_;
-#endif
 #ifdef HAVE_VULKAN
   RoleRenderers<VulkanRenderer> vulkan_renderers_;
 #endif
@@ -250,31 +224,6 @@ class PipelineExecutor {
    */
   [[nodiscard]] auto DeviceResourceBytes() const -> std::size_t;
 
-#ifdef HAVE_CUDA
-  [[nodiscard]] auto DebugCudaRenderer() -> CudaRenderer* {
-    return cuda_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugCudaProductRenderer() -> CudaRenderer* { return DebugCudaRenderer(); }
-  [[nodiscard]] auto DebugCudaBatchRenderer() -> CudaRenderer* {
-    return cuda_renderers_.batch.get();
-  }
-#endif
-#ifdef HAVE_METAL
-  [[nodiscard]] auto DebugMetalRenderer() -> MetalRenderer* {
-    return metal_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugMetalBatchRenderer() -> MetalRenderer* {
-    return metal_renderers_.batch.get();
-  }
-#endif
-#ifdef HAVE_OPENCL
-  [[nodiscard]] auto DebugOpenClRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugOpenClBatchRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.batch.get();
-  }
-#endif
 #ifdef HAVE_VULKAN
   [[nodiscard]] auto DebugVulkanRenderer() -> VulkanRenderer* {
     return vulkan_renderers_.interactive.get();
