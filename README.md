@@ -228,7 +228,7 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
 - LMMSE demosaicing written from Zhang and Wu, "Color demosaicking via directional linear minimum mean square-error estimation" (IEEE Transactions on Image Processing, 2005).
 - Highlight reconstruction written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
-- Inpaint-opposed highlight reconstruction of the archived OpenCL and CUDA backends (`alcedo_studio/deprecated/`) adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
+- Earlier releases held an inpaint-opposed highlight reconstruction (removed for the licence migration, see [`alcedo_studio/deprecated/license_migration/`](alcedo_studio/deprecated/license_migration/README.md)) adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
 - RCD demosaicing adapted from [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing).
 - OpenDRT ported from Jed Smith's [open-display-transform](https://github.com/jedypod/open-display-transform).
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).

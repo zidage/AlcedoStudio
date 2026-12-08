@@ -59,3 +59,10 @@ the last release with the Metal backend is the build constant `kLastMultiBackend
 | `tests/edit/runtime/metal_*`, `renderer_metal_instantiate_test.cpp`, `dag_raw_dump_main.cpp` | The Metal render tests (`GpuDagMetal*Test`), the template instantiation check, and the `DagRawDump` tool |
 | `tests/raw/metal_*`, `tests/image/image_buffer_metal_test.cpp`, `tests/metal/`, `tests/ml_ops/metal_*` | The Metal RAW operator, image buffer, utility, packaged library, and DemosaicNet tests |
 | `tests/resources/expected_parameters/drt/metal_*`, `tests/resources/expected_pixels/metal_neural_develop/` | The expected DRT parameter blocks and DemosaicNet pixels of the Metal tests |
+
+## Files removed for the licence migration
+
+The files of this archive that held code from GPL-3.0 sources (the RCD demosaic, the opposed
+highlight reconstruction, AMaZE, and OpenDRT) are removed and are not distributed any more. A table
+row above can name a removed file. The record of the removed files and of their purpose is
+[`../license_migration/README.md`](../license_migration/README.md).

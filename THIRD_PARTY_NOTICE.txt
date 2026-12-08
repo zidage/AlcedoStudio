@@ -167,11 +167,11 @@ License text file: third_party_licenses/aces-core-LICENSE.md
 Upstream: https://github.com/darktable-org/darktable
 License: GPL-3.0
 License text file: third_party_licenses/darktable-LICENSE
-Usage note: the opposed highlight reconstruction of the deprecated OpenCL and CUDA backends is
-adapted from darktable. The Vulkan and Metal backends use a highlight reconstruction written from
-the paper of Zhang and Brainard (JOSA A, 2004) with no darktable code (#1275); the earlier Vulkan
-and Metal forms of the opposed method are kept, outside the build, in
-alcedo_studio/deprecated/opposed_highlight_reconstruction/.
+Usage note: the opposed highlight reconstruction of the archived backends was adapted from
+darktable. Its files are removed for the licence migration and are not distributed any more
+(alcedo_studio/deprecated/license_migration/README.md). The Vulkan backend uses a highlight
+reconstruction written from the paper of Zhang and Brainard (JOSA A, 2004) with no darktable code
+(#1275). This entry stays for the releases that held the opposed method.
 
 24) aces-looks
 Upstream: https://github.com/priikone/aces-looks
@@ -182,30 +182,31 @@ License text file: third_party_licenses/aces-looks-LICENSE.md
 Upstream: https://github.com/RawTherapee/RawTherapee
 License: GPL-3.0
 License text file: third_party_licenses/RawTherapee-LICENSE
+Usage note: the AMaZE demosaic of the legacy CPU pipeline came through RawTherapee. Its file is
+removed for the licence migration (alcedo_studio/deprecated/license_migration/README.md). This
+entry stays for the releases that held it.
 
 26) RCD-Demosaicing
 Upstream: https://github.com/LuisSR/RCD-Demosaicing
 License: GPL-3.0
 License text file: third_party_licenses/RCD-Demosaicing-LICENSE
-Usage note: debayer RCD implementations are marked as adapted from this source.
+Usage note: the Vulkan RCD kernels (the Legacy demosaic method) are adapted from this source.
 
 C) File-level adaptation pointers in this repository
 
-- alcedo_studio/src/decoders/processor/operators/gpu/opencl_shader/highlight_reconstruct.cl
-- alcedo_studio/src/decoders/processor/operators/gpu/cuda_highlight_reconstruct.cu
-  The opposed highlight reconstruction of the deprecated OpenCL and CUDA backends (darktable).
-- alcedo_studio/deprecated/legacy_pipeline/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
-  Archived, outside the build. Includes darktable GPL notice and adaptation note.
-- alcedo_studio/deprecated/opposed_highlight_reconstruction/
-  Archived, outside the build: the Vulkan and Metal forms of the opposed method.
+- alcedo_studio/src/decoders/processor/operators/gpu/vulkan_shader/debayer_rcd.slang
+  The Slang form of the RCD demosaic (RCD-Demosaicing).
 
-- alcedo/src/decoders/processor/operators/cpu/debayer_rcd.cpp
-  Includes adaptation note pointing to RCD-Demosaicing.
+- alcedo_studio/src/edit/runtime/drt/open_drt_runtime.cpp
+- alcedo_studio/src/edit/runtime/vulkan/shader/drt_display.slangh
+  GPLv3-derived logic adapted from OpenDRT v1.1.0 (https://github.com/jedypod/open-display-transform).
 
-- alcedo/src/decoders/processor/operators/gpu/cuda_debayer_rcd.cu
-  Includes RCD authorship header and algorithm attribution.
+- alcedo_studio/deprecated/license_migration/README.md
+  The record of the files removed for the licence migration: the archived CPU, CUDA, OpenCL, and
+  Metal forms of the RCD demosaic, the opposed highlight reconstruction (darktable), the AMaZE
+  demosaic, and the archived forms of OpenDRT. The files are not distributed any more.
 
-- alcedo/src/include/edit/runtime/cuda/drt/*.cuh
+- alcedo_studio/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
   ACES core links are referenced in comments for ported formulas.
 
 - alcedo_studio/src/include/edit/runtime/aces2_reference_math.h
