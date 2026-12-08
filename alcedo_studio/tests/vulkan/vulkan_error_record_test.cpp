@@ -23,7 +23,7 @@ TEST(VulkanErrorRecordTest, DeviceLostGivesBackendRecordWithWhatTextAsDetail) {
   EXPECT_EQ(record.category, ErrorCategory::DeviceLost);
   EXPECT_EQ(record.scope, ErrorScope::Backend);
   EXPECT_FALSE(record.retry_possible);
-  EXPECT_EQ(record.actions, (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+  EXPECT_EQ(record.actions, (std::vector{ErrorAction::Quit, ErrorAction::CopyDetails}));
   EXPECT_EQ(record.detail, std::string(error.what()));
 }
 

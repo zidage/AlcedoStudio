@@ -113,25 +113,12 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # set(BUILD_STATIC_LIBS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(APPLE)
-    set(ALCEDO_ENABLE_CUDA_DEFAULT OFF)
-    set(ALCEDO_ENABLE_METAL_DEFAULT ON)
-    set(ALCEDO_ENABLE_OPENCL_DEFAULT OFF)
-else()
-    set(ALCEDO_ENABLE_CUDA_DEFAULT ON)
-    set(ALCEDO_ENABLE_METAL_DEFAULT OFF)
-    set(ALCEDO_ENABLE_OPENCL_DEFAULT ON)
-endif()
-
-option(ALCEDO_ENABLE_CUDA "Enable CUDA-accelerated pipeline backends when CUDA is available." ${ALCEDO_ENABLE_CUDA_DEFAULT})
-option(ALCEDO_ENABLE_METAL "Enable Metal-accelerated pipeline backends when building on Apple platforms." ${ALCEDO_ENABLE_METAL_DEFAULT})
-option(ALCEDO_ENABLE_OPENCL "Enable OpenCL support when the OpenCL SDK/ICD loader is available." ${ALCEDO_ENABLE_OPENCL_DEFAULT})
+# Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
+# The OpenCL, CUDA, and Metal compute backends are archived outside the build (phases
+# VO7 to VO9, #1414 to #1416).
 option(ALCEDO_ENABLE_BRUSH_MASK
        "Compile the detached Brush mask module (model, overlay geometry, sampling); not part of the shipped product."
        OFF)
-option(ALCEDO_BUILD_CUDA_DLLS
-       "Build first-party CUDA implementation targets as DLLs to reduce incremental link time."
-       ${WIN32})
 option(ALCEDO_BUILD_TESTS "Build alcedo tests and demos." ON)
 # Sanitizer of the first-party code (#809): "address" (MSVC or Clang AddressSanitizer) or
 # "thread" (Clang ThreadSanitizer). Third-party code built in the tree is not instrumented.
@@ -355,122 +342,14 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-# CUDA
-set(ALCEDO_CUDA_ENABLED OFF)
-if(ALCEDO_ENABLE_CUDA)
-    find_package(CUDAToolkit QUIET)
-endif()
-if (ALCEDO_ENABLE_CUDA AND CUDAToolkit_FOUND)
-    enable_language(CUDA)
-    add_definitions(-DHAVE_CUDA)
-    set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
-    if(WIN32)
-        # NVCC --relocatable-ptx reads library inputs with fatbinary as well as
-        # the linker. fatbinary does not resolve bare .lib names through /LIBPATH.
-        foreach(_cuda_library_list IN ITEMS CMAKE_CUDA_STANDARD_LIBRARIES CMAKE_CXX_STANDARD_LIBRARIES
-                CMAKE_CUDA_RUNTIME_LIBRARY_LINK_OPTIONS_SHARED
-                CMAKE_CUDA_RUNTIME_LIBRARY_LINK_OPTIONS_STATIC)
-            if(_cuda_library_list MATCHES "_STANDARD_LIBRARIES$")
-                separate_arguments(_cuda_library_names WINDOWS_COMMAND "${${_cuda_library_list}}")
-            else()
-                set(_cuda_library_names "${${_cuda_library_list}}")
-            endif()
-            set(_cuda_library_paths "")
-            foreach(_cuda_library_name IN LISTS _cuda_library_names)
-                unset(_cuda_library_path CACHE)
-                find_file(_cuda_library_path NAMES "${_cuda_library_name}" "${_cuda_library_name}.lib"
-                    PATHS "${CUDAToolkit_LIBRARY_DIR}" $ENV{LIB} NO_DEFAULT_PATH REQUIRED)
-                list(APPEND _cuda_library_paths "${_cuda_library_path}")
-            endforeach()
-            if(_cuda_library_list MATCHES "_STANDARD_LIBRARIES$")
-                list(JOIN _cuda_library_paths "\" \"" _cuda_quoted_libraries)
-                if(_cuda_library_list STREQUAL "CMAKE_CXX_STANDARD_LIBRARIES")
-                    set(ALCEDO_CUDA_DEVICE_LINK_STANDARD_LIBRARIES "\"${_cuda_quoted_libraries}\"")
-                else()
-                    set(${_cuda_library_list} "\"${_cuda_quoted_libraries}\"")
-                endif()
-            else()
-                set(${_cuda_library_list} "${_cuda_library_paths}")
-            endif()
-        endforeach()
-    endif()
-    set(CMAKE_CUDA_ARCHITECTURES 60-real 61-real 70-real 75-real 80-real 86-real 86-virtual 89-real 90-real)
-    include_directories(SYSTEM ${CUDAToolkit_INCLUDE_DIRS})
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:-O3>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:--use_fast_math>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Release>>:--extra-device-vectorization>)
-    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Debug>>:-G>)
-    if(MSVC)
-        add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>)
-        list(APPEND CMAKE_CUDA_HOST_COMPILER_OPTIONS /W4 /external:anglebrackets /external:W0 /D_DEBUG /EHsc /arch:AVX2 /openmp)
-    endif()
-    set(ALCEDO_CUDA_ENABLED ON)
-elseif(ALCEDO_ENABLE_CUDA)
-    message(STATUS "CUDA toolkit not found; building without CUDA backends.")
-endif()
-
-# Metal
-set(ALCEDO_METAL_ENABLED OFF)
-if(ALCEDO_ENABLE_METAL AND APPLE)
-    add_compile_definitions(HAVE_METAL)
-    set(ALCEDO_METAL_ENABLED ON)
-elseif(ALCEDO_ENABLE_METAL)
-    message(STATUS "Metal support is only available on Apple platforms; building without Metal backends.")
-endif()
-
-# OpenCL
-set(ALCEDO_OPENCL_ENABLED OFF)
-if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)))
-    find_package(OpenCL QUIET)
-endif()
-if(ALCEDO_ENABLE_OPENCL AND (WIN32 OR (UNIX AND NOT APPLE)) AND OpenCL_FOUND)
-    add_compile_definitions(HAVE_OPENCL)
-    # HAVE_OPENCL is a project-wide feature definition because several public
-    # image/editor headers expose OpenCL-backed types.  Those headers can be
-    # parsed by targets that do not link OpenCL::OpenCL directly, so make the
-    # package's header directory available at the directory scope as well as
-    # through the imported link target.
-    set(_alcedo_opencl_include_dirs "${OpenCL_INCLUDE_DIRS}")
-    if(TARGET OpenCL::OpenCL)
-        get_target_property(_alcedo_opencl_target_include_dirs
-            OpenCL::OpenCL INTERFACE_INCLUDE_DIRECTORIES)
-        if(_alcedo_opencl_target_include_dirs)
-            list(APPEND _alcedo_opencl_include_dirs
-                ${_alcedo_opencl_target_include_dirs})
-        endif()
-    endif()
-    list(REMOVE_DUPLICATES _alcedo_opencl_include_dirs)
-    # Not on Windows (#1197): there the OpenCL headers are in the vcpkg include directory, which
-    # also holds the headers of the vcpkg LibRaw port. A directory-scope include comes before the
-    # bundled LibRaw of every target, so the code would compile against the wrong LibRaw. Windows
-    # targets get the OpenCL headers through OpenCL::OpenCL.
-    if(_alcedo_opencl_include_dirs AND NOT WIN32)
-        include_directories(SYSTEM ${_alcedo_opencl_include_dirs})
-    endif()
-    unset(_alcedo_opencl_include_dirs)
-    unset(_alcedo_opencl_target_include_dirs)
-    set(ALCEDO_OPENCL_ENABLED ON)
-elseif(ALCEDO_ENABLE_OPENCL AND NOT WIN32 AND NOT (UNIX AND NOT APPLE))
-    message(STATUS "The OpenCL editor backend requires Windows or Linux.")
-elseif(ALCEDO_ENABLE_OPENCL)
-    message(STATUS "OpenCL SDK/ICD loader not found; building without OpenCL support.")
-endif()
-
 # Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
-# ON by default on Windows (user decision 2026-11-28) and on macOS (user decision 2026-11-30,
-# phase VK24: Vulkan through MoltenVK, next to Metal). The Linux build has no Vulkan path yet, so
-# the option is OFF there. The build needs slangc and spirv-val of the Vulkan SDK, volk, and
-# VulkanMemoryAllocator: vcpkg on Windows; on macOS Homebrew (vulkan-volk, molten-vk,
-# spirv-tools) and scripts/install_vulkan_tools_macos.sh (Slang and VMA) in ALCEDO_VULKAN_TOOLS_DIR.
+# ON on each platform: Vulkan is the only product backend (#1408, phase VO6). The build needs
+# slangc and spirv-val of the Vulkan SDK, volk, and VulkanMemoryAllocator: vcpkg on Windows; on
+# macOS Homebrew (vulkan-volk, molten-vk, spirv-tools) and scripts/install_vulkan_tools_macos.sh
+# (Slang and VMA) in ALCEDO_VULKAN_TOOLS_DIR; on Linux scripts/install_vulkan_tools_linux.sh.
 # volk loads the Vulkan loader (or the MoltenVK of a macOS package) at run time, so the build does
 # not link it.
-if(WIN32 OR APPLE)
-    set(_alcedo_vulkan_default ON)
-else()
-    set(_alcedo_vulkan_default OFF)
-endif()
-option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ${_alcedo_vulkan_default})
-unset(_alcedo_vulkan_default)
+option(ALCEDO_ENABLE_VULKAN "Enable the Vulkan compute backend." ON)
 set(ALCEDO_VULKAN_TOOLS_DIR "$ENV{ALCEDO_VULKAN_TOOLS_DIR}" CACHE PATH
     "macOS: folder of scripts/install_vulkan_tools_macos.sh (slang/ and vma/).")
 set(ALCEDO_VULKAN_ENABLED OFF)
@@ -484,12 +363,10 @@ if(ALCEDO_ENABLE_VULKAN)
     add_compile_definitions(HAVE_VULKAN)
     set(ALCEDO_VULKAN_ENABLED ON)
 endif()
-# The Vulkan editor: Qt Quick on Vulkan on Windows (VK18), Qt Quick on Metal with the frame images
-# as Metal textures on macOS (VK24, needs the Metal build for metal-cpp).
-set(ALCEDO_VULKAN_EDITOR_ENABLED OFF)
-if(ALCEDO_VULKAN_ENABLED AND (WIN32 OR (APPLE AND ALCEDO_ENABLE_METAL) OR (UNIX AND NOT APPLE)))
-    set(ALCEDO_VULKAN_EDITOR_ENABLED ON)
-endif()
+# The Vulkan editor: Qt Quick on Vulkan on Windows (VK18) and Linux, Qt Quick on Metal with the
+# frame images as Metal textures on macOS (VK24, through metal-cpp; the Metal compute backend is
+# not needed, #1412).
+set(ALCEDO_VULKAN_EDITOR_ENABLED ${ALCEDO_VULKAN_ENABLED})
 
 # Dependencies
 # GTest
@@ -608,20 +485,8 @@ find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 # Eigen3
 find_package(Eigen3 CONFIG REQUIRED)
 
-set(ALCEDO_OPENGL_GLX_ENABLED OFF)
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    find_package(OpenGL REQUIRED)
-elseif(UNIX AND NOT APPLE AND ALCEDO_OPENCL_ENABLED)
-    # Linux Qt installations may use either X11/GLX or Wayland/EGL. GLX is
-    # optional here; the EGL bootstrap remains available when only EGL exists.
-    find_package(OpenGL QUIET COMPONENTS GLX)
-    if(OpenGL_GLX_FOUND)
-        set(ALCEDO_OPENGL_GLX_ENABLED ON)
-    endif()
-endif()
-
 # The editor RHI targets are built on every desktop platform and use both
-# qt_add_shaders() and Qt private GUI headers, including the Linux OpenCL path.
+# qt_add_shaders() and Qt private GUI headers.
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools GuiPrivate)
 
 # Profiler/hwy/lcms2
@@ -1067,68 +932,17 @@ function(alcedo_install_gpu_asset_checksums source_root destination)
     install(SCRIPT "${_script}")
 endfunction()
 
-function(alcedo_install_metal_runtime_libs destination)
-    if(NOT ALCEDO_METAL_ENABLED)
-        return()
-    endif()
-    if(NOT ALCEDO_METAL_RUNTIME_LIBS)
-        message(FATAL_ERROR
-            "[alcedo] ALCEDO_METAL_ENABLED but ALCEDO_METAL_RUNTIME_LIBS is empty. "
-            "Metal shaders were not registered for packaging.")
-    endif()
-    # The bundle copy can contain libraries left by an earlier build. Install
-    # exactly the registered libraries before writing their checksums.
+# The Metal compute backend is archived (#1416), so a package holds no metallib folder. The build
+# tree bundle can keep the folder of an earlier Metal build, and the bundle install copies it.
+function(alcedo_remove_installed_metal_runtime_libs destination)
     install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${destination}\")")
-    install(FILES ${ALCEDO_METAL_RUNTIME_LIBS} DESTINATION "${destination}")
-    alcedo_install_gpu_asset_checksums("" "${destination}" ${ALCEDO_METAL_RUNTIME_LIBS})
-endfunction()
-
-# Install the OpenCL program sources under ${destination}/opencl, mirroring their
-# paths below alcedo_studio/src. OpenClProgramLibrary treats a packaged shader
-# directory as authoritative, so any source a program registers but the package
-# omits fails at runtime with "failed to open source file". The .cl directories
-# go in whole; the shared headers come from ALCEDO_OPENCL_PACKAGED_HEADERS, the
-# same list that feeds the program source defines in src/opencl/CMakeLists.txt.
-function(alcedo_install_opencl_sources destination)
-    if(NOT ALCEDO_OPENCL_ENABLED)
-        return()
-    endif()
-    set(_src_root "${CMAKE_SOURCE_DIR}/alcedo_studio/src")
-    set(_sources "")
-    foreach(_shader_dir IN ITEMS
-            decoders/processor/operators/gpu/opencl_shader
-            edit/runtime/lens/opencl/shader
-            edit/scope/opencl_shader
-            opencl/opencl_shader
-            edit/runtime/opencl/shader)
-        install(DIRECTORY "${_src_root}/${_shader_dir}/"
-            DESTINATION "${destination}/opencl/${_shader_dir}")
-        file(GLOB_RECURSE _shader_sources CONFIGURE_DEPENDS
-            "${_src_root}/${_shader_dir}/*.cl" "${_src_root}/${_shader_dir}/*.h")
-        list(APPEND _sources ${_shader_sources})
-    endforeach()
-    if(NOT ALCEDO_OPENCL_PACKAGED_HEADERS)
-        message(FATAL_ERROR
-            "[alcedo] ALCEDO_OPENCL_ENABLED but ALCEDO_OPENCL_PACKAGED_HEADERS is empty. "
-            "OpenCL program headers were not registered for packaging.")
-    endif()
-    foreach(_header IN LISTS ALCEDO_OPENCL_PACKAGED_HEADERS)
-        file(RELATIVE_PATH _rel_header "${_src_root}" "${_header}")
-        if(IS_ABSOLUTE "${_rel_header}" OR _rel_header MATCHES "^\\.\\./")
-            message(FATAL_ERROR "[alcedo] OpenCL header is outside alcedo_studio/src: ${_header}")
-        endif()
-        get_filename_component(_rel_dir "${_rel_header}" DIRECTORY)
-        install(FILES "${_header}" DESTINATION "${destination}/opencl/${_rel_dir}")
-        list(APPEND _sources "${_header}")
-    endforeach()
-    alcedo_install_gpu_asset_checksums("${_src_root}" "${destination}/opencl" ${_sources})
 endfunction()
 
 # Install the Vulkan kernel modules and their inventories under ${destination}/vulkan (#1036,
 # VK19). VulkanShaderModuleRegistry selects a folder with runtime-assets.sha256 next to the
 # executable and then reads no build folder, so the package is the only kernel source. The files
 # are the global property ALCEDO_VULKAN_KERNEL_FILES of alcedo_add_slang_kernels; a stale folder of
-# an earlier install is removed first, as for the Metal libraries.
+# an earlier install is removed first.
 function(alcedo_install_vulkan_kernels destination)
     if(NOT ALCEDO_VULKAN_ENABLED)
         return()
@@ -1286,8 +1100,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_install_demosaicnet_models("${_config_dir}" "${_bundle_macos_dest}")
         alcedo_install_film_print_resources("${_bundle_macos_dest}")
         alcedo_remove_installed_lut_payloads("${_bundle_macos_dest}/LUTs")
-        alcedo_install_opencl_sources("${_bundle_macos_dest}")
-        alcedo_install_metal_runtime_libs("${_bundle_resources_dest}/metallib")
+        alcedo_remove_installed_metal_runtime_libs("${_bundle_resources_dest}/metallib")
         # Vulkan through MoltenVK (#1036, VK24): the kernel folder next to the executable, as
         # ResolveVulkanKernelFolder expects, and MoltenVK in Frameworks.
         alcedo_install_vulkan_kernels("${_bundle_macos_dest}")
@@ -1400,7 +1213,6 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         alcedo_install_film_print_resources("${CMAKE_INSTALL_BINDIR}")
 
         alcedo_remove_installed_lut_payloads("${CMAKE_INSTALL_BINDIR}/LUTs")
-        alcedo_install_opencl_sources("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_vulkan_kernels("${CMAKE_INSTALL_BINDIR}")
         alcedo_install_duckdb_extensions("${CMAKE_INSTALL_BINDIR}")
 
@@ -1441,7 +1253,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         endif()
 
         if(APPLE)
-            alcedo_install_metal_runtime_libs("${CMAKE_INSTALL_BINDIR}/metallib")
+            alcedo_remove_installed_metal_runtime_libs("${CMAKE_INSTALL_BINDIR}/metallib")
         endif()
         install(TARGETS alcedo_update_installer
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
@@ -1478,18 +1290,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         list(APPEND ALCEDO_RUNTIME_SEARCH_DIRS "${ALCEDO_MIND_TARGET_DIR}")
     endif()
 
-    get_property(_cuda_targets GLOBAL PROPERTY ALCEDO_CUDA_RUNTIME_TARGETS)
-    if(_cuda_targets)
-        set(_cuda_module_names "")
-        foreach(_target IN LISTS _cuda_targets)
-            string(APPEND _cuda_module_names "$<TARGET_FILE_NAME:${_target}>\n")
-        endforeach()
-        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/cuda-runtime-modules.txt"
-            CONTENT "${_cuda_module_names}")
-        install(FILES "${CMAKE_BINARY_DIR}/cuda-runtime-modules.txt"
-            DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    endif()
-
     set(_third_party_exiv2_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/bin")
     set(_third_party_duckdb_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
 
@@ -1505,11 +1305,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     endif()
     if(_qt6_core_loc)
         get_filename_component(_qt6_bin_dir "${_qt6_core_loc}" DIRECTORY)
-    endif()
-
-    set(_cuda_bin_dir "")
-    if(ALCEDO_CUDA_ENABLED AND CUDAToolkit_BIN_DIR)
-        set(_cuda_bin_dir "${CUDAToolkit_BIN_DIR}")
     endif()
 
     set(_directml_scan_library "")
@@ -1531,7 +1326,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
              \"${_third_party_duckdb_bin}\"
              \"${_vcpkg_bin_dir}\"
              \"${_qt6_bin_dir}\"
-             \"${_cuda_bin_dir}\"
              \${ALCEDO_RUNTIME_DEP_DIRS}
          )
          file(GET_RUNTIME_DEPENDENCIES
@@ -1562,15 +1356,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
          foreach(_dep IN LISTS _resolved)
              file(INSTALL DESTINATION \"\${_bindir}\" TYPE SHARED_LIBRARY FILES \"\${_dep}\")
          endforeach()
-         if(NOT \"${_cuda_bin_dir}\" STREQUAL \"\")
-             file(GLOB _cuda_runtime_dlls \"${_cuda_bin_dir}/cudart64_*.dll\")
-             foreach(_cuda_runtime_dll IN LISTS _cuda_runtime_dlls)
-                 file(INSTALL DESTINATION \"\${_bindir}\" TYPE SHARED_LIBRARY FILES \"\${_cuda_runtime_dll}\")
-             endforeach()
-             if(NOT _cuda_runtime_dlls)
-                 message(WARNING \"[alcedo] cudart64_*.dll not found in: ${_cuda_bin_dir}\")
-             endif()
-         endif()
          if(_unresolved)
              list(JOIN _unresolved \"\\n  \" _unresolved_text)
              message(FATAL_ERROR \"[alcedo] Unresolved runtime deps:\\n  \${_unresolved_text}\")

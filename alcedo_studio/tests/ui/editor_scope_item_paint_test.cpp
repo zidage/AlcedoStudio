@@ -26,8 +26,9 @@ class EditorScopeControllerTestPeer {
       : controller_(controller) {}
 
   auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
-    return controller_.publishSnapshot(snapshot, kImageIdentity, kSessionEpoch,
-                                       controller_.request_revision_);
+    constexpr int slot = EditorScopeController::kPrimarySlot;
+    return controller_.publishSnapshot(slot, snapshot, kImageIdentity, kSessionEpoch,
+                                       controller_.taps_[slot].request_revision);
   }
 
   static constexpr std::uint64_t kImageIdentity = 42;
@@ -171,7 +172,8 @@ TEST_F(EditorScopeItemPaintTest, ClipMarkersShowOnlyAtTheClippedEnd) {
             200);
 }
 
-TEST_F(EditorScopeItemPaintTest, CutPeakShowsABreakNearTheTop) {
+// A peak higher than the plot fills up to the top of the plot, with no break across it.
+TEST_F(EditorScopeItemPaintTest, CutPeakFillsToTheTopWithoutABreak) {
   std::vector<uint32_t> counts(static_cast<size_t>(kBins) * 3U, 0U);
   for (int channel = 0; channel < 3; ++channel) {
     for (int bin = 20; bin < 120; ++bin) {
@@ -183,9 +185,9 @@ TEST_F(EditorScopeItemPaintTest, CutPeakShowsABreakNearTheTop) {
   }
   const QImage image = Render(counts);
   const int    x     = BinX(195);
-  // The break is two pixels high, four pixels under the top of the plot.
-  EXPECT_LE(ColorDistance(image.pixelColor(x, static_cast<int>(kPadding) + 4), kBackground), 3);
-  EXPECT_GT(ColorDistance(image.pixelColor(x, static_cast<int>(kPadding) + 12), kBackground), 100);
+  for (int y = static_cast<int>(kPadding) + 2; y <= static_cast<int>(kPadding) + 12; ++y) {
+    EXPECT_GT(ColorDistance(image.pixelColor(x, y), kBackground), 100) << "y " << y;
+  }
   // The bins under the reference are not cut.
   EXPECT_GT(ColorDistance(image.pixelColor(BinX(70), kHeight - static_cast<int>(kPadding) - 10),
                           kBackground),

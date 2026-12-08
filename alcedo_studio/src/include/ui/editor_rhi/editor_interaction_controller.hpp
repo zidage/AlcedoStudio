@@ -79,6 +79,10 @@ class EditorInteractionController : public QObject {
   Q_PROPERTY(bool overlayGeometryValid READ overlayGeometryValid NOTIFY overlayGeometryChanged)
   Q_PROPERTY(bool interactionEnabled READ interactionEnabled WRITE setInteractionEnabled NOTIFY
                  interactionEnabledChanged)
+  // The part of the displayed photograph (image UV, 0..1, the render reference) that the
+  // viewport shows: the whole photograph at fit, a part when zoomed in; the detail ROI in
+  // RoiFrame mode. Empty before the first frame. The Navigator card draws it (#1379).
+  Q_PROPERTY(QRectF visibleImageRect READ visibleImageRect NOTIFY visibleImageRectChanged)
 
  public:
   // Phase 5D: view-change kind reported to the session controller for render
@@ -140,6 +144,7 @@ class EditorInteractionController : public QObject {
   [[nodiscard]] auto angleBadgeItemPos() const -> QPointF;
   [[nodiscard]] auto overlayGeometryValid() const -> bool;
   [[nodiscard]] auto interactionEnabled() const -> bool { return interaction_enabled_; }
+  [[nodiscard]] auto visibleImageRect() const -> QRectF { return visible_image_rect_; }
 
   Q_INVOKABLE void setCropToolEnabled(bool enabled);
   Q_INVOKABLE void setCropOverlayVisible(bool visible);
@@ -199,6 +204,15 @@ class EditorInteractionController : public QObject {
   // this clamps to fit since 1:1 lies below the fit floor.
   Q_INVOKABLE void zoomToActualPixels();
   Q_INVOKABLE void resetCropToFull();
+
+  // Navigator card (#1379). Image points are UV of the displayed photograph.
+  // Pan so that (u, v) is at the viewport center at the current zoom. The pan is clamped, so at
+  // fit the view does not move. A box drag calls it inside begin/finishViewInputSequence, so the
+  // detail render waits for the end of the drag.
+  Q_INVOKABLE void centerOnImagePoint(qreal u, qreal v);
+  // A wheel step on the Navigator: zoom by the viewport's wheel factor about (u, v). The point
+  // keeps its place in the viewport while it is on screen; otherwise the view centers on it.
+  Q_INVOKABLE void zoomAtImagePoint(qreal u, qreal v, int angleDeltaY);
 
   // Logical → displayed-photograph UV. Empty when outside the letterboxed image.
   // Explicit return types (not auto) — moc cannot parse trailing-return invokables.
@@ -266,6 +280,7 @@ class EditorInteractionController : public QObject {
   void imageGeometryChanged();
   void viewportMetricsChanged();
   void interactionEnabledChanged();
+  void visibleImageRectChanged();
   void viewZoomChanged(float zoom);
   // Fires when the displayed zoom ratio (trueZoom) may have changed: zoom field
   // change, image size change, or viewport metrics change.
@@ -318,6 +333,10 @@ class EditorInteractionController : public QObject {
   void emitViewChange(ViewChangeKind kind);
   void updateViewportRenderRegionCache();
   void reconcileViewTransformForRenderReference();
+  // Navigator input: set the view to @p zoom and @p pan (already clamped) and route it like a
+  // wheel step. No-op when the view does not change.
+  void applyNavigatorView(float zoom, const QVector2D& pan);
+  void updateVisibleImageRect();
 
   ViewerState viewer_state_{};
   ViewTransformController view_transform_controller_{};
@@ -335,6 +354,7 @@ class EditorInteractionController : public QObject {
   bool                           view_input_sequence_changed_   = false;
   bool                           detail_roi_visible_           = false;
   QRectF                         detail_roi_uv_{0.0, 0.0, 1.0, 1.0};
+  QRectF                         visible_image_rect_{};
   bool                           interaction_enabled_ = true;
   std::optional<Qt::CursorShape> cursor_{};
   QVariantAnimation* zoom_animation_ = nullptr;

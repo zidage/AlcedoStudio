@@ -18,17 +18,15 @@
 namespace alcedo {
 namespace {
 
-// The test default keeps the tests that name no backend on OpenCL (#488).
-TEST(PipelineAcceleratorTest, TestDefaultOnWindowsDoesNotResolveToVulkan) {
-#if defined(_WIN32)
-  EXPECT_NE(ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault),
-            GpuBackendKind::Vulkan);
-#ifdef HAVE_VULKAN
-  // The test default does not create the Vulkan context either.
-  EXPECT_FALSE(vulkan::VulkanContext::IsCreated());
-#endif
+// The build compiles Vulkan only (#1413): the tests that name no backend render on Vulkan. A build
+// with a deprecated backend keeps that backend as the test default. #488 removes the test default.
+TEST(PipelineAcceleratorTest, TestDefaultResolvesToVulkanWhenNoOtherBackendIsCompiled) {
+#ifndef HAVE_VULKAN
+  GTEST_SKIP() << "This build has no Vulkan (ALCEDO_ENABLE_VULKAN=OFF).";
 #else
-  GTEST_SKIP() << "The test default selects Vulkan nowhere; this test covers the Windows rule.";
+  EXPECT_EQ(ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault),
+            GpuBackendKind::Vulkan);
+  EXPECT_TRUE(vulkan::VulkanContext::IsCreated());
 #endif
 }
 
@@ -46,24 +44,11 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceThrowsWhenTheBuildHasNoVulkan) {
 #endif
 }
 
-// macOS renders with Metal or Vulkan (user decision 2026-11-30, #1036 phase VK24).
-TEST(PipelineAcceleratorTest, CudaAndOpenClPreferencesAreUnavailableOnMacOs) {
-#if !defined(__APPLE__)
-  GTEST_SKIP() << "macOS rule.";
-#else
-  for (const auto preference :
-       {AcceleratorBackendPreference::CUDA, AcceleratorBackendPreference::OpenCL}) {
-    try {
-      (void)ResolveAcceleratorBackend(preference);
-      FAIL() << "ResolveAcceleratorBackend(" << AcceleratorBackendPreferenceToString(preference)
-             << ") did not throw on macOS.";
-    } catch (const std::runtime_error& error) {
-      EXPECT_EQ(std::string(error.what()),
-                "Requested accelerator backend is unavailable: " +
-                    std::string(AcceleratorBackendPreferenceToString(preference)) + ".");
-    }
-  }
-#endif
+// The empty value of a module before the start and of tests that need no render (#1417).
+TEST(PipelineAcceleratorTest, NonePreferenceResolvesToNoBackend) {
+  EXPECT_EQ(ResolveAcceleratorBackend(AcceleratorBackendPreference::None), GpuBackendKind::None);
+  EXPECT_EQ(AcceleratorBackendPreferenceToString(AcceleratorBackendPreference::None), "none");
+  EXPECT_FALSE(IsImplementedMergedPipelineBackend(GpuBackendKind::None));
 }
 
 TEST(PipelineAcceleratorTest, VulkanPreferenceResolvesToVulkanAndCreatesTheContext) {

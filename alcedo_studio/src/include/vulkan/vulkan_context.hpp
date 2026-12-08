@@ -164,6 +164,36 @@ class VulkanContext {
    * @throws VulkanError When `vkQueueSubmit2` fails.
    */
   void               SubmitToPipelineQueue(const VkSubmitInfo2& submit, VkFence fence);
+  /**
+   * @brief Frees @p allocation of `PipelineAllocator()`; null is ignored (#1397).
+   *
+   * With `FreesMemoryAfterQueuedWork()` the memory stays until each submission that went to the
+   * pipeline queue before this call is complete; else the call frees it at once. Destroy the
+   * buffer or the image of the memory before the call: a submission that comes after the call
+   * then cannot use the memory.
+   *
+   * Why: MoltenVK makes each buffer with `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT` resident in
+   * each dispatch that uses device addresses, for all buffers of the device (`useResources` of the
+   * `MTLBuffer` of the buffer memory), in Metal command buffers that do not retain their
+   * resources. A render thread that frees memory after its own batches are complete can thus free
+   * memory that a command buffer of another render thread still names; Metal then stops that
+   * command buffer (`InvalidResource`) and the device is lost.
+   */
+  void               FreeMemoryAfterQueuedWork(VmaAllocation allocation) noexcept;
+  /// Frees the memory of `FreeMemoryAfterQueuedWork` whose earlier submissions are complete.
+  /// `SubmitToPipelineQueue` and the waits of `VulkanBackend` call it.
+  void               FreeCompletedMemory() noexcept;
+  /// True when `FreeMemoryAfterQueuedWork` waits for the earlier submissions: on MoltenVK.
+  [[nodiscard]] auto FreesMemoryAfterQueuedWork() const noexcept -> bool {
+    return free_after_queued_work_.load(std::memory_order_relaxed);
+  }
+  /// Sets `FreesMemoryAfterQueuedWork`. The context sets it at creation; tests set it on other
+  /// drivers to check the wait.
+  void               SetFreesMemoryAfterQueuedWork(bool on) noexcept {
+    free_after_queued_work_.store(on, std::memory_order_relaxed);
+  }
+  /// The memories that `FreeMemoryAfterQueuedWork` keeps now.
+  [[nodiscard]] auto MemoryWaitingForQueuedWork() const -> std::size_t;
   /// The device-level functions of the pipeline device.
   [[nodiscard]] auto PipelineDeviceFunctions() const -> const VolkDeviceTable& {
     return pipeline_device_functions_;
@@ -286,6 +316,20 @@ class VulkanContext {
   VulkanDeviceCapabilities capabilities_;
   VulkanPipelineQueue      pipeline_queue_;
   std::mutex               pipeline_queue_mutex_;
+  /// The value of the last submission to the pipeline queue (under @ref pipeline_queue_mutex_).
+  /// Each submission signals @ref queue_timeline_ with its value when it is complete.
+  std::uint64_t            submitted_value_ = 0;
+  VkSemaphore              queue_timeline_  = VK_NULL_HANDLE;
+  /// The completed value of @ref queue_timeline_; 0 when the query fails (device lost).
+  [[nodiscard]] auto       CompletedQueueValue() const noexcept -> std::uint64_t;
+  /// A memory of `FreeMemoryAfterQueuedWork` and the last submission that can name it.
+  struct MemoryAfterQueuedWork {
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    std::uint64_t value      = 0;
+  };
+  std::atomic<bool>                  free_after_queued_work_{false};
+  mutable std::mutex                 memory_after_queued_work_mutex_;
+  std::vector<MemoryAfterQueuedWork> memory_after_queued_work_;
   VolkDeviceTable          pipeline_device_functions_{};
   std::vector<std::string> pipeline_device_extensions_;
   /// `vkGetCalibratedTimestampsKHR` (or the EXT form) of the pipeline device; null without it.

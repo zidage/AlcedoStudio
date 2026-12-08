@@ -41,41 +41,22 @@
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 #include "ui/editor_rhi/harness_fixtures.hpp"
-#include "ui/editor_rhi/harness_viewport_item.hpp"
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
-
-#if defined(_WIN32) && defined(HAVE_CUDA)
-#include <cuda_runtime_api.h>
-#endif
-#if defined(HAVE_OPENCL)
-#include <CL/cl.h>
-#include "opencl/opencl_context.hpp"
-#endif
 
 namespace {
 
 using alcedo::editor_rhi::CompletedFrameLease;
-using alcedo::editor_rhi::EditorBackend;
 using alcedo::editor_rhi::EditorViewportItem;
 using alcedo::editor_rhi::HarnessFixtureImage;
-using alcedo::editor_rhi::HarnessFixtureKind;
-using alcedo::editor_rhi::HarnessViewportItem;
 using alcedo::editor_rhi::LeaseFrameLayer;
-using alcedo::editor_rhi::LeaseWritableResourceKind;
 using alcedo::editor_rhi::NativeResourceCounters;
-using alcedo::editor_rhi::WritableTargetLease;
 using alcedo::editor_rhi::WritableTargetRequest;
 
+// The cases of the production EditorViewportItem and its lease protocol (Phase 2-Fix) on the
+// Vulkan editor. The cases of the legacy harness viewport left with the CUDA, OpenCL, and Metal
+// display pairings (#1417).
 enum class HarnessCase {
-  DirectPresentation,
-  ResizeChurn,
-  HideShow,
-  MinimizeRestore,
-  RendererRecreation,
-  HdrFormatQuery,
-  ShutdownQueued,
-  // Production EditorViewportItem + lease protocol (Phase 2-Fix).
   ProductionLeasePresentation,
   ProductionContinuousSubmit,
   ProductionHideShow,
@@ -118,27 +99,6 @@ auto FindArgValue(int argc, char** argv, std::string_view option_name)
 }
 
 auto ParseCase(std::string_view token) -> std::optional<HarnessCase> {
-  if (token == "direct-presentation") {
-    return HarnessCase::DirectPresentation;
-  }
-  if (token == "resize-churn") {
-    return HarnessCase::ResizeChurn;
-  }
-  if (token == "hide-show") {
-    return HarnessCase::HideShow;
-  }
-  if (token == "minimize-restore") {
-    return HarnessCase::MinimizeRestore;
-  }
-  if (token == "renderer-recreation") {
-    return HarnessCase::RendererRecreation;
-  }
-  if (token == "hdr-format-query") {
-    return HarnessCase::HdrFormatQuery;
-  }
-  if (token == "shutdown-queued") {
-    return HarnessCase::ShutdownQueued;
-  }
   if (token == "production-lease-presentation") {
     return HarnessCase::ProductionLeasePresentation;
   }
@@ -168,20 +128,6 @@ auto ParseCase(std::string_view token) -> std::optional<HarnessCase> {
 
 auto CaseName(HarnessCase c) -> const char* {
   switch (c) {
-    case HarnessCase::DirectPresentation:
-      return "direct-presentation";
-    case HarnessCase::ResizeChurn:
-      return "resize-churn";
-    case HarnessCase::HideShow:
-      return "hide-show";
-    case HarnessCase::MinimizeRestore:
-      return "minimize-restore";
-    case HarnessCase::RendererRecreation:
-      return "renderer-recreation";
-    case HarnessCase::HdrFormatQuery:
-      return "hdr-format-query";
-    case HarnessCase::ShutdownQueued:
-      return "shutdown-queued";
     case HarnessCase::ProductionLeasePresentation:
       return "production-lease-presentation";
     case HarnessCase::ProductionContinuousSubmit:
@@ -202,24 +148,13 @@ auto CaseName(HarnessCase c) -> const char* {
   return "unknown";
 }
 
-auto IsProductionCase(HarnessCase c) -> bool {
-  return c == HarnessCase::ProductionLeasePresentation ||
-         c == HarnessCase::ProductionContinuousSubmit || c == HarnessCase::ProductionHideShow ||
-         c == HarnessCase::ProductionMinimizeRestore ||
-         c == HarnessCase::ProductionRendererRecreation ||
-         c == HarnessCase::ProductionResizeLatency || c == HarnessCase::ProductionPanLatency ||
-         c == HarnessCase::ProductionUpdateRate;
-}
-
 void PrintUsage() {
-  Log("EditorRhiHarness --editor-backend=cuda|opencl|metal|vulkan "
-      "[--case=direct-presentation|resize-churn|hide-show|minimize-restore|"
-      "renderer-recreation|hdr-format-query|shutdown-queued|"
-      "production-lease-presentation|production-continuous-submit|"
+  Log("EditorRhiHarness "
+      "[--case=production-lease-presentation|production-continuous-submit|"
       "production-hide-show|production-minimize-restore|"
       "production-renderer-recreation|production-resize-latency|production-pan-latency|"
       "production-update-rate] "
-      "[--fixture=gradient|checkerboard|roi|odd] [--pipeline-ms=6] [--pipeline-copies=0]");
+      "[--pipeline-ms=6] [--pipeline-copies=0]");
 }
 
 /// Percentile @p q (0 to 1) of @p values (nearest rank); 0 for no values.
@@ -246,7 +181,7 @@ struct ResizeLatencyRecord {
 };
 
 /// Logs the VX2 measures (section 9.2 of the Vulkan plan) and returns the matched resizes.
-auto ReportResizeLatency(ResizeLatencyRecord& record, EditorBackend backend) -> int {
+auto ReportResizeLatency(ResizeLatencyRecord& record) -> int {
   std::lock_guard lock(record.mutex);
   const auto      same_size = [](const QSize& a, const QSize& b) {
     return std::abs(a.width() - b.width()) <= 1 && std::abs(a.height() - b.height()) <= 1;
@@ -268,7 +203,7 @@ auto ReportResizeLatency(ResizeLatencyRecord& record, EditorBackend backend) -> 
   }
   Log("EditorRhiHarness: resize latency backend=%s resizes=%zu matched=%zu p50=%.2f p95=%.2f "
       "p99=%.2f max=%.2f ms",
-      ToString(backend), record.requests.size(), latency.size(), Percentile(latency, 0.5),
+      "vulkan", record.requests.size(), latency.size(), Percentile(latency, 0.5),
       Percentile(latency, 0.95), Percentile(latency, 0.99), Percentile(latency, 1.0));
   Log("EditorRhiHarness: resize frames=%zu period p50=%.2f p99=%.2f max=%.2f ms; gui block "
       "p50=%.2f p95=%.2f max=%.2f ms",
@@ -302,7 +237,7 @@ struct PanLatencyRecord {
 };
 
 /// Logs frame pacing of the pan; returns the number of frames that showed a pan step.
-auto ReportPanLatency(PanLatencyRecord& record, EditorBackend backend) -> int {
+auto ReportPanLatency(PanLatencyRecord& record) -> int {
   std::lock_guard     lock(record.mutex);
   std::vector<double> period;
   std::vector<double> begin_wait;
@@ -326,7 +261,7 @@ auto ReportPanLatency(PanLatencyRecord& record, EditorBackend backend) -> int {
     jitter.push_back(std::abs(content_step - frame_period));
     latency.push_back(static_cast<double>(frame.end - step_time) / 1e6);
   }
-  Log("EditorRhiHarness: pan backend=%s steps=%zu frames=%zu", ToString(backend),
+  Log("EditorRhiHarness: pan backend=%s steps=%zu frames=%zu", "vulkan",
       record.step_times.size(), period.size());
   Log("EditorRhiHarness: pan frame period p50=%.2f p95=%.2f p99=%.2f max=%.2f ms",
       Percentile(period, 0.5), Percentile(period, 0.95), Percentile(period, 0.99),
@@ -372,7 +307,7 @@ struct UpdateRateRecord {
 };
 
 /// Logs the producer wait and the displayed update rate; returns the number of updates.
-auto ReportUpdateRate(UpdateRateRecord& record, EditorBackend backend, int live_targets) -> int {
+auto ReportUpdateRate(UpdateRateRecord& record, int live_targets) -> int {
   std::lock_guard lock(record.mutex);
   const double    seconds = static_cast<double>(record.run_end - record.run_begin) / 1e9;
   const auto      updates = std::count_if(record.updates.begin(), record.updates.end(), [&](qint64 t) {
@@ -384,7 +319,7 @@ auto ReportUpdateRate(UpdateRateRecord& record, EditorBackend backend, int live_
                                           [](double ms) { return ms > 1.0; });
   Log("EditorRhiHarness: update-rate backend=%s seconds=%.2f submitted=%d failed=%d "
       "displayed=%lld (%.1f/s) live_targets=%d",
-      ToString(backend), seconds, record.submitted, record.failed,
+      "vulkan", seconds, record.submitted, record.failed,
       static_cast<long long>(updates), seconds > 0 ? static_cast<double>(updates) / seconds : 0.0,
       live_targets);
   Log("EditorRhiHarness: update-rate acquire p50=%.2f p95=%.2f max=%.2f ms, over 1 ms=%lld, "
@@ -393,63 +328,6 @@ auto ReportUpdateRate(UpdateRateRecord& record, EditorBackend backend, int live_
       Percentile(record.acquire, 1.0), static_cast<long long>(waited),
       static_cast<long long>(slow));
   return static_cast<int>(updates);
-}
-
-auto FillLeaseWithFixture(const WritableTargetLease& lease, const HarnessFixtureImage& fixture)
-    -> bool {
-  if (!lease.valid() || fixture.width != lease.dimensions.width ||
-      fixture.height != lease.dimensions.height) {
-    Log("FillLeaseWithFixture: invalid lease or size mismatch lease=%dx%d fixture=%dx%d",
-        lease.dimensions.width, lease.dimensions.height, fixture.width, fixture.height);
-    return false;
-  }
-  if (!alcedo::editor_rhi::ProducerAcquireWritable(lease)) {
-    Log("FillLeaseWithFixture: ProducerAcquireWritable failed kind=%d",
-        static_cast<int>(lease.writable_kind));
-    return false;
-  }
-  bool ok = false;
-  if (lease.writable_kind == LeaseWritableResourceKind::CudaArray) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    // Match the process CUDA device selected at startup (device 0 by default).
-    (void)cudaSetDevice(0);
-    auto* array = reinterpret_cast<cudaArray_t>(lease.writable_resource);
-    const size_t row_bytes = fixture.row_bytes();
-    const cudaError_t err =
-        cudaMemcpy2DToArray(array, 0, 0, fixture.data(), row_bytes, row_bytes,
-                            static_cast<size_t>(fixture.height), cudaMemcpyHostToDevice);
-    ok = err == cudaSuccess;
-    if (!ok) {
-      Log("FillLeaseWithFixture: cudaMemcpy2DToArray failed: %s", cudaGetErrorString(err));
-    }
-#else
-    ok = false;
-#endif
-  } else if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-#if defined(HAVE_OPENCL)
-    auto* image = reinterpret_cast<cl_mem>(lease.writable_resource);
-    const size_t origin[3] = {0, 0, 0};
-    const size_t region[3] = {static_cast<size_t>(fixture.width),
-                              static_cast<size_t>(fixture.height), 1};
-    const cl_int err =
-        clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(), image, CL_TRUE, origin,
-                            region, 0, 0, fixture.data(), 0, nullptr, nullptr);
-    ok = err == CL_SUCCESS;
-    if (!ok) {
-      Log("FillLeaseWithFixture: clEnqueueWriteImage failed: %d", err);
-    }
-#else
-    ok = false;
-#endif
-  }
-  (void)alcedo::editor_rhi::ProducerReleaseWritable(lease);
-  if (ok) {
-    ok = alcedo::editor_rhi::ProducerWaitWritableComplete(lease);
-    if (!ok) {
-      Log("FillLeaseWithFixture: ProducerWaitWritableComplete failed");
-    }
-  }
-  return ok;
 }
 
 #if defined(_WIN32) && defined(HAVE_VULKAN)
@@ -509,11 +387,7 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
   sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
   sink->EnsureSize(fixture.width, fixture.height);
 
-  const auto active  = alcedo::editor_rhi::ActiveEditorBackend();
-  const auto domain  = active == EditorBackend::OpenCl   ? alcedo::FrameMemoryDomain::OpenClDevice
-                       : active == EditorBackend::Vulkan ? alcedo::FrameMemoryDomain::VulkanDevice
-                                                         : alcedo::FrameMemoryDomain::CudaDevice;
-  auto mapping = sink->MapResourceForWrite(domain);
+  auto mapping = sink->MapResourceForWrite(alcedo::FrameMemoryDomain::VulkanDevice);
   if (!mapping) {
     item->requestPresentUpdate();
     Log("SubmitFixtureFrame: map failed live=%d gen=%llu id=%llu consumer=%d",
@@ -526,26 +400,7 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
 
   // Mapping is already acquired by DirectFrameSink::MapResourceForWrite.
   bool filled = false;
-  if (mapping.target_type == alcedo::FrameWriteTargetType::CudaArray && mapping.image_array) {
-#if defined(_WIN32) && defined(HAVE_CUDA)
-    (void)cudaSetDevice(0);
-    auto* array = reinterpret_cast<cudaArray_t>(mapping.image_array);
-    const size_t row_bytes = fixture.row_bytes();
-    filled = cudaMemcpy2DToArray(array, 0, 0, fixture.data(), row_bytes, row_bytes,
-                                 static_cast<size_t>(fixture.height),
-                                 cudaMemcpyHostToDevice) == cudaSuccess;
-#endif
-  } else if (mapping.target_type == alcedo::FrameWriteTargetType::OpenClImage && mapping.data) {
-#if defined(HAVE_OPENCL)
-    auto* image = reinterpret_cast<cl_mem>(mapping.data);
-    const size_t origin[3] = {0, 0, 0};
-    const size_t region[3] = {static_cast<size_t>(fixture.width),
-                              static_cast<size_t>(fixture.height), 1};
-    filled = clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(), image, CL_TRUE, origin,
-                                 region, 0, 0, fixture.data(), 0, nullptr, nullptr) == CL_SUCCESS;
-#endif
-  } else if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage &&
-             mapping.image_array) {
+  if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage && mapping.image_array) {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
     filled = FillVulkanTarget(
         *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array), fixture);
@@ -561,42 +416,12 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
   return true;
 }
 
-auto CompareReadback(HarnessViewportItem* viewport) -> int {
-  if (!viewport) {
-    return 2;
-  }
-  const auto expected = viewport->ExpectedFixture();
-  auto       actual   = viewport->TakeReadback();
-  if (!actual.has_value()) {
-    Log("EditorRhiHarness: no readback available");
-    return 3;
-  }
-  const float err = alcedo::editor_rhi::MaxAbsPixelError(
-      expected, actual->data(), actual->width, actual->height, actual->row_bytes());
-  if (err < 0.0f) {
-    Log("EditorRhiHarness: readback dimension mismatch expected=%dx%d got=%dx%d", expected.width,
-        expected.height, actual->width, actual->height);
-    return 4;
-  }
-  Log("EditorRhiHarness: max_abs_pixel_error=%.6f tolerance=%.6f", err,
-      alcedo::editor_rhi::kHarnessPixelAbsTolerance);
-  if (err > alcedo::editor_rhi::kHarnessPixelAbsTolerance) {
-    Log("EditorRhiHarness: pixel compare failed");
-    return 5;
-  }
-  return 0;
-}
-
 struct HarnessState {
   QQuickWindow*        window   = nullptr;
   QQuickItem*          root     = nullptr;
-  HarnessViewportItem* viewport = nullptr;
-  HarnessCase          harness_case = HarnessCase::DirectPresentation;
-  EditorBackend        backend  = EditorBackend::Cuda;
+  HarnessCase          harness_case = HarnessCase::ProductionLeasePresentation;
   int                  exit_code = 0;
   int                  stage     = 0;
-  std::uint64_t        frames_at_stage = 0;
-  int                  resize_i  = 0;
 };
 
 }  // namespace
@@ -606,26 +431,7 @@ int main(int argc, char* argv[]) {
   setvbuf(stderr, nullptr, _IONBF, 0);
   setvbuf(stdout, nullptr, _IONBF, 0);
 
-  const auto backend_parse = ParseEditorBackendArgs(argc, argv);
-  if (backend_parse.present && !backend_parse.error.empty()) {
-    Log("EditorRhiHarness: %s", backend_parse.error.c_str());
-    PrintUsage();
-    return 1;
-  }
-
-  EditorBackend backend;
-  if (backend_parse.backend.has_value()) {
-    backend = *backend_parse.backend;
-  } else if (const auto def = DefaultEditorBackendForPlatform()) {
-    backend = *def;
-    Log("EditorRhiHarness: using default backend %s", ToString(backend));
-  } else {
-    Log("EditorRhiHarness: no --editor-backend and no default for this platform");
-    PrintUsage();
-    return 1;
-  }
-
-  HarnessCase harness_case = HarnessCase::DirectPresentation;
+  HarnessCase harness_case = HarnessCase::ProductionLeasePresentation;
   if (const auto case_arg = FindArgValue(argc, argv, "--case")) {
     const auto parsed = ParseCase(*case_arg);
     if (!parsed) {
@@ -634,16 +440,6 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     harness_case = *parsed;
-  }
-
-  HarnessFixtureKind fixture = HarnessFixtureKind::Fp32Gradient;
-  if (const auto fixture_arg = FindArgValue(argc, argv, "--fixture")) {
-    const auto parsed = ParseHarnessFixtureKind(*fixture_arg);
-    if (!parsed) {
-      Log("EditorRhiHarness: unknown --fixture value");
-      return 1;
-    }
-    fixture = *parsed;
   }
 
   // production-update-rate: one pipeline render before each frame is presented, as a host sleep
@@ -657,21 +453,8 @@ int main(int argc, char* argv[]) {
     pipeline_copies = std::max(0, std::atoi(std::string(*copies_arg).c_str()));
   }
 
-  if (backend == EditorBackend::Vulkan && !IsProductionCase(harness_case)) {
-    // The legacy harness viewport has producers of its own for CUDA, OpenCL, and Metal only; the
-    // Vulkan pairing is checked through the production viewport (phase VK18).
-    Log("EditorRhiHarness: --editor-backend=vulkan runs the production-* cases only");
-    return 1;
-  }
-
-  Log("EditorRhiHarness: backend=%s case=%s fixture=%s raw_fixture=%s", ToString(backend),
-      CaseName(harness_case), ToString(fixture), SmallRealRawFixtureRelativePath().c_str());
-
-#if defined(Q_OS_WIN)
-  if (backend == EditorBackend::OpenCl) {
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
-#endif
+  Log("EditorRhiHarness: backend=vulkan case=%s raw_fixture=%s", CaseName(harness_case),
+      SmallRealRawFixtureRelativePath().c_str());
 
   QGuiApplication app(argc, argv);
   QCoreApplication::setApplicationName(QStringLiteral("EditorRhiHarness"));
@@ -680,20 +463,18 @@ int main(int argc, char* argv[]) {
   app.setQuitOnLastWindowClosed(false);
   Log("EditorRhiHarness: QGuiApplication created");
 
-  const EditorStartupResult startup = ApplyEditorBackendBeforeWindow(backend);
+  const EditorStartupResult startup = ApplyEditorBackendBeforeWindow();
   if (!startup.ok) {
     Log("EditorRhiHarness: startup failed before window: %s", startup.error.c_str());
     return 10;
   }
-  Log("EditorRhiHarness: startup ok api=%s adapter=%s cuda_device=%d luid=%s opencl_gl=%d",
+  Log("EditorRhiHarness: startup ok api=%s adapter=%s",
       startup.diagnostics.qt_graphics_api.c_str(),
-      startup.diagnostics.adapter_description.c_str(), startup.diagnostics.cuda_device_index,
-      startup.diagnostics.cuda_luid.c_str(), startup.diagnostics.opencl_gl_sharing ? 1 : 0);
+      startup.diagnostics.adapter_description.c_str());
   if (!startup.diagnostics.notes.empty()) {
     Log("EditorRhiHarness: %s", startup.diagnostics.notes.c_str());
   }
 
-  qmlRegisterType<HarnessViewportItem>("Alcedo.EditorRhiHarness", 1, 0, "HarnessViewportItem");
   alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
 
   QQuickWindow window;
@@ -718,37 +499,25 @@ int main(int argc, char* argv[]) {
   QObject::connect(&window, &QQuickWindow::heightChanged, root,
                    [root, &window]() { root->setHeight(window.height()); });
 
-  const bool production = IsProductionCase(harness_case);
-  HarnessViewportItem* viewport = nullptr;
-  EditorViewportItem* production_viewport = nullptr;
-  if (production) {
-    production_viewport = new EditorViewportItem(root);
-    production_viewport->setParentItem(root);
-    // Match the production fixture size so the default target pool is
-    // directly acquirable without a separate size request race.
-    if (pan_case || update_case) {
-      // The viewport of the editor: the whole window at the device pixel ratio.
-      production_viewport->setSize(QSizeF(1600, 1000));
-    } else {
-      production_viewport->setSize(QSizeF(64, 48));
-      production_viewport->setFixedColorBufferWidth(64);
-      production_viewport->setFixedColorBufferHeight(48);
-      production_viewport->setX((960 - 64) / 2.0);
-      production_viewport->setY((720 - 48) / 2.0);
-    }
-    production_viewport->beginImageSession(/*imageIdentity=*/42);
-    Log("EditorRhiHarness: production viewport flags=%d visible=%d enabled=%d size=%.0fx%.0f",
-        static_cast<int>(production_viewport->flags()),
-        production_viewport->isVisible() ? 1 : 0, production_viewport->isEnabled() ? 1 : 0,
-        production_viewport->width(), production_viewport->height());
+  auto* production_viewport = new EditorViewportItem(root);
+  production_viewport->setParentItem(root);
+  // Match the production fixture size so the default target pool is
+  // directly acquirable without a separate size request race.
+  if (pan_case || update_case) {
+    // The viewport of the editor: the whole window at the device pixel ratio.
+    production_viewport->setSize(QSizeF(1600, 1000));
   } else {
-    viewport = new HarnessViewportItem(root);
-    viewport->setParentItem(root);
-    viewport->setSize(QSizeF(640, 480));
-    viewport->setX((960 - 640) / 2.0);
-    viewport->setY((720 - 480) / 2.0);
-    viewport->configure(backend, fixture, /*request_readback=*/true);
+    production_viewport->setSize(QSizeF(64, 48));
+    production_viewport->setFixedColorBufferWidth(64);
+    production_viewport->setFixedColorBufferHeight(48);
+    production_viewport->setX((960 - 64) / 2.0);
+    production_viewport->setY((720 - 48) / 2.0);
   }
+  production_viewport->beginImageSession(/*imageIdentity=*/42);
+  Log("EditorRhiHarness: production viewport flags=%d visible=%d enabled=%d size=%.0fx%.0f",
+      static_cast<int>(production_viewport->flags()),
+      production_viewport->isVisible() ? 1 : 0, production_viewport->isEnabled() ? 1 : 0,
+      production_viewport->width(), production_viewport->height());
 
   NativeResourceCounters::Instance().ResetForTest();
   // The pan case shows a settled 4K preview (3840 long edge) zoomed in; the update-rate case
@@ -761,9 +530,7 @@ int main(int argc, char* argv[]) {
   HarnessState state;
   state.window       = &window;
   state.root         = root;
-  state.viewport     = viewport;
   state.harness_case = harness_case;
-  state.backend      = backend;
 
   // Hard timeout so a stuck GPU path cannot hang CI forever.
   QTimer::singleShot(45000, &app, [&state]() {
@@ -790,131 +557,26 @@ int main(int argc, char* argv[]) {
     QTimer::singleShot(250, &app, [&state]() {
       const auto live = NativeResourceCounters::Instance().LiveTotal();
       Log("EditorRhiHarness: live_resources_at_teardown total=%lld shared=%lld imported=%lld "
-          "extmem=%lld opencl_images=%lld",
+          "extmem=%lld",
           static_cast<long long>(live),
           static_cast<long long>(NativeResourceCounters::Instance().LiveSharedTextures()),
           static_cast<long long>(NativeResourceCounters::Instance().LiveImportedQRhiTextures()),
-          static_cast<long long>(NativeResourceCounters::Instance().LiveExternalMemories()),
-          static_cast<long long>(NativeResourceCounters::Instance().LiveOpenClImages()));
+          static_cast<long long>(NativeResourceCounters::Instance().LiveExternalMemories()));
       // Live counts may remain non-zero until process destruction of the window
       // tree; treat that as a soft diagnostic here. Hard leak fail is reserved
       // for a rising counter across repeated cases in CI soak jobs.
       if (state.exit_code == 0) {
-        Log("EditorRhiHarness: PASS backend=%s case=%s", ToString(state.backend),
-            CaseName(state.harness_case));
+        Log("EditorRhiHarness: PASS backend=vulkan case=%s", CaseName(state.harness_case));
       } else {
-        Log("EditorRhiHarness: FAIL code=%d backend=%s case=%s", state.exit_code,
-            ToString(state.backend), CaseName(state.harness_case));
+        Log("EditorRhiHarness: FAIL code=%d backend=vulkan case=%s", state.exit_code,
+            CaseName(state.harness_case));
       }
       QCoreApplication::exit(state.exit_code);
     });
   };
 
-  if (!production) {
-    QObject::connect(viewport, &HarnessViewportItem::harnessFramePresented, &app, [&]() {
-      if (state.stage != 0 || !state.viewport) {
-        return;
-      }
-      if (!state.viewport->presentationOk()) {
-        return;
-      }
-      Log("EditorRhiHarness: presentation ok frames=%llu status=%s",
-          static_cast<unsigned long long>(state.viewport->RenderFrameCount()),
-          qPrintable(state.viewport->statusText()));
-      state.stage = 1;
-
-      if (state.harness_case == HarnessCase::HdrFormatQuery) {
-        const std::string diag = QueryOpenGlHdrFormatSupportDiagnostic();
-        std::fputs(diag.c_str(), stderr);
-        std::fflush(stderr);
-      }
-
-      switch (state.harness_case) {
-        case HarnessCase::DirectPresentation:
-        case HarnessCase::HdrFormatQuery:
-        case HarnessCase::ShutdownQueued: {
-          QTimer::singleShot(500, &app, [&]() {
-            if (!state.viewport) {
-              return;
-            }
-            if (!state.viewport->readbackReady()) {
-              QTimer::singleShot(500, &app, [&]() {
-                finish(state.viewport ? CompareReadback(state.viewport) : 2);
-              });
-              return;
-            }
-            finish(CompareReadback(state.viewport));
-          });
-          break;
-        }
-        case HarnessCase::ResizeChurn: {
-          state.resize_i = 0;
-          state.stage    = 2;
-          break;
-        }
-        case HarnessCase::HideShow: {
-          state.window->hide();
-          QTimer::singleShot(100, state.window, [w = state.window]() { w->show(); });
-          QTimer::singleShot(800, &app, [&]() {
-            finish(state.viewport && state.viewport->presentationOk() ? 0 : 13);
-          });
-          break;
-        }
-        case HarnessCase::MinimizeRestore: {
-          state.window->showMinimized();
-          QTimer::singleShot(100, state.window, [w = state.window]() { w->showNormal(); });
-          QTimer::singleShot(800, &app, [&]() {
-            finish(state.viewport && state.viewport->presentationOk() ? 0 : 14);
-          });
-          break;
-        }
-        case HarnessCase::RendererRecreation: {
-          state.frames_at_stage = state.viewport->RenderFrameCount();
-          state.viewport->requestRendererInvalidate();
-          state.stage = 3;
-          break;
-        }
-        default:
-          break;
-      }
-    });
-  }
-
-  // Resize churn driven by timer while stage==2.
-  auto* resize_timer = new QTimer(&app);
-  QObject::connect(resize_timer, &QTimer::timeout, &app, [&]() {
-    if (state.stage != 2 || !state.viewport || !state.window) {
-      return;
-    }
-    if (state.resize_i >= 8) {
-      resize_timer->stop();
-      finish(state.viewport->presentationOk() ? 0 : 12);
-      return;
-    }
-    const int w = 320 + (state.resize_i % 4) * 40;
-    const int h = 240 + (state.resize_i % 3) * 30;
-    state.viewport->requestLifecycleResize(w, h);
-    state.window->resize(w + 100, h + 100);
-    ++state.resize_i;
-  });
-
-  // Renderer recreation completion (harness viewport).
-  if (!production) {
-    QObject::connect(viewport, &HarnessViewportItem::harnessFramePresented, &app, [&]() {
-      if (state.stage != 3 || !state.viewport) {
-        return;
-      }
-      if (state.viewport->RenderFrameCount() > state.frames_at_stage + 1) {
-        state.stage = 4;
-        QTimer::singleShot(300, &app, [&]() {
-          finish(state.viewport ? CompareReadback(state.viewport) : 2);
-        });
-      }
-    });
-  }
-
   // Production EditorViewportItem cases: drive direct EnsureSize/Map/Notify path.
-  if (production && production_viewport) {
+  {
     auto* prod = production_viewport;
     QTimer::singleShot(400, &app, [&, prod]() {
       // Kick a present pass so the scene-graph thread can create the first slot.
@@ -1078,7 +740,7 @@ int main(int argc, char* argv[]) {
               step_timer->stop();
               block_timer->stop();
               QTimer::singleShot(500, &app, [&, record]() {
-                finish(ReportResizeLatency(*record, state.backend) > 0 ? 0 : 28);
+                finish(ReportResizeLatency(*record) > 0 ? 0 : 28);
               });
               return;
             }
@@ -1157,7 +819,7 @@ int main(int argc, char* argv[]) {
                            step_timer->stop();
                            block_timer->stop();
                            QTimer::singleShot(500, &app, [&, record]() {
-                             finish(ReportPanLatency(*record, state.backend) > 0 ? 0 : 30);
+                             finish(ReportPanLatency(*record) > 0 ? 0 : 30);
                            });
                            return;
                          }
@@ -1216,17 +878,13 @@ int main(int argc, char* argv[]) {
         }
         *worker = std::thread([record, prod, &production_fixture, pipeline_ms, pipeline_copies]() {
           auto*      sink   = prod->frameSink();
-          const auto active = alcedo::editor_rhi::ActiveEditorBackend();
-          const auto domain = active == EditorBackend::OpenCl ? alcedo::FrameMemoryDomain::OpenClDevice
-                              : active == EditorBackend::Vulkan
-                                  ? alcedo::FrameMemoryDomain::VulkanDevice
-                                  : alcedo::FrameMemoryDomain::CudaDevice;
+          const auto domain = alcedo::FrameMemoryDomain::VulkanDevice;
 #if defined(_WIN32) && defined(HAVE_VULKAN)
           std::unique_ptr<alcedo::VulkanBackend>        backend;
           std::unique_ptr<alcedo::VulkanCommandContext> context;
           std::optional<alcedo::VulkanBackend::Texture2D> texture;
           std::optional<alcedo::VulkanBackend::Texture2D> scratch;
-          if (active == EditorBackend::Vulkan) {
+          {
             backend = std::make_unique<alcedo::VulkanBackend>();
             context = std::make_unique<alcedo::VulkanCommandContext>();
             texture = backend->CreateTexture2D(static_cast<std::uint32_t>(production_fixture.width),
@@ -1305,8 +963,7 @@ int main(int argc, char* argv[]) {
                            if (worker->joinable()) {
                              worker->join();
                            }
-                           finish(ReportUpdateRate(*record, state.backend,
-                                                   prod->liveTargetCount()) > 0
+                           finish(ReportUpdateRate(*record, prod->liveTargetCount()) > 0
                                       ? 0
                                       : 32);
                          });
@@ -1341,24 +998,7 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  // Presentation failure path.
-  QTimer::singleShot(20000, &app, [&]() {
-    if (state.stage == 0 && !production) {
-      if (state.viewport && !state.viewport->LastError().isEmpty()) {
-        Log("EditorRhiHarness: viewport error: %s", qPrintable(state.viewport->LastError()));
-      }
-      Log("EditorRhiHarness: presentation did not become ready (frames=%llu)",
-          static_cast<unsigned long long>(state.viewport ? state.viewport->RenderFrameCount()
-                                                         : 0));
-      finish(11);
-    }
-  });
-
   window.show();
   Log("EditorRhiHarness: window shown, entering event loop");
-  if (harness_case == HarnessCase::ResizeChurn) {
-    resize_timer->start(150);
-  }
-
   return app.exec();
 }

@@ -19,7 +19,7 @@ TEST(HeadlessFrameSinkTest, HostVisibleMappingMatchesRequestedSize) {
   HeadlessFrameSink sink;
   sink.EnsureSize(64, 32);
 
-  const FrameWriteMapping mapping = sink.MapResourceForWrite(FrameMemoryDomain::CudaDevice);
+  const FrameWriteMapping mapping = sink.MapResourceForWrite(FrameMemoryDomain::HostVisible);
 
   ASSERT_TRUE(static_cast<bool>(mapping));
   EXPECT_EQ(sink.GetWidth(), 64);
@@ -51,7 +51,7 @@ TEST(HeadlessFrameSinkTest, ResizeReplacesTheHostBuffer) {
 TEST(HeadlessFrameSinkTest, MappingBeforeSizeIsEmpty) {
   HeadlessFrameSink sink;
 
-  EXPECT_FALSE(static_cast<bool>(sink.MapResourceForWrite(FrameMemoryDomain::CudaDevice)));
+  EXPECT_FALSE(static_cast<bool>(sink.MapResourceForWrite(FrameMemoryDomain::HostVisible)));
 }
 
 #ifdef HAVE_VULKAN

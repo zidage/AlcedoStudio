@@ -36,8 +36,6 @@
 namespace alcedo::ui::test {
 namespace {
 
-constexpr auto         kEmDash = "\xE2\x80\x94";
-
 class FakeMaskCreation final : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool bodyVisible READ bodyVisible NOTIFY maskCreationChanged)
@@ -171,15 +169,10 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
   Q_PROPERTY(quint64 snapshotRevision READ snapshotRevision NOTIFY AdjustmentSnapshotChanged)
   Q_PROPERTY(QString activeAdjustmentPanel READ activeAdjustmentPanel WRITE setActiveAdjustmentPanel
                  NOTIFY activeAdjustmentPanelChanged)
-  Q_PROPERTY(QString exifLineText READ exifLineText NOTIFY ImageExifChanged)
-  Q_PROPERTY(QString exifShutterText READ exifShutterText NOTIFY ImageExifChanged)
-  Q_PROPERTY(QString exifIsoText READ exifIsoText NOTIFY ImageExifChanged)
-  Q_PROPERTY(QString exifApertureText READ exifApertureText NOTIFY ImageExifChanged)
-  Q_PROPERTY(QString exifFocalText READ exifFocalText NOTIFY ImageExifChanged)
   Q_PROPERTY(QObject* maskCreation READ maskCreation CONSTANT)
   // Editor left-rail page; the LUT control opens the `luts` page through it.
   Q_PROPERTY(QString editorToolPanelPage MEMBER tool_panel_page_ NOTIFY toolPanelPageChanged)
-  // The scope panel runs while the editor has an image.
+  // Whether the editor has an image.
   Q_PROPERTY(bool hasImage MEMBER has_image_ NOTIFY hasImageChanged)
 
  public:
@@ -224,30 +217,8 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
     panel_ = panel;
     emit activeAdjustmentPanelChanged();
   }
-  auto exifLineText() const -> QString { return line_; }
-  auto exifShutterText() const -> QString { return shutter_; }
-  auto exifIsoText() const -> QString { return iso_; }
-  auto exifApertureText() const -> QString { return aperture_; }
-  auto exifFocalText() const -> QString { return focal_; }
   auto maskCreation() const -> QObject* { return mask_creation_; }
   auto toolPanelPage() const -> QString { return tool_panel_page_; }
-
-  void setExif(const QString& shutter, const QString& iso, const QString& aperture,
-               const QString& focal) {
-    shutter_           = shutter;
-    iso_               = iso;
-    aperture_          = aperture;
-    focal_             = focal;
-    const QString dash = QString::fromUtf8(kEmDash);
-    QStringList   parts;
-    for (const auto& token : {focal, aperture, shutter, iso}) {
-      if (!token.isEmpty() && token != dash) {
-        parts.push_back(token);
-      }
-    }
-    line_ = parts.isEmpty() ? dash : parts.join(QLatin1Char(' '));
-    emit ImageExifChanged();
-  }
 
   void setSnapshot(QVariantMap snapshot) {
     snapshot_ = std::move(snapshot);
@@ -276,7 +247,6 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
  signals:
   void AdjustmentSnapshotChanged();
   void activeAdjustmentPanelChanged();
-  void ImageExifChanged();
   void toolPanelPageChanged();
   void hasImageChanged();
 
@@ -286,12 +256,7 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
   QVariantMap snapshot_;
   quint64     revision_               = 0;
   QString     panel_                  = QStringLiteral("tone");
-  QString     line_                   = QString::fromUtf8(kEmDash);
-  QString     shutter_                = QString::fromUtf8(kEmDash);
-  QString     iso_                    = QString::fromUtf8(kEmDash);
-  QString     aperture_               = QString::fromUtf8(kEmDash);
-  QString     focal_                  = QString::fromUtf8(kEmDash);
-  int         submit_count_           = 0;
+  int         submit_count_          = 0;
   QObject*    mask_creation_          = nullptr;
   QString     panel_before_mask_edit_ = QStringLiteral("tone");
   bool        mask_edit_was_active_   = false;
@@ -608,48 +573,6 @@ void ExpectMaskToolButtons(const StackHarness& harness) {
             QUrl(QStringLiteral("qrc:/mask_icons/gradient-add.svg")));
 }
 
-void ExpectExifAboveNameRow(const StackHarness& harness) {
-  auto* exif = harness.find(QStringLiteral("editorAdjustmentHeaderExif"));
-  auto* name = harness.find(QStringLiteral("editorAdjustmentHeaderNameRow"));
-  ASSERT_NE(exif, nullptr);
-  ASSERT_NE(name, nullptr);
-  ASSERT_NE(harness.root(), nullptr);
-  const QPointF exif_bottom = exif->mapToItem(harness.root(), QPointF(0, exif->height()));
-  const QPointF name_top    = name->mapToItem(harness.root(), QPointF(0, 0));
-  EXPECT_LE(exif_bottom.y(), name_top.y() + 0.5);
-}
-
-void ExpectFourEqualExifTokens(const StackHarness& harness, const QString& focal,
-                               const QString& aperture, const QString& shutter,
-                               const QString& iso) {
-  auto* focal_item    = harness.find(QStringLiteral("editorAdjustmentHeaderFocal"));
-  auto* aperture_item = harness.find(QStringLiteral("editorAdjustmentHeaderAperture"));
-  auto* shutter_item  = harness.find(QStringLiteral("editorAdjustmentHeaderShutter"));
-  auto* iso_item      = harness.find(QStringLiteral("editorAdjustmentHeaderIso"));
-  ASSERT_NE(focal_item, nullptr);
-  ASSERT_NE(aperture_item, nullptr);
-  ASSERT_NE(shutter_item, nullptr);
-  ASSERT_NE(iso_item, nullptr);
-  EXPECT_EQ(focal_item->property("text").toString(), focal);
-  EXPECT_EQ(aperture_item->property("text").toString(), aperture);
-  EXPECT_EQ(shutter_item->property("text").toString(), shutter);
-  EXPECT_EQ(iso_item->property("text").toString(), iso);
-  EXPECT_EQ(focal_item->property("font").value<QFont>().family(),
-            AppTheme::Instance().monoFontFamily());
-  EXPECT_NEAR(focal_item->width(), aperture_item->width(), 1.0);
-  EXPECT_NEAR(aperture_item->width(), shutter_item->width(), 1.0);
-  EXPECT_NEAR(shutter_item->width(), iso_item->width(), 1.0);
-}
-
-void ExpectExifRowMatchesNameRowWidth(const StackHarness& harness) {
-  auto* exif = harness.find(QStringLiteral("editorAdjustmentHeaderExif"));
-  auto* name = harness.find(QStringLiteral("editorAdjustmentHeaderNameRow"));
-  ASSERT_NE(exif, nullptr);
-  ASSERT_NE(name, nullptr);
-  EXPECT_NEAR(exif->width(), name->width(), 0.5);
-  EXPECT_GT(exif->width(), 1.0);
-}
-
 void ExpectNameThenMaskTools(const StackHarness& harness) {
   auto* root     = harness.root();
   auto* name     = harness.find(QStringLiteral("editorAdjustmentHeaderNodeName"));
@@ -668,11 +591,9 @@ void ExpectNameThenMaskTools(const StackHarness& harness) {
   EXPECT_LE(radial_right, gradient_left + 0.5);
 }
 
-TEST(EditorAdjustmentHeaderQmlTest, HeaderAtMinPreferredAndMaxWidthKeepsNameAndExifAboveNav) {
+TEST(EditorAdjustmentHeaderQmlTest, HeaderAtMinPreferredAndMaxWidthKeepsNameAboveNav) {
   HeaderSession      session;
   FakeNodeController nodes;
-  session.setExif(QStringLiteral("1/250s"), QStringLiteral("ISO 100"), QStringLiteral("f2.8"),
-                  QStringLiteral("50mm"));
   nodes.setSelection(QStringLiteral("Color Grade 2"), QStringLiteral("colorGrade"),
                      {QStringLiteral("tone"), QStringLiteral("look"), QStringLiteral("lut"),
                       QStringLiteral("masks")});
@@ -684,10 +605,8 @@ TEST(EditorAdjustmentHeaderQmlTest, HeaderAtMinPreferredAndMaxWidthKeepsNameAndE
     ProcessEvents(40);
     ExpectNavPresent(harness);
     ExpectHeaderAboveNav(harness);
-    ExpectExifAboveNameRow(harness);
-    ExpectExifRowMatchesNameRowWidth(harness);
-    ExpectFourEqualExifTokens(harness, QStringLiteral("50mm"), QStringLiteral("f2.8"),
-                              QStringLiteral("1/250s"), QStringLiteral("ISO 100"));
+    // The EXIF moved to the photo strip of the Inspect area (#1399).
+    EXPECT_EQ(harness.find(QStringLiteral("editorAdjustmentHeaderExif")), nullptr);
     ExpectMaskToolButtons(harness);
     ExpectNameThenMaskTools(harness);
     auto* name = harness.find(QStringLiteral("editorAdjustmentHeaderNodeName"));
@@ -695,28 +614,6 @@ TEST(EditorAdjustmentHeaderQmlTest, HeaderAtMinPreferredAndMaxWidthKeepsNameAndE
     EXPECT_EQ(name->property("text").toString(), QStringLiteral("Color Grade 2"));
     EXPECT_EQ(name->property("font").value<QFont>().family(), AppTheme::Instance().uiFontFamily());
   }
-}
-
-// EditorWorkspace disables the adjustment controls while an agent holds control. The scopes show
-// data, so the scope panel stays active; only its plot mode switch follows the controls (#376).
-TEST(EditorAdjustmentHeaderQmlTest, ScopePanelStaysActiveWhileTheControlsAreDisabled) {
-  HeaderSession session;
-  session.setProperty("hasImage", true);
-  FakeNodeController nodes;
-  StackHarness       harness(&session, &nodes, 320);
-  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
-  auto* scope = harness.find(QStringLiteral("editorScopeSlot"));
-  ASSERT_NE(scope, nullptr);
-  ASSERT_TRUE(scope->property("visualActive").toBool());
-
-  harness.root()->setProperty("controlsEnabled", false);
-  ProcessEvents(20);
-  EXPECT_FALSE(scope->property("controlsEnabled").toBool());
-  EXPECT_TRUE(scope->property("visualActive").toBool());
-
-  session.setProperty("hasImage", false);
-  ProcessEvents(20);
-  EXPECT_FALSE(scope->property("visualActive").toBool());
 }
 
 TEST(EditorAdjustmentHeaderQmlTest, LongNodeNameElidesAndKeepsFullAccessibleName) {
@@ -736,22 +633,6 @@ TEST(EditorAdjustmentHeaderQmlTest, LongNodeNameElidesAndKeepsFullAccessibleName
   EXPECT_EQ(header->property("nodeName").toString(), long_name);
   EXPECT_TRUE(name->property("truncated").toBool() ||
               name->height() > AppTheme::Instance().lineHeightTitle());
-}
-
-TEST(EditorAdjustmentHeaderQmlTest, MissingExifShowsEmDashOnFourTokens) {
-  HeaderSession      session;
-  FakeNodeController nodes;
-  StackHarness       harness(&session, &nodes, 320);
-  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
-  const QString dash   = QString::fromUtf8(kEmDash);
-  auto*         header = harness.find(QStringLiteral("editorAdjustmentHeader"));
-  ASSERT_NE(header, nullptr);
-  EXPECT_EQ(header->property("focalText").toString(), dash);
-  EXPECT_EQ(header->property("apertureText").toString(), dash);
-  EXPECT_EQ(header->property("shutterText").toString(), dash);
-  EXPECT_EQ(header->property("isoText").toString(), dash);
-  ExpectFourEqualExifTokens(harness, dash, dash, dash, dash);
-  ExpectMaskToolButtons(harness);
 }
 
 TEST(EditorAdjustmentHeaderQmlTest, ReservedMaskButtonsKeepApprovedIconsAndDoNotSubmit) {
@@ -784,16 +665,13 @@ TEST(EditorAdjustmentHeaderQmlTest, BothThemesMapHeaderInkToAppThemeTokens) {
   const auto themes   = theme.availableThemes();
   ASSERT_GE(themes.size(), 2);
 
-  auto* name  = harness.find(QStringLiteral("editorAdjustmentHeaderNodeName"));
-  auto* focal = harness.find(QStringLiteral("editorAdjustmentHeaderFocal"));
+  auto* name = harness.find(QStringLiteral("editorAdjustmentHeaderNodeName"));
   ASSERT_NE(name, nullptr);
-  ASSERT_NE(focal, nullptr);
 
   for (int index = 0; index < 2; ++index) {
     theme.setCurrentThemeIndex(index);
     ProcessEvents(40);
     EXPECT_EQ(name->property("color").value<QColor>(), theme.textColor()) << index;
-    EXPECT_EQ(focal->property("color").value<QColor>(), theme.textColor()) << index;
   }
   theme.setCurrentThemeIndex(original);
 }

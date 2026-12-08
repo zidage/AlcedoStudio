@@ -140,7 +140,7 @@ answers -32002 without `data.error` (#1217).
 | `--steps` | Operations of a run | 200 |
 | `--mode` | `watcher-off`, `watcher-on`, or `concurrent` | `watcher-off` |
 | `--out` | Output directory | `build/tmp/file_fuzz/run_<seed>` |
-| `--cli`, `--build-dir` | The `alcedo-cli` executable, or the build tree that holds it and `alcedo_main` | The first of `build/release`, `build/macos-arm-metal-ci`, `build/macos-release`, `build/debug`, `build/macos-debug` |
+| `--cli`, `--build-dir` | The `alcedo-cli` executable, or the build tree that holds it and `alcedo_main` | The first of `build/release`, `build/macos-arm-vulkan-ci`, `build/macos-release`, `build/debug`, `build/macos-debug` |
 | `--invariant-check` | The `StorageInvariantCheck` executable; `none` saves and reads the database without the check | The test target in the build trees |
 | `--areas` | Areas of the operation kinds | All |
 | `--weight KIND=W` | Weight of one kind | `WEIGHTS` |

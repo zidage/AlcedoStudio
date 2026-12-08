@@ -2,11 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// The Neural Engine demosaic of the Vulkan Develop pass (#1036, phase VK16): the DemosaicNet
-// modules, the tile loop, and the neural branch of ExecuteVulkanDevelop against the neural Develop
-// of a reference backend on the same GPU (decision B9): CUDA on an NVIDIA GPU of a build with CUDA
-// (the rule of phase VK13), else OpenCL on Windows and Metal on macOS. Both sides run the product
-// functions on the same prepared input and compare `develop.sensor_linear`.
+// The Neural Engine demosaic of the Vulkan Develop pass (#1036, phase VK16): the tile geometry of
+// the DemosaicNet modules against the shared tile planner; the neural branch of
+// ExecuteVulkanDevelop on a Bayer and an X-Trans RAW, with highlight reconstruction off and on,
+// gives `develop.sensor_linear` of the output size with finite values; the model cache, the
+// recording, and the failure rules.
 
 #include <gtest/gtest.h>
 
@@ -14,8 +14,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>  // NOLINT: std::getenv
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -35,21 +33,13 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
-#include "vulkan/vulkan_context.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
-
-#if defined(ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE)
-#include <cuda_runtime_api.h>
-
-#include "edit/runtime/cuda/cuda_develop_pass.hpp"
-#include "edit/runtime/cuda/cuda_render_device.hpp"
-#endif
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;  // NOLINT(google-build-using-namespace)
+using namespace vulkan_pass_test;  // NOLINT(google-build-using-namespace)
 namespace fs                     = std::filesystem;
 
 constexpr const char* kBayerRaw  = "raw/street/_DSC0155.NEF";
@@ -84,38 +74,21 @@ auto MakeNeuralDocument(bool highlights_reconstruct) -> PipelineDocument {
   return document;
 }
 
-/// One Develop on a new render device of @p Device; returns `develop.sensor_linear`.
-template <class Device, class Execute>
-auto RenderDevelop(const PipelineDocument& document, const PreparedRawInput& input, Execute execute)
+/// One Develop on a new Vulkan render device; returns `develop.sensor_linear`.
+auto RenderVulkan(const PipelineDocument& document, const PreparedRawInput& input)
     -> std::vector<float> {
   const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
-  Device     device;
+  VulkanRenderDevice device;
   device.BeginRender();
-  execute(device, plan, input, document);
+  ExecuteVulkanDevelop(device, plan, input, document);
   device.EndRender();
   device.WaitIdle();
   return DownloadImage(device, plan.sensor_linear_output);
 }
 
-auto DevelopWidth(const PreparedRawInput& input, const PipelineDocument& document)
-    -> std::uint32_t {
+auto DevelopExtent(const PreparedRawInput& input, const PipelineDocument& document) {
   return GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{})
-      .source.develop_output_extent.width;
-}
-
-/// The value of environment variable @p name; empty when it is not set.
-auto EnvValue(const char* name) -> std::string {
-#ifdef _WIN32
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string result;
-  if (_dupenv_s(&value, &length, name) == 0 && value != nullptr) result = value;
-  std::free(value);
-  return result;
-#else
-  const char* value = std::getenv(name);
-  return value != nullptr ? std::string(value) : std::string();
-#endif
+      .source.develop_output_extent;
 }
 
 /// A synthetic RGGB CFA of @p width x @p height.
@@ -125,17 +98,6 @@ auto SyntheticBayer(std::uint32_t width, std::uint32_t height) -> PreparedRawInp
                                          pattern, gpu_dag_test::DefaultLinearization(),
                                          gpu_dag_test::FullSensor(width, height), DecodeRes::FULL);
 }
-
-/// The difference of the neural Develop from the reference backend without highlight
-/// reconstruction (phase VK16 record: largest 3.2e-6 against CUDA and OpenCL on the RTX 3080): the
-/// Develop tolerance of VK6.
-constexpr Tolerance kNeuralTolerance          = Uniform(1.0e-4);
-/// With highlight reconstruction: the clip mask is a hard threshold, and the network output of a
-/// clipped area lies at the clip level, so a difference of a few 1e-6 moves some texels into or
-/// out of the mask. On the clipped street NEF, CUDA and OpenCL differ from each other by up to
-/// 0.0074 at 22 texels (rms 2.4e-6), Vulkan from either by up to 0.0076 (rms 3.1e-6). The bound is
-/// the root mean square; the largest value only catches a gross error (the rule of VK6).
-constexpr Tolerance kNeuralHighlightTolerance = {0.05, 0.05, 0, 2.0e-5};
 
 class VulkanNeuralDevelopTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
@@ -149,61 +111,18 @@ class VulkanNeuralDevelopTest : public vulkan_workspace_test::VulkanWorkspaceFix
     EXPECT_NE(input, nullptr) << "test image is missing: " << relative;
     return input;
   }
-};
 
-class VulkanNeuralDevelopComparisonTest : public VulkanNeuralDevelopTest {
- protected:
-  void SetUp() override {
-    VulkanNeuralDevelopTest::SetUp();
-    if (IsSkipped()) {
-      return;
-    }
-#if defined(ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE)
-    // ALCEDO_VULKAN_NEURAL_REFERENCE=opencl selects the OpenCL (Metal) reference on NVIDIA too.
-    constexpr std::uint32_t kNvidiaVendorId = 0x10DE;
-    int                     cuda_devices    = 0;
-    use_cuda_                               = EnvValue("ALCEDO_VULKAN_NEURAL_REFERENCE").empty() &&
-                vulkan::VulkanContext::Instance().Capabilities().vendor_id == kNvidiaVendorId &&
-                ::cudaGetDeviceCount(&cuda_devices) == cudaSuccess && cuda_devices > 0;
-    if (use_cuda_) {
-      std::printf("reference backend: CUDA\n");
-      return;
-    }
-#endif
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-    std::printf("reference backend: %s\n", kReferenceBackend);
-  }
-
-  auto RenderReference(const PipelineDocument& document, const PreparedRawInput& input,
-                       const char** name) -> std::vector<float> {
-#if defined(ALCEDO_VULKAN_NEURAL_CUDA_REFERENCE)
-    if (use_cuda_) {
-      *name = "CUDA";
-      return RenderDevelop<CudaRenderDevice>(document, input, ExecuteCudaDevelop);
-    }
-#endif
-    *name = kReferenceBackend;
-    return RenderDevelop<ReferenceRenderDevice>(document, input, ExecuteReferenceDevelop);
-  }
-
-  /// The neural Develop of @p input on both backends, with highlight reconstruction off and on.
-  void ExpectBothHighlightModesEqual(const std::string& label, const PreparedRawInput& input) {
+  /// The neural Develop of @p input with highlight reconstruction off and on: the output size,
+  /// finite values.
+  static void ExpectBothHighlightModesFinite(const std::string&      label,
+                                             const PreparedRawInput& input) {
     for (const bool hlr : {false, true}) {
-      const auto  document = MakeNeuralDocument(hlr);
-      const auto  vulkan = RenderDevelop<VulkanRenderDevice>(document, input, ExecuteVulkanDevelop);
-      const char* name   = "";
-      const auto  expected = RenderReference(document, input, &name);
-      ASSERT_TRUE(std::all_of(vulkan.begin(), vulkan.end(), [](float v) {
-        return std::isfinite(v);
-      })) << label;
-      ExpectEqualToReference(label + (hlr ? ", highlight reconstruction" : ""), expected, vulkan,
-                             DevelopWidth(input, document),
-                             hlr ? kNeuralHighlightTolerance : kNeuralTolerance, name);
+      const auto document = MakeNeuralDocument(hlr);
+      const auto extent   = DevelopExtent(input, document);
+      ExpectFiniteImage(label + (hlr ? ", highlight reconstruction" : ""),
+                        RenderVulkan(document, input), extent.width, extent.height);
     }
   }
-
-  bool use_cuda_ = false;
 };
 
 TEST(VulkanDemosaicNetGeometryTest, TrimmedTilesKeepTheOwnedTileAndWholePackCells) {
@@ -266,16 +185,16 @@ TEST(VulkanDemosaicNetGeometryTest, TileJobsEqualTheSharedPlanner) {
   }
 }
 
-TEST_F(VulkanNeuralDevelopComparisonTest, BayerRawEqualsTheReferenceBackend) {
+TEST_F(VulkanNeuralDevelopTest, BayerRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kBayerRaw);
   ASSERT_NE(input, nullptr);
-  ExpectBothHighlightModesEqual("Bayer NEF, Neural Engine", *input);
+  ExpectBothHighlightModesFinite("Bayer NEF, Neural Engine", *input);
 }
 
-TEST_F(VulkanNeuralDevelopComparisonTest, XTransRawEqualsTheReferenceBackend) {
+TEST_F(VulkanNeuralDevelopTest, XTransRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kXTransRaw);
   ASSERT_NE(input, nullptr);
-  ExpectBothHighlightModesEqual("X-Trans RAF, Neural Engine", *input);
+  ExpectBothHighlightModesFinite("X-Trans RAF, Neural Engine", *input);
 }
 
 TEST_F(VulkanNeuralDevelopTest, DevelopRecordsWithoutASubmissionAndAStableDevelopLoadsNothing) {

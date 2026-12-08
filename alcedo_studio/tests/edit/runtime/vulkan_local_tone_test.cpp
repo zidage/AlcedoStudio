@@ -4,9 +4,8 @@
 
 // The Local Laplacian stage of the Color Grade (Shadows, Highlights) on the Vulkan backend
 // (#1036, phase VK10): the full frame, a region of interest, a slider edit, the mix, the mask, and
-// the curve input histogram against the same passes of the reference backend on the same GPU
-// (decision B9: OpenCL on Windows, Metal on macOS); the canonical planes, the steady state, and
-// the recording rule of the pass.
+// the curve input histogram give finite values and change the image; the canonical planes, the
+// steady state, the recording rule, and the failures of the pass.
 
 #include <gtest/gtest.h>
 
@@ -18,7 +17,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "../graph/grade_owned_mask_support.hpp"
@@ -42,21 +40,16 @@
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
 #include "edit/runtime/vulkan/vulkan_primary_grade_pass.hpp"
 #include "multi_grade_runtime_test_support.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
-/// The largest relative difference of the local tone output from the reference backend (ACEScc):
-/// the neighborhood tolerance of phase VK9 (measured 5.4e-7 on the RTX 3080, Iris Xe, and the
-/// Apple M4).
-constexpr double        kLocalToneTolerance = 1.0e-5;
-
-constexpr std::uint32_t kWidth              = 256;
-constexpr std::uint32_t kHeight             = 192;
+constexpr std::uint32_t kWidth  = 256;
+constexpr std::uint32_t kHeight = 192;
 
 /// Scene-linear camera RGB with large tonal regions and fine detail: a slow gradient from 2^-8
 /// to 2^2, a bright window, a dark block, a texture of 12 % on every texel, and hues that change
@@ -143,7 +136,7 @@ void SetHighlights(PipelineDocument& document, float value) {
 }
 
 /// Removes the color adjustments of the primary Grade, so the Local Laplacian stage is its last
-/// write (the OpenCL test helper of the same name).
+/// write.
 void RemoveColorAdjustments(PipelineDocument& document) {
   auto* grade = document.PrimaryGrade();
   ASSERT_NE(grade, nullptr);
@@ -158,7 +151,7 @@ void RemoveColorAdjustments(PipelineDocument& document) {
 }
 
 /// Adds a radial mask to the primary Grade; the render gives its output as an R8 image, so the
-/// comparison holds the mask the same on both backends (VulkanMaskTest compares MaskEvaluate).
+/// case holds the mask fixed (VulkanMaskTest checks MaskEvaluate).
 void AddMask(PipelineDocument& document) {
   MaskModel mask;
   mask.id     = MaskId{"mask.radial"};
@@ -176,35 +169,22 @@ struct ToneRender {
 
 /// Develop, GeometryResample, CameraToAp1, then every Color Grade on @p device; publishes the
 /// results. With @p mask, the mask output of the first Grade is that R8 image.
-template <class Device>
-auto Render(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
+auto Render(VulkanRenderDevice& device, const ExecutionPlan& plan, const PreparedRawInput& input,
             const PipelineDocument& document, const std::vector<std::byte>* mask = nullptr,
             CurveInputHistogramRecord* histogram = nullptr) -> ToneRender {
-  ToneRender        render;
-  FrameSceneBinding binding{};
+  ToneRender render;
   device.BeginRender();
   try {
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      ExecuteVulkanDevelop(device, plan, input, document);
-      ExecuteVulkanGeometryResample(device, plan);
-      ExecuteVulkanCameraColor(device, plan, document);
-    } else {
-      ExecuteReferenceDevelop(device, plan, input, document);
-      ExecuteReferenceGeometryResample(device, plan);
-      ExecuteReferenceCameraColor(device, plan, document);
-    }
+    ExecuteVulkanDevelop(device, plan, input, document);
+    ExecuteVulkanGeometryResample(device, plan);
+    ExecuteVulkanCameraColor(device, plan, document);
     if (mask != nullptr) {
       const auto& extent = plan.geometry.render_extent;
       auto&       lease  = device.Workspace().AcquireImageForWrite(
           plan.FirstGrade()->mask_output, {extent.width, extent.height, TextureFormat::R8});
       device.Workspace().Device().UploadTexture2D(lease.Texture(), *mask, device.CommandContext());
     }
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      render.result = ExecuteVulkanPrimaryGrade(device, plan, input, document, histogram);
-      binding       = render.result.output_binding;
-    } else {
-      binding = ExecuteReferencePrimaryGrade(device, plan, input, document, histogram);
-    }
+    render.result = ExecuteVulkanPrimaryGrade(device, plan, input, document, histogram);
     device.EndRender();
     device.WaitIdle();
   } catch (...) {
@@ -212,7 +192,7 @@ auto Render(Device& device, const ExecutionPlan& plan, const PreparedRawInput& i
     throw;
   }
   render.input  = DownloadImage(device, plan.develop_output);
-  render.output = DownloadScene(device, binding);
+  render.output = DownloadScene(device, render.result.output_binding);
   device.PublishResults();
   return render;
 }
@@ -227,16 +207,16 @@ auto LargestChange(const ToneRender& render) -> double {
   return change;
 }
 
-class VulkanLocalToneTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
- protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-};
+/// Expects the output of @p render finite, of the render extent of @p plan.
+void ExpectFiniteOutput(const std::string& label, const ToneRender& render,
+                        const ExecutionPlan& plan) {
+  ExpectFiniteImage(label, render.output, plan.geometry.render_extent.width,
+                    plan.geometry.render_extent.height);
+}
 
-TEST_F(VulkanLocalToneTest, ShadowsAndHighlightsEqualTheReferenceBackend) {
+class VulkanLocalToneTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
+
+TEST_F(VulkanLocalToneTest, ShadowsAndHighlightsChangeTheImageWithFiniteValues) {
   struct Case {
     const char*   name;
     float         shadows;
@@ -257,22 +237,19 @@ TEST_F(VulkanLocalToneTest, ShadowsAndHighlightsEqualTheReferenceBackend) {
     auto       document = IdentityDocument();
     SetShadows(document, c.shadows);
     SetHighlights(document, c.highlights);
-    const auto            plan = Compile(document, input);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan    = Render(vulkan_device, plan, input, document);
-    const auto            reference = Render(reference_device, plan, input, document);
+    const auto         plan = Compile(document, input);
+    VulkanRenderDevice vulkan_device;
+    const auto         vulkan = Render(vulkan_device, plan, input, document);
     EXPECT_EQ(vulkan.result.local_tone_pass_count, 1U) << c.name;
     EXPECT_TRUE(vulkan.result.local_tone_rebuilt_reference) << c.name;
     EXPECT_FALSE(vulkan.result.local_tone_sampled_canonical_reference) << c.name;
     EXPECT_GT(vulkan.result.local_tone_transient_bytes, 0U) << c.name;
-    ExpectEqualToReference(c.name, reference.output, vulkan.output,
-                           plan.geometry.render_extent.width, Uniform(kLocalToneTolerance));
+    ExpectFiniteOutput(c.name, vulkan, plan);
     EXPECT_GT(LargestChange(vulkan), 1.0e-2) << c.name << ": the stage left its input";
   }
 }
 
-TEST_F(VulkanLocalToneTest, RegionOfInterestEqualsTheReferenceBackend) {
+TEST_F(VulkanLocalToneTest, RegionOfInterestSamplesTheCanonicalPlanesOrBuildsItsOwn) {
   const auto input    = MakeToneInput();
   auto       document = IdentityDocument();
   SetShadows(document, 75.0F);
@@ -285,47 +262,38 @@ TEST_F(VulkanLocalToneTest, RegionOfInterestEqualsTheReferenceBackend) {
 
   // After a full frame, the region samples the canonical planes of the full frame.
   {
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan_full = Render(vulkan_device, full_plan, input, document);
-    (void)Render(reference_device, full_plan, input, document);
+    VulkanRenderDevice vulkan_device;
+    const auto         vulkan_full = Render(vulkan_device, full_plan, input, document);
     ASSERT_TRUE(vulkan_full.result.local_tone_rebuilt_reference);
-    const auto vulkan    = Render(vulkan_device, region_plan, input, document);
-    const auto reference = Render(reference_device, region_plan, input, document);
+    const auto vulkan = Render(vulkan_device, region_plan, input, document);
     EXPECT_FALSE(vulkan.result.local_tone_rebuilt_reference);
     EXPECT_TRUE(vulkan.result.local_tone_sampled_canonical_reference);
     EXPECT_EQ(vulkan.result.local_tone_reference_resource_id,
               vulkan_full.result.local_tone_reference_resource_id);
-    ExpectEqualToReference("region after a full frame", reference.output, vulkan.output,
-                           region_plan.geometry.render_extent.width, Uniform(kLocalToneTolerance));
+    ExpectFiniteOutput("region after a full frame", vulkan, region_plan);
     EXPECT_GT(LargestChange(vulkan), 1.0e-2);
   }
   // Without a canonical plane, the region builds planes of its own and keeps none.
   {
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    const auto            vulkan    = Render(vulkan_device, region_plan, input, document);
-    const auto            reference = Render(reference_device, region_plan, input, document);
+    VulkanRenderDevice vulkan_device;
+    const auto         vulkan = Render(vulkan_device, region_plan, input, document);
     EXPECT_TRUE(vulkan.result.local_tone_rebuilt_reference);
     EXPECT_FALSE(vulkan.result.local_tone_sampled_canonical_reference);
     EXPECT_EQ(vulkan.result.local_tone_reference_resource_id, 0U);
     EXPECT_EQ(
         vulkan_device.Workspace().Images().Find(LocalToneSourceId(document.PrimaryGrade()->Id())),
         nullptr);
-    ExpectEqualToReference("region without a canonical plane", reference.output, vulkan.output,
-                           region_plan.geometry.render_extent.width, Uniform(kLocalToneTolerance));
+    ExpectFiniteOutput("region without a canonical plane", vulkan, region_plan);
     EXPECT_GT(LargestChange(vulkan), 1.0e-2);
   }
 }
 
-TEST_F(VulkanLocalToneTest, SliderEditReusesTheCanonicalSourceAndEqualsTheReferenceBackend) {
+TEST_F(VulkanLocalToneTest, SliderEditReusesTheCanonicalSource) {
   const auto input    = MakeToneInput();
   auto       document = IdentityDocument();
   SetShadows(document, 25.0F);
-  VulkanRenderDevice    vulkan_device;
-  ReferenceRenderDevice reference_device;
-  const auto            first = Render(vulkan_device, Compile(document, input), input, document);
-  (void)Render(reference_device, Compile(document, input), input, document);
+  VulkanRenderDevice vulkan_device;
+  const auto         first = Render(vulkan_device, Compile(document, input), input, document);
   const auto  grade_id   = document.PrimaryGrade()->Id();
   const auto& images     = vulkan_device.Workspace().Images();
   const auto  source_rev = images.PublishedRevision(LocalToneSourceId(grade_id));
@@ -334,31 +302,29 @@ TEST_F(VulkanLocalToneTest, SliderEditReusesTheCanonicalSourceAndEqualsTheRefere
   ASSERT_NE(source_rev, 0U);
 
   SetShadows(document, 70.0F);
-  const auto plan      = Compile(document, input);
-  const auto vulkan    = Render(vulkan_device, plan, input, document);
-  const auto reference = Render(reference_device, plan, input, document);
+  const auto plan   = Compile(document, input);
+  const auto vulkan = Render(vulkan_device, plan, input, document);
   EXPECT_TRUE(vulkan.result.local_tone_rebuilt_reference);
   EXPECT_FALSE(vulkan.result.local_tone_sampled_canonical_reference);
   EXPECT_EQ(vulkan.result.local_tone_reference_resource_id,
             first.result.local_tone_reference_resource_id);
   EXPECT_EQ(images.PublishedRevision(LocalToneSourceId(grade_id)), source_rev);
   EXPECT_NE(images.PublishedRevision(LocalToneResultId(grade_id)), result_rev);
-  ExpectEqualToReference("Shadows 25 -> 70", reference.output, vulkan.output,
-                         plan.geometry.render_extent.width, Uniform(kLocalToneTolerance));
+  ExpectFiniteOutput("Shadows 25 -> 70", vulkan, plan);
+  EXPECT_GT(LargestChange(vulkan), 1.0e-2);
 }
 
-TEST_F(VulkanLocalToneTest, MixMaskAndHistogramEqualTheReferenceBackend) {
+TEST_F(VulkanLocalToneTest, MixAndMaskRenderFiniteValuesAndTheHistogramReadsTheUnmixedStage) {
   const auto input = MakeToneInput();
   {
     auto document = IdentityDocument();
     SetShadows(document, 90.0F);
     document.PrimaryGrade()->SetMix(0.6F);
-    const auto            plan = Compile(document, input);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    ExpectEqualToReference("mix 0.6", Render(reference_device, plan, input, document).output,
-                           Render(vulkan_device, plan, input, document).output, kWidth,
-                           Uniform(kLocalToneTolerance));
+    const auto         plan = Compile(document, input);
+    VulkanRenderDevice vulkan_device;
+    const auto         vulkan = Render(vulkan_device, plan, input, document);
+    ExpectFiniteOutput("mix 0.6", vulkan, plan);
+    EXPECT_GT(LargestChange(vulkan), 1.0e-2);
   }
   {
     auto document = IdentityDocument();
@@ -368,13 +334,11 @@ TEST_F(VulkanLocalToneTest, MixMaskAndHistogramEqualTheReferenceBackend) {
     const auto plan = Compile(document, input);
     ASSERT_NE(plan.FirstGrade(), nullptr);
     ASSERT_TRUE(plan.FirstGrade()->mask_stack.has_value());
-    const auto            bytes = MakeMaskBytes(kWidth, kHeight);
-    VulkanRenderDevice    vulkan_device;
-    ReferenceRenderDevice reference_device;
-    ExpectEqualToReference("mix 0.8 with a mask",
-                           Render(reference_device, plan, input, document, &bytes).output,
-                           Render(vulkan_device, plan, input, document, &bytes).output, kWidth,
-                           Uniform(kLocalToneTolerance));
+    const auto         bytes = MakeMaskBytes(kWidth, kHeight);
+    VulkanRenderDevice vulkan_device;
+    const auto         vulkan = Render(vulkan_device, plan, input, document, &bytes);
+    ExpectFiniteOutput("mix 0.8 with a mask", vulkan, plan);
+    EXPECT_GT(LargestChange(vulkan), 1.0e-2);
   }
   {
     // A final Local Laplacian stage with a histogram writes the unmixed output, which the
@@ -388,9 +352,7 @@ TEST_F(VulkanLocalToneTest, MixMaskAndHistogramEqualTheReferenceBackend) {
     const auto                plan  = Compile(document, input);
     const auto                plain = Render(vulkan_device, plan, input, document);
     CurveInputHistogramRecord record{document.PrimaryGrade()->Id()};
-    const auto            vulkan = Render(vulkan_device, plan, input, document, nullptr, &record);
-    ReferenceRenderDevice reference_device;
-    const auto            reference = Render(reference_device, plan, input, document);
+    const auto vulkan = Render(vulkan_device, plan, input, document, nullptr, &record);
     ASSERT_TRUE(record.recorded);
     EXPECT_EQ(vulkan.result.local_tone_pass_count, 1U);
     EXPECT_EQ(vulkan.result.pointwise_dispatch_count, plain.result.pointwise_dispatch_count + 1U);
@@ -407,8 +369,7 @@ TEST_F(VulkanLocalToneTest, MixMaskAndHistogramEqualTheReferenceBackend) {
     }
     EXPECT_EQ(ReadCurveInputHistogramCounts(vulkan_device, record.grade_id),
               curve_histogram_test::ReferenceCounts(stage, kWidth, kHeight));
-    ExpectEqualToReference("mix 0.5 with a histogram", reference.output, vulkan.output, kWidth,
-                           Uniform(kLocalToneTolerance));
+    ExpectFiniteOutput("mix 0.5 with a histogram", vulkan, plan);
   }
 }
 

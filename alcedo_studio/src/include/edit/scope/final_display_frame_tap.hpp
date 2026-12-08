@@ -21,6 +21,12 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   void               SetDownstreamSink(IFrameSink* downstream_sink) override;
   void               SetScopeRequest(const ScopeRequest& request);
   void               SetScopeActive(bool active);
+  /// While @p active, the tap stages the content frames also with an empty scope mask, so the
+  /// color probe (#1388) can read them.
+  void               SetProbeActive(bool active);
+  /// True when a content frame (one that may update the scopes) went by while the tap staged
+  /// nothing: the staged frame is older than the photograph on screen.
+  [[nodiscard]] auto HasUnstagedScopeFrame() const -> bool;
   void               SetScopeAnalysisDeferred(bool deferred);
   void               SetFrameIdentity(uint64_t image_identity, uint64_t session_epoch);
   auto               GetScopeRequest() const -> ScopeRequest;
@@ -32,15 +38,12 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   auto               GetCurrentScopeFrameView() const -> FinalDisplayFrameView;
 
   void               EnsureSize(int width, int height) override;
-  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
+  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible)
       -> FrameWriteMapping override;
   void UnmapResource() override;
   void NotifyFrameReady(const FrameCompletionSubmission& submission) override;
   void BindFrameSubmission(const FrameCompletionSubmission& submission) override;
   void SubmitHostFrame(const ViewerFrame& frame) override;
-#ifdef HAVE_METAL
-  void SubmitMetalFrame(const ViewerMetalFrame& frame) override;
-#endif
   void SubmitFinalDisplayFrame(const FinalDisplayFrameView& frame) override;
   auto GetWidth() const -> int override;
   auto GetHeight() const -> int override;
@@ -64,6 +67,8 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   bool                            bound_submission_valid_  = false;
   bool                            scope_active_            = false;
   bool                            scope_analysis_deferred_ = false;
+  bool                            probe_active_            = false;
+  bool                            unstaged_scope_frame_    = false;
   uint64_t                        image_identity_          = 0;
   uint64_t                        session_epoch_           = 0;
   uint64_t                        next_frame_id_           = 1;

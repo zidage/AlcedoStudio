@@ -17,7 +17,7 @@ The parameters are in the table at the end.
 
 | Platform | Device that runs the model |
 | --- | --- |
-| Windows | A GPU with Direct3D 12 (DirectML), with the CUDA and the OpenCL render backend |
+| Windows | A GPU with Direct3D 12 (DirectML); the render runs on Vulkan |
 | macOS on Apple silicon | The Neural Engine (Core ML) |
 
 AI Denoise reads Bayer RAW files: the sensors of most cameras. The model is a download of the

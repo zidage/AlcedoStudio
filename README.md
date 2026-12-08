@@ -16,7 +16,7 @@
 
 Import your photos to browse, rate, and search them within a single project, then develop RAW files in an end-to-end 32-bit floating-point GPU pipeline that handles large medium-format files without lag. The album structure and every photo's complete edit history stay inside one project file, making backups and moving libraries as simple as copying a standard file.
 
-Supports Windows 10/11 (x64 with CUDA/OpenCL) and Macs with Apple Silicon (Metal).
+Supports Windows 10/11 (x64) and Macs with Apple Silicon, with GPU processing on Vulkan.
 
 <p align="center">
   <img src="docs/images/editor.jpg" alt="The Alcedo Studio editor with a RAW photo open, the adjustment panels on the right, and the filmstrip along the bottom" width="100%"/>
@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
   Keeps the full range of the RAW file in 32-bit floating point from decoding to the display transform. Edits are structured as an intuitive node graph: a `Develop` node handles RAW decoding and color space transforms into a scene-referred AP1 image, followed by arbitrary `Color Grade` nodes with dedicated masks that grade in ACEScc, a logarithmic encoding of the same scene values. The final picture is formed by the built-in ACES 2.0 or OpenDRT output transform, or by the spectral Film Print simulation.
 
 - **DAG-Based GPU Pipeline**  
-  Edits are evaluated as a directed acyclic graph (DAG) in full 32-bit floating-point precision on native CUDA/OpenCL (Windows) and Metal (macOS). Each node and mask caches its output, so moving a slider only recalculates what comes after it rather than reprocessing the entire image. The preview updates in real time while dragging and settles to full quality on release. Zooming in only computes the visible region at 1:1 detail, eliminating the need to wait for offline proxies.
+  Edits are evaluated as a directed acyclic graph (DAG) in full 32-bit floating-point precision on Vulkan (on macOS through MoltenVK). Each node and mask caches its output, so moving a slider only recalculates what comes after it rather than reprocessing the entire image. The preview updates in real time while dragging and settles to full quality on release. Zooming in only computes the visible region at 1:1 detail, eliminating the need to wait for offline proxies.
 
 - **Stylize Toolbox: Spectral Film Simulation, Film LUTs, and Grain**  
   Film Print simulates 30 color negative films and 5 color reversal films spectrally: the scene light exposes the film layers, the layers develop into dyes, and the negative is printed on photographic paper or cinema print stock, or scanned and inverted for SDR or HDR output. Reversal films are viewed on a light table. Grain follows the 16mm, 35mm, or 70mm film format and the granularity data of each stock. Also includes 113 film LUTs and supports custom 3D CUBE LUTs in any color space.
@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](docs/supported_raw_formats.md) and [supported cameras](docs/supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
 
-It offers two demosaicing methods. RCD is the default for Bayer sensors, and the Neural Engine, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004) on the Vulkan and Metal backends (the deprecated OpenCL and CUDA backends use an improved inpaint-opposed method from darktable and RawTherapee), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+It offers three demosaicing methods. LMMSE, written from the paper of Zhang and Wu (2005), is the default for Bayer sensors. Legacy is RCD. Neural, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
 
 AI Denoise replaces demosaicing for Bayer files with a UtNet2 network that removes noise and demosaics in one step. The model is fine-tuned from the public [RawNIND](https://github.com/trougnouf/rawnind_jddc) weights and runs as an FP16 graph with DirectML on Windows and the Apple Neural Engine on Apple Silicon. Download the model in Settings > AI Models, then turn on AI Denoise in RAW Decode. To enable it on several photos, copy and paste the RAW Decode settings. While the first frame renders, the editor shows the library preview of the photo with the current render step and its progress. If the model cannot run on a photo, the editor and the export queue row show the reason with an action to turn AI Denoise off.
 
@@ -107,7 +107,7 @@ flowchart LR
 - **Negative Scan**: a virtual scanner reads and inverts the negative, and OpenDRT forms the SDR or HDR picture. Adjust scan exposure, contrast, cyan, magenta, yellow, and black. Neutral auto color keeps the balance of the full frame while you zoom and pan.
 - **Reversal**: view the 5 color reversal films on a light table.
 
-Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on CUDA, OpenCL, and Metal, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md) (in Chinese).
+Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md) (in Chinese).
 
 ### Node-Based Grading
 
@@ -194,8 +194,9 @@ Paired with the `alcedo` skill in [alcedo-skills](https://github.com/zidage/alce
 
 ## System Requirements
 
-- **Windows**: 10 or 11, x64. Compute capability 6.0+ NVIDIA GPU for CUDA; OpenCL for other GPUs.
-- **macOS**: 13.3 or later, Apple Silicon (M1 or newer), using Metal.
+- **Windows**: 10 or 11, x64, with a GPU and driver that support Vulkan 1.3.
+- **macOS**: 13.3 or later, Apple Silicon (M1 or newer). Vulkan runs through MoltenVK, which is included in the app.
+- Version 0.3.8 is the last release with the CUDA, OpenCL, and Metal backends. For a GPU without a Vulkan 1.3 driver, use [Alcedo Studio 0.3.8](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview).
 - Minimum 8 GB RAM; 16 GB or more recommended for large libraries.
 
 ## Frequently Asked Features
@@ -225,8 +226,9 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - AI Denoise uses a UtNet2 model fine-tuned in [alcedo-denoise-lab](https://github.com/zidage/alcedo-denoise-lab) from the public [RawNIND](https://github.com/trougnouf/rawnind_jddc) weights of Benoit Brummer and Christophe De Vleeschouwer (CC BY 4.0), trained on the [Raw Natural Image Noise Dataset](https://doi.org/10.14428/DVN/DEQCIM).
 - Camera color matrices from [rawtoaces-data](https://github.com/AcademySoftwareFoundation/rawtoaces-data).
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
-- Highlight reconstruction of the Vulkan and Metal backends written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
-- Inpaint-opposed highlight reconstruction of the deprecated OpenCL and CUDA backends adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
+- LMMSE demosaicing written from Zhang and Wu, "Color demosaicking via directional linear minimum mean square-error estimation" (IEEE Transactions on Image Processing, 2005).
+- Highlight reconstruction written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
+- Inpaint-opposed highlight reconstruction of the archived OpenCL and CUDA backends (`alcedo_studio/deprecated/`) adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
 - RCD demosaicing adapted from [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing).
 - OpenDRT ported from Jed Smith's [open-display-transform](https://github.com/jedypod/open-display-transform).
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).

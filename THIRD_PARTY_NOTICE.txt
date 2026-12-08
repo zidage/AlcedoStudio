@@ -152,7 +152,7 @@ Usage note: database-cog is bundled as a Project Maintenance UI icon. Its source
 and width are normalized to Alcedo's icon style; its path geometry is unchanged.
 Icon source: https://github.com/tabler/tabler-icons/blob/main/icons/outline/database-cog.svg
 
-21) CUDAToolkit / OpenMP / OpenGL
+21) OpenMP / OpenGL
 Status: Referenced by CMake as system/runtime/toolchain components. They are not mirrored here from GitHub in this folder.
 Note: Distribution must comply with the respective vendor/runtime licenses used in the actual build environment.
 

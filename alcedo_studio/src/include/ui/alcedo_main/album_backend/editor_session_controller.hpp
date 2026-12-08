@@ -32,8 +32,10 @@
 #include "edit/mask/mask_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_action_availability_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
+#include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
@@ -118,7 +120,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // workspace Loader teardown; application restart restores it except masks and compare.
   Q_PROPERTY(QString activeAdjustmentPanel READ active_adjustment_panel WRITE
                  set_active_adjustment_panel NOTIFY DesktopUiChanged)
-  /// Image-owned EXIF readout for the adjustment header. Updated when the open
+  /// Image-owned EXIF readout for the photo strip of the Inspect area. Updated when the open
   /// image identity changes, not when the selected NodeId changes.
   Q_PROPERTY(QString exifLineText READ exif_line_text NOTIFY ImageExifChanged)
   Q_PROPERTY(QString exifShutterText READ exif_shutter_text NOTIFY ImageExifChanged)
@@ -136,6 +138,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// File name of the open image, the name that the Library rows show. Empty without an image.
   /// Same lifetime as exifLineText.
   Q_PROPERTY(QString imageFileName READ image_file_name NOTIFY ImageExifChanged)
+  /// Lens model of the image EXIF, for the photo strip. Empty when the EXIF has no lens.
+  /// Same lifetime as exifLineText.
+  Q_PROPERTY(QString exifLensText READ exif_lens_text NOTIFY ImageExifChanged)
   // Left tool rail page: empty string = collapsed; "history", "versions", "nodes",
   // "maskgroups", or "luts" (LUT browser) = expanded. Survives workspace round-trips within the
   // process (not persisted across application restart).
@@ -144,6 +149,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_PROPERTY(bool presentationViewportBound READ presentation_viewport_bound NOTIFY
                  PresentationBindingChanged)
   Q_PROPERTY(EditorScopeController* scopeController READ scope_controller CONSTANT)
+  // Layout of the Inspect cards of the left panel (#1379); it sets the scope mask.
+  Q_PROPERTY(EditorInspectCardsModel* inspectCards READ inspect_cards CONSTANT)
+  // The live sample and the pins of the color probe (#1388).
+  Q_PROPERTY(EditorColorProbeModel* colorProbe READ color_probe CONSTANT)
   // Histogram of the Curve input of a Color Grade (issue #888); the Tone Curve section binds it.
   Q_PROPERTY(
       EditorCurveHistogramController* curveHistogram READ curve_histogram_controller CONSTANT)
@@ -238,6 +247,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] QString    camera_make() const { return camera_make_; }
   [[nodiscard]] QString    camera_model() const { return camera_model_; }
   [[nodiscard]] QString    image_file_name() const { return image_file_name_; }
+  [[nodiscard]] QString    exif_lens_text() const { return exif_lens_text_; }
   [[nodiscard]] QString    editor_tool_panel_page() const { return editor_tool_panel_page_; }
   [[nodiscard]] qulonglong session_generation() const;
   [[nodiscard]] qulonglong history_revision() const;
@@ -430,10 +440,12 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /**
    * @brief Show the open comparison in the photo slots of the bound viewport (#1326 step 3).
    *
-   * While @p active, the scope tap observes the comparison target (side B, photo slot 1), and the
-   * viewport draws its slots with @p layout. When it ends, the scope tap observes the editor
-   * target again and the viewport draws slot 0 alone. A layout change draws again with the
-   * presented frames and renders nothing. Without a bound viewport only the state is kept.
+   * While @p active, each scope card follows the side its source names (#1379 step 5): the
+   * scope tap of slot 0 observes the editor target (side A), and that of slot 1 the comparison
+   * target (side B). The viewport draws its slots with @p layout. When it ends, every card
+   * follows the editor target again and the viewport draws slot 0 alone. A layout change draws
+   * again with the presented frames and renders nothing. Without a bound viewport only the
+   * state is kept.
    */
   void               SetComparisonPresentation(bool                                    active,
                                                const editor_rhi::ViewportSlotLayout& layout);
@@ -486,6 +498,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto scope_controller() const -> EditorScopeController* {
     return scope_controller_.get();
   }
+  [[nodiscard]] auto inspect_cards() const -> EditorInspectCardsModel* {
+    return inspect_cards_.get();
+  }
+  [[nodiscard]] auto color_probe() const -> EditorColorProbeModel* { return color_probe_.get(); }
   [[nodiscard]] auto curve_histogram_controller() const -> EditorCurveHistogramController* {
     return curve_histogram_controller_.get();
   }
@@ -586,10 +602,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SyncRenderProgress();
   void                     SyncViewportDisplayConfig();
   /// Register @p target as the primary presentation target under @p id, after the target this
-  /// controller registered before goes. @p observe_scope attaches the scope tap to it.
-  void                     RegisterPresentationTarget(alcedo::PresentationSinkId id,
-                                                      PresentationTarget         target,
-                                                      bool                       observe_scope);
+  /// controller registered before goes. @p observe_scope attaches the scope tap of slot 0 to it.
+  void RegisterPresentationTarget(alcedo::PresentationSinkId id, PresentationTarget target,
+                                  bool observe_scope);
   /// Unregister the targets this controller registered (the primary target and the comparison
   /// target); waits for the frames in flight to them.
   void                     UnregisterPresentationTarget();
@@ -715,6 +730,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                 camera_make_;
   QString                 camera_model_;
   QString                 image_file_name_;
+  QString                 exif_lens_text_;
   QPointer<QObject>       presentation_viewport_;
   QPointer<QObject>       interaction_controller_;
   QMetaObject::Connection interaction_view_change_connection_;
@@ -729,17 +745,20 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // Unregisters the target of a viewport destroyed without unbindPresentationViewport.
   QMetaObject::Connection viewport_destroyed_connection_;
   mutable std::unique_ptr<EditorScopeController> scope_controller_;
+  std::unique_ptr<EditorInspectCardsModel>       inspect_cards_;
+  std::unique_ptr<EditorColorProbeModel>         color_probe_;
   /// Shared with the render port, which may hold it past this controller; the controller
-  /// unregisters its target and the scope tap in its destructor.
-  std::shared_ptr<PresentationRegistry> presentation_registry_ =
+  /// unregisters its targets and the scope taps in its destructor.
+  std::shared_ptr<PresentationRegistry>          presentation_registry_ =
       std::make_shared<PresentationRegistry>();
   /// The target this controller registered (the bound viewport or headless sink), or 0.
   alcedo::PresentationSinkId            presentation_target_id_ = 0;
   /// Photo slot 1 of the bound viewport, registered as the target of side B of a comparison
-  /// (#1326 step 3), or 0.
-  alcedo::PresentationSinkId            comparison_target_id_   = 0;
-  /// True while SetComparisonPresentation shows a comparison: the scope tap observes side B.
-  bool                                  comparison_presented_   = false;
+  /// (#1326 step 3), or 0. The scope tap of slot 1 observes it.
+  alcedo::PresentationSinkId                      comparison_target_id_    = 0;
+  /// True while SetComparisonPresentation shows a comparison: the scope cards follow their
+  /// source.
+  bool                                            comparison_presented_    = false;
   /// Set when a comparison closes with a refresh: the next frame of slot 0 is the editor
   /// document again, and a zoomed view renders its detail region for it.
   bool                                  detail_after_comparison_ = false;

@@ -82,6 +82,10 @@ Item {
                                                  && comparison.displayMode === "complete"
     readonly property bool comparisonTopBottom: !!(comparison
                                                    && comparison.orientation === "vertical")
+    // The color probe (#1388): the live sample under the pointer and the pins.
+    readonly property var colorProbe: editorSession ? editorSession.colorProbe : null
+    readonly property bool colorProbeShown: root.hasImage && root.colorProbe !== null
+                                            && root.colorProbe.available
 
     function bindMaskOverlay() {
         if (maskCreation && editorOverlayItem)
@@ -122,8 +126,8 @@ Item {
         spacing: appTheme.spaceMd
 
         // ── Main editor body ────────────────────────────────────────────
-        // Desktop order (non-negotiable): tool rail left, viewport
-        // center, scopes + adjustment stack right.
+        // Desktop order (non-negotiable): tool rail with the Inspect cards
+        // (scopes) left, viewport center, adjustment stack right.
         RowLayout {
             id: editorDesktopRow
             objectName: "editorDesktopRow"
@@ -140,15 +144,19 @@ Item {
                 host: root.host
                 editorSession: root.editorSession
                 interactionPolicy: root.interactionPolicy
+                viewInteraction: editorInteraction
+                comparison: root.comparison
                 adjustmentTransfer: appModules.adjustmentTransfer
                 recoveryPending: root.recoveryPending
                 blurSource: root.blurSource
-                // The LUT browser page is wide; it never takes the viewport below its minimum.
-                // Uses the stack's preferred width, not its laid-out width, so the two
-                // side columns cannot resize each other in a loop.
+                // The panel never takes the viewport below its minimum. Uses the stack's
+                // requested width, not its clamped or laid-out width, so the two side
+                // columns cannot resize each other in a loop (#1401).
                 maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
                                    - historyVersionsRail.panelGap - root.minimumViewportWidth
-                                   - adjustmentStack.stackWidth - editorDesktopRow.spacing * 2
+                                   - adjustmentStack.requestedPanelWidth
+                                     * adjustmentStack.stackExpandProgress
+                                   - editorDesktopRow.spacing * 2
             }
 
             // Center column: viewport + filmstrip
@@ -490,6 +498,49 @@ Item {
                         z: 4
                     }
 
+                    // The color probe markers (#1388), in the interaction space: the stage, or
+                    // its first half while a comparison shows its sides side by side. The second
+                    // half has its own layer. During a comparison each layer shows the values of
+                    // the side under it (step 4).
+                    Item {
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
+                        visible: root.colorProbeShown
+                        z: 4
+
+                        // The photo slot of the first side: B when the sides are swapped.
+                        readonly property int firstSlot: root.comparisonActive
+                                                         && root.comparison.swapped ? 1 : 0
+
+                        EditorColorProbeMarkers {
+                            id: colorProbeMarkers
+                            objectName: "editorColorProbeMarkers"
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            probe: root.colorProbe
+                            interaction: editorInteraction
+                            slot: parent.firstSlot
+                            divided: root.comparisonShown && !root.comparisonSideBySide
+                            dividerVertical: root.comparisonTopBottom
+                            dividerPosition: root.comparison ? root.comparison.dividerPosition : 0.5
+                            dividerSlot: 1 - parent.firstSlot
+                        }
+
+                        EditorColorProbeMarkers {
+                            objectName: "editorColorProbeSecondMarkers"
+                            x: root.comparisonTopBottom ? 0 : viewportSlot.interactionWidth
+                            y: root.comparisonTopBottom ? viewportSlot.interactionHeight : 0
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            visible: root.comparisonSideBySide
+                            probe: visible ? root.colorProbe : null
+                            interaction: editorInteraction
+                            slot: 1 - parent.firstSlot
+                        }
+                    }
+
                     Label {
                         objectName: "editorZoomReadout"
                         anchors.right: parent.right
@@ -529,8 +580,13 @@ Item {
                                                                   point.position.y - hoverOffset.y)
                                 if (root.maskCreation)
                                     root.maskCreation.handleHover(point.position.x, point.position.y)
+                                viewportSlot.colorProbeHoverPoint =
+                                        Qt.point(point.position.x - hoverOffset.x,
+                                                 point.position.y - hoverOffset.y)
+                                viewportSlot.updateLiveColorSample()
                             }
                         }
+                        onHoveredChanged: viewportSlot.updateLiveColorSample()
                     }
 
                     // PointHandler records the true press position (no drag-distance
@@ -939,6 +995,35 @@ Item {
                         }
                     }
 
+                    // The color probe (#1388): the last pointer position over the viewport, in the
+                    // interaction space. The live sample pauses while the probe is off (#1404),
+                    // while a tool takes the pointer
+                    // (crop, Mask, AI Mask) and while a press or a pan drag is in progress.
+                    property point colorProbeHoverPoint: Qt.point(-1, -1)
+                    readonly property bool colorProbePaused: !root.colorProbeShown
+                                                             || !root.colorProbe.enabled
+                                                             || editorInteraction.cropToolEnabled
+                                                             || root.maskOwnsLeftButton
+                                                             || root.aiMaskToolActive
+                                                             || viewportPanDrag.active
+                                                             || viewportPointer.active
+                    onColorProbePausedChanged: updateLiveColorSample()
+
+                    function updateLiveColorSample() {
+                        const probe = root.colorProbe
+                        if (!probe)
+                            return
+                        const x = colorProbeHoverPoint.x
+                        const y = colorProbeHoverPoint.y
+                        if (colorProbePaused || !viewportHover.hovered || x < 0 || y < 0
+                                || !editorInteraction.isItemPointInsideImage(x, y)) {
+                            probe.clearLivePoint()
+                            return
+                        }
+                        const uv = editorInteraction.itemPointToImageUv(x, y)
+                        probe.setLivePoint(uv.x, uv.y)
+                    }
+
                     function currentDevicePixelRatio() {
                         var win = viewportSlot.Window.window
                         if (!win) {
@@ -1080,6 +1165,8 @@ Item {
                         // viewChanged (emitViewAndOverlay fires both).
                         function onViewStateChanged() {
                             viewportSlot.pushViewToViewport()
+                            // Zoom and pan move the photograph under a still pointer.
+                            viewportSlot.updateLiveColorSample()
                         }
                     }
 
@@ -1150,6 +1237,16 @@ Item {
                     onStageHeightChanged: syncViewportMetrics()
                 }
 
+                // The color probe readout row (#1388), at the top of the filmstrip dock. Its
+                // height does not change with the samples, so the viewport keeps its size.
+                EditorColorProbeReadout {
+                    id: colorProbeReadout
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: root.colorProbeShown
+                    probe: root.colorProbe
+                }
+
                 EditorFilmstrip {
                     id: editorFilmstrip
                     Layout.fillWidth: true
@@ -1190,6 +1287,10 @@ Item {
                 aiDenoise: root.aiDenoise
                 controlsEnabled: root.editorEditControlsEnabled
                 expanded: !root.host || root.host.editorAdjustmentStackExpanded !== false
+                // Mirror of the rail's cap, with the rail's requested width (#1401).
+                maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
+                                   - historyVersionsRail.requestedRevealWidth
+                                   - root.minimumViewportWidth - editorDesktopRow.spacing * 2
             }
         }
 
@@ -1198,6 +1299,29 @@ Item {
             objectName: "editorSaveRecoveryBar"
             editorSession: root.editorSession
         }
+    }
+
+    // Width edge of the adjustment stack, in the gap before it (#1401). It lies outside
+    // the stack, which is disabled while folded, so a fold does not end the drag. A drag
+    // past the minimum folds the stack as the title-bar button does.
+    EditorPanelResizeHandle {
+        id: adjustmentStackResizeHandle
+        objectName: "editorAdjustmentStackResizeHandle"
+        shown: adjustmentStack.foldAtRestExpanded
+        x: editorDesktopRow.x + adjustmentStack.x - editorDesktopRow.spacing / 2 - width / 2
+        y: editorDesktopRow.y
+        height: editorDesktopRow.height
+        growDirection: -1
+        panelWidth: adjustmentStack.preferredPanelWidth
+        minimumWidth: adjustmentStack.minimumPanelWidth
+        maximumWidth: adjustmentStack.maximumPanelWidth
+        defaultWidth: appTheme.editorSidePanelWidth
+        foldEnabled: !!root.host && root.host.editorAdjustmentStackExpanded !== undefined
+        lineColor: root.theme ? root.theme.colTextMuted : appTheme.textMutedColor
+        lineInset: root.panelRadius
+        onWidthRequested: function(width) { adjustmentStack.setPanelWidth(width) }
+        onFoldRequested: root.host.editorAdjustmentStackExpanded = false
+        onOpenRequested: root.host.editorAdjustmentStackExpanded = true
     }
 
     // Mask editing commands live at workspace scope so the viewport, Nodes

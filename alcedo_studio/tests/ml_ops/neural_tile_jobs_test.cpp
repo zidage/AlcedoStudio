@@ -2,18 +2,16 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
-// Backend-neutral Neural student tile planner tests (no CUDA link required).
+// Backend-neutral Neural student tile planner tests (no GPU link required).
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstdint>
-#include <type_traits>
 #include <vector>
 
 #include <opencv2/core.hpp>
 
-#include "decoders/processor/cuda_tile_jobs.hpp"
 #include "decoders/processor/neural_tile_jobs.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 
@@ -201,32 +199,6 @@ TEST(NeuralTileJobsTest, StudentPeriodSafeStepFloorsToCfaPeriod) {
   EXPECT_EQ(StudentPeriodSafeStep(1024, 6), 1020);
   EXPECT_THROW(StudentPeriodSafeStep(0, 2), std::runtime_error);
   EXPECT_THROW(StudentPeriodSafeStep(5, 6), std::runtime_error);
-}
-
-// Purpose: cuda_tile_jobs.hpp aliases resolve to the same Neural planner types/lists.
-TEST(NeuralTileJobsTest, CudaAliasTileListMatchesNeuralPlannerExactly) {
-  static_assert(std::is_same_v<detail::CudaTilePolicy, detail::NeuralTilePolicy>);
-  static_assert(std::is_same_v<detail::CudaTileJob, detail::NeuralTileJob>);
-
-  for (const auto& policy : {MakeBayerStudentTilePolicy(), MakeXTransStudentTilePolicy()}) {
-    const int      cover_w = policy.step.width * 2 + 137;
-    const int      cover_h = policy.step.height + 53;
-    const cv::Rect active(0, 0, cover_w, cover_h);
-    const auto     jobs = BuildTileJobs(active, active.size(), policy);
-    // Alias path is the same function; re-run via CudaTilePolicy cast to prove identity.
-    const detail::CudaTilePolicy& cuda_policy = policy;
-    const auto via_alias = BuildTileJobs(active, active.size(), cuda_policy);
-    ASSERT_EQ(jobs.size(), via_alias.size());
-    for (std::size_t i = 0; i < jobs.size(); ++i) {
-      EXPECT_EQ(jobs[i].input_origin, via_alias[i].input_origin) << i;
-      EXPECT_EQ(jobs[i].model_output_roi, via_alias[i].model_output_roi) << i;
-      EXPECT_EQ(jobs[i].destination_roi, via_alias[i].destination_roi) << i;
-      EXPECT_EQ(jobs[i].owned_w, via_alias[i].owned_w) << i;
-      EXPECT_EQ(jobs[i].owned_h, via_alias[i].owned_h) << i;
-      EXPECT_EQ(jobs[i].input_w, via_alias[i].input_w) << i;
-      EXPECT_EQ(jobs[i].input_h, via_alias[i].input_h) << i;
-    }
-  }
 }
 
 }  // namespace alcedo

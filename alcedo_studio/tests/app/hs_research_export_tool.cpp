@@ -343,7 +343,7 @@ auto RunHsResearchExportTool(int argc, char** argv) -> int {
       auto           sleeve_service   = project.GetSleeveService();
       auto           image_pool       = project.GetImagePoolService();
       auto           pipeline_service = std::make_shared<PipelineMgmtService>(
-          project.GetStorage(), AcceleratorBackendPreference::CUDA);
+          project.GetStorage(), AcceleratorBackendPreference::Vulkan);
 
       ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
       const auto        snapshot = ImportBlocking(import_service, options.raw_paths);

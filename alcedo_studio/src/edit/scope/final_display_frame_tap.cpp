@@ -82,6 +82,16 @@ void FinalDisplayFrameTapSink::SetScopeActive(bool active) {
   }
 }
 
+void FinalDisplayFrameTapSink::SetProbeActive(bool active) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  probe_active_ = active;
+}
+
+auto FinalDisplayFrameTapSink::HasUnstagedScopeFrame() const -> bool {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return unstaged_scope_frame_;
+}
+
 void FinalDisplayFrameTapSink::SetScopeAnalysisDeferred(bool deferred) {
   std::lock_guard<std::mutex> lock(mutex_);
   scope_analysis_deferred_ = deferred;
@@ -92,6 +102,7 @@ void FinalDisplayFrameTapSink::SetFrameIdentity(uint64_t image_identity, uint64_
   if (image_identity_ != image_identity || session_epoch_ != session_epoch) {
     current_frame_          = {};
     scope_frame_            = {};
+    unstaged_scope_frame_   = false;
     bound_submission_       = {};
     bound_submission_valid_ = false;
   }
@@ -175,14 +186,6 @@ void FinalDisplayFrameTapSink::SubmitHostFrame(const ViewerFrame& frame) {
   }
 }
 
-#ifdef HAVE_METAL
-void FinalDisplayFrameTapSink::SubmitMetalFrame(const ViewerMetalFrame& frame) {
-  if (auto* sink = downstream_sink()) {
-    sink->SubmitMetalFrame(frame);
-  }
-}
-#endif
-
 void FinalDisplayFrameTapSink::ObserveFrameSubmission(const FrameCompletionSubmission& submission) {
   std::lock_guard<std::mutex> lock(mutex_);
   bound_submission_       = submission;
@@ -204,6 +207,7 @@ void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameV
   bool                  scope_update_allowed = true;
   bool                  active               = false;
   bool                  deferred             = false;
+  bool                  probe_active         = false;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (bound_submission_valid_) {
@@ -215,6 +219,7 @@ void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameV
       stamped_frame.display_generation = bound_submission_.metadata.presentation_request_id != 0
                                              ? bound_submission_.metadata.presentation_request_id
                                              : bound_submission_.metadata.preview_generation;
+      stamped_frame.source_roi         = bound_submission_.metadata.source_roi_norm;
       scope_update_allowed             = bound_submission_.metadata.scope_update_allowed;
       bound_submission_valid_          = false;
     }
@@ -233,6 +238,7 @@ void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameV
     request        = scope_request_;
     active         = scope_active_;
     deferred       = scope_analysis_deferred_;
+    probe_active   = probe_active_;
   }
 
   // The display sink needs the encoding of these pixels before frame publication.
@@ -243,15 +249,22 @@ void FinalDisplayFrameTapSink::PublishFinalDisplayFrame(const FinalDisplayFrameV
   // Stage a stable, analyzer-owned copy NOW on the render thread, while the
   // pipeline source (result_ptr / stream) is still valid. The deferred poll
   // later analyzes this staged frame instead of the pipeline's reused scratch.
+  // An empty mask (no expanded scope card, #1379) stages nothing unless the color probe has
+  // points (#1388); a plot that joins the mask asks for a scope refresh frame.
+  const bool            staging_wanted = request.enabled_mask != 0U || probe_active;
   FinalDisplayFrameView staged_frame;
-  if (scope_analyzer_ && scope_update_allowed && stamped_frame) {
+  if (scope_analyzer_ && scope_update_allowed && stamped_frame && staging_wanted) {
     staged_frame = scope_analyzer_->StageFrame(stamped_frame, request);
   }
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (staged_frame) {
-      scope_frame_ = std::move(staged_frame);
+      scope_frame_          = std::move(staged_frame);
+      unstaged_scope_frame_ = false;
+    } else if (scope_update_allowed && stamped_frame && !staging_wanted) {
+      // Nothing staged this content frame: the staged frame no longer shows the photograph.
+      unstaged_scope_frame_ = true;
     }
     // Staging only failed (no idle slot / throttle / non-owning backend): keep
     // the previous staged frame rather than the pipeline's reused source.

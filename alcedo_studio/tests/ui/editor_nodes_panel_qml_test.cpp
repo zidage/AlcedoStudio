@@ -172,6 +172,13 @@ class EditorNodesPanelQmlTest : public RailQmlFixture {
     return window_ == nullptr ? nullptr : window_->findChild<EditorNodeLayoutStore*>();
   }
 
+  // The drag-resized width of the rail panel on a page other than LUTs (#1401).
+  void SetRailPanelWidth(int width) {
+    auto* rail = Find(QStringLiteral("editorWorkspaceRail"));
+    ASSERT_NE(rail, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(rail, "setPanelWidth", Q_ARG(QVariant, QVariant(width))));
+  }
+
   auto Adapter() -> AlcedoQanGraph* {
     return window_ == nullptr ? nullptr : window_->findChild<AlcedoQanGraph*>();
   }
@@ -2390,9 +2397,7 @@ TEST_F(EditorNodesPanelQmlTest, RadialDragWithLayersClosedSurvivesInteractiveFra
 TEST_F(EditorNodesPanelQmlTest, MaskGroupsNarrowPanelKeepsActionsInsideRows) {
   ASSERT_NE(window_, nullptr) << warnings_.join('\n').toStdString();
   backend_.AddMaskToPrimaryGrade(MakeMask(MaskId{"mask.one"}, RadialMaskSource{}));
-  auto* layout = LayoutStore();
-  ASSERT_NE(layout, nullptr);
-  layout->set_preferred_panel_width(260);
+  SetRailPanelWidth(260);
   OpenMaskGroupsPage();
   QTRY_VERIFY_WITH_TIMEOUT(MaskGroupDelegates().size() == 1, 2000);
   auto* delegate = MaskGroupDelegateFor(QStringLiteral("grade.primary"));
@@ -3290,8 +3295,6 @@ TEST_F(EditorNodesPanelQmlTest,
   ScopedZhCnCatalog zh(engine_);
   ASSERT_TRUE(zh.installed()) << "compiled zh_CN catalog missing at " << ALCEDO_ZH_CN_QM_FILE;
 
-  auto* layout = LayoutStore();
-  ASSERT_NE(layout, nullptr);
   OpenNodesPage();
   WaitUntilGraphReady();
   auto* adapter = Adapter();
@@ -3308,7 +3311,7 @@ TEST_F(EditorNodesPanelQmlTest,
   EXPECT_EQ(add->property("actionName").toString(), QStringLiteral("添加色彩分级"));
 
   for (const int width : {260, 320, 460}) {
-    layout->set_preferred_panel_width(width);
+    SetRailPanelWidth(width);
     ProcessEvents();
     EXPECT_TRUE(title->isVisible()) << "width " << width;
     EXPECT_TRUE(add->isVisible()) << "width " << width;

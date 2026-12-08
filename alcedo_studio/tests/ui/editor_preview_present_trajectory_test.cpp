@@ -39,32 +39,19 @@
 namespace alcedo::ui::test {
 namespace {
 
-// A RAW document has ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
-#if defined(HAVE_VULKAN)
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Vulkan;
-#elif defined(__APPLE__)
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
-#else
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;
-#endif
 editor_rhi::EditorStartupResult g_startup{};
 
-/// The present trajectory runs on CUDA (Direct3D 11) and, from phase VK18 of #1036, on Vulkan.
-auto                            IsTrajectoryBackend() -> bool {
-  return g_backend == editor_rhi::EditorBackend::Cuda ||
-         g_backend == editor_rhi::EditorBackend::Vulkan;
-}
+/// The present trajectory runs on the Vulkan editor (phase VK18 of #1036), the only backend
+/// (#1408).
+auto IsTrajectoryBackend() -> bool { return editor_rhi::IsVulkanEditorAvailableInThisBuild(); }
 
 auto TrajectoryPreference() -> AcceleratorBackendPreference {
-  return g_backend == editor_rhi::EditorBackend::Vulkan ? AcceleratorBackendPreference::Vulkan
-                                                        : AcceleratorBackendPreference::CUDA;
+  return AcceleratorBackendPreference::Vulkan;
 }
 
 /// File name prefix and title of the trajectory dumps of the backend.
-auto TrajectoryBackendName() -> std::string { return editor_rhi::ToString(g_backend); }
-auto TrajectoryBackendTitle() -> const char* {
-  return g_backend == editor_rhi::EditorBackend::Vulkan ? "Vulkan" : "CUDA";
-}
+auto TrajectoryBackendName() -> std::string { return "vulkan"; }
+auto TrajectoryBackendTitle() -> const char* { return "Vulkan"; }
 
 constexpr std::uint32_t kInteractiveMaxLongEdge = 2560;
 constexpr auto          kSliderPeriod           = std::chrono::milliseconds(8);
@@ -611,7 +598,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest, SubmitWriteHotExposureCompletesAtFram
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -703,7 +690,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -842,7 +829,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -991,19 +978,8 @@ int main(int argc, char** argv) {
   alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
 
-  const QByteArray requested = qgetenv("ALCEDO_TEST_EDITOR_BACKEND").toLower();
-  if (requested == "metal") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Metal;
-  } else if (requested == "opencl") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::OpenCl;
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  } else if (requested == "vulkan") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Vulkan;
-  }
-
   QApplication app(argc, argv);
-  alcedo::ui::test::g_startup =
-      alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(alcedo::ui::test::g_backend);
+  alcedo::ui::test::g_startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

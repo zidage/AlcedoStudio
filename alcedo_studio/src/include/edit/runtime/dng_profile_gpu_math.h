@@ -25,11 +25,7 @@
 #else
 #include <cmath>
 #define DNG_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define DNG_INLINE static __host__ __device__ inline
-#else
 #define DNG_INLINE static inline
-#endif
 #endif
 
 typedef struct {

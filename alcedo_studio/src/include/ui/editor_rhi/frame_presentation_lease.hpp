@@ -9,8 +9,6 @@
 #include <memory>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend.hpp"
-
 namespace alcedo::editor_rhi {
 
 // Backend-neutral presentation lease protocol used by DirectPresentQueue
@@ -32,20 +30,15 @@ enum class LeasePixelFormat : std::uint8_t {
 
 enum class LeaseNativeHandleKind : std::uint8_t {
   None = 0,
-  D3D11Texture2D,   // ID3D11Texture2D*  (presentation handle)
-  OpenGLTexture2D,  // GLuint texture name
-  MetalTexture,     // MTLTexture* (id) as opaque pointer
-  VulkanImage,      // VkImage of the display device
+  MetalTexture,  // id<MTLTexture> of the frame image as an opaque pointer (macOS, phase VK24)
+  VulkanImage,   // VkImage of the display device
 };
 
 // Writable resource handed to the producer. Distinct from the presentation
 // native_handle and from any synchronization primitive.
 enum class LeaseWritableResourceKind : std::uint8_t {
   None = 0,
-  CudaArray,     // cudaArray_t as opaque pointer
-  OpenClImage,   // cl_mem image
-  MetalTexture,  // same as presentation handle for Metal
-  VulkanImage,   // vulkan::VulkanPresentTarget* (the image of the pipeline device)
+  VulkanImage,  // vulkan::VulkanPresentTarget* (the image of the pipeline device)
 };
 
 // DirectPresentQueue keeps these layer identities independent from the edit-viewer
@@ -119,16 +112,16 @@ struct LeaseLifetimeToken {
 
 // Published by the render thread for the producer to write into.
 struct WritableTargetLease {
-  EditorBackend                       backend       = EditorBackend::Cuda;
   LeaseNativeHandleKind               handle_kind   = LeaseNativeHandleKind::None;
   LeaseWritableResourceKind           writable_kind = LeaseWritableResourceKind::None;
   LeasePixelFormat                    pixel_format  = LeasePixelFormat::Rgba32f;
   LeaseDimensions                     dimensions{};
   TargetGeneration                    generation{};
   LeaseFrameLayer                     layer             = LeaseFrameLayer::InteractivePrimary;
-  // Presentation-side native handle (D3D11 texture / GL name / Metal texture).
+  // Presentation-side native handle: the VkImage of the display device, or the Metal texture of
+  // the frame image on macOS.
   std::uintptr_t                      native_handle     = 0;
-  // Producer-writable resource. CUDA: cudaArray_t. OpenCL: cl_mem image.
+  // Producer-writable resource: the vulkan::VulkanPresentTarget of the pipeline device.
   // Never overloaded as a sync object.
   std::uintptr_t                      writable_resource = 0;
   // Optional external semaphore / fence for producer->consumer sync.
@@ -183,63 +176,25 @@ struct LeaseReleaseState {
   }
 };
 
-// Metal-specific payload carried inside lifetime_token / native_handle.
-// Defined now so Windows and macOS share one lease schema.
-struct MetalSharedTextureLeasePayload {
-  // Opaque MTLTexture* retained by lifetime_token.
-  std::uintptr_t mtl_texture      = 0;
-  // Optional MTLSharedEvent* / value for cross-queue sync.
-  std::uintptr_t mtl_shared_event = 0;
-  std::uint64_t  mtl_signal_value = 0;
-  int            width            = 0;
-  int            height           = 0;
-  // MTLPixelFormat as integer.
-  int            mtl_pixel_format = 0;
-};
-
-[[nodiscard]] inline auto LeaseHandleKindForBackend(EditorBackend backend)
-    -> LeaseNativeHandleKind {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      return LeaseNativeHandleKind::D3D11Texture2D;
-    case EditorBackend::OpenCl:
-      return LeaseNativeHandleKind::OpenGLTexture2D;
-    case EditorBackend::Metal:
-      return LeaseNativeHandleKind::MetalTexture;
-    case EditorBackend::Vulkan:
+// The presentation handle kind of an editor target: the Metal texture of the frame image on macOS,
+// where Qt Quick renders with Metal (phase VK24); the VkImage of the display device elsewhere.
+[[nodiscard]] inline auto EditorLeaseHandleKind() -> LeaseNativeHandleKind {
 #if defined(__APPLE__)
-      // Qt Quick on Metal imports the Metal texture of the frame image (phase VK24).
-      return LeaseNativeHandleKind::MetalTexture;
+  return LeaseNativeHandleKind::MetalTexture;
 #else
-      return LeaseNativeHandleKind::VulkanImage;
+  return LeaseNativeHandleKind::VulkanImage;
 #endif
-  }
-  return LeaseNativeHandleKind::None;
 }
 
-[[nodiscard]] inline auto LeaseWritableKindForBackend(EditorBackend backend)
-    -> LeaseWritableResourceKind {
-  switch (backend) {
-    case EditorBackend::Cuda:
-      return LeaseWritableResourceKind::CudaArray;
-    case EditorBackend::OpenCl:
-      return LeaseWritableResourceKind::OpenClImage;
-    case EditorBackend::Metal:
-      return LeaseWritableResourceKind::MetalTexture;
-    case EditorBackend::Vulkan:
-      return LeaseWritableResourceKind::VulkanImage;
-  }
-  return LeaseWritableResourceKind::None;
+// The writable resource kind of an editor target: the image of the Vulkan pipeline device.
+[[nodiscard]] inline auto EditorLeaseWritableKind() -> LeaseWritableResourceKind {
+  return LeaseWritableResourceKind::VulkanImage;
 }
 
 [[nodiscard]] inline auto ToString(LeaseNativeHandleKind kind) -> const char* {
   switch (kind) {
     case LeaseNativeHandleKind::None:
       return "none";
-    case LeaseNativeHandleKind::D3D11Texture2D:
-      return "d3d11_texture2d";
-    case LeaseNativeHandleKind::OpenGLTexture2D:
-      return "opengl_texture2d";
     case LeaseNativeHandleKind::MetalTexture:
       return "metal_texture";
     case LeaseNativeHandleKind::VulkanImage:
@@ -252,12 +207,6 @@ struct MetalSharedTextureLeasePayload {
   switch (kind) {
     case LeaseWritableResourceKind::None:
       return "none";
-    case LeaseWritableResourceKind::CudaArray:
-      return "cuda_array";
-    case LeaseWritableResourceKind::OpenClImage:
-      return "opencl_image";
-    case LeaseWritableResourceKind::MetalTexture:
-      return "metal_texture";
     case LeaseWritableResourceKind::VulkanImage:
       return "vulkan_image";
   }

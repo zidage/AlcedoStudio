@@ -37,12 +37,13 @@ struct PrimaryGradePointwisePushConstants {
   float    grade_mix;
 };
 
-// CurveInputHistogramPushConstants: 56 bytes.
+// CurveInputHistogramPushConstants: 64 bytes.
 struct CurveInputHistogramPushConstants {
   uint64_t parameter_base;
   uint64_t commands;  // uint offsets of the records before the Curve
   uint64_t source;    // float4 row-major, or 0: source_image
   uint64_t counts;    // 768 uint: red bins 0..255, green 256..511, blue 512..767
+  uint64_t map;       // 2 uint per sample: red | green << 16, then blue; 0: no map
   uint     width;
   uint     step;
   uint     sampled_width;
@@ -371,12 +372,18 @@ static uint CurveInputHistogramBin(float value) {
   return uint(min(max(value * 256.0f, 0.0f), 255.0f));
 }
 
+// Code of one ACEScc value in the curve input map: CurveInputMapCode (curve_input_histogram.hpp).
+static uint CurveInputMapCode(float value) {
+  return uint(min(max((value + 0.5f) * 32767.5f, 0.0f), 65535.0f) + 0.5f);
+}
+
 groupshared uint group_counts[768];
 
 // Histogram of the curve input (issue #888): primary_grade_curve_input_histogram of
 // primary_grade.cl. Each invocation takes samples of the grid (column * step, row * step), applies
 // the adjustments before the Curve, and adds the three bins to the workgroup counts; each
-// workgroup then adds its counts to the counts buffer.
+// workgroup then adds its counts to the counts buffer. With a map address, each sample also
+// writes its values to the curve input map (color probe, #1388).
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void primary_grade_curve_input_histogram(uint3 id: SV_DispatchThreadID,
@@ -395,6 +402,11 @@ void primary_grade_curve_input_histogram(uint3 id: SV_DispatchThreadID,
     InterlockedAdd(group_counts[CurveInputHistogramBin(c.x)], 1u);
     InterlockedAdd(group_counts[256u + CurveInputHistogramBin(c.y)], 1u);
     InterlockedAdd(group_counts[512u + CurveInputHistogramBin(c.z)], 1u);
+    if (push.map != 0) {
+      uint* map             = (uint*)push.map;
+      map[2u * sample]      = CurveInputMapCode(c.x) | (CurveInputMapCode(c.y) << 16u);
+      map[2u * sample + 1u] = CurveInputMapCode(c.z);
+    }
   }
   GroupMemoryBarrierWithGroupSync();
   uint* counts = (uint*)push.counts;

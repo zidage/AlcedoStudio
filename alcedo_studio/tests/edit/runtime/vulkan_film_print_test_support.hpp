@@ -3,9 +3,8 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 // Support of the Vulkan film print tests (#1036, phases VK13 and VK14): the documents, the views,
-// the scene fields, one render of the DRT pass on Vulkan or on the reference backend of the same
-// GPU (CUDA on an NVIDIA GPU of a build with ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE, else OpenCL
-// on Windows and Metal on macOS), and the fixtures. One test source of each executable includes it.
+// the scene fields, one render of the DRT pass on Vulkan, the checks of a display output, and the
+// fixture. One test source of each executable includes it.
 
 #pragma once
 
@@ -22,7 +21,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "../graph/test_camera_profile.hpp"
@@ -44,54 +42,13 @@
 #include "edit/runtime/vulkan/vulkan_film_print_pass.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_context.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
-
-#if defined(ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE)
-#include <cuda_runtime_api.h>
-
-#include "edit/runtime/cuda/cuda_drt_pass.hpp"
-#include "edit/runtime/cuda/cuda_render_device.hpp"
-#endif
 
 namespace alcedo::vulkan_film_print_test {
 
 namespace fs = std::filesystem;
-using namespace vulkan_reference;
-
-/// The difference of a display value from CUDA and OpenCL, and from Metal with no image plane:
-/// largest 1e-4, rms 2e-6 (measured at most 1.6e-5 on the three devices, VK13 record of the plan).
-constexpr Tolerance kFilmTolerance            = {1.0e-4, 1.0e-4, 0, 2.0e-6};
-/// The difference from the Metal film print with an image plane: the Metal pass keeps the Halation
-/// and flare canvases, the inhibitor, and the blurred amounts of the negative grade in half
-/// precision (metal_film_print_pass.mm, a relative step of 2^-11), so largest 1e-3 (a quarter of
-/// an 8-bit code) and rms 1e-4. A film with none of these planes (Eterna 500 with no Halation and
-/// no flare) differs by 1.3e-6.
-constexpr Tolerance kMetalImagePlaneTolerance = {1.0e-3, 1.0e-3, 0, 1.0e-4};
-/// The linear AP1 of Negative Scan (`film_scan_linear_output`) with an image plane.
-constexpr Tolerance kScanLinearTolerance      = {1.0e-4, 1.0e-4, 0, 5.0e-6};
-/// The linear AP1 of Negative Scan on the point row: largest 5e-4, rms 1e-5. The point at input
-/// level 6 and chroma 1.5 differs from CUDA by 2.5e-4 at a scan value of 0.32 (a relative 8e-4)
-/// with the scan contrast 1.3 of the 5219 case, and the row rms is 6.8e-6 (AL3 record of the
-/// ALDRT plan). The other point cases and the image plane stay below 2.5e-5.
-constexpr Tolerance kScanPointLinearTolerance = {5.0e-4, 5.0e-4, 0, 1.0e-5};
-
-/// The tolerance of a comparison with the reference backend @p name for @p plan.
-inline auto         ToleranceFor(const char* name, const ExecutionPlan& plan) -> Tolerance {
-  const auto& reference = plan.geometry.full_reference_extent;
-  const bool  image_plane =
-      (std::min)(reference.width, reference.height) >= kFilmImagePlaneSmallestEdge;
-  if (image_plane && std::string(name) == "Metal") {
-    return kMetalImagePlaneTolerance;
-  }
-  // The linear AP1 of Negative Scan (a test output) has no display encoding to compress the
-  // differences of scene light above 1: rms 5e-6 (measured 1.0e-6 against CUDA, 2.3e-6 against
-  // the fast math of Metal on the point row, VK14 record of the plan).
-  if (plan.film_scan_linear_output) {
-    return image_plane ? kScanLinearTolerance : kScanPointLinearTolerance;
-  }
-  return kFilmTolerance;
-}
+using namespace vulkan_pass_test;
 
 const GraphValueId kSceneId{NodeId{"grade.primary"}, PortId{"image"}};
 
@@ -121,7 +78,7 @@ inline auto NegativeGradeStock() -> std::string {
   return {};
 }
 
-/// Render @p render pixels of a @p reference frame (the view of `OpenClFilmPrintFixture`).
+/// Render @p render pixels of a @p reference frame.
 inline void SetView(ExecutionPlan& plan, Extent2D reference, Extent2D render,
                     const Matrix3x3& render_to_reference = Matrix3x3::Identity()) {
   auto& geometry                 = plan.geometry;
@@ -199,10 +156,9 @@ inline auto PointInputs() -> std::vector<float> {
 /// The DRT pass of @p device alone on @p linear (a cached RGBA32F image of the render extent of
 /// @p plan); the display output. @p publish ends the render and publishes its results; otherwise
 /// the render is cancelled.
-template <class Device>
-inline auto RenderFilm(Device& device, const ExecutionPlan& plan, const PipelineDocument& document,
-                       const std::vector<float>& linear, bool publish = true)
-    -> std::vector<float> {
+inline auto RenderFilm(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                       const PipelineDocument& document, const std::vector<float>& linear,
+                       bool publish = true) -> std::vector<float> {
   const auto&      extent = plan.geometry.render_extent;
   PreparedRawInput input;
   device.ResetPassStats();
@@ -219,17 +175,8 @@ inline auto RenderFilm(Device& device, const ExecutionPlan& plan, const Pipeline
         kSceneId, {extent.width, extent.height, TextureFormat::Rgba32f});
     workspace.Device().UploadTexture2D(lease.Texture(), std::as_bytes(std::span(linear)),
                                        device.CommandContext());
-    const auto   scene = FrameSceneBinding::CachedImage(kSceneId);
-    GraphValueId output{};
-    if constexpr (std::is_same_v<Device, VulkanRenderDevice>) {
-      output = ExecuteVulkanDrt(device, plan, document, scene).output;
-#if defined(ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE)
-    } else if constexpr (std::is_same_v<Device, CudaRenderDevice>) {
-      output = ExecuteCudaDrt(device, plan, document, scene).output;
-#endif
-    } else {
-      output = ExecuteReferenceDrt(device, plan, document, scene);
-    }
+    const auto output =
+        ExecuteVulkanDrt(device, plan, document, FrameSceneBinding::CachedImage(kSceneId)).output;
     display = DownloadImage(device, output);
     if (publish) {
       device.EndRender();
@@ -320,55 +267,18 @@ class VulkanFilmPrintTest : public vulkan_workspace_test::VulkanWorkspaceFixture
   }
 };
 
-class VulkanFilmPrintComparisonTest : public VulkanFilmPrintTest {
- protected:
-  void SetUp() override {
-    VulkanFilmPrintTest::SetUp();
-    if (IsSkipped()) {
-      return;
-    }
-#if defined(ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE)
-    constexpr std::uint32_t kNvidiaVendorId = 0x10DE;
-    int                     cuda_devices    = 0;
-    use_cuda_ = vulkan::VulkanContext::Instance().Capabilities().vendor_id == kNvidiaVendorId &&
-                ::cudaGetDeviceCount(&cuda_devices) == cudaSuccess && cuda_devices > 0;
-    if (use_cuda_) {
-      std::printf("reference backend: CUDA\n");
-      return;
-    }
-#endif
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-    std::printf("reference backend: %s\n", kReferenceBackend);
-  }
-
-  /// Calls @p run with the device type and the name of the reference backend of this GPU.
-  template <class Run>
-  void WithReference(Run&& run) {
-#if defined(ALCEDO_VULKAN_FILM_PRINT_CUDA_REFERENCE)
-    if (use_cuda_) {
-      run.template operator()<CudaRenderDevice>("CUDA");
-      return;
-    }
-#endif
-    run.template operator()<ReferenceRenderDevice>(kReferenceBackend);
-  }
-
-  /// Renders @p linear on both backends with fresh devices and expects the outputs equal.
-  void ExpectEqualRenders(const std::string& label, const PipelineDocument& document,
-                          const ExecutionPlan& plan, const std::vector<float>& linear) {
-    WithReference([&]<class Reference>(const char* name) {
-      VulkanRenderDevice vulkan_device;
-      Reference          reference_device;
-      const auto         vulkan    = RenderFilm(vulkan_device, plan, document, linear);
-      const auto         reference = RenderFilm(reference_device, plan, document, linear);
-      ExpectDisplayRange(label, vulkan, 0.75f, !plan.film_scan_linear_output);
-      ExpectEqualToReference(label, reference, vulkan, plan.geometry.render_extent.width,
-                             ToleranceFor(name, plan), name);
-    });
-  }
-
-  bool use_cuda_ = false;
-};
+/// Renders @p linear with @p plan on a fresh Vulkan device; expects one RGBA value of each render
+/// pixel and the range of `ExpectDisplayRange` (the linear AP1 of Negative Scan: only values below
+/// 0 count). Returns the output.
+inline auto ExpectRenderInRange(const std::string& label, const PipelineDocument& document,
+                                const ExecutionPlan& plan, const std::vector<float>& linear)
+    -> std::vector<float> {
+  VulkanRenderDevice device;
+  const auto         output = RenderFilm(device, plan, document, linear);
+  const auto&        extent = plan.geometry.render_extent;
+  EXPECT_EQ(output.size(), static_cast<std::size_t>(extent.width) * extent.height * 4) << label;
+  ExpectDisplayRange(label, output, 0.75f, !plan.film_scan_linear_output);
+  return output;
+}
 
 }  // namespace alcedo::vulkan_film_print_test

@@ -36,7 +36,6 @@ class QQmlEngine;
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_viewport_placeholder.hpp"
-#include "ui/alcedo_main/album_backend/backend_start_service.hpp"
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/export_ai_denoise_control.hpp"
 #include "ui/alcedo_main/album_backend/export_queue.hpp"
@@ -87,8 +86,6 @@ class ApplicationModuleHost final : public QObject {
   Q_PROPERTY(InteractionPolicyController* interactionPolicy READ interaction_policy CONSTANT)
   /// The error records of the backend and the backend error dialog (#1299).
   Q_PROPERTY(ErrorRecordService* errorRecords READ error_records CONSTANT)
-  /// "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
-  Q_PROPERTY(BackendStartService* backendStart READ backend_start CONSTANT)
   /// Turn-taking control between the user and an automation agent in the GUI session.
   Q_PROPERTY(AgentControlOwner* agentControl READ agent_control CONSTANT)
   Q_PROPERTY(ModelDownloadController* modelDownload READ model_download CONSTANT)
@@ -193,7 +190,6 @@ class ApplicationModuleHost final : public QObject {
     return nikon_he_recovery_.get();
   }
   [[nodiscard]] auto error_records() -> ErrorRecordService* { return error_records_.get(); }
-  [[nodiscard]] auto backend_start() -> BackendStartService* { return backend_start_.get(); }
   [[nodiscard]] auto background_tasks() -> BackgroundTaskController* {
     return background_tasks_.get();
   }
@@ -324,8 +320,6 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<alcedo::CameraProfileLibraryService> camera_profiles_;
   std::unique_ptr<ProjectModule>                       project_;
   std::unique_ptr<ErrorRecordService>                  error_records_;
-  /// Reads the shown record of error_records_, so it is destroyed before error_records_.
-  std::unique_ptr<BackendStartService>                 backend_start_;
   std::unique_ptr<LibraryModule>                       library_;
   std::unique_ptr<FolderController>                    folders_;
   std::unique_ptr<ImageController>                     images_;

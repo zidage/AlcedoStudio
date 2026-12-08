@@ -161,21 +161,6 @@ TEST(ErrorRecordServiceTest, RetryLetsTheCategoryShowAgain) {
   EXPECT_EQ(service.backend_error_category(), QStringLiteral("start_check_failed"));
 }
 
-// #1302: the record of a start that runs on the fallback backend gives the dialog Continue and
-// Try Vulkan Again; a record of a Vulkan session keeps Quit and Use <backend> and Restart.
-TEST(ErrorRecordServiceTest, StartFallbackRecordIsMarkedAtStart) {
-  ErrorRecordService service(nullptr);
-  EXPECT_FALSE(service.backend_error_at_start());
-  service.Report(MakeErrorRecord(ErrorCategory::DeviceLost, "device lost"));
-  EXPECT_FALSE(service.backend_error_at_start());
-  service.Report(MakeErrorRecord(ErrorCategory::StartCheckFailed, "check crashed"));
-  service.dismissBackendError();
-  ASSERT_EQ(service.backend_error_category(), QStringLiteral("start_check_failed"));
-  EXPECT_TRUE(service.backend_error_at_start());
-  service.dismissBackendError();
-  EXPECT_FALSE(service.backend_error_at_start());
-}
-
 // #1304: the QML form of a record has the tokens, the title of its category, the detail, and the
 // retry. An unclassified record of the function scope has no title of its own and uses its detail.
 TEST(ErrorRecordServiceTest, VariantHasTheTitleOfTheCategoryOrTheDetail) {

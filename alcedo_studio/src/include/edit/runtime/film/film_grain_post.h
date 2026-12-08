@@ -41,11 +41,7 @@
 
 #include "color/color_encoding_math.h"
 #include "edit/runtime/film/film_grain_field.h"
-#ifdef __CUDACC__
-#define FILM_GRAIN_POST_INLINE static __host__ __device__ inline
-#else
 #define FILM_GRAIN_POST_INLINE static inline
-#endif
 #define FILM_GRAIN_POST_EXP  expf
 #define FILM_GRAIN_POST_SQRT sqrtf
 #endif

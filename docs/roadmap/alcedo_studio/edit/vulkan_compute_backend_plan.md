@@ -26,7 +26,10 @@ value only; it is renamed `TestDefault` (A9). VK24 is complete (2026-11-30, #128
 turned the Vulkan build option and the Settings entry on for macOS; the Vulkan pipeline runs on
 MoltenVK and Qt Quick displays its frames with Metal (section 1.4). From ALDRT phase AL4
 (2026-12-03, #1348, user decision D1 of the ALDRT plan) Vulkan is the macOS default and Metal is
-deprecated: ALDRT, the default display transform, has no Metal kernel (A10).
+deprecated: ALDRT, the default display transform, has no Metal kernel (A10). On 2026-12-06 the
+user made Vulkan the only GPU backend (#1408, plan `vulkan_only_backend_plan.md`): VK22 and VK23
+are replaced by phases VO7 (#1414, OpenCL) and VO8 (#1415, CUDA) of that plan, and VO9 (#1416)
+archives the Metal compute backend. The start fallback of A8 and B8 is removed (VO1, #1409).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -120,7 +123,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 | Decision | Needed before |
 | --- | --- |
 | The date on which Vulkan becomes the Windows default | VK21; decided 2026-11-29 (A8): VK19 |
-| The minimum GPU that the product supports after the archive of OpenCL (section 10, risk R6) | VK22 |
+| The minimum GPU that the product supports after the archive of OpenCL (section 10, risk R6) | VK22; decided 2026-12-06 (#1408): a Vulkan 1.3 device; a start without one ends with an error dialog that links the last release with the three backends |
 
 ## 2. Product design specification
 
@@ -278,6 +281,11 @@ kernel folder has an asset list and no such files; a clean build tree has none e
 
 #### 2.2.5 Vulkan session marker (#1303, 2026-12-01)
 
+Removed 2026-12-06 (#1410, phase VO2 of `vulkan_only_backend_plan.md`): no start writes or reads
+the marker. The start removes the stored `gpu/vulkanSessionMarker/*` keys of older versions. The
+code is archived in `alcedo_studio/deprecated/vulkan_session_marker/`. The text below records the
+removed design.
+
 A GUI start on Vulkan writes the session marker to the settings before it creates the Vulkan
 context. The marker guards the part of the session up to the first editor frame in the window: a
 crash or a hang of the driver there ends the process, and the start check of #1302 renders without
@@ -312,6 +320,10 @@ and 继续. Continue closed the dialog, and the session ended with exit code 0.
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
 entry, and the OpenCL fallback of the start does not exist.
+
+Update 2026-12-07 (#1408): phases VO1 to VO10 of `vulkan_only_backend_plan.md` did this on each
+platform. No backend list exists: Settings > Acceleration shows the Vulkan device, the driver,
+and the state of the start check, and no start falls back to another backend.
 
 ### 2.4 Failure behavior
 
@@ -843,8 +855,8 @@ test of its kernels (B9).
 | VK19 | Release build, packaging, Vulkan as the Windows default with the OpenCL fallback (A8) | CMake presets, `scripts/`, `editor_backend`, `main.cpp`, Settings | VK18 | 700 to 1000 | complete (#1259) |
 | VK20 | UtNet2 forward code for AI Denoise | AI Denoise modules | VK15, #1030, VX4 | 1500 to 1900 | deferred (A5) |
 | VK21 | The open items of the Vulkan default: the resize design (#1040), the GUI thread wait (#1041), the scenario record of time and memory, the removal of `TestDefault` (#488) | `editor_rhi`, `pipeline_accelerator` | VK19 | 200 to 400 | planned |
-| VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | replaced by [vulkan_only_backend_plan.md](vulkan_only_backend_plan.md) (#1408) |
-| VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | replaced by [vulkan_only_backend_plan.md](vulkan_only_backend_plan.md) (#1408) |
+| VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | replaced by VO7 of [vulkan_only_backend_plan.md](vulkan_only_backend_plan.md) (#1414) |
+| VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | replaced by VO8 of [vulkan_only_backend_plan.md](vulkan_only_backend_plan.md) (#1415) |
 | VK24 | macOS: build option, Settings entry, editor display with Qt Quick on Metal, package with MoltenVK | `VulkanContext`, `ui/editor_rhi/`, Settings, CMake, `scripts/` | VK19, user decision 2026-11-30 | 900 to 1300 | complete (#1280) |
 
 Split reason: one OpenCL pass with its kernels and tests is 1000 to 2200 lines (section 3.2), so
@@ -1361,6 +1373,7 @@ form. Each one agrees with A1 to A7 and B1 to B11.
 | Downloads | "download" in the success chain | `DownloadTexture2D` and `DownloadBufferRange` record the copy and a barrier to host reads, submit the recording, wait for the fences of the context, copy the bytes from the staging chunk, and only then let the staging memory return for reuse. | The host needs the bytes when the call returns (the OpenCL read also blocks). A staging chunk above 64 MiB is destroyed when it returns, so the copy comes first. |
 | Staging | "staging buffers from `TransientBufferArena`" | `VulkanStagingBuffers` of the command context: one for uploads (`AUTO_PREFER_HOST`, sequential write) and one for downloads (random access, cached). Chunks of at least 4 MiB with a bump offset; a chunk belongs to the recording, then to its batch, then returns to a free list when the batch is complete. A chunk above 64 MiB is destroyed at that point. The bytes of an upload are copied into the chunk when the upload is recorded. | `TransientBufferArena` holds device-local memory without host access. A stable render reuses the chunks (`StagingBufferCreateCount` 0 in the second render). The caller can reuse its array at once (`HostUploadKeepsItsBytesAfterTheCallerReusesTheStorage`). Staging memory is system memory and is not in the device-local budget. |
 | Resource lifetime | "A resource that an unfinished submission uses stays alive until the fence signals." | `Reset` gives the objects back to the backend with the last batch serial that can use them: the last submitted batch, or the next one when a recording is open. The backend destroys them at once when that batch is complete, else after the wait that completes it. One recording at a time can be open for a backend (a second command context gets `std::logic_error`). | Batch serials are given in submission order on one queue, so the fence of a batch covers every earlier batch. Memory that nothing uses is freed at once, so a Develop rewrite gets the memory of the textures that it releases. |
+| Memory free on MoltenVK (#1397) | Not in the plan | The backend destroys the buffer or the image at once and gives the memory to `VulkanContext::FreeMemoryAfterQueuedWork`. On MoltenVK the context frees it only when each submission that went to the pipeline queue before the call is complete: every submission signals a timeline semaphore of the queue with its value. Elsewhere the context frees it at once. The scope readback memories follow the same rule. | MoltenVK makes each device-address buffer of the device resident in each dispatch that uses device addresses (`useResources` of the `MTLBuffer` of the memory) and does not retain these resources. Memory that one render thread freed after its own batches could thus still be named by a command buffer of another render thread; Metal stopped that command buffer with `InvalidResource` and the device was lost (photo switches with a 45 MP photo, whose planes have memory of their own). The destroyed handle leaves the device list at once, so a later submission cannot name the memory. |
 | Pipeline queue | Section 4.2: "Each queue has one user thread" | `VulkanContext::SubmitToPipelineQueue` holds one lock for `vkQueueSubmit2`. Fence waits are outside the lock. Section 4.2 is changed. | The editor, thumbnail, and export render devices run on threads of their own and share the one pipeline queue. A `VkQueue` needs external synchronization. The race of VX2 is with Qt on the display device, which has its own queue (B5). |
 | Memory limit | Section 4.2 | Before each allocation `CheckMemoryLimit` reads the budget of the largest device-local heap (`vmaSetCurrentFrameIndex` makes VMA read `VK_EXT_memory_budget` again, then `vmaGetHeapBudgets`) and rejects an allocation above the budget minus 512 MiB, or above the application limit (`SetMemoryLimitBytes`), before the size limits of the device. The message has the size, the usage, the limit, and the budget; `gpu.alloc.failed` is written first. | VX5: the budget changes with the use of other processes, and `vkAllocateMemory` does not fail at the budget. |
 | Memory priority | 0.2 for cache entries, 0.8 for the images of the render | Every allocation of VK2 has 0.8 (`kWorkingSetPriority`). | The priority is fixed at allocation. `GraphImageCache` and `NodeResultCache` get their images from the `TexturePool`, which allocates them for the render; an image becomes a cache entry later. The LUT cache (VK8) and the mask coverage cache (VK11) allocate their own entries and set 0.2 there. |
@@ -6169,7 +6182,7 @@ Vulkan only; CUDA, OpenCL, and Metal are unchanged.
 | R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices; macOS keeps Metal (section 1.4). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
-| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users of the VK19 release; the OpenCL fallback of that release keeps such a GPU working (A8) | User decision before VK22 (section 1.5). |
+| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users of the VK19 release; the OpenCL fallback of that release keeps such a GPU working (A8) | Decided 2026-12-06 (#1408): a start without a Vulkan 1.3 device ends with an error dialog that links the last release with the three backends (`kLastMultiBackendReleaseUrl`, 0.3.8). |
 | R7 | Software that injects a Vulkan layer makes the application crash. | VX2 step 6 (OBS hook, Steam overlay, Steam Fossilize, NVIDIA layers loaded: no crash, no hang), reports of the VK19 release | The application disables the named implicit layers at start. |
 | R9 | The GUI thread waits for the Vulkan `beginFrame` of the render thread while the pipeline submits on its own device (about 10 ms of each frame on the NVIDIA driver). | VX2 | [#1041](https://github.com/zidage/AlcedoStudio/issues/1041): the cause and a design, a condition of VK21. VK18 measured the GUI block during a resize in the product viewport (section 9.2: 13 ms on Vulkan against 31 ms on Direct3D 11, RTX 3080); the drag wait was not measured again. |
 | R8 | The backends on `main` change faster than the Vulkan passes follow. | Failing comparison tests | Section 5, rule 3. |
@@ -6249,7 +6262,7 @@ Remaining defects or unavailable platforms:
 | Start check time limit | The longest wait of the start for the check child; then the child is stopped | 30 s | #1302: all pipelines compiled in less than 1 s on the RTX 3080 with a cold driver cache; the limit must hold for a slow integrated GPU |
 | Start check image | The built-in image of the check | 256 x 256 RGGB Bayer: a ramp, a band at 0.25 with a disc clipped in each channel and one clipped in green | #1302: small for each GPU, large enough for the 2x2 cells and the highlight regions |
 | `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang`, `wrong_image` | #1302 |
-| `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303 |
+| `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303; removed at the start (#1410) |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |
 | Minimum API | Vulkan version that the device must report | 1.3 | this plan (B4) |

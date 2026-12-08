@@ -52,7 +52,7 @@ def log(message: str) -> None:
 
 def default_build_dirs() -> list[Path]:
     return [REPO / "build" / name for name in
-            ("release", "macos-arm-metal-ci", "macos-release", "debug", "macos-debug")]
+            ("release", "macos-arm-vulkan-ci", "macos-release", "debug", "macos-debug")]
 
 
 def find_invariant_check(explicit: str | None, build_dir: Path | None) -> Path | None:

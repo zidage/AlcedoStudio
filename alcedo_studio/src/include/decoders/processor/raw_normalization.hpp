@@ -10,11 +10,7 @@
 namespace alcedo {
 namespace raw_norm {
 
-#ifdef __CUDACC__
-#define ALCEDO_RAW_NORM_HD __host__ __device__
-#else
 #define ALCEDO_RAW_NORM_HD
-#endif
 
 struct RawLinearizationCurve {
   std::array<float, 4> black_level = {};

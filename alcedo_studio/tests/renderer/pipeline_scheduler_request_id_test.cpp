@@ -109,7 +109,7 @@ TEST(PipelineSchedulerRequestIdTest, OlderRequestIdIsRejectedAtSink) {
 TEST(PipelineSchedulerRequestIdTest, StaleSchedulerTaskDoesNotReachSink) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
   // No GPU backend: Apply is reached and then fails, on every machine.
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
   RecordingFrameSink sink;
   exec->AttachFrameSink(&sink);
   test::RenderSnapshotSource source(
@@ -158,7 +158,7 @@ TEST(PipelineSchedulerRequestIdTest, StaleSchedulerTaskDoesNotReachSink) {
 TEST(PipelineSchedulerRequestIdTest, CompletionRunsAfterTheExecutorRenderLockIsReleased) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
   // No GPU backend: Apply is reached and then fails, on every machine.
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
   RecordingFrameSink sink;
   exec->AttachFrameSink(&sink);
   test::RenderSnapshotSource source(
@@ -189,7 +189,7 @@ TEST(PipelineSchedulerRequestIdTest, CompletionRunsAfterTheExecutorRenderLockIsR
 
 TEST(PipelineSchedulerRequestIdTest, RequestsWithoutASnapshotReportFailureOnEveryRender) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
 
   auto              input = MakeSolidImage(64, 48);
   PipelineScheduler scheduler(1);
@@ -289,11 +289,10 @@ TEST(PipelineSchedulerRequestIdTest, FastPreviewRequestIsUnchangedForRotatedCrop
 
 TEST(DirectPresentQueueRequestIdTest, ConsumeNewestReadyPrefersHigherRequestId) {
   using editor_rhi::DirectPresentQueue;
-  using editor_rhi::EditorBackend;
   using editor_rhi::LeaseNativeHandleKind;
   using editor_rhi::LeaseWritableResourceKind;
 
-  DirectPresentQueue queue(EditorBackend::Cuda);
+  DirectPresentQueue queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.SetConsumerAvailable(true);
   queue.InvalidateSessionEpoch(1, 10);
 
@@ -303,9 +302,8 @@ TEST(DirectPresentQueueRequestIdTest, ConsumeNewestReadyPrefersHigherRequestId) 
     const auto    prepared = queue.PrepareWrite(width, height, 1, 10);
     ASSERT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = handle;
     native.writable_resource = handle + 100;
     ASSERT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 10));
@@ -327,11 +325,10 @@ TEST(DirectPresentQueueRequestIdTest, ConsumeNewestReadyPrefersHigherRequestId) 
 
 TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplayedSlot) {
   using editor_rhi::DirectPresentQueue;
-  using editor_rhi::EditorBackend;
   using editor_rhi::LeaseNativeHandleKind;
   using editor_rhi::LeaseWritableResourceKind;
 
-  DirectPresentQueue queue(EditorBackend::OpenCl);
+  DirectPresentQueue queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.SetConsumerAvailable(true);
   queue.InvalidateSessionEpoch(1, 42);
 
@@ -342,9 +339,8 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
     EXPECT_TRUE(prepared.ok);
     if (prepared.need_create) {
       DirectPresentQueue::SlotNative native{};
-      native.backend           = EditorBackend::OpenCl;
-      native.handle_kind       = LeaseNativeHandleKind::OpenGLTexture2D;
-      native.writable_kind     = LeaseWritableResourceKind::OpenClImage;
+      native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+      native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
       native.native_handle     = handle;
       native.writable_resource = handle + 100;
       EXPECT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 42));
@@ -376,7 +372,7 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
 
 TEST(PipelineSchedulerRequestIdTest, PrepareFailureForwardsExceptionMessageInsteadOfEmptyResult) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
 
   PipelineScheduler scheduler(1);
   PipelineTask      task;

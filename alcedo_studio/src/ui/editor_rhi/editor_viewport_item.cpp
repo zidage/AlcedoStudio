@@ -33,14 +33,14 @@ namespace alcedo::editor_rhi {
 
 EditorViewportItem::EditorViewportItem(QQuickItem* parent)
     : QQuickRhiItem(parent),
-      coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())),
-      detail_coverage_queue_(std::make_shared<DirectPresentQueue>(ActiveEditorBackend())) {
+      coverage_queue_(std::make_shared<DirectPresentQueue>()),
+      detail_coverage_queue_(std::make_shared<DirectPresentQueue>()) {
   setColorBufferFormat(QQuickRhiItem::TextureFormat::RGBA32F);
   setMirrorVertically(false);
   setAlphaBlending(false);
   for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
     auto& photo         = photo_slots_[static_cast<std::size_t>(slot)];
-    photo.present_queue = std::make_shared<DirectPresentQueue>(ActiveEditorBackend());
+    photo.present_queue = std::make_shared<DirectPresentQueue>();
     photo.frame_sink    = std::make_shared<DirectFrameSink>(this, slot);
   }
   coverage_sink_ = std::make_shared<ViewportMaskCoverageSink>(this, coverage_queue_);
@@ -181,11 +181,6 @@ void EditorViewportItem::setImageIdentity(qulonglong identity) {
 
 void EditorViewportItem::setPhotoSlotImageIdentity(int slot, qulonglong identity) {
   auto& photo = photo_slots_.at(static_cast<std::size_t>(slot));
-  if (identity != 0) {
-    // A clean exit after an opened photo keeps the Vulkan session marker until a frame shows
-    // (#1303).
-    NoteEditorPhotoOpened();
-  }
   const auto previous = photo.image_identity.exchange(identity, std::memory_order_acq_rel);
   if (previous == identity) {
     return;
@@ -246,9 +241,7 @@ void EditorViewportItem::invalidatePhotoSlotSession(int slot) {
   }
   // Coverage belongs to the image session of the editor: its frames end with the session.
   coverage_queue_->InvalidateSessionEpoch(epoch, identity);
-  coverage_sink_->ClearPendingMetalCoverage();
   detail_coverage_queue_->InvalidateSessionEpoch(epoch, identity);
-  detail_coverage_sink_->ClearPendingMetalCoverage();
 }
 
 void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
@@ -257,8 +250,6 @@ void EditorViewportItem::beginImageSession(qulonglong imageIdentity) {
   const auto next  = photo.session_epoch.load(std::memory_order_acquire) + 1;
   photo.session_epoch.store(next, std::memory_order_release);
   invalidatePhotoSlotSession(0);
-  photo.frame_sink->ClearPendingImportedFrames();
-  photo.frame_sink->ClearPendingHostFrames();
   stopInteractivePresentLoop();
   emit SessionEpochChanged();
   notifyDiagnosticsChanged();
@@ -401,9 +392,6 @@ void EditorViewportItem::setMaskCoverageOpacity(qreal opacity) {
 void EditorViewportItem::cancelPendingFrames() {
   for (int slot = 0; slot < kViewportPhotoSlotCount; ++slot) {
     invalidatePhotoSlotSession(slot);
-    auto& sink = *photo_slots_[static_cast<std::size_t>(slot)].frame_sink;
-    sink.ClearPendingImportedFrames();
-    sink.ClearPendingHostFrames();
   }
   requestPresentUpdate();
 }
@@ -585,23 +573,9 @@ void EditorViewportItem::attachWindow(QQuickWindow* window) {
   after_rendering_connection_ = connect(
       attached_window_, &QQuickWindow::afterRendering, this,
       [this] { continueInteractivePresentLoop(); }, Qt::QueuedConnection);
-  // frameSwapped runs on the render thread after the frame went to the swap chain. The first swap
-  // after a composed editor frame removes the Vulkan session marker (#1303) on the GUI thread.
   frame_swapped_connection_ = connect(
       attached_window_, &QQuickWindow::frameSwapped, this,
-      [this] {
-        diag::NoteRenderE2eFrameSwapped();
-        if (!frame_shown_noted_.load(std::memory_order_acquire) &&
-            std::any_of(photo_slots_.begin(), photo_slots_.end(),
-                        [](const PhotoSlot& photo) {
-                          return photo.present_queue->DiagnosticsSnapshot().composed_frame_count >
-                                 0;
-                        }) &&
-            !frame_shown_noted_.exchange(true, std::memory_order_acq_rel)) {
-          QMetaObject::invokeMethod(this, [] { NoteEditorFrameShown(); }, Qt::QueuedConnection);
-        }
-      },
-      Qt::DirectConnection);
+      [] { diag::NoteRenderE2eFrameSwapped(); }, Qt::DirectConnection);
   after_frame_end_connection_ = connect(
       attached_window_, &QQuickWindow::afterFrameEnd, this, [] { diag::NoteRenderE2eFrameEnd(); },
       Qt::DirectConnection);

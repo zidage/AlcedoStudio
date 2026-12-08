@@ -12,15 +12,7 @@ namespace alcedo {
 
 namespace {
 auto DefaultGpuBackend() -> GpuBackendKind {
-#ifdef HAVE_CUDA
-  return GpuBackendKind::CUDA;
-#elif defined(HAVE_METAL)
-  return GpuBackendKind::Metal;
-#elif defined(HAVE_OPENCL)
-  return GpuBackendKind::OpenCL;
-#else
   return GpuBackendKind::None;
-#endif
 }
 
 auto ResolveGpuBackend(GpuBackendKind backend) -> GpuBackendKind {
@@ -34,79 +26,10 @@ auto ResolveGpuBackend(GpuBackendKind backend) -> GpuBackendKind {
 }
 }  // namespace
 
-#ifdef HAVE_CUDA
-GpuImageWrapper::GpuImageWrapper(cv::cuda::GpuMat&& image)
-    : backend_(GpuBackendKind::CUDA), cuda_image_(std::move(image)) {}
-
-auto GpuImageWrapper::GetCUDAImage() -> cv::cuda::GpuMat& {
-  if (backend_ != GpuBackendKind::CUDA) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not CUDA.");
-  }
-  return cuda_image_;
-}
-
-auto GpuImageWrapper::GetCUDAImage() const -> const cv::cuda::GpuMat& {
-  if (backend_ != GpuBackendKind::CUDA) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not CUDA.");
-  }
-  return cuda_image_;
-}
-#endif
-
-#ifdef HAVE_OPENCL
-GpuImageWrapper::GpuImageWrapper(opencl::OpenClImage&& image)
-    : backend_(GpuBackendKind::OpenCL), opencl_image_(std::move(image)) {}
-
-auto GpuImageWrapper::GetOpenClImage() -> opencl::OpenClImage& {
-  if (backend_ != GpuBackendKind::OpenCL) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not OpenCL.");
-  }
-  return opencl_image_;
-}
-
-auto GpuImageWrapper::GetOpenClImage() const -> const opencl::OpenClImage& {
-  if (backend_ != GpuBackendKind::OpenCL) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not OpenCL.");
-  }
-  return opencl_image_;
-}
-#endif
-
-#ifdef HAVE_METAL
-GpuImageWrapper::GpuImageWrapper(metal::MetalImage&& image)
-    : backend_(GpuBackendKind::Metal), metal_image_(std::move(image)) {}
-
-auto GpuImageWrapper::GetMetalImage() -> metal::MetalImage& {
-  if (backend_ != GpuBackendKind::Metal) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not Metal.");
-  }
-  return metal_image_;
-}
-
-auto GpuImageWrapper::GetMetalImage() const -> const metal::MetalImage& {
-  if (backend_ != GpuBackendKind::Metal) {
-    throw std::runtime_error("GpuImageWrapper: Active GPU backend is not Metal.");
-  }
-  return metal_image_;
-}
-#endif
-
 auto GpuImageWrapper::Backend() const -> GpuBackendKind { return backend_; }
 
 auto GpuImageWrapper::Empty() const -> bool {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.empty();
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      return opencl_image_.Empty();
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      return metal_image_.Empty();
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       return true;
@@ -116,18 +39,6 @@ auto GpuImageWrapper::Empty() const -> bool {
 
 auto GpuImageWrapper::Width() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.cols;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      return opencl_image_.Width();
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      return static_cast<int>(metal_image_.Width());
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       return 0;
@@ -137,18 +48,6 @@ auto GpuImageWrapper::Width() const -> int {
 
 auto GpuImageWrapper::Height() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.rows;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      return opencl_image_.Height();
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      return static_cast<int>(metal_image_.Height());
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       return 0;
@@ -158,18 +57,6 @@ auto GpuImageWrapper::Height() const -> int {
 
 auto GpuImageWrapper::Type() const -> int {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      return cuda_image_.type();
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      return opencl_image_.Type();
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      return metal::MetalImage::CVTypeFromPixelFormat(metal_image_.Format());
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       return -1;
@@ -184,22 +71,6 @@ void GpuImageWrapper::Create(int width, int height, int type, GpuBackendKind bac
     backend_ = resolved_backend;
   }
   switch (resolved_backend) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.create(height, width, type);
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.Create(width, height, type);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_.Create(static_cast<uint32_t>(width), static_cast<uint32_t>(height),
-                          metal::MetalImage::PixelFormatFromCVType(type));
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       break;
@@ -214,21 +85,6 @@ void GpuImageWrapper::Upload(const cv::Mat& cpu_data, GpuBackendKind backend) {
     backend_ = resolved_backend;
   }
   switch (resolved_backend) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.upload(cpu_data);
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.Upload(cpu_data);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_.Upload(cpu_data);
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       break;
@@ -238,21 +94,6 @@ void GpuImageWrapper::Upload(const cv::Mat& cpu_data, GpuBackendKind backend) {
 
 void GpuImageWrapper::Download(cv::Mat& cpu_data) const {
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.download(cpu_data);
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.Download(cpu_data);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_.Download(cpu_data);
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       break;
@@ -269,21 +110,6 @@ void GpuImageWrapper::ShareFrom(const GpuImageWrapper& src) {
   Release();
   backend_ = src.backend_;
   switch (src.backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_ = src.cuda_image_;
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.ShareFrom(src.opencl_image_);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_ = src.metal_image_;
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       return;
@@ -299,22 +125,6 @@ void GpuImageWrapper::CopyTo(GpuImageWrapper& dst) const {
   dst.Release();
   dst.backend_ = backend_;
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      dst.cuda_image_.create(cuda_image_.rows, cuda_image_.cols, cuda_image_.type());
-      cuda_image_.copyTo(dst.cuda_image_);
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.CopyTo(dst.opencl_image_);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_.CopyTo(dst.metal_image_);
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       break;
@@ -330,22 +140,6 @@ void GpuImageWrapper::ConvertTo(GpuImageWrapper& dst, int type, double alpha, do
   dst.Release();
   dst.backend_ = backend_;
   switch (backend_) {
-#ifdef HAVE_CUDA
-    case GpuBackendKind::CUDA:
-      cuda_image_.convertTo(dst.cuda_image_, type, alpha, beta);
-      return;
-#endif
-#ifdef HAVE_OPENCL
-    case GpuBackendKind::OpenCL:
-      opencl_image_.ConvertTo(dst.opencl_image_, type, alpha, beta);
-      return;
-#endif
-#ifdef HAVE_METAL
-    case GpuBackendKind::Metal:
-      metal_image_.ConvertTo(dst.metal_image_, metal::MetalImage::PixelFormatFromCVType(type),
-                             alpha, beta);
-      return;
-#endif
     case GpuBackendKind::Vulkan:
     case GpuBackendKind::None:
       break;
@@ -354,15 +148,6 @@ void GpuImageWrapper::ConvertTo(GpuImageWrapper& dst, int type, double alpha, do
 }
 
 void GpuImageWrapper::Release() {
-#ifdef HAVE_CUDA
-  cuda_image_.release();
-#endif
-#ifdef HAVE_OPENCL
-  opencl_image_.Release();
-#endif
-#ifdef HAVE_METAL
-  metal_image_.Release();
-#endif
   backend_ = GpuBackendKind::None;
 }
 
@@ -394,21 +179,6 @@ ImageBuffer::ImageBuffer(ImageBuffer&& other) noexcept
   other.gpu_data_valid_ = false;
   other.buffer_valid_   = false;
 }
-
-#ifdef HAVE_CUDA
-ImageBuffer::ImageBuffer(cv::cuda::GpuMat&& data)
-    : gpu_data_(std::move(data)), gpu_data_valid_(true) {}
-#endif
-
-#ifdef HAVE_OPENCL
-ImageBuffer::ImageBuffer(opencl::OpenClImage&& data)
-    : gpu_data_(std::move(data)), gpu_data_valid_(true) {}
-#endif
-
-#ifdef HAVE_METAL
-ImageBuffer::ImageBuffer(metal::MetalImage&& data)
-    : gpu_data_(std::move(data)), gpu_data_valid_(true) {}
-#endif
 
 ImageBuffer& ImageBuffer::operator=(ImageBuffer&& other) noexcept {
   if (this != &other) {
@@ -454,54 +224,6 @@ auto ImageBuffer::GetBuffer() -> std::vector<uint8_t>& {
   }
   return *buffer_;
 }
-
-#ifdef HAVE_CUDA
-auto ImageBuffer::GetCUDAImage() -> cv::cuda::GpuMat& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetCUDAImage();
-}
-
-auto ImageBuffer::GetCUDAImage() const -> const cv::cuda::GpuMat& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetCUDAImage();
-}
-#endif
-
-#ifdef HAVE_OPENCL
-auto ImageBuffer::GetOpenClImage() -> opencl::OpenClImage& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetOpenClImage();
-}
-
-auto ImageBuffer::GetOpenClImage() const -> const opencl::OpenClImage& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetOpenClImage();
-}
-#endif
-
-#ifdef HAVE_METAL
-auto ImageBuffer::GetMetalImage() -> metal::MetalImage& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetMetalImage();
-}
-
-auto ImageBuffer::GetMetalImage() const -> const metal::MetalImage& {
-  if (!gpu_data_valid_) {
-    throw std::runtime_error("ImageBuffer: No valid GPU image data.");
-  }
-  return gpu_data_.GetMetalImage();
-}
-#endif
 
 auto ImageBuffer::GetGPUBackend() const -> GpuBackendKind {
   if (!gpu_data_valid_) {

@@ -61,6 +61,9 @@ struct CurveInputHistogramPushConstants {
   VkDeviceAddress commands         = 0;  ///< the records before the Curve
   VkDeviceAddress source           = 0;  ///< RGBA32F row-major, or 0: the source image binding
   VkDeviceAddress counts           = 0;  ///< 768 uint32: red, green, blue bins
+  /// The curve input map (#1388): 2 uint32 per sample (CurveInputMapCode red | green << 16,
+  /// then blue), in sample order; 0 writes no map.
+  VkDeviceAddress map              = 0;
   uint32_t        width            = 0;
   uint32_t        step             = 0;
   uint32_t        sampled_width    = 0;
@@ -68,7 +71,7 @@ struct CurveInputHistogramPushConstants {
   uint32_t        command_count    = 0;
   uint32_t        invocation_count = 0;  ///< workgroups * kHistogramGroupSize
 };
-static_assert(sizeof(CurveInputHistogramPushConstants) == 56);
+static_assert(sizeof(CurveInputHistogramPushConstants) == 64);
 
 [[nodiscard]] inline auto PointwiseSceneDescriptor() -> VulkanKernelDescriptor {
   return {std::string(kPointwiseScene),

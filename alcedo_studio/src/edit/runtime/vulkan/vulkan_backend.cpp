@@ -604,20 +604,17 @@ void VulkanBackend::DestroyResource(RetiredResource& resource) noexcept {
     resource = {};
     return;
   }
-  VmaAllocationInfo info{};
-  vmaGetAllocationInfo(allocator_, resource.allocation, &info);
   if (resource.view != VK_NULL_HANDLE) {
     functions_->vkDestroyImageView(device_, resource.view, nullptr);
   }
+  // The handle goes at once and the memory after the queued work of every render thread (#1397).
   if (resource.image != VK_NULL_HANDLE) {
-    vmaDestroyImage(allocator_, resource.image, resource.allocation);
+    functions_->vkDestroyImage(device_, resource.image, nullptr);
   } else {
-    vmaDestroyBuffer(allocator_, resource.buffer, resource.allocation);
+    functions_->vkDestroyBuffer(device_, resource.buffer, nullptr);
   }
   vulkan::NoteVulkanResourceDestruction();
-  live_bytes_ -= std::min(live_bytes_, static_cast<std::size_t>(info.size));
-  --live_allocations_;
-  ++free_count_;
+  FreeAllocation(resource.allocation);
   resource = {};
 }
 
@@ -631,6 +628,7 @@ void VulkanBackend::DestroyCompletedRetired() noexcept {
     }
   }
   retired_.erase(keep, retired_.end());
+  context_->FreeCompletedMemory();
 }
 
 auto VulkanBackend::AcquireKeepableMemory(const VkMemoryRequirements& requirements, float priority,
@@ -699,7 +697,7 @@ void VulkanBackend::FreeKeepableMemory(VmaAllocation allocation) noexcept {
 void VulkanBackend::FreeAllocation(VmaAllocation allocation) noexcept {
   VmaAllocationInfo info{};
   vmaGetAllocationInfo(allocator_, allocation, &info);
-  vmaFreeMemory(allocator_, allocation);
+  context_->FreeMemoryAfterQueuedWork(allocation);
   live_bytes_ -= std::min(live_bytes_, static_cast<std::size_t>(info.size));
   --live_allocations_;
   ++free_count_;

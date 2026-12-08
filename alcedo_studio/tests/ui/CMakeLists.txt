@@ -77,7 +77,8 @@ function(alcedo_ui_gtest_discover_tests target_name)
     DISCOVERY_TIMEOUT 120)
 endfunction()
 
-if(APPLE AND ALCEDO_ENABLE_METAL)
+# The display color of the editor windows on macOS: Qt Quick on Metal for the Vulkan editor too.
+if(APPLE)
   add_executable(EditorWindowColorManagementTest
       ${ALCEDO_TEST_ROOT}/ui/editor_window_color_management_test.mm)
   target_include_directories(EditorWindowColorManagementTest PUBLIC ${ALCEDO_INCLUDE_DIR})
@@ -526,23 +527,6 @@ alcedo_ui_gtest_discover_tests(PresentationRegistryTest
   PROPERTIES LABELS "editor_session")
 alcedo_register_test_target(PresentationRegistryTest ui)
 
-# Resource and timing evidence of a comparison pair of a large Bayer RAW on the editor executor
-# (CUDA). Same LibRaw include order as the port test.
-add_executable(EditorComparisonLargeRawPairTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_comparison_large_raw_pair_test.cpp)
-target_include_directories(EditorComparisonLargeRawPairTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-if(TARGET puerhlab_libraw)
-  target_include_directories(EditorComparisonLargeRawPairTest BEFORE PRIVATE
-    $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
-endif()
-target_link_libraries(EditorComparisonLargeRawPairTest
-  AlbumBackendLib
-  libraw::raw_r
-  GTest::gtest_main)
-alcedo_ui_gtest_discover_tests(EditorComparisonLargeRawPairTest
-  TEST_PREFIX "EditorComparisonLargeRawPairTest."
-  PROPERTIES LABELS "editor_session;editor_comparison")
-alcedo_register_test_target(EditorComparisonLargeRawPairTest ui)
 
 # Comparison frames of a 45 MP RAW through the render port on Vulkan (#1326 step 3): both sides
 # present to their photo slot targets; timing and device memory evidence.
@@ -677,10 +661,6 @@ alcedo_register_test_target(AgentControlOwnerTest ui)
 def_ui_test(ErrorRecordServiceTest error_record_service_test.cpp)
 alcedo_register_test_target(ErrorRecordServiceTest ui)
 
-# "Use <backend> and Restart" and "Try Vulkan Again" (#1300).
-def_ui_test(BackendStartServiceTest backend_start_service_test.cpp)
-alcedo_register_test_target(BackendStartServiceTest ui)
-
 def_ui_test(ApplicationModuleHostLifecycleTest application_module_host_lifecycle_test.cpp)
 alcedo_register_test_target(ApplicationModuleHostLifecycleTest ui)
 
@@ -746,24 +726,9 @@ target_link_libraries(EditorRhiBackendTypesTest PRIVATE
 alcedo_ui_gtest_discover_tests(EditorRhiBackendTypesTest TEST_PREFIX "EditorRhiBackendTypesTest.")
 alcedo_register_test_target(EditorRhiBackendTypesTest ui)
 
-# The Vulkan start override of "Use <backend> and Restart" (#1300): start rule and storage. The
-# Vulkan session marker of the GUI start (#1303).
-add_executable(EditorBackendStartOverrideTest
-    ${ALCEDO_TEST_ROOT}/ui/editor_backend_start_override_test.cpp
-    ${ALCEDO_TEST_ROOT}/ui/vulkan_session_marker_test.cpp
-)
-target_include_directories(EditorBackendStartOverrideTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(EditorBackendStartOverrideTest PRIVATE
-    EditorBackendStartOverride
-    GTest::gtest_main
-    Qt6::Core
-)
-alcedo_ui_gtest_discover_tests(EditorBackendStartOverrideTest
-    TEST_PREFIX "EditorBackendStartOverrideTest.")
-alcedo_register_test_target(EditorBackendStartOverrideTest ui)
-
-# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, the start
-# override of a failure, and the child run with a shell child.
+# The Vulkan start check in a child process (#1302): the evaluation, the saved pass, a failure that
+# stores nothing (#1409), the removal of the start override (#1409) and the session marker (#1410)
+# of older versions, and the child run with a shell child.
 add_executable(VulkanStartCheckTest
     ${ALCEDO_TEST_ROOT}/ui/vulkan_start_check_test.cpp
 )
@@ -800,61 +765,6 @@ endif()
 
 # Phase 0: maintained GPU presentation harness (manual / CI GPU workers).
 if(TARGET EditorRhiHarness)
-  if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    add_test(NAME EditorRhiHarness.CudaDirectPresentation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=direct-presentation
-    )
-    set_tests_properties(EditorRhiHarness.CudaDirectPresentation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
-  if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-    add_test(NAME EditorRhiHarness.OpenClDirectPresentation
-      COMMAND EditorRhiHarness --editor-backend=opencl --case=direct-presentation
-    )
-    set_tests_properties(EditorRhiHarness.OpenClDirectPresentation PROPERTIES
-      LABELS "gpu;editor_rhi;opencl"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.OpenClProductionLeasePresentation
-      COMMAND EditorRhiHarness --editor-backend=opencl --case=production-lease-presentation
-    )
-    set_tests_properties(EditorRhiHarness.OpenClProductionLeasePresentation PROPERTIES
-      LABELS "gpu;editor_rhi;opencl;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
-  if(WIN32 AND ALCEDO_CUDA_ENABLED)
-    add_test(NAME EditorRhiHarness.CudaProductionLeasePresentation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-lease-presentation
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionLeasePresentation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionContinuousSubmit
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-continuous-submit
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionContinuousSubmit PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionHideShow
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-hide-show
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionHideShow PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-    add_test(NAME EditorRhiHarness.CudaProductionRendererRecreation
-      COMMAND EditorRhiHarness --editor-backend=cuda --case=production-renderer-recreation
-    )
-    set_tests_properties(EditorRhiHarness.CudaProductionRendererRecreation PROPERTIES
-      LABELS "gpu;editor_rhi;cuda;production"
-      WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRhiHarness>
-    )
-  endif()
   if(WIN32 AND ALCEDO_VULKAN_ENABLED)
     # Phase VK18 of #1036: the production viewport on Qt Quick Vulkan with the Vulkan lease adapter.
     foreach(_vk_case IN ITEMS lease-presentation continuous-submit hide-show minimize-restore
@@ -868,7 +778,7 @@ if(TARGET EditorRhiHarness)
         string(APPEND _vk_name "${_vk_first}${_vk_rest}")
       endforeach()
       add_test(NAME EditorRhiHarness.VulkanProduction${_vk_name}
-        COMMAND EditorRhiHarness --editor-backend=vulkan --case=production-${_vk_case}
+        COMMAND EditorRhiHarness --case=production-${_vk_case}
       )
       set_tests_properties(EditorRhiHarness.VulkanProduction${_vk_name} PROPERTIES
         LABELS "gpu;editor_rhi;vulkan;production"
@@ -2035,6 +1945,71 @@ alcedo_ui_gtest_discover_tests(EditorScopeControllerTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorScopeControllerTest ui)
 
+# Inspect cards (#1379): layout rules, the editor/inspectCards settings round trip, and the scope
+# mask union of the expanded cards.
+add_executable(EditorInspectCardsModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_inspect_cards_model_test.cpp
+)
+target_include_directories(EditorInspectCardsModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorInspectCardsModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
+    TEST_PREFIX "EditorInspectCardsModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
+# Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
+# readings land on which sample.
+add_executable(EditorColorProbeModelTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_color_probe_model_test.cpp
+)
+target_include_directories(EditorColorProbeModelTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorColorProbeModelTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(EditorColorProbeModelTest
+    TEST_PREFIX "EditorColorProbeModelTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorColorProbeModelTest ui)
+
+# Color probe markers (#1388 step 2): the histogram bin, the waveform and RGB Parade cell, the
+# Vectorscope cell, and the Navigator point of a sample.
+add_executable(EditorScopeProbeMarkersTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_scope_probe_markers_test.cpp
+)
+target_include_directories(EditorScopeProbeMarkersTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorScopeProbeMarkersTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        EditScope
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+)
+alcedo_ui_gtest_discover_tests(EditorScopeProbeMarkersTest
+    TEST_PREFIX "EditorScopeProbeMarkersTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(EditorScopeProbeMarkersTest ui)
+
 # Tone Curve TC3 (issue #888): request, identity filter, and thread hand-off of the owner of the
 # curve input histogram.
 add_executable(EditorCurveHistogramControllerTest
@@ -2722,7 +2697,7 @@ alcedo_ui_gtest_discover_tests(ViewportPhotoSlotsTest
 alcedo_register_test_target(ViewportPhotoSlotsTest ui)
 
 # SM8.5: the coverage presentation channel with real native targets, a real QRhi, and a real
-# render device. The backend comes from ALCEDO_TEST_EDITOR_BACKEND (one process per test).
+# render device of the Vulkan editor (#1408).
 add_executable(MaskCoveragePresentationTest
     ${ALCEDO_TEST_ROOT}/ui/mask_coverage_presentation_test.cpp
 )
@@ -2730,10 +2705,12 @@ target_include_directories(MaskCoveragePresentationTest
     PUBLIC ${ALCEDO_INCLUDE_DIR}
     PRIVATE ${ALCEDO_TEST_DIR}
 )
+# EditScope: the support header wraps the sink in a FinalDisplayFrameTapSink.
 target_link_libraries(MaskCoveragePresentationTest
     PRIVATE
         EditorRhiViewport
         EditInput
+        EditScope
         GTest::gtest
         Qt6::Core
         Qt6::Gui
@@ -2744,31 +2721,6 @@ if(WIN32)
     # editor_startup.hpp includes Windows.h; keep winsock.h out so winsock2.h users compile.
     target_compile_definitions(MaskCoveragePresentationTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-        TEST_PREFIX "MaskCoveragePresentationTest.Cuda."
-        TEST_LIST MaskCoveragePresentationCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-            TEST_PREFIX "MaskCoveragePresentationTest.OpenCl."
-            TEST_LIST MaskCoveragePresentationOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
-endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(MaskCoveragePresentationTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
-        TEST_PREFIX "MaskCoveragePresentationTest.Metal."
-        TEST_LIST MaskCoveragePresentationMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
-endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
     # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
@@ -2778,8 +2730,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(MaskCoveragePresentationTest
         TEST_PREFIX "MaskCoveragePresentationTest.Vulkan."
         TEST_LIST MaskCoveragePresentationVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(MaskCoveragePresentationTest ui)
 
@@ -2881,6 +2832,7 @@ target_link_libraries(ViewportCoverageCompositeTest
         EditorRhiViewport
         EditorMaskCoveragePreview
         EditInput
+        EditScope
         GTest::gtest
         Qt6::Core
         Qt6::Gui
@@ -2889,31 +2841,6 @@ target_link_libraries(ViewportCoverageCompositeTest
 )
 if(WIN32)
     target_compile_definitions(ViewportCoverageCompositeTest PRIVATE WIN32_LEAN_AND_MEAN)
-endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-        TEST_PREFIX "ViewportCoverageCompositeTest.Cuda."
-        TEST_LIST ViewportCoverageCompositeCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-            TEST_PREFIX "ViewportCoverageCompositeTest.OpenCl."
-            TEST_LIST ViewportCoverageCompositeOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
-endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(ViewportCoverageCompositeTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
-        TEST_PREFIX "ViewportCoverageCompositeTest.Metal."
-        TEST_LIST ViewportCoverageCompositeMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
 endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
@@ -2924,8 +2851,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(ViewportCoverageCompositeTest
         TEST_PREFIX "ViewportCoverageCompositeTest.Vulkan."
         TEST_LIST ViewportCoverageCompositeVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(ViewportCoverageCompositeTest ui)
 
@@ -2951,31 +2877,6 @@ target_link_libraries(MaskRangeCoverageProbeTest
 if(WIN32)
     target_compile_definitions(MaskRangeCoverageProbeTest PRIVATE WIN32_LEAN_AND_MEAN)
 endif()
-if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeCuda)
-    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-        TEST_PREFIX "MaskRangeCoverageProbeTest.Cuda."
-        TEST_LIST MaskRangeCoverageProbeCudaTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=cuda")
-endif()
-if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeOpenCl)
-    if(NOT APPLE)
-        alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-            TEST_PREFIX "MaskRangeCoverageProbeTest.OpenCl."
-            TEST_LIST MaskRangeCoverageProbeOpenClTests
-            PROPERTIES LABELS "editor_rhi;presentation;mask;gpu"
-                       ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=opencl")
-    endif()
-endif()
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(MaskRangeCoverageProbeTest PRIVATE EditRuntimeMetal)
-    alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
-        TEST_PREFIX "MaskRangeCoverageProbeTest.Metal."
-        TEST_LIST MaskRangeCoverageProbeMetalTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;metal")
-endif()
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
     # Phase VK18 of #1036: the Vulkan pipeline device writes, Qt Quick Vulkan samples on the
     # display device (Windows); on macOS (phase VK24) Qt Quick Metal samples the images as
@@ -2985,8 +2886,7 @@ if(ALCEDO_VULKAN_EDITOR_ENABLED)
     alcedo_ui_gtest_discover_tests(MaskRangeCoverageProbeTest
         TEST_PREFIX "MaskRangeCoverageProbeTest.Vulkan."
         TEST_LIST MaskRangeCoverageProbeVulkanTests
-        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan"
-                   ENVIRONMENT "ALCEDO_TEST_EDITOR_BACKEND=vulkan")
+        PROPERTIES LABELS "editor_rhi;presentation;mask;gpu;vulkan")
 endif()
 alcedo_register_test_target(MaskRangeCoverageProbeTest ui)
 
@@ -3562,50 +3462,16 @@ target_compile_definitions(EditorPreviewPresentTrajectoryTest
 )
 alcedo_register_test_target(EditorPreviewPresentTrajectoryTest ui)
 
-# The CUDA trajectory is not registered from ALDRT phase AL4: a RAW document has ALDRT, which
-# renders on Vulkan only. ALCEDO_TEST_EDITOR_BACKEND=cuda still selects it for a manual run of a
-# document with another method.
-
 if(ALCEDO_VULKAN_EDITOR_ENABLED)
   # Phase VK18 of #1036: a RAW in the editor on the Vulkan pipeline and Qt Quick Vulkan (Qt Quick
   # Metal on macOS, phase VK24). The test shows a window.
   add_test(NAME EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=vulkan
-      $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
+    COMMAND $<TARGET_FILE:EditorPreviewPresentTrajectoryTest>
   )
   set_tests_properties(EditorPreviewPresentTrajectoryTest.VulkanSubmitWriteToFrameSwapped PROPERTIES
     LABELS "gpu;vulkan;preview_performance"
     TIMEOUT 1800
     WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorPreviewPresentTrajectoryTest>
-  )
-endif()
-
-if(WIN32 AND ALCEDO_CUDA_ENABLED)
-  add_test(NAME EditorRealRawGpuE2eTest.CudaSustainedImageSwitches
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=cuda
-      ALCEDO_REAL_RAW_E2E_SWITCHES=8
-      $<TARGET_FILE:EditorRealRawGpuE2eTest>
-  )
-  set_tests_properties(EditorRealRawGpuE2eTest.CudaSustainedImageSwitches PROPERTIES
-    LABELS "gpu;cuda;real_raw;phase5b"
-    TIMEOUT 1800
-    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRealRawGpuE2eTest>
-  )
-endif()
-
-if(WIN32 AND ALCEDO_OPENCL_ENABLED)
-  add_test(NAME EditorRealRawGpuE2eTest.OpenClSustainedImageSwitches
-    COMMAND ${CMAKE_COMMAND} -E env
-      ALCEDO_TEST_EDITOR_BACKEND=opencl
-      ALCEDO_REAL_RAW_E2E_SWITCHES=8
-      $<TARGET_FILE:EditorRealRawGpuE2eTest>
-  )
-  set_tests_properties(EditorRealRawGpuE2eTest.OpenClSustainedImageSwitches PROPERTIES
-    LABELS "gpu;opencl;real_raw;phase5b"
-    TIMEOUT 1800
-    WORKING_DIRECTORY $<TARGET_FILE_DIR:EditorRealRawGpuE2eTest>
   )
 endif()
 

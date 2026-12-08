@@ -1276,10 +1276,6 @@
         <translation>GPU 操作失败</translation>
     </message>
     <message>
-        <source>The last session ended unexpectedly</source>
-        <translation>上次会话意外结束</translation>
-    </message>
-    <message>
         <source>The GPU start check failed</source>
         <translation>GPU 启动检查失败</translation>
     </message>
@@ -1290,6 +1286,10 @@
     <message>
         <source>Log file: %1</source>
         <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
     <message>
         <source>AI Denoise model not installed</source>
@@ -1672,6 +1672,18 @@
         <location filename="../album_backend/project_module.cpp" line="+82"/>
         <source>CPU</source>
         <translation>CPU</translation>
+    </message>
+    <message>
+        <source>Not run at this start</source>
+        <translation>本次启动未运行</translation>
+    </message>
+    <message>
+        <source>Passed for this driver and Alcedo version</source>
+        <translation>已通过（此驱动与 Alcedo 版本）</translation>
+    </message>
+    <message>
+        <source>Passed at this start</source>
+        <translation>本次启动已通过</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -2709,6 +2721,52 @@ Alcedo 改用 %2。</translation>
     <message>
         <source>All Files (*)</source>
         <translation>所有文件 (*)</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeMarkers</name>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeReadout</name>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Color sample under the pointer</source>
+        <translation>指针处的取色点</translation>
+    </message>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+    <message>
+        <source>Remove Color Sample %1</source>
+        <translation>移除取色点 %1</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <source>Clear pins</source>
+        <translation>清除固定点</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>关闭取色</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>开启取色</translation>
     </message>
 </context>
 <context>
@@ -5709,16 +5767,12 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>退出</translation>
     </message>
     <message>
-        <source>Use %1 and Restart</source>
-        <translation>使用 %1 并重启</translation>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
     </message>
     <message>
-        <source>Try Vulkan Again</source>
-        <translation>重新尝试 Vulkan</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>继续</translation>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
 </context>
 <context>
@@ -5940,26 +5994,107 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
-    <name>EditorScopePanel</name>
+    <name>EditorInspectNavigatorBody</name>
     <message>
-        <location filename="../qml/EditorScopePanel.qml" line="+84"/>
-        <source>Show histogram</source>
-        <translation>显示直方图</translation>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Show waveform</source>
-        <translation>显示波形图</translation>
+        <source>Select an image to navigate</source>
+        <translation>选择图像以导航</translation>
     </message>
+</context>
+<context>
+    <name>EditorInspectScopeBody</name>
     <message>
-        <location line="+58"/>
         <source>Reading display scope</source>
         <translation>正在读取显示示波器</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Select an image to view scopes</source>
         <translation>选择图像以查看示波器</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCard</name>
+    <message>
+        <source>Move Card</source>
+        <translation>移动卡片</translation>
+    </message>
+    <message>
+        <source>Card Type</source>
+        <translation>卡片类型</translation>
+    </message>
+    <message>
+        <source>Expand Card</source>
+        <translation>展开卡片</translation>
+    </message>
+    <message>
+        <source>Collapse Card</source>
+        <translation>折叠卡片</translation>
+    </message>
+    <message>
+        <source>Close Card</source>
+        <translation>关闭卡片</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Comparison Side</source>
+        <translation>对比侧</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCards</name>
+    <message>
+        <source>Navigator</source>
+        <translation>导航器</translation>
+    </message>
+    <message>
+        <source>Histogram</source>
+        <translation>直方图</translation>
+    </message>
+    <message>
+        <source>Waveform</source>
+        <translation>波形图</translation>
+    </message>
+    <message>
+        <source>RGB Parade</source>
+        <translation>RGB 分量图</translation>
+    </message>
+    <message>
+        <source>Vectorscope</source>
+        <translation>矢量示波器</translation>
+    </message>
+    <message>
+        <source>Add Card</source>
+        <translation>添加卡片</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>FIT</source>
+        <translation>适合</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
     </message>
 </context>
 <context>
@@ -6315,6 +6450,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <location filename="../qml/EditorWorkspaceRail.qml" line="+38"/>
         <source>Resolve the editor save first</source>
         <translation>请先处理编辑器保存</translation>
+    </message>
+    <message>
+        <source>Inspect</source>
+        <translation>检视</translation>
+    </message>
+    <message>
+        <source>Hide Inspect Cards</source>
+        <translation>隐藏检视卡片</translation>
+    </message>
+    <message>
+        <source>Show Inspect Cards</source>
+        <translation>显示检视卡片</translation>
     </message>
     <message>
         <location line="+195"/>
@@ -8877,6 +9024,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Try Vulkan Again</source>
         <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Driver version</source>
+        <translation>驱动版本</translation>
+    </message>
+    <message>
+        <source>Start check</source>
+        <translation>启动检查</translation>
     </message>
     <message>
         <source>Language / Theme</source>
