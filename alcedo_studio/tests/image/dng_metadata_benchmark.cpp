@@ -3,7 +3,6 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 #include <OpenImageIO/imageio.h>
-#include <exiv2/exiv2.hpp>
 #include <libraw/libraw.h>
 
 #include <algorithm>
@@ -15,11 +14,15 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "image/file_metadata.hpp"
 
 namespace {
 OIIO_NAMESPACE_USING
@@ -78,13 +81,6 @@ auto TrimTrailingZeroPadded(const char* s, size_t max_len = 256) -> std::string 
     --len;
   }
   return {s, len};
-}
-
-auto RationalToFloat(const Exiv2::Rational& value) -> float {
-  if (value.second == 0) {
-    return 0.0f;
-  }
-  return static_cast<float>(value.first) / static_cast<float>(value.second);
 }
 
 auto ParseNumericToken(const std::string& token, double& out_value) -> bool {
@@ -159,49 +155,49 @@ auto PathToUtf8(const std::filesystem::path& path) -> std::string {
   return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
 
-auto ReadExifStringTag(const Exiv2::ExifData& exif_data, const char* key) -> std::string {
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
-    return {};
-  }
-  return TrimAscii(it->toString());
+auto ReadExifStringTag(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag)
+    -> std::string {
+  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  return entry == nullptr ? std::string{} : TrimAscii(entry->Text());
 }
 
-auto ReadExifNumericArrayTag(const Exiv2::ExifData& exif_data, const char* key, const int count,
+auto ReadExifNumber(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag)
+    -> std::optional<double> {
+  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  return entry == nullptr ? std::nullopt : entry->Number();
+}
+
+auto ReadExifNumericArrayTag(const alcedo::ExifData& exif_data, uint16_t tag, const int count,
                              double* values_out) -> bool {
   if (!values_out || count <= 0) {
     return false;
   }
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
-    return false;
-  }
-  const auto values = ParseNumericList(it->toString());
-  if (static_cast<int>(values.size()) < count) {
+  const alcedo::ExifEntry* entry = exif_data.Find(alcedo::ExifIfd::Ifd0, tag);
+  if (entry == nullptr || entry->Count() < static_cast<uint32_t>(count)) {
     return false;
   }
   for (int i = 0; i < count; ++i) {
-    values_out[i] = values[static_cast<size_t>(i)];
+    const auto value = entry->Number(static_cast<size_t>(i));
+    if (!value.has_value()) {
+      return false;
+    }
+    values_out[i] = *value;
   }
   return true;
 }
 
-auto ReadExifUnsignedTag(const Exiv2::ExifData& exif_data, const char* key, uint32_t& out) -> bool {
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
+auto ReadExifUnsignedTag(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag,
+                         uint32_t& out) -> bool {
+  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  if (entry == nullptr) {
     return false;
   }
-  try {
-    out = static_cast<uint32_t>(it->toUint32());
-    return true;
-  } catch (...) {
-    try {
-      out = static_cast<uint32_t>(it->toInt64());
-      return true;
-    } catch (...) {
-      return false;
-    }
+  const auto value = entry->Integer();
+  if (!value.has_value() || *value < 0) {
+    return false;
   }
+  out = static_cast<uint32_t>(*value);
+  return true;
 }
 
 auto ParseExposurePair(const std::string& text, double& out_seconds) -> bool {
@@ -270,76 +266,70 @@ auto ReadOiioUnsignedTag(const ImageSpec& spec, const std::initializer_list<std:
   return true;
 }
 
-void PopulateDngFieldsFromExif(const Exiv2::ExifData& exif_data, MetadataSnapshot& out) {
-  out.unique_camera_model = ReadExifStringTag(exif_data, "Exif.Image.UniqueCameraModel");
-  out.has_color_matrix1 =
-      ReadExifNumericArrayTag(exif_data, "Exif.Image.ColorMatrix1", 9, out.color_matrix1);
-  out.has_color_matrix2 =
-      ReadExifNumericArrayTag(exif_data, "Exif.Image.ColorMatrix2", 9, out.color_matrix2);
-  out.has_forward_matrix1 =
-      ReadExifNumericArrayTag(exif_data, "Exif.Image.ForwardMatrix1", 9, out.forward_matrix1);
-  out.has_forward_matrix2 =
-      ReadExifNumericArrayTag(exif_data, "Exif.Image.ForwardMatrix2", 9, out.forward_matrix2);
-  out.has_as_shot_neutral =
-      ReadExifNumericArrayTag(exif_data, "Exif.Image.AsShotNeutral", 3, out.as_shot_neutral);
+void PopulateDngFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSnapshot& out) {
+  using alcedo::ExifIfd;
+  out.unique_camera_model = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0xC614);
+  out.has_color_matrix1   = ReadExifNumericArrayTag(exif_data, 0xC621, 9, out.color_matrix1);
+  out.has_color_matrix2   = ReadExifNumericArrayTag(exif_data, 0xC622, 9, out.color_matrix2);
+  out.has_forward_matrix1 = ReadExifNumericArrayTag(exif_data, 0xC714, 9, out.forward_matrix1);
+  out.has_forward_matrix2 = ReadExifNumericArrayTag(exif_data, 0xC715, 9, out.forward_matrix2);
+  out.has_as_shot_neutral = ReadExifNumericArrayTag(exif_data, 0xC628, 3, out.as_shot_neutral);
   out.has_cal_illuminant1 =
-      ReadExifUnsignedTag(exif_data, "Exif.Image.CalibrationIlluminant1", out.calibration_illuminant1);
+      ReadExifUnsignedTag(exif_data, ExifIfd::Ifd0, 0xC65A, out.calibration_illuminant1);
   out.has_cal_illuminant2 =
-      ReadExifUnsignedTag(exif_data, "Exif.Image.CalibrationIlluminant2", out.calibration_illuminant2);
+      ReadExifUnsignedTag(exif_data, ExifIfd::Ifd0, 0xC65B, out.calibration_illuminant2);
 }
 
-void PopulateCommonFieldsFromExif(const Exiv2::ExifData& exif_data, MetadataSnapshot& out) {
-  out.make             = ReadExifStringTag(exif_data, "Exif.Image.Make");
-  out.model            = ReadExifStringTag(exif_data, "Exif.Image.Model");
-  out.lens_model       = ReadExifStringTag(exif_data, "Exif.Photo.LensModel");
-  out.lens_make        = ReadExifStringTag(exif_data, "Exif.Photo.LensMake");
-  out.date_time        = ReadExifStringTag(exif_data, "Exif.Photo.DateTimeOriginal");
+void PopulateCommonFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSnapshot& out) {
+  using alcedo::ExifIfd;
+  out.make       = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0x010F);
+  out.model      = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0x0110);
+  out.lens_model = ReadExifStringTag(exif_data, ExifIfd::Exif, 0xA434);
+  out.lens_make  = ReadExifStringTag(exif_data, ExifIfd::Exif, 0xA433);
+  out.date_time  = ReadExifStringTag(exif_data, ExifIfd::Exif, 0x9003);
   if (out.date_time.empty()) {
-    out.date_time = ReadExifStringTag(exif_data, "Exif.Image.DateTime");
+    out.date_time = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0x0132);
   }
   if (out.date_time.size() >= 10) {
     out.date_time[4] = '-';
     out.date_time[7] = '-';
   }
 
-  const auto find_key = [&exif_data](const char* key) {
-    return exif_data.findKey(Exiv2::ExifKey(key));
-  };
-  const auto end = exif_data.end();
+  if (const auto value = ReadExifNumber(exif_data, ExifIfd::Exif, 0x829D)) {
+    out.aperture = static_cast<float>(*value);
+  }
+  if (const auto value = ReadExifNumber(exif_data, ExifIfd::Exif, 0x920A)) {
+    out.focal_length_mm = static_cast<float>(*value);
+  }
+  if (const auto value = ReadExifNumber(exif_data, ExifIfd::Exif, 0xA405)) {
+    out.focal_35mm_mm = static_cast<float>(*value);
+  }
+  if (const auto value = ReadExifNumber(exif_data, ExifIfd::Exif, 0x9206)) {
+    out.focus_distance_m = static_cast<float>(*value);
+  }
+  uint32_t iso = 0;
+  if (ReadExifUnsignedTag(exif_data, ExifIfd::Exif, 0x8827, iso) ||
+      ReadExifUnsignedTag(exif_data, ExifIfd::Exif, 0x8833, iso)) {
+    out.iso = iso;
+  }
+  if (const auto value = ReadExifNumber(exif_data, ExifIfd::Exif, 0x829A)) {
+    out.exposure_seconds = *value;
+  }
+  if (!ReadExifUnsignedTag(exif_data, ExifIfd::Exif, 0xA002, out.width)) {
+    ReadExifUnsignedTag(exif_data, ExifIfd::Ifd0, 0x0100, out.width);
+  }
+  if (!ReadExifUnsignedTag(exif_data, ExifIfd::Exif, 0xA003, out.height)) {
+    ReadExifUnsignedTag(exif_data, ExifIfd::Ifd0, 0x0101, out.height);
+  }
+}
 
-  if (const auto it = find_key("Exif.Photo.FNumber"); it != end) {
-    out.aperture = RationalToFloat(it->toRational());
+/// EXIF of the file at @p path.
+auto ReadExif(const std::filesystem::path& path) -> alcedo::ExifData {
+  auto metadata = alcedo::ReadFileMetadataFromFile(path);
+  if (!metadata.has_value()) {
+    throw std::runtime_error("the file has no known metadata container");
   }
-  if (const auto it = find_key("Exif.Photo.FocalLength"); it != end) {
-    out.focal_length_mm = RationalToFloat(it->toRational());
-  }
-  if (const auto it = find_key("Exif.Photo.FocalLengthIn35mmFilm"); it != end) {
-    out.focal_35mm_mm = static_cast<float>(it->toInt64());
-  }
-  if (const auto it = find_key("Exif.Photo.SubjectDistance"); it != end) {
-    out.focus_distance_m = RationalToFloat(it->toRational());
-  }
-  if (const auto iso_it = find_key("Exif.Photo.ISOSpeedRatings"); iso_it != end) {
-    out.iso = static_cast<uint64_t>(iso_it->toInt64());
-  } else if (const auto iso_it = find_key("Exif.Photo.ISOSpeed"); iso_it != end) {
-    out.iso = static_cast<uint64_t>(iso_it->toInt64());
-  }
-  if (const auto it = find_key("Exif.Photo.ExposureTime"); it != end) {
-    const Exiv2::Rational value = it->toRational();
-    if (value.second != 0) {
-      out.exposure_seconds = static_cast<double>(value.first) / static_cast<double>(value.second);
-    }
-  }
-  if (const auto width_it = find_key("Exif.Photo.PixelXDimension"); width_it != end) {
-    out.width = width_it->toUint32();
-  } else if (const auto width_it = find_key("Exif.Image.ImageWidth"); width_it != end) {
-    out.width = width_it->toUint32();
-  }
-  if (const auto height_it = find_key("Exif.Photo.PixelYDimension"); height_it != end) {
-    out.height = height_it->toUint32();
-  } else if (const auto height_it = find_key("Exif.Image.ImageLength"); height_it != end) {
-    out.height = height_it->toUint32();
-  }
+  return std::move(metadata->exif);
 }
 
 auto ExtractWithLibRawAndExif(const std::filesystem::path& path) -> MetadataSnapshot {
@@ -375,9 +365,7 @@ auto ExtractWithLibRawAndExif(const std::filesystem::path& path) -> MetadataSnap
   out.exposure_seconds = raw->imgdata.other.shutter;
   raw->recycle();
 
-  Exiv2::Image::UniquePtr image = Exiv2::ImageFactory::open(path.string());
-  image->readMetadata();
-  PopulateDngFieldsFromExif(image->exifData(), out);
+  PopulateDngFieldsFromExif(ReadExif(path), out);
   return out;
 }
 
@@ -409,19 +397,17 @@ auto ExtractWithLibRawOpenAndExif(const std::filesystem::path& path) -> Metadata
   out.exposure_seconds = raw->imgdata.other.shutter;
   raw->recycle();
 
-  Exiv2::Image::UniquePtr image = Exiv2::ImageFactory::open(path.string());
-  image->readMetadata();
-  PopulateCommonFieldsFromExif(image->exifData(), out);
-  PopulateDngFieldsFromExif(image->exifData(), out);
+  const alcedo::ExifData exif = ReadExif(path);
+  PopulateCommonFieldsFromExif(exif, out);
+  PopulateDngFieldsFromExif(exif, out);
   return out;
 }
 
 auto ExtractWithExifOnly(const std::filesystem::path& path) -> MetadataSnapshot {
-  MetadataSnapshot      out;
-  Exiv2::Image::UniquePtr image = Exiv2::ImageFactory::open(path.string());
-  image->readMetadata();
-  PopulateCommonFieldsFromExif(image->exifData(), out);
-  PopulateDngFieldsFromExif(image->exifData(), out);
+  MetadataSnapshot       out;
+  const alcedo::ExifData exif = ReadExif(path);
+  PopulateCommonFieldsFromExif(exif, out);
+  PopulateDngFieldsFromExif(exif, out);
   return out;
 }
 
@@ -572,21 +558,24 @@ int main() {
     std::cout << "Benchmark sample: " << sample.string() << '\n';
     std::cout << "Iterations: " << kIterations << "\n\n";
 
-    BenchmarkMethod("libraw+exiv2", kIterations,
-                    [&]() { return ExtractWithLibRawAndExif(sample); }, libraw_snapshot);
-    BenchmarkMethod("libraw-open+exiv2", kIterations,
-                    [&]() { return ExtractWithLibRawOpenAndExif(sample); }, libraw_open_snapshot);
-    BenchmarkMethod("exiv2-only", kIterations,
-                    [&]() { return ExtractWithExifOnly(sample); }, exif_snapshot);
-    BenchmarkMethod("exiv2+oiio-size", kIterations,
-                    [&]() { return ExtractWithExifAndOiioSize(sample); }, exif_oiio_snapshot);
+    BenchmarkMethod(
+        "libraw+exif", kIterations, [&]() { return ExtractWithLibRawAndExif(sample); },
+        libraw_snapshot);
+    BenchmarkMethod(
+        "libraw-open+exif", kIterations, [&]() { return ExtractWithLibRawOpenAndExif(sample); },
+        libraw_open_snapshot);
+    BenchmarkMethod(
+        "exif-only", kIterations, [&]() { return ExtractWithExifOnly(sample); }, exif_snapshot);
+    BenchmarkMethod(
+        "exif+oiio-size", kIterations, [&]() { return ExtractWithExifAndOiioSize(sample); },
+        exif_oiio_snapshot);
     BenchmarkMethod("oiio-only", kIterations,
                     [&]() { return ExtractWithOiioOnly(sample); }, oiio_snapshot);
 
-    PrintSnapshotSummary("libraw+exiv2", libraw_snapshot);
-    PrintSnapshotSummary("libraw-open+exiv2", libraw_open_snapshot);
-    PrintSnapshotSummary("exiv2-only", exif_snapshot);
-    PrintSnapshotSummary("exiv2+oiio-size", exif_oiio_snapshot);
+    PrintSnapshotSummary("libraw+exif", libraw_snapshot);
+    PrintSnapshotSummary("libraw-open+exif", libraw_open_snapshot);
+    PrintSnapshotSummary("exif-only", exif_snapshot);
+    PrintSnapshotSummary("exif+oiio-size", exif_oiio_snapshot);
     PrintSnapshotSummary("oiio-only", oiio_snapshot);
   } catch (const std::exception& e) {
     std::cerr << "Benchmark failed: " << e.what() << '\n';

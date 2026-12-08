@@ -6,7 +6,6 @@
 
 #include <gtest/gtest.h>
 
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 
 #include "utils/clock/time_provider.hpp"
@@ -21,7 +20,6 @@ class SleeveFilterTests : public ::testing::Test {
   // Run before any unit test runs
   void SetUp() override{
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     // Create a unique db file location
     db_path_ = TEST_DB_PATH;
     // Make sure there is not existing db

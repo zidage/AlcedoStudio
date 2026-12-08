@@ -290,9 +290,8 @@ void ApplyExportMetadataToOIIO(ImageSpec&                                spec,
   }
 
   const ExifDisplayMetaData& metadata = *export_metadata;
-  // Stamp both the Exif:* and bare names — JPEG writers across OIIO versions
-  // accept one or the other; the production path must not depend on Exiv2
-  // post-write (SEH on Windows MSVC).
+  // Stamp both the Exif:* and bare names: JPEG writers across OIIO versions
+  // accept one or the other.
   if (!metadata.make_.empty()) {
     spec.attribute("Exif:Make", metadata.make_);
     spec.attribute("Make", metadata.make_);

@@ -20,7 +20,6 @@ Selected attribution highlights:
 - Qt runtime components (LGPL family)
 - QuickQanava (BSD-3-Clause; vendored bezier is MIT)
 - Tabler Icons (MIT; database-cog UI icon)
-- Exiv2 (GPL-2.0-or-later)
 - LibRaw (CDDL-1.0 OR LGPL-2.1-or-later)
 - ACES core and ACES looks referenced for color pipeline formulas and transforms
 

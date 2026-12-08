@@ -13,7 +13,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -91,7 +90,6 @@ class PipelineDngProfileBindingTest : public ::testing::Test {
   test::TestTempDirectory temp_dir_;
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     if (!std::filesystem::exists(DngFixturePath())) {
       GTEST_SKIP() << "CI DNG fixture missing: " << DngFixturePath().string();
     }

@@ -20,7 +20,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1229,7 +1228,6 @@ class MountScanCoordinatorProjectTest : public ::testing::Test {
  protected:
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     stdfs::create_directories(temp_dir_ / "disk" / "Japan" / "Day 1");
     disk_ = stdfs::canonical(temp_dir_ / "disk");
     project_ =

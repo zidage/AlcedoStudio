@@ -1,6 +1,8 @@
 // Copyright 2026 Yurun Zi
 // SPDX-License-Identifier: GPL-3.0-only
 // Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#include "image/dng_color_profile.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -8,12 +10,12 @@
 #include <limits>
 #include <string>
 
+#include "../../support/exif_test_entries.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/runtime/aces_reference_gamut_compression.h"
 #include "edit/runtime/dng_profile_gpu_data.hpp"
 #include "edit/runtime/dng_profile_gpu_math.h"
-#include "image/dng_color_profile.hpp"
 #include "image/dng_color_profile_import.hpp"
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
@@ -251,15 +253,17 @@ TEST(DngColorProfile, ImportedContextBindsProfileOnDocumentReadFromJson) {
 }
 
 TEST(DngColorProfile, ImportExpandsOmittedNeutralRowsAndTwoDimensionalTables) {
-  Exiv2::ExifData exif;
-  exif["Exif.Image.ProfileHueSatMapDims"]  = "2 2";
-  exif["Exif.Image.ProfileHueSatMapData1"] = "10 1.2 1.1 -20 1.4 1.3";
-  const auto profile                       = ReadDngColorProfile(exif);
+  ExifData exif;
+  exif.Add(ExifIfd::Ifd0, test_support::LongEntry(50937, {2, 2}));
+  exif.Add(ExifIfd::Ifd0, test_support::FloatEntry(50938, {10, 1.2f, 1.1f, -20, 1.4f, 1.3f}));
+  const auto profile = ReadDngColorProfile(exif);
   EXPECT_EQ(profile->hue_sat_map_1.divisions, (std::array<std::uint32_t, 3>{2, 2, 1}));
   EXPECT_EQ(profile->hue_sat_map_1.entries,
             (std::vector<float>{10, 1.2f, 1, 10, 1.2f, 1.1f, -20, 1.4f, 1, -20, 1.4f, 1.3f}));
-  exif["Exif.Image.ProfileHueSatMapData1"] = "10 1.2 1.1";
-  EXPECT_THROW(ReadDngColorProfile(exif), std::runtime_error);
+  ExifData short_table;
+  short_table.Add(ExifIfd::Ifd0, test_support::LongEntry(50937, {2, 2}));
+  short_table.Add(ExifIfd::Ifd0, test_support::FloatEntry(50938, {10, 1.2f, 1.1f}));
+  EXPECT_THROW(ReadDngColorProfile(short_table), std::runtime_error);
 }
 
 TEST(DngColorProfile, DualIlluminantTablesInterpolateInReciprocalTemperatureAndClampEndpoints) {

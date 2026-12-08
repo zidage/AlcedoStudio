@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -165,7 +164,6 @@ class CiRawWorkflowTest : public ::testing::Test {
  protected:
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   }
 };
 

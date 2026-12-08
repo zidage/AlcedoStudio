@@ -103,7 +103,7 @@ set(DECODER_SRCS
 
 def_library(ImageDecoder
     SOURCES ${DECODER_SRCS}
-    PUBLIC_DEPS Image ThreadPool libraw::raw_r Exiv2
+    PUBLIC_DEPS Image ThreadPool libraw::raw_r
     PRIVATE_DEPS ${ALCEDO_OPENCV_IMAGE_DEPS}
 )
 

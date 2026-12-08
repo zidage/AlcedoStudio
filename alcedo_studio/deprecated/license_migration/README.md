@@ -176,3 +176,19 @@ Shared files with cut parts (the files stay; the named parts are removed):
 | `alcedo_studio/tests/raw/vulkan_raw_operators_test.cpp` | `RcdOnVulkan`, the test `BayerRcdOfARealRawGivesFiniteValues`, and the RCD stage of the recording test. |
 | `alcedo_studio/tests/raw/vulkan_lmmse_demosaic_test.cpp` | The comparison of the LMMSE error with the RCD error on photos mosaiced again (`GreenErrorOnPhotosMosaicedAgainIsBelowTheErrorOfRcd`). |
 | `alcedo_studio/tests/edit/runtime/vulkan_develop_test.cpp` | The RCD chain of the highlight reconstruction test, the RCD comparisons of the LMMSE tests, and the stage completion test of the RCD planes. |
+
+## Nikon Z-mount lens IDs from Exiv2
+
+Upstream: [Exiv2](https://github.com/Exiv2/exiv2) `src/nikonmn_int.cpp` (table `nikonZMountLensId`, revision `8c7eaff2`), GPL-2.0-or-later.
+
+`config/nikon_lens/id_map.json` names the lens of a Nikon RAW file from its lens ID. Six of its Z-mount IDs came from the Exiv2 table, because ExifTool did not list them. They are removed and are not distributed any more (#1443). The other entries come from ExifTool 13.66 (`THIRD_PARTY_NOTICE.txt`, item 35); ExifTool 13.66 does not list these six IDs either, so a file with one of these lenses has no lens name from the ID table. The application does not link Exiv2 any more: the own reader `ReadFileMetadata` (`image/file_metadata.hpp`) reads the EXIF and XMP.
+
+The paths of this section are relative to the repository root. Source revision of the cut parts: `fbd44417b`.
+
+Shared files with cut parts (the files stay; the named parts are removed):
+
+| Path | Cut parts |
+| --- | --- |
+| `alcedo_studio/src/config/nikon_lens/id_map.json` | The Z-mount IDs 53 (Nikkor Z DX 16-50mm f/2.8 VR), 55 (Nikkor Z DX MC 35mm f/1.7), 2820 (Viltrox AF 16mm F1.8), 2822 (Viltrox AF 20mm F2.8), 53251 (Sigma 56mm F1.4 DC DN, C), and 57346 (Tamron 35-150mm F/2-2.8 Di III VXD), and the Exiv2 source in `meta`. |
+| `scripts/build_nikon_lens_id_map.py` | The reader of the Exiv2 table (`--exiv2-nikonmn-int`, `--exiv2-revision`). |
+| `alcedo_studio/tests/edit/runtime/lens_calibration_resolver_test.cpp` | The Lensfun match of the ID 53 in `NikonZLensIdNamesMatchAddedLensfunProfiles`. |

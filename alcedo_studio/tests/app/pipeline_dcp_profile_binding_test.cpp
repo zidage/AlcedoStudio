@@ -18,7 +18,6 @@
 #include <QString>
 #include <array>
 #include <cstdint>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -195,7 +194,6 @@ class PipelineDcpProfileBindingTest : public ::testing::Test {
 
   void                    SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     if (!std::filesystem::exists(RawFixturePath())) {
       GTEST_SKIP() << "CI RAW fixture missing: " << RawFixturePath().string();
     }

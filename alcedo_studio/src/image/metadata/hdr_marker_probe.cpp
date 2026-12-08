@@ -43,6 +43,9 @@ auto OiioMetadataSuggestsHdr(const ImageSpec& spec) -> bool {
   return false;
 }
 
+/// Namespace of the XMP thumbnail structure fields (`xmpGImg:image` holds the base64 image).
+constexpr std::string_view kXmpImageNamespace = "http://ns.adobe.com/xap/1.0/g/img/";
+
 /// HDR gain-map signatures searched in the first bytes of a file, lower case.
 constexpr std::array<std::string_view, 10> kHdrFileSignatures = {"http://ns.adobe.com/hdr-gain-map",
                                                                  "hdrgm:version",
@@ -114,10 +117,14 @@ auto FileSignaturesSuggestHdr(const image_path_t& image_path) -> bool {
 }
 }  // namespace
 
-auto DetectHdrMetadata(const image_path_t& image_path, const Exiv2::Image* exif_image) -> bool {
-  if (exif_image) {
-    for (const auto& datum : exif_image->xmpData()) {
-      const std::string text = ToLowerAscii(datum.key() + " " + datum.toString());
+auto DetectHdrMetadata(const image_path_t& image_path, const FileMetadata* metadata) -> bool {
+  if (metadata) {
+    for (const auto& property : metadata->xmp) {
+      // A thumbnail image is base64 data, where any short marker can occur by chance.
+      if (property.namespace_uri == kXmpImageNamespace && property.name == "image") {
+        continue;
+      }
+      const std::string text = ToLowerAscii(property.path + " " + property.value);
       if (ContainsAny(text, {"ultrahdr", "ultra hdr", "hdrgm", "gainmap", "gain map", "iso 21496",
                              "iso:ts:21496", "rec2100", "rec.2100", "bt2100", "bt.2100", "st2084",
                              "st 2084", "smpte2084", "smpte 2084", "hlg"})) {

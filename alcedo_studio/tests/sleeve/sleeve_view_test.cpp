@@ -30,7 +30,6 @@ auto display_callback = [](size_t idx, std::weak_ptr<Image> img) {
 };
 
 TEST(SleeveViewTest, SimpleTest1) {
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   {
     SleeveManager             manager{db_path};
     ImageLoader               image_loader(128, 8, 0);

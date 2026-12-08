@@ -17,7 +17,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -105,7 +104,6 @@ class MountServiceTest : public ::testing::Test {
 
   void                                 SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";
     stdfs::create_directories(temp_dir_ / "disk");

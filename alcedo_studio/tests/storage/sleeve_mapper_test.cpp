@@ -6,7 +6,6 @@
 #include <gtest/gtest.h>
 
 #include <exception>
-#include <exiv2/error.hpp>
 #include <filesystem>
 #include <stdexcept>
 
@@ -44,7 +43,6 @@ TEST(SleeveMapperTest, SimpleCaptureTest1) {
   }
   {
     try {
-      Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
       // Database db_ctr{db_path};
       // db_ctr.InitializeDB();

@@ -11,8 +11,7 @@
 
 #include "utils/logging/log_categories.hpp"
 
-/// Qt-free logging for the core libraries (edit, decoders, image, renderer, gpu), on the model of
-/// Exiv2 `LogMsg`:
+/// Qt-free logging for the core libraries (edit, decoders, image, renderer, gpu):
 ///
 /// - `ALCEDO_LOG_<LEVEL>(Category) << ...;` collects one message in a `Message` object.
 /// - The destructor of `Message` gives the complete line to the installed handler in one call, so

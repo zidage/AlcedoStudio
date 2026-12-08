@@ -44,7 +44,7 @@ auto ExifColorSpaceFor(const ExportColorProfileConfig& profile) -> uint16_t;
  */
 auto BuildExportExifIfdEntries(const ExportExifOptions& options) -> ExifIfdEntries;
 
-/// Build a JPEG APP1 Exif payload (`Exif\0\0` + TIFF IFDs) without Exiv2: the entries of
+/// Build a JPEG APP1 Exif payload (`Exif\0\0` + TIFF IFDs): the entries of
 /// BuildExportExifIfdEntries plus the JPEG IFD0 fields (resolution, YCbCrPositioning) and
 /// ComponentsConfiguration. When the payload is larger than the 65533
 /// bytes of an APP1 segment, the largest source entries are left out until it fits.

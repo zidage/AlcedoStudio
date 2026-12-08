@@ -74,7 +74,6 @@ ColumnLayout {
     readonly property var components: [
         { subject: qsTr("RAW decoding"), links: [ { name: "LibRaw", url: "https://www.libraw.org/" } ] },
         { subject: qsTr("Lens correction"), links: [ { name: "Lensfun", url: "https://lensfun.github.io/" } ] },
-        { subject: qsTr("Metadata"), links: [ { name: "Exiv2", url: "https://exiv2.org/" } ] },
         { subject: qsTr("Image IO"), links: [
             { name: "OpenImageIO", url: "https://github.com/AcademySoftwareFoundation/OpenImageIO" },
             { name: "OpenCV", url: "https://opencv.org/" } ] },
@@ -399,7 +398,7 @@ ColumnLayout {
         ListElement { name: "easy_profiler"; license: "MIT" }
         ListElement { name: "ed25519 (Orson Peters)"; license: "Zlib" }
         ListElement { name: "Eigen"; license: "MPL-2.0" }
-        ListElement { name: "Exiv2"; license: "GPL-2.0+" }
+        ListElement { name: "ExifTool (Nikon lens IDs)"; license: "Artistic-1.0-Perl" }
         ListElement { name: "glad"; license: "MIT" }
         ListElement { name: "GoogleTest"; license: "BSD-3-Clause" }
         ListElement { name: "Google Highway"; license: "Apache-2.0 OR BSD-3-Clause" }

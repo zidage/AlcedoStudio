@@ -7,7 +7,6 @@
 #include <OpenImageIO/imageio.h>
 #include <gtest/gtest.h>
 
-#include <exiv2/exiv2.hpp>
 #if defined(ALCEDO_HAS_ULTRAHDR)
 #include <ultrahdr_api.h>
 #endif
@@ -42,7 +41,6 @@ class ImageWriterTests : public ::testing::Test {
   void                  SetUp() override {
     temp_dir_ = std::filesystem::temp_directory_path() / "alcedo_image_writer_test";
     std::filesystem::create_directories(temp_dir_);
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   }
 
   void TearDown() override {
@@ -69,7 +67,7 @@ auto ReadFileBytes(const std::filesystem::path& path) -> std::vector<uint8_t> {
 }
 
 /// JPEG metadata is written and verified via OIIO, matching the production
-/// ImageWriter write path (Exiv2 MemIo open/write SEHs on MSVC).
+/// ImageWriter write path.
 
 void WriteTestJpeg(const std::filesystem::path& path, const std::vector<uint8_t>& rgb, int width,
                    int height) {
@@ -85,9 +83,7 @@ void WriteTestJpeg(const std::filesystem::path& path, const std::vector<uint8_t>
 }
 
 /// Prefer a real camera JPEG from the sample tree when present. Orientation is
-/// forced upright by ImageWriter::ForceUprightOrientation on the OIIO write path;
-/// we do not stamp EXIF via Exiv2::ExifParser::encode (Invalid key '' on this
-/// toolchain for freshly constructed ExifData).
+/// forced upright by ImageWriter::ForceUprightOrientation on the OIIO write path.
 void WriteJpegWithOrientation(const std::filesystem::path& path, uint16_t /*orientation*/) {
   const auto sample = std::filesystem::path(TEST_IMG_PATH) / "jpeg" / "tile_tests" / "test_img.jpg";
   if (std::filesystem::exists(sample)) {
@@ -622,7 +618,7 @@ TEST_F(ImageWriterTests, ExportWritesCurrentRatingMetadata) {
   ASSERT_GT(std::filesystem::file_size(dst_path), 0u);
 
   // Production APP1 rewrite stamps Rating (0x4746); verify by parsing the segment
-  // the same way viewers do, without Exiv2 MemIo (SEH on this toolchain).
+  // the same way viewers do.
   EXPECT_EQ(ReadExifRatingFromApp1(dst_path), 4) << DumpOiioAttrSummary(dst_path);
 }
 
@@ -1031,7 +1027,7 @@ TEST_F(ImageWriterTests, PngAndExrExportsCopySourceGpsWhenLocationIsIncluded) {
 }
 
 // OIIO writes no GPS IFD into TIFF files (and its reader reports none), so the TIFF export adds
-// the GPS IFD itself; Exiv2 reads it back.
+// the GPS IFD itself; ReadExifGpsTags reads it back.
 TEST_F(ImageWriterTests, TiffExportWritesSourceGpsIfd) {
   const auto src_path = temp_dir_ / "gps_tiff_source.jpg";
   const auto dst_path = temp_dir_ / "gps_exported.tif";

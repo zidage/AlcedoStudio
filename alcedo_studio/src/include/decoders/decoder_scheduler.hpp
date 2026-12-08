@@ -5,8 +5,6 @@
 #pragma once
 
 #include <cstddef>
-#include <exiv2/exif.hpp>
-#include <exiv2/image.hpp>
 #include <future>
 #include <memory>
 #include <opencv2/imgcodecs.hpp>

@@ -9,28 +9,34 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <ctime>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "image/dng_camera_matrix.hpp"
+#include "image/file_metadata.hpp"
 #include "image/image.hpp"
 #include "image/lens_identity_resolver.hpp"
 #include "image/raster_color_description.hpp"
+#include "support/exif_test_entries.hpp"
+#include "support/jpeg_metadata_segments.hpp"
 #include "support/non_raw_import_files.hpp"
 #include "utils/import/import_error_code.hpp"
 
 namespace alcedo {
 namespace {
+
+using test_support::AsciiEntry;
 
 auto RasterFixturePath(const char* name) -> std::filesystem::path {
   return std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / name;
@@ -87,18 +93,17 @@ class ScopedTimeZone {
   std::optional<std::string> previous_time_zone_;
 };
 
-/// EXIF `DateTimeOriginal` of the file as `YYYY-MM-DD HH:MM:SS`, read with Exiv2.
+/// EXIF `DateTimeOriginal` of the file as `YYYY-MM-DD HH:MM:SS`, read with ReadFileMetadata.
 auto ReadExifDateTimeOriginal(const std::filesystem::path& path) -> std::string {
-  auto exif_image = MetadataExtractor::ExtractEXIF(path);
-  if (!exif_image) {
+  const auto metadata = ReadFileMetadataFromFile(path);
+  if (!metadata.has_value()) {
     return {};
   }
-  const auto& exif_data = exif_image->exifData();
-  const auto  it        = exif_data.findKey(Exiv2::ExifKey("Exif.Photo.DateTimeOriginal"));
-  if (it == exif_data.end()) {
+  const ExifEntry* entry = metadata->exif.Find(ExifIfd::Exif, 0x9003);
+  if (entry == nullptr) {
     return {};
   }
-  std::string date_time = it->toString();
+  std::string date_time = entry->Text();
   if (date_time.size() >= 10) {
     date_time[4] = '-';
     date_time[7] = '-';
@@ -510,7 +515,7 @@ TEST(MetadataExtractorTest, XmpSidecarIsRejectedAsUnsupportedImportFormat) {
   const auto xmp_path = dir / "sidecar.xmp";
   const auto xml_path = dir / "sidecar.xml";
 
-  // Minimal packet Exiv2 recognizes as ImageType::xmp (metadata-only, 0x0).
+  // A complete XMP packet, as an XMP sidecar holds.
   constexpr const char* kXmpPacket =
       "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n"
       "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n"
@@ -591,20 +596,13 @@ TEST(MetadataExtractorTest, RasterFilesImportByContentWhateverTheExtension) {
   std::filesystem::remove_all(dir, ec);
 }
 
-// The vcpkg Exiv2 build has no XMP toolkit, so the rating comes from EXIF for RAW and raster
-// files alike.
 TEST(MetadataExtractorTest, RasterJpegKeepsIccDescriptionAndReadsRatingFromExif) {
   const auto dir = std::filesystem::temp_directory_path() / "alcedo_metadata_raster_rating";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const auto path = dir / "display_p3.jpg";
   std::filesystem::copy_file(RasterFixturePath("display_p3_icc_8bit.jpg"), path);
-  {
-    auto exiv = Exiv2::ImageFactory::open(path.string());
-    exiv->readMetadata();
-    exiv->exifData()["Exif.Image.Rating"] = static_cast<uint16_t>(4);
-    exiv->writeMetadata();
-  }
+  test_support::InsertJpegExifRating(path, 4);
 
   Image image(8, path, ImageType::DEFAULT);
   MetadataExtractor::ExtractEXIF_ToImage(path, image);
@@ -698,21 +696,21 @@ TEST(MetadataExtractorTest, RasterKeyIsOmittedFromRawImageMetadataJson) {
 // Issue #714: Panasonic writes the lens name only to its maker note (Exif.Panasonic.LensType),
 // not to Exif.Photo.LensModel.
 TEST(MetadataExtractorTest, ExifLensSourcesPreferPanasonicLensTypeOverPhotoLensModel) {
-  Exiv2::ExifData panasonic;
-  panasonic["Exif.Panasonic.LensType"] = std::string("LEICA DG 12-60/F2.8-4.0");
-  panasonic["Exif.Photo.LensModel"]    = std::string("Other lens name");
-  panasonic["Exif.Photo.LensMake"]     = std::string("Panasonic");
-  const LensIdentity from_maker_note   = LensIdentityResolver::FromExif(panasonic);
+  ExifData panasonic;
+  panasonic.Add(ExifIfd::PanasonicMakerNote, AsciiEntry(0x0051, "LEICA DG 12-60/F2.8-4.0"));
+  panasonic.Add(ExifIfd::Exif, AsciiEntry(0xA434, "Other lens name"));
+  panasonic.Add(ExifIfd::Exif, AsciiEntry(0xA433, "Panasonic"));
+  const LensIdentity from_maker_note = LensIdentityResolver::FromExif(panasonic);
   EXPECT_EQ(from_maker_note.model, "LEICA DG 12-60/F2.8-4.0");
   EXPECT_EQ(from_maker_note.make, "Panasonic");
 
-  Exiv2::ExifData standard;
-  standard["Exif.Photo.LensModel"] = std::string("FE 20-70mm F4 G");
+  ExifData standard;
+  standard.Add(ExifIfd::Exif, AsciiEntry(0xA434, "FE 20-70mm F4 G"));
   const LensIdentity from_standard = LensIdentityResolver::FromExif(standard);
   EXPECT_EQ(from_standard.model, "FE 20-70mm F4 G");
   EXPECT_TRUE(from_standard.make.empty());
 
-  EXPECT_TRUE(LensIdentityResolver::FromExif(Exiv2::ExifData{}).model.empty());
+  EXPECT_TRUE(LensIdentityResolver::FromExif(ExifData{}).model.empty());
 }
 
 // Issue #714: LibRaw reads no lens name from a DC-G9 RW2. The name is only in the Panasonic maker

@@ -755,7 +755,6 @@ class ThumbnailServiceTests : public ::testing::Test {
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     // Each test has its own directory, so the global scheduler's worker threads (which may
     // still hold the previous test's DB) do not block the current test.
     db_path_   = temp_dir_ / "project.db";

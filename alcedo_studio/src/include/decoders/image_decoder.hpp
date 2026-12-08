@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include <exiv2/exif.hpp>
-#include <exiv2/image.hpp>
 #include <filesystem>
 #include <future>
 #include <memory>

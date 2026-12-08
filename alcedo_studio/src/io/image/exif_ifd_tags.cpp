@@ -6,10 +6,12 @@
 
 #include <algorithm>
 #include <array>
-#include <exiv2/exiv2.hpp>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
+
+#include "image/file_metadata.hpp"
 
 namespace alcedo {
 namespace {
@@ -293,59 +295,38 @@ auto IsExifImageStructureTag(uint16_t tag) -> bool {
 }
 
 auto ReadExifIfdEntries(const std::filesystem::path& image_path) -> ExifIfdEntries {
-  // Read the bytes through std::filesystem so that paths outside the ANSI code page open on
-  // Windows; Exiv2 opens file names as narrow strings.
-  const std::vector<uint8_t> bytes = ReadFileBytes(image_path, "source");
-
-  ExifIfdEntries             entries;
+  std::optional<FileMetadata> metadata;
   try {
-    auto image =
-        Exiv2::ImageFactory::open(reinterpret_cast<const Exiv2::byte*>(bytes.data()), bytes.size());
-    image->readMetadata();
-    for (const auto& datum : image->exifData()) {
-      std::vector<ExifIfdTag>* target = nullptr;
-      switch (datum.ifdId()) {
-        case Exiv2::IfdId::ifd0Id:
-          target = &entries.ifd0_;
-          break;
-        case Exiv2::IfdId::exifId:
-          target = &entries.exif_;
-          break;
-        case Exiv2::IfdId::gpsId:
-          target = &entries.gps_;
-          break;
-        default:
-          continue;
-      }
-      const uint16_t tag_number = datum.tag();
+    metadata = ReadFileMetadataFromFile(image_path);
+  } catch (const FileMetadataError& error) {
+    throw std::runtime_error(std::string("cannot read the EXIF metadata of the source file: ") +
+                             error.what());
+  }
+  if (!metadata.has_value()) {
+    return {};  // A container that the reader does not know has no EXIF entries to copy.
+  }
+
+  ExifIfdEntries entries;
+  const auto     copy_entries = [&metadata](ExifIfd ifd, std::vector<ExifIfdTag>& target) {
+    for (const auto& entry : metadata->exif.Entries(ifd)) {
+      const uint16_t tag_number = entry.Tag();
       if (tag_number == kExifIfdTag || tag_number == kGpsIfdTag || tag_number == kInteropIfdTag ||
           tag_number == kSubIfdsTag) {
         continue;  // IFD pointers: their offsets belong to the source file.
       }
-      const auto     type      = static_cast<uint16_t>(datum.typeId());
-      const uint32_t type_size = ExifTiffTypeSize(type);
-      const size_t   size      = datum.size();
-      if (type_size == 0 || size == 0 || size % type_size != 0) {
+      const uint32_t type_size = ExifTiffTypeSize(entry.Type());
+      if (type_size == 0 || entry.Count() == 0) {
         continue;
       }
-      ExifIfdTag tag;
-      tag.tag_  = tag_number;
-      tag.type_ = type;
-      tag.value_.resize(size);
-      datum.copy(tag.value_.data(), Exiv2::littleEndian);
-      tag.count_ = static_cast<uint32_t>(size / type_size);
-      target->push_back(std::move(tag));
+      target.push_back(ExifIfdTag{.tag_   = tag_number,
+                                      .type_  = entry.Type(),
+                                      .count_ = entry.Count(),
+                                      .value_ = entry.LittleEndianValueBytes()});
     }
-  } catch (const Exiv2::Error& error) {
-    // Exiv2 reports an unknown container (for example CR3 in a build without BMFF support) with
-    // either code; such a file has no EXIF entries that Exiv2 can read.
-    if (error.code() == Exiv2::ErrorCode::kerFileContainsUnknownImageType ||
-        error.code() == Exiv2::ErrorCode::kerMemoryContainsUnknownImageType) {
-      return {};
-    }
-    throw std::runtime_error(std::string("cannot read the EXIF metadata of the source file: ") +
-                             error.what());
-  }
+  };
+  copy_entries(ExifIfd::Ifd0, entries.ifd0_);
+  copy_entries(ExifIfd::Exif, entries.exif_);
+  copy_entries(ExifIfd::Gps, entries.gps_);
   entries.ifd0_ = SortedByTag(std::move(entries.ifd0_));
   entries.exif_ = SortedByTag(std::move(entries.exif_));
   entries.gps_  = SortedByTag(std::move(entries.gps_));

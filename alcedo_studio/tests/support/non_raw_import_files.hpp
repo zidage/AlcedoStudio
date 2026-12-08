@@ -6,8 +6,8 @@
 // (library_search_and_project_size_plan.md, Phase S1, Decision D2a).
 //
 // Each writer produces a file that a real reader recognizes as its format: OpenImageIO
-// encodes the JPEG and TIFF rasters, the XMP packet is one Exiv2 opens as an XMP sidecar,
-// and the QuickTime file starts with a valid `ftyp` box. Consumers must link
+// encodes the JPEG and TIFF rasters, the XMP sidecar is a complete XMP packet, and the
+// QuickTime file starts with a valid `ftyp` box. Consumers must link
 // OpenImageIO::OpenImageIO.
 
 #pragma once
@@ -54,7 +54,7 @@ inline void WriteRgbRaster(const std::filesystem::path& path, std::string_view f
   std::filesystem::rename(encode_path, path);
 }
 
-/// Write an XMP sidecar packet that Exiv2 opens as ImageType::xmp.
+/// Write an XMP sidecar: a complete XMP packet with an `xmp:Rating` property.
 inline void WriteXmpSidecar(const std::filesystem::path& path) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   out << "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n"

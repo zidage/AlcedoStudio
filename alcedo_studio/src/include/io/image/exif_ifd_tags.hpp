@@ -41,11 +41,11 @@ auto IsExifImageStructureTag(uint16_t tag) -> bool;
 /**
  * @brief Read the entries of IFD0, the EXIF IFD, and the GPS IFD of an image file.
  *
- * Reads any container that Exiv2 reads (TIFF-based RAW files, JPEG, DNG, CR3, HEIF, ...). The
- * entries are returned sorted by tag number with their file types and values unchanged. The IFD
- * pointer entries are not returned.
+ * Reads any container that ReadFileMetadata reads (TIFF-based RAW files, DNG, RW2, RAF, CR3,
+ * JPEG, PNG). The entries are returned sorted by tag number with their file types and values
+ * unchanged, in little-endian byte order. The IFD pointer entries are not returned.
  *
- * @return The entries; empty lists when Exiv2 does not know the container.
+ * @return The entries; empty lists when ReadFileMetadata does not know the container.
  * @throws std::runtime_error when the file cannot be read or its metadata is invalid.
  */
 auto ReadExifIfdEntries(const std::filesystem::path& image_path) -> ExifIfdEntries;

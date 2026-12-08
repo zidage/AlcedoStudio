@@ -4,8 +4,7 @@
 
 #include "image/lens_identity_resolver.hpp"
 
-#include <exiv2/image.hpp>
-#include <exiv2/tags.hpp>
+#include <optional>
 #include <string>
 
 #include "metadata_values.hpp"
@@ -18,18 +17,22 @@ using metadata_detail::ResolveNikonLensModel;
 using metadata_detail::TrimAscii;
 using metadata_detail::TrimTrailingZeroPadded;
 
-/// Text of the EXIF tag @p key without leading and trailing spaces, or empty when the tag is
+constexpr uint16_t kLensMakeTag          = 0xA433;
+constexpr uint16_t kLensModelTag         = 0xA434;
+constexpr uint16_t kPanasonicLensTypeTag = 0x0051;
+
+/// Text of the tag @p tag of @p ifd without leading and trailing spaces, or empty when the tag is
 /// absent.
-auto ExifText(const Exiv2::ExifData& exif_data, const char* key) -> std::string {
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
+auto               ExifText(const ExifData& exif_data, ExifIfd ifd, uint16_t tag) -> std::string {
+  const ExifEntry* entry = exif_data.Find(ifd, tag);
+  if (entry == nullptr) {
     return {};
   }
-  return TrimAscii(it->toString());
+  return TrimAscii(entry->Text());
 }
 
 /// Fill each name of @p lens that is still empty from the EXIF sources.
-void FillFromExif(const Exiv2::ExifData& exif_data, LensIdentity& lens) {
+void FillFromExif(const ExifData& exif_data, LensIdentity& lens) {
   const LensIdentity exif_lens = LensIdentityResolver::FromExif(exif_data);
   if (lens.make.empty()) {
     lens.make = exif_lens.make;
@@ -39,10 +42,11 @@ void FillFromExif(const Exiv2::ExifData& exif_data, LensIdentity& lens) {
   }
 }
 
-/// Fill the empty names of @p lens from the EXIF that Exiv2 reads from @p exif_image.
-void FillFromExifImage(Exiv2::Image& exif_image, LensIdentity& lens) {
-  exif_image.readMetadata();
-  FillFromExif(exif_image.exifData(), lens);
+/// Fill the empty names of @p lens from @p metadata, when the container is known.
+void FillFromFileMetadata(const std::optional<FileMetadata>& metadata, LensIdentity& lens) {
+  if (metadata.has_value()) {
+    FillFromExif(metadata->exif, lens);
+  }
 }
 }  // namespace
 
@@ -74,12 +78,7 @@ auto LensIdentityResolver::Resolve(const LibRaw&                raw_processor,
   if (!lens.model.empty()) {
     return lens;
   }
-  const std::string path_text = image_path.string();
-  if (Exiv2::ImageFactory::getType(path_text) == Exiv2::ImageType::none) {
-    return lens;
-  }
-  const auto exif_image = Exiv2::ImageFactory::open(path_text);
-  FillFromExifImage(*exif_image, lens);
+  FillFromFileMetadata(ReadFileMetadataFromFile(image_path), lens);
   return lens;
 }
 
@@ -89,28 +88,23 @@ auto LensIdentityResolver::Resolve(const LibRaw& raw_processor, std::span<const 
   if (!lens.model.empty() || encoded.empty()) {
     return lens;
   }
-  const auto* data = reinterpret_cast<const Exiv2::byte*>(encoded.data());
-  if (Exiv2::ImageFactory::getType(data, encoded.size()) == Exiv2::ImageType::none) {
-    return lens;
-  }
-  const auto exif_image = Exiv2::ImageFactory::open(data, encoded.size());
-  FillFromExifImage(*exif_image, lens);
+  FillFromFileMetadata(ReadFileMetadata(encoded), lens);
   return lens;
 }
 
-auto LensIdentityResolver::Resolve(const LibRaw& raw_processor, const Exiv2::ExifData& exif_data)
+auto LensIdentityResolver::Resolve(const LibRaw& raw_processor, const ExifData& exif_data)
     -> LensIdentity {
   LensIdentity lens = FromLibRaw(raw_processor);
   FillFromExif(exif_data, lens);
   return lens;
 }
 
-auto LensIdentityResolver::FromExif(const Exiv2::ExifData& exif_data) -> LensIdentity {
+auto LensIdentityResolver::FromExif(const ExifData& exif_data) -> LensIdentity {
   LensIdentity lens;
-  lens.make  = ExifText(exif_data, "Exif.Photo.LensMake");
-  lens.model = ExifText(exif_data, "Exif.Panasonic.LensType");
+  lens.make  = ExifText(exif_data, ExifIfd::Exif, kLensMakeTag);
+  lens.model = ExifText(exif_data, ExifIfd::PanasonicMakerNote, kPanasonicLensTypeTag);
   if (lens.model.empty()) {
-    lens.model = ExifText(exif_data, "Exif.Photo.LensModel");
+    lens.model = ExifText(exif_data, ExifIfd::Exif, kLensModelTag);
   }
   return lens;
 }

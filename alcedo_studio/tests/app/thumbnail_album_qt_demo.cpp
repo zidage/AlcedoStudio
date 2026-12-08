@@ -1354,8 +1354,6 @@ class AlbumWidget final : public QWidget {
 }  // namespace alcedo
 
 int main(int argc, char** argv) {
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
-
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
       Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 

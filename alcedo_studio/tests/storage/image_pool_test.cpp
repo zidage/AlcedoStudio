@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <exception>
-#include <exiv2/exif.hpp>
 #include <memory>
 #include <random>
 #include <vector>

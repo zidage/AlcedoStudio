@@ -719,8 +719,8 @@ auto RawInputLoader::LoadEncoded(std::span<const std::byte> encoded, DecodeRes d
                        encoded.size()) != LIBRAW_SUCCESS) {
     throw std::runtime_error("RawInputLoader::LoadEncoded: LibRaw open_buffer failed");
   }
-  // open_buffer has parsed the lens fields. Exiv2 reads the buffer only when LibRaw has no lens
-  // name, before unpack allocates the sensor data.
+  // open_buffer has parsed the lens fields. The EXIF of the buffer is read only when LibRaw has no
+  // lens name, before unpack allocates the sensor data.
   const LensIdentity lens = LensIdentityResolver::Resolve(*raw, encoded);
   if (libraw_guard::Unpack(*raw) != LIBRAW_SUCCESS) {
     raw->recycle();

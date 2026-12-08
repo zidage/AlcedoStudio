@@ -48,18 +48,18 @@ auto PopulateDisplayDimensionsFromOiio(const image_path_t& image_path, ExifDispl
 }  // namespace
 
 auto ExtractDngMetadataToImageFast(const image_path_t& image_path, Image& image) -> bool {
-  Exiv2::Image::UniquePtr exif_image;
+  FileMetadata metadata;
   try {
-    exif_image = MetadataExtractor::ExtractEXIF(image_path);
-  } catch (...) {
+    metadata = ReadDngFileMetadata(image_path);
+  } catch (const FileMetadataError&) {
     return false;
   }
 
-  if (!exif_image || exif_image->exifData().empty()) {
+  if (metadata.exif.Empty()) {
     return false;
   }
 
-  ExifDisplayMetaData    display = MetadataExtractor::EXIFToDisplayMetaData(exif_image);
+  ExifDisplayMetaData    display = MetadataExtractor::DisplayMetadataFromFileMetadata(metadata);
   RawRuntimeColorContext ctx{};
 
   // LibRaw open_file is cheap and preserves the same camera/model strings
@@ -77,13 +77,12 @@ auto ExtractDngMetadataToImageFast(const image_path_t& image_path, Image& image)
     return false;
   }
   PopulateDngMetadataHintFromOpenLibRaw(
-      *raw_processor, LensIdentityResolver::Resolve(*raw_processor, exif_image->exifData()),
-      display, ctx);
+      *raw_processor, LensIdentityResolver::Resolve(*raw_processor, metadata.exif), display, ctx);
   raw_processor->recycle();
 
   MergeMetadataHint(&display, ctx);
 
-  PopulateDngColorMetadataFromExif(exif_image->exifData(), ctx);
+  PopulateDngColorMetadataFromExif(metadata.exif, ctx);
   if (!ctx.color_matrices_valid_) {
     ctx.color_matrices_valid_ = LookupCameraColorMatrices(ctx.camera_make_, ctx.camera_model_,
                                                           ctx.color_matrix_1_, ctx.color_matrix_2_);
@@ -113,7 +112,7 @@ auto ExtractDngMetadataToImageFast(const image_path_t& image_path, Image& image)
   display.focal_35mm_         = ctx.focal_35mm_mm_;
 
   if (display.width_ == 0 || display.height_ == 0) {
-    // Exiv2 often reports the embedded preview dimensions for DNG. Use OIIO
+    // The IFD0 of a DNG often holds the preview dimensions. Use OIIO
     // only as a last-resort size probe if LibRaw open_file did not expose it.
     PopulateDisplayDimensionsFromOiio(image_path, display);
   }

@@ -6,8 +6,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <exiv2/exif.hpp>
-#include <exiv2/exiv2.hpp>
 #include <json.hpp>
 #include <optional>
 #include <stdexcept>
@@ -15,6 +13,7 @@
 #include "decoders/processor/raw_color_context.hpp"
 #include "image.hpp"
 #include "image/dng_color_profile.hpp"
+#include "image/file_metadata.hpp"
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 #include "utils/import/import_error_code.hpp"
@@ -48,41 +47,17 @@ class MetadataExtractionError : public std::runtime_error {
 
 class MetadataExtractor {
  public:
-  /**
-   * @brief Extract EXIF metadata from image file
-   *
-   * @param image_path
-   * @return Exiv2::Image::UniquePtr
-   */
-  static auto ExtractEXIF(const image_path_t& image_path) -> Exiv2::Image::UniquePtr;
-  static auto ExtractEXIFFromBuffer(const uint8_t* buffer, size_t size) -> Exiv2::Image::UniquePtr;
-
-  /**
-   * @brief Convert EXIF data to JSON format
-   *
-   * @param exif_data
-   * @return nlohmann::json
-   */
-  static auto EXIFToJSON(const Exiv2::Image::UniquePtr& exif_data) -> nlohmann::json;
-
-  /**
-   * @brief Convert EXIF data to display-friendly format
-   *
-   * @param exif_data
-   * @return ExifDisplayMetaData
-   */
-  static auto EXIFToDisplayMetaData(const Exiv2::Image::UniquePtr& exif_data)
-      -> ExifDisplayMetaData;
-  static auto BufferToDisplayMetaData(const uint8_t* buffer, size_t size) -> ExifDisplayMetaData;
+  /// Display values of @p metadata: camera, lens, exposure, size, capture time and rating.
+  static auto DisplayMetadataFromFileMetadata(const FileMetadata& metadata) -> ExifDisplayMetaData;
 
   /**
    * @brief Detect Ultra HDR / HDR gain-map / Rec.2100 markers for album badges.
    *
-   * Prefer the open Exiv2 image when available so XMP gain-map tags are checked
-   * without a second file open; the path is still used for OIIO/signature probes.
+   * Checks the XMP properties of @p metadata when given, so the file is not read again for them;
+   * the path is still used for the OpenImageIO and signature probes.
    */
   static auto DetectHdrDisplayMetadata(const image_path_t& image_path,
-                                       const Exiv2::Image* exif_image = nullptr) -> bool;
+                                       const FileMetadata* metadata = nullptr) -> bool;
 
   /**
    * @brief Import-time metadata read: populate @p image from a RAW or raster file.
@@ -123,9 +98,9 @@ class MetadataExtractor {
   /**
    * @brief Extract metadata from a raw file using libraw and populate the Image with
    *        both display metadata (ExifDisplayMetaData) and raw color context
-   *        (RawRuntimeColorContext). This replaces the Exiv2-based extraction for raw
-   *        files, providing better lens ID resolution (e.g. Nikon) and all data
-   *        needed for color temperature and lens calibration operators.
+   *        (RawRuntimeColorContext), with the lens ID resolution of LensIdentityResolver
+   *        (e.g. Nikon) and all data needed for color temperature and lens calibration
+   *        operators.
    *
    * @param image_path Path to the raw image file
    * @param image      Image object to populate

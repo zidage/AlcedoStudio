@@ -22,7 +22,6 @@
 #include <QTimer>
 #include <algorithm>
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -151,7 +150,7 @@ inline auto PathsToQStringList(const std::vector<std::filesystem::path>& paths) 
 /// Base fixture for all ApplicationModuleHost tests.
 ///
 /// Creates an isolated temp directory per test, initialises global singletons
-/// (operator registry, Exiv2, clock), and cleans up on tear-down.
+/// (operator registry, clock), and cleans up on tear-down.
 class ApplicationModuleHostTestFixture : public ::testing::Test {
  protected:
   std::filesystem::path temp_dir_;   ///< Per-test temp directory.
@@ -160,7 +159,6 @@ class ApplicationModuleHostTestFixture : public ::testing::Test {
 
   void                  SetUp() override {
     alcedo::TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     // Create a unique temp directory for each test.
     temp_dir_ = std::filesystem::temp_directory_path() /

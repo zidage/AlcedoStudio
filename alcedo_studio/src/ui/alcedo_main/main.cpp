@@ -29,7 +29,6 @@
 
 #include <QuickQanava>
 
-#include <exiv2/error.hpp>
 #include <clocale>
 #include <cstdio>
 #include <memory>
@@ -41,7 +40,6 @@
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "alcedo_version.hpp"
 #include "automation/automation_session_file.hpp"
-#include "image/exiv2_xmp_toolkit_scope.hpp"
 #include "ui/alcedo_main/application_module_qml_types.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
@@ -260,13 +258,6 @@ int main(int argc, char* argv[]) {
   QQuickWindow::setGraphicsApi(alcedo::editor_rhi::EditorQtGraphicsApi());
 
   alcedo::TimeProvider::Refresh();
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::error);
-  // Thumbnail and import workers read XMP in parallel; the toolkit must start before they do.
-  const alcedo::Exiv2XmpToolkitScope xmp_toolkit;
-  if (!xmp_toolkit.initialized()) {
-    qCCritical(alcedo::diag::appLog, "The Exiv2 XMP toolkit cannot be initialized");
-    return 1;
-  }
 
   QApplication app(argc, argv);
   // QApplication applies the user's locale on macOS and Linux (setlocale(LC_ALL, "")). Keep

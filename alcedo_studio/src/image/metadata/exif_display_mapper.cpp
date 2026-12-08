@@ -4,14 +4,38 @@
 
 #include "exif_display_mapper.hpp"
 
+#include <charconv>
+#include <cmath>
 #include <cstdint>
-#include <exiv2/xmp_exiv2.hpp>
+#include <cstdlib>
 #include <optional>
-
-#include "metadata_values.hpp"
+#include <string>
+#include <utility>
 
 namespace alcedo::metadata_detail {
 namespace {
+// IFD0 tags.
+constexpr uint16_t kImageWidthTag            = 0x0100;
+constexpr uint16_t kImageLengthTag           = 0x0101;
+constexpr uint16_t kMakeTag                  = 0x010F;
+constexpr uint16_t kModelTag                 = 0x0110;
+constexpr uint16_t kDateTimeTag              = 0x0132;
+constexpr uint16_t kRatingTag                = 0x4746;
+// EXIF tags. ShutterSpeedValue is also a TIFF/EP tag of IFD0.
+constexpr uint16_t kExposureTimeTag          = 0x829A;
+constexpr uint16_t kFNumberTag               = 0x829D;
+constexpr uint16_t kIsoSpeedRatingsTag       = 0x8827;
+constexpr uint16_t kIsoSpeedTag              = 0x8833;
+constexpr uint16_t kDateTimeOriginalTag      = 0x9003;
+constexpr uint16_t kShutterSpeedValueTag     = 0x9201;
+constexpr uint16_t kSubjectDistanceTag       = 0x9206;
+constexpr uint16_t kFocalLengthTag           = 0x920A;
+constexpr uint16_t kPixelXDimensionTag       = 0xA002;
+constexpr uint16_t kPixelYDimensionTag       = 0xA003;
+constexpr uint16_t kFocalLengthIn35mmFilmTag = 0xA405;
+constexpr uint16_t kLensMakeTag              = 0xA433;
+constexpr uint16_t kLensModelTag             = 0xA434;
+
 auto ReadRatingValue(int64_t rating) -> int {
   if (rating < ExifDisplayMetaData::kMinRating || rating > ExifDisplayMetaData::kMaxRating) {
     return ExifDisplayMetaData::kMinRating;
@@ -19,96 +43,154 @@ auto ReadRatingValue(int64_t rating) -> int {
   return static_cast<int>(rating);
 }
 
-auto ReadRatingFromXmp(const Exiv2::XmpData& xmp_data) -> std::optional<int> {
-  const auto it = xmp_data.findKey(Exiv2::XmpKey("Xmp.xmp.Rating"));
-  if (it == xmp_data.end()) {
+/// Integer of the XMP text @p text; a decimal value is truncated.
+auto ParseXmpInteger(const std::string& text) -> std::optional<int64_t> {
+  int64_t     value = 0;
+  const auto* begin = text.data();
+  const auto* end   = text.data() + text.size();
+  if (const auto [ptr, error] = std::from_chars(begin, end, value);
+      error == std::errc{} && ptr == end) {
+    return value;
+  }
+  char*        parsed_end = nullptr;
+  const double number     = std::strtod(text.c_str(), &parsed_end);
+  if (parsed_end == text.c_str() || !std::isfinite(number)) {
     return std::nullopt;
   }
-  return ReadRatingValue(it->toInt64());
+  return static_cast<int64_t>(number);
 }
 
-auto ReadRatingFromExif(const Exiv2::ExifData& exif_data) -> std::optional<int> {
-  const auto it = exif_data.findKey(Exiv2::ExifKey("Exif.Image.Rating"));
-  if (it == exif_data.end()) {
+auto ReadRatingFromXmp(const FileMetadata& metadata) -> std::optional<int> {
+  const XmpProperty* rating = FindXmpProperty(metadata.xmp, kXmpBasicNamespace, "Rating");
+  if (rating == nullptr) {
     return std::nullopt;
   }
-  return ReadRatingValue(it->toInt64());
+  const auto value = ParseXmpInteger(rating->value);
+  if (!value.has_value()) {
+    return std::nullopt;
+  }
+  return ReadRatingValue(*value);
+}
+
+auto ReadRatingFromExif(const ExifData& exif_data) -> std::optional<int> {
+  const ExifEntry* entry = exif_data.Find(ExifIfd::Ifd0, kRatingTag);
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  const auto value = entry->Integer();
+  if (!value.has_value()) {
+    return std::nullopt;
+  }
+  return ReadRatingValue(*value);
+}
+
+auto Text(const ExifData& exif_data, ExifIfd ifd, uint16_t tag) -> std::optional<std::string> {
+  const ExifEntry* entry = exif_data.Find(ifd, tag);
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  return entry->Text();
+}
+
+auto Number(const ExifData& exif_data, ExifIfd ifd, uint16_t tag) -> std::optional<double> {
+  const ExifEntry* entry = exif_data.Find(ifd, tag);
+  return entry == nullptr ? std::nullopt : entry->Number();
+}
+
+auto Rational(const ExifData& exif_data, ExifIfd ifd, uint16_t tag)
+    -> std::optional<std::pair<int, int>> {
+  const ExifEntry* entry = exif_data.Find(ifd, tag);
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  const auto rational = entry->Rational();
+  if (!rational.has_value()) {
+    return std::nullopt;
+  }
+  return std::pair<int, int>{static_cast<int>(rational->first), static_cast<int>(rational->second)};
+}
+
+auto Unsigned(const ExifData& exif_data, ExifIfd ifd, uint16_t tag) -> std::optional<uint32_t> {
+  const ExifEntry* entry = exif_data.Find(ifd, tag);
+  if (entry == nullptr) {
+    return std::nullopt;
+  }
+  const auto value = entry->Integer();
+  if (!value.has_value() || *value < 0) {
+    return std::nullopt;
+  }
+  return static_cast<uint32_t>(*value);
 }
 }  // namespace
 
-void GetDisplayMetadataFromExif(Exiv2::ExifData& exif_data, ExifDisplayMetaData& display_metadata) {
-  if (exif_data.empty()) {
+void GetDisplayMetadataFromExif(const ExifData& exif_data, ExifDisplayMetaData& display_metadata) {
+  if (exif_data.Empty()) {
     return;
   }
-  const auto find_key = [&exif_data](const char* key) {
-    return exif_data.findKey(Exiv2::ExifKey(key));
-  };
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Image.Make")) != exif_data.end()) {
-    display_metadata.make_ = exif_data["Exif.Image.Make"].toString();
+  if (auto make = Text(exif_data, ExifIfd::Ifd0, kMakeTag)) {
+    display_metadata.make_ = std::move(*make);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Image.Model")) != exif_data.end()) {
-    display_metadata.model_ = exif_data["Exif.Image.Model"].toString();
+  if (auto model = Text(exif_data, ExifIfd::Ifd0, kModelTag)) {
+    display_metadata.model_ = std::move(*model);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.LensModel")) != exif_data.end()) {
-    display_metadata.lens_ = exif_data["Exif.Photo.LensModel"].toString();
+  if (auto lens = Text(exif_data, ExifIfd::Exif, kLensModelTag)) {
+    display_metadata.lens_ = std::move(*lens);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.LensMake")) != exif_data.end()) {
-    display_metadata.lens_make_ = exif_data["Exif.Photo.LensMake"].toString();
+  if (auto lens_make = Text(exif_data, ExifIfd::Exif, kLensMakeTag)) {
+    display_metadata.lens_make_ = std::move(*lens_make);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.FNumber")) != exif_data.end()) {
-    display_metadata.aperture_ = RationalToFloat(exif_data["Exif.Photo.FNumber"].toRational());
+  if (const auto aperture = Number(exif_data, ExifIfd::Exif, kFNumberTag)) {
+    display_metadata.aperture_ = static_cast<float>(*aperture);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.FocalLength")) != exif_data.end()) {
-    display_metadata.focal_ = RationalToFloat(exif_data["Exif.Photo.FocalLength"].toRational());
+  if (const auto focal = Number(exif_data, ExifIfd::Exif, kFocalLengthTag)) {
+    display_metadata.focal_ = static_cast<float>(*focal);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.FocalLengthIn35mmFilm")) != exif_data.end()) {
-    display_metadata.focal_35mm_ =
-        static_cast<float>(exif_data["Exif.Photo.FocalLengthIn35mmFilm"].toInt64());
+  if (const auto focal_35mm = Number(exif_data, ExifIfd::Exif, kFocalLengthIn35mmFilmTag)) {
+    display_metadata.focal_35mm_ = static_cast<float>(*focal_35mm);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.SubjectDistance")) != exif_data.end()) {
-    display_metadata.focus_distance_m_ =
-        RationalToFloat(exif_data["Exif.Photo.SubjectDistance"].toRational());
+  if (const auto distance = Number(exif_data, ExifIfd::Exif, kSubjectDistanceTag)) {
+    display_metadata.focus_distance_m_ = static_cast<float>(*distance);
   }
-  if (exif_data.findKey(Exiv2::ExifKey("Exif.Photo.ISOSpeedRatings")) != exif_data.end()) {
-    display_metadata.iso_ = exif_data["Exif.Photo.ISOSpeedRatings"].toInt64();
-  } else if (find_key("Exif.Photo.ISOSpeed") != exif_data.end()) {
-    display_metadata.iso_ = exif_data["Exif.Photo.ISOSpeed"].toInt64();
+  if (const auto iso = Unsigned(exif_data, ExifIfd::Exif, kIsoSpeedRatingsTag)) {
+    display_metadata.iso_ = *iso;
+  } else if (const auto iso_speed = Unsigned(exif_data, ExifIfd::Exif, kIsoSpeedTag)) {
+    display_metadata.iso_ = *iso_speed;
   }
-  if (find_key("Exif.Photo.ExposureTime") != exif_data.end()) {
-    display_metadata.shutter_speed_ = exif_data["Exif.Photo.ExposureTime"].toRational();
-  } else if (find_key("Exif.Photo.ShutterSpeedValue") != exif_data.end()) {
-    display_metadata.shutter_speed_ = exif_data["Exif.Photo.ShutterSpeedValue"].toRational();
-  } else if (find_key("Exif.Image.ShutterSpeedValue") != exif_data.end()) {
-    display_metadata.shutter_speed_ = exif_data["Exif.Image.ShutterSpeedValue"].toRational();
+  if (const auto exposure = Rational(exif_data, ExifIfd::Exif, kExposureTimeTag)) {
+    display_metadata.shutter_speed_ = *exposure;
+  } else if (const auto shutter = Rational(exif_data, ExifIfd::Exif, kShutterSpeedValueTag)) {
+    display_metadata.shutter_speed_ = *shutter;
+  } else if (const auto ifd0_shutter = Rational(exif_data, ExifIfd::Ifd0, kShutterSpeedValueTag)) {
+    display_metadata.shutter_speed_ = *ifd0_shutter;
   }
-  if (find_key("Exif.Photo.PixelYDimension") != exif_data.end()) {
-    display_metadata.height_ = exif_data["Exif.Photo.PixelYDimension"].toUint32();
-  } else if (exif_data.findKey(Exiv2::ExifKey("Exif.Image.ImageLength")) != exif_data.end()) {
-    display_metadata.height_ = exif_data["Exif.Image.ImageLength"].toUint32();
+  if (const auto height = Unsigned(exif_data, ExifIfd::Exif, kPixelYDimensionTag)) {
+    display_metadata.height_ = *height;
+  } else if (const auto length = Unsigned(exif_data, ExifIfd::Ifd0, kImageLengthTag)) {
+    display_metadata.height_ = *length;
   }
-  if (find_key("Exif.Photo.PixelXDimension") != exif_data.end()) {
-    display_metadata.width_ = exif_data["Exif.Photo.PixelXDimension"].toUint32();
-  } else if (exif_data.findKey(Exiv2::ExifKey("Exif.Image.ImageWidth")) != exif_data.end()) {
-    display_metadata.width_ = exif_data["Exif.Image.ImageWidth"].toUint32();
+  if (const auto width = Unsigned(exif_data, ExifIfd::Exif, kPixelXDimensionTag)) {
+    display_metadata.width_ = *width;
+  } else if (const auto image_width = Unsigned(exif_data, ExifIfd::Ifd0, kImageWidthTag)) {
+    display_metadata.width_ = *image_width;
   }
-  if (find_key("Exif.Photo.DateTimeOriginal") != exif_data.end()) {
-    display_metadata.date_time_str_ = exif_data["Exif.Photo.DateTimeOriginal"].toString();
-  } else if (exif_data.findKey(Exiv2::ExifKey("Exif.Image.DateTime")) != exif_data.end()) {
-    display_metadata.date_time_str_ = exif_data["Exif.Image.DateTime"].toString();
+  if (auto original = Text(exif_data, ExifIfd::Exif, kDateTimeOriginalTag)) {
+    display_metadata.date_time_str_ = std::move(*original);
+  } else if (auto date_time = Text(exif_data, ExifIfd::Ifd0, kDateTimeTag)) {
+    display_metadata.date_time_str_ = std::move(*date_time);
   }
   if (display_metadata.date_time_str_.size() >= 10) {
-    display_metadata.date_time_str_[4] =
-        '-';  // Change from "YYYY:MM:DD HH:MM:SS" to "YYYY-MM-DD HH:MM:SS"
+    // "YYYY:MM:DD HH:MM:SS" to "YYYY-MM-DD HH:MM:SS".
+    display_metadata.date_time_str_[4] = '-';
     display_metadata.date_time_str_[7] = '-';
   }
 }
 
-void PopulateStandardRating(const Exiv2::Image& exif_image, ExifDisplayMetaData& display_metadata) {
-  if (const auto xmp_rating = ReadRatingFromXmp(exif_image.xmpData()); xmp_rating.has_value()) {
+void PopulateStandardRating(const FileMetadata& metadata, ExifDisplayMetaData& display_metadata) {
+  if (const auto xmp_rating = ReadRatingFromXmp(metadata); xmp_rating.has_value()) {
     display_metadata.rating_ = *xmp_rating;
     return;
   }
-  if (const auto exif_rating = ReadRatingFromExif(exif_image.exifData()); exif_rating.has_value()) {
+  if (const auto exif_rating = ReadRatingFromExif(metadata.exif); exif_rating.has_value()) {
     display_metadata.rating_ = *exif_rating;
   }
 }

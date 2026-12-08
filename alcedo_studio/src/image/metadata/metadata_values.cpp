@@ -12,13 +12,6 @@
 
 namespace alcedo::metadata_detail {
 
-auto RationalToFloat(const Exiv2::Rational& value) -> float {
-  if (value.second == 0) {
-    return 0.0f;
-  }
-  return static_cast<float>(value.first) / static_cast<float>(value.second);
-}
-
 auto IsFinitePositive(float value) -> bool { return std::isfinite(value) && value > 0.0f; }
 
 auto TrimTrailingZeroPadded(const char* s, size_t max_len) -> std::string {

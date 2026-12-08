@@ -22,7 +22,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -165,7 +164,6 @@ TEST(ImportThroughputBenchmark, ImportsFoldersAndReportsStepTimings) {
     GTEST_SKIP() << "ALCEDO_IMPORT_BENCH_DIRS is not set";
   }
   TimeProvider::Refresh();
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
   const auto work_dir = temp_dir.Path() / "alcedo_import_benchmark";
   std::filesystem::remove_all(work_dir);
@@ -255,7 +253,6 @@ TEST(ImportThroughputBenchmark, ReportsSequentialPerStepCost) {
     GTEST_SKIP() << "ALCEDO_IMPORT_BENCH_DIRS is not set";
   }
   TimeProvider::Refresh();
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   size_t sample = 40;
   if (const char* raw = std::getenv("ALCEDO_IMPORT_BENCH_SAMPLE")) {
     sample = static_cast<size_t>(std::max(1, std::atoi(raw)));
@@ -370,7 +367,6 @@ TEST(ImportThroughputBenchmark, MappedDngGeometryMatchesWholeFileRead) {
   if (folders.empty()) {
     GTEST_SKIP() << "ALCEDO_IMPORT_BENCH_DIRS is not set";
   }
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   size_t compared = 0;
   size_t warp     = 0;
   for (const auto& folder : folders) {
@@ -414,7 +410,6 @@ TEST(ImportThroughputBenchmark, MappedDngGeometryMatchesWholeFileRead) {
 TEST(ImportThroughputBenchmark, OpensProjectAndReportsStepTimings) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   const auto work_dir = temp_dir.Path() / "alcedo_open_benchmark";
   std::filesystem::remove_all(work_dir);
   std::filesystem::create_directories(work_dir);
@@ -572,7 +567,6 @@ TEST(ImportThroughputBenchmark, ReportsFirstPageThumbnailTimings) {
     request_count = static_cast<size_t>(std::max(1, std::atoi(raw)));
   }
   TimeProvider::Refresh();
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   const auto work_dir = temp_dir.Path() / "alcedo_thumbnail_benchmark";
   std::filesystem::remove_all(work_dir);
   std::filesystem::create_directories(work_dir);

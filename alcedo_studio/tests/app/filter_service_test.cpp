@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -183,7 +182,6 @@ class FilterServiceTests : public ::testing::Test {
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";

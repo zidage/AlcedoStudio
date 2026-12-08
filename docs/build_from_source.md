@@ -126,7 +126,7 @@ driver must give Vulkan 1.3; check `vulkaninfo --summary` before you start the
 app. A start without a usable Vulkan device ends with an error dialog.
 
 Install the development packages for Qt 6 (including private GUI headers and
-ShaderTools), OpenCV, Eigen, Exiv2, OpenImageIO, OpenColorIO, DuckDB, LittleCMS2,
+ShaderTools), OpenCV, Eigen, OpenImageIO, OpenColorIO, DuckDB, LittleCMS2,
 xxHash, highway, LibArchive, libjpeg-turbo, GLib, and OpenMP, and the Vulkan
 packages of the distribution: volk, the Vulkan headers, the Vulkan loader, and
 spirv-tools. Use CMake, Ninja, and a C++20 compiler. The project builds Lensfun
@@ -162,7 +162,7 @@ Install dependencies:
 安装依赖：
 
 ```bash
-brew install cmake ninja qt opencv opencolorio duckdb exiv2 glib libraw little-cms2 highway openimageio pkg-config xxhash eigen libomp libarchive
+brew install cmake ninja qt opencv opencolorio duckdb glib libraw little-cms2 highway openimageio pkg-config xxhash eigen libomp libarchive
 brew install vulkan-volk molten-vk spirv-tools
 scripts/install_vulkan_tools_macos.sh "$HOME/vulkan_tools"   # Slang and VulkanMemoryAllocator
 export ALCEDO_VULKAN_TOOLS_DIR="$HOME/vulkan_tools"

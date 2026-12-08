@@ -3,7 +3,6 @@
 //  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
 
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <iomanip>
@@ -324,7 +323,6 @@ auto RunHsResearchExportTool(int argc, char** argv) -> int {
     }
 
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     std::filesystem::create_directories(options.out_dir);
     const std::filesystem::path db_path   = MakeProjectPath(options.out_dir, L".db");

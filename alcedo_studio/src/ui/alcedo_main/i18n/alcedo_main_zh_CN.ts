@@ -197,10 +197,6 @@
         <translation>镜头校正</translation>
     </message>
     <message>
-        <source>Metadata</source>
-        <translation>元数据</translation>
-    </message>
-    <message>
         <source>Image IO</source>
         <translation>图像读写</translation>
     </message>
