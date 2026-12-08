@@ -48,6 +48,7 @@
 #include "image/color_label.hpp"
 #include "image/image.hpp"
 #include "json.hpp"
+#include "library_search_test_support.hpp"
 #include "sleeve/storage.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "support/project_compat_render.hpp"
@@ -359,7 +360,7 @@ auto ReadProjectFileVersion(const std::filesystem::path& meta_path) -> std::stri
 
 constexpr const char* kImageMarkColumnCountSql =
     "SELECT COUNT(*) FROM duckdb_columns() WHERE table_name = 'Image' "
-    "AND column_name IN ('color_labels', 'delete_mark');";
+    "AND column_name IN ('color_labels', 'delete_mark', 'photo_flag');";
 constexpr const char* kRootIdsSql =
     "SELECT string_agg(element_id || ':' || root_id, ',' ORDER BY element_id) FROM PipelineRoot;";
 constexpr const char* kEditStateRootIdsSql =
@@ -374,7 +375,7 @@ constexpr const char* kMountedElementCountSql =
     "SELECT COUNT(*) FROM Element WHERE mount_id IS NOT NULL;";
 
 // #769: a 0.10.0 project opens, gains the library mark columns with empty marks, keeps its root
-// ids, stores marks, and saves as the current version (0.15.0 since #1160).
+// ids, stores marks, and saves as the current version.
 TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
@@ -410,8 +411,9 @@ TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds
                                       return static_cast<int>(image->color_labels_);
                                     }),
               0);
-    EXPECT_FALSE(image_pool->Read<bool>(
-        image_id, [](const std::shared_ptr<Image>& image) { return image->delete_mark_; }));
+    EXPECT_FALSE(image_pool->Read<bool>(image_id, [](const std::shared_ptr<Image>& image) {
+      return image->photo_flag_ == PhotoFlag::kMarkedForDeletion;
+    }));
 
     image_pool->Write_NoSync<void>(image_id, [](const std::shared_ptr<Image>& image) {
       image->SetColorLabel(ColorLabel::kGreen, true);
@@ -422,15 +424,17 @@ TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds
     project.SaveProject(meta_path);
   }
 
-  EXPECT_EQ(ReadProjectFileVersion(meta_path), "0.15.0");
+  EXPECT_EQ(ReadProjectFileVersion(meta_path), project_pack::kProjectFileVersion);
   EXPECT_EQ(QueryDatabaseFileInt64(db_path, kImageMarkColumnCountSql), 2);
   EXPECT_EQ(QueryDatabaseFileInt64(db_path, kMountedElementCountSql), 0);
   EXPECT_EQ(QueryDatabaseFileInt64(
                 db_path, "SELECT color_labels FROM Image WHERE id = " + std::to_string(image_id)),
             ColorLabelBit(ColorLabel::kGreen) | ColorLabelBit(ColorLabel::kGray));
-  EXPECT_EQ(QueryDatabaseFileInt64(db_path, "SELECT CAST(delete_mark AS BIGINT) FROM Image WHERE "
-                                            "id = " + std::to_string(image_id)),
-            1);
+  EXPECT_EQ(QueryDatabaseFileInt64(db_path,
+                                   "SELECT CAST(photo_flag AS BIGINT) FROM Image WHERE "
+                                   "id = " +
+                                       std::to_string(image_id)),
+            2);
   EXPECT_EQ(QueryDatabaseFileText(db_path, kRootIdsSql), root_ids);
   EXPECT_EQ(QueryDatabaseFileText(db_path, kEditStateRootIdsSql), edit_state_ids);
 
@@ -444,10 +448,77 @@ TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds
                   }),
               ColorLabelBit(ColorLabel::kGreen) | ColorLabelBit(ColorLabel::kGray));
     EXPECT_TRUE(project.GetImagePoolService()->Read<bool>(
-        image_id, [](const std::shared_ptr<Image>& image) { return image->delete_mark_; }));
+        image_id, [](const std::shared_ptr<Image>& image) {
+          return image->photo_flag_ == PhotoFlag::kMarkedForDeletion;
+        }));
     test::ExpectStorageInvariants(*project.GetStorage());
   }
   std::filesystem::remove_all(workspace, ec);
+}
+
+TEST(ProjectCompatibilityTest, LegacyDeleteMarksMapToFlagsAndPreserveOtherImageData) {
+  const test::TestTempDirectory directory;
+  auto                          db_path       = directory.Path() / "legacy_flags.db";
+  auto                          metadata_path = directory.Path() / "legacy_flags.json";
+  TimeProvider::Refresh();
+  {
+    ProjectService                               project(db_path, metadata_path);
+    library_search_test::SyntheticLibraryBuilder builder(project);
+    const auto                                   files = builder.AddFiles({
+        {.file_name_   = L"keep.raw",
+         .image_path_  = (directory.Path() / "keep.raw").wstring(),
+         .rating_      = 5,
+         .is_raw_file_ = false},
+        {.file_name_   = L"clear.raw",
+         .image_path_  = (directory.Path() / "clear.raw").wstring(),
+         .rating_      = 3,
+         .is_raw_file_ = false},
+        {.file_name_   = L"unset.raw",
+         .image_path_  = (directory.Path() / "unset.raw").wstring(),
+         .rating_      = 1,
+         .is_raw_file_ = false},
+    });
+    ASSERT_EQ(files.size(), 3u);
+    project.SaveProject(metadata_path);
+  }
+  constexpr const char* image_ids_sql =
+      "SELECT string_agg(id || ':' || file_name, ',' ORDER BY id) FROM Image";
+  const auto image_ids = QueryDatabaseFileText(db_path, image_ids_sql);
+  ASSERT_FALSE(image_ids.empty());
+  (void)QueryDatabaseFileText(
+      db_path,
+      "ALTER TABLE Image DROP COLUMN photo_flag; "
+      "ALTER TABLE Image ADD COLUMN delete_mark BOOLEAN DEFAULT FALSE; "
+      "UPDATE Image SET color_labels = legacy.labels, delete_mark = legacy.marked "
+      "FROM (VALUES ('keep.raw', 4, TRUE), ('clear.raw', 1, FALSE), ('unset.raw', 2, NULL)) "
+      "AS legacy(name, labels, marked) WHERE Image.file_name = legacy.name;");
+  {
+    std::ifstream input(metadata_path, std::ios::binary);
+    auto          metadata = nlohmann::json::parse(input);
+    input.close();
+    metadata["project_file_version"] = "0.15.0";
+    std::ofstream output(metadata_path, std::ios::binary | std::ios::trunc);
+    output << metadata;
+  }
+  {
+    ProjectService migrated(db_path, metadata_path, ProjectOpenMode::kLoadExisting);
+    migrated.SaveProject(metadata_path);
+  }
+  {
+    ProjectService reopened(db_path, metadata_path, ProjectOpenMode::kLoadExisting);
+  }
+  EXPECT_EQ(ReadProjectFileVersion(metadata_path), project_pack::kProjectFileVersion);
+  EXPECT_EQ(QueryDatabaseFileText(db_path, image_ids_sql), image_ids);
+  EXPECT_EQ(QueryDatabaseFileText(
+                db_path,
+                "SELECT string_agg(file_name || ':' || color_labels || ':' || rating || ':' || "
+                "photo_flag, ',' ORDER BY file_name) FROM Image"),
+            "clear.raw:1:3:0,keep.raw:4:5:2,unset.raw:2:1:0");
+  EXPECT_EQ(QueryDatabaseFileInt64(
+                db_path,
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'Image' "
+                "AND column_name = 'delete_mark'"),
+            0);
 }
 
 /// The DRT params of the node `drt` of @p document JSON.
@@ -574,9 +645,10 @@ constexpr const char* kElementIdsSql =
 
 // #983 (Mounted Folder Plan, MF1): a 0.11.0 project opens, gains Element.mount_id with NULL for
 // each element and the empty mount tables, keeps the edit history root id of its image and its
-// library marks, and saves as 0.15.0. tests/resources/compat/raw_project_016c3535b.alcd was
-// written by build 016c3535b (project file 0.11.0): it opened raw_project_abdb000c8.alcd, set the
-// Green label on image 1, saved, and packed the project.
+// library marks, and saves as the current version.
+// tests/resources/compat/raw_project_016c3535b.alcd was written by build 016c3535b (project file
+// 0.11.0): it opened raw_project_abdb000c8.alcd, set the Green label on image 1, saved, and packed
+// the project.
 TEST(ProjectCompatibilityTest, Version011ProjectGainsMountColumnAndKeepsRootIds) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
@@ -643,7 +715,7 @@ TEST(ProjectCompatibilityTest, Version011ProjectGainsMountColumnAndKeepsRootIds)
     project.SaveProject(meta_path);
   }
 
-  EXPECT_EQ(ReadProjectFileVersion(meta_path), "0.15.0");
+  EXPECT_EQ(ReadProjectFileVersion(meta_path), project_pack::kProjectFileVersion);
   EXPECT_EQ(QueryDatabaseFileInt64(db_path, kMountColumnCountSql), 1);
   EXPECT_EQ(QueryDatabaseFileInt64(db_path, kMountTableCountSql), 2);
   EXPECT_EQ(QueryDatabaseFileInt64(db_path, kMountedElementCountSql), 0);

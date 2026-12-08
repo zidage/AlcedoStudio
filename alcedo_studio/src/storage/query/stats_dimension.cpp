@@ -79,7 +79,7 @@ auto LabelExpression(StatsDimensionId dimension, ColumnSource source) -> SqlFrag
     case StatsDimensionId::kImportDay:
       return CastToVarchar(expr::col("s.import_day"));
     case StatsDimensionId::kColorLabel:
-    case StatsDimensionId::kDeleteMark:
+    case StatsDimensionId::kPhotoFlag:
     case StatsDimensionId::kSemanticLabel:
       break;
   }
@@ -161,7 +161,7 @@ auto UnknownLabel(StatsDimensionId dimension) -> std::optional<std::string_view>
     case StatsDimensionId::kRating:
     case StatsDimensionId::kImportDay:
     case StatsDimensionId::kColorLabel:
-    case StatsDimensionId::kDeleteMark:
+    case StatsDimensionId::kPhotoFlag:
     case StatsDimensionId::kSemanticLabel:
       return std::nullopt;
   }
@@ -179,9 +179,9 @@ auto GroupExpression(StatsDimensionId dimension) -> SqlFragment {
     case StatsDimensionId::kSemanticLabel:
       return SemanticLabelKeyExpression();
     case StatsDimensionId::kColorLabel:
-    case StatsDimensionId::kDeleteMark:
+    case StatsDimensionId::kPhotoFlag:
       throw std::invalid_argument(
-          "Stats dimension: color labels and the Delete mark have no group expression");
+          "Stats dimension: color labels and photo flags have no group expression");
   }
   ThrowUnknownDimension();
 }
@@ -229,11 +229,13 @@ auto BucketPredicate(const StatsBucketCondition& condition, ColumnSource source)
       predicate.sql_.append(std::format(" >> {}) & 1) = 1)", index));
       return predicate;
     }
-    case StatsDimensionId::kDeleteMark:
-      if (!std::holds_alternative<std::monostate>(condition.key)) {
+    case StatsDimensionId::kPhotoFlag: {
+      const auto* flag = std::get_if<PhotoFlag>(&condition.key);
+      if (flag == nullptr || !PhotoFlagFromCode(static_cast<int>(*flag))) {
         ThrowKeyTypeMismatch();
       }
-      return ImageColumn(source, "delete_mark");
+      return expr::eq(ImageColumn(source, "photo_flag"), expr::param(static_cast<int64_t>(*flag)));
+    }
     case StatsDimensionId::kSemanticLabel:
       return SemanticLabelPredicate(condition, source);
   }

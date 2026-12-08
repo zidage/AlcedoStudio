@@ -6,11 +6,13 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <type_traits>
 #include <vector>
 
 #include "image/image.hpp"
+#include "image/photo_flag.hpp"
 #include "sleeve/storage.hpp"
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/type.hpp"
@@ -151,6 +153,11 @@ class ImagePoolService {
   void Remove(image_id_t image_id);
   void RemoveBatch(std::span<const image_id_t> image_ids);
   auto SyncWithStorage() -> ImagePoolSyncStatus;
+
+  /// Persist one flag under the pool lock, then publish it to the image.
+  /// If @p expected is set, only replace that state. Throws on a missing image or failed write.
+  void SetPhotoFlag(image_id_t id, PhotoFlag flag,
+                    std::optional<PhotoFlag> expected = std::nullopt);
   auto GetCurrentID() -> image_id_t;
 };
 };  // namespace alcedo

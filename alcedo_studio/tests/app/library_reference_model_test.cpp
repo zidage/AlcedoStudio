@@ -380,8 +380,9 @@ auto EvaluateBucket(const StatsBucketCondition& bucket, const ModelFile& file) -
       return LocalDay(file.added_time, bucket.time_zone) == std::get<std::string>(bucket.key);
     case StatsDimensionId::kColorLabel:
       return HasColorLabel(file.color_labels, std::get<ColorLabel>(bucket.key));
-    case StatsDimensionId::kDeleteMark:
-      return file.delete_mark;
+    case StatsDimensionId::kPhotoFlag:
+      return std::get<PhotoFlag>(bucket.key) ==
+             (file.delete_mark ? PhotoFlag::kMarkedForDeletion : PhotoFlag::kUnflagged);
     case StatsDimensionId::kSemanticLabel:
       break;
   }
@@ -1128,7 +1129,7 @@ class LibraryReferenceModelTest : public ::testing::TestWithParam<uint64_t> {
       EXPECT_EQ(row.photo_.capture_date_, file.CaptureDate().value_or(""));
       EXPECT_EQ(row.photo_.rating_, file.rating);
       EXPECT_EQ(row.photo_.color_labels_, file.color_labels);
-      EXPECT_EQ(row.photo_.delete_mark_, file.delete_mark);
+      EXPECT_EQ(row.photo_.photo_flag_ == PhotoFlag::kMarkedForDeletion, file.delete_mark);
       EXPECT_EQ(row.photo_.added_time_, std::optional<int64_t>{file.added_time});
       EXPECT_EQ(row.edited_at_ns_.has_value(), file.edited);
       EXPECT_EQ(row.edit_version_name_.empty(), !file.edited);
@@ -1163,7 +1164,7 @@ class LibraryReferenceModelTest : public ::testing::TestWithParam<uint64_t> {
       EXPECT_EQ(BucketMap(stats.import_date_stats_), import_days);
     }
     EXPECT_EQ(stats.color_label_counts_, color_counts);
-    EXPECT_EQ(stats.delete_mark_count_, delete_count);
+    EXPECT_EQ(stats.photo_flag_counts_[2], delete_count);
   }
 
   /// One query: the model match set, then every read of the query against the model and

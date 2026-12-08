@@ -1,3 +1,4 @@
+import "PhotoFlags.js" as PhotoFlags
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
@@ -1287,6 +1288,31 @@ Item {
         return items
     }
 
+    function nextPhotoFlagPosition(elementId) {
+        const index = loadedIndexForElement(elementId)
+        return index >= 0 && index + 1 < root.modelTotalCount() ? index + 1 : -1
+    }
+
+    function nextPhotoForFlag(elementId) {
+        const index = nextPhotoFlagPosition(elementId)
+        const next = index >= 0 ? selectionItemForIndex(index) : null
+        return next ? next.elementId : 0
+    }
+
+    function advanceAfterFlag(elementId) {
+        const index = loadedIndexForElement(elementId)
+        const item = index >= 0 ? selectionItemForIndex(index) : null
+        if (!item)
+            return false
+        root.replaceSelection([item])
+        root.updateSelectionAnchor(index)
+        const photo = root.layoutRect(index)
+        if (photo && (photo.y < root.view.contentY
+                      || photo.y + photo.height > root.view.contentY + root.view.height))
+            root.scrollToIndexAtTop(index)
+        return true
+    }
+
     function loadedIndexForElement(elementId) {
         return appModules.library.thumbnailModel.rowByElementId(Number(elementId))
     }
@@ -1409,6 +1435,7 @@ Item {
             required property int rating
             required property int colorLabels
             required property bool deleteMark
+            required property int photoFlag
             required property bool isHdr
             required property bool isEdited
             required property var editedAt
@@ -1511,8 +1538,8 @@ Item {
                                                           : [],
                                    appTheme.colorLabelColors.length).join(", "))
                 }
-                if (deleteMark) {
-                    parts.push(cardDeleteMark.Accessible.name)
+                if (photoFlag !== PhotoFlags.unflagged) {
+                    parts.push(PhotoFlags.label(photoFlag))
                 }
                 return parts.join(", ")
             }
@@ -1634,12 +1661,21 @@ Item {
                     compact: root.columns >= 8
                     // Left of the problem dot (8 px margin, 18 px) when the source is missing.
                     rightInset: cardDelegate.thumbnailShowsErrorText ? 30 : editMark.inset
+                    warningHeight: cardDelegate.thumbnailShowsErrorText
+                                   ? sourceWarning.height + sourceWarning.anchors.margins : 0
+                    flagVisible: pickFlag.visible
                     edited: isEdited
                     editedAt: cardDelegate.editedAt
                     versionName: editVersionName
                     pointerOver: root.hoveredEditMarkIndex === index
                 }
+                ThumbnailPhotoFlag {
+                    id: pickFlag
+                    anchorMark: editMark
+                    flag: cardDelegate.photoFlag
+                }
                 Rectangle {
+                    id: sourceWarning
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.margins: 8

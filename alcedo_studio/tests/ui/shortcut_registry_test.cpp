@@ -70,6 +70,23 @@ class ShortcutRegistryTest : public ::testing::Test {
   QTemporaryDir settings_dir_;
 };
 
+TEST_F(ShortcutRegistryTest, PhotoFlagShortcutsHaveScopedDefaults) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  for (const QString workspace : {QStringLiteral("library"), QStringLiteral("editor")}) {
+    const QString scope   = QStringLiteral("workspace.") + workspace;
+    const auto    command = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+      return registry->commandIdForKey(scope, key, modifiers);
+    };
+    EXPECT_EQ(command(Qt::Key_K, Qt::NoModifier), workspace + ".pickPhoto");
+    EXPECT_EQ(command(Qt::Key_X, Qt::NoModifier), workspace + ".markPhotoForDeletion");
+    EXPECT_EQ(command(Qt::Key_U, Qt::NoModifier), workspace + ".clearPhotoFlag");
+    EXPECT_EQ(command(Qt::Key_K, Qt::ShiftModifier), workspace + ".pickPhotoAndAdvance");
+    EXPECT_EQ(command(Qt::Key_X, Qt::ShiftModifier), workspace + ".markPhotoForDeletionAndAdvance");
+    EXPECT_EQ(command(Qt::Key_U, Qt::ShiftModifier), workspace + ".clearPhotoFlagAndAdvance");
+  }
+}
+
 TEST_F(ShortcutRegistryTest, NodesCommandsMatchTheDocumentedGraphKeys) {
   auto registry = MakeRegistry();
   ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
@@ -201,6 +218,7 @@ TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
   EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::ShiftModifier),
             QLatin1String(shortcut_id::kEditorClearColorSamples));
   EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::NoModifier), QString());
+  EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::ShiftModifier), QString());
   // Alt+P turns the probe off and on (#1404).
   EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::AltModifier),
             QLatin1String(shortcut_id::kEditorToggleColorProbe));

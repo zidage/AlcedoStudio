@@ -24,7 +24,7 @@ namespace alcedo {
 namespace {
 // Positions of the library mark columns in field_descs_ (the end of the `Image` table).
 constexpr size_t kColorLabelsColumn = 20;
-constexpr size_t kDeleteMarkColumn  = 21;
+constexpr size_t kPhotoFlagColumn   = 21;
 }  // namespace
 
 auto ImageMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> ImageMapperParams {
@@ -41,10 +41,10 @@ auto ImageMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> ImageMap
       metadata == nullptr) {
     throw std::runtime_error("Encounting unmatching types when parsing the data from the DB");
   }
-  // The library marks are the last two columns. duckorm reads a BOOLEAN cell as its text.
+  // The library marks are the last two columns.
   auto color_labels = std::get_if<int32_t>(&data[kColorLabelsColumn]);
-  auto delete_mark  = std::get_if<std::unique_ptr<std::string>>(&data[kDeleteMarkColumn]);
-  if (color_labels == nullptr || delete_mark == nullptr) {
+  auto photo_flag   = std::get_if<int32_t>(&data[kPhotoFlagColumn]);
+  if (color_labels == nullptr || photo_flag == nullptr || !PhotoFlagFromCode(*photo_flag)) {
     throw std::runtime_error("Encounting unmatching types when parsing the data from the DB");
   }
   // The search columns (data[5..19]) are derived from the metadata; FromParams does not use
@@ -56,7 +56,7 @@ auto ImageMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> ImageMap
   params.type          = *type;
   params.metadata      = std::move(*metadata);
   params.color_labels_ = *color_labels;
-  params.delete_mark_  = *delete_mark != nullptr && **delete_mark == "true";
+  params.photo_flag_   = *photo_flag;
   return params;
 }
 
@@ -78,7 +78,7 @@ auto ImageMapper::ToParams(const std::shared_ptr<Image> source) -> ImageMapperPa
     FillImageSearchColumns(source->image_name_, source->image_path_, display, params);
   }
   params.color_labels_ = static_cast<int32_t>(source->color_labels_ & kColorLabelMaskAll);
-  params.delete_mark_  = source->delete_mark_;
+  params.photo_flag_   = static_cast<int32_t>(source->photo_flag_);
   return params;
 }
 
@@ -89,7 +89,7 @@ auto ImageMapper::FromParams(ImageMapperParams&& param) -> std::shared_ptr<Image
   recovered->JsonToExif(std::move(*param.metadata));
   recovered->color_labels_ =
       static_cast<ColorLabelMask>(param.color_labels_) & kColorLabelMaskAll;
-  recovered->delete_mark_ = param.delete_mark_;
+  recovered->photo_flag_ = PhotoFlagFromCode(param.photo_flag_).value();
   return recovered;
 }
 

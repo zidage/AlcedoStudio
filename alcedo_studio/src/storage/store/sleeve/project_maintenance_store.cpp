@@ -9,6 +9,7 @@
 
 #include "edit/history/pipeline_document_checkpoint.hpp"
 #include "edit/mask/ai_mask_asset_references.hpp"
+#include "image/photo_flag.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
@@ -83,7 +84,7 @@ auto ProjectMaintenanceStore::Inspect(sl_element_id_t id) -> MaintenanceEntryEvi
         guard.conn_,
         std::format("SELECT e.id,e.type,e.mount_id,epoch_us(e.added_time) AS "
                     "added_time,i.image_path,i.rating,"
-                    "i.metadata,i.color_labels,i.delete_mark,"
+                    "i.metadata,i.color_labels,i.photo_flag,"
                     "EXISTS(SELECT 1 FROM SourceFileChanged c WHERE c.element_id=requested.id) "
                     "AS source_changed,"
                     "(SELECT count(*) FROM FileImage f WHERE f.image_id=i.id) AS bindings "
@@ -120,7 +121,10 @@ auto ProjectMaintenanceStore::Inspect(sl_element_id_t id) -> MaintenanceEntryEvi
     if (result.rating != 0) result.protection_reasons.emplace_back("Rated entry");
     if (row.at("color_labels").get<int>() != 0)
       result.protection_reasons.emplace_back("Color-labeled entry");
-    if (row.at("delete_mark").get<bool>())
+    const auto flag = PhotoFlagFromCode(row.at("photo_flag").get<int>());
+    if (!flag) throw std::runtime_error("Invalid photo flag");
+    if (*flag == PhotoFlag::kPicked) result.protection_reasons.emplace_back("Picked entry");
+    if (*flag == PhotoFlag::kMarkedForDeletion)
       result.protection_reasons.emplace_back("Deletion-marked entry");
     if (row["bindings"] != 1) result.protection_reasons.emplace_back("Shared Image binding");
     if (duckorm::select_int64(

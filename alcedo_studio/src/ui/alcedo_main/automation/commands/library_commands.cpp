@@ -328,7 +328,7 @@ auto ColorLabelOfParam(const QJsonValue& key) -> std::optional<ColorLabel> {
 /// The marks of @p row as the item fields `color_labels` and `delete_mark`.
 void InsertMarks(QJsonObject* item, const SearchResultRow& row) {
   item->insert("color_labels", ColorLabelKeys(row.color_labels_));
-  item->insert("delete_mark", row.delete_mark_);
+  item->insert("delete_mark", row.photo_flag_ == PhotoFlag::kMarkedForDeletion);
 }
 
 /// The library.color_labels item of @p code with the names of @p names.
@@ -1081,14 +1081,16 @@ auto RegisterAutomationLibraryCommands(AutomationCommandRegistry& registry,
             {"code", QString::fromLatin1(kColorLabelKeys[static_cast<std::size_t>(index)].data())},
             {"count", view.color_label_counts_[static_cast<std::size_t>(index)]}});
       }
-      QJsonObject answer{{"total", static_cast<double>(result.unique_file_count_)},
-                         {"capture_date", StatsBucketsJson(view.date_stats_)},
-                         {"camera", StatsBucketsJson(view.camera_stats_)},
-                         {"lens", StatsBucketsJson(view.lens_stats_)},
-                         {"label", StatsBucketsJson(view.label_stats_)},
-                         {"rating", StatsBucketsJson(view.rating_stats_)},
-                         {"color_labels", color_labels},
-                         {"delete_mark", view.delete_mark_count_}};
+      QJsonObject answer{
+          {"total", static_cast<double>(result.unique_file_count_)},
+          {"capture_date", StatsBucketsJson(view.date_stats_)},
+          {"camera", StatsBucketsJson(view.camera_stats_)},
+          {"lens", StatsBucketsJson(view.lens_stats_)},
+          {"label", StatsBucketsJson(view.label_stats_)},
+          {"rating", StatsBucketsJson(view.rating_stats_)},
+          {"color_labels", color_labels},
+          {"delete_mark",
+           view.photo_flag_counts_[static_cast<int>(PhotoFlag::kMarkedForDeletion)]}};
       if (!options.local_day_time_zone_.empty()) {
         answer.insert("import_date", StatsBucketsJson(view.import_date_stats_));
       }

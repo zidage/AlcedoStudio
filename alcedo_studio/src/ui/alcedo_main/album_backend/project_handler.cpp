@@ -557,7 +557,10 @@ auto ProjectHandler::MakeSaveAndPackageJob(bool require_current_package) const
       if (!meta_path.empty()) {
         project->SaveProject(meta_path);
       }
-    } catch (...) {
+    } catch (const std::exception& error) {
+      if (errorOut) {
+        *errorOut = QString::fromUtf8(error.what());
+      }
       return false;
     }
     return PackageProjectFiles(project, db_path, meta_path, package_path, errorOut,

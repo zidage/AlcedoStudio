@@ -13,10 +13,12 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include "app/sleeve_error.hpp"
 #include "image/color_label.hpp"
+#include "image/photo_flag.hpp"
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 
@@ -65,6 +67,8 @@ class ImageController final : public QObject {
 
   ImageController(ProjectModule* project, LibraryModule* library, FolderController* folders,
                   IUiStatusSink* status, QObject* parent = nullptr);
+
+  ~ImageController() override;
 
   void                    BindCollaborators(StatsEngine* stats, ImportExportHandler* import_export,
                                             SemanticGenerationController* semantic,
@@ -142,6 +146,12 @@ class ImageController final : public QObject {
   Q_INVOKABLE QVariantMap SetImageDeleteMark(const QVariantList& targetEntries, bool on);
   /// Same batch as SetImageDeleteMark on a worker thread (see StartSetImageColorLabel).
   Q_INVOKABLE QVariantMap StartSetImageDeleteMark(const QVariantList& targetEntries, bool on);
+  /// Start the shared mark job with a validated flag. Returns the task ID or a refusal.
+  auto StartSetImagePhotoFlag(const QVariantList& targets, PhotoFlag flag) -> QVariantMap;
+  /// Set and persist the flag before returning. Intended for C++ owner callers.
+  auto SetImagePhotoFlag(const QVariantList& targets, PhotoFlag flag) -> QVariantMap;
+  /// Read the flag of a loaded photo for the Editor's separate open-photo slot.
+  Q_INVOKABLE int         photoFlagForImage(quint32 imageId) const;
   /// User edits of the inspector: refused with the reason in `message` while an automation agent
   /// holds control.
   Q_INVOKABLE QVariantMap SetImageDescription(uint elementId, const QString& caption);
@@ -214,16 +224,17 @@ class ImageController final : public QObject {
   // One change of a library mark batch: one color label code set or cleared, or the Delete mark
   // set or cleared.
   struct MarkChange {
-    enum class Kind { kColorLabel, kDeleteMark };
+    enum class Kind { kColorLabel, kDeleteMark, kPhotoFlag };
     Kind       kind_ = Kind::kColorLabel;
     ColorLabel code_ = ColorLabel::kRed;  // kColorLabel only.
     bool       on_   = false;
+    PhotoFlag  flag_ = PhotoFlag::kUnflagged;
   };
 
   // The marks of one library row.
   struct ViewMarks {
     ColorLabelMask color_labels_ = 0;
-    bool           delete_mark_  = false;
+    PhotoFlag      photo_flag_   = PhotoFlag::kUnflagged;
   };
 
   // A validated mark batch. `previous_view_marks_` holds, per target, the marks the library view
@@ -238,6 +249,7 @@ class ImageController final : public QObject {
   struct MarkBatchOutcome {
     std::vector<bool> marked_{};  // per target
     bool              save_ok_ = false;
+    QString           error_;
   };
 
   // One target per image of @p targetEntries, in entry order (the first entry of an image wins).
@@ -320,6 +332,7 @@ class ImageController final : public QObject {
   QString                       rating_task_id_{};
   bool                          rating_batch_running_ = false;
   QString                       mark_task_id_{};
+  std::thread                   mark_worker_{};
   bool                          mark_batch_running_ = false;
   QString                       delete_task_id_{};
   bool                          delete_running_ = false;

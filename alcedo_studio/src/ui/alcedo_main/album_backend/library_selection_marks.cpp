@@ -33,7 +33,7 @@ void LibrarySelectionMarks::Replace(const std::vector<SearchResultRow>& rows) {
   for (const auto& row : rows) {
     marks_.insert_or_assign(row.file_id_, PhotoMarks{.rating_       = row.rating_,
                                                      .color_labels_ = row.color_labels_,
-                                                     .delete_mark_  = row.delete_mark_});
+                                                     .photo_flag_   = row.photo_flag_});
   }
   Recount();
 }
@@ -68,17 +68,37 @@ void LibrarySelectionMarks::ApplyDeleteMark(std::span<const sl_element_id_t> ele
   ++local_change_revision_;
   for (const auto element_id : element_ids) {
     if (const auto it = marks_.find(element_id); it != marks_.end()) {
-      it->second.delete_mark_ = on;
+      it->second.photo_flag_ = PhotoFlagWithDeleteMark(it->second.photo_flag_, on);
     }
   }
   Recount();
+}
+
+void LibrarySelectionMarks::ApplyPhotoFlag(std::span<const sl_element_id_t> element_ids,
+                                           PhotoFlag                        flag) {
+  ++local_change_revision_;
+  for (const auto element_id : element_ids) {
+    if (const auto it = marks_.find(element_id); it != marks_.end()) {
+      it->second.photo_flag_ = flag;
+    }
+  }
+  Recount();
+}
+
+auto LibrarySelectionMarks::CommonPhotoFlag() const -> int {
+  for (int code = 0; count_ > 0 && code < kPhotoFlagCount; ++code) {
+    if (photo_flag_counts_[static_cast<size_t>(code)] == count_) {
+      return code;
+    }
+  }
+  return -1;
 }
 
 void LibrarySelectionMarks::Recount() {
   int                               min_rating = 0;
   int                               max_rating = 0;
   std::array<int, kColorLabelCount> color_counts{};
-  int                               delete_count = 0;
+  std::array<int, kPhotoFlagCount>  flag_counts{};
   bool                              first        = true;
   for (const auto& [element_id, marks] : marks_) {
     (void)element_id;
@@ -90,18 +110,18 @@ void LibrarySelectionMarks::Recount() {
         ++color_counts[static_cast<size_t>(code)];
       }
     }
-    delete_count += marks.delete_mark_ ? 1 : 0;
+    ++flag_counts[static_cast<size_t>(marks.photo_flag_)];
   }
   const int previous_count = count_;
   count_                   = static_cast<int>(marks_.size());
   if (count_ == previous_count && min_rating == min_rating_ && max_rating == max_rating_ &&
-      color_counts == color_label_counts_ && delete_count == delete_mark_count_) {
+      color_counts == color_label_counts_ && flag_counts == photo_flag_counts_) {
     return;
   }
   min_rating_         = min_rating;
   max_rating_         = max_rating;
   color_label_counts_ = color_counts;
-  delete_mark_count_  = delete_count;
+  photo_flag_counts_  = flag_counts;
   emit Changed();
 }
 

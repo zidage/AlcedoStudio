@@ -50,6 +50,10 @@ Item {
     // editor opens another image or closes, or when a later list check finds the image in
     // the list.
     property var editorOutsideListImage: null
+    // One Shift marking action awaits the existing mark task's completion.
+    property var pendingFlagAdvance: null
+    // The next photo may be in a page that has not loaded. Read its identity before marking.
+    property var pendingFlagPhotoRead: null
     // The workspace of the previous route, to detect a return to the editor.
     property string _lastWorkspace: appModules.workspaceRouter
                                     ? String(appModules.workspaceRouter.workspace || "library")
@@ -209,6 +213,108 @@ Item {
         }
         const targets = appModules.libraryMutations.ResolveTargets(root.menuClickedItem)
         return targets ? targets : []
+    }
+
+    function requestMenuPhotoFlag(flag) {
+        const targets = menuOrigin === "editor-filmstrip" ? [menuClickedItem] : resolveMenuTargets()
+        startPhotoFlag(targets, flag)
+    }
+
+    function startPhotoFlag(targets, flag) {
+        const result = appModules.libraryMutations.SetPhotoFlagOfTargetsAsUser(targets, flag)
+        if (result.started !== true && result.message)
+            host.showSnackbar(result.message)
+        return result
+    }
+
+    function flagShortcutTargets(workspace) {
+        if (workspace === "editor") {
+            const editor = appModules.editorSession
+            return editor && editor.hasImage
+                    ? [{ elementId: editor.elementId, imageId: editor.imageId }] : []
+        }
+        const selected = selectionState.currentSelectedItems()
+        if (selected.length > 0)
+            return selected
+        const focused = Number(focusedImageTarget.elementId)
+        return focused > 0 && appModules.library.thumbnailModel.rowByElementId(focused) >= 0
+                ? [focusedImageTarget] : []
+    }
+
+    // Compare committed browsing inputs and the active photo when the worker finishes.
+    function flagNavigationContext() {
+        const library = appModules.library
+        const stats = appModules.stats
+        return JSON.stringify([host.activeWorkspace, appModules.folders.currentFolderId,
+                               library.sortField, library.sortDescending, library.groupField,
+                               appModules.search.activeSearchQuery,
+                               stats.statsFilterDate, stats.statsFilterImportDate,
+                               stats.statsFilterCamera, stats.statsFilterLens, stats.statsFilterLabel,
+                               stats.statsFilterColorLabel, stats.statsFilterRating,
+                               stats.statsFilterPhotoFlag])
+    }
+
+    function flagView(workspace) {
+        return workspace === "editor" ? host.workspaceLayer.editorItem
+                                      : host.workspaceLayer.libraryItem
+    }
+
+    function requestPhotoFlagShortcut(flag, advance) {
+        const workspace = host.activeWorkspace
+        const targets = flagShortcutTargets(workspace)
+        if (targets.length === 0 || (advance && targets.length !== 1))
+            return
+
+        const elementId = Number(targets[0].elementId)
+        const view = advance ? flagView(workspace) : null
+        const next = view ? view.nextPhotoForFlag(elementId) : 0
+        const position = view && view.nextPhotoFlagPosition
+                         ? view.nextPhotoFlagPosition(elementId) : -1
+        const navigation = { workspace: workspace, elementId: elementId, next: next,
+                             position: position, context: flagNavigationContext() }
+        pendingFlagPhotoRead = null
+        if (view && next <= 0 && position >= 0) {
+            if (appModules.library.queryUpdating) {
+                host.showSnackbar(qsTr("Wait for the photo list, then try again."))
+                return
+            }
+            const request = appModules.library.RequestOrderedFileIds([{begin: position,
+                                                                       end: position + 1}])
+            if (request > 0)
+                pendingFlagPhotoRead = { request: request, flag: flag, navigation: navigation }
+            else
+                host.showSnackbar(qsTr("Could not read the next photo."))
+            return
+        }
+        startFlagShortcutWrite(targets, flag, navigation)
+    }
+
+    function startFlagShortcutWrite(targets, flag, navigation) {
+        const result = startPhotoFlag(targets, flag)
+        if (result.started === true && navigation.next > 0) {
+            navigation.taskId = result.taskId
+            pendingFlagAdvance = navigation
+        }
+    }
+
+    function flagNavigationStillApplies(navigation, targets) {
+        return navigation.context === flagNavigationContext() && targets.length === 1
+               && Number(targets[0].elementId) === navigation.elementId
+    }
+
+    function completeFlagAdvance(result) {
+        const advance = pendingFlagAdvance
+        if (!advance || advance.taskId !== result.taskId)
+            return
+        pendingFlagAdvance = null
+        if (!result.saved || result.failedCount > 0 || result.queryWasReplacing === true)
+            return
+        const targets = flagShortcutTargets(advance.workspace)
+        if (!flagNavigationStillApplies(advance, targets))
+            return
+        const view = flagView(advance.workspace)
+        if (view)
+            view.advanceAfterFlag(advance.next, advance.locatedPhoto, advance.position)
     }
 
     // Paste Adjustments of the image menu: EditorAdjustmentTransferActions reads these targets.
@@ -500,6 +606,21 @@ Item {
             }
             root.flushEditorLibraryListSync()
         }
+        function onOrderedFileIdsReady(requestId, photos) {
+            const pending = root.pendingFlagPhotoRead
+            if (!pending || Number(requestId) !== Number(pending.request))
+                return
+            root.pendingFlagPhotoRead = null
+            const advance = pending.navigation
+            const targets = root.flagShortcutTargets(advance.workspace)
+            if (!root.flagNavigationStillApplies(advance, targets))
+                return
+            if (photos && photos.length > 0) {
+                advance.locatedPhoto = photos[0]
+                advance.next = Number(photos[0].elementId)
+            }
+            root.startFlagShortcutWrite(targets, pending.flag, advance)
+        }
         function onEditorListPositionReady(requestId, fileId, occurrence) {
             if (root._editorListRequestId <= 0 || Number(requestId) !== root._editorListRequestId) {
                 return
@@ -614,12 +735,13 @@ Item {
     Connections {
         target: appModules.images
         ignoreUnknownSignals: true
-        // A color label or Delete mark batch (marks control, #772). The rows and the control
-        // already show the change; only a failed write is reported.
         function onImageMarksFinished(result) {
-            if (result && result.success !== true && result.message) {
+            if (!result)
+                return
+            root.completeFlagAdvance(result)
+            if ((result.success !== true || result.saved !== true || result.failedCount > 0)
+                    && result.message)
                 host.showSnackbar(result.message)
-            }
         }
         function onImageRatingsFinished(result) {
             const focusedElementId = Number(root.focusedImageTarget.elementId || 0)

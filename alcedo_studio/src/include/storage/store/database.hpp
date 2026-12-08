@@ -48,10 +48,10 @@ class Database {
       "file_search_text VARCHAR NOT NULL DEFAULT '',"
       "exif_search_text VARCHAR NOT NULL DEFAULT '',"
       "exif_search_words VARCHAR NOT NULL DEFAULT '',"
-      // Library marks (#768): color label code bits (bit k = ColorLabel k) and the Delete mark.
+      // Library marks (#768): color label code bits (bit k = ColorLabel k) and the photo flag.
       // Last, in the order image_marks_migration_query appends them to older databases.
       "color_labels UTINYINT NOT NULL DEFAULT 0,"
-      "delete_mark BOOLEAN NOT NULL DEFAULT FALSE);"
+      "photo_flag UTINYINT NOT NULL DEFAULT 0);"
       "CREATE TABLE SleeveRoot (id BIGINT PRIMARY KEY);"
       // mount_id: the MountRoot.id of a mounted element, NULL for an ordinary element. Last, in
       // the order mount_schema_query appends it to older databases.
@@ -100,13 +100,10 @@ class Database {
       "element_id BIGINT UNIQUE NOT NULL,"
       "serialized_pipeline_state JSON NOT NULL);";
 
-  // Project file 0.10.0 databases have no library mark columns (#768). ADD COLUMN appends them
-  // after exif_search_words, the order of init_table_query, and fills every row with the
-  // default. DuckDB adds no NOT NULL constraint to an existing table; ImageMapper always writes a
-  // value.
+  // Append the color label column for projects that predate library marks (#768).
+  // MigratePhotoFlag adds or replaces the flag column after it.
   constexpr static const char* image_marks_migration_query =
-      "ALTER TABLE Image ADD COLUMN IF NOT EXISTS color_labels UTINYINT DEFAULT 0;"
-      "ALTER TABLE Image ADD COLUMN IF NOT EXISTS delete_mark BOOLEAN DEFAULT FALSE;";
+      "ALTER TABLE Image ADD COLUMN IF NOT EXISTS color_labels UTINYINT DEFAULT 0;";
 
   // Mounted folders (project file 0.12.0, Mounted Folder Plan MF1). Project file 0.10.0 and
   // 0.11.0 databases have no Element.mount_id column: ADD COLUMN appends it after ref_count, the

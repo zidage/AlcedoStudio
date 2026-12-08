@@ -348,6 +348,30 @@ Item {
         root.persistViewState()
     }
 
+    function nextPhotoForFlag(elementId) {
+        const view = contentViewLoader.item
+        return view && view.nextPhotoForFlag ? view.nextPhotoForFlag(elementId) : 0
+    }
+
+    function nextPhotoFlagPosition(elementId) {
+        const view = contentViewLoader.item
+        return view && view.nextPhotoFlagPosition ? view.nextPhotoFlagPosition(elementId) : -1
+    }
+
+    function advanceAfterFlag(elementId, locatedPhoto, position) {
+        const view = contentViewLoader.item
+        if (view && view.advanceAfterFlag && view.advanceAfterFlag(elementId))
+            return
+        if (locatedPhoto) {
+            host.selectionState.replaceSelectedImages([locatedPhoto])
+            root.focusLibraryItem(locatedPhoto, position)
+            if (appModules.library.grouped)
+                appModules.library.RequestFocusPosition(elementId, "", false)
+            else
+                host.requestLibraryScrollToElement(elementId, position)
+        }
+    }
+
     function focusLibraryItem(item, index) {
         if (!item || !host) {
             return

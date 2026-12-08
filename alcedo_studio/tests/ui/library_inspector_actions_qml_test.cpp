@@ -212,8 +212,8 @@ class InspectorColumn {
     auto* item = MarksItem(QStringLiteral("libraryMarksStar_%1").arg(star));
     return item ? item->property("text").toString() : QString{};
   }
-  auto DeleteButton() -> QQuickItem* {
-    return MarksItem(QStringLiteral("libraryMarksDeleteButton"));
+  auto FlagButton(PhotoFlag flag) -> QQuickItem* {
+    return MarksItem(QStringLiteral("libraryPhotoFlagButton_%1").arg(static_cast<int>(flag)));
   }
   auto ExportButton() -> QQuickItem* { return Button("libraryInspectorExportButton"); }
 
@@ -427,7 +427,7 @@ TEST_F(LibraryInspectorActionsQmlTests, AddButtonIsDisabledWithoutSelectedImages
 // #772: per code, filled when all selected photos have it, a ring with a dash when some have it,
 // a ring when none has it; hollow stars and "Mixed" for different ratings; "Mark" while not all
 // photos have the Delete mark. Without a selection the control is disabled.
-TEST_F(LibraryInspectorActionsQmlTests, MarksControlShowsTriStateCodesMixedRatingAndMark) {
+TEST_F(LibraryInspectorActionsQmlTests, MixedSelectionHasNoCommonFlag) {
   ApplicationModuleHost backend;
   const auto            packed = CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkedSpecs());
   ASSERT_TRUE(packed.has_value());
@@ -435,12 +435,12 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlShowsTriStateCodesMixedRatin
   ASSERT_TRUE(WaitForLibraryQuery(backend));
 
   InspectorColumn column(backend);
-  ASSERT_TRUE(WaitUntil([&]() { return column.DeleteButton() != nullptr; }))
+  ASSERT_TRUE(WaitUntil([&]() { return column.FlagButton(PhotoFlag::kPicked) != nullptr; }))
       << Joined(column.warnings());
   column.ShowPage(kAlbumPage);
   EXPECT_TRUE(IsShown(column.marks()));
   EXPECT_FALSE(column.marks()->property("controlsEnabled").toBool());
-  EXPECT_FALSE(column.DeleteButton()->isEnabled());
+  EXPECT_FALSE(column.FlagButton(PhotoFlag::kMarkedForDeletion)->isEnabled());
   for (int code = 0; code < kColorLabelCount; ++code) {
     EXPECT_EQ(column.CodeState(code), QStringLiteral("none")) << code;
   }
@@ -449,7 +449,7 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlShowsTriStateCodesMixedRatin
   ASSERT_TRUE(WaitForSummary(backend, 2));
   ProcessEvents(10);
   EXPECT_TRUE(column.marks()->property("controlsEnabled").toBool());
-  EXPECT_TRUE(column.DeleteButton()->isEnabled());
+  EXPECT_TRUE(column.FlagButton(PhotoFlag::kMarkedForDeletion)->isEnabled());
 
   EXPECT_EQ(column.CodeState(static_cast<int>(ColorLabel::kRed)), QStringLiteral("all"));
   EXPECT_EQ(column.CodeState(static_cast<int>(ColorLabel::kGreen)), QStringLiteral("some"));
@@ -470,8 +470,12 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlShowsTriStateCodesMixedRatin
   }
 
   // One of the two photos has the Delete mark.
-  EXPECT_EQ(column.DeleteButton()->property("text").toString(), QStringLiteral("Mark"));
-  EXPECT_FALSE(column.DeleteButton()->property("marked").toBool());
+  EXPECT_EQ(column.marks()->property("commonPhotoFlag").toInt(), -1);
+  EXPECT_TRUE(IsShown(column.MarksItem(QStringLiteral("libraryPhotoFlagMixed"))));
+  for (const auto flag : {PhotoFlag::kPicked, PhotoFlag::kMarkedForDeletion, PhotoFlag::kUnflagged}) {
+    ASSERT_NE(column.FlagButton(flag), nullptr);
+    EXPECT_FALSE(column.FlagButton(flag)->property("currentFlag").toBool());
+  }
 
   // The tooltip of a code is its user name.
   QVariant name;
@@ -494,7 +498,7 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlCodeClickAddsToAllOrRemovesF
   const auto&     keys = packed->images_;
 
   InspectorColumn column(backend);
-  ASSERT_TRUE(WaitUntil([&]() { return column.DeleteButton() != nullptr; }))
+  ASSERT_TRUE(WaitUntil([&]() { return column.FlagButton(PhotoFlag::kPicked) != nullptr; }))
       << Joined(column.warnings());
   column.ShowPage(kAlbumPage);
   QSignalSpy finished(backend.images(), &ImageController::ImageMarksFinished);
@@ -549,9 +553,8 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlCodeClickAddsToAllOrRemovesF
 }
 
 // #772: a star sets the rating of all selected photos (Mixed goes away); the star of the common
-// rating clears it. "Mark" sets the Delete mark on all photos and turns into "Marked"; "Marked"
-// clears it.
-TEST_F(LibraryInspectorActionsQmlTests, MarksControlRatesAllPhotosAndTogglesTheDeleteMark) {
+// rating clears it. Each flag action assigns one state to all selected photos.
+TEST_F(LibraryInspectorActionsQmlTests, MarksControlRatesAndFlagsEverySelectedPhoto) {
   ApplicationModuleHost backend;
   const auto            packed = CreatePopulatedPackedProject(temp_dir_, {}, 0, MarkedSpecs());
   ASSERT_TRUE(packed.has_value());
@@ -562,7 +565,7 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlRatesAllPhotosAndTogglesTheD
   const auto&     keys = packed->images_;
 
   InspectorColumn column(backend);
-  ASSERT_TRUE(WaitUntil([&]() { return column.DeleteButton() != nullptr; }))
+  ASSERT_TRUE(WaitUntil([&]() { return column.FlagButton(PhotoFlag::kPicked) != nullptr; }))
       << Joined(column.warnings());
   column.ShowPage(kAlbumPage);
   ASSERT_TRUE(column.marks()->property("ratingMixed").toBool());
@@ -595,27 +598,23 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlRatesAllPhotosAndTogglesTheD
     EXPECT_EQ(RowOf(backend, keys[i].file_id_)->rating, 0) << i;
   }
 
-  // Mark: all selected photos get the Delete mark.
+  ASSERT_TRUE(IsShown(column.MarksItem(QStringLiteral("libraryPhotoFlagMixed"))));
   QSignalSpy marks(backend.images(), &ImageController::ImageMarksFinished);
-  ASSERT_EQ(column.DeleteButton()->property("text").toString(), QStringLiteral("Mark"));
-  ASSERT_TRUE(QMetaObject::invokeMethod(column.DeleteButton(), "clicked"));
-  EXPECT_EQ(column.DeleteButton()->property("text").toString(), QStringLiteral("Marked"));
-  ASSERT_TRUE(WaitUntil([&]() { return marks.count() == 1; }));
-  ProcessEvents(300);
-  EXPECT_EQ(column.DeleteButton()->property("text").toString(), QStringLiteral("Marked"));
-  EXPECT_TRUE(column.DeleteButton()->property("marked").toBool());
-  for (std::size_t i = 0; i < 2; ++i) {
-    EXPECT_TRUE(RowOf(backend, keys[i].file_id_)->delete_mark) << i;
-  }
-  EXPECT_FALSE(RowOf(backend, keys[2].file_id_)->delete_mark);
-
-  // Marked: a click clears the mark of all selected photos.
-  ASSERT_TRUE(QMetaObject::invokeMethod(column.DeleteButton(), "clicked"));
-  ASSERT_TRUE(WaitUntil([&]() { return marks.count() == 2; }));
-  ProcessEvents(300);
-  EXPECT_EQ(column.DeleteButton()->property("text").toString(), QStringLiteral("Mark"));
-  for (std::size_t i = 0; i < 2; ++i) {
-    EXPECT_FALSE(RowOf(backend, keys[i].file_id_)->delete_mark) << i;
+  int        expected_completions = 0;
+  for (const auto flag :
+       {PhotoFlag::kPicked, PhotoFlag::kMarkedForDeletion, PhotoFlag::kUnflagged}) {
+    auto* button = column.FlagButton(flag);
+    ASSERT_NE(button, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(button, "clicked"));
+    ++expected_completions;
+    ASSERT_TRUE(WaitUntil([&]() {
+      return marks.count() == expected_completions && button->property("currentFlag").toBool();
+    }));
+    for (std::size_t i = 0; i < 2; ++i) {
+      EXPECT_EQ(RowOf(backend, keys[i].file_id_)->photo_flag, flag) << i;
+    }
+    EXPECT_EQ(RowOf(backend, keys[2].file_id_)->photo_flag, PhotoFlag::kUnflagged);
+    EXPECT_FALSE(IsShown(column.MarksItem(QStringLiteral("libraryPhotoFlagMixed"))));
   }
   EXPECT_TRUE(column.ActionWarnings().empty()) << Joined(column.ActionWarnings());
 }

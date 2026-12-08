@@ -50,7 +50,7 @@ struct ImageMapperParams {
   std::string                  exif_search_words_;
   /// Library marks (#768): stored state of the Image, read back by FromParams.
   int32_t                      color_labels_ = 0;
-  bool                         delete_mark_  = false;
+  int32_t                      photo_flag_   = 0;
 };
 
 /**
@@ -64,7 +64,7 @@ class ImageMapper
   static constexpr const char*                                      table_name_       = "Image";
   static constexpr const char*                                      primary_key_column_ = "id";
   // Order matches the `Image` table DDL, because duckorm select reads `SELECT *`.
-  static constexpr std::array<duckorm::DuckFieldDesc, field_count_> field_descs_      = {
+  static constexpr std::array<duckorm::DuckFieldDesc, field_count_> field_descs_        = {
       FIELD(ImageMapperParams, id, UINT32),
       FIELD(ImageMapperParams, image_path, VARCHAR),
       FIELD(ImageMapperParams, file_name, VARCHAR),
@@ -86,7 +86,7 @@ class ImageMapper
       FIELD_AS(ImageMapperParams, exif_search_text_, "exif_search_text", STRING),
       FIELD_AS(ImageMapperParams, exif_search_words_, "exif_search_words", STRING),
       FIELD_AS(ImageMapperParams, color_labels_, "color_labels", INT32),
-      FIELD_AS(ImageMapperParams, delete_mark_, "delete_mark", BOOLEAN)};
+      FIELD_AS(ImageMapperParams, photo_flag_, "photo_flag", INT32)};
 
  public:
   static auto FromRawData(std::vector<duckorm::VarTypes>&& data) -> ImageMapperParams;

@@ -36,6 +36,40 @@ void AddSpec(ShortcutRegistry* registry, const char* id, const char* group, cons
   registry->Register(std::move(spec));
 }
 
+// Library and Editor share defaults and register their commands in separate scopes.
+void RegisterPhotoFlagShortcuts(ShortcutRegistry* registry, bool editor) {
+  struct PhotoShortcut {
+    const char*           library_id;
+    const char*           editor_id;
+    const char*           description;
+    Qt::Key               key;
+    Qt::KeyboardModifiers modifiers;
+  };
+  static constexpr PhotoShortcut actions[]{
+      {"library.pickPhoto", "editor.pickPhoto", QT_TRANSLATE_NOOP("ShortcutRegistry", "Pick photo"),
+       Qt::Key_K, Qt::NoModifier},
+      {"library.clearPhotoFlag", "editor.clearPhotoFlag",
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Clear photo flag"), Qt::Key_U, Qt::NoModifier},
+      {"library.markPhotoForDeletion", "editor.markPhotoForDeletion",
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Mark photo for deletion"), Qt::Key_X, Qt::NoModifier},
+      {"library.pickPhotoAndAdvance", "editor.pickPhotoAndAdvance",
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Pick photo and advance"), Qt::Key_K,
+       Qt::ShiftModifier},
+      {"library.clearPhotoFlagAndAdvance", "editor.clearPhotoFlagAndAdvance",
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Clear photo flag and advance"), Qt::Key_U,
+       Qt::ShiftModifier},
+      {"library.markPhotoForDeletionAndAdvance", "editor.markPhotoForDeletionAndAdvance",
+       QT_TRANSLATE_NOOP("ShortcutRegistry", "Mark photo for deletion and advance"), Qt::Key_X,
+       Qt::ShiftModifier},
+  };
+  for (const auto& action : actions) {
+    AddSpec(registry, editor ? action.editor_id : action.library_id, editor ? "Editor" : "Library",
+            action.description, {Chord(action.key, action.modifiers)},
+            editor ? shortcut_scope::kWorkspaceEditor : shortcut_scope::kWorkspaceLibrary,
+            ShortcutInputKind::KeyChord, false);
+  }
+}
+
 }  // namespace
 
 void RegisterLibraryShortcuts(ShortcutRegistry* registry) {
@@ -47,6 +81,7 @@ void RegisterLibraryShortcuts(ShortcutRegistry* registry) {
     AddSpec(registry, id, "Library", description, std::move(defaults),
             shortcut_scope::kWorkspaceLibrary, kind, false);
   };
+  RegisterPhotoFlagShortcuts(registry, false);
   add(shortcut_id::kLibrarySelectAll, "Select all", {Chord(Qt::Key_A, Qt::ControlModifier)});
   add(shortcut_id::kLibraryExtendSelection, "Extend selection", {Modifier(Qt::ShiftModifier)},
       ShortcutInputKind::Modifier);
@@ -63,6 +98,7 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
     AddSpec(registry, id, "Editor", description, std::move(defaults),
             shortcut_scope::kWorkspaceEditor, ShortcutInputKind::KeyChord, false);
   };
+  RegisterPhotoFlagShortcuts(registry, true);
   add(shortcut_id::kEditorUndo, "Undo", {Chord(Qt::Key_Z, Qt::ControlModifier)});
   add(shortcut_id::kEditorRedo, "Redo", {Chord(Qt::Key_R, Qt::ControlModifier)});
   add(shortcut_id::kEditorSaveCurrentImage, "Save current image",
