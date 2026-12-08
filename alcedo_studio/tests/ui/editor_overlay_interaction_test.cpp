@@ -854,7 +854,7 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
 }
 
 TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDetailTarget) {
-  DirectPresentQueue queue;
+  DirectPresentQueue queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.InvalidateSessionEpoch(1, 42);
   queue.SetConsumerAvailable(true);
 
@@ -866,8 +866,8 @@ TEST(EditorOverlayInteractionTest, ReleasingStaleDetailSlotUnblocksReplacementDe
     EXPECT_TRUE(prepared.need_create);
 
     DirectPresentQueue::SlotNative native{};
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = handle;
     native.writable_resource = handle + 100;
     EXPECT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 42));

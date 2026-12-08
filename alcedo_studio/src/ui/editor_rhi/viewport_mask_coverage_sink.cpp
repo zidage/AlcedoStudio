@@ -153,13 +153,8 @@ auto ViewportMaskCoverageSink::MapCoverageTarget(const MaskCoveragePresentation&
   mapping.row_bytes     = static_cast<std::size_t>(begun->width) * sizeof(float) * 4ULL;
   mapping.pixel_format  = FramePixelFormat::RGBA32F;
   mapping.native_object = begun->native.native_handle;
-  if (begun->native.writable_kind == LeaseWritableResourceKind::CudaArray &&
-      preferred_domain == FrameMemoryDomain::CudaDevice) {
-    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
-    mapping.memory_domain = FrameMemoryDomain::CudaDevice;
-    mapping.target_type   = FrameWriteTargetType::CudaArray;
-  } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage &&
-             preferred_domain == FrameMemoryDomain::VulkanDevice) {
+  if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage &&
+      preferred_domain == FrameMemoryDomain::VulkanDevice) {
     // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
     mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
     mapping.memory_domain = FrameMemoryDomain::VulkanDevice;

@@ -292,7 +292,7 @@ TEST(DirectPresentQueueRequestIdTest, ConsumeNewestReadyPrefersHigherRequestId) 
   using editor_rhi::LeaseNativeHandleKind;
   using editor_rhi::LeaseWritableResourceKind;
 
-  DirectPresentQueue queue;
+  DirectPresentQueue queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.SetConsumerAvailable(true);
   queue.InvalidateSessionEpoch(1, 10);
 
@@ -302,8 +302,8 @@ TEST(DirectPresentQueueRequestIdTest, ConsumeNewestReadyPrefersHigherRequestId) 
     const auto    prepared = queue.PrepareWrite(width, height, 1, 10);
     ASSERT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = handle;
     native.writable_resource = handle + 100;
     ASSERT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 10));
@@ -328,7 +328,7 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
   using editor_rhi::LeaseNativeHandleKind;
   using editor_rhi::LeaseWritableResourceKind;
 
-  DirectPresentQueue queue;
+  DirectPresentQueue queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.SetConsumerAvailable(true);
   queue.InvalidateSessionEpoch(1, 42);
 
@@ -339,8 +339,8 @@ TEST(DirectPresentQueueRequestIdTest, ThirdInteractivePresentReusesFirstDisplaye
     EXPECT_TRUE(prepared.ok);
     if (prepared.need_create) {
       DirectPresentQueue::SlotNative native{};
-      native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-      native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+      native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+      native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
       native.native_handle     = handle;
       native.writable_resource = handle + 100;
       EXPECT_TRUE(queue.PublishCreatedSlot(prepared.slot_index, width, height, native, 1, 42));

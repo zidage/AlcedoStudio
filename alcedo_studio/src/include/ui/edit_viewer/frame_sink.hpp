@@ -90,14 +90,12 @@ enum class FramePixelFormat {
 
 enum class FrameMemoryDomain {
   HostVisible,
-  CudaDevice,
   /// An image of the Vulkan pipeline device (phase VK18).
   VulkanDevice,
 };
 
 enum class FrameWriteTargetType {
   LinearBuffer,
-  CudaArray,
   /// `FrameWriteMapping::image_array` is a `vulkan::VulkanPresentTarget` (phase VK18).
   VulkanImage,
 };
@@ -159,7 +157,7 @@ class IFrameSink {
   virtual void EnsureSize(int width, int height) = 0;
 
   virtual auto MapResourceForWrite(
-      FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice) -> FrameWriteMapping = 0;
+      FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible) -> FrameWriteMapping = 0;
 
   virtual void UnmapResource()                                                                 = 0;
 

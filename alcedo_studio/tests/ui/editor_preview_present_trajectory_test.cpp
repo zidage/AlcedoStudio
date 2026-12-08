@@ -598,7 +598,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest, SubmitWriteHotExposureCompletesAtFram
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -690,7 +690,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {
@@ -829,7 +829,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
     GTEST_SKIP() << "Product present needs the native Windows QPA";
   }
   if (!IsTrajectoryBackend()) {
-    GTEST_SKIP() << "CUDA and Vulkan present trajectory only";
+    GTEST_SKIP() << "Vulkan present trajectory only";
   }
   const auto raw_files = CollectCiRawFiles(1);
   if (raw_files.empty()) {

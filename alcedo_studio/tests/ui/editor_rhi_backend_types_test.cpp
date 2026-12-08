@@ -87,27 +87,6 @@ TEST(HarnessFixturesTest, MaxAbsPixelErrorWithinTolerance) {
   EXPECT_LE(err, kHarnessPixelAbsTolerance);
 }
 
-TEST(FramePresentationLeaseTest, MetalLeaseSchemaIsDefinedWithoutImplementationClaim) {
-  MetalSharedTextureLeasePayload metal{};
-  metal.mtl_texture      = 0x1;
-  metal.width            = 64;
-  metal.height           = 48;
-  metal.mtl_pixel_format = 0;
-
-  WritableTargetLease lease;
-  lease.handle_kind       = LeaseNativeHandleKind::MetalTexture;
-  lease.writable_kind     = LeaseWritableResourceKind::MetalTexture;
-  lease.dimensions        = {metal.width, metal.height};
-  lease.generation        = {1, 1, 1, 42};
-  lease.native_handle     = metal.mtl_texture;
-  lease.writable_resource = metal.mtl_texture;
-  lease.lifetime_token    = std::make_shared<LeaseLifetimeToken>();
-  EXPECT_EQ(lease.handle_kind, LeaseNativeHandleKind::MetalTexture);
-  EXPECT_TRUE(lease.valid());
-  const std::string desc = DescribeLease(lease);
-  EXPECT_NE(desc.find("metal"), std::string::npos);
-}
-
 TEST(NativeResourceCountersTest, LiveTotalTracksCreateDestroy) {
   auto& counters = NativeResourceCounters::Instance();
   counters.ResetForTest();

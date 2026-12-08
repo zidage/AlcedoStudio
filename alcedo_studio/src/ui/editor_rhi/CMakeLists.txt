@@ -139,7 +139,7 @@ if(APPLE)
     )
 endif()
 if(WIN32)
-    target_link_libraries(EditorRhiViewport PRIVATE d3d11 dxgi opengl32)
+    target_link_libraries(EditorRhiViewport PRIVATE dxgi)
 endif()
 
 qt_add_shaders(EditorRhiViewport "editor_rhi_viewport_shaders"
@@ -182,7 +182,8 @@ if(ALCEDO_VULKAN_ENABLED)
     endif()
 endif()
 if(WIN32)
-    target_link_libraries(EditorRhiHarnessLib PRIVATE d3d11 dxgi opengl32)
+    # vblank_update_gate.cpp reads the vertical blank of the output through DXGI.
+    target_link_libraries(EditorRhiHarnessLib PRIVATE dxgi)
 endif()
 
 add_executable(EditorRhiHarness

@@ -30,18 +30,15 @@ enum class LeasePixelFormat : std::uint8_t {
 
 enum class LeaseNativeHandleKind : std::uint8_t {
   None = 0,
-  D3D11Texture2D,   // ID3D11Texture2D*  (presentation handle)
-  MetalTexture,     // MTLTexture* (id) as opaque pointer
-  VulkanImage,      // VkImage of the display device
+  MetalTexture,  // id<MTLTexture> of the frame image as an opaque pointer (macOS, phase VK24)
+  VulkanImage,   // VkImage of the display device
 };
 
 // Writable resource handed to the producer. Distinct from the presentation
 // native_handle and from any synchronization primitive.
 enum class LeaseWritableResourceKind : std::uint8_t {
   None = 0,
-  CudaArray,     // cudaArray_t as opaque pointer
-  MetalTexture,  // same as presentation handle for Metal
-  VulkanImage,   // vulkan::VulkanPresentTarget* (the image of the pipeline device)
+  VulkanImage,  // vulkan::VulkanPresentTarget* (the image of the pipeline device)
 };
 
 // DirectPresentQueue keeps these layer identities independent from the edit-viewer
@@ -121,9 +118,10 @@ struct WritableTargetLease {
   LeaseDimensions                     dimensions{};
   TargetGeneration                    generation{};
   LeaseFrameLayer                     layer             = LeaseFrameLayer::InteractivePrimary;
-  // Presentation-side native handle (D3D11 texture / GL name / Metal texture).
+  // Presentation-side native handle: the VkImage of the display device, or the Metal texture of
+  // the frame image on macOS.
   std::uintptr_t                      native_handle     = 0;
-  // Producer-writable resource. CUDA: cudaArray_t. OpenCL: cl_mem image.
+  // Producer-writable resource: the vulkan::VulkanPresentTarget of the pipeline device.
   // Never overloaded as a sync object.
   std::uintptr_t                      writable_resource = 0;
   // Optional external semaphore / fence for producer->consumer sync.
@@ -178,20 +176,6 @@ struct LeaseReleaseState {
   }
 };
 
-// Metal-specific payload carried inside lifetime_token / native_handle.
-// Defined now so Windows and macOS share one lease schema.
-struct MetalSharedTextureLeasePayload {
-  // Opaque MTLTexture* retained by lifetime_token.
-  std::uintptr_t mtl_texture      = 0;
-  // Optional MTLSharedEvent* / value for cross-queue sync.
-  std::uintptr_t mtl_shared_event = 0;
-  std::uint64_t  mtl_signal_value = 0;
-  int            width            = 0;
-  int            height           = 0;
-  // MTLPixelFormat as integer.
-  int            mtl_pixel_format = 0;
-};
-
 // The presentation handle kind of an editor target: the Metal texture of the frame image on macOS,
 // where Qt Quick renders with Metal (phase VK24); the VkImage of the display device elsewhere.
 [[nodiscard]] inline auto EditorLeaseHandleKind() -> LeaseNativeHandleKind {
@@ -211,8 +195,6 @@ struct MetalSharedTextureLeasePayload {
   switch (kind) {
     case LeaseNativeHandleKind::None:
       return "none";
-    case LeaseNativeHandleKind::D3D11Texture2D:
-      return "d3d11_texture2d";
     case LeaseNativeHandleKind::MetalTexture:
       return "metal_texture";
     case LeaseNativeHandleKind::VulkanImage:
@@ -225,10 +207,6 @@ struct MetalSharedTextureLeasePayload {
   switch (kind) {
     case LeaseWritableResourceKind::None:
       return "none";
-    case LeaseWritableResourceKind::CudaArray:
-      return "cuda_array";
-    case LeaseWritableResourceKind::MetalTexture:
-      return "metal_texture";
     case LeaseWritableResourceKind::VulkanImage:
       return "vulkan_image";
   }

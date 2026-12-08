@@ -38,7 +38,7 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   auto               GetCurrentScopeFrameView() const -> FinalDisplayFrameView;
 
   void               EnsureSize(int width, int height) override;
-  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
+  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible)
       -> FrameWriteMapping override;
   void UnmapResource() override;
   void NotifyFrameReady(const FrameCompletionSubmission& submission) override;

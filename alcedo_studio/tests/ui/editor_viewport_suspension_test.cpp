@@ -56,8 +56,8 @@ class EditorViewportSuspensionTest : public ::testing::Test {
     const auto prepared = queue().PrepareWrite(width, height, kSessionEpoch, kImageIdentity);
     EXPECT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = 0x1000;
     native.writable_resource = 0x2000;
     EXPECT_TRUE(queue().PublishCreatedSlot(prepared.slot_index, width, height, native,
@@ -66,14 +66,15 @@ class EditorViewportSuspensionTest : public ::testing::Test {
   }
 
   // Runs one presenter-side frame (bind, EnsureSize, map) on a pipeline worker
-  // thread, as the CUDA/OpenCL presenters do.
+  // thread, as the Vulkan presenter does. A suspended viewport refuses the map
+  // before it touches the target.
   auto MapOnWorker(int width, int height) -> std::future<FrameWriteMapping> {
     return std::async(std::launch::async, [this, width, height] {
       FramePreviewMetadata metadata{};
       metadata.frame_role = FrameRole::QualityBase;
       sink().BindFrameSubmission({metadata, FramePresentationMode::ViewportTransformed});
       sink().EnsureSize(width, height);
-      return sink().MapResourceForWrite(FrameMemoryDomain::CudaDevice);
+      return sink().MapResourceForWrite(FrameMemoryDomain::VulkanDevice);
     });
   }
 

@@ -23,9 +23,8 @@ class EditorViewportItem;
  *
  * Writes into its own DirectPresentQueue (owned by EditorViewportItem, separate from the photo
  * queue), so a coverage frame never occupies a photo slot and never reaches the photo IFrameSink
- * or scope analysis. CUDA and OpenCL use renderer-created native RGBA32F targets with the same
- * creation handshake and the same producer acquire/release as photo frames. Metal hands its own
- * completed texture to the render thread.
+ * or scope analysis. It uses renderer-created native RGBA32F targets with the same creation
+ * handshake and the same producer acquire/release as photo frames.
  *
  * A frame carries the image session it was rendered for (MaskCoverageFrameIdentity). The sink
  * drops it at map and at publication when the viewport changed image session; the render thread

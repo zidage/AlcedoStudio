@@ -242,8 +242,7 @@ TEST_F(MaskCoveragePresentationTest, FailedTargetCreationKeepsDisplayedCoverage)
   MaskCoverageDisplayRequest request{MakePhotoGeometry(1.0f), false, 1.0f};
   ASSERT_EQ(Present(Candidate(pixels), request, Identity(61)), MaskCoveragePublication::Published);
   ASSERT_TRUE(Consume());
-  // A resized photo frame needs a new display target (and, for CUDA and OpenCL, a new viewport
-  // target).
+  // A resized photo frame needs a new display target.
   MaskCoverageDisplayRequest resized{MakePhotoGeometry(0.5f), false, 1.0f};
   const auto                 targets_before = Counters().display_targets;
 

@@ -213,7 +213,7 @@ TEST_F(VulkanScopeAnalyzerTest, FramesWithoutTheVulkanBackendAreNotAnalyzed) {
                                      16,
                                      0,
                                      FramePixelFormat::RGBA32F,
-                                     FrameWriteTargetType::CudaArray};
+                                     FrameWriteTargetType::LinearBuffer};
   frame.width       = 16;
   frame.height      = 16;
   const auto staged = analyzer->StageFrame(frame, MakeRequest(1));

@@ -174,8 +174,8 @@ TEST(DirectPresentSlotSelectionTest, FirstImageIsCreatedInThePreferredSlot) {
 
 auto Native(std::uintptr_t handle) -> DirectPresentQueue::SlotNative {
   DirectPresentQueue::SlotNative native;
-  native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-  native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+  native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+  native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
   native.native_handle     = handle;
   native.writable_resource = handle + 1;
   return native;
@@ -197,7 +197,8 @@ void WriteReady(DirectPresentQueue& queue, int slot, std::uint64_t request_id) {
 TEST(DirectPresentSlotSelectionTest, QueueReplacesTheReadyFrameOfTheSameRoleOnly) {
   constexpr std::uint64_t kEpoch = 1;
   constexpr std::uint64_t kImage = 42;
-  DirectPresentQueue      queue;
+  // The slot targets have no device image: each one is idle.
+  DirectPresentQueue      queue{[](const DirectPresentQueue::SlotNative&) { return true; }};
   queue.SetConsumerAvailable(true);
   ASSERT_TRUE(queue.PublishCreatedSlot(0, kWidth, kHeight, Native(0x1000), kEpoch, kImage));
   ASSERT_TRUE(queue.PublishCreatedSlot(1, kWidth, kHeight, Native(0x2000), kEpoch, kImage));

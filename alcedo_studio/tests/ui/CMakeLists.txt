@@ -2705,8 +2705,7 @@ target_include_directories(MaskCoveragePresentationTest
     PUBLIC ${ALCEDO_INCLUDE_DIR}
     PRIVATE ${ALCEDO_TEST_DIR}
 )
-# EditScope: the support header wraps the sink in a FinalDisplayFrameTapSink. A build without
-# CUDA has no other target that brings it.
+# EditScope: the support header wraps the sink in a FinalDisplayFrameTapSink.
 target_link_libraries(MaskCoveragePresentationTest
     PRIVATE
         EditorRhiViewport

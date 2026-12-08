@@ -42,9 +42,7 @@ auto ProducerWritableIdle(LeaseWritableResourceKind kind, std::uintptr_t writabl
 }
 
 auto ProducerWaitWritableComplete(const WritableTargetLease& lease) -> bool {
-  if (lease.writable_kind == LeaseWritableResourceKind::CudaArray) {
-    return false;
-  }
+  (void)lease;
   return true;
 }
 

@@ -539,8 +539,8 @@ void EditorViewportRenderer::consumeDirectFrames(PhotoSlotState& slot) {
       }
       continue;
     }
-    // Keep imported-resource state explicit: D3D11/OpenGL use layout 0, Vulkan
-    // SHADER_READ_ONLY_OPTIMAL (the layout of the acquire).
+    // Keep imported-resource state explicit: Vulkan SHADER_READ_ONLY_OPTIMAL (the layout of
+    // the acquire).
     texture->setNativeLayout(native_layout);
     layer.texture    = texture;
     layer.width      = frame->slot.width;

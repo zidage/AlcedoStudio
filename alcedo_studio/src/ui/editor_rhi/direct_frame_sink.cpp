@@ -359,21 +359,7 @@ auto DirectFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain) ->
   mapping.pixel_format  = FramePixelFormat::RGBA32F;
   mapping.native_object = begun->native.native_handle;
 
-  if (begun->native.writable_kind == LeaseWritableResourceKind::CudaArray) {
-    if (preferred_domain != FrameMemoryDomain::CudaDevice &&
-        preferred_domain != FrameMemoryDomain::HostVisible) {
-      qCWarning(editorPresentLog,
-                "[EditorPresent] MapResourceForWrite: domain mismatch (slot=CudaArray, "
-                "preferred=%d) — pipeline backend and Qt RHI/present backend disagree",
-                static_cast<int>(preferred_domain));
-      (void)ProducerReleaseWritable(lease);
-      Queue()->AbandonWrite(slot_index);
-      return {};
-    }
-    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
-    mapping.memory_domain = FrameMemoryDomain::CudaDevice;
-    mapping.target_type   = FrameWriteTargetType::CudaArray;
-  } else if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage) {
+  if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage) {
     if (preferred_domain != FrameMemoryDomain::VulkanDevice) {
       qCWarning(editorPresentLog,
                 "[EditorPresent] MapResourceForWrite: domain mismatch (slot=VulkanImage, "
@@ -424,10 +410,6 @@ void DirectFrameSink::UnmapResource() {
     lease.sync_value        = snap->native.sync_value;
     lease.lifetime_token    = std::make_shared<LeaseLifetimeToken>();
     (void)ProducerReleaseWritable(lease);
-    // CUDA's producer already synchronizes its dedicated render stream before
-    // UnmapResource. A second cudaDeviceSynchronize here stalls on unrelated
-    // thumbnail/import streams and made every slider frame pay a global GPU
-    // barrier.
   }
   Queue()->EndWrite(slot_index);
 

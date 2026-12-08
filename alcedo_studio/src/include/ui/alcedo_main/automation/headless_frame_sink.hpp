@@ -33,11 +33,11 @@ class HeadlessFrameSink final : public IFrameSink {
   auto operator=(const HeadlessFrameSink&) -> HeadlessFrameSink& = delete;
 
   void EnsureSize(int width, int height) override;
-  /// `CudaDevice` and `HostVisible` get the host buffer.
+  /// `HostVisible` gets the host buffer.
   /// `VulkanDevice` gets the Vulkan frame image (`FrameWriteTargetType::VulkanImage`). An empty
   /// mapping means that the sink cannot serve the domain; the renderer then fails with its own
   /// error.
-  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
+  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible)
       -> FrameWriteMapping override;
   void               UnmapResource() override {}
   void               NotifyFrameReady(const FrameCompletionSubmission& submission) override;

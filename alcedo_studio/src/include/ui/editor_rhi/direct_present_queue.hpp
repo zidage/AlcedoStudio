@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -128,7 +129,14 @@ class DirectPresentQueue final {
     bool superseded  = false;
   };
 
-  DirectPresentQueue();
+  /// Whether the producer may write the target of a slot now, without waiting for a display
+  /// frame that still samples it.
+  using WritableIdleQuery = std::function<bool(const SlotNative&)>;
+
+  /// @param writable_idle The idle query of the slot targets. Empty: the query of the lease
+  /// adapter (ProducerWritableIdle). The slot policy tests give a query for targets that have no
+  /// device image.
+  explicit DirectPresentQueue(WritableIdleQuery writable_idle = {});
 
   // Producer: select a write slot (legacy SelectDirectPresentWriteSlot rules).
   // Does not block. When need_create is true, the producer must NoteSizeRequest
@@ -177,9 +185,8 @@ class DirectPresentQueue final {
   [[nodiscard]] auto ConsumeNewestReady(FrameRole layer, std::uint64_t session_epoch,
                                         std::uint64_t image_identity) -> std::optional<ReadyFrame>;
   // Marks a RendererReading slot Available. Destroying the QRhi wrapper is not a
-  // GPU wait: CUDA/D3D11 serialize in the graphics/compute runtime, and Vulkan
-  // waits for the frames that sampled the target before the next write
-  // (ProducerAcquireWritable).
+  // GPU wait: Vulkan waits for the frames that sampled the target before the next
+  // write (ProducerAcquireWritable).
   void               CompleteRendererRead(int slot_index);
 
   // Diagnostic: every composed primary frame increments composed_frame_count
@@ -241,6 +248,7 @@ class DirectPresentQueue final {
   [[nodiscard]] auto MatchesSizeRequestLocked(const SizeRequest& request, int slot_index) const
       -> bool;
 
+  WritableIdleQuery            writable_idle_;
   mutable std::mutex           mutex_;
   std::condition_variable      wake_;
   // Starts unavailable: producers must not block on WaitForWritableSlot until
@@ -266,8 +274,7 @@ class DirectPresentQueue final {
   std::deque<SlotNative>       release_queue_;
 };
 
-// Platform-agnostic slot selection (also used by OpenCL). Mirrors the helpers
-// historically gated behind CUDA-only headers.
+// Platform-agnostic slot selection.
 struct DirectPresentSlotInfo {
   int           width         = 0;
   int           height        = 0;

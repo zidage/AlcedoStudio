@@ -5,6 +5,7 @@
 #include "ui/editor_rhi/direct_present_queue.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
@@ -119,7 +120,14 @@ auto SelectDirectPresentWriteSlotGeneric(const DirectPresentSlotInfo* slot_infos
   return {selected_slot, !reusable(slot_infos[selected_slot])};
 }
 
-DirectPresentQueue::DirectPresentQueue() = default;
+DirectPresentQueue::DirectPresentQueue(WritableIdleQuery writable_idle)
+    : writable_idle_(std::move(writable_idle)) {
+  if (!writable_idle_) {
+    writable_idle_ = [](const SlotNative& native) {
+      return ProducerWritableIdle(native.writable_kind, native.writable_resource);
+    };
+  }
+}
 
 auto DirectPresentQueue::IsValidSlot(int index) const -> bool {
   return index >= 0 && index < kSlotCount;
@@ -201,8 +209,7 @@ auto DirectPresentQueue::SelectWriteSlotLocked(int width, int height,
     // Ask only for an image that this write could use.
     if ((!info.unavailable || info.supersedable) && info.has_resource && slot.width == width &&
         slot.height == height) {
-      info.write_pending =
-          !ProducerWritableIdle(slot.native.writable_kind, slot.native.writable_resource);
+      info.write_pending = !writable_idle_(slot.native);
     }
   }
   const auto selection =
@@ -448,7 +455,7 @@ void DirectPresentQueue::EndWrite(int slot_index) {
     return;
   }
   // Keep ProducerWriting until NotifyReady or AbandonWrite. EndWrite only marks
-  // GPU ownership handoff complete (OpenCL release / CUDA fence already done).
+  // the GPU ownership handoff complete.
   if (mapped_slot_idx_ == slot_index) {
     mapped_slot_idx_ = -1;
   }

@@ -22,12 +22,8 @@ class EditorViewportItem;
 
 // Production IFrameSink for the unified QML editor.
 //
-// CUDA / Vulkan: EnsureSize → MapResourceForWrite → GPU write → UnmapResource →
-// NotifyFrameReady against the fixed four-slot DirectPresentQueue.
-//
-// Metal: zero-copy SubmitMetalFrame. The pipeline retains an MTLTexture* on the
-// Metal device; the sink queues it with its owner, and EditorViewportRenderer
-// imports via QRhiTexture::createFrom (no host staging).
+// EnsureSize → MapResourceForWrite → Vulkan write → UnmapResource → NotifyFrameReady against the
+// fixed four-slot DirectPresentQueue.
 //
 // Each photo slot of the viewport has one sink (#1326 step 2). The sink writes into the present
 // queue of its slot, checks frames against the image session of its slot, and reports the render
@@ -41,7 +37,7 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   [[nodiscard]] auto photo_slot() const -> int { return photo_slot_; }
 
   void EnsureSize(int width, int height) override;
-  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice)
+  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible)
       -> FrameWriteMapping override;
   void UnmapResource() override;
   void NotifyFrameReady(const FrameCompletionSubmission& submission) override;
