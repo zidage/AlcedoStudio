@@ -281,7 +281,7 @@ void VerifyDenoisedExpectedCropKeepsTheLevelsAndLowersTheNoiseOfTheCfaRender() {
   const cv::Mat denoised_sensor = render(denoised, DenoiseDocument(true));
   ASSERT_EQ(denoised_sensor.cols, kSize);
   ASSERT_EQ(denoised_sensor.rows, kSize);
-  // The RCD border: the CFA render is the denoised area without 4 px at each side.
+  // The Bayer border: the CFA render is the denoised area without 4 px at each side.
   const int border = (kSize - cfa_sensor.cols) / 2;
   ASSERT_EQ(cfa_sensor.cols, kSize - 2 * border);
   ASSERT_EQ(cfa_sensor.rows, kSize - 2 * border);

@@ -99,17 +99,7 @@
         <translation>相机色彩矩阵 — AcademySoftwareFoundation/rawtoaces-data</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation>高光重建 — RawTherapee hilite_recon.cc</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation>RCD 去马赛克 — LuisSR/RCD-Demosaicing</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation>ACES 2.0 — aces-aswf/aces-core</translation>
     </message>
@@ -185,14 +175,6 @@
     <message>
         <source>Highlight reconstruction</source>
         <translation>高光重建</translation>
-    </message>
-    <message>
-        <source>Inpaint-opposed highlight reconstruction</source>
-        <translation>Inpaint-opposed 高光重建</translation>
-    </message>
-    <message>
-        <source>RCD demosaicing</source>
-        <translation>RCD 去马赛克</translation>
     </message>
     <message>
         <source>ALDRT display transform</source>

@@ -278,7 +278,7 @@ TEST(GraphImageCacheRetention, ExtraLeaseKeepsDisplayedTextureAfterStalePublishD
   auto       display_lease = harness.pool.DuplicateLease(handle);
 
   auto payload            = harness.document.Develop()->Params().Params();
-  payload.demosaic_method = payload.demosaic_method == "legacy" ? "neural_engine" : "legacy";
+  payload.demosaic_method = payload.demosaic_method == "lmmse" ? "neural_engine" : "lmmse";
   harness.document.Develop()->Params().ReplaceParams(std::move(payload));
   harness.invalidation.CollectAndPropagate(harness.plan, harness.document, harness.prepared);
 

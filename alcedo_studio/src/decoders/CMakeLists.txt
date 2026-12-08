@@ -4,9 +4,8 @@
 
 # --- RawProcessorOpVulkan: the Vulkan RAW encode functions (#1036, phases VK4 and VK5) ---
 # The Vulkan forms of the OpenCL RAW encode functions of the Develop pass, the LMMSE demosaic, and
-# the highlight reconstruction of #1275. The kernels are the groups raw_core, debayer_rcd,
-# demosaic_lmmse, xtrans_interpolate, raw_pack, and highlight_censored_gaussian of
-# src/vulkan/CMakeLists.txt.
+# the highlight reconstruction of #1275. The kernels are the groups raw_core, demosaic_lmmse,
+# xtrans_interpolate, raw_pack, and highlight_censored_gaussian of src/vulkan/CMakeLists.txt.
 if(ALCEDO_VULKAN_ENABLED)
     def_library(RawProcessorOpVulkan
         SOURCES

@@ -22,17 +22,14 @@ Selected attribution highlights:
 - Tabler Icons (MIT; database-cog UI icon)
 - Exiv2 (GPL-2.0-or-later)
 - LibRaw (CDDL-1.0 OR LGPL-2.1-or-later)
-- RCD-Demosaicing derived algorithm implementations in source files
 - ACES core and ACES looks referenced for color pipeline formulas and transforms
 
 Attribution/source pointers for adapted files:
-- alcedo_studio/src/decoders/processor/operators/gpu/vulkan_shader/debayer_rcd.slang
-  Slang form of the RCD demosaicing algorithm, adapted from LuisSR/RCD-Demosaicing.
-- The archived CPU, CUDA, OpenCL, and Metal forms of the RCD demosaic, the forms of the opposed
-  highlight reconstruction adapted from darktable, the AMaZE demosaic, and each form of
-  the OpenDRT display transform (v1.1.0, adapted from jedypod/open-display-transform) are removed
-  for the licence migration and are not distributed any more. Their record is
-  alcedo_studio/deprecated/license_migration/README.md.
+- Each form of the RCD demosaic (adapted from LuisSR/RCD-Demosaicing: CPU, CUDA, OpenCL, Metal,
+  and Vulkan), the forms of the opposed highlight reconstruction adapted from darktable, the
+  AMaZE demosaic, and each form of the OpenDRT display transform (v1.1.0, adapted from
+  jedypod/open-display-transform) are removed for the licence migration and are not distributed
+  any more. Their record is alcedo_studio/deprecated/license_migration/README.md.
 
 If you redistribute this project, preserve this NOTICE file, THIRD_PARTY_NOTICE.txt,
 the LICENSE file, all relevant license texts in third_party_licenses/, and

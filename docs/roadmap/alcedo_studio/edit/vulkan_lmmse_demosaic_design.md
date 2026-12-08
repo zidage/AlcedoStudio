@@ -1,7 +1,8 @@
 # Vulkan LMMSE Bayer demosaic: design
 
 Status: implemented on the Vulkan backend (2026-11-30). Related issue: #1273 (scratch memory of
-the Vulkan Develop).
+the Vulkan Develop). Since #1442 (2026-12-08) LMMSE is the Bayer method: the RCD demosaic is
+removed (section 7). The RCD values of sections 1, 5, and 6 are the measurements of 2026-11-30.
 
 ## 1. Goal
 
@@ -171,8 +172,8 @@ the square root of the values, in dB; a larger value is a smaller error.
 
 Green is better in the four photos. Red and blue are better in three photos; in the airplane
 photo red is 0.8 dB and blue 0.15 dB below RCD.
-`VulkanLmmseDemosaicTest.GreenErrorOnPhotosMosaicedAgainIsBelowTheErrorOfRcd` requires the green
-result.
+The test `GreenErrorOnPhotosMosaicedAgainIsBelowTheErrorOfRcd` required the green result; it is
+removed with the RCD demosaic (#1442).
 
 **Time.** One Develop with the upload, the best of five, in ms:
 
@@ -187,24 +188,28 @@ result.
 
 - The demosaic method has the new value `lmmse` (`RawDemosaicMethod::Lmmse`); the RAW panel shows
   it as `LMMSE`.
-- `Auto` (the method `default`) resolves from the CFA and the backend at render time (#1282):
+- `ResolveDevelopDemosaicMethod` gives the method of a CFA from the stored value at render time
+  (#1282, #1442):
 
-  | Input | Vulkan | OpenCL, CUDA, Metal |
-  | --- | --- | --- |
-  | Bayer, full resolution | LMMSE | Legacy (RCD) |
-  | X-Trans, full resolution | Neural Engine | Neural Engine |
-  | Reduced resolution | Legacy | Legacy |
+  | Stored value | Bayer, full resolution | Bayer, reduced resolution | X-Trans, full resolution | X-Trans, reduced resolution |
+  | --- | --- | --- | --- | --- |
+  | `default` | LMMSE | LMMSE | Neural Engine | Legacy |
+  | `lmmse` | LMMSE | LMMSE | Legacy | Legacy |
+  | `legacy`, `classical` | LMMSE | LMMSE | Legacy | Legacy |
+  | `neural_engine` | Neural Engine | LMMSE | Neural Engine | Legacy |
 
-  The resolved method is not written into the document, so the root id of an unedited photo
-  stays the same. `ResolveDevelopDemosaicMethod` takes a `DevelopDemosaicSupport`; a backend
-  class with `kHasLmmseDemosaic` (`VulkanBackend`) has LMMSE. RCD stays selectable as `Legacy`
-  for comparisons.
-- An X-Trans CFA with `lmmse` uses Legacy: LMMSE is a Bayer method. A reduced-resolution input
-  uses Legacy, as for each other method.
-- OpenCL, CUDA, and Metal have no LMMSE demosaic. A Develop with `lmmse` on them renders with the
-  `Auto` method of that backend, for example a photo edited on Vulkan that opens after the
-  OpenCL fallback of the Vulkan start. `AGENTS.md` asks for a Metal implementation of a new GPU
-  operator; the user limited this work to the Vulkan backend (2026-11-30).
+  Legacy is the X-Trans interpolation. The resolved method is not written into the document, so
+  the root id of a photo stays the same, also for a document of an older version with `legacy`.
+- Record of 2026-12-08 (#1442, licence migration #1440): the RCD demosaic (LuisSR/RCD-Demosaicing,
+  GPL-3.0) is removed from the repository (`alcedo_studio/deprecated/license_migration/README.md`).
+  Before, `legacy` on a Bayer CFA and each reduced-resolution Bayer input used RCD, and RCD was
+  selectable as `Legacy` for comparisons. `DevelopDemosaicSupport` and
+  `VulkanBackend::kHasLmmseDemosaic` are removed: Vulkan is the only backend, and LMMSE is the
+  Bayer method. A reduced-resolution Bayer input is a Bayer CFA of the same pattern
+  (`DownsampleBayer2x`), and LMMSE has no rule of the CFA size beyond 2 x 2, so it runs there
+  without a change. The RAW panel shows `Legacy` for an X-Trans photo only. The 4-texel border of
+  a Bayer Develop (`kBayerOutputBorder` of `raw_input_loader.cpp`) stays, because the stored
+  geometry of each document is measured on that output.
 
 ## 8. Call chain
 

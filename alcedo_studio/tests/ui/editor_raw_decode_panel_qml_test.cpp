@@ -307,7 +307,7 @@ auto SelectSegmentedEntry(AdjustmentStackHarness& harness, const QString& object
 }  // namespace
 
 TEST(EditorRawDecodePanelQmlTest, ControlsEnabledWhenImageSelected) {
-  RawDecodeSession       session(Snapshot(QStringLiteral("legacy"), false));
+  RawDecodeSession       session(Snapshot(QStringLiteral("lmmse"), false));
   AdjustmentStackHarness harness(&session);
 
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -354,7 +354,8 @@ TEST(EditorRawDecodePanelQmlTest, UserChangesSubmitCompleteRawOperatorParams) {
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   ASSERT_TRUE(session.calls.empty());
 
-  ASSERT_TRUE(SelectSegmentedEntry(harness, QStringLiteral("rawDemosaicMethodControl"), 2));
+  // Auto, Neural, LMMSE: the photo of the fixture is not X-Trans, so the list has no Legacy.
+  ASSERT_TRUE(SelectSegmentedEntry(harness, QStringLiteral("rawDemosaicMethodControl"), 1));
   ASSERT_EQ(session.calls.size(), 1u);
   EXPECT_EQ(session.calls.back().field_key, QStringLiteral("raw_decode"));
   EXPECT_TRUE(session.calls.back().settled);
@@ -390,7 +391,7 @@ TEST(EditorRawDecodePanelQmlTest, UserChangesSubmitCompleteRawOperatorParams) {
 
 TEST(EditorRawDecodePanelQmlTest,
      SnapshotReplayVersionReconstructionImageSwitchAndReopenAreLoadOnly) {
-  const auto             image_a = Snapshot(QStringLiteral("legacy"), false);
+  const auto             image_a = Snapshot(QStringLiteral("lmmse"), false);
   const auto             image_b = Snapshot(QStringLiteral("default"), true);
   RawDecodeSession       session(image_a);
   AdjustmentStackHarness harness(&session);
@@ -401,14 +402,14 @@ TEST(EditorRawDecodePanelQmlTest,
   ASSERT_NE(method, nullptr);
   ASSERT_NE(highlights, nullptr);
 
-  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("legacy"));
+  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("lmmse"));
   EXPECT_FALSE(highlights->property("value").toBool());
   EXPECT_TRUE(session.calls.empty());
 
   session.SaveVersion();
   session.SaveReplayAndReopen();
   const auto calls_after_replay = session.calls.size();
-  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("legacy"));
+  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("lmmse"));
   EXPECT_EQ(session.calls.size(), calls_after_replay);
 
   session.SwitchImage(image_b);
@@ -419,14 +420,14 @@ TEST(EditorRawDecodePanelQmlTest,
 
   session.ReconstructSavedVersion();
   ProcessEvents(100);
-  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("legacy"));
+  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("lmmse"));
   EXPECT_FALSE(highlights->property("value").toBool());
   EXPECT_EQ(session.calls.size(), calls_after_replay);
 
   session.SwitchImage(image_b);
   session.ReopenSavedImage();
   ProcessEvents(100);
-  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("legacy"));
+  EXPECT_EQ(method->property("currentValue").toString(), QStringLiteral("lmmse"));
   EXPECT_FALSE(highlights->property("value").toBool());
   EXPECT_EQ(session.calls.size(), calls_after_replay);
 }

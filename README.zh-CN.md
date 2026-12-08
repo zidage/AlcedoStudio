@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo 可以读取 Canon、Nikon、Sony、Fujifilm、Panasonic、OM System、Leica、Hasselblad、Phase One（包括 1.5 亿像素的 IQ4）、Pentax、Sigma 的 RAW 文件，以及手机和无人机生成的 DNG，详见[支持的格式](docs/supported_raw_formats.md)和[支持的相机](docs/supported_cameras.md)。借助项目维护的 [LibRaw 分支](https://github.com/zidage/LibRaw)，它也能打开 Z 8、Z 9、Z 6 III 和 Z 50 II 拍摄的 Nikon 高效率（HE）NEF 文件。
 
-它提供三种去马赛克方法。Bayer 传感器默认使用 LMMSE，依据 Zhang 与 Wu（2005）的论文编写；Legacy 即 RCD；Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
+Bayer 传感器使用 LMMSE 去马赛克，依据 Zhang 与 Wu（2005）的论文编写。Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Legacy 为 X-Trans 插值。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
 
 AI 降噪在 Bayer 文件上取代去马赛克，由 UtNet2 网络一步完成降噪与去马赛克。模型由公开的 [RawNIND](https://github.com/trougnouf/rawnind_jddc) 权重微调而来，以 FP16 图运行，Windows 使用 DirectML，Apple Silicon 使用 Apple 神经网络引擎。在“设置 > AI 模型”中下载模型，然后在“RAW 解码”中开启 AI 降噪；复制并粘贴“RAW 解码”设置即可为多张照片开启。首帧渲染期间，编辑器显示照片的图库预览、当前渲染步骤和进度。模型无法处理某张照片时，编辑器和导出队列中对应的行会显示原因，并提供关闭 AI 降噪的操作。
 
@@ -228,8 +228,6 @@ Alcedo Studio 基于许多开源项目及其作者的工作。
 - 神经网络去马赛克模型蒸馏自 [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet)（[Gharbi 等，2016](https://groups.csail.mit.edu/graphics/demosaicnet/)）。
 - LMMSE 去马赛克依据 Zhang 与 Wu，"Color demosaicking via directional linear minimum mean square-error estimation"（IEEE Transactions on Image Processing，2005）编写。
 - 高光重建依据 [Zhang 与 Brainard，"Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301)（JOSA A，2004）编写。
-- 早期版本包含 inpaint-opposed 高光重建（因许可证迁移已移除，见 [`alcedo_studio/deprecated/license_migration/`](alcedo_studio/deprecated/license_migration/README.md)），改编自 [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) 和 [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc)。
-- RCD 去马赛克改编自 [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing)。
 - ALDRT（Alcedo 显示变换）依据公开发表的论文和规范编写：[Naka 与 Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001)（1966）的色调曲线、[ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) 和 [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408)，以及 ACES Reference Gamut Compression。
 - ACES 2.0 输出变换依据 [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core) 实现。
 - 胶片颗粒基于 [Realistic Film Grain Rendering](https://doi.org/10.5201/ipol.2017.192)（IPOL 2017）。

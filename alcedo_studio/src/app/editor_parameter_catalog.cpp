@@ -186,9 +186,10 @@ auto RequireObject(const json& model_json, std::string_view field, std::string* 
 // ---------------------------------------------------------------------------------------------
 // raw_decode: demosaic method and highlight reconstruction of a RAW document.
 
-// Labels of AI Denoise integration plan, DN7: `Auto` resolves from the CFA and the backend (LMMSE
-// for Bayer on Vulkan, #1282); `Neural` is the DemosaicNet student on the GPU (the model of AI
-// Denoise runs on the Apple Neural Engine). `Legacy` is RCD for Bayer.
+// Labels of AI Denoise integration plan, DN7: `Auto` resolves from the CFA (LMMSE for Bayer,
+// Neural for X-Trans, #1282); `Neural` is the DemosaicNet student on the GPU (the model of AI
+// Denoise runs on the Apple Neural Engine). `Legacy` is the X-Trans interpolation; a Bayer photo
+// with `legacy` renders with LMMSE (#1442), and the RAW panel shows `Legacy` for X-Trans only.
 constexpr std::array kRawMethodOptions = {
     EditorParameterOption{"default", "Auto"},
     EditorParameterOption{"legacy", "Legacy"},

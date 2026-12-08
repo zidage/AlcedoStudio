@@ -13,57 +13,37 @@
 
 namespace alcedo {
 
-/// The demosaic methods of a render backend beyond Legacy and Neural Engine (#1282).
-struct DevelopDemosaicSupport {
-  /// The backend has the LMMSE Bayer demosaic. LMMSE is then the Bayer default of the backend.
-  bool lmmse = false;
-};
-
-/// The demosaic support of @p Backend: a backend with `kHasLmmseDemosaic` has the LMMSE method.
-template <class Backend>
-[[nodiscard]] constexpr auto DevelopDemosaicSupportOf() -> DevelopDemosaicSupport {
-  if constexpr (requires { requires Backend::kHasLmmseDemosaic; }) {
-    return DevelopDemosaicSupport{.lmmse = true};
-  } else {
-    return DevelopDemosaicSupport{};
-  }
-}
-
 /**
- * @brief Resolve the product demosaic method from Develop params, CFA, and backend support.
+ * @brief Resolve the demosaic method of a CFA from the Develop params and the CFA (#1282, #1442).
  *
- * Reduced-resolution inputs (downsample_passes != 0) always use Legacy.
- * Default is Neural Engine on X-Trans. On Bayer, Default is LMMSE on a backend with LMMSE
- * (Vulkan) and Legacy (RCD) on the other backends (#1282). LMMSE is a Bayer method: an X-Trans
- * CFA with it uses Legacy. A backend without LMMSE renders a saved `lmmse` with its Default.
+ * Bayer: LMMSE, the one Bayer method beside Neural Engine. The stored values `default`,
+ * `legacy`, `classical`, and `lmmse` resolve to LMMSE; `neural_engine` resolves to Neural Engine
+ * at full resolution. A reduced-resolution input (downsample_passes != 0) uses LMMSE for each
+ * value. The stored value is not changed.
+ *
+ * X-Trans: Default is Neural Engine. `legacy` (and `lmmse`, a Bayer method) is the X-Trans
+ * interpolation of the method Legacy. A reduced-resolution input uses Legacy for each value.
  */
 [[nodiscard]] inline auto ResolveDevelopDemosaicMethod(const DevelopPayload& params,
-                                                       RawCfaKind cfa_kind,
-                                                       std::uint32_t          downsample_passes,
-                                                       DevelopDemosaicSupport support)
+                                                       RawCfaKind            cfa_kind,
+                                                       std::uint32_t         downsample_passes)
     -> RawDemosaicMethod {
-  if (downsample_passes != 0) {
-    return RawDemosaicMethod::Legacy;
-  }
-  auto parsed = RawDemosaicMethodFromString(params.demosaic_method);
-  if (parsed == RawDemosaicMethod::Lmmse && cfa_kind == RawCfaKind::XTrans6x6) {
-    return RawDemosaicMethod::Legacy;
-  }
-  if (parsed == RawDemosaicMethod::Lmmse && !support.lmmse) {
-    parsed = RawDemosaicMethod::Default;
-  }
-  if (parsed != RawDemosaicMethod::Default) {
-    return parsed;
-  }
+  const auto stored = RawDemosaicMethodFromString(params.demosaic_method);
   if (cfa_kind == RawCfaKind::XTrans6x6) {
+    if (downsample_passes != 0 || stored == RawDemosaicMethod::Lmmse) {
+      return RawDemosaicMethod::Legacy;
+    }
+    return stored == RawDemosaicMethod::Default ? RawDemosaicMethod::NeuralEngine : stored;
+  }
+  if (downsample_passes == 0 && stored == RawDemosaicMethod::NeuralEngine) {
     return RawDemosaicMethod::NeuralEngine;
   }
-  return support.lmmse ? RawDemosaicMethod::Lmmse : RawDemosaicMethod::Legacy;
+  return RawDemosaicMethod::Lmmse;
 }
 
+/// The method of @p source: the CFA rule above, or Legacy for an RGB input, which has no demosaic.
 [[nodiscard]] inline auto ResolveDevelopDemosaicMethod(const DevelopPayload&       params,
-                                                       const DevelopCompileSource& source,
-                                                       DevelopDemosaicSupport      support)
+                                                       const DevelopCompileSource& source)
     -> RawDemosaicMethod {
   if (source.kind == DevelopInputKind::DirectRgb || source.kind == DevelopInputKind::Raster ||
       source.kind == DevelopInputKind::DenoisedRgb) {
@@ -71,7 +51,7 @@ template <class Backend>
   }
   const auto cfa_kind = source.kind == DevelopInputKind::XTransCfa ? RawCfaKind::XTrans6x6
                                                                    : RawCfaKind::Bayer2x2;
-  return ResolveDevelopDemosaicMethod(params, cfa_kind, source.downsample_passes, support);
+  return ResolveDevelopDemosaicMethod(params, cfa_kind, source.downsample_passes);
 }
 
 }  // namespace alcedo

@@ -58,9 +58,10 @@ auto EstimateDevelopTransientBytes(const DevelopCompileSource& source) -> std::s
     return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) +
            PlaneBytes(pixels, 12) + stats + pad;
   }
-  // Bayer / Neural-on-Bayer: U16 CFA + F32 CFA + 5 RCD planes + merge-or-HLR RGB.
-  // Merge and HLR are exclusive; both are 12 bytes/pixel.
-  return cfa_u16 + cfa_f32 + 5 * PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) + stats + pad;
+  // Bayer: the larger of the two Bayer methods, Neural Engine with HLR: U16 CFA + F32 CFA + the
+  // RGBA canvas + HLR RGB. LMMSE holds less: the CFA code, the difference words (a quarter of a
+  // plane), and the three planes of HLR.
+  return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 16) + PlaneBytes(pixels, 12) + stats + pad;
 }
 
 auto EstimatePeakTransientBytes(const DevelopCompileSource& source) -> std::size_t {
@@ -465,9 +466,7 @@ auto ResolveDevelopSourceLayout(const PipelineDocument& document, DevelopCompile
   if (develop == nullptr || source.neural_output_extent.Empty()) {
     return source;
   }
-  // The plan is the same for each backend: whether the method is Neural Engine does not depend
-  // on the LMMSE support of the backend.
-  if (ResolveDevelopDemosaicMethod(develop->Params().Params(), source, DevelopDemosaicSupport{}) !=
+  if (ResolveDevelopDemosaicMethod(develop->Params().Params(), source) !=
       RawDemosaicMethod::NeuralEngine) {
     return source;
   }

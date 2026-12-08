@@ -33,19 +33,13 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
 )
 
 # Phase VK4: the RAW operators before the highlight reconstruction, the forms of the OpenCL
-# programs raw_processor_core, raw_processor_debayer_rcd, raw_processor_xtrans, and the pack
-# kernels of raw_processor_cvt_ref_space.
+# programs raw_processor_core, raw_processor_xtrans, and the pack kernels of
+# raw_processor_cvt_ref_space.
 set(_alcedo_vulkan_raw_shader_dir "${ALCEDO_SRC_ROOT}/decoders/processor/operators/gpu/vulkan_shader")
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP raw_core
     SOURCE "${_alcedo_vulkan_raw_shader_dir}/raw_core.slang"
     KERNELS linearize_rgb to_linear_ref_u16_to_f32 cfa_clamp01_f32
-)
-alcedo_add_slang_kernels(AlcedoVulkanKernels
-    GROUP debayer_rcd
-    SOURCE "${_alcedo_vulkan_raw_shader_dir}/debayer_rcd.slang"
-    KERNELS rcd_init_and_vh rcd_green_at_rb rcd_pq_dir rcd_rb_at_rb rcd_rb_at_g
-    INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
 )
 # The LMMSE Bayer demosaic (Zhang and Wu, 2005), written from the paper: the CFA code in place,
 # the difference words, and the two output kernels.

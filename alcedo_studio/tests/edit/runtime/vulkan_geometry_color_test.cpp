@@ -132,13 +132,13 @@ auto LoadCiArw() -> std::shared_ptr<const CameraRawCase> {
   return loaded;
 }
 
-/// The document of @p raw: its imported camera profile, the legacy demosaic, and no highlight
+/// The document of @p raw: its imported camera profile, the LMMSE demosaic, and no highlight
 /// reconstruction.
 auto MakeCameraDocument(const CameraRawCase& raw) -> PipelineDocument {
   auto document = CreateDefaultPipelineDocument();
   gpu_dag_test::ApplyImportedCameraProfile(document, raw.color);
   auto payload                   = document.Develop()->Params().Params();
-  payload.demosaic_method        = "legacy";
+  payload.demosaic_method        = "lmmse";
   payload.highlights_reconstruct = false;
   document.Develop()->Params().ReplaceParams(payload);
   return document;

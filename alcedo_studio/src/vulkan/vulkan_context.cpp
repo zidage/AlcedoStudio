@@ -437,9 +437,9 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
   }
 #if defined(__APPLE__)
   // MoltenVK compiles each kernel with the Metal fast math option by default. The kernels need the
-  // float rules of the OpenCL programs (decision B9): with fast math the RCD result of a Bayer RAW
-  // differed from the strict result by up to 0.47, and without it the result was equal to strict
-  // Metal bit for bit (phase VK6 record). 0 is MVK_CONFIG_FAST_MATH_NEVER.
+  // float rules of the OpenCL programs (decision B9): with fast math the demosaic result of a Bayer
+  // RAW differed from the strict result by up to 0.47, and without it the result was equal to
+  // strict Metal bit for bit (phase VK6 record). 0 is MVK_CONFIG_FAST_MATH_NEVER.
   const uint32_t    fast_math_never = 0;
   VkLayerSettingEXT fast_math{};
   fast_math.pLayerName   = "MoltenVK";

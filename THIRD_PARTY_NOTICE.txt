@@ -1,6 +1,6 @@
 alcedo THIRD-PARTY NOTICE
 Generated: 2026-02-27
-Updated: 2026-11-09
+Updated: 2026-12-08
 
 Project license: GPL-3.0-only with additional permission under GPLv3 section 7 for required NVIDIA CUDA components
 Historical note: the v0.1.1 tag and earlier releases were Apache-2.0.
@@ -163,45 +163,20 @@ Upstream: https://github.com/aces-aswf/aces-core
 License: Academy Color Encoding System Components License (custom permissive license by A.M.P.A.S.)
 License text file: third_party_licenses/aces-core-LICENSE.md
 
-23) darktable
-Upstream: https://github.com/darktable-org/darktable
-License: GPL-3.0
-License text file: third_party_licenses/darktable-LICENSE
-Usage note: the opposed highlight reconstruction of the archived backends was adapted from
-darktable. Its files are removed for the licence migration and are not distributed any more
-(alcedo_studio/deprecated/license_migration/README.md). The Vulkan backend uses a highlight
-reconstruction written from the paper of Zhang and Brainard (JOSA A, 2004) with no darktable code
-(#1275). This entry stays for the releases that held the opposed method.
-
-24) aces-looks
+23) aces-looks
 Upstream: https://github.com/priikone/aces-looks
 License: BSD-3-Clause
 License text file: third_party_licenses/aces-looks-LICENSE.md
 
-25) RawTherapee
-Upstream: https://github.com/RawTherapee/RawTherapee
-License: GPL-3.0
-License text file: third_party_licenses/RawTherapee-LICENSE
-Usage note: the AMaZE demosaic of the legacy CPU pipeline came through RawTherapee. Its file is
-removed for the licence migration (alcedo_studio/deprecated/license_migration/README.md). This
-entry stays for the releases that held it.
-
-26) RCD-Demosaicing
-Upstream: https://github.com/LuisSR/RCD-Demosaicing
-License: GPL-3.0
-License text file: third_party_licenses/RCD-Demosaicing-LICENSE
-Usage note: the Vulkan RCD kernels (the Legacy demosaic method) are adapted from this source.
-
 C) File-level adaptation pointers in this repository
 
-- alcedo_studio/src/decoders/processor/operators/gpu/vulkan_shader/debayer_rcd.slang
-  The Slang form of the RCD demosaic (RCD-Demosaicing).
-
 - alcedo_studio/deprecated/license_migration/README.md
-  The record of the files removed for the licence migration: the archived CPU, CUDA, OpenCL, and
-  Metal forms of the RCD demosaic, the opposed highlight reconstruction (darktable), the AMaZE
-  demosaic, and each form of the OpenDRT display transform (v1.1.0, adapted from
-  https://github.com/jedypod/open-display-transform). The files are not distributed any more.
+  The record of the files removed for the licence migration: each form of the RCD demosaic
+  (adapted from https://github.com/LuisSR/RCD-Demosaicing: CPU, CUDA, OpenCL, Metal, and Vulkan),
+  the opposed highlight reconstruction (darktable), the AMaZE demosaic (RawTherapee), and each
+  form of the OpenDRT display transform (v1.1.0, adapted from
+  https://github.com/jedypod/open-display-transform). The files are not distributed any more,
+  and no code of RCD-Demosaicing, darktable, or RawTherapee is left in the repository.
 
 - alcedo_studio/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
   ACES core links are referenced in comments for ported formulas.
@@ -218,13 +193,13 @@ https://static.aoraw.org/ai-models/v1/. Each package contains its license texts 
 NOTICE.txt with the source and the training data of each model. The packages are built by
 scripts/ai_models/prepare_ai_model_packages.py.
 
-27) SAM 2.1 Hiera tiny (AI Mask: image encoder, prompt encoder, and mask decoder)
+24) SAM 2.1 Hiera tiny (AI Mask: image encoder, prompt encoder, and mask decoder)
 Upstream: https://github.com/facebookresearch/sam2
 License: Apache-2.0
 License text file: third_party_licenses/SAM2-LICENSE.txt
 Usage note: converted to ONNX and Core ML; the weights are not changed.
 
-28) S3OD, weights s3od-synth (AI Mask: Subject)
+25) S3OD, weights s3od-synth (AI Mask: Subject)
 Upstream: https://github.com/KupynOrest/s3od, https://huggingface.co/okupyn/s3od-synth
 License: MIT
 License text file: third_party_licenses/S3OD-LICENSE.txt
@@ -232,20 +207,20 @@ Usage note: converted to ONNX and Core ML. The training images are generated wit
 and their labels come from a teacher decoder supervised with DIS5K, HR-SOD, UHRSD, and DUTS; see
 the NOTICE.txt of the package.
 
-29) DINOv3 (the image encoder inside the S3OD weights)
+26) DINOv3 (the image encoder inside the S3OD weights)
 Upstream: https://github.com/facebookresearch/dinov3
 License: DINOv3 License
 License text file: third_party_licenses/DINOv3-LICENSE.md
 Usage note: the license text is distributed with the weights (DINOv3 License, section 1.b.i).
 
-30) People and sky locator, Sky model (AI Mask: People and Sky)
+27) People and sky locator, Sky model (AI Mask: People and Sky)
 Upstream: trained by Alcedo Studio (alcedo-ai-mask-lab)
 License: GPL-3.0 (the root LICENSE of this repository, without the additional permission)
 Usage note: the people and sky locator is trained on COCO 2017 and Open Images V7. The Sky model
 is trained on MaSS13K (https://github.com/xiechenxi99/mass13k), which does not state a clear
 license; for commercial use of the Sky model or its output, contact the authors of the dataset.
 
-31) aria2 1.37.0 (bundled downloader)
+28) aria2 1.37.0 (bundled downloader)
 Upstream: https://github.com/aria2/aria2
 License: GPL-2.0-or-later
 License text file: third_party_licenses/aria2-COPYING.txt
@@ -253,13 +228,13 @@ macOS binary and corresponding source archives:
 https://github.com/zidage/AlcedoStudio/releases/tag/aria2-1.37.0-macos-arm64-r1
 The source archive includes the build recipe and the unmodified upstream source archives.
 
-32) c-ares 1.34.5 (linked statically into the macOS downloader)
+29) c-ares 1.34.5 (linked statically into the macOS downloader)
 Upstream: https://github.com/c-ares/c-ares
 License: MIT
 License text file: third_party_licenses/c-ares-LICENSE.md
 The corresponding source archive is in the aria2 release above.
 
-33) ONNX Runtime 1.24.4 with the DirectML execution provider (Windows: onnxruntime.dll and
+30) ONNX Runtime 1.24.4 with the DirectML execution provider (Windows: onnxruntime.dll and
 onnxruntime_providers_shared.dll, AI Denoise)
 Upstream: https://github.com/microsoft/onnxruntime, NuGet package Microsoft.ML.OnnxRuntime.DirectML
 License: MIT
@@ -267,7 +242,7 @@ License text files:
 - third_party_licenses/onnxruntime-LICENSE.txt
 - third_party_licenses/onnxruntime-ThirdPartyNotices.txt
 
-34) DirectML 1.15.4 (Windows: DirectML.dll, AI Denoise and the AI Mask sidecar)
+31) DirectML 1.15.4 (Windows: DirectML.dll, AI Denoise and the AI Mask sidecar)
 Upstream: https://github.com/microsoft/DirectML, NuGet package Microsoft.AI.DirectML
 License: Microsoft Software License Terms for DirectML (redistributable with applications for
 Windows)
@@ -275,7 +250,7 @@ License text files:
 - third_party_licenses/DirectML-LICENSE.txt
 - third_party_licenses/DirectML-ThirdPartyNotices.txt
 
-35) AI Denoise model: UtNet2 Bayer denoiser, fine-tuned by Alcedo Studio (alcedo-denoise-lab)
+32) AI Denoise model: UtNet2 Bayer denoiser, fine-tuned by Alcedo Studio (alcedo-denoise-lab)
 from the public RawNIND weights (downloaded at run time, see the beginning of this section)
 Upstream: https://github.com/zidage/alcedo-denoise-lab; starting weights
 https://github.com/trougnouf/rawnind_jddc (Benoit Brummer and Christophe De Vleeschouwer)
@@ -285,17 +260,17 @@ License text file: third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
 Usage note: trained on the Raw Natural Image Noise Dataset (https://doi.org/10.14428/DVN/DEQCIM,
 CC BY-SA 4.0); exported as an FP16 ONNX graph; see the NOTICE.txt of the package.
 
-36) volk (the Vulkan function loader of the Vulkan backend, compiled into the program)
+33) volk (the Vulkan function loader of the Vulkan backend, compiled into the program)
 Upstream: https://github.com/zeux/volk
 License: MIT
 License text file: third_party_licenses/volk-LICENSE.md
 
-37) Vulkan Memory Allocator 3.3.0 (the allocator of the Vulkan backend, compiled into the program)
+34) Vulkan Memory Allocator 3.3.0 (the allocator of the Vulkan backend, compiled into the program)
 Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
 License: MIT
 License text file: third_party_licenses/VulkanMemoryAllocator-LICENSE.txt
 
-38) MoltenVK 1.4.2 (macOS: Contents/Frameworks/libMoltenVK.dylib, the Vulkan driver of the Vulkan
+35) MoltenVK 1.4.2 (macOS: Contents/Frameworks/libMoltenVK.dylib, the Vulkan driver of the Vulkan
 backend on Metal)
 Upstream: https://github.com/KhronosGroup/MoltenVK
 License: Apache-2.0

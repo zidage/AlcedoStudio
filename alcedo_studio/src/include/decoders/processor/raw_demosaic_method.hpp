@@ -10,10 +10,10 @@
 
 namespace alcedo {
 
-// Product-facing demosaic selection. "Default" resolves from the CFA at decode time:
-// Bayer -> Legacy, X-Trans -> Neural Engine. Reduced-resolution decodes always resolve to Legacy.
-// "Lmmse" is the directional LMMSE demosaic of a Bayer CFA (Zhang and Wu, 2005) of the Vulkan
-// backend; an X-Trans CFA resolves to Legacy.
+// Product-facing demosaic selection; ResolveDevelopDemosaicMethod (develop_demosaic.hpp) gives the
+// method of a CFA. "Lmmse" is the directional LMMSE demosaic of a Bayer CFA (Zhang and Wu, 2005),
+// the Bayer method. "Legacy" is the X-Trans interpolation; a Bayer CFA with the stored value
+// "legacy" (or "classical") renders with LMMSE. "Default" resolves from the CFA at render time.
 enum class RawDemosaicMethod {
   Default,
   Legacy,

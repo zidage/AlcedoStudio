@@ -168,11 +168,10 @@ TEST(DevelopAiDenoiseInputTest, DenoisedInputCompilesTheRgbUploadWithHighlightRe
   EXPECT_EQ(plan.source.kind, DevelopInputKind::DenoisedRgb);
   EXPECT_EQ(plan.source.develop_output_extent, (Extent2D{40, 56}));
 
-  // The demosaic method resolves to Legacy, so no demosaic model runs.
+  // The demosaic method of an RGB input is Legacy (no demosaic), so no demosaic model runs.
   auto payload            = document.Develop()->Params().Params();
   payload.demosaic_method = "neural_engine";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, denoised.CompileSource(),
-                                         DevelopDemosaicSupport{.lmmse = true}),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, denoised.CompileSource()),
             RawDemosaicMethod::Legacy);
 }
 

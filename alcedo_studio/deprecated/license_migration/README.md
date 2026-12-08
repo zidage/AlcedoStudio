@@ -6,9 +6,9 @@ Alcedo Studio moves from GPL-3.0-only to a permissive licence. The project canno
 - The maintainer keeps a private copy for reference. It is not public, and no build uses it.
 - The Git history before this change still holds the files. Each revision in that history keeps the licence that it had: GPL-3.0-only.
 - Do not restore one of these files, and do not write new code from them. A replacement comes from papers and public specifications only.
-- The paths below are relative to `alcedo_studio/deprecated/`. The paths of the section "OpenDRT of the host code and the Vulkan backend" are relative to the repository root.
+- The paths below are relative to `alcedo_studio/deprecated/`. The paths of the sections "OpenDRT of the host code and the Vulkan backend" and "RCD demosaic of the Vulkan backend" are relative to the repository root.
 
-Source revision of the removed archive files: `90573184e`. The section "OpenDRT of the host code and the Vulkan backend" states its own source revision.
+Source revision of the removed archive files: `90573184e`. The sections "OpenDRT of the host code and the Vulkan backend" and "RCD demosaic of the Vulkan backend" state their own source revisions.
 
 ## RCD demosaic
 
@@ -150,3 +150,29 @@ Shared files with cut parts (the files stay; the named parts are removed):
 | `alcedo_studio/tests/edit/runtime/drt_output_resolver_test.cpp` | The tests of the OpenDRT parameter resolution. |
 | `alcedo_studio/tests/edit/runtime/vulkan_drt_test.cpp` | The checks of the OpenDRT words of the parameter block and the OpenDRT kernel cases. |
 | `alcedo_studio/tests/edit/runtime/profile_tone_reference_test.cpp` | The checks of the OpenDRT neutral response. |
+
+## RCD demosaic of the Vulkan backend
+
+Upstream: [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing), GPL-3.0.
+
+The Slang form of the RCD demosaic, the last RCD code of the repository, and its host code. It was the method `Legacy` of a Bayer CFA and the demosaic of a reduced-resolution Bayer input. It is removed for the licence migration and is not distributed any more (#1442). The LMMSE demosaic, written from the paper of Zhang and Wu (2005), is the Bayer method; Neural Engine stays. A stored `legacy`, `classical`, or `default` method of a Bayer document renders with LMMSE, and the stored value does not change. The method `Legacy` of an X-Trans CFA is the X-Trans interpolation (dcraw, Frank Markesteijn), which holds no RCD code; it stays.
+
+The paths of this section are relative to the repository root. Source revision of the removed files and of the cut parts: `73985694e`.
+
+Removed files:
+
+| Removed path | Purpose |
+| --- | --- |
+| `alcedo_studio/src/decoders/processor/operators/gpu/vulkan_shader/debayer_rcd.slang` | The kernel group `debayer_rcd`: the five RCD kernels (`rcd_init_and_vh`, `rcd_green_at_rb`, `rcd_pq_dir`, `rcd_rb_at_rb`, `rcd_rb_at_g`) on planes at device addresses. |
+| `alcedo_studio/src/include/vulkan/vulkan_debayer_rcd_kernels.hpp` | The kernel names, the order of the five kernels, and the push constant layout (`RcdPushConstants`, `SinglePlaneParams`) of the kernel group. |
+
+Shared files with cut parts (the files stay; the named parts are removed):
+
+| Path | Cut parts |
+| --- | --- |
+| `alcedo_studio/src/include/decoders/processor/operators/gpu/vulkan_raw_encode.hpp` | `RcdPlanes` and the declaration of `EncodeBayerRcd`. |
+| `alcedo_studio/src/decoders/processor/operators/gpu/vulkan_raw_encode.cpp` | `EncodeBayerRcd`, which recorded the five RCD dispatches. |
+| `alcedo_studio/src/edit/runtime/vulkan/vulkan_develop_pass.cpp` | The RCD branch of `EncodeCfaInput`: the five planes, `EncodeBayerRcd`, and the pack or the highlight reconstruction of the RCD planes. |
+| `alcedo_studio/tests/raw/vulkan_raw_operators_test.cpp` | `RcdOnVulkan`, the test `BayerRcdOfARealRawGivesFiniteValues`, and the RCD stage of the recording test. |
+| `alcedo_studio/tests/raw/vulkan_lmmse_demosaic_test.cpp` | The comparison of the LMMSE error with the RCD error on photos mosaiced again (`GreenErrorOnPhotosMosaicedAgainIsBelowTheErrorOfRcd`). |
+| `alcedo_studio/tests/edit/runtime/vulkan_develop_test.cpp` | The RCD chain of the highlight reconstruction test, the RCD comparisons of the LMMSE tests, and the stage completion test of the RCD planes. |

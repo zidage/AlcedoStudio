@@ -52,7 +52,7 @@ auto LegacyJobsReference(const cv::Rect& active_rect, const cv::Size& full_size,
 
 }  // namespace
 
-// Purpose: legacy overload still matches historical RCD clamp geometry.
+// Purpose: legacy overload still matches the historical clamped halo geometry.
 TEST(NeuralTileJobsTest, LegacyOverloadMatchesHistoricalGeometry) {
   const cv::Rect active(16, 16, 2500, 1800);
   const cv::Size full(3000, 2000);

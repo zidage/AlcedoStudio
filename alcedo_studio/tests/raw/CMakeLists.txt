@@ -16,7 +16,7 @@ target_link_libraries(SingleThumbnailLoad PRIVATE GTest::gtest_main libraw::raw 
 target_compile_definitions(SingleThumbnailLoad PRIVATE LIBRAW_NODLL)
 alcedo_register_test_target(SingleThumbnailLoad raw)
 
-# The Vulkan LMMSE Bayer demosaic against a host form of its equations, and its error against RCD.
+# The Vulkan LMMSE Bayer demosaic against a host form of its equations.
 if(ALCEDO_VULKAN_ENABLED)
   add_executable(VulkanLmmseDemosaicTest ${ALCEDO_TEST_ROOT}/raw/vulkan_lmmse_demosaic_test.cpp)
   target_include_directories(VulkanLmmseDemosaicTest PUBLIC ${ALCEDO_INCLUDE_DIR})

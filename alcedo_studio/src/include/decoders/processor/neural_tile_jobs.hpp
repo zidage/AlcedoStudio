@@ -16,7 +16,7 @@
 
 namespace alcedo::detail {
 
-// Shared student/legacy tile planner for Neural DemosaicNet and Legacy demosaic.
+// Shared student/legacy tile planner for Neural DemosaicNet and the historical halo tiling.
 // Backend-neutral: geometry only; no CUDA or OpenCL dependencies.
 
 struct NeuralTilePolicy {
@@ -47,7 +47,7 @@ struct NeuralTilePolicy {
 }
 
 // Generalized job: signed origin + disjoint owned model/destination ROIs.
-// Legacy fields remain for existing RCD / interim Neural loops.
+// Legacy fields remain for the historical halo tiling of the interim Neural loops.
 struct NeuralTileJob {
   // Generalized (student) coordinates in the aligned CFA lattice.
   cv::Point input_origin;      // signed; model input top-left (may be negative)
@@ -330,7 +330,7 @@ inline void FillStudentJobGeometry(NeuralTileJob& job, const NeuralTilePolicy& p
   return jobs;
 }
 
-// Legacy overload: unchanged geometry for RCD / historical Neural halo tiling.
+// Legacy overload: unchanged geometry for the historical Neural halo tiling.
 [[nodiscard]] inline auto BuildTileJobs(const cv::Rect& active_rect, const cv::Size& full_size,
                                         const int inner_size, const int halo)
     -> std::vector<NeuralTileJob> {

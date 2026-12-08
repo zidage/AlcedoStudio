@@ -28,7 +28,10 @@
 namespace alcedo {
 namespace {
 
-constexpr int kRcdOutputCropRadius = 4;
+/// The texels that the Develop of a Bayer CFA leaves out at each side of the CFA. The stored
+/// geometry of each document (crop, masks, the reference size) is measured on the output that
+/// this border gives, so the value does not change.
+constexpr int kBayerOutputBorder = 4;
 
 auto          MixU64(std::uint64_t hash, std::uint64_t value) -> std::uint64_t {
   hash ^= value;
@@ -209,7 +212,7 @@ void FillOutputGeometry(PreparedRawInput& input, DecodeRes decode_res_for_full_r
   }
 
   const bool     bayer  = input.cfa_pattern.kind == RawCfaKind::Bayer2x2;
-  const int      border = bayer ? kRcdOutputCropRadius : 0;
+  const int      border = bayer ? kBayerOutputBorder : 0;
   const Extent2D demosaic_extent{
       static_cast<std::uint32_t>(std::max(0, static_cast<int>(host.width) - 2 * border)),
       static_cast<std::uint32_t>(std::max(0, static_cast<int>(host.height) - 2 * border))};

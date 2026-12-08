@@ -56,13 +56,6 @@ ColumnLayout {
         { subject: qsTr("Highlight reconstruction"), links: [
             { name: "Zhang and Brainard, 2004", detail: "JOSA A",
               url: "https://doi.org/10.1364/JOSAA.21.002301" } ] },
-        { subject: qsTr("Inpaint-opposed highlight reconstruction"), links: [
-            { name: "darktable",
-              url: "https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c" },
-            { name: "RawTherapee",
-              url: "https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc" } ] },
-        { subject: qsTr("RCD demosaicing"), links: [
-            { name: "LuisSR/RCD-Demosaicing", url: "https://github.com/LuisSR/RCD-Demosaicing" } ] },
         { subject: qsTr("ALDRT display transform"), links: [
             { name: "Naka and Rushton, 1966", detail: "J. Physiol.",
               url: "https://doi.org/10.1113/jphysiol.1966.sp008001" },
@@ -402,7 +395,6 @@ ColumnLayout {
 
         ListElement { name: "ACES core (Academy)"; license: "Academy ACES terms" }
         ListElement { name: "ACES Looks (Pekka Riikonen)"; license: "BSD-style" }
-        ListElement { name: "darktable"; license: "GPL-3.0" }
         ListElement { name: "DuckDB"; license: "MIT" }
         ListElement { name: "easy_profiler"; license: "MIT" }
         ListElement { name: "ed25519 (Orson Peters)"; license: "Zlib" }
@@ -421,8 +413,6 @@ ColumnLayout {
         ListElement { name: "OpenCV"; license: "Apache-2.0" }
         ListElement { name: "OpenImageIO"; license: "Apache-2.0" }
         ListElement { name: "Qt"; license: "LGPL-2.1 / LGPL-3.0" }
-        ListElement { name: "RawTherapee"; license: "GPL-3.0" }
-        ListElement { name: "RCD-Demosaicing (LuisSR)"; license: "GPL-3.0" }
         ListElement { name: "stduuid"; license: "MIT" }
         ListElement { name: "utfcpp"; license: "Boost Software License 1.0" }
         ListElement { name: "uuid_v4 (Crashoz)"; license: "MIT" }
