@@ -1,7 +1,7 @@
 # Vulkan as the only GPU backend: retirement of CUDA, OpenCL, and Metal compute
 
 - Date: 2026-12-06
-- Status: planned
+- Status: complete except VO3 (#488). Stack #1422 merged in `1220b69b1` on 2026-12-07.
 - Tracking issue: #1408
 - Parent plan: [vulkan_compute_backend_plan.md](vulkan_compute_backend_plan.md) (#1036). This plan
   replaces its phases VK22 and VK23 and adds the Metal part.
@@ -116,19 +116,19 @@ The order keeps `main` buildable and releasable after each phase.
 
 ## 5. Phases
 
-| Phase | Issue | Content | Depends on | Estimate (changed lines; file moves excluded) |
-| --- | --- | --- | --- | --- |
-| VO1 | #1409 | One Vulkan start: remove the candidate chain and the start override; a failed start check ends the start | none | 1600 to 2000, mostly removal |
-| VO2 | #1410 | Remove the Vulkan session marker | VO1 | 600 to 800, removal |
-| VO3 | #488 | Remove `AcceleratorBackendPreference::TestDefault`; tests name Vulkan | none | 800 to 1400 |
-| VO4 | #1411 | Vulkan tests without a second backend; Vulkan targets require Vulkan only | none | 1200 to 1800 |
-| VO5 | #1412 | macOS: the Metal display interop of the Vulkan editor builds without `HAVE_METAL` | none | 200 to 400 |
-| VO6 | #1413 | Options OFF by default, presets, CI, package checks, `VulkanContext` link form | VO1 to VO5 | 500 to 900 |
-| VO7 | #1414 | Archive OpenCL and the OpenGL pairing | VO6 | 1000 to 1600 |
-| VO8 | #1415 | Archive CUDA and the Direct3D 11 pairing | VO6 | 1200 to 1800 |
-| VO9 | #1416 | Archive Metal compute | VO6 | 1000 to 1600 |
-| VO10 | #1417 | One backend value; Settings > Acceleration shows the Vulkan device | VO7 to VO9 | 800 to 1400 |
-| VO11 | #1418 | Documents, `AGENTS.md`, skills, and the issues of the three backends | VO10 | 400 to 800 |
+| Phase | Issue | Content | Depends on | Estimate (changed lines; file moves excluded) | Status |
+| --- | --- | --- | --- | --- | --- |
+| VO1 | #1409 | One Vulkan start: remove the candidate chain and the start override; a failed start check ends the start | none | 1600 to 2000, mostly removal | complete (PR #1420) |
+| VO2 | #1410 | Remove the Vulkan session marker | VO1 | 600 to 800, removal | complete (PR #1421) |
+| VO3 | #488 | Remove `AcceleratorBackendPreference::TestDefault`; tests name Vulkan | none | 800 to 1400 | open (#488); the stack keeps `TestDefault` as a Vulkan alias |
+| VO4 | #1411 | Vulkan tests without a second backend; Vulkan targets require Vulkan only | none | 1200 to 1800 | complete (PR #1423) |
+| VO5 | #1412 | macOS: the Metal display interop of the Vulkan editor builds without `HAVE_METAL` | none | 200 to 400 | complete (PR #1424) |
+| VO6 | #1413 | Options OFF by default, presets, CI, package checks, `VulkanContext` link form | VO1 to VO5 | 500 to 900 | complete (PR #1426) |
+| VO7 | #1414 | Archive OpenCL and the OpenGL pairing | VO6 | 1000 to 1600 | complete (PR #1429, gRPC fix PR #1430) |
+| VO8 | #1415 | Archive CUDA and the Direct3D 11 pairing | VO6 | 1200 to 1800 | complete (PR #1431, macOS CI fix PR #1433) |
+| VO9 | #1416 | Archive Metal compute | VO6 | 1000 to 1600 | complete (PR #1434) |
+| VO10 | #1417 | One backend value; Settings > Acceleration shows the Vulkan device | VO7 to VO9 | 800 to 1400 | complete (PR #1436) |
+| VO11 | #1418 | Documents, `AGENTS.md`, skills, and the issues of the three backends | VO10 | 400 to 800 | complete (PR #1439) |
 
 An archive phase that passes 2000 changed lines splits by module: runtime passes, RAW operators,
 display pairing, tests.
