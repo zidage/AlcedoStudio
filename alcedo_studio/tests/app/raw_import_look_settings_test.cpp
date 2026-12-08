@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The RAW import look in QSettings (#918): each key reads back what its setter wrote, a missing
 // or unusable stored value reads as the product Default, and the resets remove keys.

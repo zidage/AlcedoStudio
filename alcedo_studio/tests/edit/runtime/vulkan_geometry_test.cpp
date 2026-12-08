@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // vulkan::geometry::EncodeCropResize with the bilinear kernel (plan phase VK3): a crop at its own
 // size copies the region, a resize gives the requested size with values in the range of the

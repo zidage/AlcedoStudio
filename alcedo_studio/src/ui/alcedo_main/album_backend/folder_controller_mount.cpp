@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The mounted folder part of FolderController (Mounted Folder Plan, MF6 and MF8): the mount
 // fields of the rows, the stored missing state of the tiles, and the mount commands of the

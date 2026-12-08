@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // vulkan::geometry::EncodeWarpRectilinear (plan phase VK5) on a position ramp: where the bilinear
 // footprint is inside the source, each channel is the ramp value at the source position of a host

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `film_grain` (src/edit/runtime/vulkan/shader/film_grain.slang): the DRT/Post
 // Film Grain (film_grain_post.cl) and the grain in the negative of the film print alone

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Tone Curve presets (#891, tone_curve_preset_study.md): the point rules, 18% grey, monotony, the
 // neutral axis that the render gives with each fitted preset against the source tone of the

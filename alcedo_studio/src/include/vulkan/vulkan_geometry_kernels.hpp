@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `geometry_utils` (src/vulkan/shader/geometry_utils.slang): crop and bilinear
 // resize of RGBA32F images, the form of the OpenCL geometry_utils.cl kernel (phase VK3).

@@ -1,5 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM8.3: OpenCL Feather and Expand of AI Mask coverage (SM8 section 5.1), the passes of
 // AiMaskEdgeDispatch. R8 images are CL_UNORM_INT8: a read gives u / 255, so each read converts

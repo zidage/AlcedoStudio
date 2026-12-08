@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The DRT/Post Film Grain on OpenCL (plan 'film_grain_format_and_stock_plan.md', phase G4): the
 // steps of FilmGrainTileKernel of cuda_film_grain_tile.cuh with the apply step of

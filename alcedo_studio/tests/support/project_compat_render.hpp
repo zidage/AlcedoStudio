@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // One render of a committed image history, hashed over its host pixels. The compatibility
 // fixture under tests/resources/compat records this hash and the build that recorded it

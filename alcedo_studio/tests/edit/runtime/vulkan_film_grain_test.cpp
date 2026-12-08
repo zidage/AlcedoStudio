@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The film grain on the Vulkan backend (#1036, phase VK14): the DRT/Post Film Grain of ACES 2.0
 // and ALDRT, and the grain in the negative of the film print (a print, a colour reversal film on

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise input through the Develop passes of one backend (ai_denoise_integration_plan.md,
 // DN5). The CUDA, OpenCL, and Metal Develop tests instantiate these checks with their device.

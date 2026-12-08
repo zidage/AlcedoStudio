@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `ai_mask_coverage` (src/edit/runtime/vulkan/shader/ai_mask_coverage.slang): the
 // Feather and Expand passes of AI Mask coverage (SM8 section 5.1) of the OpenCL program

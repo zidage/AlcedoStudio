@@ -1,5 +1,5 @@
 // Copyright 2026 Alcedo Studio contributors
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 

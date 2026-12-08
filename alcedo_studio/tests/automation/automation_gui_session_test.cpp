@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // GUI session tests. ApplicationModuleHost runs with the headless sink in this process, opens a
 // CI RAW file in the editor, and serves a `gui` automation session: agent commands, the user

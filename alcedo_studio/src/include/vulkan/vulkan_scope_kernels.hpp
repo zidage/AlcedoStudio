@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `scope` (src/edit/scope/vulkan_shader/scope.slang): the image kernels of the
 // OpenCL scope program (scope_analyzer.cl) for the histogram and the waveform of the final display

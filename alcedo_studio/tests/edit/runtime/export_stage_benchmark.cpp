@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The stage times of a full-resolution export on Vulkan (#1283): the export render of
 // ExportService (Batch role, Export quality, no size limit, the output color of the DRT) through

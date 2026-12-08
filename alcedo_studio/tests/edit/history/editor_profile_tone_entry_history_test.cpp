@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The RGB curve of Color Grade 1 follows the ProfileToneCurve of the camera profile (#911,
 // dcp_profile_tone_curve_study.md, section 11). A settled edit of `camera_profile_file` or of the

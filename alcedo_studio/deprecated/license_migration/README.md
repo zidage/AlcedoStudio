@@ -1,6 +1,6 @@
 # Files removed for the licence migration
 
-Alcedo Studio moves from GPL-3.0-only to a permissive licence. The project cannot distribute code that derives from GPL-3.0 sources under the new licence. The files in this record held such code, or parameter sets and constants taken from it. They are removed from the repository and are not distributed any more. This record states what each group of files did.
+Alcedo Studio moves from GPL-3.0-only to the Apache License, Version 2.0 (#1444). The project cannot distribute code that derives from GPL-3.0 sources under the new licence. The files in this record held such code, or parameter sets and constants taken from it. They are removed from the repository and are not distributed any more. This record states what each group of files did.
 
 - The files are not in the repository, in a package, or in a release after this change.
 - The maintainer keeps a private copy for reference. It is not public, and no build uses it.

@@ -1,5 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
+//  SPDX-License-Identifier: Apache-2.0
 
 #define GRADE_NEIGHBOR_MAX_TAPS   64
 #define GRADE_BEHAVIOR_CLARITY    13u

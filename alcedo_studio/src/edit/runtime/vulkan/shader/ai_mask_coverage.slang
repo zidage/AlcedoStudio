@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group ai_mask_coverage (plan #1036, phase VK11): the Feather and Expand of AI Mask
 // coverage (SM8 section 5.1), the passes of AiMaskEdgeDispatch, as in

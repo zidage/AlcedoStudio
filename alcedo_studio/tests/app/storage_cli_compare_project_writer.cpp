@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Writes the marked project of the alcedo-cli read comparison (#807,
 // scripts/storage_cli_compare/compare_storage_cli_reads.py). This program is not a ctest test:

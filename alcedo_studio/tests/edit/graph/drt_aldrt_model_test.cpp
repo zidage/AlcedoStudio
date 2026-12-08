@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The ALDRT values of the DRT node (aldrt_display_transform_plan.md, section 2.2, phase AL1). The
 // object `aldrt` holds each value that differs from its stored default, so a document made before

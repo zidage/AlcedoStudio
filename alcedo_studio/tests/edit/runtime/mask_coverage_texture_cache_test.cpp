@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM8.1, SM8.2: the AI Mask coverage owner of the render workspace over a host resource factory.
 // The factory records uploads and edge work and lets each test complete submissions, so the checks

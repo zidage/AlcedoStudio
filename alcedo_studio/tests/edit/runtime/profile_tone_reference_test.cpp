@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 
 // Neutral responses of ACES 2.0 and ALDRT and their inverse tables
 // (dcp_profile_tone_curve_study.md, section 6.1, phase T1), the highlight shoulder (section 6.6),

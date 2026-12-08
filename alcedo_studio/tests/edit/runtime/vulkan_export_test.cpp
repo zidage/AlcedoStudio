@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The export of the Vulkan backend through PipelineExecutor (#1036, phase VK17): the host
 // download, the Vulkan renderer, and the export split of plan section 4.2; and the memory that an

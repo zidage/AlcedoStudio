@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `test_fill` (src/vulkan/shader/test_fill.slang): the check kernels of the
 // Vulkan backend. They write a known value to a buffer or to an RGBA32F storage image, so a test

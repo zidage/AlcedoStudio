@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The samples of the color probe (#1388): the numbering of the pins, the replacement of the
 // oldest pin, which readings land on which sample, and the curve inputs from the curve input map.

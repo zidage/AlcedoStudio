@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The DRT pass on the Vulkan backend (#1036, phase VK12): the parameter block; the display output
 // of ACES 2.0 and ALDRT (SDR and HDR encodings, the output color override of an export, a region

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The reference backend of the Vulkan pass tests (#1036, decision B9) and the comparison of two
 // RGBA32F images (phases VK6 and VK7). The reference backend is OpenCL when the build has OpenCL

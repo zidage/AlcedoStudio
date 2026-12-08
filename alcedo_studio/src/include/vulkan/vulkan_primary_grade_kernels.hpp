@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `primary_grade` (src/edit/runtime/vulkan/shader/primary_grade.slang): the point
 // kernels of the Color Grade of the OpenCL program opencl_dag_primary_grade that the Grade pass

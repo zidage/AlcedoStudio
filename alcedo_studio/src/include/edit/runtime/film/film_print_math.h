@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 // Each precision has its own guard, so one host file can have the float32 form and, inside its own
 // namespace, the double-precision form.
 #if (defined(FILM_KERNEL_DOUBLE) && !defined(ALCEDO_FILM_PRINT_MATH_DOUBLE_H)) || \

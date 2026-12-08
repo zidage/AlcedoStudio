@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Support of the Vulkan film print tests (#1036, phases VK13 and VK14): the documents, the views,
 // the scene fields, one render of the DRT pass on Vulkan, the checks of a display output, and the

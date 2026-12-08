@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Benchmark of the neural Develop (#1036, phase VK16): the time of one full-resolution Develop
 // with the Neural Engine demosaic of a Bayer RAW and an X-Trans RAW on Vulkan. Not a ctest test:

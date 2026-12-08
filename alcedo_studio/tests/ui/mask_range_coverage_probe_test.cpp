@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file mask_range_coverage_probe_test.cpp
 /// @brief Mask ranges MR3: the coverage of one probed Mask, taken from the photo render, in the

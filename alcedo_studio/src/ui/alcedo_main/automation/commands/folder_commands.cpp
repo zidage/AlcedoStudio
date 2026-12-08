@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // library.folder.create, library.folder.rename, library.folder.move, library.folder.delete, and
 // library.link (#1190). The folder commands call the FolderController folder edits that the

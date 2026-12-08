@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 #
 # The file management fuzz on the scheduled C++ CI (#1193). It uses the build tree of the job
 # (alcedo_main, alcedo-cli, and StorageInvariantCheck) and builds nothing.

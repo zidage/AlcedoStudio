@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_comparison_large_raw_pair_test.cpp
 /// @brief Resource and timing evidence of an editor comparison pair of a large Bayer RAW on the

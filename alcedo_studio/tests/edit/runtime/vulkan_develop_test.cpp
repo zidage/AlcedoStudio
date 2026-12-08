@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Develop pass of the Vulkan backend (#1036, phase VK6): `develop.sensor_linear` of real RAW
 // files and of synthetic inputs has the output size and finite values; the Develop with highlight

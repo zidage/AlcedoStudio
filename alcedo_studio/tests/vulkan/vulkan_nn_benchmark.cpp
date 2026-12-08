@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Benchmark of the neural network layers (#1036, phase VK15): the GPU time of each convolution
 // layer of one DemosaicNet tile in its product size on Vulkan. Not a ctest test: run it by hand on

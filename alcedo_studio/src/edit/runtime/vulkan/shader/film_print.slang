@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group film_print (plan #1036, phase VK13): the kernels of opencl/shader/film_print.cl
 // that a print and a colour reversal film on the light table dispatch (steps FP1 to FP6 of the

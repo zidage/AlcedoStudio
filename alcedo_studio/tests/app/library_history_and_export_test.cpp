@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Executor ownership refactor P5: export, import, Copy, and Paste to library images never
 // construct or borrow an executor other than their own; the pipeline service holds none.

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Phase 6D unit tests for Look typed models: white balance, HSL, and CDL trackball
 // (LUT selection is covered by LutLibraryModelTest since LUT library plan L6A).

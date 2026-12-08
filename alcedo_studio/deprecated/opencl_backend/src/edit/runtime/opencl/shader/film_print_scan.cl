@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // FP6 of print material Negative Scan on OpenCL 1.2, in the DRT program (issue 664): the scan
 // density T of the scanner table, the point form of film_print_math.h to linear AP1, then the

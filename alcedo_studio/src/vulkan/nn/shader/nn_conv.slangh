@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The FP32 NHWC4 convolution layers of the Vulkan backend (plan #1036, phase VK15): the forms of
 // demosaicnet_conv3x3_nhwc4, demosaicnet_conv3x3_c6_nhwc4, and demosaicnet_conv1x1_out3_nhwc4 of

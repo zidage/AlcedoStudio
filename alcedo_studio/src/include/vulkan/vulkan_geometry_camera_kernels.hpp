@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `geometry_camera` (src/edit/runtime/vulkan/shader/geometry_camera.slang): the
 // geometry resample and the camera color kernels of the OpenCL program opencl_dag_geometry_camera

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Statistical tests of the CUDA DRT/Post Film Grain (plan 'film_grain_format_and_stock_plan.md',
 // phase G3). The checks are those of film_grain_post_checks.hpp, which the OpenCL and Metal tests

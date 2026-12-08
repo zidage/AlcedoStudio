@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // alcedo-vulkan-pipeline-probe: creates the compute pipeline of each kernel of VulkanKernelCatalog
 // on one Vulkan device, through the shader module registry and the pipeline cache of the product.

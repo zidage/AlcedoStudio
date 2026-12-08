@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The geometry resample, the camera color, and the raster input passes of the Vulkan backend
 // (#1036, phase VK7): against the host evaluation of the shared per-pixel code and OpenColorIO,

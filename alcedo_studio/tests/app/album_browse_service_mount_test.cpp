@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The album operations on a mounted folder (mounted_folder_plan.md, MF5): the refusal of
 // SleeveServiceImpl reaches the caller as a named result, and the project stays unchanged.

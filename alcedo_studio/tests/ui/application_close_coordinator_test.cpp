@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // ApplicationCloseCoordinator tests. The editor session is a real EditorSessionController over a
 // recording backend whose close completes when the test says so. The project close tests use a

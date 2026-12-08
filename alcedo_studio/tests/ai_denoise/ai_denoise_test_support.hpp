@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Builders of the AI Denoise loader tests (integration plan, DN6): a Bayer CFA input with LibRaw
 // levels, a camera matrix, a platform with a test session whose output is known, and a model

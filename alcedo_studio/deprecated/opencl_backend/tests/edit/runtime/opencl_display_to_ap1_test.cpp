@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // OpenCL DisplayToAp1 kernels against OpenColorIO 2.5.1 and the host evaluation of the shared
 // per-pixel code (raster_image_input_plan.md, section 5.7).

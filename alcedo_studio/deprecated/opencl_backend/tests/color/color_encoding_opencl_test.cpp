@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // OpenCL C evaluation of every curve of color/color_encoding_math.h against the host evaluation
 // (lut_color_encoding_plan.md, Phase L1: equal within 1e-6). The program is the header followed

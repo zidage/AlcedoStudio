@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan lens calibration of the Develop pass (plan phase VK5): the three cases of the CPU
 // reference of lens_warp_test_support.hpp, each projection and crop on a position ramp (the size

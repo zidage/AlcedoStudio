@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Import classifies files by content into RAW and raster images and leaves no orphan rows
 // (library_search_and_project_size_plan.md, Phase S1; raster_image_input_plan.md, Phase R4).

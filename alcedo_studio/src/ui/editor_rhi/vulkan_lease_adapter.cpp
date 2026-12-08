@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan pairing of the editor viewport on Windows (#1036, phase VK18; the macOS form of
 // phase VK24 is vulkan_metal_lease_adapter.cpp). The volk headers come first: QRhi includes the

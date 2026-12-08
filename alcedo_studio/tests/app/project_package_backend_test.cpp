@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Packed project save and open (#709): streaming of database payloads larger than 2 GiB, the
 // header size check, the byte layout of existing packages, the project temp sweep, and the

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group film_print_scan (plan #1036, phase VK14): FP6 of print material Negative Scan,
 // the kernels of opencl/shader/film_print_scan.cl (the scan density T of the scanner table, the

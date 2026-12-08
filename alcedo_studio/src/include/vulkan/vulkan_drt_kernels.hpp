@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `drt` (src/edit/runtime/vulkan/shader/drt.slang): the display transform kernel
 // (ACES 2.0 and ALDRT, with the display encoding) that the DRT pass dispatches (phase VK12).

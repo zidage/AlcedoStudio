@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Yurun Zi
-# SPDX-License-Identifier: GPL-3.0-only
-# Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+# SPDX-License-Identifier: Apache-2.0
 """Control points of the Tone Curve presets (issues #891, #914).
 
 Evidence script of docs/roadmap/alcedo_studio/edit/tone_curve_preset_study.md. For each fitted
@@ -546,8 +545,7 @@ def cpp_name(preset_id: str) -> str:
 
 def write_points_inc(path: Path, results):
     lines = ["//  Copyright 2026 Yurun Zi",
-             "//  SPDX-License-Identifier: GPL-3.0-only",
-             "//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.",
+             "//  SPDX-License-Identifier: Apache-2.0",
              "",
              "// Control points of the Tone Curve presets, written by",
              "// scripts/fit_tone_curve_presets.py (tone_curve_preset_study.md). Do not edit.",
@@ -567,8 +565,7 @@ def write_points_inc(path: Path, results):
 def write_study_header(path: Path, results, fits, film_tones):
     grid = np.linspace(0.0, 1.0, STUDY_SAMPLES)
     lines = ["//  Copyright 2026 Yurun Zi",
-             "//  SPDX-License-Identifier: GPL-3.0-only",
-             "//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.",
+             "//  SPDX-License-Identifier: Apache-2.0",
              "",
              "// Study data of the Tone Curve presets, written by scripts/fit_tone_curve_presets.py",
              "// (tone_curve_preset_study.md). Do not edit.",

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Headless session tests. The first two tests drive the real alcedo-cli and alcedo_main
 // --headless processes. The last test runs ApplicationModuleHost with the headless sink in this

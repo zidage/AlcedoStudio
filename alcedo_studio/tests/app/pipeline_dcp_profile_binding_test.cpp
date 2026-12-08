@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The DCP camera profile reference goes through the editor field write, the history, and every
 // load path (dcp_camera_profile_plan.md, phase C4). The project stores the reference only; each

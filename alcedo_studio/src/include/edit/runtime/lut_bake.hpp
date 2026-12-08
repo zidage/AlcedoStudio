@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Host bake of the LMT composite table (docs/roadmap/alcedo_studio/edit/lut_color_encoding_plan.md,
 // sections 4 and 6.2): the conversion from the ACEScc AP1 working space to the LUT's input
