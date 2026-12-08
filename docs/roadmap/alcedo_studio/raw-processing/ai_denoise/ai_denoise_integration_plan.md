@@ -3115,7 +3115,7 @@ service are the code of `main` (no change since `v0.3.4`), so the rules are:
   `NOTICE.txt`, `utnet2_bayer_dark_loss_10k_fp16.onnx` (the same file on both platforms: one
   FP16 graph, D2), `licenses/GPL-3.0.txt` (the root `LICENSE` without the additional permission,
   as in the AI Mask package; since the change to Apache-2.0, #1444, the same bytes come from
-  `third_party_licenses/RawNIND-weights-GPL-3.0.txt`, so the r1 package does not change), and `licenses/CC-BY-4.0.txt`. The feed licenses are `GPL-3.0` and
+  `third_party_licenses/GPL-3.0.txt`, so the r1 package does not change), and `licenses/CC-BY-4.0.txt`. The feed licenses are `GPL-3.0` and
   `CC BY 4.0`, the licenses of the lab weights (lab `docs/alcedo_integration.md`). `NOTICE.txt`
   names the lab, the checkpoint, the FP16 export, the public RawNIND weights that the fine-tune
   starts from (GPL-3.0 and CC BY 4.0), and the RawNIND dataset (CC BY-SA 4.0; the lab treats the

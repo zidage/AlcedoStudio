@@ -45,7 +45,7 @@
       "licenses": [
         {
           "name": "Apache-2.0",
-          "file": "licenses/Apache-2.0.txt"
+          "file": "licenses/SAM2-Apache-2.0.txt"
         },
         {
           "name": "MIT",
@@ -54,24 +54,28 @@
         {
           "name": "DINOv3 License",
           "file": "licenses/DINOv3-License.md"
+        },
+        {
+          "name": "GPL-3.0",
+          "file": "licenses/GPL-3.0.txt"
         }
       ],
       "artifacts": {
         "macos-arm64": {
           "url": "https://static.aoraw.org/ai-models/v1/packages/alcedo-ai-mask/v1/r1/alcedo-ai-mask-v1-r1-macos-arm64.7z",
-          "size": 2187,
-          "sha256": "4e2958e71a6e6d81c2985ec3a411870493cf13a6653c3dfc6d7f49a3dedf4b4d",
-          "file_count": 26,
-          "unpacked_bytes": 4145,
-          "inventory_sha256": "be4db2aca9289d70edad13bcd7e6f5ac7f53ddb37056e497afa4fc242689c9c0"
+          "size": 2264,
+          "sha256": "8b4898392e3ffe6cafaf91749e82e5fb7297e50de41a913c0deac0016c61198b",
+          "file_count": 27,
+          "unpacked_bytes": 4154,
+          "inventory_sha256": "63a97ecbc6020086d48073812777891626781cd14e3ba2fb7f6c79dc67d09575"
         },
         "windows-x86_64": {
           "url": "https://static.aoraw.org/ai-models/v1/packages/alcedo-ai-mask/v1/r1/alcedo-ai-mask-v1-r1-windows-x86_64.7z",
-          "size": 1302,
-          "sha256": "efdfdef03e0aea2acce0b72322d4693dd9ae521ffb15939ea9f1f8d4eeb271b7",
-          "file_count": 11,
-          "unpacked_bytes": 1656,
-          "inventory_sha256": "f37f54676a2f9b6843cc94bdb8481446139be06055b4a7c18b6a8f011504ff7c"
+          "size": 1380,
+          "sha256": "699c683c406fe179ca950db3b2f3b084c69035b8c95dd3a6e86dd25f6a831d7b",
+          "file_count": 12,
+          "unpacked_bytes": 1665,
+          "inventory_sha256": "eb9afbe8188f16b8045b2112e495905954847a9e88df6d5638f685f9a985d219"
         }
       }
     }

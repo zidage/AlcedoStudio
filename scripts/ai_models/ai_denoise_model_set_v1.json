@@ -10,7 +10,7 @@
     {
       "name": "GPL-3.0",
       "file": "licenses/GPL-3.0.txt",
-      "source": "../../third_party_licenses/RawNIND-weights-GPL-3.0.txt",
+      "source": "../../third_party_licenses/GPL-3.0.txt",
       "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
     },
     {

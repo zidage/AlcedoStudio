@@ -9,9 +9,10 @@ model_set.json names the model set version and the revision of the weights.
 
 The license texts are in the licenses/ folder:
 
-- licenses/Apache-2.0.txt: Apache License 2.0 (SAM 2.1 and the models trained by Alcedo Studio)
+- licenses/SAM2-Apache-2.0.txt: Apache License 2.0 (SAM 2.1)
 - licenses/S3OD-MIT.txt: MIT License (S3OD)
 - licenses/DINOv3-License.md: DINOv3 License (the DINOv3 encoder in S3OD)
+- licenses/GPL-3.0.txt: GNU General Public License version 3 (the models trained by Alcedo Studio)
 
 
 1. SAM 2.1 Hiera tiny: image encoder, prompt encoder, and mask decoder
@@ -23,7 +24,7 @@ point_decoder.mlmodelc (macOS).
 Source: Segment Anything Model 2 (SAM 2) by Meta Platforms, Inc.,
 https://github.com/facebookresearch/sam2, checkpoint sam2.1_hiera_tiny.pt (SHA-256
 7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69).
-License: Apache License 2.0 (licenses/Apache-2.0.txt).
+License: Apache License 2.0 (licenses/SAM2-Apache-2.0.txt).
 Changes: Alcedo Studio converted the checkpoint to ONNX (float32) and to Core ML (float32). The
 weights are not changed.
 Training data: Meta trained SAM 2 on its SA-1B and SA-V datasets and on other video data (SAM 2
@@ -64,7 +65,7 @@ people_sky_head.json.
 
 Source: trained by Alcedo Studio (alcedo-ai-mask-lab, P1 run 2, epoch 15). The head reads the
 image_embed output of the SAM 2.1 tiny image encoder. It contains no SAM 2.1 weights.
-License: Apache License 2.0 (licenses/Apache-2.0.txt), the license of Alcedo Studio.
+License: GNU General Public License version 3 (licenses/GPL-3.0.txt), the license of Alcedo Studio.
 Training data: COCO 2017 (train split) and Open Images V7 photos with their person and sky labels.
 The COCO annotations are licensed under CC BY 4.0, and the use of the COCO images is subject to the
 Flickr Terms of Use. The Open Images annotations are licensed under CC BY 4.0, and the images are listed
@@ -78,7 +79,7 @@ Files: sky_head.onnx (Windows); sky_head.mlmodelc (macOS).
 
 Source: trained by Alcedo Studio (alcedo-ai-mask-lab, issue 10 run 1, epoch 15). The head reads
 the outputs of the SAM 2.1 tiny image encoder and the photo. It contains no SAM 2.1 weights.
-License: Apache License 2.0 (licenses/Apache-2.0.txt), the license of Alcedo Studio.
+License: GNU General Public License version 3 (licenses/GPL-3.0.txt), the license of Alcedo Studio.
 Training data: the MaSS13K dataset (CVPR 2025, https://github.com/xiechenxi99/mass13k): 13,348
 smartphone photos at 4K with matting-level labels. The dataset repository does not state a clear
 license: its README says that the project is released under the Apache 2.0 license, but the

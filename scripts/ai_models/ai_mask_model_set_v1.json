@@ -4,13 +4,13 @@
   "id": "alcedo-ai-mask",
   "name": "AI Mask",
   "model_set_version": 1,
-  "revision": "r2",
+  "revision": "r1",
   "notice": "ai_mask_model_set_v1_NOTICE.txt",
   "licenses": [
     {
       "name": "Apache-2.0",
-      "file": "licenses/Apache-2.0.txt",
-      "source": "../../LICENSE",
+      "file": "licenses/SAM2-Apache-2.0.txt",
+      "source": "../../third_party_licenses/SAM2-LICENSE.txt",
       "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
     },
     {
@@ -24,6 +24,12 @@
       "file": "licenses/DINOv3-License.md",
       "source": "../../third_party_licenses/DINOv3-LICENSE.md",
       "sha256": "25d122eb8f5b880fd23c736fb6ea8018ee45c12237e00b8a86d14c653904999e"
+    },
+    {
+      "name": "GPL-3.0",
+      "file": "licenses/GPL-3.0.txt",
+      "source": "../../third_party_licenses/GPL-3.0.txt",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
     }
   ],
   "models": [
@@ -39,12 +45,12 @@
     },
     {
       "role": "people_sky_head",
-      "licenses": ["Apache-2.0"],
+      "licenses": ["GPL-3.0"],
       "files": {"windows-x86_64": "people_sky_head.onnx", "macos-arm64": "people_sky_head.mlmodelc"}
     },
     {
       "role": "people_sky_head_thresholds",
-      "licenses": ["Apache-2.0"],
+      "licenses": ["GPL-3.0"],
       "files": {"windows-x86_64": "people_sky_head.json", "macos-arm64": "people_sky_head.json"}
     },
     {
@@ -54,7 +60,7 @@
     },
     {
       "role": "sky_head",
-      "licenses": ["Apache-2.0"],
+      "licenses": ["GPL-3.0"],
       "files": {"windows-x86_64": "sky_head.onnx", "macos-arm64": "sky_head.mlmodelc"}
     }
   ],

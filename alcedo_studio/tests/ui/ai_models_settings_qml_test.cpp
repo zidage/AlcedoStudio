@@ -463,8 +463,8 @@ TEST(AiModelsSettingsQmlTest, PageOpenChecksTheFeedOnceAndStartupDoesNotCheck) {
       QStringLiteral("https://github.com/zidage/alcedo-ai-mask-lab"));
   EXPECT_EQ(Text(harness.item(QStringLiteral("aiModelsPackageLicense0:") + mask)),
             QStringLiteral("Apache-2.0"));
-  EXPECT_EQ(Text(harness.item(QStringLiteral("aiModelsPackageLicense2:") + mask)),
-            QStringLiteral("DINOv3 License"));
+  EXPECT_EQ(Text(harness.item(QStringLiteral("aiModelsPackageLicense3:") + mask)),
+            QStringLiteral("GPL-3.0"));
   EXPECT_EQ(Text(harness.item(QStringLiteral("aiModelsPackageAction:") + mask)),
             PanelText("Download"));
 

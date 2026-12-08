@@ -200,7 +200,8 @@ Usage note: the license text is distributed with the weights (DINOv3 License, se
 
 26) People and sky locator, Sky model (AI Mask: People and Sky)
 Upstream: trained by Alcedo Studio (alcedo-ai-mask-lab)
-License: Apache-2.0 (the root LICENSE of this repository)
+License: GPL-3.0 (these models keep the licence of their r1 release)
+License text file: third_party_licenses/GPL-3.0.txt
 Usage note: the people and sky locator is trained on COCO 2017 and Open Images V7. The Sky model
 is trained on MaSS13K (https://github.com/xiechenxi99/mass13k), which does not state a clear
 license; for commercial use of the Sky model or its output, contact the authors of the dataset.
@@ -241,7 +242,7 @@ Upstream: https://github.com/zidage/alcedo-denoise-lab; starting weights
 https://github.com/trougnouf/rawnind_jddc (Benoit Brummer and Christophe De Vleeschouwer)
 License: GPL-3.0 and CC BY 4.0, the licenses of the public RawNIND weights
 License text files:
-- third_party_licenses/RawNIND-weights-GPL-3.0.txt
+- third_party_licenses/GPL-3.0.txt
 - third_party_licenses/RawNIND-weights-CC-BY-4.0.txt
 Usage note: trained on the Raw Natural Image Noise Dataset (https://doi.org/10.14428/DVN/DEQCIM,
 CC BY-SA 4.0); exported as an FP16 ONNX graph; see the NOTICE.txt of the package.

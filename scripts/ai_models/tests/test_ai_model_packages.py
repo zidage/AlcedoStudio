@@ -103,7 +103,7 @@ class AiModelPackagePreparationTest(unittest.TestCase):
             self.assertEqual((entry["id"], entry["name"], entry["model_set_version"],
                               entry["revision"]), ("alcedo-ai-mask", "AI Mask", 1, "r1"))
             self.assertEqual([item["name"] for item in entry["licenses"]],
-                             ["Apache-2.0", "MIT", "DINOv3 License"])
+                             ["Apache-2.0", "MIT", "DINOv3 License", "GPL-3.0"])
             self.assertEqual(sorted(entry["artifacts"]), ["macos-arm64", "windows-x86_64"])
             for platform, artifact in entry["artifacts"].items():
                 self.assertEqual(
@@ -115,8 +115,8 @@ class AiModelPackagePreparationTest(unittest.TestCase):
                 paths = [item["path"] for item in inventory["files"]]
                 self.assertEqual(paths, sorted(paths, key=lambda value: value.encode("utf-8")))
                 for expected in ("model_set.json", "NOTICE.txt", "people_sky_head.json",
-                                 "licenses/Apache-2.0.txt", "licenses/S3OD-MIT.txt",
-                                 "licenses/DINOv3-License.md"):
+                                 "licenses/SAM2-Apache-2.0.txt", "licenses/S3OD-MIT.txt",
+                                 "licenses/DINOv3-License.md", "licenses/GPL-3.0.txt"):
                     self.assertIn(expected, paths)
                 self.assertNotIn("package-inventory.json", paths)
                 self.assertEqual(artifact["file_count"], len(paths))
@@ -323,9 +323,10 @@ class AiMaskModelSetDefinitionTest(unittest.TestCase):
         self.assertTrue(texts["Apache-2.0"].lstrip().startswith(b"Apache License"))
         self.assertIn(b"Copyright (c) 2024 S3OD Team", texts["MIT"])
         self.assertTrue(texts["DINOv3 License"].startswith(b"# DINOv3 License"))
-        # The models trained by Alcedo Studio have the license of Alcedo Studio (#1444).
-        self.assertEqual(texts["Apache-2.0"], (REPO_ROOT / "LICENSE").read_bytes())
-        self.assertNotIn("GPL-3.0", texts)
+        self.assertTrue(texts["GPL-3.0"].lstrip().startswith(b"GNU GENERAL PUBLIC LICENSE"))
+        self.assertNotIn(b"NVIDIA", texts["GPL-3.0"])
+        self.assertTrue(
+            texts["GPL-3.0"].endswith(b"<http://www.gnu.org/philosophy/why-not-lgpl.html>.\n"))
 
     def test_NoticeNamesEveryModelLicenseAndTheStatement(self) -> None:
         definition = ai_model_packages.load_definition(ai_model_packages.DEFAULT_DEFINITION)
