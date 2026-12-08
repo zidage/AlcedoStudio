@@ -26,7 +26,10 @@ value only; it is renamed `TestDefault` (A9). VK24 is complete (2026-11-30, #128
 turned the Vulkan build option and the Settings entry on for macOS; the Vulkan pipeline runs on
 MoltenVK and Qt Quick displays its frames with Metal (section 1.4). From ALDRT phase AL4
 (2026-12-03, #1348, user decision D1 of the ALDRT plan) Vulkan is the macOS default and Metal is
-deprecated: ALDRT, the default display transform, has no Metal kernel (A10).
+deprecated: ALDRT, the default display transform, has no Metal kernel (A10). On 2026-12-06 the
+user made Vulkan the only GPU backend (#1408, plan `vulkan_only_backend_plan.md`): VK22 and VK23
+are replaced by phases VO7 (#1414, OpenCL) and VO8 (#1415, CUDA) of that plan, and VO9 (#1416)
+archives the Metal compute backend. The start fallback of A8 and B8 is removed (VO1, #1409).
 
 Tracking issue: [#1036](https://github.com/zidage/AlcedoStudio/issues/1036)
 
@@ -120,7 +123,7 @@ The plan author made these decisions. Each one agrees with A1 to A7.
 | Decision | Needed before |
 | --- | --- |
 | The date on which Vulkan becomes the Windows default | VK21; decided 2026-11-29 (A8): VK19 |
-| The minimum GPU that the product supports after the archive of OpenCL (section 10, risk R6) | VK22 |
+| The minimum GPU that the product supports after the archive of OpenCL (section 10, risk R6) | VK22; decided 2026-12-06 (#1408): a Vulkan 1.3 device; a start without one ends with an error dialog that links the last release with the three backends |
 
 ## 2. Product design specification
 
@@ -317,6 +320,10 @@ and 继续. Continue closed the dialog, and the session ended with exit code 0.
 
 CUDA and OpenCL stay selectable until VK22 and VK23. After VK23 the Windows backend list has one
 entry, and the OpenCL fallback of the start does not exist.
+
+Update 2026-12-07 (#1408): phases VO1 to VO10 of `vulkan_only_backend_plan.md` did this on each
+platform. No backend list exists: Settings > Acceleration shows the Vulkan device, the driver,
+and the state of the start check, and no start falls back to another backend.
 
 ### 2.4 Failure behavior
 
@@ -848,8 +855,8 @@ test of its kernels (B9).
 | VK19 | Release build, packaging, Vulkan as the Windows default with the OpenCL fallback (A8) | CMake presets, `scripts/`, `editor_backend`, `main.cpp`, Settings | VK18 | 700 to 1000 | complete (#1259) |
 | VK20 | UtNet2 forward code for AI Denoise | AI Denoise modules | VK15, #1030, VX4 | 1500 to 1900 | deferred (A5) |
 | VK21 | The open items of the Vulkan default: the resize design (#1040), the GUI thread wait (#1041), the scenario record of time and memory, the removal of `TestDefault` (#488) | `editor_rhi`, `pipeline_accelerator` | VK19 | 200 to 400 | planned |
-| VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | planned |
-| VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | planned |
+| VK22 | Archive of the OpenCL backend and the OpenGL pairing | `alcedo_studio/deprecated/` | VK21, user decision | file moves, 600 to 1000 changed lines | replaced by VO7 of `vulkan_only_backend_plan.md` (#1414) |
+| VK23 | Archive of the CUDA backend and the Direct3D 11 pairing | `alcedo_studio/deprecated/` | VK22 | file moves, 800 to 1200 changed lines | replaced by VO8 of `vulkan_only_backend_plan.md` (#1415) |
 | VK24 | macOS: build option, Settings entry, editor display with Qt Quick on Metal, package with MoltenVK | `VulkanContext`, `ui/editor_rhi/`, Settings, CMake, `scripts/` | VK19, user decision 2026-11-30 | 900 to 1300 | complete (#1280) |
 
 Split reason: one OpenCL pass with its kernels and tests is 1000 to 2200 lines (section 3.2), so
@@ -6175,7 +6182,7 @@ Vulkan only; CUDA, OpenCL, and Metal are unchanged.
 | R3 | Hand-written neural network kernels are slower than the vendor convolution code. | VX4 (not run, A5); the VK15 benchmark against CUDA (section 9.4) | VK15: the DemosaicNet layers are 22 % faster than CUDA (FP32, RTX 3080 Laptop GPU). VK16: the neural Develop is 21 % (Bayer) and 18 % (X-Trans) faster than CUDA on the RTX 3080 Laptop GPU, and takes 1.4 and 2.0 times the Metal (MPSGraph) time on the Apple M4, where MoltenVK exposes no cooperative matrices; macOS keeps Metal (section 1.4). The neural networks of the product use ONNX Runtime (A5). The interop of the Vulkan pipeline with ONNX Runtime DirectML gets a design when VK20 resumes. |
 | R4 | The pipeline and Qt Quick race on the queues of one device. | VX2 thread safety validation: occurred on both devices, with a second queue and with the queue mutex (Qt's `vkDeviceWaitIdle` at resize) | Two devices on one physical device (B5, section 4.2). With them the validation reports 0 threading errors. |
 | R5 | The results differ between GPU vendors more than the tolerance. | Comparison tests on NVIDIA and Intel | The kernel marks the affected expressions as precise. The tolerance does not increase without a record. |
-| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users of the VK19 release; the OpenCL fallback of that release keeps such a GPU working (A8) | User decision before VK22 (section 1.5). |
+| R6 | The archive of OpenCL removes support for GPUs with no Vulkan 1.3 driver. | Device reports from users of the VK19 release; the OpenCL fallback of that release keeps such a GPU working (A8) | Decided 2026-12-06 (#1408): a start without a Vulkan 1.3 device ends with an error dialog that links the last release with the three backends (`kLastMultiBackendReleaseUrl`, 0.3.8). |
 | R7 | Software that injects a Vulkan layer makes the application crash. | VX2 step 6 (OBS hook, Steam overlay, Steam Fossilize, NVIDIA layers loaded: no crash, no hang), reports of the VK19 release | The application disables the named implicit layers at start. |
 | R9 | The GUI thread waits for the Vulkan `beginFrame` of the render thread while the pipeline submits on its own device (about 10 ms of each frame on the NVIDIA driver). | VX2 | [#1041](https://github.com/zidage/AlcedoStudio/issues/1041): the cause and a design, a condition of VK21. VK18 measured the GUI block during a resize in the product viewport (section 9.2: 13 ms on Vulkan against 31 ms on Direct3D 11, RTX 3080); the drag wait was not measured again. |
 | R8 | The backends on `main` change faster than the Vulkan passes follow. | Failing comparison tests | Section 5, rule 3. |

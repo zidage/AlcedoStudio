@@ -6,7 +6,7 @@ This file provides guidance to AI agents (Kimi, Claude, Codex, etc.) when workin
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated image processing (Windows, and macOS through MoltenVK); Metal on macOS and OpenCL and CUDA on Windows are legacy backends (see "GPU backends" below) and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
+**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated image processing, the only GPU backend (Windows, Linux, and macOS through MoltenVK; see "GPU backends" below), and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
 
 ## Execution and Product Rules
 
@@ -23,12 +23,12 @@ Do **not** add, restore, or "temporarily" use any fallback, degraded path, silen
 This includes, and is not limited to:
 
 - Lowering decode / render / quality settings to hide slowness (for example changing Interactive `DecodeRes::FULL` to `HALF` so Neural Engine or a slow GPU path does not run)
-- Falling back from Neural Engine / GPU / CUDA to Legacy, CPU, another backend, or a cheaper operator when the requested path fails or looks expensive
+- Falling back from Neural Engine / GPU / Vulkan to Legacy, CPU, another backend, or a cheaper operator when the requested path fails or looks expensive
 - Catch-and-continue that swallows the real error and proceeds on a substitute implementation
 - Preview-only, downsample-only, or "good enough for now" substitutes for a requested full-quality path
 - Retrying a different algorithm, resolution, or backend after a failure without being told to
 
-If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a CUDA **debug** build is not a reason to change product decode or quality policy.
+If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a **debug** build is not a reason to change product decode or quality policy.
 
 ### GPU backends
 
@@ -38,9 +38,13 @@ Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). The
 and Metal compute backends are archived in `alcedo_studio/deprecated/` (#1414, #1415, #1416). The
 Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
 
-- A new GPU operator needs a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
-  implementation. On CUDA or OpenCL a plan that contains such an operator fails with an error that
-  names the operator and the backend; it does not use a substitute.
+- A GPU operator has a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
+  implementation, and do not restore code from `alcedo_studio/deprecated/` into the build.
+- The build has the one backend option `ALCEDO_ENABLE_VULKAN` (ON on each platform). The options
+  `ALCEDO_ENABLE_CUDA`, `ALCEDO_ENABLE_OPENCL`, `ALCEDO_ENABLE_METAL`, and
+  `ALCEDO_BUILD_CUDA_DLLS` and the definitions `HAVE_CUDA`, `HAVE_OPENCL`, and `HAVE_METAL` are
+  removed. `VulkanContext` is a DLL on Windows and a static library elsewhere. The package checks
+  fail when a package holds a file of the archived backends.
 - A start uses Vulkan, the one backend value (#1409, #1417): `EditorBackend` is gone, and
   `AcceleratorBackendPreference`, `GpuBackendKind`, and the scope `GpuBackend` name Vulkan and an
   empty value only. No command line option or stored setting selects a backend; the start removes
@@ -64,17 +68,17 @@ Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
   after a passed start check gives the same start again on Vulkan. The start check and the error
   record are the reports of a GPU failure. The GUI start and the headless host remove the stored
   `gpu/vulkanSessionMarker/*` keys of older versions (`RemoveRetiredVulkanSessionKeys`).
-- ALDRT has a Vulkan implementation only (plan `aldrt_display_transform_plan.md`, #1343). On
-  Metal, OpenCL, and CUDA a plan with ALDRT (method ALDRT, and the Negative Scan form of Film
-  Print, which shows through ALDRT) fails before any GPU start with the error
-  `ALDRT is not implemented on <backend>.`; it does not render ACES 2.0 or another substitute.
 - `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
   the value of an executor or a service that a test creates without a backend (Vulkan when its
   context starts). The application always passes the backend of the start. It is to be removed (#488);
   do not build new code or tests on it. A test that renders a default document (ALDRT) uses
   `test::kDefaultDocumentRenderBackend` (Vulkan) from `tests/support/default_document_render_backend.hpp`;
-  a test of a backend without ALDRT renders a document from
+  a test that needs another display transform method renders a document from
   `test::CreateDefaultPipelineDocumentWithMethod` (`tests/support/default_document_with_method.hpp`).
+- A Vulkan test does not compare its result with another backend or with stored values (user
+  decision 2026-12-06): it checks the size, the finite values, the range, and the invariants of
+  the operation (`tests/edit/runtime/vulkan_pass_test_support.hpp`).
+- Do not open an issue for a defect of the archived CUDA, OpenCL, or Metal backends.
 
 ### Make implementation decisions; do not leave "open decisions"
 
@@ -277,7 +281,7 @@ without making those details clear.
 
 Branch names must describe the feature, fix, refactor, or other engineering purpose of the work.
 Do not include `codex` in a branch name. Use a functional name such as
-`fix/neighbor-operator-ping-pong` or `feature/opencl-program-cache`.
+`fix/neighbor-operator-ping-pong` or `feature/vulkan-pipeline-cache`.
 
 ### Commit and pull request requests
 
@@ -496,9 +500,10 @@ The codebase follows a strict layered architecture. Higher layers depend only on
 - **ImagePool**: 3-tier LRU cache (metadata → thumbnail → full-res) coordinating memory across the app
 
 ### Layer 2 — Image Processing Pipeline (`edit/`)
-- **EditPipeline**: Orchestrates ~30 edit operators with CPU / CUDA / Metal execution paths
+- **EditPipeline**: Orchestrates ~30 edit operators; the render runs on the Vulkan backend (`edit/runtime/vulkan/`)
 - **Operators** (`edit/operators/`): One file per operation (exposure, contrast, curves, color temp, LUT, lens calibration, crop/rotate, ACES output, etc.)
-- **GPU kernels**: CUDA sources in `edit/operators/GPU_kernels/cuda/`; Metal shaders in `edit/operators/GPU_kernels/metal_shader/` compiled to `.metallib` at build time
+- **GPU kernels**: Slang sources (`.slang`) compiled to SPIR-V at build time: `edit/runtime/vulkan/shader/`, `decoders/processor/operators/gpu/vulkan_shader/`, `decoders/processor/nn/vulkan_shader/`, `edit/scope/vulkan_shader/`, `edit/runtime/lens/vulkan/shader/`, and `vulkan/shader/` (shared). `VulkanContext` and the shader module registry are in `src/vulkan/`
+- **Archived backends**: the CUDA, OpenCL, and Metal compute backends are in `alcedo_studio/deprecated/` (not built)
 - **EditHistory / Version**: Git-like version tree with unlimited undo/redo and branching
 
 ### Layer 3 — Application Services (`app/`, `include/app/`)
@@ -525,7 +530,8 @@ These façade services are the **only** API surface the UI layer may call. They 
 - **Submodules** (`third_party/lensfun`, `third_party/libultrahdr`, `third_party/QuickQanava`) must be initialized before configuring: `git submodule update --init --recursive` for lensfun/libultrahdr, and `git submodule update --init alcedo_studio/src/third_party/QuickQanava` (no nested checkout).
 - **Windows packages** are resolved via vcpkg; macOS via Homebrew.
 - **SIMD**: The C++ build uses AVX/AVX2 SIMD flags.
-- **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ACES 2.0 with optional CUBE LUT.
+- **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ALDRT (the default), ACES 2.0, or Film Print, with optional CUBE LUT.
+- **Vulkan 1.3**: the application needs a Vulkan 1.3 device. On macOS it uses MoltenVK, and Qt Quick shows the Vulkan frames with Metal through metal-cpp. The last release with the CUDA, OpenCL, and Metal backends is the build constant `kLastMultiBackendReleaseUrl` (`alcedo_version.hpp`).
 - **DuckDB ownership rule**: DuckDB connections must be requested from `DBController` at the operation boundary. Storage controllers must not own long-lived `duckdb_connection` / `ConnectionGuard` instances, including `SemanticStorageController`; this keeps connection lifetime, transaction scope, and cross-controller serialization explicit.
 
 ## Skills
@@ -552,13 +558,13 @@ specification, exact module scope, owner boundaries, call chains, tests, and
 completion evidence. Split any phase whose expected diff can exceed 2000 lines.
 
 ### alcedo-msvc-cmake
-Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, CUDA, or `scripts/msvc_env.cmd`, or when an agent would otherwise run bare cmake commands in this repository.
+Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, or `scripts/msvc_env.cmd`, or when an agent would otherwise run bare cmake commands in this repository.
 
 **Workflow:**
 - Run commands from the repository root.
 - Prefer the presets in `CMakePresets.json`: `win_debug` and `win_release`.
 - Do not invoke bare `cmake` directly for configure/build/install when `scripts/msvc_env.cmd` is available.
-- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio, MSVC, and CUDA environment variables are initialized first.
+- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio and MSVC environment variables are initialized first.
 
 **Command Templates:**
 - Configure debug: `cmd /c scripts\msvc_env.cmd --preset win_debug`

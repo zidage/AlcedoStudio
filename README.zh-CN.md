@@ -16,7 +16,7 @@
 
 将照片导入后，你可以在统一的项目中浏览、评分、检索，并通过全链路 32 位浮点 GPU 管线冲洗 RAW 图像，即使面对高像素中画幅文件也能流畅编辑。相册结构和每张照片的完整编辑历史都保存在同一个项目文件里，移动或备份它就像处理任何普通文件一样。
 
-支持 Windows 10/11（x64，CUDA/OpenCL）和搭载 Apple Silicon 的 Mac（Metal）。
+支持 Windows 10/11（x64）和搭载 Apple Silicon 的 Mac，GPU 处理基于 Vulkan。
 
 <p align="center">
   <img src="docs/images/editor.jpg" alt="Alcedo Studio 编辑器：打开一张 RAW 照片，右侧为调整面板，底部为胶片条" width="100%"/>
@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
   从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由内置的 ACES 2.0 或 OpenDRT 显示渲染变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
 
 - **基于 DAG 的 GPU 交互管线**  
-  调色处理采用有向无环图（DAG）架构，全链路基于原生 CUDA / OpenCL（Windows）与 Metal（macOS）的 32 位浮点计算。每个节点与蒙版独立缓存中间结果，调整滑块时只重算后面的变化，而不需要从头重跑整张照片。拖动时即时响应，松开后自动呈现完整画质；放大查看时也仅对当前屏幕区域渲染 1:1 细节，处理高像素大文件完全不需要等待漫长的离线代理。
+  调色处理采用有向无环图（DAG）架构，全链路基于 Vulkan（macOS 上通过 MoltenVK）的 32 位浮点计算。每个节点与蒙版独立缓存中间结果，调整滑块时只重算后面的变化，而不需要从头重跑整张照片。拖动时即时响应，松开后自动呈现完整画质；放大查看时也仅对当前屏幕区域渲染 1:1 细节，处理高像素大文件完全不需要等待漫长的离线代理。
 
 - **风格化工具箱：光谱胶片模拟、胶片 LUT 与颗粒**  
   胶片印片以光谱方式模拟 30 款彩色负片和 5 款彩色反转片：场景光让各感光层曝光，显影形成染料，负片再印放到摄影相纸或电影印片胶片上，或经扫描反相后输出 SDR 或 HDR；反转片以灯箱观看方式呈现。颗粒随 16mm、35mm、70mm 片幅和各片种的颗粒度数据变化。另有 113 款胶片 LUT，并支持任意色彩空间的自定义 3D CUBE LUT。
@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo 可以读取 Canon、Nikon、Sony、Fujifilm、Panasonic、OM System、Leica、Hasselblad、Phase One（包括 1.5 亿像素的 IQ4）、Pentax、Sigma 的 RAW 文件，以及手机和无人机生成的 DNG，详见[支持的格式](docs/supported_raw_formats.md)和[支持的相机](docs/supported_cameras.md)。借助项目维护的 [LibRaw 分支](https://github.com/zidage/LibRaw)，它也能打开 Z 8、Z 9、Z 6 III 和 Z 50 II 拍摄的 Nikon 高效率（HE）NEF 文件。
 
-它提供两种去马赛克方法。Bayer 传感器默认使用 RCD；Fujifilm X-Trans 默认使用 Neural Engine，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Alcedo 还支持高光重建：Vulkan 和 Metal 后端使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计（已弃用的 OpenCL 和 CUDA 后端使用基于 darktable 与 RawTherapee 的 inpaint-opposed 方法改进而来的版本）；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
+它提供三种去马赛克方法。Bayer 传感器默认使用 LMMSE，依据 Zhang 与 Wu（2005）的论文编写；Legacy 即 RCD；Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
 
 AI 降噪在 Bayer 文件上取代去马赛克，由 UtNet2 网络一步完成降噪与去马赛克。模型由公开的 [RawNIND](https://github.com/trougnouf/rawnind_jddc) 权重微调而来，以 FP16 图运行，Windows 使用 DirectML，Apple Silicon 使用 Apple 神经网络引擎。在“设置 > AI 模型”中下载模型，然后在“RAW 解码”中开启 AI 降噪；复制并粘贴“RAW 解码”设置即可为多张照片开启。首帧渲染期间，编辑器显示照片的图库预览、当前渲染步骤和进度。模型无法处理某张照片时，编辑器和导出队列中对应的行会显示原因，并提供关闭 AI 降噪的操作。
 
@@ -107,7 +107,7 @@ flowchart LR
 - **负片扫描**：虚拟扫描器读取并反转负片，再由 OpenDRT 形成 SDR 或 HDR 画面。可以调整扫描曝光、对比度、青、品、黄和黑位。“中性”自动校色在缩放和平移时保持全画面的色彩平衡。
 - **反转片**：5 款彩色反转片以灯箱观看方式呈现。
 
-“场景光”默认使用“按拍摄参数”，读取 RAW 白平衡的色温与色调。片幅（16mm、35mm 或 70mm）决定颗粒相对画面的大小，较小片幅也会放大光扩散和光晕。颗粒在印片或扫描之前形成于胶片层中，并使用所选片种的颗粒度数据。胶片浏览器可以按工艺和品牌筛选，并显示每款胶片的色卡。胶片印片支持 CUDA、OpenCL 和 Metal，所需胶片数据随安装包提供。物理原理、数据来源和 GPU 实现请参阅[胶片模拟说明](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md)。
+“场景光”默认使用“按拍摄参数”，读取 RAW 白平衡的色温与色调。片幅（16mm、35mm 或 70mm）决定颗粒相对画面的大小，较小片幅也会放大光扩散和光晕。颗粒在印片或扫描之前形成于胶片层中，并使用所选片种的颗粒度数据。胶片浏览器可以按工艺和品牌筛选，并显示每款胶片的色卡。胶片印片在 GPU 上通过 Vulkan 运行，所需胶片数据随安装包提供。物理原理、数据来源和 GPU 实现请参阅[胶片模拟说明](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md)。
 
 ### 基于节点的调色
 
@@ -194,8 +194,9 @@ alcedo-cli session stop
 
 ## 系统要求
 
-- **Windows** 10 或 11，x64。计算能力 6.0 及以上的 NVIDIA GPU 使用 CUDA，其他 GPU 使用 OpenCL。
-- **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新），使用 Metal。
+- **Windows** 10 或 11，x64，GPU 及其驱动需支持 Vulkan 1.3。
+- **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新）。Vulkan 通过应用内附带的 MoltenVK 运行。
+- 0.3.8 是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [Alcedo Studio 0.3.8](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
 - 内存至少 8 GB，大型图库建议 16 GB 或以上。
 
 ## 常见功能需求（FAF）
@@ -225,8 +226,9 @@ Alcedo Studio 基于许多开源项目及其作者的工作。
 - AI 降噪使用在 [alcedo-denoise-lab](https://github.com/zidage/alcedo-denoise-lab) 中微调的 UtNet2 模型，起始权重为 Benoit Brummer 与 Christophe De Vleeschouwer 公开的 [RawNIND](https://github.com/trougnouf/rawnind_jddc) 权重（CC BY 4.0），训练数据为 [Raw Natural Image Noise Dataset](https://doi.org/10.14428/DVN/DEQCIM)。
 - 部分相机色彩矩阵来自 [rawtoaces-data](https://github.com/AcademySoftwareFoundation/rawtoaces-data)。
 - 神经网络去马赛克模型蒸馏自 [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet)（[Gharbi 等，2016](https://groups.csail.mit.edu/graphics/demosaicnet/)）。
-- Vulkan 和 Metal 后端的高光重建依据 [Zhang 与 Brainard，"Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301)（JOSA A，2004）编写。
-- 已弃用的 OpenCL 和 CUDA 后端的 inpaint-opposed 高光重建改编自 [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) 和 [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc)。
+- LMMSE 去马赛克依据 Zhang 与 Wu，"Color demosaicking via directional linear minimum mean square-error estimation"（IEEE Transactions on Image Processing，2005）编写。
+- 高光重建依据 [Zhang 与 Brainard，"Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301)（JOSA A，2004）编写。
+- 已归档的 OpenCL 和 CUDA 后端（`alcedo_studio/deprecated/`）的 inpaint-opposed 高光重建改编自 [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) 和 [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc)。
 - RCD 去马赛克改编自 [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing)。
 - OpenDRT 移植自 Jed Smith 的 [open-display-transform](https://github.com/jedypod/open-display-transform)。
 - ACES 2.0 输出变换依据 [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core) 实现。

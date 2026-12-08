@@ -7,7 +7,8 @@ This guide is synced with the current top-level `CMakeLists.txt` and `CMakePrese
 
 | English | 中文 |
 | --- | --- |
-| Windows 10/11 x64 (MSVC path) or macOS 13.3+ (Metal path). | Windows 10/11 x64（MSVC 路径）或 macOS 13.3+（Metal 路径）。 |
+| Windows 10/11 x64 (MSVC), macOS 13.3+ on Apple Silicon, or Linux. Each platform builds the Vulkan backend, the only GPU backend. | Windows 10/11 x64（MSVC）、Apple Silicon 上的 macOS 13.3+ 或 Linux。每个平台都构建 Vulkan 后端，这是唯一的 GPU 后端。 |
+| Vulkan tools: Slang (`slangc`), `spirv-val`, volk, and VulkanMemoryAllocator. Windows gets them from vcpkg; macOS and Linux from `scripts/install_vulkan_tools_macos.sh` or `scripts/install_vulkan_tools_linux.sh` and `ALCEDO_VULKAN_TOOLS_DIR`. | Vulkan 工具：Slang（`slangc`）、`spirv-val`、volk 和 VulkanMemoryAllocator。Windows 从 vcpkg 获取；macOS 和 Linux 使用 `scripts/install_vulkan_tools_macos.sh` 或 `scripts/install_vulkan_tools_linux.sh`，并设置 `ALCEDO_VULKAN_TOOLS_DIR`。 |
 | CMake 3.21+ (preset minimum). | CMake 3.21+（preset 最低要求）。 |
 | Ninja and Git. | Ninja 和 Git。 |
 | Qt 6.3+ with deployment tools (`qt_generate_deploy_qml_app_script`). | Qt 6.3+，并且包含部署工具（`qt_generate_deploy_qml_app_script`）。 |
@@ -17,15 +18,15 @@ This guide is synced with the current top-level `CMakeLists.txt` and `CMakePrese
 Required Qt components from CMake:
 - `Core`, `LinguistTools`, `Svg`, `Widgets`, `Quick`, `Qml`, `QuickControls2`, `QuickDialogs2`, `QuickEffects`
 - `Test` (when `ALCEDO_BUILD_TESTS=ON`)
-- `ShaderTools`, `GuiPrivate` (when an accelerated editor backend is enabled)
-- `OpenGL` (used by the Qt Quick OpenCL/OpenGL backend)
+- `ShaderTools`, `GuiPrivate` (the editor viewport)
+- `OpenGL` (linked by the editor viewport targets)
 
 ## 2) Initialize Submodules / 初始化子模块
 
 These submodules are required by the current CMake layout:
 - `alcedo_studio/src/third_party/lensfun`
 - `alcedo_studio/src/third_party/libultrahdr`
-- `alcedo_studio/src/third_party/metal-cpp`
+- `alcedo_studio/src/third_party/metal-cpp` (macOS: the Metal display of the Vulkan frames)
 - `alcedo_studio/src/third_party/QuickQanava`
 
 ```powershell
@@ -155,14 +156,21 @@ to the configure command. For an installed dependency prefix, use
 `scripts/package_linux_appimage.sh` builds the AppImage from the same preset, and
 `scripts/verify_linux_appimage.sh` checks it.
 
-## 4) macOS (Metal + presets) / macOS（Metal + 预设）
+## 4) macOS (Vulkan through MoltenVK + presets) / macOS（经 MoltenVK 运行的 Vulkan + 预设）
 
 Install dependencies:
 安装依赖：
 
 ```bash
 brew install cmake ninja qt opencv opencolorio duckdb exiv2 glib libraw little-cms2 highway openimageio pkg-config xxhash eigen libomp libarchive
+brew install vulkan-volk molten-vk spirv-tools
+scripts/install_vulkan_tools_macos.sh "$HOME/vulkan_tools"   # Slang and VulkanMemoryAllocator
+export ALCEDO_VULKAN_TOOLS_DIR="$HOME/vulkan_tools"
 ```
+
+The Vulkan pipeline runs on MoltenVK, and Qt Quick shows its frames with Metal through metal-cpp.
+The app bundle holds `libMoltenVK.dylib`.
+Vulkan 管线运行在 MoltenVK 上，Qt Quick 通过 metal-cpp 用 Metal 显示其帧。应用包内含 `libMoltenVK.dylib`。
 
 Debug app build (`macos_debug`):
 调试构建（`macos_debug`）：
@@ -196,30 +204,16 @@ cmake --preset macos_release -DALCEDO_QT_PREFIX=/path/to/Qt/6.x/macos
 | Run preset-based tests: `ctest --preset win_release_test` or `ctest --preset macos_debug_tests`. | 使用 preset 运行测试：`ctest --preset win_release_test` 或 `ctest --preset macos_debug_tests`。 |
 | Traditional debug test command also works: `ctest --test-dir build/debug --output-on-failure`. | 传统命令同样可用：`ctest --test-dir build/debug --output-on-failure`。 |
 
-### 5.1 AMD OpenCL compile check (Windows) / AMD OpenCL 编译检查（Windows）
-
-| English | 中文 |
-| --- | --- |
-| NVIDIA and Intel OpenCL accept kernels that crash AMD's Windows compiler (`amd_comgr_*.dll`). After changing a `.cl` file, build every registered OpenCL program with AMD's driver compiler. It uses offline devices, so no AMD GPU is needed. | NVIDIA 和 Intel 的 OpenCL 能编译通过的内核，可能让 AMD Windows 驱动的编译器（`amd_comgr_*.dll`）崩溃。修改 `.cl` 文件后，用 AMD 驱动编译器把所有已注册的 OpenCL 程序编译一遍。它使用离线设备，不需要 AMD 显卡。 |
-| Driver packages, the extracted OpenCL runtime and the compiled harness go to `.amd_opencl/` at the repository root, which is gitignored. Needs 7-Zip and Visual Studio. | 驱动包、解出的 OpenCL 运行时和编译好的测试程序放在仓库根目录的 `.amd_opencl/` 下，该目录已加入 gitignore。需要 7-Zip 和 Visual Studio。 |
-
-```powershell
-python scripts\amd_opencl\amd_opencl_check.py fetch 26.6.2   # download an Adrenalin package once (~1.6 GB)
-python scripts\amd_opencl\amd_opencl_check.py check          # all programs x all fetched drivers; RDNA2-4 (gfx1030/1100/1103/1201) and RDNA1 (gfx1010)
-python scripts\amd_opencl\amd_opencl_check.py check --program edit_geometry_lens_calib --gbk   # one program, GBK code page
-python scripts\amd_opencl\amd_opencl_check.py list           # programs read from the OpenClProgramDescriptor registrations
-```
-
-### 5.2 AMD Vulkan pipeline check (Windows) / AMD Vulkan 管线检查（Windows）
+### 5.1 AMD Vulkan pipeline check (Windows) / AMD Vulkan 管线检查（Windows）
 
 | English | 中文 |
 | --- | --- |
 | AMD's Windows Vulkan driver (`amdvlk64.dll`) creates null devices when `AMDVLK_NULL_GPU` is set. After changing a `.slang` kernel, and before a release, create the compute pipeline of each catalog kernel with the pipeline compiler of the AMD driver. No AMD GPU is needed. | 设置 `AMDVLK_NULL_GPU` 后，AMD 的 Windows Vulkan 驱动（`amdvlk64.dll`）会创建空设备。修改 `.slang` 内核后以及发布前，用 AMD 驱动的管线编译器为内核目录中的每个内核创建计算管线。不需要 AMD 显卡。 |
 | A null device compiles pipelines and cannot run a render: the check finds compiler crashes and pipeline errors, not wrong pixels. `alcedo-vulkan-pipeline-probe` creates the pipelines with the shader module registry and the pipeline cache of the product. The script starts it again after a crash and reports the kernel. | 空设备可以编译管线，但不能渲染：这项检查能发现编译器崩溃和管线错误，不能发现像素错误。`alcedo-vulkan-pipeline-probe` 使用产品的着色器模块注册表和管线缓存创建管线。编译器崩溃后，脚本会重新启动它并报告出错的内核。 |
-| The driver comes from the Adrenalin package of section 5.1 and goes to `.amd_opencl/vulkan/`. The package has two driver branches: `<version>` (RDNA3, RDNA4, current Ryzen iGPUs) and `<version>-legacy` (RDNA1, RDNA2, older Ryzen iGPUs). | 驱动取自 5.1 节下载的 Adrenalin 驱动包，解压到 `.amd_opencl/vulkan/`。驱动包含两个驱动分支：`<version>`（RDNA3、RDNA4、当前的 Ryzen 核显）和 `<version>-legacy`（RDNA1、RDNA2、较早的 Ryzen 核显）。 |
+| `fetch` downloads an Adrenalin driver package (about 1.6 GB) to `.amd_opencl/installers/`, and `extract` puts its Vulkan driver in `.amd_opencl/vulkan/`. The folder is at the repository root and is gitignored. Needs 7-Zip and Visual Studio. The package has two driver branches: `<version>` (RDNA3, RDNA4, current Ryzen iGPUs) and `<version>-legacy` (RDNA1, RDNA2, older Ryzen iGPUs). | `fetch` 把 Adrenalin 驱动包（约 1.6 GB）下载到 `.amd_opencl/installers/`，`extract` 把其中的 Vulkan 驱动解压到 `.amd_opencl/vulkan/`。该目录位于仓库根目录，已加入 gitignore。需要 7-Zip 和 Visual Studio。驱动包含两个驱动分支：`<version>`（RDNA3、RDNA4、当前的 Ryzen 核显）和 `<version>-legacy`（RDNA1、RDNA2、较早的 Ryzen 核显）。 |
 
 ```powershell
-python scripts\amd_opencl\amd_opencl_check.py fetch 26.10.2     # the package of section 5.1
+python scripts\amd_opencl\amd_vulkan_check.py fetch 26.10.2     # download an Adrenalin package once
 python scripts\amd_opencl\amd_vulkan_check.py extract 26.10.2   # amdvlk64.dll of both driver branches
 cmd /c scripts\msvc_env.cmd --build build/release --target alcedo_vulkan_pipeline_probe
 python scripts\amd_opencl\amd_vulkan_check.py check             # each null device x each catalog kernel
@@ -261,10 +255,11 @@ powershell -ExecutionPolicy Bypass -File scripts/verify_windows_install_tree.ps1
 cpack --config build/release/CPackConfig.cmake
 ```
 
-The install tree must include DemosaicNet weights under `bin/config/models/`, OpenCL
-shader sources under `bin/opencl/`, and (when OpenCL shared libraries are enabled)
-`OpenClContext.dll` / `OpenClProgramLibrary.dll`. The Khronos `OpenCL.dll` ICD loader
-is optional when the GPU driver already provides one.
+The install tree must include DemosaicNet weights under `bin/config/models/`,
+`VulkanContext.dll`, and the Vulkan kernels under `bin/vulkan/` (SPIR-V modules, their
+inventories, and `runtime-assets.sha256`). The Vulkan loader `vulkan-1.dll` comes with the
+GPU driver; the package does not hold it. `verify_windows_install_tree.ps1` fails when the
+install tree holds a file of the archived CUDA or OpenCL backend.
 
 The film print resources (28 MB: reflectance table, stock bundle, and print setup) are not in Git.
 `build_product_resources.py` of [alcedo-film-lab](https://github.com/zidage/alcedo-film-lab) makes
