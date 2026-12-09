@@ -55,6 +55,7 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
       display_to_ap1_kernels::DisplayToAp1Descriptor(display_to_ap1_kernels::kDisplayToAp0Linear),
       primary_grade_kernels::PointwiseSceneDescriptor(),
       primary_grade_kernels::CurveInputHistogramDescriptor(),
+      primary_grade_kernels::PointSampleDescriptor(),
       primary_grade_neighbor_kernels::BlurDescriptor(),
       primary_grade_neighbor_kernels::ApplyDescriptor(),
   };

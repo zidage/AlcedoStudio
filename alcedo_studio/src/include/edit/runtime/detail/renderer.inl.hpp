@@ -22,6 +22,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/mask_coverage_probe_record.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "edit/runtime/renderer.hpp"
 #include "edit/runtime/result_persistence.hpp"
@@ -111,6 +112,26 @@ template <class Backend>
 auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot,
                                     const std::shared_ptr<ImageBuffer>& input,
                                     const PipelineApplyRequest& request) -> RenderedPipelineImage {
+  try {
+    return RenderImageWithMemoryRetry(snapshot, input, request);
+  } catch (const std::exception& error) {
+    // The point sample of a failed render: its receiver gets the reason once, after the last try.
+    if (request.pipeline_point_sample.has_value() &&
+        request.pipeline_point_sample->sink != nullptr) {
+      const auto& sample = *request.pipeline_point_sample;
+      sample.sink->PublishPipelinePointSampleFailure(
+          PipelinePointSampleFailure{sample.stage, sample.grade_id, sample.u, sample.v,
+                                     std::string("the render failed: ") + error.what()});
+    }
+    throw;
+  }
+}
+
+template <class Backend>
+auto Renderer<Backend>::RenderImageWithMemoryRetry(const PipelineGraphSnapshot&        snapshot,
+                                                   const std::shared_ptr<ImageBuffer>& input,
+                                                   const PipelineApplyRequest&         request)
+    -> RenderedPipelineImage {
   if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
     // Out of device memory (#1301): the render gives back the GPU caches of this renderer (the
     // published results, the transients, the kept memory, and the AI Denoise session) and runs one
@@ -179,6 +200,11 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
       (!interactive || request.curve_input_histogram->sink == nullptr)) {
     throw std::invalid_argument(
         "Renderer: a curve input histogram needs an interactive render and a histogram sink");
+  }
+  if (request.pipeline_point_sample.has_value() &&
+      (!interactive || request.pipeline_point_sample->sink == nullptr)) {
+    throw std::invalid_argument(
+        "Renderer: a pipeline point sample needs an interactive render and a sample sink");
   }
   if (interactive) {
     const auto key = RenderBindingKey::Of(snapshot);
@@ -434,6 +460,10 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
   if (request.curve_input_histogram.has_value()) {
     histogram.emplace(CurveInputHistogramRecord{request.curve_input_histogram->grade_id});
   }
+  std::optional<PipelinePointSampleRecord> point_sample;
+  if (request.pipeline_point_sample.has_value()) {
+    point_sample.emplace(PipelinePointSampleRecord::Of(*request.pipeline_point_sample));
+  }
   GraphValueId output_id;
   try {
     diag::PreviewCpuInterval encode(diag::PreviewCpuStage::Encode);
@@ -442,7 +472,8 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
                                                    : TransientAllocationPolicy::ExactRelease,
                                        persistence, probe.has_value() ? &*probe : nullptr,
                                        histogram.has_value() ? &*histogram : nullptr,
-                                       progress.Active() ? &progress : nullptr);
+                                       progress.Active() ? &progress : nullptr,
+                                       point_sample.has_value() ? &*point_sample : nullptr);
   } catch (...) {
     // PlanExecutor has already cancelled the render and reported the error.
     release_batch_resources_after_failure();
@@ -518,6 +549,30 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
     request.curve_input_histogram->sink->PublishCurveInputHistogram(std::move(result));
   };
 
+  // The point sample follows its photo frame. A plan without the requested Color Grade reports a
+  // failure, so the receiver knows that no sample of this request comes.
+  const auto publish_point_sample = [&]() {
+    if (!point_sample.has_value()) {
+      return;
+    }
+    auto&      sink    = *request.pipeline_point_sample->sink;
+    const auto failure = [&](std::string_view reason) {
+      return PipelinePointSampleFailure{point_sample->stage, point_sample->grade_id,
+                                        point_sample->u, point_sample->v, std::string(reason)};
+    };
+    if (!point_sample->recorded) {
+      sink.PublishPipelinePointSampleFailure(failure(kPipelinePointSampleGradeNotInPlan));
+      return;
+    }
+    auto sample =
+        PipelinePointSampleFromSums(*point_sample, ReadPipelinePointSampleSums(*render_device));
+    if (!sample.has_value()) {
+      sink.PublishPipelinePointSampleFailure(failure("no pixel of the square is in the image"));
+      return;
+    }
+    sink.PublishPipelinePointSample(std::move(*sample));
+  };
+
   try {
     if (request.sink != nullptr) {
       // Attach the exact resolved geometry so viewer-side Mask mapping uses the
@@ -535,6 +590,7 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
       finish_successful_session();
       const auto coverage = publish_probe();
       publish_histogram();
+      publish_point_sample();
       return {.pixels        = std::move(host),
               .geometry      = plan.geometry,
               .display       = display_config,
@@ -543,6 +599,7 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
     finish_successful_session();
     const auto coverage = publish_probe();
     publish_histogram();
+    publish_point_sample();
     return {.pixels        = std::make_shared<ImageBuffer>(),
             .geometry      = plan.geometry,
             .display       = display_config,

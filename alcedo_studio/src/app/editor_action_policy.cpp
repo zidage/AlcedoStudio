@@ -266,6 +266,7 @@ auto EditorActionPolicy::ActionForCommand(EditorSessionCommandKind kind)
     case EditorSessionCommandKind::HideMaskRangeCoverage:
     case EditorSessionCommandKind::ShowCurveInputHistogram:
     case EditorSessionCommandKind::HideCurveInputHistogram:
+    case EditorSessionCommandKind::SamplePipelinePoint:
       return std::nullopt;
     case EditorSessionCommandKind::SetPresentationTarget:
     case EditorSessionCommandKind::SetPresentationSize:

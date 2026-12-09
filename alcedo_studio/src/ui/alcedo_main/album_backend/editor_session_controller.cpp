@@ -1907,6 +1907,8 @@ auto ReasonName(alcedo::EditorRenderReason reason) -> const char* {
       return "MaskCoverageProbeChanged";
     case R::CurveInputHistogramRequested:
       return "CurveInputHistogramRequested";
+    case R::PipelinePointSampleRequested:
+      return "PipelinePointSampleRequested";
     case R::ComparisonSourcesChanged:
       return "ComparisonSourcesChanged";
   }

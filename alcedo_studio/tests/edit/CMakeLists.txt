@@ -274,6 +274,19 @@ if(ALCEDO_VULKAN_ENABLED)
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
   alcedo_register_test_target(VulkanPrimaryGradeTest gpu)
 
+  # The pipeline point sample of the camera RGB, of the input, and of the HLS input of a Color
+  # Grade on Vulkan (eyedropper plan EY1, issue #1457).
+  add_executable(VulkanPipelinePointSampleTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_pipeline_point_sample_test.cpp)
+  target_include_directories(VulkanPipelinePointSampleTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanPipelinePointSampleTest PRIVATE
+    GTest::gtest_main EditRuntimeVulkanPasses EditInput EditGraph)
+  add_dependencies(VulkanPipelinePointSampleTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanPipelinePointSampleTest TEST_PREFIX "VulkanPipelinePointSampleTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
+  alcedo_register_test_target(VulkanPipelinePointSampleTest gpu)
+
   # The neighborhood kernels (Sharpen, Clarity, Halation) on Vulkan against a host evaluation
   # (#1036, phase VK9).
   add_executable(VulkanNeighborhoodTest

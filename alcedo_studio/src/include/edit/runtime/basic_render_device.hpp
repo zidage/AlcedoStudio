@@ -13,9 +13,10 @@
 #include "edit/runtime/basic_render_workspace.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/execution_plan.hpp"
-#include "edit/runtime/render_progress.hpp"
 #include "edit/runtime/gpu_node_pass_stats.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/plan_executor.hpp"
+#include "edit/runtime/render_progress.hpp"
 #include "edit/runtime/result_persistence.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 
@@ -146,6 +147,8 @@ class BasicRenderDevice {
    * @param histogram When not null, the Grade with its `grade_id` also records the histogram of
    *        its curve input (PlanExecutor::Execute).
    * @param progress When not null, receives each Develop group (PlanExecutor::Execute).
+   * @param point_sample When not null, the render also records the pipeline point sample
+   *        (PlanExecutor::Execute).
    */
   [[nodiscard]] auto Execute(
       const ExecutionPlan& plan, const PreparedRawInput& input, const PipelineDocument& document,
@@ -153,15 +156,15 @@ class BasicRenderDevice {
       TransientAllocationPolicy         transient_policy = TransientAllocationPolicy::SessionPacked,
       ResultPersistenceScope            persistence = ResultPersistenceScope::AllCurrentResults,
       MaskCoverageProbeRecord<Backend>* probe       = nullptr,
-      CurveInputHistogramRecord*        histogram   = nullptr,
-      RenderProgressReporter*           progress    = nullptr) -> GraphValueId {
+      CurveInputHistogramRecord* histogram = nullptr, RenderProgressReporter* progress = nullptr,
+      PipelinePointSampleRecord* point_sample = nullptr) -> GraphValueId {
     // Backends with an isolated submission stream (OpenCL dedicated queue)
     // bind it to this thread for the encode so shared helpers that resolve a
     // queue through the global context land on the render-local stream.
     auto queue_scope = EnterThreadQueueScope();
     return PlanExecutor<Backend>::Execute(*this, plan, input, document, publish_on_success,
-                                          transient_policy, persistence, probe, histogram,
-                                          progress);
+                                          transient_policy, persistence, probe, histogram, progress,
+                                          point_sample);
   }
 
  private:

@@ -41,6 +41,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "json.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
@@ -889,6 +890,26 @@ class IEditorSessionBackend {
   virtual auto HideCurveInputHistogram() -> EditorSessionResult {
     return RejectComparison("The curve input histogram is not supported by this backend");
   }
+  /**
+   * @brief Sample the mean of the 5 x 5 pixel square of one pipeline value at image UV @p u, @p v
+   *        of the open photo, and give the sample or the failure to @p sink once (issue #1457).
+   *
+   * The request becomes the pending point sample of the render state (a later call replaces it)
+   * and one Quality render of the whole frame (EditorRenderReason::PipelinePointSampleRequested)
+   * samples it. Each render of the working document carries the pending request until one of
+   * them gives @p sink its result; a comparison render carries none. A plan without @p grade_id
+   * gives the failure kPipelinePointSampleGradeNotInPlan. Called on the render thread.
+   *
+   * Refused (no render, no call of @p sink) for a null @p sink, a coordinate that is not in
+   * [0, 1], a Color Grade stage with an empty @p grade_id, DevelopCameraRgb with a @p grade_id,
+   * and a session that does not show a photo. Writes nothing.
+   */
+  virtual auto SamplePipelinePoint(PipelineSampleStage /*stage*/, const NodeId& /*grade_id*/,
+                                   float /*u*/, float /*v*/,
+                                   std::shared_ptr<IPipelinePointSampleSink> /*sink*/)
+      -> EditorSessionResult {
+    return RejectComparison("The pipeline point sample is not supported by this backend");
+  }
   /// Published state of the coverage preview. Any thread.
   [[nodiscard]] virtual auto mask_coverage_preview_state() const -> EditorMaskCoveragePreviewState {
     return {};
@@ -1225,6 +1246,9 @@ class EditorSessionService final : public IEditorSessionBackend {
                                std::shared_ptr<ICurveInputHistogramSink> sink)
       -> EditorSessionResult override;
   auto HideCurveInputHistogram() -> EditorSessionResult override;
+  auto SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id, float u, float v,
+                           std::shared_ptr<IPipelinePointSampleSink> sink)
+      -> EditorSessionResult override;
   auto RetryMaskCoveragePreview(EditorMaskCoverageCompletion on_complete)
       -> EditorSessionResult override;
   auto PresentMaskCoverageAgain(EditorMaskCoverageCompletion on_complete)

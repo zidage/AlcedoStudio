@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: planned. No phase has implementation evidence.
+Status: EY1 complete (2026-12-09). EY2 to EY5 planned.
 
 Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
 [#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
@@ -398,7 +398,7 @@ Rules:
 
 | Phase | Result | Main modules | Dependency | Expected diff | Status |
 | --- | --- | --- | --- | ---: | --- |
-| EY1 | Pipeline point sample of the three stages | Grade executor, plan executor, Vulkan grade kernels, scheduler, session service | None | 1100 to 1500 | planned |
+| EY1 | Pipeline point sample of the three stages | Grade executor, plan executor, Vulkan grade kernels, scheduler, session service | None | 1100 to 1500 | complete |
 | EY2 | Eyedropper tool and RAW white balance eyedropper | Develop color transform, eyedropper controller, viewport input, RAW Decode page | EY1 | 900 to 1300 | planned |
 | EY3 | Color Grade white balance eyedropper | Eyedropper controller, Look page | EY2 | 350 to 550 | planned |
 | EY4 | Named HSL bands with Orange | HLS model, catalog, projection, HLS panel model, Look page | None | 1100 to 1600 | planned |
@@ -484,11 +484,140 @@ ctest --test-dir build/debug -j 1 -R "VulkanPipelinePointSample|VulkanPrimaryGra
 
 **Exit criteria.**
 
-- [ ] The eight tests pass on Vulkan.
-- [ ] The curve input histogram tests pass with no change of their assertions.
-- [ ] Step 7 has a recorded result.
+- [x] The eight tests pass on Vulkan.
+- [x] The curve input histogram tests pass with no change of their assertions.
+- [x] Step 7 has a recorded result.
 
-**Completion record.** Empty.
+**Completion record.**
+
+```text
+Phase / date / status: EY1 / 2026-12-09 / complete
+Source revision and branch: 6448e45e1 (plan branch docs/eyedropper-hsl-named-bands-plan),
+  branch feature/pipeline-point-sample
+Actual changed modules: edit/runtime (pipeline_point_sample.hpp, grade_executor.hpp,
+  plan_executor.hpp, basic_render_device.hpp, renderer.hpp, renderer.inl.hpp,
+  pipeline_apply_request.hpp, gpu_node_pass_stats.hpp), Vulkan grade pass and kernel
+  (primary_grade.slang, vulkan_primary_grade_kernels.hpp, vulkan_primary_grade_pass.*,
+  vulkan_pass_encoder.hpp, kernel catalog, CMake kernel list), renderer (pipeline_task.hpp,
+  pipeline_scheduler.cpp), app (editor_render_intent.hpp, editor_render_coordinator.cpp,
+  editor_session_render_controller.*, editor_session_service.*, command queue, action policy),
+  album backend (render scheduler port, reason label)
+Implemented behavior: 4.1 as planned; the request reaches the renderer through
+  EditorSessionService::SamplePipelinePoint, the render intent, RenderDesc, and
+  PipelineApplyRequest
+Explicitly unimplemented items: none of EY1; the eyedropper tools are EY2, EY3, EY5
+```
+
+Decisions taken during the implementation (detail that the plan did not fix, or a change with a
+reason):
+
+- **One workspace value.** A render has at most one sample, so the sums are one fixed workspace
+  value (`PipelinePointSampleSumsId()`, with the offsets in `PipelinePointSampleOrderId()`), not
+  one value per node. `ReadPipelinePointSampleSums(device)` takes no node.
+- **One recording function.** The Develop stage needs the same upload and dispatch as a Grade, so
+  the Vulkan function `RecordPipelinePointSample(device, source, offsets, record)` records all
+  three stages. `PlanExecutor` calls it for `DevelopCameraRgb`; `GradeExecutor` calls it through
+  `Ops::RecordPointSample` with the offsets of its position. `CurveCommandOffset` returns the
+  Curve slot. The plan's `Ops::DispatchPointSample` is this operation.
+- **Result types.** `PipelinePointSample` also carries `pixel_count` (fewer than 25 at an edge).
+  The failure is a struct `PipelinePointSampleFailure` with the stage, the node, the point, and
+  the reason, so the receiver can compare the point of a failure as it does for a sample.
+- **Kernel.** `primary_grade_point_sample` has one workgroup of 32 invocations; invocation `i < 25`
+  reads one pixel of the square, and invocation 0 adds the 32 values (a pixel outside the image
+  has weight 0). The sum is in float on the device, the division on the host.
+- **Parameter order.** `PlanExecutor::Execute` and `BasicRenderDevice::Execute` take the record
+  as the last parameter, after `progress`, so no existing caller changes.
+- **Failure of a render.** `Renderer::RenderImage` calls the failure function with
+  `"the render failed: <error>"` for any throw, after the second try of an out of device memory
+  render (`RenderImageWithMemoryRetry`), so a first try that the retry repairs reports nothing.
+- **Pending request.** The plan said "the render state clears it when a render takes it". The
+  intent that first carries the request can be replaced in its quality slot by a newer intent,
+  be cancelled before it runs, or render a viewport region or a Detail patch, which do not sample.
+  So the request stays pending in `EditorSessionRenderController` until a render gives it a
+  result: every intent of the working document carries it, and its sink
+  (`PipelinePointSampleDelivery`) forwards the first result and drops later ones. A delivered
+  request is no longer attached. A later request replaces it. A comparison frame and a frame of the
+  Geometry panel (uncropped source) do not carry it, and `ResetForNewImage` drops it: its point is
+  a point of another frame. `SamplePipelinePoint` refuses a session that does not show a photo.
+- **Step 7 (zoomed viewport).** Not checked in the running application (the agent does not drive
+  the GUI). Code reading gives the result: `EditorViewportRenderer::hasVisibleDetailPatch` hides
+  a Detail patch whose request id is older than the selected full frame
+  (`detail-older-than-primary`), and only a view change routes a new `DetailRefresh`. A presented
+  sample render would therefore replace the sharper frame of a zoomed view until the next pan or
+  zoom. Response of section 8 implemented: the intent of `PipelinePointSampleRequested` has
+  `present_frame = false`; `RenderDesc::present_frame_` gives the render no frame sink and no Mask
+  coverage probe, so it presents nothing while the sample and the curve input histogram still
+  reach their sinks. When such an intent replaces a presenting intent in its quality slot, the
+  coordinator sets `present_frame` again, so a settled edit is never left unpresented. The curve
+  input histogram (`CurveInputHistogramRequested`) and the Mask coverage probe
+  (`MaskCoverageProbeChanged`) have the same Quality render and keep their behavior.
+
+Primary success call chain:
+
+```text
+EditorSessionService::SamplePipelinePoint(stage, grade_id, u, v, sink)   (owner command queue)
+  -> EditorSessionRenderController::SetPipelinePointSampleRequest(PipelinePointSampleDelivery)
+  -> RouteViewChange(PipelinePointSampleRequested) -> MakeRenderIntent (request, present_frame=false)
+  -> EditorRenderCoordinator::Submit -> port MakeEditorRenderDesc (pipeline_point_sample_,
+     present_frame_) -> PipelineTask::MakeApplyRequest (whole frame only)
+  -> Renderer::RenderImage -> RenderImageOnce: PipelinePointSampleRecord::Of(request)
+  -> PlanExecutor::Execute: DevelopCameraRgb -> RecordPipelinePointSample(geometry:scene_source)
+     or the grade pass of grade_id -> GradeExecutor::Execute -> Ops::RecordPointSample
+     (GradeInput: no slot; GradeHlsInput: Basic Tone + Curve, or Curve on the unmixed Local
+     Laplacian output)
+  -> publish_point_sample: ReadPipelinePointSampleSums -> PipelinePointSampleFromSums
+  -> PipelinePointSampleDelivery::PublishPipelinePointSample (first result) -> receiver
+```
+
+Primary failure chain:
+
+```text
+grade_id not in the plan (missing or hidden Color Grade)
+  -> record.recorded stays false -> PublishPipelinePointSampleFailure(
+     kPipelinePointSampleGradeNotInPlan) after the frame
+render throws (encode, present, download, invalid request)
+  -> RenderImage catch -> PublishPipelinePointSampleFailure("the render failed: ...") -> rethrow
+     to the existing render error path
+invalid request (no sink, point outside [0, 1] or not finite, stage and grade id disagree,
+  no open photo) -> SamplePipelinePoint returns Rejected; no render, no sink call
+```
+
+Tests (`build/debug`, Debug, Vulkan on the development machine):
+
+| Plan name / criterion | Binary | Result |
+| --- | --- | --- |
+| `GradeInputSampleEqualsMeanOfDevelopImageSquare` | VulkanPipelinePointSampleTest | PASS |
+| `GradeHlsInputSampleFollowsExposureAndCurveAndIgnoresSaturation` | VulkanPipelinePointSampleTest | PASS |
+| `GradeHlsInputSampleReadsLocalLaplacianOutputBeforeMix` (also: the separate mix keeps the photo pixels) | VulkanPipelinePointSampleTest | PASS |
+| `SecondGradeSampleIncludesFirstGradeOutput` | VulkanPipelinePointSampleTest | PASS |
+| `DevelopCameraRgbSampleIgnoresTemperatureAndTint` | VulkanPipelinePointSampleTest | PASS |
+| `SampleRequestLeavesPhotoPixelsAndResultKeysEqual` (same display pixels and same cache work as a render without a sample) | VulkanPipelinePointSampleTest | PASS |
+| `SampleOfGradeMissingFromPlanReportsFailure` (missing and hidden Grade; plan level) | VulkanPipelinePointSampleTest | PASS |
+| `SquareAtImageCornerCountsOnlyInsidePixels` | VulkanPipelinePointSampleTest | PASS |
+| `PointPixelIsFloorOfUvTimesSizeLimitedToTheImage`, `SumsWithoutPixelsGiveNoSample` | VulkanPipelinePointSampleTest | PASS |
+| `InteractiveRenderGivesThePipelinePointSampleToItsSink` (three stages, missing Grade failure, render throw failure; linear DNG) | ExecutorSnapshotRenderTest | PASS |
+| `PipelinePointSampleRidesOnlyOnRendersOfTheWholeFrame` (and no frame sink without `present_frame_`) | PipelineFrameSinkTest | PASS |
+| `SampleOnlyIntentPresentsWhenItReplacesAPresentingIntent` | EditorRenderCoordinatorTest | PASS |
+| `EditorPipelinePointSampleTest.*` (6: routed Quality render, pending until delivered, failure once, replacement, image switch, refusals) | EditorMaskCoveragePreviewTest | PASS |
+| Curve input histogram tests, unchanged assertions (`CurveInputHistogramCountsTheGradeInputOnTheCurveAxis`, `MixAndMaskRenderFiniteValuesAndTheHistogramReadsTheUnmixedStage`, `InteractiveRenderGivesTheCurveInputHistogramToItsSink`, `EditorCurveInputHistogramTest.*`) | VulkanPrimaryGradeTest, VulkanLocalToneTest, ExecutorSnapshotRenderTest, EditorMaskCoveragePreviewTest | PASS |
+
+Commands (PowerShell, vcpkg debug `bin` on `PATH`):
+
+```text
+cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4 --target VulkanPipelinePointSampleTest VulkanPrimaryGradeTest VulkanLocalToneTest PipelineFrameSinkTest EditorRenderCoordinatorTest EditorMaskCoveragePreviewTest ExecutorSnapshotRenderTest alcedo_main   (exit 0)
+ctest --test-dir build/debug -j 1 -R "VulkanPipelinePointSample|PipelinePointSamplePixel|VulkanPrimaryGrade|VulkanLocalTone" --output-on-failure   (exit 0: 27/27 passed)
+ctest --test-dir build/debug -j 1 -R "PipelineFrameSinkTest|EditorRenderCoordinatorTest|EditorMaskCoveragePreviewTest|ExecutorSnapshotRenderTest\.InteractiveRenderGivesThe" --output-on-failure   (exit 0: 92/92 passed)
+```
+
+The full test suite was not run (repository rule). The changed lines were formatted with
+`git clang-format` after the test runs; the format changed whitespace and the order of two
+includes only, and the targets were not built again after it.
+
+Changed lines: about 1790 added and 50 removed, of which about 900 are tests. Largest touched
+files: `editor_session_service.cpp` (4157 lines before this phase's 45; no split in this phase),
+`editor_session_render_controller.cpp` (905), `renderer.inl.hpp` (625).
+
+Remaining defects or unavailable platforms: macOS (MoltenVK) not run.
 
 ### EY2: eyedropper tool and RAW white balance eyedropper
 

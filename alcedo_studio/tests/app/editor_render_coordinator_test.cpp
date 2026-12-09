@@ -153,6 +153,44 @@ TEST_F(EditorRenderCoordinatorTest, SameQualitySlotSubmitReplacesPriorPending) {
   EXPECT_EQ(first.kind, EditorRenderResultKind::RequestAccepted);
 }
 
+// Issue #1457: a render that only samples a point presents no frame. When it replaces a pending
+// intent that presents (a settled edit), the frame of that edit must still be shown, so the
+// replacing intent presents.
+TEST_F(EditorRenderCoordinatorTest, SampleOnlyIntentPresentsWhenItReplacesAPresentingIntent) {
+  const auto sample_only = [] {
+    auto intent          = MakeViewIntent(EditorRenderReason::PipelinePointSampleRequested,
+                                          EditorRenderQuality::Quality);
+    intent.present_frame = false;
+    return intent;
+  };
+  const auto finish_inflight = [this] {
+    ASSERT_TRUE(static_cast<bool>(scheduler_->last_completion_));
+    auto completion = std::move(scheduler_->last_completion_);
+    completion(true, "Frame ready");
+  };
+
+  // Alone, it keeps its value.
+  (void)coordinator_->Submit(sample_only());
+  ASSERT_EQ(scheduler_->scheduled_.size(), 1u);
+  EXPECT_FALSE(scheduler_->scheduled_.back().intent.present_frame);
+  finish_inflight();
+
+  // In flight: an Interactive render. Pending in the Quality slot: a settled edit, then the
+  // sample replaces it.
+  (void)coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  ASSERT_EQ(scheduler_->scheduled_.size(), 2u);
+  (void)coordinator_->Submit(
+      MakeViewIntent(EditorRenderReason::SettledAdjustment, EditorRenderQuality::Quality));
+  (void)coordinator_->Submit(sample_only());
+  EXPECT_EQ(coordinator_->pending_count(), 1u);
+  finish_inflight();
+  ASSERT_EQ(scheduler_->scheduled_.size(), 3u);
+  const auto& scheduled = scheduler_->scheduled_.back().intent;
+  EXPECT_EQ(scheduled.reason, EditorRenderReason::PipelinePointSampleRequested);
+  EXPECT_TRUE(scheduled.present_frame);
+}
+
 TEST_F(EditorRenderCoordinatorTest, SchedulesInteractiveBeforeQualityWhenBothPending) {
   // Phase 5D D4 priority order for visible work: missing first frame / current
   // interactive response (InteractivePrimary) first, then settled QualityBase,

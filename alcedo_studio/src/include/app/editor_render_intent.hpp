@@ -15,6 +15,7 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/mask_coverage_probe.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "type/type.hpp"
 
@@ -60,6 +61,9 @@ enum class EditorRenderReason : std::uint8_t {
   // A consumer asked for the curve input histogram of a Color Grade (issue #888): one Quality
   // render of the whole frame counts it. The photo pixels do not change; no history change.
   CurveInputHistogramRequested,
+  // A consumer asked for a pipeline point sample (eyedropper, issue #1457): one Quality render of
+  // the whole frame samples it. The photo pixels do not change; no history change.
+  PipelinePointSampleRequested,
   // The editor comparison opened, its sources changed, or it renders its pair again after a
   // failure (#1326 step 3): one Quality render of both documents of the pair into their photo
   // slots. No history change.
@@ -168,12 +172,20 @@ struct EditorRenderIntent {
   // The Color Grade whose curve input this frame also counts, and the receiver of the counts
   // (issue #888). Presentation state in no key; only a render of the whole frame counts it.
   std::optional<CurveInputHistogramRequest>      curve_input_histogram;
+  // The point that this frame also samples, and the receiver of the sample (issue #1457).
+  // Presentation state in no key; only a render of the whole frame samples it.
+  std::optional<PipelinePointSampleRequest>      pipeline_point_sample;
+  // Whether the render presents its photo frame. False only for a render whose reason is
+  // PipelinePointSampleRequested (issue #1457): its full frame is newer than the Detail patch of
+  // a zoomed view and would hide that sharper patch until the next view change. The coordinator
+  // sets it again when such an intent replaces an intent that presents.
+  bool                                           present_frame = true;
   // Receives the steps of the render when it reads the RAW file or runs the AI Denoise model
   // (AI Denoise plan, DN14). Presentation state in no key; called on the render worker.
   RenderProgressCallback                         render_progress;
   // While a comparison is open, every frame renders its pair (#1326 step 3): the documents of A
   // and B and their targets, in place of the working document and `presentation_sink_id`. It
-  // carries no Mask coverage probe and no curve input histogram.
+  // carries no Mask coverage probe, no curve input histogram, and no pipeline point sample.
   std::shared_ptr<const EditorComparisonFrame>   comparison_frame;
 };
 
@@ -225,6 +237,7 @@ struct EditorRenderResult {
     case EditorRenderReason::ComparisonClosed:
     case EditorRenderReason::MaskCoverageProbeChanged:
     case EditorRenderReason::CurveInputHistogramRequested:
+    case EditorRenderReason::PipelinePointSampleRequested:
     case EditorRenderReason::ComparisonSourcesChanged:
       return EditorRenderPriority::Normal;
   }
@@ -246,6 +259,7 @@ struct EditorRenderResult {
     case EditorRenderReason::ComparisonClosed:
     case EditorRenderReason::MaskCoverageProbeChanged:
     case EditorRenderReason::CurveInputHistogramRequested:
+    case EditorRenderReason::PipelinePointSampleRequested:
     case EditorRenderReason::ComparisonSourcesChanged:
       return EditorRenderQuality::Quality;
     case EditorRenderReason::InitialFrame:
@@ -275,7 +289,8 @@ struct EditorRenderResult {
   return reason != EditorRenderReason::ZoomPan && reason != EditorRenderReason::Resize &&
          reason != EditorRenderReason::DetailRefresh &&
          reason != EditorRenderReason::MaskCoverageProbeChanged &&
-         reason != EditorRenderReason::CurveInputHistogramRequested;
+         reason != EditorRenderReason::CurveInputHistogramRequested &&
+         reason != EditorRenderReason::PipelinePointSampleRequested;
 }
 
 /// Fill frame-role defaults derived from quality before Submit stores the

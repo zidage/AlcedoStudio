@@ -255,6 +255,13 @@ struct VulkanGradeOps : VulkanNeighborOps {
                          images, PushConstantBytes(push), VulkanWorkgroupCount{groups, 1, 1});
   }
 
+  /// The pipeline point sample (issue #1457): RecordPipelinePointSample.
+  static void RecordPointSample(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                                std::span<const std::uint32_t> offsets,
+                                PipelinePointSampleRecord&     record) {
+    RecordPipelinePointSample(device, src, offsets, record);
+  }
+
   /// The Local Laplacian stage (Shadows, Highlights): `ExecuteVulkanLocalTone` (phase VK10).
   static auto ExecuteLocalTone(VulkanRenderDevice& device, const FrameSceneBinding& src,
                                const FrameSceneBinding& dest, const FrameSceneBinding& original,
@@ -273,10 +280,11 @@ struct VulkanGradeOps : VulkanNeighborOps {
 auto ExecuteVulkanPrimaryGrade(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                const PreparedRawInput& prepared, const PipelineDocument& document,
                                const CompiledGradeNode& compiled_grade,
-                               const FrameSceneBinding& scene, CurveInputHistogramRecord* histogram)
+                               const FrameSceneBinding& scene, CurveInputHistogramRecord* histogram,
+                               PipelinePointSampleRecord* point_sample)
     -> VulkanPrimaryGradeResult {
-  const auto executed = GradeExecutor<VulkanGradeOps>::Execute(device, plan, prepared, document,
-                                                               compiled_grade, scene, histogram);
+  const auto executed = GradeExecutor<VulkanGradeOps>::Execute(
+      device, plan, prepared, document, compiled_grade, scene, histogram, point_sample);
   VulkanPrimaryGradeResult result;
   result.output                                 = executed.output;
   result.output_binding                         = executed.output_binding;
@@ -294,7 +302,9 @@ auto ExecuteVulkanPrimaryGrade(VulkanRenderDevice& device, const ExecutionPlan& 
 
 auto ExecuteVulkanPrimaryGrade(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                const PreparedRawInput& prepared, const PipelineDocument& document,
-                               CurveInputHistogramRecord* histogram) -> VulkanPrimaryGradeResult {
+                               CurveInputHistogramRecord* histogram,
+                               PipelinePointSampleRecord* point_sample)
+    -> VulkanPrimaryGradeResult {
   if (plan.grade_nodes.empty()) {
     throw std::runtime_error("ExecuteVulkanPrimaryGrade: plan has no Color Grade");
   }
@@ -309,11 +319,56 @@ auto ExecuteVulkanPrimaryGrade(VulkanRenderDevice& device, const ExecutionPlan& 
   for (const auto& compiled_grade : plan.grade_nodes) {
     auto* grade_histogram =
         histogram != nullptr && histogram->grade_id == compiled_grade.node_id ? histogram : nullptr;
+    auto* grade_point_sample =
+        point_sample != nullptr && point_sample->ReadsGrade(compiled_grade.node_id) ? point_sample
+                                                                                    : nullptr;
     last  = ExecuteVulkanPrimaryGrade(device, plan, prepared, document, compiled_grade, scene,
-                                      grade_histogram);
+                                      grade_histogram, grade_point_sample);
     scene = last.output_binding;
   }
   return last;
+}
+
+void RecordPipelinePointSample(VulkanRenderDevice& device, const FrameSceneBinding& source,
+                               std::span<const std::uint32_t> offsets,
+                               PipelinePointSampleRecord&     record) {
+  auto& workspace = device.Workspace();
+  if (!workspace.IsRendering()) {
+    throw std::runtime_error("RecordPipelinePointSample: BeginRender has not been called");
+  }
+  auto&      backend = workspace.Device();
+  auto&      context = device.CommandContext();
+  const auto view    = VulkanBindScene(device, source);
+  if (view.width == 0U || view.height == 0U) {
+    throw std::runtime_error("RecordPipelinePointSample: the sampled image is empty");
+  }
+  auto& order = EnsureBuffer(workspace, PipelinePointSampleOrderId(),
+                             std::max<std::size_t>(offsets.size(), 1U) * sizeof(std::uint32_t));
+  if (!offsets.empty()) {
+    backend.UploadBufferRange(order, 0, std::as_bytes(offsets), context);
+  }
+  auto&                             sums = EnsureBuffer(workspace, PipelinePointSampleSumsId(),
+                                                        kPipelinePointSampleSumCount * sizeof(float));
+
+  kernels::PointSamplePushConstants push;
+  push.parameter_base = workspace.Parameters().DeviceBuffer().DeviceAddress();
+  push.commands       = order.DeviceAddress();
+  push.source         = view.buffer;
+  push.sums           = sums.DeviceAddress();
+  push.width          = view.width;
+  push.height         = view.height;
+  push.center_x       = PipelinePointSamplePixel(record.u, view.width);
+  push.center_y       = PipelinePointSamplePixel(record.v, view.height);
+  push.radius         = kPipelinePointSampleRadius;
+  push.command_count  = static_cast<std::uint32_t>(offsets.size());
+  static_assert(kPipelinePointSampleSquareSize <= kernels::kPointSampleGroupSize);
+
+  const std::array<VulkanImageBinding, 1> images = {
+      VulkanImageBinding{kernels::kSourceBinding, VulkanSceneImageBinding(backend, view)}};
+  RecordKernelDispatch(backend, context, kernels::PointSampleDescriptor(), images,
+                       PushConstantBytes(push), VulkanWorkgroupCount{1, 1, 1});
+  record.recorded = true;
+  ++device.PassStats().pipeline_point_sample_execute;
 }
 
 }  // namespace alcedo
