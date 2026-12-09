@@ -62,6 +62,11 @@ Decisions of this plan (made during plan creation, with the reason):
    apart) and renders the same pixels. The panel shows it with its eight old swatches. An HLS of
    the old layout that has no adjustment shows the named bands, and its first edit stores the
    named layout. Its stored bytes do not change before that edit.
+6. **Band formula: the weighted mean.** User decision of 2026-12-09 (#1465). The kernel mixes the
+   adjustments of the eight bands with their weighted mean, as in every earlier version. At its
+   center a band applies about half of its value, the neighbor bands apply the rest of the mix,
+   and its effect reaches past the neighbor bands. This soft transition is the intended look of
+   the HSL adjustment, and the weaker effect of one band is the accepted price.
 
 Rejected, do not reintroduce:
 
@@ -70,6 +75,9 @@ Rejected, do not reintroduce:
 - A conversion of stored adjustments from the old layout to the named layout. It changes the
   render of an existing document.
 - A read of the display frame for an eyedropper.
+- A band formula in which a band applies its full value at its center and stops at the centers of
+  its neighbor bands (reach crossfade, PR #1470 closed on 2026-12-09). It changes the transition
+  between bands, which the weighted mean makes more natural.
 
 ## 2. Product design
 
@@ -771,7 +779,8 @@ Step 6 (hue sweep, display hues 0 to 345 step 15 at s 0.5 l 0.5, Chroma -100 on 
   | 330 | 21 | 0  | 0  | 0  | 0  | 0  | 2  | 23 | Magenta |
   | 345 | 39 | 1  | 0  | 0  | 0  | 0  | 0  | 1  | Red     |
   Each band changes its own display hue the most, so the centers and widths of 2.4 stay. The
-  values also show #1465: a band applies about half of its value at its center.
+  values also show the weighted mean of decision 6: a band applies about half of its value at
+  its center, and its effect reaches the neighbor bands.
 Primary success call chain: EditorLookPanel.loadHlsFromSnapshot -> EditorParameterCatalog
   uiValue("hls") (HlsModelToUi -> HlsPanelBandsOf) -> EditorHlsModel::loadFromTables(bands, ...)
   -> slider drag -> currentHlsWrite (hue_bins = the bands of the model) -> submit ->
@@ -799,9 +808,9 @@ Manual verification: an offscreen capture of EditorLookPanel.qml (default, edite
   in the application (a project with an HSL edit of an older version opens with its eight old
   bands and the same root id) is the user's.
 Evidence path: build/tmp/ey4/ (removed after the phase).
-Remaining defects or unavailable platforms: #1465 (a band applies about half of its value at its
-  center; kernel behavior of every version). #1466 (the alcedo-cli reference in alcedo-skills).
-  macOS runs only in CI.
+Remaining defects or unavailable platforms: #1466 (the alcedo-cli reference in alcedo-skills).
+  macOS runs only in CI. #1465 (a band applies about half of its value at its center) is closed
+  as intended behavior (decision 6).
 ```
 
 ### EY5: HSL eyedropper of the Color Grade node
