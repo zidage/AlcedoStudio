@@ -1083,6 +1083,8 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorTonePanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorToneCurveSection.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLookPanel.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorHlsHueMap.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorHlsRailGradient.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLutBrowserPanel.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorLutResultCard.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/AlertBadge.qml"

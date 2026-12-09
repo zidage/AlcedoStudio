@@ -60,7 +60,8 @@ struct EditorPanelCurveValue {
 
 struct EditorPanelHlsValue {
   std::array<HlsVec3, kHlsHueBinCount> hls_adj_table{};
-  std::array<float, kHlsHueBinCount>   h_range_table{};
+  /// The bands that the panel shows (HlsPanelBandsOf): the centers and the widths.
+  HlsPanelBands                        bands{};
   HlsVec3                              target_hls{};
 };
 

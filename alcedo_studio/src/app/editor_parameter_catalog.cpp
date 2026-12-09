@@ -1054,16 +1054,17 @@ auto GradeWhiteBalanceUiToModel(const json& ui_value) -> json {
 }
 
 // ---------------------------------------------------------------------------------------------
-// hls: eight hue bins of the Look panel Selective Color. The UI value holds every bin in panel
-// units and the selected bin (the target hue).
+// hls: the eight bands of the Look panel Selective Color. The UI value holds the band centers of
+// the panel (`bands`, the named or the older uniform layout), every band in panel units, and the
+// selected band (`hue`, one of the centers). The widths are `hue_smoothness`.
 
-constexpr int kHlsBinCount = static_cast<int>(ui::hls::kCandidateHues.size());
+constexpr int kHlsBinCount = ui::hls::kBandCount;
 static_assert(kHlsBinCount == kHlsHueBinCount, "the panel shows every HLS hue bin");
 
 constexpr std::array kHlsProperties = {
-    EditorParameterProperty{"hue", PropertyType::Number, {},
-                            static_cast<double>(ui::hls::kCandidateHues.front()),
-                            static_cast<double>(ui::hls::kCandidateHues.back()), 45.0, 0},
+    EditorParameterProperty{"hue", PropertyType::Number, {}, 0.0, 360.0, 1.0, 0},
+    EditorParameterProperty{"bands", PropertyType::NumberList, {}, 0.0, 360.0, 1.0, 0,
+                            EditorParameterSliderScale::Linear, kHlsBinCount},
     EditorParameterProperty{"hue_shift", PropertyType::NumberList, {},
                             -static_cast<double>(ui::hls::kMaxHueShiftDegrees),
                             static_cast<double>(ui::hls::kMaxHueShiftDegrees), 1.0, 0,
@@ -1090,12 +1091,21 @@ auto FilledList(double value) -> json {
   return list;
 }
 
+auto BandList(const HlsBandValues& values) -> json {
+  json list = json::array();
+  for (const float value : values) {
+    list.push_back(static_cast<double>(value));
+  }
+  return list;
+}
+
 auto HlsUiDefault() -> json {
-  return {{"hue", static_cast<double>(ui::hls::kCandidateHues.front())},
+  return {{"hue", static_cast<double>(kHlsNamedBandHues.front())},
+          {"bands", BandList(kHlsNamedBandHues)},
           {"hue_shift", FilledList(0.0)},
           {"lightness", FilledList(0.0)},
           {"chroma", FilledList(0.0)},
-          {"hue_smoothness", FilledList(static_cast<double>(ui::hls::kDefaultHueRange))}};
+          {"hue_smoothness", BandList(kHlsNamedBandWidths)}};
 }
 
 /// The finite number at @p index of the array @p list, or nullopt.
@@ -1107,9 +1117,40 @@ auto ListNumber(const json& list, std::size_t index) -> std::optional<double> {
   return std::isfinite(value) ? std::optional<double>{value} : std::nullopt;
 }
 
+/// The eight numbers of the Model JSON list @p key into @p out; false with @p error when the list
+/// is not eight finite numbers.
+auto ReadHlsBandList(const json& hls, const char* key, HlsBandValues* out, std::string* error)
+    -> bool {
+  const auto it = hls.find(key);
+  if (it == hls.end()) {
+    return true;
+  }
+  if (!it->is_array() || it->size() != kHlsHueBinCount) {
+    return SetError(error, std::string{"hls Model JSON "} + key + " must hold eight numbers");
+  }
+  for (std::size_t i = 0; i < out->size(); ++i) {
+    const auto value = ListNumber(*it, i);
+    if (!value) {
+      return SetError(error, std::string{"hls Model JSON "} + key + " must hold eight numbers");
+    }
+    (*out)[i] = static_cast<float>(*value);
+  }
+  return true;
+}
+
 auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<json> {
   const auto& hls = UnwrapObject(UnwrapObject(model_json, "HLS"), "hls");
   if (!RequireObject(hls, "hls", error)) {
+    return std::nullopt;
+  }
+  // The stored values that decide the panel bands (HlsPanelBandsOf). The Model JSON of every
+  // version holds hue_bins and h_range_table; a JSON without them has the layout of the versions
+  // before EY4.
+  HlsPayload stored;
+  stored.hue_bins      = kHlsUniformBandHues;
+  stored.h_range_table = kHlsUniformBandWidths;
+  if (!ReadHlsBandList(hls, "hue_bins", &stored.hue_bins, error) ||
+      !ReadHlsBandList(hls, "h_range_table", &stored.h_range_table, error)) {
     return std::nullopt;
   }
   auto ui = HlsUiDefault();
@@ -1126,72 +1167,80 @@ auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<j
         SetError(error, "hls Model JSON hls_adj_table must hold eight [h, l, s] rows");
         return std::nullopt;
       }
+      stored.hls_adj_table[i] = {static_cast<float>(*h), static_cast<float>(*l),
+                                 static_cast<float>(*s)};
       // The Model stores lightness and chroma divided by the panel scale.
       ui["hue_shift"][i] = *h;
       ui["lightness"][i] = *l * static_cast<double>(ui::hls::kAdjUiToParamScale);
       ui["chroma"][i]    = *s * static_cast<double>(ui::hls::kAdjUiToParamScale);
     }
   }
-  if (const auto it = hls.find("h_range_table"); it != hls.end()) {
-    if (!it->is_array() || it->size() != kHlsHueBinCount) {
-      SetError(error, "hls Model JSON h_range_table must hold eight numbers");
-      return std::nullopt;
-    }
-    for (std::size_t i = 0; i < it->size(); ++i) {
-      const auto range = ListNumber(*it, i);
-      if (!range) {
-        SetError(error, "hls Model JSON h_range_table must hold eight numbers");
-        return std::nullopt;
-      }
-      ui["hue_smoothness"][i] = *range;
-    }
-  }
+  const auto bands     = HlsPanelBandsOf(stored);
+  ui["bands"]          = BandList(bands.centers);
+  ui["hue_smoothness"] = BandList(bands.widths);
+  ui["hue"]            = static_cast<double>(bands.centers.front());
   if (const auto it = hls.find("target_hls"); it != hls.end()) {
     const auto hue = ListNumber(*it, 0);
     if (!hue) {
       SetError(error, "hls Model JSON target_hls must start with the target hue");
       return std::nullopt;
     }
-    // The panel selects the candidate hue that is nearest to the target.
-    ui["hue"] = static_cast<double>(
-        ui::hls::kCandidateHues[static_cast<std::size_t>(
-            ui::hls::ClosestCandidateHueIndex(static_cast<float>(*hue)))]);
+    // The panel selects the band whose center is nearest to the target.
+    std::size_t nearest = 0;
+    for (std::size_t i = 1; i < bands.centers.size(); ++i) {
+      if (ui::hls::HueDistanceDegrees(static_cast<float>(*hue), bands.centers[i]) <
+          ui::hls::HueDistanceDegrees(static_cast<float>(*hue), bands.centers[nearest])) {
+        nearest = i;
+      }
+    }
+    ui["hue"] = static_cast<double>(bands.centers[nearest]);
   }
   return ui;
 }
 
-/// Index of the candidate hue @p hue, or -1.
-auto CandidateHueIndex(double hue) -> int {
+/// Index of @p hue in the band list of @p ui_value, or -1.
+auto HlsBandIndex(const json& ui_value, double hue) -> int {
+  const auto& bands = ui_value.at("bands");
   for (int i = 0; i < kHlsBinCount; ++i) {
-    if (static_cast<double>(ui::hls::kCandidateHues[static_cast<std::size_t>(i)]) == hue) {
+    if (bands.at(static_cast<std::size_t>(i)).get<double>() == hue) {
       return i;
     }
   }
   return -1;
 }
 
+/// The band list of @p ui_value equals @p layout.
+auto HlsBandsEqual(const json& ui_value, const HlsBandValues& layout) -> bool {
+  const auto& bands = ui_value.at("bands");
+  for (std::size_t i = 0; i < layout.size(); ++i) {
+    if (bands.at(i).get<double>() != static_cast<double>(layout[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 auto HlsUiToModel(const json& ui_value) -> json {
-  // The Look panel write: every bin, the selected bin as the target, and the fixed L/S ranges.
+  // The Look panel write: the band centers, every bin, the selected bin as the target, and the
+  // fixed L/S ranges.
   const double scale = static_cast<double>(ui::hls::kAdjUiToParamScale);
-  json         bins  = json::array();
   json         table = json::array();
   json         range = json::array();
-  for (std::size_t i = 0; i < ui::hls::kCandidateHues.size(); ++i) {
-    bins.push_back(static_cast<double>(ui::hls::kCandidateHues[i]));
+  for (std::size_t i = 0; i < static_cast<std::size_t>(kHlsBinCount); ++i) {
     table.push_back(json::array({ui_value.at("hue_shift").at(i).get<double>(),
                                  ui_value.at("lightness").at(i).get<double>() / scale,
                                  ui_value.at("chroma").at(i).get<double>() / scale}));
     range.push_back(ui_value.at("hue_smoothness").at(i));
   }
-  // HlsValidate accepted the hue, so it is a candidate hue.
-  const auto active  = static_cast<std::size_t>(CandidateHueIndex(ui_value.at("hue").get<double>()));
-  json       hls_adj = table.at(active);
-  json       h_range = range.at(active);
-  json       target  = json::array({static_cast<double>(ui::hls::kCandidateHues[active]),
-                                    static_cast<double>(ui::hls::kFixedTargetLightness),
-                                    static_cast<double>(ui::hls::kFixedTargetSaturation)});
-  json       hls     = json::object();
-  hls["hue_bins"]      = std::move(bins);
+  // HlsValidate accepted the hue, so it is one of the band centers.
+  const double hue     = ui_value.at("hue").get<double>();
+  const auto   active  = static_cast<std::size_t>(HlsBandIndex(ui_value, hue));
+  json         hls_adj = table.at(active);
+  json         h_range = range.at(active);
+  json         target  = json::array({hue, static_cast<double>(ui::hls::kFixedTargetLightness),
+                                      static_cast<double>(ui::hls::kFixedTargetSaturation)});
+  json         hls     = json::object();
+  hls["hue_bins"]      = ui_value.at("bands");
   hls["hls_adj_table"] = std::move(table);
   hls["h_range_table"] = std::move(range);
   hls["target_hls"]    = std::move(target);
@@ -1202,9 +1251,28 @@ auto HlsUiToModel(const json& ui_value) -> json {
   return {{"HLS", std::move(hls)}};
 }
 
+auto HlsBandListText(const HlsBandValues& values) -> std::string {
+  std::string text;
+  for (const float value : values) {
+    if (!text.empty()) {
+      text += ", ";
+    }
+    text += std::to_string(static_cast<int>(value));
+  }
+  return text;
+}
+
 auto HlsValidate(const json& ui_value, std::string* error) -> bool {
-  if (CandidateHueIndex(ui_value.at("hue").get<double>()) < 0) {
-    return SetError(error, "hls.hue must be one of: 0, 45, 90, 135, 180, 225, 270, 315");
+  const bool named   = HlsBandsEqual(ui_value, kHlsNamedBandHues);
+  const bool uniform = HlsBandsEqual(ui_value, kHlsUniformBandHues);
+  if (!named && !uniform) {
+    return SetError(error, "hls.bands must be the named bands (" +
+                               HlsBandListText(kHlsNamedBandHues) + ") or the uniform bands (" +
+                               HlsBandListText(kHlsUniformBandHues) + ")");
+  }
+  if (HlsBandIndex(ui_value, ui_value.at("hue").get<double>()) < 0) {
+    return SetError(error, "hls.hue must be one of: " +
+                               HlsBandListText(named ? kHlsNamedBandHues : kHlsUniformBandHues));
   }
   return true;
 }

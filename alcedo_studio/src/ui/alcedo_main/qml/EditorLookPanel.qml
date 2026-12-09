@@ -27,13 +27,13 @@ Item {
     readonly property color colFill: "#D8D4CD"
     // Slider ranges of the HLS and color wheel controls, in UI units.
     readonly property var hlsHueShiftSpec: parameterCatalog.propertySpec("hls", "hue_shift")
-    /// The Grade kernels (ApplyHls in primary_grade.cl / .metal / cuda_primary_grade_pass.cu)
-    /// turn the YIQ chroma by 2.25 x the Hue Shift value: +30 moves the hue by about 65 degrees.
-    readonly property real hlsHueShiftAngleScale: 2.25
     readonly property var hlsLightnessSpec: parameterCatalog.propertySpec("hls", "lightness")
     readonly property var hlsChromaSpec: parameterCatalog.propertySpec("hls", "chroma")
     readonly property var hlsSmoothnessSpec: parameterCatalog.propertySpec("hls", "hue_smoothness")
-    readonly property var hlsDefault: parameterCatalog.uiDefault("hls")
+    /// Names of the named HSL bands, in the order of kHlsNamedBandHues (hls_model.hpp).
+    readonly property var hlsBandNames: [qsTr("Red"), qsTr("Orange"), qsTr("Yellow"),
+                                         qsTr("Green"), qsTr("Aqua"), qsTr("Blue"),
+                                         qsTr("Purple"), qsTr("Magenta")]
     readonly property var cdlMasterSpec: parameterCatalog.propertySpec("color_wheel", "lift_master")
 
     EditorParameterCatalog {
@@ -41,11 +41,12 @@ Item {
         objectName: "lookParameterCatalog"
     }
 
-    /// Selective Color rail color: the selected hue turned by @p hueOffset degrees, at HSL
-    /// @p saturation and @p lightness. The hue swatches are hsl(hue, 1, 0.5).
-    function hlsRailColor(hueOffset, saturation, lightness) {
-        const hue = ((hlsModel.targetHue + hueOffset) % 360 + 360) % 360
-        return Qt.hsla(hue / 360, saturation, lightness, 1)
+    /// Label of the active HSL band: its name, or its center in degrees for the stored bands of
+    /// an older HLS.
+    function hlsBandLabel(index) {
+        if (hlsModel.namedLayout)
+            return root.hlsBandNames[index]
+        return qsTr("%1°").arg(Math.round(hlsModel.hueSwatches[index].hue))
     }
 
     function wireEnabled() {
@@ -93,7 +94,7 @@ Item {
         var uiTable = []
         for (var i = 0; i < hls.hue_shift.length; ++i)
             uiTable.push([hls.hue_shift[i], hls.lightness[i], hls.chroma[i]])
-        hlsModel.loadFromTables(uiTable, hls.hue_smoothness, hls.hue)
+        hlsModel.loadFromTables(hls.bands, uiTable, hls.hue_smoothness, hls.hue)
     }
 
     function loadCdlFromSnapshot(snapshot) {
@@ -438,40 +439,98 @@ Item {
                     spacing: 8
 
                     Text {
+                        objectName: "lookHlsBandLabel"
                         Layout.fillWidth: true
-                        text: qsTr("Target Hue: %1°").arg(Math.round(hlsModel.targetHue))
+                        text: root.hlsBandLabel(hlsModel.activeHueIndex)
                         color: root.colText
-                        font.pixelSize: appTheme.fontSizeCaption
+                        font.family: appTheme.uiFontFamily
+                        font.pixelSize: appTheme.fontSizeTitle
+                        font.weight: appTheme.fontWeightStrong
+                        elide: Text.ElideRight
                     }
 
-                    Row {
+                    EditorHlsHueMap {
+                        objectName: "lookHlsHueMap"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        model: hlsModel
+                        enabled: root.controlsEnabled
+                        flickable: lookScroll
+                        accessibleName: qsTr("Hue map")
+                    }
+
+                    // One swatch per band, evenly spaced: the top half is the band color, the
+                    // bottom half the same color after the adjustments. The active band has a
+                    // text-color ring.
+                    RowLayout {
                         objectName: "lookHlsHueStrip"
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: 0
                         Repeater {
                             model: hlsModel.hueSwatches
-                            delegate: Rectangle {
-                                width: 22
-                                height: 22
-                                radius: 11
-                                color: modelData.color
-                                border.width: hlsModel.activeHueIndex === modelData.index ? 2 : 1
-                                border.color: hlsModel.activeHueIndex === modelData.index
-                                              ? root.colFill : root.colCardBorder
+                            delegate: Item {
+                                id: swatchCell
+                                required property var modelData
+                                readonly property bool active: hlsModel.activeHueIndex === modelData.index
+                                readonly property int size: appTheme.hlsSwatchSize
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: size + 6
+                                Accessible.role: Accessible.Button
+                                Accessible.name: root.hlsBandLabel(modelData.index)
+
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: swatchCell.size + 6
+                                    height: width
+                                    radius: width / 2
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: swatchCell.active ? root.colText : "transparent"
+                                }
+                                Item {
+                                    id: swatchTop
+                                    x: (parent.width - swatchCell.size) / 2
+                                    y: (parent.height - swatchCell.size) / 2
+                                    width: swatchCell.size
+                                    height: swatchCell.size / 2
+                                    clip: true
+                                    Rectangle {
+                                        width: swatchCell.size
+                                        height: swatchCell.size
+                                        radius: swatchCell.size / 2
+                                        color: swatchCell.modelData.color
+                                    }
+                                }
+                                Item {
+                                    x: swatchTop.x
+                                    y: swatchTop.y + swatchCell.size / 2
+                                    width: swatchCell.size
+                                    height: swatchCell.size / 2
+                                    clip: true
+                                    Rectangle {
+                                        y: -swatchCell.size / 2
+                                        width: swatchCell.size
+                                        height: swatchCell.size
+                                        radius: swatchCell.size / 2
+                                        color: swatchCell.modelData.outputColor
+                                    }
+                                }
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: root.controlsEnabled
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: hlsModel.selectHueIndex(modelData.index)
+                                    hoverEnabled: true
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: root.hlsBandLabel(swatchCell.modelData.index)
+                                    ToolTip.delay: 500
+                                    onClicked: hlsModel.selectHueIndex(swatchCell.modelData.index)
                                 }
                             }
                         }
                     }
 
-                    // The rails show what each slider does to the selected hue: the hue
-                    // that each Hue Shift gives (a positive shift raises the hue, red
-                    // toward yellow), dark to light for Lightness, grey to full color for
-                    // Chroma.
+                    // Each rail shows the active band color after the kernel adjustment for each
+                    // slider value, with the other adjustments of the node (EditorHlsModel).
                     EditorDragSlider {
                         objectName: "lookHlsHueShiftSlider"
                         partName: "lookHlsHueShift"
@@ -485,14 +544,7 @@ Item {
                         value: hlsModel.hueShift
                         enabled: root.controlsEnabled
                         flickable: lookScroll
-                        railGradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: root.hlsRailColor(root.hlsHueShiftSpec.ui_min * root.hlsHueShiftAngleScale, 1.0, 0.5) }
-                            GradientStop { position: 0.25; color: root.hlsRailColor(root.hlsHueShiftSpec.ui_min / 2 * root.hlsHueShiftAngleScale, 1.0, 0.5) }
-                            GradientStop { position: 0.5; color: root.hlsRailColor(0, 1.0, 0.5) }
-                            GradientStop { position: 0.75; color: root.hlsRailColor(root.hlsHueShiftSpec.ui_max / 2 * root.hlsHueShiftAngleScale, 1.0, 0.5) }
-                            GradientStop { position: 1.0; color: root.hlsRailColor(root.hlsHueShiftSpec.ui_max * root.hlsHueShiftAngleScale, 1.0, 0.5) }
-                        }
+                        railGradient: EditorHlsRailGradient { colorStops: hlsModel.hueShiftRail }
                         beginEdit: function () { hlsModel.beginHueShiftDrag() }
                         updateEdit: function (v) { hlsModel.updateHueShiftDrag(v) }
                         finishEdit: function () { hlsModel.finishHueShiftDrag() }
@@ -510,12 +562,7 @@ Item {
                         value: hlsModel.lightness
                         enabled: root.controlsEnabled
                         flickable: lookScroll
-                        railGradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: root.hlsRailColor(0, 1.0, 0.1) }
-                            GradientStop { position: 0.5; color: root.hlsRailColor(0, 1.0, 0.5) }
-                            GradientStop { position: 1.0; color: root.hlsRailColor(0, 1.0, 0.9) }
-                        }
+                        railGradient: EditorHlsRailGradient { colorStops: hlsModel.lightnessRail }
                         beginEdit: function () { hlsModel.beginLightnessDrag() }
                         updateEdit: function (v) { hlsModel.updateLightnessDrag(v) }
                         finishEdit: function () { hlsModel.finishLightnessDrag() }
@@ -533,12 +580,7 @@ Item {
                         value: hlsModel.chroma
                         enabled: root.controlsEnabled
                         flickable: lookScroll
-                        railGradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: root.hlsRailColor(0, 0.0, 0.5) }
-                            GradientStop { position: 0.5; color: root.hlsRailColor(0, 0.55, 0.5) }
-                            GradientStop { position: 1.0; color: root.hlsRailColor(0, 1.0, 0.5) }
-                        }
+                        railGradient: EditorHlsRailGradient { colorStops: hlsModel.chromaRail }
                         beginEdit: function () { hlsModel.beginChromaDrag() }
                         updateEdit: function (v) { hlsModel.updateChromaDrag(v) }
                         finishEdit: function () { hlsModel.finishChromaDrag() }
@@ -553,8 +595,7 @@ Item {
                         stepSize: root.hlsSmoothnessSpec.ui_step
                         precision: root.hlsSmoothnessSpec.ui_decimals
                         suffix: "°"
-                        defaultValue: root.hlsDefault.hue_smoothness
-                                      ? root.hlsDefault.hue_smoothness[0] : from
+                        defaultValue: hlsModel.defaultHueSmoothness
                         value: hlsModel.hueSmoothness
                         enabled: root.controlsEnabled
                         flickable: lookScroll

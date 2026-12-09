@@ -1122,6 +1122,49 @@ no caption sentence.
 | `plotCurveHitRadius` | 6 px | Pointer distance that adds a point on the curve line |
 | `plotChannelMarkSize` | 4 px | Dot of a changed channel in the channel selector |
 
+### Selective Color section
+
+The Selective Color section of the Look panel (`EditorLookPanel.qml`, EY4 #1460; mock approved
+by the user on 2026-12-09) edits the eight bands of the HLS of the selected Color Grade. The HLS
+kernel measures hue on ACEScc AP1 values; every color of the section is a Rec.709 color that
+`EditorHlsModel` computes with the formula of the kernel (`hls_band_display.hpp`): a "display
+hue" is the hue of the sRGB color hsl(display hue, 0.6, 0.5), and a band shows the display color
+whose kernel hue is its center. No color of the section is `hsl(center, 1, 0.5)`.
+
+- **Band label.** The name of the active band (Red, Orange, Yellow, Green, Aqua, Blue, Purple,
+  Magenta) in `fontSizeTitle` and `fontWeightStrong`. For the stored bands of an older HLS with an
+  adjustment, the center in degrees (`45°`).
+- **Hue map** (`EditorHlsHueMap.qml`). A `plotSurfaceColor` well with `controlRadiusSmall`
+  corners. The x axis is the display hue from 330 to 330 degrees, so the Red band is not cut at the
+  ends. From the top:
+  - the share of each band (its kernel weight divided by the sum of the weights) in a
+    `hlsHueMapCurveHeight` area: the other bands as 1 px `plotLabelColor` lines at
+    `plotInactiveLineOpacity`; the active band filled in its band color at
+    `hlsHueMapShareFillOpacity` and outlined in `plotLineColor` at `plotLineWidth`;
+  - two 2 px `plotLineColor` marks of the active band at its weight 0.5. A drag of a mark sets its
+    Hue Smoothness (one history entry, like the slider);
+  - the input strip (the display colors) and the output strip (the colors after every adjustment
+    of the node), each `hlsHueMapStripHeight` high, with a 1 px gap.
+  A press elsewhere selects the band with the largest kernel weight at that hue (the function of
+  the HSL eyedropper of EY5). Over the map, a 1 px `plotPointerLineColor` line follows the pointer
+  and `In` and `Out` with the display hues before and after the adjustments show at the top left
+  in `fontSizeMicro` (`plotLabelColor` names, `textColor` values), as the Tone Curve readout.
+- **Band swatches.** One `hlsSwatchSize` circle per band, evenly spaced in one row. The top half is
+  the band color, the bottom half the same color after the adjustments; an edited band shows the
+  change in its swatch, with no status dot. The active band has a 1 px `textColor` ring 3 px
+  outside the circle. A click selects the band (no write); the tooltip is the band label.
+- **Sliders.** Hue Shift, Lightness, Chroma, and Hue Smoothness (`EditorDragSlider`, stacked). The
+  rails of the first three (`EditorHlsRailGradient.qml`) have nine stops: the band color after the
+  kernel adjustment for each slider value, with the other adjustments of the node. Hue Smoothness
+  resets to the named width of the band (45 for an older HLS).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `hlsHueMapCurveHeight` | 40 px | Band share area of the hue map |
+| `hlsHueMapStripHeight` | 11 px | Input strip and output strip of the hue map; height of the width marks minus 1 |
+| `hlsHueMapShareFillOpacity` | 0.42 | Fill of the share of the active band in its band color |
+| `hlsSwatchSize` | 22 px | Diameter of a band swatch |
+
 ---
 
 ## Nodes panel and graph nodes

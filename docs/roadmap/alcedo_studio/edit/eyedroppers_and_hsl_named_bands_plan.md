@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: planned. No phase has implementation evidence.
+Status: EY4 implemented (2026-12-09), application check open. EY1 to EY3 and EY5 are on other branches or planned.
 
 Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
 [#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
@@ -144,11 +144,28 @@ The sample of a node ignores the mask of that node: the mask only scales the fin
 | Purple | 270 | 268 | 22 |
 | Magenta | 300 | 290 | 22 |
 
-- The label above the swatches shows the band name for the named layout. For the old layout it
+User decision of 2026-12-09 (mock approved): every color of the section is the Rec.709 color of
+an ACEScc AP1 kernel hue, so that the colors agree with the colors that the eyedropper samples and
+the kernel changes. A "display hue" is the hue of the sRGB color hsl(display hue, 0.6, 0.5); a
+band shows the display color whose kernel hue is its center. The section has more than the usual
+eight swatches and three sliders:
+
+- The label above the hue map shows the band name for the named layout. For the old layout it
   shows the center in degrees, as now.
-- The gradients of the Hue Shift, Lightness, and Chroma sliders use the display hue of the band.
-- The four sliders and their ranges do not change.
+- A hue map (x: display hue from 330 to 330 degrees) shows the share of each band (kernel weight
+  divided by the sum of the weights; the active band filled in its color), the input colors, and
+  the colors after every adjustment of the node. A press selects the band with the largest kernel
+  weight at that hue; a drag of the two weight-0.5 marks of the active band sets its Hue
+  Smoothness. A pointer readout shows the display hue before and after the adjustments.
+- Each swatch shows the band color in its top half and the same color after the adjustments in
+  its bottom half. The swatches of an old layout also show their true colors (the old band at 45
+  is orange, not amber).
+- The rails of the Hue Shift, Lightness, and Chroma sliders show the band color after the kernel
+  adjustment for each slider value, with the other adjustments of the node.
+- The four sliders and their ranges do not change. Hue Smoothness resets to the named width of
+  the band (45 for the old layout).
 - The band names are translatable. Add the Simplified Chinese strings to the `.ts` file by hand.
+- Visual rules: DESIGN.md, "Selective Color section".
 
 ## 3. Current source audit
 
@@ -687,7 +704,105 @@ same pixels and keeps its root id and its history.
       root id. Recorded with the test name or the manual result.
 - [ ] The table of step 6 is in the completion record.
 
-**Completion record.** Empty.
+**Completion record.**
+
+```text
+Phase / date / status: EY4 / 2026-12-09 / implemented. Manual check in the application: open (the
+  user records it).
+Source revision and branch: plan branch docs/eyedropper-hsl-named-bands-plan (6448e45e1);
+  branch feature/hsl-named-bands. EY4 needs no code of EY1 to EY3.
+Actual changed modules: HlsModel (named and uniform constants, HlsPanelBandsOf, HlsHueDegrees,
+  HlsBandWeight, HlsDominantBandIndex, PanelBands, new defaults); new hls_band_display (display
+  hue <-> kernel hue, ApplyHlsToAcescc, display colors); hls_math (kCandidateHues,
+  ClosestCandidateHueIndex, and kDefaultHueRange removed; hue map positions); hls (DisplayQColor
+  replaces CandidateColor); EditorPanelHlsValue and its presentation (bands); EditorParameterCatalog
+  hls entry (bands); EditorHlsModel (bands of the node, swatches, hue map, rails, map position
+  functions); EditorLookPanel.qml, new EditorHlsHueMap.qml and EditorHlsRailGradient.qml; AppTheme
+  tokens hlsHueMapCurveHeight, hlsHueMapStripHeight, hlsHueMapShareFillOpacity, hlsSwatchSize;
+  DESIGN.md "Selective Color section"; zh_CN catalog; tests; the expected serialized files
+  pipeline_document_multi_grade.json, pipeline_root.json, pipeline_checkpoint.json.
+Implemented behavior:
+  - A new HLS stores the named bands of 2.4 (centers 10, 40, 61, 95, 184, 246, 268, 290; widths
+    30, 21, 21, 34, 45, 22, 22, 22), target 10, h_range 30.
+  - A stored HLS keeps its bytes (LoadJson then ToJson). The panel shows the stored bands of an
+    HLS with an adjustment or a changed width (degrees as labels), and the named bands for an
+    unchanged HLS of the old layout. The first panel write of that HLS stores the named layout in
+    one history entry; its undo restores the stored bytes.
+  - Every color of the section is a Rec.709 color of a kernel hue (user decision of 2026-12-09,
+    section 2.4): swatches (top half the band color, bottom half the color after the
+    adjustments), the hue map (band shares, input strip, output strip, width marks, pointer
+    readout), and the slider rails (the kernel result for each slider value).
+  - The catalog UI value has `bands`; `hue` is one of the bands; a write of hue 45 to a named HLS
+    fails with "hls.hue must be one of: 10, 40, 61, 95, 184, 246, 268, 290". Reset All writes the
+    named layout. Hue Smoothness resets to the named width of the band (45 for the old layout).
+Changes from the phase text (decided during the work):
+  - The user decision of 2026-12-09 replaces "the color of a band of the uniform layout stays
+    hsl(center, 1, 0.5)": the old bands also show their true display colors (the band at 45 is
+    orange).
+  - The approved mock adds the hue map and the split swatches; the rails use the kernel formula
+    instead of hsl() colors. This needs a host copy of the kernel formula (ApplyHlsToAcescc) for
+    display only; the render runs the kernel. OrangeBandChangesOrangePatchAndLeavesBluePatch and
+    the host tests of hls_model_test.cpp check the two agree in direction.
+  - HlsHueDegrees and HlsDominantBandIndex (planned for EY5) are in EY4: a press on the hue map
+    selects the dominant band. EY5 uses them as they are.
+  - The band names are qsTr strings of EditorLookPanel.qml (hlsBandNames), not a model property
+    bandName: the names then translate in the QML context like the other labels.
+  - hls_model_test.cpp is in tests/edit/graph/ (target GpuDagModelGraphTest, with the other Model
+    tests), not tests/edit/operators/.
+  - The Existing*Root* tests of PipelineDocumentCheckpointTest load the stored HLS params of their
+    root through one helper (LoadStoredHlsParams), as the curve test did.
+Step 6 (hue sweep, display hues 0 to 345 step 15 at s 0.5 l 0.5, Chroma -100 on one band at a
+  time; values: chroma reduction in percent; computed with the kernel formula):
+  | Display hue | Red | Orange | Yellow | Green | Aqua | Blue | Purple | Magenta | Most |
+  | 0   | 32 | 10 | 1  | 1  | 0  | 0  | 0  | 0  | Red     |
+  | 15  | 20 | 19 | 4  | 2  | 0  | 0  | 0  | 0  | Red     |
+  | 30  | 11 | 21 | 11 | 4  | 0  | 0  | 0  | 0  | Orange  |
+  | 45  | 6  | 16 | 18 | 7  | 0  | 0  | 0  | 0  | Yellow  |
+  | 60  | 3  | 11 | 21 | 11 | 0  | 0  | 0  | 0  | Yellow  |
+  | 75  | 2  | 6  | 21 | 17 | 0  | 0  | 0  | 0  | Yellow  |
+  | 90  | 1  | 3  | 18 | 23 | 1  | 0  | 0  | 0  | Green   |
+  | 120 | 0  | 1  | 8  | 32 | 2  | 0  | 0  | 0  | Green   |
+  | 150 | 0  | 0  | 0  | 26 | 18 | 0  | 0  | 0  | Green   |
+  | 180 | 0  | 0  | 0  | 0  | 39 | 0  | 0  | 0  | Aqua    |
+  | 210 | 0  | 0  | 0  | 0  | 28 | 15 | 1  | 0  | Aqua    |
+  | 240 | 0  | 0  | 0  | 0  | 7  | 24 | 14 | 2  | Blue    |
+  | 270 | 0  | 0  | 0  | 0  | 2  | 11 | 22 | 12 | Purple  |
+  | 300 | 0  | 0  | 0  | 0  | 1  | 2  | 14 | 28 | Magenta |
+  | 330 | 21 | 0  | 0  | 0  | 0  | 0  | 2  | 23 | Magenta |
+  | 345 | 39 | 1  | 0  | 0  | 0  | 0  | 0  | 1  | Red     |
+  Each band changes its own display hue the most, so the centers and widths of 2.4 stay. The
+  values also show #1465: a band applies about half of its value at its center.
+Primary success call chain: EditorLookPanel.loadHlsFromSnapshot -> EditorParameterCatalog
+  uiValue("hls") (HlsModelToUi -> HlsPanelBandsOf) -> EditorHlsModel::loadFromTables(bands, ...)
+  -> slider drag -> currentHlsWrite (hue_bins = the bands of the model) -> submit ->
+  HlsModel::ApplyUpdate -> MakeGradeRuntimeParams (values[0..7] = hue_bins) -> ApplyHls.
+Primary failure and restore call chain: ToModelJson("hls", {"hue": 45}) on a named HLS ->
+  HlsValidate -> nullopt with the band list -> nothing written. Undo of the first write of an
+  unchanged old HLS -> the stored JSON bytes
+  (EditorDocumentHistoryTest.UndoOfFirstHlsEditRestoresStoredUniformJson).
+Build and test commands with exit codes:
+  cmd /c scripts\msvc_env.cmd --build build\debug --target GpuDagModelGraphTest
+    EditorParameterCatalogTest EditorLookModelTest EditorAdjustmentSnapshotQmlTest
+    GpuDagRawInputTest VulkanPrimaryGradeTest EditorSessionHistoryPortTest
+    PipelineDocumentCheckpointTest ProjectCompatibilityTest --parallel 4 -> 0
+  ctest --test-dir build/debug -j 1 -R "<the suites below>" -> see the counts
+Discovered / passed / failed / skipped counts: GpuDagModelGraphTest Hls* 17/17 (17 new),
+  EditorParameterCatalogTest 60/60 (3 new), EditorLookModelTest 30/30 (6 new),
+  EditorAdjustmentSnapshotQmlTest 11/11, GpuDagAdjustmentRuntime 17/17 (1 new),
+  EditorDocumentHistoryTest 44/44 (1 new), VulkanPrimaryGradeTest 11/11 (2 new),
+  ProjectCompatibilityTest 8/8, PipelineDocumentCheckpointTest 21/25. Step 1 on the clean branch:
+  PipelineDocumentCheckpointTest 18/25 (#553), ProjectCompatibilityTest 8/8. The 4 that still fail
+  are the Existing*Root* tests with only the differences of #553 (import saturation 1.15 of
+  #1368, film_print auto keys); the HLS differences are gone (comment on #553).
+Manual verification: an offscreen capture of EditorLookPanel.qml (default, edited, and old
+  layout) by the agent; the hue map, the split swatches, and the rails show as approved. The check
+  in the application (a project with an HSL edit of an older version opens with its eight old
+  bands and the same root id) is the user's.
+Evidence path: build/tmp/ey4/ (removed after the phase).
+Remaining defects or unavailable platforms: #1465 (a band applies about half of its value at its
+  center; kernel behavior of every version). #1466 (the alcedo-cli reference in alcedo-skills).
+  macOS runs only in CI.
+```
 
 ### EY5: HSL eyedropper of the Color Grade node
 
