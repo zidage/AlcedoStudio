@@ -333,11 +333,24 @@ auto ParseHlsUpdate(const nlohmann::json& params) -> HlsUpdate {
   const auto& object = UnwrapObject(params, {"HLS", "hls"}, "HLS");
   RejectUnknownKeys(object,
                     {"hue_bins", "hls_adj_table", "h_range_table", "target_hls", "hls_adj",
-                     "h_range", "l_range", "s_range"},
+                     "h_range", "l_range", "s_range", "band_formula"},
                     "HLS");
   HlsUpdate update;
   if (object.contains("hue_bins")) {
     update.hue_bins = ParseFixedNumberArray<float>(object.at("hue_bins"), "HLS.hue_bins");
+    // The formula belongs to the band layout: a write of the bands without `band_formula` is the
+    // stored JSON of the versions before #1465 (a history value), so it sets their formula.
+    update.band_formula = kHlsStoredBandFormula;
+  }
+  if (object.contains("band_formula")) {
+    const auto& value = object.at("band_formula");
+    if (value == static_cast<int>(HlsBandFormula::WeightedMean)) {
+      update.band_formula = HlsBandFormula::WeightedMean;
+    } else if (value == static_cast<int>(HlsBandFormula::Reach)) {
+      update.band_formula = HlsBandFormula::Reach;
+    } else {
+      throw std::invalid_argument("HLS.band_formula must be 1 or 2");
+    }
   }
   if (object.contains("hls_adj_table")) {
     update.hls_adj_table =

@@ -125,23 +125,16 @@ auto ApplyHlsToAcescc(const HlsRgb& c, const HlsPayload& payload) -> HlsRgb {
   if (!hue.has_value()) {
     return c;
   }
-  float sum_h = 0.0f;
-  float sum_l = 0.0f;
-  float sum_s = 0.0f;
-  float sum_w = 0.0f;
-  for (std::size_t i = 0; i < static_cast<std::size_t>(kHlsHueBinCount); ++i) {
-    const float weight = HlsBandWeight(*hue, payload.hue_bins[i], payload.h_range_table[i]);
-    sum_h += payload.hls_adj_table[i].h * weight;
-    sum_l += payload.hls_adj_table[i].l * weight;
-    sum_s += payload.hls_adj_table[i].s * weight;
-    sum_w += weight;
+  const auto shares =
+      HlsBandShares(*hue, payload.hue_bins, payload.h_range_table, payload.band_formula);
+  float adj_h = 0.0f;
+  float adj_l = 0.0f;
+  float adj_s = 0.0f;
+  for (std::size_t i = 0; i < shares.size(); ++i) {
+    adj_h += payload.hls_adj_table[i].h * shares[i];
+    adj_l += payload.hls_adj_table[i].l * shares[i];
+    adj_s += payload.hls_adj_table[i].s * shares[i];
   }
-  if (sum_w <= 1.0e-6f) {
-    return c;
-  }
-  const float adj_h = sum_h / sum_w;
-  const float adj_l = sum_l / sum_w;
-  const float adj_s = sum_s / sum_w;
   if (std::abs(adj_h) <= 1.0e-6f && std::abs(adj_l) <= 1.0e-6f && std::abs(adj_s) <= 1.0e-6f) {
     return c;
   }

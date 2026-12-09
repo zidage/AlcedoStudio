@@ -66,10 +66,11 @@ using HlsRgb                                 = std::array<float, 3>;
 /**
  * @brief The HLS adjustment of the kernel on one ACEScc AP1 color.
  *
- * The same formula as `ApplyHls` of `primary_grade.slang`: the band weights of the hexcone hue,
- * the weighted mean of the adjustments, then the YIQ rotation and scale and the lightness lift.
- * The panel uses it to show the result of the adjustments of @p payload (`hue_bins`,
- * `hls_adj_table`, `h_range_table`); the render runs the kernel.
+ * The same formula as `ApplyHls` of `primary_grade.slang`: the band shares of the hexcone hue
+ * (@ref HlsBandShares with the formula of @p payload), the sum of the adjustments times their
+ * shares, then the YIQ rotation and scale and the lightness lift. The panel uses it to show the
+ * result of the adjustments of @p payload (`hue_bins`, `hls_adj_table`, `h_range_table`,
+ * `band_formula`); the render runs the kernel.
  */
 [[nodiscard]] auto ApplyHlsToAcescc(const HlsRgb& acescc_ap1, const HlsPayload& payload) -> HlsRgb;
 

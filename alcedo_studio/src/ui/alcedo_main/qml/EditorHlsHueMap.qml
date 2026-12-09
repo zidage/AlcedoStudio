@@ -1,11 +1,11 @@
 import QtQuick
 
 // Hue map of the Selective Color section (EY4, #1460). The x axis is the Rec.709 display hue from
-// 330 to 330 degrees. From the top: the share of each band (its kernel weight divided by the sum
-// of the weights; the active band filled in its color), the input colors, and the colors after
-// every adjustment of the model. All values come from the EditorHlsModel (`hueMap`), which uses
-// the formula of the HLS kernel. A press selects the band with the largest weight at that hue; a
-// drag of one of the two marks of the active band (its weight 0.5) sets its Hue Smoothness. Over
+// 330 to 330 degrees. From the top: the share of each band in the adjustment (the active band
+// filled in its color), the input colors, and the colors after every adjustment of the model. All
+// values come from the EditorHlsModel (`hueMap`), which uses the formula of the HLS kernel. A
+// press selects the band with the largest share at that hue; a drag of one of the two marks of
+// the active band (its reach on each side) sets its Hue Smoothness. Over
 // the map, a line follows the pointer and the display hue before and after the adjustments shows
 // at the top left. Optional flickable must expose beginInputLock / endInputLock.
 Item {

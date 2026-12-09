@@ -42,17 +42,60 @@ auto VecFromJson(const nlohmann::json& json, HlsVec3 fallback) -> HlsVec3 {
   return vec;
 }
 
+auto WrapDegrees(float hue) -> float {
+  hue = std::fmod(hue, 360.0f);
+  return hue < 0.0f ? hue + 360.0f : hue;
+}
+
+/// @p hue minus @p center in [-180, 180): the formula of the kernel.
+auto SignedHueDifference(float hue, float center) -> float {
+  const float difference = hue - center;
+  return difference - 360.0f * std::floor((difference + 180.0f) / 360.0f);
+}
+
+/// 1 - smoothstep(@p u) for @p u in [0, 1), 0 from 1 on.
+auto ReachWeight(float u) -> float { return u < 1.0f ? 1.0f - u * u * (3.0f - 2.0f * u) : 0.0f; }
+
+auto FormulaFromJson(const nlohmann::json& value) -> HlsBandFormula {
+  if (value.is_number_integer() && value.get<int>() == static_cast<int>(HlsBandFormula::Reach)) {
+    return HlsBandFormula::Reach;
+  }
+  return HlsBandFormula::WeightedMean;
+}
+
 }  // namespace
 
 auto HlsPanelBandsOf(const HlsPayload& payload) -> HlsPanelBands {
   if (payload.hue_bins == kHlsNamedBandHues) {
-    return {HlsBandLayout::Named, kHlsNamedBandHues, payload.h_range_table};
+    return {HlsBandLayout::Named, kHlsNamedBandHues, payload.h_range_table, payload.band_formula};
   }
   if (payload.hue_bins == kHlsUniformBandHues && payload.h_range_table == kHlsUniformBandWidths &&
       EveryAdjustmentIsZero(payload)) {
-    return {HlsBandLayout::Named, kHlsNamedBandHues, kHlsNamedBandWidths};
+    return {HlsBandLayout::Named, kHlsNamedBandHues, kHlsNamedBandWidths, HlsBandFormula::Reach};
   }
-  return {HlsBandLayout::Uniform, payload.hue_bins, payload.h_range_table};
+  return {HlsBandLayout::Uniform, payload.hue_bins, payload.h_range_table, payload.band_formula};
+}
+
+auto HlsBandReaches(const HlsBandValues& centers, const HlsBandValues& widths) -> HlsBandReach {
+  HlsBandReach reach;
+  for (std::size_t i = 0; i < centers.size(); ++i) {
+    float lower = 360.0f;
+    float upper = 360.0f;
+    for (std::size_t j = 0; j < centers.size(); ++j) {
+      const float up   = WrapDegrees(centers[j] - centers[i]);
+      const float down = WrapDegrees(centers[i] - centers[j]);
+      if (up > 0.0f) {
+        upper = std::min(upper, up);
+      }
+      if (down > 0.0f) {
+        lower = std::min(lower, down);
+      }
+    }
+    const float width = std::max(widths[i], 1.0f);
+    reach.lower[i]    = std::max(std::min(width, lower), 1.0f);
+    reach.upper[i]    = std::max(std::min(width, upper), 1.0f);
+  }
+  return reach;
 }
 
 auto HlsHueDegrees(float r, float g, float b) -> std::optional<float> {
@@ -73,22 +116,57 @@ auto HlsHueDegrees(float r, float g, float b) -> std::optional<float> {
   return hue < 0.0f ? hue + 360.0f : hue;
 }
 
-auto HlsBandWeight(float hue, float center, float width) -> float {
-  const float difference = std::abs(hue - center);
-  const float distance   = std::min(difference, 360.0f - difference);
-  const float limited    = std::max(width, 1.0f);
-  return std::exp2(-distance * distance / (limited * limited));
+auto HlsBandShares(float hue, const HlsBandValues& centers, const HlsBandValues& widths,
+                   HlsBandFormula formula) -> HlsBandValues {
+  HlsBandValues weights{};
+  float         sum = 0.0f;
+  if (formula == HlsBandFormula::Reach) {
+    const auto reach = HlsBandReaches(centers, widths);
+    for (std::size_t i = 0; i < centers.size(); ++i) {
+      const float signed_distance = SignedHueDifference(hue, centers[i]);
+      const float side = signed_distance >= 0.0f ? reach.upper[i] : reach.lower[i];
+      weights[i]       = ReachWeight(std::abs(signed_distance) / side);
+      sum += weights[i];
+    }
+    sum = std::max(sum, 1.0f);
+  } else {
+    for (std::size_t i = 0; i < centers.size(); ++i) {
+      const float difference = std::abs(hue - centers[i]);
+      const float distance   = std::min(difference, 360.0f - difference);
+      const float width      = std::max(widths[i], 1.0f);
+      weights[i]             = std::exp2(-distance * distance / (width * width));
+      sum += weights[i];
+    }
+    if (sum <= 1.0e-6f) {
+      return {};
+    }
+  }
+  for (auto& weight : weights) {
+    weight /= sum;
+  }
+  return weights;
 }
 
-auto HlsDominantBandIndex(float hue, std::span<const float, kHlsHueBinCount> centers,
-                          std::span<const float, kHlsHueBinCount> widths) -> int {
-  int   best        = 0;
-  float best_weight = -1.0f;
+auto HlsDominantBandIndex(float hue, const HlsBandValues& centers, const HlsBandValues& widths,
+                          HlsBandFormula formula) -> int {
+  const auto shares     = HlsBandShares(hue, centers, widths, formula);
+  int        best       = 0;
+  float      best_share = 0.0f;
+  for (std::size_t i = 0; i < shares.size(); ++i) {
+    if (shares[i] > best_share) {
+      best_share = shares[i];
+      best       = static_cast<int>(i);
+    }
+  }
+  if (best_share > 0.0f) {
+    return best;
+  }
+  float nearest = 360.0f;
   for (std::size_t i = 0; i < centers.size(); ++i) {
-    const float weight = HlsBandWeight(hue, centers[i], widths[i]);
-    if (weight > best_weight) {
-      best_weight = weight;
-      best        = static_cast<int>(i);
+    const float distance = std::abs(SignedHueDifference(hue, centers[i]));
+    if (distance < nearest) {
+      nearest = distance;
+      best    = static_cast<int>(i);
     }
   }
   return best;
@@ -130,6 +208,10 @@ auto HlsModel::SaturationRange() const -> float {
   return Read([](const HlsPayload& payload) { return payload.s_range; });
 }
 
+auto HlsModel::BandFormula() const -> HlsBandFormula {
+  return Read([](const HlsPayload& payload) { return payload.band_formula; });
+}
+
 auto HlsModel::PanelBands() const -> HlsPanelBands {
   return Read([](const HlsPayload& payload) { return HlsPanelBandsOf(payload); });
 }
@@ -169,6 +251,10 @@ void HlsModel::ApplyUpdate(HlsUpdate update) {
       payload.s_range = *update.s_range;
       changed         = true;
     }
+    if (update.band_formula.has_value() && payload.band_formula != *update.band_formula) {
+      payload.band_formula = *update.band_formula;
+      changed              = true;
+    }
     return changed ? DirtyFieldMask{HlsDirty::Table} : DirtyFieldMask{};
   });
 }
@@ -183,14 +269,19 @@ auto HlsModel::ToJson() const -> nlohmann::json {
     adj_table.push_back(VecToJson(payload.hls_adj_table[static_cast<std::size_t>(i)]));
     range_table.push_back(payload.h_range_table[static_cast<std::size_t>(i)]);
   }
-  return {{"hue_bins", std::move(hue_bins)},
-          {"hls_adj_table", std::move(adj_table)},
-          {"h_range_table", std::move(range_table)},
-          {"target_hls", VecToJson(payload.target_hls)},
-          {"hls_adj", VecToJson(payload.hls_adj)},
-          {"h_range", payload.h_range},
-          {"l_range", payload.l_range},
-          {"s_range", payload.s_range}};
+  nlohmann::json json = {{"hue_bins", std::move(hue_bins)},
+                         {"hls_adj_table", std::move(adj_table)},
+                         {"h_range_table", std::move(range_table)},
+                         {"target_hls", VecToJson(payload.target_hls)},
+                         {"hls_adj", VecToJson(payload.hls_adj)},
+                         {"h_range", payload.h_range},
+                         {"l_range", payload.l_range},
+                         {"s_range", payload.s_range}};
+  // A stored HLS without the key keeps its bytes: the key is written only for the Reach formula.
+  if (payload.band_formula != kHlsStoredBandFormula) {
+    json["band_formula"] = static_cast<int>(payload.band_formula);
+  }
+  return json;
 }
 
 void HlsModel::LoadJson(const nlohmann::json& json) {
@@ -228,6 +319,9 @@ void HlsModel::LoadJson(const nlohmann::json& json) {
     payload.h_range = json_util::ReadFloat(json, "h_range", payload.h_range);
     payload.l_range = json_util::ReadFloat(json, "l_range", payload.l_range);
     payload.s_range = json_util::ReadFloat(json, "s_range", payload.s_range);
+    // A JSON without the key is an HLS of the versions before #1465.
+    payload.band_formula = json.contains("band_formula") ? FormulaFromJson(json["band_formula"])
+                                                         : kHlsStoredBandFormula;
   });
 }
 

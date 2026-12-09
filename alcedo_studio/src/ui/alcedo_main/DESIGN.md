@@ -987,7 +987,7 @@ armed at a time.
 | Disarm | A second click on the button, `Escape`, `W` for a white balance tool, another photograph, another Color Grade node for a Color Grade tool, a hidden section (another page), the crop tool or a mask tool taking the left button, a comparison |
 | Unusable sample | Nothing changes and nothing is shown; the log has one line with the tool, the point, and the reason |
 | RAW white balance | White Balance section of the RAW Decode page. A click sets Custom with the Temperature and Tint that make the camera RGB of the point neutral, in one history entry |
-| HSL | Selective Color section of the Look page. A click selects the band of the node with the largest kernel weight at the hue of the HLS input of that node, as a press on the hue map does. No write, no history entry. A gray point keeps the selection. No shortcut |
+| HSL | Selective Color section of the Look page. A click selects the band of the node with the largest share at the hue of the HLS input of that node, as a press on the hue map does. No write, no history entry. A gray point keeps the selection. No shortcut |
 
 ### Search palette
 
@@ -1157,15 +1157,17 @@ whose kernel hue is its center. No color of the section is `hsl(center, 1, 0.5)`
 - **Hue map** (`EditorHlsHueMap.qml`). A `plotSurfaceColor` well with `controlRadiusSmall`
   corners. The x axis is the display hue from 330 to 330 degrees, so the Red band is not cut at the
   ends. From the top:
-  - the share of each band (its kernel weight divided by the sum of the weights) in a
+  - the share of each band in the adjustment at that hue (the formula of the kernel, #1465: a
+    band has the share 1 at its center and 0 at the centers of its neighbor bands) in a
     `hlsHueMapCurveHeight` area: the other bands as 1 px `plotLabelColor` lines at
     `plotInactiveLineOpacity`; the active band filled in its band color at
     `hlsHueMapShareFillOpacity` and outlined in `plotLineColor` at `plotLineWidth`;
-  - two 2 px `plotLineColor` marks of the active band at its weight 0.5. A drag of a mark sets its
-    Hue Smoothness (one history entry, like the slider);
+  - two 2 px `plotLineColor` marks of the active band at its reach on each side (the Hue
+    Smoothness, at most the center of the neighbor band; the weight 0.5 for an older HLS of the
+    weighted mean). A drag of a mark sets its Hue Smoothness (one history entry, like the slider);
   - the input strip (the display colors) and the output strip (the colors after every adjustment
     of the node), each `hlsHueMapStripHeight` high, with a 1 px gap.
-  A press elsewhere selects the band with the largest kernel weight at that hue (the function of
+  A press elsewhere selects the band with the largest share at that hue (the function of
   the HSL eyedropper of EY5). Over the map, a 1 px `plotPointerLineColor` line follows the pointer
   and `In` and `Out` with the display hues before and after the adjustments show at the top left
   in `fontSizeMicro` (`plotLabelColor` names, `textColor` values), as the Tone Curve readout.
@@ -1176,7 +1178,8 @@ whose kernel hue is its center. No color of the section is `hsl(center, 1, 0.5)`
 - **Sliders.** Hue Shift, Lightness, Chroma, and Hue Smoothness (`EditorDragSlider`, stacked). The
   rails of the first three (`EditorHlsRailGradient.qml`) have nine stops: the band color after the
   kernel adjustment for each slider value, with the other adjustments of the node. Hue Smoothness
-  resets to the named width of the band (45 for an older HLS).
+  resets to the named width of the band, the distance to its farther neighbor band (45 for an
+  older HLS).
 
 | Token | Value | Use |
 | --- | --- | --- |

@@ -2198,6 +2198,11 @@ as the nearest band center. A write of `hue: 45` to a named HLS gives "hls.hue m
 10, 40, 61, 95, 184, 246, 268, 290". See
 [eyedroppers_and_hsl_named_bands_plan.md](../edit/eyedroppers_and_hsl_named_bands_plan.md), EY4.
 
+Later change (#1465, 2026-12-09): the `hls` UI value has the property `band_formula` (1 the
+weighted mean of an HLS stored before #1465, 2 Reach). A read and write back keeps the formula of
+the node; a new HLS and the first write of an unchanged old HLS have 2. The named default widths
+are 80, 30, 34, 89, 89, 62, 22, 80.
+
 ### Phase AU10 — Editor commands and `render.preview`
 
 **Objective and deliverables**

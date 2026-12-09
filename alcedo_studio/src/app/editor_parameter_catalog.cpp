@@ -1056,7 +1056,8 @@ auto GradeWhiteBalanceUiToModel(const json& ui_value) -> json {
 // ---------------------------------------------------------------------------------------------
 // hls: the eight bands of the Look panel Selective Color. The UI value holds the band centers of
 // the panel (`bands`, the named or the older uniform layout), every band in panel units, and the
-// selected band (`hue`, one of the centers). The widths are `hue_smoothness`.
+// selected band (`hue`, one of the centers). The widths are `hue_smoothness`. `band_formula` is
+// the formula of the kernel (HlsBandFormula: 1 the weighted mean of a stored older HLS, 2 Reach).
 
 constexpr int kHlsBinCount = ui::hls::kBandCount;
 static_assert(kHlsBinCount == kHlsHueBinCount, "the panel shows every HLS hue bin");
@@ -1081,6 +1082,7 @@ constexpr std::array kHlsProperties = {
                             static_cast<double>(ui::hls::kHueRangeUiMin),
                             static_cast<double>(ui::hls::kHueRangeUiMax), 1.0, 0,
                             EditorParameterSliderScale::Linear, kHlsBinCount},
+    EditorParameterProperty{"band_formula", PropertyType::Number, {}, 1.0, 2.0, 1.0, 0},
 };
 
 auto FilledList(double value) -> json {
@@ -1105,7 +1107,8 @@ auto HlsUiDefault() -> json {
           {"hue_shift", FilledList(0.0)},
           {"lightness", FilledList(0.0)},
           {"chroma", FilledList(0.0)},
-          {"hue_smoothness", BandList(kHlsNamedBandWidths)}};
+          {"hue_smoothness", BandList(kHlsNamedBandWidths)},
+          {"band_formula", static_cast<int>(HlsBandFormula::Reach)}};
 }
 
 /// The finite number at @p index of the array @p list, or nullopt.
@@ -1149,6 +1152,15 @@ auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<j
   HlsPayload stored;
   stored.hue_bins      = kHlsUniformBandHues;
   stored.h_range_table = kHlsUniformBandWidths;
+  stored.band_formula  = kHlsStoredBandFormula;
+  if (const auto it = hls.find("band_formula"); it != hls.end()) {
+    if (*it == static_cast<int>(HlsBandFormula::Reach)) {
+      stored.band_formula = HlsBandFormula::Reach;
+    } else if (*it != static_cast<int>(HlsBandFormula::WeightedMean)) {
+      SetError(error, "hls Model JSON band_formula must be 1 or 2");
+      return std::nullopt;
+    }
+  }
   if (!ReadHlsBandList(hls, "hue_bins", &stored.hue_bins, error) ||
       !ReadHlsBandList(hls, "h_range_table", &stored.h_range_table, error)) {
     return std::nullopt;
@@ -1178,6 +1190,7 @@ auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<j
   const auto bands     = HlsPanelBandsOf(stored);
   ui["bands"]          = BandList(bands.centers);
   ui["hue_smoothness"] = BandList(bands.widths);
+  ui["band_formula"]   = static_cast<int>(bands.formula);
   ui["hue"]            = static_cast<double>(bands.centers.front());
   if (const auto it = hls.find("target_hls"); it != hls.end()) {
     const auto hue = ListNumber(*it, 0);
@@ -1248,6 +1261,7 @@ auto HlsUiToModel(const json& ui_value) -> json {
   hls["h_range"]       = std::move(h_range);
   hls["l_range"]       = static_cast<double>(ui::hls::kFixedLightnessRange);
   hls["s_range"]       = static_cast<double>(ui::hls::kFixedSaturationRange);
+  hls["band_formula"]  = static_cast<int>(ui_value.at("band_formula").get<double>());
   return {{"HLS", std::move(hls)}};
 }
 
@@ -1269,6 +1283,11 @@ auto HlsValidate(const json& ui_value, std::string* error) -> bool {
     return SetError(error, "hls.bands must be the named bands (" +
                                HlsBandListText(kHlsNamedBandHues) + ") or the uniform bands (" +
                                HlsBandListText(kHlsUniformBandHues) + ")");
+  }
+  const double formula = ui_value.at("band_formula").get<double>();
+  if (formula != static_cast<double>(HlsBandFormula::WeightedMean) &&
+      formula != static_cast<double>(HlsBandFormula::Reach)) {
+    return SetError(error, "hls.band_formula must be 1 or 2");
   }
   if (HlsBandIndex(ui_value, ui_value.at("hue").get<double>()) < 0) {
     return SetError(error, "hls.hue must be one of: " +

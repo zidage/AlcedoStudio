@@ -69,6 +69,8 @@ struct PipelinePointSamplePushConstants {
 // Byte layout of GradeAdjustmentParams (adjustment_runtime.hpp).
 static const uint kRecordBytes       = 208u;
 static const uint kRecordValuesBytes = 8u;
+// HlsBandFormula::Reach (hls_model.hpp) in the count of an HLS record.
+static const uint kHlsBandFormulaReach = 2u;
 
 static float4* Float4At(uint64_t address) { return (float4*)address; }
 
@@ -200,12 +202,25 @@ static float3 ApplyHls(float3 c, uint64_t record) {
   if (chroma <= 1.0e-6f) {
     return c;
   }
+  // The record count is the band formula (HlsBandFormula, hls_model.hpp): 2 is Reach, with the
+  // reach toward lower hues in values[32..39] and toward higher hues in values[40..47]; otherwise
+  // the weighted mean of the versions before #1465, with the widths in values[32..39].
+  const bool  reach_formula = RecordCount(record) == kHlsBandFormulaReach;
   float sum_h = 0.0f, sum_l = 0.0f, sum_s = 0.0f, sum_weight = 0.0f;
   for (uint i = 0u; i < 8u; ++i) {
-    const float difference = abs(hue - RecordValue(record, i));
-    const float distance   = min(difference, 360.0f - difference);
-    const float width      = max(RecordValue(record, 32u + i), 1.0f);
-    const float weight     = AlcedoExp2(-distance * distance / (width * width));
+    float weight;
+    if (reach_formula) {
+      float signed_distance = hue - RecordValue(record, i);
+      signed_distance -= 360.0f * floor((signed_distance + 180.0f) / 360.0f);
+      const float reach = RecordValue(record, signed_distance >= 0.0f ? 40u + i : 32u + i);
+      const float u     = abs(signed_distance) / reach;
+      weight            = u < 1.0f ? 1.0f - u * u * (3.0f - 2.0f * u) : 0.0f;
+    } else {
+      const float difference = abs(hue - RecordValue(record, i));
+      const float distance   = min(difference, 360.0f - difference);
+      const float width      = max(RecordValue(record, 32u + i), 1.0f);
+      weight                 = AlcedoExp2(-distance * distance / (width * width));
+    }
     sum_h += RecordValue(record, 8u + i * 3u) * weight;
     sum_l += RecordValue(record, 8u + i * 3u + 1u) * weight;
     sum_s += RecordValue(record, 8u + i * 3u + 2u) * weight;
@@ -214,7 +229,8 @@ static float3 ApplyHls(float3 c, uint64_t record) {
   if (sum_weight <= 1.0e-6f) {
     return c;
   }
-  const float inv_weight = 1.0f / sum_weight;
+  // Reach: a band without a neighbor at a hue keeps its own weight there (sum below 1).
+  const float inv_weight = 1.0f / (reach_formula ? max(sum_weight, 1.0f) : sum_weight);
   const float adj_h      = sum_h * inv_weight;
   const float adj_l      = sum_l * inv_weight;
   const float adj_s      = sum_s * inv_weight;

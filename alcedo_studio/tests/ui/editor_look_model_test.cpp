@@ -551,7 +551,8 @@ TEST(EditorLookModelTest, HlsModelLoadFromTablesRestoresUiValues) {
   EditorHlsModel     loaded;
   RecordingSubmitter dummy_sub;
   loaded.setSubmitter(&dummy_sub);
-  loaded.loadFromTables(band_centers, ui_table, range_table, target_hue);
+  loaded.loadFromTables(band_centers, ui_table, range_table, target_hue,
+                        rt_hls.value("band_formula", 1));
 
   // The values must be preserved
   EXPECT_NEAR(loaded.lightness(), 45.0, 1.0);
@@ -626,7 +627,9 @@ TEST(EditorLookModelTest, HlsSnapshotRebuildPreservesUiValues) {
   RecordingSubmitter dummy;
   EditorHlsModel     loaded;
   loaded.setSubmitter(&dummy);
-  loaded.loadFromTables(centers, ui_table, ranges, target_hue);
+  // The snapshot of an older HLS has no band_formula: the weighted mean.
+  loaded.loadFromTables(centers, ui_table, ranges, target_hue,
+                        static_cast<int>(alcedo::HlsBandFormula::WeightedMean));
 
   // The stored centers of the older layout stay; swatch index 2 has hue_bin=90 -> target_hls[0]
   // should find it
@@ -662,7 +665,8 @@ void LoadThroughCatalog(EditorHlsModel& model, const nlohmann::json& model_json)
                                                   ui->at("chroma").at(i).get<double>()}));
     widths.append(ui->at("hue_smoothness").at(i).get<double>());
   }
-  model.loadFromTables(centers, table, widths, ui->at("hue").get<double>());
+  model.loadFromTables(centers, table, widths, ui->at("hue").get<double>(),
+                       ui->at("band_formula").get<int>());
 }
 
 auto ColorDistance(const QColor& a, const QColor& b) -> double {
@@ -678,7 +682,10 @@ auto StoredUniformHlsJson() -> nlohmann::json {
   update.target_hls    = alcedo::HlsVec3{0.0f, 0.5f, 0.5f};
   update.h_range       = 45.0f;
   stored.ApplyUpdate(update);
-  return stored.ToJson();
+  // The JSON of the versions before #1465 has no band_formula.
+  auto json = stored.ToJson();
+  json.erase("band_formula");
+  return json;
 }
 
 TEST(EditorLookModelTest, FirstEditOfUnchangedUniformHlsWritesNamedLayout) {
@@ -699,6 +706,8 @@ TEST(EditorLookModelTest, FirstEditOfUnchangedUniformHlsWritesNamedLayout) {
   EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
   ASSERT_TRUE(update->target_hls.has_value());
   EXPECT_FLOAT_EQ(update->target_hls->h, alcedo::kHlsNamedBandHues[1]);
+  // The first write also stores the formula of #1465.
+  EXPECT_EQ(update->band_formula, alcedo::HlsBandFormula::Reach);
 }
 
 TEST(EditorLookModelTest, EditOfAdjustedUniformHlsKeepsUniformCenters) {
@@ -720,6 +729,8 @@ TEST(EditorLookModelTest, EditOfAdjustedUniformHlsKeepsUniformCenters) {
   EXPECT_EQ(*update->hue_bins, alcedo::kHlsUniformBandHues);
   EXPECT_EQ(*update->h_range_table, alcedo::kHlsUniformBandWidths);
   EXPECT_FLOAT_EQ(update->target_hls->h, 45.0f);
+  // The stored formula stays, so the other bands keep their pixels.
+  EXPECT_EQ(update->band_formula, alcedo::HlsBandFormula::WeightedMean);
   // Hue Smoothness resets to the width of the older layout.
   EXPECT_DOUBLE_EQ(model.defaultHueSmoothness(), 45.0);
 }
@@ -739,6 +750,7 @@ TEST(EditorLookModelTest, ResetAllWritesNamedLayout) {
   ASSERT_NE(update, nullptr);
   EXPECT_EQ(*update->hue_bins, alcedo::kHlsNamedBandHues);
   EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
+  EXPECT_EQ(update->band_formula, alcedo::HlsBandFormula::Reach);
   for (const auto& row : *update->hls_adj_table) {
     EXPECT_EQ(row, alcedo::HlsVec3{});
   }
@@ -749,7 +761,7 @@ TEST(EditorLookModelTest, ResetOfHueSmoothnessGivesTheNamedWidthOfTheBand) {
   EditorHlsModel     model;
   model.setSubmitter(&sub);
   model.selectHueIndex(4);
-  model.editHueSmoothness(80.0);
+  model.editHueSmoothness(50.0);
   model.resetActiveField(QStringLiteral("hueSmoothness"));
   EXPECT_DOUBLE_EQ(model.hueSmoothness(), alcedo::kHlsNamedBandWidths[4]);
 }
@@ -763,6 +775,41 @@ TEST(EditorLookModelTest, HueMapPositionSelectsTheDominantBandAndSetsTheWidth) {
   // kernel hue distance of that position.
   const float display = alcedo::HlsDisplayHueOfKernelHue(10.0f + 25.0f);
   EXPECT_NEAR(model.hueSmoothnessAtMapPosition(hls::HueMapPosition(display)), 25.0, 1.0);
+}
+
+TEST(EditorLookModelTest, HueMapShowsTheFullShareOfTheActiveBandAtItsCenter) {
+  // #1465: with the Reach formula the share of a band is 1 at its center, and the width marks of
+  // the default Orange band are at the centers of Red and Yellow.
+  EditorHlsModel model;
+  model.selectHueIndex(1);
+  const auto map    = model.hueMap();
+  const auto shares = map.value(QStringLiteral("shares")).toList();
+  ASSERT_EQ(shares.size(), hls::kBandCount);
+  double peak = 0.0;
+  for (const auto& share : shares[1].toList()) {
+    peak = std::max(peak, share.toDouble());
+  }
+  EXPECT_GT(peak, 0.99);
+  const auto edges = map.value(QStringLiteral("activeEdges")).toList();
+  ASSERT_EQ(edges.size(), 2);
+  EXPECT_NEAR(edges[0].toDouble(),
+              hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(alcedo::kHlsNamedBandHues[0])),
+              1.0e-3);
+  EXPECT_NEAR(edges[1].toDouble(),
+              hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(alcedo::kHlsNamedBandHues[2])),
+              1.0e-3);
+
+  // A stored HLS of the weighted mean shows its own shares: a band peaks near one half.
+  auto json                = StoredUniformHlsJson();
+  json["hls_adj_table"][1] = {0.0, 0.0, -0.05};
+  EditorHlsModel stored;
+  LoadThroughCatalog(stored, json);
+  double stored_peak = 0.0;
+  for (const auto& share :
+       stored.hueMap().value(QStringLiteral("shares")).toList()[1].toList()) {
+    stored_peak = std::max(stored_peak, share.toDouble());
+  }
+  EXPECT_LT(stored_peak, 0.6);
 }
 
 TEST(EditorLookModelTest, SwatchOutputColorFollowsTheAdjustmentOfItsBand) {

@@ -80,8 +80,9 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
   [[nodiscard]] auto                hueSwatches() const -> QVariantList;
   /// The hue map, from display hue 330 to 330 (hls::kHueMapStartDisplayHue):
   /// {inputStops, outputStops: [{position, color}], shares: eight lists of
-  /// kHueMapSampleCount band shares (weight / sum of the weights) at the same positions,
-  /// activeEdges: [left, right] positions of weight 0.5 of the active band}.
+  /// kHueMapSampleCount band shares (alcedo::HlsBandShares, the formula of the kernel) at the
+  /// same positions, activeEdges: [left, right] positions of the width marks of the active band:
+  /// its reach on each side for the Reach formula, its weight 0.5 for the weighted mean}.
   [[nodiscard]] auto                hueMap() const -> QVariantMap;
   /// Rail stops [{position, color}]: the active band color with each slider value, after every
   /// adjustment of the model.
@@ -91,9 +92,11 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
 
   [[nodiscard]] auto                dragActive() const -> bool { return dragActive_; }
 
-  /// Band with the largest kernel weight at the map position @p position in [0, 1].
+  /// Band with the largest share at the map position @p position in [0, 1]
+  /// (alcedo::HlsDominantBandIndex).
   [[nodiscard]] Q_INVOKABLE int     bandIndexAtMapPosition(double position) const;
-  /// Hue Smoothness that puts the weight-0.5 edge of the active band at @p position.
+  /// Hue Smoothness that puts the width mark of the active band at @p position: the hue
+  /// distance from its center. A Reach mark stops at the center of the neighbor band.
   [[nodiscard]] Q_INVOKABLE double  hueSmoothnessAtMapPosition(double position) const;
   /// {inputHue, outputHue}: the display hue at @p position and the display hue after the
   /// adjustments (negative for a gray result).
@@ -101,8 +104,8 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
 
   /// User swatch click: save current profile, switch bin, load profile (no submit).
   Q_INVOKABLE void                  selectHueIndex(int index);
-  /// The HSL eyedropper (#1461): select the band of the model with the largest kernel weight at
-  /// the kernel hue @p hue (degrees), as @ref selectHueIndex does. The stored HLS does not change.
+  /// The HSL eyedropper (#1461): select the band of the model with the largest share at the
+  /// kernel hue @p hue (degrees), as @ref selectHueIndex does. The stored HLS does not change.
   Q_INVOKABLE void                  selectBandAtKernelHue(double hue);
 
   Q_INVOKABLE void                  beginHueShiftDrag();
@@ -135,9 +138,11 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
 
   /// Load the bands of the node from the catalog UI value without submitting: @p bandCenters
   /// (`bands`), @p hueAdjTable ([hue shift, lightness, chroma] rows in panel units),
-  /// @p hueRangeTable (`hue_smoothness`), and @p targetHue (`hue`, selects the nearest band).
+  /// @p hueRangeTable (`hue_smoothness`), @p targetHue (`hue`, selects the nearest band), and
+  /// @p bandFormula (`band_formula`, alcedo::HlsBandFormula; another value loads Reach).
   Q_INVOKABLE void loadFromTables(const QVariantList& bandCenters, const QVariantList& hueAdjTable,
-                                  const QVariantList& hueRangeTable, double targetHue);
+                                  const QVariantList& hueRangeTable, double targetHue,
+                                  int bandFormula);
 
  signals:
   void activeHueIndexChanged();
@@ -176,6 +181,8 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
 
   HlsBandValues        bandCenters_    = alcedo::kHlsNamedBandHues;
   bool                 namedLayout_    = true;
+  /// The formula of the HLS of the node; the panel writes it with every value.
+  alcedo::HlsBandFormula bandFormula_  = alcedo::HlsBandFormula::Reach;
 
   hls::HlsProfileArray hueShiftTable_{};
   hls::HlsProfileArray lightnessTable_{};

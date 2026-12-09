@@ -98,6 +98,7 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           hls.insert(QStringLiteral("hue_bins"), centers);
           hls.insert(QStringLiteral("hls_adj_table"), table);
           hls.insert(QStringLiteral("h_range_table"), ranges);
+          hls.insert(QStringLiteral("band_formula"), static_cast<int>(value.bands.formula));
           hls.insert(QStringLiteral("target_hls"),
                      QVariantList{value.target_hls.h, value.target_hls.l, value.target_hls.s});
           map.insert(QStringLiteral("HLS"), hls);

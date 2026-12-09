@@ -248,6 +248,7 @@ TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
   stored["h_range_table"] = alcedo::kHlsUniformBandWidths;
   stored["target_hls"][0] = 0.0;
   stored["h_range"]       = 45.0;
+  stored.erase("band_formula");  // The JSON of the versions before #1465.
   hls->LoadJson(stored);
   const auto stored_bytes = hls->ToJson().dump();
   lease_                  = test::MakeInMemoryEditorLease(42, std::move(root_document));
@@ -270,13 +271,16 @@ TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
                                     {"hls_adj", {0.0, 0.0, -0.03}},
                                     {"h_range", 21.0},
                                     {"l_range", 1.0},
-                                    {"s_range", 1.0}}}};
+                                    {"s_range", 1.0},
+                                    {"band_formula", 2}}}};
   auto                 settled = WithColorGradeTarget({"hls", write.dump(), true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, settled, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, settled, &error)) << error;
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("hue_bins"),
             nlohmann::json(alcedo::kHlsNamedBandHues));
+  EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("band_formula"), 2);
 
+  // The before value has no band_formula: the undo restores the weighted mean and the bytes.
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).dump(), stored_bytes);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;

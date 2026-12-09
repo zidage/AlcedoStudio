@@ -129,7 +129,7 @@ Item {
         var uiTable = []
         for (var i = 0; i < hls.hue_shift.length; ++i)
             uiTable.push([hls.hue_shift[i], hls.lightness[i], hls.chroma[i]])
-        hlsModel.loadFromTables(hls.bands, uiTable, hls.hue_smoothness, hls.hue)
+        hlsModel.loadFromTables(hls.bands, uiTable, hls.hue_smoothness, hls.hue, hls.band_formula)
     }
 
     function loadCdlFromSnapshot(snapshot) {

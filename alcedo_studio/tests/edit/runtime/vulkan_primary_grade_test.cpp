@@ -34,6 +34,7 @@
 #include "edit/operators/models/cat02_white_balance_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
+#include "edit/operators/models/hls_band_display.hpp"
 #include "edit/operators/models/hls_model.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
@@ -399,7 +400,8 @@ TEST_F(VulkanPrimaryGradeTest, EyedropperBandOfPatchIsTheBandThatChangesThePatch
       continue;
     }
     const auto dominant = static_cast<std::size_t>(
-        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths,
+                             HlsBandFormula::Reach));
     for (std::size_t t = 0; t < targets.size(); ++t) {
       if (dominant != targets[t]) {
         continue;
@@ -442,7 +444,8 @@ TEST_F(VulkanPrimaryGradeTest, EyedropperBandOfPatchIsTheBandThatChangesThePatch
     const auto        hue = HlsHueDegrees(base.develop[i], base.develop[i + 1], base.develop[i + 2]);
     ASSERT_TRUE(hue.has_value());
     const auto dominant = static_cast<std::size_t>(
-        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths,
+                             HlsBandFormula::Reach));
     SCOPED_TRACE(::testing::Message() << "kernel hue " << *hue << ", band " << dominant);
     EXPECT_GT(change[t][dominant], 0.0F);
     for (std::size_t band = 0; band < kHlsHueBinCount; ++band) {
@@ -481,6 +484,51 @@ TEST_F(VulkanPrimaryGradeTest, StoredUniformHlsRendersEqualBeforeAndAfterReload)
     change = std::max(change, std::abs(static_cast<double>(before.output[i]) - after.output[i]));
   }
   EXPECT_EQ(change, 0.0);
+}
+
+// #1465: the kernel and the host copy of its formula (ApplyHlsToAcescc, which the Selective Color
+// panel draws) give the same color for every texel with chroma, for the weighted mean of a stored
+// HLS and for the Reach formula.
+TEST_F(VulkanPrimaryGradeTest, HlsRenderEqualsTheHostFormulaOfBothBandFormulas) {
+  const auto         input = MakeGradeInput();
+  VulkanRenderDevice device;
+  for (const auto formula : {HlsBandFormula::WeightedMean, HlsBandFormula::Reach}) {
+    SCOPED_TRACE(::testing::Message() << "band formula " << static_cast<int>(formula));
+    auto      document = multi_grade_test::MakeIdentityGradeDocument();
+    auto&     hls      = PrimaryAdjustment<HlsModel>(document, type_ids::Hls());
+    auto      table    = hls.AdjustmentTable();
+    table[1]           = {0.0F, 0.0F, -0.1F};
+    table[3]           = {0.0F, 0.05F, 0.0F};
+    table[5]           = {10.0F, 0.0F, 0.04F};
+    HlsUpdate update;
+    update.hls_adj_table = table;
+    update.band_formula  = formula;
+    hls.ApplyUpdate(update);
+    HlsPayload payload;
+    payload.hue_bins      = hls.HueBins();
+    payload.hls_adj_table = hls.AdjustmentTable();
+    payload.h_range_table = hls.HueRangeTable();
+    payload.band_formula  = hls.BandFormula();
+
+    const auto images = RenderVulkan(device, Compile(document, input), input, document);
+    ASSERT_EQ(images.output.size(), images.develop.size());
+    int   texels     = 0;
+    float difference = 0.0F;
+    for (std::size_t i = 0; i + 3 < images.develop.size(); i += 4) {
+      const HlsRgb color = {images.develop[i], images.develop[i + 1], images.develop[i + 2]};
+      if (std::max({color[0], color[1], color[2]}) - std::min({color[0], color[1], color[2]}) <
+          0.02F) {
+        continue;
+      }
+      ++texels;
+      const auto host = ApplyHlsToAcescc(color, payload);
+      for (std::size_t c = 0; c < 3; ++c) {
+        difference = std::max(difference, std::abs(images.output[i + c] - host[c]));
+      }
+    }
+    EXPECT_GT(texels, 0);
+    EXPECT_LT(difference, 2.0e-3F);
+  }
 }
 
 TEST_F(VulkanPrimaryGradeTest, GradeMixAndMaskChangeTheImage) {

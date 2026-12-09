@@ -138,15 +138,10 @@ auto EditorHlsModel::hueMap() const -> QVariantMap {
     input_stops.push_back(Stop(position, sample.display));
     output_stops.push_back(Stop(
         position, alcedo::HlsAcesccToDisplay(alcedo::ApplyHlsToAcescc(sample.acescc, payload))));
-    std::array<float, alcedo::kHlsHueBinCount> weights{};
-    float                                      sum = 0.0f;
-    for (std::size_t band = 0; band < weights.size(); ++band) {
-      weights[band] =
-          alcedo::HlsBandWeight(sample.kernel_hue, bandCenters_[band], hueRangeTable_[band]);
-      sum += weights[band];
-    }
-    for (std::size_t band = 0; band < weights.size(); ++band) {
-      shares[band].push_back(sum > 0.0f ? weights[band] / sum : 0.0f);
+    const auto band_shares = alcedo::HlsBandShares(sample.kernel_hue, payload.hue_bins,
+                                                   payload.h_range_table, payload.band_formula);
+    for (std::size_t band = 0; band < band_shares.size(); ++band) {
+      shares[band].push_back(band_shares[band]);
     }
   }
   QVariantList share_lists;
@@ -155,14 +150,21 @@ auto EditorHlsModel::hueMap() const -> QVariantMap {
   }
   const auto  active = static_cast<size_t>(activeHueIndex_);
   const float center = bandCenters_[active];
-  const float width  = ClampHueRange(hueRangeTable_[active]);
+  // The width marks: the reach on each side (Reach), or the weight 0.5 (weighted mean).
+  float       lower  = ClampHueRange(hueRangeTable_[active]);
+  float       upper  = lower;
+  if (bandFormula_ == alcedo::HlsBandFormula::Reach) {
+    const auto reach = alcedo::HlsBandReaches(payload.hue_bins, payload.h_range_table);
+    lower            = reach.lower[active];
+    upper            = reach.upper[active];
+  }
   QVariantMap map;
   map.insert(QStringLiteral("inputStops"), input_stops);
   map.insert(QStringLiteral("outputStops"), output_stops);
   map.insert(QStringLiteral("shares"), share_lists);
   map.insert(QStringLiteral("activeEdges"),
-             QVariantList{hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center - width)),
-                          hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center + width))});
+             QVariantList{hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center - lower)),
+                          hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center + upper))});
   return map;
 }
 
@@ -180,7 +182,7 @@ auto EditorHlsModel::chromaRail() const -> QVariantList {
 
 auto EditorHlsModel::bandIndexAtMapPosition(double position) const -> int {
   return alcedo::HlsDominantBandIndex(KernelHueAtMapPosition(position), bandCenters_,
-                                      hueRangeTable_);
+                                      hueRangeTable_, bandFormula_);
 }
 
 auto EditorHlsModel::hueSmoothnessAtMapPosition(double position) const -> double {
@@ -205,8 +207,8 @@ void EditorHlsModel::selectBandAtKernelHue(double hue) {
   if (!std::isfinite(hue)) {
     return;
   }
-  setActiveHueIndex(
-      alcedo::HlsDominantBandIndex(static_cast<float>(hue), bandCenters_, hueRangeTable_));
+  setActiveHueIndex(alcedo::HlsDominantBandIndex(static_cast<float>(hue), bandCenters_,
+                                                 hueRangeTable_, bandFormula_));
 }
 
 void EditorHlsModel::beginHueShiftDrag() { beginDrag(DragTarget::HueShift); }
@@ -328,6 +330,7 @@ void EditorHlsModel::resetActiveField(const QString& field) {
 void EditorHlsModel::resetAllProfiles() {
   bandCenters_    = alcedo::kHlsNamedBandHues;
   namedLayout_    = true;
+  bandFormula_    = alcedo::HlsBandFormula::Reach;
   hueShiftTable_  = {};
   lightnessTable_ = {};
   chromaTable_    = {};
@@ -344,13 +347,17 @@ auto EditorHlsModel::paramsJson() const -> QString { return buildParamsJson(); }
 
 void EditorHlsModel::loadFromTables(const QVariantList& bandCenters,
                                     const QVariantList& hueAdjTable,
-                                    const QVariantList& hueRangeTable, double targetHue) {
+                                    const QVariantList& hueRangeTable, double targetHue,
+                                    int bandFormula) {
   if (bandCenters.size() == hls::kBandCount) {
     for (int i = 0; i < hls::kBandCount; ++i) {
       bandCenters_[static_cast<size_t>(i)] = bandCenters[i].toFloat();
     }
   }
   namedLayout_ = bandCenters_ == alcedo::kHlsNamedBandHues;
+  bandFormula_ = bandFormula == static_cast<int>(alcedo::HlsBandFormula::WeightedMean)
+                     ? alcedo::HlsBandFormula::WeightedMean
+                     : alcedo::HlsBandFormula::Reach;
   for (int i = 0; i < hls::kBandCount; ++i) {
     if (i < hueAdjTable.size()) {
       const QVariant entry = hueAdjTable[i];
@@ -471,7 +478,8 @@ void EditorHlsModel::submitSettled() { submitNow(currentHlsWrite(), true); }
 
 auto EditorHlsModel::currentPayload() const -> alcedo::HlsPayload {
   alcedo::HlsPayload payload;
-  payload.hue_bins = bandCenters_;
+  payload.hue_bins     = bandCenters_;
+  payload.band_formula = bandFormula_;
   for (size_t i = 0; i < payload.hls_adj_table.size(); ++i) {
     payload.hls_adj_table[i] = {ClampHueShift(hueShiftTable_[i]),
                                 ClampAdj(lightnessTable_[i]) / hls::kAdjUiToParamScale,
@@ -494,6 +502,7 @@ auto EditorHlsModel::currentHlsWrite() const -> alcedo::HlsUpdate {
   update.h_range       = payload.h_range_table[active];
   update.l_range       = hls::kFixedLightnessRange;
   update.s_range       = hls::kFixedSaturationRange;
+  update.band_formula  = payload.band_formula;
   return update;
 }
 
@@ -524,6 +533,7 @@ auto EditorHlsModel::buildParamsJson() const -> QString {
   hls_obj.insert(QStringLiteral("h_range"), payload.h_range_table[active]);
   hls_obj.insert(QStringLiteral("l_range"), hls::kFixedLightnessRange);
   hls_obj.insert(QStringLiteral("s_range"), hls::kFixedSaturationRange);
+  hls_obj.insert(QStringLiteral("band_formula"), static_cast<int>(payload.band_formula));
 
   QJsonObject root;
   root.insert(QStringLiteral("HLS"), hls_obj);

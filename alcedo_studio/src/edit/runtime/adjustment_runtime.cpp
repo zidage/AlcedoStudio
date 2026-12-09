@@ -193,16 +193,22 @@ auto MakeGradeRuntimeParams(const IOperatorModel& model, AdjustmentBehavior beha
           "Primary grade: the Curve slot has four records; use MakeCurveGradeRuntimeParams");
     case AdjustmentBehavior::Hls:
       return RequireModel<HlsModel>(model).Read([behavior](const HlsPayload& payload) {
+        // Layout read by ApplyHls (primary_grade.slang): count is the band formula; Reach packs
+        // the reach of each band toward lower hues in values[32..39] and toward higher hues in
+        // values[40..47], the weighted mean packs the widths in values[32..39].
         GradeAdjustmentParams packed;
-        packed.behavior = static_cast<std::uint32_t>(behavior);
-        packed.count    = kHlsHueBinCount;
+        packed.behavior    = static_cast<std::uint32_t>(behavior);
+        packed.count       = static_cast<std::uint32_t>(payload.band_formula);
+        const bool reach   = payload.band_formula == HlsBandFormula::Reach;
+        const auto reaches = HlsBandReaches(payload.hue_bins, payload.h_range_table);
         for (int i = 0; i < kHlsHueBinCount; ++i) {
           const auto index             = static_cast<std::size_t>(i);
           packed.values[i]             = payload.hue_bins[index];
           packed.values[8 + i * 3]     = payload.hls_adj_table[index].h;
           packed.values[8 + i * 3 + 1] = payload.hls_adj_table[index].l;
           packed.values[8 + i * 3 + 2] = payload.hls_adj_table[index].s;
-          packed.values[32 + i]        = payload.h_range_table[index];
+          packed.values[32 + i] = reach ? reaches.lower[index] : payload.h_range_table[index];
+          packed.values[40 + i] = reach ? reaches.upper[index] : 0.0f;
         }
         return packed;
       });

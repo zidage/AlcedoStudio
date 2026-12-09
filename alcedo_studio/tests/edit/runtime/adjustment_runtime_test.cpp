@@ -251,7 +251,8 @@ TEST(GpuDagAdjustmentRuntime, PackedGradeParamsMatchOwnerFieldsWithoutFullDtoCop
   hls_update.hls_adj_table = table;
   hls.ApplyUpdate(hls_update);
   const auto packed_hls = MakeGradeRuntimeParams(hls, AdjustmentBehavior::Hls);
-  EXPECT_EQ(packed_hls.count, 8U);
+  // The count is the band formula: a new HLS has Reach (#1465).
+  EXPECT_EQ(packed_hls.count, static_cast<std::uint32_t>(HlsBandFormula::Reach));
   // A new HLS packs the named band centers.
   EXPECT_FLOAT_EQ(packed_hls.values[0], kHlsNamedBandHues[0]);
   EXPECT_FLOAT_EQ(packed_hls.values[7], kHlsNamedBandHues[7]);
@@ -261,8 +262,12 @@ TEST(GpuDagAdjustmentRuntime, PackedGradeParamsMatchOwnerFieldsWithoutFullDtoCop
   EXPECT_FLOAT_EQ(packed_hls.values[29], -0.2f);
   EXPECT_FLOAT_EQ(packed_hls.values[30], 0.4f);
   EXPECT_FLOAT_EQ(packed_hls.values[31], -0.1f);
-  EXPECT_FLOAT_EQ(packed_hls.values[32], kHlsNamedBandWidths[0]);
-  EXPECT_FLOAT_EQ(packed_hls.values[39], kHlsNamedBandWidths[7]);
+  // Reaches: Red reaches 80 degrees down to Magenta and 30 up to Orange; Magenta 22 down to
+  // Purple and 80 up to Red.
+  EXPECT_FLOAT_EQ(packed_hls.values[32], 80.0f);
+  EXPECT_FLOAT_EQ(packed_hls.values[40], 30.0f);
+  EXPECT_FLOAT_EQ(packed_hls.values[39], 22.0f);
+  EXPECT_FLOAT_EQ(packed_hls.values[47], 80.0f);
 
   ColorWheelModel         wheel;
   ColorWheelUpdate        wheel_update;
@@ -313,18 +318,29 @@ TEST(GpuDagAdjustmentRuntime, PackedGradeParamsMatchOwnerFieldsWithoutFullDtoCop
 
 TEST(GpuDagAdjustmentRuntime, PackedHlsCentersEqualStoredHueBins) {
   // The kernel reads the band centers and widths from the packed values: a named HLS and a stored
-  // HLS of the layout before EY4 (#1460) pack their own stored values.
+  // HLS of the layout before EY4 (#1460) pack their own stored values. The weighted mean of a
+  // stored HLS (#1465) packs its widths; Reach packs the reaches of HlsBandReaches.
   for (const auto& [centers, widths] : {std::pair{kHlsNamedBandHues, kHlsNamedBandWidths},
                                         std::pair{kHlsUniformBandHues, kHlsUniformBandWidths}}) {
-    HlsModel  hls;
-    HlsUpdate update;
-    update.hue_bins      = centers;
-    update.h_range_table = widths;
-    hls.ApplyUpdate(update);
-    const auto packed = MakeGradeRuntimeParams(hls, AdjustmentBehavior::Hls);
-    for (std::size_t i = 0; i < centers.size(); ++i) {
-      EXPECT_FLOAT_EQ(packed.values[i], centers[i]) << i;
-      EXPECT_FLOAT_EQ(packed.values[32 + i], widths[i]) << i;
+    for (const auto formula : {HlsBandFormula::WeightedMean, HlsBandFormula::Reach}) {
+      HlsModel  hls;
+      HlsUpdate update;
+      update.hue_bins      = centers;
+      update.h_range_table = widths;
+      update.band_formula  = formula;
+      hls.ApplyUpdate(update);
+      const auto packed  = MakeGradeRuntimeParams(hls, AdjustmentBehavior::Hls);
+      const auto reaches = HlsBandReaches(centers, widths);
+      EXPECT_EQ(packed.count, static_cast<std::uint32_t>(formula));
+      for (std::size_t i = 0; i < centers.size(); ++i) {
+        EXPECT_FLOAT_EQ(packed.values[i], centers[i]) << i;
+        if (formula == HlsBandFormula::Reach) {
+          EXPECT_FLOAT_EQ(packed.values[32 + i], reaches.lower[i]) << i;
+          EXPECT_FLOAT_EQ(packed.values[40 + i], reaches.upper[i]) << i;
+        } else {
+          EXPECT_FLOAT_EQ(packed.values[32 + i], widths[i]) << i;
+        }
+      }
     }
   }
 }

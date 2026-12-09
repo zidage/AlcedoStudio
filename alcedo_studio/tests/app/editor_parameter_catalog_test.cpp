@@ -1537,6 +1537,61 @@ TEST(EditorParameterCatalogTest, HlsUiRoundTripKeepsUniformLayout) {
   EXPECT_NEAR(written->at("HLS").at("hls_adj_table").at(1).at(2).get<double>(), -0.02, 1e-9);
 }
 
+TEST(EditorParameterCatalogTest, HlsUiValueCarriesTheBandFormula) {
+  // #1465: a stored HLS without `band_formula` keeps the weighted mean through a UI round trip; a
+  // new HLS and an unchanged HLS of the older layout have the Reach formula.
+  std::string error;
+  {
+    const auto ui = EditorParameterCatalog::ToUiValue("hls", HlsModel{}.ToJson(), &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("band_formula"), static_cast<int>(HlsBandFormula::Reach));
+  }
+  HlsModel unchanged;
+  unchanged.LoadJson(nlohmann::json{{"hue_bins", kHlsUniformBandHues},
+                                    {"h_range_table", kHlsUniformBandWidths}});
+  ASSERT_EQ(unchanged.BandFormula(), HlsBandFormula::WeightedMean);
+  {
+    const auto ui = EditorParameterCatalog::ToUiValue("hls", unchanged.ToJson(), &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("band_formula"), static_cast<int>(HlsBandFormula::Reach));
+  }
+
+  auto stored             = unchanged.ToJson();
+  stored["hls_adj_table"] = nlohmann::json::array(
+      {{0, 0, 0}, {5.0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}});
+  ASSERT_FALSE(stored.contains("band_formula"));
+  auto ui = EditorParameterCatalog::ToUiValue("hls", stored, &error);
+  ASSERT_TRUE(ui.has_value()) << error;
+  EXPECT_EQ(ui->at("band_formula"), static_cast<int>(HlsBandFormula::WeightedMean));
+  (*ui)["chroma"][1] = -20.0;
+  const auto written = EditorParameterCatalog::ToModelJson("hls", *ui, stored, &error);
+  ASSERT_TRUE(written.has_value()) << error;
+  EXPECT_EQ(written->at("HLS").at("band_formula"), static_cast<int>(HlsBandFormula::WeightedMean));
+  const auto write = ParseEditorParameterWrite("hls", *written, &error);
+  ASSERT_TRUE(write.has_value()) << error;
+  const auto* update = std::get_if<HlsUpdate>(&*write);
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->band_formula, HlsBandFormula::WeightedMean);
+
+  (*ui)["band_formula"] = 1.5;
+  EXPECT_FALSE(EditorParameterCatalog::ToModelJson("hls", *ui, stored, &error).has_value());
+  EXPECT_EQ(error, "hls.band_formula must be 1 or 2");
+}
+
+TEST(EditorParameterCatalogTest, HlsWriteOfBandsWithoutFormulaIsTheStoredFormula) {
+  // A history value of the versions before #1465 holds hue_bins and no band_formula: its write
+  // sets the weighted mean. A write without hue_bins keeps the formula of the Model.
+  std::string error;
+  const auto  with_bands = ParseEditorParameterWrite(
+      "hls", nlohmann::json{{"HLS", {{"hue_bins", kHlsUniformBandHues}}}}, &error);
+  ASSERT_TRUE(with_bands.has_value()) << error;
+  EXPECT_EQ(std::get<HlsUpdate>(*with_bands).band_formula, HlsBandFormula::WeightedMean);
+  const auto without_bands =
+      ParseEditorParameterWrite("hls", nlohmann::json{{"HLS", {{"h_range", 30.0}}}}, &error);
+  ASSERT_TRUE(without_bands.has_value()) << error;
+  EXPECT_FALSE(std::get<HlsUpdate>(*without_bands).band_formula.has_value());
+}
+
 TEST(EditorParameterCatalogTest, ColorWheelUiMatchesTrackballWrite) {
   std::string error;
   const auto  model = EditorParameterCatalog::ToModelJson(

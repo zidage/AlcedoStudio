@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: EY1 complete (2026-12-09). EY2, EY4, and EY5 implemented (2026-12-09), application checks open. EY3 planned.
+Status: EY1 complete (2026-12-09). EY2, EY4, and EY5 implemented (2026-12-09), application checks open. EY3 planned. #1465 (band formula) implemented (2026-12-09), application check open.
 
 Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
 [#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
@@ -135,14 +135,17 @@ The sample of a node ignores the mask of that node: the mask only scales the fin
 
 | Band | Swatch (display hue) | Center (kernel hue) | Default width |
 | --- | ---: | ---: | ---: |
-| Red | 0 | 10 | 30 |
-| Orange | 30 | 40 | 21 |
-| Yellow | 60 | 61 | 21 |
-| Green | 120 | 95 | 34 |
-| Aqua | 180 | 184 | 45 |
-| Blue | 240 | 246 | 22 |
+| Red | 0 | 10 | 80 |
+| Orange | 30 | 40 | 30 |
+| Yellow | 60 | 61 | 34 |
+| Green | 120 | 95 | 89 |
+| Aqua | 180 | 184 | 89 |
+| Blue | 240 | 246 | 62 |
 | Purple | 270 | 268 | 22 |
-| Magenta | 300 | 290 | 22 |
+| Magenta | 300 | 290 | 80 |
+
+The default widths are the widths of #1465 (the larger distance to a neighbor band). EY4 had the
+smaller distance, at most 45 (30, 21, 21, 34, 45, 22, 22, 22), for the weighted mean.
 
 User decision of 2026-12-09 (mock approved): every color of the section is the Rec.709 color of
 an ACEScc AP1 kernel hue, so that the colors agree with the colors that the eyedropper samples and
@@ -152,11 +155,12 @@ eight swatches and three sliders:
 
 - The label above the hue map shows the band name for the named layout. For the old layout it
   shows the center in degrees, as now.
-- A hue map (x: display hue from 330 to 330 degrees) shows the share of each band (kernel weight
-  divided by the sum of the weights; the active band filled in its color), the input colors, and
-  the colors after every adjustment of the node. A press selects the band with the largest kernel
-  weight at that hue; a drag of the two weight-0.5 marks of the active band sets its Hue
-  Smoothness. A pointer readout shows the display hue before and after the adjustments.
+- A hue map (x: display hue from 330 to 330 degrees) shows the share of each band in the
+  adjustment (the formula of the kernel; the active band filled in its color), the input colors,
+  and the colors after every adjustment of the node. A press selects the band with the largest
+  share at that hue; a drag of the two width marks of the active band (its reach on each side;
+  the weight 0.5 for the weighted mean, #1465) sets its Hue Smoothness. A pointer readout shows
+  the display hue before and after the adjustments.
 - Each swatch shows the band color in its top half and the same color after the adjustments in
   its bottom half. The swatches of an old layout also show their true colors (the old band at 45
   is orange, not amber).
@@ -1117,6 +1121,78 @@ Tests: EditorEyedropperControllerTest (9, 3 new: HslSampleSelectsBandWithoutWrit
   hls_model_test.cpp tests of this phase are in EY4.
 ```
 
+### #1465: band formula of the named bands
+
+**Problem.** The kernel applied the weighted mean of the adjustments of all eight bands. A band
+without an edit added its zero to the mean, so an edited band applied about half of its value at
+its own center (46 % for Orange).
+
+**User decisions of 2026-12-09.**
+
+- Formula "Reach": Hue Smoothness is the reach of a band. Its weight falls from 1 at its center to
+  0 at its reach (1 - smoothstep) and never passes the center of the next band on that side. The
+  adjustment is sum(adj_i * w_i) / max(1, sum(w_i)). A band applies its full value at its center
+  and nothing at the centers of its neighbors; with the default widths equal edits of all bands
+  cover every hue fully. The named default widths become the larger distance to a neighbor band
+  (80, 30, 34, 89, 89, 62, 22, 80), so each band reaches the centers of both neighbors.
+- Old edits keep their pixels: a new HLS stores `"band_formula": 2`. A stored HLS without the key
+  keeps the weighted mean (`band_formula` 1), its bytes, and its root id. An unchanged HLS of the
+  older layout gets the Reach formula with the named layout at its first panel write.
+
+**Completion record.**
+
+```text
+Phase / date / status: #1465 / 2026-12-09 / implemented. Manual check in the application: open
+  (the user records it).
+Source revision and branch: 93eef9425 (EY5); branch fix/hsl-band-reach-1465.
+Actual changed modules: HlsModel (HlsBandFormula, kHlsStoredBandFormula, band_formula of
+  HlsPayload, HlsUpdate, and HlsPanelBands, HlsBandReaches, HlsBandShares; HlsDominantBandIndex
+  takes the formula and falls back to the nearest center; HlsBandWeight removed; new named
+  widths); MakeGradeRuntimeParams (count = formula; Reach packs the reach toward lower hues in
+  values[32..39] and toward higher hues in values[40..47]); ApplyHls in primary_grade.slang;
+  ApplyHlsToAcescc; ParseHlsUpdate (band_formula; a write of hue_bins without it is the stored
+  formula); EditorParameterCatalog hls entry (band_formula); editor_panel_presentation;
+  EditorHlsModel (formula of the node: shares, width marks, dominant band, writes);
+  EditorLookPanel.qml; EditorHlsHueMap.qml comment; DESIGN.md; the expected serialized files
+  pipeline_root.json, pipeline_checkpoint.json, pipeline_document_multi_grade.json.
+Implemented behavior:
+  - Reach: a band applies its full value at its center; neighbor centers get 0; with the default
+    widths the shares sum to 1 at every hue. A narrower band fades before its neighbor (the hues
+    between keep part of their color). A wider band stops at the neighbor center.
+  - The hue map draws the shares of the formula of the node: the active band peaks at 1 (Reach)
+    or near 0.46 (weighted mean of a stored HLS). The width marks sit at the reach on each side;
+    for the default Orange band they are at the Red and Yellow centers.
+  - Swatches, rails, and the readout use ApplyHlsToAcescc with the formula of the node.
+  - A stored HLS without band_formula: LoadJson then ToJson returns its bytes; its panel writes
+    band_formula 1; the undo of the first write of an unchanged old HLS restores the bytes (the
+    history before value has hue_bins and no band_formula, so its write sets the weighted mean).
+Primary success call chain: EditorLookPanel.loadHlsFromSnapshot -> EditorParameterCatalog
+  uiValue("hls") (band_formula of HlsPanelBandsOf) -> EditorHlsModel::loadFromTables(...,
+  bandFormula) -> slider drag -> currentHlsWrite (band_formula) -> HlsModel::ApplyUpdate ->
+  MakeGradeRuntimeParams (count = 2, HlsBandReaches) -> ApplyHls (Reach branch).
+Primary failure and restore call chain: ToModelJson("hls", {band_formula: 1.5}) -> HlsValidate ->
+  "hls.band_formula must be 1 or 2", nothing written. Undo of the first write of an old HLS ->
+  ParseHlsUpdate(before value without band_formula) -> WeightedMean -> stored bytes.
+Build and test commands with exit codes:
+  cmd /c scripts\msvc_env.cmd --build build\debug --target GpuDagModelGraphTest
+    GpuDagRawInputTest EditorParameterCatalogTest EditorLookModelTest
+    EditorSessionHistoryPortTest VulkanPrimaryGradeTest EditorEyedropperControllerTest
+    EditorAdjustmentSnapshotQmlTest PipelineDocumentCheckpointTest ProjectCompatibilityTest
+    --parallel 4 -> 0
+  ctest --test-dir build/debug -j 1 -R "<the suites below>" -> see the counts
+Discovered / passed / failed / skipped counts: HlsModelTest 16/16 (6 new), HlsBandDisplayTest 8/8
+  (1 new), GpuDagAdjustmentRuntime 17/17, EditorParameterCatalogTest 62/62 (2 new),
+  EditorLookModelTest 32/32 (1 new), EditorDocumentHistoryTest 44/44, VulkanPrimaryGradeTest
+  13/13 (1 new: HlsRenderEqualsTheHostFormulaOfBothBandFormulas), EditorEyedropperControllerTest
+  9/9, EditorAdjustmentSnapshotQmlTest 11/11, ProjectCompatibilityTest 8/8,
+  PipelineDocumentCheckpointTest 21/25: the 4 Existing*Root* tests of #553, with only the
+  differences of #553 (no HLS difference), as before this change.
+Manual verification: the check in the application (a new photograph: Chroma -100 on Orange
+  removes the color of orange; a project with an HSL edit of an older version renders as before)
+  is the user's.
+Remaining defects or unavailable platforms: macOS runs only in CI.
+```
+
 ## 6. Cross-phase acceptance matrix
 
 | Behavior | Expected result | Phase |
@@ -1131,7 +1207,8 @@ Tests: EditorEyedropperControllerTest (9, 3 new: HslSampleSelectsBandWithoutWrit
 | Click outside the photograph | No request | EY2 |
 | Clipped or black point (RAW) | No change; log line | EY2 |
 | Grey point (HSL) | Selection kept | EY5 |
-| Open a project of 0.3.7 with HSL edits | Same pixels, same root id, eight old bands in the panel | EY4 |
+| Open a project of 0.3.7 with HSL edits | Same pixels, same root id, eight old bands in the panel, the weighted mean in the hue map | EY4, #1465 |
+| Chroma -100 on one band of a new HLS | The center color of the band loses its chroma as with Chroma -100 on every band | #1465 |
 | Open a project of 0.3.7 with no HSL edit | Same root id; the panel shows the named bands; the first edit stores them | EY4 |
 | New photograph | Named bands with Orange | EY4 |
 | Automation read and write of `hls` | The layout of the node is kept | EY4 |

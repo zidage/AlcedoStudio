@@ -6,7 +6,6 @@
 #include <array>
 #include <cstdint>
 #include <optional>
-#include <span>
 
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
@@ -29,9 +28,27 @@ inline constexpr HlsBandValues kHlsUniformBandWidths = {45.0f, 45.0f, 45.0f, 45.
 /// 270, and 300 (eyedroppers_and_hsl_named_bands_plan.md, section 2.4).
 inline constexpr HlsBandValues kHlsNamedBandHues     = {10.0f,  40.0f,  61.0f,  95.0f,
                                                         184.0f, 246.0f, 268.0f, 290.0f};
-/// Default widths of the named bands: the smaller distance to a neighbor band, at most 45.
-inline constexpr HlsBandValues kHlsNamedBandWidths   = {30.0f, 21.0f, 21.0f, 34.0f,
-                                                        45.0f, 22.0f, 22.0f, 22.0f};
+/// Default widths of the named bands: the larger distance to a neighbor band. With the
+/// @ref HlsBandFormula::Reach formula each band then reaches the centers of both neighbor bands.
+inline constexpr HlsBandValues kHlsNamedBandWidths   = {80.0f, 30.0f, 34.0f, 89.0f,
+                                                        89.0f, 62.0f, 22.0f, 80.0f};
+
+/// How the HLS kernel mixes the adjustments of the bands at one hue (#1465).
+enum class HlsBandFormula : int {
+  /// The formula of the versions before #1465, kept for the HLS that they stored: the Gaussian
+  /// weight exp2(-d^2 / width^2) of every band and the weighted mean of the adjustments of all
+  /// eight bands. A band applies about half of its value at its own center.
+  WeightedMean = 1,
+  /// Each band reaches `width` degrees on each side, but not past the center of the next band on
+  /// that side (@ref HlsBandReaches). Its weight falls from 1 at its center to 0 at its reach
+  /// (1 - smoothstep). The adjustment is sum(adj_i * w_i) / max(1, sum(w_i)): a band applies its
+  /// full value at its center, and two neighbor bands that reach each other share every hue
+  /// between their centers with a sum of 1.
+  Reach = 2,
+};
+
+/// The formula of a stored HLS JSON without the key `band_formula`.
+inline constexpr HlsBandFormula kHlsStoredBandFormula = HlsBandFormula::WeightedMean;
 
 /// The band layout that the Selective Color panel shows for one HLS.
 enum class HlsBandLayout {
@@ -46,6 +63,8 @@ struct HlsPanelBands {
   HlsBandLayout layout = HlsBandLayout::Named;
   HlsBandValues centers{kHlsNamedBandHues};
   HlsBandValues widths{kHlsNamedBandWidths};
+  /// The formula that the panel shows and writes.
+  HlsBandFormula formula = HlsBandFormula::Reach;
 };
 
 struct HlsVec3 {
@@ -70,18 +89,37 @@ struct HlsPayload {
   float                                h_range = kHlsNamedBandWidths[0];
   float                                l_range = 1.0f;
   float                                s_range = 1.0f;
+  // A new HLS has the Reach formula; a stored JSON without `band_formula` loads
+  // kHlsStoredBandFormula.
+  HlsBandFormula                       band_formula = HlsBandFormula::Reach;
 };
 
 /**
  * @brief The bands that the panel shows for @p payload.
  *
- * - Stored centers equal to @ref kHlsNamedBandHues: Named, with the stored widths.
+ * - Stored centers equal to @ref kHlsNamedBandHues: Named, with the stored widths and formula.
  * - An unchanged HLS of the older layout (centers @ref kHlsUniformBandHues, every adjustment zero,
- *   every width 45): Named, with @ref kHlsNamedBandWidths. Its first panel write stores the named
- *   layout; its stored bytes do not change before that write.
- * - Otherwise: Uniform, with the stored centers and widths.
+ *   every width 45): Named, with @ref kHlsNamedBandWidths and the Reach formula. Its first panel
+ *   write stores the named layout and the formula; its stored bytes do not change before that
+ *   write.
+ * - Otherwise: Uniform, with the stored centers, widths, and formula.
  */
 [[nodiscard]] auto HlsPanelBandsOf(const HlsPayload& payload) -> HlsPanelBands;
+
+/// The reach in degrees of each band toward lower hues and toward higher hues
+/// (@ref HlsBandFormula::Reach).
+struct HlsBandReach {
+  HlsBandValues lower{};
+  HlsBandValues upper{};
+};
+
+/**
+ * @brief The reaches of the bands of @p centers and @p widths: on each side, the width (at least
+ * 1) limited to the distance to the next center on that side (at least 1). A center that equals
+ * the center of the band is not a next center.
+ */
+[[nodiscard]] auto HlsBandReaches(const HlsBandValues& centers, const HlsBandValues& widths)
+    -> HlsBandReach;
 
 /**
  * @brief Hue in degrees [0, 360) of one color with the hexcone formula of the HLS kernel
@@ -90,16 +128,23 @@ struct HlsPayload {
 [[nodiscard]] auto HlsHueDegrees(float r, float g, float b) -> std::optional<float>;
 
 /**
- * @brief Weight of the band with @p center and @p width at the kernel hue @p hue:
- * exp2(-d^2 / max(width, 1)^2), d the circular hue distance (the formula of the kernel).
+ * @brief The share of each band in the adjustment at the kernel hue @p hue: the formula of the
+ * kernel (`ApplyHls`, `primary_grade.slang`). The adjustment at @p hue is sum(adj_i * share_i).
+ *
+ * WeightedMean: w_i / sum(w), w_i = exp2(-d^2 / max(width, 1)^2), d the circular hue distance.
+ * Reach: w_i / max(1, sum(w)), w_i = 1 - smoothstep(d / reach), reach of the side of @p hue.
  */
-[[nodiscard]] auto HlsBandWeight(float hue, float center, float width) -> float;
+[[nodiscard]] auto HlsBandShares(float hue, const HlsBandValues& centers,
+                                 const HlsBandValues& widths, HlsBandFormula formula)
+    -> HlsBandValues;
 
 /**
- * @brief Index of the band with the largest kernel weight at @p hue; the lower index on a tie.
+ * @brief Index of the band with the largest share at @p hue; the lower index on a tie. Where no
+ * band has a share (a hue that no band reaches), the band with the nearest center.
  */
-[[nodiscard]] auto HlsDominantBandIndex(float hue, std::span<const float, kHlsHueBinCount> centers,
-                                        std::span<const float, kHlsHueBinCount> widths) -> int;
+[[nodiscard]] auto HlsDominantBandIndex(float hue, const HlsBandValues& centers,
+                                        const HlsBandValues& widths, HlsBandFormula formula)
+    -> int;
 
 enum class HlsDirty : std::uint32_t {
   None  = 0,
@@ -119,6 +164,7 @@ struct HlsUpdate {
   std::optional<float>                                h_range;
   std::optional<float>                                l_range;
   std::optional<float>                                s_range;
+  std::optional<HlsBandFormula>                       band_formula;
 };
 
 /**
@@ -142,6 +188,7 @@ class HlsModel final : public OperatorModelBase<HlsModel, HlsPayload, HlsDirty> 
   [[nodiscard]] auto                HueRange() const -> float;
   [[nodiscard]] auto                LightnessRange() const -> float;
   [[nodiscard]] auto                SaturationRange() const -> float;
+  [[nodiscard]] auto                BandFormula() const -> HlsBandFormula;
   /// The bands that the panel shows (@ref HlsPanelBandsOf), read under the Model lock.
   [[nodiscard]] auto                PanelBands() const -> HlsPanelBands;
 
