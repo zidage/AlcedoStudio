@@ -20,10 +20,10 @@ comment on the pull request of the licence change or on #1444:
 | GitHub account | Contributions | Agreement |
 | --- | --- | --- |
 | ClearSights | PR #798 (skip duplicate import sources), PR #1236 (Project Maintenance); open PRs #828, #917 (adjustment transfer), #977, #979, #982, #1027, #1034, #1035, #1240, #1258 | 2026-12-04, [#1328 comment](https://github.com/zidage/AlcedoStudio/issues/1328#issuecomment-7421223595): "Relicensing: No problem, I'm comfortable with the conversion." The answer replies to the question about a change to MIT or Apache 2.0 (#1328, 2026-12-03). |
-| steveyang137 | PR #87 (Linux port: OpenCL and CPU presentation, Wayland presentation, queue fixes) | Pending |
+| steveyang137 | PR #87 (Linux port: OpenCL and CPU presentation, Wayland presentation, queue fixes) | Received by the maintainer outside GitHub; recorded 2026-12-08. |
 
-When a contributor posts the agreement, replace "Pending" with the date and the link of the
-comment.
+A new outside contributor gets a row with "Pending". When the agreement arrives, the row gets the
+date and the source of the agreement.
 
 ## Other commit authors
 
