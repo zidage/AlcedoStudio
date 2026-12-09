@@ -660,6 +660,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void ApplyCurveHistogramRequest();
   /// Grade of the curve input histogram: the node of the `curve` field of @p projection, or none.
   void SyncCurveHistogramGrade(const alcedo::EditorPanelProjection& projection);
+  /// Node of the HSL eyedropper (#1461): the node of the `hls` field of @p projection, or none.
+  void SyncEyedropperGrade(const alcedo::EditorPanelProjection& projection);
   /// Show the Compare page while the backend comparison is open, and restore the panel that was
   /// active before it when the comparison closes.
   void SyncComparisonAdjustmentPanel();

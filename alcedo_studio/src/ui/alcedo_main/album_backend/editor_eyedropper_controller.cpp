@@ -9,6 +9,7 @@
 #include <mutex>
 #include <utility>
 
+#include "edit/operators/models/hls_model.hpp"
 #include "utils/logging/log.hpp"
 
 namespace alcedo::ui {
@@ -28,6 +29,17 @@ auto ToolName(int tool) -> const char* {
 }
 
 auto ToolBit(int tool) -> int { return 1 << tool; }
+
+auto StageOf(int tool) -> alcedo::PipelineSampleStage {
+  switch (tool) {
+    case EditorEyedropperController::GradeWhiteBalance:
+      return alcedo::PipelineSampleStage::GradeInput;
+    case EditorEyedropperController::GradeHsl:
+      return alcedo::PipelineSampleStage::GradeHlsInput;
+    default:
+      return alcedo::PipelineSampleStage::DevelopCameraRgb;
+  }
+}
 
 }  // namespace
 
@@ -88,11 +100,15 @@ auto EditorEyedropperController::IsKnownTool(int tool) -> bool {
 }
 
 auto EditorEyedropperController::IsImplementedTool(int tool) -> bool {
-  return tool == DevelopWhiteBalance;
+  return tool == DevelopWhiteBalance || tool == GradeHsl;
+}
+
+auto EditorEyedropperController::CanSample(int tool) const -> bool {
+  return tool != GradeHsl || !grade_hsl_node_id_.Empty();
 }
 
 bool EditorEyedropperController::arm(int tool) {
-  if (!IsImplementedTool(tool) || !toolAvailable(tool)) {
+  if (!IsImplementedTool(tool) || !toolAvailable(tool) || !CanSample(tool)) {
     return false;
   }
   if (active_tool_ == tool) {
@@ -160,7 +176,7 @@ bool EditorEyedropperController::toolAvailable(int tool) const {
 }
 
 bool EditorEyedropperController::sampleAt(double u, double v) {
-  if (active_tool_ == None) {
+  if (active_tool_ == None || !CanSample(active_tool_)) {
     return false;
   }
   const auto in_frame = [](double position) {
@@ -171,13 +187,17 @@ bool EditorEyedropperController::sampleAt(double u, double v) {
   }
   PendingSample pending;
   pending.tool  = active_tool_;
-  pending.stage = alcedo::PipelineSampleStage::DevelopCameraRgb;
-  pending.u     = static_cast<float>(u);
-  pending.v     = static_cast<float>(v);
+  pending.stage = StageOf(active_tool_);
+  if (active_tool_ == GradeHsl) {
+    pending.grade_id = grade_hsl_node_id_;
+  }
+  pending.u = static_cast<float>(u);
+  pending.v = static_cast<float>(v);
 
   alcedo::PipelinePointSampleRequest request;
-  request.stage = pending.stage;
-  request.u     = pending.u;
+  request.stage    = pending.stage;
+  request.grade_id = pending.grade_id;
+  request.u        = pending.u;
   request.v     = pending.v;
   request.sink  = mailbox_;
   std::string error;
@@ -202,29 +222,46 @@ void EditorEyedropperController::SetImageIdentity(std::uint64_t image_identity,
   disarm();
 }
 
+void EditorEyedropperController::SetGradeHslNodeId(const alcedo::NodeId& node_id) {
+  if (node_id == grade_hsl_node_id_) {
+    return;
+  }
+  grade_hsl_node_id_ = node_id;
+  if (active_tool_ == GradeHsl) {
+    disarm();
+  }
+}
+
 auto EditorEyedropperController::sink() const -> std::shared_ptr<alcedo::IPipelinePointSampleSink> {
   return mailbox_;
 }
 
-auto EditorEyedropperController::Matches(alcedo::PipelineSampleStage stage, float u, float v) const
+auto EditorEyedropperController::Matches(alcedo::PipelineSampleStage stage,
+                                         const alcedo::NodeId& grade_id, float u, float v) const
     -> bool {
-  return pending_.has_value() && pending_->tool == active_tool_ && pending_->stage == stage &&
-         pending_->u == u && pending_->v == v;
+  if (!pending_.has_value() || pending_->tool != active_tool_ || pending_->stage != stage ||
+      pending_->grade_id != grade_id || pending_->u != u || pending_->v != v) {
+    return false;
+  }
+  // The band of a node is applied to the panel of that node only.
+  return pending_->tool != GradeHsl || pending_->grade_id == grade_hsl_node_id_;
 }
 
 void EditorEyedropperController::Accept(const alcedo::PipelinePointSample& sample) {
-  if (!Matches(sample.stage, sample.u, sample.v)) {
+  if (!Matches(sample.stage, sample.grade_id, sample.u, sample.v)) {
     return;
   }
   const int tool = pending_->tool;
   pending_.reset();
   if (tool == DevelopWhiteBalance) {
     ApplyDevelopWhiteBalance(sample);
+  } else if (tool == GradeHsl) {
+    ApplyGradeHsl(sample);
   }
 }
 
 void EditorEyedropperController::AcceptFailure(const alcedo::PipelinePointSampleFailure& failure) {
-  if (!Matches(failure.stage, failure.u, failure.v)) {
+  if (!Matches(failure.stage, failure.grade_id, failure.u, failure.v)) {
     return;
   }
   const int tool = pending_->tool;
@@ -253,6 +290,22 @@ void EditorEyedropperController::ApplyDevelopWhiteBalance(
     return;
   }
   emit developWhiteBalanceSolved(white->cct, white->tint);
+}
+
+void EditorEyedropperController::ApplyGradeHsl(const alcedo::PipelinePointSample& sample) {
+  const bool finite = std::all_of(sample.rgb.begin(), sample.rgb.end(),
+                                  [](float channel) { return std::isfinite(channel); });
+  if (!finite) {
+    Reject(GradeHsl, sample.u, sample.v, "the HLS input has a channel that is not finite");
+    return;
+  }
+  // The kernel hue of the ACEScc AP1 value; a gray point has none and keeps the selection.
+  const auto hue = alcedo::HlsHueDegrees(sample.rgb[0], sample.rgb[1], sample.rgb[2]);
+  if (!hue.has_value()) {
+    Reject(GradeHsl, sample.u, sample.v, "the HLS input has no chroma");
+    return;
+  }
+  emit gradeHslHueSampled(*hue);
 }
 
 void EditorEyedropperController::Reject(int tool, float u, float v, const std::string& reason) {

@@ -352,6 +352,19 @@ void EditorSessionController::SyncCurveHistogramGrade(
   curve_histogram_controller_->set_grade_node_id(grade_node_id);
 }
 
+void EditorSessionController::SyncEyedropperGrade(const alcedo::EditorPanelProjection& projection) {
+  // The Selective Color section shows the bands of the node that the projection read the `hls`
+  // field from; the HSL eyedropper samples the HLS input of that node.
+  alcedo::NodeId hls_node_id;
+  for (const auto& field : projection.fields) {
+    if (field.field_key == "hls") {
+      hls_node_id = field.source.node_id;
+      break;
+    }
+  }
+  eyedropper_->SetGradeHslNodeId(hls_node_id);
+}
+
 void EditorSessionController::ApplyCurveHistogramRequest() {
   if (!session_backend_ || !curve_histogram_controller_) {
     return;
@@ -517,6 +530,7 @@ void EditorSessionController::OnBackendChanged() {
     }
     last_applied_panel_generation_ = projection.session_generation;
     SyncCurveHistogramGrade(projection);
+    SyncEyedropperGrade(projection);
     if (panel_snapshot != adjustment_snapshot_) {
       adjustment_snapshot_ = std::move(panel_snapshot);
       if (!suppress_snapshot_publish_) {

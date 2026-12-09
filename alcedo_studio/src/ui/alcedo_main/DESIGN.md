@@ -981,12 +981,13 @@ armed at a time.
 
 | Item | Rule |
 | --- | --- |
-| Button | Compact `IconActionButton` in the section header (`headerActions`), `panel_icons/eyedropper.svg`, no text. Armed: `selectedOutline`, no accent. A click arms or disarms the tool and does not fold the section. Tooltip: the tool name and the key caps of its command (`toolTipCommandId`) |
+| Button | Compact `IconActionButton` in the section header (`headerActions`), `panel_icons/eyedropper.svg`, no text. Armed: `selectedOutline`, no accent. A click arms or disarms the tool and does not fold the section. Tooltip: the tool name and, for a tool with a command, the key caps of that command (`toolTipCommandId`) |
 | Disabled | The section cannot be edited (`canEdit`), a comparison is open, or (RAW white balance) the photograph is a raster image, where the section is hidden |
 | Armed | Cross cursor over the photograph. A left click samples the press point and applies the result; the tool stays armed. Left drag does not pan and a double click does not toggle zoom; the middle button, the wheel, and the pinch pan and zoom. The color probe keeps its live sample |
-| Disarm | A second click on the button, `Escape`, `W` for a white balance tool, another photograph, a hidden section (another page), the crop tool or a mask tool taking the left button, a comparison |
+| Disarm | A second click on the button, `Escape`, `W` for a white balance tool, another photograph, another Color Grade node for a Color Grade tool, a hidden section (another page), the crop tool or a mask tool taking the left button, a comparison |
 | Unusable sample | Nothing changes and nothing is shown; the log has one line with the tool, the point, and the reason |
 | RAW white balance | White Balance section of the RAW Decode page. A click sets Custom with the Temperature and Tint that make the camera RGB of the point neutral, in one history entry |
+| HSL | Selective Color section of the Look page. A click selects the band of the node with the largest kernel weight at the hue of the HLS input of that node, as a press on the hue map does. No write, no history entry. A gray point keeps the selection. No shortcut |
 
 ### Search palette
 

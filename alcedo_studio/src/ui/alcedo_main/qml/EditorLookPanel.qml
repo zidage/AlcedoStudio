@@ -58,9 +58,44 @@ Item {
         cdlModel.enabled = on
     }
 
+    // The HSL eyedropper (#1461) of the Color Grade that holds the HSL adjustment. The panel
+    // reports whether the tool can run: shown (Look page), editable, and no comparison open. A
+    // click selects a band of hlsModel; it writes nothing.
+    readonly property var eyedropper: root.editorSession && root.editorSession.eyedropper
+                                      ? root.editorSession.eyedropper : null
+    readonly property bool hslEyedropperArmed: !!(root.eyedropper
+                                                  && root.eyedropper.activeTool
+                                                     === EditorEyedropperController.GradeHsl)
+    readonly property bool comparisonActive: typeof appModules !== "undefined"
+                                             && !!(appModules.editorComparison
+                                                   && appModules.editorComparison.active)
+    readonly property bool hslEyedropperAvailable: root.visible && root.controlsEnabled
+                                                   && !root.comparisonActive
+
+    function syncHslEyedropperAvailable() {
+        if (root.eyedropper)
+            root.eyedropper.setToolAvailable(EditorEyedropperController.GradeHsl,
+                                             root.hslEyedropperAvailable)
+    }
+
+    onEyedropperChanged: syncHslEyedropperAvailable()
+    onHslEyedropperAvailableChanged: syncHslEyedropperAvailable()
+    Component.onDestruction: {
+        if (root.eyedropper)
+            root.eyedropper.setToolAvailable(EditorEyedropperController.GradeHsl, false)
+    }
+
+    Connections {
+        target: root.eyedropper
+        function onGradeHslHueSampled(hue) {
+            hlsModel.selectBandAtKernelHue(hue)
+        }
+    }
+
     onControlsEnabledChanged: wireEnabled()
     Component.onCompleted: {
         wireEnabled()
+        syncHslEyedropperAvailable()
         // Bootstrap when the stack has not yet projected. Settled fan-out still
         // owns ongoing echoes via EditorAdjustmentStack.
         loadFromSnapshot(root.editorSession ? root.editorSession.adjustmentSnapshot : null)
@@ -429,6 +464,21 @@ Item {
                 title: qsTr("Selective Color")
                 expanded: true
                 bodyContentHeight: hlsBody.implicitHeight + 8
+                // Armed: the outline of the selected rail tools, no accent. A click does not
+                // fold the section.
+                headerActions: Component {
+                    IconActionButton {
+                        objectName: "lookHslEyedropperButton"
+                        compact: true
+                        iconSrc: "qrc:/panel_icons/eyedropper.svg"
+                        actionName: qsTr("HSL Eyedropper")
+                        selected: root.hslEyedropperArmed
+                        selectedOutline: true
+                        enabled: root.hslEyedropperAvailable
+                        focusOnPointerPress: false
+                        onClicked: root.eyedropper.toggle(EditorEyedropperController.GradeHsl)
+                    }
+                }
 
                 ColumnLayout {
                     id: hlsBody

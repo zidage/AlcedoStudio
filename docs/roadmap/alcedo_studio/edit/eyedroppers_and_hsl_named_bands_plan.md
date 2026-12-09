@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: EY1 complete (2026-12-09). EY2 and EY4 implemented (2026-12-09), application checks open. EY3 and EY5 planned.
+Status: EY1 complete (2026-12-09). EY2, EY4, and EY5 implemented (2026-12-09), application checks open. EY3 planned.
 
 Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
 [#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
@@ -418,8 +418,8 @@ Rules:
 | EY1 | Pipeline point sample of the three stages | Grade executor, plan executor, Vulkan grade kernels, scheduler, session service | None | 1100 to 1500 | complete |
 | EY2 | Eyedropper tool and RAW white balance eyedropper | Develop color transform, eyedropper controller, viewport input, RAW Decode page | EY1 | 900 to 1300 | implemented; application check open |
 | EY3 | Color Grade white balance eyedropper | Eyedropper controller, Look page | EY2 | 350 to 550 | planned |
-| EY4 | Named HSL bands with Orange | HLS model, catalog, projection, HLS panel model, Look page | None | 1100 to 1600 | planned |
-| EY5 | HSL eyedropper of the Color Grade node | HLS model functions, eyedropper controller, Look page | EY2, EY4 | 350 to 600 | planned |
+| EY4 | Named HSL bands with Orange | HLS model, catalog, projection, HLS panel model, Look page | None | 1100 to 1600 | implemented; application check open |
+| EY5 | HSL eyedropper of the Color Grade node | HLS model functions, eyedropper controller, Look page | EY2, EY4 | 350 to 600 | implemented; application check open |
 
 Each phase is one pull request. EY2, EY3, and EY5 stack on their dependencies. EY4 opens from
 `main`. Each phase issue is a sub-issue of #1323.
@@ -1063,10 +1063,59 @@ color at the HLS input of that node.
 
 **Exit criteria.**
 
-- [ ] The named tests pass.
+- [x] The named tests pass.
 - [ ] The manual check has a recorded result.
 
-**Completion record.** Empty.
+**Completion record.**
+
+```text
+Phase / date / status: EY5 / 2026-12-09 / implemented; the manual check is open
+Source revision and branch: d10a9dbd7 (EY2) with 2e2b382cc (EY4) merged,
+  branch feature/hsl-eyedropper
+Actual changed modules: album backend (EditorEyedropperController, EditorHlsModel,
+  EditorSessionController), QML (EditorLookPanel), zh_CN catalog, DESIGN.md (Eyedropper
+  section)
+Implemented behavior: as planned, with these choices:
+  - The stored HLS does not change. The eyedropper picks one of the eight candidate bands
+    that the panel shows (HlsPanelBandsOf: the named bands, or the stored centers of an
+    older HLS with adjustments); it adds no band and moves no center.
+  - The controller emits gradeHslHueSampled(kernel hue) instead of hlsBandSampled(index):
+    EditorHlsModel is a QML instance of the Look panel, so the controller cannot read its
+    bands. EditorHlsModel::selectBandAtKernelHue runs HlsDominantBandIndex on the centers
+    and widths that the model holds (the function of a press on the hue map), so the bands
+    have one owner.
+  - The node: EditorSessionController::SyncEyedropperGrade gives the controller the
+    source.node_id of the projected `hls` field at each projection, as the curve histogram
+    does. A change of node disarms GradeHsl and drops the pending sample; with no node the
+    tool does not arm. A result applies only when its node equals the node of the request
+    and the current node.
+  - A sample with a channel that is not finite or with no chroma (HlsHueDegrees, limit
+    1e-6) is rejected: log line, sampleRejected; the selection stays.
+  - The button is in the section header (DESIGN.md, Eyedropper), not at the end of the
+    swatch row. No shortcut.
+  - A hidden Color Grade: the panel has no hidden state of the node, so the button stays
+    enabled; the request fails with "the Color Grade is not in the execution plan" (EY1)
+    and is rejected as above.
+Explicitly unimplemented items: none.
+Primary success call chain:
+  EditorWorkspace.qml release (eyedropperOwnsLeftButton) -> itemPointToImageUv ->
+  EditorEyedropperController::sampleAt (GradeHsl: stage GradeHlsInput, grade_id = node of
+  the `hls` field) -> EditorSessionService::SamplePipelinePoint -> EY1 render ->
+  Mailbox -> queued Accept (tool, stage, node, point equal the pending request; node equals
+  the current node) -> ApplyGradeHsl: HlsHueDegrees(rgb) -> signal gradeHslHueSampled ->
+  EditorLookPanel Connections -> EditorHlsModel::selectBandAtKernelHue ->
+  HlsDominantBandIndex(hue, centers, widths) -> setActiveHueIndex (no submit)
+Primary failure and restore call chain:
+  channel not finite, no chroma, node not in the plan (PublishPipelinePointSampleFailure),
+  refused request -> Reject: log line, sampleRejected; selection and document unchanged;
+  the tool stays armed. Another node before the result: disarm, result dropped.
+Tests: EditorEyedropperControllerTest (9, 3 new: HslSampleSelectsBandWithoutWrite,
+  HslSampleOfAnotherNodeIsNotApplied, AchromaticHslSampleKeepsSelection), VulkanPrimaryGradeTest
+  (12, new EyedropperBandOfPatchIsTheBandThatChangesThePatchMost: the input sweep has no texel
+  at the Green center, so each texel is the one nearest to the center among the texels whose
+  dominant band is that band), EditorAdjustmentSnapshotQmlTest (11) pass. The
+  hls_model_test.cpp tests of this phase are in EY4.
+```
 
 ## 6. Cross-phase acceptance matrix
 

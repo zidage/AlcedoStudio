@@ -16,6 +16,7 @@
 #include <QEventLoop>
 #include <QSignalSpy>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <string>
@@ -24,6 +25,7 @@
 
 #include "support/recording_adjustment_submitter.hpp"
 #include "ui/alcedo_main/album_backend/editor_color_temp_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_hls_model.hpp"
 
 namespace alcedo::ui::test {
 namespace {
@@ -131,9 +133,9 @@ TEST_F(EditorEyedropperControllerTest, ArmedToolOwnsLeftButtonAndDisarmReleasesI
   controller_.toggleWhiteBalance();
   EXPECT_FALSE(controller_.owns_left_button());
 
-  // The Color Grade tools come in later phases.
-  controller_.setToolAvailable(Tool::GradeHsl, true);
-  EXPECT_FALSE(controller_.arm(Tool::GradeHsl));
+  // The Color Grade white balance tool comes in EY3.
+  controller_.setToolAvailable(Tool::GradeWhiteBalance, true);
+  EXPECT_FALSE(controller_.arm(Tool::GradeWhiteBalance));
   EXPECT_FALSE(controller_.sampleAt(0.5, 0.5)) << "no tool is armed";
   EXPECT_TRUE(requests_.empty());
 }
@@ -243,6 +245,125 @@ TEST_F(EditorEyedropperControllerTest, PhotographChangeDisarmsTheTool) {
   Publish(0.4F, 0.4F, {0.3F, 0.3F, 0.3F});
   EXPECT_TRUE(solved_neutrals_.empty());
   ExpectModelUnchanged();
+}
+
+// HSL eyedropper (EY5, #1461). The Selective Color section connects the sampled hue to its
+// EditorHlsModel, which selects one of its own bands; nothing is written.
+class EditorHslEyedropperTest : public EditorEyedropperControllerTest {
+ protected:
+  void SetUp() override {
+    EditorEyedropperControllerTest::SetUp();
+    QObject::connect(&controller_, &EditorEyedropperController::gradeHslHueSampled, &hls_,
+                     &EditorHlsModel::selectBandAtKernelHue);
+    hls_.setSubmitter(&hls_submitter_);
+    controller_.SetGradeHslNodeId(kGradeA);
+  }
+
+  void ArmHsl() {
+    controller_.setToolAvailable(Tool::GradeHsl, true);
+    ASSERT_TRUE(controller_.arm(Tool::GradeHsl));
+  }
+
+  void PublishHls(const NodeId& grade_id, float u, float v, std::array<float, 3> rgb) {
+    PipelinePointSample sample;
+    sample.stage       = PipelineSampleStage::GradeHlsInput;
+    sample.grade_id    = grade_id;
+    sample.u           = u;
+    sample.v           = v;
+    sample.rgb         = rgb;
+    sample.pixel_count = 25;
+    controller_.sink()->PublishPipelinePointSample(sample);
+    DeliverQueued();
+  }
+
+  /// An ACEScc AP1 value whose kernel hue is @p hue (saturated, value 0.6).
+  static auto RgbOfKernelHue(float hue) -> std::array<float, 3> {
+    const float c = 0.4F;
+    const float x = c * (1.0F - std::abs(std::fmod(hue / 60.0F, 2.0F) - 1.0F));
+    const float m = 0.2F;
+    const int   sector = static_cast<int>(hue / 60.0F) % 6;
+    std::array<float, 3> rgb{};
+    switch (sector) {
+      case 0: rgb = {c, x, 0.0F}; break;
+      case 1: rgb = {x, c, 0.0F}; break;
+      case 2: rgb = {0.0F, c, x}; break;
+      case 3: rgb = {0.0F, x, c}; break;
+      case 4: rgb = {x, 0.0F, c}; break;
+      default: rgb = {c, 0.0F, x}; break;
+    }
+    return {rgb[0] + m, rgb[1] + m, rgb[2] + m};
+  }
+
+  const NodeId       kGradeA{"grade.a"};
+  const NodeId       kGradeB{"grade.b"};
+  EditorHlsModel     hls_;
+  RecordingSubmitter hls_submitter_;
+};
+
+TEST_F(EditorHslEyedropperTest, HslSampleSelectsBandWithoutWrite) {
+  ArmHsl();
+  ASSERT_EQ(hls_.activeHueIndex(), 0);
+  ASSERT_TRUE(controller_.sampleAt(0.25, 0.75));
+  ASSERT_EQ(requests_.size(), 1U);
+  EXPECT_EQ(requests_[0].stage, PipelineSampleStage::GradeHlsInput);
+  EXPECT_EQ(requests_[0].grade_id, kGradeA);
+
+  QSignalSpy hue_sampled(&controller_, &EditorEyedropperController::gradeHslHueSampled);
+  // Kernel hue 37: between Red (10, width 30) and Orange (40, width 21); Orange weighs more.
+  PublishHls(kGradeA, 0.25F, 0.75F, RgbOfKernelHue(37.0F));
+  ASSERT_EQ(hue_sampled.count(), 1);
+  EXPECT_NEAR(hue_sampled.at(0).at(0).toDouble(), 37.0, 1e-3);
+  EXPECT_EQ(hls_.activeHueIndex(), 1);
+  EXPECT_TRUE(hls_submitter_.calls.empty()) << "the eyedropper writes nothing";
+  EXPECT_TRUE(submitter_.calls.empty());
+  EXPECT_TRUE(controller_.owns_left_button()) << "the tool stays armed";
+
+  // A blue point of the next click selects Blue.
+  ASSERT_TRUE(controller_.sampleAt(0.5, 0.5));
+  PublishHls(kGradeA, 0.5F, 0.5F, RgbOfKernelHue(250.0F));
+  EXPECT_EQ(hls_.activeHueIndex(), 5);
+  EXPECT_TRUE(hls_submitter_.calls.empty());
+}
+
+TEST_F(EditorHslEyedropperTest, HslSampleOfAnotherNodeIsNotApplied) {
+  ArmHsl();
+  // A result for another node than the request is dropped.
+  ASSERT_TRUE(controller_.sampleAt(0.5, 0.5));
+  PublishHls(kGradeB, 0.5F, 0.5F, RgbOfKernelHue(250.0F));
+  EXPECT_EQ(hls_.activeHueIndex(), 0);
+
+  // The panel shows another node before the render of the click completes: the tool disarms and
+  // the band of the first node is not selected in the panel of the second node.
+  ASSERT_TRUE(controller_.sampleAt(0.5, 0.5));
+  controller_.SetGradeHslNodeId(kGradeB);
+  EXPECT_FALSE(controller_.owns_left_button());
+  PublishHls(kGradeA, 0.5F, 0.5F, RgbOfKernelHue(250.0F));
+  EXPECT_EQ(hls_.activeHueIndex(), 0);
+  EXPECT_TRUE(hls_submitter_.calls.empty());
+
+  // With no node (no Color Grade), the tool cannot arm.
+  controller_.SetGradeHslNodeId(NodeId{});
+  EXPECT_FALSE(controller_.arm(Tool::GradeHsl));
+}
+
+TEST_F(EditorHslEyedropperTest, AchromaticHslSampleKeepsSelection) {
+  ArmHsl();
+  hls_.selectHueIndex(3);
+  QSignalSpy hue_sampled(&controller_, &EditorEyedropperController::gradeHslHueSampled);
+  QSignalSpy rejected(&controller_, &EditorEyedropperController::sampleRejected);
+  ASSERT_TRUE(controller_.sampleAt(0.5, 0.5));
+  PublishHls(kGradeA, 0.5F, 0.5F, {0.4F, 0.4F, 0.4F});
+  EXPECT_EQ(hue_sampled.count(), 0);
+  EXPECT_EQ(rejected.count(), 1);
+  EXPECT_EQ(hls_.activeHueIndex(), 3);
+
+  ASSERT_TRUE(controller_.sampleAt(0.5, 0.5));
+  PublishHls(kGradeA, 0.5F, 0.5F, {std::numeric_limits<float>::infinity(), 0.4F, 0.2F});
+  EXPECT_EQ(hue_sampled.count(), 0);
+  EXPECT_EQ(rejected.count(), 2);
+  EXPECT_EQ(hls_.activeHueIndex(), 3);
+  EXPECT_TRUE(hls_submitter_.calls.empty());
+  EXPECT_TRUE(controller_.owns_left_button());
 }
 
 }  // namespace

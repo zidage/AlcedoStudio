@@ -370,6 +370,89 @@ TEST_F(VulkanPrimaryGradeTest, OrangeBandChangesOrangePatchAndLeavesBluePatch) {
   EXPECT_GT(blue_texels, 0);
 }
 
+// HSL eyedropper (EY5, #1461): the band that HlsDominantBandIndex gives for the kernel hue of a
+// texel is the band whose Chroma -100 changes that texel the most. This ties the host formula of
+// the eyedropper to the kernel. One texel near Orange, one near Green, one near Blue. The input
+// has 384 rows, so its hue sweep has a step below 1 degree.
+TEST_F(VulkanPrimaryGradeTest, EyedropperBandOfPatchIsTheBandThatChangesThePatchMost) {
+  const auto         input = MakeGradeInput(kWidth, 384);
+  VulkanRenderDevice device;
+
+  // Texels: for each target band the texel of the Develop output, with chroma, whose dominant
+  // band it is and whose kernel hue is nearest to its center. The camera RGB sweep of the input
+  // has no texel at the Green center itself.
+  auto       identity = multi_grade_test::MakeIdentityGradeDocument();
+  const auto base     = RenderVulkan(device, Compile(identity, input), input, identity);
+  const std::array<std::size_t, 3> targets = {1, 3, 5};  // Orange, Green, Blue.
+  std::array<std::size_t, 3>       texels{};
+  std::array<float, 3>             texel_distance;
+  texel_distance.fill(360.0F);
+  for (std::size_t i = 0; i + 3 < base.develop.size(); i += 4) {
+    const float r = base.develop[i];
+    const float g = base.develop[i + 1];
+    const float b = base.develop[i + 2];
+    if (std::max({r, g, b}) - std::min({r, g, b}) < 0.02F) {
+      continue;
+    }
+    const auto hue = HlsHueDegrees(r, g, b);
+    if (!hue.has_value()) {
+      continue;
+    }
+    const auto dominant = static_cast<std::size_t>(
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+    for (std::size_t t = 0; t < targets.size(); ++t) {
+      if (dominant != targets[t]) {
+        continue;
+      }
+      const float d        = std::abs(*hue - kHlsNamedBandHues[dominant]);
+      const float distance = std::min(d, 360.0F - d);
+      if (distance < texel_distance[t]) {
+        texel_distance[t] = distance;
+        texels[t]         = i;
+      }
+    }
+  }
+  for (std::size_t t = 0; t < targets.size(); ++t) {
+    ASSERT_LT(texel_distance[t], 360.0F) << "no texel of band " << targets[t];
+  }
+
+  // Change of each texel by Chroma -100 on each band.
+  std::array<std::array<float, kHlsHueBinCount>, 3> change{};
+  for (std::size_t band = 0; band < kHlsHueBinCount; ++band) {
+    auto  document = multi_grade_test::MakeIdentityGradeDocument();
+    auto& hls      = PrimaryAdjustment<HlsModel>(document, type_ids::Hls());
+    auto  table    = hls.AdjustmentTable();
+    table[band].s  = -0.1F;
+    HlsUpdate update;
+    update.hls_adj_table = table;
+    hls.ApplyUpdate(update);
+    const auto images = RenderVulkan(device, Compile(document, input), input, document);
+    ASSERT_EQ(images.output.size(), base.output.size());
+    for (std::size_t t = 0; t < texels.size(); ++t) {
+      float sum = 0.0F;
+      for (std::size_t c = 0; c < 3; ++c) {
+        sum += std::abs(images.output[texels[t] + c] - base.output[texels[t] + c]);
+      }
+      change[t][band] = sum;
+    }
+  }
+
+  for (std::size_t t = 0; t < texels.size(); ++t) {
+    const std::size_t i   = texels[t];
+    const auto        hue = HlsHueDegrees(base.develop[i], base.develop[i + 1], base.develop[i + 2]);
+    ASSERT_TRUE(hue.has_value());
+    const auto dominant = static_cast<std::size_t>(
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+    SCOPED_TRACE(::testing::Message() << "kernel hue " << *hue << ", band " << dominant);
+    EXPECT_GT(change[t][dominant], 0.0F);
+    for (std::size_t band = 0; band < kHlsHueBinCount; ++band) {
+      if (band != dominant) {
+        EXPECT_GT(change[t][dominant], change[t][band]) << "band " << band;
+      }
+    }
+  }
+}
+
 // A stored HLS of the layout before EY4 with an adjustment keeps its centers through a JSON
 // reload, so the render of the reloaded document equals the render before.
 TEST_F(VulkanPrimaryGradeTest, StoredUniformHlsRendersEqualBeforeAndAfterReload) {

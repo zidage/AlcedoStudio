@@ -30,20 +30,25 @@ namespace alcedo::ui {
  * - DevelopWhiteBalance: samples the camera RGB (`DevelopCameraRgb`), solves the RAW white
  *   balance that makes it neutral (DevelopSolveFunction), and emits
  *   @ref developWhiteBalanceSolved. The White Balance section of the RAW Decode page writes it.
- * - GradeWhiteBalance and GradeHsl: reserved for EY3 and EY5; arm() refuses them.
+ * - GradeHsl (EY5 #1461): samples the HLS input (`GradeHlsInput`) of the Color Grade that holds
+ *   the HSL adjustment of the panel (SetGradeHslNodeId) and emits @ref gradeHslHueSampled with
+ *   the kernel hue of the sample. The Selective Color section selects the band of its model
+ *   with the largest kernel weight at that hue; no document change, no history entry.
+ * - GradeWhiteBalance: reserved for EY3; arm() refuses it.
  *
  * A section reports whether its tool can run now (@ref setToolAvailable: visible, editable, no
  * comparison). An armed tool that becomes unavailable disarms. The session controller disarms the
- * tool on a change of photograph; the workspace disarms it when the crop tool or a mask tool
- * takes the left button.
+ * tool on a change of photograph, and the Color Grade tool on a change of its node; the workspace
+ * disarms it when the crop tool or a mask tool takes the left button.
  *
- * The controller holds no copy of the document: only the armed tool and the pending point. A
- * result is applied only when the armed tool, the stage, and the point still equal the pending
- * request; otherwise it is dropped (a later click, a disarm, or a change of photograph).
+ * The controller holds no copy of the document: only the armed tool, the node of the HSL
+ * adjustment, and the pending point. A result is applied only when the armed tool, the stage,
+ * the node, and the point still equal the pending request; otherwise it is dropped (a later
+ * click, a disarm, a change of node, or a change of photograph).
  *
- * A sample that is not usable (a channel not finite or at or below zero, no solve, a render
- * failure) changes nothing: one log line with the tool, the point, and the reason, and
- * @ref sampleRejected. The tool stays armed.
+ * A sample that is not usable (a channel not finite, a camera RGB channel at or below zero, no
+ * solve, an HLS input with no chroma, a render failure) changes nothing: one log line with the
+ * tool, the point, and the reason, and @ref sampleRejected. The tool stays armed.
  *
  * Thread: the owner thread (the Qt GUI thread). The sink of the requests may be called on any
  * thread; it posts the result to the owner thread.
@@ -111,6 +116,14 @@ class EditorEyedropperController final : public QObject {
   /// sample: the point is a point of another frame.
   void               SetImageIdentity(std::uint64_t image_identity, std::uint64_t session_epoch);
 
+  /// Color Grade that holds the HSL adjustment of the panel (the node of the projected `hls`
+  /// field); empty when the document has none. A change disarms the GradeHsl tool and drops its
+  /// pending sample: the band belongs to another node.
+  void               SetGradeHslNodeId(const alcedo::NodeId& node_id);
+  [[nodiscard]] auto grade_hsl_node_id() const -> const alcedo::NodeId& {
+    return grade_hsl_node_id_;
+  }
+
   /// Receiver of the render results. Thread-safe; it stays valid after this object is destroyed
   /// and then drops what it receives.
   [[nodiscard]] auto sink() const -> std::shared_ptr<alcedo::IPipelinePointSampleSink>;
@@ -120,6 +133,9 @@ class EditorEyedropperController final : public QObject {
   void AvailableToolsChanged();
   /// The RAW white balance eyedropper solved a click: Custom @p cct and @p tint.
   void developWhiteBalanceSolved(double cct, double tint);
+  /// The HSL eyedropper sampled a click: @p hue is the kernel hue (degrees, [0, 360)) of the HLS
+  /// input of the node at the point. The Selective Color section selects its band.
+  void gradeHslHueSampled(double hue);
   /// A click gave no result; nothing changed.
   void sampleRejected(const QString& reason);
 
@@ -129,22 +145,28 @@ class EditorEyedropperController final : public QObject {
   struct PendingSample {
     int                         tool  = None;
     alcedo::PipelineSampleStage stage = alcedo::PipelineSampleStage::DevelopCameraRgb;
-    float                       u     = 0.0F;
-    float                       v     = 0.0F;
+    alcedo::NodeId              grade_id;
+    float                       u = 0.0F;
+    float                       v = 0.0F;
   };
 
   [[nodiscard]] static auto IsKnownTool(int tool) -> bool;
   [[nodiscard]] static auto IsImplementedTool(int tool) -> bool;
-  [[nodiscard]] auto Matches(alcedo::PipelineSampleStage stage, float u, float v) const -> bool;
+  /// The tool has what it needs to request a sample (GradeHsl: a node).
+  [[nodiscard]] auto        CanSample(int tool) const -> bool;
+  [[nodiscard]] auto        Matches(alcedo::PipelineSampleStage stage, const alcedo::NodeId& grade_id,
+                                    float u, float v) const -> bool;
   void               Accept(const alcedo::PipelinePointSample& sample);
   void               AcceptFailure(const alcedo::PipelinePointSampleFailure& failure);
   void               ApplyDevelopWhiteBalance(const alcedo::PipelinePointSample& sample);
+  void               ApplyGradeHsl(const alcedo::PipelinePointSample& sample);
   void               Reject(int tool, float u, float v, const std::string& reason);
 
   std::shared_ptr<Mailbox>     mailbox_;
   SampleFunction               sample_;
   DevelopSolveFunction         develop_solve_;
   std::optional<PendingSample> pending_;
+  alcedo::NodeId               grade_hsl_node_id_;
   int                          active_tool_     = None;
   int                          available_tools_ = 0;
   std::uint64_t                image_identity_  = 0;

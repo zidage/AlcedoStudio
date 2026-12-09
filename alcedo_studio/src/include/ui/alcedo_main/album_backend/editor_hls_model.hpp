@@ -101,6 +101,9 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
 
   /// User swatch click: save current profile, switch bin, load profile (no submit).
   Q_INVOKABLE void                  selectHueIndex(int index);
+  /// The HSL eyedropper (#1461): select the band of the model with the largest kernel weight at
+  /// the kernel hue @p hue (degrees), as @ref selectHueIndex does. The stored HLS does not change.
+  Q_INVOKABLE void                  selectBandAtKernelHue(double hue);
 
   Q_INVOKABLE void                  beginHueShiftDrag();
   Q_INVOKABLE void                  updateHueShiftDrag(double value);

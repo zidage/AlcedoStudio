@@ -201,6 +201,14 @@ auto EditorHlsModel::hueMapReadout(double position) const -> QVariantMap {
 
 void EditorHlsModel::selectHueIndex(int index) { setActiveHueIndex(index); }
 
+void EditorHlsModel::selectBandAtKernelHue(double hue) {
+  if (!std::isfinite(hue)) {
+    return;
+  }
+  setActiveHueIndex(
+      alcedo::HlsDominantBandIndex(static_cast<float>(hue), bandCenters_, hueRangeTable_));
+}
+
 void EditorHlsModel::beginHueShiftDrag() { beginDrag(DragTarget::HueShift); }
 
 void EditorHlsModel::updateHueShiftDrag(double value) {

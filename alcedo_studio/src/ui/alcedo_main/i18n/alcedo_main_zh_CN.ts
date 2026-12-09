@@ -4687,6 +4687,11 @@ Original source files on disk will be kept.</source>
         <translation>选择性色彩</translation>
     </message>
     <message>
+        <location line="+12"/>
+        <source>HSL Eyedropper</source>
+        <translation>HSL 吸管</translation>
+    </message>
+    <message>
         <source>Red</source>
         <translation>红色</translation>
     </message>
