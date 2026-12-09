@@ -6298,12 +6298,17 @@ Refresh the library afterwards; they are listed under the User category. Import 
 <context>
     <name>EditorWhiteBalanceSection</name>
     <message>
-        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+45"/>
+        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+80"/>
         <source>White Balance</source>
         <translation>白平衡</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+18"/>
+        <source>White Balance Eyedropper</source>
+        <translation>白平衡吸管</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>As Shot</source>
         <translation>按拍摄参数</translation>
     </message>

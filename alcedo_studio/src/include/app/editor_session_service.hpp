@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -35,6 +36,7 @@
 #include "app/editor_session_render_controller.hpp"
 #include "app/editor_session_request_ids.hpp"
 #include "app/editor_session_types.hpp"
+#include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/input/ai_denoise_error.hpp"
 #include "edit/mask/mask_asset.hpp"
@@ -910,6 +912,18 @@ class IEditorSessionBackend {
       -> EditorSessionResult {
     return RejectComparison("The pipeline point sample is not supported by this backend");
   }
+  /**
+   * @brief The Custom Temperature and Tint of the RAW white balance that make the camera RGB
+   *        sample @p camera_rgb neutral (RAW white balance eyedropper, issue #1458).
+   *
+   * Reads the Develop node of @ref pipeline_document and runs
+   * SolveDevelopWhiteBalanceForCameraNeutral. Writes nothing. GUI thread.
+   * @return None with @p error set when no document is loaded, for a raster image
+   *         (kRasterRawWhiteBalanceError), and when the solve gives no white.
+   */
+  [[nodiscard]] auto SolveDevelopWhiteBalanceForCameraNeutral(
+      const std::array<double, 3>& camera_rgb, std::string* error) const
+      -> std::optional<WhiteBalanceTemperatureTint>;
   /// Published state of the coverage preview. Any thread.
   [[nodiscard]] virtual auto mask_coverage_preview_state() const -> EditorMaskCoveragePreviewState {
     return {};

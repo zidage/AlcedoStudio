@@ -73,6 +73,18 @@ Item {
     readonly property bool aiMaskOwnsLeftButton: !!(aiMaskTool && aiMaskTool.ownsLeftButton)
     readonly property bool maskOwnsLeftButton: !!(maskCreation && maskCreation.ownsLeftButton)
                                                || aiMaskOwnsLeftButton
+    // An armed eyedropper (#1458) takes the left button: a click samples the photograph. The
+    // middle button, the wheel, and the pinch keep pan and zoom.
+    readonly property var eyedropper: editorSession ? editorSession.eyedropper : null
+    readonly property bool eyedropperOwnsLeftButton: !!(eyedropper && eyedropper.ownsLeftButton)
+    // A tool owns the left button: no left-button pan and no double-click zoom.
+    readonly property bool toolOwnsLeftButton: maskOwnsLeftButton || eyedropperOwnsLeftButton
+
+    // The crop tool and a mask tool take the left button from the eyedropper.
+    onMaskOwnsLeftButtonChanged: {
+        if (maskOwnsLeftButton && eyedropper)
+            eyedropper.disarm()
+    }
     property var comparison: appModules.editorComparison
     readonly property bool comparisonActive: !!(comparison && comparison.active)
     // The viewport draws the pair in its photo slots (#1326 step 3).
@@ -566,8 +578,11 @@ Item {
                         // BitmapCursor marks the Crop rotate zones: EditorOverlayItem
                         // shows that bitmap cursor, so it is not applied here.
                         // The AI Mask tool draws its own cursor in aiMaskInputOverlay.
+                        // An armed eyedropper shows a cross.
                         cursorShape: root.aiMaskOwnsLeftButton
                                      ? Qt.BlankCursor
+                                     : root.eyedropperOwnsLeftButton
+                                     ? Qt.CrossCursor
                                      : (editorInteraction.hasCustomCursor
                                         && editorInteraction.cursorShape !== Qt.BitmapCursor
                                         ? editorInteraction.cursorShape
@@ -606,6 +621,9 @@ Item {
                         property bool _pressed: false
                         property bool _maskStream: false
                         property bool _aiMaskStream: false
+                        // Left press of an armed eyedropper: the release samples the press point.
+                        property bool _eyedropperPress: false
+                        property point _eyedropperPoint: Qt.point(0, 0)
                         property bool _canceled: false
                         property real _lastX: 0
                         property real _lastY: 0
@@ -641,7 +659,13 @@ Item {
                             _offset = viewportSlot.interactionOffset(point.position.x,
                                                                      point.position.y)
                             _aiMaskStream = false
-                            if (_activeButton === Qt.LeftButton
+                            _eyedropperPress = false
+                            if (_activeButton === Qt.LeftButton && root.eyedropperOwnsLeftButton) {
+                                _eyedropperPress = true
+                                _maskStream = false
+                                _eyedropperPoint = Qt.point(point.position.x - _offset.x,
+                                                            point.position.y - _offset.y)
+                            } else if (_activeButton === Qt.LeftButton
                                     && root.aiMaskOwnsLeftButton
                                     && root.aiMaskTool.handlePress(
                                            point.position.x, point.position.y, _activeButton)) {
@@ -664,7 +688,15 @@ Item {
                         function finishMaskOrPan() {
                             var x = finishX()
                             var y = finishY()
-                            if (_aiMaskStream && root.aiMaskTool) {
+                            if (_eyedropperPress) {
+                                // A point outside the photograph requests nothing.
+                                const p = _eyedropperPoint
+                                if (!_canceled && root.eyedropper
+                                        && editorInteraction.isItemPointInsideImage(p.x, p.y)) {
+                                    const uv = editorInteraction.itemPointToImageUv(p.x, p.y)
+                                    root.eyedropper.sampleAt(uv.x, uv.y)
+                                }
+                            } else if (_aiMaskStream && root.aiMaskTool) {
                                 if (_canceled)
                                     root.aiMaskTool.cancelPointer()
                                 else
@@ -681,6 +713,7 @@ Item {
                             _pressed = false
                             _maskStream = false
                             _aiMaskStream = false
+                            _eyedropperPress = false
                             _canceled = false
                             _haveLastItemPos = false
                         }
@@ -710,6 +743,10 @@ Item {
                             }
                             if (point.pressedButtons !== 0) {
                                 rememberItemPos(point.position.x, point.position.y)
+                            }
+                            if (_eyedropperPress) {
+                                // The tool owns the left button: a drag does not pan.
+                                return
                             }
                             if (_aiMaskStream && root.aiMaskTool) {
                                 root.aiMaskTool.handleMove(
@@ -751,7 +788,7 @@ Item {
                         id: viewportPanDrag
                         enabled: root.viewportInputEnabled
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.TouchScreen | PointerDevice.Stylus
-                        acceptedButtons: root.maskOwnsLeftButton
+                        acceptedButtons: root.toolOwnsLeftButton
                                          ? Qt.MiddleButton
                                          : (Qt.LeftButton | Qt.MiddleButton)
                         target: null
@@ -881,7 +918,7 @@ Item {
                     TapHandler {
                         id: viewportDoubleTap
                         objectName: "editorViewportDoubleTap"
-                        enabled: root.viewportInputEnabled && !root.maskOwnsLeftButton
+                        enabled: root.viewportInputEnabled && !root.toolOwnsLeftButton
                         acceptedButtons: Qt.LeftButton
                         gesturePolicy: TapHandler.DragThreshold
                         onDoubleTapped: function (eventPoint) {
@@ -1366,6 +1403,25 @@ Item {
         commandId: "comparison.close"
         activeScope: root.comparisonActive ? "editor.comparison" : ""
         onActivated: root.comparison.close()
+    }
+
+    // The eyedropper (#1458): Escape disarms it from anywhere in the editor, and the crop tool
+    // takes the left button from it. A comparison and a mask edit have their own Escape; the
+    // tool is never armed with them.
+    Shortcut {
+        objectName: "eyedropperDisarmShortcut"
+        sequence: "Escape"
+        enabled: root.eyedropperOwnsLeftButton && !root.comparisonActive
+                 && !root.maskEditScopeActive
+        onActivated: root.eyedropper.disarm()
+    }
+
+    Connections {
+        target: editorInteraction
+        function onCropToolChanged() {
+            if (editorInteraction.cropToolEnabled && root.eyedropper)
+                root.eyedropper.disarm()
+        }
     }
 
     // Geometry: Enter / numpad Enter leaves the panel for Tone. Lives on the

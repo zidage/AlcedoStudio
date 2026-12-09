@@ -156,6 +156,38 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   connect(curve_histogram_controller_.get(), &EditorCurveHistogramController::InputMapChanged,
           color_probe_.get(),
           [this]() { color_probe_->SetCurveInputMap(curve_histogram_controller_->input_map()); });
+  // The eyedroppers (#1458) sample the pipeline through the session backend of the moment. A
+  // change of photograph disarms the armed tool: its point is a point of another frame.
+  eyedropper_ = std::make_unique<EditorEyedropperController>(this);
+  eyedropper_->SetSampleFunction(
+      [this](const alcedo::PipelinePointSampleRequest& request, std::string* error) {
+        if (!session_backend_) {
+          *error = "no editor session";
+          return false;
+        }
+        const auto result = session_backend_->SamplePipelinePoint(
+            request.stage, request.grade_id, request.u, request.v, request.sink);
+        if (result.kind == alcedo::EditorSessionResultKind::Rejected ||
+            result.kind == alcedo::EditorSessionResultKind::Failed) {
+          *error = result.message;
+          return false;
+        }
+        return true;
+      });
+  eyedropper_->SetDevelopSolveFunction(
+      [this](const std::array<double, 3>& camera_rgb,
+             std::string* error) -> std::optional<alcedo::WhiteBalanceTemperatureTint> {
+        if (!session_backend_) {
+          *error = "no editor session";
+          return std::nullopt;
+        }
+        return session_backend_->SolveDevelopWhiteBalanceForCameraNeutral(camera_rgb, error);
+      });
+  connect(scope_controller_.get(), &EditorScopeController::ImageIdentityChanged, eyedropper_.get(),
+          [this]() {
+            eyedropper_->SetImageIdentity(scope_controller_->image_identity(),
+                                          scope_controller_->session_epoch());
+          });
   mask_creation_    = std::make_unique<EditorMaskCreationAdapter>(this);
   connect(mask_creation_.get(), &EditorMaskCreationAdapter::maskCreationChanged, this,
           &EditorSessionController::SyncMaskAdjustmentPanel);

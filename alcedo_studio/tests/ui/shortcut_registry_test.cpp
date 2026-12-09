@@ -205,6 +205,23 @@ TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
             QLatin1String(shortcut_id::kEditorToggleColorProbe));
 }
 
+// The white balance eyedropper takes W (#1458). Before it, no scope bound W, so registration
+// reports no conflict and W stays free outside the editor workspace.
+TEST_F(ShortcutRegistryTest, WhiteBalanceEyedropperTakesW) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  EXPECT_EQ(registry->commandIdForKey(QLatin1String(shortcut_scope::kWorkspaceEditor), Qt::Key_W,
+                                      Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorWhiteBalanceEyedropper));
+  for (const char* scope : {shortcut_scope::kWorkspaceLibrary, shortcut_scope::kEditorMaskEdit,
+                            shortcut_scope::kEditorComparison, shortcut_scope::kEditorFilmstrip,
+                            shortcut_scope::kEditorVersions, shortcut_scope::kEditorLut,
+                            shortcut_scope::kEditorNodes, shortcut_scope::kApplication}) {
+    EXPECT_EQ(registry->commandIdForKey(QLatin1String(scope), Qt::Key_W, Qt::NoModifier), QString())
+        << scope;
+  }
+}
+
 // The key caps of a binding: one entry per key, modifiers first, in native text (#1404).
 TEST_F(ShortcutRegistryTest, KeyCapsSplitTheFirstBindingIntoKeys) {
   auto registry = MakeRegistry();

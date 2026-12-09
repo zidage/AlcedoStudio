@@ -1,0 +1,36 @@
+<!--
+Phosphor Icons: eyedropper (regular)
+Source: https://github.com/phosphor-icons/core/blob/main/raw/regular/eyedropper.svg
+Provided by the user on 2026-12-09. Normalized to a 24 x 24 viewBox (coordinates scaled by
+24/256) and a white fill; path geometry unchanged. A filled outline icon: it has no stroke.
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="white"
+>
+  <path d="M21 6.309a3.355 3.355 0 0 0-1.056-2.406c-1.312-1.245-3.442-1.198-4.746 0.106L13.388 5.831a2.25 2.25 0 0 0-3.107 0.072l-0.844 0.844a1.5 1.5 0 0 0 0 2.123l0.188 0.193-4.781 4.781a3.727 3.727 0 0 0-0.987 3.562l-0.75 1.726A1.282 1.282 0 0 0 3.375 20.559a1.492 1.492 0 0 0 1.66 0.314L6.678 20.156a3.74 3.74 0 0 0 3.474-1.008l4.781-4.781 0.193 0.193a1.5 1.5 0 0 0 2.121 0l0.844-0.844a2.25 2.25 0 0 0 0.069-3.111l1.852-1.863A3.352 3.352 0 0 0 21 6.309ZM9.094 18.094a2.25 2.25 0 0 1-2.25 0.562 0.75 0.75 0 0 0-0.52 0.029l-1.697 0.742L5.344 17.757a0.75 0.75 0 0 0 0.023-0.539A2.239 2.239 0 0 1 5.906 14.906l4.781-4.781 3.182 3.188ZM18.95 7.688l-2.378 2.393a0.75 0.75 0 0 0 0 1.059l0.458 0.458a0.75 0.75 0 0 1 0 1.061l-0.844 0.844L10.5 7.806l0.844-0.844a0.75 0.75 0 0 1 1.06 0l0.458 0.458a0.75 0.75 0 0 0 1.062 0l2.338-2.352c0.732-0.733 1.922-0.767 2.652-0.076a1.875 1.875 0 0 1 0.037 2.691Z" />
+</svg>

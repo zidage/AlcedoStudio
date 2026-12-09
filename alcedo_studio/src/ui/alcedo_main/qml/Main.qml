@@ -1119,6 +1119,21 @@ ApplicationWindow {
         onActivated: root.editorColorProbe.enabled = !root.editorColorProbe.enabled
     }
 
+    // W arms and disarms the white balance eyedropper of the shown page (#1458): its section
+    // reports the tool available while it is shown and editable.
+    readonly property var editorEyedropper: appModules.editorSession
+                                            ? appModules.editorSession.eyedropper : null
+
+    RegisteredShortcut {
+        objectName: "editorWhiteBalanceEyedropperShortcut"
+        commandId: "editor.whiteBalanceEyedropper"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorEyedropper !== null
+                        && root.editorEyedropper.whiteBalanceAvailable === true
+        onActivated: root.editorEyedropper.toggleWhiteBalance()
+    }
+
     // ── Accelerator preparation overlay ───────────────────────────────
     AcceleratorPreparationOverlay {
         visible: appModules.project.acceleratorPreparing

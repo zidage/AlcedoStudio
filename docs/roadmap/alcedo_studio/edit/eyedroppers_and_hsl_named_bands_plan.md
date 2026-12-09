@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: EY1 complete (2026-12-09). EY2 to EY5 planned.
+Status: EY1 complete (2026-12-09). EY2 implemented (2026-12-09), application check open. EY3 to EY5 planned.
 
 Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
 [#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
@@ -399,7 +399,7 @@ Rules:
 | Phase | Result | Main modules | Dependency | Expected diff | Status |
 | --- | --- | --- | --- | ---: | --- |
 | EY1 | Pipeline point sample of the three stages | Grade executor, plan executor, Vulkan grade kernels, scheduler, session service | None | 1100 to 1500 | complete |
-| EY2 | Eyedropper tool and RAW white balance eyedropper | Develop color transform, eyedropper controller, viewport input, RAW Decode page | EY1 | 900 to 1300 | planned |
+| EY2 | Eyedropper tool and RAW white balance eyedropper | Develop color transform, eyedropper controller, viewport input, RAW Decode page | EY1 | 900 to 1300 | implemented; application check open |
 | EY3 | Color Grade white balance eyedropper | Eyedropper controller, Look page | EY2 | 350 to 550 | planned |
 | EY4 | Named HSL bands with Orange | HLS model, catalog, projection, HLS panel model, Look page | None | 1100 to 1600 | planned |
 | EY5 | HSL eyedropper of the Color Grade node | HLS model functions, eyedropper controller, Look page | EY2, EY4 | 350 to 600 | planned |
@@ -682,12 +682,103 @@ A click on the photograph sets Custom, Temperature, and Tint so that the point i
 
 **Exit criteria.**
 
-- [ ] The named tests pass.
+- [x] The named tests pass.
 - [ ] Step 7 has a recorded result with the file name of the test photograph left out (sample RAW
       files are not public).
 - [ ] Undo after a click restores the earlier mode, Temperature, and Tint in one step.
 
-**Completion record.** Empty.
+**Completion record.**
+
+```text
+Phase / date / status: EY2 / 2026-12-09 / implemented; the application check (step 7, Undo)
+  is open
+Source revision and branch: d9299fb68 (EY1, branch feature/pipeline-point-sample),
+  branch feature/raw-white-balance-eyedropper
+Actual changed modules: edit/graph (develop_color_transform, develop_node_model: the raster
+  refusal text as kRasterRawWhiteBalanceError), app (IEditorSessionBackend::
+  SolveDevelopWhiteBalanceForCameraNeutral), album backend (new EditorEyedropperController,
+  EditorColorTempModel, EditorSessionController, QML type registration), shortcut registry,
+  QML (EditorWhiteBalanceSection, EditorWorkspace, IconActionButton, Main), icon
+  panel_icons/eyedropper.svg and resource.qrc, zh_CN catalog, DESIGN.md (icon approval,
+  Eyedropper section)
+Implemented behavior: as planned, with these choices:
+  - The shared solve: SolveDevelopWhiteBalanceForCameraNeutral(payload, neutral) runs
+    ResolveDevelopColorTransform in As Shot mode with the neutral in place of the as-shot
+    neutral of the profile; SolveDevelopAsShotWhiteBalance runs the same function with the
+    neutral of the profile. So both have the scan and bisection of SolveAsShotWhiteXY and the
+    effective profile (DCP, AnalogBalance, CameraCalibration). "No root" is read as "no CCT of
+    the scan gives a valid white": a white outside the ranges gives the nearest values of the
+    scan, limited to the ranges (2.3), as As Shot does. A channel that is not finite or not
+    positive gives no value (the as-shot path would use cam_mul instead).
+  - The solve is a non-virtual function of IEditorSessionBackend that reads pipeline_document()
+    (the document the GUI reads), so it runs on the GUI thread and test fakes inherit it.
+  - Availability: each section calls setToolAvailable(tool, shown && editable && no
+    comparison); an armed tool that becomes unavailable disarms. This covers the other page,
+    a raster photograph (section hidden), canEdit false, and a comparison. The controller
+    disarms on a change of photograph (SetImageIdentity from the scope controller's
+    ImageIdentityChanged); the workspace disarms it when the crop tool or a mask tool takes
+    the left button. Escape is a workspace Shortcut while armed.
+  - W: command editor.whiteBalanceEyedropper (workspace.editor); registry check: no scope had W
+    (ShortcutRegistryTest.WhiteBalanceEyedropperTakesW). It calls toggleWhiteBalance(), which
+    arms the white balance tool of the shown page (RAW now; Color Grade in EY3).
+  - The click samples the press point at release; a drag does not pan; a point outside the
+    photograph requests nothing. IconActionButton got toolTipCommandId for the key caps of
+    the tooltip (other buttons unchanged).
+  - A sample that is not usable logs one Info line (alcedo.editor: tool, point, reason) and
+    emits sampleRejected; nothing is shown.
+Explicitly unimplemented items: GradeWhiteBalance and GradeHsl are enum values that arm()
+  refuses (EY3, EY5).
+Primary success call chain:
+  EditorWorkspace.qml viewportPointer press (eyedropperOwnsLeftButton) -> release:
+  editorInteraction.itemPointToImageUv -> EditorEyedropperController::sampleAt (pending
+  point) -> EditorSessionService::SamplePipelinePoint(DevelopCameraRgb) -> EY1 render ->
+  Mailbox::PublishPipelinePointSample (render thread) -> queued Accept (tool, stage, point
+  equal the pending request) -> ApplyDevelopWhiteBalance: neutral = rgb / g ->
+  IEditorSessionBackend::SolveDevelopWhiteBalanceForCameraNeutral -> signal
+  developWhiteBalanceSolved -> EditorWhiteBalanceSection Connections ->
+  EditorColorTempModel::applyTemperatureAndTint -> interactive write, settled write
+  (DevelopColorTemperatureUpdate{custom, cct, tint}) -> one history entry
+Primary failure and restore call chain:
+  channel not finite or <= 0, solve without value, raster document, render failure
+  (PublishPipelinePointSampleFailure), refused request -> Reject: log line, sampleRejected;
+  no model call; the tool stays armed. A later click, a disarm, or a photograph change drops
+  the pending point, so a late result is not applied. Undo: the one history entry restores
+  mode, Temperature, and Tint (application check open).
+Build and test commands with exit codes (PowerShell, vcpkg debug bin on PATH):
+  cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4 --target
+    GpuDagModelGraphTest EditorEyedropperControllerTest EditorLookModelTest
+    ShortcutRegistryTest alcedo_main   (exit 0)
+  cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4 --target
+    SimplifiedChineseCatalogTest EditorRawDecodePanelQmlTest EditorOverlayInteractionTest
+    EditorSessionControllerPhase5ATest   (exit 0)
+  ctest --test-dir build/debug -j 1 -R "EditorEyedropperControllerTest|ShortcutRegistryTest|
+    EditorLookModelTest|GpuDagModelGraphTest\.GradeCat02"   (exit 0: 59/59)
+  ctest --test-dir build/debug -j 1 -R "GpuDagModelGraphTest\.GpuDagModelGraph\.(Solve|
+    DevelopColorTransform|BindDevelop|RawWhiteBalance|XyzToCamera|BindRgb|DefaultPipeline|
+    BindImported)"   (exit 0: 24/24)
+  ctest --test-dir build/debug -j 1 -R "SimplifiedChineseCatalogTest|
+    EditorRawDecodePanelQmlTest|EditorOverlayInteractionTest|
+    EditorSessionControllerPhase5ATest"   (exit 8: 115/116)
+Discovered / passed / failed / skipped counts: 199 / 198 / 1 / 0. The failure is
+  SimplifiedChineseCatalogTest.CatalogContainsTheAuditedTargetContextAndMessageCounts, open
+  issue #1380 (AdjustmentTransferDialog 8 vs 7, CollectionsPanel 39 vs 36, before this
+  phase); this phase adds one message and raises the audited White Balance count to 6 and
+  the total to 332, so the catalog total is 336 and the test reports the same two contexts.
+Named tests: SolveForAsShotNeutralEqualsAsShotTemperatureAndTint,
+  SolvedWhiteBalanceMapsTheSampledCameraRgbToEqualAp1Channels (camera RGB of known whites at
+  3200, 5000, and 7500 K under the dual-illuminant profile and a DCP: the solve returns the
+  white within 1 K and 0.1 tint, and the AP1 channels are equal within 1e-3),
+  SolveReturnsNoValueForNeutralWithoutRoot, ApplyTemperatureAndTintSwitchesToCustomAndSettlesOnce,
+  ArmedToolOwnsLeftButtonAndDisarmReleasesIt, SampleForAnotherPointIsNotApplied,
+  SampleWithNonPositiveChannelIsRejectedAndKeepsTheModel, PhotographChangeDisarmsTheTool,
+  ClickSamplesTheCameraRgbAndAppliesTheSolvedWhite, ClickOutsideThePhotographRequestsNothing:
+  PASS
+Manual verification: not done; the agent does not drive the GUI. Step 7 and the Undo check
+  need the user in the application.
+Evidence path: build/tmp/eyedropper_ey2/ (removed after the phase)
+Remaining defects or unavailable platforms: macOS (MoltenVK) not run; issue #1380.
+Changed lines: about 1280 added and 20 removed, of which about 440 are tests.
+```
 
 ### EY3: Color Grade white balance eyedropper
 

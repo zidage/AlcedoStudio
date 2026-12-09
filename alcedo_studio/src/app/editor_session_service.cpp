@@ -3758,6 +3758,31 @@ auto EditorSessionService::HideCurveInputHistogram() -> EditorSessionResult {
   return result;
 }
 
+auto IEditorSessionBackend::SolveDevelopWhiteBalanceForCameraNeutral(
+    const std::array<double, 3>& camera_rgb, std::string* error) const
+    -> std::optional<WhiteBalanceTemperatureTint> {
+  const auto fail = [error](std::string_view text) -> std::optional<WhiteBalanceTemperatureTint> {
+    if (error != nullptr) {
+      *error = std::string(text);
+    }
+    return std::nullopt;
+  };
+  const auto  document = pipeline_document();
+  const auto* develop  = document != nullptr ? document->Develop() : nullptr;
+  if (develop == nullptr) {
+    return fail("The RAW white balance solve requires an open photograph");
+  }
+  const auto& payload = develop->Params().Params();
+  if (payload.input.has_value()) {
+    return fail(kRasterRawWhiteBalanceError);
+  }
+  auto white = alcedo::SolveDevelopWhiteBalanceForCameraNeutral(payload, camera_rgb);
+  if (!white.has_value()) {
+    return fail("No white balance makes the sample neutral");
+  }
+  return white;
+}
+
 auto EditorSessionService::SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id,
                                                float u, float v,
                                                std::shared_ptr<IPipelinePointSampleSink> sink)

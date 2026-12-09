@@ -164,6 +164,10 @@ width normalized to 1.5) was approved by the user on 2026-10-01.
 The Project Maintenance icon `panel_icons/database-cog.svg` (Tabler `database-cog`,
 white source stroke normalized to 1.5) was approved by the user on 2026-11-09.
 Its path geometry is unchanged; its source URL and MIT license are recorded in the asset.
+The eyedropper icon `panel_icons/eyedropper.svg` (Phosphor Icons `eyedropper`, regular, MIT)
+was provided and approved by the user on 2026-12-09. It is a filled outline icon: the source
+coordinates are scaled by 24/256 to the 24 x 24 viewBox and the fill is white; it has no stroke,
+so the 1.5 px stroke rule does not apply. Its path geometry is unchanged.
 
 ### Text truncation policy
 
@@ -968,6 +972,21 @@ markers leave and enter; the plot under them is not painted again.
 | Vectorscope | Live: a dashed guide from the center and a 4 px dot filled with the sample color under the live ring. Pin: its badge. The markers are clipped to the plot square, so at 2× a sample past the middle half is cut off like a target. A pin outside the frame is at 45 percent opacity |
 | Tone Curve (`PlotProbeLayer`) | The samples' values at the input of the Curve (the curve input map of the Tone Curve histogram), so markers show only while the histogram is on. RGB curve: an R, G, and B dot on the curve at each channel's input; a channel curve: one dot, whose input is the output of the RGB curve. 3.2 px dots as on the scopes. The live sample adds 1 px dashed guides (2 px on, 3 px off) in the channel color at 60 percent alpha from the dot down to the X axis and across to the Y axis; a pin has its badge beside the highest dot. The In / Out readout shows the pointer while it is over the plot, else the live sample or the last pin: one row per dot, the values in the channel color |
 | Comparison | One image UV samples side A and side B. A scope card marks the values of its A/B side; the Navigator shows side A, and the Tone Curve the document of the editor. Side by side, each half of the viewport draws the markers with the values of its side; with a divider, a marker shows the side it lies on. The readout row shows both sides in each chip: the side name (`fontSizeMicro`, `fontWeightStrong`, `textMutedColor`) before each swatch and its codes, side A first. A side whose point is outside its frame is at 50 percent opacity |
+
+### Eyedropper
+
+An eyedropper (#1323) reads the pipeline value that its adjustment reads, not the display frame
+of the color probe. The tools are `EditorEyedropperController` (`editorSession.eyedropper`); one is
+armed at a time.
+
+| Item | Rule |
+| --- | --- |
+| Button | Compact `IconActionButton` in the section header (`headerActions`), `panel_icons/eyedropper.svg`, no text. Armed: `selectedOutline`, no accent. A click arms or disarms the tool and does not fold the section. Tooltip: the tool name and the key caps of its command (`toolTipCommandId`) |
+| Disabled | The section cannot be edited (`canEdit`), a comparison is open, or (RAW white balance) the photograph is a raster image, where the section is hidden |
+| Armed | Cross cursor over the photograph. A left click samples the press point and applies the result; the tool stays armed. Left drag does not pan and a double click does not toggle zoom; the middle button, the wheel, and the pinch pan and zoom. The color probe keeps its live sample |
+| Disarm | A second click on the button, `Escape`, `W` for a white balance tool, another photograph, a hidden section (another page), the crop tool or a mask tool taking the left button, a comparison |
+| Unusable sample | Nothing changes and nothing is shown; the log has one line with the tool, the point, and the reason |
+| RAW white balance | White Balance section of the RAW Decode page. A click sets Custom with the Temperature and Tint that make the camera RGB of the point neutral, in one history entry |
 
 ### Search palette
 

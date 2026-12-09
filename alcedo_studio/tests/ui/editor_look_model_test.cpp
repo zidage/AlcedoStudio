@@ -16,6 +16,7 @@
 #include <QVariantList>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -145,6 +146,46 @@ TEST(EditorLookModelTest, ColorTempResetRestoresAsShotAndCommits) {
   EXPECT_NEAR(model.cct(), 5000.0, 1e-3);
   EXPECT_NEAR(model.tint(), -10.0, 1e-3);
   EXPECT_EQ(sub.settledCount(), 1);
+}
+
+TEST(EditorLookModelTest, ApplyTemperatureAndTintSwitchesToCustomAndSettlesOnce) {
+  RecordingSubmitter   sub;
+  EditorColorTempModel model;
+  model.setSubmitter(&sub);
+  model.setAsShotCct(5600.0);
+  model.setAsShotTint(5.0);
+  model.loadFromParams(QStringLiteral("as_shot"), 5600.0, 5.0, true);
+
+  // The eyedropper result (#1458): both values in one write sequence, one settled write.
+  model.applyTemperatureAndTint(3200.0, -24.0);
+  EXPECT_EQ(model.modeIndex(), 1);
+  EXPECT_NEAR(model.cct(), 3200.0, 1e-3);
+  EXPECT_NEAR(model.tint(), -24.0, 1e-3);
+  EXPECT_EQ(sub.interactiveCount(), 1);
+  EXPECT_EQ(sub.settledCount(), 1);
+  const auto* update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->wb_mode, std::optional<std::string>("custom"));
+  EXPECT_EQ(update->custom_cct, std::optional<float>(3200.0F));
+  EXPECT_EQ(update->custom_tint, std::optional<float>(-24.0F));
+  EXPECT_EQ(update->as_shot_cct, std::optional<float>(5600.0F)) << "the as-shot values stay";
+  EXPECT_EQ(update->as_shot_tint, std::optional<float>(5.0F));
+
+  // A result outside the ranges is limited by the write (2000 to 15000 K, Tint -150 to 150).
+  sub.calls.clear();
+  model.applyTemperatureAndTint(40000.0, -400.0);
+  update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->custom_cct, std::optional<float>(15000.0F));
+  EXPECT_EQ(update->custom_tint, std::optional<float>(-150.0F));
+  EXPECT_EQ(sub.settledCount(), 1);
+
+  // An open slider drag keeps its sequence; the result is ignored.
+  sub.calls.clear();
+  model.beginTintDrag();
+  model.applyTemperatureAndTint(3000.0, 0.0);
+  EXPECT_TRUE(sub.calls.empty());
+  model.finishTintDrag();
 }
 
 TEST(EditorLookModelTest, ColorTempLoadOnlyDoesNotSubmit) {
