@@ -248,10 +248,12 @@ TEST(EditorAdjustmentSnapshotQmlTest, ToneExposureAndContrastResetToZeroNotProdu
 
 TEST(EditorAdjustmentSnapshotQmlTest, LookHlsLoadsCatalogUiValuesAndRanges) {
   // The Model stores lightness and chroma divided by the panel scale.
+  // A stored HLS of the layout before EY4 with an adjustment: the panel keeps its centers.
   alcedo::EditorPanelHlsValue hls;
   hls.hls_adj_table[2] = alcedo::HlsVec3{12.0f, 0.02f, -0.04f};
-  hls.h_range_table.fill(45.0f);
-  hls.h_range_table[2] = 60.0f;
+  hls.bands = alcedo::HlsPanelBands{alcedo::HlsBandLayout::Uniform, alcedo::kHlsUniformBandHues,
+                                    alcedo::kHlsUniformBandWidths};
+  hls.bands.widths[2]  = 60.0f;
   hls.target_hls       = alcedo::HlsVec3{90.0f, 0.5f, 0.5f};
   alcedo::EditorPanelProjection projection;
   projection.session_generation = 1;
@@ -270,6 +272,9 @@ TEST(EditorAdjustmentSnapshotQmlTest, LookHlsLoadsCatalogUiValuesAndRanges) {
   EXPECT_NEAR(model->property("hueShift").toDouble(), 12.0, 1.0e-4);
   EXPECT_NEAR(model->property("lightness").toDouble(), 20.0, 1.0e-4);
   EXPECT_NEAR(model->property("chroma").toDouble(), -40.0, 1.0e-4);
+  EXPECT_NEAR(model->property("hueSmoothness").toDouble(), 60.0, 1.0e-4);
+  EXPECT_FALSE(model->property("namedLayout").toBool());
+  EXPECT_DOUBLE_EQ(model->property("targetHue").toDouble(), 90.0);
   EXPECT_EQ(session.submitCount(), 0);
 
   // The slider ranges come from the catalog in UI units.
@@ -379,8 +384,10 @@ TEST(EditorAdjustmentSnapshotQmlTest, ExpandedCardsHoldTheirWholeContent) {
   EXPECT_GT(checked, 5);
 }
 
-// #922: the Selective Color rails show the selected hue: Hue Shift its hue band, Lightness dark
-// to light, Chroma grey to full color. A new hue selection recolors them.
+// #922, EY4 (#1460): the Selective Color rails show the selected band. Each rail stop is the band
+// color after the kernel adjustment for that slider value (EditorHlsModel rails): the center stop
+// of a neutral band is its swatch color, Lightness runs dark to light, Chroma grey to full color.
+// A new band selection recolors them.
 TEST(EditorAdjustmentSnapshotQmlTest, LookHlsRailsFollowTheSelectedHue) {
   SnapshotSession              session(QVariantMap{}, 1);
   AdjustmentSnapshotQmlHarness harness(&session);
@@ -400,31 +407,33 @@ TEST(EditorAdjustmentSnapshotQmlTest, LookHlsRailsFollowTheSelectedHue) {
     EXPECT_FALSE(expression.hasError()) << expression.error().toString().toStdString();
     return color.value<QColor>();
   };
-  const auto hsl = [](double hue, double saturation, double lightness) {
-    return QColor::fromHslF(static_cast<float>(hue / 360.0), static_cast<float>(saturation),
-                            static_cast<float>(lightness));
-  };
   const auto expect_near = [](const QColor& actual, const QColor& expected, const char* what) {
     EXPECT_NEAR(actual.redF(), expected.redF(), 0.01) << what;
     EXPECT_NEAR(actual.greenF(), expected.greenF(), 0.01) << what;
     EXPECT_NEAR(actual.blueF(), expected.blueF(), 0.01) << what;
   };
 
+  QColor previous_center;
   for (const int index : {2, 5}) {
     ASSERT_TRUE(QMetaObject::invokeMethod(model, "selectHueIndex", Q_ARG(int, index)));
     QCoreApplication::processEvents();
-    const double hue = model->property("targetHue").toDouble();
-    // A positive Hue Shift raises the hue; the kernels turn the hue by 2.25 x the value, so the
-    // -30 .. +30 rail runs from the hue -67.5 to +67.5 degrees.
-    expect_near(stop_color("lookHlsHueShiftSlider", 0),
-                hsl(std::fmod(hue - 67.5 + 360.0, 360.0), 1, 0.5), "hue shift left end");
-    expect_near(stop_color("lookHlsHueShiftSlider", 2), hsl(hue, 1, 0.5), "hue shift center");
-    expect_near(stop_color("lookHlsHueShiftSlider", 4), hsl(std::fmod(hue + 67.5, 360.0), 1, 0.5),
-                "hue shift right end");
-    expect_near(stop_color("lookHlsLightnessSlider", 0), hsl(hue, 1, 0.1), "lightness left end");
-    expect_near(stop_color("lookHlsLightnessSlider", 2), hsl(hue, 1, 0.9), "lightness right end");
-    expect_near(stop_color("lookHlsChromaSlider", 0), hsl(hue, 0, 0.5), "chroma left end");
-    expect_near(stop_color("lookHlsChromaSlider", 2), hsl(hue, 1, 0.5), "chroma right end");
+    const auto swatch = model->property("hueSwatches")
+                            .toList()
+                            .at(index)
+                            .toMap()
+                            .value(QStringLiteral("color"))
+                            .value<QColor>();
+    // Stop 4 of 9 is the slider value 0: the band color.
+    expect_near(stop_color("lookHlsHueShiftSlider", 4), swatch, "hue shift center");
+    expect_near(stop_color("lookHlsLightnessSlider", 4), swatch, "lightness center");
+    expect_near(stop_color("lookHlsChromaSlider", 4), swatch, "chroma center");
+    EXPECT_NE(stop_color("lookHlsHueShiftSlider", 0), stop_color("lookHlsHueShiftSlider", 8));
+    EXPECT_LT(stop_color("lookHlsLightnessSlider", 0).lightnessF(),
+              stop_color("lookHlsLightnessSlider", 8).lightnessF());
+    EXPECT_LT(stop_color("lookHlsChromaSlider", 0).hslSaturationF(),
+              stop_color("lookHlsChromaSlider", 8).hslSaturationF());
+    EXPECT_NE(stop_color("lookHlsHueShiftSlider", 4), previous_center);
+    previous_center = stop_color("lookHlsHueShiftSlider", 4);
   }
 }
 

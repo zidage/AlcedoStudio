@@ -2189,6 +2189,15 @@ Evidence path: build/tmp/automation_au9/ (removed after the phase).
 Remaining defects or unavailable platforms: macOS Metal runs only in CI.
 ```
 
+Later change (EY4, #1460, 2026-12-09): the `hls` UI value has the property `bands` (eight band
+centers on the kernel hue). A new HLS has the named bands 10, 40, 61, 95, 184, 246, 268, 290
+(Red, Orange, Yellow, Green, Aqua, Blue, Purple, Magenta) with the widths 30, 21, 21, 34, 45, 22,
+22, 22; a stored HLS with an adjustment keeps the bands 0, 45, ... 315. `hue` is in [0, 360] and
+must be one of `bands`; `bands` must be the named or the uniform centers. The hue reads back
+as the nearest band center. A write of `hue: 45` to a named HLS gives "hls.hue must be one of:
+10, 40, 61, 95, 184, 246, 268, 290". See
+[eyedroppers_and_hsl_named_bands_plan.md](../edit/eyedroppers_and_hsl_named_bands_plan.md), EY4.
+
 ### Phase AU10 — Editor commands and `render.preview`
 
 **Objective and deliverables**
