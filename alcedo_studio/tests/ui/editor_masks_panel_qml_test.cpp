@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // #564 (RP3): the Mask panel has two parts. The Luminance/Hue Range section is one instance on
 // top, outside the scrolling lower part; the AI Mask panel replaces only the lower part while its

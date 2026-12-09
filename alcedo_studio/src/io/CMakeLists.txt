@@ -47,7 +47,7 @@ def_library(ExifIfdTags
     SOURCES
         "${ALCEDO_INCLUDE_ROOT}/io/image/exif_ifd_tags.hpp"
         "${ALCEDO_SRC_ROOT}/io/image/exif_ifd_tags.cpp"
-    PRIVATE_DEPS Exiv2
+    PRIVATE_DEPS ImageFileMetadata
 )
 
 def_library(JpegExifApp1

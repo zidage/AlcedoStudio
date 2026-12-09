@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernels of the neural network layers (plan #1036, phase VK15): the kernel groups
 // nn_conv_o6, nn_conv_o8 (src/vulkan/nn/shader/nn_conv.slangh), and nn_conv1x1. The push

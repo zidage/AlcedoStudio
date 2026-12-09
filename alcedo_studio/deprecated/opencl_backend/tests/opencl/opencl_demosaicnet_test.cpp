@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 //
 // Phase 4: OpenCL fixed Bayer/X-Trans modules vs exported student reference pairs.
 // Absolute tolerance 1e-4. Cache reuse and invalid-metadata rejection.

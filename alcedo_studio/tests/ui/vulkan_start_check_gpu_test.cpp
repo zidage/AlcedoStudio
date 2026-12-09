@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan start check (#1302) with alcedo-gpu-check on the GPU of this computer: a pass is
 // saved and writes the pipeline cache file; the test switch that makes the child crash, hang, or

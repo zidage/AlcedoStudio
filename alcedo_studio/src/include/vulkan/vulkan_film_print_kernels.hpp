@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `film_print` (src/edit/runtime/vulkan/shader/film_print.slang): the kernels of
 // the OpenCL program opencl_dag_film_print (film_print.cl with the point stages of

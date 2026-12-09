@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Nikon lens id map JSON from the ExifTool and Exiv2 Nikon lens tables.
+"""Build the Nikon lens id map JSON from the ExifTool Nikon lens tables.
 
 Nikon RAW files do not store a lens name for most lenses. LibRaw reports the lens identity as
 numbers, and the metadata extractor turns these numbers into the name that Lensfun matches:
@@ -9,9 +9,9 @@ numbers, and the metadata extractor turns these numbers into the name that Lensf
 - Native Z-mount lenses: the 16-bit LensID of the new LensData. ExifTool lists these IDs in the
   PrintConv of the LensData 0x30 'LensID' tag.
 
-ExifTool is the primary source. An Exiv2 checkout (src/nikonmn_int.cpp, table
-nikonZMountLensId) can be given to add Z-mount IDs that ExifTool does not list yet. Exiv2 names
-start with "Nikon "; this prefix is removed so that the names use the ExifTool spelling.
+ExifTool is the only source. Get Nikon.pm of a release from https://github.com/exiftool/exiftool
+(tag = release number); https://exiftool.org/TagNames/Nikon.html shows the same tables. ExifTool
+is distributed under the same terms as Perl; the table is used under the Artistic License.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ EXIFTOOL_HEX_ENTRY_RE = re.compile(
     r"^    '(?P<key>[0-9A-F]{2}(?: [0-9A-F]{2}){7})(?:\.\d+)?' => '(?P<name>[^']*)',"
 )
 EXIFTOOL_Z_ENTRY_RE = re.compile(r"^\s+(?P<key>\d+) => '(?P<name>[^']*)',")
-EXIV2_Z_ENTRY_RE = re.compile(r'^\s+\{(?P<key>\d+), "(?P<name>[^"]*)"\},')
 
 
 def merge_name(names: dict[str, str], key: str, name: str) -> None:
@@ -80,42 +79,19 @@ def read_exiftool_tables(nikon_pm: Path) -> tuple[dict[str, str], dict[str, str]
     return hex_names, z_names
 
 
-def read_exiv2_z_table(nikonmn_int: Path) -> dict[str, str]:
-    lines = nikonmn_int.read_text(encoding="utf-8").splitlines()
-    z_names: dict[str, str] = {}
-    for line in extract_block(lines, r"TagDetails nikonZMountLensId\[\] = \{", r"^\};$"):
-        match = EXIV2_Z_ENTRY_RE.match(line)
-        if not match or match.group("key") == "0":
-            continue
-        name = match.group("name")
-        if name.startswith("Nikon "):
-            name = name[len("Nikon ") :]
-        z_names[str(int(match.group("key")))] = " ".join(name.split())
-    if not z_names:
-        raise SystemExit(f"No Z-mount lens entries were read from {nikonmn_int}")
-    return z_names
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--exiftool-nikon-pm", type=Path, required=True,
                         help="ExifTool lib/Image/ExifTool/Nikon.pm.")
     parser.add_argument("--exiftool-version", required=True,
                         help="ExifTool release of the Nikon.pm file, for example 13.59.")
-    parser.add_argument("--exiv2-nikonmn-int", type=Path,
-                        help="Exiv2 src/nikonmn_int.cpp, for Z-mount IDs missing in ExifTool.")
-    parser.add_argument("--exiv2-revision",
-                        help="Exiv2 commit of the nikonmn_int.cpp file.")
     parser.add_argument(
         "--output",
         type=Path,
         default=Path("alcedo_studio/src/config/nikon_lens/id_map.json"),
         help="Output JSON file path.",
     )
-    args = parser.parse_args()
-    if (args.exiv2_nikonmn_int is None) != (args.exiv2_revision is None):
-        parser.error("--exiv2-nikonmn-int and --exiv2-revision must be given together")
-    return args
+    return parser.parse_args()
 
 
 def main() -> int:
@@ -123,13 +99,6 @@ def main() -> int:
     hex_names, z_names = read_exiftool_tables(args.exiftool_nikon_pm)
 
     sources = [f"ExifTool {args.exiftool_version} lib/Image/ExifTool/Nikon.pm"]
-    exiv2_only_ids: list[str] = []
-    if args.exiv2_nikonmn_int is not None:
-        for key, name in read_exiv2_z_table(args.exiv2_nikonmn_int).items():
-            if key not in z_names:
-                z_names[key] = name
-                exiv2_only_ids.append(key)
-        sources.append(f"Exiv2 {args.exiv2_revision} src/nikonmn_int.cpp nikonZMountLensId")
 
     payload = {
         "meta": {
@@ -137,7 +106,6 @@ def main() -> int:
             "generated_by": "scripts/build_nikon_lens_id_map.py",
             "hex_entries": len(hex_names),
             "numeric_entries": len(z_names),
-            "numeric_ids_from_exiv2_only": sorted(exiv2_only_ids, key=int),
         },
         "hex_id_map": dict(sorted(hex_names.items())),
         "numeric_id_map": dict(sorted(z_names.items(), key=lambda item: int(item[0]))),
@@ -148,10 +116,7 @@ def main() -> int:
         json.dump(payload, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-    print(
-        f"Wrote {args.output} with {len(hex_names)} F-mount IDs and {len(z_names)} Z-mount IDs "
-        f"({len(exiv2_only_ids)} Z-mount IDs from Exiv2 only)."
-    )
+    print(f"Wrote {args.output} with {len(hex_names)} F-mount IDs and {len(z_names)} Z-mount IDs.")
     return 0
 
 

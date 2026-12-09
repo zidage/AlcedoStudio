@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Comparison of Vulkan results with OpenCL results on the same GPU (plan decision B9, phase VK3).
 // A Vulkan pass is complete when a test runs one input on Vulkan and on OpenCL and the difference

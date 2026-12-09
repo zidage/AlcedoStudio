@@ -1,12 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "vulkan/vulkan_kernel_catalog.hpp"
 
 #include "vulkan/vulkan_ai_mask_coverage_kernels.hpp"
 #include "vulkan/vulkan_color_math_check_kernels.hpp"
-#include "vulkan/vulkan_debayer_rcd_kernels.hpp"
 #include "vulkan/vulkan_demosaicnet_kernels.hpp"
 #include "vulkan/vulkan_diffusion_filter_kernels.hpp"
 #include "vulkan/vulkan_display_to_ap1_kernels.hpp"
@@ -98,9 +96,6 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
   }
   for (auto& kernel : highlight_gaussian_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
-  }
-  for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {
-    catalog.push_back(debayer_rcd_kernels::Descriptor(kernel));
   }
   return catalog;
 }

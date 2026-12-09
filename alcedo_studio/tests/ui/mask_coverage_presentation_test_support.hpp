@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file mask_coverage_presentation_test_support.hpp
 /// @brief Shared real-resource harness of the coverage presentation tests (SM8.5, SM8.6).

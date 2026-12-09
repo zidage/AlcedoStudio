@@ -59,12 +59,7 @@
         <translation>版权所有 © 2026 Yurun Zi</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation>链接</translation>
     </message>
@@ -99,22 +94,7 @@
         <translation>相机色彩矩阵 — AcademySoftwareFoundation/rawtoaces-data</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation>高光重建 — RawTherapee hilite_recon.cc</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation>RCD 去马赛克 — LuisSR/RCD-Demosaicing</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation>OpenDRT — jedypod/open-display-transform</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation>ACES 2.0 — aces-aswf/aces-core</translation>
     </message>
@@ -192,16 +172,8 @@
         <translation>高光重建</translation>
     </message>
     <message>
-        <source>Inpaint-opposed highlight reconstruction</source>
-        <translation>Inpaint-opposed 高光重建</translation>
-    </message>
-    <message>
-        <source>RCD demosaicing</source>
-        <translation>RCD 去马赛克</translation>
-    </message>
-    <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ALDRT display transform</source>
+        <translation>ALDRT 显示变换</translation>
     </message>
     <message>
         <source>ACES 2.0 output transforms</source>
@@ -218,10 +190,6 @@
     <message>
         <source>Lens correction</source>
         <translation>镜头校正</translation>
-    </message>
-    <message>
-        <source>Metadata</source>
-        <translation>元数据</translation>
     </message>
     <message>
         <source>Image IO</source>
@@ -256,8 +224,8 @@
         <translation>许可证</translation>
     </message>
     <message>
-        <source>GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
+        <source>Apache License, Version 2.0</source>
+        <translation>Apache 许可证 2.0 版</translation>
     </message>
     <message>
         <source>GitHub</source>
@@ -3980,11 +3948,6 @@ Original source files on disk will be kept.</source>
         <location line="+108"/>
         <source>ACES 2.0</source>
         <translation>ACES 2.0</translation>
-    </message>
-    <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -11224,10 +11187,6 @@ The verified backup was restored and reopened.</source>
         <translation>显示变换</translation>
     </message>
     <message>
-        <source>OpenDRT Look</source>
-        <translation>OpenDRT 外观</translation>
-    </message>
-    <message>
         <source>Lens Correction</source>
         <translation>镜头校正</translation>
     </message>
@@ -11333,10 +11292,6 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>The display transform must be ALDRT or ACES 2.0.</source>
         <translation>显示变换必须是 ALDRT 或 ACES 2.0。</translation>
-    </message>
-    <message>
-        <source>No OpenDRT look preset has the id %1.</source>
-        <translation>没有 ID 为 %1 的 OpenDRT 外观预设。</translation>
     </message>
 </context>
 <context>

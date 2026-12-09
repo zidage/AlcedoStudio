@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_comparison_view_qml_test.cpp
 /// @brief Production EditorComparisonView.qml and EditorComparisonPanel.qml with completed pairs

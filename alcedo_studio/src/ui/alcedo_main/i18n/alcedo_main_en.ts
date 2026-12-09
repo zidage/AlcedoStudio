@@ -59,12 +59,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -99,22 +94,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2338,11 +2318,6 @@ Original source files on disk will be kept.</source>
         <location line="-183"/>
         <location line="+108"/>
         <source>ACES 2.0</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

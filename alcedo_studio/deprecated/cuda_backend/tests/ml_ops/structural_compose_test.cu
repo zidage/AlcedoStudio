@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Composition tests: crop + concat as used by demosaicnet Bayer / XTrans skip paths,
 // and split + mul as used by the Bayer residual branch. Keeps op-specific files smaller.

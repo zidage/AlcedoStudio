@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise input through the Develop passes of one backend (ai_denoise_integration_plan.md,
 // DN5). The CUDA, OpenCL, and Metal Develop tests instantiate these checks with their device.
@@ -281,7 +280,7 @@ void VerifyDenoisedExpectedCropKeepsTheLevelsAndLowersTheNoiseOfTheCfaRender() {
   const cv::Mat denoised_sensor = render(denoised, DenoiseDocument(true));
   ASSERT_EQ(denoised_sensor.cols, kSize);
   ASSERT_EQ(denoised_sensor.rows, kSize);
-  // The RCD border: the CFA render is the denoised area without 4 px at each side.
+  // The Bayer border: the CFA render is the denoised area without 4 px at each side.
   const int border = (kSize - cfa_sensor.cols) / 2;
   ASSERT_EQ(cfa_sensor.cols, kSize - 2 * border);
   ASSERT_EQ(cfa_sensor.rows, kSize - 2 * border);

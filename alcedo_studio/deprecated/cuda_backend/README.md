@@ -63,3 +63,10 @@ Vulkan is the only GPU backend from the plan `docs/roadmap/alcedo_studio/edit/vu
 | `tests/raw/cuda_*`, `tests/color/color_encoding_cuda_test.cu`, `tests/app/editor_geometry_overlay_pipeline_test.cpp`, `tests/ui/d3d_cuda_interop_utils_test.cpp`, `tests/utils/cuda_driver_requirements_test.cpp` | The CUDA RAW, color encoding, geometry overlay, interop, and driver check tests |
 | `tests/resources/expected_parameters/drt/cuda_*`, `tests/resources/expected_pixels/cuda_neighbor_grade/` | The expected DRT parameter blocks and neighbor grade pixels of the CUDA tests |
 | `repository/scripts/verify_windows_cuda_modules.ps1` | The package check of the CUDA DLLs that `cuda-runtime-modules.txt` named |
+
+## Files removed for the licence migration
+
+The files of this archive that held code from GPL-3.0 sources (the RCD demosaic, the opposed
+highlight reconstruction, AMaZE, and OpenDRT) are removed and are not distributed any more. A table
+row above can name a removed file. The record of the removed files and of their purpose is
+[`../license_migration/README.md`](../license_migration/README.md).

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Builds OpenCL programs through AMD's Windows driver runtime (amdocl64.dll) on an offline
 // device, so AMD compiler crashes can be reproduced on a machine without an AMD GPU.

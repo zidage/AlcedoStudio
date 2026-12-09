@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group geometry_camera (plan #1036, phase VK7): geometry_resample_rgba32f and
 // camera_color_acescc of opencl_shader/geometry_camera.cl, on RGBA32F storage images. The names,

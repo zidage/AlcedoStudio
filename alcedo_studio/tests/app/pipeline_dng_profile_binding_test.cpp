@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The DNG color profile is runtime-only data (library_search_and_project_size_plan.md, Phase S2).
 // Project tables store the profile fingerprint only; PipelineMgmtService binds the profile tables
@@ -13,7 +12,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -91,7 +89,6 @@ class PipelineDngProfileBindingTest : public ::testing::Test {
   test::TestTempDirectory temp_dir_;
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     if (!std::filesystem::exists(DngFixturePath())) {
       GTEST_SKIP() << "CI DNG fixture missing: " << DngFixturePath().string();
     }

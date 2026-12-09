@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The RAW import look in QSettings (#918): each key reads back what its setter wrote, a missing
 // or unusable stored value reads as the product Default, and the resets remove keys.
@@ -134,7 +133,8 @@ TEST_F(RawImportLookSettingsTest, SettersRejectValuesOutsideTheTableAndKeepTheSt
   EXPECT_THROW(settings.SetSaturationPercent(-101.0), std::invalid_argument);
   EXPECT_THROW(settings.SetToneCurvePreset("filmic"), std::invalid_argument);
   EXPECT_THROW(settings.SetDrtMethod(DrtMethod::FilmPrint), std::invalid_argument);
-  EXPECT_THROW(settings.SetDrtMethod(DrtMethod::OpenDrt), std::invalid_argument);
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  EXPECT_THROW(settings.SetDrtMethod(static_cast<DrtMethod>(1)), std::invalid_argument);
   EXPECT_FLOAT_EQ(settings.Read().exposure_ev, 2.0f);
   EXPECT_FALSE(Contains(RawImportLookField::Saturation));
   EXPECT_FALSE(Contains(RawImportLookField::ToneCurvePreset));

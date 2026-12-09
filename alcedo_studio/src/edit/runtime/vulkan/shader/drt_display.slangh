@@ -1,10 +1,8 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
-// The display transform of the Vulkan DRT (plan #1036, phase VK12): the forward ACES 2.0 and
-// OpenDRT math of opencl/shader/cst.cl, the display encoding, and DrtDisplayPixel of drt.cl, with
-// the same arithmetic in the same order. The parameters are the block of
+// The display transform of the Vulkan DRT (plan #1036, phase VK12): the forward ACES 2.0
+// math, the display encoding, and DrtDisplayPixel. The parameters are the block of
 // edit/runtime/vulkan/vulkan_drt_layout.h, read by device address and word position (no buffer
 // record with struct members: the Intel pipeline rule of phase VK4). The kernel group drt includes
 // this file; the Negative Scan of the film print (phase VK14) shows its linear AP1 with
@@ -36,7 +34,6 @@ static const float kDrtHuntNj              = 0.012f;
 static const float kDrtChromaJFloor        = 0.25f;
 static const float kDrtRgbMappingFailure   = 8.0f;
 static const float kDrtPi                  = 3.1415926535897932f;
-static const float kDrtOpenDrtSqrt3        = 1.7320508075688772f;
 
 // ---- Parameter block access ------------------------------------------------------------------
 
@@ -51,12 +48,6 @@ static float3 DrtMulBlock(float3 v, uint64_t block, int word) {
                     v.z * DrtF(block, word + 7),
                 v.x * DrtF(block, word + 2) + v.y * DrtF(block, word + 5) +
                     v.z * DrtF(block, word + 8));
-}
-
-// M v of a constant matrix by rows (the opencl_odrt_apply_matrix order).
-static float3 DrtRows(float3 r0, float3 r1, float3 r2, float3 v) {
-  return float3(r0.x * v.x + r0.y * v.y + r0.z * v.z, r1.x * v.x + r1.y * v.y + r1.z * v.z,
-                r2.x * v.x + r2.y * v.y + r2.z * v.z);
 }
 
 // ---- OpenCL built-in functions -----------------------------------------------------------------
@@ -542,280 +533,18 @@ static float3 DrtAcesOutputTransformFwd(float3 in_color, uint64_t block) {
       out_rgb, 0.0f, DrtF(block, ALCEDO_VK_DRT_ACES_TS + ALCEDO_VK_DRT_TS_FORWARD_LIMIT));
 }
 
-// ---- OpenDRT output transform ----------------------------------------------------------------
-
-static float DrtOdrtSpowf(float a, float b) { return (a <= 0.0f) ? a : DrtPow(a, b); }
-
-static float DrtOdrtHypot2(float2 v) { return sqrt(max(0.0f, v.x * v.x + v.y * v.y)); }
-
-static float DrtOdrtHypot3(float3 v) { return sqrt(max(0.0f, v.x * v.x + v.y * v.y + v.z * v.z)); }
-
-static float DrtOdrtCompressHyperbolicPower(float x, float s, float p) {
-  return DrtOdrtSpowf(x / (x + s), p);
-}
-
-static float DrtOdrtCompressToeQuadratic(float x, float toe) {
-  return (toe == 0.0f) ? x : DrtOdrtSpowf(x, 2.0f) / (x + toe);
-}
-
-static float DrtOdrtCompressToeCubic(float x, float m, float w, int inv) {
-  if (m == 1.0f) return x;
-  const float x2 = x * x;
-  if (inv == 0) {
-    return x * (x2 + m * w) / (x2 + w);
-  }
-  const float p0 = x2 - 3.0f * m * w;
-  const float p1 = 2.0f * x2 + 27.0f * w - 9.0f * m * w;
-  const float p2 =
-      DrtPow(sqrt(x2 * p1 * p1 - 4.0f * p0 * p0 * p0) / 2.0f + x * p1 / 2.0f, 1.0f / 3.0f);
-  return p0 / (3.0f * p2) + p2 / 3.0f + x / 3.0f;
-}
-
-static float DrtOdrtContrastHigh(float x, float p, float pv, float pv_lx) {
-  const float x0 = 0.18f * DrtPow(2.0f, pv);
-  if (x < x0 || p == 1.0f) return x;
-  const float o  = x0 - x0 / p;
-  const float s0 = DrtPow(x0, 1.0f - p) / p;
-  const float x1 = x0 * DrtPow(2.0f, pv_lx);
-  const float k1 = p * s0 * DrtPow(x1, p) / x1;
-  const float y1 = s0 * DrtPow(x1, p) + o;
-  return (x > x1) ? k1 * (x - x1) + y1 : s0 * DrtPow(x, p) + o;
-}
-
-static float DrtOdrtSoftplus(float x, float s) {
-  if (x > 10.0f * s || s < 1e-4f) return x;
-  return s * AlcedoLog(max(0.0f, 1.0f + AlcedoExp(x / s)));
-}
-
-static float DrtOdrtGaussWindow(float x, float w) { return AlcedoExp(-x * x / w); }
-
-static float2 DrtOdrtOpponent(float3 rgb) {
-  return float2(rgb.x - rgb.z, rgb.y - (rgb.x + rgb.z) / 2.0f);
-}
-
-static float DrtOdrtHueOffset(float h, float o) {
-  return DrtFmod(h - o + kDrtPi, 2.0f * kDrtPi) - kDrtPi;
-}
-
-static float3 DrtOdrtDisplayGamutWhitepoint(float3 rgb, float tsn, float cwp_lm, int display_gamut,
-                                            int cwp) {
-  // P3D65 to XYZ.
-  rgb = DrtRows(float3(0.4865709486f, 0.2656676932f, 0.1982172852f),
-                float3(0.2289745641f, 0.6917385218f, 0.0792869141f),
-                float3(0.0f, 0.0451133819f, 1.0439443689f), rgb);
-  const float3 cwp_neutral = rgb;
-  const float  cwp_f       = DrtPow(tsn, 2.0f * cwp_lm);
-  if (display_gamut == 3 && cwp == 2) {
-    // CAT D60 to D65.
-    rgb = DrtRows(float3(0.9883639216f, -0.0076691005f, 0.0167641640f),
-                  float3(-0.0055409619f, 0.9985461235f, 0.0066733211f),
-                  float3(0.0003515370f, 0.0011288375f, 1.0783357620f), rgb);
-  } else if (display_gamut < 3 && cwp == 3) {
-    // CAT D65 to D60.
-    rgb = DrtRows(float3(1.0118224621f, 0.0077887932f, -0.0157783031f),
-                  float3(0.0056168283f, 1.0015064478f, -0.0062851757f),
-                  float3(-0.0003357357f, -0.0010509500f, 0.9273666739f), rgb);
-  }
-  rgb = rgb * cwp_f + cwp_neutral * (1.0f - cwp_f);
-  if (display_gamut == 0) {
-    // XYZ to Rec.709.
-    rgb = DrtRows(float3(3.2409699419f, -1.5373831776f, -0.4986107603f),
-                  float3(-0.9692436363f, 1.8759675015f, 0.0415550574f),
-                  float3(0.0556300797f, -0.2039769589f, 1.0569715142f), rgb);
-  } else if (display_gamut == 5) {
-    // CAT D65 to DCI.
-    rgb = DrtRows(float3(0.9910855889f, -0.0273622870f, -0.0183956623f),
-                  float3(-0.0191021916f, 1.0258377790f, -0.0070537254f),
-                  float3(-0.0000805503f, -0.0019598883f, 0.8782384396f), rgb);
-  } else {
-    // XYZ to P3D65.
-    rgb = DrtRows(float3(2.4934969119f, -0.9313836179f, -0.4027107845f),
-                  float3(-0.8294889696f, 1.7626640603f, 0.0236246858f),
-                  float3(0.0358458302f, -0.0761723893f, 0.9568845240f), rgb);
-  }
-  float cwp_norm = 1.0f;
-  if (display_gamut == 0 && cwp == 3) cwp_norm = 0.9559369922f;
-  else if ((display_gamut == 1 || display_gamut == 2) && cwp == 3) cwp_norm = 0.9643201867f;
-  else if (display_gamut == 3 && cwp == 2) cwp_norm = 0.9233821937f;
-  return rgb * (cwp_norm * cwp_f + 1.0f - cwp_f);
-}
-
-static float3 DrtOpenDrtTransformFwd(float3 input_color, uint64_t p) {
-  // AP1 to XYZ, then XYZ to P3D65.
-  float3 rgb = DrtRows(float3(0.6524187177f, 0.1271799255f, 0.1708572838f),
-                       float3(0.2680640592f, 0.6724644790f, 0.0594714618f),
-                       float3(-0.0054699285f, 0.0051828000f, 1.0893448793f), input_color);
-  rgb        = DrtRows(float3(2.4934969119f, -0.9313836179f, -0.4027107845f),
-                       float3(-0.8294889696f, 1.7626640603f, 0.0236246858f),
-                       float3(0.0358458302f, -0.0761723893f, 0.9568845240f), rgb);
-
-  const float  rs_rw = DrtF(p, ALCEDO_VK_DRT_ODRT_RS_RW);
-  const float  rs_bw = DrtF(p, ALCEDO_VK_DRT_ODRT_RS_BW);
-  const float  rs_sa = DrtF(p, ALCEDO_VK_DRT_ODRT_RS_SA);
-  const float3 rs_w  = float3(rs_rw, 1.0f - rs_rw - rs_bw, rs_bw);
-  float        sat_L = rgb.x * rs_w.x + rgb.y * rs_w.y + rgb.z * rs_w.z;
-  rgb                = float3(sat_L) * rs_sa + rgb * (1.0f - rs_sa);
-  rgb += float3(DrtF(p, ALCEDO_VK_DRT_ODRT_TN_OFF));
-  float tsn = DrtOdrtHypot3(rgb) / kDrtOpenDrtSqrt3;
-  rgb       = (abs(tsn) < 1e-8f) ? float3(0.0f) : rgb / tsn;
-
-  const float2 opp   = DrtOdrtOpponent(rgb);
-  const float  ach_d = 1.25f * DrtOdrtCompressToeQuadratic(DrtOdrtHypot2(opp) / 2.0f, 0.25f);
-  const float  hue   = DrtFmod(AlcedoAtan2(opp.x, opp.y) + kDrtPi + 1.10714931f, 2.0f * kDrtPi);
-  const float3 ha_rgb = float3(DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 0.1f), 0.66f),
-                               DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 4.3f), 0.66f),
-                               DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 2.3f), 0.66f));
-  const float3 ha_rgb_hs = float3(DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, -0.4f), 0.66f),
-                                  ha_rgb.y,
-                                  DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 2.5f), 0.66f));
-  const float3 ha_cmy = float3(DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 3.3f), 0.5f),
-                               DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, 1.3f), 0.5f),
-                               DrtOdrtGaussWindow(DrtOdrtHueOffset(hue, -1.15f), 0.5f));
-
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_BRL_ENABLE) != 0) {
-    const float brl_tsf = DrtPow(tsn / (tsn + 1.0f), 1.0f - DrtF(p, ALCEDO_VK_DRT_ODRT_BRL_RNG));
-    const float brl_exf =
-        (DrtF(p, ALCEDO_VK_DRT_ODRT_BRL) + DrtF(p, ALCEDO_VK_DRT_ODRT_BRL_R) * ha_rgb.x +
-         DrtF(p, ALCEDO_VK_DRT_ODRT_BRL_G) * ha_rgb.y + DrtF(p, ALCEDO_VK_DRT_ODRT_BRL_B) * ha_rgb.z) *
-        DrtPow(ach_d, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_BRL_ST));
-    tsn *= DrtPow(2.0f, brl_exf * ((brl_exf < 0.0f) ? brl_tsf : 1.0f - brl_tsf));
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_TN_LCON_ENABLE) != 0) {
-    const float lcon_m = DrtPow(2.0f, -DrtF(p, ALCEDO_VK_DRT_ODRT_TN_LCON));
-    float       lcon_w = DrtF(p, ALCEDO_VK_DRT_ODRT_TN_LCON_W) / 4.0f;
-    lcon_w *= lcon_w;
-    const float ts_x0 = DrtF(p, ALCEDO_VK_DRT_ODRT_TS_X0);
-    tsn *= DrtOdrtCompressToeCubic(ts_x0, lcon_m, lcon_w, 1) / ts_x0;
-    tsn = DrtOdrtCompressToeCubic(tsn, lcon_m, lcon_w, 0);
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_TN_HCON_ENABLE) != 0) {
-    tsn = DrtOdrtContrastHigh(tsn, DrtPow(2.0f, DrtF(p, ALCEDO_VK_DRT_ODRT_TN_HCON)),
-                              DrtF(p, ALCEDO_VK_DRT_ODRT_TN_HCON_PV),
-                              DrtF(p, ALCEDO_VK_DRT_ODRT_TN_HCON_ST));
-  }
-
-  const float ts_p      = DrtF(p, ALCEDO_VK_DRT_ODRT_TS_P);
-  const float tsn_pt    = DrtOdrtCompressHyperbolicPower(tsn, DrtF(p, ALCEDO_VK_DRT_ODRT_TS_S1), ts_p);
-  const float tsn_const =
-      DrtOdrtCompressHyperbolicPower(tsn, DrtF(p, ALCEDO_VK_DRT_ODRT_S_LP100), ts_p);
-  tsn = DrtOdrtCompressHyperbolicPower(tsn, DrtF(p, ALCEDO_VK_DRT_ODRT_TS_S), ts_p);
-
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_HC_ENABLE) != 0) {
-    float       hc_ts = 1.0f - tsn_const;
-    const float hc_c  = (hc_ts * (1.0f - ach_d) + ach_d * (1.0f - hc_ts)) * ach_d * ha_rgb.x;
-    hc_ts             = DrtPow(hc_ts, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HC_R_RNG));
-    const float hc_f  = DrtF(p, ALCEDO_VK_DRT_ODRT_HC_R) * (hc_c - 2.0f * hc_c * hc_ts) + 1.0f;
-    rgb.y *= hc_f;
-    rgb.z *= hc_f;
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_HS_RGB_ENABLE) != 0) {
-    const float3 hs_rgb =
-        float3(ha_rgb_hs.x * ach_d * DrtPow(tsn_pt, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_R_RNG)),
-               ha_rgb_hs.y * ach_d * DrtPow(tsn_pt, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_G_RNG)),
-               ha_rgb_hs.z * ach_d * DrtPow(tsn_pt, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_B_RNG)));
-    const float hs_r = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_R);
-    const float hs_g = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_G);
-    const float hs_b = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_B);
-    rgb += float3((hs_rgb.z * -hs_b) - (hs_rgb.y * -hs_g), (hs_rgb.x * hs_r) - (hs_rgb.z * -hs_b),
-                  (hs_rgb.y * -hs_g) - (hs_rgb.x * hs_r));
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_HS_CMY_ENABLE) != 0) {
-    const float  tsn_pt_compl = 1.0f - tsn_pt;
-    const float3 hs_cmy       = float3(
-        ha_cmy.x * ach_d * DrtPow(tsn_pt_compl, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_C_RNG)),
-        ha_cmy.y * ach_d * DrtPow(tsn_pt_compl, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_M_RNG)),
-        ha_cmy.z * ach_d * DrtPow(tsn_pt_compl, 1.0f / DrtF(p, ALCEDO_VK_DRT_ODRT_HS_Y_RNG)));
-    const float hs_c = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_C);
-    const float hs_m = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_M);
-    const float hs_y = DrtF(p, ALCEDO_VK_DRT_ODRT_HS_Y);
-    rgb += float3((hs_cmy.z * hs_y) - (hs_cmy.y * hs_m), (hs_cmy.x * -hs_c) - (hs_cmy.z * hs_y),
-                  (hs_cmy.y * hs_m) - (hs_cmy.x * -hs_c));
-  }
-
-  const float pt_lml_p =
-      1.0f + 4.0f * (1.0f - tsn_pt) *
-                 (DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LML) + DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LML_R) * ha_rgb_hs.x +
-                  DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LML_G) * ha_rgb_hs.y +
-                  DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LML_B) * ha_rgb_hs.z);
-  float ptf = DrtPow(1.0f - DrtPow(tsn_pt, pt_lml_p),
-                     (1.0f - ach_d * (DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LMH_R) * ha_rgb_hs.x +
-                                      DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LMH_B) * ha_rgb_hs.z)) *
-                         (1.0f - DrtF(p, ALCEDO_VK_DRT_ODRT_PT_LMH) * ach_d));
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_PTM_ENABLE) != 0) {
-    const float ptm_low_st  = DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_LOW_ST);
-    const float ptm_low_rng = DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_LOW_RNG);
-    float       ptm_low_f   = 1.0f;
-    if (ptm_low_st != 0.0f && ptm_low_rng != 0.0f) {
-      ptm_low_f = 1.0f + DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_LOW) *
-                             AlcedoExp(-2.0f * ach_d * ach_d / ptm_low_st) *
-                             DrtPow(1.0f - tsn_const, 1.0f / ptm_low_rng);
-    }
-    const float ptm_high_st  = DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_HIGH_ST);
-    const float ptm_high_rng = DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_HIGH_RNG);
-    float       ptm_high_f   = 1.0f;
-    if (ptm_high_st != 0.0f && ptm_high_rng != 0.0f) {
-      ptm_high_f = 1.0f + DrtF(p, ALCEDO_VK_DRT_ODRT_PTM_HIGH) *
-                              AlcedoExp(-2.0f * ach_d * ach_d / ptm_high_st) *
-                              DrtPow(tsn_pt, 1.0f / (4.0f * ptm_high_rng));
-    }
-    ptf *= ptm_low_f * ptm_high_f;
-  }
-  rgb = rgb * ptf + float3(1.0f - ptf);
-
-  sat_L = rgb.x * rs_w.x + rgb.y * rs_w.y + rgb.z * rs_w.z;
-  rgb   = (float3(sat_L) * rs_sa - rgb) / (rs_sa - 1.0f);
-  const int display_gamut = DrtI(p, ALCEDO_VK_DRT_ODRT_DISPLAY_GAMUT);
-  rgb = DrtOdrtDisplayGamutWhitepoint(rgb, tsn_const, DrtF(p, ALCEDO_VK_DRT_ODRT_CWP_LM),
-                                      display_gamut, DrtI(p, ALCEDO_VK_DRT_ODRT_CREATIVE_WHITE));
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_BRLP_ENABLE) != 0) {
-    float brlp_ach_d         = DrtOdrtHypot2(DrtOdrtOpponent(rgb)) / 4.0f;
-    brlp_ach_d               = 1.1f * (brlp_ach_d * brlp_ach_d / (brlp_ach_d + 0.1f));
-    const float3 brlp_ha_rgb = ha_rgb * ach_d;
-    const float  brlp_m      = DrtF(p, ALCEDO_VK_DRT_ODRT_BRLP) +
-                         DrtF(p, ALCEDO_VK_DRT_ODRT_BRLP_R) * brlp_ha_rgb.x +
-                         DrtF(p, ALCEDO_VK_DRT_ODRT_BRLP_G) * brlp_ha_rgb.y +
-                         DrtF(p, ALCEDO_VK_DRT_ODRT_BRLP_B) * brlp_ha_rgb.z;
-    rgb *= DrtPow(2.0f, brlp_m * brlp_ach_d * tsn);
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_PTL_ENABLE) != 0) {
-    rgb = float3(DrtOdrtSoftplus(rgb.x, DrtF(p, ALCEDO_VK_DRT_ODRT_PTL_C)),
-                 DrtOdrtSoftplus(rgb.y, DrtF(p, ALCEDO_VK_DRT_ODRT_PTL_M)),
-                 DrtOdrtSoftplus(rgb.z, DrtF(p, ALCEDO_VK_DRT_ODRT_PTL_Y)));
-  }
-  tsn *= DrtF(p, ALCEDO_VK_DRT_ODRT_TS_M2);
-  tsn = DrtOdrtCompressToeQuadratic(tsn, DrtF(p, ALCEDO_VK_DRT_ODRT_TN_TOE));
-  tsn *= DrtF(p, ALCEDO_VK_DRT_ODRT_TS_DSC);
-  rgb *= tsn;
-  if (display_gamut == 2) {
-    rgb = max(rgb, float3(0.0f));
-    // P3 to Rec.2020.
-    rgb = DrtRows(float3(0.7538330344f, 0.1985973691f, 0.0475695966f),
-                  float3(0.0457438490f, 0.9417772198f, 0.0124789312f),
-                  float3(-0.0012103404f, 0.0176017173f, 0.9836086231f), rgb);
-  }
-  if (DrtI(p, ALCEDO_VK_DRT_ODRT_CLAMP) != 0) {
-    rgb = clamp(rgb, float3(0.0f), float3(1.0f));
-  }
-  return rgb;
-}
-
-// ---- DrtDisplayPixel of drt.cl -----------------------------------------------------------------
+// ---- DrtDisplayPixel -------------------------------------------------------------------------
 
 // The display transform of one pixel of linear AP1 with the encoding of the output: the entry
-// ACES reference gamut compression, then ACES 2.0 or OpenDRT, then the display encoding. ALDRT
+// ACES reference gamut compression, then ACES 2.0 (method 0), then the display encoding. ALDRT
 // (method 3) has its own reach stage for the colours outside its rendering basis, so it reads the
-// linear AP1 without the entry compression. The method is equal for all pixels of a dispatch.
+// linear AP1 without the entry compression. The method is equal for all pixels of a dispatch;
+// the host dispatches this function with method 0 or method 3 only.
 static float3 DrtDisplayPixel(float3 ap1, uint64_t block) {
   if (DrtI(block, ALCEDO_VK_DRT_METHOD) == 3) {
     return DrtDisplayEncoding(AldrtDisplayPixel(ap1, block), block);
   }
   const AcesRgcRgb compressed = AcesReferenceGamutCompress(ap1.x, ap1.y, ap1.z);
   const float3     scene      = float3(compressed.r, compressed.g, compressed.b);
-  float3           display_linear;
-  if (DrtI(block, ALCEDO_VK_DRT_METHOD) == 0) {
-    display_linear = DrtAcesOutputTransformFwd(scene, block);
-  } else {
-    display_linear = DrtOpenDrtTransformFwd(scene, block);
-  }
-  return DrtDisplayEncoding(display_linear, block);
+  return DrtDisplayEncoding(DrtAcesOutputTransformFwd(scene, block), block);
 }

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 //
 //  Local bisection tool: render one RAW through the Metal DAG develop path and
 //  dump sensor_linear / display_output as PFM + PNG for visual diffing.

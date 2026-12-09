@@ -2,8 +2,8 @@
 
 Date: 2026-12-03
 
-Status: **AL1, AL2, AL3, and AL4 complete** (2026-12-03; see their completion records; the macOS start of AL4
-waits for the confirmation of the user). AL5 is planned.
+Status: **AL1, AL2, AL3, AL4, and AL5 complete** (AL1 to AL4 2026-12-03, AL5 2026-12-07; see their completion
+records; the macOS start of AL4 waits for the confirmation of the user).
 
 Tracking: [#1343](https://github.com/zidage/AlcedoStudio/issues/1343). Section 12 lists the phase issues.
 
@@ -343,7 +343,7 @@ phase can land as several pull requests in one GitHub stack; the split is the de
 | AL2 | Free pairs of encoding space and EOTF | `app`, `io/image`, resolver | AL1, L2 | 900 to 1400 | Complete |
 | AL3 | 7 sliders as 7 adjustment items; Negative Scan through ALDRT | `app`, `ui/alcedo_main`, film print | AL1, AL2 | 2500 to 3900 | Complete |
 | AL4 | Stored OpenDRT documents open as ALDRT; ALDRT is the default | `edit/graph`, `app`, tests | AL3, D1 | 2200 to 3900 | Complete |
-| AL5 | Archive of the OpenDRT code | all backends, docs | AL4 | 1700 to 3100 | Planned |
+| AL5 | Removal of the OpenDRT code (the plan text says archive; see the record of AL5) | host code, Vulkan, docs | AL4 | 1700 to 3100 | Complete |
 
 A moved file counts by its changed lines, not by its length. The lab deliverables of section 5.1 are
 prerequisites, not a phase.
@@ -1220,6 +1220,130 @@ with the source revision and the licence note.
 - Issue #1235 (Metal OpenDRT gives black for a neutral input) closes with a link to this phase.
 
 **Expected diff:** 1700 to 3100 changed lines without the moved files.
+
+#### AL5 completion record
+
+**Phase / date / status:** AL5, 2026-12-07, complete. Issue #1349.
+
+**Source revision and branch:** `66b01f719` (`chore/license-migration-archive`, the branch of the licence
+migration #1440), branch `refact/open-drt-removal`.
+
+**Changes against the plan text above**
+
+- The OpenDRT code is removed from the repository; it is not moved to `alcedo_studio/deprecated/open_drt/`
+  (user decision of 2026-12-07 for the licence migration, #1440). The project moves to a permissive licence, so
+  no file of the repository can hold the OpenDRT math, the preset tables, the parameter resolution, or the
+  parameter blocks. The record of the removed files and of the cut parts is
+  `alcedo_studio/deprecated/license_migration/README.md`, section "OpenDRT of the host code and the Vulkan
+  backend". The maintainer keeps a private copy of the files of before.
+- The Metal, OpenCL, and CUDA items are not part of this phase: the three backends are archived (#1414, #1415,
+  #1416), and their OpenDRT files left the repository with the archived files of the licence migration (#1441).
+- Issue #1235 (Metal OpenDRT) is closed already.
+
+**Actual changed modules**
+
+- DRT model (`edit/graph`): `DrtMethod::OpenDrt`, `OpenDrtDetailedParams`, the OpenDRT fields of `DrtPayload`
+  and of `DrtParameterUpdate`, their accessors, and `DrtDirty::OpenDrt` are removed. `DrtMethod` and
+  `ColorUtils::ODTMethod` keep their values (`Aces20` 0, `FilmPrint` 2, `Aldrt` 3); the value 1 is not used.
+  `MethodToString` writes `aldrt` for a value outside the enumeration. The stored spelling stays:
+  `stored_open_drt_json`, `DrtDirty::StoredOpenDrt`, and the readers of section 2.3.
+- Resolver (`edit/runtime/drt`): `open_drt_runtime.{hpp,cpp}` are removed. `DrtOutputResolver::Resolve` has the
+  ACES 2.0, Film Print, and ALDRT branches; the value 1 gives "unsupported DRT method 1". `ExportSpaceToDrt` has
+  the name `DrtSpaceOfExportSpace`, so that a search for `odrt` in `alcedo_studio/src` finds nothing.
+- `color_utils.hpp`: `OpenDRTParams`, `ODTMethod::OPEN_DRT`, `TO_OUTPUT_Params::open_drt_params_`, and the two
+  functions `ODTMethodFromString` and `ODTMethodToString` (no caller) are removed. `TO_OUTPUT_Params::method_`
+  starts as `ALDRT`.
+- Profile tone (`profile_tone_reference`): AL4 added the ALDRT neutral response. This phase removes the OpenDRT
+  response; `ProfileToneNeutralResponse::Resolve` has ACES 2.0 and ALDRT, and each other value gives
+  `std::invalid_argument`.
+- Vulkan DRT: `drt_display.slangh` has ACES 2.0, the display encoding, and `DrtDisplayPixel` (method 3 is ALDRT,
+  method 0 is ACES 2.0; the host dispatches the function with these two values only).
+  `vulkan_drt_layout.h` has no `ALCEDO_VK_DRT_ODRT_*` word: the display encoding words follow the ACES 2.0
+  words, and `ALCEDO_VK_DRT_ENCODING_END` replaces `ALCEDO_VK_DRT_OPENCL_WORDS`. **The parameter block has 2743
+  words, 10 972 bytes** (before: 2825 words, 11 300 bytes). `PutOpenDrt` is removed.
+- `config/DRTs/OpenDRT.dctl` is removed. No resource file and no install rule named it.
+- Application: `editor_history_commit_presentation.cpp` shows the stored token `open_drt` as "ALDRT". The other
+  application files (`editor_parameter_catalog.cpp`, `editor_parameter_write_parse.cpp`,
+  `document_transfer_planner.cpp`, `raw_import_look_settings.cpp`, `editor_pipeline_command_service.cpp`) hold
+  only the readers of the stored spelling since AL4; they do not change.
+- UI text: the About page has the credit "ALDRT display transform" with 4 sources of the lab design (Naka and
+  Rushton 1966, ITU-R BT.2390, ITU-R BT.2408, the ACES Reference Gamut Compression) in place of the OpenDRT
+  credit. `alcedo_main_zh_CN.ts` and `alcedo_main_en.ts` lose the OpenDRT strings (edited by hand).
+- Notices and documents: `NOTICE`, `THIRD_PARTY_NOTICE.txt`, `README.md`, `README.zh-CN.md`,
+  `docs/dng_color_profiles.md`, `docs/editor_dialog_manual_test_matrix.md`, and the present-tense statements of
+  `film_simulation_explained.md` name ALDRT. The screenshot of the README and the website copy still show
+  OpenDRT (#1446).
+- Tests: the OpenDRT tests of `drt_output_resolver_test.cpp` and the OpenDRT parameter words of
+  `vulkan_drt_test.cpp` are removed; `drt_expected_data_support.hpp` (no user) is removed. The tests that used
+  OpenDRT as "a method that is not ACES 2.0" use ALDRT: the Vulkan DRT render, finish, export override, and
+  recording tests, the DRT/Post Film Grain tests, the DRT post schedule tests, the film print model tests, the
+  DCP result key test, and the profile tone tests (their method list is ACES 2.0 and ALDRT). The tests of
+  the stored spelling (`drt_stored_open_drt_model_test.cpp`, `stored_open_drt_params.hpp`, the project
+  compatibility test, the 0.3.8 package) do not change. `DrtDisplayBenchmark` measures ALDRT and ACES 2.0; the
+  OpenDRT times of the AL1 record are the base values.
+
+**Decisions of AL5**
+
+- The numeric values of `DrtMethod`, `ODTMethod`, and `DrtDirty` do not change. The kernel reads the method
+  value, and a renumbering has no use.
+- The check "an exactly neutral input must not render black" (#1235) of
+  `DisplayTransformOfOneInputRendersFiniteValues` is removed with OpenDRT: it used the scene offset of OpenDRT,
+  and the darkest row of the test input (2^-12) is below display value 0.01 with ALDRT.
+- One pull request for the phase.
+
+**New and changed tests**
+
+- `VulkanDrtTest.VulkanDrtParamBlockHasNoOpenDrtWords`: the block is the ACES 2.0 words, the display encoding
+  words, and the ALDRT words, one after the other; 2743 words, 10 972 bytes.
+- `VulkanDrtTest.ParameterBlockHoldsTheResolvedAcesTransform` (before: `ParameterBlockHoldsTheResolvedTransform`).
+- `DrtOutputResolver.DrtOutputResolverRejectsUnknownMethodAndColorSpaces`,
+  `ProfileToneReferenceTest.ResolveBuildsEachMethodOnceAndRejectsFilmPrint`,
+  `GpuDagModelGraph.RawImportLookOutsideTheRangesIsRejected`, and
+  `RawImportLookSettingsTest` reject the method value 1.
+
+**Search result.** `git grep -n -i -E "open_?drt|odrt"` over `alcedo_studio/src`, `scripts`, `packaging`, and
+the root CMake files gives only the stored spelling of section 2.3: `stored_open_drt_json`,
+`DrtDirty::StoredOpenDrt`, the string `open_drt` of the readers (`drt_node_model.cpp`,
+`editor_parameter_write_parse.cpp`, `raw_import_look_settings.cpp`,
+`editor_history_commit_presentation.cpp`), the local `without_stored_open_drt` of the transfer planner, and the
+comments of these readers.
+
+**Build and test commands with exit codes** (Windows, RTX 3080 Laptop GPU, `win_debug`, `build/debug`):
+`cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4 --target <targets>`, exit code 0 for each
+call. Each binary ran alone with `build/debug/vcpkg_installed/x64-windows/debug/bin` on `PATH`.
+
+| Binary | Result |
+| --- | --- |
+| `GpuDagModelGraphTest` (DRT model, stored OpenDRT model, resolver, default document) | 243 passed |
+| `ProfileToneReferenceTest` (neutral responses, curve import) | 11 passed, 1 skipped (`ALCEDO_DCP_FOLDER` is not set) |
+| `VulkanDrtTest` | 26 passed, no validation message |
+| `VulkanFilmGrainTest` | 21 passed, 1 skipped (no lab grain file; the skip is of before) |
+| `VulkanFilmPrintTest` | 17 passed |
+| `VulkanComputePipelineCacheTest` (kernel catalog) | 15 passed; no kernel group is removed, so no stale module |
+| `GpuDagRawInputTest` (DRT post schedule) | 291 passed, 1 skipped (lab values) |
+| `DcpCameraProfileRenderTest` | 23 passed |
+| `RawImportLookSettingsTest` | 8 passed |
+| `RawImportLookSettingsModelTest` | 12 passed |
+| `EditorPipelineCommandServiceTest` | 25 passed |
+| `EditorParameterCatalogTest` | 57 passed |
+| `ProjectCompatibilityTest` (the 0.3.8 package with OpenDRT documents) | 8 passed |
+| `DocumentTransferTest` | 38 passed, 1 failed: #554 (the key `version`), not from this phase |
+| `EditorSessionHistoryPortTest` | 144 passed, 1 failed: #555 (stored paste hashes), not from this phase |
+| `PipelineDocumentCheckpointTest` | 18 passed, 7 failed: #553 (the stored documents have the import values of before: saturation 1.30, the HLS defaults), not from this phase |
+
+Built with exit code 0 and not run: `alcedo_main`, `DrtDisplayBenchmark`.
+
+**Not built or run:** the full test suite; the macOS and Linux builds (no such computer in this phase);
+`ThumbnailServiceTest`, the QML tests of the Display Transform panel and of the import look section, and
+`AutomationEditorE2ETest` (they read the stored spelling only, and their sources do not change). No test covers
+the history text of the token `open_drt` and the About page credit; the application window was not started.
+`DrtDisplayBenchmark` is built, not run (a Release measurement tool).
+
+**Issues found:** #1446 (the README screenshot and the website copy show OpenDRT). Failures that this phase
+does not cause: #553 (with a comment of this phase), #554, #555.
+
+**LOC:** about 380 added and 3960 removed lines in 58 files; 2795 of the removed lines are the 4 removed files.
+Source 80 and 3610 in 31 files, tests 115 and 300 in 18 files, documents the rest.
 
 ---
 

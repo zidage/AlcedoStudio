@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Tests of the overlap tile planner and of the tile loop of AI Denoise (integration plan, DN3)
 // with a test session and a test clock. The tiled output on DirectML against one pass is in

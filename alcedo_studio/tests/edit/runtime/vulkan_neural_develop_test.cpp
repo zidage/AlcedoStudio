@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Neural Engine demosaic of the Vulkan Develop pass (#1036, phase VK16): the tile geometry of
 // the DemosaicNet modules against the shared tile planner; the neural branch of

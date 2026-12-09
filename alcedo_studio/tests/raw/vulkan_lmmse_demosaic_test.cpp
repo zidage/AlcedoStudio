@@ -1,12 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan LMMSE Bayer demosaic (Zhang and Wu, 2005) against a host form of the same equations,
 // one stage at a time: the CFA code, the difference words, the R, G, B planes, and the pack into
 // the image of the graph. The host form is in this file; it follows the kernel
-// demosaic_lmmse.slang. A last test compares the error of the demosaic with the error of RCD on a
-// photo that is mosaiced again. Each test runs with the validation layer.
+// demosaic_lmmse.slang. Each test runs with the validation layer.
 
 #include "decoders/processor/operators/gpu/vulkan_lmmse_demosaic.hpp"
 
@@ -41,11 +39,7 @@ namespace alcedo {
 namespace {
 
 /// A Bayer RAW (Nikon NEF) of the test images.
-constexpr const char*                kBayerRaw       = "raw/airplane/_DSC1704.NEF";
-/// Bayer RAW files of the comparison with RCD: an airplane, a building, a landscape, a plant.
-constexpr std::array<const char*, 4> kComparisonRaws = {
-    "raw/airplane/_DSC1704.NEF", "raw/building/_DSC3870.ARW", "raw/landscape/_DSC4735.ARW",
-    "raw/plant/_DSC0180.ARW"};
+constexpr const char*        kBayerRaw       = "raw/airplane/_DSC1704.NEF";
 /// The rows of the RAW that the stage tests use (the host form is slow in a debug build).
 constexpr std::uint32_t      kStageRows      = 256;
 /// The orientations of LibRaw (`flip`): none, 180 degrees, and the two 90 degree turns.
@@ -686,150 +680,6 @@ TEST_F(VulkanLmmseDemosaicTest, RequestOutsideTheMethodThrowsBeforeACommand) {
   EXPECT_THROW(vulkan::raw::EncodeLmmseCfaCode(backend, context, {&cfa, 0}, {&parameters, 0}, 16,
                                                16, input.linearization, input.pattern, 0.0F),
                std::invalid_argument);
-}
-
-// ---- The error on a photo that is mosaiced again ---------------------------------------------
-
-/// The measured RGB of the RAW at one twelfth of its size: each 12 x 12 block of the CFA gives one
-/// RGB texel, the mean of its 36 red, 72 green, and 36 blue samples. The mean makes the image
-/// sharp at the size of a texel and its noise small against the error of a demosaic.
-struct MeasuredRgb {
-  std::vector<float> rgb;  ///< width * height * 3, each value in [0, 1]
-  std::uint32_t      width  = 0;
-  std::uint32_t      height = 0;
-};
-
-auto MeasuredRgbOf(const PreparedRawInput& raw) -> MeasuredRgb {
-  constexpr std::uint32_t kStep     = 12;
-  const std::uint32_t     raw_width = raw.host_extent.width;
-  const auto*             samples = reinterpret_cast<const std::uint16_t*>(raw.pixels.bytes.get());
-  const float             limit   = vulkan::raw::LmmseSampleLimit(raw.linearization, false);
-  const float             range   = Compand(limit);
-  MeasuredRgb             measured;
-  measured.width         = std::min<std::uint32_t>(raw_width / kStep, 1024) / 2 * 2;
-  measured.height        = std::min<std::uint32_t>(raw.host_extent.height / kStep, 768) / 2 * 2;
-  // The center of the photo.
-  const std::uint32_t x0 = (raw_width / kStep - measured.width) / 2 * kStep;
-  const std::uint32_t y0 = (raw.host_extent.height / kStep - measured.height) / 2 * kStep;
-  measured.rgb.assign(static_cast<std::size_t>(measured.width) * measured.height * 3, 0.0F);
-  for (std::uint32_t y = 0; y < measured.height; ++y) {
-    for (std::uint32_t x = 0; x < measured.width; ++x) {
-      std::array<float, 3> sum{};
-      std::array<int, 3>   count{};
-      for (std::uint32_t dy = 0; dy < kStep; ++dy) {
-        for (std::uint32_t dx = 0; dx < kStep; ++dx) {
-          const int  sx    = static_cast<int>(x0 + x * kStep + dx);
-          const int  sy    = static_cast<int>(y0 + y * kStep + dy);
-          const int  color = RgbColorAt(raw.cfa_pattern.bayer_pattern, sy, sx);
-          const auto code = HostCode(samples[static_cast<std::size_t>(sy) * raw_width + sx], sx, sy,
-                                     raw.linearization, raw.cfa_pattern.bayer_pattern, limit);
-          sum[color] += UnitToLinear(static_cast<float>(code) * (1.0F / 65535.0F), range) / limit;
-          ++count[color];
-        }
-      }
-      for (int c = 0; c < 3; ++c) {
-        measured.rgb[(static_cast<std::size_t>(y) * measured.width + x) * 3 + c] =
-            sum[c] / static_cast<float>(count[c]);
-      }
-    }
-  }
-  return measured;
-}
-
-/// The mean square error of @p planes against @p measured in the square root of the values (a
-/// uniform scale for the noise of the sensor), without a border of 16 texels.
-auto ErrorAgainst(const MeasuredRgb& measured, const Planes& planes) -> std::array<double, 3> {
-  constexpr std::uint32_t kBorder = 16;
-  std::array<double, 3>   sum{};
-  std::size_t             count = 0;
-  const auto encode = [](float value) { return std::sqrt(std::clamp(value, 0.0F, 1.0F)); };
-  for (std::uint32_t y = kBorder; y + kBorder < measured.height; ++y) {
-    for (std::uint32_t x = kBorder; x + kBorder < measured.width; ++x) {
-      const std::size_t          index  = static_cast<std::size_t>(y) * measured.width + x;
-      const std::array<float, 3> values = {planes.r[index], planes.g[index], planes.b[index]};
-      for (int c = 0; c < 3; ++c) {
-        const double difference = encode(values[c]) - encode(measured.rgb[index * 3 + c]);
-        sum[c] += difference * difference;
-      }
-      ++count;
-    }
-  }
-  return {sum[0] / static_cast<double>(count), sum[1] / static_cast<double>(count),
-          sum[2] / static_cast<double>(count)};
-}
-
-auto RcdOnVulkan(const std::vector<float>& linear, const BayerPattern2x2& pattern,
-                 std::uint32_t width, std::uint32_t height) -> Planes {
-  const std::size_t  bytes = linear.size() * sizeof(float);
-  VulkanRenderDevice device;
-  auto&              backend = device.Workspace().Device();
-  auto&              context = device.CommandContext();
-  auto               cfa     = backend.CreateBuffer(bytes);
-  backend.UploadBufferRange(cfa, 0, std::as_bytes(std::span<const float>(linear)), context);
-  auto r = backend.CreateBuffer(bytes), g = backend.CreateBuffer(bytes);
-  auto b = backend.CreateBuffer(bytes), vh = backend.CreateBuffer(bytes);
-  auto pq = backend.CreateBuffer(bytes);
-  vulkan::raw::EncodeBayerRcd(backend, context, {&cfa, 0},
-                              {{&r, 0}, {&g, 0}, {&b, 0}, {&vh, 0}, {&pq, 0}}, pattern, width,
-                              height);
-  return {DownloadValues<float>(backend, context, r, linear.size()),
-          DownloadValues<float>(backend, context, g, linear.size()),
-          DownloadValues<float>(backend, context, b, linear.size())};
-}
-
-/// The errors of LMMSE and of RCD on the measured image of @p relative as an RGGB CFA.
-struct ErrorPair {
-  std::array<double, 3> lmmse{};
-  std::array<double, 3> rcd{};
-};
-
-auto ErrorsOnMeasuredImageOf(const std::string& relative) -> ErrorPair {
-  const auto raw = LoadBayerRaw(relative);
-  if (raw == nullptr) {
-    ADD_FAILURE() << "test image is missing: " << relative;
-    return {};
-  }
-  const MeasuredRgb measured = MeasuredRgbOf(*raw);
-
-  // The measured image as an RGGB CFA of 16-bit samples without a white balance.
-  CfaInput          input;
-  input.width   = measured.width;
-  input.height  = measured.height;
-  input.pattern = BayerPatternWithRedAt(0, 0);
-  for (int c = 0; c < 4; ++c) {
-    input.linearization.white_level[c] = 65535.0F;
-  }
-  input.linearization.apply_as_shot_wb = 0;
-  input.samples.resize(static_cast<std::size_t>(input.width) * input.height);
-  std::vector<float> linear(input.samples.size());
-  for (std::uint32_t y = 0; y < input.height; ++y) {
-    for (std::uint32_t x = 0; x < input.width; ++x) {
-      const std::size_t index = static_cast<std::size_t>(y) * input.width + x;
-      const int         color =
-          RgbColorAt(input.pattern.bayer_pattern, static_cast<int>(y), static_cast<int>(x));
-      input.samples[index] =
-          static_cast<std::uint16_t>(measured.rgb[index * 3 + color] * 65535.0F + 0.5F);
-      linear[index] = static_cast<float>(input.samples[index]) * (1.0F / 65535.0F);
-    }
-  }
-
-  ErrorPair errors;
-  errors.lmmse = ErrorAgainst(measured, RunStages(input, 1.0F).planes);
-  errors.rcd   = ErrorAgainst(
-      measured, RcdOnVulkan(linear, input.pattern.bayer_pattern, input.width, input.height));
-  const auto decibel = [](double error) { return -10.0 * std::log10(error); };
-  std::printf("[%s, %u x %u] LMMSE R %.2f G %.2f B %.2f dB; RCD R %.2f G %.2f B %.2f dB\n",
-              relative.c_str(), input.width, input.height, decibel(errors.lmmse[0]),
-              decibel(errors.lmmse[1]), decibel(errors.lmmse[2]), decibel(errors.rcd[0]),
-              decibel(errors.rcd[1]), decibel(errors.rcd[2]));
-  return errors;
-}
-
-TEST_F(VulkanLmmseDemosaicTest, GreenErrorOnPhotosMosaicedAgainIsBelowTheErrorOfRcd) {
-  for (const char* relative : kComparisonRaws) {
-    const ErrorPair errors = ErrorsOnMeasuredImageOf(relative);
-    EXPECT_LT(errors.lmmse[1], errors.rcd[1]) << relative;
-  }
 }
 
 }  // namespace

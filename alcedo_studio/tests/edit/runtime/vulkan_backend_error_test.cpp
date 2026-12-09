@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan fatal conditions of a render and their error records (#1301): a kernel folder without
 // one module, the test switch of each other condition, and the second try of a render that is out

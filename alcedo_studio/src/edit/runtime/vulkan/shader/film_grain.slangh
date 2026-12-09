@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The film grain of the Vulkan backend (plan #1036, phase VK14): the float32 form of
 // include/edit/runtime/film/film_grain_field.h (the hash, the Gaussian, the aggregate noise, the

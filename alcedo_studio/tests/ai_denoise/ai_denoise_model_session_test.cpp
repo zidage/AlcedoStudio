@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Tests of the owner of the AI Denoise model session and of the denoised entry of the prepared
 // source cache (integration plan, DN6), with a test platform.

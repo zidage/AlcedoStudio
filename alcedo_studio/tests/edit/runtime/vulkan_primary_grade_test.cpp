@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The point stages of the Color Grade on the Vulkan backend (#1036, phase VK8): each point
 // adjustment, the mix and the mask, and a chain of Grades change the image and give finite values;

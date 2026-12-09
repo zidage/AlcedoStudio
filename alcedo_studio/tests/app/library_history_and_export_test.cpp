@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Executor ownership refactor P5: export, import, Copy, and Paste to library images never
 // construct or borrow an executor other than their own; the pipeline service holds none.
@@ -14,7 +13,6 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <limits>
@@ -94,14 +92,18 @@ auto ReadExportedPixels(const std::filesystem::path& path) -> cv::Mat {
   return ok ? pixels : cv::Mat{};
 }
 
+/// ICC profile that OpenImageIO reads from the image file @p path; empty when it has none.
 auto ReadIccProfile(const std::filesystem::path& path) -> std::vector<uint8_t> {
-  auto image = Exiv2::ImageFactory::open(path.string());
-  image->readMetadata();
-  if (!image->iccProfileDefined() || image->iccProfile().empty()) {
+  auto input = OIIO::ImageInput::open(path.string());
+  if (!input) {
     return {};
   }
-  const auto& profile = image->iccProfile();
-  return {profile.c_data(), profile.c_data() + profile.size()};
+  const OIIO::ParamValue* profile = input->spec().find_attribute("ICCProfile");
+  if (profile == nullptr || profile->datasize() == 0) {
+    return {};
+  }
+  const auto* bytes = static_cast<const uint8_t*>(profile->data());
+  return {bytes, bytes + profile->datasize()};
 }
 
 /// 256 px JPEG export task of @p ids to @p path with an empty output color (read from the DRT).

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Film print display transform on OpenCL 1.2: steps FP1 to FP6 of the Film Print DRT Plan, with the
 // same rules as cuda_film_print_pass.cu. This program loads color_encoding_math.h,

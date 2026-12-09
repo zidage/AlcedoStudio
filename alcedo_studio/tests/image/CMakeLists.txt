@@ -10,6 +10,15 @@ target_compile_definitions(MetadataExtractorTest PRIVATE
 gtest_discover_tests(MetadataExtractorTest TEST_PREFIX "MetadataExtractorTest.")
 alcedo_register_test_target(MetadataExtractorTest image)
 
+# EXIF and XMP reader on synthetic TIFF, JPEG, PNG, RW2, RAF and CR3 files (#1443).
+add_executable(FileMetadataTest ${ALCEDO_TEST_ROOT}/image/file_metadata_test.cpp)
+target_include_directories(FileMetadataTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(FileMetadataTest PRIVATE GTest::gtest_main Image
+    $<IF:$<TARGET_EXISTS:zlibstatic>,zlibstatic,ZLIB::ZLIB>)
+gtest_discover_tests(FileMetadataTest TEST_PREFIX "FileMetadataTest."
+  PROPERTIES LABELS "ci_core_flow;image")
+alcedo_register_test_target(FileMetadataTest image ci_core)
+
 add_executable(BatchImportDngMetadataTest ${ALCEDO_TEST_ROOT}/image/batch_import_dng_metadata_test.cpp)
 target_include_directories(BatchImportDngMetadataTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(BatchImportDngMetadataTest PRIVATE GTest::gtest_main Image)
@@ -57,12 +66,4 @@ target_link_libraries(DcpProfileLibraryTest PRIVATE GTest::gtest_main Image)
 gtest_discover_tests(DcpProfileLibraryTest TEST_PREFIX "DcpProfileLibraryTest."
   PROPERTIES LABELS "ci_core_flow;image")
 alcedo_register_test_target(DcpProfileLibraryTest image ci_core)
-
-# Exiv2 XMP toolkit started on the main thread before parallel XMP decodes (issue 389). Its own
-# executable, so no other test in the process starts the toolkit first.
-add_executable(Exiv2XmpToolkitScopeTest ${ALCEDO_TEST_ROOT}/image/exiv2_xmp_toolkit_scope_test.cpp)
-target_include_directories(Exiv2XmpToolkitScopeTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(Exiv2XmpToolkitScopeTest PRIVATE GTest::gtest_main Image)
-gtest_discover_tests(Exiv2XmpToolkitScopeTest TEST_PREFIX "Exiv2XmpToolkitScopeTest.")
-alcedo_register_test_target(Exiv2XmpToolkitScopeTest image)
 

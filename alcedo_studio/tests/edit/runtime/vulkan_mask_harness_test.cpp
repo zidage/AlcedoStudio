@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // MaskEvaluate, MaskUnion, and the AI Mask coverage on the Vulkan backend (#1036, phase VK11):
 // the shared mask checks against their independent references, and the recording, pipeline,

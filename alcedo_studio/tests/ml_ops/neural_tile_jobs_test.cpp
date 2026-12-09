@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Backend-neutral Neural student tile planner tests (no GPU link required).
 
@@ -52,7 +51,7 @@ auto LegacyJobsReference(const cv::Rect& active_rect, const cv::Size& full_size,
 
 }  // namespace
 
-// Purpose: legacy overload still matches historical RCD clamp geometry.
+// Purpose: legacy overload still matches the historical clamped halo geometry.
 TEST(NeuralTileJobsTest, LegacyOverloadMatchesHistoricalGeometry) {
   const cv::Rect active(16, 16, 2500, 1800);
   const cv::Size full(3000, 2000);

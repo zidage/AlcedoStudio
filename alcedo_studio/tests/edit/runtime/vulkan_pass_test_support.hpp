@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Support of the Vulkan pass tests: the download of a render result, the checks of one Vulkan
 // result (finite values, a value range), and the comparison of a Vulkan result with a host

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // VulkanContext on the GPUs of the local computer. Each test creates the context with the
 // validation layer (when it is installed) and checks that the layer reports no error.

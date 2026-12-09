@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The shared color math of the Vulkan kernels against a host evaluation of the same equations
 // (plan phase VK3). The Vulkan side runs the check kernels of color_math_check.slang; the host

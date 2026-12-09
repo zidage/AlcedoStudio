@@ -8,7 +8,7 @@
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
 
-![License](https://img.shields.io/badge/License-GPLv3-blue)
+![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 ![C++](https://img.shields.io/badge/C++-20-blue)
 ![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)-lightgrey)
 
@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 ## Key Features
 
 - **Scene-Referred Node-Based Color Pipeline**  
-  Keeps the full range of the RAW file in 32-bit floating point from decoding to the display transform. Edits are structured as an intuitive node graph: a `Develop` node handles RAW decoding and color space transforms into a scene-referred AP1 image, followed by arbitrary `Color Grade` nodes with dedicated masks that grade in ACEScc, a logarithmic encoding of the same scene values. The final picture is formed by the built-in ACES 2.0 or OpenDRT output transform, or by the spectral Film Print simulation.
+  Keeps the full range of the RAW file in 32-bit floating point from decoding to the display transform. Edits are structured as an intuitive node graph: a `Develop` node handles RAW decoding and color space transforms into a scene-referred AP1 image, followed by arbitrary `Color Grade` nodes with dedicated masks that grade in ACEScc, a logarithmic encoding of the same scene values. The final picture is formed by ALDRT (the Alcedo display transform), by the built-in ACES 2.0 output transform, or by the spectral Film Print simulation.
 
 - **DAG-Based GPU Pipeline**  
   Edits are evaluated as a directed acyclic graph (DAG) in full 32-bit floating-point precision on Vulkan (on macOS through MoltenVK). Each node and mask caches its output, so moving a slider only recalculates what comes after it rather than reprocessing the entire image. The preview updates in real time while dragging and settles to full quality on release. Zooming in only computes the visible region at 1:1 detail, eliminating the need to wait for offline proxies.
@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](docs/supported_raw_formats.md) and [supported cameras](docs/supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
 
-It offers three demosaicing methods. LMMSE, written from the paper of Zhang and Wu (2005), is the default for Bayer sensors. Legacy is RCD. Neural, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+Bayer sensors demosaic with LMMSE, written from the paper of Zhang and Wu (2005). Neural, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Legacy is the X-Trans interpolation. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
 
 AI Denoise replaces demosaicing for Bayer files with a UtNet2 network that removes noise and demosaics in one step. The model is fine-tuned from the public [RawNIND](https://github.com/trougnouf/rawnind_jddc) weights and runs as an FP16 graph with DirectML on Windows and the Apple Neural Engine on Apple Silicon. Download the model in Settings > AI Models, then turn on AI Denoise in RAW Decode. To enable it on several photos, copy and paste the RAW Decode settings. While the first frame renders, the editor shows the library preview of the photo with the current render step and its progress. If the model cannot run on a photo, the editor and the export queue row show the reason with an action to turn AI Denoise off.
 
@@ -80,11 +80,11 @@ flowchart LR
     A[RAW file] --> B[Decode and demosaic]
     B --> C[Scene-referred linear image]
     C --> D[Grading in ACEScc]
-    D --> E[Display rendering transform:<br/>ACES 2.0, OpenDRT, or Film Print]
+    D --> E[Display rendering transform:<br/>ALDRT, ACES 2.0, or Film Print]
     E --> F[SDR, wide-gamut, or HDR display]
 ```
 
-For the display rendering transform, you can choose the ACES 2.0 output transform, OpenDRT, or Film Print. With ACES 2.0 and OpenDRT, you set the target color space, transfer function, and peak luminance. On a Mac with an HDR display, the editor previews the HDR result directly.
+For the display rendering transform, you can choose ALDRT, the ACES 2.0 output transform, or Film Print. With ALDRT and ACES 2.0, you set the target color space, transfer function, and peak luminance. On a Mac with an HDR display, the editor previews the HDR result directly.
 
 Film Print is a spectral film simulation. It treats the graded scene-linear image as the light that reaches the film: it reconstructs a spectrum for each pixel, exposes each emulsion layer through its spectral sensitivity, spreads the light inside the emulsion and adds halation, and develops the layers along their characteristic curves with interlayer inhibition. The developed film then goes to one of three outputs:
 
@@ -100,11 +100,11 @@ flowchart LR
     E --> I[Reversal film<br/>on a light table]
     G --> J[Rec. 709 SDR]
     I --> J
-    H --> K[OpenDRT: SDR or HDR]
+    H --> K[ALDRT: SDR or HDR]
 ```
 
 - **Print**: combine any of the 30 negative films with a photographic paper or a cinema print stock, including Cine Look (Kodak Vision 2383).
-- **Negative Scan**: a virtual scanner reads and inverts the negative, and OpenDRT forms the SDR or HDR picture. Adjust scan exposure, contrast, cyan, magenta, yellow, and black. Neutral auto color keeps the balance of the full frame while you zoom and pan.
+- **Negative Scan**: a virtual scanner reads and inverts the negative, and ALDRT forms the SDR or HDR picture. Adjust scan exposure, contrast, cyan, magenta, yellow, and black. Neutral auto color keeps the balance of the full frame while you zoom and pan.
 - **Reversal**: view the 5 color reversal films on a light table.
 
 Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](docs/roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md) (in Chinese).
@@ -180,7 +180,7 @@ Paired with the `alcedo` skill in [alcedo-skills](https://github.com/zidage/alce
 <table>
   <tr>
     <td width="50%"><img src="docs/images/library.jpg" alt="Library grid with album inspector grouped by camera and lens"/></td>
-    <td width="50%"><img src="docs/images/display-transform.jpg" alt="Display transform panel showing OpenDRT and HDR output settings"/></td>
+    <td width="50%"><img src="docs/images/display-transform.jpg" alt="Display transform panel showing HDR output settings"/></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/nodes.jpg" alt="Node editor with multiple Color Grade nodes and an active mask"/></td>
@@ -228,17 +228,15 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
 - LMMSE demosaicing written from Zhang and Wu, "Color demosaicking via directional linear minimum mean square-error estimation" (IEEE Transactions on Image Processing, 2005).
 - Highlight reconstruction written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
-- Inpaint-opposed highlight reconstruction of the archived OpenCL and CUDA backends (`alcedo_studio/deprecated/`) adapted from [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c) and [RawTherapee](https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc).
-- RCD demosaicing adapted from [LuisSR/RCD-Demosaicing](https://github.com/LuisSR/RCD-Demosaicing).
-- OpenDRT ported from Jed Smith's [open-display-transform](https://github.com/jedypod/open-display-transform).
+- ALDRT, the Alcedo display transform, written from published papers and specifications: the tone curve of [Naka and Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001) (1966), [ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) and [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408), and the ACES Reference Gamut Compression.
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).
 - Film grain based on [Realistic Film Grain Rendering](https://doi.org/10.5201/ipol.2017.192) (IPOL 2017).
-- RAW decoding uses [LibRaw](https://www.libraw.org/), lens correction uses [Lensfun](https://lensfun.github.io/), metadata uses [Exiv2](https://exiv2.org/), image IO uses [OpenImageIO](https://github.com/AcademySoftwareFoundation/OpenImageIO) and [OpenCV](https://opencv.org/), color management uses [OpenColorIO](https://opencolorio.org/), catalog database uses [DuckDB](https://duckdb.org/), and UI uses [Qt](https://www.qt.io/) and [QuickQanava](https://github.com/cneben/QuickQanava).
+- RAW decoding uses [LibRaw](https://www.libraw.org/), lens correction uses [Lensfun](https://lensfun.github.io/), image IO uses [OpenImageIO](https://github.com/AcademySoftwareFoundation/OpenImageIO) and [OpenCV](https://opencv.org/), color management uses [OpenColorIO](https://opencolorio.org/), catalog database uses [DuckDB](https://duckdb.org/), and UI uses [Qt](https://www.qt.io/) and [QuickQanava](https://github.com/cneben/QuickQanava).
 
 For a complete list of third-party components and their licenses, see [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt) and [third_party_licenses/](third_party_licenses/).
 
-ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). Alcedo Studio is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, Jed Smith, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.
+ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). Alcedo Studio is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.
 
 ## License
 
-Alcedo Studio is licensed under the GNU General Public License v3.0 (GPL-3.0-only). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Alcedo Studio is licensed under the Apache License, Version 2.0 (Apache-2.0). The releases from v0.1.2 to v0.3.8-preview were licensed under GPL-3.0-only. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

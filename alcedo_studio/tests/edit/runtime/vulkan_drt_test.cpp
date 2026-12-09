@@ -1,9 +1,8 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The DRT pass on the Vulkan backend (#1036, phase VK12): the parameter block; the display output
-// of ACES 2.0 and OpenDRT (SDR and HDR encodings, the output color override of an export, a region
+// of ACES 2.0 and ALDRT (SDR and HDR encodings, the output color override of an export, a region
 // of interest, the DRT finish with Sharpen, Clarity, and Halation) after Develop, the Color Grade,
 // and the DiffusionFilter, which must be finite and reach the display range; ALDRT against its host
 // reference; the hue sweep of ACES 2.0; the steady state; and the recording rule. The film print
@@ -103,7 +102,7 @@ auto MakeDocument() -> PipelineDocument {
 }
 
 struct Encoding {
-  DrtMethod     method    = DrtMethod::OpenDrt;
+  DrtMethod     method    = DrtMethod::Aldrt;
   DrtColorSpace space     = DrtColorSpace::Rec709;
   DrtEotf       eotf      = DrtEotf::Gamma22;
   float         peak      = 100.0F;
@@ -273,12 +272,29 @@ auto Word(const VulkanDrtParamBlock& block, int word) -> float {
   return std::bit_cast<float>(block[static_cast<std::size_t>(word)]);
 }
 
-TEST_F(VulkanDrtTest, ParameterBlockHoldsTheResolvedTransform) {
+// The block holds the ACES 2.0 words, the display encoding words, and the ALDRT words, one after
+// the other, and no other words (ALDRT plan, phase AL5): 2743 words, 10 972 bytes.
+TEST_F(VulkanDrtTest, VulkanDrtParamBlockHasNoOpenDrtWords) {
+  EXPECT_EQ(ALCEDO_VK_DRT_METHOD, 0);
+  EXPECT_EQ(ALCEDO_VK_DRT_EOTF, 1);
+  EXPECT_EQ(ALCEDO_VK_DRT_ACES, 2);
+  EXPECT_EQ(ALCEDO_VK_DRT_ACES_END - ALCEDO_VK_DRT_ACES, 2680);
+  EXPECT_EQ(ALCEDO_VK_DRT_LIMIT_TO_DISPLAY, ALCEDO_VK_DRT_ACES_END);
+  EXPECT_EQ(ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE, ALCEDO_VK_DRT_LIMIT_TO_DISPLAY + 9);
+  EXPECT_EQ(ALCEDO_VK_DRT_ENCODING_END, ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE + 1);
+  EXPECT_EQ(ALCEDO_VK_DRT_ALDRT, ALCEDO_VK_DRT_ENCODING_END);
+  EXPECT_EQ(ALCEDO_VK_DRT_ALDRT_END - ALCEDO_VK_DRT_ALDRT, 51);
+  EXPECT_EQ(ALCEDO_VK_DRT_WORDS, ALCEDO_VK_DRT_ALDRT_END);
+  EXPECT_EQ(ALCEDO_VK_DRT_WORDS, 2743);
+  EXPECT_EQ(sizeof(VulkanDrtParamBlock), 10972U);
+}
+
+TEST_F(VulkanDrtTest, ParameterBlockHoldsTheResolvedAcesTransform) {
   const std::vector<Encoding> encodings = {
       {DrtMethod::Aces20, DrtColorSpace::Rec709, DrtEotf::Gamma22, 100.0F},
       {DrtMethod::Aces20, DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0F},
-      {DrtMethod::OpenDrt, DrtColorSpace::P3D65, DrtEotf::SrgbPiecewise, 100.0F},
-      {DrtMethod::OpenDrt, DrtColorSpace::Rec2020, DrtEotf::Hlg, 1000.0F},
+      {DrtMethod::Aces20, DrtColorSpace::P3D65, DrtEotf::SrgbPiecewise, 100.0F},
+      {DrtMethod::Aces20, DrtColorSpace::Rec2020, DrtEotf::Hlg, 1000.0F},
   };
   for (const auto& encoding : encodings) {
     auto document = MakeDocument();
@@ -298,27 +314,18 @@ TEST_F(VulkanDrtTest, ParameterBlockHoldsTheResolvedTransform) {
     EXPECT_EQ(Word(block, ALCEDO_VK_DRT_LIMIT_TO_DISPLAY + 1),
               resolved.limit_to_display_matx_(0, 1))
         << label;
-    EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ODRT_TS_S1), resolved.open_drt_params_.ts_s1_) << label;
-    EXPECT_EQ(static_cast<std::int32_t>(block[ALCEDO_VK_DRT_ODRT_DISPLAY_GAMUT]),
-              resolved.open_drt_params_.display_gamut_)
+    const auto& aces = resolved.aces_params_;
+    ASSERT_TRUE(aces.table_gamut_cusps_) << label;
+    EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_PEAK_LUMINANCE), aces.peak_luminance_) << label;
+    EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_TABLE_HUES + 200), (*aces.table_hues_)[200]) << label;
+    EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_TABLE_GAMUT_CUSPS + 4 * 361 + 1),
+              (*aces.table_gamut_cusps_)[361](1))
         << label;
-    if (encoding.method == DrtMethod::Aces20) {
-      const auto& aces = resolved.aces_params_;
-      ASSERT_TRUE(aces.table_gamut_cusps_) << label;
-      EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_PEAK_LUMINANCE), aces.peak_luminance_) << label;
-      EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_TABLE_HUES + 200), (*aces.table_hues_)[200])
-          << label;
-      EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_TABLE_GAMUT_CUSPS + 4 * 361 + 1),
-                (*aces.table_gamut_cusps_)[361](1))
-          << label;
-      EXPECT_EQ(block[ALCEDO_VK_DRT_ACES_TABLE_GAMUT_CUSPS + 4 * 17 + 3], 0U) << label;
-      EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_INPUT + ALCEDO_VK_DRT_JMH_A_W_J),
-                1.0F / aces.input_params_.inv_A_w_J_)
-          << label;
-    } else {
-      EXPECT_EQ(block[ALCEDO_VK_DRT_ACES_TABLE_REACH_M + 100], 0U) << label;
-    }
-    // The ALDRT words are zero for the other methods.
+    EXPECT_EQ(block[ALCEDO_VK_DRT_ACES_TABLE_GAMUT_CUSPS + 4 * 17 + 3], 0U) << label;
+    EXPECT_EQ(Word(block, ALCEDO_VK_DRT_ACES_INPUT + ALCEDO_VK_DRT_JMH_A_W_J),
+              1.0F / aces.input_params_.inv_A_w_J_)
+        << label;
+    // The ALDRT words are zero for ACES 2.0.
     for (int word = ALCEDO_VK_DRT_ALDRT; word < ALCEDO_VK_DRT_ALDRT_END; ++word) {
       EXPECT_EQ(block[static_cast<std::size_t>(word)], 0U) << label << " word " << word;
     }
@@ -395,13 +402,13 @@ TEST_F(VulkanDrtTest, DisplayTransformsRenderFiniteValues) {
        {DrtMethod::Aces20, DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0F}},
       {"ACES 2.0, P3-D65 sRGB, diffusion 0.6",
        {DrtMethod::Aces20, DrtColorSpace::P3D65, DrtEotf::SrgbPiecewise, 100.0F, 0.6F}},
-      {"OpenDRT, Rec.709 gamma 2.2", {DrtMethod::OpenDrt, DrtColorSpace::Rec709, DrtEotf::Gamma22}},
-      {"OpenDRT, Rec.2020 HLG 1000 nits",
-       {DrtMethod::OpenDrt, DrtColorSpace::Rec2020, DrtEotf::Hlg, 1000.0F}},
-      {"OpenDRT, P3-D65 sRGB, diffusion 1",
-       {DrtMethod::OpenDrt, DrtColorSpace::P3D65, DrtEotf::SrgbPiecewise, 100.0F, 1.0F}},
-      {"OpenDRT, Rec.2020 ST 2084 1000 nits",
-       {DrtMethod::OpenDrt, DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0F}},
+      {"ALDRT, Rec.709 gamma 2.2", {DrtMethod::Aldrt, DrtColorSpace::Rec709, DrtEotf::Gamma22}},
+      {"ALDRT, Rec.2020 HLG 1000 nits",
+       {DrtMethod::Aldrt, DrtColorSpace::Rec2020, DrtEotf::Hlg, 1000.0F}},
+      {"ALDRT, P3-D65 sRGB, diffusion 1",
+       {DrtMethod::Aldrt, DrtColorSpace::P3D65, DrtEotf::SrgbPiecewise, 100.0F, 1.0F}},
+      {"ALDRT, Rec.2020 ST 2084 1000 nits",
+       {DrtMethod::Aldrt, DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0F}},
   };
   const auto input = MakeDisplayInput();
   for (const auto& c : cases) {
@@ -422,9 +429,9 @@ TEST_F(VulkanDrtTest, DisplayTransformOfOneInputRendersFiniteValues) {
       {"ACES 2.0, Rec.709 gamma 2.2", {DrtMethod::Aces20, DrtColorSpace::Rec709, DrtEotf::Gamma22}},
       {"ACES 2.0, Rec.2020 ST 2084 1000 nits",
        {DrtMethod::Aces20, DrtColorSpace::Rec2020, DrtEotf::St2084, 1000.0F}},
-      {"OpenDRT, Rec.709 gamma 2.2", {DrtMethod::OpenDrt, DrtColorSpace::Rec709, DrtEotf::Gamma22}},
-      {"OpenDRT, P3-D65 ST 2084 1000 nits",
-       {DrtMethod::OpenDrt, DrtColorSpace::P3D65, DrtEotf::St2084, 1000.0F}},
+      {"ALDRT, Rec.709 gamma 2.2", {DrtMethod::Aldrt, DrtColorSpace::Rec709, DrtEotf::Gamma22}},
+      {"ALDRT, P3-D65 ST 2084 1000 nits",
+       {DrtMethod::Aldrt, DrtColorSpace::P3D65, DrtEotf::St2084, 1000.0F}},
   };
   const auto input  = MakeDisplayInput(kHues, kLevels);
   const auto linear = MakeLinearAp1(kHues, kLevels);
@@ -436,22 +443,13 @@ TEST_F(VulkanDrtTest, DisplayTransformOfOneInputRendersFiniteValues) {
     const auto         display = RenderDrtOnly(device, plan, document, input, linear);
     ExpectFiniteImage(c.name, display, kHues, kLevels);
     ExpectFiniteDisplay(c.name, display);
-    if (c.encoding.method == DrtMethod::OpenDrt) {
-      // Rows 0 and 95 have chroma 0: an exactly neutral input must not render black (#1235).
-      for (const std::size_t row : {std::size_t{0}, std::size_t{kLevels - 1}}) {
-        for (std::size_t i = row * kHues * 4; i < (row + 1) * kHues * 4; i += 4) {
-          ASSERT_GT(std::max({display[i], display[i + 1], display[i + 2]}), 0.01F)
-              << c.name << ": a neutral pixel is black";
-        }
-      }
-    }
   }
 }
 
 TEST_F(VulkanDrtTest, ExportColorOverrideAndRegionRenderFiniteValues) {
   const auto input = MakeDisplayInput();
-  for (const auto method : {DrtMethod::Aces20, DrtMethod::OpenDrt}) {
-    const std::string name     = method == DrtMethod::Aces20 ? "ACES 2.0" : "OpenDRT";
+  for (const auto method : {DrtMethod::Aces20, DrtMethod::Aldrt}) {
+    const std::string name     = method == DrtMethod::Aces20 ? "ACES 2.0" : "ALDRT";
     auto              document = MakeDocument();
     SetEncoding(document, {method, DrtColorSpace::Rec709, DrtEotf::Gamma22, 100.0F, 0.5F});
     auto plan                  = Compile(document, input);
@@ -479,7 +477,7 @@ TEST_F(VulkanDrtTest, DrtFinishRendersFiniteValues) {
       {"Sharpen, Clarity, and Halation", 80.0F, -30.0F, 70.0F, 3},
   };
   const auto input = MakeDisplayInput();
-  for (const auto method : {DrtMethod::Aces20, DrtMethod::OpenDrt}) {
+  for (const auto method : {DrtMethod::Aces20, DrtMethod::Aldrt}) {
     for (const auto& c : cases) {
       auto document = MakeDocument();
       SetEncoding(document, {method, DrtColorSpace::Rec709, DrtEotf::Gamma22});
@@ -493,7 +491,7 @@ TEST_F(VulkanDrtTest, DrtFinishRendersFiniteValues) {
         DrtAdjustment<HalationModel>(document, type_ids::Halation()).SetValue(c.halation);
       }
       const std::string name =
-          std::string(method == DrtMethod::Aces20 ? "ACES 2.0, " : "OpenDRT, ") + c.name;
+          std::string(method == DrtMethod::Aces20 ? "ACES 2.0, " : "ALDRT, ") + c.name;
       ExpectFiniteRender(name, document, input, Compile(document, input), c.count);
     }
   }
@@ -714,7 +712,7 @@ TEST_F(VulkanDrtTest, StableRenderPacksOnceAndCreatesNothing) {
 TEST_F(VulkanDrtTest, DrtRecordsIntoTheOpenRecordingWithoutASubmission) {
   const auto input    = MakeDisplayInput();
   auto       document = MakeDocument();
-  SetEncoding(document, {DrtMethod::OpenDrt, DrtColorSpace::Rec709, DrtEotf::Gamma22});
+  SetEncoding(document, {DrtMethod::Aldrt, DrtColorSpace::Rec709, DrtEotf::Gamma22});
   SetSharpen(document, 50.0F);
   DrtAdjustment<HalationModel>(document, type_ids::Halation()).SetValue(40.0F);
   const auto         plan = Compile(document, input);

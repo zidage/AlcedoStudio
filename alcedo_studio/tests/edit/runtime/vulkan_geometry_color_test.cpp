@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The geometry resample, the camera color, and the raster input passes of the Vulkan backend
 // (#1036, phase VK7): against the host evaluation of the shared per-pixel code and OpenColorIO,
@@ -132,13 +131,13 @@ auto LoadCiArw() -> std::shared_ptr<const CameraRawCase> {
   return loaded;
 }
 
-/// The document of @p raw: its imported camera profile, the legacy demosaic, and no highlight
+/// The document of @p raw: its imported camera profile, the LMMSE demosaic, and no highlight
 /// reconstruction.
 auto MakeCameraDocument(const CameraRawCase& raw) -> PipelineDocument {
   auto document = CreateDefaultPipelineDocument();
   gpu_dag_test::ApplyImportedCameraProfile(document, raw.color);
   auto payload                   = document.Develop()->Params().Params();
-  payload.demosaic_method        = "legacy";
+  payload.demosaic_method        = "lmmse";
   payload.highlights_reconstruct = false;
   document.Develop()->Params().ReplaceParams(payload);
   return document;

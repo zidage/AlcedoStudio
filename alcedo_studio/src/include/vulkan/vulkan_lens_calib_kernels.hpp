@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `lens_calib` (src/edit/runtime/lens/vulkan/shader/lens_calib.slang): the
 // vignetting and the Lanczos-3 warp of the OpenCL program edit_geometry_lens_calib (phase VK5).

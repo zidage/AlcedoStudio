@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -99,8 +98,6 @@ class VulkanBackend {
   /// results that the Develop replaces, and the session of AI Denoise after its run. An export
   /// keeps the session as kept memory instead (#1287).
   static constexpr bool          kEnforcesDeviceMemoryLimit = true;
-  /// The LMMSE Bayer demosaic runs on this backend; it is the Bayer default here (#1282).
-  static constexpr bool          kHasLmmseDemosaic     = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
   /// `VK_EXT_memory_priority` value of the allocations of this backend (plan section 4.2, VX5).

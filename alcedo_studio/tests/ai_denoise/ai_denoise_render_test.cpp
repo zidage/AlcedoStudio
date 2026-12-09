@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise model run in the renderer (integration plan, DN6, DN10): a test platform through
 // the Vulkan renderer, and the FP16 graph on the platform of the build (DirectML on Windows, Core

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 inline float4 edit_geometry_read_pixel(__global const float* src, int width, int height, int stride,
                                        int channels, int x, int y, float4 border_value) {

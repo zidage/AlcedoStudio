@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 
@@ -492,14 +491,11 @@ TEST(LensCalibDevelopResolve, NikonZLensIdNamesMatchAddedLensfunProfiles) {
   // Nikon Z bodies store no lens name. The metadata extractor names the lens from the Z-mount
   // lens ID in config/nikon_lens/id_map.json, so these names must match the Lensfun profiles.
   const std::string   z_24_105   = ReadNikonZLensName("57");
-  const std::string   z_dx_16_50 = ReadNikonZLensName("53");
   const std::string   z_24_70_f4 = ReadNikonZLensName("1");
 
   const LensMatchCase cases[]    = {
       {"Nikon Corporation", "Nikon Z 6_2", "Nikon", z_24_105.c_str(), 50.0f, 5.6f, "Nikon",
           "Nikkor Z 24-105mm f/4-7.1", false},
-      {"Nikon Corporation", "Nikon Z 50", "Nikon", z_dx_16_50.c_str(), 24.0f, 2.8f, "Nikon",
-          "Nikkor Z DX 16-50mm f/2.8 VR", true},
       // An ID that the map already had keeps matching its existing profile.
       {"Nikon Corporation", "Nikon Z 6_2", "Nikon", z_24_70_f4.c_str(), 35.0f, 4.0f, "Nikon",
           "Nikkor Z 24-70mm f/4 S", true},

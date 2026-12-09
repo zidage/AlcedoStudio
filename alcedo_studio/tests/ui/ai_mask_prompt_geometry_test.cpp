@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM4.2: the user places AI Mask prompts on the photo after crop and rotation; each prompt maps
 // back to normalized coordinates of the analysis image (the whole source without crop and

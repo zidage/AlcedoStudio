@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Executor ownership refactor P4: thumbnails render committed pipeline graph snapshots on the
 // ThumbnailService's own batch executors, and semantic generation inputs come from the committed

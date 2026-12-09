@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The pack parameters and the orientation rule of opencl_shader/cvt_ref_space.cl, shared by the
 // pack kernels of raw_pack.slang (phase VK4), demosaic_lmmse.slang, and the highlight kernel of

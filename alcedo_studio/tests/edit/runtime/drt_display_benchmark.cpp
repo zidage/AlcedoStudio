@@ -1,10 +1,9 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
-// The GPU time of the DRT dispatch alone on Vulkan for ALDRT, OpenDRT, and ACES 2.0
-// (aldrt_display_transform_plan.md, phase AL1, speed target): `t(ALDRT) <= 1.05 t(OpenDRT)` for
-// the median of the dispatches, for each image size and encoding.
+// The GPU time of the DRT dispatch alone on Vulkan for ALDRT and ACES 2.0
+// (aldrt_display_transform_plan.md, phase AL1): the median of the dispatches for each image size
+// and encoding. The base values of the speed target of phase AL1 are in the record of that phase.
 //
 // The scene image is linear AP1 with the wide-gamut sweep of the ALDRT tests: 20 stops of
 // exposure along y, the hue circle along x, and in each band of columns a chroma from 0 to beyond
@@ -75,9 +74,8 @@ struct Method {
   DrtMethod   method;
 };
 
-constexpr std::array<Method, 3> kMethods = {{
+constexpr std::array<Method, 2> kMethods = {{
     {"ALDRT", DrtMethod::Aldrt},
-    {"OpenDRT", DrtMethod::OpenDrt},
     {"ACES 2.0", DrtMethod::Aces20},
 }};
 
@@ -261,9 +259,8 @@ auto Run(const Options& options) -> int {
   std::ofstream csv;
   if (!options.out.empty()) {
     csv.open(options.out);
-    csv << "width,height,encoding,method,median_ms,p10_ms,p90_ms,ratio_to_opendrt\n";
+    csv << "width,height,encoding,method,median_ms,p10_ms,p90_ms\n";
   }
-  bool all_pass = true;
   for (const auto& [width, height] : options.sizes) {
     const auto plane = MakeScenePlane(width, height);
     const auto input = RawInputLoader::FromDirectRgb(plane, gpu_dag_test::FullSensor(width, height));
@@ -284,31 +281,20 @@ auto Run(const Options& options) -> int {
     (void)MeasureRow(device, make_document(DrtMethod::Aces20, kEncodings[0]), input, plane,
                      options);
     for (const auto& encoding : kEncodings) {
-      std::array<Timing, kMethods.size()> timings{};
-      for (std::size_t m = 0; m < kMethods.size(); ++m) {
-        timings[m] = MeasureRow(device, make_document(kMethods[m].method, encoding), input, plane,
-                                options);
-      }
-      const double opendrt = timings[1].median_ms;
-      for (std::size_t m = 0; m < kMethods.size(); ++m) {
-        const double ratio = timings[m].median_ms / opendrt;
-        std::printf("%5ux%-5u %-22s %-9s median %8.3f ms  p10 %8.3f  p90 %8.3f  %.3f x OpenDRT\n",
-                    width, height, encoding.name, kMethods[m].name, timings[m].median_ms,
-                    timings[m].p10_ms, timings[m].p90_ms, ratio);
+      for (const auto& method : kMethods) {
+        const auto timing =
+            MeasureRow(device, make_document(method.method, encoding), input, plane, options);
+        std::printf("%5ux%-5u %-22s %-9s median %8.3f ms  p10 %8.3f  p90 %8.3f\n", width, height,
+                    encoding.name, method.name, timing.median_ms, timing.p10_ms, timing.p90_ms);
         if (csv.is_open()) {
-          csv << width << ',' << height << ',' << encoding.name << ',' << kMethods[m].name << ','
-              << timings[m].median_ms << ',' << timings[m].p10_ms << ',' << timings[m].p90_ms
-              << ',' << ratio << '\n';
+          csv << width << ',' << height << ',' << encoding.name << ',' << method.name << ','
+              << timing.median_ms << ',' << timing.p10_ms << ',' << timing.p90_ms << '\n';
         }
       }
-      const bool pass = timings[0].median_ms <= 1.05 * opendrt;
-      all_pass        = all_pass && pass;
-      std::printf("%5ux%-5u %-22s ALDRT target <= 1.05 x OpenDRT: %s\n", width, height,
-                  encoding.name, pass ? "met" : "NOT MET");
       std::fflush(stdout);
     }
   }
-  return all_pass ? 0 : 2;
+  return 0;
 }
 
 }  // namespace

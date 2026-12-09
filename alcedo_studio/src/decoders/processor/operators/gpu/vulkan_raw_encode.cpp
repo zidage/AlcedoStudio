@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #ifdef HAVE_VULKAN
 
@@ -14,7 +13,6 @@
 #include <utility>
 
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
-#include "vulkan/vulkan_debayer_rcd_kernels.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
 namespace alcedo::vulkan::raw {
@@ -33,8 +31,8 @@ auto                  Texels(std::uint32_t width, std::uint32_t height) -> std::
 
 auto Groups(std::uint32_t width, std::uint32_t height) -> VulkanWorkgroupCount {
   // Every kernel of the RAW groups has 16 x 16 workgroups.
-  static_assert(raw_core_kernels::kGroupSize == 16 && debayer_rcd_kernels::kGroupSize == 16 &&
-                xtrans_kernels::kGroupSize == 16 && raw_pack_kernels::kGroupSize == 16);
+  static_assert(raw_core_kernels::kGroupSize == 16 && xtrans_kernels::kGroupSize == 16 &&
+                raw_pack_kernels::kGroupSize == 16);
   return WorkgroupsCovering(width, height, 16, 16);
 }
 
@@ -190,35 +188,6 @@ void EncodeCfaClamp01(VulkanBackend& backend, VulkanCommandContext& command_cont
   }
   RecordKernelDispatch(backend, command_context, raw_core_kernels::CfaClamp01Descriptor(), {},
                        PushConstantBytes(push), Groups(width, height));
-}
-
-void EncodeBayerRcd(VulkanBackend& backend, VulkanCommandContext& command_context,
-                    VulkanBufferView linear, const RcdPlanes& planes,
-                    const BayerPattern2x2& pattern, std::uint32_t width, std::uint32_t height) {
-  constexpr const char*                 kOperation  = "vulkan::raw::EncodeBayerRcd";
-  const std::size_t                     plane_bytes = Texels(width, height) * kFloatBytes;
-  debayer_rcd_kernels::RcdPushConstants push;
-  push.raw           = RequireBufferRange(linear, plane_bytes, kFloatBytes, kOperation, "CFA");
-  push.r             = RequireBufferRange(planes.r, plane_bytes, kFloatBytes, kOperation, "R");
-  push.g             = RequireBufferRange(planes.g, plane_bytes, kFloatBytes, kOperation, "G");
-  push.b             = RequireBufferRange(planes.b, plane_bytes, kFloatBytes, kOperation, "B");
-  push.vh            = RequireBufferRange(planes.vh, plane_bytes, kFloatBytes, kOperation, "VH");
-  push.pq            = RequireBufferRange(planes.pq, plane_bytes, kFloatBytes, kOperation, "PQ");
-  push.params.width  = width;
-  push.params.height = height;
-  push.params.stride = width;
-  for (int i = 0; i < 4; ++i) {
-    push.params.rgb_fc[i] = static_cast<std::uint32_t>(pattern.rgb_fc[i]);
-  }
-  if (plane_bytes == 0) {
-    return;
-  }
-  // The OpenCL order: each kernel reads what the kernels before it wrote; the dispatch recording
-  // puts a barrier before each one.
-  for (const auto kernel : debayer_rcd_kernels::kRcdKernels) {
-    RecordKernelDispatch(backend, command_context, debayer_rcd_kernels::Descriptor(kernel), {},
-                         PushConstantBytes(push), Groups(width, height));
-  }
 }
 
 void EncodeXTrans(VulkanBackend& backend, VulkanCommandContext& command_context,

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -51,7 +50,7 @@ TEST(DrtDiffusionFilterModel, StrengthChangeMarksOnlyDiffusionField) {
   const auto output_fields =
       DirtyFieldMask{static_cast<std::uint64_t>(DrtDirty::Method) |
                      static_cast<std::uint64_t>(DrtDirty::Encoding) |
-                     static_cast<std::uint64_t>(DrtDirty::OpenDrt)};
+                     static_cast<std::uint64_t>(DrtDirty::Aldrt)};
   const auto output_before    = params.FieldsRevision(output_fields);
   const auto diffusion_before = params.FieldsRevision(DirtyFieldMask{DrtDirty::Diffusion});
   params.ApplyDiffusionStrength(0.2f);

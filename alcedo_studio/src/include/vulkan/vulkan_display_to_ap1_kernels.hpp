@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `display_to_ap1` (src/edit/runtime/vulkan/shader/display_to_ap1.slang): the
 // raster input kernels of the OpenCL program opencl_dag_display_to_ap1 (phase VK7).

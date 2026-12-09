@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM8.2: CUDA Feather and Expand of AI Mask coverage (SM8 section 5.1). The passes follow
 // AiMaskEdgeDispatch: alternating 3 x 3 morphology on R8, then a separable finite Gaussian with a

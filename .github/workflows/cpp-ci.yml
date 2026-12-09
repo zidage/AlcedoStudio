@@ -103,7 +103,7 @@ jobs:
           done
           # grpc + protobuf: required by the semantic search proto codegen under
           # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
-          brew install cmake ninja qt opencv opencolorio exiv2 glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
+          brew install cmake ninja qt opencv opencolorio glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
           # The Vulkan backend through MoltenVK (#1036, VK24), the only backend of the build (#1413).
           brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
 

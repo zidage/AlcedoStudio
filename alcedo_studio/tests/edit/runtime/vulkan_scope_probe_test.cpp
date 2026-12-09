@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The color probe of the Vulkan scope analyzer (#1388): the probe kernel (SampleProbes) and the
 // host copy (ReadProbeImage) of a staged frame read known pixels. These tests need no OpenCL, so

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The scope analyzer of the Vulkan backend (#1036, phase VK17) on known images: the histogram
 // counts every sample of one RGBA32F image, the waveform splits each sample over the columns it

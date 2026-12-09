@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -19,8 +18,10 @@ namespace alcedo {
  * @brief Records SensorDevelop into `develop.sensor_linear`: the Vulkan form of
  * `ExecuteOpenClDevelop` (plan #1036, phases VK6 and VK7).
  *
- * The branches and their order are the OpenCL ones: a CFA input (upload, `ToLinearRef`,
- * `CfaClamp01` without highlight reconstruction, RCD or X-Trans, then the pack, or the highlight
+ * The branches and their order are the OpenCL ones: a CFA input (a Bayer CFA with the LMMSE
+ * method: upload, the CFA code, the difference words, then the pack, or the R, G, B planes, the
+ * highlight reconstruction, and the pack; an X-Trans CFA: upload, `ToLinearRef`, `CfaClamp01`
+ * without highlight reconstruction, the X-Trans interpolation, then the pack, or the highlight
  * reconstruction and the pack; with the Neural Engine method the DemosaicNet tiles into the aligned
  * RGBA canvas, then the optional highlight reconstruction of the canvas and the crop and
  * orientation of the neural output crop, phase VK16), a raster input (upload at native depth,

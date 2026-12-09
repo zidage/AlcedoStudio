@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // OpenCL kernels for RAW to linear reference conversion.
 // Depends on definitions from raw_utils_opencl.cl (concatenated at build time).

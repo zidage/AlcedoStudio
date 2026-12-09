@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The inputs of the Vulkan Mask tests (#1036, phase VK11): the documents and the Masks of the
 // cases, the upload of a Grade input, and the R8 download, for vulkan_mask_test.cpp (the Mask

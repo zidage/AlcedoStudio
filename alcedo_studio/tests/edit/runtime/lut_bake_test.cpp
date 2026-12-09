@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // LMT composite table bake against identity LUTs, an OpenColorIO 2.5.1 conversion LUT and the R2
 // raster conversion (lut_color_encoding_plan.md, phase L3). Only test targets link OpenColorIO.

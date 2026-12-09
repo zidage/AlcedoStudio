@@ -57,7 +57,6 @@ function(alcedo_copy_linked_runtime_dlls target_name)
   )
   list(APPEND _alcedo_runtime_search_dirs
     "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/bin"
   )
   if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     list(APPEND _alcedo_runtime_search_dirs

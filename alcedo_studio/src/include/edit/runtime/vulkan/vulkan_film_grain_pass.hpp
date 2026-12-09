@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -25,7 +24,7 @@ namespace alcedo {
 inline constexpr std::size_t kVulkanFilmGrainSharedBytes = 28672 + 1004;
 
 /**
- * @brief Record the DRT/Post Film Grain of ACES 2.0 and OpenDRT (phase VK14): @p src to @p dst,
+ * @brief Record the DRT/Post Film Grain of ACES 2.0 and ALDRT (phase VK14): @p src to @p dst,
  *        both display images of @p width x @p height (an RGBA32F storage image or a scene-work
  *        buffer): the Vulkan form of `RecordOpenClFilmGrainPost`.
  *

@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cstdint>
 #include <string>
@@ -156,7 +155,7 @@ void VerifyDcpCameraProfile(const char* backend) {
   auto payload = document.Develop()->Params().Params();
   ASSERT_FALSE(payload.camera_profile.dng_profile) << "an ARW file has no embedded DNG profile";
   // Fix the demosaic algorithm so this regression isolates the camera color pass.
-  payload.demosaic_method        = "legacy";
+  payload.demosaic_method        = "lmmse";
   payload.highlights_reconstruct = false;
   document.Develop()->Params().ReplaceParams(payload);
 
@@ -230,7 +229,7 @@ void VerifyCanonDngProfile(const char* backend) {
   auto payload = document.Develop()->Params().Params();
   ASSERT_TRUE(payload.camera_profile.dng_profile);
   // Fix the demosaic algorithm so this regression isolates DNG color processing.
-  payload.demosaic_method        = "legacy";
+  payload.demosaic_method        = "lmmse";
   payload.highlights_reconstruct = false;
   document.Develop()->Params().ReplaceParams(payload);
   const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});

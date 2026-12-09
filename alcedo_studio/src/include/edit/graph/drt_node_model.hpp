@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -29,9 +28,8 @@ namespace alcedo {
 
 enum class DrtMethod : int {
   Aces20    = 0,
-  /// No document reads as this value: the stored string `open_drt` reads as @ref Aldrt (ALDRT
-  /// plan, section 2.3). Phase AL5 removes it with the OpenDRT code.
-  OpenDrt   = 1,
+  // The value 1 is not used. It was the method of a document made before ALDRT, whose stored
+  // string `open_drt` reads as @ref Aldrt (ALDRT plan, section 2.3).
   FilmPrint = 2,
   /// The Alcedo display transform (aldrt_display_transform_plan.md), the default method. Stored
   /// string `aldrt`, or `open_drt` while the document keeps its stored OpenDRT object.
@@ -66,76 +64,12 @@ static_assert(static_cast<int>(DrtEotf::Gamma22) == CE_TF_GAMMA_2_2);
 static_assert(static_cast<int>(DrtEotf::Gamma18) == CE_TF_GAMMA_1_8);
 static_assert(static_cast<int>(DrtEotf::SrgbPiecewise) == CE_TF_SRGB);
 
-struct OpenDrtDetailedParams {
-  float tn_con       = 1.66f;
-  float tn_sh        = 0.5f;
-  float tn_toe       = 0.003f;
-  float tn_off       = 0.005f;
-  float tn_hcon      = 0.0f;
-  float tn_hcon_pv   = 1.0f;
-  float tn_hcon_st   = 4.0f;
-  float tn_lcon      = 0.0f;
-  float tn_lcon_w    = 0.5f;
-  float cwp_lm       = 0.25f;
-  float rs_sa        = 0.35f;
-  float rs_rw        = 0.25f;
-  float rs_bw        = 0.55f;
-  float pt_lml       = 0.25f;
-  float pt_lml_r     = 0.5f;
-  float pt_lml_g     = 0.0f;
-  float pt_lml_b     = 0.1f;
-  float pt_lmh       = 0.25f;
-  float pt_lmh_r     = 0.5f;
-  float pt_lmh_b     = 0.0f;
-  float ptl_c        = 0.06f;
-  float ptl_m        = 0.08f;
-  float ptl_y        = 0.06f;
-  float ptm_low      = 0.4f;
-  float ptm_low_rng  = 0.25f;
-  float ptm_low_st   = 0.5f;
-  float ptm_high     = -0.8f;
-  float ptm_high_rng = 0.35f;
-  float ptm_high_st  = 0.4f;
-  float brl          = 0.0f;
-  float brl_r        = -2.5f;
-  float brl_g        = -1.5f;
-  float brl_b        = -1.5f;
-  float brl_rng      = 0.5f;
-  float brl_st       = 0.35f;
-  float brlp         = -0.5f;
-  float brlp_r       = -1.25f;
-  float brlp_g       = -1.25f;
-  float brlp_b       = -0.25f;
-  float hc_r         = 1.0f;
-  float hc_r_rng     = 0.3f;
-  float hs_r         = 0.6f;
-  float hs_r_rng     = 0.6f;
-  float hs_g         = 0.35f;
-  float hs_g_rng     = 1.0f;
-  float hs_b         = 0.66f;
-  float hs_b_rng     = 1.0f;
-  float hs_c         = 0.25f;
-  float hs_c_rng     = 1.0f;
-  float hs_m         = 0.0f;
-  float hs_m_rng     = 1.0f;
-  float hs_y         = 0.0f;
-  float hs_y_rng     = 1.0f;
-};
-
 struct DrtPayload {
   DrtMethod                     method                 = DrtMethod::Aldrt;
   DrtColorSpace         encoding_space         = DrtColorSpace::Rec709;
   DrtEotf               encoding_eotf          = DrtEotf::Gamma22;
   DrtColorSpace         limiting_space         = DrtColorSpace::Rec709;
   float                 peak_luminance         = 100.0f;
-  std::string           look_preset            = "standard";
-  std::string           tonescale_preset       = "use_look_preset";
-  std::string           creative_white         = "use_look_preset";
-  float                 creative_white_limit   = 0.25f;
-  float                 display_grey_luminance = 10.0f;
-  float                 hdr_grey_boost         = 0.13f;
-  float                 hdr_purity             = 0.5f;
-  OpenDrtDetailedParams parameters{};
   /// Stored diffusion filter strength in [0, 1]. See @ref ResolveDiffusionFilterShape.
   float                 diffusion_strength = 0.0f;
   /// Written only when @ref method is @ref DrtMethod::FilmPrint.
@@ -165,7 +99,6 @@ enum class DrtDirty : std::uint32_t {
   None          = 0,
   Method        = 1U << 0,
   Encoding      = 1U << 1,
-  OpenDrt       = 1U << 2,
   Diffusion     = 1U << 3,
   /// The fields that change the exposure of the film print negative: the negative, the print
   /// material, the scene light, Light spread, and the film format, which sets the frame of the
@@ -187,15 +120,12 @@ enum class DrtDirty : std::uint32_t {
   /// The stored OpenDRT object (@ref DrtPayload::stored_open_drt_json). It changes the serialized
   /// document only, not the rendering.
   StoredOpenDrt = 1U << 11,
-  All = Method | Encoding | OpenDrt | Diffusion | FilmExposure | FilmHalation | FilmFlare |
-        FilmScan | FilmScanner | FilmFormat | Aldrt | StoredOpenDrt,
+  All = Method | Encoding | Diffusion | FilmExposure | FilmHalation | FilmFlare | FilmScan |
+        FilmScanner | FilmFormat | Aldrt | StoredOpenDrt,
 };
 
 /**
  * @brief Focused DRT/ODT update. Omitted fields retain their current values.
- *
- * A detailed OpenDRT parameter object is accepted as one complete update because the
- * serialized schema exposes that object as a single editor-owned parameter group.
  */
 struct DrtParameterUpdate {
   std::optional<DrtMethod>             method;
@@ -203,14 +133,6 @@ struct DrtParameterUpdate {
   std::optional<DrtEotf>               encoding_eotf;
   std::optional<DrtColorSpace>         limiting_space;
   std::optional<float>                 peak_luminance;
-  std::optional<std::string>           look_preset;
-  std::optional<std::string>           tonescale_preset;
-  std::optional<std::string>           creative_white;
-  std::optional<float>                 creative_white_limit;
-  std::optional<float>                 display_grey_luminance;
-  std::optional<float>                 hdr_grey_boost;
-  std::optional<float>                 hdr_purity;
-  std::optional<OpenDrtDetailedParams> parameters;
   std::optional<std::string>           film_negative;
   std::optional<std::string>           film_print_material;
   std::optional<std::string>           film_scene_light;
@@ -260,13 +182,6 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto EncodingEotf() const -> DrtEotf;
   [[nodiscard]] auto LimitingSpace() const -> DrtColorSpace;
   [[nodiscard]] auto PeakLuminance() const -> float;
-  [[nodiscard]] auto LookPreset() const -> std::string;
-  [[nodiscard]] auto TonescalePreset() const -> std::string;
-  [[nodiscard]] auto CreativeWhite() const -> std::string;
-  [[nodiscard]] auto CreativeWhiteLimit() const -> float;
-  [[nodiscard]] auto DisplayGreyLuminance() const -> float;
-  [[nodiscard]] auto HdrGreyBoost() const -> float;
-  [[nodiscard]] auto HdrPurity() const -> float;
   [[nodiscard]] auto DiffusionStrength() const -> float;
   [[nodiscard]] auto FilmPrint() const -> FilmPrintParams;
   [[nodiscard]] auto FilmFormat() const -> alcedo::FilmFormat;

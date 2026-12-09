@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -19,8 +18,8 @@ namespace alcedo {
  * backends.
  *
  * The resolver reads only the supplied `DrtPayload`. It owns no state apart from the
- * process-wide ACES and OpenDRT precompute caches in `odt_cpu`, which are keyed by the resolved
- * inputs and guarded by their own locks. Backends call it when the DRT parameters are dirty or an
+ * process-wide ACES precompute cache in `odt_cpu`, which is keyed by the resolved inputs and
+ * guarded by its own lock. Backends call it when the DRT parameters are dirty or an
  * export overrides the encoding, not per frame.
  */
 class DrtOutputResolver {
@@ -41,8 +40,8 @@ class DrtOutputResolver {
    * encoding space; the limiting space is not read.
    *
    * @return false when the method, a color space, or the EOTF is not a known enumerator, the
-   *         peak luminance is not positive, OpenDRT does not support the encoding space and
-   *         EOTF pair, or ALDRT cannot resolve the display (a headroom at or below its mid grey).
+   *         peak luminance is not positive, or ALDRT cannot resolve the display (a headroom at or
+   *         below its mid grey).
    *         No default transform is substituted.
    */
   [[nodiscard]] static auto Resolve(const DrtPayload&               payload,
@@ -53,7 +52,7 @@ class DrtOutputResolver {
   /**
    * @brief Resolve the parameters of @p drt for one DRT pass.
    *
-   * Copies the payload through the Model API so the ACES and OpenDRT precompute does not run
+   * Copies the payload through the Model API so the ACES and ALDRT precompute does not run
    * under the Model lock.
    *
    * @param caller Prefix for the error message, for example `ExecuteCudaDrt`.

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -46,7 +45,7 @@ void PopulateDisplayMetadataFromLibRaw(LibRaw& raw_processor, const RawRuntimeCo
                                        const LibRawCaptureTimeText& capture_time_text,
                                        ExifDisplayMetaData&         display);
 
-/// DNG fast path: replace the Exiv2 values of @p display and @p ctx with the camera and exposure
+/// DNG fast path: replace the EXIF values of @p display and @p ctx with the camera and exposure
 /// values that LibRaw open_file read and with the lens @p lens that LensIdentityResolver read,
 /// where these have a value.
 void PopulateDngMetadataHintFromOpenLibRaw(LibRaw& raw_processor, const LensIdentity& lens,

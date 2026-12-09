@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -143,8 +142,7 @@ class PlanExecutor {
           const auto  develop_method =
               develop_node == nullptr
                   ? RawDemosaicMethod::Legacy
-                  : ResolveDevelopDemosaicMethod(develop_node->Params().Params(), plan.source,
-                                                 DevelopDemosaicSupportOf<Backend>());
+                  : ResolveDevelopDemosaicMethod(develop_node->Params().Params(), plan.source);
           const bool highlights_reconstruct =
               develop_node != nullptr && develop_node->Params().Params().highlights_reconstruct;
           const auto h2d_before = workspace.Device().HostToDeviceBytes();

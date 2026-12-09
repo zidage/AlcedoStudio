@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Support of the Vulkan film print tests (#1036, phases VK13 and VK14): the documents, the views,
 // the scene fields, one render of the DRT pass on Vulkan, the checks of a display output, and the
@@ -167,7 +166,7 @@ inline auto RenderFilm(VulkanRenderDevice& device, const ExecutionPlan& plan,
   try {
     auto& workspace = device.Workspace();
     workspace.PrepareResultValidity(plan, document, input);
-    // A DRT/Post write (Film Grain of ACES 2.0 and OpenDRT) writes a scene-work member first.
+    // A DRT/Post write (Film Grain of ACES 2.0 and ALDRT) writes a scene-work member first.
     if (!plan.drt.post_adjustments.empty()) {
       workspace.EnsureSceneWorkImages({extent.width, extent.height});
     }

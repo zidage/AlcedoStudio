@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan RAW encode functions, one stage at a time, on a real Bayer RAW, a real X-Trans RAW,
 // and a linear DNG: each stage gives an output of its size with finite values, the clamp gives
@@ -82,24 +81,6 @@ auto CfaClampOnVulkan(const std::vector<float>& linear, std::uint32_t width, std
   auto               buffer  = UploadVulkanBuffer(backend, context, AsBytes(linear));
   vulkan::raw::EncodeCfaClamp01(backend, context, ViewOf(buffer), width, height);
   return DownloadVulkanFloats(backend, context, buffer, linear.size());
-}
-
-auto RcdOnVulkan(const std::vector<float>& linear, const BayerPattern2x2& pattern,
-                 std::uint32_t width, std::uint32_t height) -> Planes {
-  const std::size_t  bytes = linear.size() * sizeof(float);
-  VulkanRenderDevice device;
-  auto&              backend = device.Workspace().Device();
-  auto&              context = device.CommandContext();
-  auto               cfa     = UploadVulkanBuffer(backend, context, AsBytes(linear));
-  auto               r = backend.CreateBuffer(bytes), g = backend.CreateBuffer(bytes);
-  auto               b = backend.CreateBuffer(bytes), vh = backend.CreateBuffer(bytes);
-  auto               pq = backend.CreateBuffer(bytes);
-  vulkan::raw::EncodeBayerRcd(backend, context, ViewOf(cfa),
-                              {ViewOf(r), ViewOf(g), ViewOf(b), ViewOf(vh), ViewOf(pq)}, pattern,
-                              width, height);
-  return {DownloadVulkanFloats(backend, context, r, linear.size()),
-          DownloadVulkanFloats(backend, context, g, linear.size()),
-          DownloadVulkanFloats(backend, context, b, linear.size())};
 }
 
 auto XTransOnVulkan(const std::vector<float>& linear, const XTransPattern6x6& pattern,
@@ -211,18 +192,6 @@ TEST_F(VulkanRawOperatorsTest, CfaClampOfABayerRawGivesValuesInZeroToOne) {
   ExpectInRange("CfaClamp01", CfaClampOnVulkan(linear, width, height), 0.0F, 1.0F);
 }
 
-TEST_F(VulkanRawOperatorsTest, BayerRcdOfARealRawGivesFiniteValues) {
-  const auto input = RequireRaw(kBayerRaw);
-  ASSERT_NE(input, nullptr);
-  const auto width  = input->host_extent.width;
-  const auto height = input->host_extent.height;
-  const auto planes =
-      RcdOnVulkan(ClampedLinearOnVulkan(*input), input->cfa_pattern.bayer_pattern, width, height);
-  ExpectFinite("RCD R", planes.r);
-  ExpectFinite("RCD G", planes.g);
-  ExpectFinite("RCD B", planes.b);
-}
-
 TEST_F(VulkanRawOperatorsTest, XTransOfARealRawGivesFiniteValuesForThreePassesAndOnePass) {
   const auto input = RequireRaw(kXTransRaw);
   ASSERT_NE(input, nullptr);
@@ -243,9 +212,10 @@ TEST_F(VulkanRawOperatorsTest, PackPlanesWithTheCropOfTheRawAndEachOrientationGi
   ASSERT_NE(input, nullptr);
   const auto width  = input->host_extent.width;
   const auto height = input->host_extent.height;
-  const auto planes =
-      RcdOnVulkan(ClampedLinearOnVulkan(*input), input->cfa_pattern.bayer_pattern, width, height);
-  const RectI crop = CropOrFull(*input);
+  // The clamped linear CFA as each plane: the pack reads three planes of the CFA size.
+  const auto   linear = ClampedLinearOnVulkan(*input);
+  const Planes planes{linear, linear, linear};
+  const RectI  crop = CropOrFull(*input);
   for (const int flip : kFlips) {
     const auto extent = OrientedExtent(crop, flip);
     ExpectFiniteImage(
@@ -274,8 +244,8 @@ TEST_F(VulkanRawOperatorsTest, CopyRgbaWithTheCropOfTheRawAndEachOrientationGive
 }
 
 TEST_F(VulkanRawOperatorsTest, RawStagesRecordIntoOneRecordingWithoutASubmission) {
-  // The legacy Bayer chain of the Develop pass without highlight reconstruction on 512 rows:
-  // linearize, clamp, RCD (5 kernels), pack. Nothing is submitted before the download.
+  // A chain of the RAW stages on 512 rows of the Bayer RAW: linearize, clamp, and the pack of the
+  // clamped CFA as each plane. Nothing is submitted before the download.
   const auto input = RequireRaw(kBayerRaw);
   ASSERT_NE(input, nullptr);
   const std::uint32_t width  = input->host_extent.width;
@@ -289,9 +259,6 @@ TEST_F(VulkanRawOperatorsTest, RawStagesRecordIntoOneRecordingWithoutASubmission
   auto                cfa     = UploadVulkanBuffer(
       backend, context, input->pixels.Span().first(static_cast<std::size_t>(width) * height * 2));
   auto linear = backend.CreateBuffer(bytes), parameters = backend.CreateBuffer(512);
-  auto r = backend.CreateBuffer(bytes), g = backend.CreateBuffer(bytes);
-  auto b = backend.CreateBuffer(bytes), vh = backend.CreateBuffer(bytes);
-  auto pq = backend.CreateBuffer(bytes);
   auto destination =
       backend.CreateTexture2D(static_cast<std::uint32_t>(crop.width),
                               static_cast<std::uint32_t>(crop.height), TextureFormat::Rgba32f);
@@ -300,14 +267,11 @@ TEST_F(VulkanRawOperatorsTest, RawStagesRecordIntoOneRecordingWithoutASubmission
   vulkan::raw::EncodeToLinearRef(backend, context, ViewOf(cfa), ViewOf(linear), ViewOf(parameters),
                                  width, height, input->linearization, input->cfa_pattern);
   vulkan::raw::EncodeCfaClamp01(backend, context, ViewOf(linear), width, height);
-  vulkan::raw::EncodeBayerRcd(backend, context, ViewOf(linear),
-                              {ViewOf(r), ViewOf(g), ViewOf(b), ViewOf(vh), ViewOf(pq)},
-                              input->cfa_pattern.bayer_pattern, width, height);
-  vulkan::raw::EncodePackPlanesCropInverseOrient(backend, context, ViewOf(r), ViewOf(g), ViewOf(b),
-                                                 destination, crop, width, height,
+  vulkan::raw::EncodePackPlanesCropInverseOrient(backend, context, ViewOf(linear), ViewOf(linear),
+                                                 ViewOf(linear), destination, crop, width, height,
                                                  input->linearization.cam_mul, 0);
   const auto delta = vulkan::VulkanApiCounterDelta(before, vulkan::ReadVulkanApiCounters());
-  EXPECT_EQ(delta.dispatches, 8U);
+  EXPECT_EQ(delta.dispatches, 3U);
   EXPECT_EQ(delta.submits, 0U);
   EXPECT_EQ(delta.waits, 0U);
   EXPECT_EQ(backend.SubmitCount(), 0U);

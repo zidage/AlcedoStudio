@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #pragma once
 
 #include <cstddef>
@@ -51,9 +50,6 @@ inline constexpr float       kProfileToneHighlightKnee        = 0.5f;
  * default parameters of the method at the SDR reference display (100 nits, Rec.709):
  * - ACES 2.0: the OpenColorIO ACES 2.0 output transform of aces2_reference_math.h on the AP0
  *   neutral, Rec.709 luminance of the display RGB.
- * - OpenDRT: the achromatic path of `OpenDRTTransform_fwd` (open_drt_funcs.cuh) with the
- *   `DrtPayload` defaults: the tone scale on the norm, without the chroma terms, which are zero on
- *   a neutral.
  * - ALDRT: the tone curve `N' = a u / (u + b)` of aldrt::NeutralResponse with the ALDRT defaults.
  *   A neutral keeps equal channels through every stage of ALDRT. The curve has the peak as its
  *   asymptote: the inverse table holds the closed form inverse below the peak, and 65504 (the
@@ -68,9 +64,7 @@ class ProfileToneNeutralResponse {
   /**
    * @brief The response of @p method, built on the first call for each method. Thread-safe.
    * @throws std::invalid_argument for DrtMethod::FilmPrint, which has no profile tone stage.
-   * @throws std::runtime_error when the default parameters do not resolve, or a default
-   *         parameter falls outside the achromatic port (OpenDRT local or high contrast enabled,
-   *         creative white other than D65).
+   * @throws std::runtime_error when the default parameters do not resolve.
    */
   [[nodiscard]] static auto Resolve(DrtMethod method)
       -> std::shared_ptr<const ProfileToneNeutralResponse>;
@@ -84,8 +78,7 @@ class ProfileToneNeutralResponse {
   [[nodiscard]] auto InverseTable() const -> std::span<const float> { return inverse_table_; }
   /// Scene value at which `N_m` reaches display light 1.
   [[nodiscard]] auto SceneAtPeak() const -> float { return scene_at_peak_; }
-  /// Scene value at which `N_m` reaches display light 0: 0 for ACES 2.0 and ALDRT, minus the
-  /// OpenDRT offset.
+  /// Scene value at which `N_m` reaches display light 0: 0 for ACES 2.0 and for ALDRT.
   [[nodiscard]] auto SceneAtBlack() const -> float { return scene_at_black_; }
 
  private:
@@ -95,7 +88,6 @@ class ProfileToneNeutralResponse {
 
   DrtMethod                                    method_ = DrtMethod::Aces20;
   std::shared_ptr<const Aces2ReferenceRuntime> aces_;
-  ColorUtils::OpenDRTParams                    open_drt_{};
   ColorUtils::AldrtParams                      aldrt_{};
   std::vector<float>                           inverse_table_;
   float                                        scene_at_peak_  = 0.0f;

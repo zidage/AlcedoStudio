@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/editor_history_commit_presentation.hpp"
 
@@ -144,7 +143,8 @@ auto PrettyToken(QString raw) -> QString {
       {"GAMMA_2_2", "Gamma 2.2"},
       {"GAMMA_2_4", "Gamma 2.4"},
       {"ST2084", "PQ"},
-      {"OPEN_DRT", "OpenDRT"},
+      // The method string of a document made before ALDRT reads as ALDRT (ALDRT plan, section 2.3).
+      {"open_drt", "ALDRT"},
       {"HLG", "HLG"},
   };
   for (const auto& [from, to] : kMap) {

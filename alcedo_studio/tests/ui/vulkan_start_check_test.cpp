@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan start check in a child process (#1302): the evaluation of a child run, the saved
 // pass, a failure that stores nothing (#1409), the removal of the start override of older

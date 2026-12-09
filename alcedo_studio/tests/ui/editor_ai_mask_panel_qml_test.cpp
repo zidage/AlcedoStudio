@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM3.E (#537): the AI Mask panel shows the training data notice of the Sky model before the
 // first Sky run (AI Models plan, decision A7 and section 4).

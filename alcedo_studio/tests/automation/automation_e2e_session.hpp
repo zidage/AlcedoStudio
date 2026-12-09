@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Fixture for end-to-end tests through a real headless session: the tests run alcedo-cli, which
 // starts alcedo_main --headless and sends each command over the session socket. On failure the

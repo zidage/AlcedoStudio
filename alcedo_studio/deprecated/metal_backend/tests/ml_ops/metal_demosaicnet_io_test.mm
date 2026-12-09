@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 //
 // Phase 3: Metal DemosaicNet tile input / crop-sized output kernels.
 // Synthetic phase, edge, gamma, and ownership checks. Absolute tolerance 1e-4.

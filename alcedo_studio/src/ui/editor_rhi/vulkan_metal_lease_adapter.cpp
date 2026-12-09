@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The macOS form of the Vulkan pairing of the editor viewport (#1036, phase VK24): the Vulkan
 // pipeline (MoltenVK) writes frame images whose Metal textures Qt Quick on Metal samples. The

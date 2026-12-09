@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group nn_conv1x1 (plan #1036, phase VK15): the 1x1 convolution of
 // demosaicnet_conv1x1_nhwc4 (decoders/processor/operators/gpu/opencl_shader/demosaicnet_conv.cl).

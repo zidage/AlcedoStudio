@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Develop `input` object of a raster (JPEG, PNG, TIFF, OpenEXR) document
 // (docs/roadmap/alcedo_studio/edit/raster_image_input_plan.md, section 7.3). Its presence makes

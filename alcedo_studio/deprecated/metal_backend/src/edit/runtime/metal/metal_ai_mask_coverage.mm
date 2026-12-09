@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM8.4: Metal dispatch of the AI Mask Feather and Expand (SM8 section 5.1). The kernels are in
 // shader/mask.metal (ai_mask_morphology, ai_mask_feather_rows, ai_mask_feather_columns).

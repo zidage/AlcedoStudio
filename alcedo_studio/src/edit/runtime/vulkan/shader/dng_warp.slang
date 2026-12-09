@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group dng_warp: the DNG OpcodeList3 WarpRectilinear kernel warp_rectilinear_rgba32f
 // of opencl_shader/geometry_camera.cl (plan phase VK5), on RGBA32F storage images. The name, the

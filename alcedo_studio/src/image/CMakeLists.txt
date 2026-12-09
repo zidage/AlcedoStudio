@@ -11,7 +11,7 @@ target_include_directories(ImageBuffer PUBLIC "${ALCEDO_INCLUDE_ROOT}")
 # AlcedoLog is public here because ImageBuffer is the base of every core library: the templates in
 # the edit runtime and gpu headers (renderer, arenas, texture pool) log from any target that
 # includes them.
-set(IMAGE_BUFFER_DEPS Exiv2 ${ALCEDO_OPENCV_CORE_DEPS} libraw::raw_r TimeProvider JSON StrConv
+set(IMAGE_BUFFER_DEPS ${ALCEDO_OPENCV_CORE_DEPS} libraw::raw_r TimeProvider JSON StrConv
     AlcedoLog)
 
 # Platform specific dependencies
@@ -27,6 +27,18 @@ def_library(RasterColorModel
     SOURCES ${ALCEDO_SRC_ROOT}/image/raster_color_model.cpp
     PUBLIC_DEPS JSON ColorEncodingCatalog
 )
+
+# EXIF and XMP of image files: TIFF, RAW containers, JPEG, PNG, RAF and CR3.
+def_library(ImageFileMetadata
+    SOURCES
+        ${ALCEDO_INCLUDE_ROOT}/image/file_metadata.hpp
+        ${ALCEDO_SRC_ROOT}/image/file_metadata/exif_data.cpp
+        ${ALCEDO_SRC_ROOT}/image/file_metadata/file_metadata_reader.cpp
+        ${ALCEDO_SRC_ROOT}/image/file_metadata/xmp_packet_parser.cpp
+)
+# See the zlib note of Image below.
+target_link_libraries(ImageFileMetadata PRIVATE
+    $<IF:$<TARGET_EXISTS:zlibstatic>,zlibstatic,ZLIB::ZLIB>)
 
 # Image Base
 def_library(Image
@@ -53,7 +65,7 @@ def_library(Image
     ${ALCEDO_SRC_ROOT}/image/raster_container_reader.cpp
     ${ALCEDO_SRC_ROOT}/image/icc_profile_reader.cpp
     ${ALCEDO_SRC_ROOT}/image/image_content_class.cpp
-    PUBLIC_DEPS ImageBuffer RasterColorModel
+    PUBLIC_DEPS ImageBuffer RasterColorModel ImageFileMetadata
 )
 # The bundled gRPC builds a static zlib with the same symbols. When it exists, Image uses it,
 # so that a target that links both gRPC and Image has one zlib.

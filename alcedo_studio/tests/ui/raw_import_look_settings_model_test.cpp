@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The RAW Import section model of Settings (#920): it reads the stored look, edits pending values,
 // writes only the rows that the page changed (an app default as a key removal), rejects values

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/graph_compiler.hpp"
 
@@ -235,8 +234,9 @@ auto PlaneBytes(std::size_t pixels, std::size_t bytes_per_pixel) -> std::size_t 
   return Align256(pixels * bytes_per_pixel);
 }
 
+/// The Bayer bound: U16 CFA, F32 CFA, the RGBA canvas of Neural Engine, and the HLR RGB.
 auto ExclusiveBayerDevelopBytes(std::size_t pixels) -> std::size_t {
-  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + 5 * PlaneBytes(pixels, 4) +
+  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 16) +
          PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
@@ -245,10 +245,11 @@ auto ExclusiveXTransDevelopBytes(std::size_t pixels) -> std::size_t {
          PlaneBytes(pixels, 12) + PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
+/// The Bayer bound and the X-Trans planes (green, RGB, HLR RGB) together.
 auto SummedExclusiveDemosaicBytes(std::size_t pixels) -> std::size_t {
-  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + 5 * PlaneBytes(pixels, 4) +
-         PlaneBytes(pixels, 12) + PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) +
-         PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) + 64 * 256;
+  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 16) +
+         PlaneBytes(pixels, 12) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) +
+         PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
 TEST(GpuDagGraphCompiler, PeakTransientUsesOneDemosaicPathInsteadOfSummingBayerAndXTrans) {
@@ -268,7 +269,7 @@ TEST(GpuDagGraphCompiler, PeakTransientUsesOneDemosaicPathInsteadOfSummingBayerA
   EXPECT_GT(summed - bayer, PlaneBytes(kPixels, 12));
 }
 
-TEST(GpuDagGraphCompiler, PeakTransientForXTransDoesNotReserveBayerRcdPlanes) {
+TEST(GpuDagGraphCompiler, PeakTransientForXTransIsTheXTransDevelopBound) {
   const auto pattern  = gpu_dag_test::MakeXTransPattern();
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(256, 256, pattern), pattern,
@@ -279,7 +280,6 @@ TEST(GpuDagGraphCompiler, PeakTransientForXTransDoesNotReserveBayerRcdPlanes) {
   constexpr std::size_t kPixels = 256U * 256U;
   EXPECT_EQ(prepared.CompileSource().kind, DevelopInputKind::XTransCfa);
   EXPECT_EQ(plan.peak_transient_bytes, ExclusiveXTransDevelopBytes(kPixels));
-  EXPECT_LT(plan.peak_transient_bytes, ExclusiveBayerDevelopBytes(kPixels));
 }
 
 TEST(GpuDagGraphCompiler, MaskDoesNotAddTransientOnTopOfDevelopTransientPeak) {

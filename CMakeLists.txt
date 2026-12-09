@@ -209,7 +209,6 @@ alcedo_append_existing_prefix("/opt/homebrew/opt/qt")
 alcedo_append_existing_prefix("/opt/homebrew/opt/opencv")
 alcedo_append_existing_prefix("/opt/homebrew/opt/opencolorio")
 alcedo_append_existing_prefix("/opt/homebrew/opt/openimageio")
-alcedo_append_existing_prefix("/opt/homebrew/opt/exiv2")
 alcedo_append_existing_prefix("/opt/homebrew/opt/glib")
 alcedo_append_existing_prefix("/opt/homebrew/opt/libraw")
 alcedo_append_existing_prefix("/opt/homebrew/opt/xxhash")
@@ -225,7 +224,6 @@ alcedo_append_existing_prefix("/usr/local/opt/qt")
 alcedo_append_existing_prefix("/usr/local/opt/opencv")
 alcedo_append_existing_prefix("/usr/local/opt/opencolorio")
 alcedo_append_existing_prefix("/usr/local/opt/openimageio")
-alcedo_append_existing_prefix("/usr/local/opt/exiv2")
 alcedo_append_existing_prefix("/usr/local/opt/glib")
 alcedo_append_existing_prefix("/usr/local/opt/libraw")
 alcedo_append_existing_prefix("/usr/local/opt/xxhash")
@@ -583,31 +581,6 @@ if (NOT TARGET OpenImageIO::OpenImageIO)
             message(FATAL_ERROR "OpenImageIO not found. Install via Homebrew (openimageio) or set CMAKE_PREFIX_PATH to its prefix.")
         endif()
     endif()
-endif()
-
-# Exiv2
-find_package(Exiv2 QUIET CONFIG)
-if (TARGET Exiv2::Exiv2 AND NOT TARGET Exiv2)
-    add_library(Exiv2 ALIAS Exiv2::Exiv2)
-elseif(WIN32)
-    add_library(Exiv2 SHARED IMPORTED)
-    set_target_properties(Exiv2 PROPERTIES
-        # Exiv2 exposes STL containers: Debug consumers need the matching MSVC iterator ABI.
-        IMPORTED_LOCATION_DEBUG "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/debug/bin/exiv2.dll"
-        IMPORTED_IMPLIB_DEBUG "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/debug/lib/exiv2.lib"
-        IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/bin/exiv2.dll"
-        IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/lib/exiv2.lib"
-        INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/include"
-    )
-else()
-  find_library(EXIV2_LIB NAMES exiv2 PATHS ${ALCEDO_LIBRARY_HINTS})
-  find_path(EXIV2_INC NAMES exiv2/exiv2.hpp PATHS ${ALCEDO_INCLUDE_HINTS})
-  if(EXIV2_LIB AND EXIV2_INC)
-    add_library(Exiv2 SHARED IMPORTED)
-    set_target_properties(Exiv2 PROPERTIES IMPORTED_LOCATION "${EXIV2_LIB}" INTERFACE_INCLUDE_DIRECTORIES "${EXIV2_INC}")
-  else()
-    message(FATAL_ERROR "Exiv2 not found. Install via Homebrew (exiv2) or set CMAKE_PREFIX_PATH to its prefix.")
-  endif()
 endif()
 
 # DuckDB API
@@ -1290,7 +1263,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         list(APPEND ALCEDO_RUNTIME_SEARCH_DIRS "${ALCEDO_MIND_TARGET_DIR}")
     endif()
 
-    set(_third_party_exiv2_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/exiv2_x64-windows/bin")
     set(_third_party_duckdb_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
 
     set(_vcpkg_bin_dir "")
@@ -1322,7 +1294,6 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
          set(_search_dirs
              \"\${_bindir}\"
              ${ALCEDO_RUNTIME_SEARCH_DIRS}
-             \"${_third_party_exiv2_bin}\"
              \"${_third_party_duckdb_bin}\"
              \"${_vcpkg_bin_dir}\"
              \"${_qt6_bin_dir}\"
@@ -1915,7 +1886,7 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
         "Alcedo Studio — RAW photo editor and digital asset manager")
     set(CPACK_PACKAGE_DESCRIPTION
-        "Alcedo Studio is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. Development after v0.1.1 is licensed under GPL-3.0-only; see the included license agreement for details.")
+        "Alcedo Studio is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. Alcedo Studio is licensed under the Apache License, Version 2.0; see the included license agreement for details.")
     set(CPACK_PACKAGE_HOMEPAGE_URL "https://alcedo.studio")
     set(CPACK_PACKAGE_CONTACT "https://github.com/zidage/AlcedoStudio")
 

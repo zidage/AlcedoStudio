@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Phase VK11 (#1036): the Vulkan dispatch of the AI Mask Feather and Expand (SM8 section 5.1),
 // the form of opencl_ai_mask_coverage.cpp. The kernels are the group ai_mask_coverage

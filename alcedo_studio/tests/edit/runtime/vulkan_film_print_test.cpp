@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The film print on the Vulkan backend (#1036, phases VK13 and VK14): the display output of a
 // print, of a colour reversal film on the light table, and of print material Negative Scan. The

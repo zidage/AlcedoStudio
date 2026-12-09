@@ -55,3 +55,10 @@ Vulkan is the only GPU backend from the plan `docs/roadmap/alcedo_studio/edit/vu
 | `repository/scripts/tests/verify_gpu_package_test.ps1` | The check of the packaged OpenCL program sources with `alcedo-gpu-check --opencl` |
 | `repository/docs/linux-port-audit.md` | The verification record of the Linux OpenCL port (PR #87) |
 | `repository/.agents/skills/opencl-program-registry/SKILL.md` | The agent skill of the OpenCL program registration (archived in phase VO11, #1418) |
+
+## Files removed for the licence migration
+
+The files of this archive that held code from GPL-3.0 sources (the RCD demosaic, the opposed
+highlight reconstruction, AMaZE, and OpenDRT) are removed and are not distributed any more. A table
+row above can name a removed file. The record of the removed files and of their purpose is
+[`../license_migration/README.md`](../license_migration/README.md).

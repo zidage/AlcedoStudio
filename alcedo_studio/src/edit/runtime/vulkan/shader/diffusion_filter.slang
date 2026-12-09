@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group diffusion_filter (plan #1036, phase VK12): the DiffusionFilter kernels of
 // opencl/shader/drt.cl, with the same arithmetic in the same order. The names, the bindings, and

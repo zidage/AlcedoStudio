@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group demosaicnet (plan #1036, phase VK16): the structural kernels of the product tile
 // of the DemosaicNet modules, the Slang forms of demosaicnet_pack_reflect_bayer_nhwc4_mono,
