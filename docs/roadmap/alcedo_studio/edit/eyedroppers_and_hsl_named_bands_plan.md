@@ -4,7 +4,12 @@ Date: 2026-12-09
 
 Status: planned. No phase has implementation evidence.
 
-Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323).
+Tracking issue: [#1323](https://github.com/zidage/AlcedoStudio/issues/1323). Items: EY1
+[#1457](https://github.com/zidage/AlcedoStudio/issues/1457), EY2
+[#1458](https://github.com/zidage/AlcedoStudio/issues/1458), EY3
+[#1459](https://github.com/zidage/AlcedoStudio/issues/1459), EY4
+[#1460](https://github.com/zidage/AlcedoStudio/issues/1460), EY5
+[#1461](https://github.com/zidage/AlcedoStudio/issues/1461).
 
 Source revision of the audit: `9430e63ae` (`main`).
 
