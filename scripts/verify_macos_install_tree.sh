@@ -163,9 +163,14 @@ assert_min_size "${macos_dir}/config/models/xtrans.safetensors" 10240
 
 # Vulkan is the only backend (#1408). The Metal compute backend is archived (#1416), so the bundle
 # holds no metallib.
-metallib_files="$(find "$macos_dir" "$resources_dir" -name '*.metallib' -print)"
+metallib_files="$(find "$app_dir" -name '*.metallib' -print)"
 if [[ -e "${resources_dir}/metallib" || -n "$metallib_files" ]]; then
   fail "Metal compute files are in the bundle: ${resources_dir}/metallib ${metallib_files}"
+fi
+# The OpenCL backend is archived (#1414): no OpenCL program source and no OpenCL library.
+opencl_files="$(find "$app_dir" \( -name '*.cl' -o -iname 'libOpenCL*' -o -iname '*opencl*.dylib' \) -print)"
+if [[ -e "${macos_dir}/opencl" || -n "$opencl_files" ]]; then
+  fail "OpenCL files are in the bundle: ${macos_dir}/opencl ${opencl_files}"
 fi
 
 if [[ "$skip_vulkan_assets" -eq 0 ]]; then
@@ -222,6 +227,7 @@ fi
 
 bad_deps=()
 missing_deps=()
+retired_backend_deps=()
 
 has_swift_rpath() {
   otool -l "$1" 2>/dev/null | grep -q 'path /usr/lib/swift (offset'
@@ -234,6 +240,15 @@ verify_dep() {
     return
   fi
   case "$dep" in
+    /System/Library/Frameworks/OpenCL.framework/*)
+      # The OpenCL backend is archived (#1414): no file of Alcedo links OpenCL. The OpenCV core
+      # library of Homebrew links the system framework for its own OpenCL module, which is not a
+      # part of the archived backend.
+      if [[ "$(basename "$owner")" != libopencv_core.* ]]; then
+        retired_backend_deps+=("${owner} -> ${dep}")
+      fi
+      return
+      ;;
     /System/Library/*|/usr/lib/*)
       return
       ;;
@@ -277,6 +292,12 @@ for file in "${macho_files[@]}"; do
     verify_dep "$file" "$dep"
   done < <(otool -L "$file" 2>/dev/null | awk 'NR > 1 {print $1}')
 done
+
+if [[ "${#retired_backend_deps[@]}" -gt 0 ]]; then
+  printf '[alcedo] files of the bundle link the archived OpenCL backend:\n' >&2
+  printf '  %s\n' "${retired_backend_deps[@]}" >&2
+  exit 1
+fi
 
 if [[ "${#bad_deps[@]}" -gt 0 ]]; then
   printf '[alcedo] dependencies outside the bundle/system roots:\n' >&2
