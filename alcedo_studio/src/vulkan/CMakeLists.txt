@@ -104,6 +104,7 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP primary_grade
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/primary_grade.slang"
     KERNELS primary_grade_pointwise_scene_rgba32f primary_grade_curve_input_histogram
+            primary_grade_point_sample
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 

@@ -236,6 +236,26 @@ void EditorColorTempModel::editTint(double value) {
   emit settledCommitted();
 }
 
+void EditorColorTempModel::applyTemperatureAndTint(double kelvin, double tint) {
+  if (dragActive_) {
+    return;
+  }
+  promoteToCustomForEditing();
+  const double next_cct = ClampCct(kelvin);
+  if (std::abs(next_cct - cct_) > 1e-6) {
+    cct_ = next_cct;
+    emit cctChanged();
+  }
+  const double next_tint = ClampTint(tint);
+  if (std::abs(next_tint - tint_) > 1e-6) {
+    tint_ = next_tint;
+    emit tintChanged();
+  }
+  submitInteractive();
+  submitSettled();
+  emit settledCommitted();
+}
+
 void EditorColorTempModel::commitImmediately() {
   if (dragActive_) {
     setDragActive(false, DragTarget::None);

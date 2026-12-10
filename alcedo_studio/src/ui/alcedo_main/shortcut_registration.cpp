@@ -81,6 +81,9 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
       {Chord(Qt::Key_P, Qt::ShiftModifier)});
   add(shortcut_id::kEditorToggleColorProbe, "Turn color probe on or off",
       {Chord(Qt::Key_P, Qt::AltModifier)});
+  // The white balance eyedropper of the shown page (#1458): W arms and disarms it. W had no
+  // binding in any scope.
+  add(shortcut_id::kEditorWhiteBalanceEyedropper, "White balance eyedropper", {Chord(Qt::Key_W)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

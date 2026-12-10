@@ -164,6 +164,10 @@ width normalized to 1.5) was approved by the user on 2026-10-01.
 The Project Maintenance icon `panel_icons/database-cog.svg` (Tabler `database-cog`,
 white source stroke normalized to 1.5) was approved by the user on 2026-11-09.
 Its path geometry is unchanged; its source URL and MIT license are recorded in the asset.
+The eyedropper icon `panel_icons/eyedropper.svg` (Phosphor Icons `eyedropper`, regular, MIT)
+was provided and approved by the user on 2026-12-09. It is a filled outline icon: the source
+coordinates are scaled by 24/256 to the 24 x 24 viewBox and the fill is white; it has no stroke,
+so the 1.5 px stroke rule does not apply. Its path geometry is unchanged.
 
 ### Text truncation policy
 
@@ -969,6 +973,22 @@ markers leave and enter; the plot under them is not painted again.
 | Tone Curve (`PlotProbeLayer`) | The samples' values at the input of the Curve (the curve input map of the Tone Curve histogram), so markers show only while the histogram is on. RGB curve: an R, G, and B dot on the curve at each channel's input; a channel curve: one dot, whose input is the output of the RGB curve. 3.2 px dots as on the scopes. The live sample adds 1 px dashed guides (2 px on, 3 px off) in the channel color at 60 percent alpha from the dot down to the X axis and across to the Y axis; a pin has its badge beside the highest dot. The In / Out readout shows the pointer while it is over the plot, else the live sample or the last pin: one row per dot, the values in the channel color |
 | Comparison | One image UV samples side A and side B. A scope card marks the values of its A/B side; the Navigator shows side A, and the Tone Curve the document of the editor. Side by side, each half of the viewport draws the markers with the values of its side; with a divider, a marker shows the side it lies on. The readout row shows both sides in each chip: the side name (`fontSizeMicro`, `fontWeightStrong`, `textMutedColor`) before each swatch and its codes, side A first. A side whose point is outside its frame is at 50 percent opacity |
 
+### Eyedropper
+
+An eyedropper (#1323) reads the pipeline value that its adjustment reads, not the display frame
+of the color probe. The tools are `EditorEyedropperController` (`editorSession.eyedropper`); one is
+armed at a time.
+
+| Item | Rule |
+| --- | --- |
+| Button | Compact `IconActionButton` in the section header (`headerActions`), `panel_icons/eyedropper.svg`, no text. Armed: `selectedOutline`, no accent. A click arms or disarms the tool and does not fold the section. Tooltip: the tool name and, for a tool with a command, the key caps of that command (`toolTipCommandId`) |
+| Disabled | The section cannot be edited (`canEdit`), a comparison is open, or (RAW white balance) the photograph is a raster image, where the section is hidden |
+| Armed | Cross cursor over the photograph. A left click samples the press point and applies the result; the tool stays armed. Left drag does not pan and a double click does not toggle zoom; the middle button, the wheel, and the pinch pan and zoom. The color probe keeps its live sample |
+| Disarm | A second click on the button, `Escape`, `W` for a white balance tool, another photograph, another Color Grade node for a Color Grade tool, a hidden section (another page), the crop tool or a mask tool taking the left button, a comparison |
+| Unusable sample | Nothing changes and nothing is shown; the log has one line with the tool, the point, and the reason |
+| RAW white balance | White Balance section of the RAW Decode page. A click sets Custom with the Temperature and Tint that make the camera RGB of the point neutral, in one history entry |
+| HSL | Selective Color section of the Look page. A click selects the band of the node with the largest kernel weight at the hue of the HLS input of that node, as a press on the hue map does. No write, no history entry. A gray point keeps the selection. No shortcut |
+
 ### Search palette
 
 `SearchPalette.qml` is the global search launcher (see `docs/VI/README.md`).
@@ -1121,6 +1141,49 @@ no caption sentence.
 | `plotHistogramEdgeOpacity` | 0.4 | Scale of the light that the curve histogram edges add |
 | `plotCurveHitRadius` | 6 px | Pointer distance that adds a point on the curve line |
 | `plotChannelMarkSize` | 4 px | Dot of a changed channel in the channel selector |
+
+### Selective Color section
+
+The Selective Color section of the Look panel (`EditorLookPanel.qml`, EY4 #1460; mock approved
+by the user on 2026-12-09) edits the eight bands of the HLS of the selected Color Grade. The HLS
+kernel measures hue on ACEScc AP1 values; every color of the section is a Rec.709 color that
+`EditorHlsModel` computes with the formula of the kernel (`hls_band_display.hpp`): a "display
+hue" is the hue of the sRGB color hsl(display hue, 0.6, 0.5), and a band shows the display color
+whose kernel hue is its center. No color of the section is `hsl(center, 1, 0.5)`.
+
+- **Band label.** The name of the active band (Red, Orange, Yellow, Green, Aqua, Blue, Purple,
+  Magenta) in `fontSizeTitle` and `fontWeightStrong`. For the stored bands of an older HLS with an
+  adjustment, the center in degrees (`45°`).
+- **Hue map** (`EditorHlsHueMap.qml`). A `plotSurfaceColor` well with `controlRadiusSmall`
+  corners. The x axis is the display hue from 330 to 330 degrees, so the Red band is not cut at the
+  ends. From the top:
+  - the share of each band (its kernel weight divided by the sum of the weights) in a
+    `hlsHueMapCurveHeight` area: the other bands as 1 px `plotLabelColor` lines at
+    `plotInactiveLineOpacity`; the active band filled in its band color at
+    `hlsHueMapShareFillOpacity` and outlined in `plotLineColor` at `plotLineWidth`;
+  - two 2 px `plotLineColor` marks of the active band at its weight 0.5. A drag of a mark sets its
+    Hue Smoothness (one history entry, like the slider);
+  - the input strip (the display colors) and the output strip (the colors after every adjustment
+    of the node), each `hlsHueMapStripHeight` high, with a 1 px gap.
+  A press elsewhere selects the band with the largest kernel weight at that hue (the function of
+  the HSL eyedropper of EY5). Over the map, a 1 px `plotPointerLineColor` line follows the pointer
+  and `In` and `Out` with the display hues before and after the adjustments show at the top left
+  in `fontSizeMicro` (`plotLabelColor` names, `textColor` values), as the Tone Curve readout.
+- **Band swatches.** One `hlsSwatchSize` circle per band, evenly spaced in one row. The top half is
+  the band color, the bottom half the same color after the adjustments; an edited band shows the
+  change in its swatch, with no status dot. The active band has a 1 px `textColor` ring 3 px
+  outside the circle. A click selects the band (no write); the tooltip is the band label.
+- **Sliders.** Hue Shift, Lightness, Chroma, and Hue Smoothness (`EditorDragSlider`, stacked). The
+  rails of the first three (`EditorHlsRailGradient.qml`) have nine stops: the band color after the
+  kernel adjustment for each slider value, with the other adjustments of the node. Hue Smoothness
+  resets to the named width of the band (45 for an older HLS).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `hlsHueMapCurveHeight` | 40 px | Band share area of the hue map |
+| `hlsHueMapStripHeight` | 11 px | Input strip and output strip of the hue map; height of the width marks minus 1 |
+| `hlsHueMapShareFillOpacity` | 0.42 | Fill of the share of the active band in its band color |
+| `hlsSwatchSize` | 22 px | Diameter of a band swatch |
 
 ---
 

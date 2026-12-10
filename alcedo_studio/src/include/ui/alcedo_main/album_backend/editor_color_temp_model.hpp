@@ -68,6 +68,10 @@ class EditorColorTempModel : public EditorAdjustmentModelBase {
   Q_INVOKABLE void finishTintDrag();
   Q_INVOKABLE void editCct(double kelvin);
   Q_INVOKABLE void editTint(double value);
+  /// The white balance eyedropper (#1458): mode Custom with @p kelvin and @p tint (limited to the
+  /// ranges), one interactive write and one settled write, so one history entry. Ignored while a
+  /// pointer drag is open.
+  Q_INVOKABLE void                  applyTemperatureAndTint(double kelvin, double tint);
   Q_INVOKABLE void commitImmediately();
   /// Restore As Shot and commit one settled transaction.
   Q_INVOKABLE void reset();

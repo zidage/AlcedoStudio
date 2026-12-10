@@ -110,8 +110,10 @@ auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo:
   desc.document_geometry_ = intent.geometry_overlay_only
                                 ? alcedo::DocumentGeometryUse::RotatedUncroppedSource
                                 : alcedo::DocumentGeometryUse::ApplyCropAndRotation;
-  // PipelineTask::MakeApplyRequest keeps it only for a render of the whole frame.
+  // PipelineTask::MakeApplyRequest keeps both only for a render of the whole frame.
   desc.curve_input_histogram_                  = intent.curve_input_histogram;
+  desc.pipeline_point_sample_                  = intent.pipeline_point_sample;
+  desc.present_frame_                          = intent.present_frame;
   return desc;
 }
 
@@ -684,8 +686,10 @@ void EditorSessionRenderSchedulerPort::DispatchComparisonFrame(
       task.pipeline_executor_        = executor;
       task.snapshot_                 = document.snapshot;
       task.options_.render_desc_     = MakeEditorRenderDesc(side_request);
-      // The curve input histogram describes the working document, which the pair does not show.
+      // The curve input histogram and the point sample describe the working document, which the
+      // pair does not show.
       task.options_.render_desc_.curve_input_histogram_.reset();
+      task.options_.render_desc_.pipeline_point_sample_.reset();
       task.request_id_               = job.request.request_id;
       task.options_.is_callback_     = false;
       task.options_.is_seq_callback_ = false;

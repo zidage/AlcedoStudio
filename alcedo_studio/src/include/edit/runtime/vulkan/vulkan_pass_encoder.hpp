@@ -81,9 +81,10 @@ struct PassEncoder<VulkanBackend, GpuPassKind::PrimaryColorGrade> {
   static auto Encode(VulkanRenderDevice& device, const ExecutionPlan& plan,
                      const PreparedRawInput& prepared, const PipelineDocument& document,
                      const CompiledGradeNode& compiled_grade, const FrameSceneBinding& scene,
-                     CurveInputHistogramRecord* histogram = nullptr) -> FrameSceneBinding {
+                     CurveInputHistogramRecord* histogram    = nullptr,
+                     PipelinePointSampleRecord* point_sample = nullptr) -> FrameSceneBinding {
     return ExecuteVulkanPrimaryGrade(device, plan, prepared, document, compiled_grade, scene,
-                                     histogram)
+                                     histogram, point_sample)
         .output_binding;
   }
 };

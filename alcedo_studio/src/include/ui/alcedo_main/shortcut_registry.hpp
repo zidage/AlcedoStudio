@@ -55,6 +55,7 @@ inline constexpr const char* kEditorRate5                   = "editor.rate5";
 inline constexpr const char* kEditorPinColorSample          = "editor.pinColorSample";
 inline constexpr const char* kEditorClearColorSamples       = "editor.clearColorSamples";
 inline constexpr const char* kEditorToggleColorProbe        = "editor.toggleColorProbe";
+inline constexpr const char* kEditorWhiteBalanceEyedropper  = "editor.whiteBalanceEyedropper";
 
 inline constexpr const char* kFilmstripPreviousImage        = "filmstrip.previousImage";
 inline constexpr const char* kFilmstripNextImage            = "filmstrip.nextImage";

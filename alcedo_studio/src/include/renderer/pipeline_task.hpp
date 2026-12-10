@@ -15,6 +15,7 @@
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
@@ -59,6 +60,14 @@ struct RenderDesc {
   // Only an interactive render of the whole edit frame copies it into PipelineApplyRequest; a
   // viewport region and a Detail patch render without it.
   std::optional<CurveInputHistogramRequest> curve_input_histogram_;
+  // Editor frames only: the point that the frame also samples (issue #1457). Only an interactive
+  // render of the whole edit frame copies it into PipelineApplyRequest, by the rule of the curve
+  // input histogram.
+  std::optional<PipelinePointSampleRequest> pipeline_point_sample_;
+  // Editor frames only: false for a render that only samples a point (issue #1457). The interactive
+  // render then has no frame sink and no Mask coverage probe, so it presents nothing; the point
+  // sample and the curve input histogram still reach their sinks.
+  bool                                      present_frame_ = true;
 };
 
 struct TaskOptions {

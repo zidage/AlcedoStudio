@@ -663,14 +663,44 @@ auto EffectiveCameraProfile(const DevelopPayload& payload) -> DevelopCameraProfi
   return effective;
 }
 
-void SolveDevelopAsShotWhiteBalance(DevelopPayload& payload) {
-  DevelopPayload as_shot = payload;
-  as_shot.wb_mode        = "as_shot";
-  const auto solved      = ResolveDevelopColorTransform(as_shot);
-  if (solved.ok) {
-    payload.as_shot_cct  = solved.transform.resolved_cct;
-    payload.as_shot_tint = solved.transform.resolved_tint;
+namespace {
+
+/// The As Shot solve of @p payload with its as-shot neutral: the white that the scan of
+/// SolveAsShotWhiteXY finds, as resolved (limited) Temperature and Tint.
+auto SolveAsShotWhite(DevelopPayload payload) -> std::optional<WhiteBalanceTemperatureTint> {
+  payload.wb_mode   = "as_shot";
+  const auto solved = ResolveDevelopColorTransform(payload);
+  if (!solved.ok) {
+    return std::nullopt;
   }
+  return WhiteBalanceTemperatureTint{.cct  = solved.transform.resolved_cct,
+                                     .tint = solved.transform.resolved_tint};
+}
+
+}  // namespace
+
+void SolveDevelopAsShotWhiteBalance(DevelopPayload& payload) {
+  if (const auto white = SolveAsShotWhite(payload)) {
+    payload.as_shot_cct  = static_cast<float>(white->cct);
+    payload.as_shot_tint = static_cast<float>(white->tint);
+  }
+}
+
+auto SolveDevelopWhiteBalanceForCameraNeutral(const DevelopPayload&        develop,
+                                              const std::array<double, 3>& camera_neutral)
+    -> std::optional<WhiteBalanceTemperatureTint> {
+  if (develop.input.has_value()) {
+    return std::nullopt;
+  }
+  // ResolveAsShotCameraNeutral would replace a neutral it cannot use with cam_mul.
+  if (!std::all_of(camera_neutral.begin(), camera_neutral.end(),
+                   [](double value) { return std::isfinite(value) && value > kValueEpsilon; })) {
+    return std::nullopt;
+  }
+  DevelopPayload probe                       = develop;
+  probe.camera_profile.as_shot_neutral       = camera_neutral;
+  probe.camera_profile.as_shot_neutral_valid = true;
+  return SolveAsShotWhite(std::move(probe));
 }
 
 void BindDevelopCameraProfile(DevelopPayload& payload, const RawRuntimeColorContext& imported) {

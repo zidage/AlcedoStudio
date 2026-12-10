@@ -295,6 +295,11 @@ class AppTheme final : public QObject {
   Q_PROPERTY(qreal plotHistogramEdgeOpacity READ plotHistogramEdgeOpacity CONSTANT)
   Q_PROPERTY(qreal plotCurveHitRadius READ plotCurveHitRadius CONSTANT)
   Q_PROPERTY(qreal plotChannelMarkSize READ plotChannelMarkSize CONSTANT)
+  // Selective Color hue map and swatches (EY4, #1460): DESIGN.md "Selective Color section".
+  Q_PROPERTY(int hlsHueMapCurveHeight READ hlsHueMapCurveHeight CONSTANT)
+  Q_PROPERTY(int hlsHueMapStripHeight READ hlsHueMapStripHeight CONSTANT)
+  Q_PROPERTY(qreal hlsHueMapShareFillOpacity READ hlsHueMapShareFillOpacity CONSTANT)
+  Q_PROPERTY(int hlsSwatchSize READ hlsSwatchSize CONSTANT)
   // Nodes graph canvas and node-card geometry. Colors follow the active theme;
   // sizes are logical px. See DESIGN.md "Nodes panel and graph nodes".
   Q_PROPERTY(QColor graphCanvasColor READ graphCanvasColor NOTIFY ThemeChanged)
@@ -613,6 +618,10 @@ class AppTheme final : public QObject {
   auto plotHistogramEdgeOpacity() const -> qreal;
   auto plotCurveHitRadius() const -> qreal;
   auto plotChannelMarkSize() const -> qreal;
+  auto hlsHueMapCurveHeight() const -> int;
+  auto hlsHueMapStripHeight() const -> int;
+  auto hlsHueMapShareFillOpacity() const -> qreal;
+  auto hlsSwatchSize() const -> int;
   auto graphCanvasColor() const -> QColor;
   auto graphEdgeColor() const -> QColor;
   auto graphCandidateEdgeColor() const -> QColor;

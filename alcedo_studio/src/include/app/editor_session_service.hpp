@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -35,12 +36,14 @@
 #include "app/editor_session_render_controller.hpp"
 #include "app/editor_session_request_ids.hpp"
 #include "app/editor_session_types.hpp"
+#include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/input/ai_denoise_error.hpp"
 #include "edit/mask/mask_asset.hpp"
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "json.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
@@ -889,6 +892,38 @@ class IEditorSessionBackend {
   virtual auto HideCurveInputHistogram() -> EditorSessionResult {
     return RejectComparison("The curve input histogram is not supported by this backend");
   }
+  /**
+   * @brief Sample the mean of the 5 x 5 pixel square of one pipeline value at image UV @p u, @p v
+   *        of the open photo, and give the sample or the failure to @p sink once (issue #1457).
+   *
+   * The request becomes the pending point sample of the render state (a later call replaces it)
+   * and one Quality render of the whole frame (EditorRenderReason::PipelinePointSampleRequested)
+   * samples it. Each render of the working document carries the pending request until one of
+   * them gives @p sink its result; a comparison render carries none. A plan without @p grade_id
+   * gives the failure kPipelinePointSampleGradeNotInPlan. Called on the render thread.
+   *
+   * Refused (no render, no call of @p sink) for a null @p sink, a coordinate that is not in
+   * [0, 1], a Color Grade stage with an empty @p grade_id, DevelopCameraRgb with a @p grade_id,
+   * and a session that does not show a photo. Writes nothing.
+   */
+  virtual auto SamplePipelinePoint(PipelineSampleStage /*stage*/, const NodeId& /*grade_id*/,
+                                   float /*u*/, float /*v*/,
+                                   std::shared_ptr<IPipelinePointSampleSink> /*sink*/)
+      -> EditorSessionResult {
+    return RejectComparison("The pipeline point sample is not supported by this backend");
+  }
+  /**
+   * @brief The Custom Temperature and Tint of the RAW white balance that make the camera RGB
+   *        sample @p camera_rgb neutral (RAW white balance eyedropper, issue #1458).
+   *
+   * Reads the Develop node of @ref pipeline_document and runs
+   * SolveDevelopWhiteBalanceForCameraNeutral. Writes nothing. GUI thread.
+   * @return None with @p error set when no document is loaded, for a raster image
+   *         (kRasterRawWhiteBalanceError), and when the solve gives no white.
+   */
+  [[nodiscard]] auto SolveDevelopWhiteBalanceForCameraNeutral(
+      const std::array<double, 3>& camera_rgb, std::string* error) const
+      -> std::optional<WhiteBalanceTemperatureTint>;
   /// Published state of the coverage preview. Any thread.
   [[nodiscard]] virtual auto mask_coverage_preview_state() const -> EditorMaskCoveragePreviewState {
     return {};
@@ -1225,6 +1260,9 @@ class EditorSessionService final : public IEditorSessionBackend {
                                std::shared_ptr<ICurveInputHistogramSink> sink)
       -> EditorSessionResult override;
   auto HideCurveInputHistogram() -> EditorSessionResult override;
+  auto SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id, float u, float v,
+                           std::shared_ptr<IPipelinePointSampleSink> sink)
+      -> EditorSessionResult override;
   auto RetryMaskCoveragePreview(EditorMaskCoverageCompletion on_complete)
       -> EditorSessionResult override;
   auto PresentMaskCoverageAgain(EditorMaskCoverageCompletion on_complete)

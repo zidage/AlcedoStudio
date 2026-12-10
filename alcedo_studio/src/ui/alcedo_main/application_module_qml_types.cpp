@@ -10,6 +10,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/editor_ai_mask_tool.hpp"
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_eyedropper_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/project_maintenance_controller.hpp"
@@ -81,6 +82,8 @@ void RegisterApplicationModuleTypes() {
                                                     "Owned by EditorSessionController");
   qmlRegisterUncreatableType<EditorCurveHistogramController>(
       "Alcedo.Main", 1, 0, "EditorCurveHistogramController", "Owned by EditorSessionController");
+  qmlRegisterUncreatableType<EditorEyedropperController>(
+      "Alcedo.Main", 1, 0, "EditorEyedropperController", "Owned by EditorSessionController");
   qmlRegisterUncreatableType<WorkspaceRouter>("Alcedo.Main", 1, 0, "WorkspaceRouter",
                                               "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<EditorBehaviorPreferences>(

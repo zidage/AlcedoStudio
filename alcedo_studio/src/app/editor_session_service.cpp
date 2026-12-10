@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <exception>
 #include <iterator>
 #include <memory>
@@ -3754,6 +3755,77 @@ auto EditorSessionService::HideCurveInputHistogram() -> EditorSessionResult {
   result.state    = lifecycle_.state();
   result.identity = lifecycle_.identity();
   result.message  = "Curve input histogram hidden";
+  return result;
+}
+
+auto IEditorSessionBackend::SolveDevelopWhiteBalanceForCameraNeutral(
+    const std::array<double, 3>& camera_rgb, std::string* error) const
+    -> std::optional<WhiteBalanceTemperatureTint> {
+  const auto fail = [error](std::string_view text) -> std::optional<WhiteBalanceTemperatureTint> {
+    if (error != nullptr) {
+      *error = std::string(text);
+    }
+    return std::nullopt;
+  };
+  const auto  document = pipeline_document();
+  const auto* develop  = document != nullptr ? document->Develop() : nullptr;
+  if (develop == nullptr) {
+    return fail("The RAW white balance solve requires an open photograph");
+  }
+  const auto& payload = develop->Params().Params();
+  if (payload.input.has_value()) {
+    return fail(kRasterRawWhiteBalanceError);
+  }
+  auto white = alcedo::SolveDevelopWhiteBalanceForCameraNeutral(payload, camera_rgb);
+  if (!white.has_value()) {
+    return fail("No white balance makes the sample neutral");
+  }
+  return white;
+}
+
+auto EditorSessionService::SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id,
+                                               float u, float v,
+                                               std::shared_ptr<IPipelinePointSampleSink> sink)
+    -> EditorSessionResult {
+  if (sink == nullptr) {
+    return Reject("The pipeline point sample requires a receiver");
+  }
+  const auto in_frame = [](float position) {
+    return std::isfinite(position) && position >= 0.0F && position <= 1.0F;
+  };
+  if (!in_frame(u) || !in_frame(v)) {
+    return Reject("The pipeline point sample requires a point inside the photograph");
+  }
+  if (PipelineSampleStageNamesGrade(stage) == grade_id.Empty()) {
+    return Reject(PipelineSampleStageNamesGrade(stage)
+                      ? "The pipeline point sample of a Color Grade requires its id"
+                      : "The camera RGB point sample takes no Color Grade");
+  }
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind    = EditorSessionCommandKind::SamplePipelinePoint;
+    command.node_id = grade_id;
+    return SubmitCommand(std::move(command), [this, stage, u, v, sink = std::move(sink)](
+                                                 const EditorSessionCommand& queued) {
+      return SamplePipelinePoint(stage, queued.node_id, u, v, sink);
+    });
+  }
+  if (lifecycle_.state() != EditorSessionState::Interactive || !lifecycle_.has_image()) {
+    return Reject("The pipeline point sample requires an open photograph");
+  }
+  render_.SetPipelinePointSampleRequest(
+      std::make_shared<PipelinePointSampleDelivery>(stage, grade_id, u, v, std::move(sink)));
+  // One Quality render of the whole frame samples the point.
+  EditorRenderCommand command;
+  command.operation_id = current_operation_id_;
+  command.reason       = EditorRenderReason::PipelinePointSampleRequested;
+  (void)render_.RouteViewChange(command, lifecycle_.identity(),
+                                lifecycle_.active_image_load_request(), lifecycle_.state());
+  EditorSessionResult result;
+  result.kind     = EditorSessionResultKind::Accepted;
+  result.state    = lifecycle_.state();
+  result.identity = lifecycle_.identity();
+  result.message  = "Pipeline point sample requested";
   return result;
 }
 

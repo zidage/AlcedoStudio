@@ -281,6 +281,10 @@ struct DevelopRawDecodeUpdate {
   std::optional<std::optional<DevelopAiDenoise>> ai_denoise;
 };
 
+/// Why a raster image refuses a RAW white balance write or solve.
+inline constexpr std::string_view kRasterRawWhiteBalanceError =
+    "Develop: a raster image has no RAW white balance; use the Color Grade white balance";
+
 /**
  * @brief Focused color-temperature update. Omitted fields retain their values.
  */
