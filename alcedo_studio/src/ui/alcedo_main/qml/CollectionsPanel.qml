@@ -131,7 +131,9 @@ ColumnLayout {
     // True when the tree pointer is over @p item (a control inside a row): the hover state of
     // the controls of the rows that are not folders, below the tree pointer handler.
     function treePointerOver(item, rowIndex) {
-        if (!item || treeMouse.hoverIndex !== rowIndex) {
+        // A hidden button keeps its geometry: without the visible check the Disk header shows
+        // the tooltips of the Collections buttons.
+        if (!item || !item.visible || treeMouse.hoverIndex !== rowIndex) {
             return false
         }
         const point = item.mapFromItem(folderList, treeMouse.hoverPoint.x, treeMouse.hoverPoint.y)
