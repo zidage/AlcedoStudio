@@ -91,51 +91,52 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
       <br/><sub>Photo: zidage</sub>
     </td>
     <td width="50%" valign="top">
+      <img src="docs/images/film-print.jpg" alt="A desert rock arch with Film Print open and the film stock browser listing Kodak, Fujifilm, and Agfa negatives and cinema films"/>
+      <br/><b>Film Print</b><br/>
+      A spectral film simulation with 30 color negative and 5 reversal films, printed on paper or cinema print stock, or scanned for SDR or HDR. <a href="docs/features.md#film-print">More</a>
+      <br/><sub>Photos: LaurentFromSF and other <a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw photographers, CC BY-SA 4.0</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/images/inspect-cards.jpg" alt="The Inspect card menu open over the RGB Parade card, listing Navigator, Histogram, Waveform, RGB Parade, and Vectorscope"/>
       <br/><b>Inspect Cards</b><br/>
       Up to three scopes beside the photo, chosen from Navigator, Histogram, Waveform, RGB Parade, and Vectorscope. <a href="docs/features.md#inspect-cards">More</a>
       <br/><sub>Photo: Ryan Breitkreutz, Signature Edits free RAW files</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/color-probe.jpg" alt="A portrait with three pinned probe points, marked on the Vectorscope, the RGB Parade, and the Tone Curve"/>
       <br/><b>Color Probe</b><br/>
       The pixel under the pointer shows on every scope and on the Tone Curve. Press P to pin up to four points. <a href="docs/features.md#color-probe">More</a>
       <br/><sub>Photo: Ryan Breitkreutz, Signature Edits free RAW files</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/comparison.jpg" alt="An aerial photo of a pool split into side A and side B in the editor viewport, with the comparison controls on the right"/>
       <br/><b>Comparison</b><br/>
       A and B share the editor viewport, so zoom and pan work while you compare. <a href="docs/features.md#comparison">More</a>
       <br/><sub>Photo: Ryan Breitkreutz, Signature Edits free RAW files</sub>
     </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/white-balance-eyedropper.jpg" alt="The White Balance Eyedropper over a mountain valley above the clouds, with its readout next to the pointer"/>
-      <br/><b>White Balance Eyedropper</b><br/>
-      Click a neutral point of a RAW photo to set Temperature and Tint. <a href="docs/features.md#eyedroppers-and-hsl-bands">More</a>
-      <br/><sub>Photo: zidage</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/hsl-eyedropper.jpg" alt="The HSL Eyedropper on a green slope, with Selective Color open on the Yellow band"/>
-      <br/><b>HSL Eyedropper and Eight Bands</b><br/>
-      Click a color to select its band. Selective Color has eight bands, and Orange has its own. <a href="docs/features.md#eyedroppers-and-hsl-bands">More</a>
-      <br/><sub>Photo: zidage</sub>
-    </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/masks.jpg" alt="An AI Mask of the sky over a coastal cliff, shown as a red overlay, with the AI Mask panel on the right"/>
       <br/><b>AI Masks</b><br/>
-      Select the subject, background, sky, people, or any object you mark with points, a path, or a box. <a href="docs/features.md#ai-masks">More</a>
+      Select the subject, background, sky, people, or any object you mark with points, a path, or a box. The models run on your device. <a href="docs/features.md#ai-masks">More</a>
       <br/><sub>Photo: Ryan Breitkreutz, Signature Edits free RAW files</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/ai-models.jpg" alt="Settings, AI Models page with the AI Mask and AI Denoise model cards and the CLIP models below"/>
-      <br/><b>AI Models</b><br/>
-      The AI Mask, AI Denoise, and CLIP models run on your device. Each card shows the license and the size. <a href="docs/features.md#ai-models">More</a>
+      <img src="docs/images/ai-denoise.jpg" alt="Fire spinners at night with AI Denoise turned on in the RAW Decode panel"/>
+      <br/><b>AI Denoise</b><br/>
+      Removes noise and demosaics a Bayer RAW file in one step, in the editor and on export, in about half a second for 45 MP on an RTX 3080 or an M4 Mac. <a href="docs/features.md#ai-denoise">More</a>
+      <br/><sub>Photo: Gerd Mann, <a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw, CC BY-SA 4.0</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/presets.jpg" alt="Ancient ruins in the editor with the preset browser and the Versions list on the left"/>
+      <br/><b>Versions and Presets</b><br/>
+      Every edit goes into a branching history. Drag a Version into Presets to save it, or drag a preset into Versions to apply it. <a href="docs/features.md#edit-presets">More</a>
+      <br/><sub>Photos: SAAM and other <a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw photographers, CC BY-SA 4.0</sub>
     </td>
   </tr>
   <tr>
@@ -154,7 +155,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
   </tr>
 </table>
 
-RAW decoding, Film Print, node grading, LUTs, versions, export, and alcedo-cli are described in the [feature guide](docs/features.md).
+RAW decoding, node grading, LUTs, export, and alcedo-cli are described in the [feature guide](docs/features.md).
 
 ## System Requirements
 

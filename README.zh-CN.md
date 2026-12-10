@@ -91,51 +91,52 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
       <br/><sub>照片：zidage</sub>
     </td>
     <td width="50%" valign="top">
+      <img src="docs/images/film-print.jpg" alt="沙漠中的岩石拱门，胶片印片面板打开胶片浏览器，列出 Kodak、Fujifilm 和 Agfa 的负片与电影胶片"/>
+      <br/><b>胶片印片</b><br/>
+      光谱胶片模拟，包含 30 款彩色负片和 5 款反转片，可印放到相纸或电影印片胶片上，也可以扫描后输出 SDR 或 HDR。<a href="docs/features.zh-CN.md#胶片印片">详细</a>
+      <br/><sub>照片：LaurentFromSF 及其他 <a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw 作者，CC BY-SA 4.0</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/images/inspect-cards.jpg" alt="RGB 分量图卡片上打开的卡片类型菜单，列出导航器、直方图、波形图、RGB 分量图和矢量示波器"/>
       <br/><b>检视卡片</b><br/>
       照片旁最多同时显示三个示波器，可从导航器、直方图、波形图、RGB 分量图和矢量示波器中选择。<a href="docs/features.zh-CN.md#检视卡片">详细</a>
       <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/color-probe.jpg" alt="一张人像上固定了三个取色点，矢量示波器、RGB 分量图和色调曲线上都标出了这三个点"/>
       <br/><b>取色</b><br/>
       指针下的像素会在每个示波器和色调曲线上标出。按 P 可固定最多四个点。<a href="docs/features.zh-CN.md#取色">详细</a>
       <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/comparison.jpg" alt="一张泳池航拍照片在编辑器视口中分为 A、B 两侧，右侧是对比设置"/>
       <br/><b>对比</b><br/>
       A 和 B 共用编辑器视口，对比时可以缩放和平移。<a href="docs/features.zh-CN.md#对比">详细</a>
       <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
     </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/white-balance-eyedropper.jpg" alt="白平衡吸管停在云海上方的山谷，指针旁显示读数"/>
-      <br/><b>白平衡吸管</b><br/>
-      在 RAW 照片上点击一个中性点，即可设置色温和色调。<a href="docs/features.zh-CN.md#吸管与-hsl-色带">详细</a>
-      <br/><sub>照片：zidage</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/hsl-eyedropper.jpg" alt="HSL 吸管停在绿色山坡上，选择性色彩打开在黄色色带"/>
-      <br/><b>HSL 吸管与八个色带</b><br/>
-      点击一种颜色即可选中它的色带。选择性色彩有八个色带，橙色有了独立的色带。<a href="docs/features.zh-CN.md#吸管与-hsl-色带">详细</a>
-      <br/><sub>照片：zidage</sub>
-    </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="docs/images/masks.jpg" alt="海边悬崖上空的 AI 天空蒙版，以红色叠层显示，右侧是 AI 蒙版面板"/>
       <br/><b>AI 蒙版</b><br/>
-      选择主体、背景、天空、人物，或你用点选、路径、框选标出的任意物体。<a href="docs/features.zh-CN.md#ai-蒙版">详细</a>
+      选择主体、背景、天空、人物，或你用点选、路径、框选标出的任意物体。模型在本机运行。<a href="docs/features.zh-CN.md#ai-蒙版">详细</a>
       <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/ai-models.jpg" alt="设置中的 AI 模型页，上方是 AI 蒙版和 AI 降噪的模型卡片，下方是 CLIP 模型"/>
-      <br/><b>AI 模型</b><br/>
-      AI 蒙版、AI 降噪和 CLIP 模型都在本机运行，每张卡片显示许可证和大小。<a href="docs/features.zh-CN.md#ai-模型">详细</a>
+      <img src="docs/images/ai-denoise.jpg" alt="夜间的火舞表演，RAW 解码面板中开启了 AI 降噪"/>
+      <br/><b>AI 降噪</b><br/>
+      在编辑和导出时为 Bayer RAW 一步完成降噪与去马赛克，在 RTX 3080 或 M4 Mac 上处理一张 4500 万像素的照片约需半秒。<a href="docs/features.zh-CN.md#ai-降噪">详细</a>
+      <br/><sub>照片：Gerd Mann，<a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw，CC BY-SA 4.0</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/presets.jpg" alt="编辑器中的古代遗迹照片，左侧是预设浏览器和版本列表"/>
+      <br/><b>版本与预设</b><br/>
+      每一次编辑都记录在可分支的历史中。把版本拖到预设区即可保存，把预设拖到版本区即可应用。<a href="docs/features.zh-CN.md#编辑预设">详细</a>
+      <br/><sub>照片：SAAM 及其他 <a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw 作者，CC BY-SA 4.0</sub>
     </td>
   </tr>
   <tr>
@@ -154,7 +155,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
   </tr>
 </table>
 
-RAW 解码、胶片印片、节点调色、LUT、版本、导出和 alcedo-cli 的介绍见[功能详解](docs/features.zh-CN.md)。
+RAW 解码、节点调色、LUT、导出和 alcedo-cli 的介绍见[功能详解](docs/features.zh-CN.md)。
 
 ## 系统要求
 
