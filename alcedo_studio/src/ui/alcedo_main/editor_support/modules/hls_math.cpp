@@ -21,17 +21,12 @@ auto HueDistanceDegrees(float a, float b) -> float {
   return std::min(diff, 360.0f - diff);
 }
 
-auto ClosestCandidateHueIndex(float hue) -> int {
-  int   best_idx  = 0;
-  float best_dist = HueDistanceDegrees(hue, kCandidateHues.front());
-  for (int i = 1; i < static_cast<int>(kCandidateHues.size()); ++i) {
-    const float dist = HueDistanceDegrees(hue, kCandidateHues[i]);
-    if (dist < best_dist) {
-      best_dist = dist;
-      best_idx  = i;
-    }
-  }
-  return best_idx;
+auto HueMapDisplayHue(float position) -> float {
+  return WrapHueDegrees(kHueMapStartDisplayHue + 360.0f * position);
+}
+
+auto HueMapPosition(float display_hue) -> float {
+  return WrapHueDegrees(display_hue - kHueMapStartDisplayHue) / 360.0f;
 }
 
 }  // namespace alcedo::ui::hls
