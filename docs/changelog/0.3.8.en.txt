@@ -1,59 +1,116 @@
 Alcedo Studio 0.3.8
 
-Preview build: read this before you update
-------------------------------------------
-- This is an early build of 0.3.8 for testing. The final 0.3.8 release comes
-  later with more changes. Stay on 0.3.7 if you need a proven version for
-  your work.
-- Windows now renders with Vulkan. This backend is new and experimental.
-  CUDA and OpenCL are marked as deprecated and a later version removes them.
-  Update your GPU driver before the first start. The first start checks
-  Vulkan on your GPU and can take some seconds longer.
-- If Vulkan cannot start, Alcedo Studio starts with OpenCL and shows the
-  reason. If a render fails, the error dialog offers "Use OpenCL and
-  Restart". To use Vulkan again, click "Try Vulkan Again" in Settings >
-  Acceleration.
-- Bayer RAW photos use a new demosaic method (LMMSE) on Vulkan. Clipped
-  highlights use a new reconstruction method on Vulkan and Metal. Photos
-  that you edited before can look different in fine detail and in clipped
-  highlights. The earlier demosaic stays available as Legacy in RAW Decode.
+!!! WARNING: BACK UP ALL YOUR PROJECT FILES BEFORE YOU UPDATE !!!
+-----------------------------------------------------------------
+- STOP. DO NOT OPEN A PROJECT WITH 0.3.8 BEFORE YOU HAVE A COPY OF IT.
+  0.3.8 CHANGES A PROJECT FILE AS SOON AS IT OPENS THE PROJECT. YOU CANNOT
+  UNDO THIS CHANGE.
+- BEFORE THE UPDATE, COPY EVERY PROJECT FILE (.alcd) TO A SAFE PLACE, FOR
+  EXAMPLE TO ANOTHER DISK. DO THIS FOR ALL YOUR PROJECTS, NOT ONLY FOR THE
+  ONE THAT YOU USE NOW.
+- Photos that you edited in 0.3.7 or earlier look different in 0.3.8. The
+  display transform and the Bayer demosaic of those versions are removed, so
+  0.3.8 shows these photos with their replacements (see "Rendering changes").
+- After 0.3.8 saved a project, an earlier version does not show its photos
+  as 0.3.8 does. Your copy is the only way back to the earlier result.
+- If you need the look of your finished work to stay as it is, stay on 0.3.7
+  until you have exported that work.
+
+Vulkan is the only GPU backend
+------------------------------
+- Windows, macOS, and Linux render with Vulkan. On macOS, Vulkan runs through
+  MoltenVK. The CUDA, OpenCL, and Metal backends are removed, and Settings >
+  Acceleration has no backend list.
+- Your GPU and its driver must support Vulkan 1.3. Update the GPU driver
+  before the first start. The first start checks Vulkan on your GPU and can
+  take some seconds longer.
+- If Vulkan cannot start, Alcedo Studio shows the error and the log file,
+  and then closes. No other backend starts. The Previous Release button of
+  the dialog opens the page of the 0.3.8 preview, the last version with
+  CUDA, OpenCL, and Metal.
 - If you find a problem, send the files of the log folder with your report.
   Settings > About opens the folder.
 
-Moving away from GPLv3 code
----------------------------
-- The new demosaic and the new highlight reconstruction are written from
-  published papers (Zhang and Wu, 2005; Zhang and Brainard, 2004), without
-  code from other projects. They replace the RCD demosaic and the opposed
-  highlight method, which came from GPLv3 projects.
-- This is the first step of the work to replace the GPLv3 code of other
-  projects in the image pipeline with our own code. This version of
-  Alcedo Studio stays under GPL-3.0.
+Rendering changes
+-----------------
+- ALDRT is the new display transform and the default. It replaces OpenDRT.
+  A photo that used OpenDRT shows through ALDRT with the default values, so
+  its tones and colors change. ACES 2.0 and Film Print stay.
+- ALDRT has seven sliders: Contrast, Mid Grey, Purity, Highlight Roll-off,
+  Dye Coupling, Hue Flow, and Gamut Hue Flow. Each encoding space (Rec.709,
+  P3-D65, Rec.2020) works with each transfer function.
+- Bayer RAW photos use a new demosaic (LMMSE). The earlier RCD demosaic is
+  removed. Clipped highlights use a new reconstruction method. Fine detail
+  and clipped highlights of earlier edits can look different.
+- New imports get a lower default saturation (+15), which fits ALDRT.
+- Thumbnails are rendered again after the update.
+
+Apache-2.0 licence
+------------------
+- Alcedo Studio is now under the Apache License 2.0. The versions from 0.1.2
+  to the 0.3.8 preview were under GPL-3.0.
+- The code that came from GPLv3 projects is replaced with our own code: the
+  demosaic and the highlight reconstruction are written from published
+  papers (Zhang and Wu, 2005; Zhang and Brainard, 2004), ALDRT replaces
+  OpenDRT, and an own reader for EXIF and XMP replaces Exiv2.
+- The AI models that Alcedo Studio downloads stay under GPL-3.0.
 
 New
 ---
+- Inspect cards: the top of the left panel of the editor shows up to three
+  cards. Select them from Navigator, Histogram, Waveform, RGB Parade, and
+  Vectorscope. A strip above the cards shows the file name and the EXIF of
+  the open photo.
+- Color probe: the pointer over the photo shows its color values in a row
+  above the filmstrip and marks them on the scopes and the Tone Curve.
+  Press P to pin a point (up to four), Shift+P to clear the pins, and Alt+P
+  to turn the probe off or on.
+- Comparison: A and B show in the editor viewport, so zoom, pan, actual
+  pixels, and fit work during a comparison. Each scope card and the color
+  probe can read side A or side B.
+- White Balance Eyedropper: click a neutral point of a RAW photo to set
+  Temperature and Tint.
+- Selective Color has eight named bands: Red, Orange, Yellow, Green, Aqua,
+  Blue, Purple, and Magenta. Orange has its own band. The HSL Eyedropper
+  selects the band of the color that you click. An HSL adjustment that you
+  made before keeps its bands and its result.
+- Drag the edge of each side panel of the editor to change its width, or
+  drag past the minimum to fold the panel.
 - Rate the open photo in the editor: click the stars in the filmstrip
   header, or press 1 to 5, and 0 to clear the rating. Actual pixels moves to
   Ctrl+1 and fit moves to Home.
 - Import skips the files that a collection already has, and the import
   summary shows the skipped count. Turn this off with "Skip duplicate
   imports" in Settings > Default Behavior > Import.
+- Project Maintenance (open it from the sidebar) finds duplicate entries,
+  missing source files, and source files that changed after the
+  import, and removes the entries that you select. It does not delete photo
+  files.
 - Errors show in one notice with the cause and details that you can copy:
-  backend and render errors, failed export photos on their queue rows,
-  import and save failures, and AI Mask, AI label, LUT, AI model, and
-  mounted folder errors.
-- macOS: Vulkan through MoltenVK is an optional backend in Settings >
-  Acceleration. Metal stays the default.
+  render errors, failed export photos on their queue rows, import and save
+  failures, and AI Mask, AI label, LUT, AI model, and mounted folder errors.
 - alcedo-cli adds folder commands, library.link, and mount commands for
   Locate, Remove Missing Photos, and scan cancel.
-- Linux source builds can show the editor on Wayland with OpenCL.
 
 Improvements and fixes
 ----------------------
-- Export on Vulkan keeps GPU memory and the AI Denoise session between the
-  photos of a queue, so a queue with many photos exports faster.
+- Export keeps GPU memory and the AI Denoise session between the photos of a
+  queue, so a queue with many photos exports faster.
 - The sidebar folder tree loads faster, and large mounted folders use less
   memory.
 - Dropdown lists in Settings open above the dialog. The AI model cards stay
   in place while a model downloads. The comparison view keeps the top/bottom
   layout. A project switch closes the database of the previous project.
+- The Disk header of the sidebar no longer shows tooltips of buttons that it
+  does not have.
+
+Linux AppImage (experimental)
+-----------------------------
+- The Linux package is for x86_64 with Vulkan 1.3, for Wayland and X11
+  sessions. It is built on Ubuntu 22.04, so it starts on distributions with
+  glibc 2.35 or later. It needs the Vulkan loader and libOpenGL of the
+  distribution (on Ubuntu: the packages libvulkan1 and libopengl0).
+- It ran on a software Vulkan driver only; no run on a Linux GPU driver yet.
+  Reports are welcome.
+- AI Denoise is not available on Linux. The in-app update does not cover the
+  AppImage.
