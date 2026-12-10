@@ -3,23 +3,24 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.7">下载 v0.3.7</a>
+  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8">下载 v0.3.8</a>
 </p>
 
 <p align="right"><a href="./README.md">English</a> | <a href="./README.zh-CN.md"><strong>简体中文</strong></a></p>
 
 ![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 ![C++](https://img.shields.io/badge/C++-20-blue)
-![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)-lightgrey)
+![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Linux%20(x86__64)-lightgrey)
 
 **Alcedo Studio** 是一款免费、开源的 RAW 编辑器与照片图库。
 
-将照片导入后，你可以在统一的项目中浏览、评分、检索，并通过全链路 32 位浮点 GPU 管线冲洗 RAW 图像，即使面对高像素中画幅文件也能流畅编辑。相册结构和每张照片的完整编辑历史都保存在同一个项目文件里，移动或备份它就像处理任何普通文件一样。
+照片导入后，你可以在同一个项目里浏览、评分和搜索，再用全程 32 位浮点的 GPU 管线冲洗 RAW，高像素的中画幅文件也能流畅编辑。影集和每张照片的完整编辑历史都存在一个项目文件里，备份就是复制这个文件。
 
-支持 Windows 10/11（x64）和搭载 Apple Silicon 的 Mac，GPU 处理基于 Vulkan。
+支持 Windows 10/11（x64）、搭载 Apple Silicon 的 Mac，从 0.3.8 起也支持 x86_64 Linux（实验性的 AppImage）。三个平台都用 Vulkan 在 GPU 上渲染。
 
 <p align="center">
-  <img src="docs/images/editor.jpg" alt="Alcedo Studio 编辑器：打开一张 RAW 照片，右侧为调整面板，底部为胶片条" width="100%"/>
+  <img src="docs/images/editor.jpg" alt="Alcedo Studio 编辑器：草地上的羊群，左侧是检视卡片，右侧是色调和色调曲线面板" width="100%"/>
+  <br/><sub>照片：zidage</sub>
 </p>
 
 <details>
@@ -35,13 +36,31 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 </details>
 
+## 0.3.8 更新内容
+
+> [!WARNING]
+> **更新之前，请备份所有项目文件（`.alcd`）。** 0.3.8 一打开项目就会修改项目文件，这个修改无法撤销。在 0.3.7 或更早版本中编辑过的照片，在 0.3.8 中观感会变化，因为 ALDRT 取代了 OpenDRT，LMMSE 取代了 RCD。如果已完成作品的观感必须保持不变，请先用 0.3.7 导出。全部改动见[更新说明](docs/changelog/0.3.8.zh-CN.txt)。
+
+- **ALDRT** 是新的默认显示变换。在 RTX 3080 Laptop GPU 上，渲染一帧 4500 万像素的画面用时 5.15 ms，OpenDRT 需要 13.74 ms。
+- **LMMSE** 是新的 Bayer 去马赛克算法。高反差边缘的伪色比 RCD 少，速度约为 RCD 的三倍。
+- **检视卡片与取色**：照片旁最多同时显示三个示波器，指针下的像素会在每一个示波器上标出。
+- **对比**：A 和 B 直接显示在编辑器视口中，对比时可以缩放和平移。
+- **白平衡吸管、HSL 吸管**，以及八个命名色带，橙色有了独立的色带。
+- **项目维护**：找出重复条目、丢失的源文件，以及导入后发生变化的源文件。由 ClearSights 贡献。
+- **Vulkan 成为唯一的 GPU 后端。** 显卡没有 Vulkan 1.3 驱动时，请使用 [0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)，它是最后一个带 CUDA、OpenCL 和 Metal 的版本。
+- **Linux AppImage（实验性）。** Linux 移植由 steveyang137 开始。
+- **Apache-2.0。** Alcedo Studio 的许可证由 GPL-3.0 改为 Apache-2.0，见[许可证](#许可证)。
+
 ## 核心特性
 
 - **场景参考的节点式色彩管线**  
   从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由 ALDRT（Alcedo 显示变换）或内置的 ACES 2.0 输出变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
 
 - **基于 DAG 的 GPU 交互管线**  
-  调色处理采用有向无环图（DAG）架构，全链路基于 Vulkan（macOS 上通过 MoltenVK）的 32 位浮点计算。每个节点与蒙版独立缓存中间结果，调整滑块时只重算后面的变化，而不需要从头重跑整张照片。拖动时即时响应，松开后自动呈现完整画质；放大查看时也仅对当前屏幕区域渲染 1:1 细节，处理高像素大文件完全不需要等待漫长的离线代理。
+  调色处理采用有向无环图（DAG）架构，在 Windows、Linux 和 macOS（通过 MoltenVK）上都以 Vulkan 做全程 32 位浮点计算。每个节点与蒙版各自缓存结果，调整滑块时只重算它后面的部分。拖动时预览即时更新，松开后呈现完整画质；放大查看时只按 1:1 计算屏幕上可见的区域，打开大文件也不需要离线代理。
+
+- **检视卡片与取色**  
+  左侧面板顶部最多显示三张卡片，可从导航器、直方图、波形图、RGB 分量图和矢量示波器中选择。指针移到照片上，胶片条上方的一行显示该点的颜色数值，各个示波器和色调曲线同时标出这个点。按 P 可固定最多四个点。
 
 - **风格化工具箱：光谱胶片模拟、胶片 LUT 与颗粒**  
   胶片印片以光谱方式模拟 30 款彩色负片和 5 款彩色反转片：场景光让各感光层曝光，显影形成染料，负片再印放到摄影相纸或电影印片胶片上，或经扫描反相后输出 SDR 或 HDR；反转片以灯箱观看方式呈现。颗粒随 16mm、35mm、70mm 片幅和各片种的颗粒度数据变化。另有 113 款胶片 LUT，并支持任意色彩空间的自定义 3D CUBE LUT。
@@ -53,7 +72,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
   神经网络在编辑和导出时为 Bayer RAW 文件一步完成降噪与去马赛克。模型在本机运行，Windows 使用 DirectML，Apple Silicon 使用 Apple 神经网络引擎；在 RTX 3080 或 M4 Mac 上，一张 4500 万像素的照片约需半秒。
 
 - **轻量本地图库（DuckDB + 本地 CLIP）**  
-  相册数据直接由内嵌的 DuckDB 驱动，在海量图库下依然支持复杂的毫秒级条件筛选；结合本地运行的多语言 CLIP 模型，导入即可自动为照片生成语义标签，支持自然语言检索，全程零云端依赖。照片可以导入项目，也可以挂载文件夹并跟随磁盘上的变化。层级影集、星级和编辑标记帮助整理图库。
+  图库是内嵌的 DuckDB 数据库，照片越来越多时筛选依然很快。本地运行的多语言 CLIP 模型在导入时为照片打上语义标签，用于自然语言搜索，全程不经过云端。照片可以导入项目，也可以挂载文件夹并跟随磁盘上的变化。层级影集、星级和编辑标记帮助整理图库，项目维护负责清理重复和丢失的条目。
 
 - **类似 Git 的分支化历史**  
   每次修改都记录在非线性的版本树中，可随时从任意历史步骤切出新版本进行比对，所有操作均可永久撤销，并支持将 Look 局部或完整批量应用至其他照片。任意版本都可以保存为编辑预设，再应用到其他照片。
@@ -67,7 +86,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 Alcedo 可以读取 Canon、Nikon、Sony、Fujifilm、Panasonic、OM System、Leica、Hasselblad、Phase One（包括 1.5 亿像素的 IQ4）、Pentax、Sigma 的 RAW 文件，以及手机和无人机生成的 DNG，详见[支持的格式](docs/supported_raw_formats.md)和[支持的相机](docs/supported_cameras.md)。借助项目维护的 [LibRaw 分支](https://github.com/zidage/LibRaw)，它也能打开 Z 8、Z 9、Z 6 III 和 Z 50 II 拍摄的 Nikon 高效率（HE）NEF 文件。
 
-Bayer 传感器使用 LMMSE 去马赛克，依据 Zhang 与 Wu（2005）的论文编写。Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Legacy 为 X-Trans 插值。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
+Bayer 传感器使用 LMMSE 去马赛克，依据 Zhang 与 Wu（2005）的论文编写。在 6064 × 4040 的画面上，它用时 12.0 ms，之前默认的 RCD 需要 36.9 ms，显存占用约为 RCD 的九分之一（[#1274](https://github.com/zidage/AlcedoStudio/pull/1274)）。Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Legacy 为 X-Trans 插值。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
 
 AI 降噪在 Bayer 文件上取代去马赛克，由 UtNet2 网络一步完成降噪与去马赛克。模型由公开的 [RawNIND](https://github.com/trougnouf/rawnind_jddc) 权重微调而来，以 FP16 图运行，Windows 使用 DirectML，Apple Silicon 使用 Apple 神经网络引擎。在“设置 > AI 模型”中下载模型，然后在“RAW 解码”中开启 AI 降噪；复制并粘贴“RAW 解码”设置即可为多张照片开启。首帧渲染期间，编辑器显示照片的图库预览、当前渲染步骤和进度。模型无法处理某张照片时，编辑器和导出队列中对应的行会显示原因，并提供关闭 AI 降噪的操作。
 
@@ -85,6 +104,13 @@ flowchart LR
 ```
 
 显示渲染变换可以选择 ALDRT、ACES 2.0 输出变换或胶片印片。使用 ALDRT 和 ACES 2.0 时，可以设置目标色彩空间、传递函数和峰值亮度。在配备 HDR 显示屏的 Mac 上，编辑器可以直接预览 HDR 效果。
+
+ALDRT（Alcedo 显示变换）是默认的显示变换。它的高光借鉴了 Kodak 5207 负片印放到 2383 正片上的表现：明亮的颜色平滑地过渡到白色，色相保持不变，日落天空和舞台灯光最亮的部分会以一段均匀的渐变融入白色。它有七个滑块：对比度、中灰、纯度、高光滚降、染料耦合、色相流和色域色相流。每个编码空间（Rec.709、P3-D65、Rec.2020）都可以搭配每一种传递函数。ALDRT 依据公开发表的论文和规范编写（见[致谢](#致谢)）。
+
+<p align="center">
+  <img src="docs/images/display-transform.jpg" alt="云下的山峰，显示变换面板选中 ALDRT，显示它的滑块和编码设置" width="100%"/>
+  <br/><sub>照片：zidage</sub>
+</p>
 
 胶片印片是一种光谱胶片模拟。它把调色后的场景线性图像当作照到胶片上的光：为每个像素重建光谱，按各感光层的光谱灵敏度计算曝光，模拟乳剂中的光扩散和光晕，再按特性曲线和层间抑制完成显影。显影后的胶片进入三种输出之一：
 
@@ -123,9 +149,45 @@ flowchart LR
 
 每个节点内都有常用的影调和色彩控制、色调曲线、Lift/Gamma/Gain 与 Offset 色轮、可选颜色和细节工具，阴影与高光由局部色调映射处理。Alcedo 还内置了[根据真实胶片光谱响应生成的 CUBE LUT](https://github.com/JanLohse/spectral_film_lut)，以及基于物理模型的胶片颗粒和光晕。颗粒强度范围为 0 至 200%，缩放时颗粒尺度保持一致。
 
+两支吸管都以你在照片上点击的位置为准。“RAW 解码”中的白平衡吸管：点击画面中的中性点，即可设置色温和色调。选择性色彩有八个命名色带：红、橙、黄、绿、浅绿、蓝、紫和洋红。HSL 吸管会选中你所点击颜色对应的色带。旧版本中做过的 HSL 调整保留原来的色带和效果。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/white-balance-eyedropper.jpg" alt="白平衡吸管停在云海上方的山谷，指针旁显示读数"/></td>
+    <td width="50%"><img src="docs/images/hsl-eyedropper.jpg" alt="HSL 吸管停在绿色山坡上，选择性色彩打开在黄色色带"/></td>
+  </tr>
+</table>
+<p align="center"><sub>照片：zidage</sub></p>
+
+### 检视卡片、取色与对比
+
+编辑器左侧面板顶部最多显示三张检视卡片。每张卡片可以从导航器、直方图、波形图、RGB 分量图和矢量示波器中选择，也可以自由排序和折叠。卡片上方的信息条显示当前照片的文件名和 EXIF。
+
+取色跟随指针。胶片条上方的一行显示颜色数值，各个示波器和色调曲线同时标出同一个点。按 P 固定一个点（最多四个），按 Shift+P 清除固定点，按 Alt+P 关闭或开启取色。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/inspect-cards.jpg" alt="RGB 分量图卡片上打开的卡片类型菜单，列出导航器、直方图、波形图、RGB 分量图和矢量示波器"/></td>
+    <td width="50%"><img src="docs/images/color-probe.jpg" alt="一张人像上固定了三个取色点，矢量示波器、RGB 分量图和色调曲线上都标出了这三个点"/></td>
+  </tr>
+</table>
+<p align="center"><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub></p>
+
+对比时，A 和 B 直接显示在编辑器视口中，可以缩放、平移、查看实际像素和适应窗口。每张示波器卡片和取色都可以读取 A 侧或 B 侧。
+
+<p align="center">
+  <img src="docs/images/comparison.jpg" alt="一张泳池航拍照片在编辑器视口中分为 A、B 两侧，右侧是对比设置" width="100%"/>
+  <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
+</p>
+
 ### AI 蒙版与范围蒙版
 
 Color Grade 节点可以使用渐变、径向和 AI 蒙版。AI 蒙版可以选择主体、背景、天空或人物，也可以选择你通过点选、绘制路径或框选标出的任意物体。支持添加、减去选区，单独加入或移除人物，以及调整羽化和扩展；红色叠层显示当前选区。工具内有独立的撤销与重做，点击“确认”后将结果保存为一条历史记录。已保存的 AI 蒙版存放在项目中，渲染时无需重新运行模型。
+
+<p align="center">
+  <img src="docs/images/masks.jpg" alt="海边悬崖上空的 AI 天空蒙版，以红色叠层显示，右侧是 AI 蒙版面板" width="100%"/>
+  <br/><sub>照片：Ryan Breitkreutz，Signature Edits 免费 RAW 素材</sub>
+</p>
 
 任意蒙版都可以用明度/色相范围进一步限制，提供双滑块范围条、数值输入、柔和度和饱和度门槛。“显示选区”可查看实际覆盖范围。
 
@@ -149,7 +211,19 @@ AI 蒙版模型在本机运行，可在“设置 > AI 模型”中下载，每�
 
 除了导入，你也可以在“影集”侧栏挂载文件夹。挂载的影集跟随磁盘上的变化，照片在挂载范围内移动后保留编辑记录。“磁盘”区域按磁盘分组显示挂载的文件夹，并标出离线磁盘。你可以重新定位文件夹、定位缺失照片或移除缺失记录；文件夹视图在照片上方列出子文件夹。“导入文件夹”可以记住导入或挂载的选择。
 
+<p align="center">
+  <img src="docs/images/library.jpg" alt="挂载文件夹的图库网格，侧栏显示“磁盘”区域，相册检查器按拍摄日期分组" width="100%"/>
+  <br/><sub>缩略图：<a href="https://discuss.pixls.us/c/processing/playraw/">pixls.us</a> Play Raw 的照片（CC BY-SA 4.0），作者包括 Acroniix、aka、Duecki1、Haematopus、LaurentFromSF、Pat David、Pberg、Popanz 和 Sean_Liu</sub>
+</p>
+
+导入时会跳过影集中已有的文件，导入摘要显示跳过的数量；在“设置 > 默认行为 > 导入”中可以关闭“跳过重复导入”。项目维护从侧栏打开，它扫描整个项目，找出重复条目、丢失的源文件，以及导入后发生变化的源文件，再由你决定移除哪些条目。评过分或修过图的照片受到保护，磁盘上的照片文件始终保持原样。发生变化的源文件会在图库缩略图上显示标记。这两项功能由 ClearSights 贡献（[#1236](https://github.com/zidage/AlcedoStudio/pull/1236)、[#798](https://github.com/zidage/AlcedoStudio/pull/798)）。
+
 Alcedo 支持按相机、镜头、日期、ISO、焦距和光圈进行 EXIF 搜索，以及使用在本地运行的多语言 CLIP 模型进行自然语言搜索，这些模型也可以在导入后自动为照片打标签。CLIP 模型在“设置 > AI 模型”中下载和激活。搜索面板把最近搜索、命令、筛选项和照片预览集中在一个窗口，按 Enter 即可将搜索应用到图库。
+
+<p align="center">
+  <img src="docs/images/search.jpg" alt="搜索面板，显示搜索范围、自然语言搜索开关、一条命令和三张匹配的照片" width="70%"/>
+  <br/><sub>照片：zidage</sub>
+</p>
 
 ### 导出
 
@@ -175,29 +249,20 @@ alcedo-cli session stop
 
 配合 [alcedo-skills](https://github.com/zidage/alcedo-skills) 仓库中的 `alcedo` 技能，智能体可以形成「渲染预览 → 观察画面 → 调整参数」的闭环，根据实际画面内容动态调整，而非机械套用固定预设。安装时，直接对智能体说“Install the skill zidage/alcedo-skills”即可；在 Claude Code 中也可以运行 `/plugin marketplace add zidage/alcedo-skills` 和 `/plugin install alcedo@alcedo-skills`。新功能也不需要编译进二进制插件，编写轻量 Python 脚本即可直接与管线交互。例如，`contact_sheet.py` 通过一次批量调用为照片生成联系表用于挑选评分；`analyze_preview.py` 则从预览中测量影调、色偏与地平线倾斜，结果直接写回项目。完整的[命令参考](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md)（英文）在同一个仓库中。
 
-## 截图
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/library.jpg" alt="图库网格，相册检查器按相机和镜头分组"/></td>
-    <td width="50%"><img src="docs/images/display-transform.jpg" alt="显示变换面板，显示 HDR 输出设置"/></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/nodes.jpg" alt="节点编辑器中有多个 Color Grade 节点，画面上显示蒙版"/></td>
-    <td width="50%"><img src="docs/images/masks.jpg" alt="蒙版编辑器，画面上显示蒙版"/></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/search.jpg" alt="图库中的自然语言搜索结果"/></td>
-    <td width="50%"><img src="docs/images/export.jpg" alt="导出面板，显示格式、尺寸和文件命名选项"/></td>
-  </tr>
-</table>
-
 ## 系统要求
 
 - **Windows** 10 或 11，x64，GPU 及其驱动需支持 Vulkan 1.3。
 - **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新）。Vulkan 通过应用内附带的 MoltenVK 运行。
-- 0.3.8 是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [Alcedo Studio 0.3.8](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
+- **Linux（实验性）**：x86_64，需要 Vulkan 1.3 驱动，可用于 Wayland 和 X11 会话。AppImage 在 Ubuntu 22.04 上构建，可以在 glibc 2.35 及以上的发行版上启动。它使用发行版自带的 Vulkan 加载器和 libOpenGL（Ubuntu 上是 `libvulkan1` 和 `libopengl0`）。目前只在软件 Vulkan 驱动上运行过，非常欢迎在真实 Linux 显卡上试用并反馈。Linux 上暂不支持所有 AI 功能。应用内更新覆盖 Windows 和 macOS；Linux 上请从发布页下载新的 AppImage。
+- 0.3.8 预览版是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [Alcedo Studio 0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
 - 内存至少 8 GB，大型图库建议 16 GB 或以上。
+
+在 Linux 上启动 AppImage：
+
+```sh
+chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
+./AlcedoStudio-0.3.8-Linux-x86_64.AppImage
+```
 
 ## 常见功能需求（FAF）
 
@@ -205,10 +270,7 @@ alcedo-cli session stop
 
 | 功能 | Issue |
 | --- | --- |
-| 在编辑界面为当前照片评分 | [#1321](https://github.com/zidage/AlcedoStudio/issues/1321) |
-| 白平衡吸管、HSL 吸管，以及 HSL 的橙色通道 | [#1323](https://github.com/zidage/AlcedoStudio/issues/1323) |
 | 一键重置照片的全部调整 | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
-| 对比视图支持缩放和平移 | [#1326](https://github.com/zidage/AlcedoStudio/issues/1326) |
 | 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
 | 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
 
@@ -220,6 +282,8 @@ alcedo-cli session stop
 
 Alcedo Studio 基于许多开源项目及其作者的工作。
 
+- 社区贡献：ClearSights 编写了项目维护（[#1236](https://github.com/zidage/AlcedoStudio/pull/1236)）和导入时跳过重复文件（[#798](https://github.com/zidage/AlcedoStudio/pull/798)）；steveyang137 开始了 Linux 移植（[#87](https://github.com/zidage/AlcedoStudio/pull/87)）。
+- 截图中的照片来自 Ryan Breitkreutz（Signature Edits 免费 RAW 素材）、[pixls.us](https://discuss.pixls.us/c/processing/playraw/) 的 Play Raw 社区（CC BY-SA 4.0）和 zidage，每张截图下方都写明了作者。
 - 胶片模拟 LUT 来自 [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) 和 [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm)。
 - 胶片印片的光谱模拟受 [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm) 和 [DhaliwalX/fotufilm-engine](https://github.com/DhaliwalX/fotufilm-engine) 启发。胶片数据使用 [spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) 数字化的数据手册，以及 fotufilm 的 Astia 100F 配置文件（CC BY-SA 4.0）。
 - AI 蒙版使用 [SAM 2.1](https://github.com/facebookresearch/sam2)（Hiera tiny）完成点选、路径和框选，使用 [S3OD](https://github.com/KupynOrest/s3od)（[s3od-synth 权重](https://huggingface.co/okupyn/s3od-synth)，图像编码器为 [DINOv3](https://github.com/facebookresearch/dinov3)）完成主体抠图（matting）。
