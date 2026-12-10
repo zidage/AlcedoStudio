@@ -156,6 +156,137 @@ to the configure command. For an installed dependency prefix, use
 `scripts/package_linux_appimage.sh` builds the AppImage from the same preset, and
 `scripts/verify_linux_appimage.sh` checks it.
 
+### Linux AppImage on Ubuntu 22.04 / 在 Ubuntu 22.04 上构建 Linux AppImage
+
+An AppImage starts on a distribution whose glibc is the one of the build computer
+or a later one. The release AppImage is built on Ubuntu 22.04, so it starts on
+glibc 2.35 and later. A WSL distribution, a container, or a computer with Ubuntu
+22.04 can be the build computer.
+
+AppImage 可以在 glibc 不低于构建机的发行版上启动。发布用的 AppImage 在 Ubuntu 22.04
+上构建，因此可在 glibc 2.35 及更高版本上启动。构建机可以是 Ubuntu 22.04 的 WSL
+发行版、容器或实体机。
+
+`scripts/setup_linux_appimage_build_ubuntu2204.sh` prepares the build computer.
+Run it as root. It installs GCC 13 (`ppa:ubuntu-toolchain-r/test`), CMake, Rust
+1.91, and the Ubuntu packages that are new enough; the Qt 6.9.3 binaries of the Qt
+Company (aqtinstall); and the libraries that Ubuntu 22.04 has too old or not at
+all, built from source into one prefix: libjpeg-turbo, libwebp, libtiff,
+LittleCMS, highway, Imath, OpenEXR, OpenColorIO, OpenImageIO, OpenCV, the Vulkan
+headers, volk, and `spirv-val`. The prefix also gets three release files: the
+DuckDB library, and `protoc` and the ONNX Runtime library for the semantic
+sidecar. Each source archive and release file has its SHA-256 in the script. Each
+step is recorded in the prefix, and a second run does only the steps that are not
+complete. A first run takes about 30 minutes with 6 build jobs.
+
+`scripts/setup_linux_appimage_build_ubuntu2204.sh` 用于准备构建机，需以 root 运行。
+它安装 GCC 13（`ppa:ubuntu-toolchain-r/test`）、CMake、Rust 1.91 以及版本足够新的
+Ubuntu 软件包；通过 aqtinstall 安装 Qt 官方的 Qt 6.9.3 二进制；并把 Ubuntu 22.04 中
+版本过旧或没有的库从源码构建到同一个前缀中：libjpeg-turbo、libwebp、libtiff、
+LittleCMS、highway、Imath、OpenEXR、OpenColorIO、OpenImageIO、OpenCV、Vulkan
+头文件、volk 和 `spirv-val`。前缀中还会放入三个发布文件：DuckDB 库，以及语义
+sidecar 使用的 `protoc` 和 ONNX Runtime 库。脚本为每个源码压缩包和发布文件记录了
+SHA-256。每个步骤完成后都会记录在前缀中，再次运行时只执行尚未完成的步骤。使用 6 个
+构建任务时，首次运行约需 30 分钟。
+
+The semantic sidecar links the ONNX Runtime release library on this build
+computer (`ORT_LIB_LOCATION` and `ORT_PREFER_DYNAMIC_LINK` in the environment
+file): the static library that the `ort` crate downloads needs glibc 2.38. The
+release library has the same ONNX Runtime version and needs glibc 2.28.
+
+在这台构建机上，语义 sidecar 链接 ONNX Runtime 的发布库（环境文件中的
+`ORT_LIB_LOCATION` 和 `ORT_PREFER_DYNAMIC_LINK`）：`ort` crate 下载的静态库需要
+glibc 2.38。发布库的 ONNX Runtime 版本相同，只需要 glibc 2.28。
+
+| Option of the setup script / 准备脚本的选项 | Default / 默认值 | English | 中文 |
+| --- | --- | --- | --- |
+| `--deps-prefix PATH` | `/opt/alcedo-deps` | Prefix of the libraries built from source. The script also writes `alcedo-build-env.sh` there. | 源码构建的库的安装前缀。脚本还会在其中写入 `alcedo-build-env.sh`。 |
+| `--qt-dir PATH` | `/opt/Qt` | Folder of the Qt binaries. The Qt prefix is `<qt-dir>/<qt-version>/gcc_64`. | Qt 二进制所在目录。Qt 前缀为 `<qt-dir>/<qt-version>/gcc_64`。 |
+| `--qt-version VERSION` | `6.9.3` | Qt version. | Qt 版本。 |
+| `--vulkan-tools-dir PATH` | `/opt/alcedo-vulkan-tools` | Folder for Slang and VulkanMemoryAllocator (`scripts/install_vulkan_tools_linux.sh`). | Slang 和 VulkanMemoryAllocator 的目录（`scripts/install_vulkan_tools_linux.sh`）。 |
+| `--work-dir PATH` | `/var/tmp/alcedo-deps-build` | Folder for the source and build trees of the libraries. | 各库的源码树和构建树所在目录。 |
+| `--download-dir PATH` | `<work-dir>/archives` | Folder for the source archives. An archive that is there with the expected SHA-256 is used as it is. | 源码压缩包目录。其中 SHA-256 相符的压缩包会直接使用。 |
+| `--jobs N` | processor count / 处理器数量 | Parallel build jobs. | 并行构建任务数。 |
+
+Get the source with its submodules and the Git LFS files (the AI Denoise models in
+`alcedo_studio/src/config/models/`), and the film print resources of the release
+that `.github/workflows/cpp-ci.yml` names (`FILM_PRINT_RESOURCES_TAG`). Then read
+the environment file and run the package script:
+
+获取源码及其子模块和 Git LFS 文件（`alcedo_studio/src/config/models/` 中的 AI 降噪
+模型），并下载 `.github/workflows/cpp-ci.yml` 中指定的发布版本
+（`FILM_PRINT_RESOURCES_TAG`）的胶片印片资源。然后读取环境文件并运行打包脚本：
+
+```bash
+sudo scripts/setup_linux_appimage_build_ubuntu2204.sh
+git lfs pull
+. /opt/alcedo-deps/alcedo-build-env.sh
+scripts/package_linux_appimage.sh --film-print-resource-dir /path/to/film_print \
+  --max-glibc 2.35
+```
+
+The environment file sets `CC`, `CXX`, `PATH`, `ALCEDO_QT_PREFIX`,
+`ALCEDO_DEPS_PREFIX`, `ALCEDO_VULKAN_TOOLS_DIR`, `PROTOC`, `ORT_LIB_LOCATION`,
+and `ORT_PREFER_DYNAMIC_LINK`. The package script builds in
+`build/linux-release`; a second run at another commit builds only what changed.
+
+环境文件会设置 `CC`、`CXX`、`PATH`、`ALCEDO_QT_PREFIX`、`ALCEDO_DEPS_PREFIX`、
+`ALCEDO_VULKAN_TOOLS_DIR`、`PROTOC`、`ORT_LIB_LOCATION` 和
+`ORT_PREFER_DYNAMIC_LINK`。打包脚本在 `build/linux-release` 中构建；在另一个提交上
+再次运行时只构建有变化的部分。
+
+| Option of `package_linux_appimage.sh` / 选项 | Environment variable / 环境变量 | English | 中文 |
+| --- | --- | --- | --- |
+| `--qt-prefix PATH` | `ALCEDO_QT_PREFIX` | Qt installation for the build and the package, for example `/opt/Qt/6.9.3/gcc_64`. Default: Qt of the distribution. | 构建和打包使用的 Qt 安装，例如 `/opt/Qt/6.9.3/gcc_64`。默认使用发行版的 Qt。 |
+| `--deps-prefix PATH` | `ALCEDO_DEPS_PREFIX` | Prefix of libraries built from source. The build searches it before the distribution packages. | 源码构建的库的前缀。构建时先于发行版软件包搜索该前缀。 |
+| `--vulkan-tools-dir PATH` | `ALCEDO_VULKAN_TOOLS_DIR` | Folder of `scripts/install_vulkan_tools_linux.sh`. | `scripts/install_vulkan_tools_linux.sh` 的安装目录。 |
+| `--film-print-resource-dir PATH` | `ALCEDO_FILM_PRINT_RESOURCE_DIR` | Film print resources with the schema of the source. | 与源码 schema 相符的胶片印片资源。 |
+| `--aria2c PATH` | `ALCEDO_ARIA2C_BINARY` | aria2c that goes into the AppImage. Default: aria2c of `PATH`. | 打包进 AppImage 的 aria2c。默认使用 `PATH` 中的 aria2c。 |
+| `--max-glibc VERSION` | `ALCEDO_APPIMAGE_MAX_GLIBC` | Newest glibc version that a file of the AppImage can need. The verification fails above it. Default: the glibc version of the build computer. | AppImage 中的文件可以依赖的最高 glibc 版本，超过时校验失败。默认为构建机的 glibc 版本。 |
+| `--build-dir PATH` | | Build directory. Default: `build/linux-release`. | 构建目录。默认为 `build/linux-release`。 |
+| `--package-out-dir PATH` | | Output directory. Default: `build/linux-release/package`. | 输出目录。默认为 `build/linux-release/package`。 |
+| `--jobs N` | | Parallel build jobs. Default: the processor count. | 并行构建任务数。默认为处理器数量。 |
+| `--skip-build` | | Package the build directory as it is. | 直接打包现有的构建目录。 |
+
+The C++ runtime of GCC 13 (`libstdc++.so.6`, `libgcc_s.so.1`) is newer than the
+one of Ubuntu 22.04. The package script puts it in `usr/optional/gcc-runtime` of
+the AppImage, a folder that no run path names. `AppRun` compares the newest
+`GLIBCXX` version of that libstdc++ with the one of the computer and puts the
+folder on `LD_LIBRARY_PATH` only when the packaged libstdc++ is newer. A computer
+with a newer libstdc++ keeps its own, which its Vulkan driver needs.
+`ALCEDO_APPRUN_REPORT=1 ./AlcedoStudio-<version>-Linux-x86_64.AppImage` prints the
+selection and starts no program.
+
+GCC 13 的 C++ 运行库（`libstdc++.so.6`、`libgcc_s.so.1`）比 Ubuntu 22.04 自带的新。
+打包脚本把它放在 AppImage 的 `usr/optional/gcc-runtime` 中，任何运行路径都不指向该目录。
+`AppRun` 比较其中 libstdc++ 的最高 `GLIBCXX` 版本与本机的版本，仅当包内的 libstdc++
+更新时才把该目录加入 `LD_LIBRARY_PATH`。libstdc++ 更新的电脑继续使用自己的运行库，
+其 Vulkan 驱动需要它。运行
+`ALCEDO_APPRUN_REPORT=1 ./AlcedoStudio-<version>-Linux-x86_64.AppImage`
+会输出所选的运行库，不启动任何程序。
+
+The AppImage starts `alcedo_main`. Through a link with the name `alcedo-cli` or
+`alcedo-gpu-check` (`ln -s AlcedoStudio-<version>-Linux-x86_64.AppImage alcedo-cli`)
+it starts that program with the same C++ runtime selection.
+
+AppImage 默认启动 `alcedo_main`。通过名为 `alcedo-cli` 或 `alcedo-gpu-check` 的链接
+（`ln -s AlcedoStudio-<version>-Linux-x86_64.AppImage alcedo-cli`）启动时，它会用同样的
+C++ 运行库选择启动对应的程序。
+
+`scripts/verify_linux_appimage.sh --appimage FILE` checks an AppImage on any
+computer; the package script runs it at its end. It needs `file`, `readelf`,
+`cmake`, and `python3`.
+
+`scripts/verify_linux_appimage.sh --appimage FILE` 可以在任意电脑上校验 AppImage；
+打包脚本在结束时会运行它。它需要 `file`、`readelf`、`cmake` 和 `python3`。
+
+| Option of `verify_linux_appimage.sh` / 选项 | English | 中文 |
+| --- | --- | --- |
+| `--appimage PATH` | The AppImage file. | AppImage 文件。 |
+| `--max-glibc VERSION` | Fail when a file of the AppImage needs a glibc symbol version above `VERSION`. The script always prints the newest glibc and libstdc++ symbol versions that the files need. | 当 AppImage 中的文件依赖高于 `VERSION` 的 glibc 符号版本时失败。脚本总会输出各文件依赖的最高 glibc 和 libstdc++ 符号版本。 |
+| `--keep` | Keep the extracted folder and print its path. | 保留解包目录并输出其路径。 |
+| `ALCEDO_VERIFY_ENV` (environment / 环境变量) | Environment variables for the programs of the AppImage, for example `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json` to run the Vulkan kernel check on lavapipe. | 传给 AppImage 中程序的环境变量，例如用 `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json` 让 Vulkan 内核检查在 lavapipe 上运行。 |
+
 ## 4) macOS (Vulkan through MoltenVK + presets) / macOS（经 MoltenVK 运行的 Vulkan + 预设）
 
 Install dependencies:
