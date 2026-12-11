@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -373,6 +374,77 @@ TEST_F(VulkanGeometryColorTest, GeometryWithoutResampleAliasesTheSensorImage) {
   device.WaitIdle();
   EXPECT_EQ(DownloadImage(device, plan.geometry_output),
             DownloadImage(device, plan.sensor_linear_output));
+}
+
+TEST_F(VulkanGeometryColorTest, EveryOrientationMovesEachSourcePixelExactly) {
+  constexpr Extent2D source{5, 3};
+  using Pixel = std::array<float, 4>;
+  std::array<Pixel, 15> pixels{};
+  for (std::size_t i = 0; i < pixels.size(); ++i) {
+    const float label = static_cast<float>(i + 1);
+    pixels[i]         = {label / 16.0F, label / 32.0F, label / 64.0F, 1.0F};
+  }
+  // The 1-based source pixel at each output pixel, row by row.
+  struct Case {
+    FrameOrientation         orientation;
+    Extent2D                 extent;
+    std::array<unsigned, 15> labels;
+  };
+  constexpr Case cases[] = {
+      {FrameOrientation::Identity, {5, 3}, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
+      {FrameOrientation::Rotate90Clockwise,
+       {3, 5},
+       {11, 6, 1, 12, 7, 2, 13, 8, 3, 14, 9, 4, 15, 10, 5}},
+      {FrameOrientation::Rotate180, {5, 3}, {15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}},
+      {FrameOrientation::Rotate90Counterclockwise,
+       {3, 5},
+       {5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11}},
+      {FrameOrientation::FlipHorizontal,
+       {5, 3},
+       {5, 4, 3, 2, 1, 10, 9, 8, 7, 6, 15, 14, 13, 12, 11}},
+      {FrameOrientation::FlipVertical, {5, 3}, {11, 12, 13, 14, 15, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5}},
+      {FrameOrientation::Transpose, {3, 5}, {1, 6, 11, 2, 7, 12, 3, 8, 13, 4, 9, 14, 5, 10, 15}},
+      {FrameOrientation::Transverse, {3, 5}, {15, 10, 5, 14, 9, 4, 13, 8, 3, 12, 7, 2, 11, 6, 1}},
+  };
+  const auto input =
+      RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(source.width, source.height),
+                                    gpu_dag_test::FullSensor(source.width, source.height));
+  auto document = CreateDefaultPipelineDocument();
+  gpu_dag_test::EnsureTestCameraProfile(document);
+
+  VulkanRenderDevice device;
+  auto               plan = GraphCompiler::Compile(document, input.CompileSource(), {});
+  // Preview samples bilinear and export bicubic: both must hit the source pixel centers.
+  for (const auto quality : {RenderQuality::Preview, RenderQuality::Export}) {
+    for (const auto& c : cases) {
+      SCOPED_TRACE(quality == RenderQuality::Export ? "export" : "preview");
+      SCOPED_TRACE(static_cast<int>(c.orientation));
+      plan.geometry                 = ResolveRenderGeometry(MakeSourceGeometry(source, source),
+                                                            ImageGeometryParams{.orientation = c.orientation}, {},
+                                                            ResolutionRequest{.quality = quality}, {});
+      plan.encode_geometry_resample = !IsIdentityResample(plan.geometry);
+      device.BeginRender();
+      ExecuteVulkanDevelop(device, plan, input, document);
+      auto* sensor = device.Workspace().Images().Find(plan.sensor_linear_output);
+      ASSERT_NE(sensor, nullptr);
+      device.Workspace().Device().UploadTexture2D(
+          sensor->Texture(), std::as_bytes(std::span(pixels)), device.CommandContext());
+      ExecuteVulkanGeometryResample(device, plan);
+      device.EndRender();
+      device.WaitIdle();
+
+      const auto* output = device.Workspace().Images().Find(plan.geometry_output);
+      ASSERT_NE(output, nullptr);
+      EXPECT_EQ(output->Texture().Width(), c.extent.width);
+      EXPECT_EQ(output->Texture().Height(), c.extent.height);
+      const auto actual = DownloadImage(device, plan.geometry_output);
+      ASSERT_EQ(actual.size(), pixels.size() * 4);
+      for (std::size_t i = 0; i < pixels.size(); ++i) {
+        const Pixel value{actual[i * 4], actual[i * 4 + 1], actual[i * 4 + 2], actual[i * 4 + 3]};
+        EXPECT_EQ(value, pixels[c.labels[i] - 1]) << "output pixel " << i;
+      }
+    }
+  }
 }
 
 TEST_F(VulkanGeometryColorTest, CameraColorWithADcpProfileMatchesTheScalarProfile) {
