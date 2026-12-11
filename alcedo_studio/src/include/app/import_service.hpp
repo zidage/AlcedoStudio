@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -10,11 +9,14 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "app/mount_file_importer.hpp"
+#include "app/ordinary_import_sources.hpp"
 #include "app/raw_import_look_source.hpp"
 #include "app/sleeve_service.hpp"
 #include "concurrency/thread_pool.hpp"
@@ -22,6 +24,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
+#include "utils/diagnostics/error_record.hpp"
 #include "utils/import/import_error_code.hpp"
 #include "utils/import/import_log.hpp"
 
@@ -49,6 +52,9 @@ struct ImportOptions {
   /// Paths (native form) that import accepts in every category, whatever allowed_categories_
   /// says: the dropped files of a Library drop that also holds folders (issue #757).
   ImportPathSet      any_category_paths_{};
+
+  /// Ordinary imports skip an existing entry for the same source by default.
+  bool               skip_duplicates = true;
 };
 
 struct ImportProgress {
@@ -84,6 +90,11 @@ struct ImportProgress {
 
   /// Subset of failed_: failed files with a RAW extension.
   std::atomic<uint32_t> raw_failed_           = 0;
+
+  /// Files skipped because the source already has an import entry.
+  std::atomic<uint32_t> duplicates_skipped     = 0;
+  /// Subset of duplicates_skipped with a RAW extension.
+  std::atomic<uint32_t> raw_duplicates_skipped = 0;
 };
 
 struct ImportError {
@@ -91,6 +102,20 @@ struct ImportError {
   image_path_t    path_{};
   std::string     message_{};
 };
+
+/// The most files that the detail of ImportFilesFailedRecord names; the rest are counted.
+inline constexpr std::size_t kImportFilesFailedDetailLimit = 20;
+
+/**
+ * @brief The record of the files of an import that cannot be read (#1304), or std::nullopt.
+ *
+ * The files are the entries of @p snapshot `metadata_failed_` that are errors: an unsupported or
+ * not selected file type, a file left unread by Cancel, and a Nikon HE RAW file (its recovery
+ * runs after the import) are not. The record is `import_files_failed`; its detail names the
+ * count, then each file with its error text, at most kImportFilesFailedDetailLimit lines.
+ */
+[[nodiscard]] auto           ImportFilesFailedRecord(const ImportLogSnapshot& snapshot)
+    -> std::optional<ErrorRecord>;
 
 struct ImportResult {
   uint32_t requested_ = 0;
@@ -108,6 +133,8 @@ struct ImportResult {
   uint32_t raw_imported_  = 0;
   /// Subset of failed_: files with a RAW extension.
   uint32_t raw_failed_    = 0;
+  uint32_t duplicates_skipped     = 0;
+  uint32_t raw_duplicates_skipped = 0;
 };
 
 class ImportJob {
@@ -150,12 +177,12 @@ class ImportService {
 
   /// Persist a finished import. Each `metadata_failed_` entry loses its library element and
   /// its placeholder Image, so a failed import writes no Element, FileImage, or Image row;
-  /// then the image pool and the sleeve file system are written to storage.
-  /// Throws when the image store rejects the removal of failed Images.
+  /// then the image pool, sleeve file system, and recorded sources are written to storage.
+  /// Throws when an image removal or storage write fails.
   virtual void SyncImports(const ImportLogSnapshot& log_snapshot, const image_path_t& dest) = 0;
 };
 
-class ImportServiceImpl final : public ImportService {
+class ImportServiceImpl final : public ImportService, public MountFileImporter {
  public:
   ImportServiceImpl() = delete;
   /// Import with the product Default RAW import look (@ref ProductDefaultRawImportLookSource).
@@ -216,19 +243,36 @@ class ImportServiceImpl final : public ImportService {
   /// placeholder loop runs on submission_thread_, metadata extraction on thread_pool_.
   /// job->on_progress_ reports the placeholder count while the loop runs, and job->on_finished_
   /// fires once every file is imported or failed.
+  /// @throws SleeveOperationError with kMountedFolderStructureIsReadOnly when @p dest is a mounted
+  ///         folder, before any source file is read and with no job started.
   auto ImportToFolder(const std::vector<image_path_t>& paths, const image_path_t& dest,
                       const ImportOptions& options = {}, std::shared_ptr<ImportJob> job = nullptr)
       -> std::shared_ptr<ImportJob> override;
 
   void SyncImports(const ImportLogSnapshot& log_snapshot, const image_path_t& dest) override;
 
+  /// The import of ImportToFolder for the new files of a mount scan: each file gets the mount id
+  /// and the home folder of its request. Waits for the import, then runs SyncImports.
+  auto ImportMountedFiles(std::span<const MountFileImportRequest> requests)
+      -> std::vector<MountFileImportOutcome> override;
+
  private:
-  void CreatePlaceholdersAndSubmit(const std::vector<image_path_t>& paths, const image_path_t& dest,
-                                   const std::shared_ptr<ImportJob>&      job,
-                                   const std::shared_ptr<ImportLog>&      import_log,
-                                   const std::shared_ptr<ImportProgress>& progress,
-                                   ImportCategoryMask                     allowed_categories,
-                                   const ImportPathSet&                   any_category_paths,
-                                   const std::shared_ptr<const RawImportLook>& raw_import_look);
+  /// Creates the library element of the file @p index of an import, with the name @p file_name,
+  /// inside the lock of the sleeve service. Throws or returns empty when placement fails.
+  using FilePlacement = std::function<std::shared_ptr<SleeveElement>(
+      FileSystem& fs, std::size_t index, const file_name_t& file_name)>;
+
+  void StartImport(const std::vector<image_path_t>& paths, FilePlacement placement,
+                   ImportOptions options, const std::shared_ptr<ImportJob>& job,
+                   std::shared_ptr<OrdinaryImportSources> sources = nullptr);
+
+  void CreatePlaceholdersAndSubmit(const std::vector<image_path_t>&              paths,
+                                   const FilePlacement&                          placement,
+                                   const std::shared_ptr<ImportJob>&             job,
+                                   const std::shared_ptr<ImportLog>&             import_log,
+                                   const std::shared_ptr<ImportProgress>&        progress,
+                                   const ImportOptions&                          options,
+                                   const std::shared_ptr<OrdinaryImportSources>& sources,
+                                   const std::shared_ptr<const RawImportLook>&   raw_import_look);
 };
 };  // namespace alcedo

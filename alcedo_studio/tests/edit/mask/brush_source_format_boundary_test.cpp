@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_adjustment_types.hpp"
 #include "edit/graph/pipeline_document.hpp"
@@ -46,9 +45,9 @@ auto PrimaryGradeJson(nlohmann::json& document_json) -> nlohmann::json& {
 }
 
 TEST(BrushSourceFormatBoundary, CurrentHistoryIdentitiesMatchPublishedConstants) {
-  EXPECT_EQ(kProjectFileVersion, "0.11.0");
+  EXPECT_EQ(kProjectFileVersion, "0.15.0");
   EXPECT_EQ(kMinSupportedProjectFileVersion, "0.10.0");
-  EXPECT_EQ(kMaxSupportedProjectFileVersion, "0.11.0");
+  EXPECT_EQ(kMaxSupportedProjectFileVersion, "0.15.0");
   EXPECT_EQ(kPackedProjectFormatVersion, 7u);
   EXPECT_EQ(kPipelineDocumentFormatVersion, 7u);
   EXPECT_EQ(kImageEditSchemaVersion, 5u);

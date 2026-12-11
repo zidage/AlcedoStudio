@@ -1,10 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/application_close_coordinator.hpp"
 
 #include <QMetaObject>
+#include <QTimer>
 
 #include "app/editor_session_types.hpp"
 #include "ui/alcedo_main/album_backend/editor_action_availability_model.hpp"
@@ -36,6 +36,17 @@ ApplicationCloseCoordinator::ApplicationCloseCoordinator(EditorSessionController
     // Queued: the evaluation reads the session after the change that emitted the signal, and a
     // finalize that changes state synchronously does not finish the close inside the Begin call.
     connect(editor_session_, &EditorSessionController::StateChanged, this,
+            &ApplicationCloseCoordinator::EvaluateEditorClose, Qt::QueuedConnection);
+  }
+}
+
+void ApplicationCloseCoordinator::BindMountScans(MountScanCoordinator* mount_scans) {
+  if (mount_scans_ != nullptr) {
+    disconnect(mount_scans_, nullptr, this, nullptr);
+  }
+  mount_scans_ = mount_scans;
+  if (mount_scans_ != nullptr) {
+    connect(mount_scans_, &MountScanCoordinator::StoppedWorkerEnded, this,
             &ApplicationCloseCoordinator::EvaluateEditorClose, Qt::QueuedConnection);
   }
 }
@@ -107,9 +118,13 @@ void ApplicationCloseCoordinator::Cancel() {
   if (!waiting()) {
     return;
   }
-  mode_          = Mode::kIdle;
-  awaiting_seal_ = false;
+  const Mode mode = mode_;
+  mode_           = Mode::kIdle;
+  awaiting_seal_  = false;
   emit WaitingChanged();
+  if (mode == Mode::kProjectClose && project_ != nullptr) {
+    project_->ResumeMountScans();
+  }
 }
 
 auto ApplicationCloseCoordinator::BeginProjectClose(bool persist) -> QString {
@@ -119,6 +134,7 @@ auto ApplicationCloseCoordinator::BeginProjectClose(bool persist) -> QString {
   if (project_ == nullptr) {
     return tr("No project is loaded yet.");
   }
+  if (begin_project_close_) begin_project_close_();
   // The editor image is finalized below, so only the project rules decide here.
   if (const QString reason = project_->ProjectCloseBlockReason(); !reason.isEmpty()) {
     return reason;
@@ -149,6 +165,10 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
   if (!waiting()) {
     return;
   }
+  if (project_work_busy_ && project_work_busy_()) {
+    QTimer::singleShot(25, this, &ApplicationCloseCoordinator::EvaluateEditorClose);
+    return;
+  }
   if (editor_session_ == nullptr) {
     Finish();
     return;
@@ -175,6 +195,14 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
 }
 
 void ApplicationCloseCoordinator::Finish() {
+  if (mode_ == Mode::kProjectClose && mount_scans_ != nullptr) {
+    // The project save needs each scan batch stored in full. The stop request returns at once;
+    // StoppedWorkerEnded evaluates the close again when the worker has ended.
+    (void)mount_scans_->BeginStop();
+    if (mount_scans_->HasStoppedWorker()) {
+      return;
+    }
+  }
   const Mode mode = mode_;
   mode_           = Mode::kIdle;
   awaiting_seal_  = false;
@@ -188,6 +216,8 @@ void ApplicationCloseCoordinator::Finish() {
     return;
   }
   if (!project_->CloseProject(project_close_persist_)) {
+    // The project stays open: its scans start again.
+    project_->ResumeMountScans();
     emit ProjectCloseFinished(false, project_->ServiceMessage());
     return;
   }
@@ -202,6 +232,10 @@ void ApplicationCloseCoordinator::Abort(const QString& message) {
   if (mode == Mode::kApplicationExit) {
     emit ApplicationCloseAborted(message);
     return;
+  }
+  // An abort after the scans stopped keeps the project open: its scans start again.
+  if (project_ != nullptr) {
+    project_->ResumeMountScans();
   }
   emit ProjectCloseFinished(false,
                             message.isEmpty() ? tr("The editor image cannot be saved.") : message);

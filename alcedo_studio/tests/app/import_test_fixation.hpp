@@ -1,12 +1,10 @@
 //  Copyright 2025-2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
 #include <gtest/gtest.h>
 
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 
 #include "utils/clock/time_provider.hpp"
@@ -27,7 +25,6 @@ class ImportServiceTests : public ::testing::Test {
   // Run before any unit test runs
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";
 #ifdef EASY_PROFILER_ENABLE

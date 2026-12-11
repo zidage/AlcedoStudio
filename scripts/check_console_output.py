@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Check that production code writes diagnostics through the log, not to stdout or stderr.
 
 Scans the C++, CUDA, and Objective-C++ sources of ``alcedo_studio/src`` outside the vendored
@@ -52,6 +51,7 @@ SKIPPED_DIRECTORIES = {Path("third_party"), Path("config")}
 # Program output: stdout and stderr are the interface of these programs.
 PROGRAM_OUTPUT_FILES = {
     Path("tools") / "gpu_kernel_check.cpp",  # kernel verification results
+    Path("tools") / "vulkan_pipeline_probe.cpp",  # probe.* lines for amd_vulkan_check.py
     Path("ui") / "alcedo_studio_test_host" / "main.cpp",  # --help, version, PROBE_SOCKET=
     Path("ui") / "alcedo_main" / "main.cpp",  # qml.imports.ok probe
     Path("app") / "update_signer_main.cpp",  # signing tool

@@ -6,6 +6,59 @@ complements the global token, spacing, typography, icon, and motion rules in
 remains the runtime source of truth for values. This file records how each QML
 surface must use those values.
 
+## Project Maintenance
+
+- Put the default-on **Save source-change icons on Library thumbnails** checkbox below the
+  scan action. Use `ThemeCheckBox`. Explain that the review lists source changes in both
+  modes. A review-only scan keeps the saved icons visible.
+- In the classic, justified, and grouped Library layouts, show the crossed-photo icon at the
+  top-left of the photo with the tooltip **Source changed since import**. Keep the thumbnail
+  visible. Use `SourceChangedThumbnailIcon.qml` and the existing thumbnail scrim and icon tokens.
+
+### `CollectionsPanel.qml`
+
+- Put Project Maintenance directly below Background Tasks in the same utility-row delegate as Search and Background Tasks. All three share the icon slot, label edge, row height, and vertical centering.
+- Keep one Project Maintenance launcher in the project/library sidebar. It opens the application-owned `ProjectMaintenanceDialog.qml` and controller.
+- Disable the launcher without a loaded project. Explain the disabled sidebar action in its tooltip.
+- Use the existing body/caption fonts, neutral text, compact control height, and focus outline.
+  Project Maintenance uses the user-approved Tabler `database-cog` SVG, normalized to a 24 x 24 viewBox, white source stroke, and 1.5 px stroke width. Source and MIT license remain in the SVG.
+
+### `ProjectMaintenanceDialog.qml`
+
+- Use `cardSurfaceColor` for the dialog and `bgBaseColor` for review rows.
+- Place Scan project at the body's left edge, above the full `.alcd` project path.
+- Wrap full paths above a wrapping metadata row of entry ID, rating, history counts, and retained ID. Put reasons below that row. Each value keeps its own label; no separator characters join independent values.
+- Use `ThemeCheckBox` for row selection. A selected row has a neutral `textColor` outline.
+- Use `DialogActionButton` for scan, selection, paging, confirmation, and backup-folder actions. Put the three selection actions in equal-width columns; paging stays left and the matching count stays right. The backup-folder action stays left of the right-aligned confirmation actions.
+- Use the Search palette X (`IconActionButton`, compact and transparent) at the right of the title row. The same margins align the header, fields, results, and footer. Filter and search fields share a height.
+- During removal, show the compact import-style progress view: shared ImportProgressRing, RotatingTaskBorder, current owner stage, and processed/selected counts. Actual transaction work drives the ring; saving, verification, publication, activation, and restoration remain indeterminate. The count is work progress, not a durable removal result. Closing hides the view and leaves the task running.
+- Use `AlertBadge` only for actual source/project errors. Neutral duplicate findings use plain text.
+- A page has at most 100 rows. The complete selected count remains visible across filters and pages.
+- Hiding the dialog preserves the task and selection. Removal requires a separate confirmation.
+- Review both themes, keyboard access, long paths, narrow windows, cancellation, hidden selection,
+  backup failure, successful reopening, and recovery errors before recording manual acceptance.
+
+### Review evidence (2026-11-09)
+
+The native Windows test host showed the real dialog in Alcedo and Classic at 1200 x 760.
+Long Unicode paths wrap; the rated survivor stays unselected; a missing source uses AlertBadge.
+Space toggles a row. A search hiding all rows preserves the 105-entry count and the confirmation's
+104-duplicate / one-missing split. Cancel applies no removal. The editor launcher reopens the same
+review. Scanning from an empty selected album still finds all 106 project entries.
+
+The filter reuses AdjustmentCombo; search text, placeholder, selection, and selected text use theme
+tokens. The initial editor text action used zero button padding; the subsequent icon revision uses the standard editor RailButton.
+The native host did not resize during this review, so 960 x 640 appearance is not yet verified.
+Backup/restore error states and scan cancellation were verified through C++ owner/controller tests.
+
+
+The revised dialog was reviewed natively in Alcedo and Classic after the UI revision. Sidebar icons,
+labels, and vertical centers align; the X closes and reopening retains the scan. The compact progress
+card showed the real backup stage and `0 / 105`; successful reopening reported 105 removed and one
+retained, with a verified backup. The four-star survivor remained, and a repeat scan had no findings.
+The editor caption `Maintenance` was too wide for its fixed rail, so the compact caption is `Maintain`;
+accessibility and the tooltip retain the full feature name. All testing used a disposable copy. The final rebuilt rail caption was checked natively on one line, with the full accessible action name unchanged.
+
 Update the relevant file entry whenever an approved visual decision changes.
 Do not add automated tests whose purpose is to freeze colors, fills, borders,
 icon tint, shadows, or screenshots. Functional tests can verify interaction,
@@ -475,16 +528,38 @@ labels.
 
 ### `CollectionsPanel.qml`
 
+- One `colBgPanel` surface (#1028): wordmark, the Search, Background Tasks,
+  and All Photos rows, the Collections section with its tree, and the Import
+  button at the foot. The edge in the gap to the workspace sets the width;
+  a double-click sets the default width.
 - The "Alcedo" wordmark keeps the theme accent (documented use).
-- The selected collection row is the `editorListSelectedFillColor` well; its
-  name and folder icon (`ColorImage`) use `editorListSelectedInkColor`. No side
-  stripe.
+- The selected row (tree or navigation) is the quiet `controlHoveredFillColor`
+  well with unchanged `textColor` text in `fontWeightStrong`. No side stripe.
+- Tree rows: chevron column, icon column (`folder-symlink.svg` for a mount
+  root, `folder.svg` otherwise), name, count. Indent guides in
+  `collectionsTreeGuideColor`; the guide of the collection that holds the
+  selection in `collectionsTreeGuideActiveColor`. On hover the more button
+  (`dots.svg`) takes the place of the count.
+- Every icon of the sidebar and its rail (navigation rows, tree rows, sort,
+  New collection, more button) is `textMutedColor`, as the editor side panel
+  icons; selection or hover makes it `textColor`. The Import button keeps its
+  filled-action ink. No pure white icon.
 - The new-collection name field has a 1 px `textMutedColor` focus border and a
   neutral text selection.
-- Import From Folder is the neutral filled action: `editorListSelectedFillColor`
-  fill (darker on hover and press), text and icon in
-  `editorListSelectedInkColor`; disabled uses `bgBaseColor` with
-  `textMutedColor` ink.
+- Import is the neutral filled action: `editorListSelectedFillColor` fill
+  (darker on hover and press), text and icon in `editorListSelectedInkColor`.
+  Its menu opens above it.
+- States to check: no project; a project with no collection; deep tree with a
+  long name; a selected mount root; an offline mount; the Collections section
+  folded; a row menu open; a file drag over All Photos and over a row; a
+  collection drag onto All Photos; the narrowest and the widest width.
+
+### `CollectionsRail.qml`
+
+- The folded sidebar in the Library: compact `IconActionButton`s on a
+  `colBgPanel` rail. Import keeps the neutral filled action fill.
+- A hover on All Photos or Collections shows the sidebar over the workspace
+  with a 1 px `glassStrokeColor` outline.
 
 ### `ThumbnailEditMark.qml`, `ThumbnailStarRating.qml`
 
@@ -544,6 +619,12 @@ labels.
 
 - The grouped mode loads `AlbumSectionView`; the flat mode keeps
   `ThumbnailGridView`.
+- The header shows the path of the current collection (#1028): All Photos,
+  then each collection, with a 12 px `chevron-right.svg` in `textMutedColor`
+  between the parts. The parts above the current collection are muted and
+  select their collection on click; the current collection is `textColor`
+  in `fontWeightStrong`. A path of more than four parts folds its middle
+  into "...".
 - A query that replaces the result shows `StaggeredGridLoader` 150 ms after it
   starts (DESIGN.md "Library loading"). With no result shown (a collection
   switch), placeholder cards fill the grid area at the current zoom level and
@@ -553,7 +634,7 @@ labels.
   shows the error in `dangerColor` with a compact Retry `DialogActionButton`. A
   successful empty filtered result shows No Matching Photos.
 - Load Project (empty Library) and the Export queue button are the neutral
-  filled action of `CollectionsPanel.qml` (Import From Folder). No gradient and
+  filled action of `CollectionsPanel.qml` (Import). No gradient and
   no `#457B9D`.
 - The grid zoom slider has a `textColor` fill and handle on the `bgBaseColor`
   track. The Inspector resize handle shows `textMutedColor` on hover and drag.
@@ -606,8 +687,8 @@ image root, star overlay, editing tile ink).
 ### `ImportProgressOverlay.qml`
 
 - Ring and large count measure photos imported out of photos expected
-  (`importTotal - importFailed`); rejected files leave the expected total, so
-  the total shrinks as the import runs.
+  (`importTotal - importFailed - importDuplicates`). Rejected files and
+  duplicates leave the expected total as the import runs.
 - The phase caption and the `ThemedProgressBar` below it measure files checked
   out of all files. Phases: `Preparing files... a of b`, `Reading photos... a of
   b files checked`, `Saving to the library...`.
@@ -677,3 +758,76 @@ natural-language search on; empty query with and without recent
 searches; a field query (loading frames, three previews, no matches, error); a
 natural-language query (hint, rejected Enter); hover and Up / Down highlight;
 a recommendation row, a recent search, and a photo click.
+
+## Viewport render alert (#1056)
+
+### `ViewportRenderAlert.qml`
+
+- The whole editor viewport blurs (`BlurredOverlay` with the viewport stage as
+  its source) and dims with `viewportAlertScrimColor`. A centered column of
+  `viewportAlertWidth` stands on it with no card: `photo-off.svg`, the title
+  in the empty-state headline style, one muted sentence, Show Details, and the
+  buttons. The user chose this direction from three mocks (quiet card, frosted
+  viewport, bottom bar) and asked for no red badge.
+- Show Details opens the detail well under the toggle: the raw error text in
+  `monoFontFamily`, selectable, eight lines, then an `AlcedoScrollBar` that
+  stays shown. Copy (`clipboard.svg`) at the top right copies the whole text
+  and its tooltip reads "Copied".
+- Buttons are `DialogActionButton`s of `viewportAlertButtonHeight`: the main
+  action `light` at the right, a second action `normal` at its left.
+
+### `EditorAiDenoiseErrorCard.qml`
+
+- Shows the `ai_denoise_*` error records of `editorSession.renderError`
+  (#1304): the record title, the message of the category, and the raw error
+  text as the detail of `ViewportRenderAlert`. Model not installed: Manage
+  (main) and Turn Off AI Denoise. Every other category: Turn Off AI Denoise.
+
+### `EditorWorkspace.qml` render error alert (#1299)
+
+- A render error record of the photo scope (`editorSession.renderError`) shows
+  in a second `ViewportRenderAlert` with the title of the record and its detail;
+  no message line and no buttons. The AI Denoise card takes precedence.
+
+### Manual review
+
+In Alcedo and Classic themes, English and Chinese: each AI Denoise kind over a
+light and a dark photo, and over a viewport with no frame yet; the minimum
+window (960 x 640) and a wide window; Show Details closed and open with a long
+error (the well scrolls), Copy, and a narrow viewport where the title wraps.
+
+## Backend error dialog and error notice (#1299)
+
+### `BackendErrorDialog.qml`
+
+- A modal popup over the blurred window, the size of the viewport alert column
+  plus `spaceLg` on each side, on `bgPanelColor` with `panelRadius`: the title
+  (one sentence that names the condition), Show Details with the detail well of
+  the viewport alert (no Copy icon in the well), and the buttons at the right
+  (#1300): Copy Details (`normal`), Retry (`normal`, a record with a possible
+  retry only), Quit (`normal`), and Use <backend> and Restart (`light`, the
+  main action, a session on Vulkan only). Without another backend Quit is
+  `light`. The dialog has no Close.
+- A start record (#1302: the Vulkan start check failed, and the session runs on
+  the fallback backend) has Copy Details, Try Vulkan Again (`normal`), and
+  Continue (`light`, the main action) in place of Quit and Use <backend> and
+  Restart.
+- Settings > Acceleration: a stored Vulkan start override shows as one row,
+  "Vulkan", the title of its error category, and Try Vulkan Again (`normal`).
+- `appModules.errorRecords` opens it: one dialog for each category in a
+  session; a second category shows after the first closes.
+
+### `NotificationSnackbar.qml`
+
+- `showError` shows the message in an `AlertBadge` inside the snackbar: the
+  notice of an error record of the function scope. `show` keeps the neutral
+  text.
+
+### Manual review
+
+In Alcedo and Classic themes, English and Chinese: the dialog with a short and
+a long detail (the well scrolls), Copy Details, and the narrow window; two
+backend categories one after the other; the error notice over the Library and
+over the editor. `alcedo_main --test-error-record=device_lost` opens the dialog
+with Use <backend> and Restart (#1300); the restart comes up on the fallback
+backend, and Settings > Acceleration shows the override row.

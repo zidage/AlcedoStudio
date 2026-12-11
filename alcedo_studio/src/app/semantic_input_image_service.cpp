@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/semantic_input_image_service.hpp"
 
@@ -144,7 +143,7 @@ SemanticInputImageService::SemanticInputImageService(std::shared_ptr<ImagePoolSe
       worker_count_(std::max<size_t>(1, worker_count)),
       render_executors_(kRenderExecutorCount,
                         pipelines_ ? pipelines_->GetAcceleratorBackendPreference()
-                                   : AcceleratorBackendPreference::Auto,
+                                   : AcceleratorBackendPreference::TestDefault,
                         pipelines_ ? pipelines_->LutResources() : nullptr,
                         pipelines_ ? pipelines_->MaskAssets() : nullptr),
       render_scheduler_(kRenderExecutorCount),

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/graph_compiler.hpp"
 
@@ -39,7 +38,8 @@ auto PlaneBytes(std::size_t pixels, std::size_t bytes_per_pixel) -> std::size_t 
 }
 
 auto EstimateDevelopTransientBytes(const DevelopCompileSource& source) -> std::size_t {
-  if (source.kind == DevelopInputKind::DirectRgb || source.kind == DevelopInputKind::Raster) {
+  if (source.kind == DevelopInputKind::DirectRgb || source.kind == DevelopInputKind::Raster ||
+      source.kind == DevelopInputKind::DenoisedRgb) {
     // Raster: uploaded RGBA (at most 16 bytes) + linearized RGB, then the packed copy.
     const auto pixels =
         static_cast<std::size_t>(source.host_extent.width) * source.host_extent.height;
@@ -57,9 +57,10 @@ auto EstimateDevelopTransientBytes(const DevelopCompileSource& source) -> std::s
     return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) +
            PlaneBytes(pixels, 12) + stats + pad;
   }
-  // Bayer / Neural-on-Bayer: U16 CFA + F32 CFA + 5 RCD planes + merge-or-HLR RGB.
-  // Merge and HLR are exclusive; both are 12 bytes/pixel.
-  return cfa_u16 + cfa_f32 + 5 * PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) + stats + pad;
+  // Bayer: the larger of the two Bayer methods, Neural Engine with HLR: U16 CFA + F32 CFA + the
+  // RGBA canvas + HLR RGB. LMMSE holds less: the CFA code, the difference words (a quarter of a
+  // plane), and the three planes of HLR.
+  return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 16) + PlaneBytes(pixels, 12) + stats + pad;
 }
 
 auto EstimatePeakTransientBytes(const DevelopCompileSource& source) -> std::size_t {
@@ -432,6 +433,12 @@ void CompileDevelopPasses(ExecutionPlan& plan, const NodeId& develop_id,
   if (source.kind == DevelopInputKind::DirectRgb || source.kind == DevelopInputKind::Raster) {
     // Raster input: UploadRgb runs LinearizeRaster, so lens and geometry see linear light.
     PushPass(plan, GpuPassKind::UploadRgb, develop_id, {}, {sensor_out});
+  } else if (source.kind == DevelopInputKind::DenoisedRgb) {
+    // AI Denoise output: the model replaced Linearize and Demosaic. UploadRgb applies the white
+    // balance and the clamp of the CFA path, then the highlight recovery runs as for a CFA.
+    PushPass(plan, GpuPassKind::UploadRgb, develop_id, {}, {sensor_out});
+    PushPass(plan, GpuPassKind::HighlightRecover, develop_id, {sensor_in}, {sensor_out});
+    PushPass(plan, GpuPassKind::InverseCamMulPack, develop_id, {sensor_in}, {sensor_out});
   } else {
     PushPass(plan, GpuPassKind::UploadRaw, develop_id, {}, {sensor_out});
     PushPass(plan, GpuPassKind::Linearize, develop_id, {sensor_in}, {sensor_out});

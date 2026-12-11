@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "storage/store/database.hpp"
 
@@ -83,6 +82,7 @@ void Database::InitializeDB() {
     RunDdl(guard.conn_, init_table_query);
   }
   RunDdl(guard.conn_, image_marks_migration_query);
+  RunDdl(guard.conn_, mount_schema_query);
   RunDdl(guard.conn_, semantic_table_query);
   RunDdl(guard.conn_, semantic_migration_query);
   RunDdl(guard.conn_, ai_annotation_table_query);

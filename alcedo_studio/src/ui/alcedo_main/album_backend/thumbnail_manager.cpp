@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 
@@ -55,6 +54,14 @@ auto CurrentExceptionText(const char* fallback) -> QString {
 auto IsRetryableEmptyThumbnailResult(const ThumbnailRequestResult& result) -> bool {
   return result.status == ThumbnailRequestStatus::kError &&
          result.message.find("produced no thumbnail buffer") != std::string::npos;
+}
+
+/// The tile text of a missing source file: the title of its record (#1304). The tile shows the
+/// missing source icon; the text is its accessible name and tooltip.
+auto MissingSourceTitle() -> QString {
+  return ErrorRecordVariant(MakeErrorRecord(ErrorCategory::SourceFileMissing, {}))
+      .value(QStringLiteral("title"))
+      .toString();
 }
 
 }  // namespace
@@ -192,9 +199,7 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
     if (item != nullptr && item->thumb_missing_source) {
       const auto source_path = ResolveThumbnailSourcePath(elementId, imageId);
       if (!source_path.empty() && !PathExists(source_path)) {
-        UpdateThumbnailState(elementId, QString(), false, true,
-                             QObject::tr("Source file was moved or deleted: %1")
-                                 .arg(album_util::PathToQString(source_path)));
+        UpdateThumbnailState(elementId, QString(), false, true, MissingSourceTitle());
         return;
       }
     }
@@ -273,6 +278,12 @@ void ThumbnailManager::FinishThumbnailRequest(const ThumbnailCacheKey&          
 
 void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t imageId,
                                         uint32_t maxEdge, int retryAttempt) {
+  if (stored_missing_sources_.contains(elementId)) {
+    // A mounted photo whose file the last scan did not find: the tile shows the missing state,
+    // and no render reads a cached thumbnail of a file that is gone.
+    UpdateThumbnailState(elementId, QString(), false, true);
+    return;
+  }
   auto thumb_svc = library_.project()->handler().thumbnail_service();
   if (!thumb_svc) {
     return;
@@ -337,19 +348,25 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
 
             const auto source_path = self->thumbs().ResolveThumbnailSourcePath(elementId, imageId);
             const bool missing_source = !source_path.empty() && !PathExists(source_path);
-            const QString error_text = [&]() {
-              if (missing_source) {
-                return QObject::tr("Source file was moved or deleted: %1")
-                    .arg(album_util::PathToQString(source_path));
-              }
-              if (!result.message.empty()) {
-                return QString::fromUtf8(result.message);
-              }
-              return QObject::tr("Thumbnail render returned no image.");
-            }();
+            // The record of the failure (#1299); the tile shows its title, and the detail is in
+            // the log line of the record (#1304).
+            const ErrorRecord record  = ErrorRecordFromMessage(
+                result.message.empty() ? "Thumbnail render returned no image." : result.message,
+                ErrorScope::Photo);
+            const QString error_text =
+                missing_source
+                    ? MissingSourceTitle()
+                    : ErrorRecordVariant(record).value(QStringLiteral("title")).toString();
             self->thumbs().FinishThumbnailRequest(key, is_active);
             self->thumbs().UpdateThumbnailState(elementId, QString(), false, missing_source,
                                               error_text);
+            // The tile shows the error on the photo; the service logs the record and shows a
+            // record of the function or the backend scope at its position (#1299).
+            if (!missing_source) {
+              if (auto* records = self->error_records()) {
+                records->Report(record);
+              }
+            }
           }
           if (self && !self->thumbs().IsThumbnailPinned(key)) {
             try {
@@ -481,6 +498,28 @@ bool ThumbnailManager::RefreshCurrentThumbnail(sl_element_id_t elementId, image_
     RequestThumbnail(elementId, imageId, static_cast<uint32_t>(key.resolution));
   }
   return !pinned_keys.empty();
+}
+
+void ThumbnailManager::SetStoredMissingSources(std::unordered_set<sl_element_id_t> element_ids) {
+  auto previous           = std::move(stored_missing_sources_);
+  stored_missing_sources_ = std::move(element_ids);
+  for (const auto element_id : stored_missing_sources_) {
+    if (!previous.contains(element_id) && library_.FindAlbumItem(element_id) != nullptr) {
+      UpdateThumbnailState(element_id, QString(), false, true);
+    }
+  }
+  for (const auto element_id : previous) {
+    if (stored_missing_sources_.contains(element_id)) {
+      continue;
+    }
+    const auto* item = library_.FindAlbumItem(element_id);
+    if (item == nullptr) {
+      continue;
+    }
+    const auto image_id = item->image_id;
+    UpdateThumbnailState(element_id, QString(), false, false);
+    (void)RefreshCurrentThumbnail(element_id, image_id);
+  }
 }
 
 void ThumbnailManager::UpdateThumbnailState(sl_element_id_t elementId, const QString& thumbUrl,

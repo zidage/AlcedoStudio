@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_parameter_catalog.hpp"
 
@@ -13,9 +12,11 @@
 #include <utility>
 
 #include "app/editor_adjustment_context.hpp"
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_panel_projection.hpp"
 #include "edit/geometry/crop_frame.hpp"
 #include "edit/geometry/types.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_raster_input.hpp"
 #include "edit/graph/film_format.hpp"
 #include "edit/graph/film_print_model.hpp"
@@ -51,6 +52,24 @@ constexpr auto Scalar(std::string_view field, std::string_view alias,
     -> EditorParameterCatalogEntry {
   return EditorParameterCatalogEntry{field,     alias,      adjustment, EditorParameterValueKind::Scalar,
                                      panel,     model_key,  conversion, range};
+}
+
+/// The decimal of the float @p value at @p decimals places: the UI shows 0.1, not the double of the
+/// float 0.1f. The float of the decimal is the stored float again.
+auto DecimalOfFloat(float value, int decimals) -> double {
+  const double scale = std::pow(10.0, decimals);
+  return std::round(static_cast<double>(value) * scale) / scale;
+}
+
+/// The scalar entry of one ALDRT value: the Model value is the UI value (no unit conversion), with
+/// the default and the range of kAldrtFieldSpecs and the step of kAldrtFields.
+auto AldrtScalar(const EditorAldrtField& field) -> EditorParameterCatalogEntry {
+  const auto&               spec = AldrtFieldSpecOf(field.aldrt_field);
+  const EditorScalarUiRange range{
+      DecimalOfFloat(spec.minimum, field.decimals), DecimalOfFloat(spec.maximum, field.decimals),
+      DecimalOfFloat(spec.default_value, field.decimals), field.step, field.decimals};
+  return Scalar(field.field_key, {}, field.adjustment, "display", spec.key, Conversion::Identity,
+                range);
 }
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -166,10 +185,15 @@ auto RequireObject(const json& model_json, std::string_view field, std::string* 
 // ---------------------------------------------------------------------------------------------
 // raw_decode: demosaic method and highlight reconstruction of a RAW document.
 
+// Labels of AI Denoise integration plan, DN7: `Auto` resolves from the CFA (LMMSE for Bayer,
+// Neural for X-Trans, #1282); `Neural` is the DemosaicNet student on the GPU (the model of AI
+// Denoise runs on the Apple Neural Engine). `Legacy` is the X-Trans interpolation; a Bayer photo
+// with `legacy` renders with LMMSE (#1442), and the RAW panel shows `Legacy` for X-Trans only.
 constexpr std::array kRawMethodOptions = {
-    EditorParameterOption{"default", "Default"},
+    EditorParameterOption{"default", "Auto"},
     EditorParameterOption{"legacy", "Legacy"},
-    EditorParameterOption{"neural_engine", "Neural Engine"},
+    EditorParameterOption{"neural_engine", "Neural"},
+    EditorParameterOption{"lmmse", "LMMSE"},
 };
 
 constexpr std::array kRawDecodeProperties = {
@@ -493,9 +517,11 @@ auto SourceAspect(const EditorParameterSource& source) -> double {
 // ---------------------------------------------------------------------------------------------
 // odt: display transform. Method, output encoding, and the method presets.
 
+// ALDRT, the default method, is first. The stored method `open_drt` reads as `aldrt` (ALDRT plan,
+// section 2.3).
 constexpr std::array kOdtMethodOptions = {
+    EditorParameterOption{"aldrt", "ALDRT"},
     EditorParameterOption{"aces_2_0", "ACES 2.0"},
-    EditorParameterOption{"open_drt", "OpenDRT"},
     EditorParameterOption{"film_print", "Film Print"},
 };
 
@@ -512,70 +538,21 @@ constexpr std::array kOdtLimitingSpaceOptions = {
     EditorParameterOption{"p3_d65", "P3-D65"},
 };
 
-// Every EOTF of the per-space lists below.
+// The DrtEotf values of the display transform Model (ParseDrtEotf). Each encoding space is valid
+// with each EOTF (ALDRT plan, section 2.4): the SDR EOTFs, then the HDR EOTFs.
 constexpr std::array kOdtEotfOptions = {
-    EditorParameterOption{"bt1886", "BT.1886"},
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
     EditorParameterOption{"srgb_piecewise", "sRGB"},
+    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
+    EditorParameterOption{"bt1886", "BT.1886"},
+    EditorParameterOption{"gamma_2_6", "Gamma 2.6"},
+    EditorParameterOption{"gamma_1_8", "Gamma 1.8"},
     EditorParameterOption{"st2084", "ST 2084 (PQ)"},
     EditorParameterOption{"hlg", "HLG"},
+    EditorParameterOption{"linear", "Linear"},
 };
 
-constexpr std::array kOdtEotfRec709Options = {
-    EditorParameterOption{"bt1886", "BT.1886"},
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
-    EditorParameterOption{"srgb_piecewise", "sRGB"},
-};
-
-constexpr std::array kOdtEotfP3D65Options = {
-    EditorParameterOption{"gamma_2_2", "Gamma 2.2"},
-    EditorParameterOption{"srgb_piecewise", "sRGB"},
-    EditorParameterOption{"st2084", "ST 2084 (PQ)"},
-};
-
-constexpr std::array kOdtEotfRec2020Options = {
-    EditorParameterOption{"st2084", "ST 2084 (PQ)"},
-    EditorParameterOption{"hlg", "HLG"},
-};
-
-constexpr std::array kOdtLookOptions = {
-    EditorParameterOption{"standard", "Standard"},
-    EditorParameterOption{"arriba", "Arriba"},
-    EditorParameterOption{"sylvan", "Sylvan"},
-    EditorParameterOption{"colorful", "Colorful"},
-    EditorParameterOption{"aery", "Aery"},
-    EditorParameterOption{"dystopic", "Dystopic"},
-    EditorParameterOption{"umbra", "Umbra"},
-    EditorParameterOption{"custom", "Custom"},
-};
-
-constexpr std::array kOdtTonescaleOptions = {
-    EditorParameterOption{"use_look_preset", "Use Look Preset"},
-    EditorParameterOption{"low_contrast", "Low Contrast"},
-    EditorParameterOption{"medium_contrast", "Medium Contrast"},
-    EditorParameterOption{"high_contrast", "High Contrast"},
-    EditorParameterOption{"arriba_tonescale", "Arriba Tonescale"},
-    EditorParameterOption{"sylvan_tonescale", "Sylvan Tonescale"},
-    EditorParameterOption{"colorful_tonescale", "Colorful Tonescale"},
-    EditorParameterOption{"aery_tonescale", "Aery Tonescale"},
-    EditorParameterOption{"dystopic_tonescale", "Dystopic Tonescale"},
-    EditorParameterOption{"umbra_tonescale", "Umbra Tonescale"},
-    EditorParameterOption{"aces_1_x", "ACES 1.x"},
-    EditorParameterOption{"aces_2_0", "ACES 2.0"},
-    EditorParameterOption{"marvelous_tonscape", "Marvelous Tonscape"},
-    EditorParameterOption{"dagrinchi_tonegroan", "Dagrinchi Tonegroan"},
-    EditorParameterOption{"custom", "Custom"},
-};
-
-constexpr std::array kOdtCreativeWhiteOptions = {
-    EditorParameterOption{"use_look_preset", "Use Look Preset"},
-    EditorParameterOption{"d93", "D93"},
-    EditorParameterOption{"d75", "D75"},
-    EditorParameterOption{"d65", "D65"},
-    EditorParameterOption{"d60", "D60"},
-    EditorParameterOption{"d55", "D55"},
-    EditorParameterOption{"d50", "D50"},
-};
+// The EOTFs of class HDR: the display transform reads the peak luminance for them only.
+constexpr std::array<std::string_view, 3> kOdtPeakLuminanceEotfs = {"st2084", "hlg", "linear"};
 
 /// Menu entries of a list of film identifiers and their catalog names.
 template <std::size_t Count>
@@ -657,9 +634,6 @@ constexpr std::array kOdtProperties = {
     EditorParameterProperty{"encoding_eotf", PropertyType::Option, kOdtEotfOptions},
     EditorParameterProperty{"peak_luminance", PropertyType::Number, {}, 100.0, 1000.0, 1.0, 0},
     EditorParameterProperty{"limiting_space", PropertyType::Option, kOdtLimitingSpaceOptions},
-    EditorParameterProperty{"look_preset", PropertyType::Option, kOdtLookOptions},
-    EditorParameterProperty{"tonescale_preset", PropertyType::Option, kOdtTonescaleOptions},
-    EditorParameterProperty{"creative_white", PropertyType::Option, kOdtCreativeWhiteOptions},
     EditorParameterProperty{"negative", PropertyType::Option, kOdtFilmNegativeOptions},
     EditorParameterProperty{"print_material", PropertyType::Option, kOdtFilmPrintMaterialOptions},
     EditorParameterProperty{"scene_light", PropertyType::Option, kOdtFilmSceneLightOptions},
@@ -689,10 +663,6 @@ constexpr std::array kOdtProperties = {
     EditorParameterProperty{"scanner_light", PropertyType::Option, kOdtFilmScannerLightOptions},
 };
 
-/// OpenDRT preset properties: the Model holds them under `open_drt`.
-constexpr std::array<const char*, 3> kOdtOpenDrtKeys = {"look_preset", "tonescale_preset",
-                                                        "creative_white"};
-
 /// Film print properties: the Model holds them under `film_print`.
 constexpr std::array<const char*, 3> kOdtFilmSelectionKeys = {"negative", "print_material",
                                                               "scene_light"};
@@ -712,60 +682,42 @@ constexpr double      kOdtFilmPrintPeakLuminance = 100.0;
 auto OdtUiDefault() -> json {
   const FilmPrintParams film_print;
   const auto&           scan = film_print.scan;
-  return {{"method", "open_drt"},
-          {"encoding_space", "rec709"},
-          {"encoding_eotf", "gamma_2_2"},
-          {"peak_luminance", 100.0},
-          {"limiting_space", "rec709"},
-          {"look_preset", "standard"},
-          {"tonescale_preset", "use_look_preset"},
-          {"creative_white", "use_look_preset"},
-          {"negative", film_print.negative},
-          {"print_material", film_print.print_material},
-          {"scene_light", film_print.scene_light},
-          {"light_spread", static_cast<double>(film_print.light_spread)},
-          {"halation", static_cast<double>(film_print.halation)},
-          {"enlarger_flare", 0.01},
-          {"auto", scan.auto_colour},
-          // The decimal default of new settings, as Enlarger flare.
-          {"auto_strength", 0.5},
-          {"auto_density", static_cast<double>(scan.auto_density)},
-          {"scan_contrast", static_cast<double>(scan.contrast)},
-          {"scan_exposure_stops", static_cast<double>(scan.exposure_stops)},
-          {"cyan", static_cast<double>(scan.cyan)},
-          {"magenta", static_cast<double>(scan.magenta)},
-          {"yellow", static_cast<double>(scan.yellow)},
-          {"black", static_cast<double>(scan.black)},
-          {"scanner_red_nm", static_cast<double>(scan.scanner_red_nm)},
-          {"scanner_green_nm", static_cast<double>(scan.scanner_green_nm)},
-          {"scanner_blue_nm", static_cast<double>(scan.scanner_blue_nm)},
-          {"scanner_width_nm", static_cast<double>(scan.scanner_width_nm)},
-          {"scanner_light", scan.scanner_light}};
+  return {{"method", "aldrt"},
+                           {"encoding_space", "rec709"},
+                           {"encoding_eotf", "gamma_2_2"},
+                           {"peak_luminance", 100.0},
+                           {"limiting_space", "rec709"},
+                           {"negative", film_print.negative},
+                           {"print_material", film_print.print_material},
+                           {"scene_light", film_print.scene_light},
+                           {"light_spread", static_cast<double>(film_print.light_spread)},
+                           {"halation", static_cast<double>(film_print.halation)},
+                           {"enlarger_flare", 0.01},
+                           {"auto", scan.auto_colour},
+                           // The decimal default of new settings, as Enlarger flare.
+                           {"auto_strength", 0.5},
+                           {"auto_density", static_cast<double>(scan.auto_density)},
+                           {"scan_contrast", static_cast<double>(scan.contrast)},
+                           {"scan_exposure_stops", static_cast<double>(scan.exposure_stops)},
+                           {"cyan", static_cast<double>(scan.cyan)},
+                           {"magenta", static_cast<double>(scan.magenta)},
+                           {"yellow", static_cast<double>(scan.yellow)},
+                           {"black", static_cast<double>(scan.black)},
+                           {"scanner_red_nm", static_cast<double>(scan.scanner_red_nm)},
+                           {"scanner_green_nm", static_cast<double>(scan.scanner_green_nm)},
+                           {"scanner_blue_nm", static_cast<double>(scan.scanner_blue_nm)},
+                           {"scanner_width_nm", static_cast<double>(scan.scanner_width_nm)},
+                           {"scanner_light", scan.scanner_light}};
 }
 
 /// True when the UI value selects the Negative Scan form: method film_print with print material
-/// Negative Scan and a negative. That form ends in linear AP1 that the OpenDRT of the document shows
-/// (issue 661), so it has the OpenDRT settings and encodings of method open_drt.
+/// Negative Scan and a negative. That form ends in linear AP1 that ALDRT shows with the ALDRT
+/// values and the encoding of the document (ALDRT plan, phase AL3), so it has the encodings of
+/// method aldrt. The ALDRT values are fields of their own.
 auto OdtIsNegativeScan(const json& ui_value) -> bool {
   return ui_value.at("method").get_ref<const std::string&>() == "film_print" &&
          IsFilmNegativeScan(ui_value.at("negative").get_ref<const std::string&>(),
                             ui_value.at("print_material").get_ref<const std::string&>());
-}
-
-auto OptionsText(std::span<const EditorParameterOption> options) -> std::string {
-  std::string text;
-  for (const auto& option : options) {
-    if (!text.empty()) {
-      text += ", ";
-    }
-    text += option.value;
-  }
-  return text;
-}
-
-auto HasOption(std::span<const EditorParameterOption> options, std::string_view value) -> bool {
-  return std::any_of(options.begin(), options.end(),
-                     [value](const EditorParameterOption& option) { return option.value == value; });
 }
 
 auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<json> {
@@ -788,20 +740,13 @@ auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<j
     return std::nullopt;
   }
   ui["peak_luminance"] = peak;
-  static const json kEmpty   = json::object();
-  const auto        drt_it   = odt.find("open_drt");
-  const json&       open_drt = drt_it != odt.end() ? *drt_it : kEmpty;
-  if (!RequireObject(open_drt, "odt.open_drt", error)) {
-    return std::nullopt;
+  // The method of a document made before ALDRT reads as ALDRT, as the Model reads it; its stored
+  // OpenDRT object has no control (ALDRT plan, section 2.3).
+  if (ui.at("method") != "aces_2_0" && ui.at("method") != "film_print") {
+    ui["method"] = "aldrt";
   }
-  for (const char* key : kOdtOpenDrtKeys) {
-    std::string value;
-    if (!ReadString(open_drt, key, defaults.at(key).get<std::string>(), "odt", &value, error)) {
-      return std::nullopt;
-    }
-    ui[key] = value;
-  }
-  const auto  film_it    = odt.find("film_print");
+  static const json kEmpty     = json::object();
+  const auto        film_it    = odt.find("film_print");
   const json& film_print = film_it != odt.end() ? *film_it : kEmpty;
   if (!RequireObject(film_print, "odt.film_print", error)) {
     return std::nullopt;
@@ -850,11 +795,11 @@ auto OdtModelToUi(const json& model_json, std::string* error) -> std::optional<j
   return ui;
 }
 
-/// The film print has Rec. 709 SDR output only: an EOTF of Rec. 709 stays, another EOTF reads as
-/// the default.
+/// The film print has Rec. 709 SDR output only: an SDR EOTF stays, an HDR EOTF reads as the
+/// default.
 auto OdtFilmPrintEotf(const json& ui_value) -> std::string {
   const auto& eotf = ui_value.at("encoding_eotf").get_ref<const std::string&>();
-  return HasOption(EditorParameterCatalog::OdtEotfOptions(kOdtFilmPrintEncodingSpace), eotf)
+  return !EditorParameterCatalog::OdtEotfReadsPeakLuminance(eotf)
              ? eotf
              : OdtUiDefault().at("encoding_eotf").get<std::string>();
 }
@@ -875,17 +820,12 @@ auto OdtUiToModel(const json& ui_value) -> json {
       }
     }
     if (OdtIsNegativeScan(ui_value)) {
-      // Negative Scan writes the OpenDRT settings and the encoding of the panel, as method open_drt.
-      json open_drt = json::object();
-      for (const char* key : kOdtOpenDrtKeys) {
-        open_drt[key] = ui_value.at(key);
-      }
+      // Negative Scan writes the encoding of the panel, as method aldrt.
       return {{"odt",
                {{"method", "film_print"},
                 {"encoding_space", ui_value.at("encoding_space")},
                 {"encoding_eotf", ui_value.at("encoding_eotf")},
                 {"peak_luminance", ui_value.at("peak_luminance")},
-                {"open_drt", std::move(open_drt)},
                 {"film_print", std::move(film_print)}}}};
     }
     // The panel hides the encoding controls of a print, so a selection in an HDR or P3 document
@@ -903,14 +843,9 @@ auto OdtUiToModel(const json& ui_value) -> json {
               {"encoding_space", ui_value.at("encoding_space")},
               {"encoding_eotf", ui_value.at("encoding_eotf")},
               {"peak_luminance", ui_value.at("peak_luminance")}};
-  if (ui_value.at("method").get_ref<const std::string&>() == "aces_2_0") {
+  const auto& method = ui_value.at("method").get_ref<const std::string&>();
+  if (method == "aces_2_0") {
     odt["limiting_space"] = ui_value.at("limiting_space");
-  } else {
-    json open_drt = json::object();
-    for (const char* key : kOdtOpenDrtKeys) {
-      open_drt[key] = ui_value.at(key);
-    }
-    odt["open_drt"] = std::move(open_drt);
   }
   return {{"odt", std::move(odt)}};
 }
@@ -946,23 +881,28 @@ auto OdtConstrain(const json& merged_ui, const json& ui_change, const json& curr
       SetError(error, "odt.peak_luminance must be 100 with method film_print");
       return std::nullopt;
     }
+    if (ChangesValue(ui_change, current_ui, "encoding_eotf") &&
+        EditorParameterCatalog::OdtEotfReadsPeakLuminance(
+            ui_change.at("encoding_eotf").get_ref<const std::string&>())) {
+      SetError(error, "odt.encoding_eotf must be an SDR EOTF with method film_print");
+      return std::nullopt;
+    }
     ui["encoding_space"] = kOdtFilmPrintEncodingSpace;
     ui["peak_luminance"] = kOdtFilmPrintPeakLuminance;
     if (!ChangesValue(ui_change, current_ui, "encoding_eotf")) {
       ui["encoding_eotf"] = OdtFilmPrintEotf(ui);
     }
-  }
-  const auto& space = ui.at("encoding_space").get_ref<const std::string&>();
-  const auto  eotfs = EditorParameterCatalog::OdtEotfOptions(space);
-  if (!HasOption(eotfs, ui.at("encoding_eotf").get_ref<const std::string&>())) {
-    if (ui_change.contains("encoding_eotf")) {
-      SetError(error, "odt.encoding_eotf must be one of: " + OptionsText(eotfs) +
-                          " for encoding_space " + space);
+  } else {
+    // Each encoding space is valid with each EOTF. Peak Luminance is read for an HDR EOTF only,
+    // so a write that changes it with an SDR EOTF has no effect and is rejected.
+    const auto& eotf = ui.at("encoding_eotf").get_ref<const std::string&>();
+    if (ChangesValue(ui_change, current_ui, "peak_luminance") &&
+        !EditorParameterCatalog::OdtEotfReadsPeakLuminance(eotf)) {
+      SetError(error,
+               "odt.peak_luminance needs encoding_eotf st2084, hlg, or linear; encoding_eotf is " +
+                   eotf);
       return std::nullopt;
     }
-    // The panel rule: a new encoding space keeps the EOTF when the space has it, else it
-    // selects the first EOTF of the space.
-    ui["encoding_eotf"] = std::string{eotfs.front().value};
   }
   // The Model write holds the controls of the selected method only, so a change of the other
   // method controls is not written.
@@ -970,16 +910,6 @@ auto OdtConstrain(const json& merged_ui, const json& ui_change, const json& curr
   if (method != "aces_2_0" && ChangesValue(ui_change, current_ui, "limiting_space")) {
     SetError(error, "odt.limiting_space needs method aces_2_0");
     return std::nullopt;
-  }
-  if (method != "open_drt" && !negative_scan) {
-    for (const char* key : kOdtOpenDrtKeys) {
-      if (ChangesValue(ui_change, current_ui, key)) {
-        SetError(error, std::string{"odt."} + key +
-                            " needs method open_drt, or film_print with print material "
-                            "negative_scan");
-        return std::nullopt;
-      }
-    }
   }
   if (method != "film_print") {
     for (const auto& keys :
@@ -1124,16 +1054,17 @@ auto GradeWhiteBalanceUiToModel(const json& ui_value) -> json {
 }
 
 // ---------------------------------------------------------------------------------------------
-// hls: eight hue bins of the Look panel Selective Color. The UI value holds every bin in panel
-// units and the selected bin (the target hue).
+// hls: the eight bands of the Look panel Selective Color. The UI value holds the band centers of
+// the panel (`bands`, the named or the older uniform layout), every band in panel units, and the
+// selected band (`hue`, one of the centers). The widths are `hue_smoothness`.
 
-constexpr int kHlsBinCount = static_cast<int>(ui::hls::kCandidateHues.size());
+constexpr int kHlsBinCount = ui::hls::kBandCount;
 static_assert(kHlsBinCount == kHlsHueBinCount, "the panel shows every HLS hue bin");
 
 constexpr std::array kHlsProperties = {
-    EditorParameterProperty{"hue", PropertyType::Number, {},
-                            static_cast<double>(ui::hls::kCandidateHues.front()),
-                            static_cast<double>(ui::hls::kCandidateHues.back()), 45.0, 0},
+    EditorParameterProperty{"hue", PropertyType::Number, {}, 0.0, 360.0, 1.0, 0},
+    EditorParameterProperty{"bands", PropertyType::NumberList, {}, 0.0, 360.0, 1.0, 0,
+                            EditorParameterSliderScale::Linear, kHlsBinCount},
     EditorParameterProperty{"hue_shift", PropertyType::NumberList, {},
                             -static_cast<double>(ui::hls::kMaxHueShiftDegrees),
                             static_cast<double>(ui::hls::kMaxHueShiftDegrees), 1.0, 0,
@@ -1160,12 +1091,21 @@ auto FilledList(double value) -> json {
   return list;
 }
 
+auto BandList(const HlsBandValues& values) -> json {
+  json list = json::array();
+  for (const float value : values) {
+    list.push_back(static_cast<double>(value));
+  }
+  return list;
+}
+
 auto HlsUiDefault() -> json {
-  return {{"hue", static_cast<double>(ui::hls::kCandidateHues.front())},
+  return {{"hue", static_cast<double>(kHlsNamedBandHues.front())},
+          {"bands", BandList(kHlsNamedBandHues)},
           {"hue_shift", FilledList(0.0)},
           {"lightness", FilledList(0.0)},
           {"chroma", FilledList(0.0)},
-          {"hue_smoothness", FilledList(static_cast<double>(ui::hls::kDefaultHueRange))}};
+          {"hue_smoothness", BandList(kHlsNamedBandWidths)}};
 }
 
 /// The finite number at @p index of the array @p list, or nullopt.
@@ -1177,9 +1117,40 @@ auto ListNumber(const json& list, std::size_t index) -> std::optional<double> {
   return std::isfinite(value) ? std::optional<double>{value} : std::nullopt;
 }
 
+/// The eight numbers of the Model JSON list @p key into @p out; false with @p error when the list
+/// is not eight finite numbers.
+auto ReadHlsBandList(const json& hls, const char* key, HlsBandValues* out, std::string* error)
+    -> bool {
+  const auto it = hls.find(key);
+  if (it == hls.end()) {
+    return true;
+  }
+  if (!it->is_array() || it->size() != kHlsHueBinCount) {
+    return SetError(error, std::string{"hls Model JSON "} + key + " must hold eight numbers");
+  }
+  for (std::size_t i = 0; i < out->size(); ++i) {
+    const auto value = ListNumber(*it, i);
+    if (!value) {
+      return SetError(error, std::string{"hls Model JSON "} + key + " must hold eight numbers");
+    }
+    (*out)[i] = static_cast<float>(*value);
+  }
+  return true;
+}
+
 auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<json> {
   const auto& hls = UnwrapObject(UnwrapObject(model_json, "HLS"), "hls");
   if (!RequireObject(hls, "hls", error)) {
+    return std::nullopt;
+  }
+  // The stored values that decide the panel bands (HlsPanelBandsOf). The Model JSON of every
+  // version holds hue_bins and h_range_table; a JSON without them has the layout of the versions
+  // before EY4.
+  HlsPayload stored;
+  stored.hue_bins      = kHlsUniformBandHues;
+  stored.h_range_table = kHlsUniformBandWidths;
+  if (!ReadHlsBandList(hls, "hue_bins", &stored.hue_bins, error) ||
+      !ReadHlsBandList(hls, "h_range_table", &stored.h_range_table, error)) {
     return std::nullopt;
   }
   auto ui = HlsUiDefault();
@@ -1196,72 +1167,80 @@ auto HlsModelToUi(const json& model_json, std::string* error) -> std::optional<j
         SetError(error, "hls Model JSON hls_adj_table must hold eight [h, l, s] rows");
         return std::nullopt;
       }
+      stored.hls_adj_table[i] = {static_cast<float>(*h), static_cast<float>(*l),
+                                 static_cast<float>(*s)};
       // The Model stores lightness and chroma divided by the panel scale.
       ui["hue_shift"][i] = *h;
       ui["lightness"][i] = *l * static_cast<double>(ui::hls::kAdjUiToParamScale);
       ui["chroma"][i]    = *s * static_cast<double>(ui::hls::kAdjUiToParamScale);
     }
   }
-  if (const auto it = hls.find("h_range_table"); it != hls.end()) {
-    if (!it->is_array() || it->size() != kHlsHueBinCount) {
-      SetError(error, "hls Model JSON h_range_table must hold eight numbers");
-      return std::nullopt;
-    }
-    for (std::size_t i = 0; i < it->size(); ++i) {
-      const auto range = ListNumber(*it, i);
-      if (!range) {
-        SetError(error, "hls Model JSON h_range_table must hold eight numbers");
-        return std::nullopt;
-      }
-      ui["hue_smoothness"][i] = *range;
-    }
-  }
+  const auto bands     = HlsPanelBandsOf(stored);
+  ui["bands"]          = BandList(bands.centers);
+  ui["hue_smoothness"] = BandList(bands.widths);
+  ui["hue"]            = static_cast<double>(bands.centers.front());
   if (const auto it = hls.find("target_hls"); it != hls.end()) {
     const auto hue = ListNumber(*it, 0);
     if (!hue) {
       SetError(error, "hls Model JSON target_hls must start with the target hue");
       return std::nullopt;
     }
-    // The panel selects the candidate hue that is nearest to the target.
-    ui["hue"] = static_cast<double>(
-        ui::hls::kCandidateHues[static_cast<std::size_t>(
-            ui::hls::ClosestCandidateHueIndex(static_cast<float>(*hue)))]);
+    // The panel selects the band whose center is nearest to the target.
+    std::size_t nearest = 0;
+    for (std::size_t i = 1; i < bands.centers.size(); ++i) {
+      if (ui::hls::HueDistanceDegrees(static_cast<float>(*hue), bands.centers[i]) <
+          ui::hls::HueDistanceDegrees(static_cast<float>(*hue), bands.centers[nearest])) {
+        nearest = i;
+      }
+    }
+    ui["hue"] = static_cast<double>(bands.centers[nearest]);
   }
   return ui;
 }
 
-/// Index of the candidate hue @p hue, or -1.
-auto CandidateHueIndex(double hue) -> int {
+/// Index of @p hue in the band list of @p ui_value, or -1.
+auto HlsBandIndex(const json& ui_value, double hue) -> int {
+  const auto& bands = ui_value.at("bands");
   for (int i = 0; i < kHlsBinCount; ++i) {
-    if (static_cast<double>(ui::hls::kCandidateHues[static_cast<std::size_t>(i)]) == hue) {
+    if (bands.at(static_cast<std::size_t>(i)).get<double>() == hue) {
       return i;
     }
   }
   return -1;
 }
 
+/// The band list of @p ui_value equals @p layout.
+auto HlsBandsEqual(const json& ui_value, const HlsBandValues& layout) -> bool {
+  const auto& bands = ui_value.at("bands");
+  for (std::size_t i = 0; i < layout.size(); ++i) {
+    if (bands.at(i).get<double>() != static_cast<double>(layout[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 auto HlsUiToModel(const json& ui_value) -> json {
-  // The Look panel write: every bin, the selected bin as the target, and the fixed L/S ranges.
+  // The Look panel write: the band centers, every bin, the selected bin as the target, and the
+  // fixed L/S ranges.
   const double scale = static_cast<double>(ui::hls::kAdjUiToParamScale);
-  json         bins  = json::array();
   json         table = json::array();
   json         range = json::array();
-  for (std::size_t i = 0; i < ui::hls::kCandidateHues.size(); ++i) {
-    bins.push_back(static_cast<double>(ui::hls::kCandidateHues[i]));
+  for (std::size_t i = 0; i < static_cast<std::size_t>(kHlsBinCount); ++i) {
     table.push_back(json::array({ui_value.at("hue_shift").at(i).get<double>(),
                                  ui_value.at("lightness").at(i).get<double>() / scale,
                                  ui_value.at("chroma").at(i).get<double>() / scale}));
     range.push_back(ui_value.at("hue_smoothness").at(i));
   }
-  // HlsValidate accepted the hue, so it is a candidate hue.
-  const auto active  = static_cast<std::size_t>(CandidateHueIndex(ui_value.at("hue").get<double>()));
-  json       hls_adj = table.at(active);
-  json       h_range = range.at(active);
-  json       target  = json::array({static_cast<double>(ui::hls::kCandidateHues[active]),
-                                    static_cast<double>(ui::hls::kFixedTargetLightness),
-                                    static_cast<double>(ui::hls::kFixedTargetSaturation)});
-  json       hls     = json::object();
-  hls["hue_bins"]      = std::move(bins);
+  // HlsValidate accepted the hue, so it is one of the band centers.
+  const double hue     = ui_value.at("hue").get<double>();
+  const auto   active  = static_cast<std::size_t>(HlsBandIndex(ui_value, hue));
+  json         hls_adj = table.at(active);
+  json         h_range = range.at(active);
+  json         target  = json::array({hue, static_cast<double>(ui::hls::kFixedTargetLightness),
+                                      static_cast<double>(ui::hls::kFixedTargetSaturation)});
+  json         hls     = json::object();
+  hls["hue_bins"]      = ui_value.at("bands");
   hls["hls_adj_table"] = std::move(table);
   hls["h_range_table"] = std::move(range);
   hls["target_hls"]    = std::move(target);
@@ -1272,9 +1251,28 @@ auto HlsUiToModel(const json& ui_value) -> json {
   return {{"HLS", std::move(hls)}};
 }
 
+auto HlsBandListText(const HlsBandValues& values) -> std::string {
+  std::string text;
+  for (const float value : values) {
+    if (!text.empty()) {
+      text += ", ";
+    }
+    text += std::to_string(static_cast<int>(value));
+  }
+  return text;
+}
+
 auto HlsValidate(const json& ui_value, std::string* error) -> bool {
-  if (CandidateHueIndex(ui_value.at("hue").get<double>()) < 0) {
-    return SetError(error, "hls.hue must be one of: 0, 45, 90, 135, 180, 225, 270, 315");
+  const bool named   = HlsBandsEqual(ui_value, kHlsNamedBandHues);
+  const bool uniform = HlsBandsEqual(ui_value, kHlsUniformBandHues);
+  if (!named && !uniform) {
+    return SetError(error, "hls.bands must be the named bands (" +
+                               HlsBandListText(kHlsNamedBandHues) + ") or the uniform bands (" +
+                               HlsBandListText(kHlsUniformBandHues) + ")");
+  }
+  if (HlsBandIndex(ui_value, ui_value.at("hue").get<double>()) < 0) {
+    return SetError(error, "hls.hue must be one of: " +
+                               HlsBandListText(named ? kHlsNamedBandHues : kHlsUniformBandHues));
   }
   return true;
 }
@@ -1565,10 +1563,10 @@ auto ModelEntry(std::string_view field, std::string_view alias, EditorAdjustment
 }
 
 // Values of the Tone, Look, LUT, Post Processing, RAW Decode, Geometry, and Display Transform
-// panels. The exposure default is the neutral reset value; the product Default document starts
-// at +1.5 EV.
-auto Table() -> const std::array<EditorParameterCatalogEntry, 25>& {
-  static const std::array<EditorParameterCatalogEntry, 25> entries = {
+// panels (the Display Transform panel: odt and the 7 ALDRT values). The exposure default is the
+// neutral reset value; the product Default document starts at +1.5 EV.
+auto Table() -> const std::array<EditorParameterCatalogEntry, 32>& {
+  static const std::array<EditorParameterCatalogEntry, 32> entries = {
       Scalar("exposure", {}, EditorAdjustmentField::Exposure, "tone", "exposure_ev",
              Conversion::Identity, kExposureRange),
       Scalar("contrast", {}, EditorAdjustmentField::Contrast, "tone", "contrast",
@@ -1608,6 +1606,13 @@ auto Table() -> const std::array<EditorParameterCatalogEntry, 25>& {
                   &CropUiDefault, &CropModelToUi, &CropUiToModel, &CropConstrain),
       ObjectEntry("odt", EditorAdjustmentField::Drt, "display", kOdtProperties, &OdtUiDefault,
                   &OdtModelToUi, &OdtUiToModel, &OdtConstrain),
+      AldrtScalar(kAldrtFields[0]),
+      AldrtScalar(kAldrtFields[1]),
+      AldrtScalar(kAldrtFields[2]),
+      AldrtScalar(kAldrtFields[3]),
+      AldrtScalar(kAldrtFields[4]),
+      AldrtScalar(kAldrtFields[5]),
+      AldrtScalar(kAldrtFields[6]),
       ObjectEntry("color_temp", EditorAdjustmentField::ColorTemperature, "raw", kColorTempProperties,
                   &ColorTempUiDefault, &ColorTempModelToUi, &ColorTempUiToModel,
                   &ColorTempConstrain),
@@ -2073,18 +2078,9 @@ auto EditorParameterCatalog::ConstrainCrop(const json& crop_ui, EditorCropDriver
   return ui;
 }
 
-auto EditorParameterCatalog::OdtEotfOptions(std::string_view encoding_space)
-    -> std::span<const EditorParameterOption> {
-  if (encoding_space == "rec709") {
-    return kOdtEotfRec709Options;
-  }
-  if (encoding_space == "p3_d65") {
-    return kOdtEotfP3D65Options;
-  }
-  if (encoding_space == "rec2020") {
-    return kOdtEotfRec2020Options;
-  }
-  return {};
+auto EditorParameterCatalog::OdtEotfReadsPeakLuminance(std::string_view encoding_eotf) -> bool {
+  return std::find(kOdtPeakLuminanceEotfs.begin(), kOdtPeakLuminanceEotfs.end(), encoding_eotf) !=
+         kOdtPeakLuminanceEotfs.end();
 }
 
 auto EditorParameterCatalog::FilmGrainAfterMethodChange(std::string_view previous_method,
@@ -2126,15 +2122,11 @@ auto EditorParameterCatalog::EntryJson(const EditorParameterCatalogEntry& entry)
     result["properties"] = std::move(properties);
     result["ui_default"] = entry.ui_default();
     if (entry.field == "odt") {
-      json by_space = json::object();
-      for (const auto& space : kOdtEncodingSpaceOptions) {
-        json values = json::array();
-        for (const auto& eotf : OdtEotfOptions(space.value)) {
-          values.push_back(std::string{eotf.value});
-        }
-        by_space[std::string{space.value}] = std::move(values);
+      json eotfs = json::array();
+      for (const auto eotf : kOdtPeakLuminanceEotfs) {
+        eotfs.push_back(std::string{eotf});
       }
-      result["encoding_eotf_by_space"] = std::move(by_space);
+      result["peak_luminance_eotfs"] = std::move(eotfs);
     }
   } else {
     result["ui_min"]      = entry.range.minimum;

@@ -1,14 +1,22 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/operators/models/hls_model.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 #include "edit/operators/models/json_read.hpp"
 
 namespace alcedo {
 
 namespace {
+
+auto EveryAdjustmentIsZero(const HlsPayload& payload) -> bool {
+  return std::all_of(
+      payload.hls_adj_table.begin(), payload.hls_adj_table.end(),
+      [](const HlsVec3& adj) { return adj.h == 0.0f && adj.l == 0.0f && adj.s == 0.0f; });
+}
 
 auto TablesAreIdentity(const HlsPayload& payload) -> bool {
   for (const auto& adj : payload.hls_adj_table) {
@@ -28,13 +36,63 @@ auto VecFromJson(const nlohmann::json& json, HlsVec3 fallback) -> HlsVec3 {
     return fallback;
   }
   HlsVec3 vec;
-  vec.h = json[0].is_number() ? json[0].get<float>() : fallback.h;
-  vec.l = json[1].is_number() ? json[1].get<float>() : fallback.l;
-  vec.s = json[2].is_number() ? json[2].get<float>() : fallback.s;
+  vec.h = json[0].is_number() ? json_util::ToFloat(json[0], "h") : fallback.h;
+  vec.l = json[1].is_number() ? json_util::ToFloat(json[1], "l") : fallback.l;
+  vec.s = json[2].is_number() ? json_util::ToFloat(json[2], "s") : fallback.s;
   return vec;
 }
 
 }  // namespace
+
+auto HlsPanelBandsOf(const HlsPayload& payload) -> HlsPanelBands {
+  if (payload.hue_bins == kHlsNamedBandHues) {
+    return {HlsBandLayout::Named, kHlsNamedBandHues, payload.h_range_table};
+  }
+  if (payload.hue_bins == kHlsUniformBandHues && payload.h_range_table == kHlsUniformBandWidths &&
+      EveryAdjustmentIsZero(payload)) {
+    return {HlsBandLayout::Named, kHlsNamedBandHues, kHlsNamedBandWidths};
+  }
+  return {HlsBandLayout::Uniform, payload.hue_bins, payload.h_range_table};
+}
+
+auto HlsHueDegrees(float r, float g, float b) -> std::optional<float> {
+  const float maximum = std::max({r, g, b});
+  const float minimum = std::min({r, g, b});
+  const float chroma  = maximum - minimum;
+  if (chroma <= 1.0e-6f) {
+    return std::nullopt;
+  }
+  float hue = 0.0f;
+  if (maximum == r) {
+    hue = 60.0f * std::fmod((g - b) / chroma, 6.0f);
+  } else if (maximum == g) {
+    hue = 60.0f * ((b - r) / chroma + 2.0f);
+  } else {
+    hue = 60.0f * ((r - g) / chroma + 4.0f);
+  }
+  return hue < 0.0f ? hue + 360.0f : hue;
+}
+
+auto HlsBandWeight(float hue, float center, float width) -> float {
+  const float difference = std::abs(hue - center);
+  const float distance   = std::min(difference, 360.0f - difference);
+  const float limited    = std::max(width, 1.0f);
+  return std::exp2(-distance * distance / (limited * limited));
+}
+
+auto HlsDominantBandIndex(float hue, std::span<const float, kHlsHueBinCount> centers,
+                          std::span<const float, kHlsHueBinCount> widths) -> int {
+  int   best        = 0;
+  float best_weight = -1.0f;
+  for (std::size_t i = 0; i < centers.size(); ++i) {
+    const float weight = HlsBandWeight(hue, centers[i], widths[i]);
+    if (weight > best_weight) {
+      best_weight = weight;
+      best        = static_cast<int>(i);
+    }
+  }
+  return best;
+}
 
 auto HlsModel::IsDefault() const -> bool {
   return Read([](const HlsPayload& payload) { return TablesAreIdentity(payload); });
@@ -70,6 +128,10 @@ auto HlsModel::LightnessRange() const -> float {
 
 auto HlsModel::SaturationRange() const -> float {
   return Read([](const HlsPayload& payload) { return payload.s_range; });
+}
+
+auto HlsModel::PanelBands() const -> HlsPanelBands {
+  return Read([](const HlsPayload& payload) { return HlsPanelBandsOf(payload); });
 }
 
 void HlsModel::ApplyUpdate(HlsUpdate update) {
@@ -137,7 +199,7 @@ void HlsModel::LoadJson(const nlohmann::json& json) {
       const auto& bins = json["hue_bins"];
       for (int i = 0; i < kHlsHueBinCount && i < static_cast<int>(bins.size()); ++i) {
         if (bins[i].is_number()) {
-          payload.hue_bins[static_cast<std::size_t>(i)] = bins[i].get<float>();
+          payload.hue_bins[static_cast<std::size_t>(i)] = json_util::ToFloat(bins[i], "hue_bins");
         }
       }
     }
@@ -152,7 +214,8 @@ void HlsModel::LoadJson(const nlohmann::json& json) {
       const auto& table = json["h_range_table"];
       for (int i = 0; i < kHlsHueBinCount && i < static_cast<int>(table.size()); ++i) {
         if (table[i].is_number()) {
-          payload.h_range_table[static_cast<std::size_t>(i)] = table[i].get<float>();
+          payload.h_range_table[static_cast<std::size_t>(i)] =
+              json_util::ToFloat(table[i], "h_range_table");
         }
       }
     }

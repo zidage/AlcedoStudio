@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -235,7 +234,7 @@ auto RegisterAutomationProjectCommands(AutomationCommandRegistry& registry,
   };
   RegisterOrFail(registry, std::move(close), &ok, error);
 
-  return ok;
+  return ok && RegisterAutomationMaintenanceCommands(registry, host, error);
 }
 
 }  // namespace alcedo::automation

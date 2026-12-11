@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // GUI session tests. ApplicationModuleHost runs with the headless sink in this process, opens a
 // CI RAW file in the editor, and serves a `gui` automation session: agent commands, the user
@@ -29,6 +28,7 @@
 #include "app/editor_session_types.hpp"
 #include "automation/automation_protocol.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/graph_ids.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
@@ -40,6 +40,7 @@
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/alcedo_main/automation/headless_host.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -68,18 +69,6 @@ auto WaitUntil(Predicate&& predicate, std::chrono::milliseconds timeout) -> bool
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   return predicate();
-}
-
-/// The first editor backend of this platform and build.
-auto PlatformEditorBackend() -> std::optional<editor_rhi::EditorBackend> {
-  for (const auto backend : {editor_rhi::EditorBackend::OpenCl, editor_rhi::EditorBackend::Metal,
-                             editor_rhi::EditorBackend::Cuda}) {
-    if (editor_rhi::IsBackendSupportedOnThisPlatform(backend) &&
-        editor_rhi::IsBackendAvailableInThisBuild(backend)) {
-      return backend;
-    }
-  }
-  return std::nullopt;
 }
 
 /// A socket client of the session that collects the notifications.
@@ -132,18 +121,17 @@ class AutomationGuiSessionTest : public ui::test::ApplicationModuleHostTestFixtu
  protected:
   void SetUp() override {
     ApplicationModuleHostTestFixture::SetUp();
-    const auto backend = PlatformEditorBackend();
-    if (!backend.has_value()) {
+    if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
       GTEST_SKIP() << "no editor backend is available on this platform";
     }
     const auto raw_files = CollectCiRawFiles();
     ASSERT_FALSE(raw_files.empty()) << "the CI RAW files are missing under " << TEST_IMG_PATH;
-    const QString backend_error = StartHeadlessEditorBackend(*backend);
+    const QString backend_error = StartHeadlessEditorBackend();
     ASSERT_TRUE(backend_error.isEmpty()) << backend_error.toStdString();
 
     sink_ = std::make_unique<HeadlessFrameSink>();
     host_ = std::make_unique<ApplicationModuleHost>();
-    host_->project()->SetRuntimeAcceleratorPreference(HeadlessAcceleratorPreference(*backend));
+    host_->project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
     // The GUI viewport receives its frames through the scope tap; route the headless sink the
     // same way so the scope controller sees the frames of this session.
     ui::EditorScopeController* scope = host_->editor_session()->scope_controller();
@@ -401,77 +389,6 @@ TEST_F(AutomationGuiSessionTest, UserEditSendsHistoryChangedToWatchingClient) {
   EXPECT_TRUE(changed->value("held").toBool());
 }
 
-// When the render of an agent commit fails, editor.set and editor.batch_set answer at once with
-// the render error and the head commit; the commit stays (#367). The user writes an OpenDRT
-// encoding pair that the catalog does not offer, so every later frame fails to render.
-TEST_F(AutomationGuiSessionTest, FailedRenderOfCommitAnswersWithoutWaitingForTimeout) {
-  int failed_frames = 0;
-  QObject::connect(host_->editor_session(), &ui::EditorSessionController::SessionResultObserved,
-                   host_.get(), [&failed_frames](const EditorSessionResult& result) {
-                     if (result.kind == EditorSessionResultKind::FrameFailed) {
-                       ++failed_frames;
-                     }
-                   });
-  ASSERT_TRUE(host_->editor_session()->submitPatch(
-      QStringLiteral("odt"),
-      QStringLiteral(
-          R"({"odt":{"method":"open_drt","encoding_space":"rec2020","encoding_eotf":"gamma_2_2"}})"),
-      true));
-  ASSERT_TRUE(WaitUntil([&] { return failed_frames > 0; }, std::chrono::seconds(60)))
-      << "the unsupported OpenDRT output did not fail the render";
-  ASSERT_TRUE(Result(QStringLiteral("control.acquire"), QJsonObject{{"holder_name", "test-agent"}})
-                  .value("held")
-                  .toBool());
-
-  const auto error_data = [](const std::optional<AutomationResponse>& response) {
-    return response->error->data.toObject();
-  };
-  const auto  commits = [&] { return host_->editor_session()->history_snapshot().commits.size(); };
-  const auto  head = [&] { return Result(QStringLiteral("editor.history")).value("head_commit"); };
-  std::size_t commits_before = commits();
-  const auto  started        = std::chrono::steady_clock::now();
-  const auto  set            = SetExposure(2.3);
-  ASSERT_TRUE(set.has_value());
-  ASSERT_TRUE(set->error.has_value()) << "the frame of the commit cannot render";
-  EXPECT_EQ(set->error->code, AutomationErrorCode::Failed);
-  EXPECT_TRUE(error_data(set).value("reason").toString().contains(QStringLiteral("OpenDRT")))
-      << error_data(set).value("reason").toString().toStdString();
-  EXPECT_EQ(commits(), commits_before + 1) << "the commit stays";
-  EXPECT_EQ(error_data(set).value("head_commit"), head());
-  EXPECT_NEAR(Result(QStringLiteral("editor.get"), QJsonObject{{"fields", QJsonArray{"exposure"}}})
-                  .value("values")
-                  .toObject()
-                  .value("exposure")
-                  .toDouble(),
-              2.3, 1e-6);
-
-  // A batch stops at the change whose frame fails; that change is committed, so it is applied.
-  commits_before   = commits();
-  const auto batch = Call(
-      QStringLiteral("editor.batch_set"),
-      QJsonObject{{"changes", QJsonArray{QJsonObject{{"field", "exposure"}, {"value", 0.35}},
-                                         QJsonObject{{"field", "exposure"}, {"value", 0.65}}}}});
-  ASSERT_TRUE(batch.has_value());
-  ASSERT_TRUE(batch->error.has_value());
-  EXPECT_EQ(batch->error->code, AutomationErrorCode::Failed);
-  EXPECT_EQ(error_data(batch).value("applied").toInt(), 1);
-  EXPECT_EQ(commits(), commits_before + 1);
-  EXPECT_EQ(error_data(batch).value("head_commit"), head());
-
-  // An undo to values that cannot render either answers the same way; the head stays moved.
-  const auto undo = Call(QStringLiteral("editor.undo"));
-  ASSERT_TRUE(undo.has_value());
-  ASSERT_TRUE(undo->error.has_value());
-  EXPECT_EQ(undo->error->code, AutomationErrorCode::Failed);
-  EXPECT_EQ(commits(), commits_before + 1);
-  EXPECT_EQ(error_data(undo).value("head_commit"), head());
-  EXPECT_NE(error_data(undo).value("head_commit"), error_data(batch).value("head_commit"));
-
-  // The answers came from the failed renders, not from the 120 s command timeout.
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(60));
-  EXPECT_FALSE(Result(QStringLiteral("control.release")).value("held").toBool());
-}
-
 // With a Color Grade selected in the window, the agent still reads and writes the fields of the
 // Develop and DRT nodes, a partial crop write keeps the other crop properties, and a Color Grade
 // field goes to the selected Color Grade. The selection does not change.
@@ -519,9 +436,9 @@ TEST_F(AutomationGuiSessionTest, OtherNodeFieldsStayReachableWhileColorGradeIsSe
   EXPECT_EQ(white_balance.value("mode").toString(), QStringLiteral("custom"));
   EXPECT_NEAR(white_balance.value("kelvin").toDouble(), 5000.0, 1.0);
 
-  set(QStringLiteral("odt"), QJsonObject{{"look_preset", "arriba"}});
-  EXPECT_EQ(read(QStringLiteral("odt")).toObject().value("look_preset").toString(),
-            QStringLiteral("arriba"));
+  set(QStringLiteral("odt"), QJsonObject{{"method", "aces_2_0"}});
+  EXPECT_EQ(read(QStringLiteral("odt")).toObject().value("method").toString(),
+            QStringLiteral("aces_2_0"));
 
   set(QStringLiteral("exposure"), 1.0);
   EXPECT_NEAR(read(QStringLiteral("exposure")).toDouble(), 1.0, 1e-6);

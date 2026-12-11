@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Executor ownership refactor P4: thumbnails render committed pipeline graph snapshots on the
 // ThumbnailService's own batch executors, and semantic generation inputs come from the committed
@@ -28,9 +27,12 @@
 #include <utility>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
+#include "app/browser_preview_render.hpp"
 #include "app/editor_working_document.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "app/pipeline_service.hpp"
+#include "app/preset_preview_image.hpp"
 #include "app/project_service.hpp"
 #include "app/semantic_input_image_service.hpp"
 #include "app/thumbnail_service.hpp"
@@ -50,6 +52,7 @@
 #include "renderer/pipeline_scheduler.hpp"
 #include "renderer/pipeline_task.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
+#include "support/document_transfer_test_support.hpp"
 #include "support/raw_import_pipeline_fixture.hpp"
 #include "support/test_temp_directory.hpp"
 #include "type/type.hpp"
@@ -128,7 +131,7 @@ auto OpenEditor(PipelineMgmtService& pipelines, sl_element_id_t id) -> EditorSta
   editor.id       = id;
   editor.lease    = pipelines.AcquireEditorLease(id);
   editor.working  = std::make_unique<EditorWorkingDocument>(id, editor.lease.document_);
-  editor.executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  editor.executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   return editor;
 }
 
@@ -189,22 +192,7 @@ auto PublishWorkingAsCommitted(PipelineMgmtService& pipelines, const EditorStand
   return snapshot;
 }
 
-auto HasBatchRenderer(PipelineExecutor& executor) -> bool {
-#ifdef HAVE_CUDA
-  if (executor.DebugCudaBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (executor.DebugMetalBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (executor.DebugOpenClBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
+auto HasBatchRenderer([[maybe_unused]] PipelineExecutor& executor) -> bool {
   return false;
 }
 
@@ -262,7 +250,8 @@ TEST_F(ThumbnailCommittedRenderTest, StoredSnapshotEqualsTheDocumentTheEditorLoa
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -285,7 +274,8 @@ TEST_F(ThumbnailCommittedRenderTest, StoredSnapshotIsReusedUntilTheStoredHistory
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -344,7 +334,8 @@ TEST_F(ThumbnailCommittedRenderTest, ThumbnailRendersTheCommittedStateNotUncommi
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -401,7 +392,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnUneditedRawIsTheCameraPrev
     GTEST_SKIP() << "ARW fixtures missing under TEST_IMG_PATH/ci_rawfiles";
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportRawFile(project, pipelines, arw);
   ASSERT_NE(ids.first, 0u);
   ASSERT_FALSE(pipelines->AcquireCommittedSnapshot(ids.first)->Head().has_value());
@@ -424,7 +416,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnEditedRawRendersTheCommitt
     GTEST_SKIP() << "ARW fixtures missing under TEST_IMG_PATH/ci_rawfiles";
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportRawFile(project, pipelines, arw);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -452,7 +445,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputLeavesTheEditorLeaseAndWorking
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
@@ -479,7 +473,8 @@ TEST_F(ThumbnailCommittedRenderTest, SemanticInputLeavesTheEditorLeaseAndWorking
 // An element that is not in the project fails with the real error and no image.
 TEST_F(ThumbnailCommittedRenderTest, SemanticInputOfAnUnknownImageFailsWithTheRealError) {
   ProjectService            project(db_path_, meta_path_);
-  auto                      pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                              test::kDefaultDocumentRenderBackend);
   SemanticInputImageService inputs(project.GetImagePoolService(), pipelines, 256);
   const auto                result = RequestSemanticInput(inputs, 999999u, 999999u);
   EXPECT_EQ(result.status, SemanticInputImageStatus::kError);
@@ -492,7 +487,8 @@ TEST_F(ThumbnailCommittedRenderTest, DiskCacheEntriesAreLabelledWithTheRenderedC
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto       editor     = OpenEditor(*pipelines, ids.first);
@@ -550,12 +546,100 @@ TEST_F(ThumbnailCommittedRenderTest, DiskCacheEntriesAreLabelledWithTheRenderedC
   pipelines->ReleaseEditorLease(ids.first);
 }
 
+// Edit presets plan PS4 (step 3): the Apply Preset dialog renders a preset on a library photo on
+// the thumbnail executors. The preview is the preset applied to the import root with the sensor
+// settings of the active Version; the memory and disk caches of the thumbnails keep their entries.
+TEST_F(ThumbnailCommittedRenderTest, LibraryPreviewRenderDoesNotWriteThumbnailCache) {
+  if (!std::filesystem::exists(LinearDngPath())) {
+    GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
+  const auto     ids       = ImportLinearDng(project, pipelines);
+  ASSERT_NE(ids.first, 0u);
+  const auto  committed = pipelines->AcquireCommittedSnapshot(ids.first);
+  const auto* exposure =
+      committed->Document().PrimaryGrade()->FindAdjustmentByType(type_ids::Exposure());
+  ASSERT_NE(exposure, nullptr);
+  const double stored_ev = exposure->ToJson().at("exposure_ev").get<double>();
+  const auto   package   = test::MakeExposureTransferPackage(stored_ev + 2.0);
+
+  cv::Mat      thumbnail_pixels;
+  cv::Mat      preview_pixels;
+  {
+    ThumbnailService thumbnails(project.GetSleeveService(), project.GetImagePoolService(),
+                                pipelines, project.GetStorage(), project.GetProjectUUID(),
+                                cache_root_);
+    const auto       thumbnail =
+        RequestThumbnail(thumbnails, ids.first, ids.second, ThumbnailResolution::k256);
+    ASSERT_NE(thumbnail.guard, nullptr) << thumbnail.message;
+    thumbnail_pixels = ThumbnailPixels(thumbnail);
+
+    std::promise<ThumbnailPreviewResult> done;
+    auto                                 done_future = done.get_future();
+    std::string                          built_sensor_key;
+    ThumbnailPreviewRequest              request;
+    request.element_id     = ids.first;
+    request.image_id       = ids.second;
+    request.resolution     = ThumbnailResolution::k256;
+    request.build_document = [&](const std::shared_ptr<const PipelineGraphSnapshot>& current) {
+      const auto history = pipelines->LoadHistorySnapshot(ids.first);
+      built_sensor_key   = PresetPreviewSensorKey(current->Document());
+      auto document =
+          BuildPresetPreviewDocument(*history.graph_, *history.root_, current, ids.first, package);
+      auto output_color = BrowserPreviewOutputColor(document->Document());
+      return ThumbnailPreviewDocument{std::move(document), std::move(output_color)};
+    };
+    request.on_complete = [&done](ThumbnailPreviewResult result) {
+      done.set_value(std::move(result));
+    };
+    thumbnails.RenderPreview(std::move(request));
+    ASSERT_EQ(done_future.wait_for(120s), std::future_status::ready);
+    const auto preview = done_future.get();
+    ASSERT_EQ(preview.status, ThumbnailRequestStatus::kReady) << preview.message;
+    ASSERT_NE(preview.pixels, nullptr);
+    preview_pixels = HostPixels(*preview.pixels);
+    EXPECT_EQ(built_sensor_key, PresetPreviewSensorKey(committed->Document()))
+        << "the preview takes the sensor settings of the active Version";
+
+    // The memory entry of the photo is the one of the thumbnail request.
+    const auto again =
+        RequestThumbnail(thumbnails, ids.first, ids.second, ThumbnailResolution::k256);
+    EXPECT_EQ(again.guard, thumbnail.guard);
+    thumbnails.ReleaseThumbnail(ids.first);
+    thumbnails.ReleaseThumbnail(ids.first);
+    thumbnails.FlushDiskCacheMetadata();
+  }  // the destructor waits for the queued disk write of the thumbnail
+
+  ASSERT_FALSE(preview_pixels.empty());
+  EXPECT_EQ(preview_pixels.type(), CV_8UC4);
+  EXPECT_EQ(std::max(preview_pixels.cols, preview_pixels.rows), 256);
+  const double preset_difference = MeanAbsoluteDifference(preview_pixels, thumbnail_pixels);
+  std::cout << "[PS4 pixels] +2 EV preset preview vs the thumbnail, mean absolute difference "
+            << preset_difference << '\n';
+  EXPECT_GT(preset_difference, kDistinctStateDifference) << "the preview must show the preset";
+
+  // A new service reads the disk cache: it has the thumbnail entry only, with the thumbnail.
+  ThumbnailService reopened(project.GetSleeveService(), project.GetImagePoolService(), pipelines,
+                            project.GetStorage(), project.GetProjectUUID(), cache_root_);
+  EXPECT_EQ(reopened.GetDiskCacheStats().total_entries, 1u);
+  const auto hits_before = reopened.GetDiskCacheStats().hit_count;
+  const auto from_disk =
+      ThumbnailPixels(RequestThumbnail(reopened, ids.first, ids.second, ThumbnailResolution::k256));
+  reopened.ReleaseThumbnail(ids.first);
+  EXPECT_EQ(reopened.GetDiskCacheStats().hit_count, hits_before + 1);
+  EXPECT_LT(MeanAbsoluteDifference(from_disk, thumbnail_pixels), kJpegDifference)
+      << "the disk entry of the photo holds the thumbnail, not the preview";
+}
+
 TEST_F(ThumbnailCommittedRenderTest, ThumbnailRendersWhileTheEditorHoldsTheRenderLockOfTheImage) {
   if (!std::filesystem::exists(LinearDngPath())) {
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);
@@ -601,7 +685,8 @@ TEST_F(ThumbnailCommittedRenderTest, EditorFrameLatencyStaysUnchangedWhileThumbn
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   auto editor = OpenEditor(*pipelines, ids.first);

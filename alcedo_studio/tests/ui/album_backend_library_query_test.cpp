@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // One library query path for Inspector filters, search, sort, groups, and pages
 // (album_sort_group_and_import_time_plan.md, Phase 2). Every case loads a persisted multi-photo
@@ -627,6 +626,7 @@ TEST_F(LibraryQueryTests, RevealSelectsTheRootFolderWhenTheCurrentFolderLacksThe
   ASSERT_TRUE(WaitUntil([&]() { return module->PendingRevealFileId() == target; }));
 
   folders->CreateFolder(QStringLiteral("Empty"));
+  ASSERT_TRUE(WaitForFolderTree(*folders));
   uint empty_folder = 0;
   for (const auto& entry : folders->Folders()) {
     const auto map = entry.toMap();

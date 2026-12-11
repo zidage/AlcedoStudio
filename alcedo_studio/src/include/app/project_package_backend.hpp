@@ -1,14 +1,15 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
+#include <QLockFile>
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,7 +38,8 @@ constexpr uint64_t kMaxPackedMetadataBytes = 256ULL * 1024ULL * 1024ULL;
 // 0.10.0 is a destructive cutover: project data stores DNG color profile
 // fingerprints instead of the profile tables, and 0.9.0 or older project
 // metadata is rejected at the versioned read boundary with no migration. 0.11.0 adds the
-// library mark columns; 0.10.0 opens and gains them (see pipeline_history_format.hpp).
+// library mark columns; 0.12.0 adds the mounted folder records. 0.10.0 and 0.11.0 open and gain
+// them (see pipeline_history_format.hpp).
 constexpr std::string_view kProjectFileVersion = ::alcedo::kProjectFileVersion;
 constexpr std::string_view kMinSupportedProjectFileVersion =
     ::alcedo::kMinSupportedProjectFileVersion;
@@ -124,24 +126,43 @@ auto CreateLiveDbSnapshot(const std::shared_ptr<ProjectService>& project,
                           const std::filesystem::path& snapshotPath,
                           QString* errorOut) -> bool;
 
+/// Serialize a package write with other Alcedo processes. The lock lives beside the package.
+auto LockPackedProjectWrite(const std::filesystem::path& packedPath, QString* errorOut)
+    -> std::unique_ptr<QLockFile>;
+/// The package on disk differs from the version used by this project workspace.
+class PackedProjectChanged : public std::runtime_error {
+ public:
+  PackedProjectChanged();
+};
+/// Under the write lock, verify the checksum of the opened package. An empty checksum requires
+/// the destination to be absent. Throws PackedProjectChanged for a different version.
+auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
+                                std::optional<uint64_t> expected, QString* errorOut) -> bool;
+
 /// Writes the package to `<packedPath>.tmp` and renames it to @p packedPath. Both payloads are
 /// copied from their files in 1 MiB chunks, so the memory use does not depend on the database
-/// size. A failure removes the `.tmp` file and leaves @p packedPath as it was.
+/// size. When @p sessionChecksum is supplied, record the checksum after a successful replacement.
+/// A failed write removes its temporary file.
 auto WritePackedProject(const std::filesystem::path& packedPath,
-                        const std::filesystem::path& metaPath,
-                        const std::filesystem::path& dbPath,
-                        QString* errorOut) -> bool;
+                        const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
+                        QString* errorOut, std::optional<uint64_t>* sessionChecksum = nullptr)
+    -> bool;
+/// As WritePackedProject, but verify the session checksum under the same write lock before writing.
+/// Throws PackedProjectChanged if another session has saved a different version.
+auto WritePackedProjectIfCurrent(const std::filesystem::path& packedPath,
+                                 const std::filesystem::path& metaPath,
+                                 const std::filesystem::path& dbPath, QString* errorOut,
+                                 std::optional<uint64_t>& sessionChecksum) -> bool;
 /// Reads the metadata payload of @p packedPath into @p metaBytes and copies the database
 /// payload to @p dbOutPath in 1 MiB chunks, then verifies the checksum. Rejects a header whose
 /// sizes do not add up to the file size. A failure removes @p dbOutPath.
 auto ReadPackedProject(const std::filesystem::path& packedPath, std::string* metaBytes,
                        const std::filesystem::path& dbOutPath, QString* errorOut) -> bool;
 
+/// Unpack a verified package and optionally return the checksum of those same loaded bytes.
 auto UnpackProjectToWorkspace(const std::filesystem::path& packedPath,
-                              const std::filesystem::path& workspaceDir,
-                              const QString& projectName,
-                              std::filesystem::path* dbPathOut,
-                              std::filesystem::path* metaPathOut,
-                              QString* errorOut) -> bool;
+                              const std::filesystem::path& workspaceDir, const QString& projectName,
+                              std::filesystem::path* dbPathOut, std::filesystem::path* metaPathOut,
+                              QString* errorOut, uint64_t* openedChecksum = nullptr) -> bool;
 
 }  // namespace alcedo::project_pack

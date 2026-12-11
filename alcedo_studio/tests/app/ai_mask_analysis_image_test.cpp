@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM4 plan S2 to S4: the render request of the AI Mask analysis image and the conversion of its
 // display output to the RGB8 input of the segmentation session.

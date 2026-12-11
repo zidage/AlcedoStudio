@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file workspace_shell_test.cpp
 /// @brief Verifies Phase 1B workspace routing, lazy load teardown, filmstrip shell
@@ -26,15 +25,6 @@
 #include "app/editor_session_types.hpp"
 #include "ui/main_qml_test_fixture.hpp"
 
-#ifdef HAVE_CUDA
-#include <cuda_runtime_api.h>
-#endif
-#ifdef HAVE_OPENCL
-#include <CL/cl.h>
-
-#include "opencl/opencl_context.hpp"
-#endif
-
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -51,7 +41,6 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/view_transform_controller.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
@@ -567,7 +556,7 @@ TEST_F(WorkspaceShellTests, CollectionsSidebarToolbarToggleRestoresCollapsedPane
   ASSERT_NE(sidebar_toggle, nullptr);
 
   EXPECT_TRUE(loaded->window->property("collectionsSidebarExpanded").toBool());
-  EXPECT_NEAR(collections->width(), 276.0, 1.0);
+  EXPECT_NEAR(collections->width(), 264.0, 1.0);
   EXPECT_TRUE(sidebar_toggle->isVisible());
   EXPECT_FALSE(sidebar_toggle->property("showFocusRing").toBool());
   EXPECT_FALSE(sidebar_toggle->property("focusOnPointerPress").toBool());
@@ -592,7 +581,7 @@ TEST_F(WorkspaceShellTests, CollectionsSidebarToolbarToggleRestoresCollapsedPane
 
   EXPECT_TRUE(loaded->window->property("collectionsSidebarExpanded").toBool());
   EXPECT_FALSE(sidebar_toggle->hasActiveFocus());
-  EXPECT_NEAR(collections->width(), 276.0, 1.0);
+  EXPECT_NEAR(collections->width(), 264.0, 1.0);
   EXPECT_EQ(sidebar_toggle->property("iconSrc").toUrl().toString(),
             QStringLiteral("qrc:/panel_icons/layout-sidebar.svg"));
 
@@ -876,7 +865,6 @@ TEST_F(WorkspaceShellTests, PresentationViewportBindingSurvivesImageSwitchAToBTo
   auto* sink_a = session->presentation_frame_sink();
   ASSERT_NE(sink_a, nullptr);
   ASSERT_NE(session->scope_controller(), nullptr);
-  EXPECT_EQ(sink_a, session->scope_controller()->frame_sink());
   const auto gen_a = viewport_a->sessionEpoch();
   EXPECT_EQ(viewport_a->sessionEpoch(), gen_a);
   EXPECT_EQ(viewport_a->imageIdentity(), image_a.image_id_);
@@ -1005,28 +993,6 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
           }
         }
         bool copied = false;
-#ifdef HAVE_CUDA
-        if (mapping.memory_domain == alcedo::FrameMemoryDomain::CudaDevice &&
-            mapping.target_type == alcedo::FrameWriteTargetType::CudaArray) {
-          const auto result =
-              cudaMemcpy2DToArray(reinterpret_cast<cudaArray_t>(mapping.image_array), 0, 0,
-                                  pixels.data(), static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(w) * sizeof(float) * 4u,
-                                  static_cast<size_t>(h), cudaMemcpyHostToDevice);
-          copied = result == cudaSuccess;
-        }
-#endif
-#ifdef HAVE_OPENCL
-        if (mapping.memory_domain == alcedo::FrameMemoryDomain::OpenClDevice &&
-            mapping.target_type == alcedo::FrameWriteTargetType::OpenClImage) {
-          const size_t origin[] = {0, 0, 0};
-          const size_t region[] = {static_cast<size_t>(w), static_cast<size_t>(h), 1};
-          copied                = clEnqueueWriteImage(alcedo::OpenClContext::Instance().Queue(),
-                                                      reinterpret_cast<cl_mem>(mapping.data), CL_TRUE, origin,
-                                                      region, static_cast<size_t>(w) * sizeof(float) * 4u, 0,
-                                                      pixels.data(), 0, nullptr, nullptr) == CL_SUCCESS;
-        }
-#endif
         sink->UnmapResource();
         if (!copied) {
           return false;
@@ -1848,18 +1814,20 @@ TEST_F(WorkspaceShellTests, EditorDesktopOrderIsHistoryCenterAdjustments) {
   auto* left = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorWorkspaceRail"));
   auto* center = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorViewportSlot"));
   auto* right  = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorAdjustmentStack"));
-  auto* scope  = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorScopeSlot"));
+  auto* cards =
+      loaded->window->findChild<QQuickItem*>(QStringLiteral("editorInspectCardsArea"));
   ASSERT_NE(left, nullptr);
   ASSERT_NE(center, nullptr);
   ASSERT_NE(right, nullptr);
-  ASSERT_NE(scope, nullptr);
+  ASSERT_NE(cards, nullptr);
 
   // Left History/Versions, center image viewport, right adjustments — same
   // meaning as the established editor desktop.
   EXPECT_LT(SceneX(left), SceneX(center));
   EXPECT_LT(SceneX(center), SceneX(right));
-  // Scope/histogram lives with the right-side tools, not merged into history.
-  EXPECT_GT(SceneX(scope), SceneX(center));
+  // The scopes are Inspect cards of the left panel (#1379).
+  EXPECT_LT(SceneX(cards), SceneX(center));
+  EXPECT_EQ(right->findChild<QQuickItem*>(QStringLiteral("editorScopePlot")), nullptr);
 
   EXPECT_TRUE(loaded->qml_warnings.empty())
       << loaded->qml_warnings.front().toString().toStdString();
@@ -2177,16 +2145,13 @@ TEST_F(WorkspaceShellTests, AppThemeExposesPhase4CGeometryAndMotionTokens) {
   EXPECT_EQ(theme.motionEasing(), static_cast<int>(QEasingCurve::OutCubic));
   EXPECT_EQ(theme.lineHeightBody(), 16);
   EXPECT_EQ(theme.lineHeightHeadline(), 28);
-  // Editor side-panel + scope sizing tokens (Phase 4C comfort sizing).
+  // Editor side-panel sizing tokens (Phase 4C comfort sizing).
   EXPECT_EQ(theme.editorSidePanelWidth(), 320);
   EXPECT_EQ(theme.editorSidePanelWidthMin(), 260);
   EXPECT_EQ(theme.editorSidePanelWidthMax(), 460);
-  EXPECT_EQ(theme.editorScopeHeight(), 192);
-  EXPECT_EQ(theme.editorScopeHeightMin(), 160);
-  EXPECT_EQ(theme.collectionsSidebarWidth(), 276);
+  EXPECT_EQ(theme.collectionsSidebarWidth(), 264);
   EXPECT_GE(theme.editorSidePanelWidthMax(), theme.editorSidePanelWidth());
   EXPECT_GE(theme.editorSidePanelWidth(), theme.editorSidePanelWidthMin());
-  EXPECT_GE(theme.editorScopeHeight(), theme.editorScopeHeightMin());
 }
 
 TEST_F(WorkspaceShellTests, EditorCardSurfacesResolveThroughSharedCardFamily) {

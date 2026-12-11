@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file shortcut_registration.cpp
 /// @brief Built-in shortcut command table: ids, labels, scopes, defaults.
@@ -67,6 +66,24 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   add(shortcut_id::kEditorRedo, "Redo", {Chord(Qt::Key_R, Qt::ControlModifier)});
   add(shortcut_id::kEditorSaveCurrentImage, "Save current image",
       {Chord(Qt::Key_S, Qt::ControlModifier)});
+  // Rating of the open photo (#1321): the bare digits, as in the Library (#1240). The viewport
+  // zoom takes Ctrl+1 and Home.
+  add(shortcut_id::kEditorClearRating, "Clear rating", {Chord(Qt::Key_0)});
+  add(shortcut_id::kEditorRate1, "Rate 1 star", {Chord(Qt::Key_1)});
+  add(shortcut_id::kEditorRate2, "Rate 2 stars", {Chord(Qt::Key_2)});
+  add(shortcut_id::kEditorRate3, "Rate 3 stars", {Chord(Qt::Key_3)});
+  add(shortcut_id::kEditorRate4, "Rate 4 stars", {Chord(Qt::Key_4)});
+  add(shortcut_id::kEditorRate5, "Rate 5 stars", {Chord(Qt::Key_5)});
+  // The color probe (#1388): P pins the live sample, Shift+P removes the pins, Alt+P turns the
+  // probe off and on (#1404).
+  add(shortcut_id::kEditorPinColorSample, "Pin color sample", {Chord(Qt::Key_P)});
+  add(shortcut_id::kEditorClearColorSamples, "Remove color sample pins",
+      {Chord(Qt::Key_P, Qt::ShiftModifier)});
+  add(shortcut_id::kEditorToggleColorProbe, "Turn color probe on or off",
+      {Chord(Qt::Key_P, Qt::AltModifier)});
+  // The white balance eyedropper of the shown page (#1458): W arms and disarms it. W had no
+  // binding in any scope.
+  add(shortcut_id::kEditorWhiteBalanceEyedropper, "White balance eyedropper", {Chord(Qt::Key_W)});
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {

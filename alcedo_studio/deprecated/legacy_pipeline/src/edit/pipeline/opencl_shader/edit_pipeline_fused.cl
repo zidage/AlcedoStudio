@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 static inline float4 opencl_fused_pre_hs(float4 px, __global const OpenClFusedParams* params) {
   px = opencl_tows_op(px, params);

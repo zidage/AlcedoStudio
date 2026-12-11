@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -28,7 +27,7 @@ void NoteRenderE2eWorkerStart(std::uint64_t request_id);
 void NoteRenderE2eSinkSubmit(std::uint64_t request_id);
 
 /// Producer finished GPU/host write and handed the frame to the present queue
-/// (NotifyFrameReady / SubmitMetalFrame). Covers pipeline + pool wait after
+/// (NotifyFrameReady). Covers pipeline + pool wait after
 /// schedule.
 void NoteRenderE2eProducerReady(std::uint64_t request_id);
 

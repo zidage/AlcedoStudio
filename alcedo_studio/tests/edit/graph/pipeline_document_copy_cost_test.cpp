@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Cost measurements for the executor ownership refactor
 // (docs/refactor/2026-09-27-executor-ownership-refactor-plan.md, phase P0).

@@ -1,8 +1,7 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 
-// Neutral responses of ACES 2.0 and OpenDRT and their inverse tables
+// Neutral responses of ACES 2.0 and ALDRT and their inverse tables
 // (dcp_profile_tone_curve_study.md, section 6.1, phase T1), the highlight shoulder (section 6.6),
 // and the CIEDE2000 record of sections 8 and 11 against an SDK-style rendering of the same curve:
 // the profile tone stage of T2 (archived by #911) and the RGB curve that #911 imports in its place.
@@ -28,6 +27,8 @@
 #include "edit/runtime/aces2_reference_math.h"
 #include "edit/runtime/dng_profile_gpu_data.hpp"
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
+#include "edit/runtime/drt/aldrt_runtime.hpp"
+#include "edit/runtime/drt/drt_output_resolver.hpp"
 #include "edit/runtime/profile_tone_curve_import.hpp"
 #include "image/dng_tone_curve.hpp"
 
@@ -36,10 +37,10 @@ namespace {
 
 using Rgb = std::array<float, 3>;
 
-constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::OpenDrt};
+constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::Aldrt};
 
 auto                               MethodName(DrtMethod method) -> const char* {
-  return method == DrtMethod::Aces20 ? "ACES 2.0" : "OpenDRT";
+  return method == DrtMethod::Aces20 ? "ACES 2.0" : "ALDRT";
 }
 
 /// A camera-like curve: 128 points of a power curve with a shoulder, 0.444 at scene 0.18, near
@@ -59,11 +60,8 @@ TEST(ProfileToneReferenceTest, NeutralResponsesRenderMidGreyAndReachThePeak) {
   // ACES 2.0 SDR renders scene 0.18 at 10 nits (OpenColorIO ToneScaleParams, study section 3.1).
   EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20)->Forward(0.18f), 0.100f,
               1.5e-3f);
-  // OpenDRT places its 10 nit display grey with the contrast tn_con = 1.66, and the default
-  // Rec.709 gamma 2.2 encoding renders with the average surround, power ts_p = 1.66 / 1.1. The
-  // lower power lifts scene 0.18 to 0.1 ^ (1 / 1.1) before the toe: 12.4 nits.
-  EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::OpenDrt)->Forward(0.18f), 0.1237f,
-              1e-3f);
+  // ALDRT renders scene 0.18 at its mid grey output 0.10.
+  EXPECT_NEAR(ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt)->Forward(0.18f), 0.100f, 1e-6f);
   for (const auto method : kMethods) {
     const auto response = ProfileToneNeutralResponse::Resolve(method);
     EXPECT_NEAR(response->Forward(response->SceneAtPeak()), 1.0f, 1e-5f) << MethodName(method);
@@ -134,9 +132,44 @@ TEST(ProfileToneReferenceTest, HighlightShoulderKeepsTheCurveBelowTheKneeAndStay
 TEST(ProfileToneReferenceTest, ResolveBuildsEachMethodOnceAndRejectsFilmPrint) {
   EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20),
             ProfileToneNeutralResponse::Resolve(DrtMethod::Aces20));
-  EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::OpenDrt)->Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt)->Method(), DrtMethod::Aldrt);
+  // The value 1 was the method of a document made before ALDRT; no method has it.
+  EXPECT_THROW((void)ProfileToneNeutralResponse::Resolve(static_cast<DrtMethod>(1)),
+               std::invalid_argument);
   EXPECT_THROW((void)ProfileToneNeutralResponse::Resolve(DrtMethod::FilmPrint),
                std::invalid_argument);
+}
+
+TEST(ProfileToneReferenceTest, ProfileToneNeutralResponseResolvesAldrt) {
+  const auto response = ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt);
+  ASSERT_EQ(response, ProfileToneNeutralResponse::Resolve(DrtMethod::Aldrt));
+  EXPECT_EQ(response->Method(), DrtMethod::Aldrt);
+  // The ALDRT defaults on the SDR reference display.
+  DrtPayload payload;
+  payload.method = DrtMethod::Aldrt;
+  ColorUtils::TO_OUTPUT_Params resolved;
+  std::string                  error;
+  ASSERT_TRUE(DrtOutputResolver::Resolve(payload, nullptr, &resolved, &error)) << error;
+  const auto& runtime = resolved.aldrt_params_;
+  // Forward is the neutral of the host reference: mid grey goes to 0.10.
+  EXPECT_NEAR(response->Forward(0.18f), 0.10f, 1e-6f);
+  for (float stop = -10.0f; stop <= 10.0f; stop += 0.5f) {
+    const float  scene = 0.18f * std::exp2(stop);
+    const double pixel = aldrt::RenderPixel(runtime, {scene, scene, scene})[1];
+    EXPECT_NEAR(response->Forward(scene), pixel, 1e-6 * std::max(pixel, 1e-3)) << stop;
+  }
+  // The inverse table is the closed form inverse below the peak; the peak, the asymptote of the
+  // curve, holds the largest scene value of ACEScc.
+  const auto table = response->InverseTable();
+  EXPECT_EQ(table.front(), 0.0f);
+  EXPECT_EQ(response->SceneAtBlack(), 0.0f);
+  EXPECT_EQ(response->SceneAtPeak(), 65504.0f);
+  EXPECT_EQ(table.back(), 65504.0f);
+  for (std::size_t i = 1; i < table.size(); ++i) {
+    ASSERT_GT(table[i], table[i - 1]) << i;
+  }
+  EXPECT_NEAR(response->Inverse(0.10f) / 0.18f, 1.0f, 1e-4f);
+  EXPECT_NEAR(response->Forward(response->Inverse(0.5f)), 0.5f, 1e-4f);
 }
 
 // ---------------------------------------------------------------------------------------------

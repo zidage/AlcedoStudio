@@ -53,16 +53,16 @@ ColumnLayout {
         { subject: qsTr("Neural demosaicing"), links: [
             { name: "mgharbi/demosaicnet", url: "https://github.com/mgharbi/demosaicnet" },
             { name: "Gharbi et al., 2016", url: "https://groups.csail.mit.edu/graphics/demosaicnet/" } ] },
-        { subject: qsTr("Inpaint-opposed highlight reconstruction"), links: [
-            { name: "darktable",
-              url: "https://github.com/darktable-org/darktable/blob/master/src/iop/hlreconstruct/opposed.c" },
-            { name: "RawTherapee",
-              url: "https://github.com/RawTherapee/RawTherapee/blob/dev/rtengine/hilite_recon.cc" } ] },
-        { subject: qsTr("RCD demosaicing"), links: [
-            { name: "LuisSR/RCD-Demosaicing", url: "https://github.com/LuisSR/RCD-Demosaicing" } ] },
-        { subject: qsTr("OpenDRT"), links: [
-            { name: "jedypod/open-display-transform",
-              url: "https://github.com/jedypod/open-display-transform" } ] },
+        { subject: qsTr("Highlight reconstruction"), links: [
+            { name: "Zhang and Brainard, 2004", detail: "JOSA A",
+              url: "https://doi.org/10.1364/JOSAA.21.002301" } ] },
+        { subject: qsTr("ALDRT display transform"), links: [
+            { name: "Naka and Rushton, 1966", detail: "J. Physiol.",
+              url: "https://doi.org/10.1113/jphysiol.1966.sp008001" },
+            { name: "ITU-R BT.2390", url: "https://www.itu.int/pub/R-REP-BT.2390" },
+            { name: "ITU-R BT.2408", url: "https://www.itu.int/pub/R-REP-BT.2408" },
+            { name: "ACES Reference Gamut Compression",
+              url: "https://github.com/aces-aswf/aces-core" } ] },
         { subject: qsTr("ACES 2.0 output transforms"), links: [
             { name: "aces-aswf/aces-core", url: "https://github.com/aces-aswf/aces-core" } ] },
         { subject: qsTr("Film grain"), links: [
@@ -74,7 +74,6 @@ ColumnLayout {
     readonly property var components: [
         { subject: qsTr("RAW decoding"), links: [ { name: "LibRaw", url: "https://www.libraw.org/" } ] },
         { subject: qsTr("Lens correction"), links: [ { name: "Lensfun", url: "https://lensfun.github.io/" } ] },
-        { subject: qsTr("Metadata"), links: [ { name: "Exiv2", url: "https://exiv2.org/" } ] },
         { subject: qsTr("Image IO"), links: [
             { name: "OpenImageIO", url: "https://github.com/AcademySoftwareFoundation/OpenImageIO" },
             { name: "OpenCV", url: "https://opencv.org/" } ] },
@@ -158,7 +157,7 @@ ColumnLayout {
                     MetaKey { text: qsTr("License") }
                     MetaValue {
                         objectName: "aboutLicenseLabel"
-                        text: qsTr("GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.")
+                        text: qsTr("Apache License, Version 2.0")
                     }
                 }
 
@@ -395,16 +394,15 @@ ColumnLayout {
 
         ListElement { name: "ACES core (Academy)"; license: "Academy ACES terms" }
         ListElement { name: "ACES Looks (Pekka Riikonen)"; license: "BSD-style" }
-        ListElement { name: "darktable"; license: "GPL-3.0" }
         ListElement { name: "DuckDB"; license: "MIT" }
         ListElement { name: "easy_profiler"; license: "MIT" }
         ListElement { name: "ed25519 (Orson Peters)"; license: "Zlib" }
         ListElement { name: "Eigen"; license: "MPL-2.0" }
-        ListElement { name: "Exiv2"; license: "GPL-2.0+" }
+        ListElement { name: "ExifTool (Nikon lens IDs)"; license: "Artistic-1.0-Perl" }
         ListElement { name: "glad"; license: "MIT" }
         ListElement { name: "GoogleTest"; license: "BSD-3-Clause" }
         ListElement { name: "Google Highway"; license: "Apache-2.0 OR BSD-3-Clause" }
-        ListElement { name: "Lensfun"; license: "GPL-3.0 / LGPL-3.0" }
+        ListElement { name: "Lensfun"; license: "LGPL-3.0" }
         ListElement { name: "Lensfun data"; license: "CC-BY-SA-3.0" }
         ListElement { name: "LibRaw"; license: "CDDL-1.0 / LGPL-2.1" }
         ListElement { name: "Little-CMS (lcms2)"; license: "MIT" }
@@ -414,8 +412,6 @@ ColumnLayout {
         ListElement { name: "OpenCV"; license: "Apache-2.0" }
         ListElement { name: "OpenImageIO"; license: "Apache-2.0" }
         ListElement { name: "Qt"; license: "LGPL-2.1 / LGPL-3.0" }
-        ListElement { name: "RawTherapee"; license: "GPL-3.0" }
-        ListElement { name: "RCD-Demosaicing (LuisSR)"; license: "GPL-3.0" }
         ListElement { name: "stduuid"; license: "MIT" }
         ListElement { name: "utfcpp"; license: "Boost Software License 1.0" }
         ListElement { name: "uuid_v4 (Crashoz)"; license: "MIT" }
