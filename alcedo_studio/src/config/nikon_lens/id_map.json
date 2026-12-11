@@ -1,11 +1,12 @@
 {
   "meta": {
     "sources": [
-      "ExifTool 13.66 lib/Image/ExifTool/Nikon.pm"
+      "ExifTool 13.66 lib/Image/ExifTool/Nikon.pm",
+      "RAW file lens IDs scripts/nikon_lens_ids_from_files.json"
     ],
     "generated_by": "scripts/build_nikon_lens_id_map.py",
     "hex_entries": 612,
-    "numeric_entries": 50
+    "numeric_entries": 51
   },
   "hex_id_map": {
     "00 00 00 00 00 00 00 01": "Manual Lens No CPU",
@@ -671,6 +672,7 @@
     "2305": "Laowa FFII 10mm F2.8 C&D Dreamer",
     "32768": "Nikkor Z 400mm f/2.8 TC VR S TC-1.4x",
     "32769": "Nikkor Z 600mm f/4 TC VR S TC-1.4x",
-    "32770": "Nikkor Z 120-300mm f/2.8 TC VR S TC-1.4x"
+    "32770": "Nikkor Z 120-300mm f/2.8 TC VR S TC-1.4x",
+    "57346": "Tamron 35-150mm F/2-2.8 Di III VXD A058Z"
   }
 }
