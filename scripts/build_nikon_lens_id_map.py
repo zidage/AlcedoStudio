@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Nikon lens id map JSON from the ExifTool Nikon lens tables.
+"""Build the Nikon lens id map JSON from the ExifTool Nikon lens tables and RAW file lens IDs.
 
 Nikon RAW files do not store a lens name for most lenses. LibRaw reports the lens identity as
 numbers, and the metadata extractor turns these numbers into the name that Lensfun matches:
@@ -9,9 +9,16 @@ numbers, and the metadata extractor turns these numbers into the name that Lensf
 - Native Z-mount lenses: the 16-bit LensID of the new LensData. ExifTool lists these IDs in the
   PrintConv of the LensData 0x30 'LensID' tag.
 
-ExifTool is the only source. Get Nikon.pm of a release from https://github.com/exiftool/exiftool
-(tag = release number); https://exiftool.org/TagNames/Nikon.html shows the same tables. ExifTool
-is distributed under the same terms as Perl; the table is used under the Artistic License.
+Sources:
+
+1. ExifTool (--exiftool-nikon-pm). Get Nikon.pm of a release from
+   https://github.com/exiftool/exiftool (tag = release number);
+   https://exiftool.org/TagNames/Nikon.html shows the same tables. ExifTool is distributed under
+   the same terms as Perl; the table is used under the Artistic License.
+2. RAW files of a known lens (--file-lens-ids, scripts/nikon_lens_ids_from_files.json), for
+   Z-mount IDs that ExifTool does not list. An entry records the LensID that a RAW file stores
+   and the EXIF LensModel of the same file, which names the lens. The name of the entry comes from
+   that LensModel. An ID that ExifTool also lists keeps the ExifTool name.
 """
 
 from __future__ import annotations
@@ -79,12 +86,33 @@ def read_exiftool_tables(nikon_pm: Path) -> tuple[dict[str, str], dict[str, str]
     return hex_names, z_names
 
 
+def read_file_lens_ids(path: Path) -> dict[str, str]:
+    """Z-mount lens names by ID from the RAW file lens ID list."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    names: dict[str, str] = {}
+    for entry in payload["numeric_id_map"]:
+        lens_id = int(entry["id"])
+        if not 0 < lens_id <= 0xFFFF:
+            raise SystemExit(f"Z-mount lens ID out of the 16-bit range in {path}: {lens_id}")
+        for field in ("name", "camera", "exif_lens_model", "reported_in"):
+            if not str(entry.get(field, "")).strip():
+                raise SystemExit(f"Lens ID {lens_id} in {path} has no '{field}'")
+        merge_name(names, str(lens_id), entry["name"])
+    return names
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--exiftool-nikon-pm", type=Path, required=True,
                         help="ExifTool lib/Image/ExifTool/Nikon.pm.")
     parser.add_argument("--exiftool-version", required=True,
                         help="ExifTool release of the Nikon.pm file, for example 13.59.")
+    parser.add_argument(
+        "--file-lens-ids",
+        type=Path,
+        default=Path("scripts/nikon_lens_ids_from_files.json"),
+        help="Z-mount lens IDs read from RAW files of a known lens.",
+    )
     parser.add_argument(
         "--output",
         type=Path,
@@ -98,7 +126,14 @@ def main() -> int:
     args = parse_args()
     hex_names, z_names = read_exiftool_tables(args.exiftool_nikon_pm)
 
-    sources = [f"ExifTool {args.exiftool_version} lib/Image/ExifTool/Nikon.pm"]
+    file_names = read_file_lens_ids(args.file_lens_ids)
+    for lens_id, name in file_names.items():
+        z_names.setdefault(lens_id, name)
+
+    sources = [
+        f"ExifTool {args.exiftool_version} lib/Image/ExifTool/Nikon.pm",
+        f"RAW file lens IDs {args.file_lens_ids.as_posix()}",
+    ]
 
     payload = {
         "meta": {

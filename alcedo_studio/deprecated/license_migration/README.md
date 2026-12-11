@@ -181,7 +181,7 @@ Shared files with cut parts (the files stay; the named parts are removed):
 
 Upstream: [Exiv2](https://github.com/Exiv2/exiv2) `src/nikonmn_int.cpp` (table `nikonZMountLensId`, revision `8c7eaff2`), GPL-2.0-or-later.
 
-`config/nikon_lens/id_map.json` names the lens of a Nikon RAW file from its lens ID. Six of its Z-mount IDs came from the Exiv2 table, because ExifTool did not list them. They are removed and are not distributed any more (#1443). The other entries come from ExifTool 13.66 (`THIRD_PARTY_NOTICE.txt`, item 35); ExifTool 13.66 does not list these six IDs either, so a file with one of these lenses has no lens name from the ID table. The application does not link Exiv2 any more: the own reader `ReadFileMetadata` (`image/file_metadata.hpp`) reads the EXIF and XMP.
+`config/nikon_lens/id_map.json` names the lens of a Nikon RAW file from its lens ID. Six of its Z-mount IDs came from the Exiv2 table, because ExifTool did not list them. They are removed and are not distributed any more (#1443). The other entries come from ExifTool 13.66 (`THIRD_PARTY_NOTICE.txt`, item 35); ExifTool 13.66 does not list these six IDs either, so a file with one of these lenses has no lens name from the ID table. The ID 57346 is in the map again, read from a Nikon Z6 III NEF of the Tamron 35-150mm F/2-2.8 Di III VXD A058Z (#1479): `scripts/nikon_lens_ids_from_files.json` records the lens ID and the EXIF LensModel of that file, and its name is that LensModel. The application does not link Exiv2 any more: the own reader `ReadFileMetadata` (`image/file_metadata.hpp`) reads the EXIF and XMP.
 
 The paths of this section are relative to the repository root. Source revision of the cut parts: `fbd44417b`.
 

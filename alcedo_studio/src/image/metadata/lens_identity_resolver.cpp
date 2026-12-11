@@ -11,6 +11,7 @@
 
 namespace alcedo {
 namespace {
+using metadata_detail::ContainsCaseInsensitive;
 using metadata_detail::IsNikonCamera;
 using metadata_detail::ResolveNikonLensModel;
 using metadata_detail::TrimAscii;
@@ -28,6 +29,12 @@ auto               ExifText(const ExifData& exif_data, ExifIfd ifd, uint16_t tag
     return {};
   }
   return TrimAscii(entry->Text());
+}
+
+/// True when the lens name @p model names a Nikon lens: "NIKKOR Z 24-70mm f/4 S",
+/// "AF-S DX Nikkor 18-55mm f/3.5-5.6G VR", or the "Nikon LensID" name of an unknown lens ID.
+auto NamesNikonLens(const std::string& model) -> bool {
+  return ContainsCaseInsensitive(model, "nikkor") || ContainsCaseInsensitive(model, "nikon");
 }
 
 /// Fill each name of @p lens that is still empty from the EXIF sources.
@@ -61,11 +68,14 @@ auto LensIdentityResolver::FromLibRaw(const LibRaw& raw_processor) -> LensIdenti
   const std::string camera_make  = TrimAscii(raw_processor.imgdata.idata.make);
   const std::string camera_model = TrimAscii(raw_processor.imgdata.idata.model);
   if (IsNikonCamera(camera_make, camera_model)) {
-    if (lens.make.empty()) {
-      lens.make = "Nikon";
-    }
     if (lens.model.empty()) {
       lens.model = ResolveNikonLensModel(lens_info);
+    }
+    // Nikon writes no LensMake. "Nikon" is the make only of a lens whose name says Nikon: a
+    // third-party lens such as "TAMRON 35-150mm F/2-2.8 Di III VXD A058Z" keeps no make, because
+    // Lensfun rejects every profile whose maker differs from the make (#1479).
+    if (lens.make.empty() && NamesNikonLens(lens.model)) {
+      lens.make = "Nikon";
     }
   }
   return lens;
