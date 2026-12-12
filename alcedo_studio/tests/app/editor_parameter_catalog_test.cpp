@@ -671,6 +671,27 @@ TEST(EditorParameterCatalogTest, CropPresetWriteRequiresIdentifierInsteadOfDispl
   EXPECT_NE(error.find("crop_rotate.aspect_preset must be one of:"), std::string::npos);
 }
 
+TEST(EditorParameterCatalogTest, SavedImaxCropsKeepTheirFramesThroughTheCatalog) {
+  const EditorParameterSource source{4096, 4096};
+  for (const auto& [preset, crop_width] :
+       {std::pair{"ratio_1_43_1_70mm_imax", 572}, std::pair{"ratio_1_9_1_imax", 760}}) {
+    SCOPED_TRACE(preset);
+    constexpr double kCropHeight = 400.0;
+    const auto       current =
+        CropProjection(0.125, 0.25, static_cast<double>(crop_width) / source.width,
+                       kCropHeight / source.height, 0.0, preset, crop_width / kCropHeight, 1.0);
+    std::string error;
+    const auto  ui = EditorParameterCatalog::ToUiValue("crop_rotate", current, &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("aspect_preset"), preset);
+
+    const auto model =
+        EditorParameterCatalog::ToModelJson("crop_rotate", *ui, current, source, &error);
+    ASSERT_TRUE(model.has_value()) << error;
+    EXPECT_EQ(*model, current);
+  }
+}
+
 TEST(EditorParameterCatalogTest, CompleteCropValueConstrainsForTheChangedValueOnly) {
   // editor.get -> change the angle -> editor.set with the complete value: the locked 16:9 frame
   // keeps its rectangle, because only the rotation changed.
