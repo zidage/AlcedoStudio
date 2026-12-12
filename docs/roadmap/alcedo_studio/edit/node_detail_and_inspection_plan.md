@@ -8,7 +8,9 @@ This standalone plan extends that scope. See the [Vulkan plan](vulkan_only_backe
 and the [editor render plan](../ui/editor_render_path_simplification_plan.md).
 Phases 1–3 have implementation evidence for Sharpen
 ([#1492](https://github.com/zidage/AlcedoStudio/issues/1492), 2026-12-12), phase 4 for Clarity
-([#1493](https://github.com/zidage/AlcedoStudio/issues/1493), 2026-12-12). Phases 5–7 have none.
+([#1493](https://github.com/zidage/AlcedoStudio/issues/1493), 2026-12-12), phase 5 for the
+catalog ([#1494](https://github.com/zidage/AlcedoStudio/issues/1494), 2026-12-12). The sliders of
+phase 5 and phases 6–7 have none.
 
 ## GitHub work order
 
@@ -429,7 +431,62 @@ on the base.
 
 - [ ] EditorParameterCatalogTest, EditorAdjustmentPipelineTest and AdjustmentTransferServiceTest
       check bounds, reset, copy, paste, old aliases and independent edits across two nodes.
-      Check undo and redo after switching nodes. Record 5 pending.
+      Check undo and redo after switching nodes. Record 5 below, catalog only.
+
+Record 5, catalog, 2026-12-12, commit 422f76d89 on feature/grade-detail-catalog (#1494):
+22 files, 1457 lines added and 180 removed.
+
+- Changed from the plan: one scalar field for each value instead of one field for each
+  adjustment, as the ALDRT values do. The DRT/Post fields are `clarity`, `clarity_scale`,
+  `clarity_midtone_emphasis`, `clarity_edge_protection`, `sharpen`, `sharpen_radius`,
+  `sharpen_threshold`, `sharpen_detail` and `sharpen_edge_masking`; the Color Grade fields are the
+  same nine with the prefix `grade_`. Each slider then uses the existing scalar model, its drag
+  grouping and its reset, and each value has its own history row. `editor.set sharpen <n>` and
+  `clarity <n>` keep their scalar form. kEditorDetailFields in app/editor_detail_fields.hpp is
+  the single source of the keys, owners, Model keys, ranges and labels.
+- Catalog: the DRT/Post values are on panel `post`, the Grade values on panel `detail`. The UI
+  value is the Model value. The ranges are the clamp ranges of the Models; only the Sharpen
+  amount differs by owner (0 to 100 for DRT/Post, −100 to 100 for a Grade).
+- Write: a field write is the update of its adjustment (ClarityUpdate, new in the write variant,
+  or SharpenUpdate) or the scalar of its slider. The values it does not give stay. A value
+  outside the range, an unknown key, two aliases of one value, an empty write, a Model of the
+  other adjustment and a target of the other owner are rejected before any Model changes.
+  `offset`, the `sharpen` wrapper and `value` still write.
+- History: a complete value reads a value that the Model omits at its default as that default.
+  Before this change, undo of an edit of detail, edge masking, scale, midtone emphasis or edge
+  protection kept the edited value, because the stored side had no key for it.
+- Owner: CompleteSelectedNodeParameterTarget gives a Grade field the selected grade and a DRT/Post
+  field the DRT node from any Color Grade or DRT selection. A Develop or DRT selection has no
+  Grade field. The panel write path does not redirect to the primary grade; the automation path
+  keeps its rule for Grade fields (the selected grade, else the primary grade).
+- Projection: each field is `{"<Model key>": value}`. The DRT/Post Sharpen amount was the nested
+  `sharpen.offset`; it is `amount` now, and the history row of Sharpen, which read
+  `sharpen.offset` and showed no value, reads `amount`.
+- Omitted: the sliders and EditorDetailControls.qml
+  ([#1495](https://github.com/zidage/AlcedoStudio/issues/1495)), and a build of alcedo_main.
+- Tests: EditorDetailFieldsTest (9 cases, named for the plan's EditorAdjustmentPipelineTest and
+  AdjustmentTransferServiceTest checks): ranges and defaults of all 18 fields with the
+  rejection of one step outside, independent edits of two grades, DRT/Post writes from a grade
+  selection, projection after switching nodes, rejected writes without mutation, old keys,
+  reset to the unedited JSON, undo and redo of five edits across three nodes, paste of every
+  value, and the document of build abdb000c8 opened, edited and reopened. EditorParameterCatalogTest,
+  EditorPanelProjectionTest, EditorAdjustmentModelTest and EditorHistoryCommitPresentationTest
+  follow the new forms.
+- Commands: `cmd /c scripts\msvc_env.cmd --build build/debug --parallel 4 --target
+  EditorDetailFieldsTest EditorParameterCatalogTest EditorPanelProjectionTest
+  EditorPipelineCommandServiceTest EditorAdjustmentContextTest EditorAdjustmentPipelineTest
+  PipelineHistoryApplierTest DocumentTransferTest AdjustmentTransferCatalogTest
+  EditorAiDenoiseSwitchTest PresetFileTest GpuDagModelGraphTest EditorAdjustmentModelTest
+  EditorNodeSelectionLayoutTest EditorSessionHistoryPortTest`, exit 0. `ctest --test-dir
+  build/debug -j 1 -R` with those suites: 744 discovered, 741 passed, 1 skipped
+  (PresetFileTest.SymbolicLinkPresetIsRefused), 2 failed that also fail without this change:
+  EditorSessionHistoryPortTest.CheckoutAndPasteHashesAreUnchanged
+  ([#555](https://github.com/zidage/AlcedoStudio/issues/555)) and
+  DocumentTransferTest.TransferPackageCarriesOnlyOwnedDevelopKeysAndNoCaches
+  ([#554](https://github.com/zidage/AlcedoStudio/issues/554)).
+- Defect found: undo of a paste that replaces the default grade puts the grade after the DRT node
+  in the node list ([#1507](https://github.com/zidage/AlcedoStudio/issues/1507)). The paste test
+  compares the nodes by id.
 
 ### 6. Render an independent detail region
 
