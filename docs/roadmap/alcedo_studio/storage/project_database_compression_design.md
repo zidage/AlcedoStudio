@@ -1,7 +1,7 @@
 # Project Database Compression
 
 - Date — 2026-12-11
-- Status — Proposed design with DuckDB CLI measurements
+- Status — Implemented and verified on Windows Release
 - Source revision — `e75eb6b56a73ddfdde6ba36cf420a8131eae90ee` on upstream `main`
 
 ## Goal and evidence
@@ -110,7 +110,7 @@ Compression or snapshot failure
 
 | Phase | Deliverable | Owners | Expected diff | Status |
 | --- | --- | --- | ---: | --- |
-| DC1 | Compressed saves and maintenance results with round-trip and error evidence | Storage maintenance and project package maintenance | 250–550 lines | Proposed |
+| DC1 | Compressed saves and maintenance results with round-trip and error evidence | Storage maintenance and project package maintenance | 250–550 lines | Implemented, Windows Release verified |
 
 Before implementing DC1, read `AGENTS.md` and the applicable skills again. Use the shipped
 DuckDB runtime and matching extensions. Apply the storage change and the maintenance result
@@ -141,25 +141,69 @@ Run the following from the repository root in PowerShell on Windows. Add the loc
 configure when the preset needs it. Check registered test names before running the tests.
 
 ```powershell
-cmd /c scripts\msvc_env.cmd --preset win_debug
-cmd /c scripts\msvc_env.cmd --build --preset win_debug --target StorageMaintenanceTest ProjectPackageBackendTest ProjectMaintenanceApplyTest --parallel 4
-$env:PATH = "$(Resolve-Path build/debug/vcpkg_installed/x64-windows/debug/bin);$env:PATH"
-ctest --test-dir build/debug -N -R '^(StorageMaintenanceTest|ProjectPackageBackendTest|ProjectMaintenanceApplyTest)\.'
-ctest --test-dir build/debug --output-on-failure -R '^(StorageMaintenanceTest|ProjectPackageBackendTest|ProjectMaintenanceApplyTest)\.'
+cmd /c scripts\msvc_env.cmd --preset win_release -DALCEDO_BUILD_TESTS=ON
+cmd /c scripts\msvc_env.cmd --build --preset win_release --target StorageMaintenanceTest ProjectPackageBackendTest ProjectMaintenanceApplyTest ProjectOpenBenchmark --parallel 4
+ctest --test-dir build/release -N -R '^(StorageMaintenanceTest|ProjectPackageBackendTest|ProjectMaintenanceApplyTest)\.'
+ctest --test-dir build/release --output-on-failure -R '^(StorageMaintenanceTest|ProjectPackageBackendTest|ProjectMaintenanceApplyTest)\.'
 ```
 
-Use `win_release` for the Windows performance run. On macOS, configure `macos_debug` with
-`-DALCEDO_BUILD_TESTS=ON` and use the same test targets in `build/macos-debug`. On Linux, use
-the repository's CI configuration with the shipped DuckDB version. Store temporary evidence in
-`build/tmp/database_compression/`. Keep the test run targeted.
+Add the Release dependency binaries to `PATH` if the local build needs them. For the performance
+run, set `ALCEDO_PROJECT_OPEN_BENCH_FILE` to a disposable reference package. Set
+`ALCEDO_PROJECT_SAVE_BENCH_DIR` to an empty directory under `build/tmp/database_compression/`.
+Set `ALCEDO_PROJECT_OPEN_BENCH_RUNS=5`. Run `ProjectOpenBenchmark` with
+`--gtest_filter=ProjectOpenBenchmark.SavesPackedProjectAndReopensCompressedCatalog`.
+The benchmark reports metadata save, database snapshot, package publication, and reopen times.
+
+On macOS, configure `macos_release` with `-DALCEDO_BUILD_TESTS=ON` and use the same test targets in
+`build/macos-release`. On Linux, use the repository's release configuration with the shipped DuckDB
+version. Store temporary evidence in `build/tmp/database_compression/`. Keep the run targeted.
 
 Complete DC1 after the copy, failure recovery, compatibility, and package-size checks have
 evidence. If the pinned library cannot produce or read the required format, report that exact
 error. If the measured save exceeds the time target, record its source checkpoint, snapshot,
 package publication, and reopen times before revising the design.
 
-### Completion record
+### DC1 completion record (2026-12-12)
 
-Record the date, source revision, changed modules, and actual success and failure call chains.
-Record build commands, exit codes, and test counts. Record file sizes, elapsed times, runtime
-versions, reproduction steps, and unavailable verification. DC1 has no implementation record yet.
+The design commit is `354d307cf` on `design/database-compression`. Storage maintenance now
+writes the compressed catalog. Project maintenance uses the same copy operation for its result
+database. The package writer continues to stream the DuckDB file and publish it atomically.
+
+```text
+ProjectPackageService::CreateLiveDbSnapshot -> StorageMaintenance::WriteSnapshot
+  -> source checkpoint -> attach v1.5 database -> set Zstandard -> copy -> checkpoint
+  -> detach -> restore prior setting -> SaveProjectPackage -> replace package
+
+ProjectMaintenancePackage::Apply -> staged retained-row and metadata checks
+  -> StorageMaintenance::WriteSnapshot -> write result -> reopen and verify -> publish
+
+Destination write failure -> detach -> restore prior setting under the database lock
+  -> report DuckDB error -> remove failed snapshot -> preserve published package
+```
+
+| Windows Release evidence | Result |
+| --- | --- |
+| Focused codec, settings, extension, save, and maintenance tests | 8 passed |
+| `StorageMaintenanceTest` | 10 passed |
+| `ProjectPackageBackendTest` | 8 passed, including the bounded-memory test above 2 GiB |
+| `ProjectMaintenanceApplyTest` | 13 passed |
+| `ProjectOpenBenchmark.SavesPackedProjectAndReopensCompressedCatalog` | 1 passed, five save and reopen rounds |
+
+The first Release run exposed two test queries that looked for `VARCHAR` segments. DuckDB labels
+these segments `JSON`. The final assertions inspect the persistent payload blocks directly and
+show that they use Zstandard. The final targeted CTest run passed all 31 discovered tests in
+35.52 seconds. The benchmark ran the same production code before the assertion correction.
+
+The December 5 reference package was unavailable. The benchmark used a disposable copy of the
+compatible `Photos.alcd` with 9,685 photos. DuckDB 1.5.6 reduced all five output packages from
+210.76 MiB to 21.76 MiB. The median metadata save took 9 ms, the median database snapshot took
+741 ms, and the median package publication took 83 ms. Snapshot times ranged from 591 to 1,532 ms.
+Median reopen took 114 ms. An independent DuckDB comparison found identical rows across all
+36 tables and the same table and index definitions. The `.alcd` database payload matched the
+compressed snapshot byte for byte.
+
+The Release commands above completed with exit code 0. This workstation used the installed NASM,
+the `CMAKE_POLICY_VERSION_MINIMUM=3.5` and `CMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON` configure options,
+and the matching DuckDB 1.5.6 runtime DLL. Linux, macOS, and earlier Alcedo executables were
+unavailable for verification. The targeted tests exercise an older storage policy through the
+current reader. No full-suite or Debug run was performed.

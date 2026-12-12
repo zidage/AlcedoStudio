@@ -156,6 +156,7 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
   backup_verified_ = true;
   std::map<std::string, std::string> expected;
   std::vector<image_id_t>            removed_images;
+  const auto                         result_db = workspace_ / "result.db";
   {
     Storage                   storage(staged_db);
     ProjectMaintenanceService validation;
@@ -177,11 +178,11 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
       throw std::runtime_error("Retained project rows changed during maintenance");
     }
     ProjectService::RefreshPackageDataSummary(staged_meta, storage);
-    storage.Maintenance().Checkpoint();
+    Stage(MaintenancePackageStage::ResultWrite);
+    storage.Maintenance().WriteSnapshot(result_db);
   }
-  Stage(MaintenancePackageStage::ResultWrite);
   result_ = workspace_ / "result.alcd";
-  Require(packages_.WritePackedProject(result_, staged_meta, staged_db, &error), error);
+  Require(packages_.WritePackedProject(result_, staged_meta, result_db, &error), error);
   const auto verify_dir = workspace_ / "verify";
   std::filesystem::create_directory(verify_dir);
   std::filesystem::path verify_db, verify_meta;

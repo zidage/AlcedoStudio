@@ -85,16 +85,14 @@ class StorageMaintenance {
   void               DropHnswIndexesOfOlderProject();
 
   /**
-   * @brief Copy the live database into a new database file at @p snapshot_path.
+   * @brief Write a Zstandard-compressed DuckDB v1.5 catalog at @p snapshot_path.
    *
-   * Runs, in this order: the HNSW index read (and the vss load when one exists), the current
-   * catalog read, `CHECKPOINT`, `ATTACH`, `COPY FROM DATABASE`, `CHECKPOINT` of the snapshot,
-   * and `DETACH`. The live database is only read.
+   * Checkpoint the source before applying the compression setting. Hold the database lock until
+   * the destination is detached and the previous compression setting is restored.
    *
    * @pre No file exists at @p snapshot_path.
-   * @throws std::runtime_error naming the failed step. A failure after the ATTACH detaches the
-   *         snapshot first, so a later snapshot can attach the alias again. The caller removes
-   *         the snapshot files.
+   * @throws std::runtime_error naming the failed step and any cleanup failures. The caller
+   *         owns the destination files and removes them when the write fails.
    */
   void               WriteSnapshot(const std::filesystem::path& snapshot_path);
 
