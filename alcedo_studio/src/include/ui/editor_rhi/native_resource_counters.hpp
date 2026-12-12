@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -21,13 +20,10 @@ class NativeResourceCounters {
   void OnDestroyImportedQRhiTexture();
   void OnCreateExternalMemory();
   void OnDestroyExternalMemory();
-  void OnCreateOpenClImage();
-  void OnDestroyOpenClImage();
 
   [[nodiscard]] auto LiveSharedTextures() const -> std::int64_t;
   [[nodiscard]] auto LiveImportedQRhiTextures() const -> std::int64_t;
   [[nodiscard]] auto LiveExternalMemories() const -> std::int64_t;
-  [[nodiscard]] auto LiveOpenClImages() const -> std::int64_t;
   [[nodiscard]] auto LiveTotal() const -> std::int64_t;
 
   void ResetForTest();
@@ -38,7 +34,6 @@ class NativeResourceCounters {
   std::atomic<std::int64_t> shared_textures_{0};
   std::atomic<std::int64_t> imported_qrhi_textures_{0};
   std::atomic<std::int64_t> external_memories_{0};
-  std::atomic<std::int64_t> opencl_images_{0};
 };
 
 }  // namespace alcedo::editor_rhi

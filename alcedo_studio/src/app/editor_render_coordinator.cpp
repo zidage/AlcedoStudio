@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_render_coordinator.hpp"
 
@@ -52,6 +51,10 @@ auto ReasonLabel(const EditorRenderReason reason) -> const char* {
       return "MaskCoverageProbeChanged";
     case EditorRenderReason::CurveInputHistogramRequested:
       return "CurveInputHistogramRequested";
+    case EditorRenderReason::PipelinePointSampleRequested:
+      return "PipelinePointSampleRequested";
+    case EditorRenderReason::ComparisonSourcesChanged:
+      return "ComparisonSourcesChanged";
   }
   return "?";
 }
@@ -239,6 +242,11 @@ void EditorRenderCoordinator::PlaceInSlot(std::size_t slot, PendingEntry entry) 
     replaced.request_id = slots_[slot]->request.request_id;
     replaced.intent     = slots_[slot]->request.intent;
     replaced.message    = "Replaced by newer intent in the same quality slot";
+    // The frame of the replaced intent still has to be shown: a newer intent that presents no
+    // frame (a point sample, issue #1457) presents it in its place.
+    if (slots_[slot]->request.intent.present_frame) {
+      entry.request.intent.present_frame = true;
+    }
     Emit(std::move(replaced));
     terminal_request_ids_.insert(slots_[slot]->request.request_id);
   }

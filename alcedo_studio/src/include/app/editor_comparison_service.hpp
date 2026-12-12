@@ -1,65 +1,57 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "app/editor_comparison_types.hpp"
-#include "app/editor_image_render_port.hpp"
+#include "app/editor_render_intent.hpp"
 #include "app/editor_session_ports.hpp"
 #include "app/editor_session_request_ids.hpp"
+#include "edit/frame_presentation_types.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
-#include "edit/runtime/rendered_pipeline_image.hpp"
 #include "type/type.hpp"
 
 /**
  * @file
  * @brief The open editor comparison of the session: captured working values, selected sources,
- *        the image job of the selected pair, and the rendered pair until the GUI takes it.
+ *        the documents of the selected pair, and the status of their first frame.
  */
 namespace alcedo {
 
 /**
  * @brief Owner of one open editor comparison.
  *
- * A collaborator of EditorSessionService. The session owns command admission and the comparison
- * action restriction (its operation lease); this class owns what the comparison shows:
+ * A collaborator of EditorSessionService. The session owns command admission, the comparison
+ * action restriction (its operation lease), and the routing of renders; this class owns what the
+ * comparison shows:
  *
  * - the working-values preview captured once when the comparison opened (kept until close, so
  *   Current and the active Version never change while the comparison is open);
  * - the selected kind and sources;
- * - the image job of the selected pair on the editor render worker;
- * - the rendered pair, from its completion until the GUI takes it.
+ * - the documents of the selected pair, which the viewport renders into photo slots A and B
+ *   (#1326 step 3), and their pair generation (@ref pair_id);
+ * - the status of the pair: Rendering until the first full frame of the pair is presented.
  *
- * It reads history only through IEditorHistoryPort::BuildComparisonInputs and renders only
- * through IEditorImageRenderPort. It never writes the working document, history, or a save.
+ * Each pair that this class builds gets a new pair id. The session routes one
+ * EditorRenderReason::ComparisonSourcesChanged render of a new pair and passes the results of
+ * the frames of the pair to @ref HandleFrameResult.
  *
- * Thread: every member except state() and TakeImages() runs on the session owner thread.
- * state() and TakeImages() are safe on any thread; they read the published state under
- * @ref publish_mutex_.
+ * It reads history only through IEditorHistoryPort::BuildComparisonInputs. It never writes the
+ * working document, history, or a save, and it renders nothing itself.
  *
- * Lifetime: an accepted image job calls Dependencies::post_to_owner from the editor render
- * worker. The image port must finish or cancel that job (its Shutdown waits for the completion)
- * before this object is destroyed.
+ * Thread: every member except state() runs on the session owner thread. state() is safe on any
+ * thread; it reads the published state under @ref publish_mutex_.
  */
 class EditorComparisonService final {
  public:
-  /// Posts a task to the session owner thread. Never runs the task inline.
-  using OwnerPoster = std::function<void(std::function<void()>)>;
-
   struct Dependencies {
-    IEditorHistoryPort*                     history = nullptr;
-    /// Null when the session has no image render port; every render then fails with its reason.
-    std::shared_ptr<IEditorImageRenderPort> images;
-    OwnerPoster                             post_to_owner;
+    IEditorHistoryPort* history = nullptr;
   };
 
   /// The open image that the comparison belongs to.
@@ -71,8 +63,6 @@ class EditorComparisonService final {
   };
 
   explicit EditorComparisonService(Dependencies dependencies);
-  /// Cancels an accepted image job. See the class lifetime note.
-  ~EditorComparisonService();
 
   EditorComparisonService(const EditorComparisonService&)                    = delete;
   auto operator=(const EditorComparisonService&) -> EditorComparisonService& = delete;
@@ -81,13 +71,14 @@ class EditorComparisonService final {
   [[nodiscard]] auto active() const -> bool { return activity_.has_value(); }
 
   /**
-   * @brief Open a comparison of @p target and render its default pair: Root and Current.
+   * @brief Open a comparison of @p target and build its default pair: Root and Current.
    *
    * @param operation_id Session command that opened the comparison.
    * @param captured_current Preview of the working values at entry. Kept until Close.
    * @pre No comparison is open; the caller has settled pending input and holds the image.
-   * The comparison stays open when the pair cannot be built or rendered; its state is Failed
-   * with the real reason, so the user can select other sources, retry, or close.
+   * The comparison stays open when the pair cannot be built; its state is Failed with the real
+   * reason, so the user can select other sources, retry, or close. Otherwise the state is
+   * Rendering and @ref selected_pair holds the new pair.
    */
   void Open(std::uint64_t operation_id, ImageTarget target,
             std::shared_ptr<const PipelineGraphSnapshot> captured_current, EditorComparisonKind kind);
@@ -95,43 +86,45 @@ class EditorComparisonService final {
   /**
    * @brief Select the kind and the sources of the open comparison.
    *
-   * Renders the new pair when a source changed; a kind-only change renders nothing. The
-   * previous pair is dropped before the new render starts.
-   * @return false with @p error set when no comparison is open or a pair is rendering.
+   * Builds a new pair when a source changed; a kind-only change keeps the pair and its status.
+   * @return false with @p error set when no comparison is open or the pair is rendering.
    */
   auto SelectSources(EditorComparisonKind kind, const EditorComparisonSource& a,
                      const EditorComparisonSource& b, std::string* error) -> bool;
 
-  /// Render the selected pair again. False with @p error when none is open or one is rendering.
+  /// Build the selected pair again. False with @p error when none is open or one is rendering.
   auto Retry(std::string* error) -> bool;
 
   /**
-   * @brief Close the open comparison.
+   * @brief Close the open comparison and release the captured preview and the pair documents.
    *
-   * Cancels its image job, and releases the captured preview, the pair documents, and the
-   * rendered images that the GUI has not taken. A completion of the cancelled job that is already
-   * queued for the owner is ignored when it arrives.
+   * A frame of the closed comparison that completes later is ignored by @ref HandleFrameResult.
    * @return true when a comparison was open.
    */
   auto Close() -> bool;
 
   /**
-   * @brief Reduce the completion of image job @p job_id on the owner thread.
+   * @brief Reduce the result of a frame of pair @p pair_id on the owner thread.
    *
-   * Ignored unless @p job_id is the job of the selected pair of the open comparison; a closed
-   * comparison or a replaced selection therefore never publishes a pair. A Completed result
-   * with both images makes the state Ready; any other result makes it Failed with its reason.
+   * Ignored unless @p pair_id is the selected pair and the pair is Rendering, so a closed
+   * comparison or a replaced selection never changes the status. A presented full frame
+   * (@p kind FrameReady, @p frame_role not DetailPatch) makes the state Ready. A failed or
+   * cancelled frame makes it Failed with @p message. A detail frame never changes the status.
+   * @return True when the published state changed.
    */
-  void HandleImagesFinished(std::uint64_t job_id, EditorImageRenderResult result);
+  auto HandleFrameResult(std::uint64_t pair_id, EditorRenderResultKind kind, FrameRole frame_role,
+                         const std::string& message) -> bool;
+
+  /// The documents of the selected pair (A, B) while Rendering or Ready; null otherwise. Owner
+  /// thread.
+  [[nodiscard]] auto selected_pair() const -> const EditorComparisonInputPair*;
+  /// Pair generation of @ref selected_pair; 0 when none is built. Owner thread.
+  [[nodiscard]] auto pair_id() const -> std::uint64_t;
+  /// True while the selected pair waits for its first full frame. Owner thread.
+  [[nodiscard]] auto rendering() const -> bool;
 
   /// Published read of the open comparison. Any thread.
   [[nodiscard]] auto state() const -> EditorComparisonState;
-
-  /**
-   * @brief Move the rendered pair of @p pair_id out of the service. Any thread.
-   * @return A and B, or empty when @p pair_id is not the Ready pair or was already taken.
-   */
-  auto TakeImages(std::uint64_t pair_id) -> std::vector<RenderedPipelineImage>;
 
  private:
   /// Owner-thread state of the open comparison.
@@ -142,24 +135,25 @@ class EditorComparisonService final {
     EditorComparisonKind                         kind = EditorComparisonKind::BeforeAfter;
     EditorComparisonSource                       a    = EditorComparisonSource::Root();
     EditorComparisonSource                       b    = EditorComparisonSource::Current();
-    /// Image job of the selected pair while it renders; 0 otherwise.
-    std::uint64_t                                job_id = 0;
+    EditorComparisonStatus                       status = EditorComparisonStatus::Rendering;
+    /// The documents of the selected pair while Rendering or Ready.
+    std::optional<EditorComparisonInputPair>     pair;
+    /// Generation of @ref pair; 0 while none is built.
+    std::uint64_t                                pair_id = 0;
   };
 
-  /// Build the selected pair and schedule its image job. Publishes Rendering or Failed.
-  void RenderSelectedPair();
-  /// Replace the published state. @p images are the Ready pair; empty for every other status.
-  void Publish(EditorComparisonStatus status, std::uint64_t pair_id, std::string error,
-               std::vector<RenderedPipelineImage> images = {});
-  [[nodiscard]] auto Rendering() const -> bool;
+  /// Build the selected pair. Publishes Rendering with a new pair id, or Failed.
+  void BuildSelectedPair();
+  /// Replace the published state from @ref activity_ with @p status and @p error.
+  void Publish(EditorComparisonStatus status, std::string error);
 
-  Dependencies                       dependencies_;
-  std::optional<Activity>            activity_;
+  Dependencies            dependencies_;
+  std::optional<Activity> activity_;
+  /// Last pair id given out; pair ids never repeat in one session.
+  std::uint64_t           last_pair_id_ = 0;
 
-  mutable std::mutex                 publish_mutex_;
-  EditorComparisonState              published_{};
-  /// Ready pair (A, B) of published_.pair_id until TakeImages moves it out.
-  std::vector<RenderedPipelineImage> ready_images_;
+  mutable std::mutex      publish_mutex_;
+  EditorComparisonState   published_{};
 };
 
 }  // namespace alcedo

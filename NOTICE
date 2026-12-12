@@ -1,11 +1,19 @@
-alcedo NOTICE
+Alcedo Studio
 Copyright 2025-2026 Yurun Zi
 
-Project license status:
-- The v0.1.1 tag and earlier released versions were distributed under the Apache License, Version 2.0.
-- Development after v0.1.1 is distributed under GPL-3.0-only.
-- The root LICENSE file also includes an additional permission under GPLv3 section 7 for combining/distributing alcedo with required NVIDIA CUDA components.
-- That additional permission applies only to material for which the relevant copyright holder can grant it; third-party material remains subject to its own notices and licenses.
+This product is licensed under the Apache License, Version 2.0 (the root LICENSE file).
+
+Licence history:
+- The v0.1.1 tag and earlier releases: Apache License, Version 2.0.
+- The releases after v0.1.1 that are built from a revision before the licence change (#1444):
+  GPL-3.0-only, with an additional permission under GPLv3 section 7 for the required NVIDIA CUDA
+  components. The last of these releases is v0.3.8-preview. The revisions of the Git history
+  before the licence change keep this licence.
+- From the licence change (#1444): Apache License, Version 2.0.
+- Before the licence change, the files with code from GPL-3.0 sources were removed from the
+  repository. alcedo_studio/deprecated/license_migration/README.md records them.
+- The outside contributors agreed to the change for their contributions.
+  docs/licence/relicensing_agreements.md records the agreements.
 
 This distribution includes third-party components under separate licenses.
 See THIRD_PARTY_NOTICE.txt for the complete component list and obligations.
@@ -19,20 +27,9 @@ Selected attribution highlights:
 - Lensfun library/database (LGPL-3.0 and CC BY-SA 3.0)
 - Qt runtime components (LGPL family)
 - QuickQanava (BSD-3-Clause; vendored bezier is MIT)
-- Exiv2 (GPL-2.0-or-later)
+- Tabler Icons (MIT; database-cog UI icon)
 - LibRaw (CDDL-1.0 OR LGPL-2.1-or-later)
-- darktable and RCD-Demosaicing derived algorithm implementations in source files
 - ACES core and ACES looks referenced for color pipeline formulas and transforms
-
-Attribution/source pointers for adapted files:
-- alcedo/src/decoders/processor/operators/cpu/highlight_reconstruct.cpp
-  Adapted from darktable opposed highlight reconstruction implementation.
-- alcedo/src/decoders/processor/operators/cpu/debayer_rcd.cpp
-  Adapted from LuisSR/RCD-Demosaicing.
-- alcedo/src/decoders/processor/operators/gpu/cuda_debayer_rcd.cu
-  CUDA adaptation of RCD demosaicing algorithm with upstream attribution.
-- alcedo/src/edit/runtime/drt/open_drt_runtime.cpp
-  Contains GPLv3-derived logic adapted from OpenDRT v1.1.0.
 
 If you redistribute this project, preserve this NOTICE file, THIRD_PARTY_NOTICE.txt,
 the LICENSE file, all relevant license texts in third_party_licenses/, and

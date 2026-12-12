@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Calibration of the natural-language relevance rule against a real project and the real
 // semantic sidecar (global_search_redesign_plan.md, Phase GS1, Step 9). It prints the query

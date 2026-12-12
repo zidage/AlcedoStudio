@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/film/film_print_resources.hpp"
 
@@ -8,6 +7,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -46,6 +46,14 @@ auto ExecutableDirectory() -> std::filesystem::path {
     throw std::runtime_error("Film print: the path of the executable is not available");
   }
   return std::filesystem::path(buffer.c_str()).parent_path();
+#elif defined(__linux__)
+  std::error_code ec;
+  const auto      executable = std::filesystem::read_symlink("/proc/self/exe", ec);
+  if (ec) {
+    throw std::runtime_error("Film print: the path of the executable is not available: " +
+                             ec.message());
+  }
+  return executable.parent_path();
 #else
   throw std::runtime_error("Film print: this platform has no installed resource directory");
 #endif

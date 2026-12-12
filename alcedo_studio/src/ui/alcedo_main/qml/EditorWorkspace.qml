@@ -13,6 +13,9 @@ Item {
     property var host: null
     property var workspaceRouter: appModules.workspaceRouter
     property var editorSession: appModules.editorSession
+    property var aiDenoise: appModules.editorAiDenoise
+    // The image of the viewport before the first frame of a photo (AI Denoise plan, DN14).
+    property var viewportPlaceholder: appModules.editorPlaceholder
     property var interactionPolicy: appModules.interactionPolicy
     property Item blurSource: null
     // True while the workspace width follows the collections sidebar fold (WorkspaceHost). The
@@ -57,9 +60,11 @@ Item {
     readonly property bool editorEditControlsEnabled: editorControlsEnabled && userCanChangeState
     // View navigation and the viewport pointer. The AI Mask edit lease blocks document edits
     // (canEdit is false), but its prompts and pan/zoom stay available (SM9 section 1).
+    // A presented comparison pair keeps zoom and pan too (#1326 step 3).
     readonly property bool viewportInputEnabled: editorControlsEnabled
                                                  || !!(root.hasImage && aiMaskTool
                                                        && aiMaskTool.active)
+                                                 || (root.hasImage && root.comparisonShown)
     readonly property var maskCreation: editorSession ? editorSession.maskCreation : null
     // The AI Mask tool takes the left button for its Point, Box, or Path prompt tool while its
     // edit is open; the middle button and the wheel keep pan and zoom.
@@ -68,8 +73,31 @@ Item {
     readonly property bool aiMaskOwnsLeftButton: !!(aiMaskTool && aiMaskTool.ownsLeftButton)
     readonly property bool maskOwnsLeftButton: !!(maskCreation && maskCreation.ownsLeftButton)
                                                || aiMaskOwnsLeftButton
+    // An armed eyedropper (#1458) takes the left button: a click samples the photograph. The
+    // middle button, the wheel, and the pinch keep pan and zoom.
+    readonly property var eyedropper: editorSession ? editorSession.eyedropper : null
+    readonly property bool eyedropperOwnsLeftButton: !!(eyedropper && eyedropper.ownsLeftButton)
+    // A tool owns the left button: no left-button pan and no double-click zoom.
+    readonly property bool toolOwnsLeftButton: maskOwnsLeftButton || eyedropperOwnsLeftButton
+
+    // The crop tool and a mask tool take the left button from the eyedropper.
+    onMaskOwnsLeftButtonChanged: {
+        if (maskOwnsLeftButton && eyedropper)
+            eyedropper.disarm()
+    }
     property var comparison: appModules.editorComparison
     readonly property bool comparisonActive: !!(comparison && comparison.active)
+    // The viewport draws the pair in its photo slots (#1326 step 3).
+    readonly property bool comparisonShown: comparisonActive && comparison.status === "ready"
+    // Side by side, each half of the viewport shows the same view of its side.
+    readonly property bool comparisonSideBySide: comparisonShown
+                                                 && comparison.displayMode === "complete"
+    readonly property bool comparisonTopBottom: !!(comparison
+                                                   && comparison.orientation === "vertical")
+    // The color probe (#1388): the live sample under the pointer and the pins.
+    readonly property var colorProbe: editorSession ? editorSession.colorProbe : null
+    readonly property bool colorProbeShown: root.hasImage && root.colorProbe !== null
+                                            && root.colorProbe.available
 
     function bindMaskOverlay() {
         if (maskCreation && editorOverlayItem)
@@ -110,8 +138,8 @@ Item {
         spacing: appTheme.spaceMd
 
         // ── Main editor body ────────────────────────────────────────────
-        // Desktop order (non-negotiable): tool rail left, viewport
-        // center, scopes + adjustment stack right.
+        // Desktop order (non-negotiable): tool rail with the Inspect cards
+        // (scopes) left, viewport center, adjustment stack right.
         RowLayout {
             id: editorDesktopRow
             objectName: "editorDesktopRow"
@@ -128,15 +156,19 @@ Item {
                 host: root.host
                 editorSession: root.editorSession
                 interactionPolicy: root.interactionPolicy
+                viewInteraction: editorInteraction
+                comparison: root.comparison
                 adjustmentTransfer: appModules.adjustmentTransfer
                 recoveryPending: root.recoveryPending
                 blurSource: root.blurSource
-                // The LUT browser page is wide; it never takes the viewport below its minimum.
-                // Uses the stack's preferred width, not its laid-out width, so the two
-                // side columns cannot resize each other in a loop.
+                // The panel never takes the viewport below its minimum. Uses the stack's
+                // requested width, not its clamped or laid-out width, so the two side
+                // columns cannot resize each other in a loop (#1401).
                 maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
                                    - historyVersionsRail.panelGap - root.minimumViewportWidth
-                                   - adjustmentStack.stackWidth - editorDesktopRow.spacing * 2
+                                   - adjustmentStack.requestedPanelWidth
+                                     * adjustmentStack.stackExpandProgress
+                                   - editorDesktopRow.spacing * 2
             }
 
             // Center column: viewport + filmstrip
@@ -286,11 +318,47 @@ Item {
                         Component.onCompleted: root.bindMaskOverlay()
                     }
 
+                    // Before the first frame: the library thumbnail of the photo, or its camera
+                    // preview (DN14). It covers the viewport (an earlier photo or an empty
+                    // target), fitted like the frame at the fit zoom, until the viewport has
+                    // composed a frame after it showed. `presentationAvailable` only says that
+                    // the viewport has a render target, which it has before any frame.
+                    Image {
+                        id: viewportPlaceholderImage
+                        objectName: "editorViewportPlaceholder"
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
+                        visible: root.hasImage && source.toString().length > 0
+                                 && status === Image.Ready
+                        source: root.hasImage && root.viewportPlaceholder
+                                ? root.viewportPlaceholder.source : ""
+                        fillMode: Image.PreserveAspectFit
+                        cache: false
+                        smooth: true
+                        mipmap: true
+                        // Above the viewport item, under the overlays and the status chrome.
+                        z: 2.5
+
+                        // The composed frames of the viewport when this image showed.
+                        property real composedAtShow: 0
+                        readonly property bool frameComposedSinceShow:
+                            visible && editorViewportItem.presentedFrameCount > composedAtShow
+                        onSourceChanged: composedAtShow = editorViewportItem.presentedFrameCount
+                        onFrameComposedSinceShowChanged: {
+                            if (frameComposedSinceShow && root.viewportPlaceholder)
+                                root.viewportPlaceholder.release()
+                        }
+                    }
+
                     // Spinner / status remain ordinary QML (not baked into the RHI pass).
                     Label {
                         objectName: "editorViewportStatus"
                         anchors.centerIn: parent
                         visible: root.hasImage && !editorViewportItem.presentationAvailable
+                                 && !aiDenoiseErrorCard.visible
+                                 && !viewportPlaceholderImage.visible
                         text: qsTr("Preparing image viewport")
                         color: root.colMuted
                         font.pixelSize: appTheme.fontSizeSection
@@ -313,7 +381,18 @@ Item {
                                 && root.editorSession
                                 && root.editorSession.renderBusy
                                 && !root.adjustmentRenderBusy
+                                && !renderProgress.showing
                         running: visible
+                        z: 3
+                    }
+
+                    // The steps of a render that reads the RAW file or runs the AI Denoise model
+                    // (DN14): a pill and a bar at the bottom of the viewport.
+                    EditorRenderProgress {
+                        id: renderProgress
+                        anchors.fill: parent
+                        progress: root.hasImage && root.editorSession
+                                  ? root.editorSession.renderProgress : ({})
                         z: 3
                     }
 
@@ -329,6 +408,44 @@ Item {
                                  && root.adjustmentRenderBusy
                         running: visible
                         z: 3
+                    }
+
+                    // The AI Denoise error of the open photo (AI Denoise plan, DN7). It blurs the
+                    // viewport and stays until a frame of the photo is ready.
+                    EditorAiDenoiseErrorCard {
+                        id: aiDenoiseErrorCard
+                        anchors.fill: parent
+                        blurSource: editorViewportItem
+                        record: root.hasImage && root.editorSession
+                                ? root.editorSession.renderError : ({})
+                        controlsEnabled: root.editorEditControlsEnabled
+                        z: 4
+                        onManageRequested: {
+                            if (root.host && root.host.openAiModelSettings)
+                                root.host.openAiModelSettings()
+                        }
+                        onTurnOffRequested: {
+                            if (root.aiDenoise)
+                                root.aiDenoise.turnOff()
+                        }
+                    }
+
+                    // A render error record of the photo scope (#1299): the frame of the open
+                    // photo cannot be rendered. The AI Denoise card above shows the ai_denoise_*
+                    // records; a record of the backend or the function scope shows in the backend
+                    // error dialog or the notice. It stays until a frame of the photo is ready.
+                    ViewportRenderAlert {
+                        id: renderErrorAlert
+                        objectName: "editorRenderErrorAlert"
+                        readonly property var record: root.hasImage && root.editorSession
+                                                      ? root.editorSession.renderError : ({})
+                        readonly property bool shown: !aiDenoiseErrorCard.visible
+                                                      && record.scope === "photo"
+                        anchors.fill: parent
+                        blurSource: editorViewportItem
+                        title: shown && record.title !== undefined ? String(record.title) : ""
+                        detail: shown && record.detail !== undefined ? String(record.detail) : ""
+                        z: 4
                     }
 
                     // Crop rotation label (text overlay, not QSG).
@@ -393,6 +510,49 @@ Item {
                         z: 4
                     }
 
+                    // The color probe markers (#1388), in the interaction space: the stage, or
+                    // its first half while a comparison shows its sides side by side. The second
+                    // half has its own layer. During a comparison each layer shows the values of
+                    // the side under it (step 4).
+                    Item {
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
+                        visible: root.colorProbeShown
+                        z: 4
+
+                        // The photo slot of the first side: B when the sides are swapped.
+                        readonly property int firstSlot: root.comparisonActive
+                                                         && root.comparison.swapped ? 1 : 0
+
+                        EditorColorProbeMarkers {
+                            id: colorProbeMarkers
+                            objectName: "editorColorProbeMarkers"
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            probe: root.colorProbe
+                            interaction: editorInteraction
+                            slot: parent.firstSlot
+                            divided: root.comparisonShown && !root.comparisonSideBySide
+                            dividerVertical: root.comparisonTopBottom
+                            dividerPosition: root.comparison ? root.comparison.dividerPosition : 0.5
+                            dividerSlot: 1 - parent.firstSlot
+                        }
+
+                        EditorColorProbeMarkers {
+                            objectName: "editorColorProbeSecondMarkers"
+                            x: root.comparisonTopBottom ? 0 : viewportSlot.interactionWidth
+                            y: root.comparisonTopBottom ? viewportSlot.interactionHeight : 0
+                            width: viewportSlot.interactionWidth
+                            height: viewportSlot.interactionHeight
+                            visible: root.comparisonSideBySide
+                            probe: visible ? root.colorProbe : null
+                            interaction: editorInteraction
+                            slot: 1 - parent.firstSlot
+                        }
+                    }
+
                     Label {
                         objectName: "editorZoomReadout"
                         anchors.right: parent.right
@@ -418,19 +578,30 @@ Item {
                         // BitmapCursor marks the Crop rotate zones: EditorOverlayItem
                         // shows that bitmap cursor, so it is not applied here.
                         // The AI Mask tool draws its own cursor in aiMaskInputOverlay.
+                        // An armed eyedropper shows a cross.
                         cursorShape: root.aiMaskOwnsLeftButton
                                      ? Qt.BlankCursor
+                                     : root.eyedropperOwnsLeftButton
+                                     ? Qt.CrossCursor
                                      : (editorInteraction.hasCustomCursor
                                         && editorInteraction.cursorShape !== Qt.BitmapCursor
                                         ? editorInteraction.cursorShape
                                         : Qt.ArrowCursor)
                         onPointChanged: {
                             if (viewportHover.hovered) {
-                                editorInteraction.handleHoverMove(point.position.x, point.position.y)
+                                const hoverOffset = viewportSlot.interactionOffset(
+                                            point.position.x, point.position.y)
+                                editorInteraction.handleHoverMove(point.position.x - hoverOffset.x,
+                                                                  point.position.y - hoverOffset.y)
                                 if (root.maskCreation)
                                     root.maskCreation.handleHover(point.position.x, point.position.y)
+                                viewportSlot.colorProbeHoverPoint =
+                                        Qt.point(point.position.x - hoverOffset.x,
+                                                 point.position.y - hoverOffset.y)
+                                viewportSlot.updateLiveColorSample()
                             }
                         }
+                        onHoveredChanged: viewportSlot.updateLiveColorSample()
                     }
 
                     // PointHandler records the true press position (no drag-distance
@@ -450,10 +621,16 @@ Item {
                         property bool _pressed: false
                         property bool _maskStream: false
                         property bool _aiMaskStream: false
+                        // Left press of an armed eyedropper: the release samples the press point.
+                        property bool _eyedropperPress: false
+                        property point _eyedropperPoint: Qt.point(0, 0)
                         property bool _canceled: false
                         property real _lastX: 0
                         property real _lastY: 0
                         property bool _haveLastItemPos: false
+                        // Side-by-side comparison: the half of the press, kept for the whole
+                        // input so a drag across the split does not jump.
+                        property point _offset: Qt.point(0, 0)
 
                         function rememberItemPos(x, y) {
                             _lastX = x
@@ -479,8 +656,16 @@ Item {
                             _activeButton = (point.pressedButtons & Qt.MiddleButton)
                                     ? Qt.MiddleButton : Qt.LeftButton
                             rememberItemPos(point.position.x, point.position.y)
+                            _offset = viewportSlot.interactionOffset(point.position.x,
+                                                                     point.position.y)
                             _aiMaskStream = false
-                            if (_activeButton === Qt.LeftButton
+                            _eyedropperPress = false
+                            if (_activeButton === Qt.LeftButton && root.eyedropperOwnsLeftButton) {
+                                _eyedropperPress = true
+                                _maskStream = false
+                                _eyedropperPoint = Qt.point(point.position.x - _offset.x,
+                                                            point.position.y - _offset.y)
+                            } else if (_activeButton === Qt.LeftButton
                                     && root.aiMaskOwnsLeftButton
                                     && root.aiMaskTool.handlePress(
                                            point.position.x, point.position.y, _activeButton)) {
@@ -495,14 +680,23 @@ Item {
                             } else {
                                 _maskStream = false
                                 editorInteraction.handlePress(
-                                            point.position.x, point.position.y, _activeButton)
+                                            point.position.x - _offset.x,
+                                            point.position.y - _offset.y, _activeButton)
                             }
                         }
 
                         function finishMaskOrPan() {
                             var x = finishX()
                             var y = finishY()
-                            if (_aiMaskStream && root.aiMaskTool) {
+                            if (_eyedropperPress) {
+                                // A point outside the photograph requests nothing.
+                                const p = _eyedropperPoint
+                                if (!_canceled && root.eyedropper
+                                        && editorInteraction.isItemPointInsideImage(p.x, p.y)) {
+                                    const uv = editorInteraction.itemPointToImageUv(p.x, p.y)
+                                    root.eyedropper.sampleAt(uv.x, uv.y)
+                                }
+                            } else if (_aiMaskStream && root.aiMaskTool) {
                                 if (_canceled)
                                     root.aiMaskTool.cancelPointer()
                                 else
@@ -513,11 +707,13 @@ Item {
                             } else if (_maskStream && root.maskCreation) {
                                 root.maskCreation.handleRelease(x, y, _activeButton)
                             } else {
-                                editorInteraction.handleRelease(x, y, _activeButton)
+                                editorInteraction.handleRelease(x - _offset.x, y - _offset.y,
+                                                                _activeButton)
                             }
                             _pressed = false
                             _maskStream = false
                             _aiMaskStream = false
+                            _eyedropperPress = false
                             _canceled = false
                             _haveLastItemPos = false
                         }
@@ -548,6 +744,10 @@ Item {
                             if (point.pressedButtons !== 0) {
                                 rememberItemPos(point.position.x, point.position.y)
                             }
+                            if (_eyedropperPress) {
+                                // The tool owns the left button: a drag does not pan.
+                                return
+                            }
                             if (_aiMaskStream && root.aiMaskTool) {
                                 root.aiMaskTool.handleMove(
                                             _haveLastItemPos ? _lastX : point.position.x,
@@ -560,7 +760,8 @@ Item {
                                             point.pressedButtons)
                             } else {
                                 editorInteraction.handleMove(
-                                            point.position.x, point.position.y,
+                                            point.position.x - _offset.x,
+                                            point.position.y - _offset.y,
                                             point.pressedButtons)
                             }
                         }
@@ -587,12 +788,14 @@ Item {
                         id: viewportPanDrag
                         enabled: root.viewportInputEnabled
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.TouchScreen | PointerDevice.Stylus
-                        acceptedButtons: root.maskOwnsLeftButton
+                        acceptedButtons: root.toolOwnsLeftButton
                                          ? Qt.MiddleButton
                                          : (Qt.LeftButton | Qt.MiddleButton)
                         target: null
                         property bool _forwardingDrag: false
                         property int _activeButton: Qt.LeftButton
+                        // Side-by-side comparison: the half of the press.
+                        property point _offset: Qt.point(0, 0)
                         onActiveChanged: {
                             if (active) {
                                 _forwardingDrag = true
@@ -602,16 +805,21 @@ Item {
                                 // forwards its press. Start a complete controller sequence from
                                 // the original press position so pan never depends on handler
                                 // activation order.
-                                editorInteraction.handlePress(
+                                _offset = viewportSlot.interactionOffset(
                                             centroid.pressPosition.x,
-                                            centroid.pressPosition.y,
+                                            centroid.pressPosition.y)
+                                editorInteraction.handlePress(
+                                            centroid.pressPosition.x - _offset.x,
+                                            centroid.pressPosition.y - _offset.y,
                                             _activeButton)
                                 editorInteraction.handleMove(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             centroid.pressedButtons)
                             } else if (_forwardingDrag) {
                                 editorInteraction.handleRelease(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             _activeButton)
                                 _forwardingDrag = false
                             }
@@ -619,7 +827,8 @@ Item {
                         onTranslationChanged: {
                             if (active) {
                                 editorInteraction.handleMove(
-                                            centroid.position.x, centroid.position.y,
+                                            centroid.position.x - _offset.x,
+                                            centroid.position.y - _offset.y,
                                             centroid.pressedButtons)
                             }
                         }
@@ -638,8 +847,9 @@ Item {
                         }
                         onWheel: function (event) {
                             var synthesized = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
+                            var wheelOffset = viewportSlot.interactionOffset(event.x, event.y)
                             editorInteraction.handleWheel(
-                                        event.x, event.y,
+                                        event.x - wheelOffset.x, event.y - wheelOffset.y,
                                         event.angleDelta.y,
                                         event.pixelDelta.x, event.pixelDelta.y,
                                         event.modifiers,
@@ -689,8 +899,11 @@ Item {
                                 return
                             }
                             var targetZoom = _baseZoom * factor
+                            var pinchOffset = viewportSlot.interactionOffset(
+                                        centroid.position.x, centroid.position.y)
                             editorInteraction.handlePinchTo(
-                                        centroid.position.x, centroid.position.y, targetZoom)
+                                        centroid.position.x - pinchOffset.x,
+                                        centroid.position.y - pinchOffset.y, targetZoom)
                         }
                     }
 
@@ -705,7 +918,7 @@ Item {
                     TapHandler {
                         id: viewportDoubleTap
                         objectName: "editorViewportDoubleTap"
-                        enabled: root.viewportInputEnabled && !root.maskOwnsLeftButton
+                        enabled: root.viewportInputEnabled && !root.toolOwnsLeftButton
                         acceptedButtons: Qt.LeftButton
                         gesturePolicy: TapHandler.DragThreshold
                         onPressedChanged: {
@@ -713,8 +926,11 @@ Item {
                                 viewportInteractionLayer.forceActiveFocus(Qt.MouseFocusReason)
                         }
                         onDoubleTapped: function (eventPoint) {
-                            editorInteraction.handleDoubleTap(
+                            const tapOffset = viewportSlot.interactionOffset(
                                         eventPoint.position.x, eventPoint.position.y)
+                            editorInteraction.handleDoubleTap(
+                                        eventPoint.position.x - tapOffset.x,
+                                        eventPoint.position.y - tapOffset.y)
                         }
                     }
 
@@ -757,15 +973,18 @@ Item {
                         ToolTip.text: compareReason.reason
                     }
 
-                    // Opaque comparison surface. The viewport item stays alive, bound, and
-                    // visible underneath so normal frames keep completing.
+                    // Comparison captions and divider over the photo slots of the viewport, with
+                    // the size and scale of the viewport item. Until the pair is presented it
+                    // covers the viewport with the status text.
                     EditorComparisonView {
                         id: comparisonView
                         objectName: "editorComparisonOverlay"
-                        anchors.fill: parent
+                        anchors.centerIn: parent
+                        width: viewportSlot.stageWidth
+                        height: viewportSlot.stageHeight
+                        scale: viewportSlot.stageScale
                         visible: root.comparisonActive
                         z: 20
-                        pair: root.comparison && root.comparison.pair ? root.comparison.pair : null
                         status: root.comparison ? root.comparison.status : "idle"
                         errorText: root.comparison ? root.comparison.errorText : ""
                         displayMode: root.comparison ? root.comparison.displayMode : "divider"
@@ -775,7 +994,6 @@ Item {
                         aLabel: root.comparison ? root.comparison.aLabel : ""
                         bLabel: root.comparison ? root.comparison.bLabel : ""
                         onDividerPositionRequested: position => root.comparison.setDividerPosition(position)
-                        onImageLoadFailed: message => root.comparison.reportImageLoadFailed(message)
                     }
 
                     // Invisible focus/input owner for keyboard shortcuts (Phase 6G).
@@ -792,11 +1010,14 @@ Item {
                             if (!root.viewportInputEnabled) {
                                 return
                             }
-                            if (event.key === Qt.Key_0 || event.key === Qt.Key_Home) {
+                            // The bare digits rate the open photo (editor.rate1 and the others
+                            // in Main), so the zoom keys are Home and Ctrl+1.
+                            if (event.key === Qt.Key_Home) {
                                 editorInteraction.resetView()
                                 event.accepted = true
-                            } else if (event.key === Qt.Key_1) {
-                                // 1:1 (actual pixels). Pro-editor convention.
+                            } else if (event.key === Qt.Key_1
+                                       && (event.modifiers & Qt.ControlModifier)) {
+                                // 1:1 (actual pixels).
                                 editorInteraction.zoomToActualPixels()
                                 event.accepted = true
                             } else if (root.cropEditShortcutScope.length > 0
@@ -814,6 +1035,35 @@ Item {
                                 editorInteraction.handleLeave()
                             }
                         }
+                    }
+
+                    // The color probe (#1388): the last pointer position over the viewport, in the
+                    // interaction space. The live sample pauses while the probe is off (#1404),
+                    // while a tool takes the pointer
+                    // (crop, Mask, AI Mask) and while a press or a pan drag is in progress.
+                    property point colorProbeHoverPoint: Qt.point(-1, -1)
+                    readonly property bool colorProbePaused: !root.colorProbeShown
+                                                             || !root.colorProbe.enabled
+                                                             || editorInteraction.cropToolEnabled
+                                                             || root.maskOwnsLeftButton
+                                                             || root.aiMaskToolActive
+                                                             || viewportPanDrag.active
+                                                             || viewportPointer.active
+                    onColorProbePausedChanged: updateLiveColorSample()
+
+                    function updateLiveColorSample() {
+                        const probe = root.colorProbe
+                        if (!probe)
+                            return
+                        const x = colorProbeHoverPoint.x
+                        const y = colorProbeHoverPoint.y
+                        if (colorProbePaused || !viewportHover.hovered || x < 0 || y < 0
+                                || !editorInteraction.isItemPointInsideImage(x, y)) {
+                            probe.clearLivePoint()
+                            return
+                        }
+                        const uv = editorInteraction.itemPointToImageUv(x, y)
+                        probe.setLivePoint(uv.x, uv.y)
                     }
 
                     function currentDevicePixelRatio() {
@@ -879,14 +1129,48 @@ Item {
                     // notifies the stage size without a new value.
                     property var syncedMetrics: null
 
+                    // The interaction metrics: the whole stage, or one half of it while a
+                    // comparison shows its sides side by side (#1326 step 3). Both halves show
+                    // the same view, so the interaction controller works on one half. The first
+                    // half has floor(extent / 2) pixels, as in the viewport composite.
+                    function interactionHalf(extent) {
+                        const dpr = currentDevicePixelRatio()
+                        return Math.floor(Math.round(extent * dpr) / 2) / dpr
+                    }
+                    readonly property real interactionWidth: root.comparisonSideBySide
+                                                             && !root.comparisonTopBottom
+                                                             ? interactionHalf(stageWidth)
+                                                             : stageWidth
+                    readonly property real interactionHeight: root.comparisonSideBySide
+                                                              && root.comparisonTopBottom
+                                                              ? interactionHalf(stageHeight)
+                                                              : stageHeight
+                    onInteractionWidthChanged: syncViewportMetrics()
+                    onInteractionHeightChanged: syncViewportMetrics()
+
+                    // The offset of the half that contains the item point (x, y): subtracted from
+                    // a pointer position before it reaches the interaction controller, so a
+                    // pointer in the second half acts at the same point of the view.
+                    function interactionOffset(x, y) {
+                        if (!root.comparisonSideBySide)
+                            return Qt.point(0, 0)
+                        if (!root.comparisonTopBottom)
+                            return Qt.point(x >= interactionWidth ? interactionWidth : 0, 0)
+                        return Qt.point(0, y >= interactionHeight ? interactionHeight : 0)
+                    }
+
                     function syncViewportMetrics() {
                         const dpr = currentDevicePixelRatio()
                         if (syncedMetrics && syncedMetrics.width === stageWidth
                                 && syncedMetrics.height === stageHeight
+                                && syncedMetrics.interactionWidth === interactionWidth
+                                && syncedMetrics.interactionHeight === interactionHeight
                                 && syncedMetrics.dpr === dpr) {
                             return
                         }
-                        syncedMetrics = { width: stageWidth, height: stageHeight, dpr: dpr }
+                        syncedMetrics = { width: stageWidth, height: stageHeight,
+                                          interactionWidth: interactionWidth,
+                                          interactionHeight: interactionHeight, dpr: dpr }
                         // The render size first: setViewportMetrics reports a Resize that
                         // starts a render, and that render reads the render size.
                         if (root.editorSession) {
@@ -896,7 +1180,7 @@ Item {
                                         Math.max(1, Math.round(stageHeight * dpr)))
                         }
                         // setViewportMetrics emits viewStateChanged → single push.
-                        editorInteraction.setViewportMetrics(stageWidth, stageHeight, dpr)
+                        editorInteraction.setViewportMetrics(interactionWidth, interactionHeight, dpr)
                     }
 
                     function resetAndSyncForImageSession() {
@@ -923,6 +1207,8 @@ Item {
                         // viewChanged (emitViewAndOverlay fires both).
                         function onViewStateChanged() {
                             viewportSlot.pushViewToViewport()
+                            // Zoom and pan move the photograph under a still pointer.
+                            viewportSlot.updateLiveColorSample()
                         }
                     }
 
@@ -993,6 +1279,16 @@ Item {
                     onStageHeightChanged: syncViewportMetrics()
                 }
 
+                // The color probe readout row (#1388), at the top of the filmstrip dock. Its
+                // height does not change with the samples, so the viewport keeps its size.
+                EditorColorProbeReadout {
+                    id: colorProbeReadout
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
+                    visible: root.colorProbeShown
+                    probe: root.colorProbe
+                }
+
                 EditorFilmstrip {
                     id: editorFilmstrip
                     Layout.fillWidth: true
@@ -1030,8 +1326,13 @@ Item {
                 nodeController: historyVersionsRail.nodeController
                 comparison: root.comparison
                 host: root.host
+                aiDenoise: root.aiDenoise
                 controlsEnabled: root.editorEditControlsEnabled
                 expanded: !root.host || root.host.editorAdjustmentStackExpanded !== false
+                // Mirror of the rail's cap, with the rail's requested width (#1401).
+                maximumPanelWidth: editorDesktopRow.width - historyVersionsRail.railWidth
+                                   - historyVersionsRail.requestedRevealWidth
+                                   - root.minimumViewportWidth - editorDesktopRow.spacing * 2
             }
         }
 
@@ -1040,6 +1341,29 @@ Item {
             objectName: "editorSaveRecoveryBar"
             editorSession: root.editorSession
         }
+    }
+
+    // Width edge of the adjustment stack, in the gap before it (#1401). It lies outside
+    // the stack, which is disabled while folded, so a fold does not end the drag. A drag
+    // past the minimum folds the stack as the title-bar button does.
+    EditorPanelResizeHandle {
+        id: adjustmentStackResizeHandle
+        objectName: "editorAdjustmentStackResizeHandle"
+        shown: adjustmentStack.foldAtRestExpanded
+        x: editorDesktopRow.x + adjustmentStack.x - editorDesktopRow.spacing / 2 - width / 2
+        y: editorDesktopRow.y
+        height: editorDesktopRow.height
+        growDirection: -1
+        panelWidth: adjustmentStack.preferredPanelWidth
+        minimumWidth: adjustmentStack.minimumPanelWidth
+        maximumWidth: adjustmentStack.maximumPanelWidth
+        defaultWidth: appTheme.editorSidePanelWidth
+        foldEnabled: !!root.host && root.host.editorAdjustmentStackExpanded !== undefined
+        lineColor: root.theme ? root.theme.colTextMuted : appTheme.textMutedColor
+        lineInset: root.panelRadius
+        onWidthRequested: function(width) { adjustmentStack.setPanelWidth(width) }
+        onFoldRequested: root.host.editorAdjustmentStackExpanded = false
+        onOpenRequested: root.host.editorAdjustmentStackExpanded = true
     }
 
     // Mask editing commands live at workspace scope so the viewport, Nodes
@@ -1089,6 +1413,25 @@ Item {
         commandId: "comparison.close"
         activeScope: root.comparisonActive ? "editor.comparison" : ""
         onActivated: root.comparison.close()
+    }
+
+    // The eyedropper (#1458): Escape disarms it from anywhere in the editor, and the crop tool
+    // takes the left button from it. A comparison and a mask edit have their own Escape; the
+    // tool is never armed with them.
+    Shortcut {
+        objectName: "eyedropperDisarmShortcut"
+        sequence: "Escape"
+        enabled: root.eyedropperOwnsLeftButton && !root.comparisonActive
+                 && !root.maskEditScopeActive
+        onActivated: root.eyedropper.disarm()
+    }
+
+    Connections {
+        target: editorInteraction
+        function onCropToolChanged() {
+            if (editorInteraction.cropToolEnabled && root.eyedropper)
+                root.eyedropper.disarm()
+        }
     }
 
     // Geometry: Enter / numpad Enter leaves the panel for Tone. Lives on the

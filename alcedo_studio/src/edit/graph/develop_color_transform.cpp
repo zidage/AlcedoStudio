@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/graph/develop_color_transform.hpp"
 
@@ -607,14 +606,24 @@ auto Fail(ColorTransformError error) -> ColorTransformResult {
   return ColorTransformResult{false, error, {}};
 }
 
+/// `Develop color transform failed (<token>): <text>`: the error record conversion
+/// (utils/diagnostics/error_record.hpp) reads the marker and keeps the text as the detail.
+auto ColorTransformFailureText(ColorTransformError error, const std::string& text) -> std::string {
+  return "Develop color transform failed (" + std::string(ColorTransformErrorToken(error)) +
+         "): " + text;
+}
+
 auto UnboundCameraProfileFileMessage(const DevelopCameraProfileFile& reference) -> std::string {
-  return "camera profile \"" + reference.profile_name + "\" for \"" + reference.camera_model +
-         "\" is not in the DCP folder";
+  return ColorTransformFailureText(ColorTransformError::UnboundCameraProfileFile,
+                                   "camera profile \"" + reference.profile_name + "\" for \"" +
+                                       reference.camera_model + "\" is not in the DCP folder");
 }
 
 auto UnmergedCameraProfileFileMessage(const DevelopCameraProfileFile& reference) -> std::string {
-  return "camera profile \"" + reference.profile_name + "\" for \"" + reference.camera_model +
-         "\" is not bound to the DNG profile of the source file";
+  return ColorTransformFailureText(ColorTransformError::UnboundCameraProfileFile,
+                                   "camera profile \"" + reference.profile_name + "\" for \"" +
+                                       reference.camera_model +
+                                       "\" is not bound to the DNG profile of the source file");
 }
 
 /// The reference is bound, and its source tables belong to the DNG profile of the image.
@@ -654,14 +663,44 @@ auto EffectiveCameraProfile(const DevelopPayload& payload) -> DevelopCameraProfi
   return effective;
 }
 
-void SolveDevelopAsShotWhiteBalance(DevelopPayload& payload) {
-  DevelopPayload as_shot = payload;
-  as_shot.wb_mode        = "as_shot";
-  const auto solved      = ResolveDevelopColorTransform(as_shot);
-  if (solved.ok) {
-    payload.as_shot_cct  = solved.transform.resolved_cct;
-    payload.as_shot_tint = solved.transform.resolved_tint;
+namespace {
+
+/// The As Shot solve of @p payload with its as-shot neutral: the white that the scan of
+/// SolveAsShotWhiteXY finds, as resolved (limited) Temperature and Tint.
+auto SolveAsShotWhite(DevelopPayload payload) -> std::optional<WhiteBalanceTemperatureTint> {
+  payload.wb_mode   = "as_shot";
+  const auto solved = ResolveDevelopColorTransform(payload);
+  if (!solved.ok) {
+    return std::nullopt;
   }
+  return WhiteBalanceTemperatureTint{.cct  = solved.transform.resolved_cct,
+                                     .tint = solved.transform.resolved_tint};
+}
+
+}  // namespace
+
+void SolveDevelopAsShotWhiteBalance(DevelopPayload& payload) {
+  if (const auto white = SolveAsShotWhite(payload)) {
+    payload.as_shot_cct  = static_cast<float>(white->cct);
+    payload.as_shot_tint = static_cast<float>(white->tint);
+  }
+}
+
+auto SolveDevelopWhiteBalanceForCameraNeutral(const DevelopPayload&        develop,
+                                              const std::array<double, 3>& camera_neutral)
+    -> std::optional<WhiteBalanceTemperatureTint> {
+  if (develop.input.has_value()) {
+    return std::nullopt;
+  }
+  // ResolveAsShotCameraNeutral would replace a neutral it cannot use with cam_mul.
+  if (!std::all_of(camera_neutral.begin(), camera_neutral.end(),
+                   [](double value) { return std::isfinite(value) && value > kValueEpsilon; })) {
+    return std::nullopt;
+  }
+  DevelopPayload probe                       = develop;
+  probe.camera_profile.as_shot_neutral       = camera_neutral;
+  probe.camera_profile.as_shot_neutral_valid = true;
+  return SolveAsShotWhite(std::move(probe));
 }
 
 void BindDevelopCameraProfile(DevelopPayload& payload, const RawRuntimeColorContext& imported) {
@@ -745,10 +784,15 @@ auto RawWhiteBalanceWhite(const DevelopPayload& develop)
   if (develop.input.has_value() || !ResolveDevelopColorTransform(develop).ok) {
     return std::nullopt;
   }
-  const bool custom = IsCustomWbMode(develop.wb_mode);
-  return WhiteBalanceTemperatureTint{
-      .cct  = static_cast<double>(custom ? develop.custom_cct : develop.as_shot_cct),
-      .tint = static_cast<double>(custom ? develop.custom_tint : develop.as_shot_tint)};
+  // A custom white uses the clamp of ResolveDevelopColorTransform, so both readers agree and a
+  // stored value outside the range never reaches a consumer (#1096).
+  if (IsCustomWbMode(develop.wb_mode)) {
+    return WhiteBalanceTemperatureTint{
+        .cct  = ClampFinite(develop.custom_cct, kCustomCCTMin, kCustomCCTMax),
+        .tint = ClampFinite(develop.custom_tint, kCustomTintMin, kCustomTintMax)};
+  }
+  return WhiteBalanceTemperatureTint{.cct  = static_cast<double>(develop.as_shot_cct),
+                                     .tint = static_cast<double>(develop.as_shot_tint)};
 }
 
 auto ResolveDevelopColorTransform(const DevelopPayload& develop) -> ColorTransformResult {
@@ -877,6 +921,50 @@ auto ResolveDevelopColorTransform(const DevelopPayload& develop) -> ColorTransfo
   return ColorTransformResult{true, ColorTransformError::Ok, transform};
 }
 
+auto ResolveDevelopXyzToCameraD65(const DevelopPayload& develop) -> XyzToCameraResult {
+  const auto fail = [](ColorTransformError error) {
+    XyzToCameraResult result;
+    result.error = error;
+    return result;
+  };
+  if (develop.camera_profile_file.has_value() && !CameraProfileFileRenderable(develop)) {
+    return fail(ColorTransformError::UnboundCameraProfileFile);
+  }
+  const DevelopCameraProfile camera_profile = EffectiveCameraProfile(develop);
+  cv::Matx33d                cm1;
+  cv::Matx33d                cm2;
+  double                     endpoint_cct_1 = kCalibrationLowCCT;
+  double                     endpoint_cct_2 = kCalibrationHighCCT;
+  const auto                 endpoint_error =
+      ResolveColorMatrixEndpoints(camera_profile, cm1, cm2, endpoint_cct_1, endpoint_cct_2);
+  if (endpoint_error != ColorTransformError::Ok) {
+    return fail(endpoint_error);
+  }
+  const auto& dng_profile_ref = camera_profile.dng_profile;
+  if (dng_profile_ref.IsReferenced() && !dng_profile_ref.IsBound()) {
+    return fail(ColorTransformError::UnboundDngProfile);
+  }
+  if (const DngColorProfile* dng_profile = dng_profile_ref.Profile().get()) {
+    ApplyAnalogBalanceAndCameraCalibration(cm1.val, dng_profile->analog_balance.data(),
+                                           dng_profile->camera_calibration_1.data());
+    ApplyAnalogBalanceAndCameraCalibration(cm2.val, dng_profile->analog_balance.data(),
+                                           dng_profile->camera_calibration_2.data());
+  }
+  const cv::Matx33d xyz_to_camera =
+      InterpolateColorMatrix(cm1, cm2, kCalibrationHighCCT, endpoint_cct_1, endpoint_cct_2);
+  if (!IsFiniteInvertible(xyz_to_camera)) {
+    return fail(IsFiniteMatrix(xyz_to_camera) ? ColorTransformError::SingularCameraMatrix
+                                              : ColorTransformError::NonFiniteMatrix);
+  }
+  XyzToCameraResult result;
+  result.ok    = true;
+  result.error = ColorTransformError::Ok;
+  for (int i = 0; i < 9; ++i) {
+    result.xyz_to_camera[static_cast<std::size_t>(i)] = xyz_to_camera.val[i];
+  }
+  return result;
+}
+
 auto ColorTransformErrorMessage(ColorTransformError error) -> std::string_view {
   switch (error) {
     case ColorTransformError::Ok:
@@ -907,7 +995,29 @@ auto ColorTransformFailureMessage(const DevelopPayload& develop, ColorTransformE
     return reference.IsBound() ? UnmergedCameraProfileFileMessage(reference)
                                : UnboundCameraProfileFileMessage(reference);
   }
-  return std::string(ColorTransformErrorMessage(error));
+  return ColorTransformFailureText(error, std::string(ColorTransformErrorMessage(error)));
+}
+
+auto ColorTransformErrorToken(ColorTransformError error) -> std::string_view {
+  switch (error) {
+    case ColorTransformError::Ok:
+      return "ok";
+    case ColorTransformError::MissingCameraMatrices:
+      return "missing_camera_matrices";
+    case ColorTransformError::SingularCameraMatrix:
+      return "singular_camera_matrix";
+    case ColorTransformError::NonFiniteMatrix:
+      return "non_finite_matrix";
+    case ColorTransformError::InvalidAsShotNeutral:
+      return "invalid_as_shot_neutral";
+    case ColorTransformError::InvalidWhitePoint:
+      return "invalid_white_point";
+    case ColorTransformError::UnboundDngProfile:
+      return "unbound_dng_profile";
+    case ColorTransformError::UnboundCameraProfileFile:
+      return "unbound_camera_profile_file";
+  }
+  return "color_transform_error";
 }
 
 auto WhiteBalanceTemperatureTintToXy(double cct, double tint) -> std::array<double, 2> {

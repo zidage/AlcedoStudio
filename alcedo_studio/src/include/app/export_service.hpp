@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -14,6 +13,7 @@
 #include <queue>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -27,6 +27,7 @@
 #include "renderer/pipeline_scheduler.hpp"
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo {
 
@@ -45,6 +46,8 @@ struct ExportResult {
   bool                  metadata_written_               = false;
   bool                  icc_embedded_                   = false;
   bool                  resolution_tags_written_        = false;
+  /// The task failed because its photo is not in the project or its source file does not exist.
+  bool                  source_missing_                 = false;
   std::filesystem::path output_path_;
   std::string           failed_stage_;
   std::string           message_;
@@ -68,6 +71,20 @@ void CommitExportFile(const std::filesystem::path& temporary_path,
                       const std::filesystem::path& final_path,
                       ExportCollisionPolicy        collision_policy);
 
+/**
+ * @brief The error record of a failed export task (#1304).
+ *
+ * - @p source_missing: `source_file_missing` (photo scope), as the thumbnail of a missing file.
+ * - A text that ErrorRecordFromMessage knows keeps its category: a Vulkan error opens the
+ *   backend error dialog, an AI Denoise error keeps its `ai_denoise_*` category.
+ * - Another text of the stages `prepare-output`, `encode`, `verify`, and `commit`:
+ *   `file_write_failed`; of every other stage: `export_failed`.
+ *
+ * The detail is @p message.
+ */
+[[nodiscard]] auto ExportErrorRecord(bool source_missing, std::string_view failed_stage,
+                                     std::string_view message) -> ErrorRecord;
+
 struct ExportProgress {
   size_t          total_         = 0;
   size_t          completed_     = 0;
@@ -78,6 +95,13 @@ struct ExportProgress {
   bool            task_started_  = false;
   bool            task_finished_ = false;
   bool            task_success_  = false;
+  /// ExportResult::source_missing_ of the finished task.
+  bool            task_source_missing_ = false;
+  /// ExportResult::failed_stage_ of a finished task that failed; empty otherwise.
+  std::string     task_failed_stage_;
+  /// ExportResult::message_ of a finished task that failed; empty otherwise. An AI Denoise
+  /// render error keeps its marker here (ParseAiDenoiseRenderError, integration plan DN8).
+  std::string     task_message_;
 };
 
 /**
@@ -99,10 +123,12 @@ class ExportService {
    *
    * The snapshot is captured at enqueue so that the rendered pixels and the output color of the
    * recipe come from the same document state. It is immutable and released with the task.
+   * A task queued by EnqueueMissingPhotoTask has no snapshot and source_missing_ set.
    */
   struct QueuedExport {
     ExportTask                                   task_;
     std::shared_ptr<const PipelineGraphSnapshot> snapshot_;
+    bool                                         source_missing_ = false;
   };
 
   std::shared_ptr<SleeveServiceImpl>   sleeve_service_;
@@ -155,6 +181,16 @@ class ExportService {
    *         queued on failure.
    */
   void EnqueueExportTask(const ExportTask& task);
+
+  /**
+   * @brief Queue a task for the photo (@p sleeve_id, @p image_id) that is not in the project.
+   *
+   * The task joins the next ExportAll like any other task and finishes at once with a failed
+   * ExportResult whose source_missing_ is set; the other tasks of the run export as usual.
+   *
+   * Thread: any thread.
+   */
+  void EnqueueMissingPhotoTask(sl_element_id_t sleeve_id, image_id_t image_id);
 
   void RemoveExportTask(sl_element_id_t sleeve_id) {
     std::lock_guard<std::mutex> lock(queue_mutex_);

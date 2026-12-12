@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Phase 6D unit tests for Look typed models: white balance, HSL, and CDL trackball
 // (LUT selection is covered by LutLibraryModelTest since LUT library plan L6A).
@@ -10,20 +9,26 @@
 
 #include <gtest/gtest.h>
 
+#include <QColor>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 #include <QVariantList>
 #include <algorithm>
+#include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
 #include "app/editor_panel_projection.hpp"
+#include "app/editor_parameter_catalog.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/hls_band_display.hpp"
+#include "edit/operators/models/hls_model.hpp"
 #include "json.hpp"
 #include "support/recording_adjustment_submitter.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
@@ -146,6 +151,46 @@ TEST(EditorLookModelTest, ColorTempResetRestoresAsShotAndCommits) {
   EXPECT_NEAR(model.cct(), 5000.0, 1e-3);
   EXPECT_NEAR(model.tint(), -10.0, 1e-3);
   EXPECT_EQ(sub.settledCount(), 1);
+}
+
+TEST(EditorLookModelTest, ApplyTemperatureAndTintSwitchesToCustomAndSettlesOnce) {
+  RecordingSubmitter   sub;
+  EditorColorTempModel model;
+  model.setSubmitter(&sub);
+  model.setAsShotCct(5600.0);
+  model.setAsShotTint(5.0);
+  model.loadFromParams(QStringLiteral("as_shot"), 5600.0, 5.0, true);
+
+  // The eyedropper result (#1458): both values in one write sequence, one settled write.
+  model.applyTemperatureAndTint(3200.0, -24.0);
+  EXPECT_EQ(model.modeIndex(), 1);
+  EXPECT_NEAR(model.cct(), 3200.0, 1e-3);
+  EXPECT_NEAR(model.tint(), -24.0, 1e-3);
+  EXPECT_EQ(sub.interactiveCount(), 1);
+  EXPECT_EQ(sub.settledCount(), 1);
+  const auto* update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->wb_mode, std::optional<std::string>("custom"));
+  EXPECT_EQ(update->custom_cct, std::optional<float>(3200.0F));
+  EXPECT_EQ(update->custom_tint, std::optional<float>(-24.0F));
+  EXPECT_EQ(update->as_shot_cct, std::optional<float>(5600.0F)) << "the as-shot values stay";
+  EXPECT_EQ(update->as_shot_tint, std::optional<float>(5.0F));
+
+  // A result outside the ranges is limited by the write (2000 to 15000 K, Tint -150 to 150).
+  sub.calls.clear();
+  model.applyTemperatureAndTint(40000.0, -400.0);
+  update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->custom_cct, std::optional<float>(15000.0F));
+  EXPECT_EQ(update->custom_tint, std::optional<float>(-150.0F));
+  EXPECT_EQ(sub.settledCount(), 1);
+
+  // An open slider drag keeps its sequence; the result is ignored.
+  sub.calls.clear();
+  model.beginTintDrag();
+  model.applyTemperatureAndTint(3000.0, 0.0);
+  EXPECT_TRUE(sub.calls.empty());
+  model.finishTintDrag();
 }
 
 TEST(EditorLookModelTest, ColorTempLoadOnlyDoesNotSubmit) {
@@ -287,10 +332,8 @@ TEST(EditorLookModelTest, HlsDefaultParamsMatchOperatorShape) {
   const auto root = ParseObject(model.paramsJson());
   ASSERT_TRUE(root.contains(QStringLiteral("HLS")));
   const auto hls = root.value(QStringLiteral("HLS")).toObject();
-  EXPECT_EQ(hls.value(QStringLiteral("hue_bins")).toArray().size(),
-            static_cast<int>(hls::kCandidateHues.size()));
-  EXPECT_EQ(hls.value(QStringLiteral("hls_adj_table")).toArray().size(),
-            static_cast<int>(hls::kCandidateHues.size()));
+  EXPECT_EQ(hls.value(QStringLiteral("hue_bins")).toArray().size(), hls::kBandCount);
+  EXPECT_EQ(hls.value(QStringLiteral("hls_adj_table")).toArray().size(), hls::kBandCount);
   EXPECT_TRUE(hls.contains(QStringLiteral("target_hls")));
   EXPECT_TRUE(hls.contains(QStringLiteral("hls_adj")));
   EXPECT_TRUE(hls.contains(QStringLiteral("h_range")));
@@ -456,7 +499,7 @@ TEST(EditorLookModelTest, HlsModelLoadFromTablesRestoresUiValues) {
   EditorHlsModel     model;
   model.setSubmitter(&sub);
 
-  // Select hue swatch 2 (candidate hue ≈ 90°)
+  // Select band 2 (Yellow, 61 degrees)
   model.selectHueIndex(2);
   EXPECT_EQ(model.activeHueIndex(), 2);
 
@@ -493,6 +536,10 @@ TEST(EditorLookModelTest, HlsModelLoadFromTablesRestoresUiValues) {
   for (const auto& v : rt_hls["h_range_table"]) {
     range_table.append(QVariant(v.get<double>()));
   }
+  QVariantList band_centers;
+  for (const auto& v : rt_hls["hue_bins"]) {
+    band_centers.append(QVariant(v.get<double>()));
+  }
 
   double target_hue = 0.0;
   if (rt_hls.contains("target_hls") && rt_hls["target_hls"].is_array() &&
@@ -504,7 +551,7 @@ TEST(EditorLookModelTest, HlsModelLoadFromTablesRestoresUiValues) {
   EditorHlsModel     loaded;
   RecordingSubmitter dummy_sub;
   loaded.setSubmitter(&dummy_sub);
-  loaded.loadFromTables(ui_table, range_table, target_hue);
+  loaded.loadFromTables(band_centers, ui_table, range_table, target_hue);
 
   // The values must be preserved
   EXPECT_NEAR(loaded.lightness(), 45.0, 1.0);
@@ -554,6 +601,7 @@ TEST(EditorLookModelTest, HlsSnapshotRebuildPreservesUiValues) {
   // Extract tables (matching loadHlsFromSnapshot logic)
   const auto   raw_table = hls.value(QStringLiteral("hls_adj_table")).toList();
   const auto   ranges    = hls.value(QStringLiteral("h_range_table")).toList();
+  const auto   centers   = hls.value(QStringLiteral("hue_bins")).toList();
 
   // Multiply L/S by 1000 (kAdjUiToParamScale) as QML does
   QVariantList ui_table;
@@ -578,9 +626,12 @@ TEST(EditorLookModelTest, HlsSnapshotRebuildPreservesUiValues) {
   RecordingSubmitter dummy;
   EditorHlsModel     loaded;
   loaded.setSubmitter(&dummy);
-  loaded.loadFromTables(ui_table, ranges, target_hue);
+  loaded.loadFromTables(centers, ui_table, ranges, target_hue);
 
-  // Swatch index 2 has hue_bin=90 -> target_hls[0] should find it
+  // The stored centers of the older layout stay; swatch index 2 has hue_bin=90 -> target_hls[0]
+  // should find it
+  EXPECT_FALSE(loaded.namedLayout());
+  EXPECT_DOUBLE_EQ(loaded.targetHue(), 90.0);
   EXPECT_EQ(loaded.activeHueIndex(), 2);
   // That swatch had lightness=0.045 * 1000 = 45
   EXPECT_NEAR(loaded.lightness(), 45.0, 1.0);
@@ -591,6 +642,149 @@ TEST(EditorLookModelTest, HlsSnapshotRebuildPreservesUiValues) {
   loaded.selectHueIndex(2);
   EXPECT_NEAR(loaded.lightness(), 45.0, 1.0);
   EXPECT_NEAR(loaded.chroma(), 0.0, 1.0);
+}
+
+// ── Named HSL bands (EY4, #1460) ──────────────────────────────────────────
+
+/// Loads the stored HLS Model JSON @p model_json into @p model as the Look panel does: the catalog
+/// UI value (loadHlsFromSnapshot), then loadFromTables.
+void LoadThroughCatalog(EditorHlsModel& model, const nlohmann::json& model_json) {
+  std::string error;
+  const auto  ui = alcedo::EditorParameterCatalog::ToUiValue("hls", model_json, &error);
+  ASSERT_TRUE(ui.has_value()) << error;
+  QVariantList centers;
+  QVariantList table;
+  QVariantList widths;
+  for (int i = 0; i < hls::kBandCount; ++i) {
+    centers.append(ui->at("bands").at(i).get<double>());
+    table.append(QVariant::fromValue(QVariantList{ui->at("hue_shift").at(i).get<double>(),
+                                                  ui->at("lightness").at(i).get<double>(),
+                                                  ui->at("chroma").at(i).get<double>()}));
+    widths.append(ui->at("hue_smoothness").at(i).get<double>());
+  }
+  model.loadFromTables(centers, table, widths, ui->at("hue").get<double>());
+}
+
+auto ColorDistance(const QColor& a, const QColor& b) -> double {
+  return std::max({std::abs(a.redF() - b.redF()), std::abs(a.greenF() - b.greenF()),
+                   std::abs(a.blueF() - b.blueF())});
+}
+
+auto StoredUniformHlsJson() -> nlohmann::json {
+  alcedo::HlsModel  stored;
+  alcedo::HlsUpdate update;
+  update.hue_bins      = alcedo::kHlsUniformBandHues;
+  update.h_range_table = alcedo::kHlsUniformBandWidths;
+  update.target_hls    = alcedo::HlsVec3{0.0f, 0.5f, 0.5f};
+  update.h_range       = 45.0f;
+  stored.ApplyUpdate(update);
+  return stored.ToJson();
+}
+
+TEST(EditorLookModelTest, FirstEditOfUnchangedUniformHlsWritesNamedLayout) {
+  RecordingSubmitter sub;
+  EditorHlsModel     model;
+  model.setSubmitter(&sub);
+  LoadThroughCatalog(model, StoredUniformHlsJson());
+  EXPECT_TRUE(model.namedLayout());
+  EXPECT_EQ(sub.calls.size(), 0u);
+
+  model.selectHueIndex(1);
+  model.editChroma(-30.0);
+  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  ASSERT_TRUE(update->hue_bins.has_value());
+  EXPECT_EQ(*update->hue_bins, alcedo::kHlsNamedBandHues);
+  ASSERT_TRUE(update->h_range_table.has_value());
+  EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
+  ASSERT_TRUE(update->target_hls.has_value());
+  EXPECT_FLOAT_EQ(update->target_hls->h, alcedo::kHlsNamedBandHues[1]);
+}
+
+TEST(EditorLookModelTest, EditOfAdjustedUniformHlsKeepsUniformCenters) {
+  auto json                = StoredUniformHlsJson();
+  json["hls_adj_table"][1] = {6.0, 0.0, -0.025};
+  json["target_hls"][0]    = 45.0;
+  RecordingSubmitter sub;
+  EditorHlsModel     model;
+  model.setSubmitter(&sub);
+  LoadThroughCatalog(model, json);
+  EXPECT_FALSE(model.namedLayout());
+  EXPECT_EQ(model.activeHueIndex(), 1);
+  EXPECT_NEAR(model.chroma(), -25.0, 1e-4);
+
+  model.editLightness(15.0);
+  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  ASSERT_TRUE(update->hue_bins.has_value());
+  EXPECT_EQ(*update->hue_bins, alcedo::kHlsUniformBandHues);
+  EXPECT_EQ(*update->h_range_table, alcedo::kHlsUniformBandWidths);
+  EXPECT_FLOAT_EQ(update->target_hls->h, 45.0f);
+  // Hue Smoothness resets to the width of the older layout.
+  EXPECT_DOUBLE_EQ(model.defaultHueSmoothness(), 45.0);
+}
+
+TEST(EditorLookModelTest, ResetAllWritesNamedLayout) {
+  auto json                = StoredUniformHlsJson();
+  json["hls_adj_table"][3] = {0.0, 0.03, 0.0};
+  RecordingSubmitter sub;
+  EditorHlsModel     model;
+  model.setSubmitter(&sub);
+  LoadThroughCatalog(model, json);
+  ASSERT_FALSE(model.namedLayout());
+
+  model.resetAllProfiles();
+  EXPECT_TRUE(model.namedLayout());
+  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(*update->hue_bins, alcedo::kHlsNamedBandHues);
+  EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
+  for (const auto& row : *update->hls_adj_table) {
+    EXPECT_EQ(row, alcedo::HlsVec3{});
+  }
+}
+
+TEST(EditorLookModelTest, ResetOfHueSmoothnessGivesTheNamedWidthOfTheBand) {
+  RecordingSubmitter sub;
+  EditorHlsModel     model;
+  model.setSubmitter(&sub);
+  model.selectHueIndex(4);
+  model.editHueSmoothness(80.0);
+  model.resetActiveField(QStringLiteral("hueSmoothness"));
+  EXPECT_DOUBLE_EQ(model.hueSmoothness(), alcedo::kHlsNamedBandWidths[4]);
+}
+
+TEST(EditorLookModelTest, HueMapPositionSelectsTheDominantBandAndSetsTheWidth) {
+  EditorHlsModel model;
+  // Display hue 30 (orange) is in the Orange band; display hue 240 (blue) in the Blue band.
+  EXPECT_EQ(model.bandIndexAtMapPosition(hls::HueMapPosition(30.0f)), 1);
+  EXPECT_EQ(model.bandIndexAtMapPosition(hls::HueMapPosition(240.0f)), 5);
+  // The width that puts the edge of the active band (Red, kernel hue 10) at a map position is the
+  // kernel hue distance of that position.
+  const float display = alcedo::HlsDisplayHueOfKernelHue(10.0f + 25.0f);
+  EXPECT_NEAR(model.hueSmoothnessAtMapPosition(hls::HueMapPosition(display)), 25.0, 1.0);
+}
+
+TEST(EditorLookModelTest, SwatchOutputColorFollowsTheAdjustmentOfItsBand) {
+  EditorHlsModel model;
+  auto           swatches = model.hueSwatches();
+  ASSERT_EQ(swatches.size(), hls::kBandCount);
+  const auto orange_before =
+      swatches[1].toMap().value(QStringLiteral("outputColor")).value<QColor>();
+  EXPECT_LT(ColorDistance(orange_before,
+                          swatches[1].toMap().value(QStringLiteral("color")).value<QColor>()),
+            2.0e-3);
+
+  model.selectHueIndex(1);
+  model.setChroma(-100.0);
+  swatches = model.hueSwatches();
+  const auto orange_after =
+      swatches[1].toMap().value(QStringLiteral("outputColor")).value<QColor>();
+  EXPECT_LT(orange_after.hslSaturationF(), orange_before.hslSaturationF());
+  // The Blue band is far from Orange: its output color stays.
+  EXPECT_LT(ColorDistance(swatches[5].toMap().value(QStringLiteral("outputColor")).value<QColor>(),
+                          swatches[5].toMap().value(QStringLiteral("color")).value<QColor>()),
+            2.0e-3);
 }
 
 }  // namespace alcedo::ui::test

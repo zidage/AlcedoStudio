@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Phase 6A component tests for the shared QML adjustment controls. Loads
 // AdjustmentSlider / AdjustmentToggle / AdjustmentCombo from source via an inline

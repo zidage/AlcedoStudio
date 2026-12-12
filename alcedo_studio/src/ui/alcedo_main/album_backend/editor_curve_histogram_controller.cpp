@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
 
@@ -108,15 +107,26 @@ void EditorCurveHistogramController::Accept(const alcedo::CurveInputHistogram& r
       result.counts, static_cast<int>(alcedo::kCurveInputHistogramBins));
   ++generation_;
   emit HistogramChanged();
+  SetInputMap(result.input_map != nullptr && result.input_map->Valid() ? result.input_map
+                                                                       : nullptr);
 }
 
 void EditorCurveHistogramController::ClearHistogram() {
+  SetInputMap(nullptr);
   if (!histogram_.valid) {
     return;
   }
   histogram_ = {};
   ++generation_;
   emit HistogramChanged();
+}
+
+void EditorCurveHistogramController::SetInputMap(std::shared_ptr<const alcedo::CurveInputMap> map) {
+  if (map == input_map_) {
+    return;
+  }
+  input_map_ = std::move(map);
+  emit InputMapChanged();
 }
 
 }  // namespace alcedo::ui

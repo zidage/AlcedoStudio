@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -20,6 +19,13 @@ namespace alcedo {
 // Used in sleeve
 #define sleeve_id_t     uint32_t
 #define sl_element_id_t uint32_t
+
+/// The element id of the library root folder. Each photo of the project has a link in it, and
+/// each mount root is one of its children (#1076).
+inline constexpr sl_element_id_t kLibraryRootFolderId = 0;
+
+// Used in mounted folders: MountRoot.id and Element.mount_id
+#define mount_id_t      uint32_t
 
 // Used in filters
 #define filter_id_t     uint32_t

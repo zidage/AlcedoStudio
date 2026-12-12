@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // This translation unit compiles with the floor of Release and RelWithDebInfo builds (Info) in
 // every build type, so the test of the compiled-out Debug level runs in the Debug test build too.

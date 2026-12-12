@@ -19,6 +19,7 @@
     <file>panel_icons/sparkle.svg</file>
     <file>panel_icons/versions.svg</file>
     <file>panel_icons/compare.svg</file>
+    <file>panel_icons/eyedropper.svg</file>
     <file>panel_icons/nodes.svg</file>
     <file>panel_icons/pipeline.svg</file>
     <file>mask_icons/gradient.svg</file>
@@ -39,6 +40,7 @@
     <file>panel_icons/box-multiple.svg</file>
     <file>panel_icons/minus.svg</file>
     <file>panel_icons/clock-play.svg</file>
+    <file>panel_icons/database-cog.svg</file>
     <file>panel_icons/reset.svg</file>
     <file>panel_icons/info.svg</file>
     <file>panel_icons/color-filter.svg</file>
@@ -79,6 +81,15 @@
     <file>panel_icons/flask.svg</file>
     <file>panel_icons/sort.svg</file>
     <file>panel_icons/folder-plus.svg</file>
+    <file>panel_icons/folder-symlink.svg</file>
+    <file>panel_icons/library.svg</file>
+    <file>panel_icons/drive.svg</file>
+    <file>panel_icons/tray-download.svg</file>
+    <file>panel_icons/chevron-right.svg</file>
+    <file>panel_icons/dots.svg</file>
+    <file>panel_icons/link.svg</file>
+    <file>panel_icons/folder.svg</file>
+    <file>panel_icons/photo-off.svg</file>
     <file>panel_icons/plus.svg</file>
     <file>panel_icons/play.svg</file>
     <file>panel_icons/stop.svg</file>
@@ -104,6 +115,9 @@
     <file>panel_icons/update.svg</file>
     <file>panel_icons/keyboard.svg</file>
     <file>panel_icons/close.svg</file>
+    <file>panel_icons/inspect.svg</file>
+    <file>panel_icons/arrow-bar-to-down.svg</file>
+    <file>panel_icons/grip-vertical.svg</file>
     <file>panel_icons/lock.svg</file>
     <file>panel_icons/eye.svg</file>
     <file>panel_icons/eye-off.svg</file>

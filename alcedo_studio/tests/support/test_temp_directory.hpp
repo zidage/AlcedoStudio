@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Per-test temporary directory (#809). ctest runs each test in its own process, and `ctest -j`
 // runs several of them at the same time. A database or project file at a fixed name in the

@@ -44,7 +44,7 @@
 #
 # CHECK=NoPipelineStageTypeRemainsInFirstPartySource
 #   Fails when a source file under ALCEDO_SOURCE_ROOT, or under ALCEDO_TEST_SOURCE_ROOT when it is
-#   given, names PipelineStage or PipelineStageName.
+#   given, names PipelineStage or PipelineStageName as a whole identifier.
 #
 # CHECK=NoOperatorParamsAggregateRemainsInFirstPartySource
 #   Fails when a source file names the OperatorParams or GPUOperatorParams aggregate. Longer
@@ -86,12 +86,6 @@
 #   or ALCEDO_TEST_SOURCE_ROOT names the RawProcessor target or a RawProcessor, RawDecoder, or CPU
 #   RAW operator source. The OpenCL::RawProcessor program-name namespace, RawProcessorOp, and
 #   raw_processor_pattern.hpp do not match.
-#
-# CHECK=NoLegacyMetalMetallibIsPackaged
-#   Needs METAL_RUNTIME_LIBS (the ALCEDO_METAL_RUNTIME_LIBS list with "|" as the separator);
-#   METALLIB_DIR (an installed bundle's metallib directory) is optional. Fails when the runtime
-#   list or the directory holds the fused pipeline metallib, or when the runtime list misses a
-#   GPU DAG metallib.
 
 cmake_minimum_required(VERSION 3.21)
 
@@ -412,7 +406,8 @@ elseif(CHECK STREQUAL "NoProductCodeUsesStageJsonOutsideLegacyOwners")
 elseif(CHECK STREQUAL "DeprecatedLegacyArchiveIsOutsideCompileGraph")
   _alcedo_scan_archive_references()
 elseif(CHECK STREQUAL "NoPipelineStageTypeRemainsInFirstPartySource")
-  _alcedo_scan("PipelineStage" _no_owners
+  # Whole identifiers only: VkPipelineStageFlags2 of the Vulkan API is not the archived type.
+  _alcedo_scan("(^|[^A-Za-z0-9_])PipelineStage(Name)?([^A-Za-z0-9_]|$)" _no_owners
     "Source names the archived pipeline stage type"
     "no PipelineStage or PipelineStageName")
 elseif(CHECK STREQUAL "NoOperatorParamsAggregateRemainsInFirstPartySource")
@@ -479,32 +474,6 @@ elseif(CHECK STREQUAL "NoRawProcessorEntryRemainsInProductBuild")
     "(^|[ \t(])RawProcessor([ \t)]|$)|RAW_PROCESSOR_BACKEND_SRCS|raw_processor(_cuda|_metal|_opencl)?\\.cpp|raw_decoder\\.cpp|processor/operators/cpu/"
     "A CMake file builds or links the archived RawProcessor"
     "no RawProcessor target or source")
-elseif(CHECK STREQUAL "NoLegacyMetalMetallibIsPackaged")
-  string(REPLACE "|" ";" _metal_libs "${METAL_RUNTIME_LIBS}")
-  set(_names "")
-  foreach(_lib IN LISTS _metal_libs)
-    get_filename_component(_name "${_lib}" NAME)
-    list(APPEND _names "${_name}")
-  endforeach()
-  set(_violations "")
-  if("fused_pipeline.metallib" IN_LIST _names)
-    list(APPEND _violations "runtime list: fused_pipeline.metallib")
-  endif()
-  foreach(_dag_lib IN ITEMS geometry_resample camera_color primary_grade local_tone mask drt
-                           display_to_ap1)
-    if(NOT "${_dag_lib}.metallib" IN_LIST _names)
-      list(APPEND _violations "runtime list misses ${_dag_lib}.metallib")
-    endif()
-  endforeach()
-  if(DEFINED METALLIB_DIR AND EXISTS "${METALLIB_DIR}/fused_pipeline.metallib")
-    list(APPEND _violations "bundle: ${METALLIB_DIR}/fused_pipeline.metallib")
-  endif()
-  if(_violations)
-    list(JOIN _violations "\n  " _report)
-    message(FATAL_ERROR "The Metal runtime package is wrong:\n  ${_report}")
-  endif()
-  list(LENGTH _names _count)
-  message(STATUS "Checked ${_count} Metal runtime libraries; no fused pipeline metallib.")
 else()
   message(FATAL_ERROR "Unknown source check: ${CHECK}")
 endif()

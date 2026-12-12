@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 import QtQuick
 import QtQuick.Controls
@@ -181,6 +180,8 @@ Item {
         if (kind === "libraryMarkUpdate") return qsTr("Labels and Marks")
         if (kind === "imageDelete") return qsTr("Delete Images")
         if (kind === "agentControl") return qsTr("Agent")
+        if (kind === "mountScan") return qsTr("Folder Scan")
+        if (kind === "aiDenoiseSwitch") return qsTr("AI Denoise")
         return qsTr("Background Tasks")
     }
 

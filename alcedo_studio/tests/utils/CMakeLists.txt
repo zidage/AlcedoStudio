@@ -1,14 +1,13 @@
 # Utility test target ownership.
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
 
-add_executable(CudaDriverRequirementsTest
-    ${ALCEDO_TEST_ROOT}/utils/cuda_driver_requirements_test.cpp
-    ${ALCEDO_SRC_DIR}/utils/cuda/cuda_driver_requirements.cpp
-)
-target_include_directories(CudaDriverRequirementsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(CudaDriverRequirementsTest PRIVATE GTest::gtest_main)
-gtest_discover_tests(CudaDriverRequirementsTest TEST_PREFIX "CudaDriverRequirementsTest.")
-alcedo_register_test_target(CudaDriverRequirementsTest core)
+
+# The error record of a backend error and the rule that selects its display position (#1299).
+add_executable(ErrorRecordTest ${ALCEDO_TEST_ROOT}/utils/error_record_test.cpp)
+target_include_directories(ErrorRecordTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ErrorRecordTest PRIVATE ErrorRecord GTest::gtest_main)
+gtest_discover_tests(ErrorRecordTest TEST_PREFIX "ErrorRecordTest.")
+alcedo_register_test_target(ErrorRecordTest core)
 
 # Qt-free logging interface (#822): compile-time floor, enabled flags, one handler call per line.
 add_executable(AlcedoLogTest
@@ -49,3 +48,14 @@ target_link_libraries(LutMetadataTest PRIVATE LutMetadata JSON GTest::gtest_main
 gtest_discover_tests(LutMetadataTest TEST_PREFIX "LutMetadataTest."
   PROPERTIES LABELS "ci_core_flow")
 alcedo_register_test_target(LutMetadataTest core ci_core)
+
+# Mounted folder source file utilities (mounted_folder_plan.md, MF2): fingerprint, volume
+# identity, and directory listing on real temporary directories.
+add_executable(SourceFileUtilsTest
+    ${ALCEDO_TEST_ROOT}/utils/source_file_fingerprint_test.cpp
+    ${ALCEDO_TEST_ROOT}/utils/mount_directory_listing_test.cpp
+    ${ALCEDO_TEST_ROOT}/utils/volume_identity_test.cpp)
+target_include_directories(SourceFileUtilsTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(SourceFileUtilsTest PRIVATE SourceFileUtils GTest::gtest_main)
+gtest_discover_tests(SourceFileUtilsTest PROPERTIES LABELS "ci_core_flow;mounted_folder")
+alcedo_register_test_target(SourceFileUtilsTest core ci_core)

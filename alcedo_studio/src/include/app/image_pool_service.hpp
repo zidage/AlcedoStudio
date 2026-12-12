@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -142,6 +141,11 @@ class ImagePoolService {
   /// @p fill must not call this service.
   auto CreateAndReturnPinned(const std::function<void(Image&)>& fill)
       -> ImagePoolManager::PinnedImageHandle;
+
+  /// True when the project has the image @p image_id: in the pool and not marked for deletion,
+  /// or in storage.
+  /// @throws std::runtime_error when the pool manager is not initialized.
+  auto Contains(image_id_t image_id) -> bool;
 
   void Remove(image_id_t image_id);
   void RemoveBatch(std::span<const image_id_t> image_ids);

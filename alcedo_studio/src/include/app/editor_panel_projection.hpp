@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -61,7 +60,8 @@ struct EditorPanelCurveValue {
 
 struct EditorPanelHlsValue {
   std::array<HlsVec3, kHlsHueBinCount> hls_adj_table{};
-  std::array<float, kHlsHueBinCount>   h_range_table{};
+  /// The bands that the panel shows (HlsPanelBandsOf): the centers and the widths.
+  HlsPanelBands                        bands{};
   HlsVec3                              target_hls{};
 };
 
@@ -89,17 +89,16 @@ struct EditorPanelGradeWhiteBalanceValue {
 struct EditorPanelRawDecodeValue {
   std::string method                  = "default";
   bool        highlights_reconstruct  = true;
+  /// The AI Denoise switch (integration plan, DN7). `method` keeps the stored demosaic method.
+  bool        ai_denoise              = false;
 };
 
 struct EditorPanelOdtValue {
-  std::string method           = "open_drt";
-  std::string encoding_space   = "rec709";
-  std::string encoding_eotf    = "gamma_2_2";
-  std::string limiting_space   = "rec709";
-  float       peak_luminance   = 100.0f;
-  std::string look_preset      = "standard";
-  std::string tonescale_preset = "use_look_preset";
-  std::string creative_white   = "use_look_preset";
+  std::string     method         = "aldrt";
+  std::string     encoding_space = "rec709";
+  std::string     encoding_eotf  = "gamma_2_2";
+  std::string     limiting_space = "rec709";
+  float           peak_luminance = 100.0f;
   FilmPrintParams film_print{};
   /// True when the document has a RAW white balance for scene light As Shot (`RawWhiteBalanceCct`
   /// has a value). The panel shows As Shot only then (issue 672). Not a Model field.

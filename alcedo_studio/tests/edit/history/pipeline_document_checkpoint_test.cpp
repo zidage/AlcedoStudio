@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/history/pipeline_document_checkpoint.hpp"
 
@@ -17,6 +16,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../../support/stored_open_drt_params.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
@@ -89,9 +89,27 @@ void ApplyImportLookBeforeFilmLike(PipelineDocument& document) {
   curve->SetPoints(IdentityCurvePoints());
 }
 
+/// The stored roots hold the HLS of their version (the eight bands 45 degrees apart, and older
+/// defaults, #553); the default document has the named bands (#1460). Load the stored HLS params
+/// of the primary Color Grade of @p stored_document, so that a test compares the change that it
+/// names.
+void LoadStoredHlsParams(PipelineDocument& document, const nlohmann::json& stored_document) {
+  const auto& stored_grade = stored_document.at("nodes").at(1);
+  ASSERT_EQ(stored_grade.at("id"), "grade.primary");
+  for (const auto& adjustment : stored_grade.at("adjustments")) {
+    if (adjustment.at("id") == "grade.primary.hls") {
+      document.PrimaryGrade()
+          ->FindAdjustmentByType(type_ids::Hls())
+          ->LoadJson(adjustment.at("params"));
+    }
+  }
+}
+
 auto MultiGradeDocument() -> PipelineDocument {
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   EXPECT_TRUE(AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.look"}).empty());
   grade_mask_test::AddRadialMask(document, MaskId{"mask.radial"});
   return document;
@@ -124,11 +142,15 @@ void RecordParameterEntry(PipelineDocument& document, std::string_view field,
 /// The two documents of plan 'film_grain_format_and_stock_plan.md', section 2.4. `film_print`: the
 /// film print of Kodak 5207 on 2383, then Film Grain 0 to 0.6 and Halation 0.6 to 0.4. `open_drt`:
 /// OpenDRT, then Film Grain 0 to 0.3.
-auto MakeFilmGrainHistoryCase(std::string_view name) -> FilmGrainHistoryCase {
+auto MakeFilmGrainHistoryCase(std::string_view name, const nlohmann::json& stored_document)
+    -> FilmGrainHistoryCase {
   FilmGrainHistoryCase result;
   result.raw_json = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   auto document   = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  LoadStoredHlsParams(document, stored_document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   std::string error;
   if (name == "film_print") {
@@ -184,7 +206,7 @@ auto FilmGrainHistoryChainHash(const root_id_t& root_id, const std::vector<EditC
 }  // namespace
 
 TEST(PipelineHistoryFormatTable, PublishedConstantsIdentifyTheDocumentHistoryCutover) {
-  EXPECT_EQ(kProjectFileVersion, "0.11.0");
+  EXPECT_EQ(kProjectFileVersion, "0.15.0");
   EXPECT_EQ(kMinSupportedProjectFileVersion, "0.10.0");
   EXPECT_EQ(kMaxSupportedProjectFileVersion, kProjectFileVersion);
   EXPECT_EQ(kPackedProjectFormatVersion, 7u);
@@ -230,6 +252,36 @@ TEST(PipelineDocumentCheckpointFormat, RootExpectedSerializedBindsOwnerDocumentA
             ComputeRootId(42, document, nlohmann::json{{"CameraModel", "RootStateCamera"}}));
 }
 
+TEST(PipelineDocumentCheckpointFormat, AiDenoiseKeyIsAbsentWhileTheSwitchIsOff) {
+  // raw_root_before_raster_input.json was written before AI Denoise existed (see
+  // ExistingRawRootDocumentsSerializeByteIdenticalAfterRasterChange).
+  const auto root_bytes = LoadExpectedBytes("raw_root_before_raster_input.json");
+  auto       root       = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
+  ASSERT_NE(root.document.Develop(), nullptr);
+  auto& develop = root.document.Develop()->Params();
+  EXPECT_FALSE(develop.AiDenoise().has_value());
+  EXPECT_FALSE(develop.ToJson().contains("ai_denoise"));
+  const auto root_id = ComputeRootId(root.element_id, root.document, root.raw_color_context);
+
+  // On: the root holds the version and decodes to the same document and root id.
+  develop.ApplyAiDenoiseUpdate(DevelopAiDenoise{std::string(64, 'c')});
+  const auto on_root =
+      EncodePipelineRootState(root.element_id, root.document, root.raw_color_context);
+  const auto on_root_id = ComputeRootId(root.element_id, root.document, root.raw_color_context);
+  EXPECT_NE(on_root_id, root_id);
+  const auto decoded = DecodePipelineRootState(on_root);
+  ASSERT_TRUE(decoded.document.Develop()->Params().AiDenoise().has_value());
+  EXPECT_EQ(decoded.document.Develop()->Params().AiDenoise()->model_version, std::string(64, 'c'));
+  EXPECT_EQ(ComputeRootId(decoded.element_id, decoded.document, decoded.raw_color_context),
+            on_root_id);
+
+  // Off again: the bytes and the root id of the document before the switch.
+  develop.ApplyAiDenoiseUpdate(std::nullopt);
+  EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+            root_bytes);
+  EXPECT_EQ(ComputeRootId(root.element_id, root.document, root.raw_color_context), root_id);
+}
+
 TEST(PipelineDocumentCheckpointFormat, CheckpointExpectedSerializedCarriesRootHeadChainAndDocument) {
   const auto document = MultiGradeDocument();
   const auto root_id  = ComputeRootId(7, document, std::nullopt);
@@ -250,10 +302,13 @@ TEST(PipelineDocumentCheckpointFormat,
   // its root id, and never gain the Develop "input" key. Its color wheels are version 1 JSON.
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("raw_root_before_raster_input.json");
+  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
@@ -291,6 +346,8 @@ TEST(PipelineDocumentCheckpointFormat,
   // curves, and never gain the channel keys (tone_curve_editor_plan.md, TC2).
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   auto* curve =
@@ -300,17 +357,7 @@ TEST(PipelineDocumentCheckpointFormat,
   curve->SetPoints(rgb);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("curve_root_before_channel_curves.json");
-  // The stored root has the HLS defaults of its time; the default document has others (#553).
-  // Load the stored HLS params so that this test compares the curve only.
-  const auto stored_grade =
-      nlohmann::json::parse(root_bytes).at("pipeline_document").at("nodes").at(1);
-  ASSERT_EQ(stored_grade.at("id"), "grade.primary");
-  for (const auto& adjustment : stored_grade.at("adjustments")) {
-    if (adjustment.at("id") == "grade.primary.hls") {
-      document.PrimaryGrade()->FindAdjustmentByType(type_ids::Hls())->LoadJson(
-          adjustment.at("params"));
-    }
-  }
+  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
 
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
@@ -338,6 +385,8 @@ TEST(PipelineDocumentCheckpointFormat,
   // wheels are version 1 JSON.
   auto document = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
+  // The stored documents were written before ALDRT, with the default DRT of that version.
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
   auto* lmt =
@@ -347,6 +396,7 @@ TEST(PipelineDocumentCheckpointFormat,
   lmt->SetStrength(0.35f);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("lmt_root_before_lut_encoding.json");
+  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
@@ -383,7 +433,8 @@ TEST(PipelineDocumentCheckpointFormat,
       nlohmann::json::parse(LoadExpectedBytes("drt_film_grain_history_before_film_format.json"));
   for (const char* name : {"film_print", "open_drt"}) {
     SCOPED_TRACE(name);
-    const auto history_case = MakeFilmGrainHistoryCase(name);
+    const auto history_case =
+        MakeFilmGrainHistoryCase(name, roots.at(name).at("pipeline_document"));
     const auto root_bytes   = roots.at(name).dump();
     EXPECT_EQ(
         EncodePipelineRootState(history_case.element_id, history_case.root, history_case.raw_json)
@@ -423,6 +474,63 @@ TEST(PipelineDocumentCheckpointFormat,
     const auto commits = FilmGrainHistoryCommits(history_case, root_id);
     EXPECT_EQ(head_commit_hash_t{commits.back().GetCommitHash()}, checkpoint.head_commit_hash);
     EXPECT_EQ(FilmGrainHistoryChainHash(root_id, commits), checkpoint.transaction_chain_hash);
+  }
+}
+
+TEST(PipelineDocumentCheckpointFormat, ExistingRootBytesStayAfterTheAldrtFields) {
+  // Each stored root and checkpoint was written before the ALDRT values existed
+  // (aldrt_display_transform_plan.md, phase AL1): it decodes with the ALDRT defaults, encodes to
+  // its bytes, keeps its root id, and has no key `aldrt`.
+  std::vector<std::pair<std::string, nlohmann::json>> roots;
+  std::vector<std::pair<std::string, nlohmann::json>> checkpoints;
+  for (const char* name : {"pipeline_root.json", "raw_root_before_raster_input.json",
+                           "curve_root_before_channel_curves.json",
+                           "lmt_root_before_lut_encoding.json"}) {
+    roots.emplace_back(name, nlohmann::json::parse(LoadExpectedBytes(name)));
+  }
+  for (const char* name : {"pipeline_checkpoint.json", "raw_checkpoint_before_raster_input.json",
+                           "lmt_checkpoint_before_lut_encoding.json"}) {
+    checkpoints.emplace_back(name, nlohmann::json::parse(LoadExpectedBytes(name)));
+  }
+  const auto film_roots =
+      nlohmann::json::parse(LoadExpectedBytes("drt_film_grain_root_before_film_format.json"));
+  const auto film_checkpoints =
+      nlohmann::json::parse(LoadExpectedBytes("drt_film_grain_checkpoint_before_film_format.json"));
+  for (const char* name : {"film_print", "open_drt"}) {
+    roots.emplace_back(std::string{"film grain root "} + name, film_roots.at(name));
+    checkpoints.emplace_back(std::string{"film grain checkpoint "} + name,
+                             film_checkpoints.at(name));
+  }
+  for (const auto& [name, json] : roots) {
+    SCOPED_TRACE(name);
+    const auto root = DecodePipelineRootState(json);
+    EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+              json.dump());
+    ASSERT_NE(root.document.Drt(), nullptr);
+    EXPECT_EQ(root.document.Drt()->Params().Aldrt(), AldrtStoredDefaults());
+    EXPECT_FALSE(root.document.Drt()->Params().ToJson().contains("aldrt"));
+  }
+  for (const auto& [name, json] : checkpoints) {
+    SCOPED_TRACE(name);
+    const auto checkpoint = DecodePipelineDocumentCheckpoint(json);
+    EXPECT_EQ(EncodePipelineDocumentCheckpoint(checkpoint.root_id, checkpoint.head_commit_hash,
+                                               checkpoint.transaction_chain_hash,
+                                               checkpoint.document)
+                  .dump(),
+              json.dump());
+    ASSERT_NE(checkpoint.document.Drt(), nullptr);
+    EXPECT_EQ(checkpoint.document.Drt()->Params().Aldrt(), AldrtStoredDefaults());
+  }
+  // The stored root ids: each root still hashes to the id of its checkpoint.
+  for (const auto& [root_name, checkpoint_name] :
+       {std::pair{"raw_root_before_raster_input.json", "raw_checkpoint_before_raster_input.json"},
+        std::pair{"lmt_root_before_lut_encoding.json", "lmt_checkpoint_before_lut_encoding.json"}}) {
+    SCOPED_TRACE(root_name);
+    const auto root = DecodePipelineRootState(nlohmann::json::parse(LoadExpectedBytes(root_name)));
+    const auto checkpoint =
+        DecodePipelineDocumentCheckpoint(nlohmann::json::parse(LoadExpectedBytes(checkpoint_name)));
+    EXPECT_EQ(ComputeRootId(root.element_id, root.document, root.raw_color_context),
+              checkpoint.root_id);
   }
 }
 

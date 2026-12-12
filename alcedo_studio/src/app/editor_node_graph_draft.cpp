@@ -1,10 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_node_graph_draft.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <stdexcept>
 #include <type_traits>
 #include <unordered_set>
@@ -30,7 +30,7 @@ auto MaxInsertedNameNumber(const std::map<NodeId, nlohmann::json>& inserted,
     }
     try {
       const auto number = std::stoull(name.substr(prefix.size()));
-      max_inserted      = std::max(max_inserted, number + 1);
+      max_inserted      = std::max<std::uint64_t>(max_inserted, number + 1);
     } catch (...) {
     }
   }

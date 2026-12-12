@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_action_policy.hpp"
 
@@ -153,7 +152,8 @@ auto EditorActionPolicy::DefaultBlockedActions(EditorOperationLeaseKind kind)
       };
     case EditorOperationLeaseKind::Comparison:
       // Image selection, leaving the editor, and shutdown stay available: each closes the
-      // comparison first.
+      // comparison first. View changes stay available: they render both sides of the pair in
+      // the photo slots of the viewport (#1326 step 3).
       return {
           EditorAction::PreviewAdjustment, EditorAction::CommitAdjustment,
           EditorAction::Undo,              EditorAction::Redo,
@@ -161,7 +161,7 @@ auto EditorActionPolicy::DefaultBlockedActions(EditorOperationLeaseKind kind)
           EditorAction::CheckoutVersion,   EditorAction::CreateRootVersion,
           EditorAction::BranchVersion,     EditorAction::RenameVersion,
           EditorAction::RemoveVersion,     EditorAction::ApplyPaste,
-          EditorAction::RequestViewChange, EditorAction::OpenComparison,
+          EditorAction::OpenComparison,
       };
     case EditorOperationLeaseKind::AiMaskEdit:
       // The live document must not change under an open AI Mask edit, so its Commit needs no
@@ -247,6 +247,7 @@ auto EditorActionPolicy::ActionForCommand(EditorSessionCommandKind kind)
     case EditorSessionCommandKind::RenderPreviewImages:
     case EditorSessionCommandKind::RenderAiMaskAnalysisImage:
     case EditorSessionCommandKind::RenderLutPreview:
+    case EditorSessionCommandKind::RenderPresetPreview:
       return std::nullopt;
     // The AI Mask edit commands evaluate CommitAdjustment admission on the owner themselves, so
     // that a refused Open still reaches its completion and Commit ignores its own lease.
@@ -265,6 +266,7 @@ auto EditorActionPolicy::ActionForCommand(EditorSessionCommandKind kind)
     case EditorSessionCommandKind::HideMaskRangeCoverage:
     case EditorSessionCommandKind::ShowCurveInputHistogram:
     case EditorSessionCommandKind::HideCurveInputHistogram:
+    case EditorSessionCommandKind::SamplePipelinePoint:
       return std::nullopt;
     case EditorSessionCommandKind::SetPresentationTarget:
     case EditorSessionCommandKind::SetPresentationSize:

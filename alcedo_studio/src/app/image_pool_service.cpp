@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/image_pool_service.hpp"
 
@@ -35,6 +34,17 @@ auto ImagePoolService::CreateAndReturnPinned(const std::function<void(Image&)>& 
     fill(*handle.Get());
   }
   return handle;
+}
+
+auto ImagePoolService::Contains(image_id_t image_id) -> bool {
+  std::unique_lock lock(pool_lock_);
+  if (!pool_manager_) {
+    throw std::runtime_error("[ERROR] ImagePoolService: Pool manager is not initialized.");
+  }
+  if (const auto img = pool_manager_->GetImage(image_id)) {
+    return img->GetSyncState() != ImageSyncState::DELETED;
+  }
+  return storage_->GetImageStore().GetImageById(image_id) != nullptr;
 }
 
 void ImagePoolService::Remove(image_id_t image_id) {

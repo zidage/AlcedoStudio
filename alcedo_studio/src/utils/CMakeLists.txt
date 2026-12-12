@@ -63,9 +63,14 @@ def_library(AppDiagnostics
     PUBLIC_DEPS Qt6::Core PreviewPerformance AlcedoLog
 )
 
-def_library(CudaDriverRequirements
-    SOURCES ${ALCEDO_SRC_ROOT}/utils/cuda/cuda_driver_requirements.cpp
+# The error record of a backend error on its way to the UI and the rule that selects its display
+# position (#1299). Qt-free: the Vulkan library, the UI, and the automation host use it.
+def_library(ErrorRecord
+    SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/diagnostics/error_record.cpp
+        ${ALCEDO_SRC_ROOT}/include/utils/diagnostics/error_record.hpp
 )
+
 
 # SHA-256 digests of in-memory data (ICC profile identity for raster input).
 def_library(Sha256Digest
@@ -92,3 +97,38 @@ def_library(LutMetadata
     PUBLIC_DEPS Qt6::Core
     PRIVATE_DEPS JSON ThreadPool
 )
+
+# Shared read-only utilities for source path normalization, attributes, fingerprints, directory
+# listings, and volume identity.
+set(ALCEDO_SOURCE_FILE_UTILS_SOURCES
+    ${ALCEDO_SRC_ROOT}/utils/file/source_file.cpp
+    ${ALCEDO_SRC_ROOT}/utils/file/source_image_status.cpp
+    ${ALCEDO_SRC_ROOT}/utils/file/source_file_fingerprint.cpp
+    ${ALCEDO_SRC_ROOT}/utils/file/mount_directory_listing.cpp
+    ${ALCEDO_SRC_ROOT}/include/utils/file/source_file_fingerprint.hpp
+    ${ALCEDO_SRC_ROOT}/include/utils/file/mount_directory_listing.hpp
+    ${ALCEDO_SRC_ROOT}/include/utils/file/volume_identity.hpp
+)
+if(WIN32)
+    list(APPEND ALCEDO_SOURCE_FILE_UTILS_SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/file/volume_identity_windows.cpp)
+elseif(APPLE)
+    list(APPEND ALCEDO_SOURCE_FILE_UTILS_SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/file/volume_identity_macos.mm)
+    set_source_files_properties(${ALCEDO_SRC_ROOT}/utils/file/volume_identity_macos.mm
+        PROPERTIES LANGUAGE OBJCXX COMPILE_FLAGS "-fobjc-arc")
+else()
+    list(APPEND ALCEDO_SOURCE_FILE_UTILS_SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/file/volume_identity_linux.cpp)
+endif()
+def_library(SourceFileUtils
+    SOURCES ${ALCEDO_SOURCE_FILE_UTILS_SOURCES}
+    PUBLIC_DEPS xxHash
+    PRIVATE_DEPS Qt6::Core
+)
+if(WIN32)
+    # WNetGetConnectionW: the share of a mapped network drive.
+    target_link_libraries(SourceFileUtils PRIVATE mpr)
+elseif(APPLE)
+    target_link_libraries(SourceFileUtils PRIVATE "-framework Foundation")
+endif()

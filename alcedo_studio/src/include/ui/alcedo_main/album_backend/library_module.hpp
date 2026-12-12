@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -26,10 +25,12 @@
 #include "storage/store/semantic/semantic_label_config.hpp"
 #include "storage/store/semantic/semantic_records.hpp"
 #include "storage/store/sleeve/element_store.hpp"
+#include "type/album_scope.hpp"
 #include "ui/alcedo_main/album_backend/album_catalog.hpp"
 #include "ui/alcedo_main/album_backend/album_section_model.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/library_selection.hpp"
 #include "ui/alcedo_main/album_backend/library_selection_marks.hpp"
 #include "ui/alcedo_main/album_backend/search_controller.hpp"
@@ -57,6 +58,9 @@ class StatsEngine;
  */
 struct LibraryQueryInput {
   sl_element_id_t                      folder_id_ = 0;
+  /// With folder_id_ kLibraryRootFolderId: true for the Library row (the photos directly in the
+  /// root), false for All Photos (#1078).
+  bool                                 library_root_ = false;
   std::optional<FilterNode>            stats_filter_{};
   LibrarySearchInput                   search_{};
   AlbumQueryOptions                    options_{};
@@ -69,6 +73,11 @@ struct LibraryQueryInput {
   std::shared_ptr<ImagePoolService>    image_pool_{};
   std::shared_ptr<Storage>             storage_{};
   SemanticLabelLanguage                label_language_ = SemanticLabelLanguage::kEnglish;
+
+  /// The photos that the reads of this input cover.
+  [[nodiscard]] auto                   Scope() const -> AlbumScope {
+    return library_root_ ? AlbumScope::LibraryRoot() : AlbumScope(folder_id_);
+  }
 };
 
 /// Result of one library read, moved once into the queued UI completion.
@@ -165,6 +174,9 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
 
   [[nodiscard]] auto thumbs() -> ThumbnailManager& { return thumbs_; }
   [[nodiscard]] auto thumbs() const -> const ThumbnailManager& { return thumbs_; }
+  /// The receiver of the error records of the thumbnail renders (#1299); null in tests.
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
+  [[nodiscard]] auto error_records() const -> ErrorRecordService* { return error_records_; }
   [[nodiscard]] auto selection() -> LibrarySelection* { return &selection_; }
   [[nodiscard]] auto selection() const -> const LibrarySelection* { return &selection_; }
   [[nodiscard]] auto selection_marks() -> LibrarySelectionMarks* { return &selection_marks_; }
@@ -483,6 +495,7 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   StatsEngine*       stats_   = nullptr;
 
   ThumbnailManager    thumbs_;
+  QPointer<ErrorRecordService>             error_records_;
   /// The destination of the display window; null without a window.
   QPointer<WindowDisplayDestination>       display_source_;
   QMetaObject::Connection                  display_connection_;

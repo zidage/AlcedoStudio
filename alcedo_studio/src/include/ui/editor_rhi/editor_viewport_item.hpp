@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -8,6 +7,7 @@
 #include <QMetaObject>
 #include <QQuickRhiItem>
 #include <QString>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -20,6 +20,7 @@
 #include "ui/editor_rhi/direct_present_queue.hpp"
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
 namespace alcedo::editor_rhi {
@@ -28,12 +29,20 @@ class EditorViewportRenderer;
 class DirectFrameSink;
 
 // Production QML viewport. Thin QML + render-thread boundary only: it owns no
-// pipeline scheduler and exposes no backend selection or host-upload path.
-// Native target creation, mapping, ready-queue, and teardown live in
-// DirectPresentQueue; QRhi import is owned by EditorViewportRenderer.
+// pipeline scheduler. Native target creation, mapping, ready-queue, and teardown
+// live in DirectPresentQueue; QRhi import and host-upload presentation are owned
+// by EditorViewportRenderer.
+//
+// Photo slots (#1326 step 2): the item holds kViewportPhotoSlotCount presentation targets. Each
+// slot has its own present queue, frame sink, image session (identity and epoch), view state, and
+// presented frame geometry, so a frame of one slot is never displayed in, or dropped as stale by,
+// another. The editor uses slot 0: the accessors without a slot index (present_queue, frameSink,
+// imageIdentity, sessionEpoch, setViewState, presentedMaskGeometry) are those of slot 0. The Mask
+// coverage channels belong to slot 0. photoSlotLayout selects which slots the composite draws.
 //
 // Production call sequence (pipeline worker):
-//   EnsureSize → MapResourceForWrite → GPU write → UnmapResource → NotifyFrameReady
+//   GPU: EnsureSize → MapResourceForWrite → GPU write → UnmapResource → NotifyFrameReady
+//   OpenCL without GL sharing: GPU readback → scene-graph QRhi texture upload
 class EditorViewportItem : public QQuickRhiItem {
   Q_OBJECT
   Q_PROPERTY(QString backendName READ backendName NOTIFY DiagnosticsChanged)
@@ -72,11 +81,17 @@ class EditorViewportItem : public QQuickRhiItem {
   ~EditorViewportItem() override;
 
   [[nodiscard]] auto backendName() const -> QString;
-  [[nodiscard]] auto imageIdentity() const -> qulonglong {
-    return image_identity_.load(std::memory_order_acquire);
+  [[nodiscard]] auto imageIdentity() const -> qulonglong { return photoSlotImageIdentity(0); }
+  [[nodiscard]] auto sessionEpoch() const -> qulonglong { return photoSlotSessionEpoch(0); }
+  /// Image identity and session epoch of photo slot @p slot. Any thread.
+  /// @throws std::out_of_range when @p slot is not in [0, kViewportPhotoSlotCount).
+  [[nodiscard]] auto photoSlotImageIdentity(int slot) const -> qulonglong {
+    return photo_slots_.at(static_cast<std::size_t>(slot))
+        .image_identity.load(std::memory_order_acquire);
   }
-  [[nodiscard]] auto sessionEpoch() const -> qulonglong {
-    return session_epoch_.load(std::memory_order_acquire);
+  [[nodiscard]] auto photoSlotSessionEpoch(int slot) const -> qulonglong {
+    return photo_slots_.at(static_cast<std::size_t>(slot))
+        .session_epoch.load(std::memory_order_acquire);
   }
   [[nodiscard]] auto targetGeneration() const -> qulonglong;
   [[nodiscard]] auto lastPresentedSessionEpoch() const -> qulonglong;
@@ -105,6 +120,17 @@ class EditorViewportItem : public QQuickRhiItem {
 
   void               setImageIdentity(qulonglong identity);
   void               setSessionEpoch(qulonglong epoch);
+  /**
+   * @brief Set the image session of photo slot @p slot: the durable image id and the presentation
+   *        stamp of its ImageLoadRequestId.
+   *
+   * A new epoch drops the frames of the slot that are not displayed yet, and the renderer releases
+   * the displayed layers of the slot before it shows a frame of the new session. The other slot
+   * keeps its frames. Slot 0 is the editor slot: its changes also end the Mask coverage and emit
+   * ImageIdentityChanged and SessionEpochChanged. GUI thread.
+   */
+  void               setPhotoSlotImageIdentity(int slot, qulonglong identity);
+  void               setPhotoSlotSessionEpoch(int slot, qulonglong epoch);
   // Whole-window display state for the unified QML scene. The session
   // controller supplies the adjustment snapshot immediately; Metal frames
   // repeat the exact producer configuration when they arrive.
@@ -114,19 +140,38 @@ class EditorViewportItem : public QQuickRhiItem {
   Q_INVOKABLE void   beginImageSession(qulonglong imageIdentity);
 
   void               setViewState(const ViewerViewState& state);
-  // QML/session bridge: update zoom/pan without touching native targets.
+  /// View state of photo slot @p slot: its render region, detail rules, and view transform. The
+  /// frame sink of the slot reports the render region of this state. Any thread.
+  void               setPhotoSlotViewState(int slot, const ViewerViewState& state);
+  // QML/session bridge: update zoom/pan without touching native targets. The viewport has one
+  // view transform: every photo slot gets it.
   Q_INVOKABLE void   setViewTransform(float zoom, float panX, float panY);
   [[nodiscard]] auto present_queue() const -> const std::shared_ptr<DirectPresentQueue>& {
-    return present_queue_;
+    return photoSlotQueue(0);
   }
+  [[nodiscard]] auto photoSlotQueue(int slot) const -> const std::shared_ptr<DirectPresentQueue>& {
+    return photo_slots_.at(static_cast<std::size_t>(slot)).present_queue;
+  }
+  /**
+   * @brief Arrangement of the photo slots in the composite: slot 0 alone, two slots split by a
+   *        divider, or two slots side by side.
+   *
+   * Presentation state only: a change draws the viewport again with the displayed frames and
+   * requests no render. GUI thread; the renderer reads it in synchronize().
+   */
+  [[nodiscard]] auto photoSlotLayout() const -> ViewportSlotLayout;
+  void               setPhotoSlotLayout(const ViewportSlotLayout& layout);
   // Diagnostics: how many times setViewState was entered (tests assert once
   // per user input sequence / metrics change).
   [[nodiscard]] auto viewStatePushCount() const -> int {
     return view_state_push_count_.load(std::memory_order_acquire);
   }
 
-  // Production IFrameSink. Owned by the item; safe while the viewport exists.
+  // Production IFrameSink of slot 0. Owned by the item; safe while the viewport exists.
   [[nodiscard]] auto frameSink() -> DirectFrameSink*;
+  /// Production IFrameSink of photo slot @p slot; it writes into @ref photoSlotQueue of the slot.
+  /// Owned by the item; safe while the viewport exists.
+  [[nodiscard]] auto photoSlotFrameSink(int slot) -> DirectFrameSink*;
 
   /**
    * @brief Producer sink of the coverage presentation channel (SM8.5). Owned by the item; safe
@@ -246,17 +291,25 @@ class EditorViewportItem : public QQuickRhiItem {
   }
 
   /**
-   * @brief Resolved geometry of the latest presented render-reference frame.
+   * @brief Resolved geometry of the latest presented render-reference frame of photo slot
+   *        @p slot.
    *
-   * Written by @c DirectFrameSink on the GUI thread after a submission is
-   * accepted. Mask pointer mapping must use this instead of a separately
-   * derived document geometry so the mask always tracks the displayed pixels.
+   * Written by the @c DirectFrameSink of the slot on the GUI thread after a submission is
+   * accepted; an older request id of the slot does not replace it. Mask pointer mapping must use
+   * the geometry of slot 0 (@ref presentedMaskGeometry) instead of a separately derived document
+   * geometry so the mask always tracks the displayed pixels.
    */
-  void               NotePresentedMaskGeometry(const ResolvedRenderGeometry& geometry,
-                                               qulonglong                    request_id);
-  [[nodiscard]] auto presentedMaskGeometry() const -> const ResolvedRenderGeometry& {
-    return presented_mask_geometry_;
+  void               NotePresentedFrameGeometry(int slot, const ResolvedRenderGeometry& geometry,
+                                                qulonglong request_id);
+  [[nodiscard]] auto presentedFrameGeometry(int slot) const -> const ResolvedRenderGeometry& {
+    return photo_slots_.at(static_cast<std::size_t>(slot)).presented_geometry;
   }
+  [[nodiscard]] auto presentedMaskGeometry() const -> const ResolvedRenderGeometry& {
+    return presentedFrameGeometry(0);
+  }
+  /// Emit the render-reference size of a frame of photo slot @p slot: @ref targetSizeRequested
+  /// for slot 0, and @ref photoSlotTargetSizeRequested for every slot. GUI thread.
+  void               notePhotoSlotRenderReferenceSize(int slot, int width, int height);
 
   // Called by the application composition root before loading QML. The
   // registration is idempotent and also makes visible-window QML tests use the
@@ -269,10 +322,14 @@ class EditorViewportItem : public QQuickRhiItem {
   void SessionEpochChanged();
   void StatusChanged();
   void DisplayConfigChanged();
-  // camelCase for QML handler onTargetSizeRequested.
+  // camelCase for QML handler onTargetSizeRequested. Slot 0 only.
   void targetSizeRequested(int width, int height);
-  /// Emitted after @ref NotePresentedMaskGeometry stores a newer frame geometry.
+  /// The render-reference size of a frame of photo slot @p slot (every slot).
+  void photoSlotTargetSizeRequested(int slot, int width, int height);
+  /// Emitted after @ref NotePresentedFrameGeometry stores a newer frame geometry of slot 0.
   void PresentedMaskGeometryChanged();
+  /// Emitted after @ref NotePresentedFrameGeometry stores a newer frame geometry of @p slot.
+  void PresentedFrameGeometryChanged(int slot);
   /// Emitted on the GUI thread when @ref presentationSuspended changes.
   void PresentationSuspendedChanged();
   /// Emitted on the GUI thread when @ref maskCoverageStyle changes.
@@ -288,7 +345,25 @@ class EditorViewportItem : public QQuickRhiItem {
   friend class EditorViewportRenderer;
   friend class DirectFrameSink;
 
-  [[nodiscard]] auto viewStateSnapshot() const -> ViewerViewState;
+  /// One presentation target of the viewport (#1326 step 2).
+  struct PhotoSlot {
+    std::shared_ptr<DirectPresentQueue> present_queue;
+    // `photoSlotFrameSink()` returns the raw pointer to pipeline code.
+    std::shared_ptr<DirectFrameSink>    frame_sink;
+    // Durable image id (DB) and presentation stamp of the image session of the slot.
+    std::atomic<qulonglong>             image_identity{0};
+    std::atomic<qulonglong>             session_epoch{0};
+    // Under mutex_; read by the renderer in synchronize().
+    ViewerViewState                     view_state{};
+    // GUI-thread only: geometry of the last accepted render-reference frame.
+    ResolvedRenderGeometry              presented_geometry{};
+    qulonglong                          presented_request_id = 0;
+  };
+
+  [[nodiscard]] auto photoSlotViewState(int slot) const -> ViewerViewState;
+  /// Drop the queued frames of @p slot that are not of its current session; for slot 0 also the
+  /// coverage frames, which belong to the image session of the editor.
+  void               invalidatePhotoSlotSession(int slot);
   [[nodiscard]] auto presentationRequested() const -> bool {
     return presentation_requested_.load(std::memory_order_acquire);
   }
@@ -308,10 +383,11 @@ class EditorViewportItem : public QQuickRhiItem {
   /// them differs from those of the current table. GUI thread. Returns true when a table exists.
   auto updateDisplayTransform(const ViewerDisplayConfig& config) -> bool;
 
-  std::shared_ptr<DirectPresentQueue> present_queue_;
-  // `frameSink()` returns the raw pointer to pipeline code.
-  std::shared_ptr<DirectFrameSink>    frame_sink_;
-  // Coverage presentation channel (SM8.5). The queue outlives the sink that writes into it.
+  std::array<PhotoSlot, kViewportPhotoSlotCount> photo_slots_;
+  // Under mutex_; read by the renderer in synchronize().
+  ViewportSlotLayout                             photo_slot_layout_{};
+  // Coverage presentation channel (SM8.5) of slot 0. The queue outlives the sink that writes into
+  // it.
   std::shared_ptr<DirectPresentQueue>                   coverage_queue_;
   std::shared_ptr<ViewportMaskCoverageSink>             coverage_sink_;
   // Coverage channel of the detail ROI (Mask ranges D10); same lifecycle as the base channel.
@@ -320,7 +396,6 @@ class EditorViewportItem : public QQuickRhiItem {
   // GUI thread only; read by the renderer in synchronize().
   MaskCoverageDisplayStyle                              mask_coverage_style_{};
   mutable std::mutex                  mutex_;
-  ViewerViewState                     view_state_{};
   ViewerDisplayConfig                 display_config_{};
   /// The display table, and the encoding and destination that it was built for (under mutex_).
   std::shared_ptr<const DisplayTransformLut> display_transform_;
@@ -330,8 +405,6 @@ class EditorViewportItem : public QQuickRhiItem {
   std::shared_ptr<const DisplayDestination>  warned_display_destination_;
   QString                             backend_name_ = QStringLiteral("uninitialized");
   QString                    status_text_ = QStringLiteral("waiting for a compatible frame");
-  std::atomic<qulonglong>    image_identity_{0};
-  std::atomic<qulonglong>    session_epoch_{0};
   std::atomic<int>           view_state_push_count_{0};
   std::atomic<bool>          presentation_requested_{false};
   std::atomic<bool>          presentation_suspended_{false};
@@ -339,9 +412,6 @@ class EditorViewportItem : public QQuickRhiItem {
   std::atomic<std::uint64_t> adjustment_frame_request_count_{0};
   std::atomic<bool>          interactive_present_loop_{false};
   std::atomic<std::uint64_t> interactive_present_loop_tick_count_{0};
-  // GUI-thread only: geometry of the last accepted render-reference frame.
-  ResolvedRenderGeometry     presented_mask_geometry_{};
-  qulonglong                 presented_mask_request_id_ = 0;
   QQuickWindow*              attached_window_ = nullptr;
   QMetaObject::Connection    window_visibility_connection_;
   QMetaObject::Connection    window_screen_connection_;

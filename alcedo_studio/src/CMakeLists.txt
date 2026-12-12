@@ -30,13 +30,7 @@ add_subdirectory(utils)
 add_subdirectory(color)
 add_subdirectory(nn)
 
-
-add_subdirectory(opencl)
-
-
-add_subdirectory(cuda)
-
-add_subdirectory(metal)
+add_subdirectory(vulkan)
 
 # ==============================================================================
 add_subdirectory(image)

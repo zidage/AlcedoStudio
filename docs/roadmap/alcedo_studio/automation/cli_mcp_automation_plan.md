@@ -173,6 +173,12 @@ Error codes:
 | -32006 | `timeout` | The command did not reach its terminal state within `timeout_ms`. The operation can still finish later. |
 | -32007 | `failed` | The operation started and failed. `data.reason` holds the owner message. |
 
+An error that reports an owner message (`rejected`, `failed`, and the `not_ready` answers of an
+owner) also has the error record of the message (#1299): `data.category` (the stable code, for
+example `device_lost`, `kernel_missing`, `out_of_device_memory`, or `unclassified`),
+`data.scope` (`photo`, `function`, or `backend`), and `data.retry_possible`. `alcedo-cli` prints
+the category after the error name: `error -32007 failed (device_lost): ...`.
+
 ### 2.4 Completion behavior
 
 Every command states when it returns. A command returns only at a terminal state, or it returns
@@ -2182,6 +2188,15 @@ Manual verification: not run by the agent. The user records the GUI check (Displ
 Evidence path: build/tmp/automation_au9/ (removed after the phase).
 Remaining defects or unavailable platforms: macOS Metal runs only in CI.
 ```
+
+Later change (EY4, #1460, 2026-12-09): the `hls` UI value has the property `bands` (eight band
+centers on the kernel hue). A new HLS has the named bands 10, 40, 61, 95, 184, 246, 268, 290
+(Red, Orange, Yellow, Green, Aqua, Blue, Purple, Magenta) with the widths 30, 21, 21, 34, 45, 22,
+22, 22; a stored HLS with an adjustment keeps the bands 0, 45, ... 315. `hue` is in [0, 360] and
+must be one of `bands`; `bands` must be the named or the uniform centers. The hue reads back
+as the nearest band center. A write of `hue: 45` to a named HLS gives "hls.hue must be one of:
+10, 40, 61, 95, 184, 246, 268, 290". See
+[eyedroppers_and_hsl_named_bands_plan.md](../edit/eyedroppers_and_hsl_named_bands_plan.md), EY4.
 
 ### Phase AU10 — Editor commands and `render.preview`
 
