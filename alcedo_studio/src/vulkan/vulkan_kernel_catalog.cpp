@@ -26,6 +26,7 @@
 #include "vulkan/vulkan_raw_core_kernels.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 #include "vulkan/vulkan_scope_kernels.hpp"
+#include "vulkan/vulkan_sharpen_kernels.hpp"
 #include "vulkan/vulkan_test_fill_kernels.hpp"
 #include "vulkan/vulkan_xtrans_kernels.hpp"
 
@@ -59,6 +60,9 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
       primary_grade_neighbor_kernels::BlurDescriptor(),
       primary_grade_neighbor_kernels::ApplyDescriptor(),
   };
+  for (auto& kernel : sharpen_kernels::AllDescriptors()) {
+    catalog.push_back(std::move(kernel));
+  }
   for (auto& kernel : local_tone_kernels::AllDescriptors()) {
     catalog.push_back(std::move(kernel));
   }

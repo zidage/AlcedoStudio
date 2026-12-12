@@ -67,7 +67,8 @@ TEST(GpuDagAdjustmentRuntime, SharpenAndClarityRadiiScaleWithPreviewResolution) 
   EXPECT_EQ(half_geometry.render_extent, (Extent2D{128, 128}));
   EXPECT_NEAR(full_sharpen.sigma_x, 8.0f, 1.0e-5f);
   EXPECT_NEAR(half_sharpen.sigma_x, 4.0f, 1.0e-4f);
-  EXPECT_EQ(full_sharpen.radius, 15U);
+  // The Gaussian support is ceil(3 sigma), without the former limit of 15 taps.
+  EXPECT_EQ(full_sharpen.radius, 24U);
   EXPECT_EQ(half_sharpen.radius, 12U);
   EXPECT_NEAR(half_clarity.sigma_x, full_clarity.sigma_x * 0.5f, 1.0e-4f);
   EXPECT_LT(half_clarity.radius, full_clarity.radius);
@@ -434,6 +435,30 @@ TEST(GpuDagAdjustmentRuntime, NeighborhoodParamsReadOwnerFieldsWithoutFullDtoCop
   EXPECT_NEAR(neighbor.sigma_x, 6.0f, 1.0e-5f);
   EXPECT_EQ(neighbor.enabled, 1U);
   EXPECT_EQ(OperatorModelFullDtoCopyCount::Peek(), 0);
+}
+
+// #1492: Grade Sharpen reads ACEScc luminance and takes a signed amount; DRT/Post Sharpen reads the
+// display-encoded image. Both carry the detail weighting and the edge masking as fractions.
+TEST(GpuDagAdjustmentRuntime, SharpenParamsCarryTheSignalDetailAndEdgeMasking) {
+  GradeSharpenModel grade;
+  grade.ApplyUpdate(SharpenUpdate{-60.0f, 30.0f, 0.1f, 80.0f, 40.0f});
+  const auto grade_params =
+      MakeGradeNeighborParams(grade, AdjustmentBehavior::Sharpen, MakeGeometry(1024));
+  EXPECT_NEAR(grade_params.amount, -0.6f, 1.0e-6f);
+  EXPECT_NEAR(grade_params.detail, 0.8f, 1.0e-6f);
+  EXPECT_NEAR(grade_params.edge_masking, 0.4f, 1.0e-6f);
+  EXPECT_EQ(grade_params.signal, static_cast<std::uint32_t>(SharpenSignal::SceneAcescc));
+  EXPECT_EQ(grade_params.radius, 90U);
+  EXPECT_EQ(NeighborhoodSupportRadius(grade_params), 90U + kSharpenApron);
+
+  SharpenModel post;
+  post.SetAmount(50.0f);
+  post.SetRadius(2.0f);
+  const auto post_params =
+      MakeGradeNeighborParams(post, AdjustmentBehavior::Sharpen, MakeGeometry(1024));
+  EXPECT_EQ(post_params.signal, static_cast<std::uint32_t>(SharpenSignal::DisplayEncoded));
+  EXPECT_NEAR(post_params.detail, 0.5f, 1.0e-6f);
+  EXPECT_NEAR(post_params.edge_masking, 0.0f, 1.0e-6f);
 }
 
 TEST(GpuDagAdjustmentRuntime, GradePackingRejectsDtoOnlyModelWithoutReadingFullDto) {

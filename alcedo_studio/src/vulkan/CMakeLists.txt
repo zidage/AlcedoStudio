@@ -117,6 +117,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     INCLUDE_DIRS "${ALCEDO_SRC_ROOT}"
 )
 
+# #1492: Sharpen of a Color Grade and of the DRT/Post finish.
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP sharpen
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/sharpen.slang"
+    KERNELS sharpen_blur_h sharpen_apply
+    INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
+)
+
 # Phase VK10: the Local Laplacian stage of the Color Grade (OpenCL program opencl_dag_local_tone,
 # local_tone.cl) and three plane kernels on device addresses.
 alcedo_add_slang_kernels(AlcedoVulkanKernels

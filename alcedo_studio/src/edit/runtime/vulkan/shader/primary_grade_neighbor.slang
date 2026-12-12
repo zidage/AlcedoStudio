@@ -4,12 +4,13 @@
 // The kernel group primary_grade_neighbor (plan #1036, phase VK9): the separable neighborhood
 // kernels of opencl/shader/primary_grade_neighbor.cl that the product dispatches,
 // primary_grade_neighbor_blur_h_scene_rgba32f and primary_grade_neighbor_apply_v_scene_rgba32f.
-// The DRT finish runs Clarity, Sharpen, and Halation with them. The names, the bindings, and the
-// push constant layouts are in include/vulkan/vulkan_primary_grade_neighbor_kernels.hpp.
+// The DRT finish runs Clarity and Halation with them; Sharpen has the kernel group sharpen
+// (#1492). The names, the bindings, and the push constant layouts are in
+// include/vulkan/vulkan_primary_grade_neighbor_kernels.hpp.
 //
 // A scene image is a cached RGBA32F storage image or a scene-work member (an RGBA32F row-major
 // buffer). A kernel reads the buffer when its address is not 0, else the image of its binding.
-// GradeNeighborParams (adjustment_runtime.hpp, 300 bytes) is read by address arithmetic: a
+// GradeNeighborParams (adjustment_runtime.hpp, 312 bytes) is read by address arithmetic: a
 // pointer to a record struct crashes the Intel compiler (phase VK4 record).
 
 #include "vulkan/shader/math.slangh"
@@ -47,14 +48,12 @@ static const uint kBehaviorOffset  = 0u;
 static const uint kRadiusOffset    = 4u;
 static const uint kTapCountOffset  = 8u;
 static const uint kAmountOffset    = 12u;
-static const uint kThresholdOffset = 16u;
 static const uint kWeightsOffset   = 20u;
 static const uint kSigmaXOffset    = 280u;
 static const uint kSigmaYOffset    = 284u;
 static const uint kRedshiftOffset  = 288u;
 
 static const uint kBehaviorClarity  = 13u;
-static const uint kBehaviorSharpen  = 14u;
 static const uint kBehaviorHalation = 15u;
 
 // GRADE_NEIGHBOR_MAX_TAPS - 1: the largest vertical radius, which sizes the workgroup tile.
@@ -187,8 +186,8 @@ static float3 GradeHalationVertical(int center, uint64_t params) {
   return blur;
 }
 
-// The vertical blur of blur_image in the workgroup tile, then Sharpen, Clarity, or Halation on the
-// source, then the optional (masked) mix with the mix source. The host sends no other behavior
+// The vertical blur of blur_image in the workgroup tile, then Clarity or Halation on the source,
+// then the optional (masked) mix with the mix source. The host sends no other behavior
 // (RequireVulkanNeighborhoodKernelBehavior) and no vertical radius above kMaxRadius.
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -223,15 +222,7 @@ void primary_grade_neighbor_apply_v_scene_rgba32f(uint3 id: SV_DispatchThreadID,
   const uint   behavior = ParamUint(push.params, kBehaviorOffset);
   const float  amount   = ParamFloat(push.params, kAmountOffset);
   float4       adjusted = source;
-  if (behavior == kBehaviorSharpen) {
-    const float3 blur      = GradeGaussianVertical(center, push.params);
-    float3       high      = source.xyz - blur;
-    const float  threshold = ParamFloat(push.params, kThresholdOffset);
-    if (threshold > 0.0f && abs(GradeNeighborLuma(high)) <= threshold) {
-      high = float3(0.0f);
-    }
-    adjusted = float4(source.xyz + high * amount, source.w);
-  } else if (behavior == kBehaviorClarity) {
+  if (behavior == kBehaviorClarity) {
     const float3 blur    = GradeGaussianVertical(center, push.params);
     const float3 diff    = source.xyz - blur;
     const float  protect = 1.0f - GradeNeighborSmoothstep(0.0f, 0.18f, abs(GradeNeighborLuma(diff)));
