@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QSize>
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <opencv2/core.hpp>
@@ -26,6 +27,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/rendered_pipeline_image.hpp"
 #include "image/image_buffer.hpp"
+#include "ui/edit_viewer/mask_edit_geometry.hpp"
 
 namespace alcedo::ui::test {
 namespace {
@@ -176,6 +178,62 @@ TEST(ComparisonPresentationImageTest, PlacementRejectsEmptyOrNonInvertibleGeomet
   auto not_finite                     = valid;
   not_finite.render_to_reference.m[2] = std::numeric_limits<float>::infinity();
   EXPECT_THROW((void)ComparisonPlacementFromGeometry(not_finite), std::invalid_argument);
+}
+
+TEST(ComparisonPresentationImageTest, OrientedPlacementAndMaskEditingShareTheRenderMapping) {
+  constexpr Extent2D        source_extent{5, 3};
+  const auto                source = MakeSourceGeometry(source_extent, source_extent);
+  const ImageGeometryParams image{.orientation = FrameOrientation::Rotate90Clockwise};
+  const auto                preview  = ResolveRenderGeometry(source, image, {}, {}, {});
+  const auto                exported = ResolveRenderGeometry(
+      source, image, {}, ResolutionRequest{.quality = RenderQuality::Export}, {});
+  ASSERT_EQ(preview.render_extent, (Extent2D{3, 5}));
+  ASSERT_EQ(exported.render_extent, preview.render_extent);
+  EXPECT_EQ(exported.filter, TextureFilter::Bicubic);
+
+  const auto placement = ComparisonPlacementFromGeometry(preview);
+  EXPECT_EQ(placement.reference_extent, source_extent);
+  EXPECT_EQ(placement.render_extent, preview.render_extent);
+  const auto values = placement.ToVariantMap();
+  EXPECT_EQ(values.value("renderWidth").toInt(), 3);
+  EXPECT_EQ(values.value("renderHeight").toInt(), 5);
+
+  MaskEditViewMapping mapping;
+  mapping.widget     = {300, 500, 1.0f};
+  mapping.photograph = {3, 5};
+  mapping.geometry   = MaskEditGeometry::MakeDocumentPhotographGeometry(source_extent, image);
+  ASSERT_TRUE(MaskEditGeometry::IsValid(mapping));
+  ASSERT_EQ(mapping.geometry.render_extent, preview.render_extent);
+
+  for (std::uint32_t y = 0; y < 5; ++y) {
+    for (std::uint32_t x = 0; x < 3; ++x) {
+      SCOPED_TRACE(testing::Message() << "render pixel " << x << "," << y);
+      // A clockwise quarter turn shows the left source column at the top of the render.
+      const Vector2 render = PixelCenter(x, y);
+      const Vector2 reference{render.y, 3.0f - render.x};
+      EXPECT_EQ(TransformPoint(preview.render_to_reference, render), reference);
+      EXPECT_EQ(TransformPoint(exported.render_to_reference, render), reference);
+      EXPECT_EQ(TransformPoint(placement.render_to_reference, render), reference);
+      const double placed_x = values.value("m11").toDouble() * render.x +
+                              values.value("m12").toDouble() * render.y +
+                              values.value("dx").toDouble();
+      const double placed_y = values.value("m21").toDouble() * render.x +
+                              values.value("m22").toDouble() * render.y +
+                              values.value("dy").toDouble();
+      EXPECT_NEAR(placed_x, reference.x, 1e-5);
+      EXPECT_NEAR(placed_y, reference.y, 1e-5);
+
+      const QPointF item(render.x * 100.0, render.y * 100.0);
+      const auto    mask_point = MaskEditGeometry::MapItemToReference(mapping, item, false);
+      ASSERT_TRUE(mask_point.has_value());
+      EXPECT_NEAR(mask_point->reference_pixels.x, reference.x, 1e-5);
+      EXPECT_NEAR(mask_point->reference_pixels.y, reference.y, 1e-5);
+      const auto mask_item = MaskEditGeometry::MapReferenceToItem(mapping, reference);
+      ASSERT_TRUE(mask_item.has_value());
+      EXPECT_NEAR(mask_item->x(), item.x(), 1e-3);
+      EXPECT_NEAR(mask_item->y(), item.y(), 1e-3);
+    }
+  }
 }
 
 }  // namespace alcedo::ui::test
