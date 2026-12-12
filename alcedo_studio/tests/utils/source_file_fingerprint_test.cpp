@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Fingerprint version 1 of a source file (mounted_folder_plan.md, MF2): XXH3-128 of the byte size,
 // the first 128 KiB, and the last 128 KiB.

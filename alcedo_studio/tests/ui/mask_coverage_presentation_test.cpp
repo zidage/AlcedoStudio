@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file mask_coverage_presentation_test.cpp
 /// @brief SM8.5: the dedicated coverage presentation channel of the editor viewport.
@@ -39,14 +38,6 @@ class ImageChangeBeforePublicationSink final : public IMaskCoverageSink {
   auto PublishCoverage() -> MaskCoveragePublication override { return sink_.PublishCoverage(); }
   void AbandonCoverageTarget() override { sink_.AbandonCoverageTarget(); }
   void ClearCoverage() override { sink_.ClearCoverage(); }
-#if defined(HAVE_METAL)
-  auto SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                           const MaskCoverageMetalFrame&   frame)
-      -> MaskCoveragePublication override {
-    change_image_();
-    return sink_.SubmitMetalCoverage(presentation, frame);
-  }
-#endif
 
  private:
   IMaskCoverageSink&    sink_;
@@ -71,7 +62,7 @@ auto SlotStates(const DirectPresentQueue& queue) -> std::vector<std::string> {
 TEST_F(MaskCoveragePresentationTest, CoverageTransferLeavesPhotoSlotsUnchanged) {
   // A real photo target in the photo queue, as after the first photo frame.
   auto& photo_queue = *viewport_->present_queue();
-  if (UsesQueuedTargets()) {
+  {
     const auto prepared = photo_queue.PrepareWrite(96, 64, kEpoch, kImage);
     ASSERT_TRUE(prepared.ok);
     auto photo =
@@ -79,7 +70,6 @@ TEST_F(MaskCoveragePresentationTest, CoverageTransferLeavesPhotoSlotsUnchanged) 
                                LeaseFrameLayer::QualityBase);
     ASSERT_TRUE(photo.has_value()) << adapter_->lastError();
     DirectPresentQueue::SlotNative native;
-    native.backend           = photo->backend;
     native.handle_kind       = photo->handle_kind;
     native.writable_kind     = photo->writable_kind;
     native.native_handle     = photo->native_handle;
@@ -111,10 +101,8 @@ TEST_F(MaskCoveragePresentationTest, CoverageTransferLeavesPhotoSlotsUnchanged) 
   EXPECT_EQ(photo_diag_after.dropped_stale_frame_count,
             photo_diag_before.dropped_stale_frame_count);
   EXPECT_EQ(viewport_->frameSink()->submitted_frame_count(), photo_frames_before);
-  if (UsesQueuedTargets()) {
-    EXPECT_EQ(layer_.NativeTargetCount(), 1u);
-    EXPECT_GE(layer_.SlotIndex(), 0);
-  }
+  EXPECT_EQ(layer_.NativeTargetCount(), 1u);
+  EXPECT_GE(layer_.SlotIndex(), 0);
 }
 
 TEST_F(MaskCoveragePresentationTest, OldCoverageLivesUntilRendererRelease) {
@@ -132,15 +120,12 @@ TEST_F(MaskCoveragePresentationTest, OldCoverageLivesUntilRendererRelease) {
   EXPECT_EQ(layer_.Texture(), first_texture);
   EXPECT_EQ(layer_.Presentation().identity.request_id, 21u);
   ExpectDisplayed(ExpectedCoverageR8(first, request), "displayed coverage before the import");
-  if (UsesQueuedTargets()) {
+  {
     const auto& queue = *viewport_->maskCoverageQueue();
     EXPECT_EQ(queue.SlotAt(first_slot)->state, DirectPresentQueue::SlotState::RendererReading);
     EXPECT_EQ(queue.DiagnosticsSnapshot().ready_count, 1u);
     EXPECT_EQ(queue.DiagnosticsSnapshot().live_target_count, 2u)
         << "the replacement must use a second target";
-  } else {
-    // Metal: the displayed frame holds its display target, so the replacement used another one.
-    EXPECT_EQ(Counters().display_targets, 2u);
   }
 
   ASSERT_TRUE(Consume());
@@ -148,49 +133,38 @@ TEST_F(MaskCoveragePresentationTest, OldCoverageLivesUntilRendererRelease) {
   ExpectDisplayed(ExpectedCoverageR8(second, request), "replacement coverage");
   // The previous import was destroyed after the replacement was imported.
   EXPECT_EQ(NativeResourceCounters::Instance().LiveImportedQRhiTextures(), imported_before);
-  if (UsesQueuedTargets()) {
-    EXPECT_EQ(viewport_->maskCoverageQueue()->SlotAt(first_slot)->state,
-              DirectPresentQueue::SlotState::Available);
-    EXPECT_NE(layer_.SlotIndex(), first_slot);
-  } else {
-    // The renderer released the first frame: the next write reuses its display target.
-    const auto creates = Counters().display_target_create;
-    ASSERT_EQ(Present(Candidate(first), request, Identity(23)), MaskCoveragePublication::Published);
-    EXPECT_EQ(Counters().display_target_create, creates);
-    ASSERT_TRUE(Consume());
-    ExpectDisplayed(ExpectedCoverageR8(first, request), "coverage in the reused target");
-  }
+  EXPECT_EQ(viewport_->maskCoverageQueue()->SlotAt(first_slot)->state,
+            DirectPresentQueue::SlotState::Available);
+  EXPECT_NE(layer_.SlotIndex(), first_slot);
 
   layer_.Release();
   EXPECT_EQ(layer_.Texture(), nullptr);
   EXPECT_EQ(NativeResourceCounters::Instance().LiveImportedQRhiTextures(), imported_before - 1);
 }
 
-TEST_F(MaskCoveragePresentationTest, CoverageTransferDoesNotReadBackToHost) {
+TEST_F(MaskCoveragePresentationTest, CoverageTransferUsesTheAvailablePresentationMemory) {
   const auto                 pixels = MakeCandidatePixels(1);
   MaskCoverageDisplayRequest plain{MakePhotoGeometry(1.0f), false, 1.0f};
   const auto                 start = Counters();
   ASSERT_EQ(Present(Candidate(pixels), plain, Identity(31)), MaskCoveragePublication::Published);
   const auto first = Counters();
-  // The only host transfer is the original coverage upload into the device.
-  EXPECT_EQ(first.device_to_host, start.device_to_host);
+  // The candidate uploads once; a display without device sharing reads back each result.
+  EXPECT_EQ(first.device_to_host - start.device_to_host, 0u);
   EXPECT_EQ(first.host_to_device - start.host_to_device, 1u);
 
-  // The same candidate with another invert and opacity: no upload and no readback.
+  // The same candidate with another invert and opacity does not upload again.
   MaskCoverageDisplayRequest inverted{plain.geometry, true, 0.5f};
   ASSERT_EQ(Present(Candidate(pixels), inverted, Identity(32)), MaskCoveragePublication::Published);
   const auto second = Counters();
-  EXPECT_EQ(second.device_to_host, start.device_to_host);
+  EXPECT_EQ(second.device_to_host - first.device_to_host, 0u);
   EXPECT_EQ(second.host_to_device, first.host_to_device);
   ASSERT_TRUE(Consume());
   ExpectDisplayed(ExpectedCoverageR8(pixels, inverted), "inverted half-opacity coverage");
-  if (UsesQueuedTargets()) {
+  {
     // The target is a device resource shared with the graphics API.
     const auto slot = viewport_->maskCoverageQueue()->SlotAt(layer_.SlotIndex());
-    EXPECT_EQ(slot->native.writable_kind, g_backend == EditorBackend::Cuda
-                                              ? LeaseWritableResourceKind::CudaArray
-                                              : LeaseWritableResourceKind::OpenClImage);
-    // CUDA and OpenCL copy into the native target and keep one display target.
+    EXPECT_EQ(slot->native.writable_kind, EditorLeaseWritableKind());
+    // Vulkan copies into the native target and keeps one display target.
     EXPECT_EQ(second.display_targets, 1u);
   }
 }
@@ -267,8 +241,7 @@ TEST_F(MaskCoveragePresentationTest, FailedTargetCreationKeepsDisplayedCoverage)
   MaskCoverageDisplayRequest request{MakePhotoGeometry(1.0f), false, 1.0f};
   ASSERT_EQ(Present(Candidate(pixels), request, Identity(61)), MaskCoveragePublication::Published);
   ASSERT_TRUE(Consume());
-  // A resized photo frame needs a new display target (and, for CUDA and OpenCL, a new viewport
-  // target).
+  // A resized photo frame needs a new display target.
   MaskCoverageDisplayRequest resized{MakePhotoGeometry(0.5f), false, 1.0f};
   const auto                 targets_before = Counters().display_targets;
 
@@ -287,9 +260,9 @@ TEST_F(MaskCoveragePresentationTest, FailedTargetCreationKeepsDisplayedCoverage)
   EXPECT_EQ(layer_.Presentation().identity.request_id, 61u);
   ExpectDisplayed(ExpectedCoverageR8(pixels, request), "coverage kept after the device failure");
 
-  if (UsesQueuedTargets()) {
+  {
     // The viewport render thread cannot create the coverage target.
-    UnsupportedLeaseTargetAdapter failing(g_backend);
+    UnsupportedLeaseTargetAdapter failing;
     EXPECT_THROW(
         (void)Present(Candidate(MakeCandidatePixels(2)), resized, Identity(63), nullptr, &failing),
         std::runtime_error);
@@ -323,10 +296,8 @@ TEST_F(MaskCoveragePresentationTest, ClearHidesOnlyFramesPublishedBeforeIt) {
   EXPECT_EQ(layer_.Texture(), nullptr);
   EXPECT_FALSE(Consume()) << "a frame published before the clear must not be displayed";
   EXPECT_EQ(layer_.Texture(), nullptr);
-  if (UsesQueuedTargets()) {
-    // Both slots returned to the producer.
-    EXPECT_EQ(viewport_->maskCoverageQueue()->DiagnosticsSnapshot().ready_count, 0u);
-  }
+  // Both slots returned to the producer.
+  EXPECT_EQ(viewport_->maskCoverageQueue()->DiagnosticsSnapshot().ready_count, 0u);
 
   ASSERT_EQ(Present(Candidate(third), request, Identity(73)), MaskCoveragePublication::Published);
   EXPECT_FALSE(layer_.ApplyClear());

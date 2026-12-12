@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 
 // DCP profile reference in the Develop payload and the effective camera profile on the scalar
 // render path: color transform, table packing, and content keys (DCP plan, phase C3).
@@ -17,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../support/exif_test_entries.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "edit/graph/develop_color_transform.hpp"
@@ -33,28 +33,42 @@
 #include "image/dng_color_profile.hpp"
 #include "image/dng_color_profile_import.hpp"
 #include "image/dng_tone_curve.hpp"
+#include "image/file_metadata.hpp"
 
 namespace alcedo {
 namespace {
 
 /// IFD0 of a DNG source: AnalogBalance, CameraCalibration1/2, both signatures, BaselineExposure,
-/// and a 2x2x1 hue and saturation map. @p camera_signature is CameraCalibrationSignature;
-/// @p profile_signature is the ProfileCalibrationSignature of the embedded profile.
-auto MakeSourceExif(const std::string& camera_signature, const std::string& profile_signature)
-    -> Exiv2::ExifData {
-  Exiv2::ExifData exif;
-  exif["Exif.Image.AnalogBalance"]         = "9/10 1/1 11/10";
-  exif["Exif.Image.CameraCalibration1"]    = "105/100 0/1 0/1 0/1 1/1 0/1 0/1 0/1 95/100";
-  exif["Exif.Image.CameraCalibration2"]    = "102/100 0/1 0/1 0/1 1/1 0/1 0/1 0/1 97/100";
-  exif["Exif.Image.BaselineExposure"]      = "-1/2";
-  exif["Exif.Image.ProfileHueSatMapDims"]  = "2 2 1";
-  exif["Exif.Image.ProfileHueSatMapData1"] = "10 1 1 10 1.2 1 -20 1 1 -20 1.4 1";
-  exif["Exif.Image.ProfileHueSatMapData2"] = "8 1 1 8 1.1 1 -15 1 1 -15 1.3 1";
-  const Exiv2::AsciiValue camera(camera_signature);
-  const Exiv2::AsciiValue profile(profile_signature);
-  exif.add(Exiv2::ExifKey("Exif.Image.CameraCalibrationSignature"), &camera);
-  exif.add(Exiv2::ExifKey("Exif.Image.ProfileCalibrationSignature"), &profile);
+/// and a 2x2x1 hue and saturation map. @p camera_signature is the CameraCalibrationSignature
+/// entry; @p profile_signature is the ProfileCalibrationSignature of the embedded profile.
+auto MakeSourceExifWithCameraSignature(ExifEntry          camera_signature,
+                                       const std::string& profile_signature) -> ExifData {
+  using test_support::FloatEntry;
+  using test_support::SRationalEntry;
+  ExifData exif;
+  exif.Add(ExifIfd::Ifd0, test_support::RationalEntry(50727, {{9, 10}, {1, 1}, {11, 10}}));
+  exif.Add(
+      ExifIfd::Ifd0,
+      SRationalEntry(
+          50723, {{105, 100}, {0, 1}, {0, 1}, {0, 1}, {1, 1}, {0, 1}, {0, 1}, {0, 1}, {95, 100}}));
+  exif.Add(
+      ExifIfd::Ifd0,
+      SRationalEntry(
+          50724, {{102, 100}, {0, 1}, {0, 1}, {0, 1}, {1, 1}, {0, 1}, {0, 1}, {0, 1}, {97, 100}}));
+  exif.Add(ExifIfd::Ifd0, SRationalEntry(50730, {{-1, 2}}));
+  exif.Add(ExifIfd::Ifd0, test_support::LongEntry(50937, {2, 2, 1}));
+  exif.Add(ExifIfd::Ifd0, FloatEntry(50938, {10, 1, 1, 10, 1.2f, 1, -20, 1, 1, -20, 1.4f, 1}));
+  exif.Add(ExifIfd::Ifd0, FloatEntry(50939, {8, 1, 1, 8, 1.1f, 1, -15, 1, 1, -15, 1.3f, 1}));
+  exif.Add(ExifIfd::Ifd0, std::move(camera_signature));
+  exif.Add(ExifIfd::Ifd0, test_support::AsciiEntry(50932, profile_signature));
   return exif;
+}
+
+/// MakeSourceExifWithCameraSignature with the ASCII CameraCalibrationSignature @p camera_signature.
+auto MakeSourceExif(const std::string& camera_signature, const std::string& profile_signature)
+    -> ExifData {
+  return MakeSourceExifWithCameraSignature(test_support::AsciiEntry(50931, camera_signature),
+                                           profile_signature);
 }
 
 constexpr std::array<double, 9> kDcpColorMatrixA{0.92, -0.31, -0.06, -0.44, 1.21,
@@ -121,7 +135,7 @@ auto MakeDcp(const DcpFixtureOptions& options = {}) -> DcpCameraProfilePtr {
   return MakeDcpCameraProfile(std::move(profile));
 }
 
-// Exiv2 reads the rational tags at float precision.
+// The DNG profile import reads the rational tags at float precision.
 constexpr std::array<double, 9> kSourceCalibration1{1.05f, 0, 0, 0, 1, 0, 0, 0, 0.95f};
 constexpr std::array<double, 9> kSourceCalibration2{1.02f, 0, 0, 0, 1, 0, 0, 0, 0.97f};
 
@@ -584,13 +598,8 @@ TEST(DcpCameraProfileRender, CameraCalibrationAppliesOnlyWhenSignaturesMatch) {
   }
 
   // DNG permits a BYTE signature; it reads as the same text.
-  auto       exif = MakeSourceExif("com.example", "com.other");
-  const auto key  = Exiv2::ExifKey("Exif.Image.CameraCalibrationSignature");
-  exif.erase(exif.findKey(key));
-  const std::string text("com.example");
-  Exiv2::DataValue  bytes(Exiv2::unsignedByte);
-  bytes.read(reinterpret_cast<const Exiv2::byte*>(text.c_str()), text.size() + 1);
-  exif.add(key, &bytes);
+  const auto exif = MakeSourceExifWithCameraSignature(
+      test_support::ByteTextEntry(50931, "com.example"), "com.other");
   const auto byte_source = ReadDngColorProfile(exif);
   EXPECT_EQ(byte_source->source_calibration.signature, "com.example");
   EXPECT_EQ(
@@ -803,7 +812,7 @@ TEST(DcpCameraProfileRender, ProfileToneSwitchKeepsEveryResultKey) {
   const auto dcp   = ToneDcp();
   auto&      model = document.Develop()->Params();
 
-  for (const auto method : {DrtMethod::Aces20, DrtMethod::OpenDrt, DrtMethod::FilmPrint}) {
+  for (const auto method : {DrtMethod::Aces20, DrtMethod::Aldrt, DrtMethod::FilmPrint}) {
     SetDrtMethod(document, method);
     SelectTone(model, dcp, false);
     const auto off = BuildFrameResultContentKeys(plan, prepared, document);

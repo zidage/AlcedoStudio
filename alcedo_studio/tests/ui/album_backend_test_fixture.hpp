@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file album_backend_test_fixture.hpp
 /// @brief Shared test fixture for ApplicationModuleHost UI unit tests.
@@ -14,15 +13,17 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QEvent>
 #include <QEventLoop>
 #include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
 #include <algorithm>
-#include <exiv2/exiv2.hpp>
+#include <chrono>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "type/supported_file_type.hpp"
@@ -56,6 +57,18 @@ inline void ProcessEvents(int ms = 200) {
 inline bool WaitForSignal(QSignalSpy& spy, int timeoutMs = 5000) {
   if (!spy.isEmpty()) return true;
   return spy.wait(timeoutMs);
+}
+
+/// Wait until the tree read of @p folders is applied. Delivers only the queued calls that were
+/// posted to @p folders (the tree and the count results), so a scan or an import that reports
+/// through the event loop does not advance. True when no tree read is pending.
+inline bool WaitForFolderTree(FolderController& folders, int timeoutMs = 10000) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+  while (folders.tree_read_pending() && std::chrono::steady_clock::now() < deadline) {
+    QCoreApplication::sendPostedEvents(&folders, QEvent::MetaCall);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  return !folders.tree_read_pending();
 }
 
 /// Collect RAW test images from a subdirectory under TEST_IMG_PATH.
@@ -136,7 +149,7 @@ inline auto PathsToQStringList(const std::vector<std::filesystem::path>& paths) 
 /// Base fixture for all ApplicationModuleHost tests.
 ///
 /// Creates an isolated temp directory per test, initialises global singletons
-/// (operator registry, Exiv2, clock), and cleans up on tear-down.
+/// (operator registry, clock), and cleans up on tear-down.
 class ApplicationModuleHostTestFixture : public ::testing::Test {
  protected:
   std::filesystem::path temp_dir_;   ///< Per-test temp directory.
@@ -145,7 +158,6 @@ class ApplicationModuleHostTestFixture : public ::testing::Test {
 
   void                  SetUp() override {
     alcedo::TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     // Create a unique temp directory for each test.
     temp_dir_ = std::filesystem::temp_directory_path() /

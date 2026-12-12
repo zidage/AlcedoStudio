@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
@@ -10,6 +11,15 @@ import Alcedo.Main 1.0
 // Fold motion matches the filmstrip: panelOpenProgress interpolates the rail's
 // layout width so the center viewport grows and shrinks with the panel. The
 // icon column stays put; the panel host clips a full-width body.
+//
+// The panel is the Inspect card area (EditorInspectCards, #1379) above the
+// selected page. It is open while a page is selected or the card area is on;
+// with the card area on and no page, it shows only the cards. The photo strip
+// (EditorInspectPhotoStrip, #1399) heads the card area and does not scroll.
+//
+// The trailing edge resizes the panel on every page and folds it past the
+// minimum width (EditorPanelResizeHandle, #1401). Under the cards the page is as
+// high as the scrolling area, and a button scrolls down to it.
 Item {
     id: root
     objectName: "editorWorkspaceRail"
@@ -18,6 +28,9 @@ Item {
     property var host: null
     property var editorSession: null
     property var interactionPolicy: null
+    // The viewport's EditorInteractionController and the comparison, for the Navigator card.
+    property var viewInteraction: null
+    property var comparison: null
     property var adjustmentTransfer: (typeof appModules !== "undefined" && appModules)
                                       ? appModules.adjustmentTransfer : null
     property bool recoveryPending: false
@@ -30,12 +43,28 @@ Item {
     property real maskGroupsListContentY: 0
     property real lutsListContentY: 0
     // LUT browser view state, kept here because the page body unloads on close.
-    // The width is the user's drag-resized choice; expandedPanelWidth clamps it.
-    property real lutPanelWidth: appTheme.editorLutBrowserPanelWidth
     property string lutViewMode: "grid"
     // Widest the expanded panel may be; the workspace keeps its viewport minimum.
     property real maximumPanelWidth: appTheme.editorLutBrowserPanelWidth
     property string _lastBodyPage: ""
+
+    // Drag-resized widths (#1401): one for the LUT page, one for every other page and
+    // for the cards alone. The host (Main.qml) keeps them so they outlast the editor
+    // Loader; the local values stand in without one (panel tests). expandedPanelWidth
+    // clamps them.
+    readonly property bool _hostKeepsWidths: !!root.host
+                                             && root.host.editorToolPanelWidth !== undefined
+    property real _localToolPanelWidth: appTheme.editorSidePanelWidth
+    property real _localLutPanelWidth: appTheme.editorLutBrowserPanelWidth
+    readonly property real toolPanelWidth: root._hostKeepsWidths
+                                           ? root.host.editorToolPanelWidth
+                                           : root._localToolPanelWidth
+    readonly property real lutPanelWidth: root._hostKeepsWidths
+                                          ? root.host.editorLutPanelWidth
+                                          : root._localLutPanelWidth
+    // What a fold by the edge drag closed, so a drag back out opens it again.
+    property string _foldedPage: ""
+    property bool _foldedInspect: false
 
     readonly property bool versionCheckoutEnabled: editorSession
                                                   ? !root.recoveryPending
@@ -56,26 +85,72 @@ Item {
     readonly property string activePage: editorSession
                                          ? String(editorSession.editorToolPanelPage || "")
                                          : ""
-    readonly property bool panelExpanded: isPanelPage(activePage)
+    readonly property var inspectCards: editorSession && editorSession.inspectCards
+                                        ? editorSession.inspectCards : null
+    readonly property bool inspectShown: root.inspectCards ? root.inspectCards.areaVisible : false
+    readonly property bool panelExpanded: isPanelPage(activePage) || root.inspectShown
+    // What the panel shows. A closing fold keeps the content it had, so the
+    // clipped panel does not change while it slides away (syncShownContent).
+    property bool _shownInspect: false
     readonly property int railWidth: 68
-    readonly property int expandedPanelWidth: {
-        if (activePage === "nodes" || activePage === "maskgroups")
-            return nodesLayoutStore.preferredPanelWidth
-        // LUT browser (LUT library plan L6A): the drag-resized width, capped so the
-        // viewport keeps its minimum width.
-        if (activePage === "luts")
-            return clampLutPanelWidth(root.lutPanelWidth)
-        return appTheme.editorSidePanelWidth
-    }
+    readonly property bool _lutWidth: bodyPage === "luts"
+    readonly property int panelMinimumWidth: root._lutWidth
+                                             ? appTheme.editorLutBrowserPanelWidthMin
+                                             : appTheme.editorSidePanelWidthMin
+    readonly property int panelDefaultWidth: root._lutWidth
+                                             ? appTheme.editorLutBrowserPanelWidth
+                                             : appTheme.editorSidePanelWidth
+    // The drag-resized width of the shown page, before the clamp. The workspace caps the
+    // other side with it, so the two clamps do not depend on each other.
+    readonly property real requestedPanelWidth: root._lutWidth ? root.lutPanelWidth
+                                                               : root.toolPanelWidth
+    readonly property real requestedRevealWidth: (panelGap + requestedPanelWidth)
+                                                 * panelOpenProgress
+    // The drag-resized width, capped so the viewport keeps its minimum width.
+    readonly property int expandedPanelWidth: clampPanelWidth(root.requestedPanelWidth)
 
-    function clampLutPanelWidth(width) {
-        return Math.round(Math.max(appTheme.editorLutBrowserPanelWidthMin,
+    function clampPanelWidth(width) {
+        return Math.round(Math.max(root.panelMinimumWidth,
                                    Math.min(width, root.maximumPanelWidth)))
     }
+
+    // Sets the drag-resized width of the shown page.
+    function setPanelWidth(width) {
+        if (root._lutWidth) {
+            if (root._hostKeepsWidths)
+                root.host.editorLutPanelWidth = width
+            else
+                root._localLutPanelWidth = width
+        } else if (root._hostKeepsWidths) {
+            root.host.editorToolPanelWidth = width
+        } else {
+            root._localToolPanelWidth = width
+        }
+    }
+
+    // An edge drag past the minimum: closes the page and the card area. The fold keeps
+    // the shown content (syncShownContent), so the width stays that of the page.
+    function foldPanel() {
+        root._foldedPage = isPanelPage(activePage) ? activePage : ""
+        root._foldedInspect = root.inspectShown
+        if (editorSession)
+            editorSession.editorToolPanelPage = ""
+        if (root.inspectCards)
+            root.inspectCards.areaVisible = false
+    }
+
+    // The same drag back out: opens what foldPanel closed.
+    function openFoldedPanel() {
+        if (root._foldedPage.length > 0 && editorSession)
+            editorSession.editorToolPanelPage = root._foldedPage
+        if (root._foldedInspect && root.inspectCards)
+            root.inspectCards.areaVisible = true
+    }
+
     readonly property int panelGap: appTheme.spaceSm
 
     // Visual fold progress (0 closed → 1 open). Drives layout width + body
-    // opacity, the same contract as EditorFilmstrip.dockExpandProgress.
+    // opacity, the same behavior as EditorFilmstrip.dockExpandProgress.
     property real panelOpenProgress: 0
     property bool foldManualDrive: false
     property bool _motionArmed: false
@@ -84,7 +159,7 @@ Item {
     readonly property bool layoutExpanded: root.panelOpenProgress > 0.001
     readonly property real panelRevealWidth: (panelGap + expandedPanelWidth) * panelOpenProgress
     readonly property real totalWidth: railWidth + panelRevealWidth
-    readonly property string bodyPage: isPanelPage(activePage) ? activePage : _lastBodyPage
+    readonly property string bodyPage: _lastBodyPage
 
     function isPanelPage(page) {
         return page === "history" || page === "versions" || page === "nodes"
@@ -183,14 +258,21 @@ Item {
         body.restoreListContentY(y)
     }
 
-    onActivePageChanged: {
+    // Apply the selected page and the card area to the panel content. When both
+    // are off the panel is closing: keep the last content, so the fold clips that
+    // content until panelOpenProgress reaches 0.
+    function syncShownContent() {
         // Capture scroll of the body that is about to be destroyed or hidden.
-        // Keep the last non-empty page so a closing fold can clip that body
-        // until panelOpenProgress reaches 0.
         captureBodyScroll()
-        if (isPanelPage(activePage))
-            _lastBodyPage = activePage
+        var page = isPanelPage(activePage) ? activePage : ""
+        if (page === "" && !inspectShown)
+            return
+        _lastBodyPage = page
+        _shownInspect = inspectShown
     }
+
+    onActivePageChanged: syncShownContent()
+    onInspectShownChanged: syncShownContent()
 
     onPanelExpandedChanged: {
         _foldDuration = panelExpanded ? appTheme.motionFoldOpenMs : appTheme.motionFoldCloseMs
@@ -200,7 +282,8 @@ Item {
 
     Component.onCompleted: {
         panelOpenProgress = panelExpanded ? 1 : 0
-        _lastBodyPage = activePage
+        _lastBodyPage = isPanelPage(activePage) ? activePage : ""
+        _shownInspect = inspectShown
         _motionArmed = true
     }
 
@@ -238,6 +321,24 @@ Item {
                 fillIdle: root.colCardSurface
                 fillHover: appTheme.buttonHoveredFillColor
                 fillPressed: appTheme.buttonPressedFillColor
+            }
+
+            RailButton {
+                id: inspectRailButton
+                objectName: "editorInspectRailButton"
+                enabled: root.inspectCards !== null
+                selected: root.inspectShown
+                iconSrc: "qrc:/panel_icons/inspect.svg"
+                label: qsTr("Inspect")
+                actionName: selected ? qsTr("Hide Inspect Cards") : qsTr("Show Inspect Cards")
+                onClicked: root.inspectCards.areaVisible = !root.inspectShown
+            }
+
+            // Separates the card area toggle from the page toggles below.
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: root.colCardBorder
             }
 
             RailButton {
@@ -324,103 +425,196 @@ Item {
         opacity: root.panelOpenProgress
         clip: true
 
-        Rectangle {
-            id: historyPanel
-            objectName: "editorToolPanel"
+        // The photo strip (#1399) heads the Inspect area. It stays outside the scrolling
+        // column, so the cards and the page pass under it.
+        EditorInspectPhotoStrip {
+            id: photoStrip
+            objectName: "editorInspectPhotoStrip"
+            anchors.left: parent.left
+            anchors.top: parent.top
             width: root.expandedPanelWidth
-            height: parent.height
-            x: 0
-            radius: root.panelRadius
-            color: root.colCardSurface
-            border.width: 1
-            border.color: root.colCardBorder
+            height: visible ? implicitHeight : 0
+            visible: root._shownInspect
+            theme: root.theme
+            editorSession: root.editorSession
+        }
 
-            Loader {
-                id: panelBodyLoader
-                objectName: "editorToolBodyLoader"
-                anchors.fill: parent
-                // Keep the last body mounted while a close fold is in flight.
-                // A fully closed rail (progress ≈ 0) owns no list or graph delegates.
-                active: root.layoutExpanded && root.isPanelPage(root.bodyPage)
-                asynchronous: false
-                sourceComponent: {
-                    if (root.bodyPage === "history")
-                        return historyBodyComponent
-                    if (root.bodyPage === "versions")
-                        return versionsBodyComponent
-                    if (root.bodyPage === "nodes")
-                        return nodesBodyComponent
-                    if (root.bodyPage === "maskgroups")
-                        return maskGroupsBodyComponent
-                    if (root.bodyPage === "luts")
-                        return lutsBodyComponent
-                    return null
-                }
+        // The cards and the page scroll as one column (#1379): the cards keep their full
+        // height, and the page is as high as the column (#1401), so at the bottom it
+        // fills the panel. Only the wheel and touch scroll the column, so a drag in a
+        // card or a page keeps its own meaning; a page list scrolls first.
+        Flickable {
+            id: panelScroll
+            objectName: "editorToolPanelScroll"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: photoStrip.bottom
+            anchors.bottom: parent.bottom
+            anchors.topMargin: photoStrip.visible ? root.panelGap : 0
+            contentWidth: width
+            contentHeight: historyPanel.visible ? historyPanel.y + historyPanel.height
+                                                : inspectCardsArea.height
+            acceptedButtons: Qt.NoButton
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height + 0.5
+            clip: true
+            onContentHeightChanged: panelScroll.returnToBounds()
 
-                onLoaded: {
-                    root._panelBodyCreateCount += 1
-                    root.applyBodyScrollRestore()
+            readonly property real scrollLeft: Math.max(0, contentHeight - height - contentY)
+
+            function scrollToBottom() {
+                scrollToBottomAnimation.stop()
+                scrollToBottomAnimation.to = Math.max(0, contentHeight - height)
+                scrollToBottomAnimation.start()
+            }
+
+            NumberAnimation {
+                id: scrollToBottomAnimation
+                target: panelScroll
+                property: "contentY"
+                duration: appTheme.reduceMotion ? 0 : appTheme.motionFoldOpenMs
+                easing.type: appTheme.motionEasing
+            }
+
+            ScrollBar.vertical: AlcedoScrollBar {}
+
+            EditorInspectCards {
+                id: inspectCardsArea
+                objectName: "editorInspectCardsArea"
+                x: 0
+                y: 0
+                width: root.expandedPanelWidth
+                height: visible ? implicitHeight : 0
+                visible: root._shownInspect
+                theme: root.theme
+                editorSession: root.editorSession
+                viewInteraction: root.viewInteraction
+                comparison: root.comparison
+                shown: root._shownInspect && root.layoutExpanded
+            }
+
+            Rectangle {
+                id: historyPanel
+                objectName: "editorToolPanel"
+                width: root.expandedPanelWidth
+                y: inspectCardsArea.visible ? inspectCardsArea.height + root.panelGap : 0
+                height: panelScroll.height
+                x: 0
+                visible: root.bodyPage.length > 0
+                radius: root.panelRadius
+                color: root.colCardSurface
+                border.width: 1
+                border.color: root.colCardBorder
+
+                Loader {
+                    id: panelBodyLoader
+                    objectName: "editorToolBodyLoader"
+                    anchors.fill: parent
+                    // Keep the last body mounted while a close fold is in flight.
+                    // A fully closed rail (progress ≈ 0) owns no list or graph delegates.
+                    active: root.layoutExpanded && root.isPanelPage(root.bodyPage)
+                    asynchronous: false
+                    sourceComponent: {
+                        if (root.bodyPage === "history")
+                            return historyBodyComponent
+                        if (root.bodyPage === "versions")
+                            return versionsBodyComponent
+                        if (root.bodyPage === "nodes")
+                            return nodesBodyComponent
+                        if (root.bodyPage === "maskgroups")
+                            return maskGroupsBodyComponent
+                        if (root.bodyPage === "luts")
+                            return lutsBodyComponent
+                        return null
+                    }
+
+                    onLoaded: {
+                        root._panelBodyCreateCount += 1
+                        root.applyBodyScrollRestore()
+                    }
                 }
             }
         }
-    }
 
-    // LUT browser width grip on the panel's trailing edge. Dragging resizes the
-    // page live (the viewport reflows as it does during the fold); a double
-    // click restores the default width.
-    Item {
-        id: lutResizeHandle
-        objectName: "editorLutPanelResizeHandle"
-        readonly property bool active: lutResizeDrag.active
-        property real startWidth: 0
-
-        visible: root.activePage === "luts" && root.panelOpenProgress > 0.999
-        x: historyPanelHost.x + historyPanelHost.width - width / 2
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: appTheme.spaceSm
-        z: 2
-
+        // Scrolls the column down to the page (#1401). Shown while the cards and a page
+        // are both open and more than editorInspectJumpHideDistance is left to scroll.
         Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
+            id: jumpToPageButton
+            objectName: "editorInspectJumpToPageButton"
+            readonly property bool wanted: root._shownInspect && historyPanel.visible
+                                           && panelScroll.scrollLeft
+                                              > appTheme.editorInspectJumpHideDistance
+            anchors.horizontalCenter: panelScroll.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.topMargin: root.panelRadius
-            anchors.bottomMargin: root.panelRadius
-            width: 1
-            color: root.colMuted
-            opacity: lutResizeHover.hovered || lutResizeHandle.active ? 1 : 0
+            anchors.bottomMargin: appTheme.spaceLg
+            width: appTheme.editorInspectJumpButtonSize
+            height: width
+            radius: width / 2
+            z: 1
+            color: jumpToPageMouse.pressed ? appTheme.buttonPressedFillColor
+                                           : jumpToPageMouse.containsMouse
+                                             ? appTheme.buttonHoveredFillColor
+                                             : appTheme.buttonIdleFillColor
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.16)
+            opacity: wanted ? 1 : 0
+            visible: opacity > 0
+            enabled: wanted
+
             Behavior on opacity {
                 enabled: !appTheme.reduceMotion
                 NumberAnimation { duration: appTheme.motionFadeMs }
             }
-        }
 
-        HoverHandler {
-            id: lutResizeHover
-            cursorShape: Qt.SizeHorCursor
-        }
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Scroll to Page")
+            Accessible.onPressAction: panelScroll.scrollToBottom()
 
-        DragHandler {
-            id: lutResizeDrag
-            target: null
-            xAxis.enabled: true
-            yAxis.enabled: false
-            cursorShape: Qt.SizeHorCursor
-            onActiveChanged: {
-                if (active)
-                    lutResizeHandle.startWidth = root.expandedPanelWidth
+            ColorImage {
+                anchors.centerIn: parent
+                width: appTheme.iconOpticalSizeCompact
+                height: width
+                source: "qrc:/panel_icons/arrow-bar-to-down.svg"
+                sourceSize.width: width
+                sourceSize.height: height
+                color: root.colText
             }
-            onTranslationChanged: {
-                if (active)
-                    root.lutPanelWidth = root.clampLutPanelWidth(lutResizeHandle.startWidth
-                                                                 + translation.x)
-            }
-        }
 
-        TapHandler {
-            onDoubleTapped: root.lutPanelWidth = appTheme.editorLutBrowserPanelWidth
+            MouseArea {
+                id: jumpToPageMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: panelScroll.scrollToBottom()
+            }
+
+            ToolTip.text: qsTr("Scroll to Page")
+            ToolTip.visible: jumpToPageMouse.containsMouse
+            ToolTip.delay: 400
         }
+    }
+
+    // Width edge on the panel's trailing edge, on every page (#1401). Dragging resizes
+    // the panel live (the viewport reflows as it does during the fold); a drag past the
+    // minimum folds the panel; a double click restores the default width.
+    EditorPanelResizeHandle {
+        id: panelResizeHandle
+        objectName: "editorToolPanelResizeHandle"
+        shown: root.panelExpanded && root.panelOpenProgress > 0.999
+        x: historyPanelHost.x + historyPanelHost.width - width / 2
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        growDirection: 1
+        panelWidth: root.expandedPanelWidth
+        minimumWidth: root.panelMinimumWidth
+        maximumWidth: root.maximumPanelWidth
+        defaultWidth: root.panelDefaultWidth
+        foldEnabled: root.editorSession !== null
+        lineColor: root.colMuted
+        lineInset: root.panelRadius
+        onWidthRequested: function(width) { root.setPanelWidth(width) }
+        onFoldRequested: root.foldPanel()
+        onOpenRequested: root.openFoldedPanel()
     }
 
     Component {

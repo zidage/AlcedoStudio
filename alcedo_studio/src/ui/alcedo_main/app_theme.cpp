@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/app_theme.hpp"
 
@@ -1191,6 +1190,16 @@ auto AppTheme::plotCurveHitRadius() const -> qreal { return 6.0; }
 
 auto AppTheme::plotChannelMarkSize() const -> qreal { return 4.0; }
 
+// Selective Color (EY4, #1460): the band share curves above the input and output strips of the
+// hue map, and the round band swatches.
+auto AppTheme::hlsHueMapCurveHeight() const -> int { return 40; }
+
+auto AppTheme::hlsHueMapStripHeight() const -> int { return 11; }
+
+auto AppTheme::hlsHueMapShareFillOpacity() const -> qreal { return 0.42; }
+
+auto AppTheme::hlsSwatchSize() const -> int { return 22; }
+
 auto AppTheme::dateGraphLevel0Color() const -> QColor {
   return Blend(bgBaseColor(), textMutedColor(), 0.22);
 }
@@ -1297,10 +1306,41 @@ auto AppTheme::iconButtonHitSizeCompact() const -> int { return 40; }
 auto AppTheme::editorSidePanelWidth() const -> int { return 320; }
 auto AppTheme::editorSidePanelWidthMin() const -> int { return 260; }
 auto AppTheme::editorSidePanelWidthMax() const -> int { return 460; }
-auto AppTheme::editorScopeHeight() const -> int { return 192; }
-auto AppTheme::editorScopeHeightMin() const -> int { return 160; }
-// EXIF caption line + spaceXs + compact Mask-tool hit row (DESIGN.md).
-auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 58; }
+// A side-panel edge drag this far past the minimum width folds the panel (#1401).
+auto AppTheme::editorSidePanelFoldDistance() const -> int { return 64; }
+// Inspect cards of the left panel (DESIGN.md "Inspect cards", #1379).
+auto AppTheme::editorInspectHeaderHeight() const -> int { return 30; }
+auto AppTheme::editorInspectScopeHeight() const -> int { return 110; }
+auto AppTheme::editorInspectNavigatorHeightMax() const -> int { return 168; }
+// Photo strip above the Inspect cards (DESIGN.md "Photo strip", #1399): two lines, fixed height.
+auto AppTheme::editorInspectPhotoStripHeight() const -> int { return 52; }
+// Button that scrolls the Inspect area to its page (#1401), and the scroll left at which it hides.
+auto AppTheme::editorInspectJumpButtonSize() const -> int { return 36; }
+auto AppTheme::editorInspectJumpHideDistance() const -> int { return 64; }
+// Node name + compact Mask-tool hit row (DESIGN.md). The EXIF row moved to the photo strip.
+auto AppTheme::editorAdjustmentHeaderMinHeight() const -> int { return 40; }
+// Viewport render alert (DESIGN.md "Viewport render alert", #1056). The alert stands on the
+// blurred viewport: a black scrim keeps white text readable over a bright photo, and the
+// secondary text and the detail well are tints of it, not panel surfaces.
+auto AppTheme::viewportAlertWidth() const -> int { return 380; }
+auto AppTheme::viewportAlertButtonHeight() const -> int { return 32; }
+auto AppTheme::viewportAlertDetailMaxLines() const -> int { return 8; }
+auto AppTheme::viewportAlertCopiedMs() const -> int { return 1500; }
+auto AppTheme::viewportAlertScrimColor() const -> QColor { return QColor(0, 0, 0, 140); }
+auto AppTheme::viewportAlertSecondaryTextColor() const -> QColor {
+  return WithAlpha(textColor(), 170);
+}
+auto AppTheme::viewportAlertDetailFillColor() const -> QColor { return QColor(0, 0, 0, 97); }
+// Viewport render progress (DESIGN.md "Viewport render progress", DN14). The pill and the bar
+// stand on the photo, so they are dark and white tints that read on a bright and a dark photo.
+auto AppTheme::viewportProgressPillHeight() const -> int { return 26; }
+auto AppTheme::viewportProgressDotSize() const -> int { return 6; }
+auto AppTheme::viewportProgressBarHeight() const -> int { return 3; }
+auto AppTheme::viewportProgressSegmentGap() const -> int { return 2; }
+auto AppTheme::viewportProgressFadeMs() const -> int { return 200; }
+auto AppTheme::viewportProgressPillColor() const -> QColor { return QColor(18, 18, 18, 184); }
+auto AppTheme::viewportProgressTrackColor() const -> QColor { return QColor(255, 255, 255, 36); }
+auto AppTheme::viewportProgressFillColor() const -> QColor { return QColor(255, 255, 255, 230); }
 // LUT browser rail page (DESIGN.md "LUT browser"): filter card + tile grid card.
 auto AppTheme::editorLutBrowserPanelWidth() const -> int { return 560; }
 auto AppTheme::editorLutBrowserPanelWidthMin() const -> int { return 280; }
@@ -1309,6 +1349,12 @@ auto AppTheme::editorLutTileMinWidth() const -> int { return 128; }
 // Narrowest single tile column the docked filter sidebar leaves beside it.
 auto AppTheme::editorLutTileCompactWidth() const -> int { return 88; }
 auto AppTheme::editorLutTileIconSize() const -> int { return 36; }
+// Versions panel presets (DESIGN.md "Versions panel presets").
+auto AppTheme::editorPresetPaneHeight() const -> int { return 240; }
+auto AppTheme::editorVersionsPartMinHeight() const -> int { return 160; }
+auto AppTheme::editorPresetTileMinWidth() const -> int { return 104; }
+// List rows of the LUT and preset browsers (DESIGN.md "Browser list rows").
+auto AppTheme::editorBrowserListThumbWidth() const -> int { return 48; }
 auto AppTheme::collectionsSidebarWidth() const -> int { return 264; }
 auto AppTheme::collectionsSidebarMinWidth() const -> int { return 208; }
 auto AppTheme::collectionsSidebarMaxWidth() const -> int { return 420; }

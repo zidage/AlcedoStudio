@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -51,9 +50,9 @@ void ExpectDefaultFilmPrint(const FilmPrintParams& film) {
   EXPECT_EQ(film.enlarger_flare, 0.01f);
 }
 
-TEST(DrtFilmPrintModelTest, DefaultDocumentKeepsOpenDrtAndTheDefaultFieldsOfThePlan) {
+TEST(DrtFilmPrintModelTest, DefaultDocumentHasAldrtAndTheDefaultFieldsOfThePlan) {
   const auto document = CreateDefaultPipelineDocument();
-  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(document.Drt()->Params().Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(document.Drt()->Params().FilmPrint());
 }
 
@@ -171,7 +170,7 @@ TEST(DrtFilmPrintModelTest, UpperRangeValuesRoundTrip) {
 }
 
 TEST(DrtFilmPrintModelTest, OtherMethodsOmitTheObjectAndKeepTheirBytes) {
-  for (const auto method : {DrtMethod::OpenDrt, DrtMethod::Aces20}) {
+  for (const auto method : {DrtMethod::Aldrt, DrtMethod::Aces20}) {
     DrtParamsModel     reference;
     DrtParameterUpdate method_update;
     method_update.method = method;
@@ -194,6 +193,7 @@ TEST(DrtFilmPrintModelTest, OutputTransformJsonHoldsTheObjectAndExcludesDiffusio
   params.ApplyDiffusionStrength(0.5f);
   auto without = params.ToJson();
   without.erase("diffusion");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(params.OutputTransformJson(), without);
   EXPECT_TRUE(params.OutputTransformJson().contains("film_print"));
 }
@@ -202,7 +202,7 @@ TEST(DrtFilmPrintModelTest, FieldsPersistInMemoryWhenTheUserLeavesTheMethod) {
   DrtParamsModel params;
   params.ApplyUpdate(FilmPrintUpdate());
   DrtParameterUpdate other;
-  other.method = DrtMethod::OpenDrt;
+  other.method = DrtMethod::Aldrt;
   params.ApplyUpdate(other);
   EXPECT_EQ(params.FilmPrint().negative, "kodak_portra_400");
   other.method = DrtMethod::FilmPrint;
@@ -214,7 +214,7 @@ TEST(DrtFilmPrintModelTest, LoadWithoutTheObjectReadsTheDefaultFields) {
   DrtParamsModel params;
   params.ApplyUpdate(FilmPrintUpdate());
   params.LoadJson(CreateDefaultPipelineDocument().Drt()->Params().ToJson());
-  EXPECT_EQ(params.Method(), DrtMethod::OpenDrt);
+  EXPECT_EQ(params.Method(), DrtMethod::Aldrt);
   ExpectDefaultFilmPrint(params.FilmPrint());
 }
 
@@ -324,7 +324,7 @@ TEST(DrtFilmPrintModelTest, FieldChangeMarksOnlyItsFilmPrintField) {
   DrtParamsModel params;
   const auto     other_fields = DirtyFieldMask{static_cast<std::uint64_t>(DrtDirty::Method) |
                                            static_cast<std::uint64_t>(DrtDirty::Encoding) |
-                                           static_cast<std::uint64_t>(DrtDirty::OpenDrt) |
+                                           static_cast<std::uint64_t>(DrtDirty::Aldrt) |
                                            static_cast<std::uint64_t>(DrtDirty::Diffusion)};
   const auto     other_before = params.FieldsRevision(other_fields);
   const std::array<DrtDirty, 3> film_fields{DrtDirty::FilmExposure, DrtDirty::FilmHalation,
@@ -529,9 +529,9 @@ TEST(DrtFilmPrintModelTest, AsShotIsASceneLightAndNegativeScanWritesOnlyKeysAway
   document.Drt()->Params().ApplyUpdate(back);
   EXPECT_FALSE(document.Drt()->Params().ToJson().at("film_print").contains("auto"));
   // Another method keeps the settings in memory and writes no film print object.
-  DrtParameterUpdate open;
-  open.method = DrtMethod::OpenDrt;
-  document.Drt()->Params().ApplyUpdate(open);
+  DrtParameterUpdate aldrt;
+  aldrt.method = DrtMethod::Aldrt;
+  document.Drt()->Params().ApplyUpdate(aldrt);
   EXPECT_FALSE(document.Drt()->Params().ToJson().contains("film_print"));
   EXPECT_EQ(document.Drt()->Params().FilmPrint().scan.yellow, 0.125f);
 }

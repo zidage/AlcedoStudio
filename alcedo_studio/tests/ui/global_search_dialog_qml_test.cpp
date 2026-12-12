@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Search palette QML (global_search_redesign_plan.md, Phase GS4): SearchPalette.qml loaded
 // from the source tree with a real ApplicationModuleHost. Offscreen pointer delivery is not

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 
@@ -25,16 +24,22 @@
 #include <system_error>
 #include <vector>
 
+#include "app/ai_denoise_history_write.hpp"
+#include "app/ai_model_package_install.hpp"
 #include "app/editor_adjustment_context.hpp"
 #include "app/editor_pending_input.hpp"
 #include "app/editor_session_bootstrap.hpp"
 #include "app/image_pool_service.hpp"
+#include "app/model_asset_catalog.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
 #include "edit/graph/develop_node_model.hpp"
+#include "edit/input/ai_denoise_model_session.hpp"
+#include "edit/input/raw_sensor_layout.hpp"
+#include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
+#include "io/image/embedded_preview_reader.hpp"
 #include "image/image.hpp"
-#include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/display_profile_readout.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_models.hpp"
@@ -45,12 +50,14 @@
 #include "ui/alcedo_main/album_backend/editor_session_task_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_thumbnail_port.hpp"
 #include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_preset_preview_source.hpp"
 #include "ui/alcedo_main/album_backend/mask_thumbnail_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 #include "ui/alcedo_main/album_backend/system_icon_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "utils/diagnostics/app_logging.hpp"
+#include "utils/logging/log.hpp"
 
 namespace alcedo::ui {
 namespace {
@@ -106,7 +113,8 @@ void ReportSurvivingProjectServices(const ProjectServiceWatch& watch) {
 // ── ApplicationModuleHost ───────────────────────────────────────────────────
 
 ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver observer,
-                                             PackageServiceFactories package_services)
+                                             PackageServiceFactories package_services,
+                                             MountWatcherMode        mount_watcher)
     : QObject(parent), lifecycle_observer_(std::move(observer)) {
   // Removes the runtime workspaces and DB snapshots that an abnormal exit or a failed removal
   // left in the project temp root. Workspaces that a live process holds stay.
@@ -152,6 +160,22 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::make_unique<alcedo::LutPackageService>(std::move(lut_package_options), *lut_library_);
   }
   RecordConstruction("LutPackageService", lut_packages_.get());
+  // Scans the preset folder on its worker (edit presets plan, PS1). A saved preset refers to a
+  // LUT of the LUT library by its library reference (plan 3.3).
+  {
+    alcedo::PresetLibraryServiceOptions preset_options =
+        package_services.preset_library_options ? package_services.preset_library_options()
+                                                : alcedo::PresetLibraryServiceOptions{};
+    if (!preset_options.lut_reference_for_path) {
+      preset_options.lut_reference_for_path = [library = lut_library_.get()](
+                                                  const std::filesystem::path& path) {
+        return library->ReferenceForPath(path);
+      };
+    }
+    preset_library_ = std::make_unique<alcedo::PresetLibraryService>(std::move(preset_options));
+  }
+  RecordConstruction("PresetLibraryService", preset_library_.get());
+  preset_library_->Start();
   // Reads the DCP folder setting and starts the first scan on its worker (DCP plan C2).
   camera_profiles_ = std::make_unique<alcedo::CameraProfileLibraryService>();
   RecordConstruction("CameraProfileLibraryService", camera_profiles_.get());
@@ -161,11 +185,26 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   // Every project's editor, thumbnail, and export executors resolve LUT references through
   // the library (plan L4).
   project_->SetLutResources(lut_library_->Resources());
+  // AI Denoise reads its FP16 graph from the AI Denoise package of the AI model folder of the
+  // settings (alcedo-ai-denoise-v<N>, integration plan DN12), found again at each check of the
+  // installed model. The session of the executors is reached through PipelineExecutor: on
+  // Windows the executors are in a DLL with their own copy.
+  alcedo::PipelineExecutor::ProcessAiDenoiseSession()->SetGraphLocator([] {
+    alcedo::AiDenoiseGraphLocation location = alcedo::ResolveAiDenoiseGraph(
+        std::filesystem::path(alcedo::ConfiguredSemanticModelDirectory().toStdWString()));
+    return alcedo::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
+  });
+  // The service message of a function error record goes to the project status (#1299).
+  error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
+  RecordConstruction("ErrorRecordService", error_records_.get());
+  project_->SetErrorRecordService(error_records_.get());
   library_ = std::make_unique<LibraryModule>(project_.get(), this);
   RecordConstruction("LibraryModule", library_.get());
+  library_->SetErrorRecordService(error_records_.get());
   folders_ =
       std::make_unique<FolderController>(project_.get(), library_.get(), project_.get(), this);
   RecordConstruction("FolderController", folders_.get());
+  folders_->SetErrorRecordService(error_records_.get());
   images_ = std::make_unique<ImageController>(project_.get(), library_.get(), folders_.get(),
                                               project_.get(), this);
   RecordConstruction("ImageController", images_.get());
@@ -197,6 +236,22 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::make_unique<alcedo::AiModelPackageService>(std::move(ai_model_options));
   }
   RecordConstruction("AiModelPackageService", ai_model_packages_.get());
+  // The package rows and the check badge show the errors; the service logs their records and
+  // opens the dialog of a backend record (#1304).
+  {
+    const auto sink =
+        [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+          if (records != nullptr) {
+            records->Report(record, FunctionErrorDisplay::ReportingPath);
+          }
+        };
+    if (lut_packages_) {
+      lut_packages_->SetErrorRecordSink(sink);
+    }
+    if (ai_model_packages_) {
+      ai_model_packages_->SetErrorRecordSink(sink);
+    }
+  }
   // One download statement covers the CLIP models and the AI Mask model set (plan P8).
   model_download_->SetDownloadStatementCheck(
       [packages = ai_model_packages_.get()] { return packages->download_statement_accepted(); });
@@ -218,11 +273,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       project_.get(), library_.get(), model_download_.get(), background_tasks_.get(),
       project_.get(), this);
   RecordConstruction("SemanticGenerationController", semantic_generation_.get());
+  semantic_generation_->SetErrorRecordService(error_records_.get());
   import_export_ =
       std::make_unique<ImportExportHandler>(project_.get(), library_.get(), folders_.get(),
                                             project_.get(), this);
   RecordConstruction("ImportExportHandler", import_export_.get());
   import_export_->SetInteractionPolicy(interaction_policy_.get());
+  import_export_->SetErrorRecordService(error_records_.get());
   export_queue_ = std::make_unique<ExportQueue>(project_.get(), import_export_.get(), this);
   RecordConstruction("ExportQueue", export_queue_.get());
   export_recipe_ = std::make_unique<ExportRecipeBuilder>(import_export_.get(), this);
@@ -235,6 +292,11 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       project_.get(), library_.get(), import_export_.get(), background_tasks_.get(), this);
   RecordConstruction("AdjustmentTransferController", adjustment_transfer_.get());
   adjustment_transfer_->SetInteractionPolicy(interaction_policy_.get());
+  presets_ = std::make_unique<PresetController>(preset_library_.get(),
+                                                adjustment_transfer_->dialog_model());
+  RecordConstruction("PresetController", presets_.get());
+  // Apply Preset to library photos takes the multi-target Paste (edit presets plan, PS4).
+  presets_->SetAdjustmentTransfer(adjustment_transfer_.get());
   // Phase 5B/5E: wire runtime first-frame ports, direct presentation, and
   // BackgroundTaskController-backed editor_save registration into the session
   // runtime. The session scheduler accepts intents without completing when
@@ -315,8 +377,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // The session owner runs on a dedicated worker so parameter reduction,
     // pacing deadlines, and serial frame consumption never wait on the GUI
     // thread's event loop or window-update waits.
-    // The scheduler port is also the comparison's image port: comparison pairs render on the
-    // editor's own executor and worker. It is also the coverage port of the AI Mask preview, on
+    // The scheduler port renders the frames of the comparison pair into the photo slots of the
+    // viewport (#1326 step 3). Its image jobs render the preview images of `render.preview` and
+    // the browser previews on the editor's own executor and worker. It is also the coverage
+    // port of the AI Mask preview, on
     // the same executor and device as the frames. ShutdownModules shuts it down (waiting for an
     // image job or a coverage job) before the session service is destroyed.
     // AI Mask R8 assets live in the project database of the open project.
@@ -341,8 +405,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   editor_session_ =
       std::make_unique<EditorSessionController>(editor_session_runtime_->service.get(), this);
   RecordConstruction("EditorSessionController", editor_session_.get());
-  editor_comparison_ = std::make_unique<EditorComparisonController>(
-      editor_session_.get(), SharedComparisonImageStore(), this);
+  editor_comparison_ = std::make_unique<EditorComparisonController>(editor_session_.get(), this);
   RecordConstruction("EditorComparisonController", editor_comparison_.get());
   EditorAiMaskTool::Services ai_mask_services;
   ai_mask_services.runtime = [this]() -> std::shared_ptr<alcedo::AiSidecarRuntimeService> {
@@ -362,12 +425,165 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   ai_mask_tool_ =
       std::make_unique<EditorAiMaskTool>(editor_session_.get(), std::move(ai_mask_services), this);
   RecordConstruction("EditorAiMaskTool", ai_mask_tool_.get());
+  // AI Denoise integration plan, DN7: the switch of the RAW Decode card.
+  EditorAiDenoiseControl::Services ai_denoise_services;
+  ai_denoise_services.platform_available = [] {
+    return alcedo::PipelineExecutor::ProcessAiDenoiseSession()->IsPlatformAvailable();
+  };
+  ai_denoise_services.installed_model_version = [] {
+    return alcedo::PipelineExecutor::ProcessAiDenoiseSession()->InstalledModelVersion();
+  };
+  const auto image_path = [this](std::uint32_t image_id) -> std::filesystem::path {
+    if (project_ == nullptr || project_->handler().project() == nullptr) {
+      return {};
+    }
+    auto pool = project_->handler().project()->GetImagePoolService();
+    if (!pool) {
+      return {};
+    }
+    try {
+      return pool->Read<std::filesystem::path>(
+          image_id, [](const std::shared_ptr<alcedo::Image>& image) {
+            return image ? std::filesystem::path(image->image_path_) : std::filesystem::path{};
+          });
+    } catch (const std::exception&) {
+      return {};
+    }
+  };
+  ai_denoise_services.image_path         = image_path;
+  ai_denoise_services.read_sensor_layout = &alcedo::ReadRawSensorLayout;
+  ai_denoise_ = std::make_unique<EditorAiDenoiseControl>(std::move(ai_denoise_services),
+                                                         editor_session_.get(), this);
+  RecordConstruction("EditorAiDenoiseControl", ai_denoise_.get());
+  // AI Denoise integration plan, DN8: Turn Off AI Denoise of an export queue item. Several photos
+  // get the switch through Copy and Paste Adjustments (the RAW Decode item).
+  ExportAiDenoiseControl::Services export_denoise_services;
+  export_denoise_services.user_refusal = [this] {
+    return UserStateChangeRefusal(interaction_policy_.get());
+  };
+  export_denoise_services.stored_history_writer =
+      [this]() -> ExportAiDenoiseControl::StoredHistoryWriter {
+    auto pipeline = project_ != nullptr ? project_->handler().pipeline_service() : nullptr;
+    if (!pipeline) {
+      return {};
+    }
+    return [pipeline = std::move(pipeline)](
+               sl_element_id_t element_id, const std::optional<alcedo::DevelopAiDenoise>& denoise) {
+      return alcedo::WriteAiDenoiseSwitchToStoredHistory(*pipeline, element_id, denoise);
+    };
+  };
+  export_denoise_services.editor_element_id = [session = editor_session_.get()] {
+    return session->has_image() ? static_cast<sl_element_id_t>(session->element_id())
+                                : sl_element_id_t{0};
+  };
+  export_denoise_services.turn_off_editor_photo = [control = ai_denoise_.get()] {
+    return control->turnOff();
+  };
+  export_denoise_services.refresh_written_photo =
+      [this](sl_element_id_t element_id, const alcedo::AiDenoiseHistoryWrite& write) {
+        const auto* item     = library_->FindAlbumItem(element_id);
+        const auto  image_id = item != nullptr ? item->image_id : image_id_t{0};
+        library_->SetAlbumItemEditState(element_id, 0, write.head_created_at_ns,
+                                        QString::fromStdString(write.version_name));
+        if (auto thumbnails = project_->handler().thumbnail_service()) {
+          try {
+            thumbnails->InvalidateThumbnail(element_id);
+          } catch (const std::exception& error) {
+            ALCEDO_LOG_WARN(Render)
+                << "AI Denoise: thumbnail of " << element_id << ": " << error.what();
+          }
+        }
+        if (image_id != 0 && !library_->thumbs().RefreshCurrentThumbnail(element_id, image_id)) {
+          library_->thumbs().UpdateThumbnailState(element_id, QString(), false, false);
+        }
+        // The write changes stored edits; an edit-ordered library shows them.
+        library_->NoteEditHistoryChanged(editor_session_->active());
+      };
+  export_ai_denoise_ = std::make_unique<ExportAiDenoiseControl>(
+      std::move(export_denoise_services), background_tasks_.get(), export_queue_.get(), this);
+  RecordConstruction("ExportAiDenoiseControl", export_ai_denoise_.get());
+  // AI Denoise integration plan, DN14: the image of the viewport before the first frame.
+  editor_placeholder_image_ = std::make_shared<EditorPlaceholderImage>([this] {
+    const auto store = library_ != nullptr ? library_->thumbs().image_store() : nullptr;
+    return store ? store->Destination() : nullptr;
+  });
+  EditorViewportPlaceholder::Services placeholder_services;
+  placeholder_services.held_thumbnail = [this](sl_element_id_t element_id)
+      -> std::optional<EditorViewportPlaceholder::EncodedImage> {
+    const auto store = library_ != nullptr ? library_->thumbs().image_store() : nullptr;
+    if (!store) {
+      return std::nullopt;
+    }
+    for (const std::uint32_t max_edge : {2048U, 1024U, 512U, 256U}) {
+      auto image = store->Get(element_id, max_edge);
+      if (!image.isNull()) {
+        return EditorViewportPlaceholder::EncodedImage{
+            std::move(image), store->Encoding(element_id, max_edge).value_or(ViewerDisplayConfig{})};
+      }
+    }
+    return std::nullopt;
+  };
+  placeholder_services.image_path             = image_path;
+  placeholder_services.crop_or_rotation_check = [this](sl_element_id_t element_id)
+      -> std::function<bool()> {
+    auto pipeline = project_ != nullptr ? project_->handler().pipeline_service() : nullptr;
+    if (!pipeline) {
+      return {};
+    }
+    return [pipeline = std::move(pipeline), element_id] {
+      const auto snapshot = pipeline->AcquireCommittedSnapshot(element_id);
+      const auto& geometry = snapshot->Document().Geometry();
+      return !geometry.CropRect().IsFullFrame() || geometry.RotationDegrees() != 0.0f;
+    };
+  };
+  placeholder_services.read_camera_preview = [](const std::filesystem::path& path) -> QImage {
+    // A shorter edge of at least 768 px: enough for the viewport at the fit zoom of most windows;
+    // a large JPEG preview then decodes at a reduced scale.
+    const auto preview = alcedo::EmbeddedPreviewReader::Read(path, 768);
+    if (!preview.has_value() || preview->rgb8.empty()) {
+      return {};
+    }
+    const auto& rgb = preview->rgb8;
+    return QImage(rgb.data, rgb.cols, rgb.rows, static_cast<qsizetype>(rgb.step),
+                  QImage::Format_RGB888)
+        .copy();
+  };
+  editor_placeholder_ = std::make_unique<EditorViewportPlaceholder>(
+      std::move(placeholder_services), editor_placeholder_image_, this);
+  RecordConstruction("EditorViewportPlaceholder", editor_placeholder_.get());
+  QObject::connect(editor_session_.get(), &EditorSessionController::StateChanged,
+                   editor_placeholder_.get(),
+                   [session = editor_session_.get(), placeholder = editor_placeholder_.get()] {
+                     if (!session->has_image()) {
+                       placeholder->SetWaitingPhoto(0U, 0U);
+                       return;
+                     }
+                     switch (session->session_state()) {
+                       case alcedo::EditorSessionState::Acquiring:
+                       case alcedo::EditorSessionState::Loading:
+                       case alcedo::EditorSessionState::Switching:
+                         placeholder->SetWaitingPhoto(session->element_id(), session->image_id());
+                         break;
+                       case alcedo::EditorSessionState::Interactive:
+                         // The image stays until the viewport composes the frame (QML release).
+                         placeholder->SetFirstFrameReady();
+                         break;
+                       default:
+                         placeholder->SetWaitingPhoto(0U, 0U);
+                         break;
+                     }
+                   });
+  QObject::connect(editor_session_.get(), &EditorSessionController::StateChanged, ai_denoise_.get(),
+                   [session = editor_session_.get(), control = ai_denoise_.get()] {
+                     control->SetImage(session->has_image() ? session->image_id() : 0U);
+                   });
   // A published inventory or root can change which LUT bytes the open image renders.
   QObject::connect(lut_library_.get(), &alcedo::LutLibraryService::InventoryChanged,
                    editor_session_.get(),
                    [session = editor_session_.get()] { session->NotifyLutResourcesChanged(); });
   editor_session_->SetInteractionPolicy(interaction_policy_.get());
   editor_session_->SetAlbumCatalog(library_.get());
+  editor_session_->SetErrorRecordService(error_records_.get());
   // control.acquire waits while the user drags a slider: the pending input of the editor has a
   // sequence that no Release or Cancel boundary sealed. Every session result and state change
   // can end that state, so the waiting acquires are tried again on both.
@@ -415,19 +631,20 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     } catch (const std::exception&) {
       return {};
     }
-    // A fixed-lens camera (GFX100RF, Ricoh GR III) writes no lens name. Lens Correction then uses
-    // the profile of the built-in lens (#960), so Auto names that profile too.
-    if (display.lens_model.empty() && !display.camera_model.empty()) {
-      alcedo::LensInputMeta meta;
-      meta.cam_maker_         = display.camera_make;
-      meta.cam_model_         = display.camera_model;
-      meta.focal_length_mm_   = display.focal_mm.value_or(0.0f);
-      meta.aperture_f_number_ = display.aperture.value_or(0.0f);
-      if (const auto profile = alcedo::LensCalibrationResolver::FixedLensProfile(
-              meta, alcedo::DevelopPayload{}.lens_profile_db_path)) {
-        display.lens_make  = profile->maker_;
-        display.lens_model = profile->model_;
-      }
+    // Auto names the profile that Lens Correction matches for the image lens, so enabling the
+    // correction with Auto checked writes the lens that the render already uses. A fixed-lens
+    // camera without a lens name gets its built-in lens profile (#960).
+    alcedo::LensInputMeta meta;
+    meta.cam_maker_         = display.camera_make;
+    meta.cam_model_         = display.camera_model;
+    meta.lens_maker_        = display.lens_make;
+    meta.lens_model_        = display.lens_model;
+    meta.focal_length_mm_   = display.focal_mm.value_or(0.0f);
+    meta.aperture_f_number_ = display.aperture.value_or(0.0f);
+    if (const auto profile = alcedo::LensCalibrationResolver::ShotLensProfile(
+            meta, alcedo::DevelopPayload{}.lens_profile_db_path)) {
+      display.auto_lens_make  = profile->maker_;
+      display.auto_lens_model = profile->model_;
     }
     return display;
   });
@@ -436,6 +653,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     alcedo::LensCalibrationResolver::PreloadDatabase(alcedo::DevelopPayload{}.lens_profile_db_path);
   });
   adjustment_transfer_->SetEditorSession(editor_session_.get());
+  presets_->SetEditorSession(editor_session_.get());
   connect(adjustment_transfer_.get(), &AdjustmentTransferController::PackageChanged,
           editor_session_.get(), [this]() {
             if (editor_session_) {
@@ -444,17 +662,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
           });
   editor_session_->SetCopiedPackageAvailable(adjustment_transfer_->package_available());
   if (editor_session_scheduler_) {
-    editor_session_scheduler_->SetSinkResolver([this]() -> alcedo::IFrameSink* {
-      return editor_session_ ? editor_session_->presentation_frame_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetMaskCoverageSinkResolver([this]() -> alcedo::IMaskCoverageSink* {
-      return editor_session_ ? editor_session_->presentation_mask_coverage_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetDetailMaskCoverageSinkResolver(
-        [this]() -> alcedo::IMaskCoverageSink* {
-          return editor_session_ ? editor_session_->presentation_detail_mask_coverage_sink()
-                                 : nullptr;
-        });
+    // Frames present to the target their intent names; coverage to the primary target (#1326).
+    editor_session_scheduler_->SetPresentationRegistry(editor_session_->presentation_registry());
   }
   // An export and semantic generation render on their own executors. The editor releases its GPU
   // resources before either allocates, and allocates them again on its next frame after the last
@@ -511,11 +720,28 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   lut_preview_->setLibrary(lut_library_.get());
   lut_preview_->setEditorSession(editor_session_.get());
   RecordConstruction("LutPreviewController", lut_preview_.get());
+  preset_preview_ = std::make_unique<PresetPreviewController>();
+  preset_preview_->SetLibrary(preset_library_.get());
+  preset_preview_->SetEditorSession(editor_session_.get());
+  RecordConstruction("PresetPreviewController", preset_preview_.get());
+  // The previews of the Apply Preset dialog on its first library photo (plan PS4, step 3), on the
+  // thumbnail executors of the open project. A provider of its own: the display ids of the two
+  // controllers are independent.
+  preset_dialog_preview_ = std::make_unique<PresetPreviewController>();
+  preset_dialog_preview_->SetImageStore(SharedPresetDialogPreviewImageStore());
+  preset_dialog_preview_->SetOwnedSource(std::make_unique<LibraryPresetPreviewSource>(
+      preset_library_.get(),
+      [project = project_.get()] { return project->handler().pipeline_service(); },
+      [project = project_.get()] { return project->handler().thumbnail_service(); }));
+  preset_dialog_preview_->SetLibrary(preset_library_.get());
+  RecordConstruction("PresetPreviewController", preset_dialog_preview_.get());
   workspace_router_ = std::make_unique<WorkspaceRouter>(editor_session_.get(), this);
   workspace_router_->SetInteractionPolicy(interaction_policy_.get());
   RecordConstruction("WorkspaceRouter", workspace_router_.get());
   editor_behavior_ = std::make_unique<EditorBehaviorPreferences>(this);
   RecordConstruction("EditorBehaviorPreferences", editor_behavior_.get());
+  library_behavior_ = std::make_unique<LibraryBehaviorPreferences>(this);
+  RecordConstruction("LibraryBehaviorPreferences", library_behavior_.get());
   library_view_ = std::make_unique<LibraryViewPreferences>(this);
   RecordConstruction("LibraryViewPreferences", library_view_.get());
   // The application QSettings, which the import service of project_handler.cpp reads.
@@ -529,6 +755,18 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   application_close_ = std::make_unique<ApplicationCloseCoordinator>(
       editor_session_.get(), workspace_router_.get(), project_.get(), this);
   RecordConstruction("ApplicationCloseCoordinator", application_close_.get());
+  maintenance_service_ = std::make_unique<ProjectMaintenanceService>();
+  RecordConstruction("ProjectMaintenanceService", maintenance_service_.get());
+  maintenance_ = std::make_unique<ProjectMaintenanceController>(
+      *maintenance_service_, *project_, *project_launch_, *editor_session_, *background_tasks_,
+      *interaction_policy_, this);
+  RecordConstruction("ProjectMaintenanceController", maintenance_.get());
+  application_close_->SetProjectWorkCallbacks([this] { maintenance_->RequestProjectClose(); },
+                                              [this] { return maintenance_->Busy(); });
+  connect(application_close_.get(), &ApplicationCloseCoordinator::WaitingChanged,
+          maintenance_.get(), [this] {
+            if (!application_close_->waiting()) maintenance_->CancelProjectCloseRequest();
+          });
   library_mutations_ = std::make_unique<LibraryMutationOperations>(
       images_.get(), library_->selection(), folders_.get(), editor_session_.get(),
       workspace_router_.get(), this);
@@ -541,25 +779,36 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   mount_scan_dependencies.tasks           = background_tasks_.get();
   mount_scan_dependencies.clock           = CreateSteadyMountScanClock();
   mount_scan_dependencies.watcher         = CreatePlatformMountDirectoryWatcher();
+  mount_scan_dependencies.watcher_mode    = mount_watcher;
   mount_scan_dependencies.on_batch_stored = [library = library_.get(),
                                              folders = folders_.get()](mount_id_t) {
     // The Library shows the photos of each stored batch in place.
     library->RequestLibraryContentRefresh();
     folders->RefreshImageCounts();
   };
-  mount_scan_dependencies.on_scan_ended = [library = library_.get(), folders = folders_.get()](
+  mount_scan_dependencies.on_scan_ended = [library = library_.get(), folders = folders_.get(),
+                                           maintenance = maintenance_.get()](
                                               mount_id_t, const MountScanResult& result) {
     const bool folders_changed = result.folders_added_count + result.folders_removed_count > 0;
     if (folders_changed) {
-      library->ReloadFolderTree(folders->current_folder_path());
+      library->ReloadFolderTree();
     }
     if (folders_changed || MountScanChangedPhotos(result)) {
       library->RequestLibraryContentRefresh();
+    }
+    if (result.adopted_count > 0 || result.status == MountScanStatus::kStorageFailure) {
+      maintenance->RefreshSourceChangedEntries();
     }
     // The count read also reads the mount states: an offline or relocated mount changes its
     // rows with no photo change.
     folders->RefreshImageCounts();
   };
+  mount_scan_dependencies.report_error =
+      [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+        if (records != nullptr) {
+          records->Report(record, FunctionErrorDisplay::ReportingPath);
+        }
+      };
   mount_scans_ = std::make_unique<MountScanCoordinator>(std::move(mount_scan_dependencies));
   RecordConstruction("MountScanCoordinator", mount_scans_.get());
   folders_->BindMountScans(mount_scans_.get());
@@ -593,7 +842,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   nikon_he_recovery_->BindCollaborators(import_export_.get(), semantic_generation_.get());
 
   ProjectLifecycleHooks lifecycle_hooks;
-  lifecycle_hooks.project_switch_block_reason = [import_export = import_export_.get()] {
+  lifecycle_hooks.project_switch_block_reason = [import_export = import_export_.get(),
+                                                 maintenance   = maintenance_.get()] {
+    if (const auto reason = maintenance->ProjectSwitchBlockReason(); !reason.isEmpty())
+      return reason;
     // ImportRunning() stays true while the finished import is written to the project.
     if (import_export && (import_export->ImportRunning() ||
                           (import_export->current_import_job() &&
@@ -653,13 +905,12 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                                     semantic = semantic_generation_.get(),
                                     editor_session = editor_session_.get(),
                                     project = project_.get()] {
-    const auto preferred_folder_path =
-        folders ? folders->current_folder_path() : std::filesystem::path{};
     if (import_export) {
       import_export->ResetExportState();
     }
     if (library) {
-      library->ReloadFolderTree(preferred_folder_path);
+      // The tree read keeps the current folder (the root after ClearState).
+      library->ReloadFolderTree();
     }
     if (stats) {
       stats->ClearFilters();
@@ -731,9 +982,9 @@ void ApplicationModuleHost::SyncMountScans() {
   auto&      handler    = project_->handler();
   const auto project    = handler.project();
   auto*      importer   = handler.import_service();
-  const bool should_run = !shutting_down_ && project && importer != nullptr &&
-                          handler.project_entered() && !handler.project_loading() &&
-                          project->GetMountService();
+  const bool should_run = !shutting_down_ && !maintenance_->BlocksMountScans() && project &&
+                          importer != nullptr && handler.project_entered() &&
+                          !handler.project_loading() && project->GetMountService();
   if (!should_run) {
     // No wait on the UI thread: the project load, the project close, and the exit each wait for
     // the scan worker before they save or replace the project.
@@ -801,6 +1052,9 @@ void ApplicationModuleHost::ShutdownModules() {
     if (ai_model_packages_) {
       ai_model_packages_->Shutdown();
     }
+    if (preset_library_) {
+      preset_library_->Shutdown();
+    }
     if (lut_library_) {
       lut_library_->Shutdown();
     }
@@ -858,6 +1112,9 @@ void ApplicationModuleHost::ShutdownModules() {
       QString ignored_error;
       (void)project_->handler().PersistProjectForClose(&ignored_error);
     }
+    // No render runs after the export and the editor scheduler ended; the AI Denoise session
+    // ends before ONNX Runtime and DirectML unload.
+    alcedo::PipelineExecutor::ProcessAiDenoiseSession()->Release();
   } catch (...) {
   }
 }
@@ -885,16 +1142,24 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   };
   destroy(mount_scans_, "MountScanCoordinator");
   destroy(library_mutations_, "LibraryMutationOperations");
+  destroy(maintenance_, "ProjectMaintenanceController");
+  destroy(maintenance_service_, "ProjectMaintenanceService");
   destroy(application_close_, "ApplicationCloseCoordinator");
   destroy(project_launch_, "ProjectLaunchCoordinator");
   destroy(log_folder_, "LogFolderController");
   destroy(raw_import_look_, "RawImportLookSettingsModel");
   destroy(library_view_, "LibraryViewPreferences");
+  destroy(library_behavior_, "LibraryBehaviorPreferences");
   destroy(editor_behavior_, "EditorBehaviorPreferences");
   destroy(workspace_router_, "WorkspaceRouter");
+  destroy(preset_dialog_preview_, "PresetPreviewController");
+  destroy(preset_preview_, "PresetPreviewController");
   destroy(lut_preview_, "LutPreviewController");
   destroy(lut_target_, "LutLibraryController");
   destroy(lut_browser_, "LutLibraryModel");
+  destroy(editor_placeholder_, "EditorViewportPlaceholder");
+  destroy(export_ai_denoise_, "ExportAiDenoiseControl");
+  destroy(ai_denoise_, "EditorAiDenoiseControl");
   destroy(ai_mask_tool_, "EditorAiMaskTool");
   destroy(editor_comparison_, "EditorComparisonController");
   destroy(editor_session_, "EditorSessionController");
@@ -908,6 +1173,7 @@ ApplicationModuleHost::~ApplicationModuleHost() {
     RecordDestruction("EditorSessionService", editor_session_runtime_->service.get());
     editor_session_runtime_.reset();
   }
+  destroy(presets_, "PresetController");
   destroy(adjustment_transfer_, "AdjustmentTransferController");
   destroy(nikon_he_recovery_, "NikonHeRecoveryController");
   destroy(export_recipe_, "ExportRecipeBuilder");
@@ -923,12 +1189,14 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   destroy(images_, "ImageController");
   destroy(folders_, "FolderController");
   destroy(library_, "LibraryModule");
+  destroy(error_records_, "ErrorRecordService");
   const auto project_services = WatchProjectServices(project_.get());
   destroy(project_, "ProjectModule");
   ReportSurvivingProjectServices(project_services);
   RemovePendingWorkspace();
   destroy(camera_profiles_, "CameraProfileLibraryService");
   destroy(lut_packages_, "LutPackageService");
+  destroy(preset_library_, "PresetLibraryService");
   destroy(lut_library_, "LutLibraryService");
   destroy(updates_, "UpdateService");
   destroy(model_download_service_, "ModelDownloadService");
@@ -970,10 +1238,16 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
                            new MaskThumbnailImageProvider(SharedMaskThumbnailImageStore()));
   engine->addImageProvider(QString::fromUtf8(kSystemIconImageProviderId),
                            new SystemIconImageProvider());
-  engine->addImageProvider(QString::fromUtf8(kComparisonImageProviderId),
-                           new ComparisonImageProvider(SharedComparisonImageStore()));
   engine->addImageProvider(QString::fromUtf8(kLutPreviewImageProviderId),
-                           new LutPreviewImageProvider(SharedLutPreviewImageStore()));
+                           new BrowserPreviewImageProvider(SharedLutPreviewImageStore()));
+  engine->addImageProvider(QString::fromUtf8(kPresetPreviewImageProviderId),
+                           new BrowserPreviewImageProvider(SharedPresetPreviewImageStore()));
+  engine->addImageProvider(QString::fromUtf8(kPresetDialogPreviewImageProviderId),
+                           new BrowserPreviewImageProvider(SharedPresetDialogPreviewImageStore()));
+  if (editor_placeholder_image_) {
+    engine->addImageProvider(QString::fromUtf8(kEditorPlaceholderImageProviderId),
+                             new EditorPlaceholderImageProvider(editor_placeholder_image_));
+  }
 
   if (library_ == nullptr) {
     return;
@@ -990,11 +1264,14 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
 }
 
 void ApplicationModuleHost::AttachDisplayWindow(QWindow* window) {
-  if (editor_comparison_) {
-    editor_comparison_->SetDisplayWindow(window);
-  }
   if (lut_preview_) {
     lut_preview_->SetDisplayWindow(window);
+  }
+  if (preset_preview_) {
+    preset_preview_->SetDisplayWindow(window);
+  }
+  if (preset_dialog_preview_) {
+    preset_dialog_preview_->SetDisplayWindow(window);
   }
   if (library_) {
     library_->SetDisplayWindow(window);

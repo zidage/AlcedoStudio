@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file album_backend_project_test.cpp
 /// @brief Project lifecycle tests for ApplicationModuleHost.
@@ -10,10 +9,13 @@
 /// the welcome surface preview (entry mode, overview, recent list, persist skip).
 
 #include "ui/album_backend_test_fixture.hpp"
+#include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/welcome_project_test_support.hpp"
 
 #include <QDate>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <algorithm>
@@ -36,6 +38,8 @@
 #include "sleeve/storage.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/model_download_controller.hpp"
+#include "ui/alcedo_main/album_backend/workspace_router.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
 #include "../support/storage_test_access.hpp"
 
 namespace alcedo::ui::test {
@@ -119,23 +123,50 @@ TEST_F(ProjectTests, ServiceState_InitiallyNotReady) {
 }
 
 TEST_F(ProjectTests, RuntimeAcceleratorPreferenceUsesActiveEditorBackend) {
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    GTEST_SKIP() << "This build has no Vulkan.";
+  }
   ApplicationModuleHost backend;
-  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::OpenCL);
+  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
   QSignalSpy project_spy(backend.project(), &ProjectModule::ProjectChanged);
 
-  EXPECT_EQ(backend.project()->accelerator_preference(),
-            AcceleratorBackendPreference::OpenCL);
-  EXPECT_EQ(backend.project()->AcceleratorBackend(), QStringLiteral("opencl"));
+  EXPECT_EQ(backend.project()->accelerator_preference(), AcceleratorBackendPreference::Vulkan);
 
   ASSERT_TRUE(
-      backend.project()->CreateProjectInFolderNamed(PathToQString(temp_dir_), "opencl_project"));
+      backend.project()->CreateProjectInFolderNamed(PathToQString(temp_dir_), "vulkan_project"));
   WaitForSignal(project_spy, 15000);
   ASSERT_TRUE(WaitForProjectLoadToFinish(backend));
 
   const auto pipeline_service = backend.project()->handler().pipeline_service();
   ASSERT_NE(pipeline_service, nullptr);
   EXPECT_EQ(pipeline_service->GetAcceleratorBackendPreference(),
-            AcceleratorBackendPreference::OpenCL);
+            AcceleratorBackendPreference::Vulkan);
+}
+
+// Settings > Acceleration shows the Vulkan device, its driver version, and the start check of this
+// start (#1417). The start sets them; before that they are empty.
+TEST_F(ProjectTests, AcceleratorSettingsShowTheVulkanStartInfo) {
+  ApplicationModuleHost backend;
+  ProjectModule&        project = *backend.project();
+  EXPECT_TRUE(project.AcceleratorDevice().isEmpty());
+  EXPECT_TRUE(project.AcceleratorDriverVersion().isEmpty());
+  EXPECT_TRUE(project.AcceleratorStartCheck().isEmpty());
+
+  QSignalSpy state_spy(&project, &ProjectModule::AcceleratorStateChanged);
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::Passed);
+  EXPECT_EQ(state_spy.count(), 1);
+  EXPECT_EQ(project.AcceleratorDevice(), QStringLiteral("Test GPU"));
+  EXPECT_EQ(project.AcceleratorDriverVersion(), QStringLiteral("1.2.3"));
+  EXPECT_EQ(project.AcceleratorStartCheck(), QStringLiteral("Passed at this start"));
+
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::PassSaved);
+  EXPECT_EQ(project.AcceleratorStartCheck(),
+            QStringLiteral("Passed for this driver and Alcedo version"));
+  project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
+                                  ProjectModule::StartCheckState::NotRun);
+  EXPECT_EQ(project.AcceleratorStartCheck(), QStringLiteral("Not run at this start"));
 }
 
 // ── Create project — happy path ────────────────────────────────────────────
@@ -913,6 +944,40 @@ TEST_F(WelcomePreviewTests, ProjectSwitchRemovesPreviousWorkspace) {
   while (std::filesystem::exists(workspace_a) && std::chrono::steady_clock::now() < deadline) {
     ProcessEvents(50);
   }
+  EXPECT_FALSE(std::filesystem::exists(workspace_a)) << workspace_a.string();
+}
+
+// Issue #1175: the editor's checkpoint store lives for the application. An editor session in
+// the previous project leaves no reference to its Storage, so the switch closes its database
+// and removes its workspace.
+TEST_F(WelcomePreviewTests, ProjectSwitchAfterAnEditorSessionRemovesPreviousWorkspace) {
+  ScopedRecentProjectSettings settings(temp_dir_);
+  const auto                  project_a_dir = temp_dir_ / "project_a";
+  std::filesystem::create_directories(project_a_dir);
+  const auto populated = CreatePopulatedPackedProject(project_a_dir);
+  ASSERT_TRUE(populated.has_value());
+  const auto project_b = BuildPackedProject(temp_dir_, "project_b");
+
+  ApplicationModuleHost host;
+  ASSERT_TRUE(LoadPackedProject(host, populated->packed_path_));
+  const std::filesystem::path workspace_a = host.project()->handler().workspace_dir();
+  ASSERT_FALSE(workspace_a.empty());
+  const std::weak_ptr<Storage> storage_a = host.project()->handler().project()->GetStorage();
+
+  host.workspace_router()->OpenEditor(static_cast<uint>(populated->file_id_),
+                                      static_cast<uint>(populated->image_id_));
+  ProcessEvents(2000);
+  host.workspace_router()->OpenLibrary();
+  ProcessEvents(1000);
+
+  ASSERT_TRUE(host.project()->PreviewProject(PathToQString(project_b)));
+  ASSERT_TRUE(WaitForProjectLoadIdle(host));
+  ASSERT_TRUE(IsLoadedPackage(host, project_b));
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+  while (std::filesystem::exists(workspace_a) && std::chrono::steady_clock::now() < deadline) {
+    ProcessEvents(50);
+  }
+  EXPECT_EQ(storage_a.use_count(), 0);
   EXPECT_FALSE(std::filesystem::exists(workspace_a)) << workspace_a.string();
 }
 

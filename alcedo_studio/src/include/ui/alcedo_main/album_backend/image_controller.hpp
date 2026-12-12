@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -54,6 +53,10 @@ class ImageController final : public QObject {
     int                          failed_count_  = 0;
     std::vector<sl_element_id_t> deleted_element_ids_{};
     std::vector<sl_element_id_t> failed_element_ids_{};
+    /// The mounted photos that stay in the library; not in failed_element_ids_ (#1135).
+    std::vector<sl_element_id_t> kept_mounted_element_ids_{};
+    /// The photos left out of the delete because a running task locks them (#1135).
+    std::vector<sl_element_id_t> locked_element_ids_{};
     QString                      message_{};
     /// Set when the sleeve service refused the delete; nothing was deleted.
     std::optional<SleeveError>   refusal_{};
@@ -91,10 +94,21 @@ class ImageController final : public QObject {
    * project or of a target; it can start once that task is complete.
    */
   Q_INVOKABLE QVariantMap StartDeleteImages(const QVariantList& targetEntries);
+  /// StartDeleteImages with the folder @p folder_id as the scope instead of the current folder
+  /// (#1190): kLibraryRootFolderId deletes the photos from the project, another folder removes
+  /// them from that album. Nothing uses the current folder of the Collections panel.
+  auto StartDeleteImagesInFolder(const QVariantList& targetEntries, sl_element_id_t folder_id)
+      -> QVariantMap;
   /// True while a delete started by StartDeleteImages runs.
   [[nodiscard]] auto      delete_running() const -> bool { return delete_running_; }
   /// User action: refused with the reason in `message` while an automation agent holds control.
   Q_INVOKABLE QVariantMap AddImagesToFolder(const QVariantList& targetEntries, uint targetFolderId);
+  /// The link of AddImagesToFolder into the folder @p folder_id (an element id), without the
+  /// refusal of a user action (#1190). Returns `{success, addedCount, failedCount,
+  /// addedElementIds, failedElementIds, alreadyLinkedElementIds, refusal, message}`; `refusal` is
+  /// the SleeveErrorName of a refused link, else empty.
+  auto LinkImagesToFolder(const QVariantList& targetEntries, sl_element_id_t folder_id)
+      -> QVariantMap;
   Q_INVOKABLE QVariantMap GetImageDetails(uint elementId, uint imageId);
   Q_INVOKABLE QVariantMap GetFocusedImageInspection(uint elementId, uint imageId);
   Q_INVOKABLE QVariantMap GetImageRating(uint elementId, uint imageId);
@@ -253,14 +267,17 @@ class ImageController final : public QObject {
 
   // A validated delete: the targets with the ids that the library rows supply, and the scope.
   struct DeleteBatch {
-    sl_element_id_t           folder_id_           = 0;
-    bool                      delete_from_library_ = false;
-    std::vector<DeleteTarget> targets_{};
+    sl_element_id_t              folder_id_           = 0;
+    bool                         delete_from_library_ = false;
+    std::vector<DeleteTarget>    targets_{};
+    /// The requested photos that a running task locks; they are not in targets_.
+    std::vector<sl_element_id_t> locked_element_ids_{};
   };
 
   // What the delete job wrote. Produced on the thread that runs the job.
   struct DeleteBatchOutcome {
     std::vector<sl_element_id_t> deleted_element_ids_{};
+    std::vector<sl_element_id_t> kept_mounted_element_ids_{};
     bool                         save_ok_ = true;
     std::optional<SleeveError>   refusal_{};
   };
@@ -269,8 +286,13 @@ class ImageController final : public QObject {
       -> std::vector<DeleteTarget>;
   // Checks the project state and resolves @p targets on the UI thread. Without a batch,
   // @p refusal holds the message.
-  [[nodiscard]] auto PrepareDeleteBatch(const std::vector<DeleteTarget>& targets, QString* refusal)
+  // @p folder_id is the scope of the delete; without it the current folder is the scope.
+  [[nodiscard]] auto PrepareDeleteBatch(const std::vector<DeleteTarget>& targets,
+                                        std::optional<sl_element_id_t> folder_id, QString* refusal)
       -> std::optional<DeleteBatch>;
+  // StartDeleteImages and StartDeleteImagesInFolder: @p folder_id as in PrepareDeleteBatch.
+  auto StartDeleteBatch(const QVariantList& targetEntries, std::optional<sl_element_id_t> folder_id)
+      -> QVariantMap;
   // The job that writes @p batch: database delete, cleanup, save and package. It takes the
   // services of the open project now and may run on any thread.
   [[nodiscard]] auto MakeDeleteJob(DeleteBatch batch) const -> std::function<DeleteBatchOutcome()>;

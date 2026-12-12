@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Mounted Folder Plan, MF7 (#989): the scan triggers of the mounted folders. The trigger rules
 // run with a clock that the test advances, a watcher that the test drives, and a scan port that
@@ -20,7 +19,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -41,6 +39,7 @@
 #include "support/test_temp_directory.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/mount_directory_watcher.hpp"
+#include "ui/alcedo_main/i18n.hpp"
 #include "utils/clock/time_provider.hpp"
 
 namespace alcedo::ui {
@@ -81,6 +80,7 @@ class ManualClock final : public MountScanClock {
   }
   void StopTimer(mount_id_t mount_id) override { timers_.erase(mount_id); }
   void StopAllTimers() override { timers_.clear(); }
+  [[nodiscard]] auto HasRunningTimer() const -> bool override { return !timers_.empty(); }
 
   /// Move the time forward and run each timer that is due, in the order of its time.
   void Advance(milliseconds step) {
@@ -118,9 +118,13 @@ class ManualClock final : public MountScanClock {
 class ManualWatcher final : public MountDirectoryWatcher {
  public:
   void SetChangeCallback(ChangeCallback callback) override { on_change_ = std::move(callback); }
-  void SetVolumeCallbacks(VolumeRemovedCallback removed, VolumeArrivedCallback arrived) override {
-    on_volume_removed_ = std::move(removed);
-    on_volume_arrived_ = std::move(arrived);
+  void SetVolumeCallbacks(VolumeRemovedCallback removed, VolumeArrivedCallback arrived,
+                          MountPointArrivedCallback mount_point_arrived,
+                          MountPointRemovedCallback mount_point_removed) override {
+    on_volume_removed_      = std::move(removed);
+    on_volume_arrived_      = std::move(arrived);
+    on_mount_point_arrived_ = std::move(mount_point_arrived);
+    on_mount_point_removed_ = std::move(mount_point_removed);
   }
   auto Watch(mount_id_t mount_id, const stdfs::path& root, std::span<const std::wstring>)
       -> bool override {
@@ -152,15 +156,29 @@ class ManualWatcher final : public MountDirectoryWatcher {
       on_volume_arrived_();
     }
   }
+  /// A new mount point of the mount table (#1076).
+  void ArriveMountPoint(const ArrivedVolume& volume) {
+    if (on_mount_point_arrived_) {
+      on_mount_point_arrived_(volume);
+    }
+  }
+  /// A mount point is gone from the mount table (#1087).
+  void RemoveMountPoint(const stdfs::path& mount_point) {
+    if (on_mount_point_removed_) {
+      on_mount_point_removed_(mount_point);
+    }
+  }
 
   bool                              fail_registration_ = false;
   std::set<mount_id_t>              watched_;
   std::map<mount_id_t, stdfs::path> watched_roots_;
 
  private:
-  ChangeCallback        on_change_;
-  VolumeRemovedCallback on_volume_removed_;
-  VolumeArrivedCallback on_volume_arrived_;
+  ChangeCallback            on_change_;
+  VolumeRemovedCallback     on_volume_removed_;
+  VolumeArrivedCallback     on_volume_arrived_;
+  MountPointArrivedCallback on_mount_point_arrived_;
+  MountPointRemovedCallback on_mount_point_removed_;
 };
 
 /// A scan port that counts the scans. A scan can wait until the test lets it continue: a wait
@@ -299,6 +317,17 @@ auto MountScanTasks(BackgroundTaskController& tasks) -> std::vector<QVariantMap>
   return result;
 }
 
+/// The state of the task @p task_id of the task list; empty when the list does not hold it.
+auto TaskState(BackgroundTaskController& tasks, const QString& task_id) -> QString {
+  for (const auto& value : tasks.Tasks()) {
+    const auto task = value.toMap();
+    if (task.value(QStringLiteral("id")).toString() == task_id) {
+      return task.value(QStringLiteral("state")).toString();
+    }
+  }
+  return {};
+}
+
 class MountScanCoordinatorTest : public ::testing::Test {
  protected:
   static constexpr mount_id_t kMount = 7;
@@ -309,7 +338,8 @@ class MountScanCoordinatorTest : public ::testing::Test {
     MakeCoordinator(std::make_unique<ManualWatcher>());
   }
 
-  void MakeCoordinator(std::unique_ptr<MountDirectoryWatcher> watcher) {
+  void MakeCoordinator(std::unique_ptr<MountDirectoryWatcher> watcher,
+                       MountWatcherMode watcher_mode = MountWatcherMode::kOn) {
     coordinator_.reset();
     auto clock = std::make_unique<ManualClock>();
     clock_     = clock.get();
@@ -318,8 +348,13 @@ class MountScanCoordinatorTest : public ::testing::Test {
     dependencies.tasks         = &tasks_;
     dependencies.clock         = std::move(clock);
     dependencies.watcher       = std::move(watcher);
+    dependencies.watcher_mode  = watcher_mode;
     dependencies.on_scan_ended = [this](mount_id_t, const MountScanResult&) { ++ended_count_; };
-    coordinator_               = std::make_unique<MountScanCoordinator>(std::move(dependencies));
+    dependencies.read_volume_identity = [this](const stdfs::path& mount_point) {
+      const auto it = volume_identities_.find(mount_point);
+      return it == volume_identities_.end() ? std::string{} : it->second;
+    };
+    coordinator_ = std::make_unique<MountScanCoordinator>(std::move(dependencies));
   }
 
   /// Start the coordinator and wait for the scan of the project open.
@@ -342,6 +377,8 @@ class MountScanCoordinatorTest : public ::testing::Test {
   ManualClock*                          clock_       = nullptr;
   ManualWatcher*                        watcher_     = nullptr;
   int                                   ended_count_ = 0;
+  /// The volume identity of each mount point for IsArrivedVolumeAt; empty when it is not listed.
+  std::map<stdfs::path, std::string>    volume_identities_;
   std::unique_ptr<MountScanCoordinator> coordinator_;
 };
 
@@ -385,6 +422,27 @@ TEST_F(MountScanCoordinatorTest, TenNotificationsInTwoSecondsStartOneScan) {
   clock_->Advance(seconds(30));
   ProcessQueuedEvents();
   EXPECT_EQ(port_->ScanCount(), 2);
+}
+
+// #1191: with the watcher off (alcedo_main --headless --mount-watcher off) a change notification
+// starts no scan, so the counts of each library.sync of the file management fuzz are known. The
+// mount stays watched: the volume events and Synchronize still scan it.
+TEST_F(MountScanCoordinatorTest, WatcherOffStartsNoScanForANotificationAndKeepsTheOtherTriggers) {
+  MakeCoordinator(std::make_unique<ManualWatcher>(), MountWatcherMode::kOff);
+  StartAndWaitForTheOpenScan();
+  ASSERT_TRUE(coordinator_->IsWatched(kMount));
+
+  watcher_->Notify(kMount);
+  clock_->Advance(seconds(30));
+  ProcessQueuedEvents();
+  EXPECT_EQ(port_->ScanCount(), 1);
+  EXPECT_FALSE(coordinator_->HasPendingScans());
+
+  coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize);
+  ASSERT_TRUE(WaitForScans(2));
+  watcher_->RemoveVolume(kMount);
+  ASSERT_TRUE(WaitForScans(3));
+  EXPECT_TRUE(coordinator_->IsWatched(kMount)) << "the scan of the volume event watches it again";
 }
 
 TEST_F(MountScanCoordinatorTest, RequestDuringAScanStartsExactlyOneMoreScan) {
@@ -663,6 +721,96 @@ TEST_F(MountScanCoordinatorTest, VolumeArrivalScansAnOfflineMountAfterTheDelay) 
   EXPECT_EQ(port_->ScanCount(), 2);
 }
 
+// #1076: a new mount point whose volume holds no mount emits VolumeWithoutMountArrived. The
+// volume of a mount does not: the mount has its identity, or its root is at or below the mount
+// point. An offline mount has no watch, so the stored values decide.
+TEST_F(MountScanCoordinatorTest, VolumeWithoutAMountIsReportedAndTheVolumeOfAMountIsNot) {
+  auto card                   = MountSummaryOf(kMount, temp_dir_ / "Card" / "Japan");
+  card.record.volume_identity = "card volume";
+  port_ = std::make_shared<CountingScanPort>(std::vector<MountSummary>{card});
+  struct Report {
+    QString name;
+    QString mount_point;
+    bool    has_dcim_directory = false;
+  };
+  std::vector<Report> reports;
+  QObject::connect(coordinator_.get(), &MountScanCoordinator::VolumeWithoutMountArrived,
+                   [&reports](const QString& name, const QString& mount_point, bool dcim) {
+                     reports.push_back({name, mount_point, dcim});
+                   });
+  const ArrivedVolume new_card{temp_dir_ / "New", "EOS_DIGITAL", "new volume", true};
+
+  // No project: no report.
+  watcher_->ArriveMountPoint(new_card);
+  EXPECT_TRUE(reports.empty());
+
+  StartAndWaitForTheOpenScan();
+  // The mount root is below the mount point.
+  watcher_->ArriveMountPoint(ArrivedVolume{temp_dir_ / "Card", "CARD", "", false});
+  // The volume of the mount has a new mount point.
+  watcher_->ArriveMountPoint(ArrivedVolume{temp_dir_ / "F", "CARD", "card volume", true});
+  EXPECT_TRUE(reports.empty());
+
+  watcher_->ArriveMountPoint(new_card);
+  ASSERT_EQ(reports.size(), 1U);
+  EXPECT_EQ(reports[0].name, QStringLiteral("EOS_DIGITAL"));
+  EXPECT_EQ(reports[0].mount_point, i18n::PathToQString(temp_dir_ / "New"));
+  EXPECT_TRUE(reports[0].has_dcim_directory);
+}
+
+// #1087: two volumes with different identities use the same mount point, one after the other.
+// The mount of the first volume does not hide the card of the second, the eject of each one is
+// reported, and the values of a card of the first volume do not match the second.
+TEST_F(MountScanCoordinatorTest, ReplacementVolumeAtTheSameMountPointGetsItsOwnCard) {
+  const auto mount_point = temp_dir_ / "E";
+  stdfs::create_directories(mount_point);
+  auto first                   = MountSummaryOf(kMount, mount_point / "Japan");
+  first.record.volume_identity = "first volume";
+  port_ = std::make_shared<CountingScanPort>(std::vector<MountSummary>{first});
+  std::vector<QString> card_identities;
+  std::vector<QString> removed;
+  QObject::connect(coordinator_.get(), &MountScanCoordinator::VolumeWithoutMountArrived,
+                   [&card_identities](const QString&, const QString&, bool,
+                                      const QString& identity) {
+                     card_identities.push_back(identity);
+                   });
+  QObject::connect(coordinator_.get(), &MountScanCoordinator::MountPointRemoved,
+                   [&removed](const QString& path) { removed.push_back(path); });
+
+  // No project: no report.
+  watcher_->RemoveMountPoint(mount_point);
+  EXPECT_TRUE(removed.empty());
+  StartAndWaitForTheOpenScan();
+
+  // The volume of the mount: no card.
+  volume_identities_[mount_point] = "first volume";
+  watcher_->ArriveMountPoint(ArrivedVolume{mount_point, "FIRST", "first volume", true});
+  EXPECT_TRUE(card_identities.empty());
+  watcher_->RemoveMountPoint(mount_point);
+  ASSERT_EQ(removed.size(), 1U);
+  EXPECT_EQ(removed[0], i18n::PathToQString(mount_point));
+
+  // A volume without a mount at the same mount point: the mount root is below it, but the
+  // identities differ.
+  volume_identities_[mount_point] = "second volume";
+  watcher_->ArriveMountPoint(ArrivedVolume{mount_point, "SECOND", "second volume", true});
+  ASSERT_EQ(card_identities.size(), 1U);
+  EXPECT_EQ(card_identities[0], QStringLiteral("second volume"));
+  EXPECT_TRUE(coordinator_->IsArrivedVolumeAt(mount_point, "second volume"));
+
+  // A third volume replaced the second between two reads of the mount table: the card of the
+  // second volume does not take its files.
+  volume_identities_[mount_point] = "third volume";
+  EXPECT_FALSE(coordinator_->IsArrivedVolumeAt(mount_point, "second volume"));
+  // A card of a volume without an identity matches only a volume without one.
+  EXPECT_FALSE(coordinator_->IsArrivedVolumeAt(mount_point, ""));
+  volume_identities_.erase(mount_point);
+  EXPECT_TRUE(coordinator_->IsArrivedVolumeAt(mount_point, ""));
+  // The mount point is gone.
+  stdfs::remove(mount_point);
+  EXPECT_FALSE(coordinator_->IsArrivedVolumeAt(mount_point, ""));
+}
+
 TEST_F(MountScanCoordinatorTest, UserCancelEndsTheScanWithoutAnotherScan) {
   StartAndWaitForTheOpenScan();
   port_->HoldScans();
@@ -705,6 +853,14 @@ TEST_F(MountScanCoordinatorTest, ScanSavesTheProjectOnlyWhenItStoredChanges) {
   coordinator_->RequestScan(kMount, MountScanTrigger::kActivation);
   ASSERT_TRUE(WaitForScans(4));
   EXPECT_EQ(port_->SaveCount(), 2);
+
+  // #1088: a scan that only stored a new volume name.
+  MountScanResult renamed;
+  renamed.volume_name_updated = true;
+  port_->SetNextResult(renamed);
+  coordinator_->RequestScan(kMount, MountScanTrigger::kActivation);
+  ASSERT_TRUE(WaitForScans(5));
+  EXPECT_EQ(port_->SaveCount(), 3);
 }
 
 TEST_F(MountScanCoordinatorTest, StoppedScanSavesItsStoredBatchesBeforeItsWorkerEnds) {
@@ -769,6 +925,7 @@ TEST_F(MountScanCoordinatorTest, HoldWaitsForTheBatchAndTheScanRunsAgainAfterThe
   ASSERT_TRUE(WaitUntil([&ready] { return ready; }));
   EXPECT_TRUE(port_->SawStopRequest());
   EXPECT_FALSE(coordinator_->HasWorker());
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kPaused);
   EXPECT_TRUE(ended.empty()) << "the request waits for the scan that runs again";
   auto tasks = MountScanTasks(tasks_);
   ASSERT_EQ(tasks.size(), 1U);
@@ -862,6 +1019,144 @@ TEST_F(MountScanCoordinatorTest, CancelOfAPausedTaskDropsTheScan) {
   EXPECT_EQ(port_->ScanCount(), 2);
 }
 
+// ── Synchronize tasks and scan activity (#1189) ─────────────────────────────
+
+TEST_F(MountScanCoordinatorTest, WaitingSynchronizeShowsAQueuedTaskThatItsScanTakesOver) {
+  StartAndWaitForTheOpenScan();
+  port_->HoldScans();
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  ASSERT_TRUE(port_->WaitUntilScanIsHeld());
+  const QString running_task = coordinator_->SynchronizeTaskId(kMount);
+  ASSERT_FALSE(running_task.isEmpty());
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kRunning);
+
+  // The request during the scan waits for the scan after it, in a task of its own.
+  std::vector<MountScanStatus> ended;
+  ASSERT_TRUE(coordinator_->RequestScan(
+      kMount, MountScanTrigger::kSynchronize,
+      [&ended](const MountScanResult& result) { ended.push_back(result.status); }));
+  const QString waiting_task = coordinator_->SynchronizeTaskId(kMount);
+  ASSERT_FALSE(waiting_task.isEmpty());
+  EXPECT_NE(waiting_task, running_task);
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("queued"));
+  EXPECT_EQ(TaskState(tasks_, running_task), QStringLiteral("running"));
+
+  port_->ReleaseScans();
+  ASSERT_TRUE(WaitForScans(3));
+  EXPECT_EQ(ended, (std::vector<MountScanStatus>{MountScanStatus::kComplete}));
+  EXPECT_EQ(MountScanTasks(tasks_).size(), 2U) << "the second scan runs in the queued task";
+  EXPECT_EQ(TaskState(tasks_, running_task), QStringLiteral("succeeded"));
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("succeeded"));
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kIdle);
+  EXPECT_TRUE(coordinator_->SynchronizeTaskId(kMount).isEmpty());
+}
+
+TEST_F(MountScanCoordinatorTest, CancelOfAWaitingSynchronizeKeepsTheRunningScan) {
+  StartAndWaitForTheOpenScan();
+  port_->HoldScans();
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  ASSERT_TRUE(port_->WaitUntilScanIsHeld());
+  const QString                running_task = coordinator_->SynchronizeTaskId(kMount);
+  std::vector<MountScanStatus> ended;
+  ASSERT_TRUE(coordinator_->RequestScan(
+      kMount, MountScanTrigger::kSynchronize,
+      [&ended](const MountScanResult& result) { ended.push_back(result.status); }));
+  const QString waiting_task = coordinator_->SynchronizeTaskId(kMount);
+
+  ASSERT_TRUE(tasks_.CancelTask(waiting_task));
+  ProcessQueuedEvents();
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("canceled"));
+  EXPECT_EQ(ended, (std::vector<MountScanStatus>{MountScanStatus::kCanceled}));
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kRunning);
+  EXPECT_EQ(coordinator_->SynchronizeTaskId(kMount), running_task);
+
+  port_->ReleaseScans();
+  ASSERT_TRUE(WaitForScans(2));
+  EXPECT_EQ(port_->ScanCount(), 2) << "the canceled request starts no scan";
+  EXPECT_EQ(TaskState(tasks_, running_task), QStringLiteral("succeeded"));
+}
+
+TEST_F(MountScanCoordinatorTest, CancelOfTheRunningScanKeepsAWaitingSynchronize) {
+  StartAndWaitForTheOpenScan();
+  port_->HoldScans();
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  ASSERT_TRUE(port_->WaitUntilScanIsHeld());
+  const QString                running_task = coordinator_->SynchronizeTaskId(kMount);
+  std::vector<MountScanStatus> ended;
+  ASSERT_TRUE(coordinator_->RequestScan(
+      kMount, MountScanTrigger::kSynchronize,
+      [&ended](const MountScanResult& result) { ended.push_back(result.status); }));
+  const QString waiting_task = coordinator_->SynchronizeTaskId(kMount);
+
+  ASSERT_TRUE(tasks_.CancelTask(running_task));
+  port_->ReleaseScans();
+  ASSERT_TRUE(WaitForScans(3));
+  EXPECT_EQ(port_->ScanCount(), 3);
+  EXPECT_EQ(TaskState(tasks_, running_task), QStringLiteral("canceled"));
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("succeeded"));
+  EXPECT_EQ(ended, (std::vector<MountScanStatus>{MountScanStatus::kComplete}));
+}
+
+TEST_F(MountScanCoordinatorTest, HoldOfAScanWithAWaitingSynchronizeKeepsTheQueuedTask) {
+  StartAndWaitForTheOpenScan();
+  port_->HoldScans();
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  ASSERT_TRUE(port_->WaitUntilScanIsHeld());
+  const QString running_task = coordinator_->SynchronizeTaskId(kMount);
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  const QString waiting_task = coordinator_->SynchronizeTaskId(kMount);
+
+  auto          hold         = coordinator_->Hold();
+  bool          ready        = false;
+  hold.WhenReady([&ready] { ready = true; });
+  ASSERT_TRUE(WaitUntil([&ready] { return ready; }));
+  // One scan serves both requests after the hold: the task of the stopped scan ends.
+  EXPECT_EQ(TaskState(tasks_, running_task), QStringLiteral("canceled"));
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("queued"));
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kPaused);
+  EXPECT_EQ(coordinator_->SynchronizeTaskId(kMount), waiting_task);
+
+  port_->ReleaseScans();
+  hold.Release();
+  ASSERT_TRUE(WaitForScans(3));
+  EXPECT_EQ(port_->ScanCount(), 3);
+  EXPECT_EQ(TaskState(tasks_, waiting_task), QStringLiteral("succeeded"));
+  EXPECT_EQ(MountScanTasks(tasks_).size(), 2U);
+}
+
+TEST_F(MountScanCoordinatorTest, ScanActivityAndPendingTimersShowWhatTheMountWaitsFor) {
+  StartAndWaitForTheOpenScan();
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kIdle);
+  EXPECT_FALSE(coordinator_->HasPendingTimers());
+
+  // The watcher delay runs: no scan waits yet, but one follows.
+  watcher_->Notify(kMount);
+  EXPECT_TRUE(coordinator_->HasPendingTimers());
+  EXPECT_FALSE(coordinator_->HasPendingScans());
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kIdle);
+
+  // A hold keeps the requested scan queued.
+  auto hold = coordinator_->Hold();
+  clock_->Advance(seconds(5));
+  EXPECT_FALSE(coordinator_->HasPendingTimers());
+  EXPECT_TRUE(coordinator_->HasPendingScans());
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kQueued);
+  EXPECT_TRUE(coordinator_->SynchronizeTaskId(kMount).isEmpty())
+      << "an automatic scan shows no task while it waits";
+
+  // A Synchronize request that waits for the hold has a queued task at once.
+  ASSERT_TRUE(coordinator_->RequestScan(kMount, MountScanTrigger::kSynchronize));
+  const QString task_id = coordinator_->SynchronizeTaskId(kMount);
+  ASSERT_FALSE(task_id.isEmpty());
+  EXPECT_EQ(TaskState(tasks_, task_id), QStringLiteral("queued"));
+
+  hold.Release();
+  ASSERT_TRUE(WaitForScans(2));
+  EXPECT_EQ(port_->ScanCount(), 2);
+  EXPECT_EQ(TaskState(tasks_, task_id), QStringLiteral("succeeded"));
+  EXPECT_EQ(coordinator_->ScanActivity(kMount), MountScanActivity::kIdle);
+}
+
 TEST_F(MountScanCoordinatorTest, HoldOutlivesTheStopAndWaitsForTheStoppedWorker) {
   StartAndWaitForTheOpenScan();
   port_->HoldInBatch();
@@ -932,7 +1227,6 @@ class MountScanCoordinatorProjectTest : public ::testing::Test {
  protected:
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     stdfs::create_directories(temp_dir_ / "disk" / "Japan" / "Day 1");
     disk_ = stdfs::canonical(temp_dir_ / "disk");
     project_ =
@@ -972,7 +1266,7 @@ class MountScanCoordinatorProjectTest : public ::testing::Test {
 
 TEST_F(MountScanCoordinatorProjectTest, FileAddedToTheDirectoryAppearsInTheLibrary) {
   WriteJpeg(disk_ / "Japan" / "Day 1" / "a.jpg", 1);
-  const auto mount_id  = project_->GetMountService()->CreateMount(0, disk_ / "Japan");
+  const auto mount_id  = project_->GetMountService()->CreateMount(disk_ / "Japan");
 
   auto       clock     = std::make_unique<ManualClock>();
   auto*      clock_ptr = clock.get();

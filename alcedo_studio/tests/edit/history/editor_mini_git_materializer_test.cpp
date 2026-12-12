@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_mini_git_materializer.hpp"
 
@@ -202,7 +201,7 @@ TEST_F(EditorMiniGitMaterializerTest, CurrentProjectReopensWithSameHeadAndChain)
     ASSERT_TRUE(in.is_open());
     nlohmann::json metadata;
     in >> metadata;
-    EXPECT_EQ(metadata.at("project_file_version").get<std::string>(), "0.12.0");
+    EXPECT_EQ(metadata.at("project_file_version").get<std::string>(), "0.15.0");
   }
 
   project_.CloseAndReopenProject();

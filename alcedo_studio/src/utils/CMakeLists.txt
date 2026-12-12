@@ -63,9 +63,14 @@ def_library(AppDiagnostics
     PUBLIC_DEPS Qt6::Core PreviewPerformance AlcedoLog
 )
 
-def_library(CudaDriverRequirements
-    SOURCES ${ALCEDO_SRC_ROOT}/utils/cuda/cuda_driver_requirements.cpp
+# The error record of a backend error on its way to the UI and the rule that selects its display
+# position (#1299). Qt-free: the Vulkan library, the UI, and the automation host use it.
+def_library(ErrorRecord
+    SOURCES
+        ${ALCEDO_SRC_ROOT}/utils/diagnostics/error_record.cpp
+        ${ALCEDO_SRC_ROOT}/include/utils/diagnostics/error_record.hpp
 )
+
 
 # SHA-256 digests of in-memory data (ICC profile identity for raster input).
 def_library(Sha256Digest
@@ -93,9 +98,11 @@ def_library(LutMetadata
     PRIVATE_DEPS JSON ThreadPool
 )
 
-# Read-only source file utilities of mounted folders (mounted_folder_plan.md, MF2): fingerprint,
-# volume identity, and directory listing. No function of the library writes a file.
+# Shared read-only utilities for source path normalization, attributes, fingerprints, directory
+# listings, and volume identity.
 set(ALCEDO_SOURCE_FILE_UTILS_SOURCES
+    ${ALCEDO_SRC_ROOT}/utils/file/source_file.cpp
+    ${ALCEDO_SRC_ROOT}/utils/file/source_image_status.cpp
     ${ALCEDO_SRC_ROOT}/utils/file/source_file_fingerprint.cpp
     ${ALCEDO_SRC_ROOT}/utils/file/mount_directory_listing.cpp
     ${ALCEDO_SRC_ROOT}/include/utils/file/source_file_fingerprint.hpp

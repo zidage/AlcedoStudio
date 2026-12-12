@@ -40,6 +40,13 @@ alcedo_add_automation_test(AutomationNewOutputFileTest
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 
+# The category of the error record in the owner error answer (#1299).
+alcedo_add_automation_test(AutomationOwnerErrorDataTest
+    SOURCES automation_owner_error_data_test.cpp
+    LIBRARIES AutomationHostLib
+    LABEL ci_automation_flow
+    CATEGORIES ci_automation)
+
 alcedo_add_automation_test(AutomationServerTest
     SOURCES automation_server_test.cpp
     LIBRARIES AutomationHostLib Qt6::Network)
@@ -133,10 +140,24 @@ alcedo_add_automation_test(AutomationLibraryCommandsTest
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 
+# denoise.* (AI Denoise integration plan, DN13) in an in-process headless session on a CI RAW
+# file. Needs the GPU editor backend; the run with the real model needs
+# ALCEDO_AI_DENOISE_TEST_ASSETS (the folder of the FP16 graph) and skips without it.
+alcedo_add_automation_test(AutomationDenoiseCommandsTest
+    SOURCES automation_denoise_commands_test.cpp
+    LIBRARIES AutomationHostLib)
+
 # adjustments.* parameter rules and the background Paste of library photos in an in-process
 # headless session.
 alcedo_add_automation_test(AutomationAdjustmentCommandsTest
     SOURCES automation_adjustment_commands_test.cpp
+    LIBRARIES AutomationHostLib
+    LABEL ci_automation_flow
+    CATEGORIES ci_automation)
+
+# presets.list, presets.save, and presets.apply (edit presets plan, PS4B).
+alcedo_add_automation_test(AutomationPresetCommandsTest
+    SOURCES automation_preset_commands_test.cpp
     LIBRARIES AutomationHostLib
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
@@ -164,7 +185,7 @@ endif()
 # test copies the session logs to automation-failures/ in the build tree; CI uploads them.
 alcedo_add_automation_test(AutomationLibraryE2ETest
     SOURCES automation_library_e2e_test.cpp
-    LIBRARIES AutomationHostLib
+    LIBRARIES AutomationHostLib EditorBackendStartCheck
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationLibraryE2ETest PRIVATE
@@ -177,7 +198,7 @@ add_dependencies(AutomationLibraryE2ETest alcedo_main alcedo_cli)
 # processes on a CI RAW file. Needs the GPU editor backend.
 alcedo_add_automation_test(AutomationEditorE2ETest
     SOURCES automation_editor_e2e_test.cpp
-    LIBRARIES AutomationHostLib
+    LIBRARIES AutomationHostLib EditorBackendStartCheck
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationEditorE2ETest PRIVATE
@@ -190,7 +211,7 @@ add_dependencies(AutomationEditorE2ETest alcedo_main alcedo_cli)
 # processes on a CI RAW file. Needs the GPU editor backend.
 alcedo_add_automation_test(AutomationVersionsE2ETest
     SOURCES automation_versions_e2e_test.cpp
-    LIBRARIES AutomationHostLib
+    LIBRARIES AutomationHostLib EditorBackendStartCheck
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationVersionsE2ETest PRIVATE
@@ -203,7 +224,7 @@ add_dependencies(AutomationVersionsE2ETest alcedo_main alcedo_cli)
 # processes on two CI RAW files. Needs the GPU editor backend.
 alcedo_add_automation_test(AutomationAdjustmentsE2ETest
     SOURCES automation_adjustments_e2e_test.cpp
-    LIBRARIES AutomationHostLib
+    LIBRARIES AutomationHostLib EditorBackendStartCheck
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationAdjustmentsE2ETest PRIVATE
@@ -216,7 +237,7 @@ add_dependencies(AutomationAdjustmentsE2ETest alcedo_main alcedo_cli)
 # file. The written files are read back with OpenImageIO. Needs the GPU editor backend.
 alcedo_add_automation_test(AutomationExportE2ETest
     SOURCES automation_export_e2e_test.cpp
-    LIBRARIES AutomationHostLib OpenImageIO::OpenImageIO
+    LIBRARIES AutomationHostLib EditorBackendStartCheck OpenImageIO::OpenImageIO
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationExportE2ETest PRIVATE
@@ -228,7 +249,7 @@ add_dependencies(AutomationExportE2ETest alcedo_main alcedo_cli)
 # search.query through real alcedo-cli and alcedo_main --headless processes on a CI RAW file.
 alcedo_add_automation_test(AutomationSearchE2ETest
     SOURCES automation_search_e2e_test.cpp
-    LIBRARIES AutomationHostLib
+    LIBRARIES AutomationHostLib EditorBackendStartCheck
     LABEL ci_automation_flow
     CATEGORIES ci_automation)
 target_compile_definitions(AutomationSearchE2ETest PRIVATE

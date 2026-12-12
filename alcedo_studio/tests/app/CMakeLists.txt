@@ -2,6 +2,31 @@
 set(ALCEDO_TEST_APP_ROOT "${ALCEDO_TEST_ROOT}/app")
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
 
+add_executable(ProjectMaintenanceServiceTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_service_test.cpp)
+target_include_directories(ProjectMaintenanceServiceTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ProjectMaintenanceServiceTest PRIVATE ProjectMaintenanceService GTest::gtest_main)
+gtest_discover_tests(ProjectMaintenanceServiceTest TEST_PREFIX "ProjectMaintenanceServiceTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceServiceTest)
+alcedo_register_test_target(ProjectMaintenanceServiceTest app ci_core)
+
+add_executable(ProjectMaintenanceStorageTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_storage_test.cpp)
+target_include_directories(ProjectMaintenanceStorageTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ProjectMaintenanceStorageTest PRIVATE ProjectMaintenanceService GTest::gtest_main)
+gtest_discover_tests(ProjectMaintenanceStorageTest TEST_PREFIX "ProjectMaintenanceStorageTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceStorageTest)
+alcedo_register_test_target(ProjectMaintenanceStorageTest app ci_core)
+
+add_executable(ProjectMaintenanceApplyTest ${ALCEDO_TEST_ROOT}/app/project_maintenance_apply_test.cpp)
+target_include_directories(ProjectMaintenanceApplyTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(ProjectMaintenanceApplyTest PRIVATE ProjectMaintenanceService ImportService GTest::gtest_main)
+target_compile_definitions(ProjectMaintenanceApplyTest PRIVATE ALCEDO_RASTER_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/raster")
+gtest_discover_tests(ProjectMaintenanceApplyTest TEST_PREFIX "ProjectMaintenanceApplyTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_copy_duckdb_fts_extension(ProjectMaintenanceApplyTest)
+alcedo_register_test_target(ProjectMaintenanceApplyTest app ci_core)
+
 add_executable(UpdateManifestTest ${ALCEDO_TEST_ROOT}/app/update_manifest_test.cpp)
 target_include_directories(UpdateManifestTest PUBLIC ${ALCEDO_INCLUDE_DIR})
 target_link_libraries(UpdateManifestTest PRIVATE UpdateService unofficial::ed25519::ed25519
@@ -177,6 +202,20 @@ gtest_discover_tests(EditorPipelineCommandServiceTest
     TEST_PREFIX "EditorPipelineCommandServiceTest.")
 alcedo_register_test_target(EditorPipelineCommandServiceTest app)
 
+# AI Denoise integration plan, DN7: the switch as the ai_denoise key of the raw_decode field
+# (write, history value, owned JSON, panel projection, paste).
+add_executable(EditorAiDenoiseSwitchTest
+    ${ALCEDO_TEST_ROOT}/app/editor_ai_denoise_switch_test.cpp)
+target_include_directories(EditorAiDenoiseSwitchTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(EditorAiDenoiseSwitchTest
+    PRIVATE GTest::gtest_main AdjustmentTransferService PipelineHistoryApplier
+            EditorPipelineCommandService EditorPanelProjection EditGraph EditMaskCore EditRuntime
+            JSON)
+gtest_discover_tests(EditorAiDenoiseSwitchTest
+    TEST_PREFIX "EditorAiDenoiseSwitchTest.")
+alcedo_register_test_target(EditorAiDenoiseSwitchTest app)
+
 add_executable(EditorPanelProjectionTest
     ${ALCEDO_TEST_ROOT}/app/editor_panel_projection_test.cpp)
 target_include_directories(EditorPanelProjectionTest
@@ -271,6 +310,48 @@ gtest_discover_tests(DocumentTransferTest
     PROPERTIES LABELS "ci_core_flow;edit;history")
 alcedo_register_test_target(DocumentTransferTest app)
 
+# Preset files: the safety rules of edit_presets_plan.md section 3, the writer, the preset item
+# selection, and a mutation run of the reader and the Paste planner (PS1).
+add_executable(PresetFileTest
+    ${ALCEDO_TEST_ROOT}/app/preset_file_test.cpp)
+target_include_directories(PresetFileTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR} ${ALCEDO_TEST_ROOT}/edit/graph)
+target_link_libraries(PresetFileTest
+    PRIVATE GTest::gtest_main PresetFile AdjustmentTransferService
+            PipelineHistoryApplier EditorPipelineCommandService EditGraph EditMaskCore EditRuntime)
+gtest_discover_tests(PresetFileTest
+    TEST_PREFIX "PresetFileTest."
+    PROPERTIES LABELS "ci_core_flow;edit")
+alcedo_register_test_target(PresetFileTest app)
+
+# Preset preview document and sensor key (edit_presets_plan.md, PS3): the preview equals a real
+# Paste except for the sensor settings, which come from the current Version.
+add_executable(PresetPreviewImageTest
+    ${ALCEDO_TEST_ROOT}/app/preset_preview_image_test.cpp)
+target_include_directories(PresetPreviewImageTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR} ${ALCEDO_TEST_ROOT}/edit/graph)
+target_link_libraries(PresetPreviewImageTest
+    PRIVATE GTest::gtest_main BrowserPreviewImage AdjustmentTransferService PipelineHistoryApplier
+            EditorPipelineCommandService PipelineHistory EditGraph EditMaskCore EditRuntime)
+gtest_discover_tests(PresetPreviewImageTest
+    TEST_PREFIX "PresetPreviewImageTest."
+    PROPERTIES LABELS "ci_core_flow;edit")
+alcedo_register_test_target(PresetPreviewImageTest app)
+
+# Preset folder owner: scan, package cache, and file operations (edit_presets_plan.md, PS1).
+add_executable(PresetLibraryServiceTest
+    ${ALCEDO_TEST_ROOT}/app/preset_library_service_test.cpp
+    ${ALCEDO_TEST_ROOT}/app/download_service_test_main.cpp)
+target_include_directories(PresetLibraryServiceTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(PresetLibraryServiceTest
+    PRIVATE PresetLibraryService PipelineHistoryApplier EditorPipelineCommandService EditGraph
+            GTest::gtest Qt6::Test)
+gtest_discover_tests(PresetLibraryServiceTest
+    TEST_PREFIX "PresetLibraryServiceTest."
+    PROPERTIES LABELS "ci_core_flow")
+alcedo_register_test_target(PresetLibraryServiceTest app)
+
 # NM10.3 read-only Version catalog: inactive-Version replay with no live-state
 # mutation, backbone ordering, instance identity, aggregate Masks row, DRT/Post
 # ownership, and fail-closed replay errors.
@@ -285,22 +366,6 @@ gtest_discover_tests(AdjustmentTransferCatalogTest
     TEST_PREFIX "AdjustmentTransferCatalogTest."
     PROPERTIES LABELS "ci_core_flow;edit;history")
 alcedo_register_test_target(AdjustmentTransferCatalogTest app ci_core)
-
-# Geometry overlay preview: crop disable + bilinear GPU resize path that the
-# unified scheduler runs when the Geometry panel owns the source-frame overlay. The test calls the
-# CUDA geometry helper only, so it exists only in CUDA builds.
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(EditorGeometryOverlayPipelineTest
-      ${ALCEDO_TEST_ROOT}/app/editor_geometry_overlay_pipeline_test.cpp)
-  target_include_directories(EditorGeometryOverlayPipelineTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(EditorGeometryOverlayPipelineTest
-      PRIVATE GTest::gtest_main EditorAdjustmentPipeline EditRuntimeLens EditPipeline JSON ThreadPool
-              ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(EditorGeometryOverlayPipelineTest
-      TEST_PREFIX "EditorGeometryOverlayPipelineTest."
-      PROPERTIES LABELS "app;geometry;gpu")
-  alcedo_register_test_target(EditorGeometryOverlayPipelineTest app)
-endif()
 
 # Sleeve operations of the mount scan (mounted_folder_plan.md, MF4): the tree of a mount through
 # SleeveServiceImpl and a real project database.
@@ -347,12 +412,17 @@ target_link_libraries(ImportThroughputBenchmark
 alcedo_copy_duckdb_fts_extension(ImportThroughputBenchmark)
 alcedo_register_test_target(ImportThroughputBenchmark app)
 
-# Benchmark only: reads ALCEDO_PROJECT_OPEN_BENCH_FILE and is not registered with ctest.
+# Benchmark only: reads ALCEDO_PROJECT_OPEN_BENCH_FILE, ALCEDO_SLEEVE_BENCH_MOUNT_DIR, and
+# ALCEDO_SLEEVE_BENCH_PROJECT_DIR, and is not registered with ctest.
 add_executable(ProjectOpenBenchmark ${ALCEDO_TEST_ROOT}/app/project_open_benchmark.cpp)
-target_include_directories(ProjectOpenBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_include_directories(ProjectOpenBenchmark PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
 target_link_libraries(ProjectOpenBenchmark
   ImportService ProjectService PipelineMgmtService ThumbnailService ExportService
   SleeveFilterService GTest::gtest_main)
+if(WIN32)
+  # GetProcessMemoryInfo for the memory of the node cache measurement.
+  target_link_libraries(ProjectOpenBenchmark psapi)
+endif()
 alcedo_copy_duckdb_fts_extension(ProjectOpenBenchmark)
 alcedo_register_test_target(ProjectOpenBenchmark app)
 
@@ -414,16 +484,14 @@ gtest_discover_tests(PipelineDcpProfileBindingTest TEST_PREFIX "PipelineDcpProfi
 alcedo_copy_duckdb_fts_extension(PipelineDcpProfileBindingTest)
 alcedo_register_test_target(PipelineDcpProfileBindingTest app ci_core)
 
-if(ALCEDO_CUDA_ENABLED)
-  qt_add_executable(ImportPipelineDocumentTest
-    ${ALCEDO_TEST_ROOT}/app/import_pipeline_document_test.cpp)
-  target_include_directories(ImportPipelineDocumentTest PRIVATE ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(ImportPipelineDocumentTest PRIVATE
-    ImportService ProjectService PipelineMgmtService GTest::gtest_main)
-  gtest_discover_tests(ImportPipelineDocumentTest TEST_PREFIX "ImportPipelineDocumentTest."
-    PROPERTIES LABELS "gpu;app;import;pipeline")
-  alcedo_register_test_target(ImportPipelineDocumentTest app)
-endif()
+qt_add_executable(ImportPipelineDocumentTest
+  ${ALCEDO_TEST_ROOT}/app/import_pipeline_document_test.cpp)
+target_include_directories(ImportPipelineDocumentTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ImportPipelineDocumentTest PRIVATE
+  ImportService ProjectService PipelineMgmtService GTest::gtest_main)
+gtest_discover_tests(ImportPipelineDocumentTest TEST_PREFIX "ImportPipelineDocumentTest."
+  PROPERTIES LABELS "gpu;app;import;pipeline")
+alcedo_register_test_target(ImportPipelineDocumentTest app)
 
 add_executable(SleeveServiceTest ${ALCEDO_TEST_ROOT}/app/sleeve_service_test.cpp)
 target_include_directories(SleeveServiceTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
@@ -549,6 +617,27 @@ target_link_libraries(StorageCliCompareProjectWriter
 alcedo_copy_duckdb_extensions(StorageCliCompareProjectWriter)
 alcedo_register_test_target(StorageCliCompareProjectWriter)
 
+# StorageInvariantCheck <database> (#1191): the storage invariant check (#805) on a saved project
+# database for the file management fuzz (scripts/file_fuzz/). Built with the test targets and
+# not installed. Exit codes: 0 no broken row, 1 broken rows, 2 usage or read error.
+add_executable(StorageInvariantCheck ${ALCEDO_TEST_ROOT}/app/storage_invariant_check_main.cpp)
+target_include_directories(StorageInvariantCheck PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(StorageInvariantCheck PRIVATE StorageInvariantsTestSupport)
+alcedo_copy_duckdb_extensions(StorageInvariantCheck)
+# ci_core: the macOS CI build tree holds it for the scheduled fuzz step (#1193).
+alcedo_register_test_target(StorageInvariantCheck app ci_core)
+
+add_executable(StorageInvariantCheckTest ${ALCEDO_TEST_ROOT}/app/storage_invariant_check_test.cpp)
+target_include_directories(StorageInvariantCheckTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(StorageInvariantCheckTest
+  StorageInvariantsTestSupport ProjectService PipelineMgmtService Qt6::Core GTest::gtest_main)
+target_compile_definitions(StorageInvariantCheckTest PRIVATE
+  ALCEDO_STORAGE_INVARIANT_CHECK_PATH="$<TARGET_FILE:StorageInvariantCheck>")
+add_dependencies(StorageInvariantCheckTest StorageInvariantCheck)
+gtest_discover_tests(StorageInvariantCheckTest TEST_PREFIX "StorageInvariantCheckTest.")
+alcedo_copy_duckdb_extensions(StorageInvariantCheckTest)
+alcedo_register_test_target(StorageInvariantCheckTest app)
+
 # Typed Image and AI search columns and the SQL that reads them (same plan, Phase S3).
 add_executable(LibrarySearchColumnsTest ${ALCEDO_TEST_ROOT}/app/library_search_columns_test.cpp)
 target_include_directories(LibrarySearchColumnsTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
@@ -604,6 +693,15 @@ gtest_discover_tests(PipelineMapperTest TEST_PREFIX "PipelineMapperTest."
   PROPERTIES LABELS "ci_core_flow")
 
 alcedo_register_test_target(PipelineMapperTest app ci_core)
+
+# AI Denoise integration plan, DN8: the switch written into a stored history.
+add_executable(AiDenoiseHistoryWriteTest ${ALCEDO_TEST_ROOT}/app/ai_denoise_history_write_test.cpp)
+target_include_directories(AiDenoiseHistoryWriteTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(AiDenoiseHistoryWriteTest
+  AiDenoiseHistoryWrite ProjectService PipelineMgmtService PipelineHistoryApplier
+  GTest::gtest_main)
+gtest_discover_tests(AiDenoiseHistoryWriteTest TEST_PREFIX "AiDenoiseHistoryWriteTest.")
+alcedo_register_test_target(AiDenoiseHistoryWriteTest app)
 
 # Phase 6C-8: Mini-Git-based Paste and Merge tests using the project fixture.
 add_executable(AdjustmentTransferServiceMiniGitTest
@@ -1035,7 +1133,8 @@ alcedo_register_test_target(ExecutorIsolationTest app)
 add_executable(ThumbnailCommittedRenderTest ${ALCEDO_TEST_ROOT}/app/thumbnail_committed_render_test.cpp)
 target_include_directories(ThumbnailCommittedRenderTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
 target_link_libraries(ThumbnailCommittedRenderTest ThumbnailService SemanticInputImageService
-  ProjectService ImportService EditorWorkingDocument GTest::gtest_main ${ALCEDO_TEST_OPENCV_MIN_DEPS})
+  ProjectService ImportService EditorWorkingDocument BrowserPreviewImage AdjustmentTransferService
+  EditorPipelineCommandService GTest::gtest_main ${ALCEDO_TEST_OPENCV_MIN_DEPS})
 gtest_discover_tests(ThumbnailCommittedRenderTest TEST_PREFIX "ThumbnailCommittedRenderTest.")
 alcedo_register_test_target(ThumbnailCommittedRenderTest app)
 

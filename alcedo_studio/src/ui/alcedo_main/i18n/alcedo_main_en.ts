@@ -59,12 +59,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -99,22 +94,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1052,6 +1032,14 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>The project package changed on disk.</source>
+        <translation>The project package changed on disk.</translation>
+    </message>
+    <message>
+        <source>Return to the Library and wait for the editor before reopening the project.</source>
+        <translation>Return to the Library and wait for the editor before reopening the project.</translation>
+    </message>
+    <message>
         <location filename="../album_backend/image_controller.cpp" line="+51"/>
         <source>Capture</source>
         <translation>Capture</translation>
@@ -1204,6 +1192,29 @@ Alcedo will use %1 instead.</source>
 Alcedo will use %1 instead.</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>CUDA (Deprecated)</source>
+        <translation>CUDA (Deprecated)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OpenCL (Deprecated)</source>
+        <translation>OpenCL (Deprecated)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses %2 instead.</source>
+        <translation>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses %2 instead.</translation>
+    </message>
+    <message>
         <location line="+3"/>
         <source>Unknown accelerator backend.</source>
         <translation>Unknown accelerator backend.</translation>
@@ -1332,11 +1343,11 @@ Alcedo will use %1 instead.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Import complete: %1 imported, %2 not selected, %3 unsupported, %4 failed</source>
+        <source>Import complete: %1 imported, %2 duplicates skipped, %3 not selected, %4 unsupported, %5 failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Import canceled: %1 imported, %2 not read, %3 not selected, %4 unsupported, %5 failed</source>
+        <source>Import canceled: %1 imported, %2 duplicates skipped, %3 not read, %4 not selected, %5 unsupported, %6 failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1382,6 +1393,38 @@ Alcedo will use %1 instead.</translation>
     <message>
         <source>The agent gave control back to you.</source>
         <translation type="unfinished">The agent gave control back to you.</translation>
+    </message>
+    <message>
+        <source>AI Denoise is already being changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise is being changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No valid image was selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pipeline service is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The editor did not accept the change.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise could not be turned off: %1</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1542,6 +1585,10 @@ Alcedo will use %1 instead.</translation>
         <source>Agent</source>
         <translation type="unfinished">Agent</translation>
     </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>BackgroundTasksDialog</name>
@@ -1661,6 +1708,18 @@ Alcedo will use %1 instead.</translation>
     <message>
         <source>Other Tasks</source>
         <translation type="unfinished">Other Tasks</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>Project Maintenance</translation>
+    </message>
+    <message>
+        <source>%1 working</source>
+        <translation>%1 working</translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1880,6 +1939,18 @@ Alcedo will use %1 instead.</translation>
         <location line="+49"/>
         <source>Import Images</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>Project Maintenance</translation>
+    </message>
+    <message>
+        <source>Review duplicate and invalid project entries</source>
+        <translation>Review duplicate and invalid project entries</translation>
+    </message>
+    <message>
+        <source>Open a project to use Project Maintenance</source>
+        <translation>Open a project to use Project Maintenance</translation>
     </message>
 </context>
 <context>
@@ -2250,11 +2321,6 @@ Original source files on disk will be kept.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+11"/>
         <source>Encoding Space</source>
         <translation type="unfinished"></translation>
@@ -2586,6 +2652,10 @@ Original source files on disk will be kept.</source>
             <numerusform>%n star</numerusform>
             <numerusform>%n stars</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Clear rating</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -3443,6 +3513,72 @@ Original source files on disk will be kept.</source>
     </message>
 </context>
 <context>
+    <name>EditorRenderProgress</name>
+    <message>
+        <source>Reading RAW</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Developing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 / %2 tiles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sensor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lens and geometry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color Grade %1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>EditorAiDenoiseErrorCard</name>
+    <message>
+        <source>AI Denoise model not installed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This GPU is too slow for AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise does not support this sensor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>EditorRawDecodePanel</name>
     <message>
         <location filename="../qml/EditorRawDecodePanel.qml" line="+35"/>
@@ -3451,12 +3587,12 @@ Original source files on disk will be kept.</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Neural Engine</source>
+        <source>Neural</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-2"/>
-        <source>Default</source>
+        <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3598,6 +3734,18 @@ Original source files on disk will be kept.</source>
     </message>
     <message>
         <source>Display referred</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not supported for X-Trans sensors</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not supported for this sensor</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4305,6 +4453,30 @@ Original source files on disk will be kept.</source>
     <message>
         <location line="+36"/>
         <source>Export Progress</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise model not installed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This GPU is too slow for AI Denoise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise does not support this sensor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI Denoise failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5193,12 +5365,6 @@ Create a new layer above it and draw the Mask there?</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../album_backend/thumbnail_manager.cpp" line="+153"/>
-        <location line="+106"/>
-        <source>Source file was moved or deleted: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+6"/>
         <location filename="../album_backend/search_controller.cpp" line="+698"/>
         <location line="+4"/>
@@ -5600,6 +5766,16 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+15"/>
+        <source>In use</source>
+        <translation>In use</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Fallback backend</source>
+        <translation>Fallback backend</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Backend</source>
         <translation>Backend</translation>
     </message>
@@ -5682,6 +5858,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Skip duplicate imports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Create a new layer, then draw</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5709,6 +5889,13 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <location line="+23"/>
         <source>Exported %1 image(s).</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n photo(s) are already in the mounted folder and will not be imported this time.</source>
+        <translation>
+            <numerusform>%n photo is already in the mounted folder and will not be imported this time.</numerusform>
+            <numerusform>%n photos are already in the mounted folder and will not be imported this time.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -6857,6 +7044,312 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
             <numerusform>Edited %n hour ago</numerusform>
             <numerusform>Edited %n hours ago</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>ProjectMaintenanceDialog</name>
+    <message>
+        <source>Reopening loads the saved project and discards unsaved changes in this session.</source>
+        <translation>Reopening loads the saved project and discards unsaved changes in this session.</translation>
+    </message>
+    <message>
+        <source>Discard and Reopen</source>
+        <translation>Discard and Reopen</translation>
+    </message>
+    <message>
+        <source>Reopen Saved Project…</source>
+        <translation>Reopen Saved Project…</translation>
+    </message>
+    <message>
+        <source>Choose maintenance backup folder</source>
+        <translation>Choose maintenance backup folder</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>Project Maintenance</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>Scan project</source>
+        <translation>Scan project</translation>
+    </message>
+    <message>
+        <source>Cancel scan</source>
+        <translation>Cancel scan</translation>
+    </message>
+    <message>
+        <source>All findings</source>
+        <translation>All findings</translation>
+    </message>
+    <message>
+        <source>Duplicates</source>
+        <translation>Duplicates</translation>
+    </message>
+    <message>
+        <source>Missing sources</source>
+        <translation>Missing sources</translation>
+    </message>
+    <message>
+        <source>Source problems</source>
+        <translation>Source problems</translation>
+    </message>
+    <message>
+        <source>Project problems</source>
+        <translation>Project problems</translation>
+    </message>
+    <message>
+        <source>Finding filter</source>
+        <translation>Finding filter</translation>
+    </message>
+    <message>
+        <source>Search full path or entry ID</source>
+        <translation>Search full path or entry ID</translation>
+    </message>
+    <message>
+        <source>Select entry %1</source>
+        <translation>Select entry %1</translation>
+    </message>
+    <message>
+        <source>Entry ID: %1</source>
+        <translation>Entry ID: %1</translation>
+    </message>
+    <message>
+        <source>Rating: %1</source>
+        <translation>Rating: %1</translation>
+    </message>
+    <message>
+        <source>Retained entry: %1</source>
+        <translation>Retained entry: %1</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Page %1</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <source>Select removable duplicates</source>
+        <translation>Select removable duplicates</translation>
+    </message>
+    <message>
+        <source>Select removable missing entries</source>
+        <translation>Select removable missing entries</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Clear selection</translation>
+    </message>
+    <message>
+        <source>Selected: %1 entries (including hidden rows)</source>
+        <translation>Selected: %1 entries (including hidden rows)</translation>
+    </message>
+    <message>
+        <source>Verified backup: %1</source>
+        <translation>Verified backup: %1</translation>
+    </message>
+    <message>
+        <source>Backup path: %1</source>
+        <translation>Backup path: %1</translation>
+    </message>
+    <message>
+        <source>Remove %1 duplicate entries and %2 missing entries? Original image files stay untouched. Rated and edited entries are protected. A verified backup is required.</source>
+        <translation>Remove %1 duplicate entries and %2 missing entries? Original image files stay untouched. Rated and edited entries are protected. A verified backup is required.</translation>
+    </message>
+    <message>
+        <source>Choose backup folder</source>
+        <translation>Choose backup folder</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Confirm removal</source>
+        <translation>Confirm removal</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>Remove selected</translation>
+    </message>
+    <message>
+        <source>Close Project Maintenance</source>
+        <translation>Close Project Maintenance</translation>
+    </message>
+    <message>
+        <source>%1 findings</source>
+        <translation>%1 findings</translation>
+    </message>
+    <message>
+        <source>Backup folder: %1</source>
+        <translation>Backup folder: %1</translation>
+    </message>
+    <message>
+        <source>Backup folder: project folder</source>
+        <translation>Backup folder: project folder</translation>
+    </message>
+    <message>
+        <source>Project Maintenance progress</source>
+        <translation>Project Maintenance progress</translation>
+    </message>
+    <message>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>Entries processed</source>
+        <translation>Entries processed</translation>
+    </message>
+    <message>
+        <source>Save source-change icons on Library thumbnails</source>
+        <translation>Save source-change icons on Library thumbnails</translation>
+    </message>
+    <message>
+        <source>The review lists detected changes either way. This option saves or clears thumbnail icons when you scan.</source>
+        <translation>The review lists detected changes either way. This option saves or clears thumbnail icons when you scan.</translation>
+    </message>
+    <message>
+        <source>Changed sources</source>
+        <translation>Changed sources</translation>
+    </message>
+    <message>
+        <source>Unverified source history</source>
+        <translation>Unverified source history</translation>
+    </message>
+</context>
+<context>
+    <name>alcedo::ui::ProjectMaintenanceController</name>
+    <message>
+        <source>Scanning the complete project</source>
+        <translation>Scanning the complete project</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>Project Maintenance</translation>
+    </message>
+    <message>
+        <source>Inspected %1 entries</source>
+        <translation>Inspected %1 entries</translation>
+    </message>
+    <message>
+        <source>No duplicate or invalid entries found</source>
+        <translation>No duplicate or invalid entries found</translation>
+    </message>
+    <message>
+        <source>%1 findings. Select entries to remove.</source>
+        <translation>%1 findings. Select entries to remove.</translation>
+    </message>
+    <message>
+        <source>%1 findings. No entries can be removed.</source>
+        <translation>%1 findings. No entries can be removed.</translation>
+    </message>
+    <message>
+        <source>Scan canceled</source>
+        <translation>Scan canceled</translation>
+    </message>
+    <message>
+        <source>Waiting for existing project work</source>
+        <translation>Waiting for existing project work</translation>
+    </message>
+    <message>
+        <source>Project Maintenance is applying reviewed removals.</source>
+        <translation>Project Maintenance is applying reviewed removals.</translation>
+    </message>
+    <message>
+        <source>Saving and verifying the maintenance backup</source>
+        <translation>Saving and verifying the maintenance backup</translation>
+    </message>
+    <message>
+        <source>Creating the maintenance backup</source>
+        <translation>Creating the maintenance backup</translation>
+    </message>
+    <message>
+        <source>Removing reviewed entries in the working package</source>
+        <translation>Removing reviewed entries in the working package</translation>
+    </message>
+    <message>
+        <source>Writing and reopening the result package</source>
+        <translation>Writing and reopening the result package</translation>
+    </message>
+    <message>
+        <source>Publishing the verified result</source>
+        <translation>Publishing the verified result</translation>
+    </message>
+    <message>
+        <source>Restoring the verified backup</source>
+        <translation>Restoring the verified backup</translation>
+    </message>
+    <message>
+        <source>Reopening the verified project</source>
+        <translation>Reopening the verified project</translation>
+    </message>
+    <message>
+        <source>Backup restored, but project reopening could not start.</source>
+        <translation>Backup restored, but project reopening could not start.</translation>
+    </message>
+    <message>
+        <source>Cleaned project reopening could not start.</source>
+        <translation>Cleaned project reopening could not start.</translation>
+    </message>
+    <message>
+        <source>
+The verified backup was restored and reopened.</source>
+        <translation>
+The verified backup was restored and reopened.</translation>
+    </message>
+    <message>
+        <source>Removed %1 project entries. Retained %2 entries.</source>
+        <translation>Removed %1 project entries. Retained %2 entries.</translation>
+    </message>
+    <message>
+        <source>Project Maintenance failed</source>
+        <translation>Project Maintenance failed</translation>
+    </message>
+    <message>
+        <source>Project recovery required</source>
+        <translation>Project recovery required</translation>
+    </message>
+    <message>
+        <source>Wait for Project Maintenance to finish.</source>
+        <translation>Wait for Project Maintenance to finish.</translation>
+    </message>
+    <message>
+        <source>Entry IDs must be nonzero 32-bit integers.</source>
+        <translation>Entry IDs must be nonzero 32-bit integers.</translation>
+    </message>
+    <message>
+        <source>Scanning ordinary photos</source>
+        <translation>Scanning ordinary photos</translation>
+    </message>
+    <message>
+        <source>Could not save source-change marks</source>
+        <translation>Could not save source-change marks</translation>
+    </message>
+</context>
+<context>
+    <name>alcedo::ui::ProjectMaintenanceModel</name>
+    <message>
+        <source>%1 commits; %2 Versions</source>
+        <translation>%1 commits; %2 Versions</translation>
+    </message>
+    <message>
+        <source>Source changed since import</source>
+        <translation>Source changed since import</translation>
+    </message>
+</context>
+<context>
+    <name>SourceChangedThumbnailIcon</name>
+    <message>
+        <source>Source changed since import</source>
+        <translation>Source changed since import</translation>
     </message>
 </context>
 </TS>

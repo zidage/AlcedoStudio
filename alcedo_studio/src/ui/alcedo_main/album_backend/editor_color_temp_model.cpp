@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/editor_color_temp_model.hpp"
 
@@ -230,6 +229,26 @@ void EditorColorTempModel::editTint(double value) {
   const double next = ClampTint(value);
   if (std::abs(next - tint_) > 1e-6) {
     tint_ = next;
+    emit tintChanged();
+  }
+  submitInteractive();
+  submitSettled();
+  emit settledCommitted();
+}
+
+void EditorColorTempModel::applyTemperatureAndTint(double kelvin, double tint) {
+  if (dragActive_) {
+    return;
+  }
+  promoteToCustomForEditing();
+  const double next_cct = ClampCct(kelvin);
+  if (std::abs(next_cct - cct_) > 1e-6) {
+    cct_ = next_cct;
+    emit cctChanged();
+  }
+  const double next_tint = ClampTint(tint);
+  if (std::abs(next_tint - tint_) > 1e-6) {
+    tint_ = next_tint;
     emit tintChanged();
   }
   submitInteractive();

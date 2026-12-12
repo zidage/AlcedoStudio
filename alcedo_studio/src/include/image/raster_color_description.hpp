@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Source color description of a raster (JPEG, PNG, TIFF, OpenEXR) image: primaries, white
 // point, transfer function, peak luminance and where each value came from

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_history_versions_rail_qml_harness.hpp
 /// @brief Shared fakes and helpers for History / Versions panel QML tests.
@@ -18,6 +17,8 @@
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 #include <QVariantList>
@@ -38,7 +39,10 @@
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "type/hash_type.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_models.hpp"
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_navigator_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
+#include "ui/alcedo_main/album_backend/editor_scope_item.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
@@ -127,6 +131,13 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
           state_ == EditorSessionState::Interactive && has_image_);
     allow(alcedo::EditorAction::MoveHead, true);
     allow(alcedo::EditorAction::ApplyPaste, true);
+    // Version actions need an interactive image, as in EditorActionPolicy (issue #1125).
+    for (const auto action :
+         {alcedo::EditorAction::CheckoutVersion, alcedo::EditorAction::CreateRootVersion,
+          alcedo::EditorAction::BranchVersion, alcedo::EditorAction::RenameVersion,
+          alcedo::EditorAction::RemoveVersion}) {
+      allow(action, state_ == EditorSessionState::Interactive && has_image_);
+    }
     allow(alcedo::EditorAction::RetrySave, recovery_pending_);
     allow(alcedo::EditorAction::DiscardAndContinue, recovery_pending_);
     allow(alcedo::EditorAction::CancelPendingNavigation, recovery_pending_);
@@ -885,6 +896,9 @@ class RailQmlFixture : public ::testing::Test {
     AppTheme::Instance().setReduceMotion(true);
     RegisterEditorHistoryQmlTypes();
     RegisterEditorNodeQmlTypes();
+    // The Inspect cards of the rail plot scopes (#1379).
+    EditorScopeItem::RegisterQmlType();
+    EditorNavigatorItem::RegisterQmlType();
 
     engine_.addImportPath(QStringLiteral("qrc:/"));
     engine_.addImportPath(QmlDirectory());
@@ -1010,6 +1024,21 @@ class RailQmlFixture : public ::testing::Test {
     WaitForName(QStringLiteral("editorMaskGroupsList"));
   }
 
+  /// Settings of the fixture in a temporary folder, with the Inspect card area off (#1379), so
+  /// the rail opens its panel only for a selected page as the page tests expect. Declared before
+  /// controller_, whose Inspect cards model reads the layout when it is constructed.
+  struct IsolatedRailSettings {
+    IsolatedRailSettings() {
+      QSettings::setDefaultFormat(QSettings::IniFormat);
+      QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+      QSettings{}.setValue(QLatin1String(EditorInspectCardsModel::kSettingKey),
+                           EditorInspectCardsModel::LayoutJson(
+                               EditorInspectCardsModel::DefaultCards(), false));
+    }
+    QTemporaryDir dir;
+  };
+
+  IsolatedRailSettings          settings_;
   RecordingEditorSessionBackend backend_;
   EditorSessionController       controller_{&backend_};
   RecordingInteractionPolicy    policy_;

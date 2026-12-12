@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -90,14 +89,14 @@ enum class FramePixelFormat {
 
 enum class FrameMemoryDomain {
   HostVisible,
-  CudaDevice,
-  OpenClDevice,
+  /// An image of the Vulkan pipeline device (phase VK18).
+  VulkanDevice,
 };
 
 enum class FrameWriteTargetType {
   LinearBuffer,
-  CudaArray,
-  OpenClImage,
+  /// `FrameWriteMapping::image_array` is a `vulkan::VulkanPresentTarget` (phase VK18).
+  VulkanImage,
 };
 
 struct FrameWriteMapping {
@@ -108,8 +107,6 @@ struct FrameWriteMapping {
   FrameMemoryDomain    memory_domain         = FrameMemoryDomain::HostVisible;
   FrameWriteTargetType target_type           = FrameWriteTargetType::LinearBuffer;
   std::uintptr_t       native_object         = 0;
-  void*                cuda_signal_semaphore = nullptr;
-  std::uint64_t        cuda_signal_value     = 0;
   /// Set on an empty mapping when the sink refused the write because its
   /// viewport is suspended. The frame is not an error: the owner renders again
   /// when presentation resumes.
@@ -130,6 +127,9 @@ struct ViewerFrame {
   FramePresentationMode       presentation_mode = FramePresentationMode::FullFrame;
   FramePreviewMetadata        preview_metadata  = {};
 
+  // Geometry of these completed pixels, retained until asynchronous presentation.
+  ResolvedRenderGeometry      geometry{};
+
   explicit                    operator bool() const {
     return width > 0 && height > 0 && row_bytes > 0 && pixels != nullptr;
   }
@@ -149,22 +149,6 @@ struct ViewerGpuFrameUpload {
   }
 };
 
-#ifdef HAVE_METAL
-struct ViewerMetalFrame {
-  int                         width          = 0;
-  int                         height         = 0;
-  std::uintptr_t              texture_handle = 0;
-  std::shared_ptr<const void> owner{};
-  ViewerDisplayConfig         display_config{};
-  FramePresentationMode       presentation_mode = FramePresentationMode::FullFrame;
-  FramePreviewMetadata        preview_metadata  = {};
-
-  explicit                    operator bool() const {
-    return width > 0 && height > 0 && texture_handle != 0 && owner != nullptr;
-  }
-};
-#endif
-
 class IFrameSink {
  public:
   virtual ~IFrameSink() {}
@@ -172,7 +156,7 @@ class IFrameSink {
   virtual void EnsureSize(int width, int height) = 0;
 
   virtual auto MapResourceForWrite(
-      FrameMemoryDomain preferred_domain = FrameMemoryDomain::CudaDevice) -> FrameWriteMapping = 0;
+      FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible) -> FrameWriteMapping = 0;
 
   virtual void UnmapResource()                                                                 = 0;
 
@@ -185,9 +169,6 @@ class IFrameSink {
   }
 
   virtual void SubmitHostFrame(const ViewerFrame&) {}
-#ifdef HAVE_METAL
-  virtual void SubmitMetalFrame(const ViewerMetalFrame&) {}
-#endif
   virtual void SubmitFinalDisplayFrame(const FinalDisplayFrameView&) {}
 
   // Get the size of the frame

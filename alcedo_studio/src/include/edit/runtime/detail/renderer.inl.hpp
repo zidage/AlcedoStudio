@@ -1,15 +1,18 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 
+#include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
@@ -19,15 +22,30 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/mask_coverage_probe_record.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
+#include "edit/runtime/render_progress.hpp"
 #include "edit/runtime/renderer.hpp"
 #include "edit/runtime/result_persistence.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 #include "image/image_buffer.hpp"
+#include "utils/diagnostics/error_record.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 
 namespace alcedo {
 namespace detail {
+
+/// The camera matrix of the AI Denoise gain match: the camera matrix of the render of @p develop
+/// at D65 (issue 1055). A profile without one fails the render here, as it fails the camera colour
+/// pass without AI Denoise.
+inline auto AiDenoiseXyzToCamera(const DevelopPayload& develop) -> std::array<double, 9> {
+  const auto resolved = ResolveDevelopXyzToCameraD65(develop);
+  if (!resolved.ok) {
+    throw std::runtime_error("AI Denoise: " +
+                             ColorTransformFailureMessage(develop, resolved.error));
+  }
+  return resolved.xyz_to_camera;
+}
 
 /// ROI geometry of one GPU DAG render, at Debug level in alcedo.render.roi. Release builds compile
 /// it out; Debug builds write it when QT_LOGGING_RULES enables alcedo.render.roi.debug.
@@ -94,6 +112,63 @@ template <class Backend>
 auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot,
                                     const std::shared_ptr<ImageBuffer>& input,
                                     const PipelineApplyRequest& request) -> RenderedPipelineImage {
+  try {
+    return RenderImageWithMemoryRetry(snapshot, input, request);
+  } catch (const std::exception& error) {
+    // The point sample of a failed render: its receiver gets the reason once, after the last try.
+    if (request.pipeline_point_sample.has_value() &&
+        request.pipeline_point_sample->sink != nullptr) {
+      const auto& sample = *request.pipeline_point_sample;
+      sample.sink->PublishPipelinePointSampleFailure(
+          PipelinePointSampleFailure{sample.stage, sample.grade_id, sample.u, sample.v,
+                                     std::string("the render failed: ") + error.what()});
+    }
+    throw;
+  }
+}
+
+template <class Backend>
+auto Renderer<Backend>::RenderImageWithMemoryRetry(const PipelineGraphSnapshot&        snapshot,
+                                                   const std::shared_ptr<ImageBuffer>& input,
+                                                   const PipelineApplyRequest&         request)
+    -> RenderedPipelineImage {
+  if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+    // Out of device memory (#1301): the render gives back the GPU caches of this renderer (the
+    // published results, the transients, the kept memory, and the AI Denoise session) and runs one
+    // more time. The prepared sources and plans are host memory and stay.
+    try {
+      return RenderImageOnce(snapshot, input, request);
+    } catch (const std::exception& error) {
+      if (ErrorRecordFromException(error).category != ErrorCategory::OutOfDeviceMemory) {
+        throw;
+      }
+      ALCEDO_LOG_WARN(Render) << Backend::kName
+                              << " render is out of device memory; the GPU caches are released and "
+                                 "the render runs again: "
+                              << error.what();
+      ReleaseDeviceResources();
+    }
+    try {
+      return RenderImageOnce(snapshot, input, request);
+    } catch (const std::exception& error) {
+      // The smallest preview size failed too: the record of the text gets the backend scope.
+      if (request.decode_res == DecodeRes::EIGHTH &&
+          ErrorRecordFromException(error).category == ErrorCategory::OutOfDeviceMemory) {
+        throw std::runtime_error(std::string(error.what()) +
+                                 std::string(kSmallestRenderOutOfDeviceMemoryText));
+      }
+      throw;
+    }
+  } else {
+    return RenderImageOnce(snapshot, input, request);
+  }
+}
+
+template <class Backend>
+auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snapshot,
+                                        const std::shared_ptr<ImageBuffer>& input,
+                                        const PipelineApplyRequest&         request)
+    -> RenderedPipelineImage {
   if (request.role != role_) {
     throw std::invalid_argument("Renderer: request role does not match the renderer role");
   }
@@ -126,6 +201,11 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     throw std::invalid_argument(
         "Renderer: a curve input histogram needs an interactive render and a histogram sink");
   }
+  if (request.pipeline_point_sample.has_value() &&
+      (!interactive || request.pipeline_point_sample->sink == nullptr)) {
+    throw std::invalid_argument(
+        "Renderer: a pipeline point sample needs an interactive render and a sample sink");
+  }
   if (interactive) {
     const auto key = RenderBindingKey::Of(snapshot);
     if (binding_.has_value() && *binding_ != key) {
@@ -134,6 +214,12 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     binding_ = key;
   }
   const PipelineDocument& document = snapshot.Document();
+  // AI Denoise (integration plan, DN6, D12): the model runs for a full-size render with the switch
+  // on. A reduced render (thumbnail, semantic input image) renders the CFA path.
+  const auto* const       denoise_develop = document.Develop();
+  const bool run_ai_denoise = ai_denoise_ != nullptr && request.decode_res == DecodeRes::FULL &&
+                              denoise_develop != nullptr &&
+                              denoise_develop->Params().Params().ai_denoise.has_value();
 
   // Encoded bytes; empty when the request carries a prepared input.
   std::span<const std::byte> encoded_bytes;
@@ -143,26 +229,139 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
                                                encoded.size()};
   }
   EnsureDevice();
+  if constexpr (requires(RenderDevice& device) { device.CommandContext().SetExportSplit(true); }) {
+    // Vulkan (plan #1036 section 4.2): a full-resolution export goes to the queue in submissions
+    // of a bounded GPU time; a preview and a thumbnail are one submission each.
+    device_->CommandContext().SetExportSplit(
+        !interactive && request.geometry.resolution.quality == RenderQuality::Export);
+  }
+  if constexpr (requires(RenderDevice& device) {
+                  device.Workspace().Device().SetKeepFreedMemory(true);
+                }) {
+    // Vulkan (#1283): an export keeps the device memory it gives back for the next export of the
+    // queue, which then takes no new memory that Windows clears first, and the AI Denoise session
+    // (#1287). The owner of the queue gives it back with ReleaseBinding when the queue ends; any
+    // other render gives it back now.
+    device_->Workspace().Device().SetKeepFreedMemory(
+        !interactive && request.geometry.resolution.quality == RenderQuality::Export);
+  }
 
   std::optional<PreparedSourceCache::Lease> prepared_lease;
   std::shared_ptr<const PreparedRawInput>   batch_prepared;
   ExecutionPlan                             plan;
   RenderDevice* const                       render_device = device_.get();
   struct BoundPreviewRequest {
-    explicit BoundPreviewRequest(std::uint64_t request_id) {
+    BoundPreviewRequest(RenderDevice& render_device, std::uint64_t request_id, bool present)
+        : device(render_device) {
       diag::PreviewPerformance::BindCurrentRequest(request_id);
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(request_id); }) {
+        device.CommandContext().SetPreviewTimingRequest(
+            present && diag::PreviewPerformanceEnabled() ? request_id : 0);
+      }
     }
-    ~BoundPreviewRequest() { diag::PreviewPerformance::ClearCurrentRequest(); }
+    ~BoundPreviewRequest() {
+      if constexpr (requires { device.CommandContext().SetPreviewTimingRequest(0); }) {
+        device.CommandContext().SetPreviewTimingRequest(0);
+      }
+      diag::PreviewPerformance::ClearCurrentRequest();
+    }
+    RenderDevice& device;
   };
-  BoundPreviewRequest bound_request(request.submission.metadata.presentation_request_id);
+  BoundPreviewRequest    bound_request(*render_device,
+                                       request.submission.metadata.presentation_request_id,
+                                       interactive && request.sink != nullptr);
+  // The steps of the render (DN14): only a render that reads the RAW file or runs the model
+  // reports them; a render that reads the caches reports nothing.
+  RenderProgressReporter progress;
+  // The tiles of a model run, for DenoiseModelSession::Denoise.
+  const auto denoise_with_progress = [&](const PreparedRawInput& cfa, std::string_view version,
+                                         const std::array<double, 9>& camera) {
+    progress.AiDenoiseTiles(0, 0);
+    DenoiseRunMemory run_memory;
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      auto& backend = render_device->Workspace().Device();
+      if (backend.KeepsFreedMemory()) {
+        // An export (#1287) keeps the tile size of a loaded session: a larger one would take the
+        // memory of the Develop after the run.
+        run_memory.keep_held_tile_size = true;
+        if (!ai_denoise_->IsSessionLoaded()) {
+          // An export that creates the session: the device gives back the memory that it kept
+          // for this Develop, so that the session has room for its tiles, and the tile size
+          // leaves that much free for the Develop after the run, with the reserve of the memory
+          // limit of the device. A session that the Develop then keeps stays for the next photos
+          // of the queue with their kept memory.
+          run_memory.reserve_bytes = backend.KeptMemoryBytes() + Backend::kBudgetReserveBytes;
+          backend.ReleaseKeptMemory();
+        }
+      }
+    }
+    auto denoised = ai_denoise_->Denoise(
+        cfa, version, camera,
+        [&](int completed, int total) { progress.AiDenoiseTiles(completed, total); },
+        run_memory);
+    if constexpr (requires { requires Backend::kEnforcesDeviceMemoryLimit; }) {
+      // The session keeps its memory arena for the next run (up to 2.7 GB with tiles of 1536),
+      // on the heap that the Develop of this render allocates from next (#1271).
+      auto& backend = render_device->Workspace().Device();
+      if (backend.KeepsFreedMemory()) {
+        // An export keeps the session for the next export of its queue, which then creates no
+        // session and compiles no tile shape (#1287). The session is kept memory of the device:
+        // the device releases it with its own kept memory at the end of the queue, and before a
+        // Develop allocation that would go above the memory limit.
+        backend.KeepMemoryOutsideTheDevice([session = ai_denoise_]() noexcept {
+          try {
+            session->Release();
+          } catch (...) {
+          }
+        });
+      } else {
+        // The next run creates the session again.
+        ai_denoise_->Release();
+      }
+    }
+    return denoised;
+  };
   if (interactive) {
-    prepared_lease.emplace(source_cache_.AcquireEncoded(encoded_bytes, request.decode_res));
+    if (run_ai_denoise) {
+      const auto version = ai_denoise_->InstalledModelVersion();
+      const auto camera  = detail::AiDenoiseXyzToCamera(denoise_develop->Params().Params());
+      if (request.progress && !source_cache_.HoldsDenoised(encoded_bytes, version, camera)) {
+        const bool read_raw = !source_cache_.HoldsEncoded(encoded_bytes, DecodeRes::FULL);
+        progress            = RenderProgressReporter(request.progress, read_raw, true);
+        if (read_raw) {
+          progress.ReadRawStarted();
+        }
+      }
+      prepared_lease.emplace(source_cache_.AcquireDenoised(
+          encoded_bytes, version, camera, [&](const PreparedRawInput& cfa) {
+            return denoise_with_progress(cfa, version, camera);
+          }));
+    } else {
+      if (request.progress && !source_cache_.HoldsEncoded(encoded_bytes, request.decode_res)) {
+        progress = RenderProgressReporter(request.progress, true, false);
+        progress.ReadRawStarted();
+      }
+      prepared_lease.emplace(source_cache_.AcquireEncoded(encoded_bytes, request.decode_res));
+    }
     plan = plan_cache_.GetOrCompile(document, prepared_lease->Get().CompileSource());
   } else {
+    // A batch render unpacks at each render, so it runs the model at each render.
+    const bool batch_unpack = !request.prepared_input;
+    progress = RenderProgressReporter(request.progress, batch_unpack, run_ai_denoise && batch_unpack);
+    if (batch_unpack) {
+      progress.ReadRawStarted();
+    }
     batch_prepared = request.prepared_input
                          ? request.prepared_input
                          : std::make_shared<const PreparedRawInput>(
                                unpack_(encoded_bytes, request.decode_res));
+    if (run_ai_denoise && batch_unpack &&
+        batch_prepared->CompileSource().kind == DevelopInputKind::BayerCfa) {
+      const auto version = ai_denoise_->InstalledModelVersion();
+      const auto camera  = detail::AiDenoiseXyzToCamera(denoise_develop->Params().Params());
+      batch_prepared     = std::make_shared<const PreparedRawInput>(
+          denoise_with_progress(*batch_prepared, version, camera));
+    }
     diag::PreviewCpuInterval compile(diag::PreviewCpuStage::PlanCompile);
     plan = GraphCompiler::CompileStatic(document, batch_prepared->CompileSource(),
                                         Backend::kCapabilityVersion);
@@ -199,6 +398,11 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
       case DevelopInputKind::XTransCfa:
         develop.cfa = diag::PreviewCfaKind::XTrans;
         break;
+      case DevelopInputKind::DenoisedRgb:
+        develop.cfa        = diag::PreviewCfaKind::Bayer;
+        develop.upload_rgb = true;
+        develop.layout     = diag::PreviewDevelopLayout::UploadRgb;
+        break;
       case DevelopInputKind::DirectRgb:
       case DevelopInputKind::Raster:
         develop.cfa        = diag::PreviewCfaKind::DirectRgb;
@@ -217,7 +421,8 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
                                                                   prepared.CompileSource());
     develop.demosaic         = method == RawDemosaicMethod::NeuralEngine
                                    ? diag::PreviewDemosaicMethod::NeuralEngine
-                                   : diag::PreviewDemosaicMethod::Legacy;
+                               : method == RawDemosaicMethod::Lmmse ? diag::PreviewDemosaicMethod::Lmmse
+                                                                    : diag::PreviewDemosaicMethod::Legacy;
     develop.highlights_reconstruct =
         develop_node != nullptr && develop_node->Params().Params().highlights_reconstruct;
     develop.downsample_passes = prepared.downsample_passes;
@@ -255,6 +460,10 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
   if (request.curve_input_histogram.has_value()) {
     histogram.emplace(CurveInputHistogramRecord{request.curve_input_histogram->grade_id});
   }
+  std::optional<PipelinePointSampleRecord> point_sample;
+  if (request.pipeline_point_sample.has_value()) {
+    point_sample.emplace(PipelinePointSampleRecord::Of(*request.pipeline_point_sample));
+  }
   GraphValueId output_id;
   try {
     diag::PreviewCpuInterval encode(diag::PreviewCpuStage::Encode);
@@ -262,7 +471,9 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
                                        interactive ? TransientAllocationPolicy::SessionPacked
                                                    : TransientAllocationPolicy::ExactRelease,
                                        persistence, probe.has_value() ? &*probe : nullptr,
-                                       histogram.has_value() ? &*histogram : nullptr);
+                                       histogram.has_value() ? &*histogram : nullptr,
+                                       progress.Active() ? &progress : nullptr,
+                                       point_sample.has_value() ? &*point_sample : nullptr);
   } catch (...) {
     // PlanExecutor has already cancelled the render and reported the error.
     release_batch_resources_after_failure();
@@ -331,8 +542,35 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     if (histogram->recorded) {
       result.counts       = ReadCurveInputHistogramCounts(*render_device, histogram->grade_id);
       result.sample_count = histogram->sample_count;
+      if (histogram->map.has_value()) {
+        result.input_map = ReadCurveInputMap(*render_device, histogram->grade_id, *histogram->map);
+      }
     }
     request.curve_input_histogram->sink->PublishCurveInputHistogram(std::move(result));
+  };
+
+  // The point sample follows its photo frame. A plan without the requested Color Grade reports a
+  // failure, so the receiver knows that no sample of this request comes.
+  const auto publish_point_sample = [&]() {
+    if (!point_sample.has_value()) {
+      return;
+    }
+    auto&      sink    = *request.pipeline_point_sample->sink;
+    const auto failure = [&](std::string_view reason) {
+      return PipelinePointSampleFailure{point_sample->stage, point_sample->grade_id,
+                                        point_sample->u, point_sample->v, std::string(reason)};
+    };
+    if (!point_sample->recorded) {
+      sink.PublishPipelinePointSampleFailure(failure(kPipelinePointSampleGradeNotInPlan));
+      return;
+    }
+    auto sample =
+        PipelinePointSampleFromSums(*point_sample, ReadPipelinePointSampleSums(*render_device));
+    if (!sample.has_value()) {
+      sink.PublishPipelinePointSampleFailure(failure("no pixel of the square is in the image"));
+      return;
+    }
+    sink.PublishPipelinePointSample(std::move(*sample));
   };
 
   try {
@@ -352,6 +590,7 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
       finish_successful_session();
       const auto coverage = publish_probe();
       publish_histogram();
+      publish_point_sample();
       return {.pixels        = std::move(host),
               .geometry      = plan.geometry,
               .display       = display_config,
@@ -360,6 +599,7 @@ auto Renderer<Backend>::RenderImage(const PipelineGraphSnapshot&        snapshot
     finish_successful_session();
     const auto coverage = publish_probe();
     publish_histogram();
+    publish_point_sample();
     return {.pixels        = std::make_shared<ImageBuffer>(),
             .geometry      = plan.geometry,
             .display       = display_config,

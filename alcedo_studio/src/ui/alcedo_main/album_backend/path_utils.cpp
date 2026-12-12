@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 
@@ -82,6 +81,22 @@ auto InputToPath(const QString& raw) -> std::optional<std::filesystem::path> {
 #else
   return std::filesystem::path(trimmed.toStdString());
 #endif
+}
+
+auto MountPointDisplay(const std::filesystem::path& mount_point) -> QString {
+  if (mount_point.empty()) {
+    return {};
+  }
+  const auto normal = mount_point.lexically_normal();
+  // A drive (`E:\`) shows as `E:`.
+  if (!normal.root_name().empty() && normal.relative_path().empty()) {
+    return PathToQString(normal.root_name());
+  }
+  QString text = PathToQString(normal);
+  while (text.size() > 1 && (text.endsWith(QLatin1Char('/')) || text.endsWith(QLatin1Char('\\')))) {
+    text.chop(1);
+  }
+  return text;
 }
 
 auto FolderPathToDisplay(const std::filesystem::path& path) -> QString {

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Yurun Zi
-# SPDX-License-Identifier: GPL-3.0-only
-# Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+# SPDX-License-Identifier: Apache-2.0
 """Survey the ProfileToneCurve tags of a DCP folder against the ACES 2.0 SDR tone scale.
 
 Evidence script of docs/roadmap/alcedo_studio/raw-processing/dcp_profile_tone_curve_study.md.

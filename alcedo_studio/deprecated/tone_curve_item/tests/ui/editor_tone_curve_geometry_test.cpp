@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Phase 6B pure geometry tests for the tone-curve scene-graph editor. Verifies
 // plot padding, normalized↔widget mapping, hit testing, and scene-geometry

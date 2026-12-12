@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // editor.catalog and film.list through AutomationCommandRegistry::Dispatch, the path of every
 // socket request.
@@ -100,7 +99,8 @@ TEST(AutomationEditorCommandsTest, EditorCatalogListsEveryFieldInUiUnits) {
   const QJsonObject method = raw.value("properties").toArray().first().toObject();
   EXPECT_EQ(method.value("name").toString(), QStringLiteral("method"));
   EXPECT_EQ(method.value("type").toString(), QStringLiteral("option"));
-  EXPECT_EQ(method.value("options").toArray().size(), 3);
+  // Auto, Legacy, Neural, LMMSE.
+  EXPECT_EQ(method.value("options").toArray().size(), 4);
 }
 
 TEST(AutomationEditorCommandsTest, EditorCatalogRejectsUnknownParameter) {

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/export_service.hpp"
 
@@ -83,6 +82,22 @@ auto TemporaryExportPath(const std::filesystem::path& final_path, image_id_t ima
 
 }  // namespace
 
+auto ExportErrorRecord(bool source_missing, std::string_view failed_stage, std::string_view message)
+    -> ErrorRecord {
+  if (source_missing) {
+    return MakeErrorRecord(ErrorCategory::SourceFileMissing, std::string(message));
+  }
+  ErrorRecord record = ErrorRecordFromMessage(message);
+  if (record.category != ErrorCategory::Unclassified) {
+    return record;
+  }
+  const bool writes_output = failed_stage == "prepare-output" || failed_stage == "encode" ||
+                             failed_stage == "verify" || failed_stage == "commit";
+  return MakeErrorRecord(
+      writes_output ? ErrorCategory::FileWriteFailed : ErrorCategory::ExportFailed,
+      std::string(message));
+}
+
 void CommitExportFile(const std::filesystem::path& temporary_path,
                       const std::filesystem::path& final_path,
                       ExportCollisionPolicy        collision_policy) {
@@ -143,7 +158,7 @@ ExportService::ExportService(std::shared_ptr<SleeveServiceImpl>   sleeve_service
       pipeline_service_(std::move(pipeline_service)),
       executors_(kExportExecutorCount,
                  pipeline_service_ ? pipeline_service_->GetAcceleratorBackendPreference()
-                                   : AcceleratorBackendPreference::Auto,
+                                   : AcceleratorBackendPreference::TestDefault,
                  pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                  pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),
       render_scheduler_(executors_.Size()) {}
@@ -413,6 +428,8 @@ void ExportService::ExportAll(
 
       const bool export_ok      = result.success_;
       const bool source_missing = result.source_missing_;
+      std::string failure_message = export_ok ? std::string{} : result.message_;
+      std::string failed_stage    = export_ok ? std::string{} : result.failed_stage_;
 
       // Store result
       {
@@ -440,11 +457,15 @@ void ExportService::ExportAll(
               .task_finished_       = true,
               .task_success_        = export_ok,
               .task_source_missing_ = source_missing,
+              .task_failed_stage_   = std::move(failed_stage),
+              .task_message_        = std::move(failure_message),
           });
         } catch (...) {
         }
       }
       if (finished == queue_size) {
+        // The Vulkan exports of the queue kept their device memory for the next export (#1283).
+        executors_.ReleaseBindings();
         try {
           callback(results);
         } catch (...) {

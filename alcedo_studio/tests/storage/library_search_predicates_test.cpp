@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Storage S5 (#790): storage builds the library search predicate from the parsed request and
 // the project capabilities. The application gives domain values only; user text is a bound

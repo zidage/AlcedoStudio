@@ -46,6 +46,20 @@ Item {
     property string physicalUnit: recipeDefaults.print_unit
     property string dpiText: String(recipeDefaults.dpi)
 
+    // The AI Models page, from Manage of an item whose AI Denoise model is not installed.
+    signal aiModelsPageRequested()
+    // A refusal or a failure of Turn Off AI Denoise, for the snackbar of the window.
+    signal messageRequested(string message)
+
+    Connections {
+        target: appModules.exportAiDenoise
+        ignoreUnknownSignals: true
+        function onTurnOffFinished(result) {
+            if (result && result.message)
+                root.messageRequested(result.message)
+        }
+    }
+
     readonly property int queuePreviewLimit: 36
     readonly property int queueListMaxHeight: 180
     readonly property bool settingsValid: exportRecipe.ValidateOptions(root.recipeOptions()).valid
@@ -186,7 +200,16 @@ Item {
         return String(value)
     }
 
-    function exportStatusText(status) {
+    // The error record of a failed row (#1304): {category, scope, title, detail, retryPossible}.
+    function errorForRow(statusKey) {
+        const map = appModules.importExport.exportItemErrors
+        return statusKey && map && map[statusKey] ? map[statusKey] : ({})
+    }
+
+    function exportStatusText(status, statusKey) {
+        const record = root.errorForRow(statusKey)
+        if (record.title !== undefined && String(record.title).length > 0)
+            return String(record.title)
         switch (status) {
         case "running":
             return qsTr("Exporting")
@@ -209,6 +232,7 @@ Item {
             return appTheme.backgroundTaskFinishedColor
         case "failed":
         case "missing":
+        case "ai_denoise":
             return appTheme.backgroundTaskFailedColor
         default:
             return appTheme.textMutedColor
@@ -1204,6 +1228,7 @@ Item {
                                         }
 
                                         RowLayout {
+                                            Layout.fillWidth: true
                                             spacing: appTheme.spaceXs
                                             visible: !summaryRow
 
@@ -1215,10 +1240,66 @@ Item {
                                             }
 
                                             Label {
-                                                text: root.exportStatusText(itemStatus)
+                                                id: rowStatusLabel
+                                                readonly property string errorDetail: String(
+                                                    root.errorForRow(modelData.statusKey).detail || "")
+                                                Layout.fillWidth: true
+                                                text: root.exportStatusText(itemStatus,
+                                                                            modelData.statusKey)
+                                                wrapMode: Text.Wrap
                                                 color: root.exportStatusColor(itemStatus)
                                                 font.family: appTheme.uiFontFamily
                                                 font.pixelSize: appTheme.fontSizeCaption
+
+                                                HoverHandler {
+                                                    id: rowStatusHover
+                                                }
+
+                                                ToolTip.visible: rowStatusHover.hovered
+                                                                 && errorDetail.length > 0
+                                                ToolTip.text: errorDetail
+                                                ToolTip.delay: 500
+                                            }
+                                        }
+
+                                        // Turn Off AI Denoise of an item whose model run failed, and
+                                        // Manage for a missing model (AI Denoise plan, DN8).
+                                        RowLayout {
+                                            readonly property string errorCategory: String(
+                                                root.errorForRow(modelData.statusKey).category || "")
+                                            spacing: appTheme.spaceXs
+                                            visible: !summaryRow && itemStatus === "ai_denoise"
+
+                                            DialogActionButton {
+                                                objectName: "exportQueueManageAiModelsButton"
+                                                visible: parent.errorCategory
+                                                         === "ai_denoise_model_not_installed"
+                                                kind: "normal"
+                                                text: qsTr("Manage")
+                                                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceSm
+                                                buttonHeight: appTheme.iconButtonHitSizeCompact
+                                                buttonRadius: appTheme.controlRadiusSmall
+                                                font.pixelSize: appTheme.fontSizeCaption
+                                                onClicked: root.aiModelsPageRequested()
+                                            }
+
+                                            DialogActionButton {
+                                                objectName: "exportQueueTurnOffAiDenoiseButton"
+                                                kind: "normal"
+                                                enabled: root.controlsEnabled
+                                                         && appModules.exportAiDenoise.running !== true
+                                                text: qsTr("Turn Off AI Denoise")
+                                                buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceSm
+                                                buttonHeight: appTheme.iconButtonHitSizeCompact
+                                                buttonRadius: appTheme.controlRadiusSmall
+                                                font.pixelSize: appTheme.fontSizeCaption
+                                                onClicked: {
+                                                    const elementId = Number(String(modelData.statusKey).split(":")[0])
+                                                    const result = appModules.exportAiDenoise
+                                                                   .turnOffForExportItem(elementId)
+                                                    if (result && result.started !== true && result.message)
+                                                        root.messageRequested(result.message)
+                                                }
                                             }
                                         }
                                     }
@@ -1295,15 +1376,6 @@ Item {
                            : appTheme.backgroundTaskFinishedColor
             }
 
-            Label {
-                Layout.fillWidth: true
-                visible: appModules.importExport.exportErrorSummary.length > 0
-                text: appModules.importExport.exportErrorSummary
-                wrapMode: Text.WordWrap
-                color: appTheme.dangerColor
-                font.family: appTheme.dataFontFamily
-                font.pixelSize: appTheme.fontSizeCaption
-            }
         }
     }
 }

@@ -16,6 +16,9 @@ def_library(ExportIccProfileResolver
         "${ALCEDO_SRC_ROOT}/io/image/export_icc_profile_resolver.cpp"
     PUBLIC_DEPS
         opencv_core
+    PRIVATE_DEPS
+        ColorEncodingCatalog
+        lcms2::lcms2
 )
 
 if(APPLE)
@@ -44,7 +47,7 @@ def_library(ExifIfdTags
     SOURCES
         "${ALCEDO_INCLUDE_ROOT}/io/image/exif_ifd_tags.hpp"
         "${ALCEDO_SRC_ROOT}/io/image/exif_ifd_tags.cpp"
-    PRIVATE_DEPS Exiv2
+    PRIVATE_DEPS ImageFileMetadata
 )
 
 def_library(JpegExifApp1

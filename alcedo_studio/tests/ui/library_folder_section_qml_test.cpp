@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file library_folder_section_qml_test.cpp
 /// @brief The folder section of the Library view (issue #1009) in the production Main.qml.
@@ -178,11 +177,11 @@ class LibraryFolderSectionQmlTest : public ApplicationModuleHostTestFixture {
   void MountBoth() {
     ASSERT_TRUE(CreateTestProject(backend_));
     ASSERT_TRUE(backend_.mount_scans()->IsStarted());
-    Folders().MountFolder(0, QUrl::fromLocalFile(PathToQString(disk_ / "Trip")));
+    Folders().MountFolder(QUrl::fromLocalFile(PathToQString(disk_ / "Trip")));
     ASSERT_TRUE(WaitFor([this] {
       return RowNamed("RAW").has_value() && !backend_.mount_scans()->HasPendingScans();
     }));
-    Folders().MountFolder(0, QUrl::fromLocalFile(PathToQString(disk_ / "Day")));
+    Folders().MountFolder(QUrl::fromLocalFile(PathToQString(disk_ / "Day")));
     ASSERT_TRUE(WaitFor([this] {
       const auto trip = RowNamed("Trip");
       return RowNamed("Sub").has_value() && trip.has_value() && RowNamed("Notes").has_value() &&
