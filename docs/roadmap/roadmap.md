@@ -35,6 +35,9 @@
 
 ## Still Planned
 
+- [ ] Add Library photo stacks with filter-first matching, temporary covers, and separate stack
+      fragments in each Library group; see the
+      [Library Photo Stacking Plan](alcedo_studio/ui/library_photo_stacking_plan.md).
 - [ ] Add Project Maintenance below Background Tasks to scan and review duplicate, missing, and
       invalid project entries, then remove selected eligible entries after a verified backup; see
       the [Project Maintenance Plan](alcedo_studio/storage/project_maintenance_plan.md).
