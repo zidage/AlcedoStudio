@@ -79,26 +79,16 @@ target_compile_definitions(AiDenoiseLoaderTest PRIVATE
 gtest_discover_tests(AiDenoiseLoaderTest TEST_PREFIX "AiDenoiseLoaderTest.")
 alcedo_register_test_target(AiDenoiseLoaderTest core ci_core)
 
-# DN6, DN10: the model run in the CUDA, OpenCL, and Metal renderers (a test platform), and the
-# FP16 graph on the platform of the build (DirectML, Core ML) with a RAW file
-# (ALCEDO_AI_DENOISE_TEST_ASSETS).
-if(ALCEDO_CUDA_ENABLED OR ALCEDO_OPENCL_ENABLED OR ALCEDO_METAL_ENABLED)
+# DN6, DN10: the model run in the Vulkan renderer (a test platform), and the FP16 graph on the
+# platform of the build (DirectML or Core ML) with a RAW file (ALCEDO_AI_DENOISE_TEST_ASSETS).
+if(ALCEDO_VULKAN_ENABLED)
   add_executable(AiDenoiseRenderTest
     ${ALCEDO_TEST_ROOT}/ai_denoise/ai_denoise_render_test.cpp
   )
   target_include_directories(AiDenoiseRenderTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
   target_link_libraries(AiDenoiseRenderTest PRIVATE GTest::gtest_main EditInput EditPipeline
-    EditScope Image)
-  if(ALCEDO_CUDA_ENABLED)
-    target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeCuda EditRuntimeFilm)
-  endif()
-  if(ALCEDO_OPENCL_ENABLED)
-    target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeOpenCl RawProcessorOp
-      OpenClDemosaicNet OpenClProgramLibrary)
-  endif()
-  if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(AiDenoiseRenderTest PRIVATE EditRuntimeMetal)
-  endif()
+    EditScope EditRuntimeVulkanPasses Image)
+  add_dependencies(AiDenoiseRenderTest AlcedoVulkanKernels)
   target_compile_definitions(AiDenoiseRenderTest PRIVATE
     ALCEDO_AI_DENOISE_TEST_TEMP_ROOT="${CMAKE_SOURCE_DIR}/build/tmp/ai-denoise-render-test"
     ALCEDO_AI_DENOISE_TEST_RAW="${ALCEDO_TEST_ROOT}/resources/sample_images/raw/_DSC0726.ARW")

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Import classifies files by content into RAW and raster images and leaves no orphan rows
 // (library_search_and_project_size_plan.md, Phase S1; raster_image_input_plan.md, Phase R4).
@@ -14,7 +13,6 @@
 
 #include <chrono>
 #include <cstdint>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -41,6 +39,7 @@
 #include "sleeve/sleeve_filesystem.hpp"
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "storage/store/image/source_file_store.hpp"
+#include "support/jpeg_metadata_segments.hpp"
 #include "support/non_raw_import_files.hpp"
 #include "support/storage_invariants.hpp"
 #include "support/test_temp_directory.hpp"
@@ -187,7 +186,6 @@ class ImportProjectTest : public ::testing::Test {
   test::TestTempDirectory temp_dir_;
   void SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     db_path_     = temp_dir_ / "project.db";
     meta_path_   = temp_dir_ / "project.json";
     scratch_dir_ = temp_dir_ / "scratch";
@@ -518,13 +516,7 @@ TEST_F(ImportContentClassificationTest,
        ImportedJpegStoresDescriptionInDevelopInputAndRatingFromExif) {
   const auto jpeg = scratch_dir_ / "display_p3.jpg";
   std::filesystem::copy_file(RasterFixturePath("display_p3_icc_8bit.jpg"), jpeg);
-  {
-    // The vcpkg Exiv2 build has no XMP toolkit, so ratings come from EXIF.
-    auto exiv = Exiv2::ImageFactory::open(jpeg.string());
-    exiv->readMetadata();
-    exiv->exifData()["Exif.Image.Rating"] = static_cast<uint16_t>(4);
-    exiv->writeMetadata();
-  }
+  test_support::InsertJpegExifRating(jpeg, 4);
 
   ProjectService project(db_path_, meta_path_);
   const auto     outcome = ImportIntoCollection(project, {jpeg});

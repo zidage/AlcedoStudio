@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Check that project code does not use std::jthread or the std::stop_token family.
 
 Apple libc++ on the macOS CI target puts ``std::jthread``, ``std::stop_token``,

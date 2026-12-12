@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -17,6 +16,7 @@
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/executor_role.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/result_persistence.hpp"
 #include "image/image_buffer.hpp"
 #include "renderer/pipeline_scheduler.hpp"
@@ -243,6 +243,70 @@ TEST_F(PipelineFrameSinkTest, CurveInputHistogramRidesOnlyOnRendersOfTheWholeFra
   plain.pipeline_executor_                 = exec;
   plain.options_.render_desc_.render_type_ = RenderType::QUALITY_BASE_PREVIEW;
   EXPECT_FALSE(plain.MakeApplyRequest().curve_input_histogram.has_value());
+}
+
+// Issue #1457: the point of a pipeline point sample is UV over the edit frame, so only a render of
+// the whole edit frame carries it, by the rule of the curve input histogram.
+TEST_F(PipelineFrameSinkTest, PipelinePointSampleRidesOnlyOnRendersOfTheWholeFrame) {
+  class UnusedSampleSink final : public IPipelinePointSampleSink {
+   public:
+    void PublishPipelinePointSample(PipelinePointSample /*sample*/) override {}
+    void PublishPipelinePointSampleFailure(PipelinePointSampleFailure /*failure*/) override {}
+  };
+  auto          exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  MockFrameSink sink;
+  exec->AttachFrameSink(&sink);
+  const PipelinePointSampleRequest sample{PipelineSampleStage::GradeHlsInput,
+                                          NodeId{"grade.primary"}, 0.3f, 0.6f,
+                                          std::make_shared<UnusedSampleSink>()};
+  const ViewportRenderRegion       whole_frame{.x_                = 0,
+                                               .y_                = 0,
+                                               .scale_x_          = 1.0f,
+                                               .scale_y_          = 1.0f,
+                                               .reference_width_  = 6000,
+                                               .reference_height_ = 4000,
+                                               .target_width_     = 1200,
+                                               .target_height_    = 800};
+  const ViewportRenderRegion       region{.x_                = 1200,
+                                          .y_                = 600,
+                                          .scale_x_          = 0.25f,
+                                          .scale_y_          = 0.2f,
+                                          .reference_width_  = 6000,
+                                          .reference_height_ = 4000,
+                                          .target_width_     = 1800,
+                                          .target_height_    = 1200};
+  const auto request_of = [&](RenderType type, std::optional<ViewportRenderRegion> view) {
+    PipelineTask task;
+    task.pipeline_executor_                           = exec;
+    task.options_.render_desc_.render_type_           = type;
+    task.options_.render_desc_.use_viewport_region_   = view.has_value();
+    task.options_.render_desc_.viewport_region_       = view;
+    task.options_.render_desc_.pipeline_point_sample_ = sample;
+    return task.MakeApplyRequest().pipeline_point_sample;
+  };
+
+  EXPECT_EQ(request_of(RenderType::FAST_PREVIEW, whole_frame), sample);
+  EXPECT_EQ(request_of(RenderType::QUALITY_BASE_PREVIEW, std::nullopt), sample);
+  EXPECT_EQ(request_of(RenderType::DETAIL_ROI_PREVIEW, whole_frame), sample);
+  EXPECT_FALSE(request_of(RenderType::FAST_PREVIEW, region).has_value()) << "viewport region";
+  EXPECT_FALSE(request_of(RenderType::DETAIL_ROI_PREVIEW, region).has_value()) << "Detail patch";
+  EXPECT_FALSE(request_of(RenderType::THUMBNAIL, std::nullopt).has_value()) << "batch render";
+
+  // A render that only samples the point presents no frame, and it still samples.
+  for (const auto type : {RenderType::QUALITY_BASE_PREVIEW, RenderType::FAST_PREVIEW}) {
+    PipelineTask task;
+    task.pipeline_executor_                           = exec;
+    task.options_.render_desc_.render_type_           = type;
+    task.options_.render_desc_.use_viewport_region_   = type == RenderType::FAST_PREVIEW;
+    task.options_.render_desc_.viewport_region_       = whole_frame;
+    task.options_.render_desc_.pipeline_point_sample_ = sample;
+    EXPECT_EQ(task.MakeApplyRequest().sink, &sink) << "a presenting render";
+    task.options_.render_desc_.present_frame_ = false;
+    const auto request                        = task.MakeApplyRequest();
+    EXPECT_EQ(request.sink, nullptr);
+    EXPECT_FALSE(request.mask_coverage_probe.has_value());
+    EXPECT_EQ(request.pipeline_point_sample, sample);
+  }
 }
 
 TEST_F(PipelineFrameSinkTest, QualityBaseRequestDoesNotCarryViewportGeometry) {
@@ -525,7 +589,7 @@ TEST_F(PipelineFrameSinkTest, SetAcceleratorBackendPreservesFrameSink) {
   exec->AttachFrameSink(&sink);
   EXPECT_EQ(exec->GetFrameSink(), &sink);
 
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
   EXPECT_EQ(exec->GetFrameSink(), &sink);
 }
 
@@ -725,12 +789,12 @@ TEST_F(PipelineFrameSinkTest, SinkIsNotRestoredIfNeverDetached) {
 // is resolved on the executor and is never part of the persisted document.
 TEST_F(PipelineFrameSinkTest, AcceleratorPreferenceResolvesRuntimeBackend) {
   auto exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
-  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::Auto);
+  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::TestDefault);
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(),
-            ResolveAcceleratorBackend(AcceleratorBackendPreference::Auto));
+            ResolveAcceleratorBackend(AcceleratorBackendPreference::TestDefault));
 
-  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::CPU);
-  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::CPU);
+  exec->SetAcceleratorBackendPreference(AcceleratorBackendPreference::None);
+  EXPECT_EQ(exec->GetAcceleratorBackendPreference(), AcceleratorBackendPreference::None);
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(), GpuBackendKind::None);
 }
 

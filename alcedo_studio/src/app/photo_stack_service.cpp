@@ -1,6 +1,5 @@
 //  Copyright 2026 Alcedo Studio contributors
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/photo_stack_service.hpp"
 

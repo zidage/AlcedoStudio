@@ -41,6 +41,8 @@ Item {
     property bool focusOnPointerPress: true
     property string actionName: ""
     property string toolTipText: actionName
+    // A ShortcutRegistry command: the tooltip shows its key caps after the text (#1458).
+    property string toolTipCommandId: ""
     property url iconSrc: ""
     // Optional palette overrides when the parent shell uses a local theme mirror.
     property color iconColorDefault: appTheme.iconColor
@@ -232,7 +234,34 @@ Item {
         onClicked: control.clicked()
     }
 
-    ToolTip.visible: (hover.hovered || pressArea.containsMouse) && control.toolTipText.length > 0
+    readonly property bool _toolTipHovered: (hover.hovered || pressArea.containsMouse)
+                                            && control.toolTipText.length > 0
+
+    ToolTip.visible: control._toolTipHovered && control.toolTipCommandId.length === 0
     ToolTip.text: control.toolTipText
     ToolTip.delay: 400
+
+    // The tooltip of an action with a shortcut: the text and the key caps of the command.
+    ToolTip {
+        id: shortcutTip
+        visible: control._toolTipHovered && control.toolTipCommandId.length > 0
+        delay: 400
+        text: control.toolTipText
+        contentItem: Row {
+            spacing: appTheme.spaceSm
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: shortcutTip.text
+                color: shortcutTip.palette.toolTipText
+                font: shortcutTip.font
+            }
+
+            KeyCapCombo {
+                anchors.verticalCenter: parent.verticalCenter
+                commandId: control.toolTipCommandId
+                textColor: shortcutTip.palette.toolTipText
+            }
+        }
+    }
 }

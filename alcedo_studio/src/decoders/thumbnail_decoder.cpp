@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "decoders/thumbnail_decoder.hpp"
 
@@ -9,8 +8,10 @@
 #include <future>
 #include <memory>
 #include <opencv2/imgcodecs.hpp>
+#include <span>
 #include <utility>
 
+#include "image/file_metadata.hpp"
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 
@@ -34,9 +35,8 @@ void ThumbnailDecoder::Decode(std::vector<char> buffer, std::filesystem::path fi
   try {
     // Push the decoded image into the buffer queue
     std::shared_ptr<Image> img = std::make_shared<Image>(id, file_path, ImageType::DEFAULT);
-    img->exif_data_ = Exiv2::ImageFactory::open((Exiv2::byte*)buffer.data(), buffer.size());
-    img->exif_data_->readMetadata();
-    img->has_exif_ = !img->exif_data_->exifData().empty();
+    const auto metadata = ReadFileMetadata(std::as_bytes(std::span(buffer.data(), buffer.size())));
+    img->has_exif_      = metadata.has_value() && !metadata->exif.Empty();
 
     img->LoadThumbnailData({std::move(thumbnail)});
     result->push(img);

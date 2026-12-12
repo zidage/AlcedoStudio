@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -14,6 +13,7 @@
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/executor_role.hpp"
 #include "edit/runtime/mask_coverage_probe.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "io/image/export_color_profile_config.hpp"
 #include "type/type.hpp"
@@ -57,6 +57,10 @@ struct PipelineApplyRequest {
   /// sink of the request after the frame (issue #888). The caller sets it only for a render of
   /// the whole edit frame. Not part of any key: the photo output does not change.
   std::optional<CurveInputHistogramRequest>   curve_input_histogram;
+  /// Interactive only: also sample this point of this pipeline value and give the sample (or the
+  /// failure) to the sink of the request after the frame (issue #1457). The caller sets it only
+  /// for a render of the whole edit frame. Not part of any key: the photo output does not change.
+  std::optional<PipelinePointSampleRequest>   pipeline_point_sample;
   /// Receives the steps of a render that reads the RAW file or runs the AI Denoise model
   /// (AI Denoise plan, DN14); a render that reads only the caches reports nothing. Called on the
   /// render thread. Not part of any key.

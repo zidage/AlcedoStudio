@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -81,15 +80,21 @@ class AppTheme final : public QObject {
   Q_PROPERTY(int iconSourceSizeCompact READ iconSourceSizeCompact CONSTANT)
   Q_PROPERTY(int iconButtonHitSize READ iconButtonHitSize CONSTANT)
   Q_PROPERTY(int iconButtonHitSizeCompact READ iconButtonHitSizeCompact CONSTANT)
-  // Editor side-panel + scope geometry (Phase 4C comfort sizing). The preferred
+  // Editor side-panel + scope geometry (Phase 4C comfort sizing). The default
   // width unifies the adjustment stack and the History/Versions/Nodes expanded panel;
-  // min/max bound only the adjustment stack. Scope height covers the
-  // histogram/waveform slot. See src/ui/alcedo_main/DESIGN.md.
+  // both are drag-resizable down to the minimum and fold past it (#1401). The
+  // editorInspect* tokens size the Inspect cards of the left panel (#1379). See
+  // src/ui/alcedo_main/DESIGN.md.
   Q_PROPERTY(int editorSidePanelWidth READ editorSidePanelWidth CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMin READ editorSidePanelWidthMin CONSTANT)
   Q_PROPERTY(int editorSidePanelWidthMax READ editorSidePanelWidthMax CONSTANT)
-  Q_PROPERTY(int editorScopeHeight READ editorScopeHeight CONSTANT)
-  Q_PROPERTY(int editorScopeHeightMin READ editorScopeHeightMin CONSTANT)
+  Q_PROPERTY(int editorSidePanelFoldDistance READ editorSidePanelFoldDistance CONSTANT)
+  Q_PROPERTY(int editorInspectHeaderHeight READ editorInspectHeaderHeight CONSTANT)
+  Q_PROPERTY(int editorInspectScopeHeight READ editorInspectScopeHeight CONSTANT)
+  Q_PROPERTY(int editorInspectNavigatorHeightMax READ editorInspectNavigatorHeightMax CONSTANT)
+  Q_PROPERTY(int editorInspectPhotoStripHeight READ editorInspectPhotoStripHeight CONSTANT)
+  Q_PROPERTY(int editorInspectJumpButtonSize READ editorInspectJumpButtonSize CONSTANT)
+  Q_PROPERTY(int editorInspectJumpHideDistance READ editorInspectJumpHideDistance CONSTANT)
   Q_PROPERTY(int editorAdjustmentHeaderMinHeight READ editorAdjustmentHeaderMinHeight CONSTANT)
   // Viewport render alert (ViewportRenderAlert.qml, #1056): text column width, button height,
   // detail lines before the detail scrolls, and the colors over the blurred viewport.
@@ -290,6 +295,11 @@ class AppTheme final : public QObject {
   Q_PROPERTY(qreal plotHistogramEdgeOpacity READ plotHistogramEdgeOpacity CONSTANT)
   Q_PROPERTY(qreal plotCurveHitRadius READ plotCurveHitRadius CONSTANT)
   Q_PROPERTY(qreal plotChannelMarkSize READ plotChannelMarkSize CONSTANT)
+  // Selective Color hue map and swatches (EY4, #1460): DESIGN.md "Selective Color section".
+  Q_PROPERTY(int hlsHueMapCurveHeight READ hlsHueMapCurveHeight CONSTANT)
+  Q_PROPERTY(int hlsHueMapStripHeight READ hlsHueMapStripHeight CONSTANT)
+  Q_PROPERTY(qreal hlsHueMapShareFillOpacity READ hlsHueMapShareFillOpacity CONSTANT)
+  Q_PROPERTY(int hlsSwatchSize READ hlsSwatchSize CONSTANT)
   // Nodes graph canvas and node-card geometry. Colors follow the active theme;
   // sizes are logical px. See DESIGN.md "Nodes panel and graph nodes".
   Q_PROPERTY(QColor graphCanvasColor READ graphCanvasColor NOTIFY ThemeChanged)
@@ -455,8 +465,13 @@ class AppTheme final : public QObject {
   auto        editorSidePanelWidth() const -> int;
   auto        editorSidePanelWidthMin() const -> int;
   auto        editorSidePanelWidthMax() const -> int;
-  auto        editorScopeHeight() const -> int;
-  auto        editorScopeHeightMin() const -> int;
+  auto        editorSidePanelFoldDistance() const -> int;
+  auto        editorInspectHeaderHeight() const -> int;
+  auto        editorInspectScopeHeight() const -> int;
+  auto        editorInspectNavigatorHeightMax() const -> int;
+  auto        editorInspectPhotoStripHeight() const -> int;
+  auto        editorInspectJumpButtonSize() const -> int;
+  auto        editorInspectJumpHideDistance() const -> int;
   auto        editorAdjustmentHeaderMinHeight() const -> int;
   auto        viewportAlertWidth() const -> int;
   auto        viewportAlertButtonHeight() const -> int;
@@ -603,6 +618,10 @@ class AppTheme final : public QObject {
   auto plotHistogramEdgeOpacity() const -> qreal;
   auto plotCurveHitRadius() const -> qreal;
   auto plotChannelMarkSize() const -> qreal;
+  auto hlsHueMapCurveHeight() const -> int;
+  auto hlsHueMapStripHeight() const -> int;
+  auto hlsHueMapShareFillOpacity() const -> qreal;
+  auto hlsSwatchSize() const -> int;
   auto graphCanvasColor() const -> QColor;
   auto graphEdgeColor() const -> QColor;
   auto graphCandidateEdgeColor() const -> QColor;

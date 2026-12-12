@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // AI Denoise integration plan, DN8: the switch written into the stored history of an image that
 // the editor does not hold (Turn Off AI Denoise of an export queue item).

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <qfontdatabase.h>
 #include <QApplication>
@@ -1354,8 +1353,6 @@ class AlbumWidget final : public QWidget {
 }  // namespace alcedo
 
 int main(int argc, char** argv) {
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
-
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
       Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 

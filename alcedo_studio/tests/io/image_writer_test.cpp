@@ -1,13 +1,11 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "io/image/image_writer.hpp"
 
 #include <OpenImageIO/imageio.h>
 #include <gtest/gtest.h>
 
-#include <exiv2/exiv2.hpp>
 #if defined(ALCEDO_HAS_ULTRAHDR)
 #include <ultrahdr_api.h>
 #endif
@@ -21,6 +19,7 @@
 #include <opencv2/imgcodecs.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "alcedo_version.hpp"
@@ -41,7 +40,6 @@ class ImageWriterTests : public ::testing::Test {
   void                  SetUp() override {
     temp_dir_ = std::filesystem::temp_directory_path() / "alcedo_image_writer_test";
     std::filesystem::create_directories(temp_dir_);
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
   }
 
   void TearDown() override {
@@ -68,7 +66,7 @@ auto ReadFileBytes(const std::filesystem::path& path) -> std::vector<uint8_t> {
 }
 
 /// JPEG metadata is written and verified via OIIO, matching the production
-/// ImageWriter write path (Exiv2 MemIo open/write SEHs on MSVC).
+/// ImageWriter write path.
 
 void WriteTestJpeg(const std::filesystem::path& path, const std::vector<uint8_t>& rgb, int width,
                    int height) {
@@ -84,9 +82,7 @@ void WriteTestJpeg(const std::filesystem::path& path, const std::vector<uint8_t>
 }
 
 /// Prefer a real camera JPEG from the sample tree when present. Orientation is
-/// forced upright by ImageWriter::ForceUprightOrientation on the OIIO write path;
-/// we do not stamp EXIF via Exiv2::ExifParser::encode (Invalid key '' on this
-/// toolchain for freshly constructed ExifData).
+/// forced upright by ImageWriter::ForceUprightOrientation on the OIIO write path.
 void WriteJpegWithOrientation(const std::filesystem::path& path, uint16_t /*orientation*/) {
   const auto sample = std::filesystem::path(TEST_IMG_PATH) / "jpeg" / "tile_tests" / "test_img.jpg";
   if (std::filesystem::exists(sample)) {
@@ -621,7 +617,7 @@ TEST_F(ImageWriterTests, ExportWritesCurrentRatingMetadata) {
   ASSERT_GT(std::filesystem::file_size(dst_path), 0u);
 
   // Production APP1 rewrite stamps Rating (0x4746); verify by parsing the segment
-  // the same way viewers do, without Exiv2 MemIo (SEH on this toolchain).
+  // the same way viewers do.
   EXPECT_EQ(ReadExifRatingFromApp1(dst_path), 4) << DumpOiioAttrSummary(dst_path);
 }
 
@@ -765,6 +761,83 @@ TEST_F(ImageWriterTests, ExportedJpegIccToneCurveMatchesRec709Encoding) {
       }
     }
   }
+}
+
+// Each encoding space is valid with each EOTF (ALDRT plan, section 2.4); a pair with no bundled
+// file embeds the built profile of its pair.
+TEST_F(ImageWriterTests, ExportedJpegEmbedsTheProfileOfAPairWithNoBundledFile) {
+  const auto src_path = temp_dir_ / "pair_source.jpg";
+  WriteTestJpeg(src_path, {32, 64, 96, 96, 64, 32}, 2, 1);
+
+  for (const auto [space, eotf] :
+       {std::pair{ColorUtils::ColorSpace::REC2020, ColorUtils::EOTF::SRGB_PIECEWISE},
+        std::pair{ColorUtils::ColorSpace::P3_D65, ColorUtils::EOTF::GAMMA_2_6},
+        std::pair{ColorUtils::ColorSpace::REC709, ColorUtils::EOTF::GAMMA_1_8}}) {
+    const std::string label =
+        ColorUtils::ColorSpaceToString(space) + "_" + ColorUtils::EOTFToString(eotf);
+    const auto          dst_path = temp_dir_ / (label + ".jpg");
+    cv::Mat             rgba32f(1, 2, CV_32FC4, cv::Scalar(0.2f, 0.4f, 0.6f, 1.0f));
+    auto                image_data = std::make_shared<ImageBuffer>(rgba32f.clone());
+    ExportFormatOptions options;
+    options.format_      = ImageFormatType::JPEG;
+    options.export_path_ = dst_path;
+    ASSERT_NO_THROW(ImageWriter::WriteImageToPath(src_path, image_data, options,
+                                                  ExportColorProfileConfig{space, eotf, 100.0f}))
+        << label;
+
+    const auto icc = ReadOiioIccProfile(dst_path);
+    ASSERT_FALSE(icc.empty()) << label;
+    const auto curve = icc_tone_curve_test::ReadIccToneCurve(icc, "gTRC");
+    ASSERT_TRUE(curve.has_value()) << label;
+    for (const double code : {0.05, 0.18, 0.5, 0.75, 1.0}) {
+      EXPECT_NEAR(curve->Evaluate(code),
+                  CeDecode(static_cast<int>(eotf), static_cast<float>(code)), 5e-4)
+          << label << " code value " << code;
+    }
+  }
+}
+
+TEST_F(ImageWriterTests, UltraHdrBaseImageProfileHasTheSrgbCurveOfItsPixels) {
+#if !defined(ALCEDO_HAS_ULTRAHDR)
+  GTEST_SKIP() << "Ultra HDR support is not enabled in this build.";
+#else
+  // The base image is encoded with the sRGB curve (UHDR_CT_SRGB), so its profile declares that
+  // curve, with the primaries of the export, for each encoding space.
+  const auto src_path = temp_dir_ / "ultra_hdr_base_source.jpg";
+  WriteTestJpeg(src_path, std::vector<uint8_t>(8 * 8 * 3, 96), 8, 8);
+  cv::Mat rgba32f(8, 8, CV_32FC4, cv::Scalar(0.05f, 0.04f, 0.03f, 1.0f));
+  auto    image_data = std::make_shared<ImageBuffer>(std::move(rgba32f));
+
+  using ColorUtils::ColorSpace;
+  using ColorUtils::EOTF;
+  for (const auto [space, eotf] :
+       {std::pair{ColorSpace::REC709, EOTF::ST2084}, std::pair{ColorSpace::REC709, EOTF::HLG},
+        std::pair{ColorSpace::P3_D65, EOTF::ST2084}, std::pair{ColorSpace::P3_D65, EOTF::HLG},
+        std::pair{ColorSpace::REC2020, EOTF::ST2084}, std::pair{ColorSpace::REC2020, EOTF::HLG}}) {
+    const std::string label =
+        ColorUtils::ColorSpaceToString(space) + "_" + ColorUtils::EOTFToString(eotf);
+    ExportFormatOptions options;
+    options.format_          = ImageFormatType::JPEG;
+    options.export_path_     = temp_dir_ / ("ultra_hdr_base_" + label + ".jpg");
+    options.hdr_export_mode_ = ExportFormatOptions::HDR_EXPORT_MODE::ULTRA_HDR;
+    ASSERT_NO_THROW(ImageWriter::WriteImageToPath(src_path, image_data, options,
+                                                  ExportColorProfileConfig{space, eotf, 1000.0f}))
+        << label;
+
+    const std::vector<uint8_t> bytes = ReadFileBytes(options.export_path_);
+    ASSERT_FALSE(bytes.empty()) << label;
+    EXPECT_EQ(is_uhdr_image(const_cast<uint8_t*>(bytes.data()), static_cast<int>(bytes.size())), 1)
+        << label;
+    const auto icc = ReadOiioIccProfile(options.export_path_);
+    ASSERT_FALSE(icc.empty()) << label;
+    const auto curve = icc_tone_curve_test::ReadIccToneCurve(icc, "gTRC");
+    ASSERT_TRUE(curve.has_value()) << label;
+    for (const double code : {0.02, 0.05, 0.18, 0.5, 1.0}) {
+      EXPECT_NEAR(curve->Evaluate(code), CeSrgbDecode(static_cast<float>(code)), 5e-4)
+          << label << " code value " << code;
+    }
+  }
+#endif
 }
 
 TEST_F(ImageWriterTests, RecipeCanOmitMetadataAndIccFromTiff) {
@@ -953,7 +1026,7 @@ TEST_F(ImageWriterTests, PngAndExrExportsCopySourceGpsWhenLocationIsIncluded) {
 }
 
 // OIIO writes no GPS IFD into TIFF files (and its reader reports none), so the TIFF export adds
-// the GPS IFD itself; Exiv2 reads it back.
+// the GPS IFD itself; ReadExifGpsTags reads it back.
 TEST_F(ImageWriterTests, TiffExportWritesSourceGpsIfd) {
   const auto src_path = temp_dir_ / "gps_tiff_source.jpg";
   const auto dst_path = temp_dir_ / "gps_exported.tif";

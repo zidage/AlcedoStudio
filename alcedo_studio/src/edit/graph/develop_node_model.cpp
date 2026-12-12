@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/graph/develop_node_model.hpp"
 
@@ -233,8 +232,7 @@ void DevelopParamsModel::ApplyRawDecodeUpdate(DevelopRawDecodeUpdate update) {
 void DevelopParamsModel::ApplyColorTemperatureUpdate(DevelopColorTemperatureUpdate update) {
   MutateWithDirtyFields([update = std::move(update)](DevelopPayload& payload) mutable {
     if (payload.input.has_value()) {
-      throw std::logic_error(
-          "Develop: a raster image has no RAW white balance; use the Color Grade white balance");
+      throw std::logic_error(std::string(kRasterRawWhiteBalanceError));
     }
     bool changed = false;
     if (update.wb_mode.has_value() && payload.wb_mode != *update.wb_mode) {

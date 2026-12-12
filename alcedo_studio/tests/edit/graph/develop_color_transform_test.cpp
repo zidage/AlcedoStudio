@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/graph/develop_color_transform.hpp"
 
@@ -414,6 +413,135 @@ TEST(GpuDagModelGraph, DevelopColorTransformSolvesDaylightCctWhenAnalogBalanceIs
   EXPECT_GT(with_analog.transform.resolved_cct, 4800.0f);
   EXPECT_LT(with_analog.transform.resolved_cct, 6200.0f);
   EXPECT_LT(std::abs(with_analog.transform.resolved_tint), 40.0f);
+}
+
+// ── White balance eyedropper solve (#1458) ──────────────────────────────────
+
+/// The dual-illuminant payload with a bound DCP of other matrices and forward matrices, so the
+/// solve runs the DNG profile path of the render.
+auto DcpPayload() -> DevelopPayload {
+  DngColorProfile tables;
+  tables.name = "Eyedropper DCP";
+  DcpCameraProfile profile;
+  profile.unique_camera_model    = "Test Camera E2";
+  profile.profile_name           = "Eyedropper DCP";
+  profile.color_matrix_1         = {1.31, -0.42, 0.06, -0.51, 1.38, 0.17, -0.09, 0.21, 0.74};
+  profile.color_matrix_2         = {0.97, -0.28, -0.07, -0.44, 1.26, 0.21, -0.06, 0.16, 0.63};
+  profile.forward_matrices_valid = true;
+  profile.forward_matrix_1       = {0.61, 0.24, 0.11, 0.27, 0.81, -0.08, 0.04, -0.13, 0.92};
+  profile.forward_matrix_2       = {0.66, 0.19, 0.12, 0.29, 0.77, -0.06, 0.03, -0.09, 0.89};
+  profile.color_matrix_1_cct     = 2856.0;
+  profile.color_matrix_2_cct     = 6504.0;
+  profile.tables                 = MakeDngColorProfile(std::move(tables));
+
+  auto payload                   = DualIlluminantPayload();
+  payload.camera_profile_file =
+      MakeDevelopCameraProfileFile(MakeDcpCameraProfile(std::move(profile)));
+  return payload;
+}
+
+struct KnownWhite {
+  double cct  = 0.0;
+  double tint = 0.0;
+};
+
+/// Lights inside the white balance ranges.
+constexpr std::array<KnownWhite, 3> kKnownWhites{{{3200.0, -12.0}, {5000.0, 8.0}, {7500.0, 25.0}}};
+
+/// Camera RGB of a grey point under @p white: the color matrix of the render at that temperature
+/// applied to the XYZ of the white.
+auto CameraRgbOfWhite(DevelopPayload payload, const KnownWhite& white) -> std::array<double, 3> {
+  payload.wb_mode     = "custom";
+  payload.custom_cct  = static_cast<float>(white.cct);
+  payload.custom_tint = static_cast<float>(white.tint);
+  const auto resolved = ResolveDevelopColorTransform(payload);
+  EXPECT_TRUE(resolved.ok);
+  std::array<double, 9> camera_to_xyz{};
+  for (std::size_t i = 0; i < 9; ++i) {
+    camera_to_xyz[i] = resolved.transform.camera_to_xyz[i];
+  }
+  const auto                  xyz_to_camera = Invert3x3(camera_to_xyz);
+  const auto                  xy = WhiteBalanceTemperatureTintToXy(white.cct, white.tint);
+  const std::array<double, 3> xyz{xy[0] / xy[1], 1.0, (1.0 - xy[0] - xy[1]) / xy[1]};
+  std::array<double, 3>       rgb{};
+  for (std::size_t r = 0; r < 3; ++r) {
+    rgb[r] = xyz_to_camera[r * 3] * xyz[0] + xyz_to_camera[r * 3 + 1] * xyz[1] +
+             xyz_to_camera[r * 3 + 2] * xyz[2];
+  }
+  return rgb;
+}
+
+TEST(GpuDagModelGraph, SolveForAsShotNeutralEqualsAsShotTemperatureAndTint) {
+  for (auto payload : {DualIlluminantPayload(), DcpPayload()}) {
+    payload.wb_mode = "as_shot";
+    SolveDevelopAsShotWhiteBalance(payload);
+    const auto& neutral = payload.camera_profile.as_shot_neutral;
+    const auto  solved  = SolveDevelopWhiteBalanceForCameraNeutral(payload, neutral);
+    ASSERT_TRUE(solved.has_value());
+    EXPECT_FLOAT_EQ(static_cast<float>(solved->cct), payload.as_shot_cct);
+    EXPECT_FLOAT_EQ(static_cast<float>(solved->tint), payload.as_shot_tint);
+
+    // Only the channel ratios count: the sample of a brighter grey gives the same white.
+    const auto brighter = SolveDevelopWhiteBalanceForCameraNeutral(
+        payload, {neutral[0] * 3.5, neutral[1] * 3.5, neutral[2] * 3.5});
+    ASSERT_TRUE(brighter.has_value());
+    EXPECT_NEAR(brighter->cct, solved->cct, 1.0e-3);
+    EXPECT_NEAR(brighter->tint, solved->tint, 1.0e-3);
+  }
+}
+
+TEST(GpuDagModelGraph, SolvedWhiteBalanceMapsTheSampledCameraRgbToEqualAp1Channels) {
+  for (const auto& base : {DualIlluminantPayload(), DcpPayload()}) {
+    for (const auto& white : kKnownWhites) {
+      const auto sample = CameraRgbOfWhite(base, white);
+      ASSERT_TRUE(sample[0] > 0.0 && sample[1] > 0.0 && sample[2] > 0.0);
+      const auto solved = SolveDevelopWhiteBalanceForCameraNeutral(base, sample);
+      ASSERT_TRUE(solved.has_value());
+      // The solve finds the light of the grey point.
+      EXPECT_NEAR(solved->cct, white.cct, 1.0) << "dcp " << base.camera_profile_file.has_value();
+      EXPECT_NEAR(solved->tint, white.tint, 0.1) << "dcp " << base.camera_profile_file.has_value();
+
+      auto custom         = base;
+      custom.wb_mode      = "custom";
+      custom.custom_cct   = static_cast<float>(solved->cct);
+      custom.custom_tint  = static_cast<float>(solved->tint);
+      const auto resolved = ResolveDevelopColorTransform(custom);
+      ASSERT_TRUE(resolved.ok);
+      const auto&           m = resolved.transform.camera_to_ap1;
+      std::array<double, 3> ap1{};
+      for (std::size_t r = 0; r < 3; ++r) {
+        ap1[r] = m[r * 3] * sample[0] + m[r * 3 + 1] * sample[1] + m[r * 3 + 2] * sample[2];
+      }
+      const double mean = (ap1[0] + ap1[1] + ap1[2]) / 3.0;
+      ASSERT_GT(mean, 0.0);
+      for (const double channel : ap1) {
+        EXPECT_NEAR(channel / mean, 1.0, 1.0e-3)
+            << "white " << white.cct << " K, tint " << white.tint << ", dcp "
+            << base.camera_profile_file.has_value();
+      }
+    }
+  }
+}
+
+TEST(GpuDagModelGraph, SolveReturnsNoValueForNeutralWithoutRoot) {
+  // Camera to XYZ with Y = G - R: a sample with R above G has no white of positive luminance at
+  // any temperature of the scan.
+  auto payload                                  = DualIlluminantPayload();
+  payload.camera_profile.forward_matrices_valid = false;
+  payload.camera_profile.color_matrix_1         = {1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+  payload.camera_profile.color_matrix_2         = payload.camera_profile.color_matrix_1;
+  EXPECT_FALSE(SolveDevelopWhiteBalanceForCameraNeutral(payload, {1.0, 0.5, 1.0}).has_value());
+
+  // A sample that is not a usable neutral is refused before the solve.
+  const auto usable = DualIlluminantPayload();
+  EXPECT_FALSE(SolveDevelopWhiteBalanceForCameraNeutral(usable, {0.0, 1.0, 0.6}).has_value());
+  EXPECT_FALSE(SolveDevelopWhiteBalanceForCameraNeutral(usable, {0.4, -1.0, 0.6}).has_value());
+  EXPECT_FALSE(SolveDevelopWhiteBalanceForCameraNeutral(
+                   usable, {std::numeric_limits<double>::quiet_NaN(), 1.0, 0.6})
+                   .has_value());
+  EXPECT_FALSE(SolveDevelopWhiteBalanceForCameraNeutral(
+                   usable, {std::numeric_limits<double>::infinity(), 1.0, 0.6})
+                   .has_value());
 }
 
 }  // namespace

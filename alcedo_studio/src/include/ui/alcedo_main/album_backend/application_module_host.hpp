@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -36,6 +35,7 @@ class QQmlEngine;
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_render_scheduler_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_viewport_placeholder.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/export_ai_denoise_control.hpp"
 #include "ui/alcedo_main/album_backend/export_queue.hpp"
 #include "ui/alcedo_main/album_backend/export_recipe_builder.hpp"
@@ -57,6 +57,7 @@ class QQmlEngine;
 #include "ui/alcedo_main/album_backend/preset_controller.hpp"
 #include "ui/alcedo_main/album_backend/preset_preview_controller.hpp"
 #include "ui/alcedo_main/album_backend/project_launch_coordinator.hpp"
+#include "ui/alcedo_main/album_backend/project_maintenance_controller.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/raw_import_look_settings_model.hpp"
 #include "ui/alcedo_main/album_backend/search_controller.hpp"
@@ -80,7 +81,10 @@ class ApplicationModuleHost final : public QObject {
   Q_PROPERTY(ImportExportHandler* importExport READ import_export CONSTANT)
   Q_PROPERTY(NikonHeRecoveryController* nikonHeRecovery READ nikon_he_recovery CONSTANT)
   Q_PROPERTY(BackgroundTaskController* backgroundTasks READ background_tasks CONSTANT)
+  Q_PROPERTY(ProjectMaintenanceController* maintenance READ maintenance CONSTANT)
   Q_PROPERTY(InteractionPolicyController* interactionPolicy READ interaction_policy CONSTANT)
+  /// The error records of the backend and the backend error dialog (#1299).
+  Q_PROPERTY(ErrorRecordService* errorRecords READ error_records CONSTANT)
   /// Turn-taking control between the user and an automation agent in the GUI session.
   Q_PROPERTY(AgentControlOwner* agentControl READ agent_control CONSTANT)
   Q_PROPERTY(ModelDownloadController* modelDownload READ model_download CONSTANT)
@@ -164,8 +168,11 @@ class ApplicationModuleHost final : public QObject {
     std::function<alcedo::PresetLibraryServiceOptions()>  preset_library_options;
   };
 
+  /// @param mount_watcher The mode of the mount directory watcher (MountWatcherMode). Only the
+  ///        headless host passes kOff (`--mount-watcher off`).
   explicit ApplicationModuleHost(QObject* parent = nullptr, LifecycleObserver observer = {},
-                                 PackageServiceFactories package_services = {});
+                                 PackageServiceFactories package_services = {},
+                                 MountWatcherMode        mount_watcher    = MountWatcherMode::kOn);
   ~ApplicationModuleHost() override;
 
   // Typed accessors (C++ / tests).
@@ -181,9 +188,11 @@ class ApplicationModuleHost final : public QObject {
   [[nodiscard]] auto nikon_he_recovery() -> NikonHeRecoveryController* {
     return nikon_he_recovery_.get();
   }
+  [[nodiscard]] auto error_records() -> ErrorRecordService* { return error_records_.get(); }
   [[nodiscard]] auto background_tasks() -> BackgroundTaskController* {
     return background_tasks_.get();
   }
+  [[nodiscard]] auto maintenance() -> ProjectMaintenanceController* { return maintenance_.get(); }
   [[nodiscard]] auto interaction_policy() -> InteractionPolicyController* {
     return interaction_policy_.get();
   }
@@ -277,8 +286,8 @@ class ApplicationModuleHost final : public QObject {
   /// Safe to call once per engine; the engine takes ownership of the provider.
   void AttachQmlEngine(QQmlEngine* engine);
 
-  /// The comparison view, the LUT previews (Windows display ICC plan, W5), and the thumbnails of
-  /// the grid, the filmstrip, and the search results (W6) convert to the display destination of
+  /// The LUT previews (Windows display ICC plan, W5) and the thumbnails of the grid, the
+  /// filmstrip, and the search results (W6) convert to the display destination of
   /// @p window, the main window. Call once after the QML root loads.
   void               AttachDisplayWindow(QWindow* window);
 
@@ -309,6 +318,7 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<alcedo::PresetLibraryService>        preset_library_;
   std::unique_ptr<alcedo::CameraProfileLibraryService> camera_profiles_;
   std::unique_ptr<ProjectModule>                       project_;
+  std::unique_ptr<ErrorRecordService>                  error_records_;
   std::unique_ptr<LibraryModule>                       library_;
   std::unique_ptr<FolderController>                    folders_;
   std::unique_ptr<ImageController>                     images_;
@@ -349,6 +359,8 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<LogFolderController>                 log_folder_;
   std::unique_ptr<ProjectLaunchCoordinator>            project_launch_;
   std::unique_ptr<ApplicationCloseCoordinator>         application_close_;
+  std::unique_ptr<ProjectMaintenanceService>           maintenance_service_;
+  std::unique_ptr<ProjectMaintenanceController>        maintenance_;
   std::unique_ptr<LibraryMutationOperations>           library_mutations_;
   // Holds the mount service and the import service of the project while a scan runs, so it
   // stops before the project closes and is destroyed before the modules above.

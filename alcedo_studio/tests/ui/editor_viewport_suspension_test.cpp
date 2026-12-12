@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_viewport_suspension_test.cpp
 /// @brief A minimized editor window suspends its viewport. Frames that finish
@@ -22,7 +21,6 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
@@ -40,21 +38,10 @@ constexpr auto          kFailFastLimit = 1s;
 class EditorViewportSuspensionTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    // Shared targets (CUDA/OpenCL) are the path that maps a write target.
-    SetActiveEditorBackend(EditorBackend::Cuda);
     viewport_ = std::make_unique<EditorViewportItem>();
     viewport_->setImageIdentity(kImageIdentity);
     viewport_->setSessionEpoch(kSessionEpoch);
     // Stands in for EditorViewportRenderer::synchronize() on a shown window.
-    viewport_->resumePresentation();
-    queue().SetConsumerAvailable(true);
-  }
-
-  void SelectOpenClViewport() {
-    SetActiveEditorBackend(EditorBackend::OpenCl);
-    viewport_ = std::make_unique<EditorViewportItem>();
-    viewport_->setImageIdentity(kImageIdentity);
-    viewport_->setSessionEpoch(kSessionEpoch);
     viewport_->resumePresentation();
     queue().SetConsumerAvailable(true);
   }
@@ -68,9 +55,8 @@ class EditorViewportSuspensionTest : public ::testing::Test {
     const auto prepared = queue().PrepareWrite(width, height, kSessionEpoch, kImageIdentity);
     EXPECT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = 0x1000;
     native.writable_resource = 0x2000;
     EXPECT_TRUE(queue().PublishCreatedSlot(prepared.slot_index, width, height, native,
@@ -79,112 +65,20 @@ class EditorViewportSuspensionTest : public ::testing::Test {
   }
 
   // Runs one presenter-side frame (bind, EnsureSize, map) on a pipeline worker
-  // thread, as the CUDA/OpenCL presenters do.
+  // thread, as the Vulkan presenter does. A suspended viewport refuses the map
+  // before it touches the target.
   auto MapOnWorker(int width, int height) -> std::future<FrameWriteMapping> {
     return std::async(std::launch::async, [this, width, height] {
       FramePreviewMetadata metadata{};
       metadata.frame_role = FrameRole::QualityBase;
       sink().BindFrameSubmission({metadata, FramePresentationMode::ViewportTransformed});
       sink().EnsureSize(width, height);
-      return sink().MapResourceForWrite(FrameMemoryDomain::CudaDevice);
+      return sink().MapResourceForWrite(FrameMemoryDomain::VulkanDevice);
     });
   }
 
   std::unique_ptr<EditorViewportItem> viewport_;
 };
-
-#if defined(__linux__) && defined(HAVE_OPENCL)
-TEST_F(EditorViewportSuspensionTest, RejectsCpuBackendAndUsesOpenClByDefault) {
-  EXPECT_FALSE(ParseEditorBackendToken("cpu").has_value());
-  EXPECT_FALSE(ParseEditorBackendToken("CPU").has_value());
-  EXPECT_EQ(DefaultEditorBackendForPlatform(), EditorBackend::OpenCl);
-}
-
-TEST_F(EditorViewportSuspensionTest, HostReadbackRetainsPixelsGeometryAndDisplayEncoding) {
-  SelectOpenClViewport();
-  FrameCompletionSubmission submission;
-  submission.metadata.image_identity          = kImageIdentity;
-  submission.metadata.session_epoch           = kSessionEpoch;
-  submission.metadata.presentation_request_id = 7;
-  submission.metadata.frame_role              = FrameRole::QualityBase;
-  submission.geometry.render_extent           = {2, 2};
-  submission.geometry.full_reference_extent   = {2, 2};
-  sink().BindFrameSubmission(submission);
-  sink().EnsureSize(2, 2);
-  auto mapping = sink().MapResourceForWrite(FrameMemoryDomain::OpenClDevice);
-  ASSERT_TRUE(static_cast<bool>(mapping));
-  EXPECT_EQ(mapping.memory_domain, FrameMemoryDomain::HostVisible);
-  EXPECT_EQ(mapping.target_type, FrameWriteTargetType::LinearBuffer);
-  std::fill_n(static_cast<float*>(mapping.data), 16, 0.25f);
-  sink().UnmapResource();
-  FinalDisplayFrameView display;
-  display.display_config.peak_luminance = 250.0f;
-  sink().SubmitFinalDisplayFrame(display);
-  sink().NotifyFrameReady(submission);
-  EXPECT_TRUE(sink().HasPendingImportedFrame());
-  auto frames = sink().DrainPendingHostFrames(kSessionEpoch, kImageIdentity);
-  ASSERT_EQ(frames.size(), 1u);
-  EXPECT_EQ(frames[0].preview_metadata.presentation_request_id, 7u);
-  EXPECT_EQ(frames[0].geometry.render_extent, submission.geometry.render_extent);
-  EXPECT_FLOAT_EQ(frames[0].display_config.peak_luminance, 250.0f);
-  EXPECT_FLOAT_EQ(static_cast<const float*>(frames[0].pixels.get())[15], 0.25f);
-  EXPECT_FALSE(sink().HasPendingImportedFrame());
-  EXPECT_EQ(queue().DiagnosticsSnapshot().live_target_count, 0u);
-}
-
-TEST_F(EditorViewportSuspensionTest, HostReadbackDropsOldImageFramesAndRefusesSuspendedViewport) {
-  SelectOpenClViewport();
-  FrameCompletionSubmission submission;
-  submission.metadata.image_identity          = kImageIdentity;
-  submission.metadata.session_epoch           = kSessionEpoch;
-  submission.metadata.presentation_request_id = 8;
-  sink().BindFrameSubmission(submission);
-  sink().EnsureSize(2, 2);
-  ASSERT_TRUE(static_cast<bool>(sink().MapResourceForWrite(FrameMemoryDomain::OpenClDevice)));
-  sink().UnmapResource();
-  viewport_->setSessionEpoch(kSessionEpoch + 1);
-  viewport_->setImageIdentity(kImageIdentity + 1);
-  sink().NotifyFrameReady(submission);
-  EXPECT_FALSE(sink().HasPendingImportedFrame());
-  EXPECT_EQ(sink().submitted_frame_count(), 0u);
-  EXPECT_TRUE(sink().DrainPendingHostFrames(kSessionEpoch + 1, kImageIdentity + 1).empty());
-  viewport_->suspendPresentation();
-  const auto mapping = sink().MapResourceForWrite(FrameMemoryDomain::OpenClDevice);
-  EXPECT_FALSE(static_cast<bool>(mapping));
-  EXPECT_TRUE(mapping.presentation_suspended);
-}
-
-TEST_F(EditorViewportSuspensionTest, CoverageHostReadbackPreservesIdentityAndClearOrdering) {
-  SelectOpenClViewport();
-  auto*                    coverage = viewport_->maskCoverageSink();
-  MaskCoveragePresentation presentation;
-  presentation.identity               = {9, kSessionEpoch, kImageIdentity};
-  presentation.geometry.render_extent = {2, 2};
-  auto mapping = coverage->MapCoverageTarget(presentation, 2, 2, FrameMemoryDomain::OpenClDevice);
-  ASSERT_TRUE(static_cast<bool>(mapping));
-  EXPECT_EQ(mapping.memory_domain, FrameMemoryDomain::HostVisible);
-  std::fill_n(static_cast<float*>(mapping.data), 16, 0.5f);
-  coverage->UnmapCoverageTarget();
-  EXPECT_EQ(coverage->PublishCoverage(), MaskCoveragePublication::Published);
-  ASSERT_TRUE(coverage->HasPendingHostCoverage());
-  auto frame = coverage->TakePendingHostCoverage(kSessionEpoch, kImageIdentity);
-  ASSERT_TRUE(frame.has_value());
-  EXPECT_EQ(frame->presentation.identity.request_id, 9u);
-  EXPECT_FLOAT_EQ(static_cast<const float*>(frame->frame.pixels.get())[0], 0.5f);
-  mapping = coverage->MapCoverageTarget(presentation, 2, 2, FrameMemoryDomain::OpenClDevice);
-  ASSERT_TRUE(static_cast<bool>(mapping));
-  coverage->UnmapCoverageTarget();
-  EXPECT_EQ(coverage->PublishCoverage(), MaskCoveragePublication::Published);
-  coverage->ClearCoverage();
-  EXPECT_FALSE(coverage->HasPendingHostCoverage());
-  EXPECT_EQ(coverage->ClearedThrough(), coverage->PublishedCount());
-  mapping = coverage->MapCoverageTarget(presentation, 2, 2, FrameMemoryDomain::OpenClDevice);
-  ASSERT_TRUE(static_cast<bool>(mapping));
-  coverage->UnmapCoverageTarget();
-  viewport_->setSessionEpoch(kSessionEpoch + 1);
-  EXPECT_EQ(coverage->PublishCoverage(), MaskCoveragePublication::DiscardedForImageChange);
-}
-#endif
 
 TEST_F(EditorViewportSuspensionTest, MinimizedViewportRefusesFramesAtOnceAndResumesWritable) {
   const int slot = PublishTarget(64, 48);

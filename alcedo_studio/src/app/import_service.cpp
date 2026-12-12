@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/import_service.hpp"
 
@@ -35,6 +34,39 @@
 #include "utils/logging/log.hpp"
 
 namespace alcedo {
+
+auto ImportFilesFailedRecord(const ImportLogSnapshot& snapshot) -> std::optional<ErrorRecord> {
+  std::vector<const ImportLogEntry*> errors;
+  for (const auto& entry : snapshot.metadata_failed_) {
+    switch (entry.error_code_) {
+      case ImportErrorCode::UNSUPPORTED_FORMAT:
+      case ImportErrorCode::EXCLUDED_TYPE:
+      case ImportErrorCode::CANCELED:
+      case ImportErrorCode::UNSUPPORTED_NIKON_HE_RAW:
+        break;
+      default:
+        errors.push_back(&entry);
+        break;
+    }
+  }
+  if (errors.empty()) {
+    return std::nullopt;
+  }
+  std::string detail = std::to_string(errors.size()) + " file(s) cannot be imported:";
+  for (std::size_t index = 0; index < errors.size(); ++index) {
+    if (index == kImportFilesFailedDetailLimit) {
+      detail += "\n... and " + std::to_string(errors.size() - index) + " more";
+      break;
+    }
+    const auto&         entry = *errors[index];
+    const std::u8string path  = entry.source_path_.generic_u8string();
+    detail += "\n" + std::string(path.begin(), path.end());
+    if (!entry.error_message_.empty()) {
+      detail += ": " + entry.error_message_;
+    }
+  }
+  return MakeErrorRecord(ErrorCategory::ImportFilesFailed, std::move(detail));
+}
 namespace {
 
 auto IsRootImportDestination(const image_path_t& dest) -> bool {

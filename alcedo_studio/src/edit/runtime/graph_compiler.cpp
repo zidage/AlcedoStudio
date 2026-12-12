@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/graph_compiler.hpp"
 
@@ -58,9 +57,10 @@ auto EstimateDevelopTransientBytes(const DevelopCompileSource& source) -> std::s
     return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) +
            PlaneBytes(pixels, 12) + stats + pad;
   }
-  // Bayer / Neural-on-Bayer: U16 CFA + F32 CFA + 5 RCD planes + merge-or-HLR RGB.
-  // Merge and HLR are exclusive; both are 12 bytes/pixel.
-  return cfa_u16 + cfa_f32 + 5 * PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) + stats + pad;
+  // Bayer: the larger of the two Bayer methods, Neural Engine with HLR: U16 CFA + F32 CFA + the
+  // RGBA canvas + HLR RGB. LMMSE holds less: the CFA code, the difference words (a quarter of a
+  // plane), and the three planes of HLR.
+  return cfa_u16 + cfa_f32 + PlaneBytes(pixels, 16) + PlaneBytes(pixels, 12) + stats + pad;
 }
 
 auto EstimatePeakTransientBytes(const DevelopCompileSource& source) -> std::size_t {

@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -23,27 +22,14 @@
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo {
-#if defined(HAVE_CUDA) || defined(HAVE_METAL) || defined(HAVE_OPENCL)
-// Renderer<Backend> is defined in backend headers that pull in CUDA / OpenCL / Metal device
-// types; this header is included by app and UI code that must not see them. The members below
-// hold renderers only through shared_ptr, and pipeline_executor.cpp includes every definition.
+#ifdef HAVE_VULKAN
+// Renderer<Backend> is defined in backend headers that pull in Vulkan device types; this header is
+// included by app and UI code that must not see them. The members below hold renderers only
+// through shared_ptr, and pipeline_executor.cpp includes every definition.
 template <class Backend>
 class Renderer;
-#endif
-#ifdef HAVE_CUDA
-class CudaBackend;
-using CudaRenderer        = Renderer<CudaBackend>;
-using CudaProductRenderer = CudaRenderer;
-#endif
-#ifdef HAVE_METAL
-class MetalBackend;
-using MetalRenderer        = Renderer<MetalBackend>;
-using MetalProductRenderer = MetalRenderer;
-#endif
-#ifdef HAVE_OPENCL
-class OpenClBackend;
-using OpenClRenderer        = Renderer<OpenClBackend>;
-using OpenClProductRenderer = OpenClRenderer;
+class VulkanBackend;
+using VulkanRenderer = Renderer<VulkanBackend>;
 #endif
 
 /**
@@ -68,7 +54,7 @@ class PipelineExecutor {
   bool                         serves_interactive_           = false;
   bool                         serves_batch_                 = false;
 
-  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::Auto;
+  AcceleratorBackendPreference accelerator_preference_       = AcceleratorBackendPreference::TestDefault;
   GpuBackendKind               resolved_accelerator_backend_ = GpuBackendKind::None;
 
   IFrameSink*                  frame_sink_                   = nullptr;
@@ -88,14 +74,8 @@ class PipelineExecutor {
     std::shared_ptr<RendererType> interactive;
     std::shared_ptr<RendererType> batch;
   };
-#ifdef HAVE_CUDA
-  RoleRenderers<CudaRenderer> cuda_renderers_;
-#endif
-#ifdef HAVE_METAL
-  RoleRenderers<MetalRenderer> metal_renderers_;
-#endif
-#ifdef HAVE_OPENCL
-  RoleRenderers<OpenClRenderer> opencl_renderers_;
+#ifdef HAVE_VULKAN
+  RoleRenderers<VulkanRenderer> vulkan_renderers_;
 #endif
 
   /// Shared body of Apply and ApplyImage: the renderer of the resolved backend and request role.
@@ -243,29 +223,12 @@ class PipelineExecutor {
    */
   [[nodiscard]] auto DeviceResourceBytes() const -> std::size_t;
 
-#ifdef HAVE_CUDA
-  [[nodiscard]] auto DebugCudaRenderer() -> CudaRenderer* {
-    return cuda_renderers_.interactive.get();
+#ifdef HAVE_VULKAN
+  [[nodiscard]] auto DebugVulkanRenderer() -> VulkanRenderer* {
+    return vulkan_renderers_.interactive.get();
   }
-  [[nodiscard]] auto DebugCudaProductRenderer() -> CudaRenderer* { return DebugCudaRenderer(); }
-  [[nodiscard]] auto DebugCudaBatchRenderer() -> CudaRenderer* {
-    return cuda_renderers_.batch.get();
-  }
-#endif
-#ifdef HAVE_METAL
-  [[nodiscard]] auto DebugMetalRenderer() -> MetalRenderer* {
-    return metal_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugMetalBatchRenderer() -> MetalRenderer* {
-    return metal_renderers_.batch.get();
-  }
-#endif
-#ifdef HAVE_OPENCL
-  [[nodiscard]] auto DebugOpenClRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.interactive.get();
-  }
-  [[nodiscard]] auto DebugOpenClBatchRenderer() -> OpenClRenderer* {
-    return opencl_renderers_.batch.get();
+  [[nodiscard]] auto DebugVulkanBatchRenderer() -> VulkanRenderer* {
+    return vulkan_renderers_.batch.get();
   }
 #endif
 };
