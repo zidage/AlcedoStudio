@@ -30,6 +30,7 @@
 #include "dng_profile_test_support.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
 #include "edit/graph/develop_node_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/raw_input_loader.hpp"
 #include "edit/runtime/display_to_ap1_math.h"
@@ -347,6 +348,36 @@ TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSample) {
     std::printf("geometry %s: host against Vulkan, largest %.3g\n",
                 bicubic ? "bicubic" : "bilinear", static_cast<double>(largest));
     EXPECT_LT(largest, kHostGeometryTolerance);
+  }
+}
+
+TEST_F(VulkanGeometryColorTest, RotatedPreviewRendersFullSourceAndAppliedCropRendersCropFrame) {
+  auto document = CreateDefaultPipelineDocument();
+  gpu_dag_test::EnsureTestCameraProfile(document);
+  document.Geometry().SetCropRect({0.25F, 0.25F, 0.50F, 0.50F});
+  document.Geometry().SetRotationDegrees(90.0F);
+  const auto input  = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(64, 48),
+                                                    gpu_dag_test::FullSensor(64, 48));
+  const auto source = MakeGeometrySource(64, 48);
+
+  for (const auto use :
+       {DocumentGeometryUse::RotatedUncroppedSource, DocumentGeometryUse::ApplyCropAndRotation}) {
+    const bool  editing_crop = use == DocumentGeometryUse::RotatedUncroppedSource;
+    const char* view         = editing_crop ? "Rotated preview" : "Applied crop";
+    SCOPED_TRACE(view);
+    const auto    extent = editing_crop ? Extent2D{48, 64} : Extent2D{32, 24};
+    RenderRequest request;
+    request.document_geometry = use;
+    const auto plan           = GraphCompiler::Compile(document, input.CompileSource(), request);
+    ASSERT_EQ(plan.geometry.render_extent, extent);
+
+    const auto pixels = RenderGeometry(plan, input, document, source);
+    ASSERT_EQ(pixels.size(), static_cast<std::size_t>(extent.width) * extent.height * 4U);
+    ExpectFinite(view, pixels);
+    ExpectInRange(view, pixels, 0.0F, 1.0F);
+    // The source's green ramp increases downwards. After the turn it decreases across each row.
+    const auto row = static_cast<std::size_t>(extent.height / 2) * extent.width * 4U;
+    EXPECT_GT(pixels[row + 1] - pixels[row + (extent.width - 1) * 4U + 1], 0.5F);
   }
 }
 

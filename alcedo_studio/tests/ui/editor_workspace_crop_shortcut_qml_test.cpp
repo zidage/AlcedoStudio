@@ -1,10 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QPointF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
@@ -136,11 +136,16 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, EnterKeysCommitNumericInputAndReturnF
     ASSERT_EQ(session->active_adjustment_panel(), geometry);
     EXPECT_NE(window->activeFocusItem(), numeric_input);
 
-    viewport->forceActiveFocus();
+    numeric_input->forceActiveFocus();
+    ASSERT_EQ(window->activeFocusItem(), numeric_input);
+    const auto canvas_center =
+        viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() / 2)).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvas_center);
     ASSERT_EQ(window->activeFocusItem(), viewport);
     ASSERT_EQ(workspace->property("cropEditShortcutScope").toString(), crop_scope);
     QTest::keyClick(window, key, modifiers);
     ASSERT_TRUE(QTest::qWaitFor([&] { return session->active_adjustment_panel() == tone; }, 2000));
+    EXPECT_TRUE(workspace->property("cropEditShortcutScope").toString().isEmpty());
     EXPECT_EQ(accepted.size(), 1);
     EXPECT_EQ(entered.size(), 1);
     EXPECT_EQ(settled.size(), 1);

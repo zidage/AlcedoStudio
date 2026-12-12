@@ -12,6 +12,7 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <memory>
+#include <utility>
 
 namespace alcedo::ui {
 namespace {
@@ -381,6 +382,25 @@ TEST_F(ShortcutRegistryTest, CropShortcutScopeYieldsToTextInputAndMaskEditing) {
   EXPECT_TRUE(resolve(true, false, &settings_capture).isEmpty());
   EXPECT_TRUE(resolve(true, false, nullptr).isEmpty());
   EXPECT_EQ(resolve(true, false, &viewport), crop_command);
+}
+
+TEST_F(ShortcutRegistryTest, CropBindingsRespectEditorRatingProbeAndEyedropperKeys) {
+  const QString crop_command = QStringLiteral("test.cropCommand");
+  ShortcutBindingSpec binding;
+  binding.id    = crop_command;
+  binding.scope = QLatin1String(shortcut_scope::kEditorCropEdit);
+  auto registry = MakeRegistry();
+  registry->Register(binding);
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+
+  for (const auto& [key, command] :
+       {std::pair{Qt::Key_1, shortcut_id::kEditorRate1},
+        std::pair{Qt::Key_P, shortcut_id::kEditorPinColorSample},
+        std::pair{Qt::Key_W, shortcut_id::kEditorWhiteBalanceEyedropper}}) {
+    const auto result = registry->validateCandidate(crop_command, key, Qt::NoModifier, kKeyChord);
+    EXPECT_EQ(result.value(QStringLiteral("conflictingCommandId")).toString(),
+              QLatin1String(command));
+  }
 }
 
 TEST_F(ShortcutRegistryTest, CropShortcutScopeLeavesExistingBindingsUnchanged) {
