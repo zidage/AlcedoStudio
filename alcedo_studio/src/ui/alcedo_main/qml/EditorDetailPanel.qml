@@ -97,6 +97,7 @@ Item {
                 height: width
                 active: root.panelActive && viewSection.expanded
                 source: "EditorDetailView.qml"
+                // The view binds its viewport when the session arrives here, after creation.
                 onLoaded: {
                     item.theme = Qt.binding(function () { return root.theme })
                     item.editorSession = Qt.binding(function () { return root.editorSession })

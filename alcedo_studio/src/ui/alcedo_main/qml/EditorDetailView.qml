@@ -66,17 +66,32 @@ Item {
         value: root.shown && root.visible
     }
 
-    Component.onCompleted: {
-        if (root.inspector)
-            root.inspector.bindViewport(detailViewport)
-    }
-    Component.onDestruction: {
+    // The inspector that holds the viewport as its target. The session can arrive after the view
+    // completes (a Loader sets it after creation), so the binding follows the inspector.
+    property var boundInspector: null
+
+    function releaseViewport() {
+        if (!root.boundInspector)
+            return
         // The region closes and the target goes before the viewport does.
+        root.boundInspector.unbindViewport(detailViewport)
+        root.boundInspector.shown = false
+        root.boundInspector = null
+    }
+
+    function syncViewportBinding() {
+        if (root.boundInspector === root.inspector)
+            return
+        root.releaseViewport()
         if (root.inspector) {
-            root.inspector.unbindViewport(detailViewport)
-            root.inspector.shown = false
+            root.boundInspector = root.inspector
+            root.inspector.bindViewport(detailViewport)
         }
     }
+
+    onInspectorChanged: root.syncViewportBinding()
+    Component.onCompleted: root.syncViewportBinding()
+    Component.onDestruction: root.releaseViewport()
 
     Rectangle {
         id: well

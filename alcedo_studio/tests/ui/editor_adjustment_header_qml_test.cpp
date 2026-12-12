@@ -30,7 +30,10 @@
 
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
+#include "ui/alcedo_main/album_backend/editor_detail_inspector.hpp"
+#include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
+#include "ui/editor_rhi/editor_viewport_item.hpp"
 
 namespace alcedo::ui::test {
 namespace {
@@ -173,6 +176,8 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
   Q_PROPERTY(QString editorToolPanelPage MEMBER tool_panel_page_ NOTIFY toolPanelPageChanged)
   // Whether the editor has an image.
   Q_PROPERTY(bool hasImage MEMBER has_image_ NOTIFY hasImageChanged)
+  // The region owner of the Detail page (#1490); null in most tests.
+  Q_PROPERTY(QObject* detailInspector MEMBER detail_inspector_ CONSTANT)
 
  public:
   explicit HeaderSession(QObject* mask_creation = nullptr) : mask_creation_(mask_creation) {
@@ -257,6 +262,11 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
   QString     panel_                  = QStringLiteral("tone");
   int         submit_count_          = 0;
   QObject*    mask_creation_          = nullptr;
+
+ public:
+  QObject*    detail_inspector_       = nullptr;
+
+ private:
   QString     panel_before_mask_edit_ = QStringLiteral("tone");
   bool        mask_edit_was_active_   = false;
   bool        mask_panel_transition_  = false;
@@ -471,7 +481,10 @@ void ProcessEvents(int ms) {
 
 void RegisterQmlTypesOnce() {
   static std::once_flag once;
-  std::call_once(once, [] { RegisterEditorAdjustmentQmlTypes(); });
+  std::call_once(once, [] {
+    RegisterEditorAdjustmentQmlTypes();
+    alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+  });
 }
 
 class StackHarness {
@@ -1367,6 +1380,39 @@ TEST(EditorAdjustmentHeaderQmlTest, EditSelectedAiMaskOnLockedGradeOpensWithoutP
   EXPECT_EQ(ai_mask_tool.openSelectedCount(), 1);
   EXPECT_TRUE(ai_mask_tool.openedNodeIds().isEmpty());
   EXPECT_EQ(nodes.insertCount(), 0);
+}
+
+// #1490: the Detail page loads its view only while it shows. The Loader gives the view its
+// session after creation, and the view must still bind its viewport as the target of the
+// inspector; leaving the page releases the target.
+TEST(EditorAdjustmentHeaderQmlTest, DetailPageBindsItsViewportOnlyWhileItShows) {
+  auto                  registry = std::make_shared<PresentationRegistry>();
+  EditorDetailInspector inspector({.registry = registry});
+  HeaderSession         session;
+  session.detail_inspector_ = &inspector;
+  FakeNodeController nodes;
+  StackHarness       harness(&session, &nodes, 320);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  EXPECT_EQ(inspector.target_id(), 0U);
+
+  QMetaObject::invokeMethod(harness.root(), "selectPanel", Q_ARG(QVariant, QStringLiteral("detail")));
+  ProcessEvents(30);
+  EXPECT_EQ(session.activeAdjustmentPanel(), QStringLiteral("detail"));
+  ASSERT_NE(inspector.target_id(), 0U);
+  EXPECT_TRUE(registry->Contains(inspector.target_id()));
+  EXPECT_TRUE(inspector.shown());
+  auto* view = harness.find(QStringLiteral("editorDetailViewport"));
+  ASSERT_NE(view, nullptr);
+  EXPECT_TRUE(view->property("standaloneDetail").toBool());
+  EXPECT_GT(inspector.pane_size().width(), 0.0);
+  EXPECT_DOUBLE_EQ(inspector.pane_size().width(), inspector.pane_size().height());
+
+  const auto target = inspector.target_id();
+  QMetaObject::invokeMethod(harness.root(), "selectPanel", Q_ARG(QVariant, QStringLiteral("tone")));
+  ProcessEvents(30);
+  EXPECT_EQ(inspector.target_id(), 0U);
+  EXPECT_FALSE(registry->Contains(target));
+  EXPECT_FALSE(inspector.shown());
 }
 
 }  // namespace
