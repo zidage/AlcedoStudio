@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -73,7 +74,9 @@ TEST(GpuDagModelGraph, DefaultPrimaryGradeContainsOrderedSceneAdjustments) {
       &type_ids::ColorWheel(),
       &type_ids::Lmt(),
       &type_ids::GradeSharpen(),
+      &type_ids::GradeClarity(),
   };
+  static_assert(std::size(expected) == kColorGradeAdjustmentTypeCount);
   for (std::size_t i = 0; i < kColorGradeAdjustmentTypeCount; ++i) {
     EXPECT_EQ(grade->AdjustmentAt(i).Type(), *expected[i]) << i;
   }

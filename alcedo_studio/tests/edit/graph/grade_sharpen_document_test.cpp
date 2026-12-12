@@ -72,7 +72,8 @@ TEST(GpuDagModelGraph, NeutralGradeSharpenLeavesTheGradeJsonAsWrittenBeforeIt) {
   const auto json     = document.PrimaryGrade()->ToJson();
   // The JSON has the 13 types of a Grade written before Grade Sharpen.
   EXPECT_EQ(CountType(json, type_ids::GradeSharpen()), 0);
-  EXPECT_EQ(json.at("adjustments").size(), kColorGradeAdjustmentTypeCount - 1);
+  EXPECT_EQ(json.at("adjustments").size(),
+            kColorGradeAdjustmentTypeCount - ColorGradeSuppliedAdjustmentTypes().size());
 
   const auto restored = ColorGradeNodeModel::FromJson(json);
   ASSERT_NE(GradeSharpenOf(*restored), nullptr);

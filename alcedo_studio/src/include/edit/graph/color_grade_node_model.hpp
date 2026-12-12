@@ -31,12 +31,13 @@ namespace alcedo {
  *
  * Adjustment list order is user data. GraphCompiler must not reorder Models.
  * Mask list order is display order only. Clarity, Sharpen, Halation, and Film Grain
- * are DRT/Post-owned and are rejected here; Grade Sharpen (#1492) is the Sharpen of the Grade.
+ * are DRT/Post-owned and are rejected here; Grade Sharpen (#1492) and Grade Clarity (#1493) are
+ * the Sharpen and the Clarity of the Grade.
  * This node has a scene-image input only.
  *
  * JSON: @ref ToJson leaves out a neutral Model of @ref ColorGradeSuppliedAdjustmentTypes that has
  * its deterministic instance ID, and @ref FromJson supplies each missing one, so a Grade written
- * before Grade Sharpen keeps its bytes (root id, history replay).
+ * before Grade Sharpen and Grade Clarity keeps its bytes (root id, history replay).
  */
 class ColorGradeNodeModel final : public INodeModel {
  public:

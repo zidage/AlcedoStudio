@@ -88,9 +88,10 @@ class GradeExecutor {
    * @param histogram When not null, also record the curve input histogram of this Grade
    *        (RecordCurveInputHistogram), also for a zero-mix Grade. Null records nothing.
    *        When the Local Laplacian stage runs, the histogram reads its output before the
-   *        mix; otherwise, when the Detail stage (Grade Sharpen) runs, it evaluates the Basic
-   *        Tone adjustments on the Detail output before the mix; otherwise on the Grade input.
-   *        A zero-mix Grade runs neither stage, so its histogram leaves out Grade Sharpen,
+   *        mix; otherwise, when the Detail stage (Grade Clarity, Grade Sharpen) runs, it evaluates
+   *        the Basic Tone adjustments on the Detail output before the mix; otherwise on the Grade
+   *        input.
+   *        A zero-mix Grade runs neither stage, so its histogram leaves out the Detail stage,
    *        Shadows, and Highlights.
    * @param point_sample When not null, also record the pipeline point sample of this Grade
    *        (Ops::RecordPointSample, issue #1457), also for an aliased Grade. The caller passes
@@ -150,8 +151,9 @@ class GradeExecutor {
     const bool sample_after_local_tone = hls_sample && local_tone_feeds_curve;
     const bool reads_local_tone_output_before_mix =
         histogram_after_local_tone || sample_after_local_tone;
-    // The Detail stage (Grade Sharpen, #1492) runs first and feeds Basic Tone, so without the Local
-    // Laplacian stage the histogram and the HLS input sample read its output before the mix.
+    // The Detail stage (Grade Clarity, #1493, then Grade Sharpen, #1492) runs first and feeds Basic
+    // Tone, so without the Local Laplacian stage the histogram and the HLS input sample read its
+    // output before the mix.
     const std::size_t detail_op_count =
         schedule.alias_to_input ? 0 : LeadingDetailOpCount(schedule);
     const bool detail_feeds_curve             = detail_op_count > 0 && !local_tone_feeds_curve;
@@ -296,8 +298,8 @@ class GradeExecutor {
   }
 
  private:
-  /// Number of neighborhood ops at the front of @p schedule: the Detail stage (Grade Sharpen),
-  /// which compiles before Basic Tone (ColorGradeCompileOrder).
+  /// Number of neighborhood ops at the front of @p schedule: the Detail stage (Grade Clarity and
+  /// Grade Sharpen), which compiles before Basic Tone (ColorGradeCompileOrder).
   static auto LeadingDetailOpCount(const GradeSchedule& schedule) -> std::size_t {
     std::size_t count = 0;
     while (count < schedule.ops.size() &&
