@@ -101,15 +101,18 @@ struct VulkanNeighborOps {
    *        @p mask_id is set.
    *
    * `clarity_signal` writes the detail signal of @p src into a plane, `local_tone_pyr_down` builds
-   * its Gaussian pyramid, and for each reference value `clarity_remap_down` and
-   * `local_tone_pyr_down` build the pyramid of the remap correction, which `clarity_accumulate`
-   * adds to the two band levels. `local_tone_collapse` and `clarity_expand` bring the correction
-   * to level 1, and `clarity_apply` reads only its own pixel of @p src, so @p dst may be @p src.
+   * its Gaussian pyramid, and `clarity_range` finds the range of its band level. Each pass of
+   * four reference values (RGBA32F planes) runs `clarity_remap_down`, which remaps the signal
+   * once and filters it to level 2 in shared memory, `clarity_down` up to level band + 2, and
+   * `clarity_accumulate`, which adds the Laplacians to both band levels. A pass whose reference
+   * values no texel of the band reads does nothing, which leaves the result the same.
+   * `local_tone_collapse` and `clarity_expand` bring the correction to level 1, and
+   * `clarity_apply` reads only its own pixel of @p src, so @p dst may be @p src.
    *
    * The planes come from the transient arena: about 8 bytes for each pixel (12 when the band is
-   * level 0). They are free when the call returns: a SessionPacked arena rewinds, and an
-   * ExactRelease arena waits for the recorded work and frees their slabs. Records into the open
-   * recording.
+   * level 1, 16 at level 0). They are free when the call returns: a SessionPacked arena rewinds,
+   * and an ExactRelease arena waits for the recorded work and frees their slabs. Records into the
+   * open recording.
    *
    * @throws std::invalid_argument For a behavior other than Clarity or a scale that is not
    *         positive and finite, before a command.

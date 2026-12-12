@@ -802,6 +802,27 @@ TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheHostEvaluation) {
   ExpectNeighborhoodEqualsTheHost("grade clarity -100, scale 4, uniform weight",
                                   GradeClarityParams(-100.0F, 4.0F, 0.0F, 40.0F, kWidth, kHeight),
                                   run, kWidth, kHeight);
+  // Within about half a stop of middle gray one of the seven passes reaches a texel; the others are
+  // skipped and add nothing, as in the host evaluation of every reference value. Scale 8 is band 2.
+  std::vector<float> narrow(static_cast<std::size_t>(kWidth) * kHeight * 4);
+  for (std::uint32_t y = 0; y < kHeight; ++y) {
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      // ACEScc of 0.18 is 0.4136; one stop is 1 / 17.52.
+      const float code = 0.4136F + 0.02F * std::sin(0.4F * static_cast<float>(x)) +
+                         0.012F * std::cos(0.27F * static_cast<float>(y));
+      const auto index  = (static_cast<std::size_t>(y) * kWidth + x) * 4;
+      narrow[index]     = code;
+      narrow[index + 1] = code + 0.004F;
+      narrow[index + 2] = code - 0.006F;
+      narrow[index + 3] = 1.0F;
+    }
+  }
+  run.source             = &narrow;
+  const auto narrow_plan = GradeClarityParams(100.0F, 8.0F, 100.0F, 75.0F, kWidth, kHeight);
+  EXPECT_EQ(MakeClarityPyramidPlan(narrow_plan).band_level, 2);
+  EXPECT_EQ(MakeClarityPyramidPlan(narrow_plan).sample_count, 28);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +100, band 2, narrow range", narrow_plan, run,
+                                  kWidth, kHeight);
   // The upper levels of the band are a few texels of a small image.
   constexpr std::uint32_t kSmallWidth  = 37;
   constexpr std::uint32_t kSmallHeight = 29;

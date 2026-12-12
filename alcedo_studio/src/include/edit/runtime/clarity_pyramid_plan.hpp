@@ -14,6 +14,11 @@ namespace alcedo {
 /// which a Scale of 128 source pixels reaches at full size (#1493).
 inline constexpr int kClarityMaxBandLevel = 6;
 
+/// Reference values of one pass of the Clarity kernels: the remap pyramids of four values share
+/// the reads of the signal and the dispatches, as the four channels of an RGBA32F plane. A pass
+/// whose four values no texel of the band level reads is skipped on the device.
+inline constexpr int kClaritySamplesPerPass = 4;
+
 /**
  * @brief The Fast Local Laplacian evaluation of one Clarity (#1493), from its
  *        GradeNeighborParams.
@@ -57,7 +62,8 @@ struct ClarityPyramidPlan {
   float                sigma_r          = 1.0f;
   float                gamma_first      = 0.0f;
   float                gamma_step       = 1.0f;
-  int                  sample_count     = 2;
+  /// A multiple of kClaritySamplesPerPass.
+  int                  sample_count     = 4;
   /// 0 to 1.
   float                midtone_emphasis = 1.0f;
   float                midtone_center   = 0.0f;

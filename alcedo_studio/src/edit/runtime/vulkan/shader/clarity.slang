@@ -5,14 +5,19 @@
 // DRT/Post finish (a display-encoded image), a fast local Laplacian filter of one band of the
 // luminance (ClarityPyramidPlan, edit/runtime/clarity_pyramid_plan.hpp). The names, the bindings,
 // and the push constant layouts are in include/vulkan/vulkan_clarity_kernels.hpp. The levels of
-// the pyramids go down with local_tone_pyr_down, and the two band levels join with
-// local_tone_collapse (pyramid.slangh).
+// the Gaussian pyramid of L go down with local_tone_pyr_down, and the two band levels join with
+// local_tone_collapse (pyramid.slangh). One pass handles four reference values: their remap
+// corrections are the four channels of an RGBA32F plane.
 //
-// clarity_signal: the detail signal L of each pixel into a plane.
-// clarity_remap_down: level 1 of the pyramid of the remap correction f(L - g) for one reference
-//   value g, from the plane of L.
-// clarity_accumulate: the weighted Laplacian of one reference value, added to the correction of a
-//   band level.
+// clarity_signal: the detail signal L of each pixel into a plane; resets the range of the band.
+// clarity_range: the lowest and the highest Gaussian value of the band level. A pass whose four
+//   reference values no texel of the band reads does nothing: its tents are 0 at every texel.
+// clarity_remap_down: level 2 of the pyramids of the remap corrections f(L - g) of four reference
+//   values g, from the plane of L, through level 1 in shared memory; level 1 is written only when
+//   a band level reads it.
+// clarity_down: a level down of the four remap pyramids.
+// clarity_accumulate: the weighted Laplacians of four reference values, added to the corrections
+//   of both band levels.
 // clarity_expand: the expand of a correction level, down to level 1.
 // clarity_apply: the correction of each pixel, the luminance ratio or the equal change of the
 //   channels, and the optional (masked) mix.
@@ -26,52 +31,85 @@
 [[vk::binding(2, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> mix_image;
 [[vk::binding(3, 0)]] [vk::image_format("r8")] RWTexture2D<float> mask_image;
 
-// ClaritySignalPushConstants: 32 bytes.
+// ClaritySignalPushConstants: 40 bytes.
 struct ClaritySignalPushConstants {
   uint64_t source;  // float4 row-major, or 0: source_image
   uint64_t output;  // the plane of L
+  uint64_t range;   // two uints: reset to the empty range by texel (0, 0)
   uint     width;
   uint     height;
   uint     signal;  // DetailSignal
   uint     pad;
 };
 
-// ClarityRemapDownPushConstants: 48 bytes.
+// ClarityRangePushConstants: 24 bytes.
+struct ClarityRangePushConstants {
+  uint64_t guide;  // the Gaussian pyramid of L at the band level
+  uint64_t range;  // two uints: the ordered keys of the lowest and the highest value
+  int      width;
+  int      height;
+};
+
+// ClarityRemapDownPushConstants: 64 bytes.
 struct ClarityRemapDownPushConstants {
-  uint64_t source;  // the plane of L (level 0)
-  uint64_t output;  // level 1 of the remap correction
+  uint64_t source;         // the plane of L (level 0)
+  uint64_t output;         // level 2 of the four remap corrections (float4)
+  uint64_t output_level1;  // level 1 of the four remap corrections (float4), or 0
+  uint64_t range;          // the range of the band level (clarity_range)
+  int      src_width;
+  int      src_height;
+  int      level1_width;
+  int      level1_height;
+  int      dst_width;
+  int      dst_height;
+  float    gamma;  // the reference value of channel x; channel i has gamma + i * gamma_step
+  float    gamma_step;
+  float    gain;
+  float    inv_two_sigma_sq;  // 1 / (2 sigma_r^2)
+  uint     flags;             // kFirstPass | kLastPass
+  uint     pad;
+};
+
+// ClarityDownPushConstants: 56 bytes.
+struct ClarityDownPushConstants {
+  uint64_t source;  // float4
+  uint64_t output;  // float4
+  uint64_t range;   // the range of the band level
   int      src_width;
   int      src_height;
   int      dst_width;
   int      dst_height;
-  float    gamma;
-  float    gain;
-  float    inv_two_sigma_sq;  // 1 / (2 sigma_r^2)
+  float    gamma;  // the reference value of channel x
+  float    gamma_step;
+  uint     flags;  // kFirstPass | kLastPass
   uint     pad;
 };
 
-// ClarityAccumulatePushConstants: 96 bytes.
+// ClarityAccumulatePushConstants: 120 bytes. The thread of texel (x, y) of the band level also
+// handles texel (x, y) of the level above when that level has it.
 struct ClarityAccumulatePushConstants {
-  uint64_t fine;    // the remap correction at this level, or 0: f(guide - gamma) (level 0)
-  uint64_t coarse;  // the remap correction one level up
-  uint64_t guide;   // the Gaussian pyramid of L at this level
-  uint64_t output;  // the correction of this level
-  int      width;
+  uint64_t fine;          // the remap corrections at the band level (float4), or 0: f(L - gamma)
+  uint64_t middle;        // the remap corrections one level up (float4)
+  uint64_t coarse;        // the remap corrections two levels up (float4)
+  uint64_t guide;         // the Gaussian pyramid of L at the band level
+  uint64_t guide_upper;   // the Gaussian pyramid of L one level up
+  uint64_t output;        // the correction of the band level
+  uint64_t output_upper;  // the correction one level up
+  uint64_t range;         // the range of the band level
+  int      width;         // of the band level; each level up has (size + 1) / 2
   int      height;
-  int      coarse_width;
-  int      coarse_height;
-  float    gamma;
+  float    gamma;  // the reference value of channel x
   float    gamma_step;
   float    gain;
   float    inv_two_sigma_sq;
   float    level_weight;
+  float    level_weight_upper;
   float    midtone_emphasis;
   float    midtone_center;
   float    inv_two_width_sq;  // 1 / (2 midtone_width^2)
   float    black_fade_low;
   float    black_fade_high;
-  uint     flags;  // kFirstSample | kLastSample | kAssign | kBlackFade
-  uint     pad;
+  uint     flags;  // kFirstPass | kLastPass | kAssign | kBlackFade
 };
 
 // ClarityExpandPushConstants: 32 bytes.
@@ -103,8 +141,8 @@ struct ClarityApplyPushConstants {
 
 static const uint kSignalSceneAcescc = 1u;
 
-static const uint kFirstSample = 1u;
-static const uint kLastSample  = 2u;
+static const uint kFirstPass   = 1u;
+static const uint kLastPass    = 2u;
 static const uint kAssign      = 4u;
 static const uint kBlackFade   = 8u;
 
@@ -141,6 +179,66 @@ static float RemapCorrection(float d, float gain, float inv_two_sigma_sq) {
   return gain * d * exp(-d * d * inv_two_sigma_sq);
 }
 
+static float4 RemapCorrection4(float l, float4 gammas, float gain, float inv_two_sigma_sq) {
+  const float4 d = l - gammas;
+  return gain * d * exp(-d * d * inv_two_sigma_sq);
+}
+
+static float4 Plane4Read(uint64_t plane, int x, int y, int width, int height) {
+  x = min(max(x, 0), width - 1);
+  y = min(max(y, 0), height - 1);
+  return Float4At(plane)[uint(y) * uint(width) + uint(x)];
+}
+
+// PyramidExpand of a float4 plane.
+static float4 Pyramid4Expand(uint64_t coarse, int coarse_width, int coarse_height, int x, int y) {
+  float4 sum = float4(0.0f);
+  for (int ky = -2; ky <= 2; ++ky) {
+    const int sample_y = y - ky;
+    if ((sample_y & 1) != 0) {
+      continue;
+    }
+    const int cy = min(max(sample_y >> 1, 0), coarse_height - 1);
+    for (int kx = -2; kx <= 2; ++kx) {
+      const int sample_x = x - kx;
+      if ((sample_x & 1) != 0) {
+        continue;
+      }
+      const int cx = min(max(sample_x >> 1, 0), coarse_width - 1);
+      sum += 4.0f * PyramidWeight(kx) * PyramidWeight(ky) *
+             Float4At(coarse)[uint(cy) * uint(coarse_width) + uint(cx)];
+    }
+  }
+  return sum;
+}
+
+static int NextLevelExtent(int extent) { return max(1, (extent + 1) / 2); }
+
+// A float as a uint in the same order, for the atomic range.
+static uint OrderedKey(float value) {
+  const uint bits = asuint(value);
+  return (bits & 0x80000000u) != 0u ? ~bits : (bits | 0x80000000u);
+}
+
+static float OrderedValue(uint key) {
+  return asfloat((key & 0x80000000u) != 0u ? (key & 0x7FFFFFFFu) : ~key);
+}
+
+// Whether a texel of the band level can give the four reference values gamma + i * step a tent
+// above 0. The tent of the first value of the first pass extends below it, and of the last value
+// of the last pass above it. The margin of 1 % of the step keeps a texel whose rounded tent is
+// above 0 inside. A texel of the upper band level is a mean of texels of the band level, so its
+// value is inside the same range.
+static bool PassActive(uint64_t range, float gamma, float step, uint flags) {
+  uint*       keys    = (uint*)range;
+  const float lowest = OrderedValue(keys[0]);
+  const float highest = OrderedValue(keys[1]);
+  const float margin  = 1.01f * step;
+  const bool  below   = (flags & kFirstPass) == 0u && highest <= gamma - margin;
+  const bool  above   = (flags & kLastPass) == 0u && lowest >= gamma + 3.0f * step + margin;
+  return !(below || above);
+}
+
 static float SmoothStep(float edge0, float edge1, float value) {
   const float t = clamp((value - edge0) / max(edge1 - edge0, 1.0e-12f), 0.0f, 1.0f);
   return t * t * (3.0f - 2.0f * t);
@@ -154,34 +252,186 @@ void clarity_signal(uint3 id: SV_DispatchThreadID, uniform ClaritySignalPushCons
   }
   const float4 value = SceneAt(push.source, source_image, int2(id.xy), push.width, push.height);
   PyramidFloatAt(push.output)[id.y * push.width + id.x] = SignalOf(value.xyz, push.signal);
+  if (id.x == 0u && id.y == 0u) {
+    uint* keys = (uint*)push.range;
+    keys[0]    = 0xFFFFFFFFu;
+    keys[1]    = 0u;
+  }
 }
 
-// Level 1 of the pyramid of f(L - gamma): the binomial filter of the remap correction of the
-// level-0 texels around (2x, 2y).
+groupshared uint range_low;
+groupshared uint range_high;
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
-void clarity_remap_down(uint3 id: SV_DispatchThreadID, uniform ClarityRemapDownPushConstants push) {
-  const int x = int(id.x);
-  const int y = int(id.y);
+void clarity_range(uint3 id: SV_DispatchThreadID, uint3 local: SV_GroupThreadID,
+                   uniform ClarityRangePushConstants push) {
+  const bool first = local.x == 0u && local.y == 0u;
+  if (first) {
+    range_low  = 0xFFFFFFFFu;
+    range_high = 0u;
+  }
+  GroupMemoryBarrierWithGroupSync();
+  if (int(id.x) < push.width && int(id.y) < push.height) {
+    const uint key = OrderedKey(PyramidFloatAt(push.guide)[id.y * uint(push.width) + id.x]);
+    InterlockedMin(range_low, key);
+    InterlockedMax(range_high, key);
+  }
+  GroupMemoryBarrierWithGroupSync();
+  if (first) {
+    uint* keys = (uint*)push.range;
+    InterlockedMin(keys[0], range_low);
+    InterlockedMax(keys[1], range_high);
+  }
+}
+
+// Level 2 of the pyramids of f(L - gamma_i). A workgroup makes 8 x 8 texels of level 2: it remaps
+// its 41 x 41 texels of L once into shared memory (four exponentials each), filters them to the
+// 19 x 19 texels of level 1 that the level-2 filter reads, and filters those. A level-1 texel
+// outside the plane takes the value of the nearest edge texel, and a level-0 read outside the
+// plane the nearest edge texel, as for two separate level-down passes. The level-1 plane is
+// written only when output_level1 is set; each workgroup writes its 16 x 16 inner texels.
+static const int kRemapOut  = 8;
+static const int kRemapMid  = 2 * kRemapOut + 3;
+static const int kRemapIn   = 2 * kRemapMid + 3;
+static const int kRemapLane = 16 * 16;
+groupshared float4 remap_tile[kRemapIn * kRemapIn];
+groupshared float4 remap_rows[kRemapIn * kRemapMid];
+
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
+                        uniform ClarityRemapDownPushConstants push) {
+  if (!PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
+    return;
+  }
+  const int    thread    = int(local.y) * 16 + int(local.x);
+  const int    origin1_x = int(group.x) * 2 * kRemapOut - 2;
+  const int    origin1_y = int(group.y) * 2 * kRemapOut - 2;
+  const int    origin0_x = 2 * origin1_x - 2;
+  const int    origin0_y = 2 * origin1_y - 2;
+  const float4 gammas    = push.gamma + push.gamma_step * float4(0.0f, 1.0f, 2.0f, 3.0f);
+  for (int i = thread; i < kRemapIn * kRemapIn; i += kRemapLane) {
+    const float l = PyramidPlaneRead(push.source, origin0_x + i % kRemapIn,
+                                     origin0_y + i / kRemapIn, push.src_width, push.src_height);
+    remap_tile[i] = RemapCorrection4(l, gammas, push.gain, push.inv_two_sigma_sq);
+  }
+  GroupMemoryBarrierWithGroupSync();
+  // Level 1, rows: tile column c is level-1 column origin1_x + c, clamped to the plane.
+  for (int i = thread; i < kRemapIn * kRemapMid; i += kRemapLane) {
+    const int c  = i % kRemapMid;
+    const int ty = i / kRemapMid;
+    const int cx = clamp(origin1_x + c, 0, push.level1_width - 1) - origin1_x;
+    float4    sum = float4(0.0f);
+    for (int k = -2; k <= 2; ++k) {
+      sum += PyramidWeight(k) * remap_tile[ty * kRemapIn + 2 * cx + 2 + k];
+    }
+    remap_rows[i] = sum;
+  }
+  GroupMemoryBarrierWithGroupSync();
+  // Level 1, columns, into the start of remap_tile (row stride kRemapMid).
+  for (int i = thread; i < kRemapMid * kRemapMid; i += kRemapLane) {
+    const int c  = i % kRemapMid;
+    const int r  = i / kRemapMid;
+    const int cy = clamp(origin1_y + r, 0, push.level1_height - 1) - origin1_y;
+    float4    sum = float4(0.0f);
+    for (int k = -2; k <= 2; ++k) {
+      sum += PyramidWeight(k) * remap_rows[(2 * cy + 2 + k) * kRemapMid + c];
+    }
+    remap_tile[i] = sum;
+  }
+  GroupMemoryBarrierWithGroupSync();
+  if (push.output_level1 != 0u) {
+    const int x1 = int(group.x) * 2 * kRemapOut + int(local.x);
+    const int y1 = int(group.y) * 2 * kRemapOut + int(local.y);
+    if (x1 < push.level1_width && y1 < push.level1_height) {
+      Float4At(push.output_level1)[uint(y1) * uint(push.level1_width) + uint(x1)] =
+          remap_tile[(int(local.y) + 2) * kRemapMid + int(local.x) + 2];
+    }
+  }
+  if (int(local.x) >= kRemapOut || int(local.y) >= kRemapOut) {
+    return;
+  }
+  const int x = int(group.x) * kRemapOut + int(local.x);
+  const int y = int(group.y) * kRemapOut + int(local.y);
   if (x >= push.dst_width || y >= push.dst_height) {
     return;
   }
-  float sum = 0.0f;
+  float4 sum = float4(0.0f);
   for (int ky = -2; ky <= 2; ++ky) {
     for (int kx = -2; kx <= 2; ++kx) {
-      const float l =
-          PyramidPlaneRead(push.source, x * 2 + kx, y * 2 + ky, push.src_width, push.src_height);
       sum += PyramidWeight(kx) * PyramidWeight(ky) *
-             RemapCorrection(l - push.gamma, push.gain, push.inv_two_sigma_sq);
+             remap_tile[(2 * int(local.y) + 2 + ky) * kRemapMid + 2 * int(local.x) + 2 + kx];
     }
   }
-  PyramidFloatAt(push.output)[uint(y) * uint(push.dst_width) + uint(x)] = sum;
+  Float4At(push.output)[uint(y) * uint(push.dst_width) + uint(x)] = sum;
 }
 
-// The Laplacian of f(L - gamma) at this level, times the tent weight of gamma at the Gaussian
-// value g of the texel, the level weight, the midtone weight, and the fade near black; written
-// with kAssign (the first reference value), else added. The tent of the first and the last value
-// extends beyond them, so the weights of each texel sum to 1.
+[shader("compute")]
+[numthreads(16, 16, 1)]
+void clarity_down(uint3 id: SV_DispatchThreadID, uniform ClarityDownPushConstants push) {
+  const int x = int(id.x);
+  const int y = int(id.y);
+  if (x >= push.dst_width || y >= push.dst_height ||
+      !PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
+    return;
+  }
+  float4 sum = float4(0.0f);
+  for (int ky = -2; ky <= 2; ++ky) {
+    for (int kx = -2; kx <= 2; ++kx) {
+      sum += PyramidWeight(kx) * PyramidWeight(ky) *
+             Plane4Read(push.source, x * 2 + kx, y * 2 + ky, push.src_width, push.src_height);
+    }
+  }
+  Float4At(push.output)[uint(y) * uint(push.dst_width) + uint(x)] = sum;
+}
+
+// The Laplacians of f(L - gamma_i) at one texel of a band level, each times the tent weight of
+// gamma_i at the Gaussian value g of the texel, summed, and times the level weight, the midtone
+// weight, and the fade near black; written with kAssign (the first pass), else added. The tent
+// of the first and the last reference value extends beyond them, so the weights of each texel sum
+// to 1.
+static void AccumulateTexel(uint64_t fine, uint64_t coarse, uint64_t guide, uint64_t output,
+                            int width, int coarse_width, int coarse_height, int x, int y,
+                            float level_weight, ClarityAccumulatePushConstants push) {
+  const uint   index  = uint(y) * uint(width) + uint(x);
+  const float  g      = PyramidFloatAt(guide)[index];
+  const float4 gammas = push.gamma + push.gamma_step * float4(0.0f, 1.0f, 2.0f, 3.0f);
+  const float4 offset = (g - gammas) / push.gamma_step;
+  float4       tent   = max(1.0f - abs(offset), float4(0.0f));
+  if ((push.flags & kFirstPass) != 0u && offset.x <= 0.0f) {
+    tent.x = 1.0f;
+  }
+  if ((push.flags & kLastPass) != 0u && offset.w >= 0.0f) {
+    tent.w = 1.0f;
+  }
+  if (!PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
+    tent = float4(0.0f);
+  }
+  const bool assign = (push.flags & kAssign) != 0u;
+  if (all(tent <= 0.0f)) {
+    if (assign) {
+      PyramidFloatAt(output)[index] = 0.0f;
+    }
+    return;
+  }
+  const float4 remap     = fine != 0u ? Float4At(fine)[index]
+                                      : RemapCorrection4(g, gammas, push.gain, push.inv_two_sigma_sq);
+  const float4 laplacian = remap - Pyramid4Expand(coarse, coarse_width, coarse_height, x, y);
+  const float  bell      = exp(-(g - push.midtone_center) * (g - push.midtone_center) *
+                               push.inv_two_width_sq);
+  float weight = level_weight * (1.0f - push.midtone_emphasis + push.midtone_emphasis * bell);
+  if ((push.flags & kBlackFade) != 0u) {
+    weight *= SmoothStep(push.black_fade_low, push.black_fade_high, g);
+  }
+  const float contribution = weight * dot(tent, laplacian);
+  if (assign) {
+    PyramidFloatAt(output)[index] = contribution;
+  } else {
+    PyramidFloatAt(output)[index] += contribution;
+  }
+}
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void clarity_accumulate(uint3 id: SV_DispatchThreadID, uniform ClarityAccumulatePushConstants push) {
@@ -190,37 +440,15 @@ void clarity_accumulate(uint3 id: SV_DispatchThreadID, uniform ClarityAccumulate
   if (x >= push.width || y >= push.height) {
     return;
   }
-  const uint  index  = uint(y) * uint(push.width) + uint(x);
-  const float g      = PyramidFloatAt(push.guide)[index];
-  const float offset = (g - push.gamma) / push.gamma_step;
-  float       tent   = max(1.0f - abs(offset), 0.0f);
-  if (((push.flags & kFirstSample) != 0u && offset <= 0.0f) ||
-      ((push.flags & kLastSample) != 0u && offset >= 0.0f)) {
-    tent = 1.0f;
-  }
-  const bool assign = (push.flags & kAssign) != 0u;
-  if (tent <= 0.0f) {
-    if (assign) {
-      PyramidFloatAt(push.output)[index] = 0.0f;
-    }
-    return;
-  }
-  const float fine = push.fine != 0u
-                         ? PyramidFloatAt(push.fine)[index]
-                         : RemapCorrection(g - push.gamma, push.gain, push.inv_two_sigma_sq);
-  const float laplacian =
-      fine - PyramidExpand(push.coarse, push.coarse_width, push.coarse_height, x, y);
-  const float bell  = exp(-(g - push.midtone_center) * (g - push.midtone_center) *
-                          push.inv_two_width_sq);
-  float weight      = push.level_weight * (1.0f - push.midtone_emphasis + push.midtone_emphasis * bell);
-  if ((push.flags & kBlackFade) != 0u) {
-    weight *= SmoothStep(push.black_fade_low, push.black_fade_high, g);
-  }
-  const float contribution = tent * weight * laplacian;
-  if (assign) {
-    PyramidFloatAt(push.output)[index] = contribution;
-  } else {
-    PyramidFloatAt(push.output)[index] += contribution;
+  const int upper_width   = NextLevelExtent(push.width);
+  const int upper_height  = NextLevelExtent(push.height);
+  const int coarse_width  = NextLevelExtent(upper_width);
+  const int coarse_height = NextLevelExtent(upper_height);
+  AccumulateTexel(push.fine, push.middle, push.guide, push.output, push.width, upper_width,
+                  upper_height, x, y, push.level_weight, push);
+  if (x < upper_width && y < upper_height) {
+    AccumulateTexel(push.middle, push.coarse, push.guide_upper, push.output_upper, upper_width,
+                    coarse_width, coarse_height, x, y, push.level_weight_upper, push);
   }
 }
 

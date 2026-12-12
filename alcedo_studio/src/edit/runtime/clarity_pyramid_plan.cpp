@@ -103,8 +103,12 @@ auto MakeClarityPyramidPlan(const GradeNeighborParams& params) -> ClarityPyramid
   } else {
     plan.midtone_center = kDisplayMidtone;
   }
+  // At least two reference values cover the span; the count rounds up to whole passes, which
+  // only makes the step smaller.
   const float span  = high - low;
-  plan.sample_count = std::max(2, static_cast<int>(std::ceil(span / (step_stops * units))) + 1);
+  const int   count = std::max(2, static_cast<int>(std::ceil(span / (step_stops * units))) + 1);
+  plan.sample_count =
+      (count + kClaritySamplesPerPass - 1) / kClaritySamplesPerPass * kClaritySamplesPerPass;
   plan.gamma_first  = low;
   plan.gamma_step   = span / static_cast<float>(plan.sample_count - 1);
   return plan;

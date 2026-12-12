@@ -106,7 +106,8 @@ void RequireSharpenParams(const GradeNeighborParams& params) {
   }
 }
 
-/// One level of a Clarity pyramid: an R32F plane of the transient arena, read by device address.
+/// One level of a Clarity pyramid: an R32F plane, or an RGBA32F plane of the four remap
+/// corrections of a pass, in the transient arena, read by device address.
 struct ClarityPlane {
   VkDeviceAddress address = 0;
   std::int32_t    width   = 0;
@@ -118,12 +119,13 @@ class ClarityRecorder {
  public:
   explicit ClarityRecorder(VulkanRenderDevice& device) : device_(device) {}
 
-  auto Allocate(std::uint32_t width, std::uint32_t height) -> ClarityPlane {
+  auto Allocate(std::uint32_t width, std::uint32_t height, std::size_t channels = 1)
+      -> ClarityPlane {
     if (width > static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)()) ||
         height > static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)())) {
       Fail("the Clarity plane is too large");
     }
-    const auto bytes = static_cast<std::size_t>(width) * height * sizeof(float);
+    const auto bytes = static_cast<std::size_t>(width) * height * channels * sizeof(float);
     void*      plane = device_.Workspace().TransientBuffers().Allocate(bytes);
     if (plane == nullptr) {
       Fail("the Clarity plane allocation failed");
@@ -153,6 +155,25 @@ class ClarityRecorder {
     push.src_height = source.height;
     push.dst_width  = output.width;
     push.dst_height = output.height;
+    Dispatch(kKernel, {}, push, output.width, output.height);
+  }
+
+  /// A level down of the RGBA32F remap planes of one pass; nothing when no texel of the band
+  /// reads the pass.
+  void Down4(const ClarityPlane& source, const ClarityPlane& output, VkDeviceAddress range,
+             float gamma, float gamma_step, std::uint32_t flags) {
+    static const auto                          kKernel = vulkan::clarity_kernels::DownDescriptor();
+    vulkan::clarity_kernels::DownPushConstants push;
+    push.source     = source.address;
+    push.output     = output.address;
+    push.range      = range;
+    push.src_width  = source.width;
+    push.src_height = source.height;
+    push.dst_width  = output.width;
+    push.dst_height = output.height;
+    push.gamma      = gamma;
+    push.gamma_step = gamma_step;
+    push.flags      = flags;
     Dispatch(kKernel, {}, push, output.width, output.height);
   }
 
@@ -395,10 +416,13 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   // The signal and its Gaussian pyramid up to the upper band level.
   std::array<ClarityPlane, kClarityMaxBandLevel + 3> guide{};
   guide[0] = level_plane(0);
+  // The lowest and the highest value of the band level, as two ordered uint32 keys.
+  const ClarityPlane range = recorder.Allocate(2, 1);
   {
     clarity::SignalPushConstants push;
     push.source                                    = source.buffer;
     push.output                                    = guide[0].address;
+    push.range                                     = range.address;
     push.width                                     = width;
     push.height                                    = height;
     push.signal                                    = work.params.signal;
@@ -411,62 +435,89 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
     guide[level] = level_plane(level);
     recorder.Down(guide[level - 1], guide[level]);
   }
+  {
+    clarity::RangePushConstants push;
+    push.guide                = guide[band].address;
+    push.range                = range.address;
+    push.width                = guide[band].width;
+    push.height               = guide[band].height;
+    static const auto kKernel = clarity::RangeDescriptor();
+    recorder.Dispatch(kKernel, {}, push, push.width, push.height);
+  }
 
-  // The pyramid of one remap correction, levels 1 to band + 2, rebuilt for each reference value,
-  // and the corrections of the two band levels.
+  // The remap pyramids of one pass of four reference values, levels 2 to band + 2 (and level 1
+  // when a band level reads it), rebuilt for each pass, and the corrections of the two band
+  // levels. clarity_remap_down reads the signal once for the four values and writes level 2
+  // directly; level 1 stays in shared memory unless the band reads it.
   std::array<ClarityPlane, kClarityMaxBandLevel + 3> remap{};
-  for (int level = 1; level < levels; ++level) {
-    remap[level] = level_plane(level);
+  for (int level = band <= 1 ? 1 : 2; level < levels; ++level) {
+    remap[level] = recorder.Allocate(ClarityLevelExtent(width, level),
+                                     ClarityLevelExtent(height, level), kClaritySamplesPerPass);
   }
   const std::array<ClarityPlane, 2> correction       = {level_plane(band), level_plane(band + 1)};
   const float                       inv_two_sigma_sq = 0.5F / (plan.sigma_r * plan.sigma_r);
   const float       inv_two_width_sq = 0.5F / (plan.midtone_width * plan.midtone_width);
   static const auto kRemapDown       = clarity::RemapDownDescriptor();
   static const auto kAccumulate      = clarity::AccumulateDescriptor();
-  for (int sample = 0; sample < plan.sample_count; ++sample) {
-    const float gamma = plan.gamma_first + plan.gamma_step * static_cast<float>(sample);
+  const int                         pass_count       = plan.sample_count / kClaritySamplesPerPass;
+  for (int pass = 0; pass < pass_count; ++pass) {
+    const float gamma =
+        plan.gamma_first + plan.gamma_step * static_cast<float>(pass * kClaritySamplesPerPass);
+    // A pass that no texel of the band reads does nothing in any of its kernels.
+    const std::uint32_t ends =
+        (pass == 0 ? clarity::kFirstPass : 0U) | (pass + 1 == pass_count ? clarity::kLastPass : 0U);
     {
       clarity::RemapDownPushConstants push;
       push.source           = guide[0].address;
-      push.output           = remap[1].address;
+      push.output           = remap[2].address;
+      push.output_level1    = remap[1].address;
+      push.range            = range.address;
+      push.flags            = ends;
       push.src_width        = guide[0].width;
       push.src_height       = guide[0].height;
-      push.dst_width        = remap[1].width;
-      push.dst_height       = remap[1].height;
-      push.gamma            = gamma;
-      push.gain             = plan.gain;
-      push.inv_two_sigma_sq = inv_two_sigma_sq;
-      recorder.Dispatch(kRemapDown, {}, push, remap[1].width, remap[1].height);
-    }
-    for (int level = 2; level < levels; ++level) {
-      recorder.Down(remap[level - 1], remap[level]);
-    }
-    for (int index = 0; index < 2; ++index) {
-      const int                        level = band + index;
-      clarity::AccumulatePushConstants push;
-      push.fine             = level == 0 ? 0 : remap[level].address;
-      push.coarse           = remap[level + 1].address;
-      push.guide            = guide[level].address;
-      push.output           = correction[index].address;
-      push.width            = correction[index].width;
-      push.height           = correction[index].height;
-      push.coarse_width     = remap[level + 1].width;
-      push.coarse_height    = remap[level + 1].height;
+      push.level1_width     = static_cast<std::int32_t>(ClarityLevelExtent(width, 1));
+      push.level1_height    = static_cast<std::int32_t>(ClarityLevelExtent(height, 1));
+      push.dst_width        = remap[2].width;
+      push.dst_height       = remap[2].height;
       push.gamma            = gamma;
       push.gamma_step       = plan.gamma_step;
       push.gain             = plan.gain;
       push.inv_two_sigma_sq = inv_two_sigma_sq;
-      push.level_weight     = plan.level_weights[index];
-      push.midtone_emphasis = plan.midtone_emphasis;
-      push.midtone_center   = plan.midtone_center;
-      push.inv_two_width_sq = inv_two_width_sq;
-      push.black_fade_low   = plan.black_fade_low;
-      push.black_fade_high  = plan.black_fade_high;
-      push.flags            = (sample == 0 ? clarity::kFirstSample | clarity::kAssign : 0U) |
-                   (sample + 1 == plan.sample_count ? clarity::kLastSample : 0U) |
-                   (plan.black_fade ? clarity::kBlackFade : 0U);
-      recorder.Dispatch(kAccumulate, {}, push, push.width, push.height);
+      RecordKernelDispatch(
+          backend, device.CommandContext(), kRemapDown, {}, PushConstantBytes(push),
+          WorkgroupsCovering(static_cast<std::uint32_t>(push.dst_width),
+                             static_cast<std::uint32_t>(push.dst_height),
+                             clarity::kRemapDownOutputTile, clarity::kRemapDownOutputTile));
     }
+    for (int level = 3; level < levels; ++level) {
+      recorder.Down4(remap[level - 1], remap[level], range.address, gamma, plan.gamma_step, ends);
+    }
+    clarity::AccumulatePushConstants push;
+    // At level 0 the kernel remaps the signal itself.
+    push.fine               = band == 0 ? 0 : remap[band].address;
+    push.middle             = remap[band + 1].address;
+    push.coarse             = remap[band + 2].address;
+    push.guide              = guide[band].address;
+    push.guide_upper        = guide[band + 1].address;
+    push.output             = correction[0].address;
+    push.output_upper       = correction[1].address;
+    push.range              = range.address;
+    push.width              = correction[0].width;
+    push.height             = correction[0].height;
+    push.gamma              = gamma;
+    push.gamma_step         = plan.gamma_step;
+    push.gain               = plan.gain;
+    push.inv_two_sigma_sq   = inv_two_sigma_sq;
+    push.level_weight       = plan.level_weights[0];
+    push.level_weight_upper = plan.level_weights[1];
+    push.midtone_emphasis   = plan.midtone_emphasis;
+    push.midtone_center     = plan.midtone_center;
+    push.inv_two_width_sq   = inv_two_width_sq;
+    push.black_fade_low     = plan.black_fade_low;
+    push.black_fade_high    = plan.black_fade_high;
+    push.flags =
+        ends | (pass == 0 ? clarity::kAssign : 0U) | (plan.black_fade ? clarity::kBlackFade : 0U);
+    recorder.Dispatch(kAccumulate, {}, push, push.width, push.height);
   }
 
   // The correction of the band joins at the band level and expands down to level 1; the apply
