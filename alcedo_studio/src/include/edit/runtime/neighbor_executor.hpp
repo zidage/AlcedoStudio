@@ -48,6 +48,12 @@ class NeighborExecutor {
                       const FrameSceneBinding& original, const LutBinding& lut,
                       const NeighborWork& work, float mix, const GraphValueId* mask_id,
                       std::uint32_t width, std::uint32_t height) {
+    // Sharpen has kernels of its own (#1492): Ops::ExecuteSharpen keeps the same source,
+    // destination, and mix rules.
+    if (static_cast<AdjustmentBehavior>(work.params.behavior) == AdjustmentBehavior::Sharpen) {
+      Ops::ExecuteSharpen(device, src, dst, original, work, mix, mask_id, width, height);
+      return;
+    }
     auto scratch = Ops::AcquireHorizontalScratch(device, width, height);
     Ops::DispatchHorizontal(device, src, scratch, work, width, height);
     Ops::DispatchVerticalApply(device, src, scratch, dst, original, lut, work, mix, mask_id, width,

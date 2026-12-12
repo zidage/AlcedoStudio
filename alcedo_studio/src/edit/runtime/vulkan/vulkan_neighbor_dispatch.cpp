@@ -6,6 +6,8 @@
 #include "edit/runtime/vulkan/vulkan_neighbor_dispatch.hpp"
 
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -14,6 +16,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
+#include "vulkan/vulkan_sharpen_kernels.hpp"
 
 namespace alcedo {
 namespace {
@@ -66,6 +69,44 @@ void RequireSize(const VulkanSceneView& view, std::uint32_t width, std::uint32_t
   }
 }
 
+/// Uploads the parameter record of @p work into its node value; the record does not fit in the
+/// push constants. Returns the buffer.
+auto UploadParams(VulkanRenderDevice& device, const NeighborWork& work)
+    -> const VulkanBackend::Buffer& {
+  auto&      workspace = device.Workspace();
+  auto&      backend   = workspace.Device();
+  const auto id        = VulkanNeighborParamsValueId(work);
+  auto*      params    = workspace.Values().Find(id);
+  if (params == nullptr || params->Bytes() < sizeof(GradeNeighborParams)) {
+    workspace.Values().Store(id, backend.CreateBuffer(sizeof(GradeNeighborParams)));
+    params = workspace.Values().Find(id);
+    if (params == nullptr) {
+      Fail("the parameter buffer store failed");
+    }
+  }
+  backend.UploadBufferRange(*params, 0,
+                            std::as_bytes(std::span<const GradeNeighborParams, 1>(&work.params, 1)),
+                            device.CommandContext());
+  return *params;
+}
+
+/// The checks of Sharpen parameters that come before a command.
+void RequireSharpenParams(const GradeNeighborParams& params) {
+  constexpr const char* kCaller = "VulkanNeighborOps::ExecuteSharpen";
+  if (static_cast<AdjustmentBehavior>(params.behavior) != AdjustmentBehavior::Sharpen) {
+    throw std::invalid_argument(std::string(kCaller) + ": behavior " +
+                                std::to_string(params.behavior) + " is not Sharpen");
+  }
+  if (params.radius == 0 || params.radius > kSharpenMaxSupport) {
+    throw std::invalid_argument(std::string(kCaller) + ": the support " +
+                                std::to_string(params.radius) + " is not 1 to " +
+                                std::to_string(kSharpenMaxSupport));
+  }
+  if (!std::isfinite(params.sigma_x) || !(params.sigma_x > 0.0F)) {
+    throw std::invalid_argument(std::string(kCaller) + ": the sigma is not positive and finite");
+  }
+}
+
 }  // namespace
 
 void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params,
@@ -75,11 +116,13 @@ void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params,
     throw std::invalid_argument(std::string(caller) +
                                 ": Film Grain has its own pass, not the neighborhood kernels");
   }
-  if (behavior != AdjustmentBehavior::Clarity && behavior != AdjustmentBehavior::Sharpen &&
-      behavior != AdjustmentBehavior::Halation) {
+  if (behavior == AdjustmentBehavior::Sharpen) {
+    throw std::invalid_argument(std::string(caller) +
+                                ": Sharpen has its own kernels (ExecuteSharpen)");
+  }
+  if (behavior != AdjustmentBehavior::Clarity && behavior != AdjustmentBehavior::Halation) {
     throw std::invalid_argument(std::string(caller) + ": behavior " +
-                                std::to_string(params.behavior) +
-                                " is not Clarity, Sharpen, or Halation");
+                                std::to_string(params.behavior) + " is not Clarity or Halation");
   }
 }
 
@@ -102,23 +145,11 @@ void VulkanNeighborOps::DispatchHorizontal(VulkanRenderDevice& device, const Fra
   const auto  source    = VulkanBindScene(device, src);
   RequireSize(source, width, height, "source");
 
-  // The parameters do not fit in the push constants (300 bytes); the vertical pass reads the same
-  // buffer.
-  const auto id     = VulkanNeighborParamsValueId(work);
-  auto*      params = workspace.Values().Find(id);
-  if (params == nullptr || params->Bytes() < sizeof(GradeNeighborParams)) {
-    workspace.Values().Store(id, backend.CreateBuffer(sizeof(GradeNeighborParams)));
-    params = workspace.Values().Find(id);
-    if (params == nullptr) {
-      Fail("the parameter buffer store failed");
-    }
-  }
-  backend.UploadBufferRange(*params, 0,
-                            std::as_bytes(std::span<const GradeNeighborParams, 1>(&work.params, 1)),
-                            device.CommandContext());
+  // The vertical pass reads the same parameter buffer.
+  const auto&                params = UploadParams(device, work);
 
   kernels::BlurPushConstants push;
-  push.params                                    = params->DeviceAddress();
+  push.params                                    = params.DeviceAddress();
   push.source                                    = source.buffer;
   push.width                                     = width;
   push.height                                    = height;
@@ -181,6 +212,75 @@ void VulkanNeighborOps::DispatchVerticalApply(
   RecordKernelDispatch(backend, device.CommandContext(), kernels::ApplyDescriptor(), images,
                        PushConstantBytes(push),
                        WorkgroupsCovering(width, height, kernels::kGroupSize, kernels::kGroupSize));
+}
+
+void VulkanNeighborOps::ExecuteSharpen(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                                       const FrameSceneBinding& dst,
+                                       const FrameSceneBinding& original, const NeighborWork& work,
+                                       float mix, const GraphValueId* mask_id, std::uint32_t width,
+                                       std::uint32_t height) {
+  namespace sharpen = vulkan::sharpen_kernels;
+  RequireSharpenParams(work.params);
+  auto&      workspace   = device.Workspace();
+  auto&      backend     = workspace.Device();
+  const auto source      = VulkanBindScene(device, src);
+  const auto destination = VulkanBindScene(device, dst);
+  RequireSize(source, width, height, "source");
+  RequireSize(destination, width, height, "destination");
+  const auto& params = UploadParams(device, work);
+
+  // The horizontal result lives until the next transient reset (each Grade, plan_executor.hpp).
+  const auto  bytes  = static_cast<std::size_t>(width) * height * sharpen::kRowBytes;
+  void*       rows   = workspace.TransientBuffers().Allocate(bytes);
+  if (rows == nullptr) {
+    Fail("the Sharpen row allocation failed");
+  }
+  const auto rows_address = static_cast<VkDeviceAddress>(reinterpret_cast<std::uintptr_t>(rows));
+
+  sharpen::BlurPushConstants blur;
+  blur.params                                         = params.DeviceAddress();
+  blur.source                                         = source.buffer;
+  blur.horizontal                                     = rows_address;
+  blur.width                                          = width;
+  blur.height                                         = height;
+  const std::array<VulkanImageBinding, 1> blur_images = {
+      VulkanImageBinding{sharpen::kSourceBinding, VulkanSceneImageBinding(backend, source)}};
+  RecordKernelDispatch(
+      backend, device.CommandContext(), sharpen::BlurDescriptor(), blur_images,
+      PushConstantBytes(blur),
+      VulkanWorkgroupCount{(width + sharpen::kRowGroup - 1) / sharpen::kRowGroup, height, 1});
+
+  sharpen::ApplyPushConstants apply;
+  apply.params                               = params.DeviceAddress();
+  apply.source                               = source.buffer;
+  apply.horizontal                           = rows_address;
+  apply.destination                          = destination.buffer;
+  apply.width                                = width;
+  apply.height                               = height;
+  apply.grade_mix                            = mix;
+  const VulkanBackend::Texture2D* mix_image  = &backend.DummyStorageImage(TextureFormat::Rgba32f);
+  const VulkanBackend::Texture2D* mask_image = &backend.DummyStorageImage(TextureFormat::R8);
+  // A full mix without a mask is no mix, as for the other neighborhood kernels.
+  if (mix != 1.0F || mask_id != nullptr) {
+    const auto mix_source = VulkanBindScene(device, original);
+    RequireSize(mix_source, width, height, "mix source");
+    apply.apply_mix  = 1;
+    apply.mix_source = mix_source.buffer;
+    mix_image        = VulkanSceneImageBinding(backend, mix_source);
+    if (mask_id != nullptr) {
+      mask_image     = &VulkanRequireSceneMask(device, *mask_id, width, height, kErrorPrefix);
+      apply.has_mask = 1;
+    }
+  }
+  const std::array<VulkanImageBinding, 4> apply_images = {
+      VulkanImageBinding{sharpen::kSourceBinding, VulkanSceneImageBinding(backend, source)},
+      VulkanImageBinding{sharpen::kDestinationBinding,
+                         VulkanSceneImageBinding(backend, destination)},
+      VulkanImageBinding{sharpen::kMixSourceBinding, mix_image},
+      VulkanImageBinding{sharpen::kMaskBinding, mask_image}};
+  RecordKernelDispatch(backend, device.CommandContext(), sharpen::ApplyDescriptor(), apply_images,
+                       PushConstantBytes(apply),
+                       WorkgroupsCovering(width, height, sharpen::kTileEdge, sharpen::kTileEdge));
 }
 
 }  // namespace alcedo

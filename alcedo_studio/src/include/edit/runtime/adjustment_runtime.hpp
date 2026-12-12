@@ -50,12 +50,31 @@ struct GradeAdjustmentCommand {
 
 inline constexpr std::uint32_t kGradeNeighborMaxTapCount = 64;
 
+/// The largest Gaussian support of the Sharpen kernels in render pixels: 3 sigma of the largest
+/// radius (64 source pixels) at full size, rounded up to the workgroup tile (#1492).
+inline constexpr std::uint32_t kSharpenMaxSupport        = 256;
+/// Render pixels that the Sharpen apply kernel reads around its pixel beyond the Gaussian
+/// support: the local extrema and the gradients of the edge mask.
+inline constexpr std::uint32_t kSharpenApron             = 2;
+
+/// The signal that Sharpen measures detail in (#1492).
+enum class SharpenSignal : std::uint32_t {
+  /// The display-encoded output of the DRT/Post finish: BT.709 luma of the encoded values.
+  DisplayEncoded = 0,
+  /// ACEScc-encoded AP1 of a Color Grade: log2 of the AP1 luminance in stops from 0.18.
+  SceneAcescc    = 1,
+};
+
 /**
  * @brief Per-dispatch parameters for a separable neighborhood adjustment.
  *
  * This layout is shared verbatim with GPU neighborhood kernels. The horizontal pass writes the
  * filtered neighborhood to a scratch image. The vertical pass reads that scratch image while
  * retaining the unfiltered source image for the final operator formula.
+ *
+ * Sharpen (#1492) uses radius (its Gaussian support), amount (-1 to 1), threshold, sigma_x (the
+ * coarse sigma in render pixels; the fine band uses half of it), detail, edge_masking, and signal.
+ * Its kernels compute their own Gaussian weights; `weights` and `tap_count` are unused.
  */
 struct GradeNeighborParams {
   std::uint32_t behavior  = 0;
@@ -68,9 +87,15 @@ struct GradeNeighborParams {
   float         sigma_x = 0.0f;
   float         sigma_y = 0.0f;
   float         redshift[3]{};
+  /// Sharpen: 0 to 1, the weight of the fine band against the coarse band.
+  float         detail       = 0.5f;
+  /// Sharpen: 0 to 1, how much the change is confined to coherent edges.
+  float         edge_masking = 0.0f;
+  /// Sharpen: a SharpenSignal.
+  std::uint32_t signal       = 0;
 };
 
-static_assert(sizeof(GradeNeighborParams) == 300);
+static_assert(sizeof(GradeNeighborParams) == 312);
 
 inline constexpr std::uint32_t kGradeRuntimeParamDirtyBit = 1;
 inline constexpr std::uint32_t kGradeRuntimeParamBytes =
@@ -163,8 +188,8 @@ static_assert(sizeof(CurveGradeRuntimeParams) == kCurveGradeRecordCount * kGrade
  * @brief Render pixels around an output pixel that the kernel of @p params reads on either axis.
  *
  * GraphCompiler::BindFrameGeometry enlarges a region render by the sum of these supports
- * (#1492). Halation reads a 3-sigma window on each axis; Sharpen and Clarity read
- * @p params.radius.
+ * (#1492). Halation reads a 3-sigma window on each axis; Sharpen reads @p params.radius and
+ * kSharpenApron more; Clarity reads @p params.radius.
  */
 [[nodiscard]] auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32_t;
 

@@ -165,6 +165,13 @@ struct FakeNeighborOps {
                                     float, const GraphValueId*, std::uint32_t, std::uint32_t) {
     log.emplace_back("vertical");
   }
+
+  static void ExecuteSharpen(FakeNeighborDevice&, const FrameSceneBinding&,
+                             const FrameSceneBinding&, const FrameSceneBinding&,
+                             const NeighborWork&, float, const GraphValueId*, std::uint32_t,
+                             std::uint32_t) {
+    log.emplace_back("sharpen");
+  }
 };
 
 TEST(NeighborExecutor, AcquiresScratchThenStartsHorizontalThenVerticalThenReleases) {
@@ -180,6 +187,20 @@ TEST(NeighborExecutor, AcquiresScratchThenStartsHorizontalThenVerticalThenReleas
   EXPECT_EQ(FakeNeighborOps::log[1], "horizontal");
   EXPECT_EQ(FakeNeighborOps::log[2], "vertical");
   EXPECT_EQ(FakeNeighborOps::log[3], "release-h-scratch");
+}
+
+// #1492: Sharpen runs its own kernels and takes no separable scratch.
+TEST(NeighborExecutor, SharpenRunsItsOwnKernelsWithoutTheSeparableScratch) {
+  FakeNeighborOps::log.clear();
+  FakeNeighborOps::throw_on_horizontal = false;
+  FakeNeighborDevice device;
+  NeighborWork       work;
+  work.params.behavior = static_cast<std::uint32_t>(AdjustmentBehavior::Sharpen);
+  const auto src       = FrameSceneBinding::WorkImage(SceneWorkMember::Member0);
+  const auto dst       = FrameSceneBinding::WorkImage(SceneWorkMember::Member1);
+  NeighborExecutor<FakeNeighborOps>::Execute(device, src, dst, src, 0, work, 1.0f, nullptr, 8, 8);
+  ASSERT_EQ(FakeNeighborOps::log.size(), 1U);
+  EXPECT_EQ(FakeNeighborOps::log[0], "sharpen");
 }
 
 TEST(NeighborExecutor, HorizontalFailureReleasesScratchWithoutVerticalStart) {

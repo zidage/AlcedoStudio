@@ -32,7 +32,6 @@ constexpr float         kHalationSigma            = 7.0f;
 constexpr float         kHalationStrengthScale    = 2.0f;
 constexpr float         kHalationRedshift[3]      = {1.0f, 0.05f, 0.02f};
 constexpr float         kClarityNeighborhoodSigma = 15.0f;
-constexpr std::uint32_t kSharpenMaxRadius         = 15U;
 constexpr std::uint32_t kClarityMaxRadius         = 60U;
 static_assert(3 * kCurvePointCapacity * sizeof(float) == sizeof(GradeAdjustmentParams::values),
               "The Curve slot holds x, y, and slope of every control point");
@@ -295,14 +294,24 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
   const float render_scale = NeighborhoodRenderScale(geometry);
 
   if (behavior == AdjustmentBehavior::Sharpen) {
-    // A negative amount (Grade Sharpen, #1492) moves the pixel toward the blur and removes detail.
-    const auto sharpen = RequireSharpenPayload(model);
-    result.amount      = std::clamp(sharpen.amount / 100.0f, -1.0f, 1.0f);
-    result.threshold   = std::clamp(sharpen.threshold, 0.0f, 1.0f);
-    result.enabled     = result.amount != 0.0f ? 1U : 0U;
-    result.sigma_x     = sharpen.radius * render_scale;
-    result.sigma_y     = result.sigma_x;
-    BuildGaussianWeights(result.sigma_x, kSharpenMaxRadius, result);
+    // Two detail bands of the luminance (#1492): the Grade input in stops, or the display output
+    // in encoded units. A negative amount removes detail without reversing an edge.
+    const auto sharpen  = RequireSharpenPayload(model);
+    result.amount       = std::clamp(sharpen.amount / 100.0f, -1.0f, 1.0f);
+    result.threshold    = std::clamp(sharpen.threshold, 0.0f, 1.0f);
+    result.detail       = std::clamp(sharpen.detail / 100.0f, 0.0f, 1.0f);
+    result.edge_masking = std::clamp(sharpen.edge_masking / 100.0f, 0.0f, 1.0f);
+    result.signal       = static_cast<std::uint32_t>(model.Type() == type_ids::GradeSharpen()
+                                                         ? SharpenSignal::SceneAcescc
+                                                         : SharpenSignal::DisplayEncoded);
+    result.enabled      = result.amount != 0.0f ? 1U : 0U;
+    // The Gaussian support is 3 sigma of the coarse band, inside the workgroup tile.
+    result.sigma_x      = std::clamp(sharpen.radius * render_scale, 1.0e-3f,
+                                     static_cast<float>(kSharpenMaxSupport) / 3.0f);
+    result.sigma_y      = result.sigma_x;
+    result.radius       = std::clamp<std::uint32_t>(
+        static_cast<std::uint32_t>(std::ceil(3.0f * result.sigma_x)), 1U, kSharpenMaxSupport);
+    result.tap_count = 0;
     return result;
   }
 
@@ -362,6 +371,9 @@ auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32
     const auto horizontal = std::clamp(static_cast<std::uint32_t>(std::ceil(params.sigma_x * 3.0f)),
                                        1U, kGradeNeighborMaxTapCount - 1U);
     return std::max(horizontal, NeighborhoodVerticalRadius(params));
+  }
+  if (behavior == AdjustmentBehavior::Sharpen) {
+    return params.radius + kSharpenApron;
   }
   return params.radius;
 }
