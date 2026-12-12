@@ -222,6 +222,8 @@ class EditorSessionRenderController final {
   void CloseDetailRegion(PresentationSinkId target);
   /// The error of the last frame of the region target @p target; empty after a ready frame.
   [[nodiscard]] auto detail_region_error(PresentationSinkId target) const -> std::string;
+  /// No edit waits for the worker: a region that was held back for the next edit starts now.
+  void               ReleaseRegionHold();
   /// The count of region targets that show a region.
   [[nodiscard]] auto detail_region_count() const -> std::size_t;
 

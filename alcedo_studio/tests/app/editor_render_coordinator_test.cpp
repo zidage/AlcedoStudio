@@ -892,40 +892,70 @@ TEST_F(EditorRenderCoordinatorTest, RegionTargetsAndTheEditorDetailEachKeepOnePe
                                                  b.request_id}));
 }
 
-TEST_F(EditorRenderCoordinatorTest, ContinuousEditsAndAWaitingRegionTakeTurns) {
-  const auto edit_1 = coordinator_->Submit(
-      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+TEST_F(EditorRenderCoordinatorTest, ContinuousEditsKeepTheWorkerAndARegionStartsAfterThree) {
+  const auto interactive = [this] {
+    return coordinator_->Submit(
+        MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  };
+  ASSERT_EQ(EditorRenderCoordinator::kEditorFramesPerRegionTurn, 3);
+  const auto edit_1 = interactive();
   (void)coordinator_->Submit(MakeRegionIntent(7));
-  const auto edit_2 = coordinator_->Submit(
-      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  const auto edit_2 = interactive();
 
-  // The edit that waits starts first; the region waited through its start.
+  // The edits that wait start first; the region waits through two starts.
   coordinator_->NotifySchedulerCompleted(edit_1.request_id, true);
   EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_2.request_id);
-
-  // The region of the next edit replaces the one that waits, and keeps the turn.
-  const auto region_2 = coordinator_->Submit(MakeRegionIntent(7));
-  const auto edit_3   = coordinator_->Submit(
-      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  (void)coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit_3 = interactive();
   coordinator_->NotifySchedulerCompleted(edit_2.request_id, true);
-  EXPECT_EQ(coordinator_->last_scheduled_request_id(), region_2.request_id);
-  EXPECT_EQ(scheduler_->scheduled_.back().intent.region_target, 7u);
-
-  coordinator_->NotifySchedulerCompleted(region_2.request_id, true);
   EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_3.request_id);
 
-  // The last region is delivered after the last edit.
+  // After the third interactive frame the region of the newest edit has its turn.
   const auto region_3 = coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit_4   = interactive();
   coordinator_->NotifySchedulerCompleted(edit_3.request_id, true);
   EXPECT_EQ(coordinator_->last_scheduled_request_id(), region_3.request_id);
+  EXPECT_EQ(scheduler_->scheduled_.back().intent.region_target, 7u);
   coordinator_->NotifySchedulerCompleted(region_3.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_4.request_id);
+}
+
+TEST_F(EditorRenderCoordinatorTest, RegionWaitsForTheNextEditOfADragUntilNoEditWaits) {
+  const auto edit = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  const auto region = coordinator_->Submit(MakeRegionIntent(7));
+
+  // The interactive frame is ready: the worker stays free for the next edit of the drag.
+  coordinator_->NotifySchedulerCompleted(edit.request_id, true);
+  EXPECT_FALSE(coordinator_->has_inflight());
+  EXPECT_EQ(coordinator_->pending_count(), 1u);
+
+  // The session found no edit that waits: the region shows the last edit now.
+  coordinator_->ReleaseRegionHold();
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), region.request_id);
+  coordinator_->NotifySchedulerCompleted(region.request_id, true);
   EXPECT_FALSE(coordinator_->has_inflight());
   EXPECT_EQ(coordinator_->pending_count(), 0u);
 }
 
+TEST_F(EditorRenderCoordinatorTest, RegionFollowsASettledFrameAndAFailedInteractiveFrameAtOnce) {
+  const auto settled = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
+  const auto after_settled = coordinator_->Submit(MakeRegionIntent(7));
+  coordinator_->NotifySchedulerCompleted(settled.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), after_settled.request_id);
+  coordinator_->NotifySchedulerCompleted(after_settled.request_id, true);
+
+  const auto failed = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  const auto after_failed = coordinator_->Submit(MakeRegionIntent(7));
+  coordinator_->NotifySchedulerCompleted(failed.request_id, false, "render failed");
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), after_failed.request_id);
+}
+
 TEST_F(EditorRenderCoordinatorTest, RegionTargetsStartInTheOrderInWhichTheyBeganToWait) {
   const auto running = coordinator_->Submit(
-      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
   (void)coordinator_->Submit(MakeRegionIntent(7));
   const auto b       = coordinator_->Submit(MakeRegionIntent(8));
   const auto a_moved = coordinator_->Submit(MakeRegionIntent(7));
@@ -1005,7 +1035,7 @@ TEST_F(EditorRenderCoordinatorTest, ClosedRegionTargetLosesItsRequestsAndTheOthe
 TEST_F(EditorRenderCoordinatorTest, FailedRegionFrameStartsTheWorkThatWaits) {
   const auto region = coordinator_->Submit(MakeRegionIntent(7));
   const auto edit   = coordinator_->Submit(
-      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
   const auto other  = coordinator_->Submit(MakeRegionIntent(8));
 
   coordinator_->NotifySchedulerCompleted(region.request_id, false, "No presentation frame sink bound");

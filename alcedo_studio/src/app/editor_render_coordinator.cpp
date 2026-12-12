@@ -210,6 +210,7 @@ void EditorRenderCoordinator::SetActiveImageLoadRequest(std::uint64_t image_load
       return;
     }
     active_image_load_request_id_ = image_load_request_id;
+    region_hold_                  = false;
     scheduler_job_to_cancel       = CancelObsoleteForImageLoadMismatch();
   }
   if (scheduler_ && scheduler_job_to_cancel != 0) {
@@ -541,7 +542,9 @@ auto EditorRenderCoordinator::TakeNextPending() -> std::optional<PendingEntry> {
   const auto take_region = [this]() {
     PendingEntry entry = std::move(region_pending_.front());
     region_pending_.erase(region_pending_.begin());
-    region_turn_owed_ = false;
+    region_turn_owed_           = false;
+    region_hold_                = false;
+    editor_frames_since_region_ = 0;
     return entry;
   };
   if (region_pending_.empty()) {
@@ -552,14 +555,31 @@ auto EditorRenderCoordinator::TakeNextPending() -> std::optional<PendingEntry> {
   if (const auto slot = SelectNextSlotIndex()) {
     PendingEntry entry = std::move(*slots_[*slot]);
     slots_[*slot].reset();
-    // The regions that wait now get the start after this one.
-    region_turn_owed_ = !region_pending_.empty();
+    // A settled frame ends the edit: the regions follow it at once.
+    editor_frames_since_region_ =
+        entry.request.intent.quality == EditorRenderQuality::Interactive
+            ? editor_frames_since_region_ + 1
+            : kEditorFramesPerRegionTurn;
+    region_turn_owed_ = !region_pending_.empty() &&
+                        editor_frames_since_region_ >= kEditorFramesPerRegionTurn;
     return entry;
   }
-  if (!region_pending_.empty()) {
+  if (!region_pending_.empty() && !region_hold_) {
     return take_region();
   }
   return std::nullopt;
+}
+
+void EditorRenderCoordinator::ReleaseRegionHold() {
+  {
+    std::scoped_lock lock(mutex_);
+    if (!region_hold_) {
+      return;
+    }
+    region_hold_ = false;
+    ScheduleNext();
+  }
+  DeliverPendingResults();
 }
 
 void EditorRenderCoordinator::ScheduleNext() {
@@ -640,6 +660,11 @@ void EditorRenderCoordinator::NotifySchedulerCompleted(std::uint64_t request_id,
       completed.request_id = request_id;
       completed.intent     = inflight_->request.intent;
       completed.message    = std::move(message);
+      // The next edit of a drag follows a ready interactive frame of the editor target; a
+      // region waits for its turn (#1489). Every other outcome lets the regions start.
+      region_hold_ = success && inflight_->request.intent.region_target == 0 &&
+                     inflight_->request.intent.quality == EditorRenderQuality::Interactive &&
+                     editor_frames_since_region_ < kEditorFramesPerRegionTurn;
       if (!already_terminal) {
         Emit(std::move(completed));
         terminal_request_ids_.insert(request_id);

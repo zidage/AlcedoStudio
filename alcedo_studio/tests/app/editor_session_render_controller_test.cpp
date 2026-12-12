@@ -721,10 +721,12 @@ class EditorSessionDetailRegionTest : public EditorSessionRenderControllerTest {
     return requests;
   }
 
-  /// Complete the render in flight until none is left.
+  /// Complete the render in flight until none is left. No edit waits, as the session reports
+  /// after a frame when its input queue is empty.
   void CompleteAll() {
     while (coordinator_->has_inflight()) {
       coordinator_->NotifySchedulerCompleted(coordinator_->last_scheduled_request_id(), true);
+      render_->ReleaseRegionHold();
     }
   }
 

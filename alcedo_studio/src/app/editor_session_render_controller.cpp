@@ -533,6 +533,12 @@ auto EditorSessionRenderController::detail_region_error(PresentationSinkId targe
   return it == detail_regions_.end() ? std::string() : it->error;
 }
 
+void EditorSessionRenderController::ReleaseRegionHold() {
+  if (deps_.render) {
+    deps_.render->ReleaseRegionHold();
+  }
+}
+
 auto EditorSessionRenderController::detail_region_count() const -> std::size_t {
   std::scoped_lock lock(mutex_);
   return detail_regions_.size();

@@ -2144,6 +2144,10 @@ void EditorSessionService::FinishSerialFrameIfNeeded(const EditorRenderResult& r
     return;
   }
   TryConsumePendingInput();
+  if (pending_input_.empty() && !serial_admission_.HoldsOwnership()) {
+    // The drag stopped: the region targets get the worker now, not after the next edit.
+    render_.ReleaseRegionHold();
+  }
 }
 
 auto EditorSessionService::PublishTypedNodeHistorySuccess(std::string message)

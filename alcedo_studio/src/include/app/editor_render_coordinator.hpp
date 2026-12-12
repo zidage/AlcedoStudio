@@ -49,9 +49,12 @@ class IEditorPipelineSchedulerPort {
 ///
 /// A detail region of another target (`EditorRenderIntent::region_target`, #1489) waits in its
 /// own entry: a submit replaces only the pending request of the same target. The targets wait
-/// in the order in which they started to wait, after the editor target. A request of the
-/// editor target that starts while a region waits gives the next start to the oldest region,
-/// so continuous edits and the regions take turns.
+/// in the order in which they started to wait, after the editor target. During continuous
+/// edits the editor target keeps the worker: a region starts after
+/// `kEditorFramesPerRegionTurn` interactive frames of the editor target, and a region that
+/// waits when such a frame is ready is held back until that count, until a settled frame, or
+/// until `ReleaseRegionHold` reports that no edit waits. The last edit is therefore followed by
+/// the regions at once.
 /// This is the only production component allowed to call the editor pipeline
 /// scheduler. Session service, adjustment models, and viewport controllers submit
 /// EditorRenderIntent values here and never receive a PipelineScheduler pointer.
@@ -66,6 +69,8 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
     Detail      = 2,
   };
   static constexpr std::size_t kQualitySlotCount = 3;
+  /// Interactive frames of the editor target between two region starts during continuous edits.
+  static constexpr int         kEditorFramesPerRegionTurn = 3;
 
   explicit EditorRenderCoordinator(std::shared_ptr<IEditorPipelineSchedulerPort> scheduler);
   ~EditorRenderCoordinator() override = default;
@@ -99,6 +104,7 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
 
   /// Cancel the pending and the in-flight region request of @p region_target.
   void CancelRegionTarget(PresentationSinkId region_target) override;
+  void ReleaseRegionHold() override;
 
   /// Cancel one request by id (token or explicit). Starts the next runnable request.
   auto CancelRequest(std::uint64_t request_id) -> bool;
@@ -202,8 +208,13 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   std::array<std::optional<PendingEntry>, kQualitySlotCount> slots_{};
   /// At most one pending request per region target, oldest wait first.
   std::vector<PendingEntry>                                  region_pending_;
-  /// A request of the editor target started while a region waited: a region starts next.
+  /// The editor target had its interactive frames: a region starts next.
   bool                                                       region_turn_owed_ = false;
+  /// Interactive frames of the editor target that started since the last region start.
+  int                                                        editor_frames_since_region_ = 0;
+  /// An interactive frame of the editor target is ready and the next edit can follow: a region
+  /// does not start in the gap.
+  bool                                                       region_hold_ = false;
   std::optional<PendingEntry>                                inflight_;
   std::vector<EditorRenderResult>                            results_;
   std::vector<EditorRenderResult>                            pending_delivery_;
