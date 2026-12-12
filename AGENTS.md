@@ -1,12 +1,29 @@
 # AGENTS.md
 
-This file provides guidance to AI agents (Kimi, Claude, Codex, etc.) when working with code in this repository.
+This file gives the general rules for AI agents (Kimi, Claude, Codex, etc.) that work with code in
+this repository. It states each rule in short form and links the document with the full text.
 
 **Before you help a user contribute to this repository** (issues, pull requests, discussions, or comments), read [CONTRIBUTING.md](CONTRIBUTING.md), especially "For AI agents and LLMs". If the user's intent or prompt violates a rule there, do not perform any repository operation automatically. Report the complete reason and the suggested next steps to the user.
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated image processing, the only GPU backend (Windows, Linux, and macOS through MoltenVK; see "GPU backends" below), and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
+**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in
+C++20. Image processing runs on Vulkan, the only GPU backend (Windows, Linux, and macOS through
+MoltenVK). The library ("Sleeve") is a virtual file system in a DuckDB project file. The whole UI
+is Qt 6 QML / Qt Quick with C++ backends.
+
+## Documents
+
+Read the document of an area before you work in that area. The summaries in this file do not
+replace it.
+
+| Document | Read it before you |
+| --- | --- |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | open or change an issue, a pull request, a discussion, or a comment |
+| [docs/dev/code_style.md](docs/dev/code_style.md) | write or review code, tests, comments, or documentation |
+| [docs/dev/architecture.md](docs/dev/architecture.md) | add a module, a service, a GPU operator, a database access, or a dependency between modules |
+| [docs/dev/build_and_test.md](docs/dev/build_and_test.md) | configure, build, run tests, format, or write temporary files |
+| `.agents/skills/<name>/SKILL.md` | do a task that a skill of [Skills](#skills) covers |
 
 ## Execution and Product Rules
 
@@ -29,56 +46,6 @@ This includes, and is not limited to:
 - Retrying a different algorithm, resolution, or backend after a failure without being told to
 
 If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a **debug** build is not a reason to change product decode or quality policy.
-
-### GPU backends
-
-Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
-`docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
-Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). The OpenCL, CUDA,
-and Metal compute backends are archived in `alcedo_studio/deprecated/` (#1414, #1415, #1416). The
-Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
-
-- A GPU operator has a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
-  implementation, and do not restore code from `alcedo_studio/deprecated/` into the build.
-- The build has the one backend option `ALCEDO_ENABLE_VULKAN` (ON on each platform). The options
-  `ALCEDO_ENABLE_CUDA`, `ALCEDO_ENABLE_OPENCL`, `ALCEDO_ENABLE_METAL`, and
-  `ALCEDO_BUILD_CUDA_DLLS` and the definitions `HAVE_CUDA`, `HAVE_OPENCL`, and `HAVE_METAL` are
-  removed. `VulkanContext` is a DLL on Windows and a static library elsewhere. The package checks
-  fail when a package holds a file of the archived backends.
-- A start uses Vulkan, the one backend value (#1409, #1417): `EditorBackend` is gone, and
-  `AcceleratorBackendPreference`, `GpuBackendKind`, and the scope `GpuBackend` name Vulkan and an
-  empty value only. No command line option or stored setting selects a backend; the start removes
-  the stored `gpu/acceleratorBackend` of older versions (`RemoveRetiredBackendChoice`). A start
-  that fails (the Vulkan start check, the Vulkan context, the Qt Quick device
-  of the window) reports the real error with the log file and the link to the last release with
-  the CUDA, OpenCL, and Metal backends, and ends with a nonzero exit code; the headless host returns
-  the error record to its caller. No start tries a second backend, and no start override or
-  candidate chain exists. Do not add one.
-- The only authorized render retry: a Vulkan render that fails out of device memory releases the
-  GPU caches of its renderer and runs one more time with the same request (#1301). Its second
-  failure reports the real error.
-- A backend error record opens the backend error dialog (#1299): the error, the log file, a
-  Previous Release button that opens the release page of the last release with the three
-  backends, and Quit. No action of the dialog starts another backend.
-- The Vulkan start check (#1302) runs in a child process before each Vulkan start that has no saved
-  pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 30 s
-  time limit, or a failed test ends the start with the record `start_check_failed`; a failure
-  stores nothing, so the next start runs the check again.
-- No start records a Vulkan session or reads the end of the last one (#1410): a driver crash
-  after a passed start check gives the same start again on Vulkan. The start check and the error
-  record are the reports of a GPU failure. The GUI start and the headless host remove the stored
-  `gpu/vulkanSessionMarker/*` keys of older versions (`RemoveRetiredVulkanSessionKeys`).
-- `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
-  the value of an executor or a service that a test creates without a backend (Vulkan when its
-  context starts). The application always passes the backend of the start. It is to be removed (#488);
-  do not build new code or tests on it. A test that renders a default document (ALDRT) uses
-  `test::kDefaultDocumentRenderBackend` (Vulkan) from `tests/support/default_document_render_backend.hpp`;
-  a test that needs another display transform method renders a document from
-  `test::CreateDefaultPipelineDocumentWithMethod` (`tests/support/default_document_with_method.hpp`).
-- A Vulkan test does not compare its result with another backend or with stored values (user
-  decision 2026-12-06): it checks the size, the finite values, the range, and the invariants of
-  the operation (`tests/edit/runtime/vulkan_pass_test_support.hpp`).
-- Do not open an issue for a defect of the archived CUDA, OpenCL, or Metal backends.
 
 ### Make implementation decisions; do not leave "open decisions"
 
@@ -112,168 +79,72 @@ did not cause, a missing owner API, a plan error, and a blocker that stops the w
 - Keep the final report of the task short. List the issue numbers that you opened instead of
   repeating their content.
 
-## Code Style and Data Updates
+## Code Style
 
-These rules apply to all project-authored code, including tests and tooling. They are project-wide
-requirements and do not depend on a task-specific skill being activated.
+Full text: [docs/dev/code_style.md](docs/dev/code_style.md). The rules apply to all
+project-authored code, including tests and tooling.
 
-### Language, formatting, and member names
+- **Format**: C++20, the repository clang-format configuration (Google style, 100 columns), and
+  the clang-tidy rules. Private members have a trailing `_`. Format only the changed lines of an
+  existing file. Use LF line endings.
+- **Threads**: use `std::thread` with an explicit join and `std::atomic<bool>` for a stop request.
+  `std::jthread` and `std::stop_token` fail CI.
+- **Includes**: include the header that defines a type; a forward declaration needs a real include
+  cycle or a PIMPL / ABI boundary. Include the OpenCV module headers, not `<opencv2/opencv.hpp>`.
+- **Data updates**: read and change existing data through the service or component that owns it.
+  Do not create snapshots, mirror structs, or copies of existing state to read, pass, or update
+  it. A snapshot needs a concrete requirement for independent state, written at its type.
+- **Consistency mechanisms**: do not add a version, generation, epoch, token, cancellation
+  protocol, or stale-result guard without an executable interleaving in the production call chain
+  that reaches an incorrect state, with a test that drives it.
+- **Terminology**: `gate`, `contract`, `golden`, `smoke`, and `envelope` are prohibited everywhere
+  in their jargon sense; `hydrate`, `gesture`, and `seed` as a verb for a non-random operation are
+  prohibited in project-authored text. Name the exact operation or item. Rename an existing match
+  when you touch its file.
+- **Test names**: a test name states the behavior, regression, invariant, or property that the
+  test verifies. A stored expected result is named after its contents.
 
-- Use C++20 and the repository's clang-format configuration (Google style, 100-column limit).
-- Follow the repository's clang-tidy rules. Private members use a trailing `_`; public and
-  protected members do not.
-- Name types, functions, variables, and tests after the data they represent or the operation they
-  perform. Apply the terminology rules below to identifiers as well as prose.
-- Use `std::thread` with an explicit join, and `std::atomic<bool>` for a stop request. Apple
-  libc++ does not declare `std::jthread` or `std::stop_token` under `-std=c++20`;
-  `scripts/check_std_jthread.py` fails CI on a use.
+## Architecture
 
-### Include the defining header; do not forward-declare by default
+Full text: [docs/dev/architecture.md](docs/dev/architecture.md).
 
-Do **not** add a `class` / `struct` / `enum` forward declaration to skip an include. Include the
-header that defines the type.
+- **Layout**: first-party code is in `alcedo_studio/src/<module>/` with public headers in
+  `alcedo_studio/src/include/<module>/` and tests in `alcedo_studio/tests/<module>/`. A module
+  depends on lower modules only: `ui/` on `app/`; `app/` on `edit/`, `sleeve/`, `storage/`,
+  `image/`, and `io/`; these on `vulkan/`, `utils/`, and `concurrency/`.
+- **Services**: the UI reaches the library, the project database, import, export, and the edit
+  history through the services of `app/`. Put a new operation of the UI into a service.
+- **Storage**: code outside `storage/` reaches the project database only through the stores of
+  `Storage` and through `Storage::OpenSession`. Keep a `StorageSession` only for one operation.
+- **GPU backend**: Vulkan is the only GPU backend. A GPU operator has a Vulkan implementation
+  only. Do not add a Metal, CUDA, or OpenCL implementation, and do not restore code from
+  `alcedo_studio/deprecated/` into the build. No start tries a second backend. The only authorized
+  render retry is the one retry after an out-of-device-memory failure (#1301).
+- **Vulkan tests**: a Vulkan test checks the size, the finite values, the range, and the
+  invariants of the operation. It does not compare its result with another backend or with stored
+  values. Do not build new code or tests on `AcceleratorBackendPreference::TestDefault`.
+- **Pipeline**: all image processing uses 32-bit float values. GPU kernels are Slang sources
+  compiled to SPIR-V at build time.
 
-A forward declaration is allowed only when every condition below is true:
+## Build and Test
 
-- The type is used solely as a pointer or reference in that header (no members, `sizeof`,
-  `std::optional`/`std::vector`/`std::unique_ptr` destruction, or inline method bodies that need
-  a complete type).
-- Including the defining header would create a real include cycle, or the header is a PIMPL / ABI
-  boundary that must keep the type incomplete.
-- The corresponding `.cpp` includes the defining header.
+Full text: [docs/dev/build_and_test.md](docs/dev/build_and_test.md).
 
-Compile-time savings, shorter includes, or "it only appears in a signature" is not enough. Qt and
-other framework headers may already forward-declare their own types; do not copy that pattern into
-Alcedo-owned headers.
-
-### Include only the required OpenCV modules
-
-Do **not** include the OpenCV umbrella header `<opencv2/opencv.hpp>` in project-authored code.
-Include the header that defines each used API, such as `<opencv2/core/mat.hpp>`,
-`<opencv2/imgproc.hpp>`, or `<opencv2/imgcodecs.hpp>`.
-
-The umbrella header loads unrelated modules, including stitching headers whose `NO` enumerators
-conflict with the Apple Objective-C `NO` macro in macOS Metal and Objective-C++ builds. When you
-remove an umbrella include, add any required C++ standard-library headers and OpenCV module headers
-at their direct use sites. Do not depend on transitive includes.
-
-### Update existing data through its owner
-
-**Do not create snapshots, mirror structs, or temporary copies of existing data structures just
-to read, pass, or update their state.** Renaming a copy to `State`, `Context`, or `Payload` does not
-make it acceptable. The rule concerns duplicated state, not the spelling of `snapshot`.
-
-Use this order when implementing a read or update:
-
-1. Identify the existing data structure and the service or component that owns it.
-2. Read through the owner's API or a const reference/view with a valid lifetime and appropriate
-   synchronization. Do not expose mutable internals or retain references beyond their safe lifetime.
-3. Apply changes through a focused operation on that owner. Pass the fields or change description
-   needed for the operation instead of copying the entire object, editing the copy, and writing it back.
-4. Validate inputs before mutation and preserve the owner's invariants. Publish notifications only
-   after the complete update is visible.
-
-An **atomic operation** here means one logically indivisible update: observers cannot see partial
-state, and concurrent changes cannot be silently overwritten. Use the existing transaction, lock,
-or owning-thread mechanism as appropriate. This does not require `std::atomic` for every field and
-does not authorize unsynchronized in-place writes. Keep failure behavior explicit; a failed update
-must not leave partially applied state.
-
-### Require an executable interleaving before adding consistency mechanisms
-
-Do not add a version, generation, epoch, token, cancellation protocol, stale-result guard, or
-similar consistency mechanism for a race that is only theoretically possible. Before adding one,
-identify all of the following in the current production call chain:
-
-1. The exact two operations that can execute concurrently, including their owners, threads, or
-   executors.
-2. The exact two events that can be observed out of order, including the queue or callback boundary
-   that permits the reordering.
-3. An executable interleaving that reaches an incorrect state, together with a reproduction or test
-   that drives that real path.
-
-If no such interleaving exists, do not add the mechanism. Sequential state changes, possible future
-parallelism, defensive programming, and tests that inject values production cannot produce are not
-evidence of a race. This rule does not prohibit external-protocol identifiers, persisted format
-versions, user-requested cancellation, or mechanisms backed by a documented executable
-interleaving.
-
-### Necessary copies and snapshots
-
-A snapshot is allowed only when a concrete requirement needs independent state, such as a
-consistent point-in-time package export. Before introducing one:
-
-- Explain why an owner operation, scoped read, or minimal change description cannot satisfy the
-  requirement. Convenience, avoiding an API change, or a generic claim of thread safety is insufficient.
-- Document the purpose, captured fields, owner, lifetime, and consistency mechanism at the defining
-  type or creation site. Copy only the data the requirement needs.
-- Define whether the captured state is immutable or independently editable, and how it is released.
-  Do not write an old copy back over live state without explicit conflict handling.
-- Reuse an existing representation that meets the requirement rather than adding another parallel
-  representation. An existing snapshot API is not permission to introduce more snapshots.
-
-Ordinary scalar/value parameters and results are not prohibited. Review copies that duplicate an
-existing object's state, especially whole objects, containers, and image buffers. Required algorithm
-output buffers are not snapshots merely because they use separate storage.
-
-## Naming and Terminology
-
-### Scope and exceptions
-
-The table below defines the scope of each restriction. Matching is case-insensitive and includes
-compound identifiers and derived forms where applicable. Use names that state the actual operation,
-artifact, comparison, or guarantee; replacing one vague label with another does not satisfy the rule.
-
-Current LLMs often use `gate`, `contract`, `golden`, `smoke`, and `envelope` as jargon in code and in text about code. These five terms are prohibited everywhere in the repository in their jargon sense. Only their ordinary, literal sense is allowed, and only when the text really means that sense. The table states the prohibited sense and the allowed literal sense of each term. Existing matches are renamed when their file is touched.
-
-Exact external API/framework/model identifiers are allowed where interoperability requires their
-spelling. Keep that spelling at the integration site; do not propagate it into Alcedo-owned names or
-surrounding prose. These rules may quote prohibited terms to define or explain the prohibition.
-
-### Prohibited terms and concrete replacements
-
-| Term | Scope | Required wording or behavior |
-| --- | --- | --- |
-| `hydration`, `hydrate`, and derived forms | Project-authored identifiers, tests, comments, documentation, plans, and user-facing text | Name the operation: read, load, populate, restore, or apply. |
-| `gesture` and derived forms | Project-authored identifiers, tests, comments, documentation, plans, and user-facing text | Name the actual input: drag, pinch, input sequence, pointer release, or settled edit. |
-| `golden` | Everything in the repository: identifiers, test and target names, filenames, comments, documentation, plans, commit and pull request text, and user-facing text | Prohibited in the sense "the trusted expected output" (golden file, golden test, golden image). State what is stored or verified: expected pixel values, serialized output, a reference image comparison with a stated tolerance, or a specific rendering result. The literal sense (the color gold, the Golden Gate Bridge) is allowed. |
-| `smoke` | Everything in the repository: identifiers, test and target names, filenames, comments, documentation, plans, commit and pull request text, and user-facing text | Prohibited in the sense "a quick check that something runs" (smoke test, smoke run). State the behavior and expected result. A name that only means "something ran" is insufficient. The literal sense (smoke from a fire) is allowed. |
-| `contract`, `contracts` | Everything in the repository: identifiers, tests, filenames, comments, documentation, plans, commit and pull request text, and user-facing text | Prohibited in the sense "an agreement between software parts". Name the exact item: function signature, interface, API specification, schema, protocol, invariant, precondition, postcondition, acceptance criterion, compatibility requirement, or performance target. The literal senses (a legal contract, the verb "to contract", contraction) are allowed. |
-| `seed` used as a verb for a non-random operation | Project-authored code identifiers, tests, and comments | Use populate, insert, initialize, restore, copy, or apply. Conventional inputs to random-number generators, cryptographic primitives, and deterministic fuzz runs remain allowed. |
-| `gate`, `gates`, `gated`, `gating`, and compound identifiers such as `InFlightGate` | Everything in the repository: identifiers, tests, comments, documentation, plans, commit and pull request text, and user-facing text | Prohibited in the sense "a checkpoint that admits or blocks something". Name the exact item: acceptance criteria, completion criteria, blocking item, requirement, precondition, standard, checklist, check, limit, lock, admission rule, or concurrency limit. The literal sense (a physical gate, an open gate, the Golden Gate Bridge) is allowed. Existing matches are renamed when their file is touched. |
-| `envelope`, `envelop`, and derived forms | Everything in the repository: identifiers, tests, comments, documentation, plans, commit and pull request text, and user-facing text | Prohibited in the sense "a wrapper" or "a bounding range" (message envelope, performance envelope). Name the object or operation: `PipelineEditBatch::Make`/`Validate`/`CanonicalJSON`/`FromJSON`, `EncodePipelineRootState`/`DecodePipelineRootState`, `EncodePipelineDocumentCheckpoint`/`DecodePipelineDocumentCheckpoint`, queued `EditorSessionCommand`, worker `EditorSessionCompletion`, peak or sustained FP32/Tensor Core throughput, or the provider JSON fields actually parsed. The literal sense (a paper envelope for mail) is allowed. |
-
-### Test and reference-data names
-
-Every test must state the behavior, regression, invariant, or property it verifies. Unit,
-integration, regression, property, and benchmark are useful categories, but each still needs an
-explicit assertion goal.
-
-Examples of concrete names:
-
-- `NeuralEngineDemosaicsRealBayerRawPatchToValidRgb`
-- `LoadFailureReportsErrorAndKeepsCacheCold`
-- `RenderedPixelsMatchReferenceWithinTolerance`
-- `SerializedEditHistoryMatchesExpectedJson`
-
-For stored expected results, name the actual contents and purpose, such as
-`expected_edit_history.json` or `exposure_plus_one_expected_pixels.exr`. A file comparison alone
-does not explain the behavior being checked: the test must identify the output, comparison rule,
-and tolerance where relevant. Do not mechanically replace `golden` with `baseline` or `reference`
-without making those details clear.
-
-### Checks before completing relevant edits
-
-- Search first-party source, tests, docs, and plans for prohibited project-wide terminology. Review
-  matches against the scope and external-identifier exception above.
-- Replace prohibited names in touched code and update their callers, test registrations, and links
-  together. When touching a non-conventional `seed` verb, rename it in the same change.
-- For roadmap edits, search the entire `docs/roadmap/` tree, including filenames. Rename violating
-  linked files and update their references.
-- Review added copies and snapshot types against the data-update rules above; verify that each
-  exception has a concrete need and a defined consistency mechanism.
-- Review new `class` / `struct` / `enum` forward declarations in touched first-party headers.
-  Replace them with the defining include unless the cycle / PIMPL exception above applies.
+- **Windows builds**: run configure, build, and install through
+  `cmd /c scripts\msvc_env.cmd ...`, in the PowerShell tool, never bare `cmake` and never the Bash
+  tool. Build with `--parallel 4`. Give a build 10 to 20 minutes before you treat it as stalled.
+- **Presets**: use `win_debug` / `win_release` (`build/debug`, `build/release`) and `macos_debug` /
+  `macos_release`. Do not create a new preset or build directory without a good reason.
+- **Tests**: only the user can start a full test suite run. Run the suites of the code you changed
+  and of its direct callers with `ctest --test-dir build/debug -R '<pattern>'`. Run GPU tests with
+  `-j 1`. Report what was not run.
+- **Qt UI/QML tests**: offscreen QML input tests are unreliable. Verify behavior through the C++
+  owner and service tests, and report the UI coverage that was skipped.
+- **One build at a time**: do not run `ctest`, `git checkout`, or a bulk file tool while a build
+  runs in the same build directory.
+- **Temporary files**: write logs, scripts, and evidence to `build/tmp/<task_name>/`, never to the
+  repository root. Remove them when the task is complete.
+- **Searches**: exclude each `third_party/` directory from recursive searches.
 
 ## Workspace and Branches
 
@@ -310,361 +181,27 @@ and state what was not built or tested.
   that the merged pull requests of the pushed commits name with a closing keyword, also when the
   pull request merged into another branch. It does not read `Issue: #<number>`.
 
-### Temporary files and local state
-
-Do **not** create temporary directories or ad-hoc dump files at the repository root
-(for example `/tmp`, `tmp/`, root-level `*.log`, harness dumps, one-off scripts, or
-phase review JSON/CSV dumps).
-
-**Always use `build/tmp/`** (create it if needed). This covers:
-
-- configure/build/test logs
-- CMake/`ctest` manifest captures and review evidence
-- temporary scripts and intermediate tooling output
-- any other short-lived working files that must not be committed
-
-`build/` is gitignored. Prefer paths such as `build/tmp/<task_name>/...` so tasks
-do not overwrite each other. Do not commit contents of `build/tmp/`.
-
-Agent tool local state (`.uv-cache/`, `.uv-python/`, `.scratch/`, `skills-lock.json`)
-is also gitignored. Shared repository skills are canonical under `.agents/skills/` and remain
-trackable. Do not copy them into `.claude/skills/` or `.codex/skills/`; those tool directories are
-reserved for local state and ignored through their nested `.gitignore` files.
-
-## Build Commands
-
-### Windows (MSVC)
-
-**Build time allowance:** Start Windows configure/build/link timeout budgets at **10–20 minutes**
-per invocation (at least 10 minutes; prefer 20 minutes for broad target sets, or
-relinking the application). Increase the budget for a clean build or when compiler/linker progress
-continues; 20 minutes is a starting allowance, not a hard upper limit. Do not terminate or restart
-a healthy build merely because a short tool wait returned no output. Keep the same process/session
-and poll it in short intervals so progress updates remain possible. Tool polling/yield intervals
-are separate from the build's total timeout. Treat a build as failed only on an actual error,
-process exit, or evidence of a stalled process, and put its logs under `build/tmp/`.
-
-```bash
-# Configure (debug)
-cmd /c scripts\msvc_env.cmd --preset win_debug -DCMAKE_PREFIX_PATH="D:/Qt/6.9.3/msvc2022_64/lib/cmake"
-
-# Build (debug)
-cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4
-
-# Configure + build (release)
-cmd /c scripts\msvc_env.cmd --preset win_release -DCMAKE_PREFIX_PATH="D:/Qt/6.9.3/msvc2022_64/lib/cmake"
-cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 4
-
-# Install + package (using convenience script; auto-detects WiX/NSIS)
-powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1 -BuildDir build/release -Preset win_release
-
-# Or manually:
-cmd /c scripts\msvc_env.cmd --install build/release --prefix build/install
-cpack --config build/release/CPackConfig.cmake
-```
-
-### macOS
-
-```bash
-cmake --preset macos_debug
-cmake --build --preset macos_debug --target alcedo_main
-
-cmake --preset macos_release
-cmake --build --preset macos_release
-cmake --install build/macos-release
-cd build/macos-release && cpack -G DragNDrop
-```
-
-### Formatting & Static Analysis
-
-```bash
-cmake --build build/debug --target format   # clang-format (Google style, 100-col)
-cmake --build build/debug --target tidy     # clang-tidy with auto-fixes
-```
-
-### Tests
-
-```bash
-# Run all tests
-ctest --test-dir build/debug --output-on-failure
-
-# Run a single test binary (example)
-./build/debug/tests/test_exposure_op
-```
-
-Test names and reference-data files must follow **Naming and Terminology** above.
-
-**Only the user can start a full test suite run.** An agent must never run the full `ctest`
-suite on its own decision, even when a plan, a skill, or an exit criterion asks for it. A full run
-takes several hours and includes GPU, QML, thumbnail, and export suites that fail or time out for
-reasons unrelated to most changes. Run the test binaries that exercise the code you changed, plus
-the suites of their direct callers, with `ctest -R '<pattern>'` or by running the binary directly.
-When a plan asks for a full-suite record, run the targeted suites and report the full-suite item as
-not run. When the user explicitly asks for a full run, compare failures against a clean `HEAD`
-before reporting any of them as regressions.
-
-**Qt UI/QML tests:** do not burn effort chasing failures in `WorkspaceShellTest` and similar
-offscreen QML/synthetic-input harnesses. These suites are unreliable — offscreen key, focus, and
-pointer delivery often does not reach QML handlers, which can trap an agent in test-only puzzles
-rather than product bugs. `WorkspaceShellTest` in particular may be disabled entirely for now;
-its contents are suspect. Verify behavior through the C++ owner/service tests instead, and report
-the skipped UI coverage honestly instead of weakening tests to make them pass.
-
-WebGPU RAW tests must heap-allocate `LibRaw` raw processors (for example with
-`std::make_unique<LibRaw>()`). Do not stack-allocate `LibRaw` in WebGPU-related tests; Dawn +
-LibRaw test paths have hit stack overflows in this repository.
-
-## Development Environment
-
-These rules come from the Windows development machine. They apply to every agent session.
-
-### Line endings
-
-- Use LF line endings only. Do not write CRLF into any file.
-- Some existing files still use CRLF. When you must change one, convert the whole file to LF in a
-  separate commit before the content change, so that the content diff stays readable.
-- Git Bash `sed -i` and some edit tools change line endings without a message. After a bulk edit,
-  run `git diff --stat` and look for files where the whole file changed.
-- To detect line endings, read the bytes (for example Python `open(path, 'rb')` or `od -c`). In the
-  Git Bash tool, `grep` and `sed` hide the carriage-return character and give wrong results.
-
-### Shells
-
-- Run every MSVC configure, build, and install command (`cmd /c scripts\msvc_env.cmd ...`) through
-  the PowerShell tool. Through the Bash tool, the same command runs the root `Makefile` (the
-  `format` target) instead of CMake, and the output shows no error.
-- The Bash tool and the PowerShell tool share one working directory. A `cd` in one changes the
-  other. Start PowerShell build commands with `Set-Location` to the repository root.
-- The sandbox can refuse `Remove-Item` inside `build/tmp/`. Write to a new folder under
-  `build/tmp/` instead of deleting the old one.
-- Exclude `third_party/` from recursive searches. `third_party/grpc` is very large, and a search of
-  the whole repository times out.
-
-### Build presets and build directories
-
-- Use only these presets: `win_debug` and `win_release` on Windows, `macos_debug` and
-  `macos_release` on macOS. Each has one fixed build directory (`build/debug`, `build/release`,
-  `build/macos-debug`, `build/macos-release`). Build there, and rebuild incrementally.
-- Do not use `win_release_test`, `macos_debug_tests`, `macos_arm_vulkan_ci`, or a new preset or
-  build directory without a good reason (for example, the user asks for it). A new build directory
-  builds the whole tree again. On Windows this includes gRPC, about 3000 extra steps.
-- Sanitizer runs use `win_debug_asan` (`build/debug-asan`, MSVC AddressSanitizer) and
-  `macos_debug_tsan` (`build/macos-debug-tsan`, ThreadSanitizer). They instrument the first-party
-  code only (`ALCEDO_SANITIZER`). Build only the test targets that the run needs there, for
-  example `LibraryConcurrentAccessTest`.
-- `macos_debug` sets `ALCEDO_BUILD_TESTS=OFF`. To build tests on macOS, configure `macos_debug`
-  with `-DALCEDO_BUILD_TESTS=ON` (and `-DALCEDO_BUILD_CI_TESTS=ON` for the CI source checks) in
-  `build/macos-debug`.
-- `build/tmp/` holds logs, evidence, and experiment output only. Do not put a build tree in it.
-- For a baseline at another commit, check out that commit in the same working tree and rebuild
-  only the needed targets in the same build directory, then check out the branch again. Do not
-  create a second build directory or a worktree build.
-- Remove the logs and files that a task put in `build/tmp/` when the task is complete.
-
-### Builds, file locks, and formatting
-
-- Run one build at a time in a build directory. Do not run `ctest` while a build links test
-  executables or copies DLLs. Parallel runs fail with errors such as `Permission denied` on a DLL
-  copy.
-- Windows locks every file that a running compiler, linker, or test has open. A tool that writes
-  many files (`git clang-format`, `git checkout`, bulk scripts) can stop partway on a locked file and
-  leave some files written and some not. Run such tools only when no build or test runs, and check
-  `git status` after them.
-- Most existing files do not follow the clang-format style completely. Do not run `clang-format` on
-  a whole existing file; it adds unrelated changes. Format new files completely. For existing files,
-  format only the changed lines (`git clang-format`), and then review the diff for unrelated
-  realignment.
-- Some test targets exist only when a CMake option is on (for example the CI targets need
-  `ALCEDO_BUILD_CI_TESTS`). Check the test `CMakeLists.txt` before you name a target on the build
-  command line.
-
-### Windows test runtime
-
-- Before `ctest` or a direct test run, add the vcpkg debug `bin` directory
-  (`build/debug/vcpkg_installed/x64-windows/debug/bin`) to `PATH`. Qt is linked statically. Without
-  the path, `gtest_discover_tests` reports `_NOT_BUILT`.
-- Each Windows test executable runs from its own `<Target>_runtime/` folder that holds copies of the
-  first-party DLLs. The copies refresh only when that executable links again. A change that alters
-  only the contents of a DLL (for example a compile definition) does not relink the test, so the
-  test can load an old DLL. When a test failure names an old path or shows old behavior, compare the
-  DLL in the `_runtime/` folder with the one in `build/debug/alcedo_studio/src/<domain>/` before you
-  debug the code. Copy the current DLL into the folder, or relink the test.
-- Run GPU tests with `ctest -j 1`.
-
-## Architecture
-
-The codebase follows a strict layered architecture. Higher layers depend only on the layer directly below them.
-
-### Layer 1 — Core Data Structures (`image/`, `include/image/`)
-- **Image / ImageBuffer**: Core image representation with embedded metadata
-- **ImagePool**: 3-tier LRU cache (metadata → thumbnail → full-res) coordinating memory across the app
-
-### Layer 2 — Image Processing Pipeline (`edit/`)
-- **EditPipeline**: Orchestrates ~30 edit operators; the render runs on the Vulkan backend (`edit/runtime/vulkan/`)
-- **Operators** (`edit/operators/`): One file per operation (exposure, contrast, curves, color temp, LUT, lens calibration, crop/rotate, ACES output, etc.)
-- **GPU kernels**: Slang sources (`.slang`) compiled to SPIR-V at build time: `edit/runtime/vulkan/shader/`, `decoders/processor/operators/gpu/vulkan_shader/`, `decoders/processor/nn/vulkan_shader/`, `edit/scope/vulkan_shader/`, `edit/runtime/lens/vulkan/shader/`, and `vulkan/shader/` (shared). `VulkanContext` and the shader module registry are in `src/vulkan/`
-- **Archived backends**: the CUDA, OpenCL, and Metal compute backends are in `alcedo_studio/deprecated/` (not built)
-- **EditHistory / Version**: Git-like version tree with unlimited undo/redo and branching
-
-### Layer 3 — Application Services (`app/`, `include/app/`)
-These façade services are the **only** API surface the UI layer may call. They insulate the UI from all infrastructure changes:
-- `ProjectService`, `ImportService`, `ThumbnailService`, `ExportService`
-- `EditHistoryMgmtService`, `PipelineMgmtService`
-- `SleeveFilterService`, `FSService`, `SleeveManager`
-
-### Layer 4 — Asset Management / "Sleeve" (`sleeve/`, `storage/`)
-- **SleeveFS**: DuckDB-backed virtual filesystem with inode-like abstraction
-- **SleeveFile / SleeveFolder**: Hierarchy nodes with metadata bindings
-- **Storage**: DuckDB ORM layer with mappers and controllers (`storage/`)
-
-### Layer 5 — UI (`ui/`)
-
-- **alcedo_main**: Application entry point and unified QML / Qt Quick shell
-- **alcedo_main/qml/**: Album browser, editor workspace, adjustment panels, version/history views, scopes, and dialogs
-- **alcedo_main/album_backend/**: C++ models and controllers exposed to QML for library and editor operations
-- **editor_rhi/**: `EditorViewportItem` and rendering integration for the Qt Quick editor viewport
-
-## Key Technical Notes
-
-- **Qt path is hardcoded** in `CMakeLists.txt` (~line 142) to `D:/misc/Qt/6.9.3/msvc2022_64`. Override with `-DCMAKE_PREFIX_PATH`.
-- **Submodules** (`third_party/lensfun`, `third_party/libultrahdr`, `third_party/QuickQanava`) must be initialized before configuring: `git submodule update --init --recursive` for lensfun/libultrahdr, and `git submodule update --init alcedo_studio/src/third_party/QuickQanava` (no nested checkout).
-- **Windows packages** are resolved via vcpkg; macOS via Homebrew.
-- **SIMD**: The C++ build uses AVX/AVX2 SIMD flags.
-- **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ALDRT (the default), ACES 2.0, or Film Print, with optional CUBE LUT.
-- **Vulkan 1.3**: the application needs a Vulkan 1.3 device. On macOS it uses MoltenVK, and Qt Quick shows the Vulkan frames with Metal through metal-cpp. The last release with the CUDA, OpenCL, and Metal backends is the build constant `kLastMultiBackendReleaseUrl` (`alcedo_version.hpp`).
-- **DuckDB ownership rule**: DuckDB connections must be requested from `DBController` at the operation boundary. Storage controllers must not own long-lived `duckdb_connection` / `ConnectionGuard` instances, including `SemanticStorageController`; this keeps connection lifetime, transaction scope, and cross-controller serialization explicit.
-
 ## Skills
 
-Skills are reusable, composable capabilities that enhance agent abilities. Each skill is a self-contained directory with a `SKILL.md` file.
-The canonical, complete catalog is `.agents/skills/`; the summaries below are highlights and are not
-an exhaustive list. Agents should read the matching canonical `SKILL.md` before using a skill.
+A skill is a directory with a `SKILL.md` file that gives the procedure of one kind of task. The
+catalog is `.agents/skills/`. Read the `SKILL.md` of a skill before you use it; the table gives
+only the purpose.
 
-### alcedo-create-pr
-Use when opening an Alcedo Studio GitHub pull request, or when the user runs
-`/alcedo-create-pr`. Canonical path: `.agents/skills/alcedo-create-pr/SKILL.md`.
-Write the title and body in English with ASD-STE100 wording. Use Why, Changes,
-and Verification. Do not put a phase id in the title.
+| Skill | Use it when you |
+| --- | --- |
+| `alcedo-create-plan` | create or revise a roadmap, an implementation plan, a design specification, or a phase plan |
+| `execute-phase-plan` | implement a phase of a plan and write its completion record into the plan |
+| `alcedo-create-pr` | open a pull request (title, Why, Changes, Verification, closing lines) |
+| `grill-code-review` | review a change, a pull request, or a phase, with correctness judged from test evidence |
+| `grill-me` | examine a plan or a design through questions before the work starts |
+| `alcedo-msvc-cmake` | configure, build, or install with CMake on Windows / MSVC |
+| `libraw-msvc-build` | build the LibRaw submodule on Windows / MSVC |
+| `alcedo-qml-ui` | add or edit QML of `alcedo_main` (AppTheme, `DESIGN.md`, panels, icons) |
+| `raw-processor-module` | change the RAW processor or its Vulkan RAW kernels and their CMake wiring |
+| `alcedo-release-notes` | write the release notes of a build from its commits and pull requests |
 
-### alcedo-create-plan
-Use when creating or revising an Alcedo Studio roadmap, implementation plan,
-design specification, or phase plan. Canonical path:
-`.agents/skills/alcedo-create-plan/SKILL.md`.
-
-Write the plan in English with ASD-STE100 wording. Do not include an STE wording
-change record. Read the current `AGENTS.md`, source, tests, design rules, parent
-plan, and relevant prior plans before writing. Include the complete product
-specification, exact module scope, owner boundaries, call chains, tests, and
-completion evidence. Split any phase whose expected diff can exceed 2000 lines.
-
-### alcedo-msvc-cmake
-Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, or `scripts/msvc_env.cmd`, or when an agent would otherwise run bare cmake commands in this repository.
-
-**Workflow:**
-- Run commands from the repository root.
-- Prefer the presets in `CMakePresets.json`: `win_debug` and `win_release`.
-- Do not invoke bare `cmake` directly for configure/build/install when `scripts/msvc_env.cmd` is available.
-- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio and MSVC environment variables are initialized first.
-
-**Command Templates:**
-- Configure debug: `cmd /c scripts\msvc_env.cmd --preset win_debug`
-- Configure release: `cmd /c scripts\msvc_env.cmd --preset win_release`
-- Build debug: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4`
-- Build release: `cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 4`
-- Install release: `cmd /c scripts\msvc_env.cmd --install build/release --prefix build/install`
-- Run tests after a debug build: `ctest --test-dir build/debug --output-on-failure`
-
-**Rules:**
-- Append user-provided `-D...` cache entries to the configure command after the preset.
-- If the user asks for a `cmake --build build/...` style command, translate it to the wrapper form instead of changing the build intent.
-
-### alcedo-qml-ui
-Use when adding or editing Alcedo QML under `alcedo_main` (workspace, editor adjustment panels, LUT/Tone/Look, AppTheme / DESIGN.md VI, toolbar SVGs, snapshot restore). Canonical path: `.agents/skills/alcedo-qml-ui/SKILL.md`.
-
-**Rules (summary — full skill is authoritative):**
-- Production style is **Basic**, never Material for dense editor chrome.
-- All colors/spaces/radii/type/icon sizes come from `appTheme` + `DESIGN.md`; new values go into AppTheme and DESIGN in the same change.
-- Prefer `IconActionButton` over Material/Controls Button for structural SVGs.
-- Each adjustment panel owns `loadFromSnapshot`; bind selection via a panel-level `selectedPath` (or equivalent) property so workspace re-entry restores highlight.
-- Do not rebuild lists or force `ListView.Contain` on click selection (contentY jumps).
-- Register new QML in `ALCEDO_MAIN_QML_FILES`; panel keys must be accepted by `NormalizeAdjustmentPanel`.
-- If the wrapper fails before reaching CMake, inspect `scripts/msvc_env.cmd` before changing presets or toolchain arguments.
-
-### raw-processor-module
-Use when modifying the RAW Processor module in alcedo or its Vulkan RAW kernels and their CMake wiring.
-
-**Workflow:**
-- Keep RAW pipeline entrypoint changes in `alcedo_studio/src/decoders/processor/raw_processor.cpp`.
-- Keep RAW GPU operator code under `alcedo_studio/src/decoders/processor/operators/gpu/`.
-- A RAW GPU operator has a Vulkan implementation only; the Metal RAW shaders are archived in `alcedo_studio/deprecated/metal_backend/` (#1416).
-
-**Rules:**
-- Prefer adding dedicated RAW operator entrypoints instead of putting GPU dispatch directly into `raw_processor.cpp`.
-- If a RAW operator changes output format or dimensions, update the RAW Processor integration and any RAW-stage tests in the same change.
-
-### gpt-taste
-Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.
-
-Key directives:
-- Simulate Python RNG before writing UI code to select Hero Architecture, Typography Stack, Component Architectures, and GSAP Paradigms.
-- Follow AIDA structure: Attention (Hero), Interest (Bento), Desire (GSAP Scroll/Media), Action (Footer/Pricing).
-- Hero H1 must never exceed 2-3 lines; use ultra-wide containers (`max-w-5xl`, `max-w-6xl`).
-- Use `grid-flow-dense` on every Bento Grid; mathematically verify zero empty spaces.
-- All motion must use real GSAP (`@gsap/react`, `ScrollTrigger`).
-- Ban meta-labels like "SECTION 01", "QUESTION 05", etc.
-- No emojis in code, comments, or output.
-
-### high-end-visual-design
-Teaches the AI to design like a high-end agency. Defines the exact fonts, spacing, shadows, card structures, and animations that make a website feel expensive. Blocks all common defaults that make AI designs look cheap or generic.
-
-Key directives:
-- Banned fonts: Inter, Roboto, Arial, Open Sans, Helvetica. Use premium fonts like `Geist`, `Clash Display`, `PP Editorial New`, or `Plus Jakarta Sans`.
-- Banned icons: Standard thick-stroked Lucide, FontAwesome, or Material Icons. Use ultra-light, precise lines (e.g., Phosphor Light, Remix Line).
-- Banned borders & shadows: Generic 1px solid gray borders, harsh dark drop shadows.
-- Banned layouts: Edge-to-edge sticky navbars, symmetrical boring 3-column Bootstrap-style grids.
-- Banned motion: Standard `linear` or `ease-in-out` transitions.
-- Use "Double-Bezel" nested architecture for cards (outer shell + inner core).
-- Use custom cubic-bezier curves for all transitions.
-- Scroll entry animations via `IntersectionObserver` or Framer Motion's `whileInView`.
-- GPU-safe animation: only `transform` and `opacity`.
-
-### minimalist-ui
-Clean editorial-style interfaces. Warm monochrome palette, typographic contrast, flat bento grids, muted pastels. No gradients, no heavy shadows.
-
-Key directives:
-- Banned fonts: Inter, Roboto, Open Sans. Use `SF Pro Display`, `Geist Sans`, `Helvetica Neue`, `Switzer`, or editorial serifs like `Lyon Text`, `Newsreader`, `Playfair Display`, `Instrument Serif`.
-- Banned icons: Lucide, Feather, standard Heroicons. Use Phosphor Icons (Bold or Fill) or Radix UI Icons.
-- Canvas: Pure White `#FFFFFF` or Warm Bone `#F7F6F3` / `#FBFBFA`.
-- Structural borders: Ultra-light gray `#EAEAEA` or `rgba(0,0,0,0.06)`.
-- Accents: Highly desaturated pastels only (Pale Red `#FDEBEC`, Pale Blue `#E1F3FE`, Pale Green `#EDF3EC`, Pale Yellow `#FBF3DB`).
-- No gradients, neon colors, or 3D glassmorphism.
-- No `rounded-full` for large containers, cards, or primary buttons.
-- No emojis anywhere.
-- Motion: quiet sophistication — fade-up on scroll (`translateY(12px)` + `opacity: 0`, 600ms, `cubic-bezier(0.16, 1, 0.3, 1)`).
-
-### redesign-existing-projects
-Upgrades existing websites and apps to premium quality. Audits current design, identifies generic AI patterns, and applies high-end design standards without breaking functionality. Works with any CSS framework or vanilla CSS.
-
-Key workflow:
-1. **Scan** — Read the codebase. Identify framework, styling method, and current design patterns.
-2. **Diagnose** — List every generic pattern, weak point, and missing state.
-3. **Fix** — Apply targeted upgrades working with the existing stack. Do not rewrite from scratch.
-
-Audit areas: Typography, Color and Surfaces, Layout, Interactivity and States, Content, Component Patterns, Iconography, Code Quality.
-
-Fix priority order:
-1. Font swap
-2. Color palette cleanup
-3. Hover and active states
-4. Layout and spacing
-5. Replace generic components
-6. Add loading, empty, and error states
-7. Polish typography scale and spacing
-
-Rules:
-- Work with the existing tech stack. Do not migrate frameworks or styling libraries.
-- Do not break existing functionality. Test after every change.
-- Before importing any new library, check the project's dependency file first.
-- If the project uses Tailwind, check the version (v3 vs v4) before modifying config.
-- If the project has no framework, use vanilla CSS.
-- Keep changes reviewable and focused. Small, targeted improvements over big rewrites.
+The catalog also has skills that are not specific to this repository (`ponytail`, and the web
+design skills `gpt-taste`, `high-end-visual-design`, `minimalist-ui`, and
+`redesign-existing-projects`). The web design skills are for web pages such as the project
+website. They do not apply to the QML UI of the application, which follows `alcedo-qml-ui` and
+`DESIGN.md`.

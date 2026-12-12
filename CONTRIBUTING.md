@@ -28,7 +28,8 @@ messages, issue and pull request text, and all communication.
   | `envelope` | A wrapper or a bounding range: message envelope, performance envelope | the object or the operation: the edit batch, the request header, the payload, peak throughput | A paper envelope for mail |
 
   The full list of prohibited terms is in
-  [Naming and Terminology](AGENTS.md#naming-and-terminology) in `AGENTS.md`.
+  [Naming and terminology](docs/dev/code_style.md#naming-and-terminology) in
+  `docs/dev/code_style.md`.
 - Use the narrowest term that a human reader can understand. A replacement that is
   only another vague label does not obey this rule.
 - For technical communication, use
