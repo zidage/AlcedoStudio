@@ -1,10 +1,10 @@
 //  Copyright 2026 Yurun Zi
 //  SPDX-License-Identifier: Apache-2.0
 
-// The neighborhood kernels on the Vulkan backend (#1036, phase VK9): Sharpen, Clarity, and
-// Halation through the shared NeighborExecutor with VulkanNeighborOps, against a host evaluation
-// of the neighborhood equations. The mix and the mask, the source and destination kinds, the steady
-// state, and the failures before a command.
+// The neighborhood kernels on the Vulkan backend (#1036, phase VK9): Sharpen (#1492), Clarity
+// (#1493), and Halation through the shared NeighborExecutor with VulkanNeighborOps, against a host
+// evaluation of the neighborhood equations. The mix and the mask, the source and destination kinds,
+// the steady state, the failures before a command, and measurements of Sharpen and Clarity.
 
 #include <gtest/gtest.h>
 
@@ -14,17 +14,21 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "color/color_encoding_math.h"
 #include "edit/geometry/render_geometry_resolver.hpp"
 #include "edit/geometry/source_geometry.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 #include "edit/runtime/adjustment_runtime.hpp"
+#include "edit/runtime/clarity_pyramid_plan.hpp"
 #include "edit/runtime/neighbor_executor.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_neighbor_dispatch.hpp"
@@ -41,6 +45,8 @@ using namespace vulkan_pass_test;
 constexpr double        kNeighborTolerance = 1.0e-5;
 /// Sharpen against its host evaluation: the GPU evaluates log2, exp2, and exp in float.
 constexpr Tolerance     kSharpenTolerance  = {2.0e-4, 2.0e-4, 0, 2.0e-5};
+/// Clarity against its host evaluation: float pyramids and a float sum over the reference values.
+constexpr Tolerance     kClarityTolerance  = {5.0e-4, 5.0e-4, 0, 5.0e-5};
 
 constexpr std::uint32_t kWidth             = 203;
 constexpr std::uint32_t kHeight            = 157;
@@ -120,9 +126,20 @@ auto GradeSharpenParams(float amount, float radius, float threshold, float detai
   return MakeGradeNeighborParams(sharpen, AdjustmentBehavior::Sharpen, MakeGeometry(width, height));
 }
 
-auto ClarityParams(float value, std::uint32_t width, std::uint32_t height) -> GradeNeighborParams {
+/// DRT/Post Clarity: the display-encoded signal.
+auto ClarityParams(float value, std::uint32_t width, std::uint32_t height,
+                   float scale = kClarityDefaultScale) -> GradeNeighborParams {
   ClarityModel clarity;
   clarity.SetValue(value);
+  clarity.SetScale(scale);
+  return MakeGradeNeighborParams(clarity, AdjustmentBehavior::Clarity, MakeGeometry(width, height));
+}
+
+/// Grade Clarity: the scene signal of ACEScc codes.
+auto GradeClarityParams(float value, float scale, float midtone_emphasis, float edge_protection,
+                        std::uint32_t width, std::uint32_t height) -> GradeNeighborParams {
+  GradeClarityModel clarity;
+  clarity.ApplyUpdate(ClarityUpdate{value, scale, midtone_emphasis, edge_protection});
   return MakeGradeNeighborParams(clarity, AdjustmentBehavior::Clarity, MakeGeometry(width, height));
 }
 
@@ -140,7 +157,6 @@ struct HostResult {
   std::vector<float> pixels;
 };
 
-constexpr std::uint32_t kClarity  = 13;
 constexpr std::uint32_t kHalation = 15;
 
 auto                    HostHalationRadius(float sigma) -> int {
@@ -167,16 +183,14 @@ auto HostHalationWeights(float sigma) -> std::vector<double> {
   return weights;
 }
 
-auto HostLuma(const double* c) -> double { return c[0] * 0.114 + c[1] * 0.587 + c[2] * 0.299; }
-
 // ------------------------------------------------------------------------------------------------
 // Host evaluation of Sharpen (#1492), in the steps of sharpen.slang.
 
 constexpr double kAp1Luminance[3] = {0.272229, 0.674082, 0.053689};
 constexpr double kRec709Luma[3]   = {0.2126, 0.7152, 0.0722};
 
-auto             HostSharpenSignal(const float* rgb, std::uint32_t signal) -> double {
-  if (signal == static_cast<std::uint32_t>(SharpenSignal::SceneAcescc)) {
+auto             HostDetailSignal(const float* rgb, std::uint32_t signal) -> double {
+  if (signal == static_cast<std::uint32_t>(DetailSignal::SceneAcescc)) {
     double y = 0.0;
     for (int c = 0; c < 3; ++c) {
       y += kAp1Luminance[c] * CeAcesccDecode(rgb[c]);
@@ -214,6 +228,49 @@ auto HostHalfRound(float value) -> float {
   return result;
 }
 
+/// The change of the signal at texel @p index on the source, as a luminance ratio of linear AP1
+/// (@p scene) or an equal change of the channels, then the (masked) mix, into @p result.
+void HostCompose(const std::vector<float>& source, const std::vector<float>& original,
+                 const std::vector<std::uint8_t>* mask, float mix, bool scene, std::size_t index,
+                 double change, HostResult& result) {
+  const float* src         = &source[index * 4];
+  double       adjusted[4] = {src[0], src[1], src[2], src[3]};
+  if (change != 0.0) {
+    if (scene) {
+      double linear[3];
+      double y_lum = 0.0;
+      for (int c = 0; c < 3; ++c) {
+        linear[c] = CeAcesccDecode(src[c]);
+        y_lum += kAp1Luminance[c] * linear[c];
+      }
+      if (y_lum > 0.0) {
+        const double ratio = std::exp2(std::clamp(change, -4.0, 4.0));
+        for (int c = 0; c < 3; ++c) {
+          adjusted[c] = CeAcesccEncode(static_cast<float>(linear[c] * ratio));
+        }
+      }
+    } else {
+      for (int c = 0; c < 3; ++c) {
+        adjusted[c] = src[c] + change;
+      }
+    }
+  }
+  if (mix != 1.0F || mask != nullptr) {
+    double amount = mix;
+    if (mask != nullptr) {
+      amount *= static_cast<double>((*mask)[index]) / 255.0;
+    }
+    amount = std::clamp(amount, 0.0, 1.0);
+    for (int c = 0; c < 3; ++c) {
+      adjusted[c] = original[index * 4 + c] + (adjusted[c] - original[index * 4 + c]) * amount;
+    }
+    adjusted[3] = original[index * 4 + 3];
+  }
+  for (int c = 0; c < 4; ++c) {
+    result.pixels[index * 4 + c] = static_cast<float>(adjusted[c]);
+  }
+}
+
 auto HostSharpen(const std::vector<float>& source, const std::vector<float>& original,
                  const std::vector<std::uint8_t>* mask, float mix, const GradeNeighborParams& p,
                  std::uint32_t width, std::uint32_t height) -> HostResult {
@@ -227,7 +284,7 @@ auto HostSharpen(const std::vector<float>& source, const std::vector<float>& ori
   };
   std::vector<double> luma(static_cast<std::size_t>(width) * height);
   for (std::size_t i = 0; i < luma.size(); ++i) {
-    luma[i] = HostSharpenSignal(&source[i * 4], p.signal);
+    luma[i] = HostDetailSignal(&source[i * 4], p.signal);
   }
   const auto gaussian = [](int tap, double sigma) {
     if (!(sigma > 1.0e-4)) {
@@ -281,7 +338,7 @@ auto HostSharpen(const std::vector<float>& source, const std::vector<float>& ori
       smooth[texel(x, y)] = {fine / norm_fine, coarse / norm_coarse};
     }
   }
-  const bool   scene       = p.signal == static_cast<std::uint32_t>(SharpenSignal::SceneAcescc);
+  const bool   scene       = p.signal == static_cast<std::uint32_t>(DetailSignal::SceneAcescc);
   const double unit        = scene ? 1.0 / 6.0 : 1.0;
   const auto   edge_weight = [&](int x, int y) {
     const auto fine_at = [&](int px, int py) { return smooth[texel(px, py)][0]; };
@@ -307,7 +364,6 @@ auto HostSharpen(const std::vector<float>& source, const std::vector<float>& ori
 
   HostResult result;
   result.pixels.resize(source.size());
-  const bool apply_mix = mix != 1.0F || mask != nullptr;
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
       const auto   index  = texel(x, y);
@@ -345,43 +401,149 @@ auto HostSharpen(const std::vector<float>& source, const std::vector<float>& ori
         }
         change = target - l;
       }
-      const float* src         = &source[index * 4];
-      double       adjusted[4] = {src[0], src[1], src[2], src[3]};
-      if (change != 0.0) {
-        if (scene) {
-          double linear[3];
-          double y_lum = 0.0;
-          for (int c = 0; c < 3; ++c) {
-            linear[c] = CeAcesccDecode(src[c]);
-            y_lum += kAp1Luminance[c] * linear[c];
-          }
-          if (y_lum > 0.0) {
-            const double ratio = std::exp2(std::clamp(change, -4.0, 4.0));
-            for (int c = 0; c < 3; ++c) {
-              adjusted[c] = CeAcesccEncode(static_cast<float>(linear[c] * ratio));
-            }
-          }
-        } else {
-          for (int c = 0; c < 3; ++c) {
-            adjusted[c] = src[c] + change;
-          }
+      HostCompose(source, original, mask, mix, scene, index, change, result);
+    }
+  }
+  return result;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Host evaluation of Clarity (#1493), in the steps of VulkanNeighborOps::ExecuteClarity.
+
+/// One pyramid level; a read outside it takes the nearest edge texel.
+struct HostPlane {
+  int                 width  = 0;
+  int                 height = 0;
+  std::vector<double> values;
+
+  HostPlane() = default;
+  HostPlane(int w, int h)
+      : width(w), height(h), values(static_cast<std::size_t>(w) * static_cast<std::size_t>(h)) {}
+
+  [[nodiscard]] auto At(int x, int y) const -> double {
+    x = std::clamp(x, 0, width - 1);
+    y = std::clamp(y, 0, height - 1);
+    return values[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                  static_cast<std::size_t>(x)];
+  }
+  auto Ref(int x, int y) -> double& {
+    return values[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                  static_cast<std::size_t>(x)];
+  }
+};
+
+constexpr double kBinomial[5] = {1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0};
+
+auto             HostDown(const HostPlane& source) -> HostPlane {
+  HostPlane out(std::max(1, (source.width + 1) / 2), std::max(1, (source.height + 1) / 2));
+  for (int y = 0; y < out.height; ++y) {
+    for (int x = 0; x < out.width; ++x) {
+      double sum = 0.0;
+      for (int ky = -2; ky <= 2; ++ky) {
+        for (int kx = -2; kx <= 2; ++kx) {
+          sum += kBinomial[kx + 2] * kBinomial[ky + 2] * source.At(2 * x + kx, 2 * y + ky);
         }
       }
-      if (apply_mix) {
-        double amount = mix;
-        if (mask != nullptr) {
-          amount *= static_cast<double>((*mask)[index]) / 255.0;
-        }
-        amount = std::clamp(amount, 0.0, 1.0);
-        for (int c = 0; c < 3; ++c) {
-          adjusted[c] = original[index * 4 + c] + (adjusted[c] - original[index * 4 + c]) * amount;
-        }
-        adjusted[3] = original[index * 4 + 3];
+      out.Ref(x, y) = sum;
+    }
+  }
+  return out;
+}
+
+/// The expand of @p coarse at (@p x, @p y) of the level below it.
+auto HostExpand(const HostPlane& coarse, int x, int y) -> double {
+  double sum = 0.0;
+  for (int ky = -2; ky <= 2; ++ky) {
+    if (((y - ky) & 1) != 0) {
+      continue;
+    }
+    for (int kx = -2; kx <= 2; ++kx) {
+      if (((x - kx) & 1) != 0) {
+        continue;
       }
-      for (int c = 0; c < 4; ++c) {
-        result.pixels[index * 4 + c] = static_cast<float>(adjusted[c]);
+      sum += 4.0 * kBinomial[kx + 2] * kBinomial[ky + 2] * coarse.At((x - kx) / 2, (y - ky) / 2);
+    }
+  }
+  return sum;
+}
+
+auto HostClarity(const std::vector<float>& source, const std::vector<float>& original,
+                 const std::vector<std::uint8_t>* mask, float mix, const GradeNeighborParams& p,
+                 std::uint32_t width, std::uint32_t height) -> HostResult {
+  const auto plan = MakeClarityPyramidPlan(p);
+  const int  band = plan.band_level;
+  HostPlane  signal(static_cast<int>(width), static_cast<int>(height));
+  for (std::size_t i = 0; i < signal.values.size(); ++i) {
+    signal.values[i] = HostDetailSignal(&source[i * 4], p.signal);
+  }
+  std::vector<HostPlane> guide{signal};
+  for (int level = 1; level <= band + 1; ++level) {
+    guide.push_back(HostDown(guide.back()));
+  }
+  std::array<HostPlane, 2> correction       = {HostPlane(guide[band].width, guide[band].height),
+                                               HostPlane(guide[band + 1].width, guide[band + 1].height)};
+  const double             sigma_r          = plan.sigma_r;
+  const double             inv_two_sigma_sq = 0.5 / (sigma_r * sigma_r);
+  const double             width_r          = plan.midtone_width;
+  const double             inv_two_width_sq = 0.5 / (width_r * width_r);
+  const auto remap = [&](double d) { return plan.gain * d * std::exp(-d * d * inv_two_sigma_sq); };
+  for (int sample = 0; sample < plan.sample_count; ++sample) {
+    const double           gamma = plan.gamma_first + plan.gamma_step * static_cast<float>(sample);
+    std::vector<HostPlane> levels{HostPlane(signal.width, signal.height)};
+    for (std::size_t i = 0; i < signal.values.size(); ++i) {
+      levels[0].values[i] = remap(signal.values[i] - gamma);
+    }
+    for (int level = 1; level < plan.level_count; ++level) {
+      levels.push_back(HostDown(levels.back()));
+    }
+    for (int index = 0; index < 2; ++index) {
+      const int level = band + index;
+      auto&     out   = correction[index];
+      for (int y = 0; y < out.height; ++y) {
+        for (int x = 0; x < out.width; ++x) {
+          const double g      = guide[level].At(x, y);
+          const double offset = (g - gamma) / plan.gamma_step;
+          double       tent   = std::max(1.0 - std::abs(offset), 0.0);
+          if ((sample == 0 && offset <= 0.0) ||
+              (sample + 1 == plan.sample_count && offset >= 0.0)) {
+            tent = 1.0;
+          }
+          if (tent <= 0.0) {
+            continue;
+          }
+          const double laplacian = levels[level].At(x, y) - HostExpand(levels[level + 1], x, y);
+          const double bell =
+              std::exp(-(g - plan.midtone_center) * (g - plan.midtone_center) * inv_two_width_sq);
+          double weight = static_cast<double>(plan.level_weights[index]) *
+                          (1.0 - plan.midtone_emphasis + plan.midtone_emphasis * bell);
+          if (plan.black_fade) {
+            weight *= HostSmoothStep(plan.black_fade_low, plan.black_fade_high, g);
+          }
+          out.Ref(x, y) += tent * weight * laplacian;
+        }
       }
     }
+  }
+  // The band joins at its level and expands down to level 1, which each pixel expands.
+  HostPlane joined = correction[0];
+  for (int y = 0; y < joined.height; ++y) {
+    for (int x = 0; x < joined.width; ++x) {
+      joined.Ref(x, y) += HostExpand(correction[1], x, y);
+    }
+  }
+  for (int level = band - 1; level >= 0; --level) {
+    HostPlane finer(guide[level].width, guide[level].height);
+    for (int y = 0; y < finer.height; ++y) {
+      for (int x = 0; x < finer.width; ++x) {
+        finer.Ref(x, y) = HostExpand(joined, x, y);
+      }
+    }
+    joined = std::move(finer);
+  }
+  HostResult result;
+  result.pixels.resize(source.size());
+  for (std::size_t index = 0; index < signal.values.size(); ++index) {
+    HostCompose(source, original, mask, mix, plan.scene, index, joined.values[index], result);
   }
   return result;
 }
@@ -393,12 +555,15 @@ auto HostNeighborhood(const std::vector<float>& source, const std::vector<float>
   if (p.behavior == static_cast<std::uint32_t>(AdjustmentBehavior::Sharpen)) {
     return HostSharpen(source, original, mask, mix, p, width, height);
   }
+  if (p.behavior == static_cast<std::uint32_t>(AdjustmentBehavior::Clarity)) {
+    return HostClarity(source, original, mask, mix, p, width, height);
+  }
   const auto at = [&](int x, int y) {
     x = std::clamp(x, 0, static_cast<int>(width) - 1);
     y = std::clamp(y, 0, static_cast<int>(height) - 1);
     return (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4;
   };
-  const bool          halation = p.behavior == kHalation;
+  EXPECT_EQ(p.behavior, kHalation);
   // Horizontal pass.
   std::vector<double> horizontal(source.size());
   const auto          weights_x = HostHalationWeights(p.sigma_x);
@@ -406,19 +571,10 @@ auto HostNeighborhood(const std::vector<float>& source, const std::vector<float>
     for (int x = 0; x < static_cast<int>(width); ++x) {
       const auto out = at(x, y);
       for (int c = 0; c < 4; ++c) {
-        double sum = 0.0;
-        if (halation) {
-          sum = source[at(x, y) + c] * weights_x[0];
-          for (int tap = 1; tap < static_cast<int>(weights_x.size()); ++tap) {
-            sum += (static_cast<double>(source[at(x + tap, y) + c]) + source[at(x - tap, y) + c]) *
-                   weights_x[tap];
-          }
-        } else {
-          sum = source[at(x, y) + c] * static_cast<double>(p.weights[0]);
-          for (int tap = 1; tap < static_cast<int>(p.tap_count); ++tap) {
-            sum += (static_cast<double>(source[at(x + tap, y) + c]) + source[at(x - tap, y) + c]) *
-                   static_cast<double>(p.weights[tap]);
-          }
+        double sum = source[at(x, y) + c] * weights_x[0];
+        for (int tap = 1; tap < static_cast<int>(weights_x.size()); ++tap) {
+          sum += (static_cast<double>(source[at(x + tap, y) + c]) + source[at(x - tap, y) + c]) *
+                 weights_x[tap];
         }
         horizontal[out + c] = sum;
       }
@@ -434,35 +590,16 @@ auto HostNeighborhood(const std::vector<float>& source, const std::vector<float>
       const auto index = at(x, y);
       double     blur[3]{};
       for (int c = 0; c < 3; ++c) {
-        if (halation) {
-          blur[c] = horizontal[index + c] * weights_y[0];
-          for (int tap = 1; tap < static_cast<int>(weights_y.size()); ++tap) {
-            blur[c] +=
-                (horizontal[at(x, y - tap) + c] + horizontal[at(x, y + tap) + c]) * weights_y[tap];
-          }
-        } else {
-          blur[c] = horizontal[index + c] * static_cast<double>(p.weights[0]);
-          for (int tap = 1; tap < static_cast<int>(p.tap_count); ++tap) {
-            blur[c] += (horizontal[at(x, y + tap) + c] + horizontal[at(x, y - tap) + c]) *
-                       static_cast<double>(p.weights[tap]);
-          }
+        blur[c] = horizontal[index + c] * weights_y[0];
+        for (int tap = 1; tap < static_cast<int>(weights_y.size()); ++tap) {
+          blur[c] +=
+              (horizontal[at(x, y - tap) + c] + horizontal[at(x, y + tap) + c]) * weights_y[tap];
         }
       }
       const double src[3] = {source[index], source[index + 1], source[index + 2]};
       double       adjusted[3]{src[0], src[1], src[2]};
-      if (p.behavior == kClarity) {
-        const double diff[3]  = {src[0] - blur[0], src[1] - blur[1], src[2] - blur[2]};
-        const double t        = std::clamp(std::abs(HostLuma(diff)) / 0.18, 0.0, 1.0);
-        const double protect  = 1.0 - t * t * (3.0 - 2.0 * t);
-        const double centered = (HostLuma(src) - 0.5) * 2.0;
-        const double strength = p.amount * protect * std::max(1.0 - centered * centered, 0.0);
-        for (int c = 0; c < 3; ++c) {
-          adjusted[c] = diff[c] * strength + src[c];
-        }
-      } else if (p.behavior == kHalation) {
-        for (int c = 0; c < 3; ++c) {
-          adjusted[c] = src[c] + std::max(blur[c] - src[c], 0.0) * p.amount * p.redshift[c];
-        }
+      for (int c = 0; c < 3; ++c) {
+        adjusted[c] = src[c] + std::max(blur[c] - src[c], 0.0) * p.amount * p.redshift[c];
       }
       double alpha = source[index + 3];
       if (apply_mix) {
@@ -596,10 +733,13 @@ void ExpectNeighborhoodEqualsTheHost(const std::string& label, const GradeNeighb
   auto               vulkan = RunNeighborhood(device, params, run, width, height);
   auto host = HostNeighborhood(*run.source, run.original != nullptr ? *run.original : *run.source,
                                run.mask, run.mix, params, width, height);
-  // Sharpen takes logarithms, powers, and exponentials of float values on the GPU.
-  const bool sharpen = params.behavior == static_cast<std::uint32_t>(AdjustmentBehavior::Sharpen);
+  // Sharpen and Clarity take logarithms, powers, and exponentials of float values on the GPU.
+  const auto behavior = static_cast<AdjustmentBehavior>(params.behavior);
   ExpectEqualToReference(label, host.pixels, vulkan, width,
-                         sharpen ? kSharpenTolerance : Uniform(kNeighborTolerance), "host");
+                         behavior == AdjustmentBehavior::Sharpen   ? kSharpenTolerance
+                         : behavior == AdjustmentBehavior::Clarity ? kClarityTolerance
+                                                                   : Uniform(kNeighborTolerance),
+                         "host");
   // The adjustment changed the image: the case tests the kernel, not a copy.
   double change = 0.0;
   for (std::size_t i = 0; i < vulkan.size(); ++i) {
@@ -644,18 +784,32 @@ TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 2);
   NeighborRun run;
   run.source          = &source;
+  // The DRT/Post finish: display-encoded values. Scale 15 is the band of levels 3 and 4.
   const auto positive = ClarityParams(80.0F, kWidth, kHeight);
-  EXPECT_EQ(positive.radius, 45U);
+  const auto plan     = MakeClarityPyramidPlan(positive);
+  EXPECT_EQ(plan.band_level, 3);
+  EXPECT_EQ(positive.radius, 128U);
+  EXPECT_EQ(NeighborhoodGridAlignment(positive), 32U);
   ExpectNeighborhoodEqualsTheHost("clarity +80", positive, run, kWidth, kHeight);
   ExpectNeighborhoodEqualsTheHost("clarity -60", ClarityParams(-60.0F, kWidth, kHeight), run,
                                   kWidth, kHeight);
-  // The radius is above the image size: most taps read the clamped edge.
+  // A Color Grade: the same values as ACEScc codes, with the band at level 0 (scale 1, below the
+  // range of the model, set on the parameters) and at level 1, and without midtone emphasis.
+  auto finest    = GradeClarityParams(70.0F, 4.0F, 100.0F, 75.0F, kWidth, kHeight);
+  finest.sigma_x = 1.0F;
+  ASSERT_EQ(MakeClarityPyramidPlan(finest).band_level, 0);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +70, band 0", finest, run, kWidth, kHeight);
+  ExpectNeighborhoodEqualsTheHost("grade clarity -100, scale 4, uniform weight",
+                                  GradeClarityParams(-100.0F, 4.0F, 0.0F, 40.0F, kWidth, kHeight),
+                                  run, kWidth, kHeight);
+  // The upper levels of the band are a few texels of a small image.
   constexpr std::uint32_t kSmallWidth  = 37;
   constexpr std::uint32_t kSmallHeight = 29;
   const auto              small_source = MakePlane(kSmallWidth, kSmallHeight, 3);
   run.source                           = &small_source;
-  auto clamped                         = ClarityParams(100.0F, kWidth, kHeight);
-  ExpectNeighborhoodEqualsTheHost("clarity +100, radius 45 on 37 x 29", clamped, run,
+  const auto broad = GradeClarityParams(100.0F, 12.0F, 50.0F, 100.0F, kSmallWidth, kSmallHeight);
+  EXPECT_EQ(MakeClarityPyramidPlan(broad).band_level, 3);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +100, scale 12 on 37 x 29", broad, run,
                                   kSmallWidth, kSmallHeight);
 }
 
@@ -783,19 +937,13 @@ TEST_F(VulkanNeighborhoodTest, InvalidRequestsFailBeforeACommand) {
   expect_invalid(
       MakeGradeNeighborParams(grain, AdjustmentBehavior::FilmGrain, MakeGeometry(kWidth, kHeight)),
       "film grain");
-  auto point     = ClarityParams(50.0F, kWidth, kHeight);
+  auto point     = HalationParams(0.5F, kWidth, kHeight);
   point.behavior = static_cast<std::uint32_t>(AdjustmentBehavior::Exposure);
   expect_invalid(point, "exposure");
-  auto wide      = ClarityParams(50.0F, kWidth, kHeight);
-  wide.radius    = 64;
-  wide.tap_count = 64;
-  expect_invalid(wide, "radius 64");
-  auto taps      = ClarityParams(50.0F, kWidth, kHeight);
-  taps.tap_count = taps.radius + 2;
-  expect_invalid(taps, "taps beyond the radius");
+  expect_invalid(ClarityParams(50.0F, kWidth, kHeight), "clarity");
   EXPECT_EQ(backend.HostToDeviceCopyCount(), 0U);
 
-  const auto params    = ClarityParams(50.0F, kWidth, kHeight);
+  const auto params    = HalationParams(0.5F, kWidth, kHeight);
   // The vertical pass of a work without its horizontal pass.
   auto       orphan    = MakeWork(params);
   orphan.command_index = 7;
@@ -954,8 +1102,8 @@ auto Overshoot(const std::vector<double>& row, double low, double high) -> doubl
 
 auto Erf01(double x) -> double { return 0.5 * (1.0 + std::erf(x)); }
 
-auto RunGradeSharpen(const std::vector<float>& source, const GradeNeighborParams& params,
-                     std::uint32_t width, std::uint32_t height) -> std::vector<float> {
+auto RunSceneNeighborhood(const std::vector<float>& source, const GradeNeighborParams& params,
+                          std::uint32_t width, std::uint32_t height) -> std::vector<float> {
   NeighborRun run;
   run.source = &source;
   VulkanRenderDevice device;
@@ -973,7 +1121,7 @@ TEST_F(VulkanNeighborhoodTest, SharpenSteepensASoftStepWithLessOvershootThanAnUn
   const auto source =
       MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t) { return Gray(stops_at(x)); });
   const auto          params       = GradeSharpenParams(100.0F, 2.0F, 0.0F, 50.0F, 0.0F, kW, kH);
-  const auto          output       = RunGradeSharpen(source, params, kW, kH);
+  const auto          output       = RunSceneNeighborhood(source, params, kW, kH);
   const auto          input_row    = RowStops(source, kW, kH / 2);
   const auto          output_row   = RowStops(output, kW, kH / 2);
   const auto          input_slope  = LargestRise(input_row, 40, 88);
@@ -1022,7 +1170,7 @@ TEST_F(VulkanNeighborhoodTest, NegativeSharpenSmoothsTextureWithoutReversingAnEd
     return Gray(texture + (x < 96 ? 0.0 : step));
   });
   const auto              params = GradeSharpenParams(-100.0F, 2.0F, 0.0F, 50.0F, 0.0F, kW, kH);
-  const auto              output = RunGradeSharpen(source, params, kW, kH);
+  const auto              output = RunSceneNeighborhood(source, params, kW, kH);
   const auto              before = PatchDeviation(source, kW, 8, 72, 8, 56);
   const auto              after  = PatchDeviation(output, kW, 8, 72, 8, 56);
   std::printf("negative sharpen: flat texture %.4f -> %.4f stops\n", before, after);
@@ -1049,9 +1197,9 @@ TEST_F(VulkanNeighborhoodTest, EdgeMaskingAmplifiesLessFlatNoiseAndKeepsTheEdge)
     const double noise = 0.1 * (Hash(x, y, 31) - 0.5);
     return Gray(noise - 1.0 + 2.0 * Erf01((static_cast<double>(x) + 0.5 - 96.0) / 1.5));
   });
-  const auto              plain =
-      RunGradeSharpen(source, GradeSharpenParams(100.0F, 1.5F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
-  const auto masked = RunGradeSharpen(
+  const auto              plain  = RunSceneNeighborhood(
+      source, GradeSharpenParams(100.0F, 1.5F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
+  const auto masked = RunSceneNeighborhood(
       source, GradeSharpenParams(100.0F, 1.5F, 0.0F, 50.0F, 100.0F, kW, kH), kW, kH);
   const auto noise_in     = PatchDeviation(source, kW, 8, 64, 8, 56);
   const auto noise_plain  = PatchDeviation(plain, kW, 8, 64, 8, 56);
@@ -1086,8 +1234,8 @@ TEST_F(VulkanNeighborhoodTest, GradeSharpenKeepsNeutralsAndTheChromaticityOfSatu
     }
     return Gray(-2.0 + 3.0 * blend + 0.1 * (Hash(x, y, 41) - 0.5));
   });
-  const auto              output =
-      RunGradeSharpen(source, GradeSharpenParams(100.0F, 2.0F, 0.0F, 70.0F, 0.0F, kW, kH), kW, kH);
+  const auto              output = RunSceneNeighborhood(
+      source, GradeSharpenParams(100.0F, 2.0F, 0.0F, 70.0F, 0.0F, kW, kH), kW, kH);
   double chroma_drift = 0.0, neutral_spread = 0.0, change = 0.0;
   for (std::uint32_t y = 0; y < kH; ++y) {
     for (std::uint32_t x = 0; x < kW; ++x) {
@@ -1128,10 +1276,10 @@ TEST_F(VulkanNeighborhoodTest, LargeRadiusRaisesBroadTexture) {
     const auto [low, high] = std::minmax_element(row.begin() + 80, row.begin() + 176);
     return 0.5 * (*high - *low);
   };
-  const auto narrow =
-      RunGradeSharpen(source, GradeSharpenParams(100.0F, 4.0F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
-  const auto wide =
-      RunGradeSharpen(source, GradeSharpenParams(100.0F, 20.0F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
+  const auto narrow = RunSceneNeighborhood(
+      source, GradeSharpenParams(100.0F, 4.0F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
+  const auto wide = RunSceneNeighborhood(
+      source, GradeSharpenParams(100.0F, 20.0F, 0.0F, 50.0F, 0.0F, kW, kH), kW, kH);
   std::printf("broad texture: amplitude %.4f, radius 4 %.4f, radius 20 %.4f stops\n",
               amplitude(source), amplitude(narrow), amplitude(wide));
   EXPECT_GT(amplitude(wide), 1.08 * amplitude(source));
@@ -1151,21 +1299,382 @@ TEST_F(VulkanNeighborhoodTest, DarkNoiseAndWeakDetailBelowTheThresholdStayNearly
   const auto mid      = MakeSceneImage(kW, kH, noise_at(0.0));
   const auto dark     = MakeSceneImage(kW, kH, noise_at(-11.5));
   const auto params   = GradeSharpenParams(100.0F, 1.0F, 0.0F, 50.0F, 0.0F, kW, kH);
-  const auto gain_mid = PatchDeviation(RunGradeSharpen(mid, params, kW, kH), kW, 4, 60, 4, 60) /
-                        PatchDeviation(mid, kW, 4, 60, 4, 60);
-  const auto gain_dark = PatchDeviation(RunGradeSharpen(dark, params, kW, kH), kW, 4, 60, 4, 60) /
-                         PatchDeviation(dark, kW, 4, 60, 4, 60);
+  const auto gain_mid =
+      PatchDeviation(RunSceneNeighborhood(mid, params, kW, kH), kW, 4, 60, 4, 60) /
+      PatchDeviation(mid, kW, 4, 60, 4, 60);
+  const auto gain_dark =
+      PatchDeviation(RunSceneNeighborhood(dark, params, kW, kH), kW, 4, 60, 4, 60) /
+      PatchDeviation(dark, kW, 4, 60, 4, 60);
   // A threshold of 0.1 (0.6 stops) above noise of +-0.15 stops.
   const auto thresholded =
-      PatchDeviation(
-          RunGradeSharpen(mid, GradeSharpenParams(100.0F, 1.0F, 0.1F, 50.0F, 0.0F, kW, kH), kW, kH),
-          kW, 4, 60, 4, 60) /
+      PatchDeviation(RunSceneNeighborhood(
+                         mid, GradeSharpenParams(100.0F, 1.0F, 0.1F, 50.0F, 0.0F, kW, kH), kW, kH),
+                     kW, 4, 60, 4, 60) /
       PatchDeviation(mid, kW, 4, 60, 4, 60);
   std::printf("noise gain: middle grey %.4f, -11.5 stops %.4f, threshold 0.1 %.4f\n", gain_mid,
               gain_dark, thresholded);
   EXPECT_GT(gain_mid, 1.2);
   EXPECT_LT(gain_dark - 1.0, 0.2 * (gain_mid - 1.0));
   EXPECT_LT(thresholded - 1.0, 0.05 * (gain_mid - 1.0));
+}
+
+// ------------------------------------------------------------------------------------------------
+// Measurements of Clarity (#1493, plan node_detail_and_inspection_plan.md section 4): mid-scale
+// contrast, fine noise, rims at strong boundaries, and color drift, against an unsharp mask of the
+// old Clarity at matched mid-scale contrast.
+
+TEST_F(VulkanNeighborhoodTest, ExecuteClarityRejectsInvalidParametersBeforeACommand) {
+  const auto  source = MakePlane(kWidth, kHeight, 11);
+  NeighborRun run;
+  run.source = &source;
+  VulkanRenderDevice device;
+  auto&              backend = device.Workspace().Device();
+  device.BeginRender();
+  const auto scenes = PrepareScenes(device, run, kWidth, kHeight);
+  backend.ResetCounters();
+  const auto execute = [&](const GradeNeighborParams& params, std::uint32_t width) {
+    VulkanNeighborOps::ExecuteClarity(device, scenes[0], scenes[1], scenes[2], MakeWork(params),
+                                      1.0F, nullptr, width, kHeight);
+  };
+  EXPECT_THROW(execute(SharpenParams(50.0F, 1.0F, 0.0F, kWidth, kHeight), kWidth),
+               std::invalid_argument);
+  auto flat    = GradeClarityParams(50.0F, 15.0F, 100.0F, 75.0F, kWidth, kHeight);
+  flat.sigma_x = 0.0F;
+  EXPECT_THROW(execute(flat, kWidth), std::invalid_argument);
+  auto infinite    = flat;
+  infinite.sigma_x = std::numeric_limits<float>::infinity();
+  EXPECT_THROW(execute(infinite, kWidth), std::invalid_argument);
+  // An image size that differs from the scene images.
+  EXPECT_THROW(
+      execute(GradeClarityParams(50.0F, 15.0F, 100.0F, 75.0F, kWidth, kHeight), kWidth - 1),
+      std::runtime_error);
+  EXPECT_EQ(backend.HostToDeviceCopyCount(), 0U);
+  device.CancelRender();
+}
+
+/// The amplitude in stops of the sine of @p period pixels in the texels [x0, x0 + n period) of
+/// @p row, by projection.
+auto SineAmplitude(const std::vector<double>& row, std::size_t x0, std::size_t periods,
+                   double period) -> double {
+  const auto count = static_cast<std::size_t>(std::lround(period * static_cast<double>(periods)));
+  double     mean  = 0.0;
+  for (std::size_t x = x0; x < x0 + count; ++x) {
+    mean += row[x] / static_cast<double>(count);
+  }
+  double sine = 0.0, cosine = 0.0;
+  for (std::size_t x = x0; x < x0 + count; ++x) {
+    const double phase = 6.283185307179586 * (static_cast<double>(x) + 0.5) / period;
+    sine += (row[x] - mean) * std::sin(phase);
+    cosine += (row[x] - mean) * std::cos(phase);
+  }
+  return 2.0 / static_cast<double>(count) * std::sqrt(sine * sine + cosine * cosine);
+}
+
+/// The standard deviation in [x0, x1) x [y0, y1) of the luminance minus its 3 x 3 mean: the noise
+/// of single texels.
+auto FineDeviation(const std::vector<float>& image, std::uint32_t width, std::uint32_t x0,
+                   std::uint32_t x1, std::uint32_t y0, std::uint32_t y1) -> double {
+  double sum = 0.0, squares = 0.0, count = 0.0;
+  for (std::uint32_t y = y0; y < y1; ++y) {
+    for (std::uint32_t x = x0; x < x1; ++x) {
+      double mean = 0.0;
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          mean += StopsAt(image, width, x + dx, y + dy) / 9.0;
+        }
+      }
+      const double value = StopsAt(image, width, x, y) - mean;
+      sum += value;
+      squares += value * value;
+      count += 1.0;
+    }
+  }
+  const double mean = sum / count;
+  return std::sqrt(std::max(squares / count - mean * mean, 0.0));
+}
+
+/// The luminance in stops of @p image, as a plane of @p width x @p height.
+auto StopsPlane(const std::vector<float>& image, std::uint32_t width, std::uint32_t height)
+    -> std::vector<double> {
+  std::vector<double> plane(static_cast<std::size_t>(width) * height);
+  for (std::uint32_t y = 0; y < height; ++y) {
+    for (std::uint32_t x = 0; x < width; ++x) {
+      plane[static_cast<std::size_t>(y) * width + x] = StopsAt(image, width, x, y);
+    }
+  }
+  return plane;
+}
+
+/// The old Clarity on the host: L + k (L - G(15) L) on the luminance in stops, a separable Gaussian
+/// of sigma 15 with the edge texels extended.
+auto HostUnsharpStops(const std::vector<double>& stops, std::uint32_t width, std::uint32_t height,
+                      double k) -> std::vector<double> {
+  constexpr int       kRadius = 45;
+  std::vector<double> weights(kRadius + 1);
+  double              norm = 0.0;
+  for (int t = 0; t <= kRadius; ++t) {
+    weights[t] = std::exp(-(t * t) / (2.0 * 15.0 * 15.0));
+    norm += t == 0 ? weights[t] : 2.0 * weights[t];
+  }
+  const int  w  = static_cast<int>(width);
+  const int  h  = static_cast<int>(height);
+  const auto at = [&](const std::vector<double>& plane, int x, int y) {
+    return plane[static_cast<std::size_t>(std::clamp(y, 0, h - 1)) * width +
+                 static_cast<std::size_t>(std::clamp(x, 0, w - 1))];
+  };
+  std::vector<double> horizontal(stops.size()), out(stops.size());
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      double sum = 0.0;
+      for (int t = -kRadius; t <= kRadius; ++t) {
+        sum += weights[std::abs(t)] * at(stops, x + t, y);
+      }
+      horizontal[static_cast<std::size_t>(y) * width + x] = sum / norm;
+    }
+  }
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      double sum = 0.0;
+      for (int t = -kRadius; t <= kRadius; ++t) {
+        sum += weights[std::abs(t)] * at(horizontal, x, y + t);
+      }
+      const auto index = static_cast<std::size_t>(y) * width + x;
+      out[index]       = stops[index] + k * (stops[index] - sum / norm);
+    }
+  }
+  return out;
+}
+
+// At the mid-scale contrast of Clarity +100, the old unsharp form amplifies the noise of single
+// texels more and draws wider and higher rims along a strong boundary.
+TEST_F(VulkanNeighborhoodTest, ClarityRaisesMidScaleContrastWithLessFineNoiseAndSmallerRims) {
+  constexpr std::uint32_t kW      = 256;
+  constexpr std::uint32_t kH      = 64;
+  constexpr double        kPeriod = 32.0;
+  // Texture: a sine of 32 pixels (+-0.25 stop) and texel noise (+-0.05 stop) at middle gray.
+  const auto              texture = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
+    return Gray(0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod) +
+                             0.1 * (Hash(x, y, 61) - 0.5));
+  });
+  // A backlit boundary: -2 stops to +2 stops at x = 128.
+  const auto              step    = MakeSceneImage(
+      kW, kH, [](std::uint32_t x, std::uint32_t) { return Gray(x < kW / 2 ? -2.0 : 2.0); });
+  const auto params          = GradeClarityParams(100.0F, 15.0F, 100.0F, 75.0F, kW, kH);
+  const auto clarity_texture = RunSceneNeighborhood(texture, params, kW, kH);
+  const auto clarity_step    = RunSceneNeighborhood(step, params, kW, kH);
+
+  const auto mid_in          = SineAmplitude(RowStops(texture, kW, kH / 2), 64, 4, kPeriod);
+  const auto mid_out         = SineAmplitude(RowStops(clarity_texture, kW, kH / 2), 64, 4, kPeriod);
+  const auto fine_in         = FineDeviation(texture, kW, 16, kW - 16, 8, kH - 8);
+  const auto fine_out        = FineDeviation(clarity_texture, kW, 16, kW - 16, 8, kH - 8);
+  // The rims of a step: the largest overshoot beyond the plateaus, and the texels that move by
+  // more than 0.05 stop.
+  const auto rims            = [&](const std::vector<double>& row) {
+    double      overshoot = 0.0;
+    std::size_t wide      = 0;
+    for (std::size_t x = 0; x < row.size(); ++x) {
+      const double plateau = x < kW / 2 ? -2.0 : 2.0;
+      overshoot            = std::max({overshoot, row[x] - 2.0, -2.0 - row[x]});
+      wide += std::abs(row[x] - plateau) > 0.05 ? 1U : 0U;
+    }
+    return std::pair<double, std::size_t>{overshoot, wide};
+  };
+  const auto [clarity_overshoot, clarity_width] = rims(RowStops(clarity_step, kW, kH / 2));
+
+  // The old Clarity at the same mid-scale gain.
+  const auto texture_stops                      = StopsPlane(texture, kW, kH);
+  const auto step_stops                         = StopsPlane(step, kW, kH);
+  double     k                                  = 0.0;
+  for (; k < 4.0; k += 0.01) {
+    const auto                unsharp = HostUnsharpStops(texture_stops, kW, kH, k);
+    const std::vector<double> row(unsharp.begin() + (kH / 2) * kW,
+                                  unsharp.begin() + (kH / 2 + 1) * kW);
+    if (SineAmplitude(row, 64, 4, kPeriod) >= mid_out) {
+      break;
+    }
+  }
+  const auto unsharp_texture = HostUnsharpStops(texture_stops, kW, kH, k);
+  double     fine_unsharp    = 0.0;
+  {
+    double sum = 0.0, squares = 0.0, count = 0.0;
+    for (std::uint32_t y = 8; y < kH - 8; ++y) {
+      for (std::uint32_t x = 16; x < kW - 16; ++x) {
+        double mean = 0.0;
+        for (int dy = -1; dy <= 1; ++dy) {
+          for (int dx = -1; dx <= 1; ++dx) {
+            mean += unsharp_texture[(y + dy) * kW + x + dx] / 9.0;
+          }
+        }
+        const double value = unsharp_texture[y * kW + x] - mean;
+        sum += value;
+        squares += value * value;
+        count += 1.0;
+      }
+    }
+    fine_unsharp = std::sqrt(std::max(squares / count - (sum / count) * (sum / count), 0.0));
+  }
+  const auto unsharp_step                       = HostUnsharpStops(step_stops, kW, kH, k);
+  const auto [unsharp_overshoot, unsharp_width] = rims(std::vector<double>(
+      unsharp_step.begin() + (kH / 2) * kW, unsharp_step.begin() + (kH / 2 + 1) * kW));
+  std::printf(
+      "clarity: mid-scale amplitude %.4f -> %.4f stops; fine noise %.4f -> %.4f; 4-stop step "
+      "overshoot %.4f stops, %zu texels moved\n"
+      "unsharp sigma 15 at k %.2f: fine noise %.4f; overshoot %.4f stops, %zu texels moved\n",
+      mid_in, mid_out, fine_in, fine_out, clarity_overshoot, clarity_width, k, fine_unsharp,
+      unsharp_overshoot, unsharp_width);
+  EXPECT_GT(mid_out, 1.3 * mid_in);
+  EXPECT_LT(fine_out - fine_in, 0.5 * (fine_unsharp - fine_in));
+  EXPECT_LT(clarity_overshoot, 0.25 * unsharp_overshoot);
+  EXPECT_LT(clarity_width, unsharp_width / 2);
+}
+
+// Negative Clarity lowers mid-scale relief and keeps a broad gradient and the texel detail.
+TEST_F(VulkanNeighborhoodTest, NegativeClaritySoftensMidScaleReliefAndKeepsTheGradient) {
+  constexpr std::uint32_t kW      = 256;
+  constexpr std::uint32_t kH      = 64;
+  constexpr double        kPeriod = 32.0;
+  const auto              source  = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
+    const double ramp = -1.0 + 2.0 * static_cast<double>(x) / (kW - 1);
+    return Gray(ramp +
+                              0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod) +
+                              0.1 * (Hash(x, y, 71) - 0.5));
+  });
+  const auto              output =
+      RunSceneNeighborhood(source, GradeClarityParams(-100.0F, 15.0F, 0.0F, 75.0F, kW, kH), kW, kH);
+  const auto row_in         = RowStops(source, kW, kH / 2);
+  const auto row_out        = RowStops(output, kW, kH / 2);
+  const auto mid_in         = SineAmplitude(row_in, 64, 4, kPeriod);
+  const auto mid_out        = SineAmplitude(row_out, 64, 4, kPeriod);
+  const auto fine_in        = FineDeviation(source, kW, 16, kW - 16, 8, kH - 8);
+  const auto fine_out       = FineDeviation(output, kW, 16, kW - 16, 8, kH - 8);
+  // The gradient: the mean of each 32-texel period, which holds no sine.
+  double     gradient_shift = 0.0;
+  for (std::size_t x0 = 32; x0 + 32 <= kW - 32; x0 += 32) {
+    double in = 0.0, out = 0.0;
+    for (std::size_t x = x0; x < x0 + 32; ++x) {
+      in += row_in[x] / 32.0;
+      out += row_out[x] / 32.0;
+    }
+    gradient_shift = std::max(gradient_shift, std::abs(out - in));
+  }
+  std::printf(
+      "negative clarity: mid-scale amplitude %.4f -> %.4f stops; fine noise %.4f -> %.4f; "
+      "largest shift of the gradient %.4f stops\n",
+      mid_in, mid_out, fine_in, fine_out, gradient_shift);
+  EXPECT_LT(mid_out, 0.7 * mid_in);
+  EXPECT_NEAR(fine_out, fine_in, 0.1 * fine_in);
+  EXPECT_LT(gradient_shift, 0.03);
+}
+
+// Edge protection keeps a strong boundary: its rims shrink as protection rises, while the
+// mid-scale texture keeps most of its gain.
+TEST_F(VulkanNeighborhoodTest, EdgeProtectionShrinksTheRimsOfStrongBoundaries) {
+  constexpr std::uint32_t kW     = 256;
+  constexpr std::uint32_t kH     = 32;
+  // A dark branch of 4 texels against a sky 4 stops brighter.
+  const auto              branch = MakeSceneImage(kW, kH, [](std::uint32_t x, std::uint32_t) {
+    return Gray(x >= 126 && x < 130 ? -1.0 : 3.0);
+  });
+  const auto              rim    = [&](float protection) {
+    const auto output = RunSceneNeighborhood(
+        branch, GradeClarityParams(100.0F, 15.0F, 0.0F, protection, kW, kH), kW, kH);
+    const auto row  = RowStops(output, kW, kH / 2);
+    double     glow = 0.0;
+    for (std::size_t x = 0; x < kW; ++x) {
+      if (x < 120 || x >= 136) {
+        glow = std::max(glow, std::abs(row[x] - 3.0));
+      }
+    }
+    return glow;
+  };
+  const double none = rim(0.0F);
+  const double some = rim(75.0F);
+  const double full = rim(100.0F);
+  std::printf("edge protection: sky rim beside a 4-stop branch %.4f (0), %.4f (75), %.4f (100)\n",
+              none, some, full);
+  EXPECT_GT(none, 0.05);
+  EXPECT_LT(some, 0.25 * none);
+  EXPECT_LE(full, some);
+}
+
+// Clarity leaves a constant field as it is, keeps neutrals neutral and the chromaticity of
+// saturated colors, keeps alpha, stays finite on HDR highlights and near black, and leaves a pixel
+// without positive luminance unchanged.
+TEST_F(VulkanNeighborhoodTest, ClarityKeepsConstantFieldsNeutralsChromaticityAndFiniteValues) {
+  constexpr std::uint32_t kW     = 96;
+  constexpr std::uint32_t kH     = 64;
+  const auto              params = GradeClarityParams(100.0F, 8.0F, 0.0F, 50.0F, kW, kH);
+  for (const double stops : {-13.0, 0.0, 7.0}) {
+    const auto field =
+        MakeSceneImage(kW, kH, [&](std::uint32_t, std::uint32_t) { return Gray(stops); });
+    const auto output = RunSceneNeighborhood(field, params, kW, kH);
+    double     change = 0.0;
+    for (std::size_t i = 0; i < field.size(); ++i) {
+      change = std::max(change, std::abs(static_cast<double>(output[i]) - field[i]));
+    }
+    EXPECT_LT(change, 1.0e-5) << "a constant field at " << stops << " stops";
+  }
+
+  auto       source = MakeSceneImage(kW, kH, [](std::uint32_t x, std::uint32_t y) {
+    const double texture = 0.5 * std::sin(0.4 * x) * std::cos(0.3 * y);
+    if (y < kH / 3) {
+      // Saturated red and green with texture.
+      const double gain = std::exp2(texture);
+      return x < kW / 2 ? std::array<double, 3>{0.40 * gain, 0.05 * gain, 0.02 * gain}
+                              : std::array<double, 3>{0.03 * gain, 0.30 * gain, 0.05 * gain};
+    }
+    if (y < 2 * kH / 3) {
+      // Neutral HDR highlights of 6 to 12 stops above middle gray, and texture near black.
+      return Gray(x < kW / 2 ? 9.0 + 3.0 * texture * 2.0 : -12.5 + texture);
+    }
+    return Gray(texture);
+  });
+  // A texel of zero and one of negative linear values, and alpha that differs between texels.
+  const auto put    = [&](std::uint32_t x, std::uint32_t y, float code) {
+    for (std::uint32_t c = 0; c < 3; ++c) {
+      source[(static_cast<std::size_t>(y) * kW + x) * 4 + c] = code;
+    }
+  };
+  put(10, kH - 10, CeAcesccEncode(0.0F));
+  put(20, kH - 10, -0.5F);
+  for (std::size_t i = 0; i < source.size() / 4; ++i) {
+    source[i * 4 + 3] = 0.25F + 0.25F * static_cast<float>(i % 4);
+  }
+  const auto output = RunSceneNeighborhood(source, params, kW, kH);
+  ExpectFiniteImage("clarity", output, kW, kH);
+  double chroma_drift = 0.0, neutral_spread = 0.0, change = 0.0;
+  for (std::uint32_t y = 0; y < kH; ++y) {
+    for (std::uint32_t x = 0; x < kW; ++x) {
+      const auto index = (static_cast<std::size_t>(y) * kW + x) * 4;
+      EXPECT_EQ(output[index + 3], source[index + 3]);
+      if (y < kH / 3) {
+        const auto in  = LinearAt(source, kW, x, y);
+        const auto out = LinearAt(output, kW, x, y);
+        change         = std::max(change, std::abs(out[1] / in[1] - 1.0));
+        for (std::size_t c = 0; c < 3; ++c) {
+          chroma_drift = std::max(chroma_drift, std::abs(out[c] / out[1] - in[c] / in[1]) /
+                                                    std::max(in[c] / in[1], 1.0e-3));
+        }
+      } else if (!(y == kH - 10 && (x == 10 || x == 20))) {
+        neutral_spread = std::max(
+            {neutral_spread, static_cast<double>(std::abs(output[index] - output[index + 1])),
+             static_cast<double>(std::abs(output[index + 2] - output[index + 1]))});
+      }
+    }
+  }
+  for (const std::uint32_t x : {10U, 20U}) {
+    const auto index = (static_cast<std::size_t>(kH - 10) * kW + x) * 4;
+    for (std::uint32_t c = 0; c < 4; ++c) {
+      EXPECT_EQ(output[index + c], source[index + c]) << "texel " << x << " without luminance";
+    }
+  }
+  std::printf(
+      "clarity color: largest luminance change %.4f, chromaticity drift %.3g, neutral "
+      "spread %.3g\n",
+      change, chroma_drift, neutral_spread);
+  EXPECT_GT(change, 0.05);
+  EXPECT_LT(chroma_drift, 1.0e-4);
+  EXPECT_EQ(neutral_spread, 0.0);
 }
 
 }  // namespace

@@ -109,7 +109,7 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
 )
 
 # Phase VK9: the neighborhood kernels of the same OpenCL program (primary_grade_neighbor.cl) for
-# Clarity, Sharpen, and Halation.
+# Halation.
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP primary_grade_neighbor
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/primary_grade_neighbor.slang"
@@ -122,6 +122,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP sharpen
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/sharpen.slang"
     KERNELS sharpen_blur_h sharpen_apply
+    INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
+)
+
+# #1493: Clarity of a Color Grade and of the DRT/Post finish.
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP clarity
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/clarity.slang"
+    KERNELS clarity_signal clarity_remap_down clarity_accumulate clarity_expand clarity_apply
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 

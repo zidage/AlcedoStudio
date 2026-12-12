@@ -172,6 +172,13 @@ struct FakeNeighborOps {
                              std::uint32_t) {
     log.emplace_back("sharpen");
   }
+
+  static void ExecuteClarity(FakeNeighborDevice&, const FrameSceneBinding&,
+                             const FrameSceneBinding&, const FrameSceneBinding&,
+                             const NeighborWork&, float, const GraphValueId*, std::uint32_t,
+                             std::uint32_t) {
+    log.emplace_back("clarity");
+  }
 };
 
 TEST(NeighborExecutor, AcquiresScratchThenStartsHorizontalThenVerticalThenReleases) {
@@ -201,6 +208,20 @@ TEST(NeighborExecutor, SharpenRunsItsOwnKernelsWithoutTheSeparableScratch) {
   NeighborExecutor<FakeNeighborOps>::Execute(device, src, dst, src, 0, work, 1.0f, nullptr, 8, 8);
   ASSERT_EQ(FakeNeighborOps::log.size(), 1U);
   EXPECT_EQ(FakeNeighborOps::log[0], "sharpen");
+}
+
+// #1493: Clarity runs its own pyramid kernels and takes no separable scratch.
+TEST(NeighborExecutor, ClarityRunsItsOwnKernelsWithoutTheSeparableScratch) {
+  FakeNeighborOps::log.clear();
+  FakeNeighborOps::throw_on_horizontal = false;
+  FakeNeighborDevice device;
+  NeighborWork       work;
+  work.params.behavior = static_cast<std::uint32_t>(AdjustmentBehavior::Clarity);
+  const auto src       = FrameSceneBinding::WorkImage(SceneWorkMember::Member0);
+  const auto dst       = FrameSceneBinding::WorkImage(SceneWorkMember::Member1);
+  NeighborExecutor<FakeNeighborOps>::Execute(device, src, dst, src, 0, work, 1.0f, nullptr, 8, 8);
+  ASSERT_EQ(FakeNeighborOps::log.size(), 1U);
+  EXPECT_EQ(FakeNeighborOps::log[0], "clarity");
 }
 
 TEST(NeighborExecutor, HorizontalFailureReleasesScratchWithoutVerticalStart) {

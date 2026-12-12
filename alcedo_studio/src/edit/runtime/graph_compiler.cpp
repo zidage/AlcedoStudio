@@ -108,34 +108,45 @@ auto CompileAdjustmentAlgorithm(const OperatorTypeId& type) -> CompiledAdjustmen
   if (type == type_ids::Shadows() || type == type_ids::Highlights()) {
     return CompiledAdjustmentAlgorithm::LocalLaplacian;
   }
-  if (type == type_ids::Clarity() || type == type_ids::Sharpen() ||
-      type == type_ids::GradeSharpen() || type == type_ids::Halation() ||
-      type == type_ids::FilmGrain()) {
+  if (type == type_ids::Clarity() || type == type_ids::GradeClarity() ||
+      type == type_ids::Sharpen() || type == type_ids::GradeSharpen() ||
+      type == type_ids::Halation() || type == type_ids::FilmGrain()) {
     return CompiledAdjustmentAlgorithm::Neighborhood;
   }
   return CompiledAdjustmentAlgorithm::Pointwise;
 }
 
-/// The render pixels around an output pixel that one neighborhood adjustment reads, or 0 when
-/// it is disabled.
-auto AdjustmentSupport(const IOperatorModel& model, const OperatorTypeId& type,
-                       const ResolvedRenderGeometry& geometry) -> std::uint32_t {
+/// What a region render needs for the neighborhood operations of a plan.
+struct NeighborhoodReach {
+  /// The render pixels around an output pixel that the operations read: the sum of their
+  /// supports, as each one reads the output of the one before.
+  std::uint32_t margin    = 0;
+  /// The multiple of render pixels for the origin of the render: the largest grid alignment of
+  /// the operations (a power of two).
+  std::uint32_t alignment = 1;
+};
+
+/// Adds the support and the grid alignment of one neighborhood adjustment to @p reach; nothing
+/// when it is disabled.
+void AddAdjustmentReach(const IOperatorModel& model, const OperatorTypeId& type,
+                        const ResolvedRenderGeometry& geometry, NeighborhoodReach& reach) {
   const auto behavior = ResolveAdjustmentBehavior(type);
   // Film Grain makes its noise from reference coordinates and reads no other image pixel.
   if (behavior == AdjustmentBehavior::FilmGrain) {
-    return 0;
+    return;
   }
   const auto params = MakeGradeNeighborParams(model, behavior, geometry);
-  return params.enabled != 0U ? NeighborhoodSupportRadius(params) : 0U;
+  if (params.enabled == 0U) {
+    return;
+  }
+  reach.margin += NeighborhoodSupportRadius(params);
+  reach.alignment = std::max(reach.alignment, NeighborhoodGridAlignment(params));
 }
 
-/**
- * @brief The render pixels that the neighborhood operations of @p plan read around an output
- *        pixel: the sum of their supports, as each one reads the output of the one before.
- */
-auto NeighborhoodMargin(const ExecutionPlan& plan, const PipelineDocument& document,
-                        const ResolvedRenderGeometry& geometry) -> std::uint32_t {
-  std::uint32_t margin = 0;
+/// The support and the grid alignment of the neighborhood operations of @p plan.
+auto NeighborhoodReachOf(const ExecutionPlan& plan, const PipelineDocument& document,
+                         const ResolvedRenderGeometry& geometry) -> NeighborhoodReach {
+  NeighborhoodReach reach;
   for (const auto& compiled_grade : plan.grade_nodes) {
     const auto* grade =
         dynamic_cast<const ColorGradeNodeModel*>(document.Graph().FindNode(compiled_grade.node_id));
@@ -151,7 +162,7 @@ auto NeighborhoodMargin(const ExecutionPlan& plan, const PipelineDocument& docum
         throw std::runtime_error("GraphCompiler: compiled adjustment " +
                                  std::string{compiled.instance_id.Value()} + " is missing");
       }
-      margin += AdjustmentSupport(*model, compiled.type, geometry);
+      AddAdjustmentReach(*model, compiled.type, geometry, reach);
     }
   }
   const auto* drt = document.Drt();
@@ -162,10 +173,10 @@ auto NeighborhoodMargin(const ExecutionPlan& plan, const PipelineDocument& docum
         throw std::runtime_error("GraphCompiler: compiled adjustment " +
                                  std::string{compiled.instance_id.Value()} + " is missing");
       }
-      margin += AdjustmentSupport(*model, compiled.type, geometry);
+      AddAdjustmentReach(*model, compiled.type, geometry, reach);
     }
   }
-  return margin;
+  return reach;
 }
 
 /// @p margin rounded up to a power of two of at least 8, or 0: a radius drag then changes the
@@ -616,11 +627,11 @@ void GraphCompiler::BindFrameGeometry(ExecutionPlan& plan, const PipelineDocumen
   plan.output_geometry =
       ResolveRenderGeometry(geom_source, ImageParamsForRequest(document, request.document_geometry),
                             request.view, request.resolution, request.footprint);
-  const std::uint32_t margin =
-      request.view.visible_rect_in_edit_space.IsFullFrame()
-          ? 0U
-          : RoundNeighborhoodMargin(NeighborhoodMargin(plan, document, plan.output_geometry));
-  auto padded        = PadRenderGeometry(plan.output_geometry, margin, request.footprint);
+  const auto reach  = request.view.visible_rect_in_edit_space.IsFullFrame()
+                          ? NeighborhoodReach{}
+                          : NeighborhoodReachOf(plan, document, plan.output_geometry);
+  auto       padded = PadRenderGeometry(plan.output_geometry, RoundNeighborhoodMargin(reach.margin),
+                                        request.footprint, reach.alignment);
   plan.geometry      = std::move(padded.geometry);
   plan.output_region = padded.output_region;
   plan.encode_geometry_resample = !IsIdentityResample(plan.geometry);

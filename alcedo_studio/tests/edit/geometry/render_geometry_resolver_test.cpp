@@ -311,4 +311,31 @@ TEST(GpuDagGeometry, PaddedRegionStopsAtTheEdgesOfEditSpace) {
   EXPECT_TRUE(CoversFullEditSpace(whole.geometry));
 }
 
+// #1493: with an alignment the left and top pads move the origin of the render to a multiple of
+// the alignment from the edge of EditSpace, where the pyramids of a full render start.
+TEST(GpuDagGeometry, PaddedRegionStartsOnTheAlignmentGrid) {
+  ViewRequest view;
+  // Columns 201 to 250 and rows 147 to 180 of a 512 x 384 frame at its own pixel size.
+  view.visible_rect_in_edit_space =
+      NormalizedRect{201.0f / 512.0f, 147.0f / 384.0f, 50.0f / 512.0f, 34.0f / 384.0f};
+  view.viewport_extent = Extent2D{50, 34};
+  const auto geometry = ResolveSimple(MakeSourceGeometry({512, 384}, {512, 384}), {}, view, {}, {});
+  ASSERT_EQ(geometry.render_extent, (Extent2D{50, 34}));
+
+  const auto padded = PadRenderGeometry(geometry, 128, {}, 32);
+  // Left: 128 + (201 - 128) mod 32 = 137, origin 64; top: 128 + (147 - 128) mod 32 = 147, origin
+  // 0 (the edge); right and bottom: the margin.
+  EXPECT_EQ(padded.output_region.x, 137);
+  EXPECT_EQ(padded.output_region.y, 147);
+  EXPECT_EQ(padded.geometry.render_extent, (Extent2D{137 + 50 + 128, 147 + 34 + 128}));
+  const auto origin = TransformPoint(padded.geometry.render_to_reference, PixelCenter(0, 0));
+  EXPECT_NEAR(origin.x, 64.5f, kPxEps);
+  EXPECT_NEAR(origin.y, 0.5f, kPxEps);
+
+  // Alignment 1 pads by the margin only.
+  const auto plain = PadRenderGeometry(geometry, 128, {}, 1);
+  EXPECT_EQ(plain.output_region.x, 128);
+  EXPECT_EQ(plain.output_region.y, 128);
+}
+
 }  // namespace alcedo

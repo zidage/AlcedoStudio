@@ -14,6 +14,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/color_wheel_tone.hpp"
 #include "edit/operators/models/curve_model.hpp"
@@ -23,6 +24,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 #include "edit/operators/models/tone_curve_spline.hpp"
+#include "edit/runtime/clarity_pyramid_plan.hpp"
 
 namespace alcedo {
 namespace {
@@ -31,36 +33,8 @@ constexpr std::size_t   kCurvePointCapacity       = tone_curve::kMaxControlPoint
 constexpr float         kHalationSigma            = 7.0f;
 constexpr float         kHalationStrengthScale    = 2.0f;
 constexpr float         kHalationRedshift[3]      = {1.0f, 0.05f, 0.02f};
-constexpr float         kClarityNeighborhoodSigma = 15.0f;
-constexpr std::uint32_t kClarityMaxRadius         = 60U;
 static_assert(3 * kCurvePointCapacity * sizeof(float) == sizeof(GradeAdjustmentParams::values),
               "The Curve slot holds x, y, and slope of every control point");
-
-void BuildGaussianWeights(float sigma, std::uint32_t max_radius, GradeNeighborParams& result) {
-  if (!(sigma > 0.0f)) {
-    return;
-  }
-  const float safe_sigma = std::max(sigma, 1.0e-4f);
-  result.radius =
-      std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::ceil(3.0f * safe_sigma)), 1U,
-                                std::min(max_radius, kGradeNeighborMaxTapCount - 1U));
-  result.tap_count = result.radius + 1U;
-
-  const double inv_two_sigma_squared =
-      0.5 / (static_cast<double>(safe_sigma) * static_cast<double>(safe_sigma));
-  double full_weight = 1.0;
-  result.weights[0]  = 1.0f;
-  for (std::uint32_t tap = 1; tap <= result.radius; ++tap) {
-    const auto   distance = static_cast<double>(tap);
-    const double weight   = std::exp(-(distance * distance) * inv_two_sigma_squared);
-    result.weights[tap]   = static_cast<float>(weight);
-    full_weight += 2.0 * weight;
-  }
-  for (std::uint32_t tap = 0; tap <= result.radius; ++tap) {
-    result.weights[tap] =
-        static_cast<float>(static_cast<double>(result.weights[tap]) / full_weight);
-  }
-}
 
 /** @brief Mean of the X/Y render-to-reference scales, clamped like the per-axis helper. */
 auto NeighborhoodRenderScale(const ResolvedRenderGeometry& geometry) -> float {
@@ -84,7 +58,7 @@ auto TryResolveAdjustmentBehavior(const OperatorTypeId& type) -> std::optional<A
   if (type == type_ids::Vibrance()) return Vibrance;
   if (type == type_ids::ColorWheel()) return ColorWheel;
   if (type == type_ids::Lmt()) return Lmt;
-  if (type == type_ids::Clarity()) return Clarity;
+  if (type == type_ids::Clarity() || type == type_ids::GradeClarity()) return Clarity;
   if (type == type_ids::Sharpen() || type == type_ids::GradeSharpen()) return Sharpen;
   if (type == type_ids::Halation()) return Halation;
   if (type == type_ids::FilmGrain()) return FilmGrain;
@@ -119,6 +93,15 @@ auto RequireModel(const IOperatorModel& model) -> const Model& {
     ThrowModelMismatch();
   }
   return *typed;
+}
+
+/// The fields of a DRT/Post or Grade Clarity Model.
+auto RequireClarityPayload(const IOperatorModel& model) -> ClarityPayload {
+  auto payload = ReadClarityPayload(model);
+  if (!payload.has_value()) {
+    ThrowModelMismatch();
+  }
+  return *payload;
 }
 
 /// The fields of a DRT/Post or Grade Sharpen Model.
@@ -171,9 +154,14 @@ auto MakeGradeRuntimeParams(const IOperatorModel& model, AdjustmentBehavior beha
     case AdjustmentBehavior::Vibrance:
       PackScalarValue<VibranceModel>(model, result);
       return result;
-    case AdjustmentBehavior::Clarity:
-      PackScalarValue<ClarityModel>(model, result);
+    case AdjustmentBehavior::Clarity: {
+      const auto payload = RequireClarityPayload(model);
+      result.values[0]   = payload.amount;
+      result.values[1]   = payload.scale;
+      result.values[2]   = payload.midtone_emphasis;
+      result.values[3]   = payload.edge_protection;
       return result;
+    }
     case AdjustmentBehavior::Halation:
       PackScalarValue<HalationModel>(model, result);
       return result;
@@ -302,8 +290,8 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
     result.detail       = std::clamp(sharpen.detail / 100.0f, 0.0f, 1.0f);
     result.edge_masking = std::clamp(sharpen.edge_masking / 100.0f, 0.0f, 1.0f);
     result.signal       = static_cast<std::uint32_t>(model.Type() == type_ids::GradeSharpen()
-                                                         ? SharpenSignal::SceneAcescc
-                                                         : SharpenSignal::DisplayEncoded);
+                                                         ? DetailSignal::SceneAcescc
+                                                         : DetailSignal::DisplayEncoded);
     result.enabled      = result.amount != 0.0f ? 1U : 0U;
     // The Gaussian support is 3 sigma of the coarse band, inside the workgroup tile.
     result.sigma_x      = std::clamp(sharpen.radius * render_scale, 1.0e-3f,
@@ -315,11 +303,26 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
     return result;
   }
 
+  if (behavior == AdjustmentBehavior::Clarity) {
+    // A Fast Local Laplacian band of the luminance (#1493): the Grade input in stops, or the
+    // display output in encoded units. A negative amount softens the relief.
+    const auto clarity      = RequireClarityPayload(model);
+    result.amount           = std::clamp(clarity.amount / 100.0f, -1.0f, 1.0f);
+    result.midtone_emphasis = std::clamp(clarity.midtone_emphasis / 100.0f, 0.0f, 1.0f);
+    result.edge_protection  = std::clamp(clarity.edge_protection / 100.0f, 0.0f, 1.0f);
+    result.signal           = static_cast<std::uint32_t>(model.Type() == type_ids::GradeClarity()
+                                                             ? DetailSignal::SceneAcescc
+                                                             : DetailSignal::DisplayEncoded);
+    result.enabled          = result.amount != 0.0f ? 1U : 0U;
+    result.sigma_x          = std::max(clarity.scale * render_scale, 1.0e-3f);
+    result.sigma_y          = result.sigma_x;
+    result.radius           = MakeClarityPyramidPlan(result).support;
+    result.tap_count        = 0;
+    return result;
+  }
+
   const float scalar = [&]() {
     switch (behavior) {
-      case AdjustmentBehavior::Clarity:
-        return RequireModel<ClarityModel>(model).Read(
-            [](const ScalarFloatPayload& payload) { return payload.value; });
       case AdjustmentBehavior::Halation:
         return RequireModel<HalationModel>(model).Read(
             [](const ScalarFloatPayload& payload) { return payload.value; });
@@ -330,15 +333,6 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
         throw std::runtime_error("Primary grade: neighborhood scalar payload is invalid");
     }
   }();
-
-  if (behavior == AdjustmentBehavior::Clarity) {
-    result.amount  = std::clamp(scalar / 100.0f, -1.0f, 1.0f);
-    result.enabled = result.amount != 0.0f ? 1U : 0U;
-    result.sigma_x = kClarityNeighborhoodSigma * render_scale;
-    result.sigma_y = result.sigma_x;
-    BuildGaussianWeights(result.sigma_x, kClarityMaxRadius, result);
-    return result;
-  }
 
   if (behavior == AdjustmentBehavior::Halation) {
     result.amount  = std::clamp(scalar, 0.0f, 1.0f) * kHalationStrengthScale;
@@ -376,6 +370,13 @@ auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32
     return params.radius + kSharpenApron;
   }
   return params.radius;
+}
+
+auto NeighborhoodGridAlignment(const GradeNeighborParams& params) -> std::uint32_t {
+  if (static_cast<AdjustmentBehavior>(params.behavior) == AdjustmentBehavior::Clarity) {
+    return MakeClarityPyramidPlan(params).alignment;
+  }
+  return 1U;
 }
 
 }  // namespace alcedo

@@ -17,10 +17,11 @@
 namespace alcedo {
 
 /**
- * @brief Checks that @p params is a behavior of the separable neighborhood kernels: Clarity or
- * Halation. Sharpen (VulkanNeighborOps::ExecuteSharpen, #1492) and Film Grain (the DRT finish,
- * phase VK14) have kernels of their own.
- * @throws std::invalid_argument "<caller>: ..." for Sharpen, Film Grain, or another behavior.
+ * @brief Checks that @p params is a behavior of the separable neighborhood kernels: Halation.
+ * Sharpen (VulkanNeighborOps::ExecuteSharpen, #1492), Clarity (VulkanNeighborOps::ExecuteClarity,
+ * #1493), and Film Grain (the DRT finish, phase VK14) have kernels of their own.
+ * @throws std::invalid_argument "<caller>: ..." for Sharpen, Clarity, Film Grain, or another
+ *         behavior.
  */
 void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params, const char* caller);
 
@@ -90,6 +91,32 @@ struct VulkanNeighborOps {
    *         a failed transient allocation.
    */
   static void ExecuteSharpen(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                             const FrameSceneBinding& dst, const FrameSceneBinding& original,
+                             const NeighborWork& work, float mix, const GraphValueId* mask_id,
+                             std::uint32_t width, std::uint32_t height);
+
+  /**
+   * @brief Records Clarity (#1493), the fast local Laplacian filter of ClarityPyramidPlan, into
+   *        @p dst, with the mix with @p original times the R8 mask when @p mix is not 1 or
+   *        @p mask_id is set.
+   *
+   * `clarity_signal` writes the detail signal of @p src into a plane, `local_tone_pyr_down` builds
+   * its Gaussian pyramid, and for each reference value `clarity_remap_down` and
+   * `local_tone_pyr_down` build the pyramid of the remap correction, which `clarity_accumulate`
+   * adds to the two band levels. `local_tone_collapse` and `clarity_expand` bring the correction
+   * to level 1, and `clarity_apply` reads only its own pixel of @p src, so @p dst may be @p src.
+   *
+   * The planes come from the transient arena: about 8 bytes for each pixel (12 when the band is
+   * level 0). They are free when the call returns: a SessionPacked arena rewinds, and an
+   * ExactRelease arena waits for the recorded work and frees their slabs. Records into the open
+   * recording.
+   *
+   * @throws std::invalid_argument For a behavior other than Clarity or a scale that is not
+   *         positive and finite, before a command.
+   * @throws std::runtime_error For scene images of different sizes, a missing or wrong mask, and
+   *         a failed transient allocation.
+   */
+  static void ExecuteClarity(VulkanRenderDevice& device, const FrameSceneBinding& src,
                              const FrameSceneBinding& dst, const FrameSceneBinding& original,
                              const NeighborWork& work, float mix, const GraphValueId* mask_id,
                              std::uint32_t width, std::uint32_t height);

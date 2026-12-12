@@ -54,6 +54,11 @@ class NeighborExecutor {
       Ops::ExecuteSharpen(device, src, dst, original, work, mix, mask_id, width, height);
       return;
     }
+    // Clarity evaluates pyramids (#1493): Ops::ExecuteClarity keeps the same rules.
+    if (static_cast<AdjustmentBehavior>(work.params.behavior) == AdjustmentBehavior::Clarity) {
+      Ops::ExecuteClarity(device, src, dst, original, work, mix, mask_id, width, height);
+      return;
+    }
     auto scratch = Ops::AcquireHorizontalScratch(device, width, height);
     Ops::DispatchHorizontal(device, src, scratch, work, width, height);
     Ops::DispatchVerticalApply(device, src, scratch, dst, original, lut, work, mix, mask_id, width,

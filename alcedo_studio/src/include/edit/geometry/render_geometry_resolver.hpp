@@ -56,11 +56,18 @@ struct PaddedRenderGeometry {
  * region samples the same point as before. A side with less room than @p margin takes the whole
  * render pixels that EditSpace has there.
  *
+ * A pyramid of a neighborhood operation (Clarity, #1493) gives the pixels of a full render only
+ * when its levels fall on those of the full render. With @p alignment above 1 the left and top
+ * pads grow, by less than @p alignment, until the origin of the enlarged render is a multiple of
+ * @p alignment render pixels from the edge of EditSpace, or reaches that edge.
+ *
  * @param footprint The sampling footprint of the request, for the required regions.
+ * @param alignment A power of two: the multiple of render pixels for the origin, or 1.
  * @return @p geometry with an output region of the whole render when @p margin is 0 or the render
  *         already reaches EditSpace on every side.
  */
 [[nodiscard]] auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t margin,
-                                     const SamplingFootprint& footprint) -> PaddedRenderGeometry;
+                                     const SamplingFootprint& footprint,
+                                     std::uint32_t alignment = 1) -> PaddedRenderGeometry;
 
 }  // namespace alcedo

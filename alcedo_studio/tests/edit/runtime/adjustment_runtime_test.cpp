@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/hls_model.hpp"
@@ -29,6 +31,7 @@
 #include "edit/operators/models/tone_curve_spline.hpp"
 #include "edit/runtime/byte_range.hpp"
 #include "edit/runtime/camera_color_gpu_params.hpp"
+#include "edit/runtime/clarity_pyramid_plan.hpp"
 #include "edit/runtime/grade_parameter_slot.hpp"
 #include "edit/runtime/parameter_arena.hpp"
 #include "edit/runtime/parameter_binding.hpp"
@@ -70,9 +73,85 @@ TEST(GpuDagAdjustmentRuntime, SharpenAndClarityRadiiScaleWithPreviewResolution) 
   // The Gaussian support is ceil(3 sigma), without the former limit of 15 taps.
   EXPECT_EQ(full_sharpen.radius, 24U);
   EXPECT_EQ(half_sharpen.radius, 12U);
+  EXPECT_NEAR(full_clarity.sigma_x, 15.0f, 1.0e-5f);
   EXPECT_NEAR(half_clarity.sigma_x, full_clarity.sigma_x * 0.5f, 1.0e-4f);
-  EXPECT_LT(half_clarity.radius, full_clarity.radius);
-  EXPECT_GT(half_clarity.radius, 0U);
+  // The band of Scale 15 is level 3.70 at full size and 2.71 at half size: one octave finer, so
+  // its support and its grid halve.
+  EXPECT_EQ(full_clarity.radius, 128U);
+  EXPECT_EQ(half_clarity.radius, 64U);
+  EXPECT_EQ(NeighborhoodGridAlignment(full_clarity), 32U);
+  EXPECT_EQ(NeighborhoodGridAlignment(half_clarity), 16U);
+  EXPECT_EQ(NeighborhoodGridAlignment(full_sharpen), 1U);
+}
+
+// #1493: Scale selects a continuous Laplacian level, edge protection the width of the remap, and
+// the reference values come from the parameters alone.
+TEST(GpuDagAdjustmentRuntime, ClarityPlanFollowsScaleEdgeProtectionAndSignal) {
+  const auto params_of = [](const IOperatorModel& model) {
+    return MakeGradeNeighborParams(model, AdjustmentBehavior::Clarity, MakeGeometry(256));
+  };
+  GradeClarityModel grade;
+  grade.ApplyUpdate(ClarityUpdate{-40.0f, 15.0f, 100.0f, 75.0f});
+  const auto grade_params = params_of(grade);
+  EXPECT_EQ(grade_params.signal, static_cast<std::uint32_t>(DetailSignal::SceneAcescc));
+  EXPECT_FLOAT_EQ(grade_params.amount, -0.4f);
+  EXPECT_FLOAT_EQ(grade_params.midtone_emphasis, 1.0f);
+  EXPECT_FLOAT_EQ(grade_params.edge_protection, 0.75f);
+  const auto plan = MakeClarityPyramidPlan(grade_params);
+  EXPECT_EQ(plan.band_level, 3);
+  const double position = 0.5 * std::log2(3.0 * 15.0 * 15.0 + 1.0) - 4.0;
+  EXPECT_NEAR(plan.band_position, position, 1.0e-5);
+  EXPECT_NEAR(plan.level_weights[0], 2.0 * (1.0 - position), 1.0e-5);
+  EXPECT_FLOAT_EQ(plan.level_weights[1], 1.0f);
+  // A negative amount is the gain; a positive one is 1.5 times the gain.
+  EXPECT_FLOAT_EQ(plan.gain, -0.4f);
+  EXPECT_EQ(plan.level_count, 6);
+  EXPECT_TRUE(plan.scene);
+  EXPECT_TRUE(plan.black_fade);
+  // Edge protection 75: sigma_r 0.5 * 2^1.25 stops; full midtone emphasis: -8 to 8 stops.
+  EXPECT_NEAR(plan.sigma_r, 0.5f * std::exp2(1.25f), 1.0e-5f);
+  EXPECT_FLOAT_EQ(plan.gamma_first, -8.0f);
+  EXPECT_NEAR(plan.gamma_first + plan.gamma_step * static_cast<float>(plan.sample_count - 1), 8.0f,
+              1.0e-4f);
+  EXPECT_LE(plan.gamma_step, 0.5f * plan.sigma_r + 1.0e-5f);
+
+  // The display signal of the DRT/Post finish: one code value counts as 6 stops.
+  ClarityModel post;
+  post.SetValue(50.0f);
+  const auto post_plan = MakeClarityPyramidPlan(params_of(post));
+  EXPECT_FALSE(post_plan.scene);
+  EXPECT_FALSE(post_plan.black_fade);
+  EXPECT_NEAR(post_plan.sigma_r, plan.sigma_r / 6.0f, 1.0e-6f);
+  EXPECT_FLOAT_EQ(post_plan.midtone_center, 0.5f);
+  EXPECT_FLOAT_EQ(post_plan.gain, 0.75f);
+
+  // A region of the same render scale gives the same plan.
+  ViewRequest view;
+  view.visible_rect_in_edit_space = {0.3f, 0.2f, 0.4f, 0.5f};
+  view.viewport_extent            = {103, 128};
+  const auto region_plan          = MakeClarityPyramidPlan(
+      MakeGradeNeighborParams(grade, AdjustmentBehavior::Clarity, MakeGeometry(256, {}, view)));
+  EXPECT_EQ(region_plan.band_level, plan.band_level);
+  EXPECT_EQ(region_plan.sample_count, plan.sample_count);
+  EXPECT_FLOAT_EQ(region_plan.gamma_first, plan.gamma_first);
+  EXPECT_FLOAT_EQ(region_plan.gamma_step, plan.gamma_step);
+
+  // The band stays inside levels 0 to kClarityMaxBandLevel.
+  GradeNeighborParams fine = grade_params;
+  fine.sigma_x             = 0.5f;
+  EXPECT_EQ(MakeClarityPyramidPlan(fine).band_level, 0);
+  EXPECT_FLOAT_EQ(MakeClarityPyramidPlan(fine).level_weights[0], 1.0f);
+  EXPECT_FLOAT_EQ(MakeClarityPyramidPlan(fine).level_weights[1], 0.0f);
+  GradeNeighborParams broad = grade_params;
+  broad.sigma_x             = 4096.0f;
+  EXPECT_EQ(MakeClarityPyramidPlan(broad).band_level, kClarityMaxBandLevel);
+  EXPECT_EQ(MakeClarityPyramidPlan(broad).support, 1024U);
+  EXPECT_EQ(MakeClarityPyramidPlan(broad).alignment, 256U);
+  GradeNeighborParams invalid = grade_params;
+  invalid.sigma_x             = 0.0f;
+  EXPECT_THROW((void)MakeClarityPyramidPlan(invalid), std::invalid_argument);
+  invalid.behavior = static_cast<std::uint32_t>(AdjustmentBehavior::Sharpen);
+  EXPECT_THROW((void)MakeClarityPyramidPlan(invalid), std::invalid_argument);
 }
 
 TEST(GpuDagAdjustmentRuntime, HalationNeighborhoodScalesWithMaxEdge) {
@@ -447,7 +526,7 @@ TEST(GpuDagAdjustmentRuntime, SharpenParamsCarryTheSignalDetailAndEdgeMasking) {
   EXPECT_NEAR(grade_params.amount, -0.6f, 1.0e-6f);
   EXPECT_NEAR(grade_params.detail, 0.8f, 1.0e-6f);
   EXPECT_NEAR(grade_params.edge_masking, 0.4f, 1.0e-6f);
-  EXPECT_EQ(grade_params.signal, static_cast<std::uint32_t>(SharpenSignal::SceneAcescc));
+  EXPECT_EQ(grade_params.signal, static_cast<std::uint32_t>(DetailSignal::SceneAcescc));
   EXPECT_EQ(grade_params.radius, 90U);
   EXPECT_EQ(NeighborhoodSupportRadius(grade_params), 90U + kSharpenApron);
 
@@ -456,7 +535,7 @@ TEST(GpuDagAdjustmentRuntime, SharpenParamsCarryTheSignalDetailAndEdgeMasking) {
   post.SetRadius(2.0f);
   const auto post_params =
       MakeGradeNeighborParams(post, AdjustmentBehavior::Sharpen, MakeGeometry(1024));
-  EXPECT_EQ(post_params.signal, static_cast<std::uint32_t>(SharpenSignal::DisplayEncoded));
+  EXPECT_EQ(post_params.signal, static_cast<std::uint32_t>(DetailSignal::DisplayEncoded));
   EXPECT_NEAR(post_params.detail, 0.5f, 1.0e-6f);
   EXPECT_NEAR(post_params.edge_masking, 0.0f, 1.0e-6f);
 }

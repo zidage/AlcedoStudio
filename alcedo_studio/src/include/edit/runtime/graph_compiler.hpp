@@ -49,11 +49,12 @@ class GraphCompiler {
    * only read.
    *
    * A region render (a visible rect that is not the whole frame) is enlarged by the support of the
-   * enabled neighborhood operations of the plan (Grade Sharpen, and the DRT/Post Clarity, Sharpen,
-   * and Halation), on the same render grid (PadRenderGeometry, #1492): @p plan.geometry is the
-   * enlarged render, @p plan.output_geometry the requested one, and @p plan.output_region the
-   * requested pixels in the enlarged render. The margin is the sum of the supports, rounded up to
-   * a power of two, so a radius drag changes the render size rarely.
+   * enabled neighborhood operations of the plan (Grade Clarity and Grade Sharpen, and the DRT/Post
+   * Clarity, Sharpen, and Halation), on the same render grid (PadRenderGeometry, #1492): @p
+   * plan.geometry is the enlarged render, @p plan.output_geometry the requested one, and @p
+   * plan.output_region the requested pixels in the enlarged render. The margin is the sum of the
+   * supports, rounded up to a power of two, so a radius drag changes the render size rarely. The
+   * origin of the enlarged render falls on the pyramid grid of the largest Clarity band (#1493).
    *
    * Does not change @p plan.static_key or the pass list. Must run before execute.
    * @throws std::runtime_error when a compiled neighborhood adjustment is missing from @p document.

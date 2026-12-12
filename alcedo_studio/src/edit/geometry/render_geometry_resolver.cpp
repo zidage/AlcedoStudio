@@ -284,7 +284,8 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
 }
 
 auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t margin,
-                       const SamplingFootprint& footprint) -> PaddedRenderGeometry {
+                       const SamplingFootprint& footprint, std::uint32_t alignment)
+    -> PaddedRenderGeometry {
   PaddedRenderGeometry padded;
   padded.geometry      = geometry;
   padded.output_region = RectI{0, 0, static_cast<std::int32_t>(geometry.render_extent.width),
@@ -299,17 +300,27 @@ auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t mar
   const float edit_h   = static_cast<float>(geometry.edit_extent.height);
   const float render_w = static_cast<float>(geometry.render_extent.width);
   const float render_h = static_cast<float>(geometry.render_extent.height);
-  const auto  room     = [margin](float pixels) -> std::int32_t {
-    const float whole = std::floor(pixels + 1.0e-3f);
-    if (!(whole > 0.0f)) {
-      return 0;
-    }
-    return static_cast<std::int32_t>(std::min(whole, static_cast<float>(margin)));
+  const auto  whole    = [](float pixels) -> std::int64_t {
+    const float count = std::floor(pixels + 1.0e-3f);
+    return count > 0.0f ? static_cast<std::int64_t>(count) : 0;
   };
-  const auto left   = room(-m[2]);
-  const auto top    = room(-m[5]);
-  const auto right  = room(m[0] * edit_w + m[2] - render_w);
-  const auto bottom = room(m[4] * edit_h + m[5] - render_h);
+  // On the left and top side the pad also moves the origin of the render to a multiple of
+  // `alignment` render pixels from the edge of EditSpace, where a full render starts (#1493).
+  const auto leading = [margin, alignment](std::int64_t available) -> std::int32_t {
+    std::int64_t pad = margin;
+    if (alignment > 1) {
+      const auto step = static_cast<std::int64_t>(alignment);
+      pad += (((available - pad) % step) + step) % step;
+    }
+    return static_cast<std::int32_t>(std::min(available, pad));
+  };
+  const auto trailing = [margin](std::int64_t available) -> std::int32_t {
+    return static_cast<std::int32_t>(std::min<std::int64_t>(available, margin));
+  };
+  const auto left   = leading(whole(-m[2]));
+  const auto top    = leading(whole(-m[5]));
+  const auto right  = trailing(whole(m[0] * edit_w + m[2] - render_w));
+  const auto bottom = trailing(whole(m[4] * edit_h + m[5] - render_h));
   if (left == 0 && top == 0 && right == 0 && bottom == 0) {
     return padded;
   }

@@ -8,13 +8,19 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
 
+#include "edit/runtime/clarity_pyramid_plan.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
+#include "gpu/transient_allocation_policy.hpp"
+#include "vulkan/vulkan_clarity_kernels.hpp"
+#include "vulkan/vulkan_local_tone_kernels.hpp"
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
 #include "vulkan/vulkan_sharpen_kernels.hpp"
 
@@ -29,8 +35,8 @@ constexpr const char* kErrorPrefix = "Vulkan neighborhood";
   throw std::runtime_error(std::string(kErrorPrefix) + ": " + message);
 }
 
-/// The checks of @p params that come before a command: the behavior, the vertical radius that the
-/// workgroup tile holds, and the Gaussian taps inside that radius.
+/// The checks of @p params that come before a command: the behavior and the vertical radius that
+/// the workgroup tile holds.
 void RequireKernelParams(const GradeNeighborParams& params, const char* caller) {
   RequireVulkanNeighborhoodKernelBehavior(params, caller);
   const auto radius = NeighborhoodVerticalRadius(params);
@@ -38,13 +44,6 @@ void RequireKernelParams(const GradeNeighborParams& params, const char* caller) 
     throw std::invalid_argument(std::string(caller) + ": the vertical radius " +
                                 std::to_string(radius) + " is above " +
                                 std::to_string(kernels::kMaxRadius));
-  }
-  const bool halation =
-      static_cast<AdjustmentBehavior>(params.behavior) == AdjustmentBehavior::Halation;
-  if (!halation &&
-      (params.tap_count > kGradeNeighborMaxTapCount || params.tap_count > params.radius + 1U)) {
-    throw std::invalid_argument(std::string(caller) + ": " + std::to_string(params.tap_count) +
-                                " Gaussian taps for the radius " + std::to_string(params.radius));
   }
 }
 
@@ -107,6 +106,85 @@ void RequireSharpenParams(const GradeNeighborParams& params) {
   }
 }
 
+/// One level of a Clarity pyramid: an R32F plane of the transient arena, read by device address.
+struct ClarityPlane {
+  VkDeviceAddress address = 0;
+  std::int32_t    width   = 0;
+  std::int32_t    height  = 0;
+};
+
+/// The Clarity kernels and the two shared pyramid kernels of the group local_tone (#1493).
+class ClarityRecorder {
+ public:
+  explicit ClarityRecorder(VulkanRenderDevice& device) : device_(device) {}
+
+  auto Allocate(std::uint32_t width, std::uint32_t height) -> ClarityPlane {
+    if (width > static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)()) ||
+        height > static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)())) {
+      Fail("the Clarity plane is too large");
+    }
+    const auto bytes = static_cast<std::size_t>(width) * height * sizeof(float);
+    void*      plane = device_.Workspace().TransientBuffers().Allocate(bytes);
+    if (plane == nullptr) {
+      Fail("the Clarity plane allocation failed");
+    }
+    return {static_cast<VkDeviceAddress>(reinterpret_cast<std::uintptr_t>(plane)),
+            static_cast<std::int32_t>(width), static_cast<std::int32_t>(height)};
+  }
+
+  template <class PushConstants>
+  void Dispatch(const vulkan::VulkanKernelDescriptor& kernel,
+                std::span<const VulkanImageBinding> images, const PushConstants& push,
+                std::int32_t width, std::int32_t height) {
+    RecordKernelDispatch(
+        device_.Workspace().Device(), device_.CommandContext(), kernel, images,
+        PushConstantBytes(push),
+        WorkgroupsCovering(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
+                           vulkan::clarity_kernels::kGroupSize,
+                           vulkan::clarity_kernels::kGroupSize));
+  }
+
+  void Down(const ClarityPlane& source, const ClarityPlane& output) {
+    static const auto kKernel = vulkan::local_tone_kernels::PyramidDownDescriptor();
+    vulkan::local_tone_kernels::PyramidDownPushConstants push;
+    push.source     = source.address;
+    push.output     = output.address;
+    push.src_width  = source.width;
+    push.src_height = source.height;
+    push.dst_width  = output.width;
+    push.dst_height = output.height;
+    Dispatch(kKernel, {}, push, output.width, output.height);
+  }
+
+  void Collapse(const ClarityPlane& fine, const ClarityPlane& coarse, const ClarityPlane& output) {
+    static const auto kKernel = vulkan::local_tone_kernels::CollapseDescriptor();
+    vulkan::local_tone_kernels::CollapsePushConstants push;
+    push.laplacian     = fine.address;
+    push.coarse        = coarse.address;
+    push.output        = output.address;
+    push.width         = output.width;
+    push.height        = output.height;
+    push.coarse_width  = coarse.width;
+    push.coarse_height = coarse.height;
+    Dispatch(kKernel, {}, push, output.width, output.height);
+  }
+
+  void Expand(const ClarityPlane& coarse, const ClarityPlane& output) {
+    static const auto kKernel = vulkan::clarity_kernels::ExpandDescriptor();
+    vulkan::clarity_kernels::ExpandPushConstants push;
+    push.coarse        = coarse.address;
+    push.output        = output.address;
+    push.width         = output.width;
+    push.height        = output.height;
+    push.coarse_width  = coarse.width;
+    push.coarse_height = coarse.height;
+    Dispatch(kKernel, {}, push, output.width, output.height);
+  }
+
+ private:
+  VulkanRenderDevice& device_;
+};
+
 }  // namespace
 
 void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params,
@@ -120,9 +198,13 @@ void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params,
     throw std::invalid_argument(std::string(caller) +
                                 ": Sharpen has its own kernels (ExecuteSharpen)");
   }
-  if (behavior != AdjustmentBehavior::Clarity && behavior != AdjustmentBehavior::Halation) {
+  if (behavior == AdjustmentBehavior::Clarity) {
+    throw std::invalid_argument(std::string(caller) +
+                                ": Clarity has its own kernels (ExecuteClarity)");
+  }
+  if (behavior != AdjustmentBehavior::Halation) {
     throw std::invalid_argument(std::string(caller) + ": behavior " +
-                                std::to_string(params.behavior) + " is not Clarity or Halation");
+                                std::to_string(params.behavior) + " is not Halation");
   }
 }
 
@@ -281,6 +363,171 @@ void VulkanNeighborOps::ExecuteSharpen(VulkanRenderDevice& device, const FrameSc
   RecordKernelDispatch(backend, device.CommandContext(), sharpen::ApplyDescriptor(), apply_images,
                        PushConstantBytes(apply),
                        WorkgroupsCovering(width, height, sharpen::kTileEdge, sharpen::kTileEdge));
+}
+
+void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                                       const FrameSceneBinding& dst,
+                                       const FrameSceneBinding& original, const NeighborWork& work,
+                                       float mix, const GraphValueId* mask_id, std::uint32_t width,
+                                       std::uint32_t height) {
+  namespace clarity = vulkan::clarity_kernels;
+  // Throws std::invalid_argument for another behavior or an invalid scale, before a command.
+  const auto plan   = MakeClarityPyramidPlan(work.params);
+  if (width == 0 || height == 0) {
+    Fail("the Clarity image is empty");
+  }
+  auto&      workspace   = device.Workspace();
+  auto&      backend     = workspace.Device();
+  auto&      arena       = workspace.TransientBuffers();
+  const auto mark        = arena.CaptureMark();
+  const auto source      = VulkanBindScene(device, src);
+  const auto destination = VulkanBindScene(device, dst);
+  RequireSize(source, width, height, "source");
+  RequireSize(destination, width, height, "destination");
+  ClarityRecorder recorder(device);
+
+  const int       band        = plan.band_level;
+  const int       levels      = plan.level_count;
+  const auto      level_plane = [&](int level) {
+    return recorder.Allocate(ClarityLevelExtent(width, level), ClarityLevelExtent(height, level));
+  };
+
+  // The signal and its Gaussian pyramid up to the upper band level.
+  std::array<ClarityPlane, kClarityMaxBandLevel + 3> guide{};
+  guide[0] = level_plane(0);
+  {
+    clarity::SignalPushConstants push;
+    push.source                                    = source.buffer;
+    push.output                                    = guide[0].address;
+    push.width                                     = width;
+    push.height                                    = height;
+    push.signal                                    = work.params.signal;
+    const std::array<VulkanImageBinding, 1> images = {
+        VulkanImageBinding{clarity::kSourceBinding, VulkanSceneImageBinding(backend, source)}};
+    static const auto kKernel = clarity::SignalDescriptor();
+    recorder.Dispatch(kKernel, images, push, guide[0].width, guide[0].height);
+  }
+  for (int level = 1; level <= band + 1; ++level) {
+    guide[level] = level_plane(level);
+    recorder.Down(guide[level - 1], guide[level]);
+  }
+
+  // The pyramid of one remap correction, levels 1 to band + 2, rebuilt for each reference value,
+  // and the corrections of the two band levels.
+  std::array<ClarityPlane, kClarityMaxBandLevel + 3> remap{};
+  for (int level = 1; level < levels; ++level) {
+    remap[level] = level_plane(level);
+  }
+  const std::array<ClarityPlane, 2> correction       = {level_plane(band), level_plane(band + 1)};
+  const float                       inv_two_sigma_sq = 0.5F / (plan.sigma_r * plan.sigma_r);
+  const float       inv_two_width_sq = 0.5F / (plan.midtone_width * plan.midtone_width);
+  static const auto kRemapDown       = clarity::RemapDownDescriptor();
+  static const auto kAccumulate      = clarity::AccumulateDescriptor();
+  for (int sample = 0; sample < plan.sample_count; ++sample) {
+    const float gamma = plan.gamma_first + plan.gamma_step * static_cast<float>(sample);
+    {
+      clarity::RemapDownPushConstants push;
+      push.source           = guide[0].address;
+      push.output           = remap[1].address;
+      push.src_width        = guide[0].width;
+      push.src_height       = guide[0].height;
+      push.dst_width        = remap[1].width;
+      push.dst_height       = remap[1].height;
+      push.gamma            = gamma;
+      push.gain             = plan.gain;
+      push.inv_two_sigma_sq = inv_two_sigma_sq;
+      recorder.Dispatch(kRemapDown, {}, push, remap[1].width, remap[1].height);
+    }
+    for (int level = 2; level < levels; ++level) {
+      recorder.Down(remap[level - 1], remap[level]);
+    }
+    for (int index = 0; index < 2; ++index) {
+      const int                        level = band + index;
+      clarity::AccumulatePushConstants push;
+      push.fine             = level == 0 ? 0 : remap[level].address;
+      push.coarse           = remap[level + 1].address;
+      push.guide            = guide[level].address;
+      push.output           = correction[index].address;
+      push.width            = correction[index].width;
+      push.height           = correction[index].height;
+      push.coarse_width     = remap[level + 1].width;
+      push.coarse_height    = remap[level + 1].height;
+      push.gamma            = gamma;
+      push.gamma_step       = plan.gamma_step;
+      push.gain             = plan.gain;
+      push.inv_two_sigma_sq = inv_two_sigma_sq;
+      push.level_weight     = plan.level_weights[index];
+      push.midtone_emphasis = plan.midtone_emphasis;
+      push.midtone_center   = plan.midtone_center;
+      push.inv_two_width_sq = inv_two_width_sq;
+      push.black_fade_low   = plan.black_fade_low;
+      push.black_fade_high  = plan.black_fade_high;
+      push.flags            = (sample == 0 ? clarity::kFirstSample | clarity::kAssign : 0U) |
+                   (sample + 1 == plan.sample_count ? clarity::kLastSample : 0U) |
+                   (plan.black_fade ? clarity::kBlackFade : 0U);
+      recorder.Dispatch(kAccumulate, {}, push, push.width, push.height);
+    }
+  }
+
+  // The correction of the band joins at the band level and expands down to level 1; the apply
+  // kernel expands level 1 at each pixel. A band at level 0 joins in the apply kernel.
+  clarity::ApplyPushConstants apply;
+  if (band == 0) {
+    apply.fine          = correction[0].address;
+    apply.coarse        = correction[1].address;
+    apply.coarse_width  = correction[1].width;
+    apply.coarse_height = correction[1].height;
+  } else {
+    ClarityPlane joined = level_plane(band);
+    recorder.Collapse(correction[0], correction[1], joined);
+    for (int level = band - 1; level >= 1; --level) {
+      ClarityPlane finer = level_plane(level);
+      recorder.Expand(joined, finer);
+      joined = finer;
+    }
+    apply.coarse        = joined.address;
+    apply.coarse_width  = joined.width;
+    apply.coarse_height = joined.height;
+  }
+  apply.source                               = source.buffer;
+  apply.destination                          = destination.buffer;
+  apply.width                                = width;
+  apply.height                               = height;
+  apply.signal                               = work.params.signal;
+  apply.grade_mix                            = mix;
+  const VulkanBackend::Texture2D* mix_image  = &backend.DummyStorageImage(TextureFormat::Rgba32f);
+  const VulkanBackend::Texture2D* mask_image = &backend.DummyStorageImage(TextureFormat::R8);
+  // A full mix without a mask is no mix, as for the other neighborhood kernels.
+  if (mix != 1.0F || mask_id != nullptr) {
+    const auto mix_source = VulkanBindScene(device, original);
+    RequireSize(mix_source, width, height, "mix source");
+    apply.apply_mix  = 1;
+    apply.mix_source = mix_source.buffer;
+    mix_image        = VulkanSceneImageBinding(backend, mix_source);
+    if (mask_id != nullptr) {
+      mask_image     = &VulkanRequireSceneMask(device, *mask_id, width, height, kErrorPrefix);
+      apply.has_mask = 1;
+    }
+  }
+  const std::array<VulkanImageBinding, 4> apply_images = {
+      VulkanImageBinding{clarity::kSourceBinding, VulkanSceneImageBinding(backend, source)},
+      VulkanImageBinding{clarity::kDestinationBinding,
+                         VulkanSceneImageBinding(backend, destination)},
+      VulkanImageBinding{clarity::kMixSourceBinding, mix_image},
+      VulkanImageBinding{clarity::kMaskBinding, mask_image}};
+  static const auto kApply = clarity::ApplyDescriptor();
+  recorder.Dispatch(kApply, apply_images, apply, static_cast<std::int32_t>(width),
+                    static_cast<std::int32_t>(height));
+
+  // The planes are free after the apply kernel, so Grade Sharpen reuses their memory. A packed
+  // arena only rewinds: every recorded dispatch waits for the writes before it. An exact arena
+  // frees the slabs, so the recorded work is finished first.
+  if (arena.allocation_policy() == TransientAllocationPolicy::SessionPacked) {
+    arena.RewindToMark(mark);
+  } else {
+    backend.SynchronizeRecordedWork(device.CommandContext());
+    arena.ReleaseSlabsAfterMark(mark);
+  }
 }
 
 }  // namespace alcedo
