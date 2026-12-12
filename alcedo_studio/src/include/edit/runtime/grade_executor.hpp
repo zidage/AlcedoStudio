@@ -277,7 +277,11 @@ class GradeExecutor {
       -> std::vector<std::uint32_t> {
     std::vector<std::uint32_t> offsets;
     for (const auto& compiled : compiled_grade.adjustments) {
-      if (ColorGradeCompileGroupOf(compiled.type) != ColorGradeCompileGroup::BasicTone) {
+      const auto group = ColorGradeCompileGroupOf(compiled.type);
+      if (group == ColorGradeCompileGroup::Detail) {
+        continue;
+      }
+      if (group != ColorGradeCompileGroup::BasicTone) {
         break;
       }
       if (compiled.algorithm != CompiledAdjustmentAlgorithm::Pointwise) {

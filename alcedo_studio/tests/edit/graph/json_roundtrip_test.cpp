@@ -94,7 +94,7 @@ TEST(GpuDagModelGraph, PipelineDocumentRoundTripPreservesNodeIdsEdgesAndAdjustme
   EXPECT_EQ(restored.Graph().Edges()[1].to_node, NodeId{"drt"});
 
   const auto* grade = restored.PrimaryGrade();
-  ASSERT_EQ(grade->AdjustmentCount(), 13u);
+  ASSERT_EQ(grade->AdjustmentCount(), kColorGradeAdjustmentTypeCount);
   EXPECT_EQ(std::string{grade->AdjustmentIdAt(8).Value()}, "grade.primary.lmt");
   const auto* restored_exposure = dynamic_cast<const ExposureModel*>(&grade->AdjustmentAt(1));
   ASSERT_NE(restored_exposure, nullptr);

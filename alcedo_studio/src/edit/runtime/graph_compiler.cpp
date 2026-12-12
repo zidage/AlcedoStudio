@@ -105,7 +105,8 @@ auto CompileAdjustmentAlgorithm(const OperatorTypeId& type) -> CompiledAdjustmen
   if (type == type_ids::Shadows() || type == type_ids::Highlights()) {
     return CompiledAdjustmentAlgorithm::LocalLaplacian;
   }
-  if (type == type_ids::Clarity() || type == type_ids::Sharpen() || type == type_ids::Halation() ||
+  if (type == type_ids::Clarity() || type == type_ids::Sharpen() ||
+      type == type_ids::GradeSharpen() || type == type_ids::Halation() ||
       type == type_ids::FilmGrain()) {
     return CompiledAdjustmentAlgorithm::Neighborhood;
   }
