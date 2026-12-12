@@ -134,6 +134,20 @@ TEST_F(EditorDetailRegionDisplayTest, DragGivesBothDisplaysFramesAndTheRegionEnd
   EXPECT_GT(region_frames.back().request_id, main_frames.back().request_id);
   EXPECT_GT(region_frames.back().pixels.MeanLevel(), region_before.pixels.MeanLevel());
 
+  // Each region frame of the drag names the write that it shows, in the order of the writes,
+  // and the last one shows the released value.
+  double region_shown = trace.start_value;
+  for (std::size_t index = region_frames_before; index < region_frames.size(); ++index) {
+    const auto value = ShownValue(region_frames[index], trace);
+    ASSERT_TRUE(value.has_value()) << "region frame " << index;
+    EXPECT_GE(*value, region_shown) << "region frame " << index;
+    region_shown = *value;
+  }
+  EXPECT_DOUBLE_EQ(region_shown, trace.FinalValue());
+  const auto region_measurement = Measure(inspector, region_frames_before);
+  EXPECT_EQ(region_measurement.write_to_display.count, region_measurement.displayed_frames);
+  EXPECT_GT(region_measurement.write_to_display.median_ns, 0);
+
   // The main frames of the drag still show values in the order of the writes.
   double last_shown = trace.start_value;
   for (std::size_t index = trace.main_frames_before; index < main_frames.size(); ++index) {

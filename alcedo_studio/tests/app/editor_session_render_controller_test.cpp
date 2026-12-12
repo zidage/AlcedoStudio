@@ -773,6 +773,28 @@ TEST_F(EditorSessionDetailRegionTest, EachDocumentRenderRendersTheRegionAgainAnd
   EXPECT_EQ(sched_->scheduled().back().intent.region_target, kRegionTarget);
 }
 
+TEST_F(EditorSessionDetailRegionTest, DocumentRenderNamesTheRegionRequestsThatShowItsEdit) {
+  ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
+  ASSERT_EQ(Show(kRegionTarget + 1, 300).kind, EditorRenderEventKind::RenderRouted);
+  CompleteAll();
+  // A shown region is no edit.
+  EXPECT_TRUE(render_->TakeRoutedRegionRequests().empty());
+
+  const auto edit_request = RouteEdit(EditorRenderReason::InteractiveAdjustment);
+  ASSERT_NE(edit_request, 0u);
+  const auto routed = render_->TakeRoutedRegionRequests();
+  ASSERT_EQ(routed.size(), 2u);
+  EXPECT_GT(routed[0], edit_request);
+  EXPECT_GT(routed[1], routed[0]);
+  EXPECT_TRUE(render_->TakeRoutedRegionRequests().empty());
+
+  CompleteAll();
+  const auto first  = ScheduledFor(kRegionTarget);
+  const auto second = ScheduledFor(kRegionTarget + 1);
+  EXPECT_EQ(first.back().request_id, routed[0]);
+  EXPECT_EQ(second.back().request_id, routed[1]);
+}
+
 TEST_F(EditorSessionDetailRegionTest, ViewChangeOfTheEditorTargetRendersNoRegion) {
   ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
   CompleteAll();

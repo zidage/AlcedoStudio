@@ -455,9 +455,22 @@ void EditorSessionRenderController::RouteDetailRegions(const EditorSessionIdenti
       regions.push_back(region_target);
     }
   }
+  std::vector<std::uint64_t> routed;
   for (const auto& region_target : regions) {
-    (void)SubmitDetailRegion(region_target, identity, image_load_request);
+    const auto result = SubmitDetailRegion(region_target, identity, image_load_request);
+    if (result.kind == EditorRenderResultKind::RequestAccepted) {
+      routed.push_back(result.request_id);
+    }
   }
+  if (!only_refused) {
+    std::scoped_lock lock(mutex_);
+    routed_region_requests_ = std::move(routed);
+  }
+}
+
+auto EditorSessionRenderController::TakeRoutedRegionRequests() -> std::vector<std::uint64_t> {
+  std::scoped_lock lock(mutex_);
+  return std::exchange(routed_region_requests_, {});
 }
 
 auto EditorSessionRenderController::ShowDetailRegion(PresentationSinkId           target,

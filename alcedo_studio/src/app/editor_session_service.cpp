@@ -2109,6 +2109,15 @@ auto EditorSessionService::ConsumeTakenSequence(const EditorPendingSequence& seq
                                              sequence.qml_latest_write_ns);
     diag::PreviewPerformance::AddCpuDuration(request_id, diag::PreviewCpuStage::Apply, apply_ns);
     NoteExtraScheduleWait(sequence, request_id);
+    // The region targets show the same edit: their frames carry its input times, so the
+    // latency from the write to each display is recorded (#1489).
+    for (const auto region_request : render_.TakeRoutedRegionRequests()) {
+      diag::PreviewPerformance::NoteInputTimes(region_request, sequence.sequence_id,
+                                               sequence.first_accepted_ns,
+                                               sequence.latest_accepted_ns,
+                                               sequence.qml_first_write_ns,
+                                               sequence.qml_latest_write_ns);
+    }
   }
   if (commit) {
     BumpHistoryRevision();

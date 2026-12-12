@@ -224,6 +224,10 @@ class EditorSessionRenderController final {
   [[nodiscard]] auto detail_region_error(PresentationSinkId target) const -> std::string;
   /// No edit waits for the worker: a region that was held back for the next edit starts now.
   void               ReleaseRegionHold();
+  /// The region requests that the last document render routed, one for each region target;
+  /// the list is empty after the call. They render the document of that render, so the session
+  /// gives them the input times of its edit.
+  [[nodiscard]] auto TakeRoutedRegionRequests() -> std::vector<std::uint64_t>;
   /// The count of region targets that show a region.
   [[nodiscard]] auto detail_region_count() const -> std::size_t;
 
@@ -376,6 +380,8 @@ class EditorSessionRenderController final {
   /// The region targets of the open photo, in the order in which they were shown. Guarded by
   /// mutex_.
   std::vector<DetailRegionTarget>   detail_regions_;
+  /// Request ids of the regions of the last document render. Guarded by mutex_.
+  std::vector<std::uint64_t>        routed_region_requests_;
   std::optional<EditorRenderReason> pending_initial_reason_;
   std::uint64_t                     pending_operation_id_ = 0;
   /// Identity at the time the first frame was routed. Used to correlate the
