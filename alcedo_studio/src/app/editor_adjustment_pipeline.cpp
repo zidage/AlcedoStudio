@@ -13,7 +13,7 @@ namespace alcedo {
 namespace {
 
 // Every accepted field key, including the aliases that panels and older history rows use.
-constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 37> kFieldKeys = {{
+constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 53> kFieldKeys = {{
     {"exposure", EditorAdjustmentField::Exposure},
     {"contrast", EditorAdjustmentField::Contrast},
     {"white", EditorAdjustmentField::Whites},
@@ -51,6 +51,22 @@ constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 37> kFi
     {"aldrt_coupling", EditorAdjustmentField::AldrtCoupling},
     {"aldrt_hue_flow", EditorAdjustmentField::AldrtHueFlow},
     {"aldrt_gamut_hue_flow", EditorAdjustmentField::AldrtGamutHueFlow},
+    {"clarity_scale", EditorAdjustmentField::ClarityScale},
+    {"clarity_midtone_emphasis", EditorAdjustmentField::ClarityMidtoneEmphasis},
+    {"clarity_edge_protection", EditorAdjustmentField::ClarityEdgeProtection},
+    {"sharpen_radius", EditorAdjustmentField::SharpenRadius},
+    {"sharpen_threshold", EditorAdjustmentField::SharpenThreshold},
+    {"sharpen_detail", EditorAdjustmentField::SharpenDetail},
+    {"sharpen_edge_masking", EditorAdjustmentField::SharpenEdgeMasking},
+    {"grade_clarity", EditorAdjustmentField::GradeClarity},
+    {"grade_clarity_scale", EditorAdjustmentField::GradeClarityScale},
+    {"grade_clarity_midtone_emphasis", EditorAdjustmentField::GradeClarityMidtoneEmphasis},
+    {"grade_clarity_edge_protection", EditorAdjustmentField::GradeClarityEdgeProtection},
+    {"grade_sharpen", EditorAdjustmentField::GradeSharpen},
+    {"grade_sharpen_radius", EditorAdjustmentField::GradeSharpenRadius},
+    {"grade_sharpen_threshold", EditorAdjustmentField::GradeSharpenThreshold},
+    {"grade_sharpen_detail", EditorAdjustmentField::GradeSharpenDetail},
+    {"grade_sharpen_edge_masking", EditorAdjustmentField::GradeSharpenEdgeMasking},
 }};
 
 void RenameJsonKeyIfAbsent(nlohmann::json& params, const char* from, const char* to) {

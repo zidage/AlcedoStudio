@@ -1210,6 +1210,36 @@ TEST_F(EditorSessionHistoryPortTest, AldrtFieldWriteMakesOneHistoryRowWithItsLab
   }
 }
 
+// A Clarity or Sharpen row reads its value from the Model JSON of its side. The Model omits detail
+// at its default, so a side without the key reads 50; the amounts show with a sign (#1494).
+TEST(EditorHistoryCommitPresentationTest, DetailRowsReadTheirValueAndTheOmittedDefault) {
+  const auto detail = PresentEditorHistoryCommit(
+      "grade_sharpen_detail", R"({"amount":-20.0,"radius":3.0,"threshold":0.0})",
+      R"({"amount":-20.0,"radius":3.0,"threshold":0.0,"detail":70.0})", true, true);
+  EXPECT_EQ(detail.display_name.toStdString(), "Sharpen Detail");
+  EXPECT_EQ(detail.before_text.toStdString(), "50");
+  EXPECT_EQ(detail.after_text.toStdString(), "70");
+  EXPECT_EQ(detail.delta_text.toStdString(), "50 → 70");
+
+  const auto radius = PresentEditorHistoryCommit(
+      "sharpen_radius", R"({"amount":10.0,"radius":3.0,"threshold":0.0})",
+      R"({"amount":10.0,"radius":1.5,"threshold":0.0})", true, true);
+  EXPECT_EQ(radius.before_text.toStdString(), "3.0");
+  EXPECT_EQ(radius.after_text.toStdString(), "1.5");
+
+  // The DRT/Post Sharpen amount: the Model key `amount`, which the row before #1494 did not read.
+  const auto amount =
+      PresentEditorHistoryCommit("sharpen", R"({"amount":0.0,"radius":3.0,"threshold":0.0})",
+                                 R"({"amount":35.0,"radius":3.0,"threshold":0.0})", true, true);
+  EXPECT_FALSE(amount.after_text.isEmpty());
+  EXPECT_NE(amount.delta_text.toStdString().find("35"), std::string::npos)
+      << amount.delta_text.toStdString();
+  const auto clarity = PresentEditorHistoryCommit("grade_clarity", R"({"clarity":0.0})",
+                                                  R"({"clarity":-30.0})", true, true);
+  EXPECT_NE(clarity.after_text.toStdString().find("30"), std::string::npos)
+      << clarity.after_text.toStdString();
+}
+
 TEST_F(EditorSessionHistoryPortTest, UndoOfAnAldrtFieldRestoresTheEarlierValueAndTheDocumentBytes) {
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
@@ -1549,6 +1579,12 @@ TEST(EditorHistoryCommitPresentationTest, HistoryRowTitlesAndIconsAreUnchangedFo
       {"ocio_lmt", "LUT", ":/history_icons/file-sliders.svg"},
       {"clarity", "Clarity", ":/history_icons/focus.svg"},
       {"sharpen", "Sharpen", ":/history_icons/scan-line.svg"},
+      {"clarity_edge_protection", "Clarity Edge Protection", ":/history_icons/focus.svg"},
+      {"sharpen_radius", "Sharpen Radius", ":/history_icons/scan-line.svg"},
+      {"grade_clarity", "Clarity", ":/history_icons/focus.svg"},
+      {"grade_clarity_scale", "Clarity Scale", ":/history_icons/focus.svg"},
+      {"grade_sharpen", "Sharpen", ":/history_icons/scan-line.svg"},
+      {"grade_sharpen_edge_masking", "Sharpen Edge Masking", ":/history_icons/scan-line.svg"},
       {"odt", "ODT", ":/history_icons/monitor.svg"},
       {"film_grain", "Grain", ":/history_icons/scan-line.svg"},
       {"halation", "Halation", ":/history_icons/sun.svg"},

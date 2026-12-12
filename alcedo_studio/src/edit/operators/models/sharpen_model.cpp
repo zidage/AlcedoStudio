@@ -11,19 +11,14 @@
 namespace alcedo {
 namespace {
 
-constexpr float kMaxAmount     = 100.0f;
-constexpr float kMinRadius     = 0.1f;
-constexpr float kMaxRadius     = 64.0f;
-constexpr float kDefaultRadius = 3.0f;
-
-auto            ClampPercent(float value) -> float { return std::clamp(value, 0.0f, 100.0f); }
+auto ClampPercent(float value) -> float { return std::clamp(value, 0.0f, 100.0f); }
 
 }  // namespace
 
 template <class Traits>
 auto BasicSharpenModel<Traits>::IsDefault() const -> bool {
   return this->Read([](const SharpenPayload& payload) {
-    return payload.amount == 0.0f && payload.radius == kDefaultRadius &&
+    return payload.amount == 0.0f && payload.radius == kSharpenDefaultRadius &&
            payload.threshold == 0.0f && payload.detail == kSharpenDefaultDetail &&
            payload.edge_masking == kSharpenDefaultEdgeMasking;
   });
@@ -67,13 +62,13 @@ void BasicSharpenModel<Traits>::SetEdgeMasking(float edge_masking) {
 template <class Traits>
 void BasicSharpenModel<Traits>::ApplyUpdate(SharpenUpdate update) {
   if (update.amount.has_value()) {
-    update.amount = std::clamp(*update.amount, Traits::kMinAmount, kMaxAmount);
+    update.amount = std::clamp(*update.amount, Traits::kMinAmount, kSharpenMaxAmount);
   }
   if (update.radius.has_value()) {
-    update.radius = std::clamp(*update.radius, kMinRadius, kMaxRadius);
+    update.radius = std::clamp(*update.radius, kSharpenMinRadius, kSharpenMaxRadius);
   }
   if (update.threshold.has_value()) {
-    update.threshold = std::clamp(*update.threshold, 0.0f, 1.0f);
+    update.threshold = std::clamp(*update.threshold, 0.0f, kSharpenMaxThreshold);
   }
   if (update.detail.has_value()) {
     update.detail = ClampPercent(*update.detail);
@@ -144,7 +139,7 @@ template <class Traits>
 void BasicSharpenModel<Traits>::LoadJson(const nlohmann::json& json) {
   ApplyUpdate(SharpenUpdate{
       .amount       = json_util::ReadFloat(json, "amount", 0.0f),
-      .radius       = json_util::ReadFloat(json, "radius", kDefaultRadius),
+      .radius       = json_util::ReadFloat(json, "radius", kSharpenDefaultRadius),
       .threshold    = json_util::ReadFloat(json, "threshold", 0.0f),
       .detail       = json_util::ReadFloat(json, "detail", kSharpenDefaultDetail),
       .edge_masking = json_util::ReadFloat(json, "edge_masking", kSharpenDefaultEdgeMasking)});

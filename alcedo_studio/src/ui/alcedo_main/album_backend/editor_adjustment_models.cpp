@@ -434,9 +434,6 @@ auto EditorAdjustmentValueModel::valueWrite(double v) const -> alcedo::EditorPar
   const auto*  entry = CatalogScalarEntry(fieldKey());
   const double model = entry != nullptr ? alcedo::EditorParameterCatalog::ScalarUiToModel(*entry, v)
                                         : v;
-  if (fieldKey() == QLatin1String("sharpen")) {
-    return alcedo::SharpenUpdate{static_cast<float>(model), std::nullopt, std::nullopt};
-  }
   return alcedo::EditorScalarWrite{static_cast<float>(model)};
 }
 

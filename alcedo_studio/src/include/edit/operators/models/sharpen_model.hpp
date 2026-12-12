@@ -12,6 +12,14 @@
 
 namespace alcedo {
 
+/// Upper limit of @ref SharpenPayload::amount for both owners.
+inline constexpr float kSharpenMaxAmount          = 100.0f;
+/// Range and default of @ref SharpenPayload::radius in source pixels.
+inline constexpr float kSharpenMinRadius          = 0.1f;
+inline constexpr float kSharpenMaxRadius          = 64.0f;
+inline constexpr float kSharpenDefaultRadius      = 3.0f;
+/// Upper limit of @ref SharpenPayload::threshold (the lower limit is 0).
+inline constexpr float kSharpenMaxThreshold       = 1.0f;
 /// Default of @ref SharpenPayload::detail: equal weight for both detail bands.
 inline constexpr float kSharpenDefaultDetail      = 50.0f;
 /// Default of @ref SharpenPayload::edge_masking: no edge masking.
@@ -19,7 +27,7 @@ inline constexpr float kSharpenDefaultEdgeMasking = 0.0f;
 
 struct SharpenPayload {
   float amount       = 0.0f;
-  float radius       = 3.0f;
+  float radius       = kSharpenDefaultRadius;
   float threshold    = 0.0f;
   /// 0 to 100: the weight of the finer detail band against the coarser band (#1492).
   float detail       = kSharpenDefaultDetail;
