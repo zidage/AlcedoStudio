@@ -1,0 +1,285 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Local Sharpen, Clarity and detail inspection
+
+Draft for discussion, 2026-12-12. Source audit at 5726b830b on main.
+[Issue 1327](https://github.com/zidage/AlcedoStudio/issues/1327) describes the original controls.
+This standalone plan extends that scope. See the [Vulkan plan](vulkan_only_backend_plan.md)
+and the [editor render plan](../ui/editor_render_path_simplification_plan.md).
+No phase has implementation evidence.
+
+## GitHub work order
+
+The section numbers below identify design topics. Follow the GitHub dependencies for delivery.
+
+1. [#1488](https://github.com/zidage/AlcedoStudio/issues/1488) delivers the ROI pane with
+   existing operators. Start with [scheduling](https://github.com/zidage/AlcedoStudio/issues/1489),
+   then implement the [Inspect card](https://github.com/zidage/AlcedoStudio/issues/1490).
+2. [#1491](https://github.com/zidage/AlcedoStudio/issues/1491) covers phases 1–4, including
+   [Sharpen](https://github.com/zidage/AlcedoStudio/issues/1492) and
+   [Clarity](https://github.com/zidage/AlcedoStudio/issues/1493).
+3. [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) covers the
+   [catalog](https://github.com/zidage/AlcedoStudio/issues/1494) and
+   [sliders](https://github.com/zidage/AlcedoStudio/issues/1495) in phase 5.
+
+## Product requirements
+
+Give each Color Grade its own Sharpen and Clarity adjustments. Let the user sharpen the eyes
+in one masked node and soften the skin in another. Keep both adjustments available without a
+mask. Preserve old edits, including history and saved parameter values. Image appearance can
+change. Show the final image at native resolution in a second viewport even when the main
+view fits the whole photograph. Reuse the Navigator design and code.
+
+The sections below propose the controls, defaults, algorithms and storage choices for review.
+Color Grade includes primary and added grades. A mask defines coverage. It does not process
+RGB. Do not add image adjustments to mask, input or output utility nodes.
+
+## Current code
+
+Paths below start at alcedo_studio/src unless specified.
+
+- edit/graph/adjustment_ownership.cpp assigns 13 types to Color Grade. OwnerOfAdjustment
+  returns one owner per type. DRT/Post owns Clarity, Sharpen, Halation and Film Grain.
+  include/edit/runtime/drt_post_executor.hpp runs display processing before post effects.
+  Film Print still runs both detail effects. Moving old values to each grade would repeat them.
+- edit/operators/models/sharpen_model.cpp accepts radius 0.1 to 64. In
+  edit/runtime/adjustment_runtime.cpp the Gaussian support ends at ceil(3 sigma), with a
+  limit of 15 pixels for Sharpen and 60 for Clarity. Clarity uses sigma 15 at full size.
+  edit/runtime/vulkan/shader/primary_grade_neighbor.slang adds an RGB residual.
+  Sharpen uses a hard threshold. Clarity reduces gain at strong differences and tonal extremes.
+  app/editor_panel_projection.cpp exposes Sharpen amount as offset. The write parser also
+  accepts amount, radius and threshold. EditorPostProcessPanel.qml shows two amount sliders.
+- edit/runtime/grade_schedule.cpp can schedule neighborhood work. The loop in
+  include/edit/runtime/grade_executor.hpp preserves the incoming scene for the final mix.
+  include/edit/runtime/local_tone_executor.hpp builds scalar pyramids after Basic Tone.
+  Those samples describe a different input from the proposed detail stage.
+- ui/alcedo_main/qml/EditorInspectNavigatorBody.qml maps points through imageRect.
+  ui/alcedo_main/album_backend/editor_navigator_item.cpp paints a scope overview.
+  app/editor_render_coordinator.cpp has one pending slot per quality.
+  renderer/pipeline_scheduler.cpp accepts an explicit region for DETAIL_ROI_PREVIEW
+  with FULL decode. It can return QualityBase when the region covers the image.
+
+## Research and proposed processing
+
+[Lecca et al., 2025](https://doi.org/10.1109/ACCESS.2025.3617230) compare a Prewitt gradient
+with local Retinex contrast to adapt sharpening. Test that edge cue against gradient alone.
+Their Laplacian comparison does not establish noise performance on processed RAW images.
+[Aubry et al., 2014](https://people.csail.mit.edu/hasinoff/pubs/AubryEtAl14-lapfilters.pdf)
+interpolate remapped pyramid coefficients. [Zhang et al., 2026 issue](https://pubmed.ncbi.nlm.nih.gov/41091610/)
+use distinct weights across frequency bands and refine details with local Laplacian filters.
+Borrow the scale separation. Do not assume their trained network's speed or image quality.
+The following design is a new combination. Test it before accepting the parameter curves.
+
+| Control | Proposed range and default | Visible effect |
+| --- | --- | --- |
+| Sharpen amount | -100 to 100, 0 | Reduce or increase fine contrast |
+| Radius | 0.1 to 64 source pixels, 3 | Choose the width of the feature |
+| Threshold | 0 to 1, 0 | Exclude weak brightness differences |
+| Detail | 0 to 100, 50 | Increase the contribution of the finest band |
+| Edge masking | 0 to 100, 0 | Confine the change to coherent edges |
+| Clarity amount | -100 to 100, 0 | Soften or emphasize relief |
+| Scale | 4 to 128 source pixels, 15 | Select the size of the relief |
+| Midtone emphasis | 0 to 100, 100 | Concentrate the effect around middle gray |
+| Edge protection | 0 to 100, 75 | Reduce bright and dark rims at strong boundaries |
+
+1. Run Clarity then Sharpen at the head of each grade. Follow with Basic Tone, Local Tone
+   and Color. Use the actual grade working space and its luminance coefficients. Use FP32.
+   For positive luminance Y, measure log2(max(Y, epsilon) / 0.18) in stops.
+   Keep nonpositive centers unchanged. Fade gain near black. Keep signed RGB channels.
+   Apply a bounded positive luminance ratio to RGB. Preserve alpha and values above white.
+2. For Clarity, build a Fast Local Laplacian pyramid of that signal. Interpolate between
+   adjacent octaves around Scale. Remap small and medium differences with a signed gain.
+   Return smoothly to unit slope and zero correction for large differences. Edge protection
+   sets the transition. Leave the finest residual and coarsest base unchanged. Blend uniform
+   weighting with a bell centered at zero stops. Apply that weight to the correction.
+3. For Sharpen, subtract two successive low-pass levels from their finer inputs.
+   Use Radius and half Radius for the two scales. Interpolate pyramid levels for large radii.
+   Blend the two residuals with Detail. Use a smooth onset above Threshold in normalized
+   luminance difference. Compare local gradient direction agreement with relative contrast
+   to reduce gain on isolated noise. Edge masking blends that weight with one.
+   Limit positive corrections with local extrema. Bound negative gain so that it can remove
+   detail without reversing edge polarity. Negative Sharpen must work on skin with masking off.
+4. Scale distances once from full edit coordinates. Track the true input extent of every
+   reduction, expansion, gradient and reconstruction. Trace required rectangles backward
+   through consecutive grades and post effects. Align pyramid origins to the full image.
+   Use the same remap sample grid across regions. Crop only after all dependent reads.
+   Extend at physical image boundaries only. Keep grain coordinates in full image space.
+5. Keep the two scene work images. When A holds the grade input, keep A intact.
+   Write Clarity to B. Finish all spatial reads of B into temporary scalar planes before
+   Sharpen reads and updates the same pixel in B. Insert Vulkan read/write dependencies.
+   Use the existing final mix once with weight = grade mix times mask coverage.
+   Read neighbors across the mask edge. Do not multiply the input by the mask.
+   Reuse transient storage after its last read. Do not allocate a third full RGB work image.
+   Measure peak scalar storage separately. A single 24 MP FP32 plane costs about 96 MB.
+6. Preserve the DRT/Post controls for global output. Use the same algorithms with the
+   display encoding's luminance mapping and threshold units. Do not apply scene middle gray
+   directly to encoded output. Keep zero amounts as exact bypasses in both locations.
+
+## Implementation phases
+
+| Phase | Estimated changed lines | Reason for separation |
+| --- | --- | --- |
+| 1 | 900–1500 | Document identity and history |
+| 2 | 850–1500 | Grade execution and region geometry |
+| 3 | 850–1500 | Signed Sharpen and its measurements |
+| 4 | 1000–1650 | Clarity reconstruction and memory |
+| 5 | 950–1550 | Parameter editing and transfer |
+| 6 | 850–1500 | Independent presentation and scheduling |
+| 7 | 700–1250 | Navigator reuse and product verification |
+
+Estimates include tests, resources, build files and documentation. Read AGENTS.md and the
+applicable skills again before implementation. Split any phase at risk of exceeding 2000 lines.
+Use the commands and record format below for each phase. Keep unfinished work off release builds.
+
+### 1. Preserve old documents
+
+1. Add distinct grade type IDs for both adjustments in builtin_type_ids.hpp and
+   adjustment_catalog.cpp. Share parameter implementations with the post types.
+   Extend adjustment_ownership.cpp and ColorGradeNodeModel creation and validation.
+2. Keep old post IDs, instance keys, order, amount/offset aliases and the clarity number
+   under its existing key. Add optional sibling fields. Accept the old 13-type grade
+   during load. Supply neutral grade controls with deterministic instance names before
+   validation. Keep old serialized history readable in pipeline_edit_json.cpp.
+   Omit absent default additions when round-tripping unchanged legacy records.
+3. Load checkpoint → resolve owner and instance → replay edits → save and reopen.
+   Reject duplicate types, invalid owners and malformed fields before replacing the document.
+   Leave the original file and active version intact. Do not write on open.
+
+- [ ] PipelineDocumentCheckpointTest and PipelineEditBatchTest reopen old multi-grade edits,
+      undo and redo across the first local edit, and reject invalid records without mutation.
+      Confirm one global application even with no visible grade. Record 1 pending.
+
+### 2. Schedule local work
+
+1. After 1, add a detail group before Basic Tone in graph_compiler.cpp and grade_schedule.cpp.
+   Bind each instance by node ID. Preserve curve histogram and HLS sampling positions when
+   detail changes their input, including grades without Local Tone. Invalidate dependent
+   Local Tone results when upstream detail changes.
+2. Implement the rectangle rules above in render geometry planning. Pass full coordinates
+   to grade_executor.hpp and the Vulkan dispatch. Preserve A through the last mix.
+   Skip hidden and zero-mix grades. Do not dispatch disabled controls.
+3. Compile → schedule → bind source and destination → mix once → publish. On a missing
+   binding or an invalid extent, stop the frame and return the error to the caller.
+
+- [ ] VulkanPrimaryGradeTest checks ordered work, distinct node bindings, odd-size bounds,
+      zero coverage, half coverage and zero mix. Repeat with both kernels after 4. Record 2 pending.
+
+### 3. Implement signed Sharpen
+
+1. After 2, extend adjustment_runtime.cpp, vulkan_neighbor_dispatch.cpp and the Slang
+   entries in edit/CMakeLists.txt. Share scalar analysis and reconstruction between owners.
+2. Read luminance → compute two bands and weights → limit gain → compose. Fail the frame
+   on invalid parameters or scratch allocation failure. Release transient allocations.
+3. Measure edge slope, overshoot, flat-patch noise and chroma drift separately. Use a
+   slanted step, noisy ramp, woven pattern and saturated boundaries at multiple exposures.
+
+- [ ] VulkanNeighborhoodTest checks shape, finite range, equal neutral channels, increasing
+      edge slope on a soft step, decreasing texture variance for negative amount and less
+      noise amplification with masking. Verify actual response above radius 15. Record 3 pending.
+
+### 4. Implement Clarity
+
+1. After 3, extract reusable reduction and expansion functions from local_tone.slang.
+   Keep detail remapping separate from Shadows and Highlights. Use transient planes from
+   the Vulkan workspace. Reuse adjacent remap samples as the sampling interval advances.
+2. Build → remap → reconstruct → compose → run Sharpen. Report allocation or dispatch
+   errors without presenting a partial result. Preserve the existing device-memory rule.
+
+- [ ] VulkanNeighborhoodTest and VulkanPrimaryGradeTest verify signed mid-band contrast,
+      constant fields, alpha, edge protection, HDR values and finite dark pixels.
+      Compare a live Vulkan full render and its matching region on odd origins and borders.
+      Check two masked grades, Film Print and normal display output. Record 4 pending.
+
+### 5. Edit the selected node
+
+1. After 4, extend app/editor_parameter_catalog.cpp, editor_parameter_write_parse.cpp,
+   editor_parameter_write.cpp, editor_panel_projection.cpp and adjustment_transfer_catalog.cpp.
+   Route partial updates by owner and instance. Retain untouched fields.
+2. Share a proposed EditorDetailControls.qml between the selected grade and the global
+   post panel. Label the scope. Use AdjustmentSlider, appTheme and both translations.
+   Load the selected node without emitting edits. Group a drag into one history operation.
+3. Slider → catalog → command → model → projection. On rejection restore values from the
+   selected owner. Do not redirect to the primary grade or commit a failed change.
+
+- [ ] EditorParameterCatalogTest, EditorAdjustmentPipelineTest and AdjustmentTransferServiceTest
+      check bounds, reset, copy, paste, old aliases and independent edits across two nodes.
+      Check undo and redo after switching nodes. Record 5 pending.
+
+### 6. Render an independent detail region
+
+1. Start with existing operators. Register a separate PresentationSinkId in PresentationRegistry. Keep the main
+   target primary. Share the current document and prepared input. Extend EditorRenderCoordinator
+   to replace pending detail requests only for the same target. Exercise main detail, then
+   inspector detail before the worker starts. Both must survive. Alternate waiting targets
+   during continuous edits so that interactive requests cannot starve the inspector.
+2. Send an explicit view_region through editor_session_render_scheduler_port.cpp to
+   pipeline_scheduler.cpp. Bind the leased sink for that task. Present a standalone
+   DetailPatch without requiring a main base frame. Accept a full small image in this
+   target. Keep main scopes, histogram, samples, comparison and navigation independent.
+3. Show, edit, move, resize or change image → request native pixels → present to that
+   target only. Always submit the final edit. Do not poll an unchanged view. Clear on
+   image change. On close, remove pending work and release leases before destroying the sink.
+   On failure show the error in the card. Never magnify an overview in its place.
+
+- [ ] EditorRenderCoordinatorTest, EditorSessionRenderSchedulerPortTest, PresentationRegistryTest
+      and ViewportPhotoSlotsTest verify two pending targets, rapid edits, close in flight,
+      image switch, failure isolation and a patch without a base. Record 6 pending.
+
+### 7. Reuse Navigator
+
+1. After 6, add a Detail card to EditorInspectCards.qml and EditorInspectCard.qml.
+   Extract the well, normalized point conversion, rectangle and drag handling from
+   EditorInspectNavigatorBody.qml. Reuse EditorNavigatorItem for the overview only.
+   Bind the detail image to a separate EditorViewportItem. Update the VI catalog.
+2. Start at the visible image center at 100%. One edited pixel occupies one physical
+   screen pixel. Use device pixel ratio. Offer 200% by displaying each pixel twice per axis.
+   Drag the detail image to pan. A locate control temporarily directs Navigator clicks
+   and box drags to the detail region. Keep ordinary Navigator actions on the main view.
+   Keep the region fixed through slider edits and node changes. Clamp it to the crop.
+3. Card → region owner → request in 6 → display final processed pixels. Suspend when hidden
+   or when no working image is available. Restore on show. Disable picking without valid
+   geometry. Provide keyboard pan, zoom, accessible names and visible focus.
+
+- [ ] EditorSessionRenderControllerTest and manual checks cover fit view, main zoom, crop,
+      rotation, high DPI, small photos, comparison and switching images. Inspect eyes,
+      skin, foliage and backlit branches at native size. Record 7 pending.
+
+## Verification and completion
+
+Use a portrait with two disjoint masks. Apply Sharpen +40 to the eyes and -30 to the skin.
+Toggle each grade separately. Check the change at the grade output before downstream
+neighborhood effects. Pixels outside coverage must equal the grade input. A 50% mask with
+50% mix must apply one quarter of the total grade change. Repeat with overlapping masks.
+The second grade must read the first grade's result. Repeat with negative Clarity alone.
+
+For the research comparison, capture the original build's measurements before changing
+the kernels. Match edge slope for Sharpen and mid-band contrast for Clarity. Measure rim
+width, overshoot, noise standard deviation and color drift at matched strength. Reject
+a tuning that gains apparent detail by increasing noise or introducing a visible rim.
+Use runtime measurements and visual review. Do not store reference pixels in Vulkan tests.
+
+Use the named targets of each phase and their direct callers. Replace the variables below
+with the phase target array and its joined test expression. Check discovery before running.
+
+```powershell
+# Example for phase 6. Add the direct callers for the actual change.
+$targets = @('EditorRenderCoordinatorTest', 'EditorSessionRenderSchedulerPortTest',
+             'PresentationRegistryTest', 'ViewportPhotoSlotsTest')
+cmd /c scripts\msvc_env.cmd --preset win_debug
+cmd /c scripts\msvc_env.cmd --build build/debug --parallel 4 --target $targets
+$pattern = $targets -join '|'
+ctest --test-dir build/debug -N -R $pattern
+ctest --test-dir build/debug -j 1 -R $pattern --output-on-failure
+```
+
+Build alcedo_main for manual checks. Use win_release for timing. Record GPU, dimensions,
+peak bytes, median and p95 edit-to-display latency for both views with one and three
+active grades on 24 and 45 MP photos. Measure with the card open and closed. Report
+Vulkan results by platform. Do not infer macOS or Linux results from Windows.
+Use build/tmp/issue_1327/ for temporary evidence. Remove it after recording results.
+
+For each pending record enter date, revision, actual diff, changed modules, implemented
+and omitted behavior, success and error paths, commands, exit codes, discovered, passed,
+failed and skipped counts, manual results, performance, evidence location and defects.
+Record unavailable checks separately. Revise this draft before changing the proposed
+storage rules or adding a full color work image.
