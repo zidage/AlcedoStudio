@@ -52,7 +52,7 @@ auto TrajectoryPreference() -> AcceleratorBackendPreference {
 auto TrajectoryBackendName() -> std::string { return "vulkan"; }
 auto TrajectoryBackendTitle() -> const char* { return "Vulkan"; }
 
-constexpr std::uint32_t kInteractiveMaxLongEdge = 2560;
+constexpr std::uint32_t kInteractiveMaxLongEdge = 2048;
 constexpr auto          kSliderPeriod           = std::chrono::milliseconds(8);
 constexpr auto          kTrajectoryLength       = std::chrono::seconds(10);
 constexpr int           kRepeatCount            = 3;
@@ -681,7 +681,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest, SubmitWriteHotExposureCompletesAtFram
 
 #ifndef _DEBUG
 TEST_F(EditorPreviewPresentTrajectoryTest,
-       Interactive2560PresentTrajectoryDumpSubmitWriteToFrameSwapped) {
+       InteractivePresentTrajectoryDumpSubmitWriteToFrameSwapped) {
   if (!g_startup.ok) {
     GTEST_SKIP() << g_startup.error;
   }
@@ -752,12 +752,12 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   ASSERT_TRUE(WaitUntil([&] { return !session->render_busy(); }, std::chrono::seconds(60)));
 
   const auto dump_path =
-      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_2560_present_table.txt");
+      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_present_table.txt");
   const auto csv_path =
-      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_2560_present_frames.csv");
+      PreviewDumpDirectory() / (TrajectoryBackendName() + "_interactive_present_frames.csv");
   std::ofstream out(dump_path, std::ios::trunc);
   std::ofstream csv(csv_path, std::ios::trunc);
-  out << TrajectoryBackendTitle() << " Interactive 2560 product present trajectory\n";
+  out << TrajectoryBackendTitle() << " Interactive product present trajectory\n";
   out << "kind=slider_interactive_frame_trace\n";
   out << "path=submitWrite -> admit -> schedule -> worker -> sink -> import -> frameSwapped\n";
   out << "cfa=Bayer source=" << raw_files.front().filename().string() << "\n";
@@ -820,7 +820,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
 }
 
 TEST_F(EditorPreviewPresentTrajectoryTest,
-       Interactive2560PresentTrajectoryDumpLastGradeLlfEnabled) {
+       InteractivePresentTrajectoryDumpLastGradeLlfEnabled) {
   if (!g_startup.ok) {
     GTEST_SKIP() << g_startup.error;
   }
@@ -910,13 +910,13 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
       << " status=" << harness.viewport->statusText().toStdString();
 
   const auto dump_path = PreviewDumpDirectory() /
-                         (TrajectoryBackendName() + "_interactive_2560_present_llf_table.txt");
+                         (TrajectoryBackendName() + "_interactive_present_llf_table.txt");
   const auto csv_path = PreviewDumpDirectory() /
-                        (TrajectoryBackendName() + "_interactive_2560_present_llf_frames.csv");
+                        (TrajectoryBackendName() + "_interactive_present_llf_frames.csv");
   std::ofstream out(dump_path, std::ios::trunc);
   std::ofstream csv(csv_path, std::ios::trunc);
   out << TrajectoryBackendTitle()
-      << " Interactive 2560 product present trajectory with LLF enabled\n";
+      << " Interactive product present trajectory with LLF enabled\n";
   out << "kind=slider_interactive_frame_trace\n";
   out << "path=submitWrite -> admit -> schedule -> worker -> sink -> import -> frameSwapped\n";
   out << "cfa=Bayer source=" << raw_files.front().filename().string() << "\n";
