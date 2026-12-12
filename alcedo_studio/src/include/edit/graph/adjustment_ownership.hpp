@@ -44,12 +44,29 @@ enum class AdjustmentParameterOwner : std::uint8_t {
   Unsupported,
 };
 
+/// Number of Color Grade catalog types.
+inline constexpr std::size_t kColorGradeAdjustmentTypeCount = 14;
+
 /**
- * @brief Color Grade catalog types in documented order: CAT02 through LMT.
+ * @brief Color Grade catalog types in documented order: CAT02 through LMT, then Grade Sharpen.
  *
- * Clarity, Sharpen, Halation, and Film Grain are not included.
+ * Grade Sharpen (#1492) comes last so that the instances of a document written before it keep
+ * their positions. The DRT/Post Clarity, Sharpen, Halation, and Film Grain are not included.
  */
-[[nodiscard]] auto ColorGradeAdjustmentTypes() -> std::array<OperatorTypeId, 13>;
+[[nodiscard]] auto           ColorGradeAdjustmentTypes()
+    -> std::array<OperatorTypeId, kColorGradeAdjustmentTypeCount>;
+
+/**
+ * @brief Color Grade types that a document written before them may lack: Grade Sharpen.
+ *
+ * Loading such a Grade supplies the missing type with its neutral Model
+ * (@ref ColorGradeNodeModel::FromJson). Its JSON leaves the Model out while it is neutral
+ * (@ref ColorGradeNodeModel::ToJson), so the record of the document keeps its bytes.
+ */
+[[nodiscard]] auto ColorGradeSuppliedAdjustmentTypes() -> std::array<OperatorTypeId, 1>;
+
+/// Whether @p type is one of @ref ColorGradeSuppliedAdjustmentTypes.
+[[nodiscard]] auto IsColorGradeSuppliedAdjustmentType(const OperatorTypeId& type) -> bool;
 
 /**
  * @brief DRT/Post catalog types in reference order: Clarity, Sharpen, Halation,
@@ -58,20 +75,23 @@ enum class AdjustmentParameterOwner : std::uint8_t {
 [[nodiscard]] auto DrtPostAdjustmentTypes() -> std::array<OperatorTypeId, 4>;
 
 /**
- * @brief Fixed Color Grade execution order: Basic Tone, Local Tone, then Color.
+ * @brief Fixed Color Grade execution order: Detail, Basic Tone, Local Tone, then Color.
  *
- * Basic Tone keeps CAT02 White Balance, Exposure, Contrast, White, Black order.
- * Shadows/Highlights form the Local Tone group compiled into the LLF stage.
- * Color keeps Curve, HLS, Saturation, Vibrance, ColorWheel, LMT order.
- * The GraphCompiler orders every supported Grade this way; stored document
- * order selects parameter identity only, never execution order. Issue #900 moved
- * Local Tone before the Curve, so Shadows and Highlights act on the basic tone
- * result and the Curve shapes their output.
+ * Detail (Grade Sharpen, #1492) reads the Grade input and runs first, so the tone and color
+ * adjustments of the Grade act on its output. Basic Tone keeps CAT02 White Balance, Exposure,
+ * Contrast, White, Black order. Shadows/Highlights form the Local Tone group compiled into the LLF
+ * stage. Color keeps Curve, HLS, Saturation, Vibrance, ColorWheel, LMT order. The GraphCompiler
+ * orders every supported Grade this way; stored document order selects parameter identity only,
+ * never execution order. Issue #900 moved Local Tone before the Curve, so Shadows and Highlights
+ * act on the basic tone result and the Curve shapes their output.
  */
-[[nodiscard]] auto ColorGradeCompileOrder() -> std::array<OperatorTypeId, 13>;
+[[nodiscard]] auto ColorGradeCompileOrder()
+    -> std::array<OperatorTypeId, kColorGradeAdjustmentTypeCount>;
 
 /** @brief Stage group of a Color Grade adjustment in @ref ColorGradeCompileOrder. */
 enum class ColorGradeCompileGroup : std::uint8_t {
+  /// Grade Sharpen: the neighborhood stage on the Grade input, before Basic Tone.
+  Detail,
   /// White Balance, Exposure, Contrast, Whites, Blacks: the pointwise stage before the LLF.
   BasicTone,
   /// Shadows and Highlights: the LLF stage.

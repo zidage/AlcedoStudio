@@ -687,11 +687,14 @@ auto ParseSharpenUpdate(const nlohmann::json& params) -> SharpenUpdate {
   const auto& object = (params.contains("sharpen") && params.at("sharpen").is_object())
                            ? UnwrapObject(params, {"sharpen"}, "sharpen")
                            : RequireObject(params, "sharpen");
-  RejectUnknownKeys(object, {"amount", "offset", "radius", "threshold"}, "sharpen");
+  RejectUnknownKeys(object, {"amount", "offset", "radius", "threshold", "detail", "edge_masking"},
+                    "sharpen");
   SharpenUpdate update;
-  update.amount    = ReadOptionalFloat(object, {"amount", "offset"}, "sharpen");
-  update.radius    = ReadOptionalFloat(object, {"radius"}, "sharpen");
-  update.threshold = ReadOptionalFloat(object, {"threshold"}, "sharpen");
+  update.amount       = ReadOptionalFloat(object, {"amount", "offset"}, "sharpen");
+  update.radius       = ReadOptionalFloat(object, {"radius"}, "sharpen");
+  update.threshold    = ReadOptionalFloat(object, {"threshold"}, "sharpen");
+  update.detail       = ReadOptionalFloat(object, {"detail"}, "sharpen");
+  update.edge_masking = ReadOptionalFloat(object, {"edge_masking"}, "sharpen");
   return update;
 }
 

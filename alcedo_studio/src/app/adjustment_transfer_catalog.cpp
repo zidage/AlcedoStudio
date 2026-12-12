@@ -54,8 +54,8 @@ auto AdjustmentDisplayName(const OperatorTypeId& type) -> std::string {
 }
 
 auto ColorGradeSectionFor(const OperatorTypeId& type) -> AdjustmentTransferItemSection {
-  if (type == type_ids::Hls() || type == type_ids::Saturation() ||
-      type == type_ids::Vibrance() || type == type_ids::ColorWheel()) {
+  if (type == type_ids::Hls() || type == type_ids::Saturation() || type == type_ids::Vibrance() ||
+      type == type_ids::ColorWheel() || type == type_ids::GradeSharpen()) {
     return AdjustmentTransferItemSection::Look;
   }
   if (type == type_ids::Lmt()) {
@@ -149,7 +149,7 @@ auto AdjustmentDisplayValue(const IOperatorModel& model) -> std::string {
     }
     return text;
   }
-  if (type == type_ids::Sharpen()) {
+  if (type == type_ids::Sharpen() || type == type_ids::GradeSharpen()) {
     return FixedNumber(params.value("amount", 0.0));
   }
   if (const auto scalar = SingleNumberText(params); scalar.has_value()) {

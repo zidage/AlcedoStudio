@@ -34,19 +34,7 @@ auto MutableAdjustmentModel(AdjustmentModelEntry& entry) -> IOperatorModel& {
   });
 }
 
-auto ColorGradeAdjustmentTypes() -> std::array<OperatorTypeId, 13> {
-  return {type_ids::Cat02WhiteBalance(), type_ids::Exposure(), type_ids::Contrast(),
-          type_ids::White(),             type_ids::Black(),    type_ids::Shadows(),
-          type_ids::Highlights(),        type_ids::Curve(),    type_ids::Hls(),
-          type_ids::Saturation(),        type_ids::Vibrance(), type_ids::ColorWheel(),
-          type_ids::Lmt()};
-}
-
-auto DrtPostAdjustmentTypes() -> std::array<OperatorTypeId, 4> {
-  return {type_ids::Clarity(), type_ids::Sharpen(), type_ids::Halation(), type_ids::FilmGrain()};
-}
-
-auto ColorGradeCompileOrder() -> std::array<OperatorTypeId, 13> {
+auto ColorGradeAdjustmentTypes() -> std::array<OperatorTypeId, kColorGradeAdjustmentTypeCount> {
   return {type_ids::Cat02WhiteBalance(),
           type_ids::Exposure(),
           type_ids::Contrast(),
@@ -59,7 +47,31 @@ auto ColorGradeCompileOrder() -> std::array<OperatorTypeId, 13> {
           type_ids::Saturation(),
           type_ids::Vibrance(),
           type_ids::ColorWheel(),
-          type_ids::Lmt()};
+          type_ids::Lmt(),
+          type_ids::GradeSharpen()};
+}
+
+auto ColorGradeSuppliedAdjustmentTypes() -> std::array<OperatorTypeId, 1> {
+  return {type_ids::GradeSharpen()};
+}
+
+auto IsColorGradeSuppliedAdjustmentType(const OperatorTypeId& type) -> bool {
+  const auto supplied = ColorGradeSuppliedAdjustmentTypes();
+  return std::find(supplied.begin(), supplied.end(), type) != supplied.end();
+}
+
+auto DrtPostAdjustmentTypes() -> std::array<OperatorTypeId, 4> {
+  return {type_ids::Clarity(), type_ids::Sharpen(), type_ids::Halation(), type_ids::FilmGrain()};
+}
+
+auto ColorGradeCompileOrder() -> std::array<OperatorTypeId, kColorGradeAdjustmentTypeCount> {
+  return {type_ids::GradeSharpen(), type_ids::Cat02WhiteBalance(),
+          type_ids::Exposure(),     type_ids::Contrast(),
+          type_ids::White(),        type_ids::Black(),
+          type_ids::Shadows(),      type_ids::Highlights(),
+          type_ids::Curve(),        type_ids::Hls(),
+          type_ids::Saturation(),   type_ids::Vibrance(),
+          type_ids::ColorWheel(),   type_ids::Lmt()};
 }
 
 auto ColorGradeCompileRank(const OperatorTypeId& type) -> std::uint32_t {
@@ -74,6 +86,9 @@ auto ColorGradeCompileRank(const OperatorTypeId& type) -> std::uint32_t {
 
 auto ColorGradeCompileGroupOf(const OperatorTypeId& type) -> ColorGradeCompileGroup {
   const auto rank = ColorGradeCompileRank(type);
+  if (rank < ColorGradeCompileRank(type_ids::Cat02WhiteBalance())) {
+    return ColorGradeCompileGroup::Detail;
+  }
   if (rank < ColorGradeCompileRank(type_ids::Shadows())) {
     return ColorGradeCompileGroup::BasicTone;
   }

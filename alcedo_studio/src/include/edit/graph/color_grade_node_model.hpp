@@ -31,7 +31,12 @@ namespace alcedo {
  *
  * Adjustment list order is user data. GraphCompiler must not reorder Models.
  * Mask list order is display order only. Clarity, Sharpen, Halation, and Film Grain
- * are DRT/Post-owned and are rejected here. This node has a scene-image input only.
+ * are DRT/Post-owned and are rejected here; Grade Sharpen (#1492) is the Sharpen of the Grade.
+ * This node has a scene-image input only.
+ *
+ * JSON: @ref ToJson leaves out a neutral Model of @ref ColorGradeSuppliedAdjustmentTypes that has
+ * its deterministic instance ID, and @ref FromJson supplies each missing one, so a Grade written
+ * before Grade Sharpen keeps its bytes (root id, history replay).
  */
 class ColorGradeNodeModel final : public INodeModel {
  public:
@@ -55,7 +60,7 @@ class ColorGradeNodeModel final : public INodeModel {
   void SetDisplayName(std::string name);
 
   /**
-   * @brief Catalog Color Grade: CAT02 through LMT in the documented order.
+   * @brief Catalog Color Grade: the types of @ref ColorGradeAdjustmentTypes in their order.
    *
    * Adjustment values are catalog identity (exposure 0 EV, contrast 0, saturation 1.0).
    * Product Default look (+1.5 EV, saturation 1.15, Cl. Digit RGB curve) is applied by
@@ -67,7 +72,7 @@ class ColorGradeNodeModel final : public INodeModel {
   static auto MakeDefault(NodeId id) -> std::unique_ptr<ColorGradeNodeModel>;
 
   /**
-   * @brief Identity Color Grade: the same 13 catalog types as @ref MakeDefault.
+   * @brief Identity Color Grade: the same catalog types as @ref MakeDefault.
    *
    * Exposure is 0 EV, saturation is 1.0, mix is 1, enabled is true. Does not copy
    * or patch @ref MakeDefault. Product look stays on @ref CreateDefaultPipelineDocument.
@@ -292,6 +297,8 @@ class ColorGradeNodeModel final : public INodeModel {
   ColorGradeNodeModel& operator=(const ColorGradeNodeModel& other) = delete;
 
   static auto MaskAtEntry(const void* entries, std::size_t index) -> const MaskModel&;
+  /// Whether @ref ToJson leaves @p entry out: a neutral supplied type with its deterministic ID.
+  [[nodiscard]] auto   IsSuppliedOnLoad(const AdjustmentModelEntry& entry) const -> bool;
   /// The entry list that only this node holds (@ref UnshareForWrite). Copies pointers and stamps
   /// only; Mask values stay shared.
   auto MutableMaskEntries() -> MaskEntryList&;
@@ -334,7 +341,7 @@ class ColorGradeNodeModel final : public INodeModel {
  * Default look on @ref CreateDefaultPipelineDocument.
  *
  * @param id Stable NodeId.
- * @return Owned node with identity params and the 13 Color Grade catalog types.
+ * @return Owned node with identity params and every Color Grade catalog type.
  *         The caller owns insertion into a graph.
  */
 [[nodiscard]] auto CreateCleanColorGradeNode(NodeId id) -> std::unique_ptr<ColorGradeNodeModel>;

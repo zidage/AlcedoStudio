@@ -48,7 +48,50 @@ auto PresentTypes(const std::vector<AdjustmentModelEntry>& adjustments)
   return types;
 }
 
+/**
+ * @brief Add the neutral Model of each type of ColorGradeSuppliedAdjustmentTypes that @p node
+ *        lacks, with its deterministic instance ID, at the end of the list.
+ *
+ * @throws std::runtime_error when @p node holds a supplied type twice, or when another type holds
+ *         the instance ID of a missing one.
+ */
+void SupplyMissingAdjustments(ColorGradeNodeModel& node) {
+  const auto& catalog = BuiltinAdjustmentCatalog::Instance();
+  const auto& grade   = std::as_const(node);
+  for (const auto& type : ColorGradeSuppliedAdjustmentTypes()) {
+    std::size_t count = 0;
+    for (std::size_t index = 0; index < grade.AdjustmentCount(); ++index) {
+      if (grade.AdjustmentAt(index).Type() == type) {
+        ++count;
+      }
+    }
+    if (count > 1) {
+      throw std::runtime_error("ColorGrade FromJson: duplicate adjustment " +
+                               std::string{type.Text()});
+    }
+    if (count == 1) {
+      continue;
+    }
+    auto id = MakeAdjustmentInstanceId(grade.Id(), type);
+    if (grade.FindAdjustment(id) != nullptr) {
+      throw std::runtime_error("ColorGrade FromJson: instance " + std::string{id.Value()} +
+                               " is not a " + std::string{type.Text()});
+    }
+    auto model = catalog.CreateDefault(type);
+    if (model == nullptr) {
+      throw std::logic_error("Missing default adjustment factory for " + std::string{type.Text()});
+    }
+    node.InsertAdjustment(grade.AdjustmentCount(), std::move(id), std::move(model));
+  }
+}
+
 }  // namespace
+
+auto ColorGradeNodeModel::IsSuppliedOnLoad(const AdjustmentModelEntry& entry) const -> bool {
+  const auto type = entry.model->Type();
+  return IsColorGradeSuppliedAdjustmentType(type) && entry.model->IsDefault() &&
+         entry.instance_id == MakeAdjustmentInstanceId(id_, type);
+}
 
 ColorGradeNodeModel::ColorGradeNodeModel(NodeId id) : id_(std::move(id)) {
   // One empty list serves every node that has no Masks; the first Mask write copies it.
@@ -87,6 +130,9 @@ auto ColorGradeNodeModel::ToJson() const -> nlohmann::json {
   }
   nlohmann::json adjustments = nlohmann::json::array();
   for (const auto& entry : adjustments_) {
+    if (IsSuppliedOnLoad(entry)) {
+      continue;
+    }
     adjustments.push_back({{"id", std::string{entry.instance_id.Value()}},
                            {"type", std::string{entry.model->Type().Text()}},
                            {"params", entry.model->ToJson()}});
@@ -155,6 +201,7 @@ auto ColorGradeNodeModel::FromJson(const nlohmann::json& json)
                              std::move(model));
     }
   }
+  SupplyMissingAdjustments(*node);
   if (!json.contains("masks") || !json["masks"].is_array()) {
     throw std::runtime_error("ColorGrade FromJson: missing masks array");
   }

@@ -86,7 +86,7 @@ auto TryResolveAdjustmentBehavior(const OperatorTypeId& type) -> std::optional<A
   if (type == type_ids::ColorWheel()) return ColorWheel;
   if (type == type_ids::Lmt()) return Lmt;
   if (type == type_ids::Clarity()) return Clarity;
-  if (type == type_ids::Sharpen()) return Sharpen;
+  if (type == type_ids::Sharpen() || type == type_ids::GradeSharpen()) return Sharpen;
   if (type == type_ids::Halation()) return Halation;
   if (type == type_ids::FilmGrain()) return FilmGrain;
   return std::nullopt;
@@ -120,6 +120,15 @@ auto RequireModel(const IOperatorModel& model) -> const Model& {
     ThrowModelMismatch();
   }
   return *typed;
+}
+
+/// The fields of a DRT/Post or Grade Sharpen Model.
+auto RequireSharpenPayload(const IOperatorModel& model) -> SharpenPayload {
+  auto payload = ReadSharpenPayload(model);
+  if (!payload.has_value()) {
+    ThrowModelMismatch();
+  }
+  return *payload;
 }
 
 template <class Model>
@@ -223,15 +232,15 @@ auto MakeGradeRuntimeParams(const IOperatorModel& model, AdjustmentBehavior beha
             packed.values[13] = params.tone_range_acescc_;
             return packed;
           });
-    case AdjustmentBehavior::Sharpen:
-      return RequireModel<SharpenModel>(model).Read([behavior](const SharpenPayload& payload) {
-        GradeAdjustmentParams packed;
-        packed.behavior  = static_cast<std::uint32_t>(behavior);
-        packed.values[0] = payload.amount;
-        packed.values[1] = payload.radius;
-        packed.values[2] = payload.threshold;
-        return packed;
-      });
+    case AdjustmentBehavior::Sharpen: {
+      const auto payload = RequireSharpenPayload(model);
+      result.values[0]   = payload.amount;
+      result.values[1]   = payload.radius;
+      result.values[2]   = payload.threshold;
+      result.values[3]   = payload.detail;
+      result.values[4]   = payload.edge_masking;
+      return result;
+    }
     case AdjustmentBehavior::Lmt:
       return RequireModel<LmtModel>(model).Read([behavior](const LmtPayload& payload) {
         // values[0]: configured LUT strength, 0 when no LUT is referenced. Whether the
@@ -286,13 +295,13 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
   const float render_scale = NeighborhoodRenderScale(geometry);
 
   if (behavior == AdjustmentBehavior::Sharpen) {
-    RequireModel<SharpenModel>(model).Read([&](const SharpenPayload& sharpen) {
-      result.amount    = std::clamp(sharpen.amount / 100.0f, 0.0f, 1.0f);
-      result.threshold = std::clamp(sharpen.threshold, 0.0f, 1.0f);
-      result.enabled   = result.amount > 0.0f ? 1U : 0U;
-      result.sigma_x   = sharpen.radius * render_scale;
-      result.sigma_y   = result.sigma_x;
-    });
+    // A negative amount (Grade Sharpen, #1492) moves the pixel toward the blur and removes detail.
+    const auto sharpen = RequireSharpenPayload(model);
+    result.amount      = std::clamp(sharpen.amount / 100.0f, -1.0f, 1.0f);
+    result.threshold   = std::clamp(sharpen.threshold, 0.0f, 1.0f);
+    result.enabled     = result.amount != 0.0f ? 1U : 0U;
+    result.sigma_x     = sharpen.radius * render_scale;
+    result.sigma_y     = result.sigma_x;
     BuildGaussianWeights(result.sigma_x, kSharpenMaxRadius, result);
     return result;
   }

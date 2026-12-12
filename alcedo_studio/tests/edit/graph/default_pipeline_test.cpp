@@ -56,16 +56,25 @@ TEST(GpuDagModelGraph, DefaultPrimaryGradeContainsOrderedSceneAdjustments) {
   const auto document = CreateDefaultPipelineDocument();
   const auto* grade   = document.PrimaryGrade();
   ASSERT_NE(grade, nullptr);
-  ASSERT_EQ(grade->AdjustmentCount(), 13u);
+  ASSERT_EQ(grade->AdjustmentCount(), kColorGradeAdjustmentTypeCount);
 
   const OperatorTypeId* expected[] = {
-      &type_ids::Cat02WhiteBalance(), &type_ids::Exposure(), &type_ids::Contrast(),
-      &type_ids::White(),             &type_ids::Black(),    &type_ids::Shadows(),
-      &type_ids::Highlights(),        &type_ids::Curve(),    &type_ids::Hls(),
-      &type_ids::Saturation(),        &type_ids::Vibrance(), &type_ids::ColorWheel(),
+      &type_ids::Cat02WhiteBalance(),
+      &type_ids::Exposure(),
+      &type_ids::Contrast(),
+      &type_ids::White(),
+      &type_ids::Black(),
+      &type_ids::Shadows(),
+      &type_ids::Highlights(),
+      &type_ids::Curve(),
+      &type_ids::Hls(),
+      &type_ids::Saturation(),
+      &type_ids::Vibrance(),
+      &type_ids::ColorWheel(),
       &type_ids::Lmt(),
+      &type_ids::GradeSharpen(),
   };
-  for (std::size_t i = 0; i < 13; ++i) {
+  for (std::size_t i = 0; i < kColorGradeAdjustmentTypeCount; ++i) {
     EXPECT_EQ(grade->AdjustmentAt(i).Type(), *expected[i]) << i;
   }
   EXPECT_EQ(std::string{grade->AdjustmentIdAt(0).Value()}, "grade.primary.cat02_wb");
@@ -153,7 +162,7 @@ TEST(GpuDagModelGraph, MakeCleanColorGradeUsesIdentityParamsAndOmitsPostAdjustme
   const auto* grade = from_free.get();
   EXPECT_TRUE(grade->Enabled());
   EXPECT_FLOAT_EQ(grade->Mix(), 1.0f);
-  ASSERT_EQ(grade->AdjustmentCount(), 13u);
+  ASSERT_EQ(grade->AdjustmentCount(), kColorGradeAdjustmentTypeCount);
   EXPECT_EQ(grade->FindAdjustmentByType(type_ids::Clarity()), nullptr);
   EXPECT_EQ(grade->FindAdjustmentByType(type_ids::Sharpen()), nullptr);
   EXPECT_EQ(grade->FindAdjustmentByType(type_ids::Halation()), nullptr);
@@ -172,7 +181,7 @@ TEST(GpuDagModelGraph, MakeCleanColorGradeUsesIdentityParamsAndOmitsPostAdjustme
   EXPECT_FLOAT_EQ(saturation->Value(), 1.0f);
 
   auto patched_default = ColorGradeNodeModel::MakeDefault(NodeId{"grade.clean"});
-  ASSERT_EQ(patched_default->AdjustmentCount(), 13u);
+  ASSERT_EQ(patched_default->AdjustmentCount(), kColorGradeAdjustmentTypeCount);
   auto* default_exposure = dynamic_cast<ExposureModel*>(
       patched_default->FindAdjustmentByType(type_ids::Exposure()));
   auto* default_saturation = dynamic_cast<SaturationModel*>(
