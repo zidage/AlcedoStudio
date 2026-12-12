@@ -27,8 +27,13 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <optional>
+#include <span>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "../support/storage_test_access.hpp"
@@ -36,21 +41,33 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/drt_node_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
+#include "edit/graph/pipeline_document.hpp"
+#include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/edit_commit_attribution.hpp"
+#include "edit/history/edit_commit.hpp"
 #include "edit/history/mini_git_working_history.hpp"
+#include "edit/history/pipeline_document_checkpoint.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/mask/mask_asset.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
+#include "edit/pipeline/pipeline_executor.hpp"
+#include "edit/runtime/pipeline_apply_request.hpp"
 #include "image/color_label.hpp"
 #include "image/image.hpp"
+#include "image/image_buffer.hpp"
+#include "image/raster_color_description.hpp"
 #include "json.hpp"
 #include "sleeve/storage.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
+#include "support/default_document_render_backend.hpp"
 #include "support/project_compat_render.hpp"
 #include "support/storage_invariants.hpp"
+#include "support/stored_open_drt_params.hpp"
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
@@ -605,6 +622,69 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPea
             0u);
 #endif
 }
+
+#ifdef HAVE_VULKAN
+TEST(ProjectCompatibilityTest, StoredOpenDrtRootRendersItsCropOnVulkan) {
+  constexpr int  kWidth  = 64;
+  constexpr int  kHeight = 48;
+  const cv::Rect crop{kWidth / 4, kHeight / 4, kWidth / 2, kHeight / 2};
+  cv::Mat        raster(kHeight, kWidth, CV_8UC3);
+  for (int y = 0; y < raster.rows; ++y) {
+    auto* row = raster.ptr<cv::Vec3b>(y);
+    for (int x = 0; x < raster.cols; ++x) {
+      const auto level = static_cast<std::uint8_t>(20 + 2 * x + y);
+      row[x]           = cv::Vec3b{level, level, level};
+    }
+  }
+  std::vector<std::uint8_t> png;
+  ASSERT_TRUE(cv::imencode(".png", raster, png));
+  const auto color =
+      ResolveRasterColorDescription(std::as_bytes(std::span{png}), RasterFileKind::Png);
+  auto document = CreateDefaultRasterPipelineDocument(color);
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
+  document.Geometry().SetCropRect({0.25f, 0.25f, 0.5f, 0.5f});
+
+  constexpr sl_element_id_t kElementId = 1;
+  const auto                root_id    = ComputeRootId(kElementId, document, std::nullopt);
+  const auto                encoded = EncodePipelineRootState(kElementId, document, std::nullopt);
+  EXPECT_EQ(DrtParamsOf(encoded.at("pipeline_document")).at("method"), "open_drt");
+  const auto stored   = encoded.dump();
+  const auto restored = DecodePipelineRootState(nlohmann::json::parse(stored), root_id);
+  ASSERT_EQ(restored.document.Drt()->Params().Params().method, DrtMethod::Aldrt);
+  EXPECT_EQ(EncodePipelineRootState(kElementId, restored.document, std::nullopt).dump(), stored);
+
+  const auto committed = PipelineGraphSnapshot::Committed(restored.document.Freeze(), kElementId,
+                                                          PipelineLineageId::Next(), std::nullopt,
+                                                          ComputeRootChainHash(root_id));
+  const auto input     = std::make_shared<ImageBuffer>(std::move(png));
+  const auto executor  = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
+  PipelineApplyRequest request;
+  request.role                         = ExecutorRole::Batch;
+  request.decode_res                   = DecodeRes::FULL;
+  request.geometry.resolution.max_edge = 0;
+  request.geometry.resolution.quality  = RenderQuality::Export;
+  request.require_host_output          = true;
+
+  const auto cropped                   = executor->ApplyImage(*committed, input, request);
+  request.geometry.document_geometry   = DocumentGeometryUse::ReferenceSource;
+  const auto full                      = executor->ApplyImage(*committed, input, request);
+  ASSERT_NE(cropped.pixels, nullptr);
+  ASSERT_NE(full.pixels, nullptr);
+  ASSERT_TRUE(cropped.pixels->cpu_data_valid_);
+  ASSERT_TRUE(full.pixels->cpu_data_valid_);
+  const auto& cropped_pixels = cropped.pixels->GetCPUData();
+  const auto& full_pixels    = full.pixels->GetCPUData();
+  ASSERT_EQ(cropped_pixels.size(), crop.size());
+  ASSERT_EQ(full_pixels.size(), cv::Size(kWidth, kHeight));
+  ASSERT_EQ(cropped_pixels.type(), CV_32FC4);
+  ASSERT_EQ(full_pixels.type(), CV_32FC4);
+  EXPECT_TRUE(cv::checkRange(cropped_pixels, true, nullptr, 0.0, 1.001));
+  EXPECT_TRUE(cv::checkRange(full_pixels, true, nullptr, 0.0, 1.001));
+  EXPECT_LT(cropped_pixels.at<cv::Vec4f>(0, 0)[0],
+            cropped_pixels.at<cv::Vec4f>(crop.height - 1, crop.width - 1)[0]);
+  EXPECT_LE(cv::norm(cropped_pixels, full_pixels(crop), cv::NORM_INF), 1e-3);
+}
+#endif
 
 /// Element ids of the comma-separated text of kElementIdsSql.
 auto ParseElementIds(const std::string& text) -> std::vector<sl_element_id_t> {

@@ -21,6 +21,7 @@
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "app/project_package_backend.hpp"
+#include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -780,6 +781,38 @@ TEST(PipelineDocumentCheckpointFormat, RootAndCheckpointRejectNoncanonicalStored
   }
   EXPECT_THROW((void)DecodePipelineRootState(root), std::runtime_error);
   EXPECT_THROW((void)DecodePipelineDocumentCheckpoint(checkpoint), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootAndCheckpointPreserveAldrtEditsAndGeometry) {
+  auto document = CreateDefaultPipelineDocument();
+  document.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+  document.Geometry().SetCropRect({0.125f, 0.25f, 0.5f, 0.625f});
+  document.Geometry().SetRotationDegrees(-6.0f);
+
+  constexpr sl_element_id_t kElementId = 9;
+  const auto                root_id    = ComputeRootId(kElementId, document, std::nullopt);
+  const auto stored_root = EncodePipelineRootState(kElementId, document, std::nullopt).dump();
+  const auto root        = DecodePipelineRootState(nlohmann::json::parse(stored_root), root_id);
+  EXPECT_EQ(EncodePipelineRootState(kElementId, root.document, std::nullopt).dump(), stored_root);
+
+  const auto chain = ComputeRootChainHash(root_id);
+  const auto stored_checkpoint =
+      EncodePipelineDocumentCheckpoint(root_id, std::nullopt, chain, document).dump();
+  const auto checkpoint =
+      DecodePipelineDocumentCheckpoint(nlohmann::json::parse(stored_checkpoint));
+  EXPECT_EQ(checkpoint.root_id, root_id);
+  EXPECT_EQ(checkpoint.transaction_chain_hash, chain);
+  EXPECT_EQ(EncodePipelineDocumentCheckpoint(checkpoint.root_id, checkpoint.head_commit_hash,
+                                             checkpoint.transaction_chain_hash, checkpoint.document)
+                .dump(),
+            stored_checkpoint);
+  for (const auto* restored : {&root.document, &checkpoint.document}) {
+    SCOPED_TRACE(restored == &root.document ? "root" : "checkpoint");
+    EXPECT_EQ(restored->FormatVersion(), kPipelineDocumentFormatVersion);
+    EXPECT_EQ(restored->Geometry().ToJson(), document.Geometry().ToJson());
+    EXPECT_EQ(restored->Drt()->Params().Params().method, DrtMethod::Aldrt);
+    EXPECT_EQ(restored->Drt()->Params().Aldrt(), document.Drt()->Params().Aldrt());
+  }
 }
 
 TEST(PipelineDocumentCheckpointFormat, OldRootAndCheckpointFormatVersionsAreRejected) {
