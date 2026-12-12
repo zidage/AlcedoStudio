@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/automation/headless_host.hpp"
 
@@ -71,7 +70,7 @@ TEST(HeadlessHostTest, CreateOptionTakesFolderAndName) {
   QString             error;
 
   ASSERT_TRUE(ParseHeadlessHostOptions({"--headless", "--create", "D:/Photos", "trip", "--session",
-                                        "ci", "--viewport", "1280x720", "--editor-backend=cuda"},
+                                        "ci", "--viewport", "1280x720"},
                                        &options, &error))
       << error.toStdString();
   EXPECT_EQ(options.create_folder, QStringLiteral("D:/Photos"));
@@ -79,8 +78,17 @@ TEST(HeadlessHostTest, CreateOptionTakesFolderAndName) {
   EXPECT_EQ(options.session_name, QStringLiteral("ci"));
   EXPECT_EQ(options.viewport_width, 1280);
   EXPECT_EQ(options.viewport_height, 720);
-  ASSERT_TRUE(options.editor_backend.has_value());
-  EXPECT_EQ(*options.editor_backend, editor_rhi::EditorBackend::Cuda);
+}
+
+// Vulkan is the only backend (#1417): the backend options of older versions are unknown options.
+TEST(HeadlessHostTest, BackendOptionsAreRejected) {
+  for (const QString& option :
+       {QStringLiteral("--editor-backend=vulkan"), QStringLiteral("--batch-backend=vulkan")}) {
+    HeadlessHostOptions options;
+    QString             error;
+    EXPECT_FALSE(ParseHeadlessHostOptions({"--project", "a.alcd", option}, &options, &error));
+    EXPECT_EQ(error, QStringLiteral("unknown option '%1'").arg(option));
+  }
 }
 
 TEST(HeadlessHostTest, ProjectAndCreateTogetherAreRejected) {
@@ -93,6 +101,31 @@ TEST(HeadlessHostTest, ProjectAndCreateTogetherAreRejected) {
   HeadlessHostOptions bad_viewport;
   EXPECT_FALSE(ParseHeadlessHostOptions({"--project", "a.alcd", "--viewport", "wide"},
                                         &bad_viewport, &error));
+}
+
+// #1191: --mount-watcher takes on or off; the watcher is on without the option.
+TEST(HeadlessHostTest, MountWatcherOptionTakesOnOrOff) {
+  QString             error;
+  HeadlessHostOptions defaults;
+  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd"}, &defaults, &error))
+      << error.toStdString();
+  EXPECT_EQ(defaults.mount_watcher, ui::MountWatcherMode::kOn);
+
+  HeadlessHostOptions off;
+  ASSERT_TRUE(
+      ParseHeadlessHostOptions({"--project", "a.alcd", "--mount-watcher", "off"}, &off, &error))
+      << error.toStdString();
+  EXPECT_EQ(off.mount_watcher, ui::MountWatcherMode::kOff);
+
+  HeadlessHostOptions on;
+  ASSERT_TRUE(ParseHeadlessHostOptions({"--project", "a.alcd", "--mount-watcher=on"}, &on, &error))
+      << error.toStdString();
+  EXPECT_EQ(on.mount_watcher, ui::MountWatcherMode::kOn);
+
+  HeadlessHostOptions bad;
+  EXPECT_FALSE(
+      ParseHeadlessHostOptions({"--project", "a.alcd", "--mount-watcher", "no"}, &bad, &error));
+  EXPECT_TRUE(error.contains(QStringLiteral("--mount-watcher"))) << error.toStdString();
 }
 
 TEST(HeadlessHostTest, UnknownOptionExitsWithUsageCode) {

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 
@@ -298,8 +297,7 @@ void LibraryModule::ReloadFolderTree(const std::filesystem::path& preferredFolde
     return;
   }
 
-  folders_->ReloadTree(preferredFolderPath.empty() ? folders_->current_folder_path()
-                                                      : preferredFolderPath);
+  folders_->ReloadTree(preferredFolderPath);
 }
 
 void LibraryModule::ReloadCurrentFolder() { RequestLibraryRefresh(); }

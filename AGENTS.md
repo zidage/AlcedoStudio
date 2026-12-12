@@ -6,7 +6,7 @@ This file provides guidance to AI agents (Kimi, Claude, Codex, etc.) when workin
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features CUDA-accelerated (Windows) and Metal-accelerated (macOS) image processing and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
+**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in C++20. It features Vulkan-accelerated image processing, the only GPU backend (Windows, Linux, and macOS through MoltenVK; see "GPU backends" below), and a DuckDB-backed asset management system ("Sleeve"). The entire UI uses Qt 6 QML / Qt Quick, including the album browser, editor workspace, adjustment panels, and dialogs, with C++ backends and rendering integration.
 
 ## Execution and Product Rules
 
@@ -23,12 +23,62 @@ Do **not** add, restore, or "temporarily" use any fallback, degraded path, silen
 This includes, and is not limited to:
 
 - Lowering decode / render / quality settings to hide slowness (for example changing Interactive `DecodeRes::FULL` to `HALF` so Neural Engine or a slow GPU path does not run)
-- Falling back from Neural Engine / GPU / CUDA to Legacy, CPU, another backend, or a cheaper operator when the requested path fails or looks expensive
+- Falling back from Neural Engine / GPU / Vulkan to Legacy, CPU, another backend, or a cheaper operator when the requested path fails or looks expensive
 - Catch-and-continue that swallows the real error and proceeds on a substitute implementation
 - Preview-only, downsample-only, or "good enough for now" substitutes for a requested full-quality path
 - Retrying a different algorithm, resolution, or backend after a failure without being told to
 
-If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a CUDA **debug** build is not a reason to change product decode or quality policy.
+If the requested path cannot be implemented, **fail with the real error** and state the engineering blocker. Do not ship a weaker product and call it a fix. Performance of a **debug** build is not a reason to change product decode or quality policy.
+
+### GPU backends
+
+Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
+`docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
+Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). The OpenCL, CUDA,
+and Metal compute backends are archived in `alcedo_studio/deprecated/` (#1414, #1415, #1416). The
+Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
+
+- A GPU operator has a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
+  implementation, and do not restore code from `alcedo_studio/deprecated/` into the build.
+- The build has the one backend option `ALCEDO_ENABLE_VULKAN` (ON on each platform). The options
+  `ALCEDO_ENABLE_CUDA`, `ALCEDO_ENABLE_OPENCL`, `ALCEDO_ENABLE_METAL`, and
+  `ALCEDO_BUILD_CUDA_DLLS` and the definitions `HAVE_CUDA`, `HAVE_OPENCL`, and `HAVE_METAL` are
+  removed. `VulkanContext` is a DLL on Windows and a static library elsewhere. The package checks
+  fail when a package holds a file of the archived backends.
+- A start uses Vulkan, the one backend value (#1409, #1417): `EditorBackend` is gone, and
+  `AcceleratorBackendPreference`, `GpuBackendKind`, and the scope `GpuBackend` name Vulkan and an
+  empty value only. No command line option or stored setting selects a backend; the start removes
+  the stored `gpu/acceleratorBackend` of older versions (`RemoveRetiredBackendChoice`). A start
+  that fails (the Vulkan start check, the Vulkan context, the Qt Quick device
+  of the window) reports the real error with the log file and the link to the last release with
+  the CUDA, OpenCL, and Metal backends, and ends with a nonzero exit code; the headless host returns
+  the error record to its caller. No start tries a second backend, and no start override or
+  candidate chain exists. Do not add one.
+- The only authorized render retry: a Vulkan render that fails out of device memory releases the
+  GPU caches of its renderer and runs one more time with the same request (#1301). Its second
+  failure reports the real error.
+- A backend error record opens the backend error dialog (#1299): the error, the log file, a
+  Previous Release button that opens the release page of the last release with the three
+  backends, and Quit. No action of the dialog starts another backend.
+- The Vulkan start check (#1302) runs in a child process before each Vulkan start that has no saved
+  pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 30 s
+  time limit, or a failed test ends the start with the record `start_check_failed`; a failure
+  stores nothing, so the next start runs the check again.
+- No start records a Vulkan session or reads the end of the last one (#1410): a driver crash
+  after a passed start check gives the same start again on Vulkan. The start check and the error
+  record are the reports of a GPU failure. The GUI start and the headless host remove the stored
+  `gpu/vulkanSessionMarker/*` keys of older versions (`RemoveRetiredVulkanSessionKeys`).
+- `AcceleratorBackendPreference::TestDefault` (formerly `Auto`) is not application logic: it is
+  the value of an executor or a service that a test creates without a backend (Vulkan when its
+  context starts). The application always passes the backend of the start. It is to be removed (#488);
+  do not build new code or tests on it. A test that renders a default document (ALDRT) uses
+  `test::kDefaultDocumentRenderBackend` (Vulkan) from `tests/support/default_document_render_backend.hpp`;
+  a test that needs another display transform method renders a document from
+  `test::CreateDefaultPipelineDocumentWithMethod` (`tests/support/default_document_with_method.hpp`).
+- A Vulkan test does not compare its result with another backend or with stored values (user
+  decision 2026-12-06): it checks the size, the finite values, the range, and the invariants of
+  the operation (`tests/edit/runtime/vulkan_pass_test_support.hpp`).
+- Do not open an issue for a defect of the archived CUDA, OpenCL, or Metal backends.
 
 ### Make implementation decisions; do not leave "open decisions"
 
@@ -231,13 +281,34 @@ without making those details clear.
 
 Branch names must describe the feature, fix, refactor, or other engineering purpose of the work.
 Do not include `codex` in a branch name. Use a functional name such as
-`fix/neighbor-operator-ping-pong` or `feature/opencl-program-cache`.
+`fix/neighbor-operator-ping-pong` or `feature/vulkan-pipeline-cache`.
 
 ### Commit and pull request requests
 
 When the user explicitly asks you to commit or to create a pull request, do only that. Do not run
 a build or any test suite as part of the request. Report the verification that already exists,
 and state what was not built or tested.
+
+### Issue links and stacked pull requests
+
+- A pull request that resolves an issue has one line `Closes #<number>` (or `Fixes #<number>`)
+  for each issue. GitHub reads only the closing keywords. `Issue: #<number>`,
+  `Tracking issue: #<number>`, `Part of #<number>`, and `Stacked on #<number>` close nothing.
+- A tracking issue shows its progress through its sub-issues. Do not keep a list of phases with
+  check boxes in its body. A phase pull request does not name the tracking issue with a closing
+  keyword; close the tracking issue after its last sub-issue.
+- Open a pull request from `main` when it does not need the code of another open pull request.
+  Stack only pull requests that depend on each other.
+- Make a dependent chain a GitHub stack: `gh stack init`, `gh stack add`, and `gh stack submit`,
+  or `gh stack link <bottom> ... <top>` for pull requests that are already open. Merge the stack
+  with `gh stack merge <top pull request> --merge --yes`. The pull requests land on `main` in one
+  operation.
+- Do not merge an upper pull request of a chain with `gh pr merge`: it merges into the branch
+  below, not into `main`. Merge a chain that is not a GitHub stack from the bottom up, and set
+  the base of each pull request to `main` before its merge (`gh pr edit <number> --base main`).
+- The workflow `close-merged-issues.yml` runs on each push to `main`. It closes the open issues
+  that the merged pull requests of the pushed commits name with a closing keyword, also when the
+  pull request merged into another branch. It does not read `Issue: #<number>`.
 
 ### Temporary files and local state
 
@@ -262,10 +333,10 @@ reserved for local state and ignored through their nested `.gitignore` files.
 
 ## Build Commands
 
-### Windows (MSVC + CUDA)
+### Windows (MSVC)
 
 **Build time allowance:** Start Windows configure/build/link timeout budgets at **10–20 minutes**
-per invocation (at least 10 minutes; prefer 20 minutes for CUDA builds, broad target sets, or
+per invocation (at least 10 minutes; prefer 20 minutes for broad target sets, or
 relinking the application). Increase the budget for a clean build or when compiler/linker progress
 continues; 20 minutes is a starting allowance, not a hard upper limit. Do not terminate or restart
 a healthy build merely because a short tool wait returned no output. Keep the same process/session
@@ -292,7 +363,7 @@ cmd /c scripts\msvc_env.cmd --install build/release --prefix build/install
 cpack --config build/release/CPackConfig.cmake
 ```
 
-### macOS (Metal)
+### macOS
 
 ```bash
 cmake --preset macos_debug
@@ -374,7 +445,7 @@ These rules come from the Windows development machine. They apply to every agent
 - Use only these presets: `win_debug` and `win_release` on Windows, `macos_debug` and
   `macos_release` on macOS. Each has one fixed build directory (`build/debug`, `build/release`,
   `build/macos-debug`, `build/macos-release`). Build there, and rebuild incrementally.
-- Do not use `win_release_test`, `macos_debug_tests`, `macos_arm_metal_ci`, or a new preset or
+- Do not use `win_release_test`, `macos_debug_tests`, `macos_arm_vulkan_ci`, or a new preset or
   build directory without a good reason (for example, the user asks for it). A new build directory
   builds the whole tree again. On Windows this includes gRPC, about 3000 extra steps.
 - Sanitizer runs use `win_debug_asan` (`build/debug-asan`, MSVC AddressSanitizer) and
@@ -403,9 +474,9 @@ These rules come from the Windows development machine. They apply to every agent
   a whole existing file; it adds unrelated changes. Format new files completely. For existing files,
   format only the changed lines (`git clang-format`), and then review the diff for unrelated
   realignment.
-- Some test targets exist only when a CMake option is on (for example `CudaImageGeometryOpsTest`
-  needs `ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST`). Check the test `CMakeLists.txt` before you
-  name a target on the build command line.
+- Some test targets exist only when a CMake option is on (for example the CI targets need
+  `ALCEDO_BUILD_CI_TESTS`). Check the test `CMakeLists.txt` before you name a target on the build
+  command line.
 
 ### Windows test runtime
 
@@ -429,9 +500,10 @@ The codebase follows a strict layered architecture. Higher layers depend only on
 - **ImagePool**: 3-tier LRU cache (metadata → thumbnail → full-res) coordinating memory across the app
 
 ### Layer 2 — Image Processing Pipeline (`edit/`)
-- **EditPipeline**: Orchestrates ~30 edit operators with CPU / CUDA / Metal execution paths
+- **EditPipeline**: Orchestrates ~30 edit operators; the render runs on the Vulkan backend (`edit/runtime/vulkan/`)
 - **Operators** (`edit/operators/`): One file per operation (exposure, contrast, curves, color temp, LUT, lens calibration, crop/rotate, ACES output, etc.)
-- **GPU kernels**: CUDA sources in `edit/operators/GPU_kernels/cuda/`; Metal shaders in `edit/operators/GPU_kernels/metal_shader/` compiled to `.metallib` at build time
+- **GPU kernels**: Slang sources (`.slang`) compiled to SPIR-V at build time: `edit/runtime/vulkan/shader/`, `decoders/processor/operators/gpu/vulkan_shader/`, `decoders/processor/nn/vulkan_shader/`, `edit/scope/vulkan_shader/`, `edit/runtime/lens/vulkan/shader/`, and `vulkan/shader/` (shared). `VulkanContext` and the shader module registry are in `src/vulkan/`
+- **Archived backends**: the CUDA, OpenCL, and Metal compute backends are in `alcedo_studio/deprecated/` (not built)
 - **EditHistory / Version**: Git-like version tree with unlimited undo/redo and branching
 
 ### Layer 3 — Application Services (`app/`, `include/app/`)
@@ -457,9 +529,9 @@ These façade services are the **only** API surface the UI layer may call. They 
 - **Qt path is hardcoded** in `CMakeLists.txt` (~line 142) to `D:/misc/Qt/6.9.3/msvc2022_64`. Override with `-DCMAKE_PREFIX_PATH`.
 - **Submodules** (`third_party/lensfun`, `third_party/libultrahdr`, `third_party/QuickQanava`) must be initialized before configuring: `git submodule update --init --recursive` for lensfun/libultrahdr, and `git submodule update --init alcedo_studio/src/third_party/QuickQanava` (no nested checkout).
 - **Windows packages** are resolved via vcpkg; macOS via Homebrew.
-- **CUDA** requires Toolkit 12.8 and compute capability ≥ 6.0. CUDA files have their own compile database entry.
 - **SIMD**: The C++ build uses AVX/AVX2 SIMD flags.
-- **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ACES 2.0 with optional CUBE LUT.
+- **32-bit float pipeline**: All internal image processing operates in 32-bit float; output rendering uses ALDRT (the default), ACES 2.0, or Film Print, with optional CUBE LUT.
+- **Vulkan 1.3**: the application needs a Vulkan 1.3 device. On macOS it uses MoltenVK, and Qt Quick shows the Vulkan frames with Metal through metal-cpp. The last release with the CUDA, OpenCL, and Metal backends is the build constant `kLastMultiBackendReleaseUrl` (`alcedo_version.hpp`).
 - **DuckDB ownership rule**: DuckDB connections must be requested from `DBController` at the operation boundary. Storage controllers must not own long-lived `duckdb_connection` / `ConnectionGuard` instances, including `SemanticStorageController`; this keeps connection lifetime, transaction scope, and cross-controller serialization explicit.
 
 ## Skills
@@ -486,13 +558,13 @@ specification, exact module scope, owner boundaries, call chains, tests, and
 completion evidence. Split any phase whose expected diff can exceed 2000 lines.
 
 ### alcedo-msvc-cmake
-Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, CUDA, or `scripts/msvc_env.cmd`, or when an agent would otherwise run bare cmake commands in this repository.
+Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, or `scripts/msvc_env.cmd`, or when an agent would otherwise run bare cmake commands in this repository.
 
 **Workflow:**
 - Run commands from the repository root.
 - Prefer the presets in `CMakePresets.json`: `win_debug` and `win_release`.
 - Do not invoke bare `cmake` directly for configure/build/install when `scripts/msvc_env.cmd` is available.
-- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio, MSVC, and CUDA environment variables are initialized first.
+- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio and MSVC environment variables are initialized first.
 
 **Command Templates:**
 - Configure debug: `cmd /c scripts\msvc_env.cmd --preset win_debug`
@@ -519,20 +591,16 @@ Use when adding or editing Alcedo QML under `alcedo_main` (workspace, editor adj
 - If the wrapper fails before reaching CMake, inspect `scripts/msvc_env.cmd` before changing presets or toolchain arguments.
 
 ### raw-processor-module
-Use when modifying the RAW Processor module in alcedo, shared Metal GPU utilities, or Metal RAW shaders and their CMake wiring.
+Use when modifying the RAW Processor module in alcedo or its Vulkan RAW kernels and their CMake wiring.
 
 **Workflow:**
 - Keep RAW pipeline entrypoint changes in `alcedo_studio/src/decoders/processor/raw_processor.cpp`.
 - Keep RAW GPU operator code under `alcedo_studio/src/decoders/processor/operators/gpu/`.
-- For Metal implementations in the RAW Processor module, place shader sources in `alcedo_studio/src/decoders/processor/operators/gpu/metal_shader/`.
-- When adding or renaming a RAW Processor Metal shader, update `alcedo_studio/src/CMakeLists.txt` so the `.metal` file is compiled to `.air`, linked to `.metallib`, added to `RawProcessorOpMetalShaders`, and exposed to the matching C++ source via `target_compile_definitions(...)`.
-- Keep shared Metal image geometry helpers such as crop, resize, and warp outside `edit/operators/`; place them under `alcedo_studio/src/metal/metal_utils/` with a dedicated utility name such as `geometry_utils`, and keep operators focused on orchestration.
+- A RAW GPU operator has a Vulkan implementation only; the Metal RAW shaders are archived in `alcedo_studio/deprecated/metal_backend/` (#1416).
 
 **Rules:**
-- Match RAW Metal operator behavior to the corresponding CPU or CUDA implementation before changing pipeline flow.
-- Prefer adding dedicated RAW operator entrypoints instead of putting Metal shader dispatch directly into `raw_processor.cpp`.
-- If a RAW Metal operator changes output format or dimensions, update the RAW Processor integration and any RAW-stage tests in the same change.
-- Do not create Metal compute pipelines on every operator invocation. Shared Metal utilities must retrieve immutable pipeline states through `ComputePipelineCache` (or an equivalent centralized cache) so they are safely reused across concurrent command buffers.
+- Prefer adding dedicated RAW operator entrypoints instead of putting GPU dispatch directly into `raw_processor.cpp`.
+- If a RAW operator changes output format or dimensions, update the RAW Processor integration and any RAW-stage tests in the same change.
 
 ### gpt-taste
 Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -164,7 +163,7 @@ class PipelineMgmtService final {
    */
   explicit PipelineMgmtService(
       std::shared_ptr<Storage>     storage_service,
-      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::Auto,
+      AcceleratorBackendPreference accelerator_preference      = AcceleratorBackendPreference::TestDefault,
       std::shared_ptr<const LutResourceResolver> lut_resources = nullptr)
       : storage_(storage_service),
         accelerator_preference_(accelerator_preference),

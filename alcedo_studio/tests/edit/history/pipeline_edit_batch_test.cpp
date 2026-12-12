@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/history/pipeline_edit_batch.hpp"
 
@@ -361,7 +360,7 @@ TEST(PipelineEditBatch, TypedCommitAndChainExpectedSerializedIdentitySurvivesLeg
 /// below were read from the expected-serialized files at `aa604b0a` (G10.3), so a change to
 /// those files alone cannot hide an identity change.
 TEST(PipelineEditBatch, TypedCommitAndChainIdentityUnchangedAfterFormatCut) {
-  EXPECT_EQ(kProjectFileVersion, "0.12.0");
+  EXPECT_EQ(kProjectFileVersion, "0.15.0");
   EXPECT_EQ(kCommitFormatVersion, 5u);
   EXPECT_EQ(kChainFormatVersion, 5u);
   EXPECT_EQ(kPipelineEditBatchFormatVersion, 4u);

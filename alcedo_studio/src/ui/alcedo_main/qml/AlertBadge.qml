@@ -5,11 +5,13 @@ import QtQuick.Layouts
 // Warning and error message (DESIGN.md "Alert badges"): white text on a
 // `alertBadgeFillColor` badge. Every warning or error sentence uses this
 // component instead of plain red text, which is hard to read on dark surfaces.
-// The badge wraps its text and hides itself while the text is empty.
+// The badge wraps its text and hides itself while the text is empty. An error record (#1304)
+// shows its title as the text and its detail as the tooltip.
 Rectangle {
     id: root
 
     property string text: ""
+    property string detail: ""
 
     visible: text.length > 0
     implicitWidth: label.implicitWidth + label.anchors.leftMargin + label.anchors.rightMargin
@@ -20,6 +22,14 @@ Rectangle {
 
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text
+
+    HoverHandler {
+        id: detailHover
+    }
+
+    ToolTip.visible: detailHover.hovered && root.detail.length > 0
+    ToolTip.text: root.detail
+    ToolTip.delay: 500
 
     Label {
         id: label

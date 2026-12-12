@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/export_queue.hpp"
 
@@ -162,7 +161,7 @@ void ExportQueue::ApplyExportState(quint64 run_id, const QVariantMap& statuses) 
         return false;
       }
       const QString status = statuses.value(StatusKey(entry)).toString();
-      return status == QStringLiteral("succeeded") || status == QStringLiteral("failed");
+      return status == QStringLiteral("succeeded");
     });
     changed = changed || erased > 0;
   }

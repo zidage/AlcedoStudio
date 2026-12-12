@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise parameter of the Develop node: JSON, validation, and dirty group
 // (ai_denoise_integration_plan.md, DN5).

@@ -56,7 +56,7 @@ a paragraph of stacked sentences.
 Group work by module. Grain: finer than `editor` / `ui` / `pipeline`, coarser
 than a file path. Examples of the right grain: pending-input queue, session
 consume, static plan cache, plan executor, grade executor, local-tone
-executor, CUDA develop encode, texture pool, preview-performance diagnostics.
+executor, Vulkan develop encode, texture pool, preview-performance diagnostics.
 
 For each module write:
 
@@ -74,6 +74,14 @@ If the plan requires measured numbers, write those numbers.
 
 Then list every executed test. After each test name, write one sentence that
 states the behavior the test checks.
+
+## Issue lines
+
+After Verification, without a heading, write one `Closes #<number>` line for
+each issue that the pull request resolves. `Issue: #<number>` and
+`Tracking issue: #<number>` close nothing (AGENTS.md, "Issue links and stacked
+pull requests"). A stacked pull request also names the pull request below it in
+Why or Changes.
 
 ## Forbidden text
 

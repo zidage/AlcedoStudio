@@ -29,15 +29,13 @@ option(ALCEDO_BUILD_CORE_TESTS "Enable small core/unit test category targets." O
 option(ALCEDO_BUILD_IMAGE_TESTS "Enable image and ImageBuffer test category targets." ON)
 option(ALCEDO_BUILD_IO_TESTS "Enable IO/export/metadata test category targets." ON)
 option(ALCEDO_BUILD_RAW_TESTS "Enable RAW decode/processor test category targets." ON)
-option(ALCEDO_BUILD_GPU_TESTS "Enable CUDA/Metal GPU test category targets." ON)
+option(ALCEDO_BUILD_GPU_TESTS "Enable GPU backend test category targets." ON)
 option(ALCEDO_BUILD_EDIT_TESTS "Enable edit operator and pipeline test category targets." ON)
 option(ALCEDO_BUILD_UI_TESTS "Enable Qt/UI test category targets." ON)
 option(ALCEDO_BUILD_APP_TESTS "Enable application service test category targets." ON)
 option(ALCEDO_BUILD_STORAGE_TESTS "Enable storage/Sleeve test category targets." ON)
 option(ALCEDO_BUILD_DEMO_TARGETS "Enable GUI/demo target category targets." OFF)
-option(ALCEDO_BUILD_CI_TESTS "Enable zero-extra-cost GitHub CI test targets." OFF)
-option(ALCEDO_ENABLE_CUDA_IMAGE_GEOMETRY_OPS_TEST
-       "Enable CudaImageGeometryOpsTest discovery and execution." ON)
+option(ALCEDO_BUILD_CI_TESTS "Enable the GitHub CI test targets (ci_core, ci_raw, ci_vulkan, ci_automation)." OFF)
 
 add_custom_target(alcedo_tests_all)
 add_custom_target(alcedo_tests_core)
@@ -52,17 +50,16 @@ add_custom_target(alcedo_tests_storage)
 add_custom_target(alcedo_tests_demos)
 add_custom_target(alcedo_tests_ci_core)
 add_custom_target(alcedo_tests_ci_raw)
-add_custom_target(alcedo_tests_ci_metal)
+add_custom_target(alcedo_tests_ci_vulkan)
 add_custom_target(alcedo_tests_ci_automation)
 
 include("${ALCEDO_TEST_ROOT}/cmake/AlcedoTestRegistration.cmake")
 
-# Shared main() of the in-process Qt tests. It starts the Exiv2 XMP toolkit before any import or
-# thumbnail worker reads metadata, as the GUI and headless hosts do, then creates the
-# QCoreApplication. Test targets link this library instead of compiling ui/ui_test_main.cpp.
+# Shared main() of the in-process Qt tests. It creates the QCoreApplication. Test targets link this
+# library instead of compiling ui/ui_test_main.cpp.
 add_library(AlcedoInProcessTestMain OBJECT ${ALCEDO_TEST_ROOT}/ui/ui_test_main.cpp)
 target_include_directories(AlcedoInProcessTestMain PRIVATE ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(AlcedoInProcessTestMain PUBLIC Exiv2 GTest::gtest Qt6::Core)
+target_link_libraries(AlcedoInProcessTestMain PUBLIC GTest::gtest Qt6::Core)
 
 # Storage invariant check (#805): the rules that the rows of a project database keep after any
 # sequence of production writes. Tests that write through production paths link this library and
@@ -86,7 +83,7 @@ add_subdirectory(ai_denoise)
 add_subdirectory(io)
 add_subdirectory(image)
 add_subdirectory(edit)
-add_subdirectory(cuda)
+add_subdirectory(vulkan)
 add_subdirectory(ci)
 add_subdirectory(app)
 add_subdirectory(automation)
@@ -108,3 +105,4 @@ add_test(NAME PackagedNoticeSourcesContainQuickQanavaAndBezierClauses
 set_tests_properties(PackagedNoticeSourcesContainQuickQanavaAndBezierClauses PROPERTIES
     LABELS "quickqanava;legal_notices"
 )
+

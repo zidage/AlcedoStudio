@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Mounted Folder Plan, MF4 (#986) and MF8 (#990): MountService creates, scans, adopts, relocates,
 // and removes mounts, and locates and removes missing photos, on real temporary directories and a
@@ -17,7 +16,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -38,6 +36,7 @@
 #include "support/storage_invariants.hpp"
 #include "support/test_temp_directory.hpp"
 #include "type/mount_records.hpp"
+#include "type/source_file_record.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
@@ -104,7 +103,6 @@ class MountServiceTest : public ::testing::Test {
 
   void                                 SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";
     stdfs::create_directories(temp_dir_ / "disk");

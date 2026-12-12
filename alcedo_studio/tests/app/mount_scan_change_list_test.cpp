@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // MF3 of the Mounted Folder Plan: BuildMountScanChangeList compares the records of one mount
 // with a listing. Each test compares the complete change list with the expected list, and each
@@ -19,6 +18,7 @@
 
 #include "type/hash_type.hpp"
 #include "type/mount_records.hpp"
+#include "type/source_file_record.hpp"
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/source_file_fingerprint.hpp"
 

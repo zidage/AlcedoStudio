@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 
@@ -16,6 +15,7 @@
 #include "ui/editor_rhi/ai_mask_input_overlay_item.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 namespace alcedo::editor_rhi {
 namespace {
@@ -61,6 +61,13 @@ EditorInteractionController::EditorInteractionController(QObject* parent) : QObj
     emitViewChange(zoom() > 1.0f + 1.0e-4f ? ViewChangeKind::DetailRefresh
                                            : ViewChangeKind::ZoomPan);
   });
+
+  // Every change of the view, the metrics, the render reference, or the presentation mode emits
+  // one of these two.
+  connect(this, &EditorInteractionController::viewChanged, this,
+          &EditorInteractionController::updateVisibleImageRect);
+  connect(this, &EditorInteractionController::viewStateChanged, this,
+          &EditorInteractionController::updateVisibleImageRect);
 }
 
 auto EditorInteractionController::zoom() const -> float {
@@ -565,6 +572,48 @@ void EditorInteractionController::zoomToActualPixels() {
                                                : ViewChangeKind::ZoomPan);
 }
 
+void EditorInteractionController::centerOnImagePoint(qreal u, qreal v) {
+  const auto image = interactionImageInfo();
+  if (!interaction_enabled_ || viewLockedToFit() || image.image_width <= 0 ||
+      image.image_height <= 0) {
+    return;
+  }
+  const float     current = zoom();
+  const QVector2D pan     = ViewportMapper::ClampPanForZoom(
+      widgetInfo(), image, current,
+      ViewportMapper::PanCenteringImageUv(QPointF(u, v), widgetInfo(), image, current),
+      kMinInteractiveZoom, maxZoomField());
+  applyNavigatorView(current, pan);
+}
+
+void EditorInteractionController::zoomAtImagePoint(qreal u, qreal v, int angleDeltaY) {
+  const auto image = interactionImageInfo();
+  if (!interaction_enabled_ || viewLockedToFit() || angleDeltaY == 0 || image.image_width <= 0 ||
+      image.image_height <= 0) {
+    return;
+  }
+  const auto    view   = viewer_state_.GetViewTransform();
+  const float   target = std::clamp(view.zoom * std::pow(ViewTransformController::kWheelZoomStep,
+                                                         static_cast<float>(angleDeltaY) / 120.0f),
+                                    kMinInteractiveZoom, maxZoomField());
+  const QPointF uv(std::clamp(u, 0.0, 1.0), std::clamp(v, 0.0, 1.0));
+  const auto    anchor =
+      ViewportMapper::ImageUvToWidgetPoint(uv, widgetInfo(), image, view.zoom, view.pan);
+  const bool on_screen = anchor.has_value() && anchor->x() >= 0.0 &&
+                         anchor->x() <= widget_info_.widget_width && anchor->y() >= 0.0 &&
+                         anchor->y() <= widget_info_.widget_height;
+  QVector2D pan = on_screen
+                      ? ViewportMapper::ComputeAnchoredPan(*anchor, widgetInfo(), image, view.zoom,
+                                                           view.pan, target, view.pan)
+                      : ViewportMapper::PanCenteringImageUv(uv, widgetInfo(), image, target);
+  pan = ViewportMapper::ClampPanForZoom(widgetInfo(), image, target, pan, kMinInteractiveZoom,
+                                        maxZoomField());
+  if (target <= kMinInteractiveZoom + 1.0e-4f) {
+    pan = QVector2D(0.0f, 0.0f);
+  }
+  applyNavigatorView(target, pan);
+}
+
 void EditorInteractionController::resetCropToFull() {
   setCropRectNormalized(QRectF(0.0, 0.0, 1.0, 1.0));
   setCropRotationDegrees(0.0f);
@@ -713,7 +762,16 @@ void EditorInteractionController::applyViewStateToViewport(QObject* viewportItem
   // Always refresh the region cache before hand-off so DirectFrameSink ROI requests
   // match the controller after zoom/pan/resize.
   updateViewportRenderRegionCache();
-  item->setViewState(viewerViewState());
+  const auto state = viewerViewState();
+  item->setViewState(state);
+  // Photo slot 1 (side B of a comparison, #1326 step 3) shows the part of the source that slot 0
+  // shows. Before slot 1 presented a frame there is nothing to map.
+  const auto& slot_1_geometry = item->presentedFrameGeometry(1);
+  if (!slot_1_geometry.render_extent.Empty()) {
+    item->setPhotoSlotViewState(
+        1, MapPhotoSlotViewState(state, item->presentedFrameGeometry(0), slot_1_geometry,
+                                 widget_info_));
+  }
 }
 
 void EditorInteractionController::applyViewTransformForTest(float next_zoom, float pan_x,
@@ -933,6 +991,40 @@ void EditorInteractionController::emitViewChange(ViewChangeKind kind) {
     return;
   }
   emit viewChangeReported(static_cast<int>(kind));
+}
+
+void EditorInteractionController::applyNavigatorView(float next_zoom, const QVector2D& pan) {
+  const auto before = viewer_state_.GetViewTransform();
+  if (std::abs(before.zoom - next_zoom) <= 1.0e-5f &&
+      (before.pan - pan).lengthSquared() <= 1.0e-10f) {
+    return;
+  }
+  // Keep a pending settle timer: the routing below restarts it for a zoomed view.
+  interruptZoomAnimation();
+  viewer_state_.SetViewTransform(next_zoom, pan);
+  ViewTransformResult result;
+  result.request_repaint = true;
+  if (std::abs(before.zoom - next_zoom) > 1.0e-5f) {
+    result.emitted_zoom = next_zoom;
+  }
+  applyViewTransformResult(result);
+}
+
+void EditorInteractionController::updateVisibleImageRect() {
+  QRectF next;
+  if (presentation_mode_ == FramePresentationMode::RoiFrame) {
+    next = detail_roi_uv_;
+  } else {
+    const auto view = viewer_state_.GetViewTransform();
+    next = ViewportMapper::ComputeVisibleImageUvRect(widgetInfo(), interactionImageInfo(),
+                                                     view.zoom, view.pan)
+               .value_or(QRectF());
+  }
+  if (next == visible_image_rect_) {
+    return;
+  }
+  visible_image_rect_ = next;
+  emit visibleImageRectChanged();
 }
 
 void EditorInteractionController::updateViewportRenderRegionCache() {

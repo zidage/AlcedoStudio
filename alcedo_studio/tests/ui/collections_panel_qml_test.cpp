@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file collections_panel_qml_test.cpp
 /// @brief Collections sidebar tree, image-menu "Add to" sub-menu (issue #732), and the Import

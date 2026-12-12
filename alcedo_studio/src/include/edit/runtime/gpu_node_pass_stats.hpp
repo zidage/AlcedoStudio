@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -32,6 +31,9 @@ struct GpuNodePassStats {
   /// Grade passes that recorded the histogram of their curve input (issue #888). A render without
   /// a CurveInputHistogramRequest records none.
   std::uint64_t         curve_input_histogram_execute = 0;
+  /// Pipeline point samples recorded (issue #1457). A render without a
+  /// PipelinePointSampleRequest records none.
+  std::uint64_t         pipeline_point_sample_execute = 0;
   std::uint64_t diffusion_filter_execute = 0;
   std::uint64_t diffusion_filter_skip    = 0;
   /// Active diffusion encodes that sampled the published full-frame scatter image.

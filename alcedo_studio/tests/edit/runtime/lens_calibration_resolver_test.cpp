@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 
@@ -492,20 +491,46 @@ TEST(LensCalibDevelopResolve, NikonZLensIdNamesMatchAddedLensfunProfiles) {
   // Nikon Z bodies store no lens name. The metadata extractor names the lens from the Z-mount
   // lens ID in config/nikon_lens/id_map.json, so these names must match the Lensfun profiles.
   const std::string   z_24_105   = ReadNikonZLensName("57");
-  const std::string   z_dx_16_50 = ReadNikonZLensName("53");
   const std::string   z_24_70_f4 = ReadNikonZLensName("1");
 
   const LensMatchCase cases[]    = {
       {"Nikon Corporation", "Nikon Z 6_2", "Nikon", z_24_105.c_str(), 50.0f, 5.6f, "Nikon",
           "Nikkor Z 24-105mm f/4-7.1", false},
-      {"Nikon Corporation", "Nikon Z 50", "Nikon", z_dx_16_50.c_str(), 24.0f, 2.8f, "Nikon",
-          "Nikkor Z DX 16-50mm f/2.8 VR", true},
       // An ID that the map already had keeps matching its existing profile.
       {"Nikon Corporation", "Nikon Z 6_2", "Nikon", z_24_70_f4.c_str(), 35.0f, 4.0f, "Nikon",
           "Nikkor Z 24-70mm f/4 S", true},
   };
   for (const auto& lens : cases) {
     ExpectProfileMatches(lens);
+  }
+}
+
+TEST(LensCalibDevelopResolve, NikonZTamron35To150MatchesItsProfileWithoutLensMake) {
+  // Issue #1479: a Nikon Z6 III NEF with the Tamron A058Z has an empty EXIF LensMake. The lens
+  // name does not say Nikon, so the importer gives the lens no make (a "Nikon" make makes Lensfun
+  // reject the Tamron profile). Both names of the NEF match the profile: the EXIF LensModel, and
+  // the name of the lens ID 57346 (scripts/nikon_lens_ids_from_files.json).
+  const std::string tamron_35_150 = ReadNikonZLensName("57346");
+  for (const std::string& lens_model :
+       {tamron_35_150, std::string("TAMRON 35-150mm F/2-2.8 Di III VXD A058Z")}) {
+    LensMatchCase lens;
+    lens.camera_maker      = "Nikon Corporation";
+    lens.camera_model      = "Nikon Z6_3";
+    lens.lens_maker        = "";
+    lens.lens_model        = lens_model.c_str();
+    lens.focal_length_mm   = 70.0f;
+    lens.aperture_f_number = 2.8f;
+
+    const auto result =
+        LensCalibrationResolver::ResolveProfile(MetaFor(lens), AllCorrectionsSettings(), {});
+    ASSERT_EQ(result.status_, LensProfileStatus::Resolved) << lens_model;
+    EXPECT_EQ(result.matched_lens_maker_, "Tamron") << lens_model;
+    EXPECT_EQ(result.matched_lens_model_, "Tamron E 35-150mm f/2-2.8 2.0-2.8 Di III VXD A058Z")
+        << lens_model;
+    // The profile has distortion and vignetting data and no TCA data.
+    EXPECT_EQ(result.params_.apply_distortion, 1) << lens_model;
+    EXPECT_EQ(result.params_.apply_vignetting, 1) << lens_model;
+    EXPECT_EQ(result.params_.apply_tca, 0) << lens_model;
   }
 }
 

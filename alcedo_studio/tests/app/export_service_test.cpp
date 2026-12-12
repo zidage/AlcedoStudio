@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/export_service.hpp"
 
@@ -9,7 +8,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -29,6 +27,7 @@
 #include <ultrahdr_api.h>
 #endif
 
+#include "../support/default_document_render_backend.hpp"
 #include "app/import_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
@@ -38,12 +37,12 @@
 #include "io/image/export_color_profile_config.hpp"
 #include "io/image/export_icc_profile_resolver.hpp"
 #include "io/image/image_writer.hpp"
+#include "support/storage_invariants.hpp"
+#include "support/test_temp_directory.hpp"
 #include "type/supported_file_type.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 #include "utils/string/convert.hpp"
-#include "support/storage_invariants.hpp"
-#include "support/test_temp_directory.hpp"
 
 namespace alcedo {
 namespace {
@@ -154,6 +153,20 @@ auto ReadFileBytes(const std::filesystem::path& path) -> std::vector<uint8_t> {
   return std::vector<uint8_t>(std::istreambuf_iterator<char>(input),
                               std::istreambuf_iterator<char>());
 }
+
+/// ICC profile that OpenImageIO reads from the image file @p path; empty when it has none.
+auto ReadIccProfileWithOiio(const std::filesystem::path& path) -> std::vector<uint8_t> {
+  auto input = OIIO::ImageInput::open(path.string());
+  if (!input) {
+    return {};
+  }
+  const OIIO::ParamValue* profile = input->spec().find_attribute("ICCProfile");
+  if (profile == nullptr || profile->datasize() == 0) {
+    return {};
+  }
+  const auto* bytes = static_cast<const uint8_t*>(profile->data());
+  return {bytes, bytes + profile->datasize()};
+}
 }  // namespace
 
 class ExportServiceTests : public ::testing::Test {
@@ -169,7 +182,6 @@ class ExportServiceTests : public ::testing::Test {
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";
@@ -225,7 +237,8 @@ TEST_F(ExportServiceTests, ExportOneImage_WritesReadableFile) {
     ProjectService project(db_path_, meta_path_);
     auto           sleeve_service   = project.GetSleeveService();
     auto           image_pool       = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
     auto              paths = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -322,7 +335,8 @@ TEST_F(ExportServiceTests, DISABLED_ExportHdrJpeg_WritesUltraHdrFile) {
     ProjectService project(db_path_, meta_path_);
     auto           sleeve_service   = project.GetSleeveService();
     auto           image_pool       = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
     auto              paths = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -418,7 +432,8 @@ TEST_F(ExportServiceTests, DISABLED_BatchExport_LimitedCount_WritesReadableFiles
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
 
@@ -498,7 +513,8 @@ TEST_F(ExportServiceTests, DISABLED_Manual_KeepExportFiles) {
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              paths = CollectSupportedBatchImportImages(/*max_count=*/2);
@@ -566,12 +582,45 @@ TEST_F(ExportServiceTests, DISABLED_Manual_KeepExportFiles) {
   std::cout << "[Manual Export] Kept export outputs under: " << export_dir_.string() << std::endl;
 }
 
+// #1304: the record of a failed export task. A missing source is a photo record; a Vulkan or AI
+// Denoise text keeps its category; another text is a write failure in the output stages and an
+// export failure in the others. The detail is the task message.
+TEST(ExportErrorRecordTest, CategoryFollowsTheSourceTheKnownTextAndTheStage) {
+  const ErrorRecord missing =
+      ExportErrorRecord(true, "load-source", "ExportService: the source file a.arw does not exist");
+  EXPECT_EQ(missing.category, ErrorCategory::SourceFileMissing);
+  EXPECT_EQ(missing.scope, ErrorScope::Photo);
+  EXPECT_EQ(missing.detail, "ExportService: the source file a.arw does not exist");
+
+  EXPECT_EQ(ExportErrorRecord(false, "render", "vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)")
+                .category,
+            ErrorCategory::DeviceLost);
+  EXPECT_EQ(ExportErrorRecord(false, "render",
+                              "AI Denoise error (model_not_installed): the model is not installed")
+                .category,
+            ErrorCategory::AiDenoiseModelNotInstalled);
+
+  for (const char* stage : {"prepare-output", "encode", "verify", "commit"}) {
+    const ErrorRecord write =
+        ExportErrorRecord(false, stage, "ExportService: output file already exists");
+    EXPECT_EQ(write.category, ErrorCategory::FileWriteFailed) << stage;
+    EXPECT_EQ(write.scope, ErrorScope::Function) << stage;
+    EXPECT_TRUE(write.retry_possible) << stage;
+  }
+  for (const char* stage : {"prepare-name", "prepare-recipe", "render", ""}) {
+    EXPECT_EQ(ExportErrorRecord(false, stage, "Unknown export error").category,
+              ErrorCategory::ExportFailed)
+        << stage;
+  }
+}
+
 // Enqueue needs a recipe and a committed history; an explicit output color that is not valid is
 // refused. A refused task is not queued.
 TEST_F(ExportServiceTests, EnqueueRefusesTasksThatCannotResolveTheirCommittedState) {
   ProjectService project(db_path_, meta_path_);
   ExportService  export_service(project.GetSleeveService(), project.GetImagePoolService(),
-                                std::make_shared<PipelineMgmtService>(project.GetStorage()));
+                                std::make_shared<PipelineMgmtService>(
+                                   project.GetStorage(), test::kDefaultDocumentRenderBackend));
   ExportTask     task;
   task.sleeve_id_       = 987654;
   task.options_.format_ = ImageFormatType::JPEG;
@@ -596,7 +645,8 @@ TEST_F(ExportServiceTests, MissingPhotosFailAloneAndTheRunExportsTheOtherPhotos)
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   const auto        fixtures = CollectSupportedBatchImportImages(/*max_count=*/1);
@@ -749,22 +799,15 @@ TEST_F(ExportServiceTests, ReexportedRasterUsesExportProfileNotSourceIcc) {
   std::filesystem::copy_file(
       std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / "prophoto_icc_16bit.tif", source_path,
       std::filesystem::copy_options::overwrite_existing);
-  auto read_icc = [](const std::filesystem::path& path) {
-    auto image = Exiv2::ImageFactory::open(path.string());
-    image->readMetadata();
-    if (!image->iccProfileDefined() || image->iccProfile().empty()) {
-      return std::vector<uint8_t>{};
-    }
-    const auto& profile = image->iccProfile();
-    return std::vector<uint8_t>(profile.c_data(), profile.c_data() + profile.size());
-  };
+  auto read_icc = [](const std::filesystem::path& path) { return ReadIccProfileWithOiio(path); };
   const auto source_icc = read_icc(source_path);
   ASSERT_FALSE(source_icc.empty());
 
   ProjectService    project(db_path_, meta_path_);
   auto              sleeve_service   = project.GetSleeveService();
   auto              image_pool       = project.GetImagePoolService();
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              import_job = std::make_shared<ImportJob>();
   std::promise<ImportResult> import_done;
@@ -819,7 +862,8 @@ TEST_F(ExportServiceTests, ExportPixelsAndIccUseTheSameRecipeColorConfiguration)
   ProjectService project(db_path_, meta_path_);
   auto           sleeve_service   = project.GetSleeveService();
   auto           image_pool       = project.GetImagePoolService();
-  auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(sleeve_service, image_pool, pipeline_service);
   auto              import_job = std::make_shared<ImportJob>();
   std::promise<ImportResult> import_done;
@@ -881,18 +925,7 @@ TEST_F(ExportServiceTests, ExportPixelsAndIccUseTheSameRecipeColorConfiguration)
 
   const auto rec709_icc = ExportIccProfileResolver::ResolveIccProfileBytes(rec709);
   const auto p3_icc     = ExportIccProfileResolver::ResolveIccProfileBytes(p3);
-  auto       read_icc   = [](const std::filesystem::path& path) {
-    auto image = Exiv2::ImageFactory::open(path.string());
-    image->readMetadata();
-    if (!image->iccProfileDefined()) {
-      return std::vector<uint8_t>{};
-    }
-    const auto& profile = image->iccProfile();
-    if (profile.empty()) {
-      return std::vector<uint8_t>{};
-    }
-    return std::vector<uint8_t>(profile.c_data(), profile.c_data() + profile.size());
-  };
+  auto read_icc = [](const std::filesystem::path& path) { return ReadIccProfileWithOiio(path); };
   EXPECT_FALSE(rec709_icc.empty());
   EXPECT_FALSE(p3_icc.empty());
   EXPECT_EQ(read_icc(rec709_path), rec709_icc);

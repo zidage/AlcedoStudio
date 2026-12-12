@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Builders of the AI Denoise loader tests (integration plan, DN6): a Bayer CFA input with LibRaw
 // levels, a camera matrix, a platform with a test session whose output is known, and a model
@@ -29,6 +28,7 @@
 #include <thread>
 #include <vector>
 
+#include "../support/default_document_with_method.hpp"
 #include "decoders/processor/nn/utnet2_specs.hpp"
 #include "decoders/processor/nn/utnet2_tile_loop.hpp"
 #include "edit/graph/develop_color_transform.hpp"
@@ -49,7 +49,7 @@ inline auto ImportedXyzToCamera(const std::filesystem::path& path) -> std::array
   if (!image.HasRawColorContext()) {
     throw std::runtime_error("no RAW colour context in " + path.string());
   }
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   BindImportedCameraProfile(document, image.GetRawColorContext());
   const auto resolved = ResolveDevelopXyzToCameraD65(document.Develop()->Params().Params());
   if (!resolved.ok) {

@@ -304,6 +304,12 @@ if(NOT EXISTS "${PUERHLAB_ULTRAHDR_SOURCE_DIR}/CMakeLists.txt")
         "and re-configure.")
 endif()
 
+# Resolve shared libjpeg before libultrahdr narrows its search to static archives.
+# Linux development packages can provide only the shared library.
+if(UNIX AND NOT APPLE)
+    find_package(JPEG REQUIRED)
+endif()
+
 set(UHDR_BUILD_EXAMPLES OFF CACHE BOOL "Disable libultrahdr examples" FORCE)
 set(UHDR_BUILD_TESTS OFF CACHE BOOL "Disable libultrahdr tests" FORCE)
 set(UHDR_BUILD_BENCHMARK OFF CACHE BOOL "Disable libultrahdr benchmarks" FORCE)
@@ -325,6 +331,13 @@ if(EXISTS "${PUERHLAB_ULTRAHDR_IMAGE_IO_HEADER}")
         "${PUERHLAB_ULTRAHDR_SOURCE_DIR}"
         "${CMAKE_BINARY_DIR}/third_party/libultrahdr"
     )
+
+    # The pinned UltraHDR headers use uint8_t without including its defining
+    # header. GCC 16 no longer supplies it through unrelated STL headers.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(core PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include>"
+                                            "$<$<COMPILE_LANGUAGE:CXX>:cstdint>")
+    endif()
 
     if(TARGET uhdr)
         add_library(puerhlab_ultrahdr INTERFACE)
@@ -498,10 +511,35 @@ else()
             "(ALCEDO_PACKAGE_INSTALL_COMPONENT) assumes first-party rules use 'Unspecified'.")
     endif()
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "AlcedoGrpcDevelopment")
+    # gRPC, protobuf, Abseil, BoringSSL, c-ares, RE2, and zlib are about 3000 translation units.
+    # Two settings of the root scope reach them through add_subdirectory and make them build again
+    # for changes that are not theirs:
+    # - Qt AUTOMOC/AUTOUIC/AUTORCC: each autogen step depends on the CMake files of its target, and
+    #   c-ares writes Makefile.inc.cmake at each configure. A configure then reran the autogen of
+    #   cares and relinked every executable that links gRPC. gRPC has no Qt code.
+    # - The compile definitions of Alcedo (HAVE_<backend>, ALCEDO_*, TEST_*, CONFIG_PATH): a changed
+    #   backend option or test resource folder recompiled all of gRPC.
+    # Both are off while the subdirectory is added; a subdirectory copies them at that point.
+    foreach(_puerhlab_auto IN ITEMS AUTOMOC AUTOUIC AUTORCC)
+        set(_puerhlab_saved_${_puerhlab_auto} "${CMAKE_${_puerhlab_auto}}")
+        set(CMAKE_${_puerhlab_auto} OFF)
+    endforeach()
+    get_directory_property(_puerhlab_saved_definitions COMPILE_DEFINITIONS)
+    set(_puerhlab_grpc_definitions ${_puerhlab_saved_definitions})
+    list(FILTER _puerhlab_grpc_definitions EXCLUDE REGEX "^(HAVE_|ALCEDO_|TEST_|CONFIG_PATH=)")
+    set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${_puerhlab_grpc_definitions}")
     add_subdirectory(
         "${PUERHLAB_GRPC_SOURCE_DIR}"
         "${CMAKE_BINARY_DIR}/third_party/grpc"
     )
+    set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${_puerhlab_saved_definitions}")
+    foreach(_puerhlab_auto IN ITEMS AUTOMOC AUTOUIC AUTORCC)
+        set(CMAKE_${_puerhlab_auto} "${_puerhlab_saved_${_puerhlab_auto}}")
+        unset(_puerhlab_saved_${_puerhlab_auto})
+    endforeach()
+    unset(_puerhlab_auto)
+    unset(_puerhlab_grpc_definitions)
+    unset(_puerhlab_saved_definitions)
     set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "Unspecified")
 
     if(MSVC)
@@ -563,7 +601,8 @@ set(PUERHLAB_METALCPP_HELPER_INCLUDE_DIR
     CACHE INTERNAL
     "Header directory for project-local metal-cpp wrapper headers.")
 
-if(NOT EXISTS "${PUERHLAB_METALCPP_SOURCE_DIR}/Metal/Metal.hpp")
+# Every macOS build uses metal-cpp: the thread pool and the Metal display of the Vulkan editor.
+if(APPLE AND NOT EXISTS "${PUERHLAB_METALCPP_SOURCE_DIR}/Metal/Metal.hpp")
     message(FATAL_ERROR
         "Bundled metal-cpp source was not found at ${PUERHLAB_METALCPP_SOURCE_DIR}. "
         "Run `git submodule update --init --recursive pu-erh_lab/src/third_party/metal-cpp` and re-configure.")
@@ -574,10 +613,10 @@ target_include_directories(puerhlab_metal_cpp
     INTERFACE
         "${PUERHLAB_METALCPP_HELPER_INCLUDE_DIR}"
 )
-target_include_directories(puerhlab_metal_cpp
-    SYSTEM INTERFACE
-        "${PUERHLAB_METALCPP_SOURCE_DIR}"
-)
+if(EXISTS "${PUERHLAB_METALCPP_SOURCE_DIR}/Metal/Metal.hpp")
+    target_include_directories(puerhlab_metal_cpp SYSTEM INTERFACE
+        "${PUERHLAB_METALCPP_SOURCE_DIR}")
+endif()
 target_compile_features(puerhlab_metal_cpp INTERFACE cxx_std_20)
 
 if(APPLE)

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Search recall and precision table for the library fuzzy search, plus the local Nikon
 // folder import-and-recall test (library_search_and_project_size_plan.md, Phase S0).
@@ -15,7 +14,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <format>
 #include <future>
@@ -775,7 +773,6 @@ TEST_F(LibrarySearchRecallTest, DISABLED_NikonFolderImportsRawOnlyAndSearchFinds
   if (!std::filesystem::exists(fixture_dir)) {
     GTEST_SKIP() << "Local Nikon fixture folder is missing: " << fixture_dir.string();
   }
-  Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
   const auto paths = CollectAllRegularFiles(fixture_dir);
   ASSERT_EQ(paths.size(), 45u) << "The fixture folder must hold 38 RAW and 7 non-RAW files";

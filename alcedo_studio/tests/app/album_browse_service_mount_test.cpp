@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The album operations on a mounted folder (mounted_folder_plan.md, MF5): the refusal of
 // SleeveServiceImpl reaches the caller as a named result, and the project stays unchanged.
@@ -20,6 +19,7 @@
 #include "storage/store/mount/mount_store.hpp"
 #include "support/test_temp_directory.hpp"
 #include "type/mount_records.hpp"
+#include "type/source_file_record.hpp"
 #include "utils/clock/time_provider.hpp"
 
 namespace alcedo {
@@ -130,14 +130,39 @@ TEST_F(AlbumBrowseServiceMountTest, LinkAndFolderEditsOfAMountedFolderReturnTheN
             AlbumFolderEditStatus::StructureIsReadOnly);
   EXPECT_EQ(Browse().MoveFolder(L"/Album", L"/Trip").status_,
             AlbumFolderEditStatus::StructureIsReadOnly);
-  EXPECT_THROW((void)Browse().CreateFolder(L"/Trip", L"New"), SleeveOperationError);
-  EXPECT_THROW((void)Browse().DeleteFolder(L"/Trip"), SleeveOperationError);
+  EXPECT_EQ(Browse().CreateFolder(L"/Trip", L"New").status_,
+            AlbumFolderEditStatus::StructureIsReadOnly);
+  EXPECT_EQ(Browse().DeleteFolder(L"/Trip").status_, AlbumFolderEditStatus::StructureIsReadOnly);
 
   // The mounted photo links into an ordinary album (D8).
   const auto into_album = Browse().LinkFilesToFolder({mounted_file_id_}, album_id_);
   EXPECT_FALSE(into_album.refusal_.has_value());
   EXPECT_EQ(EntryIds(L"/Album"), std::vector<sl_element_id_t>{mounted_file_id_});
   EXPECT_EQ(EntryIds(L"/Trip"), std::vector<sl_element_id_t>{mounted_file_id_});
+}
+
+// Sleeve Node Cache Plan SN3: the folder tree read gives each folder its mount, before and after
+// the project opens again from its files.
+TEST_F(AlbumBrowseServiceMountTest, FolderTreeGivesEachFolderItsMountAfterReopen) {
+  const auto expect_tree = [this](const char* when) {
+    const auto tree = Browse().ListFolderTree();
+    ASSERT_EQ(tree.size(), 2u) << when;
+    EXPECT_EQ(tree[0].folder_path_.generic_wstring(), L"/Album") << when;
+    EXPECT_EQ(tree[0].folder_id_, album_id_) << when;
+    EXPECT_EQ(tree[0].mount_id_, std::nullopt) << when;
+    EXPECT_EQ(tree[1].folder_path_.generic_wstring(), L"/Trip") << when;
+    EXPECT_EQ(tree[1].folder_id_, mount_root_id_) << when;
+    EXPECT_EQ(tree[1].mount_id_, std::optional<mount_id_t>{kMount}) << when;
+  };
+  expect_tree("before the reopen");
+
+  project_->SaveProject(meta_path_);
+  project_.reset();
+  project_ = std::make_unique<ProjectService>(db_path_, meta_path_);
+  expect_tree("after the reopen");
+  const auto mounted_file_loaded =
+      Sleeve().Read<bool>([this](FileSystem& fs) { return fs.Nodes().Contains(mounted_file_id_); });
+  EXPECT_FALSE(mounted_file_loaded) << "the tree read loads no file of the mount";
 }
 
 }  // namespace

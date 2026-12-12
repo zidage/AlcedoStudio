@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Storage reads of the library sort, group, and import-time feature
 // (album_sort_group_and_import_time_plan.md, Phase 1). Every case runs against a persisted
@@ -1041,9 +1040,7 @@ auto AddMountTree(SleeveServiceImpl& sleeve, const std::vector<sl_element_id_t>&
     const auto place = [&fs](sl_element_id_t file_id, sl_element_id_t folder_id) {
       auto file       = fs.Get(file_id);
       file->mount_id_ = kCountMount;
-      if (file->sync_flag_ == SyncFlag::SYNCED) {
-        file->SetSyncFlag(SyncFlag::MODIFIED);
-      }
+      file->MarkModified();
       fs.LinkFileToFolder(file_id, folder_id);
     };
     for (const auto file_id : in_root) {

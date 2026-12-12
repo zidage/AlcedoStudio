@@ -21,6 +21,7 @@ ColumnLayout {
     property bool backendInteractive: false
     property bool sortDescending: false
     property string activeUtilityTab: "search"
+    property var maintenanceController: null
     readonly property var utilityTabs: [
         {
             tabId: "search",
@@ -31,6 +32,11 @@ ColumnLayout {
             tabId: "background-tasks",
             label: qsTr("Background Tasks"),
             iconSource: "qrc:/panel_icons/clock-play.svg"
+        },
+        {
+            tabId: "maintenance",
+            label: qsTr("Project Maintenance"),
+            iconSource: "qrc:/panel_icons/database-cog.svg"
         }
     ]
     signal importRequested()
@@ -43,6 +49,7 @@ ColumnLayout {
     signal filesDropped(var urls, int folderId)
     signal searchRequested()
     signal backgroundTasksRequested()
+    signal projectMaintenanceRequested()
 
     readonly property var foldersModule: folderController
     readonly property int currentFolderId: foldersModule ? Number(foldersModule.currentFolderId) : 0
@@ -124,7 +131,9 @@ ColumnLayout {
     // True when the tree pointer is over @p item (a control inside a row): the hover state of
     // the controls of the rows that are not folders, below the tree pointer handler.
     function treePointerOver(item, rowIndex) {
-        if (!item || treeMouse.hoverIndex !== rowIndex) {
+        // A hidden button keeps its geometry: without the visible check the Disk header shows
+        // the tooltips of the Collections buttons.
+        if (!item || !item.visible || treeMouse.hoverIndex !== rowIndex) {
             return false
         }
         const point = item.mapFromItem(folderList, treeMouse.hoverPoint.x, treeMouse.hoverPoint.y)
@@ -581,7 +590,7 @@ ColumnLayout {
         }
         const parentFolderId = draftParentFolderId
         const trimmed = String(text || "").trim()
-        // The tree reloads inside CreateFolderIn and reassigns ui ids, so the draft ends first.
+        // A tree reload reassigns ui ids, so the draft ends first.
         draftParentFolderId = -1
         if (trimmed.length === 0 || !foldersModule) {
             rebuildFolderRows()
@@ -590,10 +599,23 @@ ColumnLayout {
         const createdElementId = Number(foldersModule.CreateFolderIn(parentFolderId, trimmed))
         rebuildFolderRows()
         if (createdElementId > 0) {
-            const index = indexOfElement(createdElementId)
-            if (index >= 0) {
-                revealFolder(folderRows[index].folderId)
-            }
+            // The row of the new collection comes with the next tree read.
+            pendingRevealElementId = createdElementId
+            revealPendingElement()
+        }
+    }
+
+    // elementId of a new collection whose row is revealed when it arrives; -1 when none.
+    property int pendingRevealElementId: -1
+
+    function revealPendingElement() {
+        if (pendingRevealElementId <= 0) {
+            return
+        }
+        const index = indexOfElement(pendingRevealElementId)
+        if (index >= 0) {
+            pendingRevealElementId = -1
+            revealFolder(folderRows[index].folderId)
         }
     }
 
@@ -830,10 +852,12 @@ ColumnLayout {
             // A closed project: the next project's rows are a first show again.
             revealOnNextRows = true
             revealedElementId = -1
+            pendingRevealElementId = -1
         } else if (revealOnNextRows) {
             revealOnNextRows = false
             revealFolder(currentFolderId)
         }
+        revealPendingElement()
     }
     // A reload can give the selected folder a new ui id; the tree scrolls only when the selected
     // folder itself changes.
@@ -919,7 +943,17 @@ ColumnLayout {
 
                 delegate: NavRow {
                     required property var modelData
-                    objectName: "collectionsUtility_" + modelData.tabId
+                    objectName: modelData.tabId === "maintenance"
+                                ? "projectMaintenanceLauncher"
+                                : "collectionsUtility_" + modelData.tabId
+                    enabled: modelData.tabId !== "maintenance"
+                             || (!!panel.maintenanceController
+                                 && panel.maintenanceController.available)
+                    activeFocusOnTab: enabled && modelData.tabId === "maintenance"
+                    Keys.onReturnPressed: activated()
+                    Keys.onSpacePressed: activated()
+                    Accessible.onPressAction: if (enabled) activated()
+                    border.width: activeFocus ? 1 : 0
                     iconSource: modelData.iconSource
                     label: modelData.label
                     onActivated: {
@@ -928,6 +962,8 @@ ColumnLayout {
                             panel.searchRequested()
                         } else if (modelData.tabId === "background-tasks") {
                             panel.backgroundTasksRequested()
+                        } else if (modelData.tabId === "maintenance") {
+                            panel.projectMaintenanceRequested()
                         }
                     }
                 }

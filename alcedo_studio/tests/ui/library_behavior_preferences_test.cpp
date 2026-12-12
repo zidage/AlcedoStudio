@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The default action of Import Folder (#1077): LibraryBehaviorPreferences and its QSettings key.
 
@@ -77,6 +76,20 @@ TEST_F(LibraryBehaviorPreferencesTest, UnknownStoredImportFolderActionReadsAsAsk
   QSettings{}.setValue("library/importFolderAction", QStringLiteral("legacyValue"));
   LibraryBehaviorPreferences preferences;
   EXPECT_EQ(preferences.import_folder_action(), QStringLiteral("ask"));
+}
+
+TEST_F(LibraryBehaviorPreferencesTest, DuplicateSkippingDefaultsOnAndPersistsOptOut) {
+  LibraryBehaviorPreferences preferences;
+  EXPECT_TRUE(preferences.property("skipDuplicateImports").toBool());
+  QSignalSpy changed(&preferences, &LibraryBehaviorPreferences::skipDuplicateImportsChanged);
+  preferences.setSkipDuplicateImports(false);
+  preferences.setSkipDuplicateImports(false);
+  EXPECT_EQ(changed.count(), 1);
+  LibraryBehaviorPreferences reopened;
+  EXPECT_FALSE(reopened.property("skipDuplicateImports").toBool());
+  EXPECT_FALSE(QSettings{}.value("import/skipDuplicates", true).toBool());
+  reopened.setSkipDuplicateImports(true);
+  EXPECT_TRUE(LibraryBehaviorPreferences::LoadSkipDuplicateImports());
 }
 
 }  // namespace

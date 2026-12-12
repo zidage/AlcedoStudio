@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -30,8 +29,8 @@ class RawInputLoader {
    * @ref LensIdentityResolver, the same reader that import uses. White-balance multipliers stay on
    * the unpack color fields, not the lens EXIF fields.
    * @throws std::runtime_error on LibRaw failure or unsupported CFA.
-   * @throws Exiv2::Error when LibRaw has no lens name and Exiv2 recognizes the file format but
-   *         cannot read its metadata.
+   * @throws FileMetadataError when LibRaw has no lens name and the known container of
+   *         @p encoded holds an invalid TIFF structure.
    */
   [[nodiscard]] static auto LoadEncoded(std::span<const std::byte> encoded, DecodeRes decode_res)
       -> PreparedRawInput;

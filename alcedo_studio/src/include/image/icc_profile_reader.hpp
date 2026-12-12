@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Read the color-relevant content of an ICC profile with LittleCMS 2: the layout (RGB
 // matrix-shaper, RGB LUT, gray, CMYK), the native primaries and white of a matrix-shaper

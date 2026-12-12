@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "concurrency/thread_pool.hpp"
 
@@ -10,7 +9,7 @@
 #include <mutex>
 #include <vector>
 
-#ifdef HAVE_METAL
+#ifdef __APPLE__
 #include <alcedo/metal/Metal.hpp>
 #endif
 
@@ -75,7 +74,8 @@ void ThreadPool::WorkerThread() {
       task = std::move(tasks_.front());
       tasks_.pop();
     }
-#ifdef HAVE_METAL
+#ifdef __APPLE__
+    // The autoreleased Objective-C objects of a task (Metal, MoltenVK) are released at its end.
     auto autorelease_pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
 #endif
     task();

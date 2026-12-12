@@ -1,10 +1,9 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Version commands and commit attribution through real alcedo-cli and alcedo_main --headless
-// processes on a CI RAW file. The CI preset runs these tests (label ci_automation_flow) with the
-// default editor backend of the platform; on Windows a build with CUDA uses CUDA.
+// processes on a CI RAW file. The CI preset runs these tests (label ci_automation_flow) on the Vulkan
+// editor.
 
 #include <gtest/gtest.h>
 

@@ -1,10 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
@@ -14,13 +14,16 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "app/album_browse_service.hpp"
 #include "app/mount_service.hpp"
 #include "storage/store/sleeve/element_store.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
+#include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
@@ -39,8 +42,44 @@ using MountCommandDone = std::function<void(std::exception_ptr error)>;
 
 /// The text of a mount command error for the status line and the automation answer.
 auto                   MountCommandErrorText(std::exception_ptr error) -> QString;
+/// The error record of a failed mount command (#1304): an unreachable folder is
+/// `mount_folder_unreachable`, a storage failure `storage_failed`, every other refusal
+/// `mount_operation_refused`; the detail is MountCommandErrorText.
+[[nodiscard]] auto     MountCommandErrorRecord(std::exception_ptr error) -> ErrorRecord;
+
+/// Why a folder edit of FolderController changed nothing (#1190). kNone: the edit is applied.
+enum class FolderEditRefusal : std::uint8_t {
+  kNone,
+  kProjectUnavailable,  ///< No project is open, or it is loading.
+  kTaskRunning,         ///< An import or an export runs.
+  kInvalidName,         ///< Empty after the trim, or not AlbumBrowseService::IsValidFolderName.
+  kNameTaken,           ///< The parent or the destination holds a child folder with the name.
+  kUnknownFolder,       ///< The folder, the parent, or the destination is not a live folder.
+  kRootFolder,          ///< A rename, move, or delete of the library root.
+  kMoveIntoOwnSubtree,  ///< The destination of a move is the folder itself or lies inside it.
+  kMountedFolder,       ///< SleeveError::kMountedFolderStructureIsReadOnly.
+  kFailed,              ///< The storage write or the sync failed.
+};
+
+/// The result of a folder edit of FolderController (#1190).
+struct FolderEditOutcome {
+  FolderEditRefusal  refusal_ = FolderEditRefusal::kFailed;
+  /// The text that the edit reported through the status sink.
+  QString            message_;
+  /// The folder after a create, rename, or move (AlbumFolderEditResult::folder_); set only for
+  /// kNone.
+  AlbumFolderView    folder_{};
+
+  [[nodiscard]] auto Done() const -> bool { return refusal_ == FolderEditRefusal::kNone; }
+};
 
 /// Owns lazy folder-tree state and handles folder CRUD operations.
+///
+/// The sidebar tree (Sleeve Node Cache Plan, SN8): ReloadTree reads the tree with
+/// AlbumBrowseService::ListFolderTree on the library query worker, so the UI thread does not
+/// wait on the file system lock of the sleeve while a scan or an import writes. The rows of the
+/// last applied read stay until the next read is applied on the UI thread. The element id of a
+/// row and of the current folder comes from these rows, not from a path resolve.
 ///
 /// Mounted folders (Mounted Folder Plan, MF6 and MF8): each row of `folders` carries the mount
 /// fields `mountId` (0 for an ordinary row), `mountRoot`, `mountOffline`, `mountMissingCount`, and
@@ -66,9 +105,11 @@ class FolderController final : public QObject {
   Q_PROPERTY(QVariantMap arrivedVolume READ ArrivedVolume NOTIFY ArrivedVolumeChanged)
 
  public:
+  /// The service that receives the records of the mount command failures (#1304).
+  void SetErrorRecordService(ErrorRecordService* records) { error_records_ = records; }
   FolderController(ProjectModule* project, LibraryModule* library, IUiStatusSink* status,
                    QObject* parent = nullptr);
-  /// Waits for a running photo count read, which posts its result to this object.
+  /// Waits for a running photo count read and tree read, which post their results to this object.
   ~FolderController() override;
 
   void BindCollaborators(StatsEngine* stats, SearchController* search,
@@ -77,8 +118,19 @@ class FolderController final : public QObject {
   /// VolumeWithoutMountArrived sets arrivedVolume, and its MountPointRemoved closes the card.
   void               BindMountScans(MountScanCoordinator* mount_scans);
 
-  /// Loads the whole folder tree and starts one photo count read (RefreshImageCounts).
-  void               ReloadTree(const std::filesystem::path& preferredFolderPath);
+  /// Starts one read of the whole folder tree on the library query worker and returns. The
+  /// current rows stay until the result is applied on the UI thread; a newer call replaces a
+  /// read that did not apply yet. The apply selects @p preferredFolderPath, or the root when the
+  /// new tree has no such folder, and then starts one photo count read (RefreshImageCounts).
+  /// When the selected folder changes (a deleted or removed folder), it also clears the
+  /// Inspector filters and reloads the Library.
+  ///
+  /// @param preferredFolderPath The folder to select after the read. Empty keeps the selection:
+  ///   the path of an earlier call whose read did not apply yet, else the current folder. A
+  ///   selection by the user (SelectFolder, SelectLibraryRoot) before the apply replaces it.
+  void               ReloadTree(const std::filesystem::path& preferredFolderPath = {});
+  /// True from a ReloadTree call until the result of its read is applied (or ClearState).
+  [[nodiscard]] auto tree_read_pending() const -> bool { return tree_read_pending_; }
   /// Reads the photo count of every folder and of the whole project on the library query
   /// worker, with one statement grouped by folder id, and republishes `folders` with the
   /// counts on the UI thread. Callers that add photos to a folder or remove them call it after
@@ -87,7 +139,11 @@ class FolderController final : public QObject {
   void               RebuildFolderView();
   void               ApplyFolderSelection(uint folderUiId, bool emitSignal);
   [[nodiscard]] auto CurrentFolderFsPath() const -> std::filesystem::path;
+  /// The element id of the row of the current folder (kLibraryRootFolderId for the root), or
+  /// nothing when no project is open or no row shows the current folder. Reads the rows only.
   [[nodiscard]] auto CurrentFolderElementId() const -> std::optional<sl_element_id_t>;
+  /// The element id of the row @p folderUiId, or nothing when no project is open or no row has
+  /// that id. Reads the rows only.
   [[nodiscard]] auto FolderElementIdForUiId(uint folderUiId) const
       -> std::optional<sl_element_id_t>;
   /// The loaded folder row of the collection element @p elementId, or nothing when no loaded row
@@ -119,6 +175,23 @@ class FolderController final : public QObject {
   /// Closes the card when its mount point is @p mountPoint
   /// (MountScanCoordinator::MountPointRemoved).
   void             HandleMountPointRemoved(const QString& mountPoint);
+  /** @name Folder edits of automation and of the Q_INVOKABLE entries below
+   * Each one checks the state of the project, trims the name, calls AlbumBrowseService, and then
+   * saves the project and reloads the tree as the Collections panel does. It reports the result
+   * through the status sink and returns it (#1190). A path is a library path of the tree.
+   */
+  ///@{
+  auto             CreateFolderAt(const std::filesystem::path& parent_path, const QString& name)
+      -> FolderEditOutcome;
+  auto RenameFolderAt(const std::filesystem::path& folder_path, const QString& new_name)
+      -> FolderEditOutcome;
+  /// The root path as @p new_parent_path moves the folder to the top level.
+  auto             MoveFolderAt(const std::filesystem::path& folder_path,
+                                const std::filesystem::path& new_parent_path) -> FolderEditOutcome;
+  /// A delete of the folder that holds the current folder selects its parent.
+  auto             DeleteFolderAt(const std::filesystem::path& folder_path) -> FolderEditOutcome;
+  ///@}
+
   /// Creates a folder inside the current folder.
   Q_INVOKABLE void CreateFolder(const QString& folderName);
   /// Creates a folder inside @p parentFolderUiId (0 = top level). Returns the element id of
@@ -205,6 +278,14 @@ class FolderController final : public QObject {
     return image_counts_loaded_ ? static_cast<qint64>(project_image_count_) : -1;
   }
   [[nodiscard]] auto ArrivedVolume() const -> QVariantMap { return arrived_volume_; }
+  /// The mount point of the volume of the card; empty when arrivedVolume is empty.
+  [[nodiscard]] auto arrived_mount_point() const -> const std::filesystem::path& {
+    return arrived_mount_point_;
+  }
+  /// The identity of the volume of the card; empty when it has none or there is no card.
+  [[nodiscard]] auto arrived_volume_identity() const -> const std::string& {
+    return arrived_identity_;
+  }
   [[nodiscard]] auto current_folder_path_text() const -> const QString& {
     return current_folder_path_text_;
   }
@@ -237,22 +318,43 @@ class FolderController final : public QObject {
   enum class FolderEdit { Create, Rename, Move, Delete };
 
   [[nodiscard]] auto PathKey(const std::filesystem::path& path) const -> std::wstring;
-  /// Reports the reason through the status sink and returns false while a project loads, no
-  /// project is open, or an import or export runs.
-  [[nodiscard]] bool CheckFolderEditAllowed(FolderEdit edit) const;
-  /// Trimmed @p name, or nothing (with a status message) when it is empty or holds a separator.
-  [[nodiscard]] auto ValidatedFolderName(const QString& name) const -> std::optional<QString>;
+  /// Reports @p message through the status sink and returns the refusal @p refusal with it.
+  [[nodiscard]] auto RefuseFolderEdit(FolderEditRefusal          refusal,
+                                      const i18n::LocalizedText& message) const
+      -> FolderEditOutcome;
+  /// The refusal (reported through the status sink) while a project loads, no project is open,
+  /// or an import or export runs; else nothing.
+  [[nodiscard]] auto FolderEditRefusalOfState(FolderEdit edit) const
+      -> std::optional<FolderEditOutcome>;
+  /// Trimmed @p name, or the refusal (reported through the status sink) when the trimmed name
+  /// is empty, holds a separator, or fails AlbumBrowseService::IsValidFolderName.
+  [[nodiscard]] auto ValidatedFolderName(const QString& name, FolderEditOutcome* refusal) const
+      -> std::optional<QString>;
+  /// The refusal of AlbumBrowseService @p status for @p edit, reported through the status sink.
+  /// @p name is the requested name of a create or rename.
+  [[nodiscard]] auto RefuseFolderEditStatus(FolderEdit edit, AlbumFolderEditStatus status,
+                                            const QString& name) const -> FolderEditOutcome;
   /// Saves and packages the project; false when either step fails.
   [[nodiscard]] bool SaveProjectState() const;
   void               ReportFolderEditDone(const i18n::LocalizedText& message, bool save_ok) const;
   /// Clears the Inspector filters and the search and reloads the Library for a new selection.
   void               ReloadSelectedScope();
-  /// Loads the children of @p folderPath and of every folder below it.
-  void               LoadSubtree(const std::filesystem::path& folderPath);
+  /// Takes the result of the tree read @p generation on the UI thread: replaces the nodes and the
+  /// child lists with @p folders, selects the target of ReloadTree, and starts a count read. A
+  /// failed read (@p error) writes one warning and keeps the root node only; the next selection
+  /// by the user reads the tree again. A read that ClearState or a newer ReloadTree replaced
+  /// changes nothing.
+  void               ApplyTree(std::uint64_t generation, std::vector<AlbumFolderView> folders,
+                               const QString& error);
+  /// Element id of the node of the current folder; nothing when no node shows it.
+  [[nodiscard]] auto SelectedNodeElementId() const -> std::optional<sl_element_id_t>;
+  /// Clears the Inspector filters and reloads the Library after a tree read moved the selection
+  /// to another folder.
+  void               ReloadScopeOfMovedSelection();
   void               EnsureRootNode();
   void               ResetTreeState();
+  /// Marks the folders on @p folderPath expanded.
   void               EnsurePathExpanded(const std::filesystem::path& folderPath);
-  void               LoadChildren(const std::filesystem::path& parentPath);
   void               AppendVisibleEntries(const std::filesystem::path&      folderPath,
                                           std::vector<ExistingFolderEntry>& out) const;
   [[nodiscard]] auto TryGetPathForUiId(uint folderUiId) const
@@ -279,12 +381,17 @@ class FolderController final : public QObject {
   void               ApplyMountSummaries(std::vector<MountSummary> summaries);
   /// The refusal text of a mount command, or empty when the project takes one.
   [[nodiscard]] auto MountCommandRefusal() const -> QString;
-  /// Report the end of a mount command through the status sink.
+  /// Report the end of a mount command through the status sink, and the record of a failure.
   void               ReportMountCommand(std::exception_ptr error, const i18n::LocalizedText& done);
+  /// A mount command that does not run: @p text to the status sink and its record of
+  /// @p category to the error notice (#1304).
+  void                  FailMountCommand(ErrorCategory category, const i18n::LocalizedText& text);
+  void                  ReportMountRecord(const ErrorRecord& record);
 
   ProjectModule*        project_       = nullptr;
   LibraryModule*        library_       = nullptr;
   IUiStatusSink*        status_        = nullptr;
+  QPointer<ErrorRecordService>                                error_records_;
   StatsEngine*          stats_         = nullptr;
   SearchController*     search_        = nullptr;
   ImportExportHandler*  import_export_ = nullptr;
@@ -293,7 +400,13 @@ class FolderController final : public QObject {
   std::unordered_map<std::wstring, FolderNodeState>           nodes_by_path_{};
   std::unordered_map<std::wstring, std::vector<std::wstring>> child_keys_by_path_{};
   std::unordered_map<uint32_t, std::wstring>                  path_key_by_ui_id_{};
-  std::unordered_set<std::wstring>                            loaded_paths_{};
+  /// True after an applied tree read that succeeded, until the next ResetTreeState.
+  bool                                                        tree_loaded_ = false;
+  /// True from ReloadTree until its read is applied.
+  bool                                                        tree_read_pending_ = false;
+  /// The folder that the pending tree read selects when it is applied; nothing keeps the
+  /// current folder.
+  std::optional<std::filesystem::path>                        reload_selection_path_{};
   std::vector<ExistingFolderEntry>                            folder_entries_{};
   QVariantList                                                folders_{};
   std::filesystem::path                                       current_folder_path_{};

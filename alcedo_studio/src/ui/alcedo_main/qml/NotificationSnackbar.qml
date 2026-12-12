@@ -24,11 +24,33 @@ Popup {
         border.color: theme ? theme.colGlassStroke : Qt.rgba(1, 1, 1, 0.08)
     }
 
-    contentItem: Label {
-        text: root.message
-        color: theme ? theme.colText : "#F5F1EA"
-        wrapMode: Text.WordWrap
-        horizontalAlignment: Text.AlignHCenter
+    // An error notice (an error record of the function scope, #1299) shows in the alert badge
+    // of DESIGN.md "Alert badges"; other messages are neutral text.
+    property bool errorNotice: false
+
+    contentItem: Item {
+        implicitWidth: root.errorNotice ? errorBadge.implicitWidth : messageLabel.implicitWidth
+        implicitHeight: root.errorNotice ? errorBadge.implicitHeight : messageLabel.implicitHeight
+
+        Label {
+            id: messageLabel
+            anchors.left: parent.left
+            anchors.right: parent.right
+            visible: !root.errorNotice
+            text: root.message
+            color: theme ? theme.colText : "#F5F1EA"
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+
+        AlertBadge {
+            id: errorBadge
+            objectName: "notificationSnackbarErrorBadge"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            visible: root.errorNotice && text.length > 0
+            text: root.errorNotice ? root.message : ""
+        }
     }
 
     enter: Transition {
@@ -49,9 +71,19 @@ Popup {
 
     // durationMs: how long the message stays; the default when it is not a positive number.
     function show(messageText, durationMs) {
+        root.showMessage(messageText, durationMs, false)
+    }
+
+    // The error notice of an error record of the function scope (#1299).
+    function showError(messageText, durationMs) {
+        root.showMessage(messageText, durationMs, true)
+    }
+
+    function showMessage(messageText, durationMs, errorNotice) {
         if (!messageText || String(messageText).trim().length === 0) {
             return
         }
+        root.errorNotice = errorNotice
         root.message = String(messageText)
         snackbarTimer.interval = durationMs > 0 ? durationMs : root.defaultDurationMs
         snackbarTimer.restart()

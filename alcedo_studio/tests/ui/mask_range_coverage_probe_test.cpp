@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file mask_range_coverage_probe_test.cpp
 /// @brief Mask ranges MR3: the coverage of one probed Mask, taken from the photo render, in the
@@ -175,8 +174,7 @@ TEST_F(MaskRangeCoverageProbeTest, ProbeChangesNoPhotoPixelAndNoResultKey) {
 /// 3D LUT), and Grade 2 is a clean Grade.
 auto MakeOrangeFirstGradeDocument() -> PipelineDocument {
   auto       document = multi_grade_test::MakeIdentityGradeDocument();
-  const auto cube     = std::filesystem::absolute("build/tmp/mask_range_probe/" +
-                                                  std::string{ToString(g_backend)} + "/orange.cube");
+  const auto cube     = std::filesystem::absolute("build/tmp/mask_range_probe/vulkan/orange.cube");
   multi_grade_test::WriteConstantRgbCube(cube, 0.62f, 0.38f, 0.12f);
   multi_grade_test::GradeAdjustment<LmtModel>(document, kPrimaryGrade, type_ids::Lmt())
       .SetCubePath(cube.string());

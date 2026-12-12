@@ -10,8 +10,8 @@
     {
       "name": "GPL-3.0",
       "file": "licenses/GPL-3.0.txt",
-      "source": "../../LICENSE",
-      "end_before": "Additional permission under GNU GPL version 3 section 7"
+      "source": "../../third_party_licenses/GPL-3.0.txt",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
     },
     {
       "name": "CC BY 4.0",

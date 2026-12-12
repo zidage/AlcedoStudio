@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
@@ -162,6 +161,102 @@ TEST_F(ShortcutRegistryTest, RegisteredDefaultsResolveOnlyInsideTheirDeclaredSco
   EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_A, Qt::ControlModifier), QString());
   EXPECT_EQ(registry->commandIdForKey(nodes, Qt::Key_S, Qt::ControlModifier), QString());
   EXPECT_EQ(registry->commandIdForKey(filmstrip, Qt::Key_Up, Qt::NoModifier), QString());
+}
+
+TEST_F(ShortcutRegistryTest, EditorRatingTakesTheBareDigits) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString nodes  = QLatin1String(shortcut_scope::kEditorNodes);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_0, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorClearRating));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate1));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_2, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate2));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_3, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate3));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_4, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate4));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_5, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorRate5));
+
+  // Ctrl+1 stays free for the viewport zoom; Ctrl+0 stays with the Nodes graph.
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_1, Qt::ControlModifier), QString());
+  EXPECT_EQ(registry->commandIdForKey(nodes, Qt::Key_0, Qt::ControlModifier),
+            QLatin1String(shortcut_id::kNodesFitGraph));
+}
+
+// The color probe (#1388): P pins the live sample and Shift+P removes the pins, in the editor.
+TEST_F(ShortcutRegistryTest, ColorProbeTakesPAndShiftP) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const QString editor  = QLatin1String(shortcut_scope::kWorkspaceEditor);
+  const QString library = QLatin1String(shortcut_scope::kWorkspaceLibrary);
+
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorPinColorSample));
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::ShiftModifier),
+            QLatin1String(shortcut_id::kEditorClearColorSamples));
+  EXPECT_EQ(registry->commandIdForKey(library, Qt::Key_P, Qt::NoModifier), QString());
+  // Alt+P turns the probe off and on (#1404).
+  EXPECT_EQ(registry->commandIdForKey(editor, Qt::Key_P, Qt::AltModifier),
+            QLatin1String(shortcut_id::kEditorToggleColorProbe));
+}
+
+// The white balance eyedropper takes W (#1458). Before it, no scope bound W, so registration
+// reports no conflict and W stays free outside the editor workspace.
+TEST_F(ShortcutRegistryTest, WhiteBalanceEyedropperTakesW) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  EXPECT_EQ(registry->commandIdForKey(QLatin1String(shortcut_scope::kWorkspaceEditor), Qt::Key_W,
+                                      Qt::NoModifier),
+            QLatin1String(shortcut_id::kEditorWhiteBalanceEyedropper));
+  for (const char* scope : {shortcut_scope::kWorkspaceLibrary, shortcut_scope::kEditorMaskEdit,
+                            shortcut_scope::kEditorComparison, shortcut_scope::kEditorFilmstrip,
+                            shortcut_scope::kEditorVersions, shortcut_scope::kEditorLut,
+                            shortcut_scope::kEditorNodes, shortcut_scope::kApplication}) {
+    EXPECT_EQ(registry->commandIdForKey(QLatin1String(scope), Qt::Key_W, Qt::NoModifier), QString())
+        << scope;
+  }
+}
+
+// The key caps of a binding: one entry per key, modifiers first, in native text (#1404).
+TEST_F(ShortcutRegistryTest, KeyCapsSplitTheFirstBindingIntoKeys) {
+  auto registry = MakeRegistry();
+  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+
+  EXPECT_EQ(registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorPinColorSample)),
+            QStringList{QStringLiteral("P")});
+  const QStringList shift_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorClearColorSamples));
+  ASSERT_EQ(shift_p.size(), 2);
+  EXPECT_EQ(shift_p.back(), QStringLiteral("P"));
+  const QStringList alt_p =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(alt_p.size(), 2);
+  EXPECT_EQ(alt_p.back(), QStringLiteral("P"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(shift_p.front(), QStringLiteral("Shift"));
+  EXPECT_EQ(alt_p.front(), QStringLiteral("Alt"));
+#endif
+  // The keys follow the current binding.
+  ASSERT_TRUE(registry
+                  ->saveCandidate(QLatin1String(shortcut_id::kEditorToggleColorProbe), Qt::Key_K,
+                                  static_cast<int>(Qt::ControlModifier | Qt::ShiftModifier),
+                                  kKeyChord)
+                  .value(QStringLiteral("succeeded"))
+                  .toBool());
+  const QStringList rebound =
+      registry->shortcutKeyCaps(QLatin1String(shortcut_id::kEditorToggleColorProbe));
+  ASSERT_EQ(rebound.size(), 3);
+  EXPECT_EQ(rebound.back(), QStringLiteral("K"));
+#ifndef Q_OS_MACOS
+  EXPECT_EQ(rebound,
+            (QStringList{QStringLiteral("Ctrl"), QStringLiteral("Shift"), QStringLiteral("K")}));
+#endif
+  EXPECT_TRUE(registry->shortcutKeyCaps(QStringLiteral("no.such.command")).isEmpty());
 }
 
 TEST_F(ShortcutRegistryTest, DisjointScopesMayShareOneBinding) {

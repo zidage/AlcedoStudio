@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/history/commit_graph.hpp"
 
@@ -1062,10 +1061,11 @@ class ProjectSchemaBoundaryTests : public ::testing::Test {
 
 TEST_F(ProjectSchemaBoundaryTests, CurrentProjectFileVersionIsSupported) {
   EXPECT_TRUE(project_pack::ProjectVersionIsSupported(project_pack::kProjectFileVersion));
-  EXPECT_EQ(project_pack::kProjectFileVersion, "0.12.0");
+  EXPECT_EQ(project_pack::kProjectFileVersion, "0.15.0");
+  EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.12.0"));
   EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.10.0"));
   EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.11.0"));
-  EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.13.0"));
+  EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.16.0"));
   EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.9.0"));
   EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.8.0"));
   EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.7.0"));

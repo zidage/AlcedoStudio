@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Issue 957: the image context menu resolves its targets with one rule for the Library grid and
 // the editor filmstrip (ImageActionsController.resolveMenuTargets ->

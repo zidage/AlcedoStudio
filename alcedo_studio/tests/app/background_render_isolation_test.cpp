@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Background renders (thumbnails, semantic inputs, export) run on the executors of their own
 // services and read committed snapshots
@@ -52,14 +51,9 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-#ifdef HAVE_CUDA
-#include "edit/runtime/cuda/cuda_product_renderer.hpp"
-#endif
-#ifdef HAVE_METAL
-#include "edit/runtime/metal/metal_renderer.hpp"
-#endif
-#ifdef HAVE_OPENCL
-#include "edit/runtime/opencl/opencl_renderer.hpp"
+#include "../support/default_document_render_backend.hpp"
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
 namespace alcedo {
@@ -86,20 +80,8 @@ auto GetThumbnailDetailedBlocking(ThumbnailService& service, sl_element_id_t id,
 /// render.
 template <class Visit>
 void VisitInteractiveRenderer(PipelineExecutor& executor, Visit&& visit) {
-#ifdef HAVE_CUDA
-  if (auto* renderer = executor.DebugCudaRenderer()) {
-    visit(*renderer);
-    return;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (auto* renderer = executor.DebugMetalRenderer()) {
-    visit(*renderer);
-    return;
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (auto* renderer = executor.DebugOpenClRenderer()) {
+#ifdef HAVE_VULKAN
+  if (auto* renderer = executor.DebugVulkanRenderer()) {
     visit(*renderer);
     return;
   }
@@ -129,18 +111,8 @@ auto InteractiveBinding(PipelineExecutor& executor) -> std::optional<RenderBindi
 /// True when @p executor created a batch renderer, i.e. a thumbnail, analysis, or export render
 /// ran on it.
 auto HasBatchRenderer(PipelineExecutor& executor) -> bool {
-#ifdef HAVE_CUDA
-  if (executor.DebugCudaBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_METAL
-  if (executor.DebugMetalBatchRenderer() != nullptr) {
-    return true;
-  }
-#endif
-#ifdef HAVE_OPENCL
-  if (executor.DebugOpenClBatchRenderer() != nullptr) {
+#ifdef HAVE_VULKAN
+  if (executor.DebugVulkanBatchRenderer() != nullptr) {
     return true;
   }
 #endif
@@ -201,13 +173,15 @@ TEST_F(BackgroundRenderIsolationTest,
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
   const auto lease = pipelines->AcquireEditorLease(ids.first);
   ASSERT_NE(lease.document_, nullptr);
   EditorWorkingDocument working(ids.first, lease.document_);
   PipelineExecutor      editor_executor(ExecutorRole::Interactive);
+  editor_executor.SetAcceleratorBackendPreference(test::kDefaultDocumentRenderBackend);
   const auto            input = LoadEncodedInput(*project.GetImagePoolService(), ids.second);
   ASSERT_NE(input, nullptr);
 
@@ -326,11 +300,12 @@ TEST_F(PipelineExecutorWithoutOperatorRegistryTest, ExecutorConstructsWithoutOpe
     GTEST_SKIP() << "Sample DNG file is missing: " << LinearDngPath().string();
   }
   ProjectService project(db_path_, meta_path_);
-  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto           pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage(),
+                                                                   test::kDefaultDocumentRenderBackend);
   const auto     ids       = ImportLinearDng(project, pipelines);
   ASSERT_NE(ids.first, 0u);
 
-  auto executor = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+  auto executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
   const std::shared_ptr<const PipelineGraphSnapshot> snapshot =
       pipelines->AcquireCommittedSnapshot(ids.first);
   ASSERT_NE(snapshot, nullptr);

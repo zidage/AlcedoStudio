@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Yurun Zi
-# SPDX-License-Identifier: GPL-3.0-only
-# Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+# SPDX-License-Identifier: Apache-2.0
 """Control points of the Tone Curve presets (issues #891, #914).
 
 Evidence script of docs/roadmap/alcedo_studio/edit/tone_curve_preset_study.md. For each fitted
@@ -66,10 +65,11 @@ CONTRAST_SHAPES = {"soft_contrast": 1.15, "medium_contrast": 1.3, "strong_contra
 CONTRAST_WIDTH_STOPS = 3.0
 # Presets placed by hand (#914): inner points as (input, output) in EV from 18% grey on the curve
 # axis. The curve also has the end points (0, 0) and (1, AXIS_AT_PEAK). Cl. Digit: one S
-# with a convex toe below the identity line, the steepest slope between +2 and +4 EV, and a
-# concave shoulder that reaches the display peak at x = 1.
+# with a convex toe below the identity line and, above grey, the shoulder of the Kodak 2383
+# preset (slope about 1.2 up to +4 EV, then a concave roll) that reaches the display peak at
+# x = 1. The shoulder of #914 (steepest slope 1.8 at +2.8 EV) pushed skies to white through ALDRT.
 HAND_PRESETS = {
-    "cl_digital": [(-4.0, -4.7), (0.0, 0.0), (2.0, 2.8), (4.0, 6.1), (6.5, 8.3)],
+    "cl_digital": [(-4.0, -4.7), (0.0, 0.0), (2.0, 2.6), (5.0, 6.1), (8.2, 8.5)],
 }
 HAND_TABLE_EVS = tuple(float(ev) for ev in range(-7, 11))
 SLOPE_STEPS = 1024            # slope samples of the shape report on the curve axis
@@ -545,8 +545,7 @@ def cpp_name(preset_id: str) -> str:
 
 def write_points_inc(path: Path, results):
     lines = ["//  Copyright 2026 Yurun Zi",
-             "//  SPDX-License-Identifier: GPL-3.0-only",
-             "//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.",
+             "//  SPDX-License-Identifier: Apache-2.0",
              "",
              "// Control points of the Tone Curve presets, written by",
              "// scripts/fit_tone_curve_presets.py (tone_curve_preset_study.md). Do not edit.",
@@ -566,8 +565,7 @@ def write_points_inc(path: Path, results):
 def write_study_header(path: Path, results, fits, film_tones):
     grid = np.linspace(0.0, 1.0, STUDY_SAMPLES)
     lines = ["//  Copyright 2026 Yurun Zi",
-             "//  SPDX-License-Identifier: GPL-3.0-only",
-             "//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.",
+             "//  SPDX-License-Identifier: Apache-2.0",
              "",
              "// Study data of the Tone Curve presets, written by scripts/fit_tone_curve_presets.py",
              "// (tone_curve_preset_study.md). Do not edit.",

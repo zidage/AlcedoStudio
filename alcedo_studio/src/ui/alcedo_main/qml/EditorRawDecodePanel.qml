@@ -64,8 +64,13 @@ Item {
             aiDenoiseSwitch.checked = false
     }
     readonly property var lensDefaults: parameterCatalog.uiDefault("lens_calib")
-    // Fixed method list; no per-image capability map.
-    readonly property var rawMethodEntries: root.catalogEntries("raw_decode", "method")
+    // The method of the document: the snapshot value or the last selection.
+    property string documentMethod: "default"
+    // Legacy is the X-Trans interpolation: the list has it for an X-Trans photo only. A Bayer
+    // photo with a stored `legacy` renders with LMMSE and shows Auto. The sensor of the photo is
+    // read after the snapshot, so the panel shows the document method again when the list changes.
+    readonly property var rawMethodEntries: root.methodEntriesForSensor(root.aiDenoiseSensor)
+    onRawMethodEntriesChanged: root.showDocumentMethod()
     // Decision D5: Auto keeps the description read from the file.
     readonly property var inputProfileEntries: root.catalogEntries("input_profile",
                                                                    "profile_override")
@@ -82,6 +87,18 @@ Item {
         for (var i = 0; i < options.length; ++i)
             result.push({ value: String(options[i].value), label: qsTr(String(options[i].label)) })
         return result
+    }
+
+    function methodEntriesForSensor(sensor) {
+        const entries = root.catalogEntries("raw_decode", "method")
+        if (sensor === "xtrans")
+            return entries
+        return entries.filter(function (entry) { return entry.value !== "legacy" })
+    }
+
+    function showDocumentMethod() {
+        rawMethodModel.entries = root.rawMethodEntries
+        root.setEnumValue(rawMethodModel, root.documentMethod, rawMethodModel.defaultIndex)
     }
 
     // UI value of a snapshot entry, or the field default when the entry is missing.
@@ -346,7 +363,8 @@ Item {
         root.restoring = true
         const rawEntry = root.catalogUiValue("raw_decode",
                                              snapshot ? snapshot["raw_decode"] : undefined)
-        root.setEnumValue(rawMethodModel, rawEntry.method, rawMethodModel.defaultIndex)
+        root.documentMethod = String(rawEntry.method)
+        root.setEnumValue(rawMethodModel, root.documentMethod, rawMethodModel.defaultIndex)
         // The catalog value has no AI Denoise key; it is read from the projection.
         const rawWrapper = snapshot ? snapshot["raw_decode"] : undefined
         const rawObject = rawWrapper && rawWrapper["raw"] !== undefined ? rawWrapper["raw"] : rawWrapper
@@ -689,7 +707,10 @@ Item {
                         trackBorderColor: root.colCardBorder
                         textColor: root.colText
                         hoverColor: root.colHover
-                        onSelected: function(index, value) { rawMethodModel.selectIndex(index) }
+                        onSelected: function(index, value) {
+                            rawMethodModel.selectIndex(index)
+                            root.documentMethod = String(rawMethodModel.currentValue)
+                        }
                     }
 
                     AdjustmentToggle {
