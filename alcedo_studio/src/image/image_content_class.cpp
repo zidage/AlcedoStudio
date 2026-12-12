@@ -29,7 +29,7 @@ auto StartsWith(std::span<const std::byte> bytes, std::initializer_list<unsigned
 
 /// LibRaw identifies a supported RAW image from the container's image structure and encoding.
 auto LibRawRecognizesRawImage(std::span<const std::byte> bytes) -> bool {
-  // Heap allocation: LibRaw is large (see AGENTS.md on WebGPU RAW tests).
+  // Heap allocation: LibRaw is large (see docs/dev/code_style.md).
   auto raw = std::make_unique<LibRaw>();
   // Camera color calibration is independent of whether the file contains RAW samples.
   return raw->open_buffer(bytes.data(), bytes.size()) == LIBRAW_SUCCESS &&
