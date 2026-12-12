@@ -143,11 +143,13 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, EnterKeysCommitNumericInputAndReturnF
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvas_center);
     ASSERT_EQ(window->activeFocusItem(), viewport);
     ASSERT_EQ(workspace->property("cropEditShortcutScope").toString(), crop_scope);
+    // The click leaves the numeric field before the viewport receives the key.
+    const auto entered_after_click = entered.size();
     QTest::keyClick(window, key, modifiers);
     ASSERT_TRUE(QTest::qWaitFor([&] { return session->active_adjustment_panel() == tone; }, 2000));
     EXPECT_TRUE(workspace->property("cropEditShortcutScope").toString().isEmpty());
     EXPECT_EQ(accepted.size(), 1);
-    EXPECT_EQ(entered.size(), 1);
+    EXPECT_EQ(entered.size(), entered_after_click);
     EXPECT_EQ(settled.size(), 1);
   }
 

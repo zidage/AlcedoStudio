@@ -385,19 +385,23 @@ TEST_F(ShortcutRegistryTest, CropShortcutScopeYieldsToTextInputAndMaskEditing) {
 }
 
 TEST_F(ShortcutRegistryTest, CropBindingsRespectEditorRatingProbeAndEyedropperKeys) {
-  const QString crop_command = QStringLiteral("test.cropCommand");
+  const QString       crop_command = QStringLiteral("test.cropCommand");
   ShortcutBindingSpec binding;
-  binding.id    = crop_command;
-  binding.scope = QLatin1String(shortcut_scope::kEditorCropEdit);
-  auto registry = MakeRegistry();
+  binding.id               = crop_command;
+  binding.scope            = QLatin1String(shortcut_scope::kEditorCropEdit);
+  binding.default_bindings = {{ShortcutInputKind::KeyChord, Qt::Key_X, Qt::NoModifier}};
+  auto registry            = MakeRegistry();
   registry->Register(binding);
-  ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
+  const auto registration_error = registry->FinalizeRegistration();
+  ASSERT_TRUE(registration_error.isEmpty())
+      << registration_error.join(QStringLiteral("\n")).toStdString();
 
   for (const auto& [key, command] :
        {std::pair{Qt::Key_1, shortcut_id::kEditorRate1},
         std::pair{Qt::Key_P, shortcut_id::kEditorPinColorSample},
         std::pair{Qt::Key_W, shortcut_id::kEditorWhiteBalanceEyedropper}}) {
     const auto result = registry->validateCandidate(crop_command, key, Qt::NoModifier, kKeyChord);
+    EXPECT_FALSE(result.value(QStringLiteral("succeeded")).toBool());
     EXPECT_EQ(result.value(QStringLiteral("conflictingCommandId")).toString(),
               QLatin1String(command));
   }
