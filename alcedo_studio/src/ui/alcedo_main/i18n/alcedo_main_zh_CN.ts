@@ -3383,6 +3383,10 @@ Original source files on disk will be kept.</source>
         <source>Compare</source>
         <translation>对比</translation>
     </message>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
 </context>
 <context>
     <name>EditorAiMaskPanel</name>
@@ -6016,6 +6020,36 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Select an image to navigate</source>
         <translation>选择图像以导航</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailPanel</name>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
+    <message>
+        <source>Actual Pixels</source>
+        <translation>实际像素</translation>
+    </message>
+    <message>
+        <source>Locate</source>
+        <translation>定位</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailView</name>
+    <message>
+        <source>Detail Image</source>
+        <translation>细节图像</translation>
+    </message>
+    <message>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
+    </message>
+    <message>
+        <source>Select an image to inspect</source>
+        <translation>选择图像以检查</translation>
     </message>
 </context>
 <context>

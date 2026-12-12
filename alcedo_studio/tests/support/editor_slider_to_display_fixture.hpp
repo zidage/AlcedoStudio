@@ -80,6 +80,9 @@ struct DisplayedFrame {
   std::uint64_t         session_epoch = 0;
   int                   width         = 0;
   int                   height        = 0;
+  /// The edit frame of the photo in full-resolution pixels (ResolvedRenderGeometry::edit_extent).
+  int                   edit_width    = 0;
+  int                   edit_height   = 0;
   /// Time of NotifyFrameReady on the clock of diag::PreviewPerformance.
   std::int64_t          displayed_ns  = 0;
   DisplayPixelSummary   pixels{};
@@ -261,6 +264,9 @@ class EditorSliderToDisplayFixture : public ApplicationModuleHostTestFixture {
   /// Register another display target in the presentation registry of the session. The session
   /// presents to it only through a render intent that names its id.
   [[nodiscard]] auto AddDisplayTarget() -> DisplayRecordingSink&;
+  /// A display that is not in the presentation registry, for an owner that registers it itself
+  /// (EditorDetailInspector::AttachSink). It outlives the host, as the other displays do.
+  [[nodiscard]] auto NewDisplay() -> DisplayRecordingSink&;
   /// A region of the open image for another display target: @p fraction of each side, with its
   /// left top corner at (@p left, @p top) as fractions of the image, rendered to
   /// @p target_width pixels. The reference size is the last frame of the main display.

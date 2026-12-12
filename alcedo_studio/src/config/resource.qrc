@@ -118,6 +118,8 @@
     <file>panel_icons/inspect.svg</file>
     <file>panel_icons/arrow-bar-to-down.svg</file>
     <file>panel_icons/grip-vertical.svg</file>
+    <file>panel_icons/current-location.svg</file>
+    <file>panel_icons/zoom-scan.svg</file>
     <file>panel_icons/lock.svg</file>
     <file>panel_icons/eye.svg</file>
     <file>panel_icons/eye-off.svg</file>

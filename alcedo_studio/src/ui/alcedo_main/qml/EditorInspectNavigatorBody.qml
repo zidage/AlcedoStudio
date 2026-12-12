@@ -8,6 +8,10 @@ import Alcedo.Main 1.0
 // the divider. A click centers the view on the point, a drag moves the box,
 // and the wheel zooms about the pointer; EditorInteractionController owns the
 // view (visibleImageRect, centerOnImagePoint, zoomAtImagePoint).
+//
+// While the Detail page shows a region (#1490), a dashed box marks it. With
+// Locate on in that page, a click and a box drag move the region instead of
+// the view, by the same pointer mapping; EditorDetailInspector owns the region.
 Item {
     id: root
     objectName: "editorInspectNavigatorBody"
@@ -20,6 +24,7 @@ Item {
     property var comparison: null
 
     readonly property var scopeController: editorSession ? editorSession.scopeController : null
+    readonly property var detailInspector: editorSession ? editorSession.detailInspector : null
     readonly property bool hasData: navigatorImage.hasData
     readonly property rect imageRect: navigatorImage.imageRect
     readonly property rect visibleRect: viewInteraction ? viewInteraction.visibleImageRect
@@ -31,6 +36,12 @@ Item {
     readonly property bool boxShown: root.hasData && root.zoomedIn
                                      && root.visibleRect.width > 0
                                      && root.visibleRect.height > 0
+    // The region of the Detail page, and whether the Navigator moves it.
+    readonly property rect detailRect: root.detailInspector ? root.detailInspector.regionRect
+                                                            : Qt.rect(0, 0, 0, 0)
+    readonly property bool detailShown: root.hasData && !!root.detailInspector
+                                        && root.detailInspector.hasRegion
+    readonly property bool locating: root.detailShown && root.detailInspector.locating
     readonly property bool dividerShown: root.boxShown && !!root.comparison
                                          && root.comparison.active
                                          && root.comparison.status === "ready"
@@ -66,8 +77,7 @@ Item {
                         Math.max(0, Math.min(1, (y - navigatorImage.y - r.y) / r.height)))
     }
 
-    function boxContains(point) {
-        const v = root.visibleRect
+    function rectContains(v, point) {
         return point.x >= v.x && point.x <= v.x + v.width
                 && point.y >= v.y && point.y <= v.y + v.height
     }
@@ -96,9 +106,8 @@ Item {
             Accessible.ignored: true
         }
 
-        // The visible part of the photograph: a light line inside a dark one, so it
-        // reads on light and dark images.
-        Rectangle {
+        // The visible part of the photograph.
+        EditorInspectRegionBox {
             id: regionBox
             objectName: "editorNavigatorRegion"
             visible: root.boxShown
@@ -106,17 +115,7 @@ Item {
             y: navigatorImage.y + root.imageRect.y + root.visibleRect.y * root.imageRect.height
             width: Math.max(4, root.visibleRect.width * root.imageRect.width)
             height: Math.max(4, root.visibleRect.height * root.imageRect.height)
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(0, 0, 0, 0.6)
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                color: "transparent"
-                border.width: 1
-                border.color: root.colText
-            }
+            lineColor: root.colText
 
             Rectangle {
                 objectName: "editorNavigatorDivider"
@@ -134,43 +133,65 @@ Item {
             }
         }
 
+        // The region of the Detail page.
+        EditorInspectRegionBox {
+            id: detailBox
+            objectName: "editorNavigatorDetailRegion"
+            visible: root.detailShown
+            x: navigatorImage.x + root.imageRect.x + root.detailRect.x * root.imageRect.width
+            y: navigatorImage.y + root.imageRect.y + root.detailRect.y * root.imageRect.height
+            width: Math.max(4, root.detailRect.width * root.imageRect.width)
+            height: Math.max(4, root.detailRect.height * root.imageRect.height)
+            lineColor: root.colText
+            dashed: true
+        }
+
         MouseArea {
             id: navigatorInput
             objectName: "editorNavigatorInput"
             anchors.fill: parent
-            enabled: root.hasData && root.canNavigate
+            enabled: root.hasData && (root.canNavigate || root.locating)
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton
-            cursorShape: !root.zoomedIn ? Qt.ArrowCursor
-                                        : (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+            cursorShape: pressed && (root.zoomedIn || root.locating) ? Qt.ClosedHandCursor
+                         : (root.locating ? Qt.CrossCursor
+                                          : (root.zoomedIn ? Qt.OpenHandCursor : Qt.ArrowCursor))
             // Image UV from the pointer to the box center, kept during a box drag.
             property point grabOffset: Qt.point(0, 0)
             property bool dragging: false
+            // The drag moves the region of the Detail page, not the view.
+            property bool movingDetail: false
 
             function moveTo(mouse) {
                 const point = root.imagePointAt(mouse.x, mouse.y)
-                root.viewInteraction.centerOnImagePoint(point.x - grabOffset.x,
-                                                        point.y - grabOffset.y)
+                if (movingDetail)
+                    root.detailInspector.centerOn(point.x - grabOffset.x, point.y - grabOffset.y)
+                else
+                    root.viewInteraction.centerOnImagePoint(point.x - grabOffset.x,
+                                                            point.y - grabOffset.y)
             }
 
             function endDrag() {
                 if (!dragging)
                     return
                 dragging = false
-                root.viewInteraction.finishViewInputSequence()
+                if (!movingDetail)
+                    root.viewInteraction.finishViewInputSequence()
             }
 
             onPressed: function (mouse) {
                 const point = root.imagePointAt(mouse.x, mouse.y)
-                const v = root.visibleRect
+                movingDetail = root.locating
+                const v = movingDetail ? root.detailRect : root.visibleRect
                 // A press in the box drags it from where it was taken; a press outside
-                // centers the view on the point and drags from there.
-                grabOffset = root.boxContains(point)
+                // centers the box on the point and drags from there.
+                grabOffset = root.rectContains(v, point)
                         ? Qt.point(point.x - (v.x + v.width / 2), point.y - (v.y + v.height / 2))
                         : Qt.point(0, 0)
                 dragging = true
-                root.viewInteraction.beginViewInputSequence()
+                if (!movingDetail)
+                    root.viewInteraction.beginViewInputSequence()
                 moveTo(mouse)
             }
             onPositionChanged: function (mouse) {
@@ -180,6 +201,10 @@ Item {
             onReleased: endDrag()
             onCanceled: endDrag()
             onWheel: function (wheel) {
+                if (!root.canNavigate) {
+                    wheel.accepted = false
+                    return
+                }
                 const point = root.imagePointAt(wheel.x, wheel.y)
                 root.viewInteraction.zoomAtImagePoint(point.x, point.y, wheel.angleDelta.y)
                 wheel.accepted = true

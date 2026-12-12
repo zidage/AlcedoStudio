@@ -185,6 +185,8 @@ void DisplayRecordingSink::NotifyFrameReady(const FrameCompletionSubmission& sub
   frame.session_epoch = submission.metadata.session_epoch;
   frame.width         = image_.GetWidth();
   frame.height        = image_.GetHeight();
+  frame.edit_width    = static_cast<int>(submission.geometry.edit_extent.width);
+  frame.edit_height   = static_cast<int>(submission.geometry.edit_extent.height);
   // The frame is on the display now: complete its performance record, as a window does at the
   // frame swap.
   diag::PreviewPerformance::NoteProducerReady(frame.request_id);
@@ -466,6 +468,11 @@ auto EditorSliderToDisplayFixture::AddDisplayTarget() -> DisplayRecordingSink& {
   EXPECT_TRUE(session()->presentation_registry()->Register(
       display->id(), PresentationTarget{.frame_sink = display.get()}));
   extra_displays_.push_back(std::move(display));
+  return *extra_displays_.back();
+}
+
+auto EditorSliderToDisplayFixture::NewDisplay() -> DisplayRecordingSink& {
+  extra_displays_.push_back(std::make_unique<DisplayRecordingSink>(pixel_analyzer_));
   return *extra_displays_.back();
 }
 

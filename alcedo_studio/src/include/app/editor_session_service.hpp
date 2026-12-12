@@ -660,6 +660,12 @@ class IEditorSessionBackend {
   /// Forget the region of @p target and cancel its pending and in-flight render. Call before
   /// the target leaves the presentation registry. Default backends do nothing.
   virtual void CloseDetailRegion(PresentationSinkId /*target*/) {}
+  /// The error of the last frame of the region target @p target; empty after a ready frame and
+  /// for a target without a region. A change notifies the observers of the session. Any thread.
+  [[nodiscard]] virtual auto detail_region_error(PresentationSinkId /*target*/) const
+      -> std::string {
+    return {};
+  }
   /**
    * @brief Open the editor comparison of the open image and render Root and Current.
    *
@@ -1248,8 +1254,8 @@ class EditorSessionService final : public IEditorSessionBackend {
   auto ShowDetailRegion(PresentationSinkId target, const ViewportRenderRegion& region)
       -> EditorSessionResult override;
   void CloseDetailRegion(PresentationSinkId target) override;
-  /// The error of the last frame of the region target @p target; empty after a ready frame.
-  [[nodiscard]] auto detail_region_error(PresentationSinkId target) const -> std::string {
+  [[nodiscard]] auto detail_region_error(PresentationSinkId target) const
+      -> std::string override {
     return render_.detail_region_error(target);
   }
   auto OpenComparison(EditorComparisonKind kind) -> EditorSessionResult override;

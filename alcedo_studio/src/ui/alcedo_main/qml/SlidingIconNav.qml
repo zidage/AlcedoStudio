@@ -21,12 +21,23 @@ Rectangle {
     property color selectedFillColor: appTheme.editorListSelectedFillColor
     property color selectedInkColor: appTheme.editorListSelectedInkColor
     property string thumbObjectName: ""
+    // The width the owner gives the nav; 0 keeps the full slot size. When the widest page does
+    // not fit at iconButtonHitSizeCompact, every slot shrinks to fit it (#1490: the adjustment
+    // stack has eight pages on page 0).
+    property real fitWidth: 0
 
     signal activated(string key)
 
-    readonly property int navHit: appTheme.iconButtonHitSizeCompact
     readonly property int navSpacing: 2
     readonly property int navTrackInset: appTheme.spaceXs
+    readonly property int navHit: {
+        const full = appTheme.iconButtonHitSizeCompact
+        if (root.fitWidth <= 0 || root.pageSlotCount <= 0)
+            return full
+        const fit = Math.floor((root.fitWidth - 2 * root.navTrackInset + root.navSpacing)
+                               / root.pageSlotCount) - root.navSpacing
+        return Math.max(1, Math.min(full, fit))
+    }
     readonly property int navIndex: {
         for (let index = 0; index < root.items.length; ++index) {
             if (String(root.items[index].key) === root.currentKey)
@@ -198,6 +209,8 @@ Rectangle {
 
                     objectName: String(entry.itemObjectName || "")
                     x: root.slotX(itemIndex)
+                    width: root.navHit
+                    height: root.navHit
                     // Off-page entries stay hidden (and out of tab order) except while the
                     // strip scrolls them in or out.
                     visible: itemIndex < root.items.length
@@ -229,6 +242,7 @@ Rectangle {
                 NavButton { itemIndex: 6 }
                 NavButton { itemIndex: 7 }
                 NavButton { itemIndex: 8 }
+                NavButton { itemIndex: 9 }
             }
         }
     }

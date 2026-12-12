@@ -315,6 +315,15 @@ void EditorViewportItem::setPhotoSlotLayout(const ViewportSlotLayout& layout) {
   requestPresentUpdateOnGuiThread();
 }
 
+void EditorViewportItem::setStandaloneDetail(bool standalone) {
+  if (standalone_detail_ == standalone) {
+    return;
+  }
+  standalone_detail_ = standalone;
+  emit StandaloneDetailChanged();
+  requestPresentUpdateOnGuiThread();
+}
+
 auto EditorViewportItem::frameSink() -> DirectFrameSink* { return photoSlotFrameSink(0); }
 
 auto EditorViewportItem::photoSlotFrameSink(int slot) -> DirectFrameSink* {

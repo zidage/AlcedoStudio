@@ -35,6 +35,7 @@
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_eyedropper_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
+#include "ui/alcedo_main/album_backend/editor_detail_inspector.hpp"
 #include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
@@ -151,6 +152,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_PROPERTY(EditorScopeController* scopeController READ scope_controller CONSTANT)
   // Layout of the Inspect cards of the left panel (#1379); it sets the scope mask.
   Q_PROPERTY(EditorInspectCardsModel* inspectCards READ inspect_cards CONSTANT)
+  // The region of the Detail page (#1490).
+  Q_PROPERTY(EditorDetailInspector* detailInspector READ detail_inspector CONSTANT)
   // The live sample and the pins of the color probe (#1388).
   Q_PROPERTY(EditorColorProbeModel* colorProbe READ color_probe CONSTANT)
   // Histogram of the Curve input of a Color Grade (issue #888); the Tone Curve section binds it.
@@ -504,6 +507,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
     return inspect_cards_.get();
   }
   [[nodiscard]] auto color_probe() const -> EditorColorProbeModel* { return color_probe_.get(); }
+  [[nodiscard]] auto detail_inspector() const -> EditorDetailInspector* {
+    return detail_inspector_.get();
+  }
   [[nodiscard]] auto curve_histogram_controller() const -> EditorCurveHistogramController* {
     return curve_histogram_controller_.get();
   }
@@ -760,6 +766,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QMetaObject::Connection viewport_destroyed_connection_;
   mutable std::unique_ptr<EditorScopeController> scope_controller_;
   std::unique_ptr<EditorInspectCardsModel>       inspect_cards_;
+  std::unique_ptr<EditorDetailInspector>         detail_inspector_;
   std::unique_ptr<EditorColorProbeModel>         color_probe_;
   /// Shared with the render port, which may hold it past this controller; the controller
   /// unregisters its targets and the scope taps in its destructor.

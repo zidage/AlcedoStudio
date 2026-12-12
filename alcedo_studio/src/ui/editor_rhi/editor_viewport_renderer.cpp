@@ -309,7 +309,8 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
   // The pass uploads the table on the next render only when it is a new table.
   composite_.SetDisplayTransform(item_->displayTransform());
 
-  slot_layout_ = item_->photoSlotLayout();
+  slot_layout_       = item_->photoSlotLayout();
+  standalone_detail_ = item_->standaloneDetail();
 
   if (item_->takeAdjustmentFrameRequest()) {
     // The old QRhiWidget presenter kept one active full-frame slot and made the
@@ -343,8 +344,10 @@ void EditorViewportRenderer::synchronize(QQuickRhiItem* item) {
     // to the image, so release it immediately. Waiting to release it when the
     // replacement DetailPatch is consumed deadlocks: primary + quality + old
     // detail occupy their slots, and a full queue leaves no writable target for
-    // that replacement.
-    if (detail.valid && (!next_view.allow_detail_patch || !next_roi.has_value() ||
+    // that replacement. A standalone patch is the photo of the slot: no view state names it.
+    const bool standalone = standalone_detail_ && slot.index == 0;
+    if (!standalone && detail.valid &&
+        (!next_view.allow_detail_patch || !next_roi.has_value() ||
                          !SameRoi(detail.preview_metadata.source_roi_norm, *next_roi))) {
       if (editorPresentLog().isDebugEnabled()) {
         QString msg =
@@ -823,9 +826,13 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
   drawn_primaries.reserve(regions.size());
   for (const auto& region : regions) {
     const auto& slot          = slots_[static_cast<std::size_t>(region.slot)];
-    const auto* primary_layer = selectedPrimaryLayer(slot);
-    const auto* detail_layer  = selectedDetailLayer(slot);
     const bool  editor        = region.slot == 0;
+    const bool  standalone    = standalone_detail_ && editor;
+    const auto& patch         = slot.layers[layerIndex(LayerId::DetailPatch)];
+    // A standalone patch is drawn as the photo, fitted into the area (#1490).
+    const auto* primary_layer = standalone ? (patch.valid ? &patch : nullptr)
+                                           : selectedPrimaryLayer(slot);
+    const auto* detail_layer  = standalone ? nullptr : selectedDetailLayer(slot);
     auto*       coverage      = editor ? coverage_layer_.Texture() : nullptr;
     auto* detail_coverage     = editor && detail_layer ? detail_coverage_layer_.Texture() : nullptr;
 
@@ -833,7 +840,9 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
     layout.target_size = region.area.size();
     if (primary_layer) {
       layout.primary = {primary_layer->width, primary_layer->height,
-                        primary_layer->presentation_mode, primary_layer->geometry};
+                        standalone ? FramePresentationMode::RoiFrame
+                                   : primary_layer->presentation_mode,
+                        primary_layer->geometry};
       layout.zoom    = slot.view_state.snapshot.view_transform.zoom;
       layout.pan_x   = slot.view_state.snapshot.view_transform.pan.x();
       layout.pan_y   = slot.view_state.snapshot.view_transform.pan.y();

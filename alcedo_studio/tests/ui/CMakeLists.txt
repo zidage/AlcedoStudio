@@ -576,6 +576,16 @@ alcedo_ui_gtest_discover_tests(EditorDetailRegionDisplayTest
   PROPERTIES LABELS "editor_session;editor_render")
 alcedo_register_test_target(EditorDetailRegionDisplayTest ui)
 
+# Detail page (#1490): the region owner of the card on the production editor path.
+add_executable(EditorDetailInspectorTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_detail_inspector_test.cpp)
+target_link_libraries(EditorDetailInspectorTest
+    PRIVATE AlcedoInProcessTestMain EditorSliderToDisplayTestSupport)
+alcedo_ui_gtest_discover_tests(EditorDetailInspectorTest
+  TEST_PREFIX "EditorDetailInspectorTest."
+  PROPERTIES LABELS "editor_session;editor_render")
+alcedo_register_test_target(EditorDetailInspectorTest ui)
+
 # AI Denoise integration plan, DN7: the switch owner of the editor.
 def_ui_test(EditorAiDenoiseControlTest editor_ai_denoise_control_test.cpp)
 alcedo_register_test_target(EditorAiDenoiseControlTest ui)
@@ -1994,6 +2004,27 @@ alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
     TEST_PREFIX "EditorInspectCardsModelTest."
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
+# Detail page (#1490): the region at 100 % for a pane, the device pixel ratio, the clamp
+# to the crop, and the pan of the card image.
+add_executable(DetailInspectRegionTest
+    ${ALCEDO_TEST_ROOT}/ui/detail_inspect_region_test.cpp
+)
+target_include_directories(DetailInspectRegionTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(DetailInspectRegionTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(DetailInspectRegionTest
+    TEST_PREFIX "DetailInspectRegionTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(DetailInspectRegionTest ui)
 
 # Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
 # readings land on which sample.
