@@ -548,6 +548,25 @@ alcedo_ui_gtest_discover_tests(EditorComparisonPairFrameTest
   PROPERTIES LABELS "editor_session;editor_comparison")
 alcedo_register_test_target(EditorComparisonPairFrameTest ui)
 
+# The fixture of the path from a slider drag to the frame on a display target (#1489): the
+# production editor without a window, on a CI RAW file, with recording displays. Tests that
+# measure or check that path link this library.
+add_library(EditorSliderToDisplayTestSupport STATIC EXCLUDE_FROM_ALL
+    ${ALCEDO_TEST_SUPPORT_ROOT}/editor_slider_to_display_fixture.cpp)
+target_include_directories(EditorSliderToDisplayTestSupport
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(EditorSliderToDisplayTestSupport
+    PUBLIC AlbumBackendLib AutomationHostLib GTest::gtest Qt6::Core Qt6::Test)
+
+add_executable(EditorSliderToDisplayFixtureTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_slider_to_display_fixture_test.cpp)
+target_link_libraries(EditorSliderToDisplayFixtureTest
+    PRIVATE AlcedoInProcessTestMain EditorSliderToDisplayTestSupport)
+alcedo_ui_gtest_discover_tests(EditorSliderToDisplayFixtureTest
+  TEST_PREFIX "EditorSliderToDisplayFixtureTest."
+  PROPERTIES LABELS "editor_session;editor_render")
+alcedo_register_test_target(EditorSliderToDisplayFixtureTest ui)
+
 # AI Denoise integration plan, DN7: the switch owner of the editor.
 def_ui_test(EditorAiDenoiseControlTest editor_ai_denoise_control_test.cpp)
 alcedo_register_test_target(EditorAiDenoiseControlTest ui)
