@@ -29,6 +29,8 @@
 #include "aces2_ocio_reference.hpp"
 #include "dng_profile_test_support.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
+#include "edit/geometry/render_request.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/raw_input_loader.hpp"
@@ -373,6 +375,57 @@ TEST_F(VulkanGeometryColorTest, GeometryWithoutResampleAliasesTheSensorImage) {
   device.WaitIdle();
   EXPECT_EQ(DownloadImage(device, plan.geometry_output),
             DownloadImage(device, plan.sensor_linear_output));
+}
+
+TEST_F(VulkanGeometryColorTest, AspectPresetCropChangesOutputWithoutCroppingTheGeometryPreview) {
+  for (const bool portrait : {false, true}) {
+    SCOPED_TRACE(portrait ? "portrait" : "landscape");
+    const int width    = portrait ? 48 : 64;
+    const int height   = portrait ? 64 : 48;
+    auto      document = CreateDefaultPipelineDocument();
+    gpu_dag_test::EnsureTestCameraProfile(document);
+    ImageGeometryUpdate update;
+    update.crop_rect     = portrait ? NormalizedRect{0.125F, 0.0F, 0.75F, 1.0F}
+                                    : NormalizedRect{0.0F, 0.125F, 1.0F, 0.75F};
+    update.aspect_preset = "ratio_16_9";
+    update.aspect_ratio  = CropAspectRatio{16.0F, 9.0F};
+    document.Geometry().ApplyUpdate(update);
+
+    const auto input  = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
+                                                      gpu_dag_test::FullSensor(width, height));
+    const auto source = MakeGeometrySource(width, height);
+
+    RenderRequest preview_request;
+    preview_request.document_geometry = DocumentGeometryUse::RotatedUncroppedSource;
+    const auto preview = GraphCompiler::Compile(document, input.CompileSource(), preview_request);
+    EXPECT_EQ(preview.geometry.render_extent, (portrait ? Extent2D{48, 64} : Extent2D{64, 48}));
+    EXPECT_FALSE(preview.encode_geometry_resample);
+    const auto preview_pixels = RenderGeometry(preview, input, document, source);
+    ASSERT_EQ(preview_pixels.size(), static_cast<std::size_t>(width) * height * 4);
+    ExpectFinite("uncropped geometry preview", preview_pixels);
+    ExpectInRange("uncropped geometry preview", preview_pixels, 0.0F, 1.0F);
+
+    RenderRequest export_request;
+    export_request.resolution.quality = RenderQuality::Export;
+    const auto output = GraphCompiler::Compile(document, input.CompileSource(), export_request);
+    EXPECT_EQ(output.geometry.render_extent, (portrait ? Extent2D{36, 64} : Extent2D{64, 36}));
+    EXPECT_TRUE(output.encode_geometry_resample);
+    const auto output_pixels = RenderGeometry(output, input, document, source);
+    ASSERT_EQ(output_pixels.size(), 64U * 36U * 4U);
+    ExpectFinite("cropped output", output_pixels);
+    ExpectInRange("cropped output", output_pixels, 0.0F, 1.0F);
+
+    // The red and green ramps label source x and y. The crop moves both ends of the
+    // shortened axis inward and keeps the ends of the other axis.
+    const std::size_t shortened_axis = portrait ? 0 : 1;
+    const std::size_t unchanged_axis = 1 - shortened_axis;
+    EXPECT_GT(output_pixels[shortened_axis], preview_pixels[shortened_axis]);
+    EXPECT_LT(output_pixels[output_pixels.size() - 4 + shortened_axis],
+              preview_pixels[preview_pixels.size() - 4 + shortened_axis]);
+    EXPECT_NEAR(output_pixels[unchanged_axis], preview_pixels[unchanged_axis], 1.0e-5F);
+    EXPECT_NEAR(output_pixels[output_pixels.size() - 4 + unchanged_axis],
+                preview_pixels[preview_pixels.size() - 4 + unchanged_axis], 1.0e-5F);
+  }
 }
 
 TEST_F(VulkanGeometryColorTest, CameraColorWithADcpProfileMatchesTheScalarProfile) {

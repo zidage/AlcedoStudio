@@ -393,6 +393,12 @@ TEST(EditorGeometryPanelQmlTest, AspectPopupShowsAllRowsWhenTheyFitAndScrollsInS
   EXPECT_GE(viewport.height() + 2.0 + 2.0 * AppTheme::Instance().spaceSm(), kShortWindowHeight);
   ASSERT_TRUE(QMetaObject::invokeMethod(list, "positionViewAtEnd"));
   EXPECT_TRUE(QTest::qWaitFor([&] { return list->property("atYEnd").toBool(); }));
+
+  harness.SetHeight(700);
+  ASSERT_TRUE(QTest::qWaitFor([&] {
+    return list->height() + 1.0 >= list->property("contentHeight").toReal();
+  }));
+  EXPECT_EQ(list->property("count").toInt(), combo->property("count").toInt());
   EXPECT_TRUE(session.calls.empty());
 }
 
