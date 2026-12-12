@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <span>
@@ -29,6 +30,8 @@
 #include "aces2_ocio_reference.hpp"
 #include "dng_profile_test_support.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
+#include "edit/geometry/render_request.hpp"
+#include "edit/geometry/types.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/raw_input_loader.hpp"
@@ -251,6 +254,13 @@ auto RenderGeometry(const ExecutionPlan& plan, const PreparedRawInput& input,
   ExecuteVulkanGeometryResample(device, plan);
   device.EndRender();
   device.WaitIdle();
+  const auto* geometry = device.Workspace().Images().Find(plan.geometry_output);
+  EXPECT_NE(geometry, nullptr);
+  if (geometry == nullptr) {
+    return {};
+  }
+  EXPECT_EQ(geometry->Texture().Width(), plan.geometry.render_extent.width);
+  EXPECT_EQ(geometry->Texture().Height(), plan.geometry.render_extent.height);
   return DownloadImage(device, plan.geometry_output);
 }
 
@@ -348,6 +358,96 @@ TEST_F(VulkanGeometryColorTest, GeometryResampleEqualsTheHostSample) {
                 bicubic ? "bicubic" : "bilinear", static_cast<double>(largest));
     EXPECT_LT(largest, kHostGeometryTolerance);
   }
+}
+
+auto RenderEditedDocumentGeometry(const RenderRequest& request, Extent2D edit_extent,
+                                  Extent2D render_extent) -> std::vector<float> {
+  auto document = CreateDefaultPipelineDocument();
+  gpu_dag_test::EnsureTestCameraProfile(document);
+  document.Geometry().SetCropRect({0.25F, 0.25F, 0.50F, 0.50F});
+  document.Geometry().SetRotationDegrees(30.0F);
+
+  const auto input = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(64, 48),
+                                                   gpu_dag_test::FullSensor(64, 48));
+  const auto plan  = GraphCompiler::Compile(document, input.CompileSource(), request);
+  EXPECT_FALSE(plan.geometry.projective.has_value());
+  EXPECT_TRUE(plan.encode_geometry_resample);
+  EXPECT_EQ(plan.geometry.edit_extent, edit_extent);
+  EXPECT_EQ(plan.geometry.render_extent, render_extent);
+
+  return RenderGeometry(plan, input, document, MakeGeometrySource(64, 48));
+}
+
+auto GeometryPixel(std::span<const float> pixels, std::size_t width, std::size_t x, std::size_t y)
+    -> std::span<const float, 4> {
+  return pixels.subspan((y * width + x) * 4).first<4>();
+}
+
+TEST_F(VulkanGeometryColorTest, DocumentExportSamplesTheCroppedAndRotatedFrame) {
+  constexpr Extent2D extent{32, 24};
+  RenderRequest      request;
+  request.resolution.quality = RenderQuality::Export;
+  const auto pixels          = RenderEditedDocumentGeometry(request, extent, extent);
+  ASSERT_EQ(pixels.size(), extent.width * extent.height * 4U);
+  ExpectFinite("cropped export", pixels);
+
+  for (std::size_t i = 0; i < pixels.size(); i += 4) {
+    // The centered crop stays inside the source. Its position ramps stay away from the border.
+    EXPECT_GT(pixels[i], 0.15F);
+    EXPECT_LT(pixels[i], 0.85F);
+    EXPECT_GT(pixels[i + 1], 0.10F);
+    EXPECT_LT(pixels[i + 1], 0.90F);
+    EXPECT_NEAR(pixels[i + 3], 1.0F, 1.0e-5F);
+  }
+
+  const auto left   = GeometryPixel(pixels, extent.width, 4, 12);
+  const auto right  = GeometryPixel(pixels, extent.width, 27, 12);
+  const auto top    = GeometryPixel(pixels, extent.width, 16, 3);
+  const auto bottom = GeometryPixel(pixels, extent.width, 16, 20);
+  EXPECT_GT(left[1], right[1]);
+  EXPECT_LT(top[0], bottom[0]);
+}
+
+TEST_F(VulkanGeometryColorTest, GeometryPanelPreviewShowsWholeRotatedSourceWithOpaqueBorder) {
+  // The 64 x 48 source rotated by 30 degrees has an axis-aligned frame of 79 x 74.
+  constexpr Extent2D extent{79, 74};
+  RenderRequest      request;
+  request.document_geometry = DocumentGeometryUse::RotatedUncroppedSource;
+  const auto pixels         = RenderEditedDocumentGeometry(request, extent, extent);
+  ASSERT_EQ(pixels.size(), extent.width * extent.height * 4U);
+  ExpectInRange("rotated source preview", pixels, 0.0F, 1.0F + 1.0e-6F);
+
+  for (const auto corner :
+       {GeometryPixel(pixels, extent.width, 0, 0),
+        GeometryPixel(pixels, extent.width, extent.width - 1, extent.height - 1)}) {
+    EXPECT_EQ(corner[0], 0.0F);
+    EXPECT_EQ(corner[1], 0.0F);
+    EXPECT_EQ(corner[2], 0.0F);
+    EXPECT_NEAR(corner[3], 1.0F, 1.0e-6F);
+  }
+  const auto left  = GeometryPixel(pixels, extent.width, 25, 37);
+  const auto right = GeometryPixel(pixels, extent.width, 53, 37);
+  EXPECT_GT(left[1], right[1]);
+}
+
+TEST_F(VulkanGeometryColorTest, ReferenceSourceAnalysisKeepsUnrotatedAxesAtResolutionCap) {
+  constexpr Extent2D extent{32, 24};
+  RenderRequest      request;
+  request.document_geometry   = DocumentGeometryUse::ReferenceSource;
+  request.resolution.max_edge = extent.width;
+  const auto pixels           = RenderEditedDocumentGeometry(request, {64, 48}, extent);
+  ASSERT_EQ(pixels.size(), extent.width * extent.height * 4U);
+  ExpectInRange("reference source analysis", pixels, 0.0F, 1.0F + 1.0e-6F);
+
+  const auto top_left    = GeometryPixel(pixels, extent.width, 0, 0);
+  const auto top_right   = GeometryPixel(pixels, extent.width, extent.width - 1, 0);
+  const auto bottom_left = GeometryPixel(pixels, extent.width, 0, extent.height - 1);
+  EXPECT_NEAR(top_left[0], bottom_left[0], 1.0e-5F);
+  EXPECT_NEAR(top_left[1], top_right[1], 1.0e-5F);
+  EXPECT_LT(top_left[0], 0.1F);
+  EXPECT_LT(top_left[1], 0.1F);
+  EXPECT_GT(top_right[0], 0.9F);
+  EXPECT_GT(bottom_left[1], 0.9F);
 }
 
 TEST_F(VulkanGeometryColorTest, GeometryWithoutResampleAliasesTheSensorImage) {
