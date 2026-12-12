@@ -132,6 +132,31 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   apply_scope_masks();
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
           apply_scope_masks);
+  // The Detail Inspect card (#1490) shows its region in a target of its own through this
+  // controller; the main view gives the center at which it opens.
+  EditorDetailInspector::Dependencies detail_deps;
+  detail_deps.registry     = presentation_registry_;
+  detail_deps.show_region  = [this](alcedo::PresentationSinkId          target,
+                                   const alcedo::ViewportRenderRegion& region) {
+    ShowDetailRegion(target, region);
+  };
+  detail_deps.close_region = [this](alcedo::PresentationSinkId target) { CloseDetailRegion(target); };
+  detail_deps.region_error = [this](alcedo::PresentationSinkId target) -> std::string {
+    return session_backend_ ? session_backend_->detail_region_error(target) : std::string{};
+  };
+  detail_deps.visible_center = [this]() -> std::optional<QPointF> {
+    auto* interaction =
+        qobject_cast<editor_rhi::EditorInteractionController*>(interaction_controller_.data());
+    if (interaction == nullptr) {
+      return std::nullopt;
+    }
+    const QRectF visible = interaction->visibleImageRect();
+    if (visible.width() <= 0.0 || visible.height() <= 0.0) {
+      return std::nullopt;
+    }
+    return visible.center();
+  };
+  detail_inspector_ = std::make_unique<EditorDetailInspector>(std::move(detail_deps), this);
   // The color probe (#1388): the model owns the samples, the scope controller reads their values
   // from the staged frames. A change of image removes the samples.
   color_probe_ = std::make_unique<EditorColorProbeModel>(this);
@@ -215,6 +240,7 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
 EditorSessionController::~EditorSessionController() {
   // The render port may hold the registry past this controller: the viewport sinks and the scope
   // taps go with it.
+  detail_inspector_->ReleaseTarget();
   UnregisterPresentationTarget();
   for (int slot = 0; slot < EditorScopeController::kSlotCount; ++slot) {
     presentation_registry_->RemoveTap(scope_controller_->frame_tap(slot));
@@ -488,6 +514,7 @@ void EditorSessionController::OnBackendChanged() {
   SyncIdentityFromBackend();
   SyncViewportIdentity();
   SyncRenderError();
+  detail_inspector_->SyncError();
   SyncRenderProgress();
   ApplyActionAvailability();
 
@@ -802,10 +829,12 @@ void EditorSessionController::SyncViewportIdentity() {
     scope_controller_->SetImageIdentity(target_image_id, target_generation);
     curve_histogram_controller_->SetImageIdentity(target_image_id, target_generation);
   }
+  const bool presentation_active =
+      target_image_id > 0 &&
+      (has_image() || (session_backend_ && session_backend_->pending_presentation_target()));
+  // The Detail Inspect card shows the same image session (#1490).
+  detail_inspector_->SetImageSession(target_image_id, target_generation, presentation_active);
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
-    const bool presentation_active =
-        target_image_id > 0 &&
-        (has_image() || (session_backend_ && session_backend_->pending_presentation_target()));
     if (presentation_active) {
       item->setImageIdentity(target_image_id);
       item->setSessionEpoch(target_generation);
@@ -1370,6 +1399,7 @@ void EditorSessionController::Close() {
 }
 
 void EditorSessionController::Shutdown() {
+  detail_inspector_->ReleaseTarget();
   if (scope_controller_) {
     scope_controller_->SetImageIdentity(0, 0);
     curve_histogram_controller_->SetImageIdentity(0, 0);
@@ -1575,6 +1605,10 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
                   if (interaction != nullptr) {
                     interaction->setDisplayedMaskGeometry(item->presentedMaskGeometry());
                   }
+                  // The Detail Inspect card measures its region in edited pixels (#1490).
+                  const auto& edit = item->presentedMaskGeometry().edit_extent;
+                  detail_inspector_->SetEditExtent(QSize(static_cast<int>(edit.width),
+                                                         static_cast<int>(edit.height)));
                 });
     // A minimized window refuses frames without rendering them; the backend
     // renders the current state again when the viewport is shown.
@@ -1617,11 +1651,6 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
 }
 
 void EditorSessionController::SyncViewportDisplayConfig() {
-  auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
-  if (!item) {
-    return;
-  }
-
   ViewerDisplayConfig config{};
   const QVariantMap   wrapper = adjustment_snapshot_.value(QStringLiteral("odt")).toMap();
   QVariantMap         odt     = wrapper.value(QStringLiteral("odt")).toMap();
@@ -1642,7 +1671,11 @@ void EditorSessionController::SyncViewportDisplayConfig() {
   if (peak_ok && std::isfinite(peak)) {
     config.peak_luminance = std::clamp(peak, 100.0f, 10000.0f);
   }
-  item->setDisplayConfig(config);
+  // The Detail Inspect card shows the same encoding (#1490).
+  detail_inspector_->SetDisplayConfig(config);
+  if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    item->setDisplayConfig(config);
+  }
 }
 
 void EditorSessionController::SyncAlbumHdrFlagFromSnapshot() {

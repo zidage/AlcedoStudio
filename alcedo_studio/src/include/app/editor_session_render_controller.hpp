@@ -75,6 +75,8 @@ enum class EditorRenderEventKind : std::uint8_t {
   AiDenoiseErrorChanged,
   /// The error record of the last frame of the open photo was set or cleared (#1299).
   RenderErrorChanged,
+  /// The error of the last frame of a region target was set or cleared (#1490).
+  DetailRegionErrorChanged,
 };
 
 struct EditorRenderEvent {
@@ -357,7 +359,8 @@ class EditorSessionRenderController final {
                           ImageLoadRequestId image_load_request, bool only_refused);
   /// Keep the outcome of a frame of a region target. The state of the editor target is not
   /// changed by it.
-  void NoteDetailRegionResult(const EditorRenderResult& render_result);
+  void NoteDetailRegionResult(const EditorRenderResult& render_result,
+                              const EditorSessionIdentity& identity, EditorSessionState state);
 
   struct Dependencies deps_;
   mutable std::recursive_mutex      mutex_;

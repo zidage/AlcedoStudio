@@ -307,7 +307,8 @@ void EditorSessionService::HandleRenderEvent(const EditorRenderEvent& event) {
     return;
   }
   if (event.kind == EditorRenderEventKind::AiDenoiseErrorChanged ||
-      event.kind == EditorRenderEventKind::RenderErrorChanged) {
+      event.kind == EditorRenderEventKind::RenderErrorChanged ||
+      event.kind == EditorRenderEventKind::DetailRegionErrorChanged) {
     // No session result: the controller reads ai_denoise_error() and render_error() at the
     // change notification.
     if (publication_depth_ != 0) {
@@ -358,6 +359,7 @@ void EditorSessionService::HandleRenderEvent(const EditorRenderEvent& event) {
     case EditorRenderEventKind::BusyChanged:
     case EditorRenderEventKind::AiDenoiseErrorChanged:
     case EditorRenderEventKind::RenderErrorChanged:
+    case EditorRenderEventKind::DetailRegionErrorChanged:
       return;
   }
   result.state    = event.state;

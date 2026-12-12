@@ -6019,6 +6019,21 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
+    <name>EditorInspectDetailBody</name>
+    <message>
+        <source>Detail Image</source>
+        <translation>细节图像</translation>
+    </message>
+    <message>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
+    </message>
+    <message>
+        <source>Select an image to inspect</source>
+        <translation>选择图像以检查</translation>
+    </message>
+</context>
+<context>
     <name>EditorInspectScopeBody</name>
     <message>
         <source>Reading display scope</source>
@@ -6034,6 +6049,10 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Move Card</source>
         <translation>移动卡片</translation>
+    </message>
+    <message>
+        <source>Locate</source>
+        <translation>定位</translation>
     </message>
     <message>
         <source>Card Type</source>
@@ -6073,6 +6092,10 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Navigator</source>
         <translation>导航器</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
     </message>
     <message>
         <source>Histogram</source>

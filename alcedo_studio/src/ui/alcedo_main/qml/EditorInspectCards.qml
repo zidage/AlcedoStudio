@@ -10,8 +10,8 @@ import Alcedo.Main 1.0
 //
 // Heights: the area takes the full height of its cards; nothing shrinks. The
 // rail's panel scrolls the cards and the page as one column. A scope well is
-// editorInspectScopeHeight high, the Vectorscope well is square, and the
-// Navigator well takes the photograph's aspect.
+// editorInspectScopeHeight high, the Vectorscope and Detail wells are square,
+// and the Navigator well takes the photograph's aspect.
 //
 // This item owns the scope controller's visualActive: the scope runs while the
 // area is shown and the session has an image. The model's scope mask names the
@@ -75,6 +75,12 @@ Item {
         return ic.zoom > 1.0001 ? qsTr("%1%").arg(Math.round(ic.trueZoom * 100)) : qsTr("FIT")
     }
 
+    // Header value of the Detail card: the scale of its image, while it shows a region.
+    readonly property string detailValueText: {
+        const inspector = root.editorSession ? root.editorSession.detailInspector : null
+        return inspector && inspector.hasRegion ? qsTr("%1%").arg(100) : ""
+    }
+
     // Grip drag in flight: the card being moved and the index it lands at.
     property int dragFrom: -1
     property int dragTarget: -1
@@ -85,6 +91,7 @@ Item {
     function typeLabel(type) {
         switch (type) {
         case "navigator": return qsTr("Navigator")
+        case "detail": return qsTr("Detail")
         case "histogram": return qsTr("Histogram")
         case "waveform": return qsTr("Waveform")
         case "rgbParade": return qsTr("RGB Parade")
@@ -157,6 +164,7 @@ Item {
                     width: cardColumn.width
                     cardType: cardDelegate.model.cardType
                     collapsed: cardDelegate.model.collapsed
+                    shown: root.shown
                     theme: root.theme
                     editorSession: root.editorSession
                     cardsModel: root.cardsModel
@@ -167,11 +175,14 @@ Item {
                     scopeSlot: cardDelegate.model.scopeSlot
                     valueText: cardDelegate.cardType === "navigator"
                                ? root.navigatorValueText
-                               : (cardDelegate.cardType === "vectorscope"
-                                  ? qsTr("%1×").arg(cardDelegate.model.gain) : "")
+                               : (cardDelegate.cardType === "detail"
+                                  ? root.detailValueText
+                                  : (cardDelegate.cardType === "vectorscope"
+                                     ? qsTr("%1×").arg(cardDelegate.model.gain) : ""))
                     cardIndex: index
                     typeLabel: root.typeLabel
                     bodyHeight: cardDelegate.cardType === "vectorscope"
+                                || cardDelegate.cardType === "detail"
                                 ? root.vectorscopeBodyHeight
                                 : (cardDelegate.scopeCard ? appTheme.editorInspectScopeHeight
                                                           : root.navigatorBodyHeight)

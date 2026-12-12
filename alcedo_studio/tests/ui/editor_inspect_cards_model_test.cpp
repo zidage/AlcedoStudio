@@ -33,10 +33,11 @@ auto Vectorscope() -> QString {
   return QString::fromLatin1(EditorInspectCardsModel::kVectorscopeType);
 }
 auto RgbParade() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kRgbParadeType); }
+auto Detail() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kDetailType); }
 
-/// All five card types, as the editor offers them once every step of #1379 is in.
+/// All six card types, as the editor offers them with every scope kernel (#1379, #1490).
 auto AllTypes() -> QStringList {
-  return {Navigator(), Histogram(), Waveform(), RgbParade(), Vectorscope()};
+  return {Navigator(), Detail(), Histogram(), Waveform(), RgbParade(), Vectorscope()};
 }
 
 auto StoredLayout() -> QJsonObject {
@@ -171,24 +172,25 @@ TEST_F(EditorInspectCardsModelTest, ScopeMaskIsTheUnionOfTheExpandedCards) {
 }
 
 TEST_F(EditorInspectCardsModelTest, AvailableTypesFollowTheAnalyzerMask) {
-  // Every analyzer: the histogram and the waveform.
+  // Every analyzer: the histogram and the waveform. The Detail card needs no scope kernel.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask),
-            (QStringList{Histogram(), Waveform()}));
+            (QStringList{Detail(), Histogram(), Waveform()}));
   // Vulkan and Metal add the Overview of the Navigator, first in the menu.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit),
-            (QStringList{Navigator(), Histogram(), Waveform()}));
-  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kOverviewBit), (QStringList{Navigator()}));
+            (QStringList{Navigator(), Detail(), Histogram(), Waveform()}));
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kOverviewBit),
+            (QStringList{Navigator(), Detail()}));
   // Vulkan and Metal also compute the RGB Parade, after the waveform in the menu.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit | kParadeBit),
-            (QStringList{Navigator(), Histogram(), Waveform(), RgbParade()}));
+            (QStringList{Navigator(), Detail(), Histogram(), Waveform(), RgbParade()}));
   // And the Vectorscope, last in the menu.
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kBaseScopeMask | kOverviewBit | kParadeBit |
                                                        kVectorscopeBit),
             AllTypes());
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(0xFFFFFFFFU), AllTypes());
   EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(kVectorscopeBit),
-            (QStringList{Vectorscope()}));
-  EXPECT_TRUE(EditorInspectCardsModel::TypesForScopeMask(0U).isEmpty());
+            (QStringList{Detail(), Vectorscope()}));
+  EXPECT_EQ(EditorInspectCardsModel::TypesForScopeMask(0U), (QStringList{Detail()}));
 }
 
 TEST_F(EditorInspectCardsModelTest, LayoutRoundTripsThroughSettings) {
@@ -310,6 +312,26 @@ TEST_F(EditorInspectCardsModelTest, NavigatorHasNoSourceAndTheSourceIsAOrB) {
   ASSERT_TRUE(model.removeCard(0));
   EXPECT_EQ(model.TargetScopeMask(1), kHistogramBit);
   ASSERT_TRUE(model.setCardType(0, Navigator()));
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit);
+  EXPECT_EQ(model.TargetScopeMask(1), 0U);
+}
+
+// The Detail card (#1490) computes no scope and shows the editor document in a comparison.
+TEST_F(EditorInspectCardsModelTest, DetailCardComputesNoScopeAndHasNoSource) {
+  EditorInspectCardsModel model(AllTypes());
+  ASSERT_TRUE(model.addCard(Detail()));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit);
+  ASSERT_TRUE(model.setCardCollapsed(2, true));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit);
+
+  model.SetComparisonActive(true);
+  EXPECT_FALSE(model.setCardSource(2, SourceB()));
+  EXPECT_EQ(SlotOfRow(model, 2), 0);
+  EXPECT_EQ(model.TargetScopeMask(1), kHistogramBit);
+
+  // A scope card that becomes the Detail card leaves the mask of its slot.
+  ASSERT_TRUE(model.removeCard(2));
+  ASSERT_TRUE(model.setCardType(1, Detail()));
   EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit);
   EXPECT_EQ(model.TargetScopeMask(1), 0U);
 }

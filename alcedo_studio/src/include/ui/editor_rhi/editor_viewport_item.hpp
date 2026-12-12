@@ -75,6 +75,10 @@ class EditorViewportItem : public QQuickRhiItem {
                  MaskCoverageStyleChanged)
   Q_PROPERTY(qreal maskCoverageOpacity READ maskCoverageOpacity WRITE setMaskCoverageOpacity NOTIFY
                  MaskCoverageStyleChanged)
+  // Detail Inspect card (#1490): slot 0 shows its newest DetailPatch alone, fitted into the
+  // item with no zoom and pan. The patch needs no base frame, and a view state does not drop it.
+  Q_PROPERTY(bool standaloneDetail READ standaloneDetail WRITE setStandaloneDetail NOTIFY
+                 StandaloneDetailChanged)
 
  public:
   explicit EditorViewportItem(QQuickItem* parent = nullptr);
@@ -161,6 +165,10 @@ class EditorViewportItem : public QQuickRhiItem {
    */
   [[nodiscard]] auto photoSlotLayout() const -> ViewportSlotLayout;
   void               setPhotoSlotLayout(const ViewportSlotLayout& layout);
+  /// See the property standaloneDetail. Presentation state only: a change draws the viewport
+  /// again and requests no render. GUI thread; the renderer reads it in synchronize().
+  [[nodiscard]] auto standaloneDetail() const -> bool { return standalone_detail_; }
+  void               setStandaloneDetail(bool standalone);
   // Diagnostics: how many times setViewState was entered (tests assert once
   // per user input sequence / metrics change).
   [[nodiscard]] auto viewStatePushCount() const -> int {
@@ -334,6 +342,7 @@ class EditorViewportItem : public QQuickRhiItem {
   void PresentationSuspendedChanged();
   /// Emitted on the GUI thread when @ref maskCoverageStyle changes.
   void MaskCoverageStyleChanged();
+  void StandaloneDetailChanged();
   /// Emitted on the GUI thread after a QRhi release dropped the displayed Mask coverage: the
   /// coverage owner must present it again (#514).
   void MaskCoverageDisplayLost();
@@ -395,6 +404,8 @@ class EditorViewportItem : public QQuickRhiItem {
   std::shared_ptr<ViewportMaskCoverageSink>             detail_coverage_sink_;
   // GUI thread only; read by the renderer in synchronize().
   MaskCoverageDisplayStyle                              mask_coverage_style_{};
+  // GUI thread only; read by the renderer in synchronize().
+  bool                                                  standalone_detail_ = false;
   mutable std::mutex                  mutex_;
   ViewerDisplayConfig                 display_config_{};
   /// The display table, and the encoding and destination that it was built for (under mutex_).

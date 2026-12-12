@@ -558,28 +558,42 @@ auto EditorSessionRenderController::detail_region_count() const -> std::size_t {
 }
 
 void EditorSessionRenderController::NoteDetailRegionResult(
-    const EditorRenderResult& render_result) {
-  std::scoped_lock lock(mutex_);
-  const auto       target = render_result.intent.region_target;
-  const auto       it     = std::find_if(
-      detail_regions_.begin(), detail_regions_.end(),
-      [target](const DetailRegionTarget& known) { return known.target == target; });
-  if (it == detail_regions_.end()) {
-    return;
+    const EditorRenderResult& render_result, const EditorSessionIdentity& identity,
+    EditorSessionState state) {
+  bool error_changed = false;
+  {
+    std::scoped_lock lock(mutex_);
+    const auto       target = render_result.intent.region_target;
+    const auto       it     = std::find_if(
+        detail_regions_.begin(), detail_regions_.end(),
+        [target](const DetailRegionTarget& known) { return known.target == target; });
+    if (it == detail_regions_.end()) {
+      return;
+    }
+    const std::string previous_error = it->error;
+    switch (render_result.kind) {
+      case EditorRenderResultKind::FrameReady:
+        it->error.clear();
+        it->refused = false;
+        break;
+      case EditorRenderResultKind::Failed:
+        it->error = render_result.message.empty() ? "Render failed" : render_result.message;
+        break;
+      case EditorRenderResultKind::PresentationSuspended:
+        it->refused = true;
+        break;
+      default:
+        break;
+    }
+    error_changed = it->error != previous_error;
   }
-  switch (render_result.kind) {
-    case EditorRenderResultKind::FrameReady:
-      it->error.clear();
-      it->refused = false;
-      break;
-    case EditorRenderResultKind::Failed:
-      it->error = render_result.message.empty() ? "Render failed" : render_result.message;
-      break;
-    case EditorRenderResultKind::PresentationSuspended:
-      it->refused = true;
-      break;
-    default:
-      break;
+  if (error_changed) {
+    // The owner of the target reads detail_region_error() at the notification.
+    EditorRenderEvent event;
+    event.kind     = EditorRenderEventKind::DetailRegionErrorChanged;
+    event.state    = state;
+    event.identity = identity;
+    EmitEvent(std::move(event));
   }
 }
 
@@ -681,7 +695,7 @@ void EditorSessionRenderController::NotifyRenderResult(
   if (render_result.intent.region_target != 0) {
     // A frame of a region target (#1489) changes neither the first frame, the QualityBase, the
     // errors, nor the suspended frames of the editor target.
-    NoteDetailRegionResult(render_result);
+    NoteDetailRegionResult(render_result, identity, state);
     NotifyBusyIfChanged(render_result.intent.operation_id, identity, state);
     return;
   }
