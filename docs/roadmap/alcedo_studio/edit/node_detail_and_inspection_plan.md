@@ -7,7 +7,8 @@ Draft for discussion, 2026-12-12. Source audit at 5726b830b on main.
 This standalone plan extends that scope. See the [Vulkan plan](vulkan_only_backend_plan.md)
 and the [editor render plan](../ui/editor_render_path_simplification_plan.md).
 Phases 1–3 have implementation evidence for Sharpen
-([#1492](https://github.com/zidage/AlcedoStudio/issues/1492), 2026-12-12). Phases 4–7 have none.
+([#1492](https://github.com/zidage/AlcedoStudio/issues/1492), 2026-12-12), phase 4 for Clarity
+([#1493](https://github.com/zidage/AlcedoStudio/issues/1493), 2026-12-12). Phases 5–7 have none.
 
 ## GitHub work order
 
@@ -293,7 +294,88 @@ filter. The test raises k until it reaches the slope of the new kernel.
 - [ ] VulkanNeighborhoodTest and VulkanPrimaryGradeTest verify signed mid-band contrast,
       constant fields, alpha, edge protection, HDR values and finite dark pixels.
       Compare a live Vulkan full render and its matching region on odd origins and borders.
-      Check two masked grades, Film Print and normal display output. Record 4 pending.
+      Check two masked grades, Film Print and normal display output. Record 4 below.
+
+Record 4, 2026-12-12, commits 6f0e44de4 on feature/clarity-pyramid and 7ba1fc685
+on feature/grade-clarity: 49 files, 2715 lines added and 453 removed (PRs #1505 and #1506).
+
+- Model: `BasicClarityModel<Traits>` serves the DRT/Post Clarity and the type
+  `alcedo.adjustment.grade_clarity`. Amount −100 to 100 stays under the key `clarity`. Scale
+  (4 to 128 source pixels, 15), Midtone emphasis (0 to 100, 100) and Edge protection (0 to 100,
+  75) are written only away from their defaults, so old Clarity JSON keeps its bytes. Color
+  Grade has 15 types; load supplies a neutral `{node}.grade_clarity`, and save leaves it out
+  while it is neutral. Detail runs Grade Clarity, then Grade Sharpen, each a neighborhood stage
+  of its own. Look transfer lists Grade Clarity.
+- Band: Scale s gives the continuous Laplacian level λ = log4(3 s² + 1) − 1 of the 5-tap
+  binomial pyramid (the band whose coarse end has Gaussian sigma s), clamped to 0 to 6. Levels
+  ⌊λ⌋ and ⌊λ⌋ + 1 get the gain with weights min(1, 2 (1 − t)) and min(1, 2 t), t = λ − ⌊λ⌋.
+  The finer levels and the base stay unchanged.
+- Remap: f(d) = g d exp(−d² / 2σr²) with σr = 0.5 × 2^(5 (1 − p)) stops (0.5 at 100, 1.19 at
+  75, 16 at 0). The gain g is the amount, times 1.5 when positive; the slope of L + f stays
+  above 0.33, so no edge reverses. Reference values are 0.5 σr apart (0.3 to 2 stops) on
+  −8 to 8 stops with full midtone emphasis, else −14 to 10. The display signal uses −0.1 to 1.1
+  code values with one code value as 6 stops, as the Sharpen threshold does.
+- Weight: the correction of a band level is multiplied by 1 − m + m exp(−(G − c)² / 2w²) of
+  its Gaussian value G (c = 0 stops or 0.5 code value, w = 2.5 stops) and, for the scene, by
+  smoothstep(−12, −9, G) stops. The apply pass multiplies linear AP1 by exp2 of the change,
+  clamped to ±4 stops; a pixel without positive luminance stays as it is. DRT/Post Clarity adds
+  the change to the three encoded channels.
+- Changed from the plan: one remap pyramid at a time, whose band Laplacians are added with the
+  tent weight of the reference value, instead of two adjacent remap pyramids. Each pixel gets
+  the same two-sample interpolation, with one pyramid less in memory.
+- Kernels: `clarity.slang` (signal, remap down, accumulate, expand, apply). The pyramids reuse
+  `local_tone_pyr_down` and `local_tone_collapse`; the reduce and expand move to
+  `pyramid.slangh`, shared with `local_tone.slang`. DRT/Post Clarity uses the same kernels;
+  `primary_grade_neighbor` keeps only Halation.
+- Memory: about 8 bytes for each pixel (12 when the band is level 0): 192 MB at 24 MP, 360 MB at
+  45 MP. The planes are free after the apply pass (a packed arena rewinds; an exact arena waits
+  and frees), so Grade Sharpen reuses them and the peak of a Grade is the larger of the two.
+- Regions: the support is 2^(band + 4) render pixels. `PadRenderGeometry` moves the origin of a
+  padded region onto multiples of 2^(band + 2) render pixels from the edge of EditSpace, so its
+  levels fall on those of the full render.
+- Errors: a scale that is not positive and finite or a behavior other than Clarity fail before
+  a command; a failed plane allocation or a missing mask fails the frame.
+- Tests: VulkanNeighborhoodTest compares the Vulkan result with a double-precision host
+  evaluation (largest difference 1.8e−7) for display and scene signals, bands 0 to 3, a small
+  image, mix and mask. GpuDagRawInputTest checks the plan and the dispatch to the Clarity
+  kernels; GpuDagGeometryTest the aligned padding; GpuDagModelGraphTest the document.
+  VulkanGradeDetailTest (renamed from VulkanGradeSharpenTest) checks two Detail passes, mask and
+  mix applied once, two consecutive masked Grades, and region renders at (201, 147) and at the
+  image edge (3, 341) with Grade Clarity, Grade Sharpen and DRT/Post Clarity that equal the full
+  512 × 384 render within 1e−5.
+
+Measurements on an RTX 3080 Laptop GPU, Vulkan, debug build, Grade Clarity at Scale 15:
+
+| Image | Settings | Result |
+| --- | --- | --- |
+| Sine, period 32 px, ±0.25 stop, texel noise ±0.05 stop | amount 100 | Amplitude 0.245 → 0.332 stops; texel noise SD 0.0275 → 0.0276 |
+| The same, old unsharp form L + k (L − G(15)) at the same amplitude | k 0.37 | Texel noise SD 0.0377 |
+| Step −2 to +2 stops | amount 100 | Overshoot 0.044 stops, no texel moves by 0.05 stop; unsharp form at k 0.37: 0.72 stops, 54 texels |
+| Ramp ±1 stop with the sine and noise | amount −100, emphasis 0 | Amplitude 0.170 → 0.111; texel noise unchanged; period means move by 0.014 stops at most |
+| Dark branch, 4 px, 4 stops below the sky | amount 100, Scale 15 | Sky rim 0.250 (protection 0), 0.062 (75), 0.016 (100) stops |
+| Saturated red and green, HDR +6 to +12 stops, −12.5 stops, constant fields at −13, 0 and 7 stops | amount 100, Scale 8 | Chromaticity drift 1.0e−6; neutrals equal; constant fields change below 1e−5; finite |
+
+Time for one Clarity, median of 5, wall time with recording and the wait for the device:
+
+| Image | Scale 15, protection 75 | Scale 15, protection 100 | Scale 128, protection 75 |
+| --- | --- | --- | --- |
+| 2048 × 1365 | 4.2 ms (28 samples) | 7.8 ms (55) | 5.4 ms |
+| 6000 × 4000 | 20.6 ms | 34.9 ms | 18.2 ms |
+| 8256 × 5504 | 30.9 ms | 53.0 ms | 32.5 ms |
+
+- Omitted: photographs of backlit branches and skin, a Vulkan render of DRT/Post Clarity under
+  Film Print and under an HDR display encoding, release timing, the latency of the editor with
+  one and three Grades, and a manual check in alcedo_main.
+- Commands: `cmd /c scripts\msvc_env.cmd --build build/debug --parallel 4 --target
+  GpuDagModelGraphTest GpuDagRawInputTest GpuDagGeometryTest VulkanNeighborhoodTest
+  VulkanGradeDetailTest VulkanPrimaryGradeTest VulkanLocalToneTest VulkanDrtTest
+  VulkanPipelinePointSampleTest GpuDagVulkanWorkspaceTest EditorPanelProjectionTest
+  EditorAdjustmentContextTest EditorPipelineCommandServiceTest AdjustmentTransferCatalogTest
+  PipelineMapperTest`, exit 0. `ctest --test-dir build/debug -j 1 -R` with those targets:
+  830 passed, 1 skipped (FilmGrainPlanLabTest.LabValuesAreConfigured, as on the base), 1 failed
+  (GpuDagGraphCompiler.StoredAdjustmentOrderDoesNotChangeCompiledGradeOrder, whose expected
+  indices still had the 14-type order). After the fix and a rebuild of GpuDagRawInputTest,
+  `-R GpuDagGraphCompiler`: 42 of 42 passed.
 
 ### 5. Edit the selected node
 
