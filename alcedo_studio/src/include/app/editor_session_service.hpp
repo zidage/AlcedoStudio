@@ -641,6 +641,26 @@ class IEditorSessionBackend {
   /// (#1326 step 3); 0 when none is bound. Backends without a comparison ignore it. Any thread.
   virtual void SetComparisonPresentationSinkId(PresentationSinkId /*sink_id*/) {}
   /**
+   * @brief Show @p region of the working document of the open image in the presentation target
+   *        @p target, which is not the editor target (#1489).
+   *
+   * The target gets a frame of the region now and after each later edit, the last edit
+   * included. The frames of the editor target do not wait for it: the two take turns while
+   * edits continue. A second call replaces the region of the target. The load of another image
+   * forgets the region. Default backends reject.
+   */
+  virtual auto ShowDetailRegion(PresentationSinkId /*target*/,
+                                const ViewportRenderRegion& /*region*/) -> EditorSessionResult {
+    EditorSessionResult result;
+    result.kind    = EditorSessionResultKind::Rejected;
+    result.state   = EditorSessionState::NoImage;
+    result.message = "Detail regions are not supported by this backend";
+    return result;
+  }
+  /// Forget the region of @p target and cancel its pending and in-flight render. Call before
+  /// the target leaves the presentation registry. Default backends do nothing.
+  virtual void CloseDetailRegion(PresentationSinkId /*target*/) {}
+  /**
    * @brief Open the editor comparison of the open image and render Root and Current.
    *
    * Admitted through EditorAction::OpenComparison. Settles pending parameter input, captures the
@@ -1224,6 +1244,13 @@ class EditorSessionService final : public IEditorSessionBackend {
       -> EditorSessionResult override;
   void SetComparisonPresentationSinkId(PresentationSinkId sink_id) override {
     render_.SetComparisonPresentationSinkId(sink_id);
+  }
+  auto ShowDetailRegion(PresentationSinkId target, const ViewportRenderRegion& region)
+      -> EditorSessionResult override;
+  void CloseDetailRegion(PresentationSinkId target) override;
+  /// The error of the last frame of the region target @p target; empty after a ready frame.
+  [[nodiscard]] auto detail_region_error(PresentationSinkId target) const -> std::string {
+    return render_.detail_region_error(target);
   }
   auto OpenComparison(EditorComparisonKind kind) -> EditorSessionResult override;
   auto SelectComparisonSources(EditorComparisonKind kind, EditorComparisonSource a,

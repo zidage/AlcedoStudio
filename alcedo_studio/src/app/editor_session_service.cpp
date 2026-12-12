@@ -2691,6 +2691,55 @@ auto EditorSessionService::RequestViewChange(EditorRenderReason                 
   return RouteViewChangeOnOwner(reason, std::move(region), std::nullopt);
 }
 
+auto EditorSessionService::ShowDetailRegion(PresentationSinkId          target,
+                                            const ViewportRenderRegion& region)
+    -> EditorSessionResult {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind                 = EditorSessionCommandKind::ShowDetailRegion;
+    command.presentation_sink_id = target;
+    command.view_region          = region;
+    return SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
+      return ShowDetailRegion(queued.presentation_sink_id,
+                              queued.view_region.value_or(ViewportRenderRegion{}));
+    });
+  }
+  const auto event = render_.ShowDetailRegion(target, region, lifecycle_.identity(),
+                                              lifecycle_.active_image_load_request(),
+                                              lifecycle_.state());
+  EditorSessionResult result;
+  result.state    = lifecycle_.state();
+  result.identity = lifecycle_.identity();
+  result.message  = event.message;
+  if (event.kind == EditorRenderEventKind::RenderRouted) {
+    result.kind              = EditorSessionResultKind::RenderRouted;
+    result.render_request_id = event.request_id;
+  } else {
+    result.kind = EditorSessionResultKind::Rejected;
+  }
+  // A region of another target changes no state that the session publishes.
+  return EmitQuiet(std::move(result));
+}
+
+void EditorSessionService::CloseDetailRegion(PresentationSinkId target) {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind                 = EditorSessionCommandKind::CloseDetailRegion;
+    command.presentation_sink_id = target;
+    (void)SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
+      CloseDetailRegion(queued.presentation_sink_id);
+      EditorSessionResult accepted;
+      accepted.kind     = EditorSessionResultKind::Accepted;
+      accepted.state    = lifecycle_.state();
+      accepted.identity = lifecycle_.identity();
+      accepted.message  = "Detail region closed";
+      return accepted;
+    });
+    return;
+  }
+  render_.CloseDetailRegion(target);
+}
+
 auto EditorSessionService::RequestComparisonViewChange(
     EditorRenderReason reason, std::optional<ViewportRenderRegion> region,
     std::optional<ViewportRenderRegion> comparison_region) -> EditorSessionResult {

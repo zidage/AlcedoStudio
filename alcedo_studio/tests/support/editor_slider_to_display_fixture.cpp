@@ -469,6 +469,38 @@ auto EditorSliderToDisplayFixture::AddDisplayTarget() -> DisplayRecordingSink& {
   return *extra_displays_.back();
 }
 
+auto EditorSliderToDisplayFixture::ImageRegion(float left, float top, float fraction,
+                                               int target_width) -> ViewportRenderRegion {
+  ViewportRenderRegion region;
+  const auto           frame = main_display_->last_frame();
+  if (!frame.has_value() || frame->width <= 0 || frame->height <= 0) {
+    ADD_FAILURE() << "the main display has no frame to take the image size from";
+    return region;
+  }
+  region.reference_width_  = frame->width;
+  region.reference_height_ = frame->height;
+  region.x_                = static_cast<int>(std::lround(left * static_cast<float>(frame->width)));
+  region.y_                = static_cast<int>(std::lround(top * static_cast<float>(frame->height)));
+  region.scale_x_          = fraction;
+  region.scale_y_          = fraction;
+  region.target_width_     = target_width;
+  region.target_height_ =
+      std::max(1, static_cast<int>(std::lround(static_cast<double>(target_width) * frame->height /
+                                               frame->width)));
+  return region;
+}
+
+void EditorSliderToDisplayFixture::ShowRegion(DisplayRecordingSink&       display,
+                                              const ViewportRenderRegion& region) {
+  display.SetViewportRegion(region);
+  session()->ShowDetailRegion(display.id(), region);
+}
+
+void EditorSliderToDisplayFixture::CloseDisplayTarget(DisplayRecordingSink& display) {
+  session()->CloseDetailRegion(display.id());
+  session()->presentation_registry()->Unregister(display.id());
+}
+
 auto EditorSliderToDisplayFixture::RecordOf(std::uint64_t request_id)
     -> std::optional<diag::PreviewRequestRecord> {
   diag::PreviewPerformance::FlushWriter();

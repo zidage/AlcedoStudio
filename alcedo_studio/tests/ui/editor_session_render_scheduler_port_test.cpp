@@ -825,6 +825,58 @@ TEST(EditorSessionRenderSchedulerPortTest, FrameGoesToTheTargetItsIntentNames) {
   EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
 }
 
+// A detail region of another target (#1489) keeps the editor target as the identity of its
+// session and presents to its region target. A region target that left the registry fails its
+// own frame, and the next frame goes to the editor target. The sinks of this test take no
+// frame, so the test reads the sink that each frame attached.
+TEST(EditorSessionRenderSchedulerPortTest, DetailRegionGoesToItsRegionTarget) {
+  HeldImage held;
+  auto      scheduler = MakeSchedulerHoldingImage(held);
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  RecordingFrameSink editor_sink;
+  RecordingFrameSink region_sink;
+  auto               registry = PresentTo(*scheduler, editor_sink, /*id=*/7);
+  ASSERT_TRUE(registry->Register(8, PresentationTarget{.frame_sink = &region_sink}));
+  scheduler->InstallSessionContext(MakeReadyContext(6, 22, 11, /*sink_id=*/7));
+
+  auto region_request                 = MakeRequest(420, 6, /*sink_id=*/7);
+  region_request.intent.reason        = alcedo::EditorRenderReason::DetailRefresh;
+  region_request.intent.quality       = alcedo::EditorRenderQuality::Detail;
+  region_request.intent.frame_role    = alcedo::FrameRole::DetailPatch;
+  region_request.intent.region_target = 8;
+  alcedo::ViewportRenderRegion region;
+  region.x_                         = 80;
+  region.y_                         = 45;
+  region.scale_x_                   = 0.25F;
+  region.scale_y_                   = 0.25F;
+  region.reference_width_           = 320;
+  region.reference_height_          = 180;
+  region.target_width_              = 160;
+  region.target_height_             = 90;
+  region_request.intent.view_region = region;
+
+  const auto shown = ScheduleAndWait(*scheduler, region_request);
+  ASSERT_TRUE(shown.has_value());
+  EXPECT_EQ(shown->message.find("Presentation sink identity"), std::string::npos)
+      << shown->message;
+  const auto executor = scheduler->interactive_executor();
+  ASSERT_NE(executor, nullptr);
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(8));
+  EXPECT_EQ(editor_sink.bind_count(), 0);
+
+  registry->Unregister(8);
+  region_request.request_id = 421;
+  const auto closed         = ScheduleAndWait(*scheduler, region_request);
+  ASSERT_TRUE(closed.has_value());
+  EXPECT_FALSE(closed->success);
+  EXPECT_NE(closed->message.find("No presentation frame sink bound"), std::string::npos)
+      << closed->message;
+
+  const auto editor_frame = ScheduleAndWait(*scheduler, MakeRequest(422, 6, /*sink_id=*/7));
+  ASSERT_TRUE(editor_frame.has_value());
+  EXPECT_EQ(executor->GetFrameSink(), registry->FrameSink(7));
+}
+
 /// A comparison frame (#1326 step 3) of the held image of @p held: @p a to target @p target_a and
 /// @p b to target @p target_b.
 auto MakeComparisonRequest(std::uint64_t request_id, std::uint64_t image_load_request,

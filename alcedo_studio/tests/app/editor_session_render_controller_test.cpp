@@ -672,5 +672,201 @@ TEST_F(EditorSessionRenderControllerTest, ExportEndWhileMinimizedWaitsForTheRest
   EXPECT_EQ(sched->scheduled().back().intent.frame_role, FrameRole::QualityBase);
 }
 
+// #1489: a region of the working document in a presentation target other than the editor target.
+class EditorSessionDetailRegionTest : public EditorSessionRenderControllerTest {
+ protected:
+  static constexpr PresentationSinkId kRegionTarget = 9;
+
+  void SetUp() override {
+    EditorSessionRenderControllerTest::SetUp();
+    OpenImage();
+    PresentFirstFrame();
+    lifecycle_->MarkFirstFrameReady();
+    sched_ = dynamic_cast<EditorSessionBootstrapSchedulerPort*>(scheduler_.get());
+    ASSERT_NE(sched_, nullptr);
+  }
+
+  static auto Region(int x) -> ViewportRenderRegion {
+    ViewportRenderRegion region{};
+    region.x_                = x;
+    region.y_                = 0;
+    region.scale_x_          = 0.25f;
+    region.scale_y_          = 0.25f;
+    region.reference_width_  = 6000;
+    region.reference_height_ = 4000;
+    region.target_width_     = 320;
+    region.target_height_    = 240;
+    return region;
+  }
+
+  auto Show(PresentationSinkId target, int x) -> EditorRenderEvent {
+    return render_->ShowDetailRegion(target, Region(x), lifecycle_->identity(),
+                                     lifecycle_->active_image_load_request(),
+                                     EditorSessionState::Interactive);
+  }
+
+  auto RouteEdit(EditorRenderReason reason) -> std::uint64_t {
+    return render_->RouteInitialRender(MakeCommand(reason), lifecycle_->identity(),
+                                       lifecycle_->active_image_load_request());
+  }
+
+  /// The requests that the scheduler got for @p target, oldest first.
+  auto ScheduledFor(PresentationSinkId target) const -> std::vector<EditorRenderRequest> {
+    std::vector<EditorRenderRequest> requests;
+    for (const auto& request : sched_->scheduled()) {
+      if (request.intent.region_target == target) {
+        requests.push_back(request);
+      }
+    }
+    return requests;
+  }
+
+  /// Complete the render in flight until none is left.
+  void CompleteAll() {
+    while (coordinator_->has_inflight()) {
+      coordinator_->NotifySchedulerCompleted(coordinator_->last_scheduled_request_id(), true);
+    }
+  }
+
+  EditorSessionBootstrapSchedulerPort* sched_ = nullptr;
+};
+
+TEST_F(EditorSessionDetailRegionTest, RegionRendersWhileTheQualityBaseOfTheEditorTargetWaits) {
+  // The settled edit is in flight: a Detail patch of the editor target would wait for it.
+  const auto edit_request = RouteEdit(EditorRenderReason::SettledAdjustment);
+  ASSERT_NE(edit_request, 0u);
+
+  const auto event = Show(kRegionTarget, 100);
+  ASSERT_EQ(event.kind, EditorRenderEventKind::RenderRouted);
+  EXPECT_NE(event.request_id, 0u);
+
+  coordinator_->NotifySchedulerCompleted(edit_request, true);
+  const auto regions = ScheduledFor(kRegionTarget);
+  ASSERT_EQ(regions.size(), 1u);
+  const auto& intent = regions.front().intent;
+  EXPECT_EQ(regions.front().request_id, event.request_id);
+  EXPECT_EQ(intent.presentation_sink_id, 1u);
+  EXPECT_EQ(intent.frame_role, FrameRole::DetailPatch);
+  EXPECT_EQ(intent.quality, EditorRenderQuality::Detail);
+  EXPECT_EQ(intent.operation_id, 0u);
+  ASSERT_TRUE(intent.view_region.has_value());
+  EXPECT_EQ(intent.view_region->x_, 100);
+  EXPECT_EQ(intent.requested_width, 320);
+  EXPECT_EQ(intent.requested_height, 240);
+}
+
+TEST_F(EditorSessionDetailRegionTest, EachDocumentRenderRendersTheRegionAgainAndTheLastOneToo) {
+  ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
+  CompleteAll();
+  ASSERT_EQ(ScheduledFor(kRegionTarget).size(), 1u);
+
+  ASSERT_NE(RouteEdit(EditorRenderReason::InteractiveAdjustment), 0u);
+  CompleteAll();
+  EXPECT_EQ(ScheduledFor(kRegionTarget).size(), 2u);
+
+  // The release of the slider: the region of the settled document is the last request.
+  ASSERT_NE(RouteEdit(EditorRenderReason::SettledAdjustment), 0u);
+  CompleteAll();
+  EXPECT_EQ(ScheduledFor(kRegionTarget).size(), 3u);
+  EXPECT_EQ(sched_->scheduled().back().intent.region_target, kRegionTarget);
+}
+
+TEST_F(EditorSessionDetailRegionTest, ViewChangeOfTheEditorTargetRendersNoRegion) {
+  ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
+  CompleteAll();
+
+  EditorRenderCommand command;
+  command.reason      = EditorRenderReason::DetailRefresh;
+  command.view_region = Region(5);
+  (void)render_->RouteViewChange(command, lifecycle_->identity(),
+                                 lifecycle_->active_image_load_request(),
+                                 EditorSessionState::Interactive);
+  CompleteAll();
+  EXPECT_EQ(ScheduledFor(kRegionTarget).size(), 1u);
+}
+
+TEST_F(EditorSessionDetailRegionTest, MovedRegionReplacesTheRegionOfItsTargetOnly) {
+  const auto running = RouteEdit(EditorRenderReason::SettledAdjustment);
+  ASSERT_NE(running, 0u);
+  ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
+  ASSERT_EQ(Show(kRegionTarget + 1, 300).kind, EditorRenderEventKind::RenderRouted);
+  ASSERT_EQ(Show(kRegionTarget, 200).kind, EditorRenderEventKind::RenderRouted);
+  EXPECT_EQ(render_->detail_region_count(), 2u);
+
+  CompleteAll();
+  const auto moved = ScheduledFor(kRegionTarget);
+  ASSERT_EQ(moved.size(), 1u);
+  EXPECT_EQ(moved.front().intent.view_region->x_, 200);
+  const auto other = ScheduledFor(kRegionTarget + 1);
+  ASSERT_EQ(other.size(), 1u);
+  EXPECT_EQ(other.front().intent.view_region->x_, 300);
+}
+
+TEST_F(EditorSessionDetailRegionTest, FailedRegionFrameKeepsItsErrorAwayFromTheEditorTarget) {
+  const auto event = Show(kRegionTarget, 100);
+  ASSERT_EQ(event.kind, EditorRenderEventKind::RenderRouted);
+  coordinator_->NotifySchedulerCompleted(event.request_id, false,
+                                         "vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)");
+  EXPECT_EQ(render_->detail_region_error(kRegionTarget),
+            "vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)");
+  EXPECT_FALSE(render_->render_error().has_value());
+
+  // An error of the editor target stays when a frame of the region is ready.
+  const auto edit_request = RouteEdit(EditorRenderReason::SettledAdjustment);
+  coordinator_->NotifySchedulerCompleted(edit_request, false,
+                                         "vkQueueSubmit failed: VK_ERROR_DEVICE_LOST (-4)");
+  ASSERT_TRUE(render_->render_error().has_value());
+  ASSERT_TRUE(coordinator_->has_inflight());
+  ASSERT_EQ(sched_->scheduled().back().intent.region_target, kRegionTarget);
+  coordinator_->NotifySchedulerCompleted(coordinator_->last_scheduled_request_id(), true);
+  EXPECT_TRUE(render_->detail_region_error(kRegionTarget).empty());
+  EXPECT_TRUE(render_->render_error().has_value());
+}
+
+TEST_F(EditorSessionDetailRegionTest, ClosedRegionCancelsItsRenderAndGetsNoneAfterTheNextEdit) {
+  const auto event = Show(kRegionTarget, 100);
+  ASSERT_EQ(event.kind, EditorRenderEventKind::RenderRouted);
+  ASSERT_TRUE(coordinator_->has_inflight());
+
+  render_->CloseDetailRegion(kRegionTarget);
+  EXPECT_EQ(render_->detail_region_count(), 0u);
+  EXPECT_EQ(sched_->cancelled().size(), 1u);
+  coordinator_->NotifySchedulerCompleted(event.request_id, false, "cancelled");
+
+  ASSERT_NE(RouteEdit(EditorRenderReason::SettledAdjustment), 0u);
+  CompleteAll();
+  EXPECT_EQ(ScheduledFor(kRegionTarget).size(), 1u);
+}
+
+TEST_F(EditorSessionDetailRegionTest, LoadOfAnotherImageForgetsTheRegionTargets) {
+  ASSERT_EQ(Show(kRegionTarget, 100).kind, EditorRenderEventKind::RenderRouted);
+  CompleteAll();
+
+  render_->ResetForNewImage();
+  EXPECT_EQ(render_->detail_region_count(), 0u);
+}
+
+TEST_F(EditorSessionDetailRegionTest, EditorTargetIsRefusedAsARegionTarget) {
+  const auto event = Show(1, 100);
+  EXPECT_EQ(event.kind, EditorRenderEventKind::RenderRejected);
+  EXPECT_EQ(render_->detail_region_count(), 0u);
+}
+
+TEST_F(EditorSessionDetailRegionTest, RegionRefusedDuringAGpuReleaseRendersWhenTheReleaseEnds) {
+  render_->SetSuspendedForGpuRelease(true, lifecycle_->identity(),
+                                     lifecycle_->active_image_load_request(), lifecycle_->state());
+  const auto event = Show(kRegionTarget, 100);
+  ASSERT_EQ(event.kind, EditorRenderEventKind::RenderRouted);
+  coordinator_->NotifySchedulerCompleted(event.request_id, false, ExportRefusalMessage());
+  EXPECT_TRUE(render_->detail_region_error(kRegionTarget).empty());
+  ASSERT_EQ(ScheduledFor(kRegionTarget).size(), 1u);
+
+  render_->SetSuspendedForGpuRelease(false, lifecycle_->identity(),
+                                     lifecycle_->active_image_load_request(),
+                                     EditorSessionState::Interactive);
+  CompleteAll();
+  EXPECT_EQ(ScheduledFor(kRegionTarget).size(), 2u);
+}
+
 }  // namespace
 }  // namespace alcedo

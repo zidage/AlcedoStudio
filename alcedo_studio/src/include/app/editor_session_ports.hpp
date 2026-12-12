@@ -670,6 +670,9 @@ class IEditorRenderSubmitPort {
       on_idle(session_generation);
     }
   }
+  /// Cancel the pending and the in-flight detail region request of one region target
+  /// (`EditorRenderIntent::region_target`, #1489). Called before that target goes.
+  virtual void CancelRegionTarget(PresentationSinkId /*region_target*/) {}
   /// Stamps the active image-load request and cancels pending/in-flight work for
   /// other image-load requests.
   virtual void SetActiveImageLoadRequest(std::uint64_t image_load_request_id) = 0;

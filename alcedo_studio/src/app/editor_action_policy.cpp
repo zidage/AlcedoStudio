@@ -268,6 +268,10 @@ auto EditorActionPolicy::ActionForCommand(EditorSessionCommandKind kind)
     case EditorSessionCommandKind::HideCurveInputHistogram:
     case EditorSessionCommandKind::SamplePipelinePoint:
       return std::nullopt;
+    // Presentation only; the render controller reports its own refusal.
+    case EditorSessionCommandKind::ShowDetailRegion:
+    case EditorSessionCommandKind::CloseDetailRegion:
+      return std::nullopt;
     case EditorSessionCommandKind::SetPresentationTarget:
     case EditorSessionCommandKind::SetPresentationSize:
     case EditorSessionCommandKind::SetGeometryOverlay:

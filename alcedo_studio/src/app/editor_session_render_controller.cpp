@@ -290,6 +290,9 @@ void EditorSessionRenderController::NoteSuspendedPresentation(
 void EditorSessionRenderController::RouteSuspendedRefresh(const EditorSessionIdentity& identity,
                                                           ImageLoadRequestId image_load_request,
                                                           EditorSessionState state) {
+  if (state == EditorSessionState::Interactive) {
+    RouteDetailRegions(identity, image_load_request, /*only_refused=*/true);
+  }
   bool                               first_frame = false;
   bool                               full_frame  = false;
   std::optional<PendingDetailRender> detail;
@@ -392,6 +395,8 @@ auto EditorSessionRenderController::RouteInitialRender(const EditorRenderCommand
       pending_session_identity_   = identity;
       pending_image_load_request_ = image_load_request;
     }
+    // The region targets show the same document: each gets one request after this one (#1489).
+    RouteDetailRegions(identity, image_load_request, /*only_refused=*/false);
     std::scoped_lock lock(mutex_);
     pending_initial_reason_.reset();
     EditorRenderEvent event;
@@ -405,6 +410,158 @@ auto EditorSessionRenderController::RouteInitialRender(const EditorRenderCommand
     return routed.request_id;
   }
   return 0;
+}
+
+auto EditorSessionRenderController::SubmitDetailRegion(const DetailRegionTarget& region_target,
+                                                       const EditorSessionIdentity& identity,
+                                                       ImageLoadRequestId image_load_request)
+    -> EditorRenderResult {
+  EditorRenderResult  rejected;
+  rejected.kind = EditorRenderResultKind::Failed;
+  EditorRenderCommand command;
+  command.reason      = EditorRenderReason::DetailRefresh;
+  command.view_region = region_target.region;
+  auto intent         = MakeRenderIntent(command, identity, image_load_request);
+  if (!intent || !deps_.render) {
+    rejected.message = "The detail region has no open image to render";
+    return rejected;
+  }
+  intent->region_target = region_target.target;
+  intent->view_region   = region_target.region;
+  if (region_target.region.target_width_ > 0 && region_target.region.target_height_ > 0) {
+    intent->requested_width  = region_target.region.target_width_;
+    intent->requested_height = region_target.region.target_height_;
+  }
+  // The target shows the working document alone. The comparison pair, the Mask coverage, the
+  // curve input histogram, and the point sample belong to the editor target.
+  intent->comparison_frame.reset();
+  intent->mask_coverage_probe.reset();
+  intent->curve_input_histogram.reset();
+  intent->pipeline_point_sample.reset();
+  return deps_.render->Submit(*intent);
+}
+
+void EditorSessionRenderController::RouteDetailRegions(const EditorSessionIdentity& identity,
+                                                       ImageLoadRequestId image_load_request,
+                                                       bool               only_refused) {
+  std::vector<DetailRegionTarget> regions;
+  {
+    std::scoped_lock lock(mutex_);
+    for (auto& region_target : detail_regions_) {
+      if (only_refused && !region_target.refused) {
+        continue;
+      }
+      region_target.refused = false;
+      regions.push_back(region_target);
+    }
+  }
+  for (const auto& region_target : regions) {
+    (void)SubmitDetailRegion(region_target, identity, image_load_request);
+  }
+}
+
+auto EditorSessionRenderController::ShowDetailRegion(PresentationSinkId           target,
+                                                     const ViewportRenderRegion&  region,
+                                                     const EditorSessionIdentity& identity,
+                                                     ImageLoadRequestId image_load_request,
+                                                     EditorSessionState state)
+    -> EditorRenderEvent {
+  EditorRenderEvent event;
+  event.kind     = EditorRenderEventKind::RenderRejected;
+  event.state    = state;
+  event.identity = identity;
+  event.reason   = EditorRenderReason::DetailRefresh;
+  if (target == 0) {
+    event.message = "A detail region requires a presentation target";
+    return event;
+  }
+  if (identity.element_id == 0 || identity.image_id == 0 || !image_load_request.valid()) {
+    event.message = "A detail region requires an open image";
+    return event;
+  }
+  DetailRegionTarget region_target;
+  region_target.target = target;
+  region_target.region = region;
+  {
+    std::scoped_lock lock(mutex_);
+    if (target == presentation_sink_id_) {
+      event.message = "The editor target shows its region through a view change";
+      return event;
+    }
+    const auto it = std::find_if(
+        detail_regions_.begin(), detail_regions_.end(),
+        [target](const DetailRegionTarget& known) { return known.target == target; });
+    if (it == detail_regions_.end()) {
+      detail_regions_.push_back(region_target);
+    } else {
+      *it = region_target;
+    }
+  }
+  if (state != EditorSessionState::Interactive) {
+    // The first frame of the photo is not shown yet: its document render routes the region.
+    event.message = "The detail region waits for an interactive session";
+    return event;
+  }
+  const auto routed = SubmitDetailRegion(region_target, identity, image_load_request);
+  if (routed.kind == EditorRenderResultKind::RequestAccepted) {
+    event.kind       = EditorRenderEventKind::RenderRouted;
+    event.request_id = routed.request_id;
+    event.message    = "Detail region render routed";
+  } else {
+    event.message = routed.message.empty() ? "Detail region render rejected" : routed.message;
+  }
+  return event;
+}
+
+void EditorSessionRenderController::CloseDetailRegion(PresentationSinkId target) {
+  {
+    std::scoped_lock lock(mutex_);
+    std::erase_if(detail_regions_,
+                  [target](const DetailRegionTarget& known) { return known.target == target; });
+  }
+  if (deps_.render) {
+    deps_.render->CancelRegionTarget(target);
+  }
+}
+
+auto EditorSessionRenderController::detail_region_error(PresentationSinkId target) const
+    -> std::string {
+  std::scoped_lock lock(mutex_);
+  const auto       it = std::find_if(
+      detail_regions_.begin(), detail_regions_.end(),
+      [target](const DetailRegionTarget& known) { return known.target == target; });
+  return it == detail_regions_.end() ? std::string() : it->error;
+}
+
+auto EditorSessionRenderController::detail_region_count() const -> std::size_t {
+  std::scoped_lock lock(mutex_);
+  return detail_regions_.size();
+}
+
+void EditorSessionRenderController::NoteDetailRegionResult(
+    const EditorRenderResult& render_result) {
+  std::scoped_lock lock(mutex_);
+  const auto       target = render_result.intent.region_target;
+  const auto       it     = std::find_if(
+      detail_regions_.begin(), detail_regions_.end(),
+      [target](const DetailRegionTarget& known) { return known.target == target; });
+  if (it == detail_regions_.end()) {
+    return;
+  }
+  switch (render_result.kind) {
+    case EditorRenderResultKind::FrameReady:
+      it->error.clear();
+      it->refused = false;
+      break;
+    case EditorRenderResultKind::Failed:
+      it->error = render_result.message.empty() ? "Render failed" : render_result.message;
+      break;
+    case EditorRenderResultKind::PresentationSuspended:
+      it->refused = true;
+      break;
+    default:
+      break;
+  }
 }
 
 auto EditorSessionRenderController::RouteViewChange(const EditorRenderCommand&   command,
@@ -499,6 +656,14 @@ void EditorSessionRenderController::NotifyRenderResult(
   }
   if (render_result.intent.element_id != 0 &&
       render_result.intent.element_id != identity.element_id) {
+    return;
+  }
+
+  if (render_result.intent.region_target != 0) {
+    // A frame of a region target (#1489) changes neither the first frame, the QualityBase, the
+    // errors, nor the suspended frames of the editor target.
+    NoteDetailRegionResult(render_result);
+    NotifyBusyIfChanged(render_result.intent.operation_id, identity, state);
     return;
   }
 
@@ -690,6 +855,8 @@ void EditorSessionRenderController::ResetForNewImage() {
   quality_base_routed_     = false;
   quality_base_ready_      = false;
   pending_detail_render_.reset();
+  // A region is a region of the previous photograph: its target requests one of the new photo.
+  detail_regions_.clear();
   pending_initial_reason_.reset();
   suspended_image_load_request_ = {};
   suspended_first_frame_        = false;

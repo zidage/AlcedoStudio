@@ -60,6 +60,11 @@ enum class EditorSessionCommandKind : std::uint8_t {
   DiscardAndContinue,
   CancelPendingNavigation,
   RequestViewChange,
+  /// Show a region of the working document in a presentation target other than the editor
+  /// target, or change that region (#1489).
+  ShowDetailRegion,
+  /// Forget the region of such a target and cancel its renders.
+  CloseDetailRegion,
   SetPresentationTarget,
   SetPresentationSize,
   SetGeometryOverlay,
@@ -166,7 +171,8 @@ struct EditorSessionCommand {
   std::optional<EditCommitAttribution>    attribution;
   bool                                    persist_changes = true;
   /// Presentation binding for SetPresentationTarget / SetPresentationSize /
-  /// SetGeometryOverlay. Unused by other command kinds.
+  /// SetGeometryOverlay, and the region target of ShowDetailRegion / CloseDetailRegion.
+  /// Unused by other command kinds.
   PresentationSinkId                      presentation_sink_id = 0;
   int                                     presentation_width   = 0;
   int                                     presentation_height  = 0;
