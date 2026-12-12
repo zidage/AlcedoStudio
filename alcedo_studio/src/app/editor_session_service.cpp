@@ -2109,6 +2109,15 @@ auto EditorSessionService::ConsumeTakenSequence(const EditorPendingSequence& seq
                                              sequence.qml_latest_write_ns);
     diag::PreviewPerformance::AddCpuDuration(request_id, diag::PreviewCpuStage::Apply, apply_ns);
     NoteExtraScheduleWait(sequence, request_id);
+    // The region targets show the same edit: their frames carry its input times, so the
+    // latency from the write to each display is recorded (#1489).
+    for (const auto region_request : render_.TakeRoutedRegionRequests()) {
+      diag::PreviewPerformance::NoteInputTimes(region_request, sequence.sequence_id,
+                                               sequence.first_accepted_ns,
+                                               sequence.latest_accepted_ns,
+                                               sequence.qml_first_write_ns,
+                                               sequence.qml_latest_write_ns);
+    }
   }
   if (commit) {
     BumpHistoryRevision();
@@ -2144,6 +2153,10 @@ void EditorSessionService::FinishSerialFrameIfNeeded(const EditorRenderResult& r
     return;
   }
   TryConsumePendingInput();
+  if (pending_input_.empty() && !serial_admission_.HoldsOwnership()) {
+    // The drag stopped: the region targets get the worker now, not after the next edit.
+    render_.ReleaseRegionHold();
+  }
 }
 
 auto EditorSessionService::PublishTypedNodeHistorySuccess(std::string message)
@@ -2689,6 +2702,55 @@ auto EditorSessionService::RequestViewChange(EditorRenderReason                 
     });
   }
   return RouteViewChangeOnOwner(reason, std::move(region), std::nullopt);
+}
+
+auto EditorSessionService::ShowDetailRegion(PresentationSinkId          target,
+                                            const ViewportRenderRegion& region)
+    -> EditorSessionResult {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind                 = EditorSessionCommandKind::ShowDetailRegion;
+    command.presentation_sink_id = target;
+    command.view_region          = region;
+    return SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
+      return ShowDetailRegion(queued.presentation_sink_id,
+                              queued.view_region.value_or(ViewportRenderRegion{}));
+    });
+  }
+  const auto event = render_.ShowDetailRegion(target, region, lifecycle_.identity(),
+                                              lifecycle_.active_image_load_request(),
+                                              lifecycle_.state());
+  EditorSessionResult result;
+  result.state    = lifecycle_.state();
+  result.identity = lifecycle_.identity();
+  result.message  = event.message;
+  if (event.kind == EditorRenderEventKind::RenderRouted) {
+    result.kind              = EditorSessionResultKind::RenderRouted;
+    result.render_request_id = event.request_id;
+  } else {
+    result.kind = EditorSessionResultKind::Rejected;
+  }
+  // A region of another target changes no state that the session publishes.
+  return EmitQuiet(std::move(result));
+}
+
+void EditorSessionService::CloseDetailRegion(PresentationSinkId target) {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind                 = EditorSessionCommandKind::CloseDetailRegion;
+    command.presentation_sink_id = target;
+    (void)SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
+      CloseDetailRegion(queued.presentation_sink_id);
+      EditorSessionResult accepted;
+      accepted.kind     = EditorSessionResultKind::Accepted;
+      accepted.state    = lifecycle_.state();
+      accepted.identity = lifecycle_.identity();
+      accepted.message  = "Detail region closed";
+      return accepted;
+    });
+    return;
+  }
+  render_.CloseDetailRegion(target);
 }
 
 auto EditorSessionService::RequestComparisonViewChange(

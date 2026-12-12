@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace alcedo {
 namespace {
@@ -119,7 +120,7 @@ auto EditorRenderCoordinator::CountOccupiedSlots() const -> std::size_t {
       ++n;
     }
   }
-  return n;
+  return n + region_pending_.size();
 }
 
 auto EditorRenderCoordinator::SelectNextSlotIndex() const -> std::optional<std::size_t> {
@@ -141,35 +142,64 @@ auto EditorRenderCoordinator::CancelObsoleteForImageLoadMismatch() -> std::uint6
   // coordinator mutex is released. Production Cancel invokes the request token
   // callback, which re-enters CancelRequest and would deadlock if called while
   // mutex_ is held (zoom animation used to hit this on every DetailRefresh).
-  std::uint64_t scheduler_job_to_cancel = 0;
+  const auto obsolete = [this](const EditorRenderRequest& request) {
+    return IsObsolete(request.intent);
+  };
+  (void)CancelPendingWhere(obsolete, "Cancelled: obsolete image load request");
+  return CancelInflightWhere(obsolete, "Cancelled in-flight: obsolete image load request");
+}
+
+auto EditorRenderCoordinator::CancelPendingWhere(
+    const std::function<bool(const EditorRenderRequest&)>& matches, const char* message)
+    -> std::size_t {
+  std::size_t count  = 0;
+  const auto  cancel = [this, message, &count](const PendingEntry& entry) {
+    EditorRenderResult cancelled;
+    cancelled.kind       = EditorRenderResultKind::Cancelled;
+    cancelled.request_id = entry.request.request_id;
+    cancelled.intent     = entry.request.intent;
+    cancelled.message    = message;
+    Emit(std::move(cancelled));
+    terminal_request_ids_.insert(entry.request.request_id);
+    ++count;
+  };
   for (auto& slot : slots_) {
-    if (!slot.has_value() || !IsObsolete(slot->request.intent)) {
-      continue;
+    if (slot.has_value() && matches(slot->request)) {
+      cancel(*slot);
+      slot.reset();
     }
-    EditorRenderResult cancelled;
-    cancelled.kind       = EditorRenderResultKind::Cancelled;
-    cancelled.request_id = slot->request.request_id;
-    cancelled.intent     = slot->request.intent;
-    cancelled.message    = "Cancelled: obsolete image load request";
-    Emit(std::move(cancelled));
-    terminal_request_ids_.insert(slot->request.request_id);
-    slot.reset();
   }
-  if (inflight_ && IsObsolete(inflight_->request.intent)) {
-    scheduler_job_to_cancel        = inflight_->scheduler_job_id;
-    const std::uint64_t request_id = inflight_->request.request_id;
-    if (inflight_->request.intent.cancellation) {
-      inflight_->request.intent.cancellation->Cancel();
+  std::erase_if(region_pending_, [&](const PendingEntry& entry) {
+    if (!matches(entry.request)) {
+      return false;
     }
-    EditorRenderResult cancelled;
-    cancelled.kind       = EditorRenderResultKind::Cancelled;
-    cancelled.request_id = request_id;
-    cancelled.intent     = inflight_->request.intent;
-    cancelled.message    = "Cancelled in-flight: obsolete image load request";
-    Emit(std::move(cancelled));
-    terminal_request_ids_.insert(request_id);
+    cancel(entry);
+    return true;
+  });
+  return count;
+}
+
+auto EditorRenderCoordinator::CancelInflightWhere(
+    const std::function<bool(const EditorRenderRequest&)>& matches, const char* message)
+    -> std::uint64_t {
+  if (!inflight_ || !matches(inflight_->request)) {
+    return 0;
   }
-  return scheduler_job_to_cancel;
+  const std::uint64_t request_id = inflight_->request.request_id;
+  if (terminal_request_ids_.count(request_id) != 0) {
+    return 0;
+  }
+  if (inflight_->request.intent.cancellation) {
+    inflight_->request.intent.cancellation->Cancel();
+  }
+  EditorRenderResult cancelled;
+  cancelled.kind       = EditorRenderResultKind::Cancelled;
+  cancelled.request_id = request_id;
+  cancelled.intent     = inflight_->request.intent;
+  cancelled.message    = message;
+  Emit(std::move(cancelled));
+  terminal_request_ids_.insert(request_id);
+  return inflight_->scheduler_job_id;
 }
 
 void EditorRenderCoordinator::SetActiveImageLoadRequest(std::uint64_t image_load_request_id) {
@@ -180,6 +210,7 @@ void EditorRenderCoordinator::SetActiveImageLoadRequest(std::uint64_t image_load
       return;
     }
     active_image_load_request_id_ = image_load_request_id;
+    region_hold_                  = false;
     scheduler_job_to_cancel       = CancelObsoleteForImageLoadMismatch();
   }
   if (scheduler_ && scheduler_job_to_cancel != 0) {
@@ -237,20 +268,42 @@ void EditorRenderCoordinator::PlaceInSlot(std::size_t slot, PendingEntry entry) 
     slot = static_cast<std::size_t>(QualitySlot::Interactive);
   }
   if (slots_[slot].has_value()) {
-    EditorRenderResult replaced;
-    replaced.kind       = EditorRenderResultKind::Replaced;
-    replaced.request_id = slots_[slot]->request.request_id;
-    replaced.intent     = slots_[slot]->request.intent;
-    replaced.message    = "Replaced by newer intent in the same quality slot";
-    // The frame of the replaced intent still has to be shown: a newer intent that presents no
-    // frame (a point sample, issue #1457) presents it in its place.
-    if (slots_[slot]->request.intent.present_frame) {
-      entry.request.intent.present_frame = true;
-    }
-    Emit(std::move(replaced));
-    terminal_request_ids_.insert(slots_[slot]->request.request_id);
+    NoteReplaced(*slots_[slot], &entry);
   }
   slots_[slot] = std::move(entry);
+}
+
+void EditorRenderCoordinator::PlaceRegion(PendingEntry entry) {
+  const auto target = entry.request.intent.region_target;
+  const auto it     = std::find_if(region_pending_.begin(), region_pending_.end(),
+                                   [target](const PendingEntry& pending) {
+                                 return pending.request.intent.region_target == target;
+                               });
+  if (it == region_pending_.end()) {
+    region_pending_.push_back(std::move(entry));
+    return;
+  }
+  // The target keeps its place: a region that changes with every edit still gets its turn.
+  NoteReplaced(*it, &entry);
+  *it = std::move(entry);
+}
+
+void EditorRenderCoordinator::NoteReplaced(const PendingEntry& replaced_entry,
+                                           PendingEntry*       entry) {
+  EditorRenderResult replaced;
+  replaced.kind       = EditorRenderResultKind::Replaced;
+  replaced.request_id = replaced_entry.request.request_id;
+  replaced.intent     = replaced_entry.request.intent;
+  replaced.message    = replaced_entry.request.intent.region_target != 0
+                            ? "Replaced by newer intent for the same region target"
+                            : "Replaced by newer intent in the same quality slot";
+  // The frame of the replaced intent still has to be shown: a newer intent that presents no
+  // frame (a point sample, issue #1457) presents it in its place.
+  if (replaced_entry.request.intent.present_frame) {
+    entry->request.intent.present_frame = true;
+  }
+  Emit(std::move(replaced));
+  terminal_request_ids_.insert(replaced_entry.request.request_id);
 }
 
 void EditorRenderCoordinator::Emit(EditorRenderResult result) {
@@ -371,7 +424,11 @@ auto EditorRenderCoordinator::Submit(const EditorRenderIntent& intent) -> Editor
 
       PendingEntry entry;
       entry.request = request;
-      PlaceInSlot(SlotIndexForQuality(request.intent.quality), std::move(entry));
+      if (request.intent.region_target != 0) {
+        PlaceRegion(std::move(entry));
+      } else {
+        PlaceInSlot(SlotIndexForQuality(request.intent.quality), std::move(entry));
+      }
 
       result.kind       = EditorRenderResultKind::RequestAccepted;
       result.request_id = request.request_id;
@@ -396,34 +453,11 @@ void EditorRenderCoordinator::CancelSession(std::uint64_t image_load_request_id,
   std::vector<SessionIdleCallback> ready_callbacks;
   {
     std::scoped_lock lock(mutex_);
-    for (auto& slot : slots_) {
-      if (!slot.has_value() ||
-          slot->request.intent.image_load_request_id.value != image_load_request_id) {
-        continue;
-      }
-      EditorRenderResult cancelled;
-      cancelled.kind       = EditorRenderResultKind::Cancelled;
-      cancelled.request_id = slot->request.request_id;
-      cancelled.intent     = slot->request.intent;
-      cancelled.message    = "Cancelled with session";
-      Emit(std::move(cancelled));
-      terminal_request_ids_.insert(slot->request.request_id);
-      slot.reset();
-    }
-    if (inflight_ && inflight_->request.intent.image_load_request_id.value == image_load_request_id) {
-      scheduler_job_to_cancel        = inflight_->scheduler_job_id;
-      const std::uint64_t request_id = inflight_->request.request_id;
-      if (inflight_->request.intent.cancellation) {
-        inflight_->request.intent.cancellation->Cancel();
-      }
-      EditorRenderResult cancelled;
-      cancelled.kind       = EditorRenderResultKind::Cancelled;
-      cancelled.request_id = request_id;
-      cancelled.intent     = inflight_->request.intent;
-      cancelled.message    = "Cancelled in-flight with session";
-      Emit(std::move(cancelled));
-      terminal_request_ids_.insert(request_id);
-    }
+    const auto       of_session = [image_load_request_id](const EditorRenderRequest& request) {
+      return request.intent.image_load_request_id.value == image_load_request_id;
+    };
+    (void)CancelPendingWhere(of_session, "Cancelled with session");
+    scheduler_job_to_cancel = CancelInflightWhere(of_session, "Cancelled in-flight with session");
     // Pending-only cancellation may leave the coordinator idle. A cancelled
     // running request remains in-flight until the blocking pipeline call exits.
     ScheduleNext();
@@ -445,43 +479,45 @@ void EditorRenderCoordinator::CancelSession(std::uint64_t image_load_request_id,
   }
 }
 
+void EditorRenderCoordinator::CancelRegionTarget(PresentationSinkId region_target) {
+  if (region_target == 0) {
+    return;
+  }
+  std::uint64_t scheduler_job_to_cancel = 0;
+  {
+    std::scoped_lock lock(mutex_);
+    const auto       of_target = [region_target](const EditorRenderRequest& request) {
+      return request.intent.region_target == region_target;
+    };
+    (void)CancelPendingWhere(of_target, "Cancelled: the region target is closed");
+    scheduler_job_to_cancel =
+        CancelInflightWhere(of_target, "Cancelled in-flight: the region target is closed");
+    ScheduleNext();
+  }
+  if (scheduler_ && scheduler_job_to_cancel != 0) {
+    scheduler_->Cancel(scheduler_job_to_cancel);
+  }
+  DeliverPendingResults();
+}
+
 auto EditorRenderCoordinator::CancelRequest(std::uint64_t request_id) -> bool {
   bool          did_cancel              = false;
   std::uint64_t scheduler_job_to_cancel = 0;
   {
     std::scoped_lock lock(mutex_);
+    const auto       with_id = [request_id](const EditorRenderRequest& request) {
+      return request.request_id == request_id;
+    };
     if (terminal_request_ids_.count(request_id) == 0) {
-      for (auto& slot : slots_) {
-        if (!slot.has_value() || slot->request.request_id != request_id) {
-          continue;
-        }
-        EditorRenderResult cancelled;
-        cancelled.kind       = EditorRenderResultKind::Cancelled;
-        cancelled.request_id = request_id;
-        cancelled.intent     = slot->request.intent;
-        cancelled.message    = "Cancelled by request id";
-        Emit(std::move(cancelled));
-        terminal_request_ids_.insert(request_id);
-        slot.reset();
+      if (CancelPendingWhere(with_id, "Cancelled by request id") != 0) {
         ScheduleNext();
         did_cancel = true;
-        break;
       }
     }
     if (!did_cancel && terminal_request_ids_.count(request_id) == 0 && inflight_ &&
         inflight_->request.request_id == request_id) {
-      scheduler_job_to_cancel = inflight_->scheduler_job_id;
-      if (inflight_->request.intent.cancellation) {
-        inflight_->request.intent.cancellation->Cancel();
-      }
-      EditorRenderResult cancelled;
-      cancelled.kind       = EditorRenderResultKind::Cancelled;
-      cancelled.request_id = request_id;
-      cancelled.intent     = inflight_->request.intent;
-      cancelled.message    = "Cancelled in-flight by request id";
-      Emit(std::move(cancelled));
-      terminal_request_ids_.insert(request_id);
-      did_cancel = true;
+      scheduler_job_to_cancel = CancelInflightWhere(with_id, "Cancelled in-flight by request id");
+      did_cancel              = true;
     }
   }
   if (scheduler_ && scheduler_job_to_cancel != 0) {
@@ -492,32 +528,58 @@ auto EditorRenderCoordinator::CancelRequest(std::uint64_t request_id) -> bool {
 }
 
 void EditorRenderCoordinator::ScrubPendingSlots() {
-  for (auto& slot : slots_) {
-    if (!slot.has_value()) {
-      continue;
-    }
-    if (slot->request.intent.cancellation && slot->request.intent.cancellation->IsCancelled()) {
-      EditorRenderResult cancelled;
-      cancelled.kind       = EditorRenderResultKind::Cancelled;
-      cancelled.request_id = slot->request.request_id;
-      cancelled.intent     = slot->request.intent;
-      cancelled.message    = "Cancelled by token before schedule";
-      Emit(std::move(cancelled));
-      terminal_request_ids_.insert(slot->request.request_id);
-      slot.reset();
-      continue;
-    }
-    if (IsObsolete(slot->request.intent)) {
-      EditorRenderResult cancelled;
-      cancelled.kind       = EditorRenderResultKind::Cancelled;
-      cancelled.request_id = slot->request.request_id;
-      cancelled.intent     = slot->request.intent;
-      cancelled.message    = "Cancelled: obsolete image load request before schedule";
-      Emit(std::move(cancelled));
-      terminal_request_ids_.insert(slot->request.request_id);
-      slot.reset();
-    }
+  (void)CancelPendingWhere(
+      [](const EditorRenderRequest& request) {
+        return request.intent.cancellation && request.intent.cancellation->IsCancelled();
+      },
+      "Cancelled by token before schedule");
+  (void)CancelPendingWhere(
+      [this](const EditorRenderRequest& request) { return IsObsolete(request.intent); },
+      "Cancelled: obsolete image load request before schedule");
+}
+
+auto EditorRenderCoordinator::TakeNextPending() -> std::optional<PendingEntry> {
+  const auto take_region = [this]() {
+    PendingEntry entry = std::move(region_pending_.front());
+    region_pending_.erase(region_pending_.begin());
+    region_turn_owed_           = false;
+    region_hold_                = false;
+    editor_frames_since_region_ = 0;
+    return entry;
+  };
+  if (region_pending_.empty()) {
+    region_turn_owed_ = false;
+  } else if (region_turn_owed_) {
+    return take_region();
   }
+  if (const auto slot = SelectNextSlotIndex()) {
+    PendingEntry entry = std::move(*slots_[*slot]);
+    slots_[*slot].reset();
+    // A settled frame ends the edit: the regions follow it at once.
+    editor_frames_since_region_ =
+        entry.request.intent.quality == EditorRenderQuality::Interactive
+            ? editor_frames_since_region_ + 1
+            : kEditorFramesPerRegionTurn;
+    region_turn_owed_ = !region_pending_.empty() &&
+                        editor_frames_since_region_ >= kEditorFramesPerRegionTurn;
+    return entry;
+  }
+  if (!region_pending_.empty() && !region_hold_) {
+    return take_region();
+  }
+  return std::nullopt;
+}
+
+void EditorRenderCoordinator::ReleaseRegionHold() {
+  {
+    std::scoped_lock lock(mutex_);
+    if (!region_hold_) {
+      return;
+    }
+    region_hold_ = false;
+    ScheduleNext();
+  }
+  DeliverPendingResults();
 }
 
 void EditorRenderCoordinator::ScheduleNext() {
@@ -526,13 +588,12 @@ void EditorRenderCoordinator::ScheduleNext() {
   }
 
   ScrubPendingSlots();
-  const auto next_slot = SelectNextSlotIndex();
-  if (!next_slot.has_value()) {
+  auto next = TakeNextPending();
+  if (!next.has_value()) {
     return;
   }
 
-  PendingEntry entry = std::move(*slots_[*next_slot]);
-  slots_[*next_slot].reset();
+  PendingEntry entry = std::move(*next);
 
   const auto request_id = entry.request.request_id;
   // Forward completion only: adapter must not hold a reverse coordinator pointer.
@@ -599,6 +660,11 @@ void EditorRenderCoordinator::NotifySchedulerCompleted(std::uint64_t request_id,
       completed.request_id = request_id;
       completed.intent     = inflight_->request.intent;
       completed.message    = std::move(message);
+      // The next edit of a drag follows a ready interactive frame of the editor target; a
+      // region waits for its turn (#1489). Every other outcome lets the regions start.
+      region_hold_ = success && inflight_->request.intent.region_target == 0 &&
+                     inflight_->request.intent.quality == EditorRenderQuality::Interactive &&
+                     editor_frames_since_region_ < kEditorFramesPerRegionTurn;
       if (!already_terminal) {
         Emit(std::move(completed));
         terminal_request_ids_.insert(request_id);
@@ -623,9 +689,16 @@ auto EditorRenderCoordinator::HasSessionWork(std::uint64_t image_load_request_id
       inflight_->request.intent.image_load_request_id.value == image_load_request_id) {
     return true;
   }
-  return std::any_of(slots_.begin(), slots_.end(), [image_load_request_id](const auto& slot) {
-    return slot && slot->request.intent.image_load_request_id.value == image_load_request_id;
-  });
+  if (std::any_of(slots_.begin(), slots_.end(), [image_load_request_id](const auto& slot) {
+        return slot && slot->request.intent.image_load_request_id.value == image_load_request_id;
+      })) {
+    return true;
+  }
+  return std::any_of(region_pending_.begin(), region_pending_.end(),
+                     [image_load_request_id](const PendingEntry& entry) {
+                       return entry.request.intent.image_load_request_id.value ==
+                              image_load_request_id;
+                     });
 }
 
 auto EditorRenderCoordinator::TakeIdleCallbacks(std::uint64_t image_load_request_id)

@@ -43,9 +43,18 @@ class IEditorPipelineSchedulerPort {
 
 /// Application-layer owner of editor render coalesce + single-flight scheduling.
 ///
-/// Pending work is three fixed quality slots (interactive / quality / detail).
-/// Same-slot submit overwrites the prior pending entry and emits `Replaced`.
+/// Pending work of the editor target is three fixed quality slots (interactive / quality /
+/// detail). Same-slot submit overwrites the prior pending entry and emits `Replaced`.
 /// `ScheduleNext` selects interactive > quality > detail in constant time.
+///
+/// A detail region of another target (`EditorRenderIntent::region_target`, #1489) waits in its
+/// own entry: a submit replaces only the pending request of the same target. The targets wait
+/// in the order in which they started to wait, after the editor target. During continuous
+/// edits the editor target keeps the worker: a region starts after
+/// `kEditorFramesPerRegionTurn` interactive frames of the editor target, and a region that
+/// waits when such a frame is ready is held back until that count, until a settled frame, or
+/// until `ReleaseRegionHold` reports that no edit waits. The last edit is therefore followed by
+/// the regions at once.
 /// This is the only production component allowed to call the editor pipeline
 /// scheduler. Session service, adjustment models, and viewport controllers submit
 /// EditorRenderIntent values here and never receive a PipelineScheduler pointer.
@@ -60,6 +69,8 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
     Detail      = 2,
   };
   static constexpr std::size_t kQualitySlotCount = 3;
+  /// Interactive frames of the editor target between two region starts during continuous edits.
+  static constexpr int         kEditorFramesPerRegionTurn = 3;
 
   explicit EditorRenderCoordinator(std::shared_ptr<IEditorPipelineSchedulerPort> scheduler);
   ~EditorRenderCoordinator() override = default;
@@ -90,6 +101,10 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   /// Cancel every pending/in-flight request for an image-load request (image switch).
   void CancelSession(std::uint64_t image_load_request_id) override;
   void CancelSession(std::uint64_t image_load_request_id, SessionIdleCallback on_idle) override;
+
+  /// Cancel the pending and the in-flight region request of @p region_target.
+  void CancelRegionTarget(PresentationSinkId region_target) override;
+  void ReleaseRegionHold() override;
 
   /// Cancel one request by id (token or explicit). Starts the next runnable request.
   auto CancelRequest(std::uint64_t request_id) -> bool;
@@ -153,6 +168,21 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   auto AcceptOrReject(const EditorRenderIntent& intent, std::string* message) const -> bool;
   /// Overwrite `slots_[slot]`; emit Replaced for any previous occupant.
   void PlaceInSlot(std::size_t slot, PendingEntry entry);
+  /// Keep @p entry as the pending request of its region target. A pending request of the same
+  /// target is replaced in its place in the waiting order; emit Replaced for it.
+  void PlaceRegion(PendingEntry entry);
+  /// Emit Replaced for @p replaced and carry its frame to present over to @p entry.
+  void NoteReplaced(const PendingEntry& replaced, PendingEntry* entry);
+  /// Remove each pending request that @p matches and emit Cancelled with @p message.
+  /// @return The count of removed requests.
+  auto CancelPendingWhere(const std::function<bool(const EditorRenderRequest&)>& matches,
+                          const char* message) -> std::size_t;
+  /// Cancel the in-flight request when it @p matches and emit Cancelled with @p message.
+  /// @return The scheduler job to cancel after the mutex is released, or 0.
+  auto CancelInflightWhere(const std::function<bool(const EditorRenderRequest&)>& matches,
+                           const char* message) -> std::uint64_t;
+  /// Remove the next request to start from the pending work, or nullopt when none waits.
+  auto TakeNextPending() -> std::optional<PendingEntry>;
   /// Cancel pending/in-flight work whose image_load_request_id does not match
   /// active_image_load_request_id_. Returns the running scheduler job to stop.
   auto CancelObsoleteForImageLoadMismatch() -> std::uint64_t;
@@ -163,7 +193,7 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   [[nodiscard]] auto CountOccupiedSlots() const -> std::size_t;
   /// First occupied slot in interactive > quality > detail order, or nullopt.
   [[nodiscard]] auto SelectNextSlotIndex() const -> std::optional<std::size_t>;
-  /// Drop cancelled / epoch-obsolete entries from all slots (O(slot count)).
+  /// Drop cancelled / epoch-obsolete entries from all pending work.
   void ScrubPendingSlots();
   [[nodiscard]] auto HasSessionWork(std::uint64_t image_load_request_id) const -> bool;
   auto TakeIdleCallbacks(std::uint64_t image_load_request_id)
@@ -176,6 +206,15 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   std::uint64_t                                 last_scheduled_request_id_    = 0;
   /// At most one pending request per quality ladder role.
   std::array<std::optional<PendingEntry>, kQualitySlotCount> slots_{};
+  /// At most one pending request per region target, oldest wait first.
+  std::vector<PendingEntry>                                  region_pending_;
+  /// The editor target had its interactive frames: a region starts next.
+  bool                                                       region_turn_owed_ = false;
+  /// Interactive frames of the editor target that started since the last region start.
+  int                                                        editor_frames_since_region_ = 0;
+  /// An interactive frame of the editor target is ready and the next edit can follow: a region
+  /// does not start in the gap.
+  bool                                                       region_hold_ = false;
   std::optional<PendingEntry>                                inflight_;
   std::vector<EditorRenderResult>                            results_;
   std::vector<EditorRenderResult>                            pending_delivery_;

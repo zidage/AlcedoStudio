@@ -2084,6 +2084,19 @@ void EditorSessionController::submitViewChange(int kind) {
   session_backend_->RequestViewChange(reason, std::move(region));
 }
 
+void EditorSessionController::ShowDetailRegion(alcedo::PresentationSinkId          target,
+                                               const alcedo::ViewportRenderRegion& region) {
+  if (session_backend_) {
+    (void)session_backend_->ShowDetailRegion(target, region);
+  }
+}
+
+void EditorSessionController::CloseDetailRegion(alcedo::PresentationSinkId target) {
+  if (session_backend_) {
+    session_backend_->CloseDetailRegion(target);
+  }
+}
+
 auto EditorSessionController::can_edit() const -> bool {
   if (session_backend_) {
     return actions_.can_edit();

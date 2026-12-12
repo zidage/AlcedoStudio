@@ -189,6 +189,17 @@ class BasicRenderWorkspace {
     persistence_scope_ = scope;
     persist_sensor_    = std::move(sensor_linear);
   }
+  /**
+   * @brief The result view of the next render: the display target that the frame goes to, or 0
+   *        (#1498).
+   *
+   * The results of a frame depend on its viewport, so two targets that take turns cannot reuse
+   * the results of each other. When the view changes, the results that the new frame cannot
+   * reuse are set aside for the previous view, and those of the new view become current again.
+   * A QualityBase frame reads and keeps only the sensor result and changes no view.
+   */
+  void SetResultView(std::uint64_t view) { result_view_ = view; }
+  [[nodiscard]] auto ResultView() const -> std::uint64_t { return result_view_; }
   [[nodiscard]] auto ResultPersistence() const -> ResultPersistenceScope {
     return persistence_scope_;
   }
@@ -493,8 +504,8 @@ class BasicRenderWorkspace {
    * Interactive results even when this frame's extent differs.
    */
   void DropUnusablePublishedImages() {
-    images_.DropStalePublished([this](const GraphValueId& id, RuntimeRevision revision,
-                                      const ResultRepresentation& published) {
+    const auto usable = [this](const GraphValueId& id, RuntimeRevision revision,
+                               const ResultRepresentation& published) {
       (void)revision;
       if (persistence_scope_ == ResultPersistenceScope::SensorDevelopOnly) {
         return true;
@@ -502,7 +513,20 @@ class BasicRenderWorkspace {
       const auto needed = invalidation_.MakeImageRepresentation(
           id, published.extent, published.format, published.source_detail);
       return RepresentationSatisfies(published, needed);
+    };
+    if (persistence_scope_ != ResultPersistenceScope::SensorDevelopOnly &&
+        result_view_ != published_view_) {
+      // Another display target renders: its frame cannot reuse the viewport results of the
+      // previous target, and the previous target renders again soon (#1498).
+      images_.SetAsideForView(published_view_, usable);
+      images_.ReturnFromView(result_view_);
+      published_view_ = result_view_;
+    }
+    // No render can read a result of an older revision that is set aside.
+    images_.DropStaleSetAside([this](const GraphValueId& id, RuntimeRevision revision) {
+      return invalidation_.HasCurrentRevision(id, revision);
     });
+    images_.DropStalePublished(usable);
   }
 
   Backend                       backend_{};
@@ -511,6 +535,9 @@ class BasicRenderWorkspace {
   TexturePool<Backend>          textures_;
   NodeResultCache<Backend>       values_{};
   GraphImageCache<Backend>       images_{};
+  /// The view of the next render, and the view whose results are the published ones.
+  std::uint64_t                  result_view_    = 0;
+  std::uint64_t                  published_view_ = 0;
   SceneWorkImagePair<Backend>    scene_work_{};
   RuntimeInvalidationState       invalidation_{};
   std::shared_ptr<const LutResourceResolver> lut_resources_ = DefaultLutResourceResolver();

@@ -464,6 +464,11 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
   if (request.pipeline_point_sample.has_value()) {
     point_sample.emplace(PipelinePointSampleRecord::Of(*request.pipeline_point_sample));
   }
+  if (interactive && request.sink != nullptr) {
+    // Each display target keeps the results of its own viewport (#1498). A frame without a sink
+    // (a point sample) reads the results of the target that rendered last.
+    render_device->Workspace().SetResultView(reinterpret_cast<std::uintptr_t>(request.sink));
+  }
   GraphValueId output_id;
   try {
     diag::PreviewCpuInterval encode(diag::PreviewCpuStage::Encode);

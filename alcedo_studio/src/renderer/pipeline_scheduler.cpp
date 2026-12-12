@@ -22,7 +22,9 @@
 namespace alcedo {
 namespace {
 constexpr float kFullFrameRegionEpsilon        = 1e-4f;
-constexpr int   kFastPreviewMaxLongEdge        = 2560;
+// Long edge of the interactive editor frame. 2048 since #1499: a display of 2560 px or less
+// shows no difference, and each frame has 36 % fewer pixels.
+constexpr int   kFastPreviewMaxLongEdge        = 2048;
 constexpr int   kFullResPreviewMaxLongEdge     = 8192;
 
 auto BuildSourceRoiRect(const std::optional<ViewportRenderRegion>& viewport_region, int region_x,

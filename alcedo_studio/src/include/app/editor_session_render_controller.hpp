@@ -10,6 +10,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "app/editor_render_intent.hpp"
 #include "app/editor_session_ports.hpp"
@@ -199,6 +201,36 @@ class EditorSessionRenderController final {
                        ImageLoadRequestId image_load_request, EditorSessionState state)
       -> EditorRenderEvent;
 
+  /**
+   * @brief Show @p region of the working document in the presentation target @p target, which
+   *        is not the editor target (#1489).
+   *
+   * The region is rendered now and again after each render of a document change, so the target
+   * shows the last edit. Its frames need no base frame of the editor target and carry no
+   * comparison pair, Mask coverage, curve input histogram, or point sample. A second call for
+   * the same target replaces its region. The load of another photo forgets every region target.
+   *
+   * @return RenderRouted with the request id, or RenderRejected with the reason. A rejected
+   *         region of an open photo is kept and rendered with the next document render.
+   */
+  auto ShowDetailRegion(PresentationSinkId target, const ViewportRenderRegion& region,
+                        const EditorSessionIdentity& identity,
+                        ImageLoadRequestId image_load_request, EditorSessionState state)
+      -> EditorRenderEvent;
+  /// Forget the region of @p target and cancel its pending and in-flight render. Call before
+  /// the target is removed from the presentation registry.
+  void CloseDetailRegion(PresentationSinkId target);
+  /// The error of the last frame of the region target @p target; empty after a ready frame.
+  [[nodiscard]] auto detail_region_error(PresentationSinkId target) const -> std::string;
+  /// No edit waits for the worker: a region that was held back for the next edit starts now.
+  void               ReleaseRegionHold();
+  /// The region requests that the last document render routed, one for each region target;
+  /// the list is empty after the call. They render the document of that render, so the session
+  /// gives them the input times of its edit.
+  [[nodiscard]] auto TakeRoutedRegionRequests() -> std::vector<std::uint64_t>;
+  /// The count of region targets that show a region.
+  [[nodiscard]] auto detail_region_count() const -> std::size_t;
+
   /// Feed a render result from the coordinator. The facade provides the session
   /// identity and image-load request for filtering and first-frame state updates.
   void NotifyRenderResult(const EditorRenderResult&    render_result,
@@ -307,6 +339,25 @@ class EditorSessionRenderController final {
     EditorSessionIdentity identity{};
     ImageLoadRequestId    image_load_request{};
   };
+  /// One presentation target that shows a region of the working document (#1489).
+  struct DetailRegionTarget {
+    PresentationSinkId   target = 0;
+    ViewportRenderRegion region{};
+    /// The error of its last frame; empty after a ready frame.
+    std::string          error;
+    /// Its last frame was refused while presentation was suspended: the resume renders it.
+    bool                 refused = false;
+  };
+  /// Submit the region of one target. Returns the result of the submit port.
+  auto SubmitDetailRegion(const DetailRegionTarget&    region_target,
+                          const EditorSessionIdentity& identity,
+                          ImageLoadRequestId image_load_request) -> EditorRenderResult;
+  /// Submit the region of every region target, or only of those whose frame was refused.
+  void RouteDetailRegions(const EditorSessionIdentity& identity,
+                          ImageLoadRequestId image_load_request, bool only_refused);
+  /// Keep the outcome of a frame of a region target. The state of the editor target is not
+  /// changed by it.
+  void NoteDetailRegionResult(const EditorRenderResult& render_result);
 
   struct Dependencies deps_;
   mutable std::recursive_mutex      mutex_;
@@ -326,6 +377,11 @@ class EditorSessionRenderController final {
   bool                              quality_base_routed_     = false;
   bool                              quality_base_ready_      = false;
   std::optional<PendingDetailRender> pending_detail_render_{};
+  /// The region targets of the open photo, in the order in which they were shown. Guarded by
+  /// mutex_.
+  std::vector<DetailRegionTarget>   detail_regions_;
+  /// Request ids of the regions of the last document render. Guarded by mutex_.
+  std::vector<std::uint64_t>        routed_region_requests_;
   std::optional<EditorRenderReason> pending_initial_reason_;
   std::uint64_t                     pending_operation_id_ = 0;
   /// Identity at the time the first frame was routed. Used to correlate the

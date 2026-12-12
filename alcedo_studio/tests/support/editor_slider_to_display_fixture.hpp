@@ -261,6 +261,16 @@ class EditorSliderToDisplayFixture : public ApplicationModuleHostTestFixture {
   /// Register another display target in the presentation registry of the session. The session
   /// presents to it only through a render intent that names its id.
   [[nodiscard]] auto AddDisplayTarget() -> DisplayRecordingSink&;
+  /// A region of the open image for another display target: @p fraction of each side, with its
+  /// left top corner at (@p left, @p top) as fractions of the image, rendered to
+  /// @p target_width pixels. The reference size is the last frame of the main display.
+  [[nodiscard]] auto ImageRegion(float left, float top, float fraction, int target_width)
+      -> ViewportRenderRegion;
+  /// Show @p region of the open image in @p display (EditorSessionController::ShowDetailRegion).
+  void               ShowRegion(DisplayRecordingSink& display, const ViewportRenderRegion& region);
+  /// Close the region of @p display and remove the display from the presentation registry.
+  /// Its recorded frames stay readable.
+  void               CloseDisplayTarget(DisplayRecordingSink& display);
 
   /// The performance record of @p request_id, or nullopt when the request has none yet.
   [[nodiscard]] auto RecordOf(std::uint64_t request_id)

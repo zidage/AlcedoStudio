@@ -536,6 +536,15 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// The presentation targets of the editor (#1326). The controller registers the bound viewport
   /// or the headless sink as the primary target; the render port presents to the target that the
   /// intent of a frame names. Lives as long as this controller.
+  /**
+   * @brief Show @p region of the open image in the registered target @p target, which is not
+   *        the editor target (#1489). The target gets a frame now and after each later edit.
+   */
+  void ShowDetailRegion(alcedo::PresentationSinkId target,
+                        const alcedo::ViewportRenderRegion& region);
+  /// Forget the region of @p target and cancel its renders. Call before the target leaves the
+  /// presentation registry.
+  void CloseDetailRegion(alcedo::PresentationSinkId target);
   [[nodiscard]] auto presentation_registry() const -> std::shared_ptr<PresentationRegistry> {
     return presentation_registry_;
   }

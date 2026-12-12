@@ -161,6 +161,11 @@ struct EditorRenderIntent {
   EditorRenderPriority                           priority = EditorRenderPriority::Normal;
   std::shared_ptr<EditorRenderCancellationToken> cancellation;
   PresentationSinkId                             presentation_sink_id  = 0;
+  // The presentation target of a detail region that is not the editor target (#1489), or 0.
+  // The frame renders `view_region` of the working document and presents it to this target
+  // only. The coordinator keeps one pending request for each such target, and the frame needs
+  // no base frame of the editor target. `presentation_sink_id` stays the editor target.
+  PresentationSinkId                             region_target         = 0;
   // Geometry-panel previews show the whole rotated source while the crop frame is
   // edited. The port maps this to DocumentGeometryUse::RotatedUncroppedSource; the
   // overlay maps the crop frame through the presented frame's geometry. The

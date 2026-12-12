@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -846,6 +847,201 @@ TEST_F(EditorRenderCoordinatorTest,
   latch->Complete(true, "second");
   EXPECT_FALSE(coordinator_->has_inflight());
   EXPECT_EQ(coordinator_->pending_count(), 0u);
+}
+
+// #1489: a detail region of a presentation target other than the editor target.
+auto MakeRegionIntent(PresentationSinkId region_target, std::uint64_t session_gen = 1)
+    -> EditorRenderIntent {
+  EditorRenderIntent intent = MakeViewIntent(EditorRenderReason::DetailRefresh,
+                                             EditorRenderQuality::Detail,
+                                             EditorRenderPriority::Normal, session_gen);
+  intent.region_target = region_target;
+  return intent;
+}
+
+TEST_F(EditorRenderCoordinatorTest, RegionTargetsAndTheEditorDetailEachKeepOnePendingRequest) {
+  const auto running = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  ASSERT_TRUE(coordinator_->has_inflight());
+
+  const auto editor_detail = coordinator_->Submit(
+      MakeViewIntent(EditorRenderReason::DetailRefresh, EditorRenderQuality::Detail));
+  const auto first_a  = coordinator_->Submit(MakeRegionIntent(7));
+  const auto b        = coordinator_->Submit(MakeRegionIntent(8));
+  const auto second_a = coordinator_->Submit(MakeRegionIntent(7));
+  EXPECT_EQ(coordinator_->pending_count(), 3u);
+
+  std::vector<std::uint64_t> replaced;
+  for (const auto& result : coordinator_->results()) {
+    if (result.kind == EditorRenderResultKind::Replaced) {
+      replaced.push_back(result.request_id);
+    }
+  }
+  EXPECT_EQ(replaced, std::vector<std::uint64_t>{first_a.request_id});
+
+  // Each of the three starts: none removed another.
+  std::vector<std::uint64_t> started;
+  for (auto id = running.request_id; coordinator_->has_inflight();
+       id      = coordinator_->last_scheduled_request_id()) {
+    coordinator_->NotifySchedulerCompleted(id, true);
+    if (coordinator_->has_inflight()) {
+      started.push_back(coordinator_->last_scheduled_request_id());
+    }
+  }
+  EXPECT_EQ(started, (std::vector<std::uint64_t>{editor_detail.request_id, second_a.request_id,
+                                                 b.request_id}));
+}
+
+TEST_F(EditorRenderCoordinatorTest, ContinuousEditsKeepTheWorkerAndARegionStartsAfterThree) {
+  const auto interactive = [this] {
+    return coordinator_->Submit(
+        MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  };
+  ASSERT_EQ(EditorRenderCoordinator::kEditorFramesPerRegionTurn, 3);
+  const auto edit_1 = interactive();
+  (void)coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit_2 = interactive();
+
+  // The edits that wait start first; the region waits through two starts.
+  coordinator_->NotifySchedulerCompleted(edit_1.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_2.request_id);
+  (void)coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit_3 = interactive();
+  coordinator_->NotifySchedulerCompleted(edit_2.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_3.request_id);
+
+  // After the third interactive frame the region of the newest edit has its turn.
+  const auto region_3 = coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit_4   = interactive();
+  coordinator_->NotifySchedulerCompleted(edit_3.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), region_3.request_id);
+  EXPECT_EQ(scheduler_->scheduled_.back().intent.region_target, 7u);
+  coordinator_->NotifySchedulerCompleted(region_3.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit_4.request_id);
+}
+
+TEST_F(EditorRenderCoordinatorTest, RegionWaitsForTheNextEditOfADragUntilNoEditWaits) {
+  const auto edit = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  const auto region = coordinator_->Submit(MakeRegionIntent(7));
+
+  // The interactive frame is ready: the worker stays free for the next edit of the drag.
+  coordinator_->NotifySchedulerCompleted(edit.request_id, true);
+  EXPECT_FALSE(coordinator_->has_inflight());
+  EXPECT_EQ(coordinator_->pending_count(), 1u);
+
+  // The session found no edit that waits: the region shows the last edit now.
+  coordinator_->ReleaseRegionHold();
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), region.request_id);
+  coordinator_->NotifySchedulerCompleted(region.request_id, true);
+  EXPECT_FALSE(coordinator_->has_inflight());
+  EXPECT_EQ(coordinator_->pending_count(), 0u);
+}
+
+TEST_F(EditorRenderCoordinatorTest, RegionFollowsASettledFrameAndAFailedInteractiveFrameAtOnce) {
+  const auto settled = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
+  const auto after_settled = coordinator_->Submit(MakeRegionIntent(7));
+  coordinator_->NotifySchedulerCompleted(settled.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), after_settled.request_id);
+  coordinator_->NotifySchedulerCompleted(after_settled.request_id, true);
+
+  const auto failed = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Interactive, EditorRenderPriority::Normal));
+  const auto after_failed = coordinator_->Submit(MakeRegionIntent(7));
+  coordinator_->NotifySchedulerCompleted(failed.request_id, false, "render failed");
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), after_failed.request_id);
+}
+
+TEST_F(EditorRenderCoordinatorTest, RegionTargetsStartInTheOrderInWhichTheyBeganToWait) {
+  const auto running = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
+  (void)coordinator_->Submit(MakeRegionIntent(7));
+  const auto b       = coordinator_->Submit(MakeRegionIntent(8));
+  const auto a_moved = coordinator_->Submit(MakeRegionIntent(7));
+
+  coordinator_->NotifySchedulerCompleted(running.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), a_moved.request_id);
+
+  // Target 7 waits again behind target 8.
+  const auto a_again = coordinator_->Submit(MakeRegionIntent(7));
+  coordinator_->NotifySchedulerCompleted(a_moved.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), b.request_id);
+  coordinator_->NotifySchedulerCompleted(b.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), a_again.request_id);
+}
+
+TEST_F(EditorRenderCoordinatorTest, ImageSwitchCancelsTheRegionRequestsOfThePreviousImage) {
+  const auto running = coordinator_->Submit(MakeRegionIntent(7));
+  const auto waiting = coordinator_->Submit(MakeRegionIntent(8));
+  ASSERT_TRUE(coordinator_->has_inflight());
+
+  coordinator_->SetActiveImageLoadRequest(2);
+
+  std::vector<std::uint64_t> cancelled;
+  for (const auto& result : coordinator_->results()) {
+    if (result.kind == EditorRenderResultKind::Cancelled) {
+      cancelled.push_back(result.request_id);
+    }
+  }
+  std::sort(cancelled.begin(), cancelled.end());
+  EXPECT_EQ(cancelled,
+            (std::vector<std::uint64_t>{running.request_id, waiting.request_id}));
+  EXPECT_EQ(coordinator_->pending_count(), 0u);
+  EXPECT_EQ(scheduler_->cancelled_.size(), 1u);
+
+  // A region of the new image is accepted after the cancelled render returns.
+  const auto next = coordinator_->Submit(MakeRegionIntent(7, 2));
+  EXPECT_EQ(next.kind, EditorRenderResultKind::RequestAccepted);
+  coordinator_->NotifySchedulerCompleted(running.request_id, false, "cancelled");
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), next.request_id);
+}
+
+TEST_F(EditorRenderCoordinatorTest, ClosedRegionTargetLosesItsRequestsAndTheOtherTargetKeepsIts) {
+  const auto running_a = coordinator_->Submit(MakeRegionIntent(7));
+  const auto waiting_b = coordinator_->Submit(MakeRegionIntent(8));
+  const auto waiting_a = coordinator_->Submit(MakeRegionIntent(7));
+  ASSERT_EQ(coordinator_->pending_count(), 2u);
+
+  coordinator_->CancelRegionTarget(7);
+
+  std::vector<std::uint64_t> cancelled;
+  for (const auto& result : coordinator_->results()) {
+    if (result.kind == EditorRenderResultKind::Cancelled) {
+      cancelled.push_back(result.request_id);
+    }
+  }
+  std::sort(cancelled.begin(), cancelled.end());
+  EXPECT_EQ(cancelled,
+            (std::vector<std::uint64_t>{running_a.request_id, waiting_a.request_id}));
+  EXPECT_EQ(coordinator_->pending_count(), 1u);
+  // The render in flight is told to stop; it stays in flight until it returns.
+  EXPECT_EQ(scheduler_->cancelled_.size(), 1u);
+  EXPECT_TRUE(coordinator_->has_inflight());
+
+  coordinator_->NotifySchedulerCompleted(running_a.request_id, false, "cancelled");
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), waiting_b.request_id);
+  // The return of the cancelled render publishes no second result for it.
+  const auto results = coordinator_->results();
+  EXPECT_EQ(std::count_if(results.begin(), results.end(),
+                          [&](const EditorRenderResult& result) {
+                            return result.request_id == running_a.request_id &&
+                                   (result.kind == EditorRenderResultKind::Cancelled ||
+                                    result.kind == EditorRenderResultKind::Failed);
+                          }),
+            1);
+}
+
+TEST_F(EditorRenderCoordinatorTest, FailedRegionFrameStartsTheWorkThatWaits) {
+  const auto region = coordinator_->Submit(MakeRegionIntent(7));
+  const auto edit   = coordinator_->Submit(
+      MakeIntent(EditorRenderQuality::Quality, EditorRenderPriority::Normal));
+  const auto other  = coordinator_->Submit(MakeRegionIntent(8));
+
+  coordinator_->NotifySchedulerCompleted(region.request_id, false, "No presentation frame sink bound");
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), edit.request_id);
+  coordinator_->NotifySchedulerCompleted(edit.request_id, true);
+  EXPECT_EQ(coordinator_->last_scheduled_request_id(), other.request_id);
 }
 
 }  // namespace
