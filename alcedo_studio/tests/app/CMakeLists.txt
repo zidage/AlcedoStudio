@@ -426,8 +426,8 @@ endif()
 alcedo_copy_duckdb_fts_extension(ProjectOpenBenchmark)
 alcedo_register_test_target(ProjectOpenBenchmark app)
 
-# A project packed by an earlier build opens and renders unchanged (raster_image_input_plan.md,
-# section 7.4). The render hash is recorded for CUDA.
+# Projects packed by earlier builds retain their committed documents and render on Vulkan
+# (raster_image_input_plan.md, section 7.4).
 add_executable(ProjectCompatibilityTest ${ALCEDO_TEST_ROOT}/app/project_compatibility_test.cpp)
 target_include_directories(ProjectCompatibilityTest
   PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})

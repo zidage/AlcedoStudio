@@ -6,10 +6,8 @@
 //
 // tests/resources/compat/raw_project_abdb000c8.alcd was packed by build abdb000c8 (main before
 // raster input). It holds one CI RAW image with one exposure commit. The JSON beside it records
-// the committed document of that build and the render hash of
-// support/project_compat_render.hpp on the build that render_hash_commit names. That hash is an
-// OpenDRT render; the document reads as ALDRT from ALDRT phase AL4, so no build compares it any
-// more. Every build checks that the project opens with the same document and renders on Vulkan.
+// the committed document. The current build reads that document as ALDRT and renders it on
+// Vulkan.
 //
 // tests/resources/compat/raw_project_0_3_8_open_drt.alcd was written by Alcedo Studio 0.3.8 (the
 // release install of main cc4154892, through alcedo-cli on Vulkan): it imported the same CI RAW
@@ -27,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <opencv2/core.hpp>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -43,7 +42,6 @@
 #include "edit/history/mini_git_working_history.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/mask/mask_asset.hpp"
-#include "edit/pipeline/pipeline_accelerator.hpp"
 #include "image/color_label.hpp"
 #include "image/image.hpp"
 #include "json.hpp"
@@ -81,7 +79,20 @@ void RewriteImagePath(const std::filesystem::path& db_path, const std::filesyste
   duckdb_close(&database);
 }
 
-TEST(ProjectCompatibilityTest, ProjectWrittenByCurrentMainOpensAndRendersUnchanged) {
+#ifdef HAVE_VULKAN
+void ExpectVulkanDisplayPixels(const cv::Mat& pixels) {
+  ASSERT_FALSE(pixels.empty());
+  ASSERT_EQ(pixels.type(), CV_32FC4);
+  EXPECT_EQ(std::max(pixels.cols, pixels.rows), test::kCompatibilityRenderMaxEdge);
+  EXPECT_TRUE(cv::checkRange(pixels, true, nullptr, -1.0e-5, 1.00001));
+  cv::Scalar mean;
+  cv::Scalar deviation;
+  cv::meanStdDev(pixels, mean, deviation);
+  EXPECT_GT(std::max({deviation[0], deviation[1], deviation[2]}), 0.0);
+}
+#endif
+
+TEST(ProjectCompatibilityTest, EarlierProjectKeepsItsCommittedDocumentAndRendersOnVulkan) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
   nlohmann::json expected;
@@ -120,10 +131,8 @@ TEST(ProjectCompatibilityTest, ProjectWrittenByCurrentMainOpensAndRendersUnchang
 
 #ifdef HAVE_VULKAN
     // The document reads as ALDRT, which renders on Vulkan only (ALDRT plan, phase AL4).
-    const auto hash =
-        test::RenderCommittedElementHash(pipelines, *project.GetImagePoolService(), element_id,
-                                         image_id, AcceleratorBackendPreference::Vulkan);
-    EXPECT_NE(hash, 0u);
+    ExpectVulkanDisplayPixels(test::RenderCommittedElement(
+        pipelines, *project.GetImagePoolService(), element_id, image_id));
 #endif
   }
   std::filesystem::remove_all(workspace, ec);
@@ -537,9 +546,8 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtRootDecodesAsAldrtAndKeepsItsRootId)
   EXPECT_EQ(QueryDatabaseFileText(db_path, kRootIdsSql), root_ids);
 }
 
-// The committed head of the 0.3.8 document reads as ALDRT with the stored encoding and its stored
-// OpenDRT object, writes the bytes of 0.3.8, and renders on Vulkan with the stored default ALDRT
-// values.
+// The committed head of the 0.3.8 document reads as ALDRT with the stored encoding and
+// preserves the OpenDRT parameters on serialization.
 TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPeak) {
   const test::TestTempDirectory temp_dir;
   TimeProvider::Refresh();
@@ -562,20 +570,28 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPea
   const auto params = DrtParamsOf(snapshot->Document().ToJson());
   EXPECT_EQ(params.at("method"), "open_drt");
   EXPECT_EQ(params.at("encoding_eotf"), "st2084");
+}
 
+#ifdef HAVE_VULKAN
+TEST(ProjectCompatibilityTest, MigratedOpenDrtRendersFinitePqPixelsOnVulkan) {
   const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles" /
                         "tag @ryanbreitkreutz - free raws from @signatureeditsco -_DSC0135.ARW";
   if (!std::filesystem::exists(raw_path)) {
     GTEST_SKIP() << "CI RAW fixture is missing (Git LFS): " << raw_path.string();
   }
-#ifdef HAVE_VULKAN
-  const auto image_id = static_cast<image_id_t>(1);
-  EXPECT_NE(test::RenderCommittedElementHash(pipelines, *project.GetImagePoolService(),
-                                             kVersion038ElementId, image_id,
-                                             AcceleratorBackendPreference::Vulkan),
-            0u);
-#endif
+  const test::TestTempDirectory temp_dir;
+  TimeProvider::Refresh();
+  std::filesystem::path db_path;
+  std::filesystem::path meta_path;
+  ASSERT_NO_FATAL_FAILURE(UnpackVersion038Project(
+      temp_dir.Path() / "alcedo_project_compat_038_vulkan", &db_path, &meta_path));
+  ProjectService       project(db_path, meta_path);
+  PipelineMgmtService  pipelines(project.GetStorage());
+  constexpr image_id_t kImageId = 1;
+  ExpectVulkanDisplayPixels(test::RenderCommittedElement(pipelines, *project.GetImagePoolService(),
+                                                         kVersion038ElementId, kImageId));
 }
+#endif
 
 /// Element ids of the comma-separated text of kElementIdsSql.
 auto ParseElementIds(const std::string& text) -> std::vector<sl_element_id_t> {

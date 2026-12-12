@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <future>
+#include <memory>
 #include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -17,9 +18,11 @@
 #endif
 
 #include "app/import_service.hpp"
+#include "app/photo_stack_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_maintenance_package.hpp"
 #include "app/project_maintenance_service.hpp"
+#include "sleeve/sleeve_filesystem.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/storage_test_access.hpp"
 
@@ -140,6 +143,80 @@ TEST_F(ProjectMaintenanceApplyTest, SuccessfulMaintenancePreservesCompleteHistor
   EXPECT_TRUE(repeat.Findings().empty());
   operation.Finish();
 }
+TEST_F(ProjectMaintenanceApplyTest, RemovingDuplicateCoverRepairsStackInInstalledPackage) {
+  ASSERT_TRUE(removals_.front().retained_id.has_value());
+  const auto removed_id  = ids_.front();
+  const auto retained_id = *removals_.front().retained_id;
+  const auto third_photo = root_ / "third.jpg";
+  std::filesystem::copy_file(
+      std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / "display_p3_icc_8bit.jpg", third_photo);
+  ASSERT_NO_FATAL_FAILURE(ImportPhotos(project_, {third_photo}));
+  const auto next_id = project_->GetSleeveService()->Read<sl_element_id_t>(
+      [&](FileSystem& fs) { return fs.Get(L"/third.jpg", false)->element_id_; });
+
+  const std::vector members{removed_id, next_id, retained_id};
+  const auto        stack = project_->GetPhotoStackService()->CreateStack(members, removed_id);
+  ASSERT_TRUE(stack.Changed());
+  ASSERT_NO_FATAL_FAILURE(SavePackage(project_, root_ / "stacked-baseline.db"));
+
+  ProjectMaintenancePackage operation;
+  operation.Apply(project_, original_, removals_, {});
+  ASSERT_TRUE(operation.Installed());
+  EXPECT_EQ(operation.RemovedIds(), ids_);
+
+  const auto unpack_and_open = [&](const image_path_t& package, const QString& name) {
+    image_path_t db, meta;
+    QString      error;
+    if (!packages_.UnpackProjectToWorkspace(package, root_ / name.toStdWString(), name, &db, &meta,
+                                            &error)) {
+      ADD_FAILURE() << error.toStdString();
+      return std::unique_ptr<ProjectService>{};
+    }
+    return std::make_unique<ProjectService>(db, meta, ProjectOpenMode::kLoadExisting);
+  };
+
+  auto installed = unpack_and_open(original_, QStringLiteral("installed"));
+  ASSERT_NE(installed, nullptr);
+  EXPECT_EQ(installed->GetPhotoStackService()->ReadMemberIds(stack.stack_id),
+            (std::vector{next_id, retained_id}));
+  auto& installed_db = StorageTestAccess::GetDatabase(*installed->GetStorage());
+  EXPECT_EQ(Count(installed_db, std::format("PhotoStack WHERE cover_file_id={}", next_id)), 1);
+  EXPECT_EQ(Count(installed_db, std::format("Element WHERE id={}", removed_id)), 0);
+
+  auto backup = unpack_and_open(operation.BackupPath(), QStringLiteral("backup"));
+  ASSERT_NE(backup, nullptr);
+  EXPECT_EQ(backup->GetPhotoStackService()->ReadMemberIds(stack.stack_id), members);
+  auto& backup_db = StorageTestAccess::GetDatabase(*backup->GetStorage());
+  EXPECT_EQ(Count(backup_db, std::format("PhotoStack WHERE cover_file_id={}", removed_id)), 1);
+  EXPECT_EQ(project_->GetPhotoStackService()->ReadMemberIds(stack.stack_id), members);
+  operation.Finish();
+}
+
+TEST_F(ProjectMaintenanceApplyTest, RemovingDuplicateDissolvesTwoMemberStack) {
+  ASSERT_TRUE(removals_.front().retained_id.has_value());
+  const std::vector members{*removals_.front().retained_id, ids_.front()};
+  const auto        stack = project_->GetPhotoStackService()->CreateStack(members, members[0]);
+  ASSERT_TRUE(stack.Changed());
+  ASSERT_NO_FATAL_FAILURE(SavePackage(project_, root_ / "stacked-baseline.db"));
+
+  ProjectMaintenancePackage operation;
+  operation.Apply(project_, original_, removals_, {});
+  ASSERT_TRUE(operation.Installed());
+
+  image_path_t db, meta;
+  QString      error;
+  ASSERT_TRUE(packages_.UnpackProjectToWorkspace(original_, root_ / "dissolved",
+                                                 QStringLiteral("result"), &db, &meta, &error))
+      << error.toStdString();
+  ProjectService reopened(db, meta, ProjectOpenMode::kLoadExisting);
+  auto&          database = StorageTestAccess::GetDatabase(*reopened.GetStorage());
+  EXPECT_EQ(Count(database, "PhotoStack"), 0);
+  EXPECT_EQ(Count(database, "PhotoStackMember"), 0);
+  EXPECT_EQ(Count(database, std::format("Element WHERE id={}", members[0])), 1);
+  EXPECT_EQ(project_->GetPhotoStackService()->ReadMemberIds(stack.stack_id), members);
+  operation.Finish();
+}
+
 TEST_F(ProjectMaintenanceApplyTest, BackupFailurePerformsNoRemoval) {
   const auto                before = ProjectMaintenancePackage::Digest(original_);
   ProjectMaintenancePackage operation([](auto stage) {
