@@ -91,18 +91,18 @@ void ApplyImportLookBeforeFilmLike(PipelineDocument& document) {
   curve->SetPoints(IdentityCurvePoints());
 }
 
-/// The stored roots hold the HLS of their version (the eight bands 45 degrees apart, and older
-/// defaults, #553); the default document has the named bands (#1460). Load the stored HLS params
-/// of the primary Color Grade of @p stored_document, so that a test compares the change that it
-/// names.
-void LoadStoredHlsParams(PipelineDocument& document, const nlohmann::json& stored_document) {
+/// Restore the saved HLS bands and import saturation before testing an unrelated format change.
+void LoadStoredPrimaryGradeParams(PipelineDocument&     document,
+                                  const nlohmann::json& stored_document) {
   const auto& stored_grade = stored_document.at("nodes").at(1);
   ASSERT_EQ(stored_grade.at("id"), "grade.primary");
+  auto* grade = document.PrimaryGrade();
+  ASSERT_NE(grade, nullptr);
   for (const auto& adjustment : stored_grade.at("adjustments")) {
     if (adjustment.at("id") == "grade.primary.hls") {
-      document.PrimaryGrade()
-          ->FindAdjustmentByType(type_ids::Hls())
-          ->LoadJson(adjustment.at("params"));
+      grade->FindAdjustmentByType(type_ids::Hls())->LoadJson(adjustment.at("params"));
+    } else if (adjustment.at("id") == "grade.primary.saturation") {
+      grade->FindAdjustmentByType(type_ids::Saturation())->LoadJson(adjustment.at("params"));
     }
   }
 }
@@ -150,30 +150,27 @@ auto MakeFilmGrainHistoryCase(std::string_view name, const nlohmann::json& store
   result.raw_json = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   auto document   = CreateDefaultPipelineDocument();
   ApplyImportLookBeforeFilmLike(document);
-  LoadStoredHlsParams(document, stored_document);
-  // The stored documents were written before ALDRT, with the default DRT of that version.
-  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
+  LoadStoredPrimaryGradeParams(document, stored_document);
+  auto stored_drt = test::DefaultOpenDrtParamsOfBeforeJson();
   gpu_dag_test::EnsureTestCameraProfile(document);
-  std::string error;
   if (name == "film_print") {
     result.element_id = 42;
-    const auto odt    = CompleteCurrentPanelParameterTarget(document, "odt", &error);
-    EXPECT_TRUE(odt.has_value()) << error;
-    EXPECT_TRUE(ApplyEditorParameterPatch(document, *odt,
-                                          {{"method", "film_print"},
-                                           {"film_print",
-                                            {{"negative", "kodak_5207"},
-                                             {"print_material", "kodak_2383"},
-                                             {"scene_light", "reference"}}}},
-                                          &error))
-        << error;
+    // The stored Film Print root carries the OpenDRT settings and predates Negative Scan.
+    stored_drt["method"]     = "film_print";
+    stored_drt["film_print"] = {{"negative", "kodak_5207"},   {"print_material", "kodak_2383"},
+                                {"scene_light", "reference"}, {"light_spread", 1.0f},
+                                {"halation", 1.0f},           {"enlarger_flare", 0.01f}};
   } else {
     result.element_id = 43;
   }
+  document.Drt()->Params().LoadJson(stored_drt);
   result.root = ClonePipelineDocument(document);
   if (name == "film_print") {
     RecordParameterEntry(document, "film_grain", {{"strength", 0.6}}, result.batches);
-    RecordParameterEntry(document, "odt", {{"film_print", {{"halation", 0.4}}}}, result.batches);
+    RecordParameterEntry(
+        document, "odt",
+        {{"open_drt", stored_drt.at("open_drt")}, {"film_print", {{"halation", 0.4}}}},
+        result.batches);
   } else {
     RecordParameterEntry(document, "film_grain", {{"strength", 0.3}}, result.batches);
   }
@@ -321,7 +318,7 @@ TEST(PipelineDocumentCheckpointFormat,
   LoadVersionOneNeutralColorWheels(document);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("raw_root_before_raster_input.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
@@ -370,7 +367,7 @@ TEST(PipelineDocumentCheckpointFormat,
   curve->SetPoints(rgb);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("curve_root_before_channel_curves.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
 
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
@@ -409,7 +406,7 @@ TEST(PipelineDocumentCheckpointFormat,
   lmt->SetStrength(0.35f);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("lmt_root_before_lut_encoding.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),

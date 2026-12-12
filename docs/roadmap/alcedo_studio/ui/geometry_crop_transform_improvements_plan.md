@@ -750,6 +750,24 @@ The production files each contain fewer than 700 lines. The existing transfer te
 1,173 lines after adding two version tests. A future split can put package serialization and
 validation tests in a separate source file from paste planning and application tests.
 
+**Upstream main update (2026-12-11)**
+
+Merged upstream `main` at `e75eb6b56`. `StoredOpenDrtRootRendersItsCropOnVulkan` checks the
+output size, pixel range, and position of a saved crop after the root reads as ALDRT.
+`RootAndCheckpointPreserveAldrtEditsAndGeometry` checks saved bytes, history identifiers, and
+restored settings for a document with ALDRT contrast, a crop, and straightening.
+
+Clean `main` reproduced five failing cases in the checkpoint and transfer suites. The
+historical fixture tests now restore the saved HLS and saturation settings and construct the
+original Film Print values. The transfer test checks for history Versions in the package and
+its sections and permits format versions in adjustment parameters.
+[#553](https://github.com/zidage/AlcedoStudio/issues/553) and
+[#554](https://github.com/zidage/AlcedoStudio/issues/554).
+
+Windows Release with MSVC 14.44 and an NVIDIA GeForce RTX 3080 passed all 100 targeted cases
+across `ProjectCompatibilityTest`, `PipelineDocumentCheckpointTest`,
+`EditorMiniGitMaterializerTest`, and `DocumentTransferTest`.
+
 ### F2. Shared crop-editing shortcut scope
 
 **Deliverable and inputs**

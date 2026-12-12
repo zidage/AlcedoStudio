@@ -640,11 +640,18 @@ TEST(DocumentTransferTest, TransferPackageCarriesOnlyOwnedDevelopKeysAndNoCaches
                                    "document_format_version", "drt_post", "fingerprint",
                                    "schema"}));
 
+  // The package and its sections omit history Versions. Model params can store format versions.
+  EXPECT_FALSE(json.at("develop").contains("version"));
+  EXPECT_FALSE(json.at("drt_post").contains("version"));
+  for (const auto& grade : json.at("color_grades")) {
+    EXPECT_FALSE(grade.contains("version")) << grade.at("id");
+  }
+
   std::set<std::string> all_keys;
   JsonKeys(json, &all_keys);
-  for (const char* banned : {"camera_profile", "as_shot_cct", "as_shot_tint", "cam_mul",
-                             "dng_profile_fingerprint", "history", "version", "root_id",
-                             "operators", "cache", "ui_state"}) {
+  for (const char* banned :
+       {"camera_profile", "as_shot_cct", "as_shot_tint", "cam_mul", "dng_profile_fingerprint",
+        "history", "root_id", "operators", "cache", "ui_state"}) {
     EXPECT_EQ(all_keys.count(banned), 0u) << banned;
   }
 }
