@@ -55,6 +55,12 @@ ApplicationWindow {
     // false after the shown workspace has its final size (collectionsSidebarFoldAnimation).
     property bool collectionsSidebarFolding: false
     property bool editorAdjustmentStackExpanded: true
+    // Drag-resized widths of the editor side panels (#1401): the left panel on the LUT page,
+    // on every other page, and the adjustment stack. They last for the session (the editor
+    // Loader does not reset them), as collectionsSidebarWidth does.
+    property real editorToolPanelWidth: appTheme.editorSidePanelWidth
+    property real editorLutPanelWidth: appTheme.editorLutBrowserPanelWidth
+    property real editorAdjustmentStackWidth: appTheme.editorSidePanelWidth
     // Luminance/Hue Range section of the Mask panel (#605): collapsed at the start of the session;
     // the user's choice survives the editor Loader.
     property bool editorMaskRangeSectionExpanded: false
@@ -322,6 +328,7 @@ ApplicationWindow {
         objectName: "imageActionsController"
         host: root
     }
+    readonly property alias editorImageRatingRevision: imageActionsController.editorImageRatingRevision
     readonly property alias projectLoadingOverlayVisible: projectLaunchController.projectLoadingOverlayVisible
     readonly property alias projectLaunchBusy: projectLaunchController.projectLaunchBusy
 
@@ -365,6 +372,16 @@ ApplicationWindow {
         function onApplicationCloseRequested() {
             root.updateInstallPending = true
             root.close()
+        }
+    }
+
+    // A function error record that no task entry shows reaches the user as an error notice
+    // (#1299). The backend error dialog of AppDialogs shows the backend records.
+    Connections {
+        target: appModules.errorRecords
+
+        function onFunctionErrorReported(text) {
+            notificationSnackbar.showError(text)
         }
     }
 
@@ -499,6 +516,7 @@ ApplicationWindow {
         imageActionsController.selectionState = selectionStateObj
         imageActionsController.imageContextMenu = appDialogs.imageContextMenu
         imageActionsController.adjustmentTransferDialog = appDialogs.adjustmentTransferDialog
+        imageActionsController.applyPresetDialog = appDialogs.applyPresetDialog
         imageActionsController.deleteConfirmDialog = appDialogs.deleteConfirmDialog
         projectLaunchController.welcomeDialog = appDialogs.welcomeDialog
         projectLaunchController.start()
@@ -513,8 +531,8 @@ ApplicationWindow {
     }
 
 
-    function showSnackbar(messageText) {
-        notificationSnackbar.show(messageText)
+    function showSnackbar(messageText, durationMs) {
+        notificationSnackbar.show(messageText, durationMs)
     }
 
     function requestSaveProject() {
@@ -532,6 +550,9 @@ ApplicationWindow {
     function openBackgroundTasksDialog() {
         appDialogs.openBackgroundTasksDialog()
     }
+    function openProjectMaintenanceDialog() {
+        appDialogs.openProjectMaintenanceDialog()
+    }
 
     // ── Library file drop (issue #757) ──────────────────────────────────────
     // A drop of files and folders from the system file manager imports into one collection
@@ -547,8 +568,9 @@ ApplicationWindow {
 
     // Collection name for the drop overlay and the folder dialog title.
     function collectionDisplayName(folderId) {
+        // A drop with folder 0 goes into the library root (#1078).
         if (Number(folderId) === 0) {
-            return qsTr("All Photos")
+            return qsTr("Library")
         }
         const rows = appModules.folders ? appModules.folders.folders : []
         for (let i = 0; i < rows.length; ++i) {
@@ -560,7 +582,7 @@ ApplicationWindow {
     }
 
     function importDroppedUrls(urls, folderId) {
-        appDialogs.importDroppedUrls(urls, Number(folderId), root.collectionDisplayName(folderId))
+        appDialogs.importDroppedUrls(urls, Number(folderId))
     }
 
     function openLutImportDialog() {
@@ -668,6 +690,10 @@ ApplicationWindow {
         imageActionsController.requestSetCardImageRating(item, rating)
     }
 
+    function requestSetOpenEditorImageRating(rating) {
+        imageActionsController.requestSetOpenEditorImageRating(rating)
+    }
+
     function requestSaveFocusedDescription(caption) {
         imageActionsController.requestSaveFocusedDescription(caption)
     }
@@ -691,7 +717,7 @@ ApplicationWindow {
                                                    ? workspaceHost.libraryItem.thumbnailMaxEdge : 0
     readonly property alias selectionState: selectionStateObj
     readonly property var importDialog: appDialogs.importDialog
-    readonly property var importFolderDialog: appDialogs.importFolderDialog
+    readonly property var importFolderFlow: appDialogs.importFolderFlow
     readonly property var globalSearchDialog: appDialogs.globalSearchDialog
 
     SelectionState {
@@ -735,6 +761,7 @@ ApplicationWindow {
 
         TopToolbar {
             id: topToolbar
+            Layout.rightMargin: windowCaptionLayer.reservedWidth
             theme: root
             host: root
         }
@@ -768,6 +795,7 @@ ApplicationWindow {
                     enabled: !root.collectionsSidebarExpanded
                     theme: root
                     allPhotosSelected: Number(appModules.folders.currentFolderId) === 0
+                                       && appModules.folders.libraryRootSelected !== true
                     onSearchRequested: root.globalSearchDialog.openFromCollection()
                     onBackgroundTasksRequested: root.openBackgroundTasksDialog()
                     onAllPhotosRequested: {
@@ -809,12 +837,16 @@ ApplicationWindow {
                     backendInteractive: root.backendInteractive
                     fileDropEnabled: root.fileDropImportAllowed
                     onImportRequested: root.importDialog.open()
-                    onImportFromFolderRequested: root.importFolderDialog.open()
+                    onImportFolderRequested: function(action, folderUrl, startFolderUrl) {
+                        root.importFolderFlow.begin(action, folderUrl, startFolderUrl)
+                    }
                     onFilesDropped: function(urls, folderId) {
                         root.importDroppedUrls(urls, folderId)
                     }
                     onSearchRequested: root.globalSearchDialog.openFromCollection()
                     onBackgroundTasksRequested: root.openBackgroundTasksDialog()
+                    maintenanceController: appModules.maintenance
+                    onProjectMaintenanceRequested: root.openProjectMaintenanceDialog()
                     onHoveredChanged: collectionsPeekCloseTimer.restart()
                     onPopupOpenChanged: collectionsPeekCloseTimer.restart()
                     onBusyChanged: collectionsPeekCloseTimer.restart()
@@ -957,8 +989,20 @@ ApplicationWindow {
     }
 
     WindowResizeHandles {
+        id: windowResizeHandles
         host: root
         active: root.visibility === Window.Windowed && !root.nativeTrafficLightsEnabled
+    }
+
+    // Drawn caption buttons and the toolbar drag strip, above every popup so a
+    // modal dialog cannot take the window's controls away (issue 1140).
+    WindowCaptionLayer {
+        id: windowCaptionLayer
+        host: root
+        theme: root
+        toolbar: topToolbar
+        active: !root.nativeTrafficLightsEnabled
+        resizeInset: windowResizeHandles.active ? windowResizeHandles.edge : 0
     }
 
     // Workspace-scoped commands: the registry scope string tracks the router's
@@ -1015,6 +1059,79 @@ ApplicationWindow {
                         && appModules.editorSession.closeInFlight !== true
         suppressWhileEditing: false
         onActivated: appModules.editorSession.PersistCurrentImage()
+    }
+
+    // Rating of the open photo (#1321): Clear rating, then Rate 1 to 5 stars. The index of a
+    // command is its rating.
+    Repeater {
+        model: ["editor.clearRating", "editor.rate1", "editor.rate2", "editor.rate3",
+                "editor.rate4", "editor.rate5"]
+
+        delegate: RegisteredShortcut {
+            required property int index
+            required property string modelData
+
+            objectName: "editorRatingShortcut" + index
+            commandId: modelData
+            activeScope: root.activeShortcutScope
+            commandEnabled: !appDialogs.anyDialogOpened()
+                            && appModules.editorSession
+                            && appModules.editorSession.hasImage === true
+            onActivated: root.requestSetOpenEditorImageRating(index)
+        }
+    }
+
+    // The color probe of the editor (#1388): pin the live sample, remove the pins. A focused
+    // text field keeps the keys (suppressWhileEditing).
+    readonly property var editorColorProbe: appModules.editorSession
+                                            ? appModules.editorSession.colorProbe : null
+
+    RegisteredShortcut {
+        objectName: "editorPinColorSampleShortcut"
+        commandId: "editor.pinColorSample"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && appModules.editorSession
+                        && appModules.editorSession.hasImage === true
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.hasLiveSample === true
+        onActivated: root.editorColorProbe.pinLivePoint()
+    }
+
+    RegisteredShortcut {
+        objectName: "editorClearColorSamplesShortcut"
+        commandId: "editor.clearColorSamples"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.pinCount > 0
+        onActivated: root.editorColorProbe.clearPins()
+    }
+
+    // Alt+P turns the probe off and on (#1404); off, P and Shift+P find nothing to act on.
+    RegisteredShortcut {
+        objectName: "editorToggleColorProbeShortcut"
+        commandId: "editor.toggleColorProbe"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorColorProbe !== null
+                        && root.editorColorProbe.available === true
+        onActivated: root.editorColorProbe.enabled = !root.editorColorProbe.enabled
+    }
+
+    // W arms and disarms the white balance eyedropper of the shown page (#1458): its section
+    // reports the tool available while it is shown and editable.
+    readonly property var editorEyedropper: appModules.editorSession
+                                            ? appModules.editorSession.eyedropper : null
+
+    RegisteredShortcut {
+        objectName: "editorWhiteBalanceEyedropperShortcut"
+        commandId: "editor.whiteBalanceEyedropper"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorEyedropper !== null
+                        && root.editorEyedropper.whiteBalanceAvailable === true
+        onActivated: root.editorEyedropper.toggleWhiteBalance()
     }
 
     // ── Accelerator preparation overlay ───────────────────────────────

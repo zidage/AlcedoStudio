@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_adjustment_context.hpp"
 
@@ -10,6 +9,7 @@
 #include <sstream>
 #include <utility>
 
+#include "app/editor_aldrt_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -110,10 +110,11 @@ auto ReadEditorImageExifDisplay(const ExifDisplayMetaData& metadata) -> EditorIm
 
 auto ReadEditorImageExifDisplay(const Image& image) -> EditorImageExifDisplay {
   EditorImageExifDisplay display;
-  display.file_name = image.image_name_;
   if (image.has_exif_display_.load()) {
     display = ReadEditorImageExifDisplay(image.exif_display_);
   }
+  // After the EXIF read: that read returns a new display without the file name (#1127).
+  display.file_name = image.image_name_;
   if (image.HasRawColorContext()) {
     const auto& context  = image.GetRawColorContext();
     display.camera_make  = context.camera_make_;
@@ -239,7 +240,7 @@ auto AdjustmentFieldIsSupported(EditorNodeKind kind, std::string_view field_key)
              field_key == "diffusion" || field_key == "film_format";
     case EditorNodeKind::Drt:
       return field_key == "odt" || field_key == "diffusion" || field_key == "film_format" ||
-             IsDrtPostField(field_key);
+             FindEditorAldrtField(field_key) != nullptr || IsDrtPostField(field_key);
   }
   return false;
 }
@@ -316,9 +317,10 @@ auto CompleteSelectedNodeParameterTarget(const PipelineDocument& document,
     target.node_id    = selected_node_id;
     return target;
   }
-  if (target.field_key == "diffusion" || target.field_key == "film_format") {
-    // The diffusion filter and the film format always target the document DRT, like the
-    // DRT/Post sliders.
+  if (target.field_key == "diffusion" || target.field_key == "film_format" ||
+      FindEditorAldrtField(target.field_key) != nullptr) {
+    // The diffusion filter, the film format, and the ALDRT values always target the document
+    // DRT, like the DRT/Post sliders.
     const auto* drt = document.Drt();
     if (drt == nullptr) {
       SetError(error, "DRT node is missing");

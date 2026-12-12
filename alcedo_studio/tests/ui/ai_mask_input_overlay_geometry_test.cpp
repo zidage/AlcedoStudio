@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SM9: the viewport presentation of the AI Mask tool input (markers, strokes, boxes, the outline
 // of the selected people, and the tool cursor).

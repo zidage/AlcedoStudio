@@ -1,9 +1,9 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -11,6 +11,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/adjustment_transfer_types.hpp"
@@ -35,11 +36,15 @@
 #include "app/editor_session_render_controller.hpp"
 #include "app/editor_session_request_ids.hpp"
 #include "app/editor_session_types.hpp"
+#include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/graph_ids.hpp"
+#include "edit/input/ai_denoise_error.hpp"
 #include "edit/mask/mask_asset.hpp"
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
+#include "edit/runtime/render_progress.hpp"
 #include "json.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
 
@@ -141,8 +146,19 @@ struct EditorLutPreviewRequest {
   EditorLutWrite write;
 };
 
-/// Terminal state of one LUT preview request.
-enum class EditorLutPreviewStatus : std::uint8_t {
+/// One preset browser preview (edit presets plan 2.4): the import root of the open image with one
+/// preset, and the sensor settings of the current Version.
+struct EditorPresetPreviewRequest {
+  /// Image the caller keys the preview with. The session refuses the request (Rejected) when
+  /// the open image is another one, so a preview is never stored under the wrong image.
+  image_id_t                                       image_id = 0;
+  /// The checked package of the preset (PresetLibraryService::PackageFor). Immutable and shared
+  /// with the package cache of the preset library; the session only reads it.
+  std::shared_ptr<const AdjustmentTransferPackage> package;
+};
+
+/// Terminal state of one browser tile preview request (LUT or preset).
+enum class EditorBrowserPreviewStatus : std::uint8_t {
   /// The preview rendered.
   Completed,
   /// The session cannot render the open image now; the message says why.
@@ -151,16 +167,20 @@ enum class EditorLutPreviewStatus : std::uint8_t {
   Failed,
 };
 
-/// One rendered LUT preview.
-struct EditorLutPreviewResult {
-  EditorLutPreviewStatus status = EditorLutPreviewStatus::Failed;
-  std::string            message;
+/// One rendered browser tile preview.
+struct EditorBrowserPreviewResult {
+  EditorBrowserPreviewStatus status = EditorBrowserPreviewStatus::Failed;
+  std::string                message;
   /// Host pixels of the preview; set only when Completed.
-  RenderedPipelineImage  image;
+  RenderedPipelineImage      image;
+  /// Preset previews: PresetPreviewSensorKey of the working document whose sensor settings the
+  /// preview document took. Set when the session built the document; empty for a LUT preview.
+  std::string                sensor_key;
 };
 
-/// Receives the outcome of RenderLutPreview, once, on the session owner or the render worker.
-using EditorLutPreviewCompletion = std::function<void(EditorLutPreviewResult result)>;
+/// Receives the outcome of RenderLutPreview or RenderPresetPreview, once, on the session owner
+/// or the render worker.
+using EditorBrowserPreviewCompletion = std::function<void(EditorBrowserPreviewResult result)>;
 
 /**
  * @brief Outcome of one OpenAiMaskEdit request (SM5 section 7.3).
@@ -605,11 +625,29 @@ class IEditorSessionBackend {
     return result;
   }
   /**
+   * @brief A view change while a comparison is open (#1326 step 3): @p region is the render
+   *        region of side A (the editor target, photo slot 0) and @p comparison_region that of
+   *        side B (photo slot 1). The frame renders both sides of the pair.
+   *
+   * Backends without a comparison route @p region alone.
+   */
+  virtual auto RequestComparisonViewChange(EditorRenderReason                  reason,
+                                           std::optional<ViewportRenderRegion> region,
+                                           std::optional<ViewportRenderRegion> /*comparison_region*/)
+      -> EditorSessionResult {
+    return RequestViewChange(reason, std::move(region));
+  }
+  /// The presentation target of side B of a comparison: photo slot 1 of the bound viewport
+  /// (#1326 step 3); 0 when none is bound. Backends without a comparison ignore it. Any thread.
+  virtual void SetComparisonPresentationSinkId(PresentationSinkId /*sink_id*/) {}
+  /**
    * @brief Open the editor comparison of the open image and render Root and Current.
    *
    * Admitted through EditorAction::OpenComparison. Settles pending parameter input, captures the
-   * working values once, and blocks image writes, history movement, Version writes, Paste, and
-   * view changes until the comparison closes. Saves nothing. Default backends reject.
+   * working values once, and blocks image writes, history movement, Version writes, and Paste
+   * until the comparison closes. View changes stay available: they render both sides of the pair
+   * in photo slots A and B of the viewport (#1326 step 3). Saves nothing. Default backends
+   * reject.
    */
   virtual auto OpenComparison(EditorComparisonKind /*kind*/) -> EditorSessionResult {
     return RejectComparison("Comparison is not supported by this backend");
@@ -680,17 +718,38 @@ class IEditorSessionBackend {
    *
    * Builds the preview document from the import root of the open image
    * (IEditorHistoryPort::BuildLutPreviewDocument) and renders it with the image render port at
-   * the LUT preview size (MakeLutPreviewRenderRequest), after the image jobs accepted before it.
-   * Edits of the image do not change the document. Presents nothing and writes nothing.
+   * the browser preview size (MakeBrowserPreviewRenderRequest), after the image jobs accepted
+   * before it. Edits of the image do not change the document. Presents nothing and writes nothing.
    * @return Rejected only when the command queue refuses the command. Every other outcome,
    *         including a refusal on the owner, reaches @p on_complete exactly once.
    */
   virtual auto RenderLutPreview(EditorLutPreviewRequest /*request*/,
-                                EditorLutPreviewCompletion /*on_complete*/) -> EditorSessionResult {
+                                EditorBrowserPreviewCompletion /*on_complete*/)
+      -> EditorSessionResult {
     EditorSessionResult result;
     result.kind    = EditorSessionResultKind::Rejected;
     result.state   = state();
     result.message = "LUT previews are not supported by this backend";
+    return result;
+  }
+  /**
+   * @brief Render the preset browser preview of @p request (edit presets plan 2.4).
+   *
+   * Builds the preview document from the import root of the open image with the preset applied
+   * by the Paste planner and the sensor settings of the working document
+   * (IEditorHistoryPort::BuildPresetPreviewDocument), and renders it as RenderLutPreview does.
+   * The result carries the sensor key of the working document that the session used. Presents
+   * nothing and writes nothing.
+   * @return Rejected only when the command queue refuses the command. Every other outcome,
+   *         including a refusal on the owner, reaches @p on_complete exactly once.
+   */
+  virtual auto RenderPresetPreview(EditorPresetPreviewRequest /*request*/,
+                                   EditorBrowserPreviewCompletion /*on_complete*/)
+      -> EditorSessionResult {
+    EditorSessionResult result;
+    result.kind    = EditorSessionResultKind::Rejected;
+    result.state   = state();
+    result.message = "Preset previews are not supported by this backend";
     return result;
   }
   /**
@@ -833,6 +892,38 @@ class IEditorSessionBackend {
   virtual auto HideCurveInputHistogram() -> EditorSessionResult {
     return RejectComparison("The curve input histogram is not supported by this backend");
   }
+  /**
+   * @brief Sample the mean of the 5 x 5 pixel square of one pipeline value at image UV @p u, @p v
+   *        of the open photo, and give the sample or the failure to @p sink once (issue #1457).
+   *
+   * The request becomes the pending point sample of the render state (a later call replaces it)
+   * and one Quality render of the whole frame (EditorRenderReason::PipelinePointSampleRequested)
+   * samples it. Each render of the working document carries the pending request until one of
+   * them gives @p sink its result; a comparison render carries none. A plan without @p grade_id
+   * gives the failure kPipelinePointSampleGradeNotInPlan. Called on the render thread.
+   *
+   * Refused (no render, no call of @p sink) for a null @p sink, a coordinate that is not in
+   * [0, 1], a Color Grade stage with an empty @p grade_id, DevelopCameraRgb with a @p grade_id,
+   * and a session that does not show a photo. Writes nothing.
+   */
+  virtual auto SamplePipelinePoint(PipelineSampleStage /*stage*/, const NodeId& /*grade_id*/,
+                                   float /*u*/, float /*v*/,
+                                   std::shared_ptr<IPipelinePointSampleSink> /*sink*/)
+      -> EditorSessionResult {
+    return RejectComparison("The pipeline point sample is not supported by this backend");
+  }
+  /**
+   * @brief The Custom Temperature and Tint of the RAW white balance that make the camera RGB
+   *        sample @p camera_rgb neutral (RAW white balance eyedropper, issue #1458).
+   *
+   * Reads the Develop node of @ref pipeline_document and runs
+   * SolveDevelopWhiteBalanceForCameraNeutral. Writes nothing. GUI thread.
+   * @return None with @p error set when no document is loaded, for a raster image
+   *         (kRasterRawWhiteBalanceError), and when the solve gives no white.
+   */
+  [[nodiscard]] auto SolveDevelopWhiteBalanceForCameraNeutral(
+      const std::array<double, 3>& camera_rgb, std::string* error) const
+      -> std::optional<WhiteBalanceTemperatureTint>;
   /// Published state of the coverage preview. Any thread.
   [[nodiscard]] virtual auto mask_coverage_preview_state() const -> EditorMaskCoveragePreviewState {
     return {};
@@ -841,11 +932,6 @@ class IEditorSessionBackend {
   [[nodiscard]] virtual auto ai_mask_edit_open() const -> bool { return false; }
   /// Published state of the open comparison; Inactive when none is open. Any thread.
   [[nodiscard]] virtual auto comparison_state() const -> EditorComparisonState { return {}; }
-  /// Move the Ready pair @p pair_id (A, B) out of the backend; empty when it is not Ready.
-  virtual auto TakeComparisonImages(std::uint64_t /*pair_id*/)
-      -> std::vector<RenderedPipelineImage> {
-    return {};
-  }
   [[nodiscard]] virtual auto render_busy() const -> bool { return false; }
   [[nodiscard]] virtual auto action_availability() const -> EditorActionAvailability { return {}; }
   [[nodiscard]] virtual auto active_image_load_request() const -> ImageLoadRequestId { return {}; }
@@ -861,6 +947,22 @@ class IEditorSessionBackend {
     return {};
   }
   [[nodiscard]] virtual auto first_frame_time_ms() const -> double { return -1.0; }
+  /// The AI Denoise error of the last frame of the open photo (integration plan, DN7); a change
+  /// notifies the change notifier. Default fakes have none.
+  [[nodiscard]] virtual auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError> {
+    return std::nullopt;
+  }
+  /// The error record of the last frame of the open photo (#1299); a change notifies the change
+  /// notifier. Default fakes have none.
+  [[nodiscard]] virtual auto render_error() const -> std::optional<ErrorRecord> {
+    return std::nullopt;
+  }
+  /// The step of the render of the open photo that reads the RAW file or runs the AI Denoise
+  /// model (AI Denoise plan, DN14); a change notifies the render progress observer. Default
+  /// fakes have none.
+  [[nodiscard]] virtual auto render_progress() const -> std::optional<RenderProgress> {
+    return std::nullopt;
+  }
 
  protected:
   [[nodiscard]] auto RejectComparison(std::string message) const -> EditorSessionResult {
@@ -1116,6 +1218,13 @@ class EditorSessionService final : public IEditorSessionBackend {
   auto Shutdown() -> EditorSessionResult override;
   auto RequestViewChange(EditorRenderReason reason, std::optional<ViewportRenderRegion> region)
       -> EditorSessionResult override;
+  auto RequestComparisonViewChange(EditorRenderReason                  reason,
+                                   std::optional<ViewportRenderRegion> region,
+                                   std::optional<ViewportRenderRegion> comparison_region)
+      -> EditorSessionResult override;
+  void SetComparisonPresentationSinkId(PresentationSinkId sink_id) override {
+    render_.SetComparisonPresentationSinkId(sink_id);
+  }
   auto OpenComparison(EditorComparisonKind kind) -> EditorSessionResult override;
   auto SelectComparisonSources(EditorComparisonKind kind, EditorComparisonSource a,
                                EditorComparisonSource b) -> EditorSessionResult override;
@@ -1128,7 +1237,10 @@ class EditorSessionService final : public IEditorSessionBackend {
   auto RenderAiMaskAnalysisImage(EditorAiMaskAnalysisContent    content,
                                  EditorAiMaskAnalysisCompletion on_complete)
       -> EditorSessionResult override;
-  auto RenderLutPreview(EditorLutPreviewRequest request, EditorLutPreviewCompletion on_complete)
+  auto RenderLutPreview(EditorLutPreviewRequest request, EditorBrowserPreviewCompletion on_complete)
+      -> EditorSessionResult override;
+  auto RenderPresetPreview(EditorPresetPreviewRequest     request,
+                           EditorBrowserPreviewCompletion on_complete)
       -> EditorSessionResult override;
   auto               OpenAiMaskEdit(const NodeId& grade_id, std::optional<MaskId> mask_id,
                                     EditorAiMaskEditOpenCompletion on_complete) -> EditorSessionResult override;
@@ -1148,6 +1260,9 @@ class EditorSessionService final : public IEditorSessionBackend {
                                std::shared_ptr<ICurveInputHistogramSink> sink)
       -> EditorSessionResult override;
   auto HideCurveInputHistogram() -> EditorSessionResult override;
+  auto SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id, float u, float v,
+                           std::shared_ptr<IPipelinePointSampleSink> sink)
+      -> EditorSessionResult override;
   auto RetryMaskCoveragePreview(EditorMaskCoverageCompletion on_complete)
       -> EditorSessionResult override;
   auto PresentMaskCoverageAgain(EditorMaskCoverageCompletion on_complete)
@@ -1162,11 +1277,17 @@ class EditorSessionService final : public IEditorSessionBackend {
   [[nodiscard]] auto comparison_state() const -> EditorComparisonState override {
     return comparison_.state();
   }
-  auto TakeComparisonImages(std::uint64_t pair_id) -> std::vector<RenderedPipelineImage> override {
-    return comparison_.TakeImages(pair_id);
-  }
   [[nodiscard]] auto render_diagnostics() const -> EditorRenderCoordinatorDiagnostics override {
     return render_.render_diagnostics();
+  }
+  [[nodiscard]] auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError> override {
+    return render_.ai_denoise_error();
+  }
+  [[nodiscard]] auto render_error() const -> std::optional<ErrorRecord> override {
+    return render_.render_error();
+  }
+  [[nodiscard]] auto render_progress() const -> std::optional<RenderProgress> override {
+    return render_.render_progress();
   }
   [[nodiscard]] auto first_frame_time_ms() const -> double override {
     return render_.first_frame_time_ms();
@@ -1210,6 +1331,40 @@ class EditorSessionService final : public IEditorSessionBackend {
    */
   auto CloseComparisonOnOwner(bool refresh_current_view, std::optional<ViewportRenderRegion> region)
       -> bool;
+  /**
+   * @brief Route the render of a pair that the comparison built in the last call, if any.
+   *
+   * @p previous_pair_id is the pair id before that call. When the comparison has a new pair that
+   * waits for its first frame, the render controller gets its documents, and one
+   * EditorRenderReason::ComparisonSourcesChanged render of both documents is routed (#1326
+   * step 3). When the call left no pair (a failed build), the render controller drops the
+   * documents. Owner thread.
+   */
+  void RouteComparisonPair(std::uint64_t previous_pair_id);
+  /// Reduce the result of a frame of the pair (EditorComparisonFrame) on the owner thread.
+  void NoteComparisonFrameResult(const EditorRenderResult& render_result);
+  /// RequestViewChange and RequestComparisonViewChange on the owner thread.
+  auto RouteViewChangeOnOwner(EditorRenderReason reason, std::optional<ViewportRenderRegion> region,
+                              std::optional<ViewportRenderRegion> comparison_region)
+      -> EditorSessionResult;
+  /// Builds the document of one browser tile preview from the working preview @p current: sets
+  /// @p preview, and @p sensor_key for a preset preview; false with @p error set on failure.
+  using BrowserPreviewDocumentBuilder =
+      std::function<bool(const std::shared_ptr<const PipelineGraphSnapshot>& current,
+                         std::shared_ptr<const PipelineGraphSnapshot>*       preview,
+                         std::string* sensor_key, std::string* error)>;
+  /**
+   * @brief Render one browser tile preview of image @p image_id on the owner thread.
+   *
+   * Checks the session (interactive, history held, image port, requested image), builds the
+   * document with @p build, and schedules it on the image render port at the browser preview size.
+   * Every outcome reaches @p on_complete exactly once. @p noun names the preview in messages
+   * ("LUT preview", "preset preview").
+   */
+  auto RenderBrowserPreviewOnOwner(image_id_t image_id, std::string_view noun,
+                                   const BrowserPreviewDocumentBuilder& build,
+                                   EditorBrowserPreviewCompletion       on_complete)
+      -> EditorSessionResult;
   /// End the open AI Mask edit on the owner thread and release its lease. Returns true when one
   /// was open.
   auto               EndAiMaskEditOnOwner() -> bool;
@@ -1420,6 +1575,7 @@ class EditorSessionService final : public IEditorSessionBackend {
   bool                                           published_input_sequence_open_ = false;
   std::atomic<bool>                              consume_wakeup_posted_{false};
   bool                                           last_published_render_busy_ = false;
+  std::optional<RenderProgress>                  last_published_render_progress_;
   /// When the last frame finished (ready, failed, or cancelled); preview diagnostics only.
   std::atomic<std::int64_t>                      last_frame_finished_ns_{0};
   std::vector<EditorSessionResult>               results_;

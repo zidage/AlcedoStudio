@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/mask/ai_mask_recipe.hpp"
 
@@ -13,6 +12,8 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+
+#include "edit/operators/models/json_read.hpp"
 
 namespace alcedo {
 namespace {
@@ -48,7 +49,7 @@ auto ReadFloat(const nlohmann::json& json, const char* key, std::string_view own
   if (!value.is_number()) {
     Fail(std::string{owner} + " field " + key + " must be a number");
   }
-  return value.get<float>();
+  return json_util::ToFloat(value, key);
 }
 
 auto ReadUint32(const nlohmann::json& json, const char* key, std::string_view owner)

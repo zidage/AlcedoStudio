@@ -1,5 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_adjustment_transfer_real_project_e2e_test.cpp
 /// @brief Replays Copy/Paste through production Main.qml on a packed project.

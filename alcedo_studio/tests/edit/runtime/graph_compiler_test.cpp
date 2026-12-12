@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/graph_compiler.hpp"
 
@@ -8,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -29,7 +29,6 @@
 #include "edit/operators/models/adjustment_catalog.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
-#include "edit/runtime/metal/metal_backend.hpp"
 #include "edit/runtime/pass_kind.hpp"
 #include "edit/runtime/result_content_key.hpp"
 #include "multi_grade_runtime_test_support.hpp"
@@ -235,8 +234,9 @@ auto PlaneBytes(std::size_t pixels, std::size_t bytes_per_pixel) -> std::size_t 
   return Align256(pixels * bytes_per_pixel);
 }
 
+/// The Bayer bound: U16 CFA, F32 CFA, the RGBA canvas of Neural Engine, and the HLR RGB.
 auto ExclusiveBayerDevelopBytes(std::size_t pixels) -> std::size_t {
-  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + 5 * PlaneBytes(pixels, 4) +
+  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 16) +
          PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
@@ -245,10 +245,11 @@ auto ExclusiveXTransDevelopBytes(std::size_t pixels) -> std::size_t {
          PlaneBytes(pixels, 12) + PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
+/// The Bayer bound and the X-Trans planes (green, RGB, HLR RGB) together.
 auto SummedExclusiveDemosaicBytes(std::size_t pixels) -> std::size_t {
-  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + 5 * PlaneBytes(pixels, 4) +
-         PlaneBytes(pixels, 12) + PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) +
-         PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) + 64 * 256;
+  return PlaneBytes(pixels, 2) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 16) +
+         PlaneBytes(pixels, 12) + PlaneBytes(pixels, 4) + PlaneBytes(pixels, 12) +
+         PlaneBytes(pixels, 12) + Align256(4 + 16 + 16) + 64 * 256;
 }
 
 TEST(GpuDagGraphCompiler, PeakTransientUsesOneDemosaicPathInsteadOfSummingBayerAndXTrans) {
@@ -268,7 +269,7 @@ TEST(GpuDagGraphCompiler, PeakTransientUsesOneDemosaicPathInsteadOfSummingBayerA
   EXPECT_GT(summed - bayer, PlaneBytes(kPixels, 12));
 }
 
-TEST(GpuDagGraphCompiler, PeakTransientForXTransDoesNotReserveBayerRcdPlanes) {
+TEST(GpuDagGraphCompiler, PeakTransientForXTransIsTheXTransDevelopBound) {
   const auto pattern  = gpu_dag_test::MakeXTransPattern();
   const auto prepared = RawInputLoader::FromUnpackedCfa(
       gpu_dag_test::MakeU16CfaPlane(256, 256, pattern), pattern,
@@ -279,7 +280,6 @@ TEST(GpuDagGraphCompiler, PeakTransientForXTransDoesNotReserveBayerRcdPlanes) {
   constexpr std::size_t kPixels = 256U * 256U;
   EXPECT_EQ(prepared.CompileSource().kind, DevelopInputKind::XTransCfa);
   EXPECT_EQ(plan.peak_transient_bytes, ExclusiveXTransDevelopBytes(kPixels));
-  EXPECT_LT(plan.peak_transient_bytes, ExclusiveBayerDevelopBytes(kPixels));
 }
 
 TEST(GpuDagGraphCompiler, MaskDoesNotAddTransientOnTopOfDevelopTransientPeak) {
@@ -319,23 +319,25 @@ TEST(GpuDagGraphCompiler, GraphCompilerPassListIsBackendNativeTypeFree) {
       gpu_dag_test::MakeU16CfaPlane(64, 64, pattern), pattern, gpu_dag_test::DefaultLinearization(),
       gpu_dag_test::FullSensor(64, 64), DecodeRes::FULL);
   auto       document = CreateDefaultPipelineDocument();
-  const auto cuda_plan =
-      GraphCompiler::CompileStatic(document, prepared.CompileSource(), /*cuda*/ 1U);
-  const auto metal_plan = GraphCompiler::CompileStatic(document, prepared.CompileSource(),
-                                                       kMetalDagBackendCapabilityVersion);
+  // Two backend capability versions give the same passes and different static keys.
+  constexpr std::uint32_t kFirstVersion  = 1U;
+  constexpr std::uint32_t kSecondVersion = 2U;
+  const auto              first_plan =
+      GraphCompiler::CompileStatic(document, prepared.CompileSource(), kFirstVersion);
+  const auto second_plan =
+      GraphCompiler::CompileStatic(document, prepared.CompileSource(), kSecondVersion);
 
-  ASSERT_EQ(cuda_plan.passes.size(), metal_plan.passes.size());
-  ASSERT_FALSE(cuda_plan.passes.empty());
-  for (std::size_t i = 0; i < cuda_plan.passes.size(); ++i) {
-    EXPECT_EQ(cuda_plan.passes[i].kind, metal_plan.passes[i].kind);
+  ASSERT_EQ(first_plan.passes.size(), second_plan.passes.size());
+  ASSERT_FALSE(first_plan.passes.empty());
+  for (std::size_t i = 0; i < first_plan.passes.size(); ++i) {
+    EXPECT_EQ(first_plan.passes[i].kind, second_plan.passes[i].kind);
   }
-  EXPECT_EQ(cuda_plan.static_key.backend_capability_version, 1U);
-  EXPECT_EQ(metal_plan.static_key.backend_capability_version, kMetalDagBackendCapabilityVersion);
-  EXPECT_NE(cuda_plan.static_key, metal_plan.static_key);
-  EXPECT_NE(kMetalDagBackendCapabilityVersion, 1U);
-  EXPECT_EQ(cuda_plan.sensor_linear_output, metal_plan.sensor_linear_output);
-  EXPECT_EQ(cuda_plan.geometry_output, metal_plan.geometry_output);
-  EXPECT_EQ(cuda_plan.develop_output, metal_plan.develop_output);
+  EXPECT_EQ(first_plan.static_key.backend_capability_version, kFirstVersion);
+  EXPECT_EQ(second_plan.static_key.backend_capability_version, kSecondVersion);
+  EXPECT_NE(first_plan.static_key, second_plan.static_key);
+  EXPECT_EQ(first_plan.sensor_linear_output, second_plan.sensor_linear_output);
+  EXPECT_EQ(first_plan.geometry_output, second_plan.geometry_output);
+  EXPECT_EQ(first_plan.develop_output, second_plan.develop_output);
 }
 
 auto DirectRgbSource() -> DevelopCompileSource {

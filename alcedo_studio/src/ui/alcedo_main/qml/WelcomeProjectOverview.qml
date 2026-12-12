@@ -103,6 +103,15 @@ ColumnLayout {
                 Layout.topMargin: appTheme.spaceLg
                 visible: root.previewState === "failed"
                 text: root.adapter ? root.adapter.errorText : ""
+
+                HoverHandler {
+                    id: previewErrorHover
+                }
+
+                ToolTip.visible: previewErrorHover.hovered && !!root.adapter
+                                 && root.adapter.errorDetail.length > 0
+                ToolTip.text: root.adapter ? root.adapter.errorDetail : ""
+                ToolTip.delay: 500
                 color: appTheme.dangerColor
                 font.family: appTheme.uiFontFamily
                 font.pixelSize: appTheme.fontSizeBody

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Library color labels and the Delete mark (#769, tracking #768): batch writes through
 // ImageController, the library rows, the Inspector counts and filters, and persistence in the

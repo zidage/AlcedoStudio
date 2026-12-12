@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Reads the tone curve tags of an RGB ICC profile (ICC.1:2022), so tests can compare the curve an
 // export profile declares with the transfer function that encoded the exported pixels.

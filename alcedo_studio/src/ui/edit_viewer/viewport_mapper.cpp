@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
@@ -127,6 +126,33 @@ auto ViewportMapper::ComputeAnchoredPan(const QPointF& anchor_widget_pos,
   const float img_y = 1.0f - (2.0f * Clamp01(static_cast<float>(anchor_uv->y())));
 
   return QVector2D(ndc_x - (img_x * scale.x * target_zoom), ndc_y - (img_y * scale.y * target_zoom));
+}
+
+auto ViewportMapper::ComputeVisibleImageUvRect(const ViewportWidgetInfo& widget_info,
+                                               const ViewportImageInfo& image_info, float zoom,
+                                               const QVector2D& pan) -> std::optional<QRectF> {
+  if (image_info.image_width <= 0 || image_info.image_height <= 0 ||
+      widget_info.widget_width <= 0 || widget_info.widget_height <= 0) {
+    return std::nullopt;
+  }
+  const auto  scale = ComputeLetterboxScale(widget_info, image_info);
+  const float z     = std::max(zoom, 1e-4f);
+  // The viewport edges (NDC -1 and 1) in image NDC, then in UV (v grows downward).
+  const float u_min = Clamp01((((-1.0f - pan.x()) / (scale.x * z)) + 1.0f) * 0.5f);
+  const float u_max = Clamp01((((1.0f - pan.x()) / (scale.x * z)) + 1.0f) * 0.5f);
+  const float v_min = Clamp01((1.0f - ((1.0f - pan.y()) / (scale.y * z))) * 0.5f);
+  const float v_max = Clamp01((1.0f - ((-1.0f - pan.y()) / (scale.y * z))) * 0.5f);
+  return QRectF(QPointF(u_min, v_min), QPointF(u_max, v_max));
+}
+
+auto ViewportMapper::PanCenteringImageUv(const QPointF& uv, const ViewportWidgetInfo& widget_info,
+                                         const ViewportImageInfo& image_info, float zoom)
+    -> QVector2D {
+  const auto  scale = ComputeLetterboxScale(widget_info, image_info);
+  const float z     = std::max(zoom, 1e-4f);
+  const float img_x = (2.0f * Clamp01(static_cast<float>(uv.x()))) - 1.0f;
+  const float img_y = 1.0f - (2.0f * Clamp01(static_cast<float>(uv.y())));
+  return QVector2D(-img_x * scale.x * z, -img_y * scale.y * z);
 }
 
 auto ViewportMapper::ComputeViewportRenderRegion(const ViewportWidgetInfo& widget_info, float zoom,

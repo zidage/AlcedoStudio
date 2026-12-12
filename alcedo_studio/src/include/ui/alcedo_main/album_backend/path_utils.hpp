@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -25,6 +24,9 @@ auto RootFsPath() -> std::filesystem::path;
 auto RootPathText() -> QString;
 auto InputToPath(const QString& raw) -> std::optional<std::filesystem::path>;
 auto FolderPathToDisplay(const std::filesystem::path& path) -> QString;
+/// The mount point of a volume as the Disk section shows it: a drive without its separator (`E:`),
+/// otherwise the path without a trailing separator (`/Volumes/Card`). Empty for an empty path.
+auto MountPointDisplay(const std::filesystem::path& mount_point) -> QString;
 auto QStringToFsPath(const QString& text) -> std::filesystem::path;
 
 auto DateFromTimeT(std::time_t value) -> QDate;

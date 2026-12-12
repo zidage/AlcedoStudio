@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_viewport_suspension_test.cpp
 /// @brief A minimized editor window suspends its viewport. Frames that finish
@@ -13,16 +12,18 @@
 
 #include <QSignalSpy>
 #include <QTest>
+#include <algorithm>
 #include <chrono>
 #include <future>
 #include <thread>
 
+#include "edit/scope/scope_analyzer.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
+#include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
 
 namespace alcedo::editor_rhi {
 namespace {
@@ -37,8 +38,6 @@ constexpr auto          kFailFastLimit = 1s;
 class EditorViewportSuspensionTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    // Shared targets (CUDA/OpenCL) are the path that maps a write target.
-    SetActiveEditorBackend(EditorBackend::Cuda);
     viewport_ = std::make_unique<EditorViewportItem>();
     viewport_->setImageIdentity(kImageIdentity);
     viewport_->setSessionEpoch(kSessionEpoch);
@@ -56,9 +55,8 @@ class EditorViewportSuspensionTest : public ::testing::Test {
     const auto prepared = queue().PrepareWrite(width, height, kSessionEpoch, kImageIdentity);
     EXPECT_TRUE(prepared.ok);
     DirectPresentQueue::SlotNative native{};
-    native.backend           = EditorBackend::Cuda;
-    native.handle_kind       = LeaseNativeHandleKind::D3D11Texture2D;
-    native.writable_kind     = LeaseWritableResourceKind::CudaArray;
+    native.handle_kind       = LeaseNativeHandleKind::VulkanImage;
+    native.writable_kind     = LeaseWritableResourceKind::VulkanImage;
     native.native_handle     = 0x1000;
     native.writable_resource = 0x2000;
     EXPECT_TRUE(queue().PublishCreatedSlot(prepared.slot_index, width, height, native,
@@ -67,14 +65,15 @@ class EditorViewportSuspensionTest : public ::testing::Test {
   }
 
   // Runs one presenter-side frame (bind, EnsureSize, map) on a pipeline worker
-  // thread, as the CUDA/OpenCL presenters do.
+  // thread, as the Vulkan presenter does. A suspended viewport refuses the map
+  // before it touches the target.
   auto MapOnWorker(int width, int height) -> std::future<FrameWriteMapping> {
     return std::async(std::launch::async, [this, width, height] {
       FramePreviewMetadata metadata{};
       metadata.frame_role = FrameRole::QualityBase;
       sink().BindFrameSubmission({metadata, FramePresentationMode::ViewportTransformed});
       sink().EnsureSize(width, height);
-      return sink().MapResourceForWrite(FrameMemoryDomain::CudaDevice);
+      return sink().MapResourceForWrite(FrameMemoryDomain::VulkanDevice);
     });
   }
 

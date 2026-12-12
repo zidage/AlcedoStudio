@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_checkpoint_qml_integration_test.cpp
 /// @brief Phase 6C-5 Phase 6B: proves that the four QML entry surfaces are blocked

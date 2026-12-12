@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 //
 //  Portions of this file are a port of OpenColorIO 2.5.1
 //  (src/OpenColorIO/ops/fixedfunction/ACES2/Transform.cpp and

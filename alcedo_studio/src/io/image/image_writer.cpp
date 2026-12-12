@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "io/image/image_writer.hpp"
 
@@ -267,11 +266,9 @@ void ApplyExportColorProfile(ImageSpec&                                     spec
     return;
   }
 
+  // Each encoding pair has a profile; a pair with none throws, and the export writes no file.
   const std::vector<uint8_t> icc_bytes =
       ExportIccProfileResolver::ResolveIccProfileBytes(*color_profile);
-  if (icc_bytes.empty()) {
-    return;
-  }
 
   RemoveEmbeddedColorProfileMetadata(spec);
   spec.attribute("oiio:ColorSpace", ColorUtils::ColorSpaceToString(color_profile->encoding_space) +
@@ -292,9 +289,8 @@ void ApplyExportMetadataToOIIO(ImageSpec&                                spec,
   }
 
   const ExifDisplayMetaData& metadata = *export_metadata;
-  // Stamp both the Exif:* and bare names — JPEG writers across OIIO versions
-  // accept one or the other; the production path must not depend on Exiv2
-  // post-write (SEH on Windows MSVC).
+  // Stamp both the Exif:* and bare names: JPEG writers across OIIO versions
+  // accept one or the other.
   if (!metadata.make_.empty()) {
     spec.attribute("Exif:Make", metadata.make_);
     spec.attribute("Make", metadata.make_);
