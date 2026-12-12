@@ -363,6 +363,45 @@ Time for one Clarity, median of 5, wall time with recording and the wait for the
 | 6000 × 4000 | 20.6 ms | 34.9 ms | 18.2 ms |
 | 8256 × 5504 | 30.9 ms | 53.0 ms | 32.5 ms |
 
+Record 4, continued, 2026-12-12, commit e63eba582 on feature/clarity-pyramid (PR #1505): faster
+passes with the same result. GPU timestamps of the first version put most of the time in the
+remap passes: one pyramid for each reference value, a full-resolution level 1 written and read
+again, and 6 to 7 dispatches with a barrier for each value.
+
+- One pass evaluates four reference values as the channels of RGBA32F planes. The sample count
+  rounds up to a multiple of 4 (55 becomes 56 at Edge protection 100).
+- `clarity_remap_down` remaps each signal texel once into shared memory and filters it to level 1
+  and level 2 in the same workgroup of 8 × 8 level-2 texels. Level 1 goes to memory only for
+  bands 0 and 1. `clarity_accumulate` handles both band levels in one dispatch.
+- `clarity_range` finds the lowest and the highest Gaussian value of the band level. A pass whose
+  four values no texel reaches does nothing, and its accumulate adds 0, so the result equals the
+  evaluation of every value. A host comparison at band 2 on an image within about half a stop of
+  middle gray, with six of seven passes skipped, passes.
+- Rejected after measurement: a remap that starts two levels below the band. It doubled the sky
+  rim beside a 4 px branch at Edge protection 75 (0.062 to 0.124 stops).
+- Memory: about 8 bytes for each pixel, 12 at band 1 and 16 at band 0.
+
+Wall time of one Grade Clarity at Scale 15, median of 11, Edge protection 75 / 100, before and
+after, in the same harness:
+
+| Image | Before | After |
+| --- | --- | --- |
+| 2048 px preview of a 24 MP image, −6 to +3 stops | 4.3 / 7.7 ms | 2.1 / 3.0 ms |
+| The same, −9 to +9 stops (no pass skipped) | 4.2 / 7.0 ms | 2.7 / 3.8 ms |
+| The same, within 0.7 stops of middle gray | 4.0 / 7.9 ms | 1.5 / 2.2 ms |
+| 2048 px preview of a 45 MP image (band 1), −6 to +3 stops | 4.5 / 7.7 ms | 2.3 / 3.2 ms |
+| 6000 × 4000, −6 to +3 stops | 20.7 / 32.5 ms | 14.6 / 18.7 ms |
+| 8256 × 5504, −6 to +3 stops | 31.1 / 53.9 ms | 24.2 / 34.5 ms |
+
+At the 2048 px preview about 1 ms of each value is the submission and the wait of the test; GPU
+time there is 1.4 ms (−6 to +3 stops, protection 75), of which the signal, the range and the
+apply take 0.4 ms. At 24 MP the remap pass still takes most of the GPU time (about 1.3 ms for each
+pass that runs). The results of VulkanNeighborhoodTest stay the same (overshoot 0.044 stops, rims
+0.250 / 0.061 / 0.017 stops). VulkanNeighborhoodTest, VulkanGradeDetailTest, GpuDagRawInputTest,
+GpuDagVulkanWorkspaceTest, VulkanDrtTest, VulkanPipelinePointSampleTest and
+VulkanPrimaryGradeTest: 410 of 410 passed, FilmGrainPlanLabTest.LabValuesAreConfigured skipped as
+on the base.
+
 - Omitted: photographs of backlit branches and skin, a Vulkan render of DRT/Post Clarity under
   Film Print and under an HDR display encoding, release timing, the latency of the editor with
   one and three Grades, and a manual check in alcedo_main.
