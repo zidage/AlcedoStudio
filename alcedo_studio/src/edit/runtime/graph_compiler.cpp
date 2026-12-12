@@ -4,10 +4,12 @@
 #include "edit/runtime/graph_compiler.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -21,8 +23,9 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
-#include "edit/runtime/local_tone_mapping.hpp"
+#include "edit/runtime/adjustment_runtime.hpp"
 #include "edit/runtime/develop_demosaic.hpp"
+#include "edit/runtime/local_tone_mapping.hpp"
 
 namespace alcedo {
 namespace {
@@ -111,6 +114,67 @@ auto CompileAdjustmentAlgorithm(const OperatorTypeId& type) -> CompiledAdjustmen
     return CompiledAdjustmentAlgorithm::Neighborhood;
   }
   return CompiledAdjustmentAlgorithm::Pointwise;
+}
+
+/// The render pixels around an output pixel that one neighborhood adjustment reads, or 0 when
+/// it is disabled.
+auto AdjustmentSupport(const IOperatorModel& model, const OperatorTypeId& type,
+                       const ResolvedRenderGeometry& geometry) -> std::uint32_t {
+  const auto behavior = ResolveAdjustmentBehavior(type);
+  // Film Grain makes its noise from reference coordinates and reads no other image pixel.
+  if (behavior == AdjustmentBehavior::FilmGrain) {
+    return 0;
+  }
+  const auto params = MakeGradeNeighborParams(model, behavior, geometry);
+  return params.enabled != 0U ? NeighborhoodSupportRadius(params) : 0U;
+}
+
+/**
+ * @brief The render pixels that the neighborhood operations of @p plan read around an output
+ *        pixel: the sum of their supports, as each one reads the output of the one before.
+ */
+auto NeighborhoodMargin(const ExecutionPlan& plan, const PipelineDocument& document,
+                        const ResolvedRenderGeometry& geometry) -> std::uint32_t {
+  std::uint32_t margin = 0;
+  for (const auto& compiled_grade : plan.grade_nodes) {
+    const auto* grade =
+        dynamic_cast<const ColorGradeNodeModel*>(document.Graph().FindNode(compiled_grade.node_id));
+    if (grade == nullptr) {
+      throw std::runtime_error("GraphCompiler: compiled Color Grade is missing");
+    }
+    for (const auto& compiled : compiled_grade.adjustments) {
+      if (compiled.algorithm != CompiledAdjustmentAlgorithm::Neighborhood) {
+        continue;
+      }
+      const auto* model = grade->FindAdjustment(compiled.instance_id);
+      if (model == nullptr) {
+        throw std::runtime_error("GraphCompiler: compiled adjustment " +
+                                 std::string{compiled.instance_id.Value()} + " is missing");
+      }
+      margin += AdjustmentSupport(*model, compiled.type, geometry);
+    }
+  }
+  const auto* drt = document.Drt();
+  if (drt != nullptr) {
+    for (const auto& compiled : plan.drt.post_adjustments) {
+      const auto* model = drt->FindAdjustment(compiled.instance_id);
+      if (model == nullptr) {
+        throw std::runtime_error("GraphCompiler: compiled adjustment " +
+                                 std::string{compiled.instance_id.Value()} + " is missing");
+      }
+      margin += AdjustmentSupport(*model, compiled.type, geometry);
+    }
+  }
+  return margin;
+}
+
+/// @p margin rounded up to a power of two of at least 8, or 0: a radius drag then changes the
+/// size of a region render, and so its cached Develop result, only at a power of two.
+auto RoundNeighborhoodMargin(std::uint32_t margin) -> std::uint32_t {
+  if (margin == 0) {
+    return 0;
+  }
+  return std::bit_ceil(std::max<std::uint32_t>(margin, 8U));
 }
 
 auto StageKindFor(CompiledAdjustmentAlgorithm algorithm) -> CompiledGradeStageKind {
@@ -549,9 +613,16 @@ void GraphCompiler::BindFrameGeometry(ExecutionPlan& plan, const PipelineDocumen
   const auto geom_source =
       MakeSourceGeometry(plan.source.develop_output_extent, plan.source.full_reference_extent,
                          plan.source.sensor_active_area, plan.source.downsample_passes);
-  plan.geometry =
+  plan.output_geometry =
       ResolveRenderGeometry(geom_source, ImageParamsForRequest(document, request.document_geometry),
                             request.view, request.resolution, request.footprint);
+  const std::uint32_t margin =
+      request.view.visible_rect_in_edit_space.IsFullFrame()
+          ? 0U
+          : RoundNeighborhoodMargin(NeighborhoodMargin(plan, document, plan.output_geometry));
+  auto padded        = PadRenderGeometry(plan.output_geometry, margin, request.footprint);
+  plan.geometry      = std::move(padded.geometry);
+  plan.output_region = padded.output_region;
   plan.encode_geometry_resample = !IsIdentityResample(plan.geometry);
 }
 

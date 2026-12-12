@@ -300,6 +300,19 @@ if(ALCEDO_VULKAN_ENABLED)
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
   alcedo_register_test_target(VulkanNeighborhoodTest gpu)
 
+  # Grade Sharpen on Vulkan: the Detail stage of the Color Grade, its mix and mask, the curve input
+  # after it, a region render against the full render, and the measurements of the kernel (#1492).
+  add_executable(VulkanGradeSharpenTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_grade_sharpen_test.cpp)
+  target_include_directories(VulkanGradeSharpenTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanGradeSharpenTest PRIVATE
+    GTest::gtest_main EditPipeline EditRuntimeVulkanPasses EditInput EditGraph Image)
+  add_dependencies(VulkanGradeSharpenTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanGradeSharpenTest TEST_PREFIX "VulkanGradeSharpenTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
+  alcedo_register_test_target(VulkanGradeSharpenTest gpu)
+
   # The Local Laplacian stage of the Color Grade (Shadows, Highlights) on Vulkan (#1036, phase
   # VK10).
   add_executable(VulkanLocalToneTest
