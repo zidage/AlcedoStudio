@@ -416,6 +416,7 @@ def_library(ProjectService
         "${ALCEDO_APP_ROOT}/project_service.cpp"
         "${ALCEDO_APP_ROOT}/project_package_backend.cpp"
         "${ALCEDO_APP_ROOT}/project_package_service.cpp"
+        "${ALCEDO_APP_ROOT}/project_package_writer.cpp"
         "${ALCEDO_SRC_ROOT}/ui/alcedo_main/album_backend/path_utils.cpp"
     PUBLIC_DEPS FSService Storage ImagePoolService AlbumBrowseService SleeveFilterService MountService
                 AiSidecarRuntimeService ModelDownloadService SemanticQueryEmbeddingCache

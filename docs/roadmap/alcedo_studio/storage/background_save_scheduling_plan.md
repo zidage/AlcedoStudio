@@ -1,6 +1,7 @@
 # Background project save scheduling
 
 - Draft dated 2026-12-11.
+- Implementation status as of 2026-12-12. BS1 is complete.
 - Source audit at upstream `main` revision `e75eb6b56a73ddfdde6ba36cf420a8131eae90ee`.
 - Parent [development roadmap](../../README.md).
 
@@ -145,7 +146,7 @@ build registration, and documentation.
 
 | Phase | Result | Modules | Depends on | Expected changed lines | Status |
 | --- | --- | --- | --- | ---: | --- |
-| BS1 | One package writer and asynchronous explicit save | App, project lifecycle, package service, automation | Audited main | 1,500–1,850 | Planned |
+| BS1 | One package writer and asynchronous explicit save | App, project lifecycle, package service, automation | Audited main | 1,500–1,850 | Complete |
 | BS2 | Exact recovery base and durable replay infrastructure | App, loader, package backend | BS1 | 1,600–1,950 | Planned |
 | BS3 | Replayable Library operations and responsive rating input | Library, image pool, image and folder stores | BS2 | 1,300–1,800 | Planned |
 | BS4 | Replayable editor checkpoints and assets | Editor, pipeline history, mask storage | BS2 | 750–1,200 | Planned |
@@ -172,6 +173,84 @@ Let `ProjectHandler` own the writer for each entered runtime.
 `FailedFinalSaveKeepsProjectAvailableForRetry`. Verify that explicit save waits for the
 editor checkpoint. Hold the runtime while a save runs and prove its completion reaches
 the original caller. Use the BS1 build and test targets below.
+
+#### BS1 completion record (2026-12-12)
+
+Implemented on `542f04034` from the upstream source revision above. This phase changes the
+package and metadata services, the project lifecycle and Maintenance controllers, the existing
+QML close dialogs, and the automation command handlers. The implementation and tests change
+1,687 lines across 34 files. The standalone writer holds the queue and performs capture and
+publication. The existing application host only wires the editor and Library work owners.
+
+- One joined writer handles the runtime's immediate package requests in submission order.
+  The database copy and its metadata are staged inside the locked workspace so a concurrent
+  abandoned-workspace sweep cannot remove either while publication is in progress. Metadata
+  row counts and ID ranges are read from the staged database. Streaming runs after the live
+  database lock is released.
+- Explicit Save waits for the editor checkpoint and already accepted Library writes. Project
+  switch also waits for the departing mount worker before requesting publication. Final close
+  preserves queued work and joins the writer before runtime retirement releases the workspace.
+  Preview close leaves the package bytes unchanged. Maintenance retains checked replacement.
+
+```text
+Save Project or project.save
+  → ProjectModule waits for the editor checkpoint and accepted Library writes
+  → ProjectHandler queues ProjectPackageWriter
+  → StorageMaintenance captures DuckDB and ProjectPackageService replaces the package
+  → ProjectModule posts the result to the original Qt or automation caller
+
+Project close or session.shutdown
+  → ApplicationCloseCoordinator settles the editor and stops the mount worker
+  → ProjectModule requests the final save through the writer
+  → success permits runtime retirement or the shutdown reply
+
+Capture or replacement failure
+  → writer reports the failed step and error without replacing the previous package
+  → failed switch or close keeps the project available and resumes mount scans
+  → Retry publishes the pending data before retirement
+```
+
+| Behavior | Executed test |
+| --- | --- |
+| Requests publish in order and the result reopens with both writes | `ConcurrentSaveRequestsPublishInSubmissionOrder` |
+| A locked package retains its bytes and a retry persists the pending edit | `FailedPublicationPreservesPackageAndAllowsRetry`, `FailedFinalSaveKeepsProjectAvailableForRetry` |
+| Explicit Save waits for previously accepted work | `SaveWaitsForThePendingEditorCheckpoint`, `SaveWaitsForAnAcceptedLibraryWrite` |
+| A failed switch keeps the entered project and a preview close leaves the package unchanged | `FailedDepartingSaveKeepsTheEnteredProject`, `PreviewCloseLeavesPackageBytesUnchanged` |
+| Maintenance detects a newer package before replacing it | `ConflictingMarkSaveRequiresConfirmationToReloadNewerSave` |
+| Save and shutdown deliver publication errors to the requesting automation caller | `SaveAndShutdownReportPublicationFailureAndKeepProject` |
+
+The Windows Release build and targeted CTest runs used the existing build directory.
+
+```powershell
+cmd /c scripts\msvc_env.cmd --preset win_release -DALCEDO_BUILD_TESTS=ON -DALCEDO_BUILD_UI_TESTS=ON -DALCEDO_REQUIRE_UPDATE_KEY=OFF
+$storage = @('ProjectPackageWriterTest', 'ProjectPackageBackendTest', 'StorageMaintenanceTest')
+$integration = @('ProjectModuleTest', 'ApplicationCloseCoordinatorTest', 'AutomationHeadlessSessionTest', 'AutomationProjectCommandsTest', 'AlbumBackendProjectTest', 'ProjectMaintenanceControllerTest', 'AlbumBackendFolderTest', 'AlbumBackendImageDeleteTest', 'AlbumBackendImportTest')
+cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 6 --target $storage
+cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 6 --target $integration
+$storageTests = '^(ProjectPackageWriterTest|ProjectPackageBackendTest|StorageMaintenanceTest)\.'
+$integrationTests = '^(ProjectModuleTest|ApplicationCloseCoordinatorTest|AutomationHeadlessSessionTest|AutomationProjectCommandsTest|AlbumBackendProjectTest|ProjectMaintenanceControllerTest)\.|(RenameAndMove_PersistAfterProjectReopen|AddToAlbumSurvivesReload|ImportIntoSubfolder_PersistsAcrossFreshProjectLoad)$'
+ctest --test-dir build/release -N -R $storageTests
+ctest --test-dir build/release -N -R $integrationTests
+ctest --test-dir build/release --output-on-failure --timeout 180 -R $storageTests
+ctest --test-dir build/release --output-on-failure --timeout 180 -R $integrationTests
+ctest --test-dir build/release --output-on-failure --timeout 180 -R '^AutomationHeadlessSessionTest\.'
+```
+
+Storage, backend, and writer tests passed 16 of 16. The integration selection passed 88 of 91
+across the initial run and the successful 7-of-7 headless rerun. Three `AlbumBackendProjectTest`
+cases require an optional external packed project and were skipped to keep the run on test
+fixtures. The storage run used a shorter `TEMP` and `TMP` path inside `build/tmp` to fit a deeply
+nested fixture under the Windows path limit. Build and test logs were collected under
+`build/tmp/background_save_scheduling/bs1/` during verification.
+
+The existing Release dependencies required the installed CUDA runtime DLL at link staging.
+The app and the headless startup check continued to use Vulkan. The reused build directory
+also contained three obsolete Vulkan shader groups excluded from the current Ninja graph.
+After removing those build artifacts, the Vulkan check passed. The headless suite reran
+outside the filesystem sandbox because the child process needs to create a Windows named pipe.
+
+The storage boundary and thread checks passed, and Qt parsed the three changed QML files.
+Interactive UI verification was skipped by request. The paced rating benchmark belongs to BS6.
 
 ### BS2 — Exact base and durable replay
 

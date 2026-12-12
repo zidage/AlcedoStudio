@@ -1208,6 +1208,14 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>A project save is already in progress.</source>
+        <translation>项目正在保存。</translation>
+    </message>
+    <message>
+        <source>Saving project...</source>
+        <translation>正在保存项目...</translation>
+    </message>
+    <message>
         <source>The project package changed on disk.</source>
         <translation>磁盘上的项目包已更改。</translation>
     </message>
@@ -3549,6 +3557,26 @@ Original source files on disk will be kept.</source>
 </context>
 <context>
     <name>EditorCloseConfirmDialog</name>
+    <message>
+        <source>Could not save edits. Resolve the save error, then quit again.</source>
+        <translation>无法保存编辑。请先解决保存错误，然后再退出。</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>保存失败</translation>
+    </message>
+    <message>
+        <source>Saving Project</source>
+        <translation>正在保存项目</translation>
+    </message>
+    <message>
+        <source>Keep Project Open</source>
+        <translation>保持项目打开</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
     <message>
         <location filename="../qml/EditorCloseConfirmDialog.qml" line="+86"/>
         <source>Unsaved Edits</source>
@@ -10265,6 +10293,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
 </context>
 <context>
     <name>alcedo::ui::ApplicationCloseCoordinator</name>
+    <message>
+        <source>Application close was canceled.</source>
+        <translation>已取消退出应用。</translation>
+    </message>
     <message>
         <source>Another close is in progress.</source>
         <translation>另一个关闭操作正在进行。</translation>

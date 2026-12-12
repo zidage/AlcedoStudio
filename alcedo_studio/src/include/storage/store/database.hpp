@@ -347,7 +347,9 @@ class Database {
   void PopulateSemanticLabelQueries(duckdb_connection conn);
 
  public:
-  explicit Database(file_path_t& db_path);
+  enum class Access { kReadWrite, kReadOnly };
+  /// Read-only opens an existing database and skips schema initialization and default inserts.
+  explicit Database(const file_path_t& db_path, Access access = Access::kReadWrite);
   ~Database();
 
   void InitializeDB();

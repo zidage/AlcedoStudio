@@ -32,6 +32,9 @@ class ProjectService {
   ~ProjectService();
 
   void SaveProject(const std::filesystem::path& meta_path);
+  /// Write portable metadata for a private database copy without changing live project paths.
+  void WritePackageMetadata(const std::filesystem::path& metadata_path,
+                            const std::filesystem::path& snapshot_path);
   /// Update only the data summary of staged package metadata through its existing owner.
   /// Keeps project identity and counters. Throws on invalid JSON or a failed checked write.
   static void RefreshPackageDataSummary(const std::filesystem::path& meta_path, Storage& storage);

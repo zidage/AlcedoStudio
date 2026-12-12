@@ -18,6 +18,7 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_maintenance_package.hpp"
 #include "app/project_package_backend.hpp"
+#include "app/project_package_writer.hpp"
 #include "app/project_service.hpp"
 #include "app/thumbnail_service.hpp"
 #include "concurrency/thread_pool.hpp"
@@ -68,21 +69,18 @@ class ProjectHandler {
   /// Returns false and changes nothing in every other state.
   bool RequestEnterLoadedProject();
   bool PersistCurrentProjectState();
-  /// Saves the loaded project before it closes. For an entered project: Mini-Git sync and
-  /// garbage collection of unreachable commits, the purge of uninstalled semantic models, the
-  /// metadata save, and the package write. A project that the user did not enter has no user
-  /// changes, so only its thumbnail cache index is flushed. Returns false and writes @p error
-  /// when a step fails. UI thread only.
+  /// Queue an explicit or final save on the writer. Completion runs on the writer thread.
+  /// A final save for an unentered project only flushes its thumbnail cache.
+  void RequestSave(bool closing, ProjectPackageWriter::Completion completion);
+  /// Final save for teardown paths that have already stopped the editor and mount scans.
   bool PersistProjectForClose(QString* error);
   /// Closes the loaded project without saving it: clears the project UI state and the project
   /// paths, and retires the services and the unpacked workspace. Call PersistProjectForClose
   /// first to keep the changes. Does nothing when no project is loaded. UI thread only.
   void CloseProject();
   bool PackageCurrentProjectFiles(QString* errorOut = nullptr) const;
-  /// Returns a job that saves the project metadata and then packs the project file. The job
-  /// keeps its own references to the project and paths, so a worker thread can run it
-  /// without this handler. It packs under the same lock as PackageCurrentProjectFiles.
-  /// A Maintenance scan sets @p require_current_package to protect writes to a newer package.
+  /// Existing immediate callers can await the runtime writer from their own worker or UI
+  /// entry point. Maintenance can require that the package checksum still matches.
   [[nodiscard]] auto MakeSaveAndPackageJob(bool require_current_package = false) const
       -> std::function<bool(QString*)>;
   /// Capture only owner references and explicit removals for one maintenance package job.
@@ -152,8 +150,13 @@ class ProjectHandler {
   }
 
  private:
+  enum class SavePreparation { kSave, kClose, kPreview };
+  /// Capture owner references and settle their writes before the writer copies the database.
+  auto MakeSavePreparation(SavePreparation preparation) const -> ProjectPackageWriter::Prepare;
+
   /// Services of a project that a load replaced, and its unpacked workspace to remove.
   struct RetiredProject {
+    std::shared_ptr<ProjectPackageWriter> package_writer_{};
     std::shared_ptr<ProjectService>       project_{};
     std::shared_ptr<PipelineMgmtService>  pipeline_service_{};
     std::shared_ptr<ThumbnailService>     thumbnail_service_{};
@@ -195,8 +198,9 @@ class ProjectHandler {
   // Owner lock of project_workspace_dir_; RetireProject releases it before the removal.
   project_pack::ProjectWorkspaceLock project_workspace_lock_{};
   std::filesystem::path recent_project_path_{};
-  // Two packers would share the same "<package>.tmp" file, so packing is serialized.
-  std::shared_ptr<std::mutex> package_mutex_ = std::make_shared<std::mutex>();
+  std::shared_ptr<ProjectPackageWriter> package_writer_{};
+  // Maintenance restore can run after the writer and its project were retired.
+  const std::shared_ptr<std::mutex> package_mutex_ = std::make_shared<std::mutex>();
 
   bool                project_loading_ = false;
   i18n::LocalizedText project_loading_message_text_{};

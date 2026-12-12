@@ -15,6 +15,7 @@
 #include "sleeve/storage.hpp"
 #include "storage/mapper/sleeve/element/file_mapper.hpp"
 #include "support/storage_test_access.hpp"
+#include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
@@ -36,9 +37,8 @@ class ProjectMaintenanceControllerTest : public ::testing::Test {
   }
   void ImportDuplicates(ApplicationModuleHost& host) {
     const auto source = std::filesystem::path(directory_.path().toStdWString()) / "photo.jpg";
-    std::filesystem::copy_file(std::filesystem::path(__FILE__).parent_path().parent_path() /
-                                   "resources/raster/adobe_rgb_exif_r03_no_icc.jpg",
-                               source);
+    const auto resources = std::filesystem::path(TEST_IMG_PATH).parent_path();
+    std::filesystem::copy_file(resources / "raster/adobe_rgb_exif_r03_no_icc.jpg", source);
     ASSERT_NO_FATAL_FAILURE(ImportPhotos(host, {source, source}));
   }
   void ImportPhotos(ApplicationModuleHost& host, const std::vector<image_path_t>& sources) {
@@ -134,7 +134,7 @@ TEST_F(ProjectMaintenanceControllerTest, ConflictingMarkSaveRequiresConfirmation
   ApplicationModuleHost earlier;
   ASSERT_NO_FATAL_FAILURE(Open(earlier));
   ASSERT_NO_FATAL_FAILURE(ImportDuplicates(earlier));
-  ASSERT_TRUE(earlier.project()->SaveProject());
+  ASSERT_TRUE(test::SaveProjectAndWait(*earlier.project()));
   auto& maintenance = *earlier.maintenance();
   EXPECT_FALSE(maintenance.ReopenAfterConflict(true));
   const auto            package    = earlier.project()->handler().package_path();
@@ -148,7 +148,7 @@ TEST_F(ProjectMaintenanceControllerTest, ConflictingMarkSaveRequiresConfirmation
   const auto newer_photo = directory / "newer-photo.jpg";
   std::filesystem::copy_file(directory / "photo.jpg", newer_photo);
   ASSERT_NO_FATAL_FAILURE(ImportPhotos(later, {newer_photo}));
-  ASSERT_TRUE(later.project()->SaveProject());
+  ASSERT_TRUE(test::SaveProjectAndWait(*later.project()));
   const auto newer_digest = ProjectMaintenancePackage::Digest(package);
 
   // An enabled source-change scan is also a Maintenance writer and cannot replace the package.
@@ -337,7 +337,7 @@ TEST_F(ProjectMaintenanceControllerTest, MountsStayPausedAfterConflictUntilTheNe
   ASSERT_TRUE(QTest::qWaitFor(
       [&] { return earlier_mounts->ListMounts().size() == 1 && earlier.IsIdle(); }, 15000));
   const auto mount_folder_id = earlier_mounts->ListMounts().front().record.root_folder_id;
-  ASSERT_TRUE(earlier.project()->SaveProject());
+  ASSERT_TRUE(test::SaveProjectAndWait(*earlier.project()));
   const auto selected = ScanAndSelect(earlier);
   ASSERT_NE(selected, 0);
   auto&                 maintenance = *earlier.maintenance();
@@ -351,7 +351,7 @@ TEST_F(ProjectMaintenanceControllerTest, MountsStayPausedAfterConflictUntilTheNe
   const auto newer_photo = directory / "saved-by-later-session.jpg";
   std::filesystem::copy_file(directory / "photo.jpg", newer_photo);
   ASSERT_NO_FATAL_FAILURE(ImportPhotos(later, {newer_photo}));
-  ASSERT_TRUE(later.project()->SaveProject());
+  ASSERT_TRUE(test::SaveProjectAndWait(*later.project()));
   const auto newer_digest = ProjectMaintenancePackage::Digest(package);
   auto&      later_store =
       later.project()->handler().project()->GetStorage()->GetProjectMaintenanceStore();

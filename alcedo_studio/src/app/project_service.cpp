@@ -335,9 +335,9 @@ auto MakeAiSidecarRuntimeService() -> std::shared_ptr<AiSidecarRuntimeService> {
 // Diagnostic summary of the project database: per-table row counts and min/max key ranges
 // (StorageMaintenance::ReadDataSummary). This is NOT a strong integrity check: a mismatch
 // produces a warning, not a load failure. Use data_fingerprint (L3) for semantic verification.
-auto ComputeProjectDataSummary(Storage& storage_service) -> nlohmann::json {
+auto ComputeProjectDataSummary(StorageMaintenance& maintenance) -> nlohmann::json {
   nlohmann::json tables = nlohmann::json::object();
-  for (const auto& table : storage_service.Maintenance().ReadDataSummary()) {
+  for (const auto& table : maintenance.ReadDataSummary()) {
     nlohmann::json entry;
     entry["rows"] = table.rows;
     if (table.min_key.has_value() && table.max_key.has_value()) {
@@ -351,6 +351,36 @@ auto ComputeProjectDataSummary(Storage& storage_service) -> nlohmann::json {
   summary["version"] = 1;
   summary["tables"]  = tables;
   return summary;
+}
+
+/// Build the common metadata from the database that the reader will open.
+auto ProjectMetadata(const std::filesystem::path& db_path,
+                     const std::filesystem::path& meta_path, const std::string& project_uuid,
+                     sl_element_id_t element_id, image_id_t image_id, StorageMaintenance& maintenance)
+    -> nlohmann::json {
+  return {
+      {"db_path", conv::ToBytes(db_path.wstring())},
+      {"meta_path", conv::ToBytes(meta_path.wstring())},
+      {"project_uuid", project_uuid},
+      {"project_file_version", std::string(project_pack::kProjectFileVersion)},
+      {"project_file_min_supported_version", std::string(project_pack::kMinSupportedProjectFileVersion)},
+      {"project_file_max_supported_version", std::string(project_pack::kMaxSupportedProjectFileVersion)},
+      {"start_id", element_id},
+      {"image_pool_start_id", image_id},
+      {"data_summary", ComputeProjectDataSummary(maintenance)},
+  };
+}
+
+void WriteProjectMetadata(const std::filesystem::path& path, const nlohmann::json& metadata) {
+  std::ofstream file(path);
+  if (!file.is_open()) {
+    throw std::runtime_error("Failed to open meta file for writing");
+  }
+  file << metadata.dump(4);
+  file.close();
+  if (!file) {
+    throw std::runtime_error("Failed to write project metadata");
+  }
 }
 
 }  // namespace
@@ -425,27 +455,19 @@ void ProjectService::SaveProject(const std::filesystem::path& meta_path) {
   std::lock_guard lock(save_project_mutex_);
   meta_path_ = meta_path;
 
-  nlohmann::json metadata;
-  metadata["db_path"]              = conv::ToBytes(db_path_.wstring());
-  metadata["meta_path"]            = conv::ToBytes(meta_path_.wstring());
-  metadata["project_uuid"]         = project_uuid_;
-  metadata["project_file_version"] = std::string(project_pack::kProjectFileVersion);
-  metadata["project_file_min_supported_version"] =
-      std::string(project_pack::kMinSupportedProjectFileVersion);
-  metadata["project_file_max_supported_version"] =
-      std::string(project_pack::kMaxSupportedProjectFileVersion);
-  metadata["start_id"]            = sleeve_service_->GetCurrentID();
-  metadata["image_pool_start_id"] = pool_service_->GetCurrentID();
-  metadata["data_summary"]        = ComputeProjectDataSummary(*storage_);
+  WriteProjectMetadata(meta_path_, ProjectMetadata(db_path_, meta_path_, project_uuid_,
+      sleeve_service_->GetCurrentID(), pool_service_->GetCurrentID(), storage_->Maintenance()));
+}
 
-  std::ofstream file(meta_path_);
-  if (!file.is_open()) {
-    throw std::runtime_error("Failed to open meta file for writing");
-  }
-  file << metadata.dump(4);
-  file.flush();
-  if (!file) throw std::runtime_error("Failed to write project metadata");
-  file.close();
+void ProjectService::WritePackageMetadata(const std::filesystem::path& metadata_path,
+                                          const std::filesystem::path& snapshot_path) {
+  Database snapshot(snapshot_path, Database::Access::kReadOnly);
+  StorageMaintenance maintenance(snapshot);
+  // Allocation can continue after capture. A higher next ID is safe, and LoadProject also
+  // checks stored ID bounds before allocating anything.
+  std::lock_guard lock(save_project_mutex_);
+  WriteProjectMetadata(metadata_path, ProjectMetadata(db_path_, meta_path_, project_uuid_,
+      sleeve_service_->GetCurrentID(), pool_service_->GetCurrentID(), maintenance));
 }
 
 void ProjectService::RefreshPackageDataSummary(const std::filesystem::path& meta_path,
@@ -454,7 +476,7 @@ void ProjectService::RefreshPackageDataSummary(const std::filesystem::path& meta
   if (!input) throw std::runtime_error("Cannot read staged project metadata");
   auto metadata = nlohmann::json::parse(input);
   input.close();
-  metadata["data_summary"] = ComputeProjectDataSummary(storage);
+  metadata["data_summary"] = ComputeProjectDataSummary(storage.Maintenance());
   std::ofstream output(meta_path, std::ios::trunc);
   output << metadata.dump(4);
   output.flush();
@@ -575,7 +597,7 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
 
   if (expected_summary.has_value()) {
     try {
-      nlohmann::json actual_summary = ComputeProjectDataSummary(*storage_);
+      nlohmann::json actual_summary = ComputeProjectDataSummary(storage_->Maintenance());
       if (actual_summary != *expected_summary) {
         qCWarning(diag::projectLog).noquote()
             << "Project data summary differs from saved metadata. This may indicate data "

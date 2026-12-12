@@ -9,6 +9,9 @@
 
 #include <gtest/gtest.h>
 
+#include <QFile>
+#include <QLockFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <atomic>
 #include <chrono>
@@ -23,6 +26,10 @@
 
 #include "app/editor_session_service.hpp"
 #include "app/editor_session_types.hpp"
+#include "app/project_package_backend.hpp"
+#include "app/project_service.hpp"
+#include "app/sleeve_service.hpp"
+#include "storage/store/sleeve/element_store.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
@@ -52,6 +59,15 @@ class DeferredCloseBackend final : public alcedo::IEditorSessionBackend {
            alcedo::EditorSessionHasImage(state_);
   }
   [[nodiscard]] auto last_error() const -> std::string override { return last_error_; }
+  [[nodiscard]] auto has_pending_recovery() const -> bool override {
+    return state_ == EditorSessionState::RetainedImageFailure;
+  }
+  auto CancelPendingNavigation() -> EditorSessionResult override {
+    state_ = EditorSessionState::Interactive;
+    last_error_.clear();
+    NotifyChange();
+    return Result(EditorSessionResultKind::StateChanged);
+  }
   void               SetPresentationSinkId(alcedo::PresentationSinkId) override {}
   void               SetPresentationSize(int, int) override {}
 
@@ -228,6 +244,28 @@ TEST_F(ApplicationCloseCoordinatorTest, SaveFailureAbortsApplicationCloseWithSes
   EXPECT_FALSE(close.waiting());
 }
 
+TEST_F(ApplicationCloseCoordinatorTest, DiscardClosesTheRetainedImageBeforeQuitting) {
+  DeferredCloseBackend backend;
+  EditorSessionController editor(&backend);
+  editor.Open(4, 7);
+  backend.FailClose("The editor checkpoint failed.");
+  ASSERT_TRUE(editor.has_pending_recovery());
+  ApplicationCloseCoordinator close(&editor, nullptr, nullptr);
+  QSignalSpy finished(&close, &ApplicationCloseCoordinator::ApplicationCloseFinished);
+
+  close.BeginDiscard();
+  ProcessEvents(100);
+  EXPECT_FALSE(editor.has_pending_recovery());
+  EXPECT_TRUE(close.waiting());
+  EXPECT_EQ(backend.close_count_, 1);
+  EXPECT_FALSE(backend.last_close_persist_);
+  EXPECT_EQ(finished.count(), 0);
+
+  backend.CompleteClose();
+  ASSERT_TRUE(WaitForSignal(finished));
+  EXPECT_FALSE(close.waiting());
+}
+
 TEST_F(ApplicationCloseCoordinatorTest, SaveFailureAbortsClose) {
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
@@ -324,6 +362,114 @@ TEST_F(ApplicationCloseCoordinatorTest, ProjectCloseWaitsForTheStoppedScanWorker
   EXPECT_FALSE(scans.HasStoppedWorker());
   EXPECT_FALSE(close.waiting());
   EXPECT_FALSE(host.project()->handler().project());
+}
+
+TEST_F(ApplicationCloseCoordinatorTest, SaveWaitsForThePendingEditorCheckpoint) {
+  ApplicationModuleHost host;
+  ASSERT_TRUE(CreateTestProject(host));
+  auto* project = host.project();
+  const auto package = project->handler().package_path();
+  ASSERT_FALSE(std::filesystem::exists(package));
+
+  DeferredCloseBackend backend;
+  EditorSessionController editor(&backend);
+  editor.Open(4, 7);
+  const auto reset_hooks = qScopeGuard([project] { project->SetLifecycleHooks({}); });
+  ProjectLifecycleHooks hooks;
+  hooks.finalize_editor_session = [&] { editor.Finalize(true); };
+  hooks.editor_work_pending = [&] { return editor.close_in_flight(); };
+  project->SetLifecycleHooks(std::move(hooks));
+  QObject::connect(&editor, &EditorSessionController::StateChanged, project,
+                   &ProjectModule::EvaluateEditorCheckpoint, Qt::QueuedConnection);
+
+  QSignalSpy finished(project, &ProjectModule::projectSaveFinished);
+  ASSERT_TRUE(project->SaveProject());
+  EXPECT_EQ(backend.close_count_, 1);
+  ProcessEvents(100);
+  EXPECT_TRUE(project->project_save_pending());
+  EXPECT_EQ(finished.count(), 0);
+  EXPECT_FALSE(std::filesystem::exists(package));
+
+  backend.CompleteClose();
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  EXPECT_TRUE(finished.first().first().toBool()) << project->ServiceMessage().toStdString();
+  EXPECT_TRUE(std::filesystem::exists(package));
+  EXPECT_FALSE(project->project_save_pending());
+}
+
+TEST_F(ApplicationCloseCoordinatorTest, SaveWaitsForAnAcceptedLibraryWrite) {
+  ApplicationModuleHost host;
+  ASSERT_TRUE(CreateTestProject(host));
+  auto* project = host.project();
+  const auto package = project->handler().package_path();
+  auto* tasks = host.background_tasks();
+  BackgroundTaskSnapshot task;
+  task.kind_ = BackgroundTaskKind::RatingUpdate;
+  task.state_ = BackgroundTaskState::Running;
+  const auto id = tasks->RegisterTask(task);
+
+  QSignalSpy finished(project, &ProjectModule::projectSaveFinished);
+  ASSERT_TRUE(project->SaveProject());
+  ProcessEvents(100);
+  EXPECT_EQ(finished.count(), 0);
+  EXPECT_FALSE(std::filesystem::exists(package));
+
+  tasks->FinishTask(id, BackgroundTaskState::Succeeded);
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  EXPECT_TRUE(finished.first().first().toBool());
+  EXPECT_TRUE(std::filesystem::exists(package));
+}
+
+TEST_F(ApplicationCloseCoordinatorTest, FailedFinalSaveKeepsProjectAvailableForRetry) {
+  ApplicationModuleHost host;
+  ASSERT_TRUE(CreateTestProject(host));
+  auto* project = host.project();
+  ASSERT_TRUE(SaveProjectAndWait(*project));
+  const auto package = project->handler().package_path();
+  QFile published(PathToQString(package));
+  ASSERT_TRUE(published.open(QIODevice::ReadOnly));
+  const auto bytes = published.readAll();
+  published.close();
+  ASSERT_FALSE(bytes.isEmpty());
+
+  auto [folder, sync] =
+      project->handler().project()->GetSleeveService()->CreateFolder(L"/", L"Pending close");
+  ASSERT_TRUE(sync.success_);
+  ASSERT_TRUE(folder);
+  const auto folder_id = folder->element_id_;
+
+  QString error;
+  auto lock = project_pack::LockPackedProjectWrite(package, &error);
+  ASSERT_TRUE(lock) << error.toStdString();
+  auto* close = host.application_close();
+  QSignalSpy finished(close, &ApplicationCloseCoordinator::ProjectCloseFinished);
+  ASSERT_TRUE(close->BeginProjectClose(true).isEmpty());
+  EXPECT_TRUE(close->waiting());
+  EXPECT_TRUE(project->ProjectEntered());
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  EXPECT_FALSE(finished.first().first().toBool());
+  EXPECT_FALSE(finished.first().at(1).toString().isEmpty());
+  EXPECT_TRUE(project->ProjectEntered());
+  EXPECT_EQ(project->handler().package_path(), package);
+  EXPECT_TRUE(project->handler().project()->GetStorage()->GetElementStore().GetElementById(
+      folder_id));
+  ASSERT_TRUE(published.open(QIODevice::ReadOnly));
+  EXPECT_EQ(published.readAll(), bytes);
+  published.close();
+
+  lock.reset();
+  finished.clear();
+  ASSERT_TRUE(close->BeginProjectClose(true).isEmpty());
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  EXPECT_TRUE(finished.first().first().toBool());
+  EXPECT_FALSE(project->ServiceReady());
+
+  QSignalSpy reopened(project, &ProjectModule::ProjectChanged);
+  ASSERT_TRUE(project->LoadProject(PathToQString(package)));
+  ASSERT_TRUE(WaitForSignal(reopened, 15000));
+  ASSERT_TRUE(project->ProjectEntered());
+  EXPECT_TRUE(project->handler().project()->GetStorage()->GetElementStore().GetElementById(
+      folder_id));
 }
 
 TEST_F(ApplicationCloseCoordinatorTest, ProjectCloseIsRejectedWithoutLoadedProject) {

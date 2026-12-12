@@ -3,6 +3,7 @@
 
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 
+#include <QMetaObject>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
@@ -403,33 +404,44 @@ auto ProjectModule::ProjectCloseBlockReason() const -> QString {
   return ProjectSwitchBlockReason();
 }
 
-bool ProjectModule::CloseProject(bool persist) {
-  if (const QString reason = ProjectCloseBlockReason(); !reason.isEmpty()) {
+void ProjectModule::RequestCloseProject(bool persist, SaveCompletion completion) {
+  QString reason = ProjectCloseBlockReason();
+  if (reason.isEmpty() && lifecycle_hooks_.editor_session_busy &&
+      lifecycle_hooks_.editor_session_busy()) {
+    reason = PL_TEXT("Close the editor image before you close the project.").Render();
+  }
+  if (!reason.isEmpty()) {
     SetServiceMessageForCurrentProject(PL_TEXT("%1", reason));
-    return false;
+    completion(false, reason);
+    return;
   }
-  if (lifecycle_hooks_.editor_session_busy && lifecycle_hooks_.editor_session_busy()) {
-    SetServiceMessageForCurrentProject(
-        PL_TEXT("Close the editor image before you close the project."));
-    return false;
-  }
-  // The editor has no image, so this only forgets the last edited image of this project and
-  // shows the Library.
+
+  // The editor and mount scans have finished. Forget the last image of the old project.
   FinalizeEditorSession();
-  // The save and the close need the mount service and the import service without a scan.
-  // ApplicationCloseCoordinator waits for the scan worker before this call, so the join of
-  // StopMountScans has no worker to wait for in the application.
-  StopMountScans();
-  if (persist) {
-    QString error;
-    if (!handler_.PersistProjectForClose(&error)) {
-      SetServiceMessageForCurrentProject(error.isEmpty() ? PL_TEXT("Project save failed.")
-                                                         : PL_TEXT("%1", error));
-      SetTaskState(PL_TEXT("Project save failed."), 0, false);
-      ResumeMountScans();
-      return false;
-    }
+  if (!persist) {
+    CompleteProjectClose();
+    completion(true, {});
+    return;
   }
+  project_save_pending_ = true;
+  SetTaskState(PL_TEXT("Saving project..."), 0, false);
+  SaveOnWriter(true, [this, completion = std::move(completion)](bool saved, QString error) {
+    if (saved) {
+      CompleteProjectClose();
+    } else {
+      ReportSaveFailure(error);
+    }
+    completion(saved, error.isEmpty() && !saved ? ServiceMessage() : error);
+  });
+}
+
+bool ProjectModule::CloseProjectWithoutSaving() {
+  bool closed = false;
+  RequestCloseProject(false, [&closed](bool success, const QString&) { closed = success; });
+  return closed;
+}
+
+void ProjectModule::CompleteProjectClose() {
   handler_.CloseProject();
   welcome_project_path_.clear();
   preview_error_message_.clear();
@@ -438,7 +450,6 @@ bool ProjectModule::CloseProject(bool persist) {
   emit ProjectChanged();
   emit projectChanged();
   NotifyProjectEntryStateChanged();
-  return true;
 }
 
 bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectPath,
@@ -537,51 +548,81 @@ bool ProjectModule::CreateProjectInFolderNamed(const QString& folderUrlOrPath,
 }
 
 bool ProjectModule::SaveProject() {
+  return RequestSaveProject([this](bool saved, const QString& message) {
+    emit projectSaveFinished(saved, message);
+  });
+}
+
+bool ProjectModule::RequestSaveProject(SaveCompletion completion) {
   if (handler_.project_loading()) {
     SetServiceMessageForCurrentProject(PL_TEXT("Please wait until project loading finishes."));
     return false;
   }
-
+  if (project_save_pending_) {
+    SetServiceMessageForCurrentProject(PL_TEXT("A project save is already in progress."));
+    return false;
+  }
   if (!handler_.project() || handler_.meta_path().empty()) {
-    SetServiceState(false, PL_TEXT("No project is loaded yet."));
+    SetServiceMessageForCurrentProject(PL_TEXT("No project is loaded yet."));
     SetTaskState(PL_TEXT("No project to save."), 0, false);
     return false;
   }
 
-  FinalizeEditorSession();
-
-  // Drop DB rows for models no longer installed locally before the metadata
-  // save + packaging, then refresh the badge/counts so the open app reflects it.
-  if (handler_.PurgeUninstalledSemanticModels()) {
-    if (lifecycle_hooks_.refresh_semantic_state) {
-      lifecycle_hooks_.refresh_semantic_state();
+  project_save_pending_ = true;
+  SetTaskState(PL_TEXT("Saving project..."), 0, false);
+  auto finished = [this, completion = std::move(completion)](bool saved, QString error) {
+    if (saved) {
+      const bool packed = !handler_.package_path().empty();
+      SetServiceMessageForCurrentProject(
+          packed ? PL_TEXT("Project saved and packed to %1", PathToQString(handler_.package_path()))
+                 : PL_TEXT("Project saved to %1", PathToQString(handler_.meta_path())));
+      SetTaskState(packed ? PL_TEXT("Project saved and packed.") : PL_TEXT("Project saved."),
+                   100, false);
+      ScheduleIdleTaskStateReset(1200);
+    } else {
+      ReportSaveFailure(error);
     }
-  }
-
-  if (!handler_.PersistCurrentProjectState()) {
-    SetServiceMessageForCurrentProject(PL_TEXT("Project save failed."));
-    SetTaskState(PL_TEXT("Project save failed."), 0, false);
-    return false;
-  }
-
-  QString package_error;
-  if (!handler_.PackageCurrentProjectFiles(&package_error)) {
-    SetServiceMessageForCurrentProject(package_error.isEmpty()
-                                           ? PL_TEXT("Project saved, but packing failed.")
-                                           : PL_TEXT("%1", package_error));
-    SetTaskState(PL_TEXT("Project packing failed."), 0, false);
-    return false;
-  }
-
-  SetServiceMessageForCurrentProject(
-      handler_.package_path().empty()
-          ? PL_TEXT("Project saved to %1", PathToQString(handler_.meta_path()))
-          : PL_TEXT("Project saved and packed to %1", PathToQString(handler_.package_path())));
-  SetTaskState(handler_.package_path().empty() ? PL_TEXT("Project saved.")
-                                               : PL_TEXT("Project saved and packed."),
-               100, false);
-  ScheduleIdleTaskStateReset(1200);
+    const QString message = ServiceMessage();
+    if (completion) {
+      completion(saved, message);
+    }
+  };
+  SettleEditorSession([this, finished = std::move(finished)](QString error) mutable {
+    if (!error.isEmpty()) {
+      project_save_pending_ = false;
+      finished(false, std::move(error));
+      return;
+    }
+    SaveOnWriter(false, std::move(finished));
+  });
   return true;
+}
+
+void ProjectModule::SaveOnWriter(bool closing, SaveCompletion completion) {
+  if ((!closing || handler_.project_entered()) && handler_.PurgeUninstalledSemanticModels() &&
+      !closing && lifecycle_hooks_.refresh_semantic_state) {
+    lifecycle_hooks_.refresh_semantic_state();
+  }
+  QPointer<ProjectModule> self(this);
+  handler_.RequestSave(closing, [self, completion = std::move(completion)](
+                                    ProjectSaveResult result) mutable {
+    if (!self) {
+      return;
+    }
+    QMetaObject::invokeMethod(self, [self, completion = std::move(completion),
+                                    result = std::move(result)] {
+      if (self) {
+        self->project_save_pending_ = false;
+        completion(result.succeeded(), result.error);
+      }
+    }, Qt::QueuedConnection);
+  });
+}
+
+void ProjectModule::ReportSaveFailure(const QString& error) {
+  SetServiceMessageForCurrentProject(error.isEmpty() ? PL_TEXT("Project save failed.")
+                                                     : PL_TEXT("%1", error));
+  SetTaskState(PL_TEXT("Project save failed."), 0, false);
 }
 
 // ── Shared internal methods ─────────────────────────────────────────────────
@@ -641,6 +682,9 @@ void ProjectModule::ClearProjectUiState() {
 }
 
 auto ProjectModule::ProjectSwitchBlockReason() const -> QString {
+  if (project_save_pending_) {
+    return PL_TEXT("A project save is already in progress.").Render();
+  }
   return lifecycle_hooks_.project_switch_block_reason
              ? lifecycle_hooks_.project_switch_block_reason()
              : QString{};
@@ -652,10 +696,35 @@ void ProjectModule::FinalizeEditorSession() {
   }
 }
 
-void ProjectModule::StopMountScans() {
-  if (lifecycle_hooks_.stop_mount_scans) {
-    lifecycle_hooks_.stop_mount_scans();
+void ProjectModule::SettleEditorSession(std::function<void(QString)> completion) {
+  Q_ASSERT(!editor_checkpoint_completion_);
+  editor_checkpoint_completion_ = std::move(completion);
+  editor_finalize_requested_ = false;
+  EvaluateEditorCheckpoint();
+}
+
+void ProjectModule::EvaluateEditorCheckpoint() {
+  if (!editor_checkpoint_completion_ ||
+      (lifecycle_hooks_.editor_work_pending && lifecycle_hooks_.editor_work_pending())) {
+    return;
   }
+  if (!editor_finalize_requested_) {
+    editor_finalize_requested_ = true;
+    FinalizeEditorSession();
+    if (lifecycle_hooks_.editor_work_pending && lifecycle_hooks_.editor_work_pending()) {
+      return;
+    }
+  }
+
+  QString error = lifecycle_hooks_.editor_checkpoint_error
+                      ? lifecycle_hooks_.editor_checkpoint_error()
+                      : QString{};
+  if (error.isEmpty() && lifecycle_hooks_.library_writes_pending &&
+      lifecycle_hooks_.library_writes_pending()) {
+    return;
+  }
+  auto completion = std::exchange(editor_checkpoint_completion_, {});
+  completion(std::move(error));
 }
 
 auto ProjectModule::BeginStopMountScans() -> std::shared_future<void> {

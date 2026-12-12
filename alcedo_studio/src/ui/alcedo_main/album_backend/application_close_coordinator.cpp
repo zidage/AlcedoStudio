@@ -5,9 +5,9 @@
 
 #include <QMetaObject>
 #include <QTimer>
+#include <utility>
 
 #include "app/editor_session_types.hpp"
-#include "ui/alcedo_main/album_backend/editor_action_availability_model.hpp"
 
 namespace alcedo::ui {
 namespace {
@@ -75,55 +75,50 @@ void ApplicationCloseCoordinator::BeginSave() {
   }
   // Application exit seals the editor session. Ordinary workspace routing keeps it alive.
   Start(Mode::kApplicationExit, /*awaiting_seal=*/true);
-  if (editor_session_ != nullptr) {
-    editor_session_->Finalize(true);
-  }
+  SealEditorWhenReady(true);
   if (workspace_router_ != nullptr) {
     workspace_router_->OpenLibrary();
   }
   ScheduleEvaluation();
+}
+
+bool ApplicationCloseCoordinator::RequestSessionShutdown(ProjectModule::SaveCompletion completion) {
+  if (waiting()) {
+    return false;
+  }
+  session_shutdown_completion_ = std::move(completion);
+  BeginSave();
+  return true;
 }
 
 void ApplicationCloseCoordinator::BeginDiscard() {
   if (waiting()) {
     return;
   }
-  if (editor_session_ == nullptr) {
-    emit ApplicationCloseFinished();
-    return;
-  }
-  if (editor_session_->has_pending_recovery() &&
-      editor_session_->actions()->can_discard_and_continue()) {
-    editor_session_->DiscardAndContinue();
-    emit ApplicationCloseFinished();
-    return;
-  }
   Start(Mode::kApplicationExit, /*awaiting_seal=*/true);
-  editor_session_->Finalize(false);
+  SealEditorWhenReady(false);
   if (workspace_router_ != nullptr) {
     workspace_router_->OpenLibrary();
   }
   ScheduleEvaluation();
 }
 
-void ApplicationCloseCoordinator::BeginPersistWait() {
-  if (waiting()) {
-    return;
-  }
-  Start(Mode::kApplicationExit, /*awaiting_seal=*/false);
-  ScheduleEvaluation();
-}
+void ApplicationCloseCoordinator::BeginPersistWait() { BeginSave(); }
 
 void ApplicationCloseCoordinator::Cancel() {
-  if (!waiting()) {
+  if (!waiting() || final_save_pending_) {
     return;
   }
   const Mode mode = mode_;
   mode_           = Mode::kIdle;
   awaiting_seal_  = false;
   emit WaitingChanged();
-  if (mode == Mode::kProjectClose && project_ != nullptr) {
+  if (project_ != nullptr) {
     project_->ResumeMountScans();
+  }
+  if (mode == Mode::kApplicationExit && session_shutdown_completion_) {
+    auto complete = std::exchange(session_shutdown_completion_, {});
+    complete(false, tr("Application close was canceled."));
   }
 }
 
@@ -144,7 +139,7 @@ auto ApplicationCloseCoordinator::BeginProjectClose(bool persist) -> QString {
       editor_session_ != nullptr && (editor_session_->active() || editor_session_->has_image());
   Start(Mode::kProjectClose, /*awaiting_seal=*/finalize_editor);
   if (finalize_editor) {
-    editor_session_->Finalize(persist);
+    SealEditorWhenReady(persist);
   }
   ScheduleEvaluation();
   return {};
@@ -153,7 +148,28 @@ auto ApplicationCloseCoordinator::BeginProjectClose(bool persist) -> QString {
 void ApplicationCloseCoordinator::Start(Mode mode, bool awaiting_seal) {
   mode_          = mode;
   awaiting_seal_ = awaiting_seal;
+  seal_after_persist_ = false;
+  if (mode == Mode::kApplicationExit && begin_project_close_) {
+    begin_project_close_();
+  }
   emit WaitingChanged();
+}
+
+void ApplicationCloseCoordinator::SealEditorWhenReady(bool persist) {
+  if (editor_session_ == nullptr) {
+    return;
+  }
+  if (IsPersistBusy(*editor_session_)) {
+    seal_after_persist_ = true;
+    persist_editor_ = persist;
+    return;
+  }
+  if (!persist && editor_session_->has_pending_recovery()) {
+    // Both commands run in the editor's owner queue. Clear the failed navigation first so the
+    // final discard can close the retained image without running that earlier navigation.
+    editor_session_->CancelPendingNavigation();
+  }
+  editor_session_->Finalize(persist);
 }
 
 void ApplicationCloseCoordinator::ScheduleEvaluation() {
@@ -162,10 +178,11 @@ void ApplicationCloseCoordinator::ScheduleEvaluation() {
 }
 
 void ApplicationCloseCoordinator::EvaluateEditorClose() {
-  if (!waiting()) {
+  if (!waiting() || final_save_pending_) {
     return;
   }
-  if (project_work_busy_ && project_work_busy_()) {
+  if ((project_work_busy_ && project_work_busy_()) ||
+      (project_ != nullptr && (project_->project_save_pending() || project_->ProjectLoading()))) {
     QTimer::singleShot(25, this, &ApplicationCloseCoordinator::EvaluateEditorClose);
     return;
   }
@@ -179,10 +196,21 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
   if (IsPersistBusy(*editor_session_)) {
     return;
   }
+  if (seal_after_persist_ && !persist_editor_ && editor_session_->has_pending_recovery()) {
+    seal_after_persist_ = false;
+    SealEditorWhenReady(false);
+    ScheduleEvaluation();
+    return;
+  }
   if (editor_session_->has_pending_recovery() ||
       state == alcedo::EditorSessionState::RetainedImageFailure ||
       state == alcedo::EditorSessionState::Failed) {
     Abort(editor_session_->last_error());
+    return;
+  }
+  if (std::exchange(seal_after_persist_, false) && editor_session_->has_image()) {
+    SealEditorWhenReady(persist_editor_);
+    ScheduleEvaluation();
     return;
   }
   if (!awaiting_seal_ || state == alcedo::EditorSessionState::NoImage ||
@@ -195,33 +223,47 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
 }
 
 void ApplicationCloseCoordinator::Finish() {
-  if (mode_ == Mode::kProjectClose && mount_scans_ != nullptr) {
-    // The project save needs each scan batch stored in full. The stop request returns at once;
-    // StoppedWorkerEnded evaluates the close again when the worker has ended.
+  if (mount_scans_ != nullptr) {
     (void)mount_scans_->BeginStop();
     if (mount_scans_->HasStoppedWorker()) {
       return;
     }
   }
+  if (project_ == nullptr || !project_->handler().project()) {
+    CompleteClose();
+    return;
+  }
+  final_save_pending_ = true;
+  QPointer<ApplicationCloseCoordinator> self(this);
+  project_->RequestCloseProject(mode_ == Mode::kApplicationExit || project_close_persist_,
+                                [self](bool closed, const QString& error) {
+    if (!self) {
+      return;
+    }
+    self->final_save_pending_ = false;
+    if (closed) {
+      self->CompleteClose();
+    } else {
+      self->Abort(error);
+    }
+  });
+}
+
+void ApplicationCloseCoordinator::CompleteClose() {
   const Mode mode = mode_;
   mode_           = Mode::kIdle;
   awaiting_seal_  = false;
   emit WaitingChanged();
   if (mode == Mode::kApplicationExit) {
-    emit ApplicationCloseFinished();
+    if (session_shutdown_completion_) {
+      auto complete = std::exchange(session_shutdown_completion_, {});
+      complete(true, {});
+    } else {
+      emit ApplicationCloseFinished();
+    }
     return;
   }
-  if (project_ == nullptr) {
-    emit ProjectCloseFinished(false, tr("No project is loaded yet."));
-    return;
-  }
-  if (!project_->CloseProject(project_close_persist_)) {
-    // The project stays open: its scans start again.
-    project_->ResumeMountScans();
-    emit ProjectCloseFinished(false, project_->ServiceMessage());
-    return;
-  }
-  emit ProjectCloseFinished(true, QString());
+  emit ProjectCloseFinished(true, {});
 }
 
 void ApplicationCloseCoordinator::Abort(const QString& message) {
@@ -229,13 +271,18 @@ void ApplicationCloseCoordinator::Abort(const QString& message) {
   mode_           = Mode::kIdle;
   awaiting_seal_  = false;
   emit WaitingChanged();
-  if (mode == Mode::kApplicationExit) {
-    emit ApplicationCloseAborted(message);
-    return;
-  }
   // An abort after the scans stopped keeps the project open: its scans start again.
   if (project_ != nullptr) {
     project_->ResumeMountScans();
+  }
+  if (mode == Mode::kApplicationExit) {
+    if (session_shutdown_completion_) {
+      auto complete = std::exchange(session_shutdown_completion_, {});
+      complete(false, message);
+    } else {
+      emit ApplicationCloseAborted(message);
+    }
+    return;
   }
   emit ProjectCloseFinished(false,
                             message.isEmpty() ? tr("The editor image cannot be saved.") : message);

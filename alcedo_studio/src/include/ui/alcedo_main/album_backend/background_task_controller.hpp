@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <span>
 #include <vector>
 
 namespace alcedo::ui {
@@ -164,6 +165,8 @@ class BackgroundTaskController final : public QObject {
   int          RunningCount() const;
   /// Active tasks of every kind except @p kind.
   int          ActiveCountExcept(BackgroundTaskKind kind) const;
+  /// Whether an active task belongs to any of these kinds. UI thread only.
+  [[nodiscard]] bool HasActiveTask(std::span<const BackgroundTaskKind> kinds) const;
   bool         HasBlockingShutdownTasks() const;
 
   // ── QML-facing actions ─────────────────────────────────────────────────

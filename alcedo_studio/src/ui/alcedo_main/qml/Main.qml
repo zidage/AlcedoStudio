@@ -393,7 +393,7 @@ ApplicationWindow {
         }
 
         function onApplicationCloseAborted(message) {
-            root.abortEditorCloseSave(message)
+            root.abortEditorCloseSave(message, true)
         }
     }
 
@@ -431,18 +431,22 @@ ApplicationWindow {
         root.close()
     }
 
-    function abortEditorCloseSave(messageText) {
+    function abortEditorCloseSave(messageText, offerRetry) {
         if (root.updateInstallPending) {
             root.updateInstallPending = false
             appModules.updates.CancelInstall()
         }
+        const detail = String(messageText || "")
         if (appDialogs.editorCloseConfirmDialog) {
+            if (offerRetry) {
+                appDialogs.editorCloseConfirmDialog.openForSaveFailure(detail)
+                return
+            }
             appDialogs.editorCloseConfirmDialog.busy = false
             if (appDialogs.editorCloseConfirmDialog.opened) {
                 appDialogs.editorCloseConfirmDialog.close()
             }
         }
-        const detail = String(messageText || "")
         root.showSnackbar(detail.length > 0
                           ? detail
                           : qsTr("Could not save edits. Resolve the save error, then quit again."))
@@ -463,7 +467,9 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
-        if (!root.editorCloseNeedsConfirm()) {
+        const noProject = !appModules.project.serviceReady && !appModules.project.projectLoading
+        if (root.allowApplicationClose || root.automationModeEnabled
+                || (noProject && !root.editorCloseNeedsConfirm())) {
             if (root.updateInstallPending) {
                 root.updateInstallPending = false
                 if (!appModules.updates.CommitInstall()) {
@@ -477,6 +483,11 @@ ApplicationWindow {
         if (appModules.applicationClose.waiting) {
             return
         }
+        if (!root.editorCloseNeedsConfirm()) {
+            appDialogs.editorCloseConfirmDialog.openForProjectSave()
+            appModules.applicationClose.BeginSave()
+            return
+        }
         if (appDialogs.editorCloseConfirmDialog
                 && appDialogs.editorCloseConfirmDialog.opened) {
             return
@@ -484,6 +495,7 @@ ApplicationWindow {
         const router = appModules.workspaceRouter
         const inEditor = !!(router && String(router.workspace || "") === "editor")
         if (!inEditor && appModules.applicationClose.EditorPersistBusy()) {
+            appDialogs.editorCloseConfirmDialog.openForProjectSave()
             appModules.applicationClose.BeginPersistWait()
             return
         }

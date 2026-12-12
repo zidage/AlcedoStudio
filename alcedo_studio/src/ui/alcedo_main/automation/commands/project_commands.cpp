@@ -199,11 +199,17 @@ auto RegisterAutomationProjectCommands(AutomationCommandRegistry& registry,
                                QStringLiteral("No project is loaded."));
       return;
     }
-    if (!project->SaveProject()) {
-      SendAutomationOwnerError(reply, AutomationErrorCode::Failed, project->ServiceMessage());
-      return;
+    const QString path = PathText(project->handler().package_path());
+    auto* wait = new AutomationCommandWait(std::move(reply), host);
+    if (!project->RequestSaveProject([wait, path](bool saved, const QString& message) {
+          if (saved) {
+            wait->SendResult(QJsonObject{{"path", path}});
+          } else {
+            wait->SendOwnerError(AutomationErrorCode::Failed, message);
+          }
+        })) {
+      wait->SendOwnerError(AutomationErrorCode::Failed, project->ServiceMessage());
     }
-    reply.SendResult(QJsonObject{{"path", PathText(project->handler().package_path())}});
   };
   RegisterOrFail(registry, std::move(save), &ok, error);
 

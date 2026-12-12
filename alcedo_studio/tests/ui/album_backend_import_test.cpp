@@ -13,6 +13,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QUrl>
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -500,10 +501,15 @@ TEST_F(ImportTests, Import_CorruptedFileValidExtension_NoCrash) {
 }
 
 TEST_F(ImportTests, ImportIntoSubfolder_PersistsAcrossFreshProjectLoad) {
-  auto images = CollectRawTestImages("airplane", 1);
-  if (images.empty()) {
-    GTEST_SKIP() << "No test RAW images available";
-  }
+  const auto fixtures = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles";
+  ASSERT_TRUE(std::filesystem::is_directory(fixtures)) << fixtures.string();
+  const std::filesystem::directory_iterator end;
+  const auto image = std::find_if(std::filesystem::directory_iterator(fixtures), end,
+                                  [](const auto& entry) {
+    return entry.is_regular_file() && is_supported_file(entry.path());
+  });
+  ASSERT_NE(image, end) << fixtures.string();
+  const std::vector<std::filesystem::path> images{image->path()};
 
   const QString expected_name = PathToQString(images.front().filename());
 
@@ -530,7 +536,7 @@ TEST_F(ImportTests, ImportIntoSubfolder_PersistsAcrossFreshProjectLoad) {
 
     const QVariantMap imported = backend.library()->Thumbnails().front().toMap();
     EXPECT_EQ(imported.value("fileName").toString(), expected_name);
-    ASSERT_TRUE(backend.project()->SaveProject());
+    ASSERT_TRUE(SaveProjectAndWait(*backend.project()));
   }
 
   const auto packed_project_path = FindPackedProjectPath(temp_dir_);

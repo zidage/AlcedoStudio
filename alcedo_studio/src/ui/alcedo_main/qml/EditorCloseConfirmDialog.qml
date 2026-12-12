@@ -16,6 +16,8 @@ Popup {
     property var host: null
     property Item blurSource: null
     property bool busy: false
+    property bool savingProject: false
+    property string saveFailure: ""
 
     signal saveRequested()
     signal discardRequested()
@@ -71,6 +73,23 @@ Popup {
     function openForClose() {
         root._resolved = false
         root.busy = false
+        root.savingProject = false
+        root.saveFailure = ""
+        root.open()
+    }
+
+    function openForProjectSave() {
+        root._resolved = false
+        root.busy = true
+        root.savingProject = true
+        root.saveFailure = ""
+        root.open()
+    }
+
+    function openForSaveFailure(message) {
+        root._resolved = false
+        root.busy = false
+        root.saveFailure = message || qsTr("Could not save edits. Resolve the save error, then quit again.")
         root.open()
     }
 
@@ -83,7 +102,8 @@ Popup {
             objectName: "editorCloseConfirmTitle"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("Unsaved Edits")
+            text: root.saveFailure ? qsTr("Save Failed")
+                                   : (root.savingProject ? qsTr("Saving Project") : qsTr("Unsaved Edits"))
             font.family: root.theme ? root.theme.headlineFontFamily : appTheme.headlineFontFamily
             font.pixelSize: appTheme.fontSizeSection
             font.weight: appTheme.fontWeightHeading
@@ -94,9 +114,8 @@ Popup {
             objectName: "editorCloseConfirmBody"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: root.busy
-                  ? qsTr("Saving current edits…")
-                  : qsTr("Save edits for the current image before quitting, or discard them.")
+            text: root.busy ? qsTr("Saving current edits…")
+                            : (root.saveFailure || qsTr("Save edits for the current image before quitting, or discard them."))
             color: root.theme ? root.theme.colTextMuted : appTheme.textMutedColor
             font.pixelSize: appTheme.fontSizeBody
             font.family: root.theme ? root.theme.uiFontFamily : appTheme.uiFontFamily
@@ -111,10 +130,11 @@ Popup {
 
             DialogActionButton {
                 objectName: "editorCloseCancelButton"
-                text: qsTr("Cancel")
+                visible: !root.savingProject || !!root.saveFailure
+                text: root.saveFailure ? qsTr("Keep Project Open") : qsTr("Cancel")
                 kind: "normal"
                 enabled: !root.busy
-                buttonWidth: appTheme.spaceXl * 4
+                buttonWidth: appTheme.spaceXl * (root.saveFailure ? 6 : 4)
                 buttonHeight: appTheme.iconButtonHitSizeCompact
                 buttonRadius: appTheme.controlRadiusSmall
                 font.weight: appTheme.fontWeightRegular
@@ -128,6 +148,7 @@ Popup {
 
             DialogActionButton {
                 objectName: "editorCloseDiscardButton"
+                visible: !root.savingProject && !root.saveFailure
                 text: qsTr("Discard")
                 kind: "danger"
                 enabled: !root.busy
@@ -145,7 +166,8 @@ Popup {
 
             DialogActionButton {
                 objectName: "editorCloseSaveButton"
-                text: qsTr("Save")
+                visible: !root.savingProject || !!root.saveFailure
+                text: root.saveFailure ? qsTr("Retry") : qsTr("Save")
                 kind: "accent"
                 enabled: !root.busy
                 buttonWidth: appTheme.spaceXl * 4

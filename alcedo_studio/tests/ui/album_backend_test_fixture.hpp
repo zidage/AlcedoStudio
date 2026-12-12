@@ -59,6 +59,13 @@ inline bool WaitForSignal(QSignalSpy& spy, int timeoutMs = 5000) {
   return spy.wait(timeoutMs);
 }
 
+/// Request a project save and check its publication result.
+inline bool SaveProjectAndWait(ProjectModule& project) {
+  QSignalSpy finished(&project, &ProjectModule::projectSaveFinished);
+  return project.SaveProject() && WaitForSignal(finished, 15000) &&
+         finished.first().first().toBool();
+}
+
 /// Wait until the tree read of @p folders is applied. Delivers only the queued calls that were
 /// posted to @p folders (the tree and the count results), so a scan or an import that reports
 /// through the event loop does not advance. True when no tree read is pending.

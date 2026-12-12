@@ -35,15 +35,18 @@ struct ProjectLifecycleHooks {
   std::function<void()>               finalize_editor_session;
   /// True while the editor session has an image or runs a close or a persist.
   std::function<bool()>               editor_session_busy;
+  /// True only while the editor is completing an asynchronous command.
+  std::function<bool()>               editor_work_pending;
+  /// True while an earlier library job can still commit project changes.
+  std::function<bool()>               library_writes_pending;
+  /// The editor error after a checkpoint ends, empty on success.
+  std::function<QString()>            editor_checkpoint_error;
   std::function<void()>               clear_project_ui_state;
   std::function<void()>               project_opened;
   std::function<bool(const QString&)> should_keep_semantic_model_data;
   std::function<void()>               refresh_semantic_state;
   std::function<bool()>               export_inflight;
   std::function<void()>               refresh_translations;
-  /// Stop the scans of the mounted folders before the services of the project close; the call
-  /// waits for the worker of the running scan (MountScanCoordinator::Stop).
-  std::function<void()>               stop_mount_scans;
   /// Request the stop of the scans of the mounted folders without a wait
   /// (MountScanCoordinator::BeginStop). The result is ready when the worker of the running scan
   /// has ended; it is invalid when no worker runs.
@@ -173,7 +176,12 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   Q_INVOKABLE bool   CreateProjectInFolder(const QString& folderUrlOrPath);
   Q_INVOKABLE bool   CreateProjectInFolderNamed(const QString& folderUrlOrPath,
                                                 const QString& projectName);
+  /// Start Save Project on the UI thread. The signal reports publication, including failure.
   Q_INVOKABLE bool   SaveProject();
+  using SaveCompletion = std::function<void(bool, QString)>;
+  /// Start the same save for a caller that needs a reply tied to this request.
+  bool RequestSaveProject(SaveCompletion completion);
+  [[nodiscard]] auto project_save_pending() const -> bool { return project_save_pending_; }
   /// Loads the project at @p projectUrlOrPath in preview mode for the welcome surface.
   /// Returns false and changes nothing when a load runs or a project switch is blocked. When
   /// the project is already loaded and not entered, only sets the welcome project path.
@@ -186,13 +194,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   /// an import or an export runs. Empty when the project can close. The editor session rule of
   /// CloseProject is not part of it.
   [[nodiscard]] auto ProjectCloseBlockReason() const -> QString;
-  /// Closes the loaded project. With @p persist, saves and packs it first
-  /// (ProjectHandler::PersistProjectForClose); without it, the changes since the last save are
-  /// discarded. Returns false, sets the service message, and keeps the project open when
-  /// ProjectCloseBlockReason is not empty, the editor session still has an image or runs a
-  /// close or a persist, or the save fails. On success no project is loaded, and ProjectChanged
-  /// and ProjectEnteredChanged are emitted.
-  bool               CloseProject(bool persist);
+  /// Called after the editor and mount worker finish. A failed save keeps the runtime.
+  void RequestCloseProject(bool persist, SaveCompletion completion);
+  /// Discard a workspace after Maintenance finishes its guarded replacement.
+  bool CloseProjectWithoutSaving();
 
   // ── Internals used by ProjectHandler / host ────────────────────────────
   void               RefreshTranslations();
@@ -210,8 +215,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   void               ClearProjectUiState();
   [[nodiscard]] auto ProjectSwitchBlockReason() const -> QString;
   void               FinalizeEditorSession();
-  /// Calls ProjectLifecycleHooks::stop_mount_scans.
-  void               StopMountScans();
+  /// Seal the editor image and settle prior library writes before completing on the UI thread.
+  void SettleEditorSession(std::function<void(QString)> completion);
+  /// Resume the checkpoint when the editor reports a state change.
+  void EvaluateEditorCheckpoint();
   /// Calls ProjectLifecycleHooks::begin_stop_mount_scans. An invalid future when the hook is
   /// empty.
   auto               BeginStopMountScans() -> std::shared_future<void>;
@@ -220,6 +227,7 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   [[nodiscard]] bool ShouldKeepSemanticModelData(const QString& profileId) const;
 
  signals:
+  void projectSaveFinished(bool saved, const QString& message);
   void ServiceStateChanged();
   void RecentProjectsChanged();
   void AcceleratorStateChanged();
@@ -232,6 +240,12 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   void WelcomeProjectChanged();
 
  private:
+  void CompleteProjectClose();
+  void SaveOnWriter(bool closing, SaveCompletion completion);
+  void ReportSaveFailure(const QString& error);
+  std::function<void(QString)> editor_checkpoint_completion_;
+  bool editor_finalize_requested_ = false;
+  bool project_save_pending_ = false;
   void           SetAcceleratorPreparationState(bool preparing, const i18n::LocalizedText& status);
   bool           IsAcceleratorWarningAcknowledged() const;
   void           PersistAcceleratorWarningAcknowledgement() const;

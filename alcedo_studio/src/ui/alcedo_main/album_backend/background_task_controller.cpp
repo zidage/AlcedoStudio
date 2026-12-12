@@ -4,6 +4,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
 #include <QDateTime>
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -72,6 +73,13 @@ int BackgroundTaskController::ActiveCountExcept(BackgroundTaskKind kind) const {
     if (record.snapshot_.kind_ != kind && IsActive(record.snapshot_.state_)) ++n;
   }
   return n;
+}
+
+bool BackgroundTaskController::HasActiveTask(std::span<const BackgroundTaskKind> kinds) const {
+  return std::ranges::any_of(tasks_, [kinds](const TaskRecord& record) {
+    return IsActive(record.snapshot_.state_) &&
+           std::ranges::find(kinds, record.snapshot_.kind_) != kinds.end();
+  });
 }
 
 bool BackgroundTaskController::HasBlockingShutdownTasks() const {
