@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <QTemporaryDir>
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -22,7 +23,6 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_maintenance_package.hpp"
 #include "app/project_maintenance_service.hpp"
-#include "sleeve/sleeve_filesystem.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/storage_test_access.hpp"
 
@@ -151,8 +151,14 @@ TEST_F(ProjectMaintenanceApplyTest, RemovingDuplicateCoverRepairsStackInInstalle
   std::filesystem::copy_file(
       std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / "display_p3_icc_8bit.jpg", third_photo);
   ASSERT_NO_FATAL_FAILURE(ImportPhotos(project_, {third_photo}));
-  const auto next_id = project_->GetSleeveService()->Read<sl_element_id_t>(
-      [&](FileSystem& fs) { return fs.Get(L"/third.jpg", false)->element_id_; });
+  auto&      store   = project_->GetStorage()->GetProjectMaintenanceStore();
+  const auto entries = store.ListEntryIds(0);
+  ASSERT_EQ(entries.size(), 3);
+  const auto next = std::find_if(entries.begin(), entries.end(),
+                                 [&](auto id) { return id != removed_id && id != retained_id; });
+  ASSERT_NE(next, entries.end());
+  const auto next_id = *next;
+  ASSERT_EQ(store.Inspect(next_id).source_path, third_photo);
 
   const std::vector members{removed_id, next_id, retained_id};
   const auto        stack = project_->GetPhotoStackService()->CreateStack(members, removed_id);
