@@ -3,19 +3,19 @@ import QtQuick.Controls.Basic
 import QtQuick.Window
 import Alcedo.Main 1.0
 
-// Body of the Detail Inspect card (#1490; DESIGN.md "Inspect cards"): the edited photograph at
-// 100 %, one edited pixel on one physical screen pixel, in an EditorViewportItem of its own while
-// the main view shows what it shows. The region opens at the middle of the main view and stays
-// through edits and node changes. A drag of the image or the arrow keys move it; the main view
-// does not move. EditorDetailInspector (editorSession.detailInspector) owns the region and the
-// presentation target; this body gives it the pane and binds the viewport.
+// The Actual Pixels view of the Detail page (#1490; DESIGN.md "Detail page"): the edited
+// photograph at 100 %, one edited pixel on one physical screen pixel, in an EditorViewportItem of
+// its own while the main view shows what it shows. The region opens at the middle of the main
+// view and stays through edits and node changes. A drag of the image or the arrow keys move it;
+// the main view does not move. EditorDetailInspector (editorSession.detailInspector) owns the
+// region and the presentation target; this view gives it the pane and binds the viewport.
 Item {
     id: root
-    objectName: "editorInspectDetailBody"
+    objectName: "editorDetailView"
 
     property var theme: null
     property var editorSession: null
-    // Whether the card is on screen: the card area is shown and the card is expanded.
+    // Whether the view is on screen: the Detail page is open and its section is expanded.
     property bool shown: false
 
     readonly property var inspector: editorSession ? editorSession.detailInspector : null

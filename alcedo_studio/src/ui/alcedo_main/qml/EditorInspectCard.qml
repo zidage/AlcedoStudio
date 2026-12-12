@@ -24,8 +24,6 @@ Rectangle {
     property int cardIndex: -1
     property string cardType: ""
     property bool collapsed: false
-    // Whether the card area is on screen; the Detail body renders only then.
-    property bool shown: false
     // Height of the body well; the card area sets it.
     property real bodyHeight: appTheme.editorInspectScopeHeight
     // Header value (Navigator zoom, Vectorscope gain); empty shows nothing.
@@ -48,9 +46,6 @@ Rectangle {
     // A scope card picks side A or B while a comparison shows both; the Navigator shows A.
     readonly property bool sourceShown: root.scopeCard && !!root.cardsModel
                                         && root.cardsModel.comparisonActive
-    readonly property bool detailCard: root.cardType === "detail"
-    readonly property var detailInspector: root.editorSession ? root.editorSession.detailInspector
-                                                              : null
 
     function toggleGain() {
         if (root.cardsModel)
@@ -263,31 +258,6 @@ Rectangle {
             }
         }
 
-        // Detail card (#1490): while on, the Navigator moves the region of the card.
-        Item {
-            visible: root.detailCard
-            Layout.preferredWidth: appTheme.layerIconHitSize
-            Layout.preferredHeight: appTheme.layerIconHitSize
-
-            EditorLayerIconButton {
-                id: locateButton
-                objectName: "editorInspectCardLocateButton"
-                anchors.fill: parent
-                iconSrc: "qrc:/panel_icons/current-location.svg"
-                actionName: qsTr("Locate")
-                active: !!root.detailInspector && root.detailInspector.locating
-                enabled: !!root.detailInspector && root.detailInspector.hasRegion
-                idleColor: root.colMuted
-                activeColor: root.colText
-                Accessible.checkable: true
-                Accessible.checked: locateButton.active
-                onClicked: {
-                    if (root.detailInspector)
-                        root.detailInspector.locating = !root.detailInspector.locating
-                }
-            }
-        }
-
         Label {
             id: valueLabel
             objectName: "editorInspectCardValue"
@@ -378,18 +348,8 @@ Rectangle {
         active: !root.collapsed
         visible: active
         sourceComponent: root.scopeCard ? scopeBodyComponent
-                                        : (root.cardType === "navigator"
-                                           ? navigatorBodyComponent
-                                           : (root.detailCard ? detailBodyComponent : null))
-    }
-
-    Component {
-        id: detailBodyComponent
-        EditorInspectDetailBody {
-            theme: root.theme
-            editorSession: root.editorSession
-            shown: root.shown
-        }
+                                        : (root.cardType === "navigator" ? navigatorBodyComponent
+                                                                         : null)
     }
 
     Component {

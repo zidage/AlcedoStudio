@@ -1,4 +1,4 @@
-<!-- Locate button of the Detail Inspect card (#1490): Tabler current-location. Stroke white,
+<!-- Locate button of the Detail page (#1490): Tabler current-location. Stroke white,
      width 1.5, like the other panel icons. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path stroke="none" d="M0 0h24v24H0z" fill="none"/>

@@ -21,13 +21,13 @@
 namespace alcedo {
 namespace {
 
-constexpr std::array<std::string_view, 2> kDevelopPanels{kAdjustmentPanelRaw,
-                                                         kAdjustmentPanelGeometry};
-constexpr std::array<std::string_view, 5> kColorGradePanels{
-    kAdjustmentPanelTone, kAdjustmentPanelLook, kAdjustmentPanelLut, kAdjustmentPanelPost,
-    kAdjustmentPanelMasks};
-constexpr std::array<std::string_view, 2> kDrtPanels{kAdjustmentPanelDisplay,
-                                                     kAdjustmentPanelPost};
+constexpr std::array<std::string_view, 3> kDevelopPanels{
+    kAdjustmentPanelRaw, kAdjustmentPanelGeometry, kAdjustmentPanelDetail};
+constexpr std::array<std::string_view, 6> kColorGradePanels{
+    kAdjustmentPanelTone, kAdjustmentPanelLook,  kAdjustmentPanelDetail,
+    kAdjustmentPanelLut,  kAdjustmentPanelPost, kAdjustmentPanelMasks};
+constexpr std::array<std::string_view, 3> kDrtPanels{
+    kAdjustmentPanelDisplay, kAdjustmentPanelPost, kAdjustmentPanelDetail};
 
 auto SetError(std::string* error, std::string message) -> bool {
   if (error != nullptr) {

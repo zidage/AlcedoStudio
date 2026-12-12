@@ -14,23 +14,23 @@
 namespace alcedo::ui {
 
 /**
- * @brief The region of the Detail Inspect card (#1490): the part of the edited photo that the
- *        card shows at 100 %, one edited pixel on one physical screen pixel.
+ * @brief The region of the Detail page (#1490): the part of the edited photo that the
+ *        view shows at 100 %, one edited pixel on one physical screen pixel.
  *
  * Coordinates: image UV over the edit frame (the cropped and rotated photo, the frame of the
  * Navigator Overview and of EditorInteractionController::visibleImageRect).
  */
 struct DetailInspectRegion {
   /// The request of the region: reference = the edit frame in full-resolution pixels, so x and y
-  /// are pixels of the edited photo; target = the physical pixels of the card image.
+  /// are pixels of the edited photo; target = the physical pixels of the view image.
   alcedo::ViewportRenderRegion region{};
   /// The center of the region after the clamp to the edit frame.
   QPointF                      center_uv{};
   /// The shown part of the photo.
   QRectF                       uv_rect{};
-  /// The physical pixels of the card image: the pane, or less where the photo is smaller.
+  /// The physical pixels of the view image: the pane, or less where the photo is smaller.
   QSize                        target_pixels{};
-  /// The logical size of the card image: @ref target_pixels divided by the device pixel ratio.
+  /// The logical size of the view image: @ref target_pixels divided by the device pixel ratio.
   QSizeF                       display_size{};
 };
 
@@ -51,7 +51,7 @@ struct DetailInspectRegion {
     -> std::optional<DetailInspectRegion>;
 
 /**
- * @brief The center after a pan of the card image by @p delta logical pixels: the photo follows
+ * @brief The center after a pan of the view image by @p delta logical pixels: the photo follows
  *        the pointer, so the center moves the other way by the same count of edited pixels.
  *
  * The result is not clamped; @ref ComputeDetailInspectRegion clamps it. Returns @p center_uv

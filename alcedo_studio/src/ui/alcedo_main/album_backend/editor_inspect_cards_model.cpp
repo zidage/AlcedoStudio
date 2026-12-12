@@ -37,14 +37,9 @@ EditorInspectCardsModel::EditorInspectCardsModel(QStringList available_types, QO
 }
 
 auto EditorInspectCardsModel::IsKnownType(const QString& type) -> bool {
-  return type == QLatin1String(kNavigatorType) || type == QLatin1String(kDetailType) ||
-         type == QLatin1String(kHistogramType) || type == QLatin1String(kWaveformType) ||
-         type == QLatin1String(kRgbParadeType) || type == QLatin1String(kVectorscopeType);
-}
-
-auto EditorInspectCardsModel::IsScopeType(const QString& type) -> bool {
-  return type == QLatin1String(kHistogramType) || type == QLatin1String(kWaveformType) ||
-         type == QLatin1String(kRgbParadeType) || type == QLatin1String(kVectorscopeType);
+  return type == QLatin1String(kNavigatorType) || type == QLatin1String(kHistogramType) ||
+         type == QLatin1String(kWaveformType) || type == QLatin1String(kRgbParadeType) ||
+         type == QLatin1String(kVectorscopeType);
 }
 
 auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint32_t {
@@ -68,14 +63,11 @@ auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint3
 
 auto EditorInspectCardsModel::TypesForScopeMask(std::uint32_t supported_scope_mask) -> QStringList {
   QStringList types;
-  for (const char* type : {kNavigatorType, kDetailType, kHistogramType, kWaveformType,
-                           kRgbParadeType, kVectorscopeType}) {
-    const QString       name = QString::fromLatin1(type);
-    const std::uint32_t mask = ScopeMaskOfType(name);
-    // The Detail card renders through the editor session: it needs no scope kernel.
-    if (name == QLatin1String(kDetailType) ||
-        (mask != 0U && (mask & supported_scope_mask) == mask)) {
-      types.push_back(name);
+  for (const char* type :
+       {kNavigatorType, kHistogramType, kWaveformType, kRgbParadeType, kVectorscopeType}) {
+    const std::uint32_t mask = ScopeMaskOfType(QString::fromLatin1(type));
+    if (mask != 0U && (mask & supported_scope_mask) == mask) {
+      types.push_back(QString::fromLatin1(type));
     }
   }
   return types;
@@ -152,7 +144,7 @@ void EditorInspectCardsModel::Save() const {
 }
 
 auto EditorInspectCardsModel::SlotOfCard(const Card& card, bool comparison_active) -> int {
-  if (!comparison_active || !IsScopeType(card.type)) {
+  if (!comparison_active || card.type == QLatin1String(kNavigatorType)) {
     return 0;
   }
   return card.source == QLatin1String(kSourceA) ? 0 : 1;
@@ -377,7 +369,7 @@ bool EditorInspectCardsModel::setCardSource(int index, const QString& source) {
     return false;
   }
   Card& card = cards_[static_cast<std::size_t>(index)];
-  if (!IsScopeType(card.type)) {
+  if (card.type == QLatin1String(kNavigatorType)) {
     return false;
   }
   if (card.source == source) {

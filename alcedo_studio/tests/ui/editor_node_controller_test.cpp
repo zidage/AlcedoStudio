@@ -1160,7 +1160,7 @@ TEST(EditorNodeController, PanelNavigationSelectsOwnersAndReturnsToLastGradeWith
   nodes.selectNode(QStringLiteral("grade.b"));
   const int views_before = backend.view_change_count();
   // "post" writes the document DRT from any Grade selection, so it keeps the last Grade.
-  for (const auto& panel : {"display", "raw", "tone", "look", "lut", "post"}) {
+  for (const auto& panel : {"display", "raw", "tone", "look", "lut", "post", "detail"}) {
     session.set_active_adjustment_panel(QString::fromLatin1(panel));
     const NodeId expected{std::string(panel) == "display" ? "drt"
                           : std::string(panel) == "raw"   ? "develop"

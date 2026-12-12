@@ -9,8 +9,8 @@ import Alcedo.Main 1.0
 // and the wheel zooms about the pointer; EditorInteractionController owns the
 // view (visibleImageRect, centerOnImagePoint, zoomAtImagePoint).
 //
-// While the Detail card shows a region (#1490), a dashed box marks it. With the
-// card's Locate button on, a click and a box drag move that region instead of
+// While the Detail page shows a region (#1490), a dashed box marks it. With
+// Locate on in that page, a click and a box drag move the region instead of
 // the view, by the same pointer mapping; EditorDetailInspector owns the region.
 Item {
     id: root
@@ -36,7 +36,7 @@ Item {
     readonly property bool boxShown: root.hasData && root.zoomedIn
                                      && root.visibleRect.width > 0
                                      && root.visibleRect.height > 0
-    // The region of the Detail card, and whether the Navigator moves it.
+    // The region of the Detail page, and whether the Navigator moves it.
     readonly property rect detailRect: root.detailInspector ? root.detailInspector.regionRect
                                                             : Qt.rect(0, 0, 0, 0)
     readonly property bool detailShown: root.hasData && !!root.detailInspector
@@ -133,7 +133,7 @@ Item {
             }
         }
 
-        // The region of the Detail card.
+        // The region of the Detail page.
         EditorInspectRegionBox {
             id: detailBox
             objectName: "editorNavigatorDetailRegion"
@@ -160,7 +160,7 @@ Item {
             // Image UV from the pointer to the box center, kept during a box drag.
             property point grabOffset: Qt.point(0, 0)
             property bool dragging: false
-            // The drag moves the region of the Detail card, not the view.
+            // The drag moves the region of the Detail page, not the view.
             property bool movingDetail: false
 
             function moveTo(mouse) {

@@ -34,11 +34,8 @@ namespace alcedo::ui {
  * computes the Overview). A collapsed card computes nothing. The card area itself stops the
  * scope through the controller's visualActive, not through this mask.
  *
- * The Detail card (#1490) shows the edited photo at 100 % in a target of its own
- * (EditorDetailInspector); it computes no scope.
- *
  * Source (#1379 step 5): in a comparison, a scope card shows side A (photo slot 0) or side B
- * (photo slot 1); the default is B. The Navigator and the Detail card show A. Outside a comparison every
+ * (photo slot 1); the default is B. The Navigator always shows A. Outside a comparison every
  * card shows slot 0, the editor. `TargetScopeMask(slot)` is the union of the expanded cards that
  * show @p slot now; the scope controller computes these plots on the tap of that slot. The
  * session gives the model the comparison state (SetComparisonActive); it is not saved.
@@ -71,7 +68,6 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   static constexpr int  kLayoutVersion   = 1;
   static constexpr auto kSettingKey      = "editor/inspectCards";
   static constexpr auto kNavigatorType   = "navigator";
-  static constexpr auto kDetailType      = "detail";
   static constexpr auto kHistogramType   = "histogram";
   static constexpr auto kWaveformType    = "waveform";
   static constexpr auto kRgbParadeType   = "rgbParade";
@@ -128,24 +124,22 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   /// The plot gain of the card at @p index: 1 or 2.
   Q_INVOKABLE bool          setCardGain(int index, int gain);
   /// The side of a comparison the scope card at @p index shows: kSourceA or kSourceB. False
-  /// for the Navigator and the Detail card, which show A, and for another value.
+  /// for the Navigator, which always shows A, and for another value.
   Q_INVOKABLE bool          setCardSource(int index, const QString& source);
 
   /// The `alcedo::ScopeType` bits a card of @p type computes (Navigator: the Overview); 0 for a
   /// type that computes nothing.
   [[nodiscard]] static auto ScopeMaskOfType(const QString& type) -> std::uint32_t;
-  /// The card types, in type-menu order, that the editor can show with
-  /// @p supported_scope_mask (`IScopeAnalyzer::SupportedScopeMask`): the Detail card, and the
-  /// types whose `ScopeMaskOfType` bits are all in the mask.
+  /// The card types, in type-menu order, whose `ScopeMaskOfType` bits are all in
+  /// @p supported_scope_mask (`IScopeAnalyzer::SupportedScopeMask`). A type without bits is not
+  /// in the list: its kernel does not exist yet.
   [[nodiscard]] static auto TypesForScopeMask(std::uint32_t supported_scope_mask) -> QStringList;
-  /// Whether @p type names a card type of any step of #1379 or #1490.
+  /// Whether @p type names a card type of any step of #1379.
   [[nodiscard]] static auto IsKnownType(const QString& type) -> bool;
-  /// Whether @p type is a scope plot: a card that picks side A or B in a comparison.
-  [[nodiscard]] static auto IsScopeType(const QString& type) -> bool;
   /// The cards of the default layout, before the available types filter them.
   [[nodiscard]] static auto DefaultCards() -> std::vector<Card>;
-  /// The photo slot a card shows: slot 0 outside a comparison and for a card that is not a
-  /// scope plot, else the slot of its source.
+  /// The photo slot a card shows: slot 0 outside a comparison and for the Navigator, else the
+  /// slot of its source.
   [[nodiscard]] static auto SlotOfCard(const Card& card, bool comparison_active) -> int;
   /// The JSON text that kSettingKey stores for @p cards and @p area_visible.
   [[nodiscard]] static auto LayoutJson(const std::vector<Card>& cards, bool area_visible)

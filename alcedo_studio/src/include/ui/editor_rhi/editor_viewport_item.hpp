@@ -75,7 +75,7 @@ class EditorViewportItem : public QQuickRhiItem {
                  MaskCoverageStyleChanged)
   Q_PROPERTY(qreal maskCoverageOpacity READ maskCoverageOpacity WRITE setMaskCoverageOpacity NOTIFY
                  MaskCoverageStyleChanged)
-  // Detail Inspect card (#1490): slot 0 shows its newest DetailPatch alone, fitted into the
+  // Detail page (#1490): slot 0 shows its newest DetailPatch alone, fitted into the
   // item with no zoom and pan. The patch needs no base frame, and a view state does not drop it.
   Q_PROPERTY(bool standaloneDetail READ standaloneDetail WRITE setStandaloneDetail NOTIFY
                  StandaloneDetailChanged)

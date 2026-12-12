@@ -152,7 +152,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_PROPERTY(EditorScopeController* scopeController READ scope_controller CONSTANT)
   // Layout of the Inspect cards of the left panel (#1379); it sets the scope mask.
   Q_PROPERTY(EditorInspectCardsModel* inspectCards READ inspect_cards CONSTANT)
-  // The region of the Detail Inspect card (#1490).
+  // The region of the Detail page (#1490).
   Q_PROPERTY(EditorDetailInspector* detailInspector READ detail_inspector CONSTANT)
   // The live sample and the pins of the color probe (#1388).
   Q_PROPERTY(EditorColorProbeModel* colorProbe READ color_probe CONSTANT)

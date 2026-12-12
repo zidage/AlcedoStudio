@@ -28,13 +28,13 @@ namespace alcedo::ui {
 class PresentationRegistry;
 
 /**
- * @brief Owner of the region of the Detail Inspect card (#1490): the part of the edited photo
- *        that the card shows at 100 % in its own presentation target, apart from the main view.
+ * @brief Owner of the region of the Detail page (#1490): the part of the edited photo
+ *        that the view shows at 100 % in its own presentation target, apart from the main view.
  *
- * The card binds its EditorViewportItem (@ref bindViewport); the inspector registers slot 0 of
+ * The view binds its EditorViewportItem (@ref bindViewport); the inspector registers slot 0 of
  * it as a presentation target and shows the region there with
  * EditorSessionController::ShowDetailRegion. The render controller renders the region again
- * after each document render, so the card follows every edit without a request of its own.
+ * after each document render, so the view follows every edit without a request of its own.
  *
  * Region: the center is image UV over the edit frame. It starts at the center of the part that
  * the main view shows, stays fixed through edits and node changes, moves with @ref panBy and
@@ -43,7 +43,7 @@ class PresentationRegistry;
  * shows the new region; an unchanged region requests nothing.
  *
  * Lifetime: hidden (@ref shown false), no image, or no edit frame closes the region, which
- * cancels its pending and in-flight render. Another image session clears the card image and
+ * cancels its pending and in-flight render. Another image session clears the view image and
  * the center; the next frame of the editor gives the edit frame of the new photo. Unbinding
  * suspends the viewport, closes the region, and removes the target after its frames in flight.
  *
@@ -52,7 +52,7 @@ class PresentationRegistry;
 class EditorDetailInspector final : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY InputChanged)
-  /// Logical size of the pane in which the card image is centered.
+  /// Logical size of the pane in which the view image is centered.
   Q_PROPERTY(QSizeF paneSize READ pane_size WRITE setPaneSize NOTIFY InputChanged)
   Q_PROPERTY(qreal devicePixelRatio READ device_pixel_ratio WRITE setDevicePixelRatio NOTIFY
                  InputChanged)
@@ -62,9 +62,9 @@ class EditorDetailInspector final : public QObject {
   Q_PROPERTY(bool hasRegion READ has_region NOTIFY RegionChanged)
   /// The shown part of the photo, image UV over the edit frame.
   Q_PROPERTY(QRectF regionRect READ region_rect NOTIFY RegionChanged)
-  /// Logical size of the card image.
+  /// Logical size of the view image.
   Q_PROPERTY(QSizeF displaySize READ display_size NOTIFY RegionChanged)
-  /// Physical pixels of the card image: the color buffer of the viewport.
+  /// Physical pixels of the view image: the color buffer of the viewport.
   Q_PROPERTY(QSize targetPixels READ target_pixels NOTIFY RegionChanged)
   /// The error of the last frame of the region; empty after a ready frame.
   Q_PROPERTY(QString errorText READ error_text NOTIFY ErrorChanged)
@@ -98,17 +98,17 @@ class EditorDetailInspector final : public QObject {
   [[nodiscard]] auto target_pixels() const -> QSize { return target_pixels_; }
   [[nodiscard]] auto error_text() const -> QString { return error_text_; }
 
-  /// Register slot 0 of the EditorViewportItem @p viewportItem as the target of the card. The
+  /// Register slot 0 of the EditorViewportItem @p viewportItem as the target of the view. The
   /// viewport draws its patch alone (EditorViewportItem::standaloneDetail).
   Q_INVOKABLE void   bindViewport(QObject* viewportItem);
   /// Release the target of @p viewportItem; no effect for another item.
   Q_INVOKABLE void   unbindViewport(QObject* viewportItem);
-  /// Move the photo in the card by @p dx, @p dy logical pixels, as a drag of the card image.
+  /// Move the photo in the view by @p dx, @p dy logical pixels, as a drag of the view image.
   Q_INVOKABLE void   panBy(qreal dx, qreal dy);
   /// Center the region on image point (@p u, @p v), clamped to the crop.
   Q_INVOKABLE void   centerOn(qreal u, qreal v);
 
-  /// Register @p sink as the target of the card, without a viewport (headless host, tests). The
+  /// Register @p sink as the target of the view, without a viewport (headless host, tests). The
   /// sink address names the target. @p sink must stay valid until @ref ReleaseTarget.
   void               AttachSink(alcedo::IFrameSink* sink);
   /// Close the region and remove the target after its frames in flight.
@@ -120,7 +120,7 @@ class EditorDetailInspector final : public QObject {
   void               SetImageSession(qulonglong image_id, qulonglong session_epoch, bool active);
   /// The edit frame of the presented editor frame, in full-resolution pixels.
   void               SetEditExtent(QSize extent);
-  /// The display encoding of the editor viewport; the card viewport shows its frames with it.
+  /// The display encoding of the editor viewport; the detail viewport shows its frames with it.
   void               SetDisplayConfig(const ViewerDisplayConfig& config);
   /// Read the error of the target again; the session notified a change.
   void               SyncError();
@@ -132,7 +132,7 @@ class EditorDetailInspector final : public QObject {
   void ErrorChanged();
 
  private:
-  /// Show the region of the current inputs, or close it when the card cannot show one.
+  /// Show the region of the current inputs, or close it when the view cannot show one.
   void Refresh();
   void CloseRegion();
   void SetError(QString text);

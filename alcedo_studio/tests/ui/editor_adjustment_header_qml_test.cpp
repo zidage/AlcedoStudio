@@ -540,7 +540,8 @@ class StackHarness {
 };
 
 void ExpectNavPresent(const StackHarness& harness) {
-  for (const auto& panel : {QStringLiteral("tone"), QStringLiteral("look"), QStringLiteral("lut"),
+  for (const auto& panel : {QStringLiteral("tone"), QStringLiteral("look"),
+                            QStringLiteral("detail"), QStringLiteral("lut"),
                             QStringLiteral("display"), QStringLiteral("post"),
                             QStringLiteral("geometry"),
                             QStringLiteral("raw"), QStringLiteral("masks")}) {
@@ -765,10 +766,10 @@ TEST(EditorAdjustmentHeaderQmlTest, NavKeepsPipelineOrderAndScrollsMaskPageDurin
     EXPECT_NE(item, nullptr) << panel.toStdString();
     return item ? item->mapToItem(nav, QPointF(0, 0)).x() : 0.0;
   };
-  const QStringList page_zero = {QStringLiteral("raw"),  QStringLiteral("geometry"),
-                                 QStringLiteral("tone"), QStringLiteral("look"),
-                                 QStringLiteral("lut"),  QStringLiteral("display"),
-                                 QStringLiteral("post")};
+  const QStringList page_zero = {QStringLiteral("raw"),    QStringLiteral("geometry"),
+                                 QStringLiteral("tone"),   QStringLiteral("look"),
+                                 QStringLiteral("detail"), QStringLiteral("lut"),
+                                 QStringLiteral("display"), QStringLiteral("post")};
   for (qsizetype index = 1; index < page_zero.size(); ++index) {
     EXPECT_LT(nav_x(page_zero[index - 1]), nav_x(page_zero[index]))
         << page_zero[index].toStdString();

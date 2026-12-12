@@ -576,7 +576,7 @@ alcedo_ui_gtest_discover_tests(EditorDetailRegionDisplayTest
   PROPERTIES LABELS "editor_session;editor_render")
 alcedo_register_test_target(EditorDetailRegionDisplayTest ui)
 
-# Detail Inspect card (#1490): the region owner of the card on the production editor path.
+# Detail page (#1490): the region owner of the card on the production editor path.
 add_executable(EditorDetailInspectorTest
     ${ALCEDO_TEST_ROOT}/ui/editor_detail_inspector_test.cpp)
 target_link_libraries(EditorDetailInspectorTest
@@ -2005,7 +2005,7 @@ alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorInspectCardsModelTest ui)
 
-# Detail Inspect card (#1490): the region at 100 % for a pane, the device pixel ratio, the clamp
+# Detail page (#1490): the region at 100 % for a pane, the device pixel ratio, the clamp
 # to the crop, and the pan of the card image.
 add_executable(DetailInspectRegionTest
     ${ALCEDO_TEST_ROOT}/ui/detail_inspect_region_test.cpp

@@ -132,7 +132,7 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   apply_scope_masks();
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
           apply_scope_masks);
-  // The Detail Inspect card (#1490) shows its region in a target of its own through this
+  // The Detail page (#1490) shows its region in a target of its own through this
   // controller; the main view gives the center at which it opens.
   EditorDetailInspector::Dependencies detail_deps;
   detail_deps.registry     = presentation_registry_;
@@ -832,7 +832,7 @@ void EditorSessionController::SyncViewportIdentity() {
   const bool presentation_active =
       target_image_id > 0 &&
       (has_image() || (session_backend_ && session_backend_->pending_presentation_target()));
-  // The Detail Inspect card shows the same image session (#1490).
+  // The Detail page shows the same image session (#1490).
   detail_inspector_->SetImageSession(target_image_id, target_generation, presentation_active);
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
     if (presentation_active) {
@@ -1605,7 +1605,7 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
                   if (interaction != nullptr) {
                     interaction->setDisplayedMaskGeometry(item->presentedMaskGeometry());
                   }
-                  // The Detail Inspect card measures its region in edited pixels (#1490).
+                  // The Detail page measures its region in edited pixels (#1490).
                   const auto& edit = item->presentedMaskGeometry().edit_extent;
                   detail_inspector_->SetEditExtent(QSize(static_cast<int>(edit.width),
                                                          static_cast<int>(edit.height)));
@@ -1671,7 +1671,7 @@ void EditorSessionController::SyncViewportDisplayConfig() {
   if (peak_ok && std::isfinite(peak)) {
     config.peak_luminance = std::clamp(peak, 100.0f, 10000.0f);
   }
-  // The Detail Inspect card shows the same encoding (#1490).
+  // The Detail page shows the same encoding (#1490).
   detail_inspector_->SetDisplayConfig(config);
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
     item->setDisplayConfig(config);
@@ -2463,9 +2463,13 @@ auto EditorSessionController::NormalizeAdjustmentPanel(const QString& panel) -> 
   if (key == QLatin1String("compare") || key == QLatin1String("comparison")) {
     return QStringLiteral("compare");
   }
-  // "detail" is the id of the removed Detail page; stored preferences may still hold it.
-  if (key == QLatin1String("post") || key == QLatin1String("detail")) {
+  if (key == QLatin1String("post")) {
     return QStringLiteral("post");
+  }
+  // The Detail page (#1490). The id was once an earlier Detail page that became Post Processing;
+  // a preference stored then opens this page.
+  if (key == QLatin1String("detail")) {
+    return QStringLiteral("detail");
   }
   return QStringLiteral("tone");
 }

@@ -68,6 +68,8 @@ Item {
           label: qsTr("Tone"), itemObjectName: "editorAdjustmentNav_tone" },
         { key: "look", icon: "qrc:/panel_icons/palette.svg",
           label: qsTr("Look"), itemObjectName: "editorAdjustmentNav_look" },
+        { key: "detail", icon: "qrc:/panel_icons/zoom-scan.svg",
+          label: qsTr("Detail"), itemObjectName: "editorAdjustmentNav_detail" },
         { key: "lut", icon: "qrc:/panel_icons/box.svg",
           label: qsTr("LUT"), itemObjectName: "editorAdjustmentNav_lut" },
         { key: "display", icon: "qrc:/panel_icons/polaroid.svg",
@@ -212,6 +214,7 @@ Item {
     function panelTitle(key) {
         switch (key) {
         case "look": return qsTr("Look")
+        case "detail": return qsTr("Detail")
         case "lut": return qsTr("LUT")
         case "display": return qsTr("Display Transform")
         case "post": return qsTr("Post Processing")
@@ -279,6 +282,8 @@ Item {
                 trackBorderColor: root.colCardBorder
                 idleIconColor: root.colMuted
                 thumbObjectName: "editorAdjustmentNavThumb"
+                // The column width: the eight pages of page 0 fit at the narrowest stack.
+                fitWidth: parent.width
                 items: root.navItems
                 onActivated: key => root.selectPanel(key)
             }
@@ -304,6 +309,7 @@ Item {
                         case "raw": return 6
                         case "masks": return 7
                         case "compare": return 8
+                        case "detail": return 9
                         default: return 0
                         }
                     }
@@ -403,6 +409,16 @@ Item {
                         onSwapRequested: root.comparison.swap()
                         onRetryRequested: root.comparison.retry()
                         onCloseRequested: root.comparison.close()
+                    }
+
+                    // The edited photo at 100 % (#1490); it renders only while this page shows.
+                    EditorDetailPanel {
+                        id: detailPanel
+                        objectName: "editorAdjustmentPanel_detail"
+                        theme: root.theme
+                        editorSession: root.editorSession
+                        controlsEnabled: root.controlsEnabled
+                        panelActive: root.activePanel === "detail" && root.expanded
                     }
                 }
             }

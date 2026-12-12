@@ -155,7 +155,7 @@ void EditorDetailInspector::SetImageSession(qulonglong image_id, qulonglong sess
   if (new_session) {
     image_id_      = image_id;
     session_epoch_ = session_epoch;
-    // A region of the previous photo: the card starts again at the view of the next one, and
+    // A region of the previous photo: the view starts again at the view of the next one, and
     // waits for the edit frame of its first editor frame.
     CloseRegion();
     center_uv_.reset();
@@ -195,7 +195,7 @@ void EditorDetailInspector::Refresh() {
     return;
   }
   if (!center_uv_.has_value()) {
-    // The card opens on the middle of what the main view shows.
+    // The view opens on the middle of what the main view shows.
     std::optional<QPointF> center;
     if (deps_.visible_center) {
       center = deps_.visible_center();
@@ -246,7 +246,7 @@ void EditorDetailInspector::ApplyViewportSession() {
   if (!viewport_ || image_id_ == 0) {
     return;
   }
-  // A new session drops the frames of the previous photo from the card image.
+  // A new session drops the frames of the previous photo from the view image.
   viewport_->setImageIdentity(image_id_);
   viewport_->setSessionEpoch(session_epoch_);
 }

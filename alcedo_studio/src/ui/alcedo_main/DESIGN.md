@@ -926,26 +926,38 @@ gain, and source). The default is Navigator + Histogram with the card area on.
 | Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
 | Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
 | Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
-| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope and Detail wells are square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page is as high as the scrolling column, so at the bottom it fills the panel |
+| Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page is as high as the scrolling column, so at the bottom it fills the panel |
 | Scroll | The cards and the page scroll as one column with an `AlcedoScrollBar`, by the wheel and touch only (a mouse drag keeps the meaning of the card or the page under it). A page list scrolls first |
 | Scroll to Page | A round button, `editorInspectJumpButtonSize`, `spaceLg` above the bottom of the panel and centered: `buttonIdleFillColor` (hover and press fills of the theme), a 1 px white border at 16 percent alpha, `arrow-bar-to-down.svg` in `textColor`. Shown while the cards and a page are both open and more than `editorInspectJumpHideDistance` is left to scroll; it fades in and out. A click scrolls to the bottom with the fold-open motion |
-| Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. While the Detail card shows a region, a dashed box marks it: a 1 px `textColor` dash (3 on, 2 off) inside a 1 px black line at 60 percent alpha (`EditorInspectRegionBox.qml`, shared with the view box). With Locate on, a click centers the Detail region on the point and a drag moves its box; the view stays and the wheel still zooms it. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
-| Detail (`EditorInspectDetailBody.qml`, #1490) | The edited photograph at 100 percent: one edited pixel on one physical screen pixel (the device pixel ratio counts), in an `EditorViewportItem` of its own, centered in a `bgBaseColor` well with a `spaceXs` inset. A photo smaller than the well is shown whole at 100 percent. The region opens at the middle of what the main view shows, stays through edits and node changes, and stops at the crop. A drag of the image moves the photo with the pointer; the arrow keys move it by a tenth of the well, with Shift by half; the main view does not move. Focus: a 1 px `textColor` border on the well. Status text in the middle of the well (`fontSizeCaption`): "Reading image" in `textMutedColor` until the first frame, a render failure in `dangerColor` in place of the image. Header: Locate (`current-location.svg`, ink only: `textColor` while on), then the value "100%" |
+| Navigator (`EditorInspectNavigatorBody.qml`) | The scope's Overview of the whole photograph (512 px on its long edge) at its aspect in a `bgBaseColor` well with a `spaceXs` inset. While the view is zoomed in, a box shows the visible part: a 1 px `textColor` line inside a 1 px black line at 60 percent alpha. In a divider comparison, a 1 px `textColor` line in the box marks the divider. A click centers the view on the point, a drag moves the box, and the wheel zooms about the pointer; with the crop frame shown the card takes no input. While the Detail page shows a region, a dashed box marks it: a 1 px `textColor` dash (3 on, 2 off) inside a 1 px black line at 60 percent alpha (`EditorInspectRegionBox.qml`, shared with the view box). With Locate of the Detail page on, a click centers its region on the point and a drag moves its box; the view stays and the wheel still zooms it. Header value: the zoom readout of the viewport ("FIT" or the true zoom percent) |
 | RGB Parade (`EditorInspectScopeBody.qml`, plot type `rgbParade`) | A scope well: the waveform of R, G, and B side by side, each in a third of the plot, tinted with its `scopeHistogram*Color`. Level lines at 25, 50, and 75 percent in `scopeGridColor`; a 1 px `scopePlotBorderColor` divider between the thirds |
 | Vectorscope (`EditorInspectScopeBody.qml`, plot type `vectorscope`) | A scope well with the largest centered square of the plot: Cb to the right, Cr up, with the luma weights of the display primaries. Each trace cell shows the hue it stands for, its alpha the log density. Graticule: the Cb and Cr axes and the circle of the square in `scopeGridColor`; the skin-tone line (123 degrees from +Cb) and 5 px boxes on the 75 percent targets of R, Y, G, C, B, and M in `scopePlotBorderColor`, each named R, Yl, G, Cy, B, or Mg in `textMutedColor` (data font, `fontSizeMicro`) on its far side from the center, or on its near side when the far side leaves the square. No baseline. Header value: the gain ("1×" or "2×"), a button that toggles it; 2× shows the middle half, and a target outside the square is not drawn |
 
 Rules:
 
-- Each type is on one card only. The types are Navigator, Detail, Histogram, Waveform,
-  RGB Parade, and Vectorscope; a scope type the backend cannot compute is not in the menus.
-- The Detail card renders only while it is on screen: a collapsed or closed card, the card area
-  off, or the panel folded cancel its frames. It shows the editor document in a comparison and
-  has no A/B switch. Another photo clears its image; it opens again at the middle of the view.
+- Each type is on one card only. The types are Navigator, Histogram, Waveform, RGB Parade,
+  and Vectorscope; a type the backend cannot compute is not in the menus.
 - The scope computes the union of the expanded scope cards (one analysis pass). A collapsed or
   closed card computes nothing, and with the card area off or the panel folded the scope stops.
 - In a comparison each side has its own scope tap: side A computes the union of the expanded
   cards that show A (and the Navigator), side B that of the cards that show B. A side that no
   card shows computes nothing; side B then frees its device memory.
+
+### Detail page
+
+The Detail page of the adjustment stack (`EditorDetailPanel.qml`, #1490) follows Look in the
+navbar (`zoom-scan.svg`). Every node kind keeps its selection on it: the page shows the whole
+pipeline, not a node. With eight pages on page 0, the navbar slots (`SlidingIconNav.fitWidth`)
+shrink below `iconButtonHitSizeCompact` when the stack is too narrow for them; the glyph size
+stays.
+
+| Item | Rule |
+| --- | --- |
+| Actual Pixels (`EditorDetailView.qml`) | A `CollapsibleSection`. The edited photograph at 100 percent: one edited pixel on one physical screen pixel (the device pixel ratio counts), in an `EditorViewportItem` of its own, centered in a square `bgBaseColor` well with a `spaceXs` inset. A photo smaller than the well is shown whole at 100 percent. The region opens at the middle of what the main view shows, stays through edits and node changes, and stops at the crop. A drag of the image moves the photo with the pointer; the arrow keys move it by a tenth of the well, with Shift by half; the main view does not move |
+| Focus | A 1 px `textColor` border on the well |
+| Status | Text in the middle of the well (`fontSizeCaption`): "Reading image" in `textMutedColor` until the first frame; a render failure in `dangerColor` on a `bgBaseColor` cover over the last image |
+| Header | Locate (`current-location.svg`, ink only: `textColor` while on): the Navigator moves the region; a dashed box there marks it |
+| Rendering | Only while the page is shown, the stack is expanded, and the section is expanded; otherwise the view is unloaded, its frames are cancelled, and its presentation target goes. The region stays for the next time. Another photo clears the image; the region opens again at the middle of the view |
 
 ### Color probe
 
