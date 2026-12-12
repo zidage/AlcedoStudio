@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/adjustment_transfer_package_builder.hpp"
 
@@ -344,6 +343,19 @@ auto SelectAllTransferableItems(const PipelineDocument& document) -> AdjustmentT
     }
     selection.nodes.push_back(std::move(node));
   }
+  return selection;
+}
+
+auto SelectPresetItems(const PipelineDocument& document) -> AdjustmentTransferSelection {
+  auto selection = SelectAllTransferableItems(document);
+  for (auto& node : selection.nodes) {
+    std::erase_if(node.items, [](const AdjustmentTransferItemSelection& item) {
+      return item.kind == AdjustmentTransferItemKind::Geometry ||
+             item.kind == AdjustmentTransferItemKind::LensCalibration;
+    });
+  }
+  std::erase_if(selection.nodes,
+                [](const AdjustmentTransferNodeSelection& node) { return node.items.empty(); });
   return selection;
 }
 

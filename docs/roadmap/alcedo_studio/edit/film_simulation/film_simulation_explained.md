@@ -33,7 +33,7 @@
 
 ## 1. 一页总览
 
-Film Print 是显示变换（DRT）面板中的一个方法，和 ACES 2.0、OpenDRT 并列。它把场景线性的 AP1 图像当作照到胶片上的光，依次计算：
+Film Print 是显示变换（DRT）面板中的一个方法，和 ALDRT、ACES 2.0 并列。它把场景线性的 AP1 图像当作照到胶片上的光，依次计算：
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ flowchart LR
     E --> I["反转片<br/>看片台"]
     G --> J["Rec. 709 SDR"]
     I --> J
-    H --> K["OpenDRT<br/>（SDR 或 HDR）"]
+    H --> K["ALDRT<br/>（SDR 或 HDR）"]
 ```
 
 ![同一张照片在各阶段的样子](https://github.com/zidage/alcedo-film-lab/raw/main/docs/images/stages.jpg)
@@ -161,7 +161,7 @@ flowchart LR
 - **产品默认调色。** RAW 文档的默认调色是曝光 +1.5 EV、对比度 15、饱和度 1.3，位于胶片之前。从其他方法切换到 Film Print 时，如果饱和度
   仍是导入时的默认值，同一个历史批次把它写成 1.0（实验室 U80），一次撤销同时恢复两者。
 - **入口色域压缩。** 印放和反转片形式在入口使用 ACES Reference Gamut Compression（RGC，把 AP1 之外的颜色压回色域边界，规则
-  `entry_reference_gamut_compression`），与其他 DRT 方法相同。Negative Scan 的入口直接进入 FP1，它的输出之后交给 OpenDRT。
+  `entry_reference_gamut_compression`），与其他 DRT 方法相同。Negative Scan 的入口直接进入 FP1，它的输出之后交给 ALDRT。
 - **后续步骤。** Clarity、Sharpen、Film Grain 在 Film Print 之后运行。选中 Film Print 时，调度跳过原有的 Halation 算子
   （`drt_post_schedule.cpp`），光晕由胶片模型按感光层计算。
 
@@ -441,7 +441,7 @@ B 段采用幂 2 轴的依据：均匀轴在 +5 档附近（染料量趋于零�
 | 3. 反相 | `generic_density_inversion`、`medium_light_cast` | `x = contrast × ((D - D_aim) / γ + δ) + shift` | γ、δ：介质；D_aim：片种 |
 | 4. 正像 | | `E = 0.18 × 10^x` | |
 | 5. 黑点 | `black_at_film_base` | `E' = 0.18 (E - b E_base) / (0.18 - b E_base)`，负值取 0 | 片基 |
-| 6. 显示 | | E' 作为线性 AP1 交给文档的 OpenDRT（0.18 映射为 0.18），可输出 HDR | |
+| 6. 显示 | | E' 作为线性 AP1 交给 ALDRT，使用文档的 ALDRT 值和编码（0.18 映射为 Mid Grey），可输出 HDR | |
 
 - **γ 按介质取一组**（照相：0.562、0.559、0.620；电影：0.478、0.546、0.528），是该介质片种池（照相：Portra 160/400/800、Ektar 100、Gold 200、C200；
   电影：5203、5207、5213、5219）在 18 % 灰处斜率的平均。反相因此是一条直线，**片种的趾部、肩部、交叉和反差全部保留**，它们正是片种的性格。
@@ -486,7 +486,7 @@ B 段采用幂 2 轴的依据：均匀轴在 +5 档附近（染料量趋于零�
   自动颜色。QualityBase 只保存传感器结果和预扫描（`kFilmScanPrescanPort`）；预扫描尺寸固定，不会替换交互帧的高细节结果。参数确定、撤销和重做
   只渲染 QualityBase 和细节补丁，因此细节补丁读取 QualityBase 的预扫描。
 - 选择 Negative Scan 时同时选择 As Shot（`OdtConstrain`），一次撤销恢复两者。
-- Negative Scan 的链：FP1 到 FP5（与印放相同），然后扫描、反相、OpenDRT（`ScanDisplayKernel` 调用 `DrtDisplayPixel`）。
+- Negative Scan 的链：FP1 到 FP5（与印放相同），然后扫描、反相、ALDRT（`ScanDisplayKernel` 调用 `DrtDisplayPixel`）。ALDRT 只有 Vulkan 实现，Metal、OpenCL 和 CUDA 对 Negative Scan 报告 `ALDRT is not implemented on <backend>.`。
 
 ### 4.8 输出 C：反转片与看片台
 
@@ -542,7 +542,7 @@ DrtPostExecutor::Execute -> CudaDrtOps::DispatchFilmPrint -> RecordCudaFilmPrint
   -> DisplayKernel                                    FP6
 ```
 
-Negative Scan 的最后一步是 `ScanDisplayKernel`：读扫描仪表、反相，然后调用 OpenDRT 的 `DrtDisplayPixel`。
+Negative Scan 的最后一步是 `ScanDisplayKernel`：读扫描仪表、反相，然后用 ALDRT 调用 `DrtDisplayPixel`。
 
 ### 5.3 规范结果与视口
 
@@ -603,12 +603,12 @@ Negative Scan 另有两组控件：
 - **Negative Scan：** Auto Color（off、neutral、warm、cool，默认 neutral）、Auto Color Strength（0 到 1，默认 0.5）、Auto Density（0 到 1，默认 0；把整帧的平均水平移向灰的份额）、
   Scan Contrast（0.5 到 1.5，默认 1）、Scan Exposure（±3 档）、Cyan/Magenta/Yellow（±0.3，log10）、Black at Film Base（0 到 1.5，默认 1）。
 - **Scanner：** 三个波段中心（红 600 到 720 nm、绿 500 到 590 nm、蓝 400 到 490 nm）、带宽（10 到 120 nm，默认 40）、扫描仪光源（halogen 或 equal energy）。
-- 另外显示 OpenDRT 的预设和 Color & Encoding 区。
+- 另外显示 ALDRT 区（7 个 ALDRT 滑块，每个是独立的字段）和 Color & Encoding 区。
 
 数据规则：
 
 - 字段位于 DRT 节点的 `params.film_print`，由 `DrtParamsModel` 拥有。方法为 `film_print` 时写出该对象；Negative Scan 的设置只写非默认值，所以旧文档的字节和根 id 保持原样。
-- 选中 Film Print 时写入 Rec. 709、100 nits；印放和反转片输出 Rec. 709 SDR，Negative Scan 使用 OpenDRT 的全部输出设置。
+- 选中 Film Print 时写入 Rec. 709、100 nits；印放和反转片输出 Rec. 709 SDR，Negative Scan 使用 ALDRT 的全部输出设置。
 - 记住的设置（#672）：最后一次确定的 Film Print 写入保存在 QSettings `editor/filmPrint/lastSettings`，从其他方法切换到 Film Print 时应用（一次写入，一个历史条目）。
   已经是 Film Print 的文档保留自己的设置；重置和 `alcedo-cli` 写入使用默认值。
 
@@ -696,7 +696,7 @@ Negative Scan 另有两组控件：
 | **观看光与白点** | 相纸：D50，完美反射体为显示白；拷贝片：D54，透明拷贝为显示白，环境指数 0.89 | 相纸：D50；拷贝片：K75P；以观看光的 xy 为白点转换到输出色域 | 各异 |
 | **显示的色域处理** | 线性 Rec. 709 上的 `rgc_style_display_compression`，然后裁剪 | `compress_rgb`：CAM16-UCS 色度拐点 + 单侧亮度滚降；可选 ACES RGC、OkLCh 等 | 各异 |
 | **锐化** | — | 线性空间 USM（σ 0.7 像素，强度 0.7） | 仅 spektrafilm |
-| **负片扫描与反相** | Negative Scan：虚拟扫描仪（高斯波段 × 卤素灯）读负片密度，扣片基，每种介质一个 γ 的直线反相，可选自动颜色，交给 OpenDRT（可 HDR） | —（`scan_film` 在观看光下直接观看胶片，负片显示为橙色负像） | 仅 Alcedo |
+| **负片扫描与反相** | Negative Scan：虚拟扫描仪（高斯波段 × 卤素灯）读负片密度，扣片基，每种介质一个 γ 的直线反相，可选自动颜色，交给 ALDRT（可 HDR） | —（`scan_film` 在观看光下直接观看胶片，负片显示为橙色负像） | 仅 Alcedo |
 | **反转片** | 去除染料记录 + 看片台（D50、透明片基为白、放大镜眩光与暗环境）；抑制代表层间效应 | `scan_film` 在 D50 下直接观看反转片；反转片有自己的 DIR 矩阵 | 各异 |
 | **黑白胶片** | — | —（schema 中有 `bw` 选项，配置文件和代码路径为空） | — |
 | **创意步骤** | Cine Look (2383)：负片调色 + 影院风格，标为创意 | 曲线变形、高光提升、通道交换等特殊选项 | 各异 |
@@ -714,7 +714,7 @@ Negative Scan 另有两组控件：
    5207 上偏紫（红感层多 +0.164 log10），这是加入 `light_like_spectra` 的原因。两者都是在无穷多条光谱中选一条合理的。
 3. **数值来源。** spektrafilm 的 DIR 矩阵、光扩散和光晕使用手调的默认值，各片种基本共用；本项目的光扩散和抑制强度由每个片种的 MTF 图拟合，印片条件（紫外滤镜、LAD、
    观看光）来自数据手册和标准，其余的值标为推断或取 0。
-4. **输出路径。** spektrafilm 的重点是印放和直接观看胶片；本项目另有 Negative Scan，模拟今天多数人看到的扫描胶片，并把结果交给文档的 OpenDRT，因此可以输出 HDR。
+4. **输出路径。** spektrafilm 的重点是印放和直接观看胶片；本项目另有 Negative Scan，模拟今天多数人看到的扫描胶片，并把结果交给文档的 ALDRT，因此可以输出 HDR。
 5. **spektrafilm 独有的功能。** 胶片模型内随密度变化的粒子颗粒、柔焦滤镜族、曲线变形、自动曝光、Portra 800 推冲配置、锐化和 LUT 导出。spektrafilm 是成熟的独立工具：
    GUI 完整，可以离线导出 LUT 给其他软件使用。
 6. **性能取向。** spektrafilm 是 CPU 上的研究工具，每张 6 MP 约 10 s；本项目面向交互编辑，三个 GPU 后端上整条链在 24 MP 时每次编辑耗时几十毫秒。为此产品采用了实验室

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
@@ -318,8 +317,16 @@ auto BackgroundTaskController::KindToString(BackgroundTaskKind kind) -> QString 
       return QStringLiteral("libraryMarkUpdate");
     case BackgroundTaskKind::ImageDelete:
       return QStringLiteral("imageDelete");
+    case BackgroundTaskKind::MaintenanceScan:
+      return QStringLiteral("maintenanceScan");
+    case BackgroundTaskKind::MaintenanceApply:
+      return QStringLiteral("maintenanceApply");
     case BackgroundTaskKind::AgentControl:
       return QStringLiteral("agentControl");
+    case BackgroundTaskKind::MountScan:
+      return QStringLiteral("mountScan");
+    case BackgroundTaskKind::AiDenoiseSwitch:
+      return QStringLiteral("aiDenoiseSwitch");
   }
   return QStringLiteral("unknown");
 }

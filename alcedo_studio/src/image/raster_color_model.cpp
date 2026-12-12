@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Value operations of RasterColorDescription that need no file parsing: transfer evaluation,
 // the usability check, and the JSON form. Kept apart from the file resolver so that the

@@ -19,6 +19,8 @@ Dialog {
     y: 0
 
     property Item blurSource: null
+    // Main window: a drag on the backdrop around the card moves it.
+    property var windowHost: null
     property var languageOptions: []
     property color primaryAccent: appTheme.accentColor
     property color secondaryAccent: appTheme.accentSecondaryColor
@@ -39,8 +41,13 @@ Dialog {
     property int pendingThemeIndex: appTheme.currentThemeIndex
     property string pendingLanguageCode: languageManager.currentLanguageCode
     property string pendingSemanticImportPreference: appModules.semanticGeneration.importPreference
-    property string pendingAcceleratorBackend: appModules.project.acceleratorBackend
     property string pendingLockedNodeMaskAction: appModules.editorBehavior.lockedNodeMaskAction
+    // Default action of Import Folder: "ask", "import", or "mount" (#1077).
+    property string pendingImportFolderAction: appModules.libraryBehavior.importFolderAction
+    property bool pendingSkipDuplicateImports: appModules.libraryBehavior.skipDuplicateImports
+    // The card that unchecking Ask every time selects: the last card choice of this run, or
+    // Import into Collection when there was none.
+    property string lastImportFolderCard: "import"
     property string pendingLibraryGridLayout: appModules.libraryView.gridLayout
     // User names of the seven color label codes; an empty entry keeps the color name.
     property var pendingColorLabelNames: Array.from(appModules.libraryView.colorLabelUserNames)
@@ -59,9 +66,6 @@ Dialog {
     // first shown (AI Models plan, P6).
     property bool aiModelFeedCheckedThisOpening: false
     readonly property bool canCompleteSettings: appModules.interactionPolicy.canRunSemanticGeneration
-    readonly property bool acceleratorRestartHintVisible:
-        pendingAcceleratorBackend.length > 0
-        && pendingAcceleratorBackend !== appModules.project.acceleratorBackend
 
     signal messageRequested(string message)
     signal semanticGenerationBackgroundRequested()
@@ -119,8 +123,11 @@ Dialog {
         pendingThemeIndex = appTheme.currentThemeIndex
         pendingLanguageCode = languageManager.currentLanguageCode
         pendingSemanticImportPreference = appModules.semanticGeneration.importPreference
-        pendingAcceleratorBackend = appModules.project.acceleratorBackend
         pendingLockedNodeMaskAction = appModules.editorBehavior.lockedNodeMaskAction
+        pendingImportFolderAction = appModules.libraryBehavior.importFolderAction
+        pendingSkipDuplicateImports = appModules.libraryBehavior.skipDuplicateImports
+        if (pendingImportFolderAction !== "ask")
+            lastImportFolderCard = pendingImportFolderAction
         pendingLibraryGridLayout = appModules.libraryView.gridLayout
         pendingColorLabelNames = Array.from(appModules.libraryView.colorLabelUserNames)
         // The stored look, so a value written by another window or by alcedo-cli appears.
@@ -132,16 +139,6 @@ Dialog {
         const names = pendingColorLabelNames.slice()
         names[code] = name
         pendingColorLabelNames = names
-    }
-
-    function acceleratorIndexForValue(value) {
-        const options = appModules.project.acceleratorOptions
-        for (let i = 0; i < options.length; ++i) {
-            if (options[i].value === value) {
-                return i
-            }
-        }
-        return options.length > 0 ? 0 : -1
     }
 
     function languageIndexForCode(code) {
@@ -171,6 +168,17 @@ Dialog {
             }
         }
         return 0
+    }
+
+    // Ask every time checked: no card is selected. Unchecked: the card of the last choice.
+    function setImportFolderAsk(ask) {
+        pendingImportFolderAction = ask ? "ask" : lastImportFolderCard
+    }
+
+    // Selecting a card unchecks Ask every time.
+    function selectImportFolderCard(action) {
+        lastImportFolderCard = action
+        pendingImportFolderAction = action
     }
 
     function libraryGridLayoutIndex(layout) {
@@ -237,6 +245,10 @@ Dialog {
         if (appModules.editorBehavior.lockedNodeMaskAction !== pendingLockedNodeMaskAction) {
             appModules.editorBehavior.setLockedNodeMaskAction(pendingLockedNodeMaskAction)
         }
+        if (appModules.libraryBehavior.importFolderAction !== pendingImportFolderAction) {
+            appModules.libraryBehavior.setImportFolderAction(pendingImportFolderAction)
+        }
+        appModules.libraryBehavior.setSkipDuplicateImports(pendingSkipDuplicateImports)
         if (appModules.libraryView.gridLayout !== pendingLibraryGridLayout) {
             appModules.libraryView.setGridLayout(pendingLibraryGridLayout)
         }
@@ -254,12 +266,6 @@ Dialog {
         }
         if (appModules.semanticGeneration.importPreference !== pendingSemanticImportPreference) {
             appModules.semanticGeneration.SetImportPreference(pendingSemanticImportPreference)
-        }
-        if (appModules.project.acceleratorBackend !== pendingAcceleratorBackend) {
-            if (!appModules.project.SetAcceleratorBackend(pendingAcceleratorBackend)) {
-                messageRequested(appModules.project.serviceMessage)
-                return
-            }
         }
         messageRequested(qsTr("Settings applied"))
         close()
@@ -336,19 +342,6 @@ Dialog {
         }
     }
 
-    QtObject {
-        id: acceleratorComboModel
-        property string label: ""
-        property bool enabled: appModules.project.acceleratorOptions.length > 0
-        readonly property var entries: appModules.project.acceleratorOptions || []
-        property int currentIndex: dialog.acceleratorIndexForValue(dialog.pendingAcceleratorBackend)
-        function selectIndex(index) {
-            const options = entries
-            if (index >= 0 && index < options.length)
-                dialog.pendingAcceleratorBackend = String(options[index].value || "")
-        }
-    }
-
     Overlay.modal: Item {
         anchors.fill: parent
 
@@ -401,6 +394,11 @@ Dialog {
     contentItem: Item {
         implicitWidth: dialog.width
         implicitHeight: dialog.height
+
+        WindowBackdropDragArea {
+            host: dialog.windowHost
+            card: shell
+        }
 
         Rectangle {
             id: shell
@@ -783,9 +781,77 @@ Dialog {
                                 width: defaultBehaviorScroll.availableWidth
                                 spacing: 18
 
+                                // Default action of Import Folder (#1077). The check and cross
+                                // marks of the cards carry the difference; no caption follows.
                                 SettingsSection {
+                                    objectName: "settingsImportSection"
                                     Layout.fillWidth: true
                                     Layout.topMargin: 26
+                                    Layout.leftMargin: 34
+                                    Layout.rightMargin: 34
+                                    Layout.bottomMargin: 26
+                                    title: qsTr("Import")
+                                    textColor: dialog.textColor
+                                    mutedTextColor: dialog.mutedTextColor
+                                    dividerColor: dialog.dividerColor
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 16
+
+                                        Label {
+                                            Layout.preferredWidth: 160
+                                            Layout.alignment: Qt.AlignTop
+                                            Layout.topMargin: 4
+                                            text: qsTr("Import Folder")
+                                            color: dialog.textColor
+                                            font.pixelSize: appTheme.fontSizeTitle
+                                            font.weight: appTheme.fontWeightStrong
+                                            wrapMode: Text.Wrap
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.maximumWidth: 520
+                                            spacing: 8
+
+                                            ThemeCheckBox {
+                                                objectName: "settingsImportFolderAskCheck"
+                                                text: qsTr("Ask every time")
+                                                alwaysPrimaryText: true
+                                                checked: dialog.pendingImportFolderAction === "ask"
+                                                onToggled: function(checked) {
+                                                    dialog.setImportFolderAsk(checked)
+                                                }
+                                            }
+
+                                            ImportFolderChoiceCards {
+                                                objectName: "settingsImportFolderCards"
+                                                Layout.fillWidth: true
+                                                cardObjectNamePrefix: "settingsImportFolderCard"
+                                                selectedAction: dialog.pendingImportFolderAction === "ask"
+                                                                ? ""
+                                                                : dialog.pendingImportFolderAction
+                                                onActionSelected: function(action) {
+                                                    dialog.selectImportFolderCard(action)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ThemeCheckBox {
+                                        objectName: "settingsSkipDuplicateImports"
+                                        text: qsTr("Skip duplicate imports")
+                                        alwaysPrimaryText: true
+                                        checked: dialog.pendingSkipDuplicateImports
+                                        onToggled: function(checked) {
+                                            dialog.pendingSkipDuplicateImports = checked
+                                        }
+                                    }
+                                }
+
+                                SettingsSection {
+                                    Layout.fillWidth: true
                                     Layout.leftMargin: 34
                                     Layout.rightMargin: 34
                                     Layout.bottomMargin: 26
@@ -941,39 +1007,47 @@ Dialog {
                                         Layout.fillWidth: true
                                         spacing: 10
 
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 16
+                                        // Vulkan is the only backend (#1408): the device, its
+                                        // driver, and the start check of this start (#1417).
+                                        Repeater {
+                                            model: [
+                                                { name: "settingsAcceleratorBackend",
+                                                  label: qsTr("Backend"), value: "Vulkan" },
+                                                { name: "settingsAcceleratorDevice",
+                                                  label: qsTr("Device"),
+                                                  value: appModules.project.acceleratorDevice },
+                                                { name: "settingsAcceleratorDriverVersion",
+                                                  label: qsTr("Driver version"),
+                                                  value: appModules.project.acceleratorDriverVersion },
+                                                { name: "settingsAcceleratorStartCheck",
+                                                  label: qsTr("Start check"),
+                                                  value: appModules.project.acceleratorStartCheck }
+                                            ]
 
-                                            Label {
-                                                Layout.preferredWidth: 160
-                                                text: qsTr("Backend")
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeTitle
-                                                font.weight: appTheme.fontWeightStrong
-                                            }
+                                            delegate: RowLayout {
+                                                required property var modelData
 
-                                            AdjustmentCombo {
-                                                id: acceleratorCombo
-                                                objectName: "settingsAcceleratorControl"
-                                                controlObjectName: "settingsAcceleratorCombo"
                                                 Layout.fillWidth: true
-                                                controlHeight: 36
-                                                showResetButton: false
-                                                model: acceleratorComboModel
-                                            }
-                                        }
+                                                spacing: 16
 
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 176
-                                            visible: dialog.acceleratorRestartHintVisible
-                                            text: qsTr("Restart Alcedo yourself to apply this backend change.")
-                                            wrapMode: Text.WordWrap
-                                            color: dialog.mutedTextColor
-                                            font.pixelSize: appTheme.fontSizeBody
-                                            font.weight: appTheme.fontWeightRegular
-                                            lineHeight: 1.25
+                                                Label {
+                                                    Layout.preferredWidth: 160
+                                                    text: modelData.label
+                                                    color: dialog.textColor
+                                                    font.pixelSize: appTheme.fontSizeTitle
+                                                    font.weight: appTheme.fontWeightStrong
+                                                }
+
+                                                Label {
+                                                    objectName: modelData.name
+                                                    Layout.fillWidth: true
+                                                    text: modelData.value
+                                                    elide: Text.ElideRight
+                                                    color: dialog.textColor
+                                                    font.pixelSize: appTheme.fontSizeBody
+                                                    font.weight: appTheme.fontWeightRegular
+                                                }
+                                            }
                                         }
 
                                         Label {
@@ -1040,6 +1114,7 @@ Dialog {
                                 library: appModules.lutLibrary
                                 packageService: appModules.lutPackages
                                 cameraProfiles: appModules.cameraProfiles
+                                presetLibrary: appModules.presetLibrary
                                 textColor: dialog.textColor
                                 mutedTextColor: dialog.mutedTextColor
                                 dividerColor: dialog.dividerColor

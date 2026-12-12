@@ -59,12 +59,7 @@
         <translation>版权所有 © 2026 Yurun Zi</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation>链接</translation>
     </message>
@@ -99,22 +94,7 @@
         <translation>相机色彩矩阵 — AcademySoftwareFoundation/rawtoaces-data</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation>高光重建 — RawTherapee hilite_recon.cc</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation>RCD 去马赛克 — LuisSR/RCD-Demosaicing</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation>OpenDRT — jedypod/open-display-transform</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation>ACES 2.0 — aces-aswf/aces-core</translation>
     </message>
@@ -188,16 +168,12 @@
         <translation>神经网络去马赛克</translation>
     </message>
     <message>
-        <source>Inpaint-opposed highlight reconstruction</source>
-        <translation>Inpaint-opposed 高光重建</translation>
+        <source>Highlight reconstruction</source>
+        <translation>高光重建</translation>
     </message>
     <message>
-        <source>RCD demosaicing</source>
-        <translation>RCD 去马赛克</translation>
-    </message>
-    <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ALDRT display transform</source>
+        <translation>ALDRT 显示变换</translation>
     </message>
     <message>
         <source>ACES 2.0 output transforms</source>
@@ -214,10 +190,6 @@
     <message>
         <source>Lens correction</source>
         <translation>镜头校正</translation>
-    </message>
-    <message>
-        <source>Metadata</source>
-        <translation>元数据</translation>
     </message>
     <message>
         <source>Image IO</source>
@@ -252,8 +224,8 @@
         <translation>许可证</translation>
     </message>
     <message>
-        <source>GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
+        <source>Apache License, Version 2.0</source>
+        <translation>Apache 许可证 2.0 版</translation>
     </message>
     <message>
         <source>GitHub</source>
@@ -364,6 +336,10 @@
 </context>
 <context>
     <name>AdjustmentTransferDialog</name>
+    <message>
+        <source>Save as Preset</source>
+        <translation>存储为预设</translation>
+    </message>
     <message>
         <location filename="../qml/AdjustmentTransferDialog.qml" line="+70"/>
         <source>Other</source>
@@ -1232,6 +1208,326 @@
 <context>
     <name>Alcedo</name>
     <message>
+        <source>The project package changed on disk.</source>
+        <translation>磁盘上的项目包已更改。</translation>
+    </message>
+    <message>
+        <source>Return to the Library and wait for the editor before reopening the project.</source>
+        <translation>请返回图库并等待编辑器完成操作，然后重新打开项目。</translation>
+    </message>
+    <message>
+        <source>GPU kernels are missing</source>
+        <translation>缺少 GPU 内核</translation>
+    </message>
+    <message>
+        <source>The GPU driver cannot compile a kernel</source>
+        <translation>GPU 驱动无法编译内核</translation>
+    </message>
+    <message>
+        <source>The GPU device cannot be started</source>
+        <translation>无法启动 GPU 设备</translation>
+    </message>
+    <message>
+        <source>The GPU device was lost</source>
+        <translation>GPU 设备已丢失</translation>
+    </message>
+    <message>
+        <source>The GPU is out of memory</source>
+        <translation>GPU 显存不足</translation>
+    </message>
+    <message>
+        <source>The computer is out of memory</source>
+        <translation>计算机内存不足</translation>
+    </message>
+    <message>
+        <source>A GPU operation failed</source>
+        <translation>GPU 操作失败</translation>
+    </message>
+    <message>
+        <source>The GPU start check failed</source>
+        <translation>GPU 启动检查失败</translation>
+    </message>
+    <message>
+        <source>Alcedo cannot start a GPU backend.</source>
+        <translation>Alcedo 无法启动 GPU 后端。</translation>
+    </message>
+    <message>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
+    </message>
+    <message>
+        <source>AI Denoise model not installed</source>
+        <translation>未安装 AI 降噪模型</translation>
+    </message>
+    <message>
+        <source>This GPU is too slow for AI Denoise</source>
+        <translation>此 GPU 运行 AI 降噪太慢</translation>
+    </message>
+    <message>
+        <source>AI Denoise failed</source>
+        <translation>AI 降噪失败</translation>
+    </message>
+    <message>
+        <source>AI Denoise does not support this sensor</source>
+        <translation>AI 降噪不支持此传感器</translation>
+    </message>
+    <message>
+        <source>The color profile of this photo cannot be applied</source>
+        <translation>无法应用此照片的色彩配置文件</translation>
+    </message>
+    <message>
+        <source>The mounted folder cannot be reached</source>
+        <translation>无法访问已挂载的文件夹</translation>
+    </message>
+    <message>
+        <source>The folder operation cannot be done</source>
+        <translation>无法执行此文件夹操作</translation>
+    </message>
+    <message>
+        <source>The project storage failed</source>
+        <translation>项目存储失败</translation>
+    </message>
+    <message>
+        <source>The project file cannot be opened</source>
+        <translation>无法打开项目文件</translation>
+    </message>
+    <message>
+        <source>The package list cannot be checked</source>
+        <translation>无法检查包列表</translation>
+    </message>
+    <message>
+        <source>The package cannot be installed</source>
+        <translation>无法安装此包</translation>
+    </message>
+    <message>
+        <source>The package cannot be removed</source>
+        <translation>无法移除此包</translation>
+    </message>
+    <message>
+        <source>The AI runtime cannot start</source>
+        <translation>无法启动 AI 运行时</translation>
+    </message>
+    <message>
+        <source>AI Mask failed</source>
+        <translation>AI 蒙版失败</translation>
+    </message>
+    <message>
+        <source>AI labels cannot be generated</source>
+        <translation>无法生成 AI 标签</translation>
+    </message>
+    <message>
+        <source>The import cannot start</source>
+        <translation>无法开始导入</translation>
+    </message>
+    <message>
+        <source>Some files cannot be imported</source>
+        <translation>部分文件无法导入</translation>
+    </message>
+    <message>
+        <source>The project cannot be saved</source>
+        <translation>无法保存项目</translation>
+    </message>
+    <message>
+        <source>The source file of this photo is missing</source>
+        <translation>此照片的源文件缺失</translation>
+    </message>
+    <message>
+        <source>The photo cannot be exported</source>
+        <translation>无法导出此照片</translation>
+    </message>
+    <message>
+        <source>The output file cannot be written</source>
+        <translation>无法写入输出文件</translation>
+    </message>
+    <message>
+        <source>This photo cannot be rendered</source>
+        <translation>无法渲染此照片</translation>
+    </message>
+    <message>
+        <source>Export Version</source>
+        <translation>导出版本</translation>
+    </message>
+    <message>
+        <source>Alcedo presets (*.alcpreset)</source>
+        <translation>Alcedo 预设 (*.alcpreset)</translation>
+    </message>
+    <message>
+        <source>Paste is unavailable.</source>
+        <translation>粘贴不可用。</translation>
+    </message>
+    <message>
+        <source>The preset library is unavailable.</source>
+        <translation>预设库不可用。</translation>
+    </message>
+    <message>
+        <source>No photo is open.</source>
+        <translation>没有打开的照片。</translation>
+    </message>
+    <message>
+        <source>Source Version identity is invalid.</source>
+        <translation>来源版本的标识无效。</translation>
+    </message>
+    <message>
+        <source>No source Version is loaded.</source>
+        <translation>没有载入来源版本。</translation>
+    </message>
+    <message>
+        <source>No preset file selected.</source>
+        <translation>没有选择预设文件。</translation>
+    </message>
+    <message>
+        <source>The preset is not in the preset folder.</source>
+        <translation>该预设不在预设文件夹中。</translation>
+    </message>
+    <message>
+        <source>The folder cannot be opened: %1</source>
+        <translation>无法打开文件夹：%1</translation>
+    </message>
+    <message>
+        <source>%1 is no longer connected.</source>
+        <translation>%1 已断开连接。</translation>
+    </message>
+    <message>
+        <source>The folder is inside a mounted folder or holds one.</source>
+        <translation>该文件夹位于已挂载的文件夹内，或包含已挂载的文件夹。</translation>
+    </message>
+    <message>
+        <source>The folder cannot be reached.</source>
+        <translation>无法访问该文件夹。</translation>
+    </message>
+    <message>
+        <source>The mounted folder no longer exists.</source>
+        <translation>该挂载文件夹已不存在。</translation>
+    </message>
+    <message>
+        <source>The change could not be stored.</source>
+        <translation>无法保存此更改。</translation>
+    </message>
+    <message>
+        <source>The photo is not missing.</source>
+        <translation>该照片未丢失。</translation>
+    </message>
+    <message>
+        <source>The file is outside the mounted folder.</source>
+        <translation>该文件不在挂载的文件夹内。</translation>
+    </message>
+    <message>
+        <source>The mounted folder does not show this file.</source>
+        <translation>挂载的文件夹不显示此文件。</translation>
+    </message>
+    <message>
+        <source>Another photo uses this file.</source>
+        <translation>另一张照片正在使用此文件。</translation>
+    </message>
+    <message>
+        <source>The file cannot be read.</source>
+        <translation>无法读取该文件。</translation>
+    </message>
+    <message>
+        <source>The collection is not a mounted folder.</source>
+        <translation>该收藏夹不是挂载的文件夹。</translation>
+    </message>
+    <message>
+        <source>Mounted folders are not available until the project is open.</source>
+        <translation>项目打开后才能使用挂载的文件夹。</translation>
+    </message>
+    <message>
+        <source>Cannot change a mounted folder while import is running.</source>
+        <translation>导入进行时无法更改挂载的文件夹。</translation>
+    </message>
+    <message>
+        <source>Folder mounted.</source>
+        <translation>文件夹已挂载。</translation>
+    </message>
+    <message>
+        <source>Folder unmounted.</source>
+        <translation>文件夹已取消挂载。</translation>
+    </message>
+    <message>
+        <source>Folder located.</source>
+        <translation>已重新定位文件夹。</translation>
+    </message>
+    <message>
+        <source>Removed %1 missing photos.</source>
+        <translation>已移除 %1 张丢失的照片。</translation>
+    </message>
+    <message>
+        <source>Photo located.</source>
+        <translation>已重新定位照片。</translation>
+    </message>
+    <message>
+        <source>Reading the folder</source>
+        <translation>正在读取文件夹</translation>
+    </message>
+    <message>
+        <source>Importing %1 of %2 new photos</source>
+        <translation>正在导入新照片 %1/%2</translation>
+    </message>
+    <message>
+        <source>%1 new</source>
+        <translation>新增 %1</translation>
+    </message>
+    <message>
+        <source>%1 moved</source>
+        <translation>移动 %1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>修改 %1</translation>
+    </message>
+    <message>
+        <source>%1 missing</source>
+        <translation>缺失 %1</translation>
+    </message>
+    <message>
+        <source>%1 returned</source>
+        <translation>找回 %1</translation>
+    </message>
+    <message>
+        <source>%1 not imported</source>
+        <translation>%1 张未导入</translation>
+    </message>
+    <message>
+        <source>No changes</source>
+        <translation>无变化</translation>
+    </message>
+    <message>
+        <source>, </source>
+        <translation>，</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <source>The changes could not be stored.</source>
+        <translation>无法保存这些变化。</translation>
+    </message>
+    <message>
+        <source>The project could not be saved.</source>
+        <translation>无法保存项目。</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>%1 file(s) are already in a mounted folder and will not be imported this time.</source>
+        <translation>%1 个文件已在挂载的文件夹中，本次不会导入。</translation>
+    </message>
+    <message>
+        <source>A mounted folder is being scanned. Please try again.</source>
+        <translation>正在扫描挂载文件夹，请稍后再试。</translation>
+    </message>
+    <message>
         <source>The collection is no longer in the library.</source>
         <translation>该影集已不在图库中。</translation>
     </message>
@@ -1346,6 +1642,18 @@
         <translation>CPU</translation>
     </message>
     <message>
+        <source>Not run at this start</source>
+        <translation>本次启动未运行</translation>
+    </message>
+    <message>
+        <source>Passed for this driver and Alcedo version</source>
+        <translation>已通过（此驱动与 Alcedo 版本）</translation>
+    </message>
+    <message>
+        <source>Passed at this start</source>
+        <translation>本次启动已通过</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>Auto</source>
         <translation>自动</translation>
@@ -1386,6 +1694,34 @@ Alcedo will use %1 instead.</source>
         <translation>本机未检测到 NVIDIA 显卡，因此不支持 CUDA 加速。
 
 Alcedo 将改用 %1。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>CUDA (Deprecated)</source>
+        <translation>CUDA（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OpenCL (Deprecated)</source>
+        <translation>OpenCL（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Metal (Deprecated)</source>
+        <translation>Metal（即将弃用）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vulkan cannot start on this computer.
+
+%1
+
+Alcedo uses %2 instead.</source>
+        <translation>本机无法启动 Vulkan。
+
+%1
+
+Alcedo 改用 %2。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1667,12 +2003,12 @@ Alcedo 将改用 %1。</translation>
         <translation>正在将 %1 张导入的照片保存到图库…</translation>
     </message>
     <message>
-        <source>Import complete: %1 imported, %2 not selected, %3 unsupported, %4 failed</source>
-        <translation>导入完成：已导入 %1 张，未选择类型 %2 个，不受支持 %3 个，失败 %4 个</translation>
+        <source>Import complete: %1 imported, %2 duplicates skipped, %3 not selected, %4 unsupported, %5 failed</source>
+        <translation>导入完成：已导入 %1 张，跳过重复项 %2 个，未选择类型 %3 个，不受支持 %4 个，失败 %5 个</translation>
     </message>
     <message>
-        <source>Import canceled: %1 imported, %2 not read, %3 not selected, %4 unsupported, %5 failed</source>
-        <translation>导入已取消：已导入 %1 张，未读取 %2 个，未选择类型 %3 个，不受支持 %4 个，失败 %5 个</translation>
+        <source>Import canceled: %1 imported, %2 duplicates skipped, %3 not read, %4 not selected, %5 unsupported, %6 failed</source>
+        <translation>导入已取消：已导入 %1 张，跳过重复项 %2 个，未读取 %3 个，未选择类型 %4 个，不受支持 %5 个，失败 %6 个</translation>
     </message>
     <message>
         <source>Cancelling import...</source>
@@ -1878,6 +2214,54 @@ Alcedo 将改用 %1。</translation>
         <source>Activate an AI model in Settings before generating labels.</source>
         <translation>请先在设置中激活 AI 模型，再生成标签。</translation>
     </message>
+    <message>
+        <source>AI Denoise is already being changed.</source>
+        <translation>AI 降噪正在更改中。</translation>
+    </message>
+    <message>
+        <source>AI Denoise is being changed.</source>
+        <translation>正在更改 AI 降噪。</translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
+        <translation>关闭 AI 降噪</translation>
+    </message>
+    <message>
+        <source>No valid image was selected.</source>
+        <translation>未选择有效的图像。</translation>
+    </message>
+    <message>
+        <source>Pipeline service is unavailable.</source>
+        <translation>管线服务不可用。</translation>
+    </message>
+    <message>
+        <source>The editor did not accept the change.</source>
+        <translation>编辑器未接受此更改。</translation>
+    </message>
+    <message>
+        <source>AI Denoise could not be turned off: %1</source>
+        <translation>无法关闭 AI 降噪：%1</translation>
+    </message>
+    <message>
+        <source>Scanning folder...</source>
+        <translation>正在扫描文件夹…</translation>
+    </message>
+    <message>
+        <source>The folder could not be read.</source>
+        <translation>无法读取该文件夹。</translation>
+    </message>
+    <message>
+        <source>No files found in this folder.</source>
+        <translation>此文件夹中没有文件。</translation>
+    </message>
+    <message>
+        <source>The project changed, so the folder was not imported.</source>
+        <translation>项目已切换，因此未导入该文件夹。</translation>
+    </message>
 </context>
 <context>
     <name>AgentSessionCard</name>
@@ -1924,6 +2308,22 @@ Alcedo 将改用 %1。</translation>
 </context>
 <context>
     <name>AppDialogs</name>
+    <message>
+        <source>Apply Preset...</source>
+        <translation>应用预设...</translation>
+    </message>
+    <message>
+        <source>Preset saved.</source>
+        <translation>预设已存储。</translation>
+    </message>
+    <message>
+        <source>Locate Photo...</source>
+        <translation>定位照片...</translation>
+    </message>
+    <message>
+        <source>Locate Photo</source>
+        <translation>定位照片</translation>
+    </message>
     <message>
         <location filename="../qml/AppDialogs.qml" line="+39"/>
         <source>Select Images</source>
@@ -1991,6 +2391,10 @@ Alcedo 将改用 %1。</translation>
 </context>
 <context>
     <name>BackgroundTaskBar</name>
+    <message>
+        <source>Folder Scan</source>
+        <translation>文件夹扫描</translation>
+    </message>
     <message>
         <location filename="../qml/BackgroundTaskBar.qml" line="+65"/>
         <source>AI Analysis</source>
@@ -2067,9 +2471,17 @@ Alcedo 将改用 %1。</translation>
         <source>Ratings</source>
         <translation>评分</translation>
     </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
+    </message>
 </context>
 <context>
     <name>BackgroundTasksDialog</name>
+    <message>
+        <source>Folder Scan</source>
+        <translation>文件夹扫描</translation>
+    </message>
     <message>
         <location filename="../qml/BackgroundTasksDialog.qml" line="+80"/>
         <source>Failed</source>
@@ -2200,8 +2612,20 @@ Alcedo 将改用 %1。</translation>
         <translation>其他任务</translation>
     </message>
     <message>
+        <source>Project Maintenance</source>
+        <translation>项目维护</translation>
+    </message>
+    <message>
+        <source>%1 working</source>
+        <translation>%1 个任务正在进行</translation>
+    </message>
+    <message>
         <source>Ratings</source>
         <translation>评分</translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
     </message>
 </context>
 <context>
@@ -2218,6 +2642,225 @@ Alcedo 将改用 %1。</translation>
     <message>
         <source>The folder of the DCP camera profiles that the editor lists for each camera.</source>
         <translation>存放 DCP 相机配置文件的文件夹。编辑器按相机列出其中的配置文件。</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>重新扫描</translation>
+    </message>
+</context>
+<context>
+    <name>ApplyPresetDialog</name>
+    <message>
+        <source>The preset cannot be applied</source>
+        <translation>无法应用预设</translation>
+    </message>
+    <message>
+        <source>Apply Preset</source>
+        <translation>应用预设</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Open File...</source>
+        <translation>打开文件...</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Apply Preset File</source>
+        <translation>应用预设文件</translation>
+    </message>
+    <message>
+        <source>Alcedo presets (*.alcpreset)</source>
+        <translation>Alcedo 预设 (*.alcpreset)</translation>
+    </message>
+    <message>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeMarkers</name>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+</context>
+<context>
+    <name>EditorColorProbeReadout</name>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Color sample under the pointer</source>
+        <translation>指针处的取色点</translation>
+    </message>
+    <message>
+        <source>Color sample %1</source>
+        <translation>取色点 %1</translation>
+    </message>
+    <message>
+        <source>Remove Color Sample %1</source>
+        <translation>移除取色点 %1</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <source>Clear pins</source>
+        <translation>清除固定点</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>关闭取色</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>开启取色</translation>
+    </message>
+</context>
+<context>
+    <name>EditorPresetsSection</name>
+    <message>
+        <source>Drag here to save as a preset</source>
+        <translation>拖到这里，存储为预设</translation>
+    </message>
+    <message>
+        <source>Release to save as a preset</source>
+        <translation>松开即存储为预设</translation>
+    </message>
+    <message>
+        <source>The preset operation failed</source>
+        <translation>预设操作失败</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <source>Add Preset...</source>
+        <translation>添加预设...</translation>
+    </message>
+    <message>
+        <source>Preset actions</source>
+        <translation>预设操作</translation>
+    </message>
+    <message>
+        <source>Apply Preset File...</source>
+        <translation>应用预设文件...</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>显示文件夹</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Show in Folder</source>
+        <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Add Preset</source>
+        <translation>添加预设</translation>
+    </message>
+    <message>
+        <source>Alcedo presets (*.alcpreset)</source>
+        <translation>Alcedo 预设 (*.alcpreset)</translation>
+    </message>
+    <message>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Apply Preset File</source>
+        <translation>应用预设文件</translation>
+    </message>
+</context>
+<context>
+    <name>PresetBrowser</name>
+    <message>
+        <source>Presets</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <source>No presets</source>
+        <translation>没有预设</translation>
+    </message>
+    <message>
+        <source>Search Presets</source>
+        <translation>搜索预设</translation>
+    </message>
+    <message>
+        <source>No presets match</source>
+        <translation>没有匹配的预设</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserSearchField</name>
+    <message>
+        <source>Clear search</source>
+        <translation>清除搜索</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserViewModeToggle</name>
+    <message>
+        <source>Grid view</source>
+        <translation>网格视图</translation>
+    </message>
+    <message>
+        <source>List view</source>
+        <translation>列表视图</translation>
+    </message>
+</context>
+<context>
+    <name>PresetTile</name>
+    <message>
+        <source>Rename Preset</source>
+        <translation>重命名预设</translation>
+    </message>
+</context>
+<context>
+    <name>PresetSettingsSection</name>
+    <message>
+        <source>Choose the preset folder</source>
+        <translation>选择预设文件夹</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>预设</translation>
     </message>
     <message>
         <source>Browse…</source>
@@ -2380,7 +3023,78 @@ Alcedo 将改用 %1。</translation>
     </message>
 </context>
 <context>
+    <name>CollectionsRail</name>
+    <message>
+        <source>Search</source>
+        <translation>搜索</translation>
+    </message>
+    <message>
+        <source>Background Tasks</source>
+        <translation>后台任务</translation>
+    </message>
+    <message>
+        <source>All Photos</source>
+        <translation>全部图片</translation>
+    </message>
+    <message>
+        <source>Collections</source>
+        <translation>影集</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+</context>
+<context>
     <name>CollectionsPanel</name>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>Import Images...</source>
+        <translation>导入图像...</translation>
+    </message>
+    <message>
+        <source>Import Folder...</source>
+        <translation>导入文件夹...</translation>
+    </message>
+    <message>
+        <source>Mount Folder</source>
+        <translation>挂载文件夹</translation>
+    </message>
+    <message>
+        <source>Synchronize</source>
+        <translation>同步</translation>
+    </message>
+    <message>
+        <source>Locate Folder...</source>
+        <translation>定位文件夹...</translation>
+    </message>
+    <message>
+        <source>Locate Folder</source>
+        <translation>定位文件夹</translation>
+    </message>
+    <message>
+        <source>Show in File Manager</source>
+        <translation>在文件管理器中显示</translation>
+    </message>
+    <message>
+        <source>Remove Missing Photos</source>
+        <translation>移除丢失的照片</translation>
+    </message>
+    <message>
+        <source>Unmount</source>
+        <translation>取消挂载</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <source>Remove %1 missing photos of &quot;%2&quot; from the project? Their edit history and Versions are removed.</source>
+        <translation>从项目中移除“%2”的 %1 张丢失的照片？它们的编辑历史和版本将被移除。</translation>
+    </message>
     <message>
         <location filename="../qml/CollectionsPanel.qml" line="+22"/>
         <source>Search</source>
@@ -2438,8 +3152,8 @@ Alcedo 将改用 %1。</translation>
     </message>
     <message>
         <location line="+22"/>
-        <source>Import From Folder</source>
-        <translation>从文件夹导入</translation>
+        <source>Import Folder</source>
+        <translation>导入文件夹</translation>
     </message>
     <message>
         <location line="+49"/>
@@ -2448,7 +3162,7 @@ Alcedo 将改用 %1。</translation>
     </message>
     <message>
         <location line="+39"/>
-        <source>全部图片</source>
+        <source>All Photos</source>
         <translation>全部图片</translation>
     </message>
     <message>
@@ -2470,6 +3184,38 @@ Alcedo 将改用 %1。</translation>
     <message>
         <source>Rename</source>
         <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>项目维护</translation>
+    </message>
+    <message>
+        <source>Review duplicate and invalid project entries</source>
+        <translation>检查重复和无效的项目条目</translation>
+    </message>
+    <message>
+        <source>Open a project to use Project Maintenance</source>
+        <translation>请打开项目以使用项目维护</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>资料库</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>磁盘</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Import...</source>
+        <translation>导入...</translation>
+    </message>
+    <message>
+        <source>Mount...</source>
+        <translation>挂载...</translation>
     </message>
 </context>
 <context>
@@ -3179,6 +3925,14 @@ Original source files on disk will be kept.</source>
         <translation>伽马 2.6</translation>
     </message>
     <message>
+        <source>Gamma 1.8</source>
+        <translation>伽马 1.8</translation>
+    </message>
+    <message>
+        <source>Linear</source>
+        <translation>线性</translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>HLG</source>
         <translation>HLG</translation>
@@ -3194,11 +3948,6 @@ Original source files on disk will be kept.</source>
         <location line="+108"/>
         <source>ACES 2.0</source>
         <translation>ACES 2.0</translation>
-    </message>
-    <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -3488,8 +4237,8 @@ Original source files on disk will be kept.</source>
         <translation>画幅</translation>
     </message>
     <message>
-        <source>The display transform changes the scene-linear image into the image on the display. ACES 2.0 and OpenDRT map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
-        <translation>显示变换把场景线性的图像变成显示器上的图像。ACES 2.0 和 OpenDRT 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
+        <source>The display transform changes the scene-linear image into the image on the display. ALDRT and ACES 2.0 map the tones and colors to an SDR or HDR display. Film Print simulates film from its spectral data: the scene exposes a film, and the film is printed on a print material, scanned (Negative Scan), or viewed on a light table (reversal film).</source>
+        <translation>显示变换把场景线性的图像变成显示器上的图像。ALDRT 和 ACES 2.0 把色调和颜色映射到 SDR 或 HDR 显示。Film Print 用胶片的光谱数据模拟胶片：场景曝光到胶片上，胶片再印放到印片材料上、被扫描（负片扫描），或者放在看片台上观看（反转片）。</translation>
     </message>
     <message>
         <source>The film that records the scene. Its spectral sensitivity, characteristic curves, dyes, sharpness, and grain come from the published data of the film. A negative film makes a print or a scan; a reversal (slide) film shows on a light table.</source>
@@ -3504,8 +4253,8 @@ Original source files on disk will be kept.</source>
         <translation>胶片的颗粒，位于负片的染料中。100 % 是该胶片技术手册中的颗粒度。选择 Film Print 方法时颗粒打开为 100 %；选择其他方法时颗粒设为 0。</translation>
     </message>
     <message>
-        <source>The material that makes the positive image from the negative. A paper gives a print under D50 viewing light; a cinema print stock gives a projection in a dark theater. Both give Rec. 709 SDR. Negative Scan scans and inverts the negative, and OpenDRT shows the scan in SDR or HDR.</source>
-        <translation>从负片得到正像的材料。相纸在 D50 观看光下成为照片；电影拷贝片在暗的影院中放映。两者输出 Rec. 709 SDR。负片扫描把负片扫描并反相，再由 OpenDRT 以 SDR 或 HDR 显示扫描结果。</translation>
+        <source>The material that makes the positive image from the negative. A paper gives a print under D50 viewing light; a cinema print stock gives a projection in a dark theater. Both give Rec. 709 SDR. Negative Scan scans and inverts the negative, and ALDRT shows the scan in SDR or HDR.</source>
+        <translation>从负片得到正像的材料。相纸在 D50 观看光下成为照片；电影拷贝片在暗的影院中放映。两者输出 Rec. 709 SDR。负片扫描把负片扫描并反相，再由 ALDRT 以 SDR 或 HDR 显示扫描结果。</translation>
     </message>
     <message>
         <source>The light on the scene when the film is exposed. As Shot uses the color temperature of the RAW white balance. Reference uses the light that the film is balanced for. Another light gives the color cast of real film: a tungsten film turns cool in daylight, and a daylight film turns warm in tungsten light. The print timing or the scan settings set how much of the cast stays.</source>
@@ -3536,12 +4285,40 @@ Original source files on disk will be kept.</source>
         <translation>虚拟扫描仪的波段：红、绿、蓝通道的中心波长，一个带宽，以及扫描仪光源。默认值是一台理想扫描仪。修改后重新构建扫描仪表。</translation>
     </message>
     <message>
-        <source>The scan gives linear AP1 with 18 % gray at 0.18. OpenDRT shows it with these settings, which are the settings of method OpenDRT.</source>
-        <translation>扫描结果是线性 AP1，18 % 灰位于 0.18。OpenDRT 用这些设置显示它，这些设置就是 OpenDRT 方法的设置。</translation>
-    </message>
-    <message>
         <source>The color space, the transfer function (EOTF), and the peak luminance of the output. A print and a slide give Rec. 709 SDR, so Film Print shows this section only with Negative Scan.</source>
         <translation>输出的色域、传递函数（EOTF）和峰值亮度。照片和幻灯片输出 Rec. 709 SDR，所以 Film Print 只在负片扫描时显示这一节。</translation>
+    </message>
+    <message>
+        <source>ALDRT</source>
+        <translation>ALDRT</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>对比度</translation>
+    </message>
+    <message>
+        <source>Mid Grey</source>
+        <translation>中灰</translation>
+    </message>
+    <message>
+        <source>Purity</source>
+        <translation>纯度</translation>
+    </message>
+    <message>
+        <source>Highlight Roll-off</source>
+        <translation>高光滚降</translation>
+    </message>
+    <message>
+        <source>Dye Coupling</source>
+        <translation>染料耦合</translation>
+    </message>
+    <message>
+        <source>Hue Flow</source>
+        <translation>色相流</translation>
+    </message>
+    <message>
+        <source>Gamut Hue Flow</source>
+        <translation>色域色相流</translation>
     </message>
 </context>
 <context>
@@ -3659,6 +4436,10 @@ Original source files on disk will be kept.</source>
     <message>
         <source>Current image, not in this list</source>
         <translation>当前图像，不在此列表中</translation>
+    </message>
+    <message>
+        <source>Clear rating</source>
+        <translation>清除评分</translation>
     </message>
 </context>
 <context>
@@ -3906,9 +4687,49 @@ Original source files on disk will be kept.</source>
         <translation>选择性色彩</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Target Hue: %1°</source>
-        <translation>目标色相：%1°</translation>
+        <location line="+12"/>
+        <source>HSL Eyedropper</source>
+        <translation>HSL 吸管</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>红色</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>橙色</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>绿色</translation>
+    </message>
+    <message>
+        <source>Aqua</source>
+        <translation>浅绿色</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>蓝色</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>紫色</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>洋红色</translation>
+    </message>
+    <message>
+        <source>%1°</source>
+        <translation>%1°</translation>
+    </message>
+    <message>
+        <source>Hue map</source>
+        <translation>色相图</translation>
     </message>
     <message>
         <location line="+31"/>
@@ -3979,6 +4800,17 @@ Original source files on disk will be kept.</source>
         <location line="+12"/>
         <source>Reset wheels</source>
         <translation>重置色轮</translation>
+    </message>
+</context>
+<context>
+    <name>EditorHlsHueMap</name>
+    <message>
+        <source>In</source>
+        <translation>输入</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>输出</translation>
     </message>
 </context>
 <context>
@@ -4857,6 +5689,126 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
+    <name>EditorRenderProgress</name>
+    <message>
+        <source>Reading RAW</source>
+        <translation>读取 RAW</translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
+    </message>
+    <message>
+        <source>Developing</source>
+        <translation>显影</translation>
+    </message>
+    <message>
+        <source>%1 / %2 tiles</source>
+        <translation>%1 / %2 块</translation>
+    </message>
+    <message>
+        <source>Sensor</source>
+        <translation>传感器</translation>
+    </message>
+    <message>
+        <source>Lens and geometry</source>
+        <translation>镜头与几何</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>色彩</translation>
+    </message>
+    <message>
+        <source>Color Grade %1 of %2</source>
+        <translation>调色 %1 / %2</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>显示</translation>
+    </message>
+</context>
+<context>
+    <name>EditorAiDenoiseErrorCard</name>
+    <message>
+        <source>Manage</source>
+        <translation>管理</translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
+        <translation>关闭 AI 降噪</translation>
+    </message>
+    <message>
+        <source>The model file is not in the AI model folder.</source>
+        <translation>AI 模型文件夹中没有该模型文件。</translation>
+    </message>
+    <message>
+        <source>This photo would take too long on this GPU.</source>
+        <translation>此照片在此 GPU 上耗时过长。</translation>
+    </message>
+    <message>
+        <source>AI Denoise supports Bayer RAW photos only.</source>
+        <translation>AI 降噪仅支持 Bayer RAW 照片。</translation>
+    </message>
+    <message>
+        <source>The model stopped while processing this photo.</source>
+        <translation>模型处理此照片时出错。</translation>
+    </message>
+</context>
+<context>
+    <name>BackendErrorDialog</name>
+    <message>
+        <source>Hide Details</source>
+        <translation>隐藏详细信息</translation>
+    </message>
+    <message>
+        <source>Show Details</source>
+        <translation>显示详细信息</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+    <message>
+        <source>Copy Details</source>
+        <translation>复制详细信息</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
+    <message>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
+    </message>
+</context>
+<context>
+    <name>ViewportRenderAlert</name>
+    <message>
+        <source>Hide Details</source>
+        <translation>隐藏详细信息</translation>
+    </message>
+    <message>
+        <source>Show Details</source>
+        <translation>显示详细信息</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>已复制</translation>
+    </message>
+</context>
+<context>
     <name>EditorRawDecodePanel</name>
     <message>
         <location filename="../qml/EditorRawDecodePanel.qml" line="+35"/>
@@ -4865,13 +5817,13 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
     <message>
         <location line="+1"/>
-        <source>Neural Engine</source>
-        <translation>神经引擎</translation>
+        <source>Neural</source>
+        <translation>神经网络</translation>
     </message>
     <message>
         <location line="-2"/>
-        <source>Default</source>
-        <translation>默认</translation>
+        <source>Auto</source>
+        <translation>自动</translation>
     </message>
     <message>
         <location line="+321"/>
@@ -5014,6 +5966,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <source>Display referred</source>
         <translation>显示参考</translation>
     </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
+    </message>
+    <message>
+        <source>Not supported for X-Trans sensors</source>
+        <translation>不支持 X-Trans 传感器</translation>
+    </message>
+    <message>
+        <source>Not supported for this sensor</source>
+        <translation>不支持此传感器</translation>
+    </message>
 </context>
 <context>
     <name>EditorSaveRecoveryBar</name>
@@ -5044,26 +6008,107 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
-    <name>EditorScopePanel</name>
+    <name>EditorInspectNavigatorBody</name>
     <message>
-        <location filename="../qml/EditorScopePanel.qml" line="+84"/>
-        <source>Show histogram</source>
-        <translation>显示直方图</translation>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Show waveform</source>
-        <translation>显示波形图</translation>
+        <source>Select an image to navigate</source>
+        <translation>选择图像以导航</translation>
     </message>
+</context>
+<context>
+    <name>EditorInspectScopeBody</name>
     <message>
-        <location line="+58"/>
         <source>Reading display scope</source>
         <translation>正在读取显示示波器</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Select an image to view scopes</source>
         <translation>选择图像以查看示波器</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCard</name>
+    <message>
+        <source>Move Card</source>
+        <translation>移动卡片</translation>
+    </message>
+    <message>
+        <source>Card Type</source>
+        <translation>卡片类型</translation>
+    </message>
+    <message>
+        <source>Expand Card</source>
+        <translation>展开卡片</translation>
+    </message>
+    <message>
+        <source>Collapse Card</source>
+        <translation>折叠卡片</translation>
+    </message>
+    <message>
+        <source>Close Card</source>
+        <translation>关闭卡片</translation>
+    </message>
+    <message>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
+    <message>
+        <source>A</source>
+        <translation>A</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Comparison Side</source>
+        <translation>对比侧</translation>
+    </message>
+</context>
+<context>
+    <name>EditorInspectCards</name>
+    <message>
+        <source>Navigator</source>
+        <translation>导航器</translation>
+    </message>
+    <message>
+        <source>Histogram</source>
+        <translation>直方图</translation>
+    </message>
+    <message>
+        <source>Waveform</source>
+        <translation>波形图</translation>
+    </message>
+    <message>
+        <source>RGB Parade</source>
+        <translation>RGB 分量图</translation>
+    </message>
+    <message>
+        <source>Vectorscope</source>
+        <translation>矢量示波器</translation>
+    </message>
+    <message>
+        <source>Add Card</source>
+        <translation>添加卡片</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>FIT</source>
+        <translation>适合</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
     </message>
 </context>
 <context>
@@ -5288,16 +6333,33 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <source>Compare Versions</source>
         <translation>对比版本</translation>
     </message>
+    <message>
+        <source>Drag here to apply this preset</source>
+        <translation>拖到这里，使用该预设</translation>
+    </message>
+    <message>
+        <source>Release to apply this preset</source>
+        <translation>松开即使用该预设</translation>
+    </message>
+    <message>
+        <source>Export Version...</source>
+        <translation>导出版本…</translation>
+    </message>
 </context>
 <context>
     <name>EditorWhiteBalanceSection</name>
     <message>
-        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+45"/>
+        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+80"/>
         <source>White Balance</source>
         <translation>白平衡</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+18"/>
+        <source>White Balance Eyedropper</source>
+        <translation>白平衡吸管</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>As Shot</source>
         <translation>按拍摄参数</translation>
     </message>
@@ -5407,6 +6469,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <location filename="../qml/EditorWorkspaceRail.qml" line="+38"/>
         <source>Resolve the editor save first</source>
         <translation>请先处理编辑器保存</translation>
+    </message>
+    <message>
+        <source>Inspect</source>
+        <translation>检视</translation>
+    </message>
+    <message>
+        <source>Hide Inspect Cards</source>
+        <translation>隐藏检视卡片</translation>
+    </message>
+    <message>
+        <source>Show Inspect Cards</source>
+        <translation>显示检视卡片</translation>
     </message>
     <message>
         <location line="+195"/>
@@ -5608,11 +6682,16 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
     <message>
         <location line="+2"/>
+        <source>Missing</source>
+        <translation>文件缺失</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Queued</source>
         <translation>已排队</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+149"/>
         <source>Quality</source>
         <translation>质量</translation>
     </message>
@@ -5805,6 +6884,14 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Max edge (px)</source>
         <translation>最长边（像素）</translation>
+    </message>
+    <message>
+        <source>Manage</source>
+        <translation>管理</translation>
+    </message>
+    <message>
+        <source>Turn Off AI Denoise</source>
+        <translation>关闭 AI 降噪</translation>
     </message>
 </context>
 <context>
@@ -6027,8 +7114,8 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
     <message>
         <location filename="../qml/FolderImportConfirmDialog.qml" line="+84"/>
-        <source>Import From Folder</source>
-        <translation>从文件夹导入</translation>
+        <source>Import Folder</source>
+        <translation>导入文件夹</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -6169,7 +7256,7 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>筛选影集</translation>
     </message>
     <message>
-        <source>全部图片</source>
+        <source>All Photos</source>
         <translation>全部图片</translation>
     </message>
     <message>
@@ -6179,6 +7266,14 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>No matching collections</source>
         <translation>没有匹配的影集</translation>
+    </message>
+    <message>
+        <source>L</source>
+        <translation>i</translation>
+    </message>
+    <message>
+        <source>资</source>
+        <translation>料</translation>
     </message>
 </context>
 <context>
@@ -6263,6 +7358,37 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <location line="+17"/>
         <source>AI Rating</source>
         <translation>AI 评分</translation>
+    </message>
+</context>
+<context>
+    <name>ImportFolderChoiceCard</name>
+    <message>
+        <source>Import into Collection</source>
+        <translation>导入到影集</translation>
+    </message>
+    <message>
+        <source>Mount Folder</source>
+        <translation>挂载文件夹</translation>
+    </message>
+    <message>
+        <source>Arrange freely</source>
+        <translation>自由整理</translation>
+    </message>
+    <message>
+        <source>Sync folder structure</source>
+        <translation>同步文件夹结构</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>磁盘</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>资料库</translation>
+    </message>
+    <message>
+        <source>Collection</source>
+        <translation>影集</translation>
     </message>
 </context>
 <context>
@@ -6539,7 +7665,26 @@ Refresh the library afterwards; they are listed under the User category. Import 
     </message>
 </context>
 <context>
+    <name>LibraryFolderSection</name>
+    <message>
+        <source>Offline</source>
+        <translation>离线</translation>
+    </message>
+    <message>
+        <source>Folders</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Show folder %1</source>
+        <translation>显示文件夹 %1</translation>
+    </message>
+</context>
+<context>
     <name>LibraryWorkspace</name>
+    <message>
+        <source>All Photos</source>
+        <translation>全部图片</translation>
+    </message>
     <message>
         <source>Import to %1</source>
         <translation>导入到 %1</translation>
@@ -6605,6 +7750,14 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Show larger photos</source>
         <translation>显示更大的照片</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>资料库</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>磁盘</translation>
     </message>
 </context>
 <context>
@@ -6883,11 +8036,6 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>The package check failed: %1</source>
-        <translation>包检查失败：%1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Package list checked. Downloads start only when you choose one.</source>
         <translation>包列表已检查。只有在你选择某个包后才会开始下载。</translation>
     </message>
@@ -7058,6 +8206,14 @@ Create a new layer above it and draw the Mask there?</source>
         <source>Could not save edits. Resolve the save error, then quit again.</source>
         <translation>无法保存编辑。请先解决保存错误，然后再退出。</translation>
     </message>
+    <message>
+        <source>L</source>
+        <translation>i</translation>
+    </message>
+    <message>
+        <source>资</source>
+        <translation>料</translation>
+    </message>
 </context>
 <context>
     <name>NikonHeRecoveryDialog</name>
@@ -7158,12 +8314,6 @@ Create a new layer above it and draw the Mask there?</source>
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <location filename="../album_backend/thumbnail_manager.cpp" line="+153"/>
-        <location line="+106"/>
-        <source>Source file was moved or deleted: %1</source>
-        <translation>源文件已被移动或删除：%1</translation>
-    </message>
     <message>
         <location line="+6"/>
         <location filename="../album_backend/search_controller.cpp" line="+698"/>
@@ -7868,6 +9018,16 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+15"/>
+        <source>In use</source>
+        <translation>当前使用</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <source>Fallback backend</source>
+        <translation>备用后端</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Backend</source>
         <translation>后端</translation>
     </message>
@@ -7875,6 +9035,26 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <location line="+21"/>
         <source>Restart Alcedo yourself to apply this backend change.</source>
         <translation>请自行重启 Alcedo，以使此后端更改生效。</translation>
+    </message>
+    <message>
+        <source>Vulkan</source>
+        <translation>Vulkan</translation>
+    </message>
+    <message>
+        <source>Try Vulkan Again</source>
+        <translation>重新尝试 Vulkan</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Driver version</source>
+        <translation>驱动版本</translation>
+    </message>
+    <message>
+        <source>Start check</source>
+        <translation>启动检查</translation>
     </message>
     <message>
         <source>Language / Theme</source>
@@ -7895,6 +9075,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>Ask every time</source>
         <translation>每次询问</translation>
+    </message>
+    <message>
+        <source>Skip duplicate imports</source>
+        <translation>跳过重复导入</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>Import Folder</source>
+        <translation>导入文件夹</translation>
     </message>
     <message>
         <source>Create a new layer, then draw</source>
@@ -7952,6 +9144,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <location line="+23"/>
         <source>Exported %1 image(s).</source>
         <translation>已导出 %1 张图像。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n photo(s) are already in the mounted folder and will not be imported this time.</source>
+        <translation>
+            <numerusform>%n 张照片已在挂载的文件夹中，本次不会导入。</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -9186,6 +10384,26 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>在 GitHub 上打开 AI 蒙版模型项目</translation>
     </message>
     <message>
+        <source>Removes the noise of Bayer RAW photos in the Develop stage, with the demosaic.</source>
+        <translation>在显影阶段为 Bayer RAW 照片降噪，同时完成去马赛克。</translation>
+    </message>
+    <message>
+        <source>Open the AI Denoise model project on GitHub</source>
+        <translation>在 GitHub 上打开 AI 降噪模型项目</translation>
+    </message>
+    <message>
+        <source>Remove the AI Denoise model</source>
+        <translation>移除 AI 降噪模型</translation>
+    </message>
+    <message>
+        <source>Remove the AI Denoise model?</source>
+        <translation>要移除 AI 降噪模型吗？</translation>
+    </message>
+    <message>
+        <source>Without the model, photos with AI Denoise show an error until you download it again.</source>
+        <translation>移除后，在重新下载模型之前，开启 AI 降噪的照片会显示错误。</translation>
+    </message>
+    <message>
         <source>v%1 %2</source>
         <translation>v%1 %2</translation>
     </message>
@@ -9302,8 +10520,8 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>模型文件夹</translation>
     </message>
     <message>
-        <source>The folder that holds the AI Mask models and the content recognition models. Changing it does not move the installed models.</source>
-        <translation>存放 AI 蒙版模型和内容识别模型的文件夹。更换文件夹不会移动已安装的模型。</translation>
+        <source>The folder that holds the AI Mask, AI Denoise, and content recognition models. Changing it does not move the installed models.</source>
+        <translation>存放 AI 蒙版、AI 降噪和内容识别模型的文件夹。更换文件夹不会移动已安装的模型。</translation>
     </message>
     <message>
         <source>Change folder…</source>
@@ -9326,16 +10544,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>重新读取已安装的模型</translation>
     </message>
     <message>
-        <source>AI Mask</source>
-        <translation>AI 蒙版</translation>
+        <source>Editor Models</source>
+        <translation>编辑器模型</translation>
     </message>
     <message>
-        <source>The AI model check failed: %1</source>
-        <translation>AI 模型检查失败：%1</translation>
-    </message>
-    <message>
-        <source>AI Mask model downloads are not available in this build.</source>
-        <translation>此版本不提供 AI 蒙版模型下载。</translation>
+        <source>AI Mask and AI Denoise model downloads are not available in this build.</source>
+        <translation>此版本不提供 AI 蒙版和 AI 降噪模型下载。</translation>
     </message>
     <message>
         <source>Check again</source>
@@ -9419,6 +10633,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <source>AI Mask</source>
         <translation>AI 蒙版</translation>
+    </message>
+    <message>
+        <source>AI Denoise</source>
+        <translation>AI 降噪</translation>
     </message>
     <message>
         <source>The AI model server URL is not allowed.</source>
@@ -9603,6 +10821,305 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
+    <name>ProjectMaintenanceDialog</name>
+    <message>
+        <source>Reopening loads the saved project and discards unsaved changes in this session.</source>
+        <translation>重新打开将加载已保存的项目，并丢弃此会话中未保存的更改。</translation>
+    </message>
+    <message>
+        <source>Discard and Reopen</source>
+        <translation>丢弃更改并重新打开</translation>
+    </message>
+    <message>
+        <source>Reopen Saved Project…</source>
+        <translation>重新打开已保存的项目…</translation>
+    </message>
+    <message>
+        <source>Choose maintenance backup folder</source>
+        <translation>选择项目维护备份文件夹</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>项目维护</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Scan project</source>
+        <translation>扫描项目</translation>
+    </message>
+    <message>
+        <source>Cancel scan</source>
+        <translation>取消扫描</translation>
+    </message>
+    <message>
+        <source>All findings</source>
+        <translation>全部结果</translation>
+    </message>
+    <message>
+        <source>Duplicates</source>
+        <translation>重复条目</translation>
+    </message>
+    <message>
+        <source>Missing sources</source>
+        <translation>源文件丢失</translation>
+    </message>
+    <message>
+        <source>Source problems</source>
+        <translation>源文件问题</translation>
+    </message>
+    <message>
+        <source>Project problems</source>
+        <translation>项目问题</translation>
+    </message>
+    <message>
+        <source>Finding filter</source>
+        <translation>结果筛选</translation>
+    </message>
+    <message>
+        <source>Search full path or entry ID</source>
+        <translation>搜索完整路径或条目 ID</translation>
+    </message>
+    <message>
+        <source>Select entry %1</source>
+        <translation>选择条目 %1</translation>
+    </message>
+    <message>
+        <source>Entry ID: %1</source>
+        <translation>条目 ID：%1</translation>
+    </message>
+    <message>
+        <source>Rating: %1</source>
+        <translation>评分：%1</translation>
+    </message>
+    <message>
+        <source>Retained entry: %1</source>
+        <translation>保留条目：%1</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>上一页</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>第 %1 页</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>下一页</translation>
+    </message>
+    <message>
+        <source>Select removable duplicates</source>
+        <translation>选择可移除的重复条目</translation>
+    </message>
+    <message>
+        <source>Select removable missing entries</source>
+        <translation>选择可移除的丢失条目</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>清除选择</translation>
+    </message>
+    <message>
+        <source>Selected: %1 entries (including hidden rows)</source>
+        <translation>已选择 %1 个条目（包含隐藏的行）</translation>
+    </message>
+    <message>
+        <source>Verified backup: %1</source>
+        <translation>已验证的备份：%1</translation>
+    </message>
+    <message>
+        <source>Backup path: %1</source>
+        <translation>备份路径：%1</translation>
+    </message>
+    <message>
+        <source>Remove %1 duplicate entries and %2 missing entries? Original image files stay untouched. Rated and edited entries are protected. A verified backup is required.</source>
+        <translation>移除 %1 个重复条目和 %2 个丢失条目？原始图像文件保持不变。已评分和已编辑的条目受到保护。必须先创建并验证备份。</translation>
+    </message>
+    <message>
+        <source>Choose backup folder</source>
+        <translation>选择备份文件夹</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Confirm removal</source>
+        <translation>确认移除</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>移除所选条目</translation>
+    </message>
+    <message>
+        <source>Close Project Maintenance</source>
+        <translation>关闭项目维护</translation>
+    </message>
+    <message>
+        <source>%1 findings</source>
+        <translation>%1 个发现项</translation>
+    </message>
+    <message>
+        <source>Backup folder: %1</source>
+        <translation>备份文件夹：%1</translation>
+    </message>
+    <message>
+        <source>Backup folder: project folder</source>
+        <translation>备份文件夹：项目所在文件夹</translation>
+    </message>
+    <message>
+        <source>Project Maintenance progress</source>
+        <translation>项目维护进度</translation>
+    </message>
+    <message>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>Entries processed</source>
+        <translation>已处理条目</translation>
+    </message>
+    <message>
+        <source>Save source-change icons on Library thumbnails</source>
+        <translation>在资料库缩略图上保存源文件更改图标</translation>
+    </message>
+    <message>
+        <source>The review lists detected changes either way. This option saves or clears thumbnail icons when you scan.</source>
+        <translation>检查结果始终列出检测到的源文件更改。此选项会在扫描时保存或清除缩略图图标。</translation>
+    </message>
+    <message>
+        <source>Changed sources</source>
+        <translation>已更改的源文件</translation>
+    </message>
+    <message>
+        <source>Unverified source history</source>
+        <translation>未验证的源文件历史</translation>
+    </message>
+</context>
+<context>
+    <name>alcedo::ui::ProjectMaintenanceController</name>
+    <message>
+        <source>Scanning the complete project</source>
+        <translation>正在扫描整个项目</translation>
+    </message>
+    <message>
+        <source>Project Maintenance</source>
+        <translation>项目维护</translation>
+    </message>
+    <message>
+        <source>Inspected %1 entries</source>
+        <translation>已检查 %1 个条目</translation>
+    </message>
+    <message>
+        <source>No duplicate or invalid entries found</source>
+        <translation>未发现重复或无效条目</translation>
+    </message>
+    <message>
+        <source>%1 findings. Select entries to remove.</source>
+        <translation>发现 %1 个条目。请选择要移除的条目。</translation>
+    </message>
+    <message>
+        <source>%1 findings. No entries can be removed.</source>
+        <translation>发现 %1 个条目。没有可移除的条目。</translation>
+    </message>
+    <message>
+        <source>Scan canceled</source>
+        <translation>扫描已取消</translation>
+    </message>
+    <message>
+        <source>Waiting for existing project work</source>
+        <translation>正在等待现有项目任务完成</translation>
+    </message>
+    <message>
+        <source>Project Maintenance is applying reviewed removals.</source>
+        <translation>项目维护正在移除已审核的条目。</translation>
+    </message>
+    <message>
+        <source>Saving and verifying the maintenance backup</source>
+        <translation>正在保存并验证项目维护备份</translation>
+    </message>
+    <message>
+        <source>Creating the maintenance backup</source>
+        <translation>正在创建项目维护备份</translation>
+    </message>
+    <message>
+        <source>Removing reviewed entries in the working package</source>
+        <translation>正在工作副本中移除已审核的条目</translation>
+    </message>
+    <message>
+        <source>Writing and reopening the result package</source>
+        <translation>正在写入并重新打开结果包</translation>
+    </message>
+    <message>
+        <source>Publishing the verified result</source>
+        <translation>正在保存已验证的结果</translation>
+    </message>
+    <message>
+        <source>Restoring the verified backup</source>
+        <translation>正在恢复已验证的备份</translation>
+    </message>
+    <message>
+        <source>Reopening the verified project</source>
+        <translation>正在重新打开已验证的项目</translation>
+    </message>
+    <message>
+        <source>Backup restored, but project reopening could not start.</source>
+        <translation>已恢复备份，但无法开始重新打开项目。</translation>
+    </message>
+    <message>
+        <source>Cleaned project reopening could not start.</source>
+        <translation>无法开始重新打开清理后的项目。</translation>
+    </message>
+    <message>
+        <source>
+The verified backup was restored and reopened.</source>
+        <translation>
+已恢复并重新打开经过验证的备份。</translation>
+    </message>
+    <message>
+        <source>Removed %1 project entries. Retained %2 entries.</source>
+        <translation>已移除 %1 个项目条目，保留 %2 个条目。</translation>
+    </message>
+    <message>
+        <source>Project Maintenance failed</source>
+        <translation>项目维护失败</translation>
+    </message>
+    <message>
+        <source>Project recovery required</source>
+        <translation>项目需要恢复</translation>
+    </message>
+    <message>
+        <source>Wait for Project Maintenance to finish.</source>
+        <translation>请等待项目维护完成。</translation>
+    </message>
+    <message>
+        <source>Entry IDs must be nonzero 32-bit integers.</source>
+        <translation>条目 ID 必须是非零的 32 位整数。</translation>
+    </message>
+    <message>
+        <source>Scanning ordinary photos</source>
+        <translation>正在扫描普通照片</translation>
+    </message>
+    <message>
+        <source>Could not save source-change marks</source>
+        <translation>无法保存源文件更改标记</translation>
+    </message>
+</context>
+<context>
+    <name>alcedo::ui::ProjectMaintenanceModel</name>
+    <message>
+        <source>%1 commits; %2 Versions</source>
+        <translation>%1 个提交；%2 个版本</translation>
+    </message>
+    <message>
+        <source>Source changed since import</source>
+        <translation>源文件在导入后已更改</translation>
+    </message>
+</context>
+<context>
     <name>alcedo::ui::LibraryViewPreferences</name>
     <message>
         <source>Red</source>
@@ -9726,10 +11243,6 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>显示变换</translation>
     </message>
     <message>
-        <source>OpenDRT Look</source>
-        <translation>OpenDRT 外观</translation>
-    </message>
-    <message>
         <source>Lens Correction</source>
         <translation>镜头校正</translation>
     </message>
@@ -9785,12 +11298,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>胶片</translation>
     </message>
     <message>
-        <source>ACES 2.0</source>
-        <translation>ACES 2.0</translation>
+        <source>ALDRT</source>
+        <translation>ALDRT</translation>
     </message>
     <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ACES 2.0</source>
+        <translation>ACES 2.0</translation>
     </message>
     <message>
         <source>Standard</source>
@@ -9833,12 +11346,136 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>没有 ID 为 %1 的色调曲线预设。</translation>
     </message>
     <message>
-        <source>The display transform must be ACES 2.0 or OpenDRT.</source>
-        <translation>显示变换必须是 ACES 2.0 或 OpenDRT。</translation>
+        <source>The display transform must be ALDRT or ACES 2.0.</source>
+        <translation>显示变换必须是 ALDRT 或 ACES 2.0。</translation>
+    </message>
+</context>
+<context>
+    <name>CollectionPickerTree</name>
+    <message>
+        <source>Library</source>
+        <translation>资料库</translation>
     </message>
     <message>
-        <source>No OpenDRT look preset has the id %1.</source>
-        <translation>没有 ID 为 %1 的 OpenDRT 外观预设。</translation>
+        <source>Search collections</source>
+        <translation>搜索影集</translation>
+    </message>
+    <message>
+        <source>New collection</source>
+        <translation>新建影集</translation>
+    </message>
+    <message>
+        <source>Import to</source>
+        <translation>导入到</translation>
+    </message>
+    <message>
+        <source>Collection Name</source>
+        <translation>影集名称</translation>
+    </message>
+    <message>
+        <source>No matching collections</source>
+        <translation>无匹配的影集</translation>
+    </message>
+</context>
+<context>
+    <name>ImportFolderDialog</name>
+    <message>
+        <source>RAW</source>
+        <translation>RAW</translation>
+    </message>
+    <message>
+        <source>JPEG</source>
+        <translation>JPEG</translation>
+    </message>
+    <message>
+        <source>TIFF</source>
+        <translation>TIFF</translation>
+    </message>
+    <message>
+        <source>PNG</source>
+        <translation>PNG</translation>
+    </message>
+    <message>
+        <source>OpenEXR</source>
+        <translation>OpenEXR</translation>
+    </message>
+    <message>
+        <source>The dropped items could not be read.</source>
+        <translation>无法读取拖入的项目。</translation>
+    </message>
+    <message>
+        <source>The folder could not be read.</source>
+        <translation>无法读取该文件夹。</translation>
+    </message>
+    <message>
+        <source>No files found in the dropped items.</source>
+        <translation>拖入的项目中没有文件。</translation>
+    </message>
+    <message>
+        <source>No files found in this folder.</source>
+        <translation>此文件夹中没有文件。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Scanning...</source>
+        <translation>正在扫描…</translation>
+    </message>
+    <message>
+        <source>photos</source>
+        <translation>张</translation>
+    </message>
+    <message>
+        <source>%1 subfolders</source>
+        <translation>%1 个子文件夹</translation>
+    </message>
+    <message>
+        <source>Mount to</source>
+        <translation>挂载到</translation>
+    </message>
+    <message>
+        <source>Import to</source>
+        <translation>导入到</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>磁盘</translation>
+    </message>
+    <message>
+        <source>Remember my choice</source>
+        <translation>记住我的选项</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Mount %1 photos</source>
+        <translation>挂载 %1 张</translation>
+    </message>
+    <message>
+        <source>Import %1 photos</source>
+        <translation>导入 %1 张</translation>
+    </message>
+</context>
+<context>
+    <name>ImportFolderFlow</name>
+    <message>
+        <source>Select Folder to Mount</source>
+        <translation>选择要挂载的文件夹</translation>
+    </message>
+    <message>
+        <source>Select Folder to Import</source>
+        <translation>选择要导入的文件夹</translation>
+    </message>
+</context>
+<context>
+    <name>SourceChangedThumbnailIcon</name>
+    <message>
+        <source>Source changed since import</source>
+        <translation>源文件在导入后已更改</translation>
     </message>
 </context>
 </TS>

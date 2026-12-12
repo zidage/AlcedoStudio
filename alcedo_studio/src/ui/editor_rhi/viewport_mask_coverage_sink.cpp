@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
 
@@ -8,6 +7,7 @@
 #include <chrono>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/lease_target_adapters.hpp"
@@ -37,7 +37,6 @@ auto ImageChangedMapping() -> FrameWriteMapping {
 auto SlotLease(const DirectPresentQueue::SlotSnapshot& slot, LeaseFrameLayer layer)
     -> WritableTargetLease {
   WritableTargetLease lease;
-  lease.backend           = slot.native.backend;
   lease.handle_kind       = slot.native.handle_kind;
   lease.writable_kind     = slot.native.writable_kind;
   lease.layer             = layer;
@@ -78,13 +77,6 @@ auto ViewportMaskCoverageSink::ReserveSlot(const MaskCoveragePresentation& prese
   if (prepare.ok && !prepare.need_create) {
     return prepare.slot_index;
   }
-  // The render thread creates the native target; a GUI-thread producer would block the frame
-  // that services the request.
-  if (item_->thread() == QThread::currentThread()) {
-    qCWarning(editorPresentLog, "[EditorPresent] coverage target %dx%d requested on the GUI thread",
-              width, height);
-    return std::nullopt;
-  }
   DirectPresentQueue::SizeRequest request;
   request.width            = width;
   request.height           = height;
@@ -92,6 +84,20 @@ auto ViewportMaskCoverageSink::ReserveSlot(const MaskCoveragePresentation& prese
   request.session_epoch    = identity.session_epoch;
   request.image_identity   = identity.image_identity;
   request.layer_generation = identity.request_id;
+  if (prepare.ok && prepare.reuse_slot >= 0) {
+    // Every compatible image is still read by a display frame (#1267): write the one released
+    // first now, and let the render thread add an image for the next frames.
+    queue_->NoteSizeRequest(request);
+    item_->requestPresentUpdate();
+    return prepare.reuse_slot;
+  }
+  // The render thread creates the native target; a GUI-thread producer would block the frame
+  // that services the request.
+  if (item_->thread() == QThread::currentThread()) {
+    qCWarning(editorPresentLog, "[EditorPresent] coverage target %dx%d requested on the GUI thread",
+              width, height);
+    return std::nullopt;
+  }
   queue_->NoteSizeRequest(request);
   item_->requestPresentUpdate();
   if (!queue_->DiagnosticsSnapshot().consumer_available &&
@@ -146,16 +152,12 @@ auto ViewportMaskCoverageSink::MapCoverageTarget(const MaskCoveragePresentation&
   mapping.row_bytes     = static_cast<std::size_t>(begun->width) * sizeof(float) * 4ULL;
   mapping.pixel_format  = FramePixelFormat::RGBA32F;
   mapping.native_object = begun->native.native_handle;
-  if (begun->native.writable_kind == LeaseWritableResourceKind::CudaArray &&
-      preferred_domain == FrameMemoryDomain::CudaDevice) {
+  if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage &&
+      preferred_domain == FrameMemoryDomain::VulkanDevice) {
+    // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
     mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
-    mapping.memory_domain = FrameMemoryDomain::CudaDevice;
-    mapping.target_type   = FrameWriteTargetType::CudaArray;
-  } else if (begun->native.writable_kind == LeaseWritableResourceKind::OpenClImage &&
-             preferred_domain == FrameMemoryDomain::OpenClDevice) {
-    mapping.data          = reinterpret_cast<void*>(begun->native.writable_resource);
-    mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
-    mapping.target_type   = FrameWriteTargetType::OpenClImage;
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
   } else {
     qCWarning(editorPresentLog,
               "[EditorPresent] coverage target kind %s does not match producer domain %d",
@@ -184,10 +186,6 @@ void ViewportMaskCoverageSink::UnmapCoverageTarget() {
   if (const auto slot = queue_->SlotAt(slot_index); slot.has_value()) {
     const auto lease = SlotLease(*slot, layer_);
     (void)ProducerReleaseWritable(lease);
-    // OpenCL releases the shared image asynchronously; finish it before OpenGL samples.
-    if (lease.writable_kind == LeaseWritableResourceKind::OpenClImage) {
-      (void)ProducerWaitWritableComplete(lease);
-    }
   }
   queue_->EndWrite(slot_index);
   std::lock_guard lock(mutex_);
@@ -249,9 +247,6 @@ void ViewportMaskCoverageSink::ClearCoverage() {
   {
     std::lock_guard lock(mutex_);
     cleared_through_ = published_count_;
-#ifdef HAVE_METAL
-    pending_metal_.reset();
-#endif
   }
   item_->requestPresentUpdate();
 }
@@ -260,55 +255,6 @@ void ViewportMaskCoverageSink::ResetMappedLocked() {
   mapped_slot_         = -1;
   unmapped_            = false;
   mapped_presentation_ = {};
-}
-
-#ifdef HAVE_METAL
-auto ViewportMaskCoverageSink::SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                                                   const MaskCoverageMetalFrame&   frame)
-    -> MaskCoveragePublication {
-  if (!frame) {
-    throw std::invalid_argument("ViewportMaskCoverageSink: the Metal coverage frame is empty");
-  }
-  if (!MatchesViewportImage(presentation.identity)) {
-    return MaskCoveragePublication::DiscardedForImageChange;
-  }
-  {
-    std::lock_guard lock(mutex_);
-    ++published_count_;
-    pending_metal_ = PendingMetalCoverage{frame, presentation, published_count_};
-  }
-  item_->requestPresentUpdate();
-  return MaskCoveragePublication::Published;
-}
-
-auto ViewportMaskCoverageSink::TakePendingMetalCoverage(std::uint64_t session_epoch,
-                                                        std::uint64_t image_identity)
-    -> std::optional<PendingMetalCoverage> {
-  std::lock_guard lock(mutex_);
-  auto            pending = std::move(pending_metal_);
-  pending_metal_.reset();
-  if (pending.has_value() && (pending->presentation.identity.session_epoch != session_epoch ||
-                              pending->presentation.identity.image_identity != image_identity)) {
-    return std::nullopt;
-  }
-  return pending;
-}
-#endif
-
-void ViewportMaskCoverageSink::ClearPendingMetalCoverage() {
-#ifdef HAVE_METAL
-  std::lock_guard lock(mutex_);
-  pending_metal_.reset();
-#endif
-}
-
-auto ViewportMaskCoverageSink::HasPendingMetalCoverage() const -> bool {
-#ifdef HAVE_METAL
-  std::lock_guard lock(mutex_);
-  return pending_metal_.has_value();
-#else
-  return false;
-#endif
 }
 
 auto ViewportMaskCoverageSink::PresentationOfSlot(int slot_index) const

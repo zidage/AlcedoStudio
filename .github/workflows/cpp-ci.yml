@@ -7,6 +7,26 @@ on:
   schedule:
     - cron: "23 19 * * 2,5"
   workflow_dispatch:
+    # The inputs of the file management fuzz (#1193). The schedule runs it with the defaults.
+    inputs:
+      seed:
+        description: "File management fuzz: the seed (empty: a random 64-bit seed)"
+        required: false
+        default: ""
+      steps:
+        description: "File management fuzz: the most steps of each phase"
+        required: false
+        default: "2000"
+      mode:
+        description: "File management fuzz: all (watcher-off, watcher-on, volumes), or one phase"
+        type: choice
+        required: false
+        default: all
+        options: [all, watcher-off, watcher-on, concurrent, volumes]
+      inject_failure:
+        description: "File management fuzz, test only: the first operation of this kind fails"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,8 +60,16 @@ jobs:
       - name: Check console output
         run: python3 scripts/check_console_output.py
 
-  macos-arm-metal:
-    name: macOS arm64 Metal
+      - name: Test the std::jthread check
+        run: python3 -m unittest scripts/tests/check_std_jthread_test.py
+
+      # Apple libc++ does not declare std::jthread or std::stop_token under -std=c++20, so a use
+      # builds on Windows and fails the macOS job much later.
+      - name: Check std::jthread
+        run: python3 scripts/check_std_jthread.py
+
+  macos-arm-vulkan:
+    name: macOS arm64 Vulkan
     runs-on: macos-15
     timeout-minutes: 120
     env:
@@ -75,7 +103,16 @@ jobs:
           done
           # grpc + protobuf: required by the semantic search proto codegen under
           # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
-          brew install cmake ninja qt opencv opencolorio exiv2 glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
+          brew install cmake ninja qt opencv opencolorio glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
+          # The Vulkan backend through MoltenVK (#1036, VK24), the only backend of the build (#1413).
+          brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
+
+      - name: Install Vulkan tools
+        # Slang and VulkanMemoryAllocator, pinned by version and SHA-256 in the script.
+        run: |
+          set -euo pipefail
+          bash scripts/install_vulkan_tools_macos.sh "${RUNNER_TEMP}/vulkan_tools"
+          echo "ALCEDO_VULKAN_TOOLS_DIR=${RUNNER_TEMP}/vulkan_tools" >> "$GITHUB_ENV"
 
       - name: Install DuckDB
         # Pinned official release instead of Homebrew duckdb. Homebrew duckdb 2.0.0 reports its
@@ -159,7 +196,7 @@ jobs:
 
       - name: Configure
         run: |
-          cmake --preset macos_arm_metal_ci \
+          cmake --preset macos_arm_vulkan_ci \
             -DDUCKDB_INC="${ALCEDO_DUCKDB_INC}" \
             -DDUCKDB_LIB="${ALCEDO_DUCKDB_LIB}" \
             -DALCEDO_DUCKDB_VSS_EXTENSION="${ALCEDO_DUCKDB_VSS_EXTENSION}" \
@@ -167,14 +204,47 @@ jobs:
             -DALCEDO_FILM_PRINT_RESOURCE_DIR="${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
 
       - name: Build CI targets
-        run: cmake --build --preset macos_arm_metal_ci --parallel 4
+        id: build
+        run: cmake --build --preset macos_arm_vulkan_ci --parallel 4
 
       - name: Record test start time
         # Crash reports written after this file are the reports of the test step.
         run: touch "${RUNNER_TEMP}/alcedo-test-start"
 
       - name: Test
-        run: ctest --preset macos_arm_metal_ci --output-on-failure
+        run: ctest --preset macos_arm_vulkan_ci --output-on-failure
+
+      # The file management fuzz (#1188, #1193): 20 minutes over the watcher-off and watcher-on
+      # modes and one hdiutil volume sequence, with the build tree of this job. Only the
+      # schedule and workflow_dispatch run it; pull requests and pushes do not. The step summary
+      # has the seed and the replay commands.
+      - name: File management fuzz
+        id: file_fuzz
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        timeout-minutes: 50
+        env:
+          FUZZ_SEED: ${{ inputs.seed }}
+          FUZZ_STEPS: ${{ inputs.steps }}
+          FUZZ_MODE: ${{ inputs.mode }}
+          FUZZ_INJECT_FAILURE: ${{ inputs.inject_failure }}
+        run: bash scripts/file_fuzz/ci_run.sh build/macos-arm-vulkan-ci
+
+      - name: Upload file management fuzz failure
+        if: ${{ always() && (steps.file_fuzz.outcome == 'failure' || steps.file_fuzz.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: file-fuzz-failure
+          path: |
+            build/macos-arm-vulkan-ci/file-fuzz/*/ops.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/steps.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/summary.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/failure.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/logs/
+            build/macos-arm-vulkan-ci/file-fuzz/*/project/
+            build/macos-arm-vulkan-ci/file-fuzz/*/shrink/shrunk.jsonl
+            build/macos-arm-vulkan-ci/file-fuzz/*/confirm/failure.json
+            build/macos-arm-vulkan-ci/file-fuzz/*/confirm/logs/
+          if-no-files-found: ignore
 
       # Storage concurrent access (#809) with ThreadSanitizer on the first-party code. The tree
       # builds only the test target and its libraries. The steps do not use the CI build tree,
@@ -205,7 +275,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: automation-failures
-          path: build/macos-arm-metal-ci/automation-failures/
+          path: build/macos-arm-vulkan-ci/automation-failures/
           if-no-files-found: ignore
 
       - name: Collect native crash reports
@@ -217,7 +287,7 @@ jobs:
           set -euo pipefail
           # ReportCrash writes a report a few seconds after the process ends.
           sleep 10
-          dest="build/macos-arm-metal-ci/native-crash-reports"
+          dest="build/macos-arm-vulkan-ci/native-crash-reports"
           mkdir -p "${dest}"
           for dir in "${HOME}/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
             if [ -d "${dir}" ]; then
@@ -233,5 +303,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-crash-reports
-          path: build/macos-arm-metal-ci/native-crash-reports/
+          path: build/macos-arm-vulkan-ci/native-crash-reports/
           if-no-files-found: ignore

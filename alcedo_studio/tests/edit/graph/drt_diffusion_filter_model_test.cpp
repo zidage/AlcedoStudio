@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -41,6 +40,7 @@ TEST(DrtDiffusionFilterModel, OutputTransformJsonExcludesDiffusionStrength) {
   document.Drt()->Params().ApplyDiffusionStrength(0.5f);
   auto without = document.Drt()->Params().ToJson();
   without.erase("diffusion");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(document.Drt()->Params().OutputTransformJson(), without);
 }
 
@@ -50,7 +50,7 @@ TEST(DrtDiffusionFilterModel, StrengthChangeMarksOnlyDiffusionField) {
   const auto output_fields =
       DirtyFieldMask{static_cast<std::uint64_t>(DrtDirty::Method) |
                      static_cast<std::uint64_t>(DrtDirty::Encoding) |
-                     static_cast<std::uint64_t>(DrtDirty::OpenDrt)};
+                     static_cast<std::uint64_t>(DrtDirty::Aldrt)};
   const auto output_before    = params.FieldsRevision(output_fields);
   const auto diffusion_before = params.FieldsRevision(DirtyFieldMask{DrtDirty::Diffusion});
   params.ApplyDiffusionStrength(0.2f);
@@ -111,6 +111,25 @@ TEST(DrtDiffusionFilterModel, ShapeScalesOnlyScatterFractionWithStrength) {
   EXPECT_EQ(half.highlight_glow, full.highlight_glow);
   EXPECT_FALSE(IsDiffusionFilterActive(0.0f));
   EXPECT_TRUE(IsDiffusionFilterActive(0.01f));
+}
+
+// A peak luminance outside 1 to 10000 nits can stop the ACES 2.0 reach search; LoadJson refuses
+// it and keeps the current value (#1094).
+TEST(DrtParamsModelLoad, PeakLuminanceOutsideTheDisplayRangeFailsTheLoadAndKeepsTheValue) {
+  auto        document = CreateDefaultPipelineDocument();
+  auto&       params   = document.Drt()->Params();
+  const auto  base     = params.ToJson();
+  const float before   = params.PeakLuminance();
+  for (const double peak : {0.0, -100.0, 0.5, 10000.5, 1e8, 1e39}) {
+    auto json              = base;
+    json["peak_luminance"] = peak;
+    EXPECT_THROW(params.LoadJson(json), std::runtime_error) << peak;
+    EXPECT_EQ(params.PeakLuminance(), before) << peak;
+  }
+  auto json              = base;
+  json["peak_luminance"] = 1000.0;
+  params.LoadJson(json);
+  EXPECT_EQ(params.PeakLuminance(), 1000.0f);
 }
 
 }  // namespace

@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Highlight/shadow local tone mapping kernels and CUDA stage.
 // This file is included from color.cuh after the shared ACEScc/AP1 helpers it uses.

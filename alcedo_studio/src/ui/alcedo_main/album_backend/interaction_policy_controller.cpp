@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
@@ -44,14 +43,6 @@ void InteractionPolicyController::SetFocusedElementId(uint elementId) {
     return;
   }
   focused_element_id_ = elementId;
-  emit PolicyChanged();
-}
-
-void InteractionPolicyController::SetPendingDeleteTargets(const QVariantList& targets) {
-  if (pending_delete_targets_ == targets) {
-    return;
-  }
-  pending_delete_targets_ = targets;
   emit PolicyChanged();
 }
 
@@ -209,12 +200,21 @@ QString InteractionPolicyController::FocusedEditReason() const {
   return {};
 }
 
-bool InteractionPolicyController::CanDeletePendingTargets() const {
-  return EvalTargets(InteractionCapability::DeleteImages, pending_delete_targets_).allowed_;
+bool InteractionPolicyController::CanDeleteFocused() const {
+  return Eval(InteractionCapability::DeleteImages, focused_element_id_).allowed_;
 }
 
-QString InteractionPolicyController::PendingDeleteReason() const {
-  return EvalTargets(InteractionCapability::DeleteImages, pending_delete_targets_).reason_;
+QString InteractionPolicyController::FocusedDeleteReason() const {
+  return Eval(InteractionCapability::DeleteImages, focused_element_id_).reason_;
+}
+
+auto InteractionPolicyController::DeleteImageRefusal(quint64 elementId) const
+    -> std::optional<QString> {
+  auto answer = Eval(InteractionCapability::DeleteImages, elementId);
+  if (answer.allowed_) {
+    return std::nullopt;
+  }
+  return std::move(answer.reason_);
 }
 
 bool InteractionPolicyController::CanChangeSemanticModel() const {

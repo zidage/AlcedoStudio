@@ -1,15 +1,17 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 
 #include <QByteArray>
 #include <QFile>
+#include <QPoint>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -173,26 +175,34 @@ void ViewportCompositePass::SetDisplayTransform(std::shared_ptr<const DisplayTra
   display_lut_ = std::move(lut);
 }
 
+void ViewportCompositePass::ForgetBindings(SlotResources& slot) {
+  DestroyRhi(slot.bindings);
+  slot.bound_primary         = nullptr;
+  slot.bound_detail          = nullptr;
+  slot.bound_coverage        = nullptr;
+  slot.bound_detail_coverage = nullptr;
+}
+
 void ViewportCompositePass::ForgetTexture(const QRhiTexture* texture) {
   if (texture == nullptr) {
     return;
   }
-  if (texture == bound_primary_ || texture == bound_detail_ || texture == bound_coverage_ ||
-      texture == bound_detail_coverage_) {
-    // The bindings keep the texture pointer; a later texture may reuse the address.
-    DestroyRhi(bindings_);
-    bound_primary_         = nullptr;
-    bound_detail_          = nullptr;
-    bound_coverage_        = nullptr;
-    bound_detail_coverage_ = nullptr;
+  for (auto& slot : slot_resources_) {
+    if (texture == slot.bound_primary || texture == slot.bound_detail ||
+        texture == slot.bound_coverage || texture == slot.bound_detail_coverage) {
+      // The bindings keep the texture pointer; a later texture may reuse the address.
+      ForgetBindings(slot);
+    }
   }
 }
 
 void ViewportCompositePass::Release() {
   DestroyRhi(pipeline_);
-  DestroyRhi(bindings_);
+  for (auto& slot : slot_resources_) {
+    ForgetBindings(slot);
+    DestroyRhi(slot.uniform_buffer);
+  }
   DestroyRhi(vertex_buffer_);
-  DestroyRhi(uniform_buffer_);
   DestroyRhi(linear_sampler_);
   DestroyRhi(nearest_sampler_);
   DestroyRhi(placeholder_texture_);
@@ -204,10 +214,6 @@ void ViewportCompositePass::Release() {
   pipeline_target_  = nullptr;
   pipeline_pass_    = nullptr;
   pipeline_samples_ = 0;
-  bound_primary_    = nullptr;
-  bound_detail_     = nullptr;
-  bound_coverage_   = nullptr;
-  bound_detail_coverage_ = nullptr;
   static_upload_    = false;
   rhi_              = nullptr;
 }
@@ -250,11 +256,14 @@ auto ViewportCompositePass::EnsureResources(QRhi* rhi, QRhiResourceUpdateBatch* 
       return false;
     }
   }
-  if (uniform_buffer_ == nullptr) {
-    uniform_buffer_ = rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
-                                     sizeof(ViewportCompositeUniforms));
-    if (!uniform_buffer_->create()) {
-      DestroyRhi(uniform_buffer_);
+  for (auto& slot : slot_resources_) {
+    if (slot.uniform_buffer != nullptr) {
+      continue;
+    }
+    slot.uniform_buffer = rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
+                                         sizeof(ViewportCompositeUniforms));
+    if (!slot.uniform_buffer->create()) {
+      DestroyRhi(slot.uniform_buffer);
       last_error_ = "viewport composite: the uniform buffer could not be created";
       return false;
     }
@@ -290,25 +299,23 @@ auto ViewportCompositePass::EnsureResources(QRhi* rhi, QRhiResourceUpdateBatch* 
   return true;
 }
 
-auto ViewportCompositePass::EnsureBindings(QRhi* rhi, const Textures& textures) -> bool {
+auto ViewportCompositePass::EnsureBindings(QRhi* rhi, SlotResources& slot, const Textures& textures)
+    -> bool {
   auto* detail   = textures.detail != nullptr ? textures.detail : placeholder_texture_;
   auto* coverage = textures.coverage != nullptr ? textures.coverage : placeholder_texture_;
   auto* detail_coverage =
       textures.detail_coverage != nullptr ? textures.detail_coverage : placeholder_texture_;
-  if (bindings_ != nullptr && bound_primary_ == textures.primary && bound_detail_ == detail &&
-      bound_coverage_ == coverage && bound_detail_coverage_ == detail_coverage) {
+  if (slot.bindings != nullptr && slot.bound_primary == textures.primary &&
+      slot.bound_detail == detail && slot.bound_coverage == coverage &&
+      slot.bound_detail_coverage == detail_coverage) {
     return true;
   }
-  DestroyRhi(bindings_);
-  bound_primary_         = nullptr;
-  bound_detail_          = nullptr;
-  bound_coverage_        = nullptr;
-  bound_detail_coverage_ = nullptr;
-  bindings_              = rhi->newShaderResourceBindings();
-  bindings_->setBindings(
+  ForgetBindings(slot);
+  slot.bindings = rhi->newShaderResourceBindings();
+  slot.bindings->setBindings(
       {QRhiShaderResourceBinding::uniformBuffer(
            0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
-           uniform_buffer_),
+           slot.uniform_buffer),
        QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
                                                  textures.primary, linear_sampler_),
        QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
@@ -319,16 +326,16 @@ auto ViewportCompositePass::EnsureBindings(QRhi* rhi, const Textures& textures) 
                                                  detail_coverage, linear_sampler_),
        QRhiShaderResourceBinding::sampledTexture(5, QRhiShaderResourceBinding::FragmentStage,
                                                  display_texture_, display_sampler_)});
-  if (!bindings_->create()) {
-    DestroyRhi(bindings_);
+  if (!slot.bindings->create()) {
+    DestroyRhi(slot.bindings);
     last_error_ = "viewport composite: the shader resource bindings could not be created";
     return false;
   }
   // Every draw uses the same binding layout, so the pipeline stays compatible with new bindings.
-  bound_primary_  = textures.primary;
-  bound_detail_   = detail;
-  bound_coverage_        = coverage;
-  bound_detail_coverage_ = detail_coverage;
+  slot.bound_primary         = textures.primary;
+  slot.bound_detail          = detail;
+  slot.bound_coverage        = coverage;
+  slot.bound_detail_coverage = detail_coverage;
   return true;
 }
 
@@ -351,11 +358,9 @@ auto ViewportCompositePass::EnsureDisplayTable(QRhi* rhi, QRhiResourceUpdateBatc
   if (display_texture_ == nullptr || display_texture_edge_ != edge) {
     if (display_texture_ != nullptr) {
       // The bindings keep the texture pointer.
-      DestroyRhi(bindings_);
-      bound_primary_         = nullptr;
-      bound_detail_          = nullptr;
-      bound_coverage_        = nullptr;
-      bound_detail_coverage_ = nullptr;
+      for (auto& slot : slot_resources_) {
+        ForgetBindings(slot);
+      }
       DestroyRhi(display_texture_);
     }
     display_texture_edge_ = 0;
@@ -407,7 +412,8 @@ auto ViewportCompositePass::EnsureDisplayTable(QRhi* rhi, QRhiResourceUpdateBatc
   return true;
 }
 
-auto ViewportCompositePass::EnsurePipeline(QRhi* rhi, QRhiRenderTarget* render_target) -> bool {
+auto ViewportCompositePass::EnsurePipeline(QRhi* rhi, QRhiRenderTarget* render_target,
+                                           QRhiShaderResourceBindings* bindings) -> bool {
   auto*     pass    = render_target->renderPassDescriptor();
   const int samples = render_target->sampleCount();
   // A new window render target (resize, device change) gets a new pipeline, as before SM8.6.
@@ -433,11 +439,14 @@ auto ViewportCompositePass::EnsurePipeline(QRhi* rhi, QRhiRenderTarget* render_t
        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float))});
   pipeline_->setTopology(QRhiGraphicsPipeline::TriangleStrip);
   pipeline_->setCullMode(QRhiGraphicsPipeline::None);
+  // A slot draws only its visible pixels (the divider and side-by-side arrangements).
+  pipeline_->setFlags(QRhiGraphicsPipeline::UsesScissor);
   pipeline_->setSampleCount(samples);
   pipeline_->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, vertex),
                               QRhiShaderStage(QRhiShaderStage::Fragment, fragment)});
   pipeline_->setVertexInputLayout(layout);
-  pipeline_->setShaderResourceBindings(bindings_);
+  // The bindings of every slot have this layout.
+  pipeline_->setShaderResourceBindings(bindings);
   pipeline_->setRenderPassDescriptor(pass);
   if (!pipeline_->create()) {
     DestroyRhi(pipeline_);
@@ -454,13 +463,39 @@ auto ViewportCompositePass::Record(QRhi* rhi, QRhiCommandBuffer* command_buffer,
                                    QRhiRenderTarget* render_target, const Textures& textures,
                                    const ViewportCompositeUniforms& uniforms)
     -> ViewportCompositeOutcome {
+  const QRect    whole(QPoint(0, 0), render_target->pixelSize());
+  const SlotDraw slot{textures, uniforms, whole, whole};
+  return Record(rhi, command_buffer, render_target, std::span<const SlotDraw>(&slot, 1));
+}
+
+auto ViewportCompositePass::Record(QRhi* rhi, QRhiCommandBuffer* command_buffer,
+                                   QRhiRenderTarget*         render_target,
+                                   std::span<const SlotDraw> slot_draws)
+    -> ViewportCompositeOutcome {
   auto* updates = rhi->nextResourceUpdateBatch();
-  bool  ready   = EnsureResources(rhi, updates);
-  if (ready && textures.primary != nullptr) {
-    ready = EnsureDisplayTable(rhi, updates) && EnsureBindings(rhi, textures) &&
-            EnsurePipeline(rhi, render_target);
+  bool  ready   = slot_draws.size() <= slot_resources_.size();
+  if (!ready) {
+    last_error_ = "viewport composite: " + std::to_string(slot_draws.size()) +
+                  " photo slots to draw; the viewport has " +
+                  std::to_string(kViewportPhotoSlotCount);
+  }
+  ready = ready && EnsureResources(rhi, updates);
+  const bool has_photo =
+      std::any_of(slot_draws.begin(), slot_draws.end(),
+                  [](const SlotDraw& slot) { return slot.textures.primary != nullptr; });
+  if (ready && has_photo) {
+    ready = EnsureDisplayTable(rhi, updates);
+  }
+  for (std::size_t index = 0; ready && has_photo && index < slot_draws.size(); ++index) {
+    const auto& slot = slot_draws[index];
+    if (slot.textures.primary == nullptr) {
+      continue;
+    }
+    auto& resources = slot_resources_[index];
+    ready           = EnsureBindings(rhi, resources, slot.textures) &&
+            EnsurePipeline(rhi, render_target, resources.bindings);
     if (ready) {
-      ViewportCompositeUniforms draw = uniforms;
+      ViewportCompositeUniforms draw = slot.uniforms;
       if (uploaded_display_lut_ != nullptr) {
         draw.display_lut[0] = 1.0f;
         draw.display_lut[1] = static_cast<float>(uploaded_display_lut_->edge);
@@ -471,24 +506,45 @@ auto ViewportCompositePass::Record(QRhi* rhi, QRhiCommandBuffer* command_buffer,
         draw.display_lut[2] = 1.0f;
       }
       draw.display_lut[3] = 0.0f;
-      updates->updateDynamicBuffer(uniform_buffer_, 0, sizeof(draw), &draw);
+      if (!rhi->isYUpInNDC()) {
+        // Vulkan NDC has Y down (VX2, plan section 9.2): the quad and its pan mirror vertically,
+        // so the photo keeps the orientation that it has on Direct3D 11, OpenGL, and Metal.
+        draw.scale_zoom[1] = -draw.scale_zoom[1];
+        draw.pan_mode[1]   = -draw.pan_mode[1];
+      }
+      updates->updateDynamicBuffer(resources.uniform_buffer, 0, sizeof(draw), &draw);
     }
   }
   command_buffer->beginPass(render_target, Qt::black, {1.0f, 0}, updates);
-  if (ready && textures.primary != nullptr) {
+  if (ready && has_photo) {
     const QRhiCommandBuffer::VertexInput vertex_input[] = {{vertex_buffer_, 0}};
-    const QSize                          size           = render_target->pixelSize();
-    command_buffer->setGraphicsPipeline(pipeline_);
-    command_buffer->setViewport(QRhiViewport(0, 0, size.width(), size.height()));
-    command_buffer->setShaderResources(bindings_);
-    command_buffer->setVertexInput(0, 1, vertex_input);
-    command_buffer->draw(4);
+    const int                            target_height  = render_target->pixelSize().height();
+    for (std::size_t index = 0; index < slot_draws.size(); ++index) {
+      const auto& slot = slot_draws[index];
+      if (slot.textures.primary == nullptr || slot.visible.isEmpty()) {
+        continue;
+      }
+      // QRhiViewport and QRhiScissor take a bottom-left origin.
+      const auto area    = slot.area;
+      const auto visible = slot.visible;
+      command_buffer->setGraphicsPipeline(pipeline_);
+      command_buffer->setViewport(
+          QRhiViewport(static_cast<float>(area.x()),
+                       static_cast<float>(target_height - area.y() - area.height()),
+                       static_cast<float>(area.width()), static_cast<float>(area.height())));
+      command_buffer->setScissor(QRhiScissor(visible.x(),
+                                             target_height - visible.y() - visible.height(),
+                                             visible.width(), visible.height()));
+      command_buffer->setShaderResources(slot_resources_[index].bindings);
+      command_buffer->setVertexInput(0, 1, vertex_input);
+      command_buffer->draw(4);
+    }
   }
   command_buffer->endPass();
   if (!ready) {
     return Fail(last_error_);
   }
-  if (textures.primary == nullptr) {
+  if (!has_photo) {
     return ViewportCompositeOutcome::NoPhoto;
   }
   last_error_.clear();

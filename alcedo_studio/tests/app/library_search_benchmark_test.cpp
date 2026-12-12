@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Latency benchmark for the library fuzzy search (library_search_and_project_size_plan.md,
 // Phase S0). The tests are disabled by default because the current search takes seconds for
@@ -343,7 +342,7 @@ void WriteOtherFolderFiles(Storage& storage, int64_t first_id, size_t count) {
   ExecuteBenchmarkSql(
       storage,
       std::format(
-          "INSERT INTO Element SELECT {0} + r, {3}, 'other_' || r, now(), now(), 1 "
+          "INSERT INTO Element SELECT {0} + r, {3}, 'other_' || r, now(), now(), 1, NULL "
           "FROM range({1}) t(r); "
           "INSERT INTO Image (id, file_name) SELECT {0} + r, 'other_' || r FROM range({1}) t(r); "
           "INSERT INTO FileImage SELECT {0} + r, {0} + r FROM range({1}) t(r); "

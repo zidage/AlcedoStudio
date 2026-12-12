@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file application_module_host_lifecycle_test.cpp
 /// @brief Deterministic construction/destruction order coverage for
@@ -154,6 +153,7 @@ TEST_F(ApplicationModuleHostLifecycleTests,
         {"editorSession", "alcedo::ui::EditorSessionController*"},
         {"editorComparison", "alcedo::ui::EditorComparisonController*"},
         {"editorBehavior", "alcedo::ui::EditorBehaviorPreferences*"},
+        {"libraryBehavior", "alcedo::ui::LibraryBehaviorPreferences*"},
         {"libraryView", "alcedo::ui::LibraryViewPreferences*"},
         {"rawImportLook", "alcedo::ui::RawImportLookSettingsModel*"},
         {"projectLaunch", "alcedo::ui::ProjectLaunchCoordinator*"},

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SearchRequestWorker (library_search_and_project_size_plan.md, Phase S5 step 2): one worker
 // thread, latest-wins coalescing for each request kind, and the generation that marks a

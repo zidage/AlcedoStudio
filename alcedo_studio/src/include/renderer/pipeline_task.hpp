@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -16,6 +15,8 @@
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
+#include "edit/runtime/render_progress.hpp"
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 #include "type/type.hpp"
@@ -59,6 +60,14 @@ struct RenderDesc {
   // Only an interactive render of the whole edit frame copies it into PipelineApplyRequest; a
   // viewport region and a Detail patch render without it.
   std::optional<CurveInputHistogramRequest> curve_input_histogram_;
+  // Editor frames only: the point that the frame also samples (issue #1457). Only an interactive
+  // render of the whole edit frame copies it into PipelineApplyRequest, by the rule of the curve
+  // input histogram.
+  std::optional<PipelinePointSampleRequest> pipeline_point_sample_;
+  // Editor frames only: false for a render that only samples a point (issue #1457). The interactive
+  // render then has no frame sink and no Mask coverage probe, so it presents nothing; the point
+  // sample and the curve input histogram still reach their sinks.
+  bool                                      present_frame_ = true;
 };
 
 struct TaskOptions {
@@ -90,6 +99,9 @@ struct PipelineTask {
   // for every task that renders; a task without one fails.
   std::shared_ptr<const PipelineGraphSnapshot>           snapshot_;
   std::function<bool()>                             cancel_requested_;
+  // Editor frames only: receives the steps of a render that reads the RAW file or runs the AI
+  // Denoise model (AI Denoise plan, DN14). Copied into PipelineApplyRequest::progress.
+  RenderProgressCallback                            render_progress_;
   // Optional control-plane completion (preview + export). Invoked once on every
   // terminal path so callers do not need a dedicated blocking worker thread.
   std::function<void(bool success, std::string message)> on_complete_;

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -93,6 +92,8 @@ enum class EditorSessionCommandKind : std::uint8_t {
   RenderAiMaskAnalysisImage,
   /// Render the LUT browser preview of one LUT on the import root of the open image.
   RenderLutPreview,
+  /// Render the preset browser preview of one preset on the import root of the open image.
+  RenderPresetPreview,
   /// Open an AI Mask edit session on a Color Grade: acquire the AiMaskEdit lease.
   OpenAiMaskEdit,
   /// Store the asset of the open AI Mask edit and publish one AddMask or ReplaceMaskSource.
@@ -117,6 +118,8 @@ enum class EditorSessionCommandKind : std::uint8_t {
   ShowCurveInputHistogram,
   /// Stop the curve input histogram.
   HideCurveInputHistogram,
+  /// Sample one point of one pipeline value in the next editor render (issue #1457).
+  SamplePipelinePoint,
 };
 
 /// Worker messages that are delivered back to the session owner.
@@ -153,6 +156,8 @@ struct EditorSessionCommand {
   EditorAdjustmentPatch                   patch{};
   EditorRenderReason                      view_reason = EditorRenderReason::ZoomPan;
   std::optional<ViewportRenderRegion>     view_region;
+  /// RequestViewChange during a comparison: the region of the B target (slot 1).
+  std::optional<ViewportRenderRegion>     comparison_view_region;
   version_ref_id_t                        version_id{};
   commit_hash_t                           commit_id{};
   AdjustmentTransferPackage               transfer_package{};

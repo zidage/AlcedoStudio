@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/runtime_invalidation.hpp"
 
@@ -26,7 +25,8 @@ auto SensorFieldMask() -> DirtyFieldMask {
   return DirtyFieldMask{static_cast<std::uint64_t>(DevelopDirty::Demosaic) |
                         static_cast<std::uint64_t>(DevelopDirty::Highlights) |
                         static_cast<std::uint64_t>(DevelopDirty::Lens) |
-                        static_cast<std::uint64_t>(DevelopDirty::Input)};
+                        static_cast<std::uint64_t>(DevelopDirty::Input) |
+                        static_cast<std::uint64_t>(DevelopDirty::Denoise)};
 }
 
 /**

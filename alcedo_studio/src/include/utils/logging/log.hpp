@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -11,8 +10,7 @@
 
 #include "utils/logging/log_categories.hpp"
 
-/// Qt-free logging for the core libraries (edit, decoders, image, renderer, gpu), on the model of
-/// Exiv2 `LogMsg`:
+/// Qt-free logging for the core libraries (edit, decoders, image, renderer, gpu):
 ///
 /// - `ALCEDO_LOG_<LEVEL>(Category) << ...;` collects one message in a `Message` object.
 /// - The destructor of `Message` gives the complete line to the installed handler in one call, so

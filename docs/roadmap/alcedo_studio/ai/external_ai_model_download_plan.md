@@ -123,7 +123,7 @@ User decisions of 2026-10-27:
 | A7 | A download statement covers all external models. The user accepts it before the first download. The Sky paragraph does not forbid commercial use: the user decides, contacts the MaSS13K authors for commercial use, and Alcedo does not guarantee that its own trained models can be used commercially. This replaces the notice wording of lab decision U18. |
 | A8 | When the AI Mask tool has no supported model set, it shows the state and opens the AI Models page. It does not download. This replaces master plan section 3.1 step 3 and the first two rows of section 3.3. |
 | A9 | The statement closes lab decision U13 (S3OD training data lineage): S3OD is published, and its NOTICE names the training data lineage. |
-| A10 | The own trained models (people and sky head, sky head) are published under GPL-3.0, the license of Alcedo Studio. |
+| A10 | The own trained models (people and sky head, sky head) are published under GPL-3.0, the license of Alcedo Studio up to v0.3.8-preview. They stay under GPL-3.0 after the change of Alcedo Studio to Apache-2.0 (#1444); their text comes from `third_party_licenses/GPL-3.0.txt` with the same bytes, so the r1 package does not change. |
 
 Implementation decisions (this plan):
 
@@ -421,6 +421,12 @@ Details the plan did not specify, chosen in AM2:
   archive content with the committed files.
 - **Not in AM2.** The tools build one model set version per run. A later feed that must keep v1
   for old builds while it adds v2 (P2) needs a prepare run that lists both versions.
+  Resolved on 2026-11-23 by phase DN12 of the
+  [AI Denoise integration plan](../raw-processing/ai_denoise/ai_denoise_integration_plan.md):
+  a run still builds one definition, and it carries every other entry of the verified base feed
+  (by default the live feed; `--base-feed DIR|URL`, `--no-base-feed` for a first feed). The feed
+  lists the AI Mask set and the AI Denoise model (`alcedo-ai-denoise`); the publication uploads
+  only the new archives. The builds 0.3.4 to 0.3.6 ignore the IDs that they do not know.
 
 Operator steps (Windows; the private key stays offline):
 
