@@ -6,7 +6,8 @@ Draft for discussion, 2026-12-12. Source audit at 5726b830b on main.
 [Issue 1327](https://github.com/zidage/AlcedoStudio/issues/1327) describes the original controls.
 This standalone plan extends that scope. See the [Vulkan plan](vulkan_only_backend_plan.md)
 and the [editor render plan](../ui/editor_render_path_simplification_plan.md).
-No phase has implementation evidence.
+Phases 1–3 have implementation evidence for Sharpen
+([#1492](https://github.com/zidage/AlcedoStudio/issues/1492), 2026-12-12). Phases 4–7 have none.
 
 ## GitHub work order
 
@@ -93,8 +94,9 @@ The following design is a new combination. Test it before accepting the paramete
    sets the transition. Leave the finest residual and coarsest base unchanged. Blend uniform
    weighting with a bell centered at zero stops. Apply that weight to the correction.
 3. For Sharpen, subtract two successive low-pass levels from their finer inputs.
-   Use Radius and half Radius for the two scales. Interpolate pyramid levels for large radii.
-   Blend the two residuals with Detail. Use a smooth onset above Threshold in normalized
+   Use Radius and half Radius for the two scales. Use a direct separable Gaussian with a
+   support of ceil(3 sigma), up to 256 pixels. It gives regions the same result as the full
+   render without pyramid alignment. Blend the two residuals with Detail. Use a smooth onset above Threshold in normalized
    luminance difference. Compare local gradient direction agreement with relative contrast
    to reduce gain on isolated noise. Edge masking blends that weight with one.
    Limit positive corrections with local extrema. Bound negative gain so that it can remove
@@ -147,7 +149,31 @@ Use the commands and record format below for each phase. Keep unfinished work of
 
 - [ ] PipelineDocumentCheckpointTest and PipelineEditBatchTest reopen old multi-grade edits,
       undo and redo across the first local edit, and reject invalid records without mutation.
-      Confirm one global application even with no visible grade. Record 1 pending.
+      Confirm one global application even with no visible grade. Record 1 below, Sharpen only.
+
+Record 1, Sharpen, 2026-12-12, commit 9f1424849 on feature/grade-sharpen-document:
+18 files, 574 lines added and 141 removed.
+
+- Implemented: type `alcedo.adjustment.grade_sharpen` with `GradeSharpenModel`, which
+  shares `BasicSharpenModel` with the post type. Grade Sharpen takes −100 to 100; DRT/Post
+  Sharpen keeps 0 to 100. Both models gain `detail` (default 50) and `edge_masking`
+  (default 0). ToJson writes each new field only when it differs from its default, so old
+  Sharpen JSON keeps its bytes. Color Grade has 14 types. Load supplies a neutral
+  `{node}.grade_sharpen` before validation. Save omits it while it is neutral and keeps its
+  deterministic ID, so the JSON of an unchanged old grade and its root ID stay the same.
+  Load rejects two Grade Sharpen entries and a Grade Sharpen ID that another type holds.
+  The editor write parser accepts `detail` and `edge_masking`. Look transfer lists Grade
+  Sharpen with its amount.
+- Omitted: the grade Clarity type moves to phase 4 with
+  [#1493](https://github.com/zidage/AlcedoStudio/issues/1493). There is no checkpoint test
+  of undo and redo across the first Grade Sharpen edit in a multi-grade history.
+- Tests: GpuDagModelGraphTest has 7 new cases in grade_sharpen_document_test.cpp: the
+  supplied neutral entry, unchanged grade JSON, a round trip of a signed amount and the new
+  fields, both rejections, unchanged old Sharpen JSON, and the amount range of each owner.
+- Results at 5e3537e72: GpuDagModelGraphTest passed. PipelineDocumentCheckpointTest,
+  PipelineEditBatchTest, GpuDagGeometryTest and AdjustmentTransferCatalogTest ran 89 tests:
+  85 passed. The 4 failures are the `Existing*Root*` cases of
+  [#553](https://github.com/zidage/AlcedoStudio/issues/553), which also fail on main.
 
 ### 2. Schedule local work
 
@@ -162,7 +188,30 @@ Use the commands and record format below for each phase. Keep unfinished work of
    binding or an invalid extent, stop the frame and return the error to the caller.
 
 - [ ] VulkanPrimaryGradeTest checks ordered work, distinct node bindings, odd-size bounds,
-      zero coverage, half coverage and zero mix. Repeat with both kernels after 4. Record 2 pending.
+      zero coverage, half coverage and zero mix. Repeat with both kernels after 4. Record 2 below.
+
+Record 2, Sharpen, 2026-12-12, commit 2c6c1a99c on feature/grade-sharpen-schedule:
+18 files, 882 lines added and 79 removed.
+
+- Implemented: the compile group Detail runs Grade Sharpen as the first neighborhood
+  operation of its grade, before Basic Tone. A grade with Sharpen at 0, a hidden grade and a
+  grade with mix 0 run no detail pass. When Sharpen is the only operation and the grade
+  mixes, a separate mix pass applies grade mix times mask coverage once. The curve input
+  histogram and the HLS sample read the sharpened image before the mix in grades without
+  Local Tone.
+- Region renders: `PadRenderGeometry` widens the render grid of a region by the sum of the
+  supports of the grade neighborhood operations and the DRT/Post effects. The margin rounds
+  up to a power of two of at least 8 pixels, so small changes of the support keep the grid.
+  The padding stops at the edges of edit space. The execution plan keeps `output_geometry` and
+  `output_region`. Present, mask coverage and download crop that region from the padded
+  result.
+- Tests: VulkanGradeSharpenTest (5 cases): Sharpen runs first; zero mix and hidden grades
+  run no detail pass; mask and mix apply the change once; the curve histogram counts the
+  sharpened image; a region of 50 × 34 at (61, 47) equals the full 192 × 128 render
+  within 1e-5. GpuDagGeometryTest checks the padded grid and the edge stop. The
+  grade_schedule and point sample tests check the schedule and the HLS sample.
+- Omitted: two grades with distinct Grade Sharpen bindings in one Vulkan render, and half
+  coverage at an odd size. Clarity repeats these checks in phase 4.
 
 ### 3. Implement signed Sharpen
 
@@ -175,7 +224,63 @@ Use the commands and record format below for each phase. Keep unfinished work of
 
 - [ ] VulkanNeighborhoodTest checks shape, finite range, equal neutral channels, increasing
       edge slope on a soft step, decreasing texture variance for negative amount and less
-      noise amplification with masking. Verify actual response above radius 15. Record 3 pending.
+      noise amplification with masking. Verify actual response above radius 15. Record 3 below.
+
+Record 3, 2026-12-12, commit 5e3537e72 on feature/grade-sharpen-kernel:
+14 files, 1312 lines added and 104 removed.
+
+- Kernels: sharpen.slang has two entries. `sharpen_blur_h` writes, per pixel, the row sums of
+  both Gaussian levels and the row minimum and maximum as two binary16 values (12 bytes).
+  `sharpen_apply` finishes the vertical sums in an 8 × 8 tile, reads only its own source
+  pixel and can write in place. The separable neighborhood kernels keep Clarity and
+  Halation and reject Sharpen.
+- Signal: Grade Sharpen reads AP1 luminance Y of the decoded ACEScc input as
+  log2(max(Y, 2^−16) / 0.18). DRT/Post Sharpen reads BT.709 luma of the display-encoded
+  image. The threshold unit is one sixth of a stop in the grade and one code value unit
+  in DRT/Post.
+- Bands: fine L − G(sigma/2), coarse G(sigma/2) − G(sigma). Detail d weights them by
+  min(1, 2d) and min(1, 2 − 2d). The threshold onset is smoothstep(T, 2T, |D|).
+- Edge masking: the weight is the coherence of the structure tensor of the fine level over
+  3 × 3 pixels, times smoothstep(0.004, 0.02) of the local contrast. Edge masking blends this
+  weight with one.
+- Limits: a positive change stops softly at the local extrema over ceil(sigma) pixels plus
+  a quarter of the local range. The grade change fades over −12 to −9 stops. Grade
+  Sharpen multiplies linear AP1 by exp2 of the change, clamped to ±4 stops, and encodes
+  again. DRT/Post Sharpen adds the change to all three channels. A change of 0 returns the
+  input bit for bit.
+- Support: ceil(3 sigma) up to 256 pixels, after the render scale. Region padding adds a
+  2 pixel apron. Peak scratch is 12 bytes per pixel: about 288 MB at 24 MP and 540 MB at
+  45 MP. It comes from the transient buffer arena and is free after the apply pass.
+- Errors: a support outside 1 to 256, a sigma that is not positive and finite, and a
+  behavior other than Sharpen fail before a command.
+- Tests: VulkanNeighborhoodTest compares the Vulkan result with a double-precision host
+  evaluation for display and grade cases, amount −60, radius 20 (support 60) and radius 64
+  (support 192). GpuDagRawInputTest checks the packed signal, detail, edge masking and
+  support, and that NeighborExecutor sends Sharpen to its own kernels.
+
+Measurements on an RTX 3080 Laptop GPU, Vulkan 1.4.341, debug build, grade Sharpen:
+
+| Image | Settings | Result |
+| --- | --- | --- |
+| Soft step, −1 to +1 stop, erf width 2.5 px | amount 100, radius 2 | Slope 0.445 → 0.593 stops/px, overshoot 0.047 stops; unsharp mask at the same slope (k 1.01) 0.095 stops |
+| Flat texture ±0.1 stop beside a hard step | amount −100, radius 2 | Texture SD 0.058 → 0.008 stops; no rising pair of the step falls |
+| Flat noise ±0.05 stop and a soft step | amount 100, radius 1.5 | Noise SD 0.029 → 0.045 with masking 0, 0.029 with masking 100; edge slope 0.72 → 1.007 and 1.007 |
+| Red to green boundary, neutral step with noise | amount 100, detail 70 | Luminance change up to 32 %; chromaticity drift 7.2e−7; R, G and B of neutrals equal |
+| Sine, period 80 px, ±0.5 stop | amount 100 | Amplitude 0.500 → 0.507 at radius 4, 0.608 at radius 20 |
+| Noise ±0.15 stop | amount 100, radius 1 | SD gain 1.46 at 0 stops, 1.06 at −11.5 stops, 1.00 with threshold 0.1 |
+
+The unsharp mask is L + k (L − G(2)) on the same luminance row, which is the old Sharpen
+filter. The test raises k until it reaches the slope of the new kernel.
+
+- Omitted: a slanted step, a woven pattern, more exposures, hair and skin photographs, and
+  release timing. No manual check in alcedo_main.
+- Commands: `cmd /c scripts\msvc_env.cmd --build build/debug --parallel 4 --target
+  VulkanNeighborhoodTest VulkanGradeSharpenTest VulkanDrtTest GpuDagModelGraphTest
+  GpuDagRawInputTest VulkanPrimaryGradeTest VulkanPipelinePointSampleTest`, exit 0.
+  `ctest --test-dir build/debug -j 1 -R` with those targets: VulkanNeighborhoodTest and
+  VulkanGradeSharpenTest 19 of 19 passed; GpuDagRawInputTest (runtime, executor, compiler and
+  schedule suites), VulkanPrimaryGradeTest, VulkanPipelinePointSampleTest, VulkanDrtTest and
+  GpuDagModelGraphTest 393 of 393 passed. None skipped.
 
 ### 4. Implement Clarity
 
