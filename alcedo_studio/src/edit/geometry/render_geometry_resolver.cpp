@@ -145,6 +145,38 @@ void FillGpuData(ResolvedRenderGeometry& geometry) {
   geometry.gpu_data.filter         = static_cast<std::uint32_t>(geometry.filter);
 }
 
+void FinishRenderMapping(ResolvedRenderGeometry& geometry, const SamplingFootprint& footprint) {
+  geometry.reference_to_render = geometry.edit_to_render * geometry.reference_to_edit;
+  geometry.render_to_reference = InvertAffine(geometry.reference_to_render);
+  geometry.render_to_decoded =
+      InvertAffine(geometry.decoded_to_reference) * geometry.render_to_reference;
+
+  const float render_w    = static_cast<float>(geometry.render_extent.width);
+  const float render_h    = static_cast<float>(geometry.render_extent.height);
+  const auto  decoded_box = AabbOfTransformedCorners(
+      geometry.render_to_decoded, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
+      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
+  const auto reference_box = AabbOfTransformedCorners(
+      geometry.render_to_reference, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
+      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
+
+  if (footprint.requires_full_reference) {
+    geometry.required_decoded_region =
+        RectI{0, 0, static_cast<std::int32_t>(geometry.decoded_extent.width),
+              static_cast<std::int32_t>(geometry.decoded_extent.height)};
+    geometry.required_reference_region =
+        RectI{0, 0, static_cast<std::int32_t>(geometry.full_reference_extent.width),
+              static_cast<std::int32_t>(geometry.full_reference_extent.height)};
+  } else {
+    geometry.required_decoded_region = RequiredRegionFromAabb(
+        decoded_box, footprint.radius_x, footprint.radius_y, geometry.decoded_extent);
+    geometry.required_reference_region = RequiredRegionFromAabb(
+        reference_box, footprint.radius_x, footprint.radius_y, geometry.full_reference_extent);
+  }
+
+  FillGpuData(geometry);
+}
+
 }  // namespace
 
 auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryParams& image,
@@ -242,43 +274,55 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
         ClampRoiRenderExtentToNativePixels(geometry.render_extent, vis_w, vis_h);
   }
 
-  const float rsx              = static_cast<float>(geometry.render_extent.width) / vis_w;
-  const float rsy              = static_cast<float>(geometry.render_extent.height) / vis_h;
-  geometry.edit_to_render      = Matrix3x3::Scale(rsx, rsy) * Matrix3x3::Translate(-v_left, -v_top);
-
-  geometry.reference_to_render = geometry.edit_to_render * geometry.reference_to_edit;
-  geometry.render_to_reference = InvertAffine(geometry.reference_to_render);
-  geometry.render_to_decoded =
-      InvertAffine(geometry.decoded_to_reference) * geometry.render_to_reference;
-
+  const float rsx         = static_cast<float>(geometry.render_extent.width) / vis_w;
+  const float rsy         = static_cast<float>(geometry.render_extent.height) / vis_h;
+  geometry.edit_to_render = Matrix3x3::Scale(rsx, rsy) * Matrix3x3::Translate(-v_left, -v_top);
   geometry.filter         = resolution.quality == RenderQuality::Export ? TextureFilter::Bicubic
                                                                         : TextureFilter::Bilinear;
-
-  const float render_w    = static_cast<float>(geometry.render_extent.width);
-  const float render_h    = static_cast<float>(geometry.render_extent.height);
-  const auto  decoded_box = AabbOfTransformedCorners(
-      geometry.render_to_decoded, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
-      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
-  const auto reference_box = AabbOfTransformedCorners(
-      geometry.render_to_reference, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
-      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
-
-  if (footprint.requires_full_reference) {
-    geometry.required_decoded_region =
-        RectI{0, 0, static_cast<std::int32_t>(geometry.decoded_extent.width),
-              static_cast<std::int32_t>(geometry.decoded_extent.height)};
-    geometry.required_reference_region =
-        RectI{0, 0, static_cast<std::int32_t>(geometry.full_reference_extent.width),
-              static_cast<std::int32_t>(geometry.full_reference_extent.height)};
-  } else {
-    geometry.required_decoded_region = RequiredRegionFromAabb(
-        decoded_box, footprint.radius_x, footprint.radius_y, geometry.decoded_extent);
-    geometry.required_reference_region = RequiredRegionFromAabb(
-        reference_box, footprint.radius_x, footprint.radius_y, geometry.full_reference_extent);
-  }
-
-  FillGpuData(geometry);
+  FinishRenderMapping(geometry, footprint);
   return geometry;
+}
+
+auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t margin,
+                       const SamplingFootprint& footprint) -> PaddedRenderGeometry {
+  PaddedRenderGeometry padded;
+  padded.geometry      = geometry;
+  padded.output_region = RectI{0, 0, static_cast<std::int32_t>(geometry.render_extent.width),
+                               static_cast<std::int32_t>(geometry.render_extent.height)};
+  if (margin == 0) {
+    return padded;
+  }
+  // The render pixels between the render and each edge of EditSpace, on the render grid. The
+  // allowance keeps an edge that float rounding puts just inside a whole pixel at that pixel.
+  const auto& m        = geometry.edit_to_render.m;
+  const float edit_w   = static_cast<float>(geometry.edit_extent.width);
+  const float edit_h   = static_cast<float>(geometry.edit_extent.height);
+  const float render_w = static_cast<float>(geometry.render_extent.width);
+  const float render_h = static_cast<float>(geometry.render_extent.height);
+  const auto  room     = [margin](float pixels) -> std::int32_t {
+    const float whole = std::floor(pixels + 1.0e-3f);
+    if (!(whole > 0.0f)) {
+      return 0;
+    }
+    return static_cast<std::int32_t>(std::min(whole, static_cast<float>(margin)));
+  };
+  const auto left   = room(-m[2]);
+  const auto top    = room(-m[5]);
+  const auto right  = room(m[0] * edit_w + m[2] - render_w);
+  const auto bottom = room(m[4] * edit_h + m[5] - render_h);
+  if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+    return padded;
+  }
+  auto& result = padded.geometry;
+  result.render_extent =
+      Extent2D{geometry.render_extent.width + static_cast<std::uint32_t>(left + right),
+               geometry.render_extent.height + static_cast<std::uint32_t>(top + bottom)};
+  result.edit_to_render = Matrix3x3::Translate(static_cast<float>(left), static_cast<float>(top)) *
+                          geometry.edit_to_render;
+  FinishRenderMapping(result, footprint);
+  padded.output_region.x = left;
+  padded.output_region.y = top;
+  return padded;
 }
 
 }  // namespace alcedo

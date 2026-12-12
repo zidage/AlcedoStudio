@@ -245,4 +245,70 @@ TEST(GpuDagGeometry, ResolveRenderGeometryRejectsZeroExtent) {
                std::runtime_error);
 }
 
+// #1492: a region render enlarged for its neighborhood operations keeps its render grid, so each
+// pixel of the requested region samples the point it sampled before.
+TEST(GpuDagGeometry, PaddedRegionKeepsTheRenderGridOfTheRequestedRegion) {
+  ImageGeometryParams image;
+  image.crop_rect        = NormalizedRect{0.10f, 0.15f, 0.70f, 0.60f};
+  image.rotation_degrees = 23.0f;
+  ViewRequest view;
+  view.visible_rect_in_edit_space = NormalizedRect{0.30f, 0.25f, 0.40f, 0.40f};
+  view.viewport_extent            = Extent2D{160, 120};
+  const auto geometry =
+      ResolveSimple(MakeSourceGeometry({400, 300}, {400, 300}), image, view, {}, {});
+  const auto padded = PadRenderGeometry(geometry, 16, {});
+
+  EXPECT_EQ(padded.output_region.x, 16);
+  EXPECT_EQ(padded.output_region.y, 16);
+  EXPECT_EQ(padded.output_region.width, static_cast<std::int32_t>(geometry.render_extent.width));
+  EXPECT_EQ(padded.output_region.height, static_cast<std::int32_t>(geometry.render_extent.height));
+  EXPECT_EQ(padded.geometry.render_extent,
+            (Extent2D{geometry.render_extent.width + 32, geometry.render_extent.height + 32}));
+  EXPECT_FALSE(CoversFullEditSpace(padded.geometry));
+
+  float max_err = 0.0f;
+  for (std::uint32_t y = 0; y < geometry.render_extent.height; y += 5) {
+    for (std::uint32_t x = 0; x < geometry.render_extent.width; x += 7) {
+      const auto before = TransformPoint(geometry.render_to_reference, PixelCenter(x, y));
+      const auto after =
+          TransformPoint(padded.geometry.render_to_reference, PixelCenter(x + 16, y + 16));
+      max_err = std::max({max_err, std::fabs(before.x - after.x), std::fabs(before.y - after.y)});
+    }
+  }
+  EXPECT_LT(max_err, 1.0e-3f);
+}
+
+TEST(GpuDagGeometry, PaddedRegionStopsAtTheEdgesOfEditSpace) {
+  ViewRequest view;
+  // Columns 10 to 41 and rows 0 to 23 of a 64 x 48 frame at its own pixel size.
+  view.visible_rect_in_edit_space = NormalizedRect{10.0f / 64.0f, 0.0f, 0.5f, 0.5f};
+  view.viewport_extent            = Extent2D{32, 24};
+  const auto geometry = ResolveSimple(MakeSourceGeometry({64, 48}, {64, 48}), {}, view, {}, {});
+  ASSERT_EQ(geometry.render_extent, (Extent2D{32, 24}));
+
+  const auto padded = PadRenderGeometry(geometry, 16, {});
+  // 10 columns on the left, 16 on the right, none above, 16 below.
+  EXPECT_EQ(padded.output_region.x, 10);
+  EXPECT_EQ(padded.output_region.y, 0);
+  EXPECT_EQ(padded.geometry.render_extent, (Extent2D{32 + 10 + 16, 24 + 16}));
+  const auto origin = TransformPoint(padded.geometry.render_to_reference, PixelCenter(0, 0));
+  EXPECT_NEAR(origin.x, 0.5f, kPxEps);
+  EXPECT_NEAR(origin.y, 0.5f, kPxEps);
+  EXPECT_EQ(padded.geometry.required_reference_region.x, 0);
+  EXPECT_EQ(padded.geometry.required_reference_region.width, 58);
+
+  // A full frame has no room: the geometry is unchanged.
+  const auto full = ResolveSimple(MakeSourceGeometry({64, 48}, {64, 48}));
+  const auto same = PadRenderGeometry(full, 16, {});
+  EXPECT_EQ(same.geometry.render_extent, full.render_extent);
+  EXPECT_EQ(same.output_region.x, 0);
+  EXPECT_EQ(same.output_region.width, 64);
+  EXPECT_TRUE(CoversFullEditSpace(same.geometry));
+
+  // A margin that reaches every edge covers the whole edit space.
+  const auto whole = PadRenderGeometry(geometry, 64, {});
+  EXPECT_EQ(whole.geometry.render_extent, (Extent2D{64, 48}));
+  EXPECT_TRUE(CoversFullEditSpace(whole.geometry));
+}
+
 }  // namespace alcedo

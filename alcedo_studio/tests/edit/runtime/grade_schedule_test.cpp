@@ -96,6 +96,29 @@ TEST(GradeSchedule, CompilerNeighborhoodStageIsABarrierBetweenPointwiseGroups) {
   EXPECT_EQ(slots[2], GradeImageSlot::Output);
 }
 
+// #1492: the Detail stage (Grade Sharpen) compiles first; enabled, it is the first write, and
+// disabled, it leaves one pointwise launch.
+TEST(GradeSchedule, DetailStageLeadsTheGradeOnlyWhenEnabled) {
+  const CompiledGradeStage stages[]  = {{CompiledGradeStageKind::Neighborhood, 0, 1},
+                                        {CompiledGradeStageKind::Pointwise, 1, 2}};
+  const GradeScheduleInput enabled[] = {
+      BoundNeighbor(0, AdjustmentBehavior::Sharpen, EnabledNeighbor(AdjustmentBehavior::Sharpen)),
+      BoundPointwise(32), BoundPointwise(64, AdjustmentBehavior::Contrast)};
+  const auto sharpened = MakeGradeDecisionTrace(MakeGradeSchedule(stages, enabled, 0.5f, true));
+  EXPECT_EQ(sharpened.op_kinds,
+            (std::vector<CompiledGradeStageKind>{CompiledGradeStageKind::Neighborhood,
+                                                 CompiledGradeStageKind::Pointwise}));
+  EXPECT_FALSE(sharpened.skip_final_mix);
+  EXPECT_EQ(sharpened.gpu_write_count, 2U);
+
+  GradeScheduleInput disabled[] = {enabled[0], enabled[1], enabled[2]};
+  disabled[0].neighbor.enabled  = 0;
+  const auto flat = MakeGradeDecisionTrace(MakeGradeSchedule(stages, disabled, 1.0f, false));
+  EXPECT_EQ(flat.op_kinds,
+            (std::vector<CompiledGradeStageKind>{CompiledGradeStageKind::Pointwise}));
+  EXPECT_EQ(flat.fused_command_count, 2U);
+}
+
 TEST(GradeSchedule, DisabledCompilerNeighborhoodDoesNotBreakPointwiseConcatenation) {
   GradeNeighborParams disabled;
   disabled.enabled = 0;

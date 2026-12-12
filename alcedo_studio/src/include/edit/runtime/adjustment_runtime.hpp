@@ -159,4 +159,13 @@ static_assert(sizeof(CurveGradeRuntimeParams) == kCurveGradeRecordCount * kGrade
  */
 [[nodiscard]] auto NeighborhoodVerticalRadius(const GradeNeighborParams& params) -> std::uint32_t;
 
+/**
+ * @brief Render pixels around an output pixel that the kernel of @p params reads on either axis.
+ *
+ * GraphCompiler::BindFrameGeometry enlarges a region render by the sum of these supports
+ * (#1492). Halation reads a 3-sigma window on each axis; Sharpen and Clarity read
+ * @p params.radius.
+ */
+[[nodiscard]] auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32_t;
+
 }  // namespace alcedo

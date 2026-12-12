@@ -356,4 +356,14 @@ auto NeighborhoodVerticalRadius(const GradeNeighborParams& params) -> std::uint3
   return params.radius;
 }
 
+auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32_t {
+  const auto behavior = static_cast<AdjustmentBehavior>(params.behavior);
+  if (behavior == AdjustmentBehavior::Halation) {
+    const auto horizontal = std::clamp(static_cast<std::uint32_t>(std::ceil(params.sigma_x * 3.0f)),
+                                       1U, kGradeNeighborMaxTapCount - 1U);
+    return std::max(horizontal, NeighborhoodVerticalRadius(params));
+  }
+  return params.radius;
+}
+
 }  // namespace alcedo

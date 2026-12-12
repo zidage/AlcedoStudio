@@ -88,15 +88,16 @@ class GradeExecutor {
    * @param histogram When not null, also record the curve input histogram of this Grade
    *        (RecordCurveInputHistogram), also for a zero-mix Grade. Null records nothing.
    *        When the Local Laplacian stage runs, the histogram reads its output before the
-   *        mix; otherwise it evaluates the Basic Tone adjustments on the Grade input.
-   *        A zero-mix Grade does not run the Local Laplacian stage, so its histogram
-   *        leaves out Shadows and Highlights.
+   *        mix; otherwise, when the Detail stage (Grade Sharpen) runs, it evaluates the Basic
+   *        Tone adjustments on the Detail output before the mix; otherwise on the Grade input.
+   *        A zero-mix Grade runs neither stage, so its histogram leaves out Grade Sharpen,
+   *        Shadows, and Highlights.
    * @param point_sample When not null, also record the pipeline point sample of this Grade
    *        (Ops::RecordPointSample, issue #1457), also for an aliased Grade. The caller passes
    *        it only to the Grade that it names. GradeInput reads @p scene with no adjustment.
-   *        GradeHlsInput reads the HLS input: the Basic Tone and Curve adjustments on @p scene,
-   *        or, when the Local Laplacian stage runs, the Curve adjustment on its output before
-   *        the mix, as the histogram does.
+   *        GradeHlsInput reads the HLS input from the image that the histogram reads: the
+   *        Basic Tone and Curve adjustments on @p scene or on the Detail output, or the Curve
+   *        adjustment on the Local Laplacian output.
    */
   static auto Execute(Device& device, const ExecutionPlan& plan, const PreparedRawInput& prepared,
                       const PipelineDocument& document, const CompiledGradeNode& compiled_grade,
@@ -149,19 +150,24 @@ class GradeExecutor {
     const bool sample_after_local_tone = hls_sample && local_tone_feeds_curve;
     const bool reads_local_tone_output_before_mix =
         histogram_after_local_tone || sample_after_local_tone;
-    if (histogram != nullptr && !histogram_after_local_tone) {
+    // The Detail stage (Grade Sharpen, #1492) runs first and feeds Basic Tone, so without the Local
+    // Laplacian stage the histogram and the HLS input sample read its output before the mix.
+    const std::size_t detail_op_count =
+        schedule.alias_to_input ? 0 : LeadingDetailOpCount(schedule);
+    const bool detail_feeds_curve             = detail_op_count > 0 && !local_tone_feeds_curve;
+    const bool histogram_after_detail         = histogram != nullptr && detail_feeds_curve;
+    const bool sample_after_detail            = hls_sample && detail_feeds_curve;
+    const bool reads_detail_output_before_mix = histogram_after_detail || sample_after_detail;
+    if (histogram != nullptr && !histogram_after_local_tone && !histogram_after_detail) {
       RecordCurveInputHistogram(device, *grade, scene,
                                 BasicToneCommandOffsets(arena, *grade, compiled_grade), *histogram);
     }
     if (point_sample != nullptr && point_sample->stage == PipelineSampleStage::GradeInput) {
       Ops::RecordPointSample(device, scene, {}, *point_sample);
     }
-    if (hls_sample && !sample_after_local_tone) {
-      auto offsets = BasicToneCommandOffsets(arena, *grade, compiled_grade);
-      if (const auto curve = CurveCommandOffset(arena, *grade, compiled_grade); curve.has_value()) {
-        offsets.push_back(*curve);
-      }
-      Ops::RecordPointSample(device, scene, offsets, *point_sample);
+    if (hls_sample && !sample_after_local_tone && !sample_after_detail) {
+      Ops::RecordPointSample(device, scene, HlsInputCommandOffsets(arena, *grade, compiled_grade),
+                             *point_sample);
     }
     if (schedule.alias_to_input) {
       diag::PreviewPerformance::SetPassState(diag::PreviewExecutionState::Aliased);
@@ -202,12 +208,35 @@ class GradeExecutor {
         work.owner         = grade->Id();
         work.fused_offset  = op.fused_offsets.empty() ? 0 : op.fused_offsets.front();
         work.command_index = fused_starts[index];
-        const float stage_mix          = last ? mix : 1.0f;
-        const GraphValueId* stage_mask = last && needs_mix ? mask_id : nullptr;
+        // The histogram and the HLS input sample read the output of the last Detail op before the
+        // mix. When that op is the last write and mixes, it writes the unmixed output, and a pass
+        // without commands mixes.
+        const bool last_detail = index + 1 == detail_op_count;
+        const bool separate_mix =
+            reads_detail_output_before_mix && last_detail && last && needs_mix;
+        const float         stage_mix  = last && !separate_mix ? mix : 1.0f;
+        const GraphValueId* stage_mask = last && needs_mix && !separate_mix ? mask_id : nullptr;
         NeighborExecutor<Ops>::Execute(device, src, dest_binding, scene, lut, work, stage_mix,
                                        stage_mask, width, height);
         ++result.detail_pass_count;
         wrote_dest = true;
+        if (last_detail && histogram_after_detail) {
+          RecordCurveInputHistogram(device, *grade, dest_binding,
+                                    BasicToneCommandOffsets(arena, *grade, compiled_grade),
+                                    *histogram);
+        }
+        if (last_detail && sample_after_detail) {
+          Ops::RecordPointSample(device, dest_binding,
+                                 HlsInputCommandOffsets(arena, *grade, compiled_grade),
+                                 *point_sample);
+        }
+        if (separate_mix) {
+          diag::PreviewSubStageInterval pointwise(diag::PreviewSubStageKind::Pointwise);
+          GpuWorkSample<Device>         mix_gpu(device);
+          Ops::DispatchPointwiseWithMix(device, dest_binding, dest_binding, scene, lut, grade->Id(),
+                                        0U, 0U, mix, mask_id, width, height);
+          ++result.pointwise_dispatch_count;
+        }
       } else if (op.kind == CompiledGradeStageKind::LocalLaplacian) {
         // The histogram and the HLS input sample read the stage output before the mix. When this
         // stage is the last write and mixes, it writes the unmixed output, and a pass without
@@ -267,6 +296,30 @@ class GradeExecutor {
   }
 
  private:
+  /// Number of neighborhood ops at the front of @p schedule: the Detail stage (Grade Sharpen),
+  /// which compiles before Basic Tone (ColorGradeCompileOrder).
+  static auto LeadingDetailOpCount(const GradeSchedule& schedule) -> std::size_t {
+    std::size_t count = 0;
+    while (count < schedule.ops.size() &&
+           schedule.ops[count].kind == CompiledGradeStageKind::Neighborhood) {
+      ++count;
+    }
+    return count;
+  }
+
+  /// The commands of the HLS input on an image before Basic Tone: the Basic Tone commands, then
+  /// the Curve.
+  static auto HlsInputCommandOffsets(const ParameterArena<typename Ops::Backend>& arena,
+                                     const ColorGradeNodeModel&                   grade,
+                                     const CompiledGradeNode&                     compiled_grade)
+      -> std::vector<std::uint32_t> {
+    auto offsets = BasicToneCommandOffsets(arena, grade, compiled_grade);
+    if (const auto curve = CurveCommandOffset(arena, grade, compiled_grade); curve.has_value()) {
+      offsets.push_back(*curve);
+    }
+    return offsets;
+  }
+
   /// Byte offset of the GPU slot of each compiled Basic Tone adjustment, in compile order.
   /// The compiled list is in ColorGradeCompileOrder, so these are White Balance, Exposure,
   /// Contrast, Whites, and Blacks, as far as the Grade has them. All of them are pointwise.
