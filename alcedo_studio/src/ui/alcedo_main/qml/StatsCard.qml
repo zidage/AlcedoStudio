@@ -65,7 +65,9 @@ Item {
             }
             const group = groups[year];
             group.total += count;
-            group.containsSelected = group.containsSelected || (label === selectedLabel);
+            group.containsSelected = group.containsSelected || label === selectedLabel
+                                     || (!!m && (year === selectedLabel
+                                                 || year + "-" + m[2] === selectedLabel));
             if (m) {
                 const month = m[2];
                 if (!group.monthMap[month]) {
@@ -605,38 +607,46 @@ Item {
                     readonly property var group: card.groupedItems[index]
                     readonly property bool isExpanded: card.isYearExpanded(group, index)
 
-                    Item {
+                    RowLayout {
                         Layout.fillWidth: true
-                        implicitHeight: 28
+                        spacing: appTheme.spaceXs
 
-                        RowLayout {
-                            anchors.fill: parent
-                            spacing: 8
+                        Label {
+                            visible: group && group.isDateGroup
+                            text: isExpanded ? "▼" : "▶"
+                            color: appTheme.textMutedColor
+                            font.pixelSize: 8
+                            font.weight: 700
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            Layout.preferredWidth: appTheme.spaceLg
+                            Layout.fillHeight: true
 
-                            Label {
-                                text: isExpanded ? "▼" : "▶"
-                                color: card.withAlpha(appTheme.textMutedColor, 0.9)
-                                font.pixelSize: 8
-                                font.weight: 700
-                                Layout.alignment: Qt.AlignVCenter
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: card.toggleYearExpanded(group, index)
                             }
-
-                            Label {
-                                text: group ? group.year : ""
-                                color: appTheme.textColor
-                                font.family: appTheme.uiFontFamily
-                                font.pixelSize: 13
-                                font.weight: 700
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-
-                            Item { Layout.fillWidth: true }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: card.toggleYearExpanded(group, index)
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            verticalAlignment: Text.AlignVCenter
+                            text: group ? group.year : ""
+                            color: appTheme.textColor
+                            font.family: appTheme.uiFontFamily
+                            font.pixelSize: 13
+                            font.weight: 700
+                            font.underline: text === card.selectedLabel || yearHit.containsMouse
+
+                            MouseArea {
+                                id: yearHit
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: card.barClicked(group.year)
+                            }
                         }
                     }
 
@@ -657,6 +667,17 @@ Item {
                                 readonly property var monthGroup: group.months[index]
 
                                 Label {
+                                    readonly property string period: group && monthGroup
+                                            ? group.year + "-" + monthGroup.month : ""
+                                    Layout.fillWidth: true
+                                    font.underline: period === card.selectedLabel || monthHit.containsMouse
+                                    MouseArea {
+                                        id: monthHit
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: card.barClicked(parent.period)
+                                    }
                                     text: monthGroup ? card.monthName(monthGroup.month).toUpperCase() : ""
                                     color: card.withAlpha(appTheme.textMutedColor, 0.96)
                                     font.family: appTheme.uiFontFamily

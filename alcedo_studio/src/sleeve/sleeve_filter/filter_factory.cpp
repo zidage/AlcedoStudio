@@ -34,23 +34,23 @@ auto BuildLensBucketFilter(const std::wstring& label) -> FilterNode {
   return MakeStatsBucketNode(StatsDimensionId::kLens, conv::ToBytes(label));
 }
 
-auto BuildCaptureDateBucketFilter(const std::wstring& date_yyyy_mm_dd) -> FilterNode {
-  return MakeStatsBucketNode(StatsDimensionId::kCaptureDate, conv::ToBytes(date_yyyy_mm_dd));
+auto BuildCaptureDateBucketFilter(const std::wstring& date_label) -> FilterNode {
+  return MakeStatsBucketNode(StatsDimensionId::kCaptureDate, conv::ToBytes(date_label));
 }
 
 auto BuildCaptureDateUnknownFilter() -> FilterNode {
   return MakeStatsBucketNode(StatsDimensionId::kCaptureDate, std::monostate{});
 }
 
-auto BuildImportDateBucketFilter(const std::wstring& date_yyyy_mm_dd, const std::string& time_zone)
+auto BuildImportDateBucketFilter(const std::wstring& date_label, const std::string& time_zone)
     -> FilterNode {
   if (time_zone.empty()) {
     throw std::invalid_argument("Import-day filter: the time zone is empty");
   }
-  std::string day = conv::ToBytes(date_yyyy_mm_dd);
-  (void)ParseStatsBucketDay(day);
+  std::string label = conv::ToBytes(date_label);
+  (void)ParseStatsDateRange(label);
   return MakeStatsBucketNode(StatsBucketCondition{
-      .dimension = StatsDimensionId::kImportDay, .key = std::move(day), .time_zone = time_zone});
+      .dimension = StatsDimensionId::kImportDay, .key = std::move(label), .time_zone = time_zone});
 }
 
 auto BuildImportDateUnknownFilter() -> FilterNode {

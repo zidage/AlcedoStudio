@@ -35,10 +35,10 @@ namespace alcedo::sleeve_filter {
 /**
  * @brief Build a filter node for a capture-date bucket label.
  *
- * @param date_yyyy_mm_dd Bucket label in `YYYY-MM-DD` form.
+ * @param date_label Year, month, or day in `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` form.
  * @return StatsBucket node of kCaptureDate.
  */
-[[nodiscard]] auto BuildCaptureDateBucketFilter(const std::wstring& date_yyyy_mm_dd) -> FilterNode;
+[[nodiscard]] auto BuildCaptureDateBucketFilter(const std::wstring& date_label) -> FilterNode;
 
 /**
  * @brief Build a filter node that matches files with no usable capture date.
@@ -49,16 +49,16 @@ namespace alcedo::sleeve_filter {
 [[nodiscard]] auto BuildCaptureDateUnknownFilter() -> FilterNode;
 
 /**
- * @brief Build a filter node for one local import day.
+ * @brief Build a filter node for a local import year, month, or day.
  *
- * @param date_yyyy_mm_dd Local calendar day in `YYYY-MM-DD` form.
+ * @param date_label Local calendar year, month, or day.
  * @param time_zone IANA time zone of that day, the same zone as the import-day groups.
  * @return StatsBucket node of kImportDay. Storage compiles it to a half-open range on the
- *         stored UTC import time between the local midnights of the day and the next day.
- * @throws std::invalid_argument when the date is not a valid `YYYY-MM-DD` day or the zone is
+ *         stored UTC import time between the local midnights that bound the selection.
+ * @throws std::invalid_argument when the date label is invalid or the zone is
  *         empty. DuckDB reports an unknown zone when the predicate runs.
  */
-[[nodiscard]] auto BuildImportDateBucketFilter(const std::wstring& date_yyyy_mm_dd,
+[[nodiscard]] auto BuildImportDateBucketFilter(const std::wstring& date_label,
                                                const std::string&  time_zone) -> FilterNode;
 
 /**
