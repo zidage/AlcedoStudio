@@ -291,12 +291,17 @@ void clarity_range(uint3 id: SV_DispatchThreadID, uint3 local: SV_GroupThreadID,
 // outside the plane takes the value of the nearest edge texel, and a level-0 read outside the
 // plane the nearest edge texel, as for two separate level-down passes. The level-1 plane is
 // written only when output_level1 is set; each workgroup writes its 16 x 16 inner texels.
-static const int kRemapOut  = 8;
-static const int kRemapMid  = 2 * kRemapOut + 3;
-static const int kRemapIn   = 2 * kRemapMid + 3;
-static const int kRemapLane = 16 * 16;
+// The one tile holds all three stages, inside the 32 KiB of shared memory of Apple GPUs
+// (MoltenVK): the 41 x 41 remapped texels, then the 41 x 19 row sums at its start, then the
+// 19 x 19 level-1 texels after the row sums.
+static const int kRemapOut       = 8;
+static const int kRemapMid       = 2 * kRemapOut + 3;
+static const int kRemapIn        = 2 * kRemapMid + 3;
+static const int kRemapLane      = 16 * 16;
+static const int kRemapRows      = kRemapIn * kRemapMid;
+static const int kRemapRowsLanes = (kRemapRows + kRemapLane - 1) / kRemapLane;
+static const int kRemapLevel1    = kRemapRows;
 groupshared float4 remap_tile[kRemapIn * kRemapIn];
-groupshared float4 remap_rows[kRemapIn * kRemapMid];
 
 [shader("compute")]
 [numthreads(16, 16, 1)]
@@ -317,28 +322,42 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
     remap_tile[i] = RemapCorrection4(l, gammas, push.gain, push.inv_two_sigma_sq);
   }
   GroupMemoryBarrierWithGroupSync();
-  // Level 1, rows: tile column c is level-1 column origin1_x + c, clamped to the plane.
-  for (int i = thread; i < kRemapIn * kRemapMid; i += kRemapLane) {
-    const int c  = i % kRemapMid;
-    const int ty = i / kRemapMid;
-    const int cx = clamp(origin1_x + c, 0, push.level1_width - 1) - origin1_x;
+  // Level 1, rows: tile column c is level-1 column origin1_x + c, clamped to the plane. The sums
+  // stay in registers until every thread has read the remapped texels.
+  float4 rows[kRemapRowsLanes];
+  [unroll]
+  for (int lane = 0; lane < kRemapRowsLanes; ++lane) {
+    const int i = thread + lane * kRemapLane;
     float4    sum = float4(0.0f);
-    for (int k = -2; k <= 2; ++k) {
-      sum += PyramidWeight(k) * remap_tile[ty * kRemapIn + 2 * cx + 2 + k];
+    if (i < kRemapRows) {
+      const int c  = i % kRemapMid;
+      const int ty = i / kRemapMid;
+      const int cx = clamp(origin1_x + c, 0, push.level1_width - 1) - origin1_x;
+      for (int k = -2; k <= 2; ++k) {
+        sum += PyramidWeight(k) * remap_tile[ty * kRemapIn + 2 * cx + 2 + k];
+      }
     }
-    remap_rows[i] = sum;
+    rows[lane] = sum;
   }
   GroupMemoryBarrierWithGroupSync();
-  // Level 1, columns, into the start of remap_tile (row stride kRemapMid).
+  [unroll]
+  for (int lane = 0; lane < kRemapRowsLanes; ++lane) {
+    const int i = thread + lane * kRemapLane;
+    if (i < kRemapRows) {
+      remap_tile[i] = rows[lane];
+    }
+  }
+  GroupMemoryBarrierWithGroupSync();
+  // Level 1, columns, after the row sums (row stride kRemapMid).
   for (int i = thread; i < kRemapMid * kRemapMid; i += kRemapLane) {
     const int c  = i % kRemapMid;
     const int r  = i / kRemapMid;
     const int cy = clamp(origin1_y + r, 0, push.level1_height - 1) - origin1_y;
     float4    sum = float4(0.0f);
     for (int k = -2; k <= 2; ++k) {
-      sum += PyramidWeight(k) * remap_rows[(2 * cy + 2 + k) * kRemapMid + c];
+      sum += PyramidWeight(k) * remap_tile[(2 * cy + 2 + k) * kRemapMid + c];
     }
-    remap_tile[i] = sum;
+    remap_tile[kRemapLevel1 + i] = sum;
   }
   GroupMemoryBarrierWithGroupSync();
   if (push.output_level1 != 0u) {
@@ -346,7 +365,7 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
     const int y1 = int(group.y) * 2 * kRemapOut + int(local.y);
     if (x1 < push.level1_width && y1 < push.level1_height) {
       Float4At(push.output_level1)[uint(y1) * uint(push.level1_width) + uint(x1)] =
-          remap_tile[(int(local.y) + 2) * kRemapMid + int(local.x) + 2];
+          remap_tile[kRemapLevel1 + (int(local.y) + 2) * kRemapMid + int(local.x) + 2];
     }
   }
   if (int(local.x) >= kRemapOut || int(local.y) >= kRemapOut) {
@@ -361,7 +380,8 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
   for (int ky = -2; ky <= 2; ++ky) {
     for (int kx = -2; kx <= 2; ++kx) {
       sum += PyramidWeight(kx) * PyramidWeight(ky) *
-             remap_tile[(2 * int(local.y) + 2 + ky) * kRemapMid + 2 * int(local.x) + 2 + kx];
+             remap_tile[kRemapLevel1 + (2 * int(local.y) + 2 + ky) * kRemapMid +
+                        2 * int(local.x) + 2 + kx];
     }
   }
   Float4At(push.output)[uint(y) * uint(push.dst_width) + uint(x)] = sum;
