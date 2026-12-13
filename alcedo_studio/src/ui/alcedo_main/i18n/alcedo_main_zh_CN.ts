@@ -4468,6 +4468,18 @@ Original source files on disk will be kept.</source>
 <context>
     <name>EditorGeometryPanel</name>
     <message>
+        <source>Swap Aspect</source>
+        <translation>交换宽高比</translation>
+    </message>
+    <message>
+        <source>Swap crop width and height</source>
+        <translation>交换裁剪框的宽度与高度</translation>
+    </message>
+    <message>
+        <source>Lock aspect ratio</source>
+        <translation>锁定宽高比</translation>
+    </message>
+    <message>
         <source>Rotate Left</source>
         <translation>向左旋转</translation>
     </message>
@@ -11500,6 +11512,13 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>Source changed since import</source>
         <translation>源文件在导入后已更改</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutRegistry</name>
+    <message>
+        <source>Swap Aspect</source>
+        <translation>交换宽高比</translation>
     </message>
 </context>
 </TS>

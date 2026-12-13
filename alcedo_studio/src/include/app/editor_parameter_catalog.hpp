@@ -247,7 +247,8 @@ class EditorParameterCatalog {
    * @return The UI value, or nullopt with @p error set.
    */
   [[nodiscard]] static auto ToUiValue(std::string_view field_key, const nlohmann::json& model_json,
-                                      std::string* error) -> std::optional<nlohmann::json>;
+                                      std::string* error, const EditorParameterSource& source = {})
+      -> std::optional<nlohmann::json>;
 
   /// UI value of the field default: the scalar default or the default object.
   [[nodiscard]] static auto UiDefault(const EditorParameterCatalogEntry& entry) -> nlohmann::json;
@@ -266,10 +267,8 @@ class EditorParameterCatalog {
   [[nodiscard]] static auto ProjectCropUi(nlohmann::json crop_ui, FrameOrientation orientation)
       -> nlohmann::json;
 
-  /// Width / height of the crop frame for a locked aspect, oriented to the source (a 16:9
-  /// preset is 9:16 for a portrait source). nullopt when the aspect is not locked.
-  [[nodiscard]] static auto CropLockedAspectRatio(const nlohmann::json&        crop_ui,
-                                                  const EditorParameterSource& source)
+  /// Effective pixel width / height in the crop value's axes, or nullopt for Free.
+  [[nodiscard]] static auto CropLockedAspectRatio(const nlohmann::json& crop_ui)
       -> std::optional<double>;
 
   /**
@@ -280,6 +279,9 @@ class EditorParameterCatalog {
    * `peak_luminance_eotfs`.
    */
   [[nodiscard]] static auto OdtEotfReadsPeakLuminance(std::string_view encoding_eotf) -> bool;
+
+  /// Resolve a prior fixed preset's source-based ratio without changing the frame.
+  static void ResolveLegacyCropAspect(nlohmann::json& crop_ui, const EditorParameterSource& source);
 
   /// Film Grain strength in UI percent that a change to method `film_print` writes when the
   /// stored strength is 0: the datasheet granularity of the film.
