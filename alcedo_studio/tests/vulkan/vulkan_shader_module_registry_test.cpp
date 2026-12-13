@@ -46,9 +46,11 @@ auto ReadText(const std::filesystem::path& path) -> std::string {
   return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
 }
 
-/// The SHA-256 of the test_fill module of the build, from its inventory line.
+/// The SHA-256 of the test_fill module of the build, from the first line of its inventory (the
+/// line of the kernel test_fill).
 auto BuildTestFillChecksum() -> std::string {
-  const std::string line     = ReadText(BuildFolder() / "test_fill.kernels");
+  const std::string text     = ReadText(BuildFolder() / "test_fill.kernels");
+  const std::string line     = text.substr(0, text.find('\n'));
   const auto        last_tab = line.rfind('\t');
   return line.substr(last_tab + 1, 64);
 }
@@ -79,6 +81,9 @@ TEST(VulkanKernelInventoryTest, BuildFolderHasTheInventoryOfTheTestFillGroup) {
   EXPECT_EQ(entry.module_file, "test_fill.spv");
   EXPECT_EQ(entry.inventory_file, "test_fill.kernels");
   EXPECT_EQ(entry.module_sha256.size(), 64U);
+  const auto& image_entry = inventory.Find(test_fill_kernels::kFillImage);
+  EXPECT_EQ(image_entry.module_file, "test_fill_image.spv");
+  EXPECT_EQ(image_entry.inventory_file, "test_fill.kernels");
 }
 
 // The packaged folder of a process is "vulkan" next to its executable, on Windows and on macOS
@@ -142,14 +147,31 @@ TEST(VulkanKernelInventoryTest, KernelNameInTwoInventoriesReportsBothFiles) {
   }
 }
 
-TEST(VulkanKernelInventoryTest, SpirvEntryPointsOfTheTestFillModuleAreBothKernels) {
+TEST(VulkanKernelInventoryTest, SpirvEntryPointOfTheTestFillModuleIsItsKernel) {
   const std::string     text = ReadText(BuildFolder() / "test_fill.spv");
   std::vector<uint32_t> words(text.size() / sizeof(uint32_t));
   std::memcpy(words.data(), text.data(), words.size() * sizeof(uint32_t));
-  EXPECT_EQ(ReadSpirvEntryPointNames(words),
-            (std::vector<std::string>{"test_fill", "test_fill_image"}));
+  EXPECT_EQ(ReadSpirvEntryPointNames(words), std::vector<std::string>{"test_fill"});
   words[0] = 0;
   EXPECT_THROW((void)ReadSpirvEntryPointNames(words), std::runtime_error);
+}
+
+// #1519: the AMD Legacy driver compiled a kernel of a module with two entry points to a load
+// from address zero. Each module of the build has one entry point, the kernel of its file name.
+TEST(VulkanKernelInventoryTest, EachKernelModuleOfTheBuildHasOnlyItsKernelAsEntryPoint) {
+  const auto inventory = VulkanKernelInventory::Read(
+      ResolveVulkanKernelFolder(VulkanKernelFolderCandidatesOfThisProcess()));
+  const auto names = inventory.KernelNames();
+  ASSERT_FALSE(names.empty());
+  for (const auto& kernel : names) {
+    const auto& entry = inventory.Find(kernel);
+    EXPECT_EQ(entry.module_file, kernel + ".spv");
+    const std::string     text = ReadText(inventory.Folder().folder / entry.module_file);
+    std::vector<uint32_t> words(text.size() / sizeof(uint32_t));
+    std::memcpy(words.data(), text.data(), words.size() * sizeof(uint32_t));
+    EXPECT_EQ(ReadSpirvEntryPointNames(words), std::vector<std::string>{kernel})
+        << entry.module_file;
+  }
 }
 
 // --- Registry on the local GPU -----------------------------------------------------------------
@@ -202,16 +224,17 @@ TEST_F(VulkanShaderModuleRegistryTest, AbsentKernelReportsItsNameAndTheSearchedP
   EXPECT_EQ(VulkanApiCounterDelta(before, ReadVulkanApiCounters()).module_loads, 0U);
 }
 
-TEST_F(VulkanShaderModuleRegistryTest, SecondKernelOfOneGroupLoadsNoSecondModule) {
+TEST_F(VulkanShaderModuleRegistryTest, EachKernelOfOneGroupLoadsItsOwnModuleOneTime) {
   auto&      registry = context_->ShaderModules();
   const auto before   = ReadVulkanApiCounters();
   const auto first    = registry.Module(test_fill_kernels::kFillBuffer);
   const auto second   = registry.Module(test_fill_kernels::kFillImage);
   const auto again    = registry.Module(test_fill_kernels::kFillBuffer);
   EXPECT_NE(first, VK_NULL_HANDLE);
-  EXPECT_EQ(first, second);
+  EXPECT_NE(second, VK_NULL_HANDLE);
+  EXPECT_NE(first, second);
   EXPECT_EQ(first, again);
-  EXPECT_EQ(VulkanApiCounterDelta(before, ReadVulkanApiCounters()).module_loads, 1U);
+  EXPECT_EQ(VulkanApiCounterDelta(before, ReadVulkanApiCounters()).module_loads, 2U);
 }
 
 TEST_F(VulkanShaderModuleRegistryTest, ModuleThatDiffersFromItsInventoryChecksumIsRejected) {

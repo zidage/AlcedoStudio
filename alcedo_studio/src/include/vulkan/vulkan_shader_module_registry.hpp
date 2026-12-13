@@ -28,8 +28,9 @@ namespace alcedo::vulkan {
  *
  * The registry reads the kernel inventory of the kernel folder at the first request
  * (`ResolveVulkanKernelFolder`: the packaged folder before the build folder). For a kernel it
- * reads the module file of its group, checks the SHA-256 of the file against the inventory and the
- * entry point of the kernel in the module, and creates the shader module one time for each group.
+ * reads its module file, checks the SHA-256 of the file against the inventory and the entry point
+ * of the kernel in the module, and creates the shader module one time for each module file. The
+ * build rule writes one module for each kernel (#1519).
  * The entry point name of the kernel is the kernel name. The application compiles no shader
  * source at run time.
  *
@@ -48,8 +49,8 @@ class VulkanShaderModuleRegistry {
   auto operator=(const VulkanShaderModuleRegistry&) -> VulkanShaderModuleRegistry& = delete;
 
   /**
-   * @brief The shader module of the group that has @p kernel. The first request of a group
-   * creates the module (`NoteVulkanModuleLoad`); later requests return the same handle.
+   * @brief The shader module that has @p kernel. The first request of a module file creates
+   * the module (`NoteVulkanModuleLoad`); later requests return the same handle.
    * @throws std::runtime_error With the kernel name and the searched folders when no inventory has
    *         the kernel; with the module path when the file is absent, differs from its inventory
    *         checksum, is not SPIR-V, or has no entry point of that name; or a `VulkanError` from

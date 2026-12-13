@@ -9,16 +9,20 @@
 #       [INCLUDE_DIRS <dir>...]
 #       [OUTPUT_DIR <dir>])
 #
-# alcedo_add_slang_kernels compiles one kernel group to one SPIR-V module with one entry point for
-# each kernel (the entry point name is the kernel name), validates the module with spirv-val, and
-# writes <OUTPUT_DIR>/<group>.spv and the kernel inventory <OUTPUT_DIR>/<group>.kernels. Each line
-# of the inventory is "<kernel><TAB><group>.spv<TAB><SHA-256 of the module>".
+# alcedo_add_slang_kernels compiles each kernel of one group to its own SPIR-V module with one entry
+# point (the entry point name is the kernel name), validates each module with spirv-val, and writes
+# <OUTPUT_DIR>/<kernel>.spv for each kernel and the kernel inventory <OUTPUT_DIR>/<group>.kernels.
+# Each line of the inventory is "<kernel><TAB><kernel>.spv<TAB><SHA-256 of the module>".
 # VulkanShaderModuleRegistry reads the inventory. A slangc or spirv-val error stops the build;
 # slangc reports the error with the file and the line.
 #
+# A module has one entry point because of #1519: the AMD Legacy driver (RDNA1, RDNA2) compiled
+# camera_color_acescc in a module with two entry points to a load from address zero, and to the
+# correct address in a module of its own. The kernels of a group share their Slang source only.
+#
 # <target> is a custom target that collects the kernel groups. The function adds the custom target
 # <target>_<group> and makes <target> depend on it. The default OUTPUT_DIR is
-# ALCEDO_VULKAN_KERNEL_BUILD_ROOT. A group in that folder adds its module and its inventory to the
+# ALCEDO_VULKAN_KERNEL_BUILD_ROOT. A group in that folder adds its modules and its inventory to the
 # global property ALCEDO_VULKAN_KERNEL_FILES, the file list of the installed kernel folder
 # (alcedo_install_vulkan_kernels in the root CMakeLists.txt).
 
@@ -77,18 +81,11 @@ function(alcedo_add_slang_kernels target)
     endif()
     get_filename_component(_source "${ARG_SOURCE}" ABSOLUTE)
 
-    # slangc writes into an intermediate folder. The module goes to the output folder only after
+    # slangc writes into an intermediate folder. A module goes to the output folder only after
     # spirv-val accepts it, so an invalid module never reaches the kernel folder.
     set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/slang_kernels/${ARG_GROUP}")
-    set(_work_module "${_work_dir}/${ARG_GROUP}.spv")
-    set(_depfile "${_work_dir}/${ARG_GROUP}.d")
-    set(_module "${_output_dir}/${ARG_GROUP}.spv")
     set(_inventory "${_output_dir}/${ARG_GROUP}.kernels")
 
-    set(_entry_args "")
-    foreach(_kernel IN LISTS ARG_KERNELS)
-        list(APPEND _entry_args -entry "${_kernel}")
-    endforeach()
     set(_include_args "")
     foreach(_dir IN LISTS ARG_INCLUDE_DIRS)
         list(APPEND _include_args -I "${_dir}")
@@ -96,36 +93,52 @@ function(alcedo_add_slang_kernels target)
     string(REPLACE ";" "," _kernel_list "${ARG_KERNELS}")
 
     # Plan section 4.3 (VX1): SPIR-V 1.6, scalar layout, the kernel name as the entry point name.
+    # One slangc run for each kernel: one entry point in each module (#1519).
+    set(_modules "")
+    foreach(_kernel IN LISTS ARG_KERNELS)
+        set(_work_module "${_work_dir}/${_kernel}.spv")
+        set(_depfile "${_work_dir}/${_kernel}.d")
+        set(_module "${_output_dir}/${_kernel}.spv")
+        add_custom_command(
+            # The module is the first output: ninja expects the depfile to name it, and the copy
+            # script rewrites the slangc depfile to name it.
+            OUTPUT "${_module}" "${_work_module}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${_work_dir}" "${_output_dir}"
+            COMMAND "${ALCEDO_SLANGC_EXECUTABLE}" "${_source}"
+                    -target spirv -profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name
+                    -O2 ${_include_args} -entry "${_kernel}"
+                    -o "${_work_module}" -depfile "${_depfile}"
+            COMMAND "${ALCEDO_SPIRV_VAL_EXECUTABLE}" --target-env vulkan1.3 --scalar-block-layout
+                    "${_work_module}"
+            COMMAND "${CMAKE_COMMAND}"
+                    "-DALCEDO_SLANG_MODULE=${_work_module}"
+                    "-DALCEDO_SLANG_OUTPUT_MODULE=${_module}"
+                    "-DALCEDO_SLANG_DEPFILE=${_depfile}"
+                    -P "${_ALCEDO_SLANG_KERNELS_DIR}/copy_slang_kernel_module.cmake"
+            DEPENDS "${_source}" "${_ALCEDO_SLANG_KERNELS_DIR}/copy_slang_kernel_module.cmake"
+            DEPFILE "${_depfile}"
+            COMMENT "slangc ${ARG_GROUP}: ${_kernel}"
+            VERBATIM)
+        list(APPEND _modules "${_module}")
+    endforeach()
+
     add_custom_command(
-        # The module is the first output: ninja expects the depfile to name it, and the inventory
-        # script rewrites the slangc depfile to name it.
-        OUTPUT "${_module}" "${_inventory}" "${_work_module}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_work_dir}" "${_output_dir}"
-        COMMAND "${ALCEDO_SLANGC_EXECUTABLE}" "${_source}"
-                -target spirv -profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name
-                -O2 ${_include_args} ${_entry_args}
-                -o "${_work_module}" -depfile "${_depfile}"
-        COMMAND "${ALCEDO_SPIRV_VAL_EXECUTABLE}" --target-env vulkan1.3 --scalar-block-layout
-                "${_work_module}"
+        OUTPUT "${_inventory}"
         COMMAND "${CMAKE_COMMAND}"
-                "-DALCEDO_SLANG_MODULE=${_work_module}"
                 "-DALCEDO_SLANG_GROUP=${ARG_GROUP}"
                 "-DALCEDO_SLANG_KERNELS=${_kernel_list}"
                 "-DALCEDO_SLANG_OUTPUT_DIR=${_output_dir}"
-                "-DALCEDO_SLANG_DEPFILE=${_depfile}"
                 -P "${_ALCEDO_SLANG_KERNELS_DIR}/write_slang_kernel_inventory.cmake"
-        MAIN_DEPENDENCY "${_source}"
-        DEPENDS "${_ALCEDO_SLANG_KERNELS_DIR}/write_slang_kernel_inventory.cmake"
-        DEPFILE "${_depfile}"
-        COMMENT "slangc ${ARG_GROUP}: ${ARG_KERNELS}"
+        DEPENDS ${_modules} "${_ALCEDO_SLANG_KERNELS_DIR}/write_slang_kernel_inventory.cmake"
+        COMMENT "kernel inventory ${ARG_GROUP}"
         VERBATIM)
 
     if(ALCEDO_VULKAN_KERNEL_BUILD_ROOT AND _output_dir STREQUAL ALCEDO_VULKAN_KERNEL_BUILD_ROOT)
-        set_property(GLOBAL APPEND PROPERTY ALCEDO_VULKAN_KERNEL_FILES "${_module}" "${_inventory}")
+        set_property(GLOBAL APPEND PROPERTY ALCEDO_VULKAN_KERNEL_FILES ${_modules} "${_inventory}")
     endif()
 
     set(_group_target "${target}_${ARG_GROUP}")
-    add_custom_target(${_group_target} DEPENDS "${_module}" "${_inventory}" SOURCES "${_source}")
+    add_custom_target(${_group_target} DEPENDS ${_modules} "${_inventory}" SOURCES "${_source}")
     if(NOT TARGET ${target})
         add_custom_target(${target})
     endif()

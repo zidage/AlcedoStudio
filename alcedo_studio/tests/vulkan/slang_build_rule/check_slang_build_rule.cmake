@@ -8,10 +8,10 @@
 # CASE SlangErrorStopsTheBuildWithTheFileAndTheLine: the build of kernel_with_undefined_name.slang
 #   fails, the output names the file and line 7, and no module or inventory is written.
 # CASE ValidGroupWritesTheModuleAndOneInventoryLineForEachKernel: the build of
-#   fill_with_header.slang writes the module and one inventory line for each kernel with the
-#   SHA-256 of the module.
+#   fill_with_header.slang writes one module for each kernel, no module of the group, and one
+#   inventory line for each kernel with the SHA-256 of its module.
 # CASE HeaderChangeBuildsTheModuleAgain: after a change of the included header, the build writes
-#   a module with another SHA-256 and an inventory with the new value.
+#   each module with another SHA-256 and an inventory with the new values.
 
 foreach(_input IN ITEMS CASE ALCEDO_SRC_ROOT ALCEDO_SLANGC_EXECUTABLE ALCEDO_SPIRV_VAL_EXECUTABLE
                         CHECK_GENERATOR WORK_DIR)
@@ -66,24 +66,36 @@ macro(_check_build)
         RESULT_VARIABLE _build_result OUTPUT_VARIABLE _build_output ERROR_VARIABLE _build_output)
 endmacro()
 
-# Checks the inventory: one line for each kernel, with the module name and its SHA-256.
+# Checks the modules and the inventory: one module for each kernel, and one inventory line for
+# each kernel with the module name and its SHA-256. Sets _module_checksums (one for each kernel)
+# in the caller.
 function(_check_inventory expected_kernels)
-    set(_module "${_build_dir}/kernels/${_group}.spv")
     set(_inventory "${_build_dir}/kernels/${_group}.kernels")
-    if(NOT EXISTS "${_module}" OR NOT EXISTS "${_inventory}")
-        message(FATAL_ERROR "The build wrote no module or no inventory in ${_build_dir}/kernels.")
+    if(NOT EXISTS "${_inventory}")
+        message(FATAL_ERROR "The build wrote no inventory in ${_build_dir}/kernels.")
     endif()
-    file(SHA256 "${_module}" _checksum)
     file(READ "${_inventory}" _text)
     set(_expected "")
+    set(_checksums "")
     string(REPLACE "," ";" _kernel_list "${expected_kernels}")
     foreach(_kernel IN LISTS _kernel_list)
-        string(APPEND _expected "${_kernel}\t${_group}.spv\t${_checksum}\n")
+        set(_module "${_build_dir}/kernels/${_kernel}.spv")
+        if(NOT EXISTS "${_module}")
+            message(FATAL_ERROR "The build wrote no module ${_kernel}.spv in ${_build_dir}/kernels.")
+        endif()
+        file(SHA256 "${_module}" _checksum)
+        list(APPEND _checksums "${_checksum}")
+        string(APPEND _expected "${_kernel}\t${_kernel}.spv\t${_checksum}\n")
     endforeach()
     if(NOT _text STREQUAL _expected)
         message(FATAL_ERROR "The inventory is\n${_text}\nexpected\n${_expected}")
     endif()
-    set(_module_checksum "${_checksum}" PARENT_SCOPE)
+    # One module for each kernel (#1519): the group has no module of its own.
+    list(FIND _kernel_list "${_group}" _group_as_kernel)
+    if(_group_as_kernel LESS 0 AND EXISTS "${_build_dir}/kernels/${_group}.spv")
+        message(FATAL_ERROR "The build wrote the module ${_group}.spv of the whole group.")
+    endif()
+    set(_module_checksums "${_checksums}" PARENT_SCOPE)
 endfunction()
 
 _check_configure()
@@ -109,22 +121,24 @@ endif()
 _check_inventory("${_kernels}")
 
 if(CASE STREQUAL "ValidGroupWritesTheModuleAndOneInventoryLineForEachKernel")
-    message(STATUS "PASS: module and inventory of ${_kernels}.")
+    message(STATUS "PASS: modules and inventory of ${_kernels}.")
     return()
 endif()
 
 if(CASE STREQUAL "HeaderChangeBuildsTheModuleAgain")
-    set(_first_checksum "${_module_checksum}")
+    set(_first_checksums "${_module_checksums}")
     file(WRITE "${_source_dir}/fill_value.slangh" "static const uint kFillValue = 11;\n")
     _check_build()
     if(NOT _build_result EQUAL 0)
         message(FATAL_ERROR "The build after the header change failed:\n${_build_output}")
     endif()
     _check_inventory("${_kernels}")
-    if(_module_checksum STREQUAL _first_checksum)
-        message(FATAL_ERROR "The header change did not build the module again:\n${_build_output}")
-    endif()
-    message(STATUS "PASS: the header change gave a new module ${_module_checksum}.")
+    foreach(_first _second IN ZIP_LISTS _first_checksums _module_checksums)
+        if(_first STREQUAL _second)
+            message(FATAL_ERROR "The header change did not build a module again:\n${_build_output}")
+        endif()
+    endforeach()
+    message(STATUS "PASS: the header change gave new modules ${_module_checksums}.")
     return()
 endif()
 
