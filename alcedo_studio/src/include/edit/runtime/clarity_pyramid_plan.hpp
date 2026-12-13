@@ -10,8 +10,7 @@
 
 namespace alcedo {
 
-/// The deepest Laplacian band of Clarity: level 6 holds relief of about 37 to 74 render pixels,
-/// which a Scale of 128 source pixels reaches at full size (#1493).
+/// Limit the pyramid depth for enlarged renders. Scale 128 reaches level 5 at full size.
 inline constexpr int kClarityMaxBandLevel = 6;
 
 /// Reference values of one pass of the Clarity kernels: the remap pyramids of four values share
@@ -27,18 +26,20 @@ inline constexpr int kClaritySamplesPerPass = 4;
  * to `band_level + 2`, each level `(size + 1) / 2` of the one below. Clarity changes the Laplacian
  * levels `band_level` and `band_level + 1` only, weighted by `level_weights`, so the finest levels
  * and the coarsest base stay as they are. At the position t of Scale between the two levels the
- * weights are min(1, 2 (1 - t)) and min(1, 2 t): a level has the full gain from the middle of its
- * octave to the middle of the next one, and the weights change continuously with Scale.
+ * weights are cos(pi t / 2) and sin(pi t / 2). Opposite samples three texels away on each
+ * axis measure a sustained brightness change across a contour. Its squared gradient reduces
+ * the gain with the same range parameter as the remap. For positive amounts, the ratio
+ * of squared curvature to combined curvature and slope favors texture peaks over ramps.
+ * A floor of (0.05 sigma_r)^2 on squared curvature preserves faint detail.
  *
- * At each of `sample_count` reference values g_k = `gamma_first + k * gamma_step`, the remap
- * correction f_k(L) = gain * (L - g_k) * exp(-(L - g_k)^2 / (2 * sigma_r^2)) gets a Gaussian
- * pyramid. The correction of a band level at a pixel is the Laplacian of f_k, interpolated
- * linearly in g_k at the Gaussian pyramid value of L at that level (the fast local Laplacian
- * filter of Aubry et al., 2014). The values below the first and above the last reference value
- * take the first and the last. A difference far beyond sigma_r gets no correction, so strong
- * boundaries keep their shape (edge protection). The slope of the remap L + f_k(L) is at least
- * 1 - 2 e^(-3/2) gain for a positive gain and 1 + gain at a difference of 0 for a negative one, so
- * with the gain from -1 to 1.5 the remap is monotonic and an edge is never reversed.
+ * For each reference g_k, let d = L - g_k and x = d^2 / (4 sigma_r^2). Positive Clarity
+ * uses f_k = gain d / (1 + x)^2. The slope of L + f_k is 1 + gain (1 - 3x) / (1 + x)^3,
+ * with minimum 1 - gain / 4 at x = 1. At +100 this leaves a slope of 1/16. Negative
+ * Clarity uses f_k = gain d exp(-2x), with minimum slope 1 + gain at d = 0.
+ *
+ * The correction of a band level is the Laplacian of f_k, interpolated linearly between
+ * references at the Gaussian value of L (fast local Laplacian filter of Aubry et al., 2014).
+ * Outside the reference range use the nearest endpoint.
  *
  * The correction of a band level is multiplied by the midtone weight of the Gaussian value g:
  * `1 - midtone_emphasis + midtone_emphasis * exp(-(g - midtone_center)^2 / (2 * midtone_width^2))`
@@ -56,9 +57,9 @@ struct ClarityPyramidPlan {
   std::array<float, 2> level_weights{1.0f, 0.0f};
   /// Levels of each pyramid: 0 to `band_level + 2`.
   int                  level_count      = 3;
-  /// The amount times 1.5 when positive: -1 to 1.5.
+  /// The normalized amount times 3.75 when positive, unchanged when negative.
   float                gain             = 0.0f;
-  /// The difference of L at which the remap correction is largest, in signal units.
+  /// Range scale of the remap and contour protection in signal units.
   float                sigma_r          = 1.0f;
   float                gamma_first      = 0.0f;
   float                gamma_step       = 1.0f;
@@ -87,7 +88,7 @@ struct ClarityPyramidPlan {
  *
  * Reads amount (the gain, -1 to 1), sigma_x (Scale in render pixels), midtone_emphasis and
  * edge_protection (0 to 1), and signal. Scale s selects the continuous level
- * log4(3 s^2 + 1) - 1, whose band ends at a Gaussian sigma of s; it is clamped to 0 to
+ * log2(s / 4) for a texture period of s pixels; it is clamped to 0 to
  * kClarityMaxBandLevel.
  *
  * @throws std::invalid_argument When @p params is not Clarity, or when sigma_x is not positive and

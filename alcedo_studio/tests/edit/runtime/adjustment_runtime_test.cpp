@@ -75,12 +75,12 @@ TEST(GpuDagAdjustmentRuntime, SharpenAndClarityRadiiScaleWithPreviewResolution) 
   EXPECT_EQ(half_sharpen.radius, 12U);
   EXPECT_NEAR(full_clarity.sigma_x, 15.0f, 1.0e-5f);
   EXPECT_NEAR(half_clarity.sigma_x, full_clarity.sigma_x * 0.5f, 1.0e-4f);
-  // The band of Scale 15 is level 3.70 at full size and 2.71 at half size: one octave finer, so
+  // The band of Scale 15 is level 1.91 at full size and 0.91 at half size: one octave finer, so
   // its support and its grid halve.
-  EXPECT_EQ(full_clarity.radius, 128U);
-  EXPECT_EQ(half_clarity.radius, 64U);
-  EXPECT_EQ(NeighborhoodGridAlignment(full_clarity), 32U);
-  EXPECT_EQ(NeighborhoodGridAlignment(half_clarity), 16U);
+  EXPECT_EQ(full_clarity.radius, 32U);
+  EXPECT_EQ(half_clarity.radius, 16U);
+  EXPECT_EQ(NeighborhoodGridAlignment(full_clarity), 8U);
+  EXPECT_EQ(NeighborhoodGridAlignment(half_clarity), 4U);
   EXPECT_EQ(NeighborhoodGridAlignment(full_sharpen), 1U);
 }
 
@@ -98,14 +98,14 @@ TEST(GpuDagAdjustmentRuntime, ClarityPlanFollowsScaleEdgeProtectionAndSignal) {
   EXPECT_FLOAT_EQ(grade_params.midtone_emphasis, 1.0f);
   EXPECT_FLOAT_EQ(grade_params.edge_protection, 0.75f);
   const auto plan = MakeClarityPyramidPlan(grade_params);
-  EXPECT_EQ(plan.band_level, 3);
-  const double position = 0.5 * std::log2(3.0 * 15.0 * 15.0 + 1.0) - 4.0;
+  EXPECT_EQ(plan.band_level, 1);
+  const double position = std::log2(15.0 / 8.0);
   EXPECT_NEAR(plan.band_position, position, 1.0e-5);
-  EXPECT_NEAR(plan.level_weights[0], 2.0 * (1.0 - position), 1.0e-5);
-  EXPECT_FLOAT_EQ(plan.level_weights[1], 1.0f);
-  // A negative amount is the gain; a positive one is 1.5 times the gain.
+  EXPECT_NEAR(plan.level_weights[0], std::cos(position * 1.570796327), 1.0e-5);
+  EXPECT_NEAR(plan.level_weights[1], std::sin(position * 1.570796327), 1.0e-5);
+  // A negative amount is the gain; positive detail has a steeper slope.
   EXPECT_FLOAT_EQ(plan.gain, -0.4f);
-  EXPECT_EQ(plan.level_count, 6);
+  EXPECT_EQ(plan.level_count, 4);
   EXPECT_TRUE(plan.scene);
   EXPECT_TRUE(plan.black_fade);
   // Edge protection 75: sigma_r 0.5 * 2^1.25 stops; full midtone emphasis: -8 to 8 stops.
@@ -123,7 +123,11 @@ TEST(GpuDagAdjustmentRuntime, ClarityPlanFollowsScaleEdgeProtectionAndSignal) {
   EXPECT_FALSE(post_plan.black_fade);
   EXPECT_NEAR(post_plan.sigma_r, plan.sigma_r / 6.0f, 1.0e-6f);
   EXPECT_FLOAT_EQ(post_plan.midtone_center, 0.5f);
-  EXPECT_FLOAT_EQ(post_plan.gain, 0.75f);
+  EXPECT_FLOAT_EQ(post_plan.gain, 1.875f);
+  post.SetValue(100.0f);
+  const float max_gain = MakeClarityPyramidPlan(params_of(post)).gain;
+  EXPECT_FLOAT_EQ(max_gain, 3.75f);
+  EXPECT_GT(1.0f - max_gain / 4.0f, 0.0f);
 
   // A region of the same render scale gives the same plan.
   ViewRequest view;

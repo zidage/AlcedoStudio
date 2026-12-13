@@ -416,8 +416,11 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   // The signal and its Gaussian pyramid up to the upper band level.
   std::array<ClarityPlane, kClarityMaxBandLevel + 3> guide{};
   guide[0] = level_plane(0);
-  // The lowest and the highest value of the band level, as two ordered uint32 keys.
-  const ClarityPlane range = recorder.Allocate(2, 1);
+  // One min/max pair for the image and one per 16 x 16 group of the band guide.
+  constexpr auto     group   = clarity::kGroupSize;
+  const auto         columns = (ClarityLevelExtent(width, band) + group - 1U) / group;
+  const auto         rows    = (ClarityLevelExtent(height, band) + group - 1U) / group;
+  const ClarityPlane range   = recorder.Allocate(2, 1 + columns * rows);
   {
     clarity::SignalPushConstants push;
     push.source                                    = source.buffer;
@@ -437,6 +440,7 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   }
   {
     clarity::RangePushConstants push;
+    push.guide_upper          = guide[band + 1].address;
     push.guide                = guide[band].address;
     push.range                = range.address;
     push.width                = guide[band].width;
@@ -451,8 +455,11 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   // directly; level 1 stays in shared memory unless the band reads it.
   std::array<ClarityPlane, kClarityMaxBandLevel + 3> remap{};
   for (int level = band <= 1 ? 1 : 2; level < levels; ++level) {
-    remap[level] = recorder.Allocate(ClarityLevelExtent(width, level),
-                                     ClarityLevelExtent(height, level), kClaritySamplesPerPass);
+    // Only band 0 expands level 1. For band 1 the four reference weights are known
+    // at the write position, so one float stores the interpolated fine term.
+    const auto channels = level == 1 && band == 1 ? 1 : kClaritySamplesPerPass;
+    remap[level]        = recorder.Allocate(ClarityLevelExtent(width, level),
+                                            ClarityLevelExtent(height, level), channels);
   }
   const std::array<ClarityPlane, 2> correction       = {level_plane(band), level_plane(band + 1)};
   const float                       inv_two_sigma_sq = 0.5F / (plan.sigma_r * plan.sigma_r);
@@ -471,8 +478,10 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
       push.source           = guide[0].address;
       push.output           = remap[2].address;
       push.output_level1    = remap[1].address;
+      push.guide_level1     = guide[1].address;
       push.range            = range.address;
       push.flags            = ends;
+      push.band_level       = static_cast<std::uint32_t>(band);
       push.src_width        = guide[0].width;
       push.src_height       = guide[0].height;
       push.level1_width     = static_cast<std::int32_t>(ClarityLevelExtent(width, 1));
@@ -515,8 +524,9 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
     push.inv_two_width_sq   = inv_two_width_sq;
     push.black_fade_low     = plan.black_fade_low;
     push.black_fade_high    = plan.black_fade_high;
-    push.flags =
-        ends | (pass == 0 ? clarity::kAssign : 0U) | (plan.black_fade ? clarity::kBlackFade : 0U);
+    push.flags              = ends | (pass == 0 ? clarity::kAssign : 0U) |
+                 (plan.black_fade ? clarity::kBlackFade : 0U) |
+                 (band == 1 ? clarity::kInterpolatedFine : 0U);
     recorder.Dispatch(kAccumulate, {}, push, push.width, push.height);
   }
 
@@ -529,10 +539,11 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
     apply.coarse_width  = correction[1].width;
     apply.coarse_height = correction[1].height;
   } else {
-    ClarityPlane joined = level_plane(band);
+    // The source signal and its guide levels have no readers after the last accumulation.
+    ClarityPlane joined = guide[band];
     recorder.Collapse(correction[0], correction[1], joined);
     for (int level = band - 1; level >= 1; --level) {
-      ClarityPlane finer = level_plane(level);
+      ClarityPlane finer = guide[level];
       recorder.Expand(joined, finer);
       joined = finer;
     }

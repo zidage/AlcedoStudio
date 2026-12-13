@@ -10,8 +10,8 @@
 // corrections are the four channels of an RGBA32F plane.
 //
 // clarity_signal: the detail signal L of each pixel into a plane; resets the range of the band.
-// clarity_range: the lowest and the highest Gaussian value of the band level. A pass whose four
-//   reference values no texel of the band reads does nothing: its tents are 0 at every texel.
+// clarity_range: bounds on both guides per group and across the image. Skip reference
+//   values that have zero interpolation weight throughout the affected area.
 // clarity_remap_down: level 2 of the pyramids of the remap corrections f(L - g) of four reference
 //   values g, from the plane of L, through level 1 in shared memory; level 1 is written only when
 //   a band level reads it.
@@ -42,19 +42,21 @@ struct ClaritySignalPushConstants {
   uint     pad;
 };
 
-// ClarityRangePushConstants: 24 bytes.
+// ClarityRangePushConstants: 32 bytes.
 struct ClarityRangePushConstants {
+  uint64_t guide_upper;
   uint64_t guide;  // the Gaussian pyramid of L at the band level
-  uint64_t range;  // two uints: the ordered keys of the lowest and the highest value
+  uint64_t range;  // min/max pairs for the image, then for each 16 x 16 guide group
   int      width;
   int      height;
 };
 
-// ClarityRemapDownPushConstants: 64 bytes.
+// ClarityRemapDownPushConstants: 88 bytes.
 struct ClarityRemapDownPushConstants {
   uint64_t source;         // the plane of L (level 0)
   uint64_t output;         // level 2 of the four remap corrections (float4)
-  uint64_t output_level1;  // level 1 of the four remap corrections (float4), or 0
+  uint64_t output_level1;  // float4 for band 0, interpolated float for band 1, or 0
+  uint64_t guide_level1;
   uint64_t range;          // the range of the band level (clarity_range)
   int      src_width;
   int      src_height;
@@ -67,7 +69,7 @@ struct ClarityRemapDownPushConstants {
   float    gain;
   float    inv_two_sigma_sq;  // 1 / (2 sigma_r^2)
   uint     flags;             // kFirstPass | kLastPass
-  uint     pad;
+  uint     band_level;
 };
 
 // ClarityDownPushConstants: 56 bytes.
@@ -145,6 +147,7 @@ static const uint kFirstPass   = 1u;
 static const uint kLastPass    = 2u;
 static const uint kAssign      = 4u;
 static const uint kBlackFade   = 8u;
+static const uint kInterpolatedFine = 16u;
 
 static const float3 kAp1Luminance = float3(0.272229f, 0.674082f, 0.053689f);
 static const float3 kRec709Luma   = float3(0.2126f, 0.7152f, 0.0722f);
@@ -174,14 +177,16 @@ static float SignalOf(float3 rgb, uint signal) {
   return dot(rgb, kRec709Luma);
 }
 
-// The remap correction of a difference d: gain * d near 0, back to 0 beyond sigma_r.
-static float RemapCorrection(float d, float gain, float inv_two_sigma_sq) {
-  return gain * d * exp(-d * d * inv_two_sigma_sq);
-}
-
+// Positive detail uses a rational falloff so the remap stays monotone up to +100.
+// Gain is uniform across the dispatch. Negative detail keeps its Gaussian falloff.
 static float4 RemapCorrection4(float l, float4 gammas, float gain, float inv_two_sigma_sq) {
   const float4 d = l - gammas;
-  return gain * d * exp(-d * d * inv_two_sigma_sq);
+  const float4 distance_sq = d * d * inv_two_sigma_sq;
+  if (gain > 0.0f) {
+    const float4 denominator = 1.0f + 0.5f * distance_sq;
+    return gain * d * rcp(denominator * denominator);
+  }
+  return gain * d * exp(-distance_sq);
 }
 
 static float4 Plane4Read(uint64_t plane, int x, int y, int width, int height) {
@@ -229,14 +234,18 @@ static float OrderedValue(uint key) {
 // of the last pass above it. The margin of 1 % of the step keeps a texel whose rounded tent is
 // above 0 inside. A texel of the upper band level is a mean of texels of the band level, so its
 // value is inside the same range.
-static bool PassActive(uint64_t range, float gamma, float step, uint flags) {
-  uint*       keys    = (uint*)range;
-  const float lowest = OrderedValue(keys[0]);
-  const float highest = OrderedValue(keys[1]);
+static bool RangeActive(uint low, uint high, float gamma, float step, uint flags) {
+  const float lowest = OrderedValue(low);
+  const float highest = OrderedValue(high);
   const float margin  = 1.01f * step;
   const bool  below   = (flags & kFirstPass) == 0u && highest <= gamma - margin;
   const bool  above   = (flags & kLastPass) == 0u && lowest >= gamma + 3.0f * step + margin;
   return !(below || above);
+}
+
+static bool PassActive(uint64_t range, float gamma, float step, uint flags) {
+  uint* keys = (uint*)range;
+  return RangeActive(keys[0], keys[1], gamma, step, flags);
 }
 
 static float SmoothStep(float edge0, float edge1, float value) {
@@ -274,15 +283,37 @@ void clarity_range(uint3 id: SV_DispatchThreadID, uint3 local: SV_GroupThreadID,
   GroupMemoryBarrierWithGroupSync();
   if (int(id.x) < push.width && int(id.y) < push.height) {
     const uint key = OrderedKey(PyramidFloatAt(push.guide)[id.y * uint(push.width) + id.x]);
-    InterlockedMin(range_low, key);
-    InterlockedMax(range_high, key);
+    // Include the matching 8 x 8 upper guide. Its border also samples outside this group.
+    uint other = key;
+    if (((id.x | id.y) & 1u) == 0u) {
+      const uint upper = (id.y / 2u) * uint(NextLevelExtent(push.width)) + id.x / 2u;
+      other = OrderedKey(PyramidFloatAt(push.guide_upper)[upper]);
+    }
+    InterlockedMin(range_low, min(key, other));
+    InterlockedMax(range_high, max(key, other));
   }
   GroupMemoryBarrierWithGroupSync();
   if (first) {
     uint* keys = (uint*)push.range;
     InterlockedMin(keys[0], range_low);
     InterlockedMax(keys[1], range_high);
+    const uint tile = 1u + (id.y / 16u) * ((uint(push.width) + 15u) / 16u) + id.x / 16u;
+    keys[tile * 2u] = range_low;
+    keys[tile * 2u + 1u] = range_high;
   }
+}
+
+// Linear reference interpolation with the endpoint weights extended beyond the range.
+static float4 ReferenceWeights(float g, float4 gammas, float step, uint flags) {
+  const float4 offset = (g - gammas) / step;
+  float4       tent   = max(1.0f - abs(offset), float4(0.0f));
+  if ((flags & kFirstPass) != 0u && offset.x <= 0.0f) {
+    tent.x = 1.0f;
+  }
+  if ((flags & kLastPass) != 0u && offset.w >= 0.0f) {
+    tent.w = 1.0f;
+  }
+  return tent;
 }
 
 // Level 2 of the pyramids of f(L - gamma_i). A workgroup makes 8 x 8 texels of level 2: it remaps
@@ -309,6 +340,34 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
                         uniform ClarityRemapDownPushConstants push) {
   if (!PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
     return;
+  }
+  // A group writes a 32 x 32 source area. At band 0 its level-2 samples can reach
+  // guide texels six pixels away (expand and guide reduction). At band 1 the extra
+  // reduction to level 3 extends the reach to ten band texels. One surrounding ring
+  // of 16 x 16 guide groups covers both, including the upper guide's filter support.
+  if (push.band_level <= 1u) {
+    const int span = 2 >> push.band_level;
+    const int cols = ((span == 2 ? push.src_width : push.level1_width) + 15) / 16;
+    const int rows = ((span == 2 ? push.src_height : push.level1_height) + 15) / 16;
+    const int2 start = int2(group.xy) * span;
+    uint* keys = (uint*)push.range;
+    uint low = 0xFFFFFFFFu;
+    uint high = 0u;
+    for (int y = max(0, start.y - 1); y < min(rows, start.y + span + 1); ++y) {
+      for (int x = max(0, start.x - 1); x < min(cols, start.x + span + 1); ++x) {
+        const int idx = 2 * (1 + y * cols + x);
+        low = min(low, keys[idx]);
+        high = max(high, keys[idx + 1]);
+      }
+    }
+    if (!RangeActive(low, high, push.gamma, push.gamma_step, push.flags)) {
+      // The next reduction reads level 2 even where its result has zero weight.
+      const int2 dst = int2(group.xy) * kRemapOut + int2(local.xy);
+      if (all(local.xy < uint(kRemapOut)) && dst.x < push.dst_width && dst.y < push.dst_height) {
+        Float4At(push.output)[uint(dst.y) * uint(push.dst_width) + uint(dst.x)] = float4(0.0f);
+      }
+      return;
+    }
   }
   const int    invocation = int(local.y) * 16 + int(local.x);
   const int    origin1_x  = int(group.x) * 2 * kRemapOut - 2;
@@ -364,8 +423,16 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
     const int x1 = int(group.x) * 2 * kRemapOut + int(local.x);
     const int y1 = int(group.y) * 2 * kRemapOut + int(local.y);
     if (x1 < push.level1_width && y1 < push.level1_height) {
-      Float4At(push.output_level1)[uint(y1) * uint(push.level1_width) + uint(x1)] =
+      const uint index = uint(y1) * uint(push.level1_width) + uint(x1);
+      const float4 value =
           remap_tile[kRemapLevel1 + (int(local.y) + 2) * kRemapMid + int(local.x) + 2];
+      if (push.band_level == 1u) {
+        const float g = PyramidFloatAt(push.guide_level1)[index];
+        PyramidFloatAt(push.output_level1)[index] =
+            dot(ReferenceWeights(g, gammas, push.gamma_step, push.flags), value);
+      } else {
+        Float4At(push.output_level1)[index] = value;
+      }
     }
   }
   if (int(local.x) >= kRemapOut || int(local.y) >= kRemapOut) {
@@ -412,39 +479,53 @@ void clarity_down(uint3 id: SV_DispatchThreadID, uniform ClarityDownPushConstant
 // of the first and the last reference value extends beyond them, so the weights of each texel sum
 // to 1.
 static void AccumulateTexel(uint64_t fine, uint64_t coarse, uint64_t guide, uint64_t output,
-                            int width, int coarse_width, int coarse_height, int x, int y,
+                            int width, int height, int coarse_width, int coarse_height, int x, int y,
                             float level_weight, ClarityAccumulatePushConstants push) {
   const uint   index  = uint(y) * uint(width) + uint(x);
   const float  g      = PyramidFloatAt(guide)[index];
   const float4 gammas = push.gamma + push.gamma_step * float4(0.0f, 1.0f, 2.0f, 3.0f);
-  const float4 offset = (g - gammas) / push.gamma_step;
-  float4       tent   = max(1.0f - abs(offset), float4(0.0f));
-  if ((push.flags & kFirstPass) != 0u && offset.x <= 0.0f) {
-    tent.x = 1.0f;
-  }
-  if ((push.flags & kLastPass) != 0u && offset.w >= 0.0f) {
-    tent.w = 1.0f;
-  }
-  if (!PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
-    tent = float4(0.0f);
-  }
-  const bool assign = (push.flags & kAssign) != 0u;
-  if (all(tent <= 0.0f)) {
+  const float4 tent   = ReferenceWeights(g, gammas, push.gamma_step, push.flags);
+  const bool   assign = (push.flags & kAssign) != 0u;
+  if (level_weight == 0.0f || all(tent <= 0.0f)) {
     if (assign) {
       PyramidFloatAt(output)[index] = 0.0f;
     }
     return;
   }
-  const float4 remap     = fine != 0u ? Float4At(fine)[index]
-                                      : RemapCorrection4(g, gammas, push.gain, push.inv_two_sigma_sq);
-  const float4 laplacian = remap - Pyramid4Expand(coarse, coarse_width, coarse_height, x, y);
-  const float  bell      = exp(-(g - push.midtone_center) * (g - push.midtone_center) *
-                               push.inv_two_width_sq);
+  float fine_value;
+  if ((push.flags & kInterpolatedFine) != 0u && fine == push.fine) {
+    fine_value = PyramidFloatAt(fine)[index];
+  } else {
+    const float4 remap = fine != 0u ? Float4At(fine)[index]
+                                    : RemapCorrection4(g, gammas, push.gain, push.inv_two_sigma_sq);
+    fine_value = dot(tent, remap);
+  }
+  const float laplacian =
+      fine_value - dot(tent, Pyramid4Expand(coarse, coarse_width, coarse_height, x, y));
+  const float bell = exp(-(g - push.midtone_center) * (g - push.midtone_center) *
+                         push.inv_two_width_sq);
   float weight = level_weight * (1.0f - push.midtone_emphasis + push.midtone_emphasis * bell);
   if ((push.flags & kBlackFade) != 0u) {
     weight *= SmoothStep(push.black_fade_low, push.black_fade_high, g);
   }
-  const float contribution = weight * dot(tent, laplacian);
+  // Across a step, opposite sides of the six-texel span stay different even on the
+  // plateaus where the Laplacian would draw a rim. Texture peaks have similar flanks.
+  // At protection 75 the contour width is 1.19 / sqrt(14) = 0.32 stops.
+  const float2 left = float2(PyramidPlaneRead(guide, x - 3, y, width, height),
+                             PyramidPlaneRead(guide, x, y - 3, width, height));
+  const float2 right = float2(PyramidPlaneRead(guide, x + 3, y, width, height),
+                              PyramidPlaneRead(guide, x, y + 3, width, height));
+  const float2 slope = right - left;
+  const float slope_sq = dot(slope, slope);
+  weight *= exp(-14.0f * slope_sq * push.inv_two_sigma_sq);
+  if (push.gain > 0.0f) {
+    // Favor peaks and troughs over sustained slopes. A floor of (0.05 sigma_r)^2
+    // preserves low-contrast detail and keeps the ratio defined on a flat field.
+    const float2 curvature = (left - g) + (right - g);
+    const float relief = dot(curvature, curvature) * push.inv_two_sigma_sq + 0.00125f;
+    weight *= relief * rcp(relief + slope_sq * push.inv_two_sigma_sq);
+  }
+  const float contribution = weight * laplacian;
   if (assign) {
     PyramidFloatAt(output)[index] = contribution;
   } else {
@@ -462,13 +543,28 @@ void clarity_accumulate(uint3 id: SV_DispatchThreadID, uniform ClarityAccumulate
   }
   const int upper_width   = NextLevelExtent(push.width);
   const int upper_height  = NextLevelExtent(push.height);
-  const int coarse_width  = NextLevelExtent(upper_width);
-  const int coarse_height = NextLevelExtent(upper_height);
-  AccumulateTexel(push.fine, push.middle, push.guide, push.output, push.width, upper_width,
-                  upper_height, x, y, push.level_weight, push);
-  if (x < upper_width && y < upper_height) {
+  // Each group covers the same area in both guides. Skip all reference math and
+  // guide reads when neither level needs this pass. The first pass initializes both.
+  const uint tile = 1u + (id.y / 16u) * ((uint(push.width) + 15u) / 16u) + id.x / 16u;
+  // Pack upper work into the first eight columns and rows of each group.
+  const int ux = (x / 16) * 8 + x % 16;
+  const int uy = (y / 16) * 8 + y % 16;
+  const bool upper = x % 16 < 8 && y % 16 < 8 && ux < upper_width && uy < upper_height;
+  if (!PassActive(push.range + uint64_t(tile) * 8u, push.gamma, push.gamma_step, push.flags)) {
+    if ((push.flags & kAssign) != 0u) {
+      PyramidFloatAt(push.output)[id.y * uint(push.width) + id.x] = 0.0f;
+      if (upper) {
+        PyramidFloatAt(push.output_upper)[uint(uy) * uint(upper_width) + uint(ux)] = 0.0f;
+      }
+    }
+    return;
+  }
+  AccumulateTexel(push.fine, push.middle, push.guide, push.output, push.width, push.height,
+                  upper_width, upper_height, x, y, push.level_weight, push);
+  if (upper) {
     AccumulateTexel(push.middle, push.coarse, push.guide_upper, push.output_upper, upper_width,
-                    coarse_width, coarse_height, x, y, push.level_weight_upper, push);
+                    upper_height, NextLevelExtent(upper_width), NextLevelExtent(upper_height),
+                    ux, uy, push.level_weight_upper, push);
   }
 }
 

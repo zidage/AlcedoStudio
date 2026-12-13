@@ -57,6 +57,8 @@ inline constexpr uint32_t         kLastPass            = 2;
 inline constexpr uint32_t         kAssign             = 4;
 /// Fade the contribution out near black (the scene signal).
 inline constexpr uint32_t         kBlackFade          = 8;
+/// The fine remap already holds the dot product with the reference weights.
+inline constexpr uint32_t         kInterpolatedFine    = 16;
 
 /// Push constants of `clarity_signal` (scalar layout).
 struct SignalPushConstants {
@@ -72,18 +74,20 @@ static_assert(sizeof(SignalPushConstants) == 40);
 
 /// Push constants of `clarity_range` (scalar layout).
 struct RangePushConstants {
+  VkDeviceAddress guide_upper = 0;  ///< Coarser guide for the same area
   VkDeviceAddress guide  = 0;  ///< R32F Gaussian pyramid of the signal at the band level
-  VkDeviceAddress range  = 0;  ///< two uint32: the ordered keys of the lowest and highest value
+  VkDeviceAddress range       = 0;  ///< min/max keys for the image, then each group
   int32_t         width  = 0;
   int32_t         height = 0;
 };
-static_assert(sizeof(RangePushConstants) == 24);
+static_assert(sizeof(RangePushConstants) == 32);
 
 /// Push constants of `clarity_remap_down` (scalar layout).
 struct RemapDownPushConstants {
   VkDeviceAddress source           = 0;  ///< R32F plane of the signal (level 0)
   VkDeviceAddress output           = 0;  ///< RGBA32F level 2 of the four remap pyramids
-  VkDeviceAddress output_level1    = 0;  ///< RGBA32F level 1, or 0: not written
+  VkDeviceAddress output_level1    = 0;  ///< RGBA32F at band 0, R32F at band 1, else absent
+  VkDeviceAddress guide_level1     = 0;  ///< Interpolate level 1 before storage at band 1
   VkDeviceAddress range            = 0;  ///< the range of the band level
   int32_t         src_width        = 0;
   int32_t         src_height       = 0;
@@ -96,9 +100,9 @@ struct RemapDownPushConstants {
   float           gain             = 0.0F;
   float           inv_two_sigma_sq = 0.0F;
   uint32_t        flags            = 0;  ///< kFirstPass | kLastPass
-  uint32_t        pad              = 0;
+  uint32_t        band_level       = 0;
 };
-static_assert(sizeof(RemapDownPushConstants) == 80);
+static_assert(sizeof(RemapDownPushConstants) == 88);
 
 /// Push constants of `clarity_down` (scalar layout).
 struct DownPushConstants {
@@ -119,7 +123,7 @@ static_assert(sizeof(DownPushConstants) == 56);
 /// Push constants of `clarity_accumulate` (scalar layout). The dispatch covers the band level;
 /// each level up has (size + 1) / 2 texels along each axis.
 struct AccumulatePushConstants {
-  VkDeviceAddress fine   = 0;  ///< RGBA32F remap corrections at the band level, or 0 at level 0
+  VkDeviceAddress fine               = 0;  ///< R32F at band 1, RGBA32F above, else absent
   VkDeviceAddress middle = 0;  ///< RGBA32F remap corrections one level up
   VkDeviceAddress coarse = 0;  ///< RGBA32F remap corrections two levels up
   VkDeviceAddress guide  = 0;  ///< R32F Gaussian pyramid of the signal at the band level

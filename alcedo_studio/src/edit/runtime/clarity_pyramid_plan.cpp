@@ -25,8 +25,8 @@ constexpr float kSigmaOctaves        = 5.0f;
 constexpr float kStepPerSigma        = 0.5f;
 constexpr float kMinStepStops        = 0.3f;
 constexpr float kMaxStepStops        = 2.0f;
-/// The gain of a positive amount of 1. The remap stays monotonic below 1 / (2 e^(-3/2)) = 2.24.
-constexpr float kPositiveGain        = 1.5f;
+/// The positive remap has minimum slope 1 - gain / 4. Keep it positive at full strength.
+constexpr float kPositiveGain        = 3.75f;
 
 /// The scene reference range in stops from 0.18. With full midtone emphasis the weight is below
 /// 0.006 beyond 8 stops, so the narrow range is enough; otherwise the range reaches the floor of
@@ -69,15 +69,14 @@ auto MakeClarityPyramidPlan(const GradeNeighborParams& params) -> ClarityPyramid
   const float amount      = std::clamp(params.amount, -1.0f, 1.0f);
   plan.gain               = amount > 0.0f ? kPositiveGain * amount : amount;
 
-  // The Gaussian pyramid level j has sigma sqrt((4^j - 1) / 3) render pixels, so the band whose
-  // coarse end has sigma s is the Laplacian level log4(3 s^2 + 1) - 1.
-  const double scale      = params.sigma_x;
-  const double level      = 0.5 * std::log2(3.0 * scale * scale + 1.0) - 1.0;
+  // A period of four samples on the selected grid moves up one level per octave.
+  const double level      = std::log2(static_cast<double>(params.sigma_x) / 4.0);
   const double clamped    = std::clamp(level, 0.0, static_cast<double>(kClarityMaxBandLevel));
   plan.band_level         = std::min(static_cast<int>(std::floor(clamped)), kClarityMaxBandLevel);
   plan.band_position      = static_cast<float>(clamped - plan.band_level);
-  plan.level_weights      = {std::min(1.0f, 2.0f * (1.0f - plan.band_position)),
-                             std::min(1.0f, 2.0f * plan.band_position)};
+  // Equal-power interpolation keeps the sum of squared gains constant between octaves.
+  const float angle       = plan.band_position * 1.570796327f;
+  plan.level_weights      = {std::cos(angle), std::sin(angle)};
   plan.level_count        = plan.band_level + 3;
   plan.support            = 1U << static_cast<std::uint32_t>(plan.band_level + 4);
   plan.alignment          = 1U << static_cast<std::uint32_t>(plan.band_level + 2);
