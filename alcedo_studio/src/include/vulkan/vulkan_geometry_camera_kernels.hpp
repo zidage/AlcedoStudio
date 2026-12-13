@@ -9,6 +9,7 @@
 
 #include <volk.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -28,15 +29,17 @@ inline constexpr uint32_t         kSourceBinding      = 0;
 /// The RGBA32F storage image that a kernel writes (set 0).
 inline constexpr uint32_t         kDestinationBinding = 1;
 
-/// Push constants of `geometry_resample_rgba32f` (scalar layout): the OpenCL
-/// `GeometryResampleParams`.
+/// Push constants of `geometry_resample_rgba32f` (scalar layout).
 struct GeometryResamplePushConstants {
-  float    m00            = 1.0F;  ///< render_to_decoded, row-major 2 x 3
+  float    m00            = 1.0F;  ///< render_to_decoded, row-major 3 x 3
   float    m01            = 0.0F;
   float    m02            = 0.0F;
   float    m10            = 0.0F;
   float    m11            = 1.0F;
   float    m12            = 0.0F;
+  float    m20            = 0.0F;
+  float    m21            = 0.0F;
+  float    m22            = 1.0F;
   uint32_t decoded_width  = 0;
   uint32_t decoded_height = 0;
   uint32_t render_width   = 0;
@@ -44,7 +47,9 @@ struct GeometryResamplePushConstants {
   float    border[4]      = {};
   uint32_t use_bicubic    = 0;
 };
-static_assert(sizeof(GeometryResamplePushConstants) == 60);
+static_assert(offsetof(GeometryResamplePushConstants, decoded_width) == 36);
+static_assert(offsetof(GeometryResamplePushConstants, border) == 52);
+static_assert(sizeof(GeometryResamplePushConstants) == 72);
 
 /// Push constants of `camera_color_acescc` (scalar layout).
 struct CameraColorPushConstants {

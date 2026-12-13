@@ -26,7 +26,7 @@ struct GpuRenderGeometry {
   std::uint32_t filter               = 0;
 };
 
-/** @brief Host-only mappings in pixel coordinates, including the accepted pre-rounding frame. */
+/** @brief Mappings in pixel coordinates, including the accepted pre-rounding frame. */
 struct ProjectiveRenderGeometry {
   ProjectiveTransform reference_to_edit;
   ProjectiveTransform reference_to_render;
@@ -61,8 +61,7 @@ struct ResolvedRenderGeometry {
   /// Orientation already included in edit_extent and the reference-to-edit mapping.
   FrameOrientation  orientation = FrameOrientation::Identity;
 
-  /// When present, these maps own the image geometry. The affine image maps and GPU uniforms
-  /// above are unused. The decoded-to-reference and edit-to-render steps are still affine.
+  /// When present, these maps own the image geometry and supply the inverse map in gpu_data. The decoded-to-reference and edit-to-render steps are still affine.
   std::optional<ProjectiveRenderGeometry> projective;
 };
 

@@ -416,6 +416,57 @@ auto GeometryPixel(std::span<const float> pixels, std::size_t width, std::size_t
   return pixels.subspan((y * width + x) * 4).first<4>();
 }
 
+TEST_F(VulkanGeometryColorTest, PerspectiveResampleMapsPixelCentersInPreviewAndExport) {
+  constexpr Extent2D extent{64, 48};
+  const auto input = RawInputLoader::FromDirectRgb(
+      gpu_dag_test::MakeF32RgbaPlane(extent.width, extent.height),
+      gpu_dag_test::FullSensor(extent.width, extent.height));
+  auto document = CreateDefaultPipelineDocument();
+  gpu_dag_test::EnsureTestCameraProfile(document);
+  const auto source = MakeGeometrySource(extent.width, extent.height);
+  const auto source_geometry = MakeSourceGeometry(extent, extent);
+  const ImageGeometryParams geometry{.crop_rect = {0.2F, 0.2F, 0.6F, 0.6F},
+                                     .horizontal = 35.0,
+                                     .vertical = -28.0};
+
+  for (const auto quality : {RenderQuality::Preview, RenderQuality::Export}) {
+    SCOPED_TRACE(static_cast<int>(quality));
+    auto plan = GraphCompiler::Compile(document, input.CompileSource(), {});
+    plan.geometry = ResolveRenderGeometry(source_geometry, geometry, {},
+                                          ResolutionRequest{.quality = quality}, {});
+    plan.encode_geometry_resample = !IsIdentityResample(plan.geometry);
+    ASSERT_TRUE(plan.encode_geometry_resample);
+    ASSERT_TRUE(plan.geometry.projective);
+    const auto& inverse = plan.geometry.projective->render_to_decoded;
+    EXPECT_NE(inverse.m[6], 0.0);
+    EXPECT_NE(inverse.m[7], 0.0);
+
+    const auto pixels = RenderGeometry(plan, input, document, source);
+    const auto [width, height] = plan.geometry.render_extent;
+    ASSERT_GT(width, 0U);
+    ASSERT_GT(height, 0U);
+    ASSERT_EQ(pixels.size(), static_cast<std::size_t>(width) * height * 4);
+    ExpectFinite("projective geometry", pixels);
+
+    unsigned interior_pixels = 0;
+    for (unsigned y = 0; y < height; ++y) {
+      for (unsigned x = 0; x < width; ++x) {
+        const auto p = inverse.MapPoint({x + 0.5, y + 0.5});
+        if (p.x < 2.0 || p.y < 2.0 || p.x >= extent.width - 2.0 || p.y >= extent.height - 2.0) {
+          continue;
+        }
+        const auto pixel = GeometryPixel(pixels, width, x, y);
+        // Bilinear and bicubic interpolation both reproduce the interior of a linear ramp.
+        EXPECT_NEAR(pixel[0], p.x / extent.width, 2.0e-4);
+        EXPECT_NEAR(pixel[1], p.y / extent.height, 2.0e-4);
+        EXPECT_NEAR(pixel[3], 1.0, 2.0e-4);
+        ++interior_pixels;
+      }
+    }
+    EXPECT_GT(interior_pixels, 0U);
+  }
+}
+
 TEST_F(VulkanGeometryColorTest, DocumentExportSamplesTheCroppedAndRotatedFrame) {
   constexpr Extent2D extent{32, 24};
   RenderRequest      request;
