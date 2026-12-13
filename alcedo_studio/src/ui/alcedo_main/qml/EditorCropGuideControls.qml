@@ -10,38 +10,24 @@ ColumnLayout {
     visible: !!root.preferences
     spacing: appTheme.spaceSm
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: appTheme.spaceXs
+    AdjustmentCombo {
+        controlObjectName: "cropGuideSelector"
         visible: root.valid
-
-        AdjustmentCombo {
-            controlObjectName: "cropGuideSelector"
-            showResetButton: false
-            model: QtObject {
-                readonly property string label: qsTr("Guide")
-                readonly property var entries: root.preferences
-                    ? root.preferences.cropGuideOptions.map(option => ({
-                        value: option.value,
-                        label: qsTranslate("EditorCropGuideControls", option.label)
-                    })) : []
-                readonly property bool enabled: root.valid
-                readonly property int currentIndex: root.valid
-                    ? entries.findIndex(option => option.value === root.preferences.cropGuideIndex)
-                    : -1
-                function selectIndex(index) {
-                    root.preferences.selectCropGuide(entries[index].value)
-                }
+        showResetButton: false
+        model: QtObject {
+            readonly property string label: qsTr("Guide")
+            readonly property var entries: root.preferences
+                ? root.preferences.cropGuideOptions.map(option => ({
+                    value: option.value,
+                    label: qsTranslate("EditorCropGuideControls", option.label)
+                })) : []
+            readonly property bool enabled: root.valid
+            readonly property int currentIndex: root.valid
+                ? entries.findIndex(option => option.value === root.preferences.cropGuideIndex)
+                : -1
+            function selectIndex(index) {
+                root.preferences.selectCropGuide(entries[index].value)
             }
-        }
-
-        IconActionButton {
-            objectName: "cropGuideOrientationButton"
-            compact: true
-            iconSrc: "qrc:/panel_icons/rotate-guide.svg"
-            actionName: qsTr("Change guide orientation")
-            enabled: root.valid && root.preferences.cropGuideOrientation >= 0
-            onClicked: root.preferences.rotateCropGuide()
         }
     }
 

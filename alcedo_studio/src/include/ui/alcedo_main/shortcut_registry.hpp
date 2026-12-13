@@ -60,7 +60,6 @@ inline constexpr const char* kEditorClearColorSamples       = "editor.clearColor
 inline constexpr const char* kEditorToggleColorProbe        = "editor.toggleColorProbe";
 inline constexpr const char* kEditorWhiteBalanceEyedropper  = "editor.whiteBalanceEyedropper";
 inline constexpr const char* kCropCycleGuide                = "crop.cycleGuide";
-inline constexpr const char* kCropRotateGuide               = "crop.rotateGuide";
 
 inline constexpr const char* kFilmstripPreviousImage        = "filmstrip.previousImage";
 inline constexpr const char* kFilmstripNextImage            = "filmstrip.nextImage";

@@ -3742,10 +3742,6 @@ Original source files on disk will be kept.</source>
         <translation>黄金比例</translation>
     </message>
     <message>
-        <source>Gold Spiral</source>
-        <translation>黄金螺旋</translation>
-    </message>
-    <message>
         <source>Diagonal</source>
         <translation>对角线</translation>
     </message>
@@ -3756,10 +3752,6 @@ Original source files on disk will be kept.</source>
     <message>
         <source>Fifths</source>
         <translation>五分线</translation>
-    </message>
-    <message>
-        <source>Change guide orientation</source>
-        <translation>更改构图辅助线方向</translation>
     </message>
     <message>
         <source>Show guide</source>
@@ -11666,10 +11658,6 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>Cycle crop guide</source>
         <translation>循环切换裁剪辅助线</translation>
-    </message>
-    <message>
-        <source>Change crop guide orientation</source>
-        <translation>更改裁剪辅助线方向</translation>
     </message>
 </context>
 </TS>

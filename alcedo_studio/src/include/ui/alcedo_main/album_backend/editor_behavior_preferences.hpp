@@ -46,7 +46,6 @@ class EditorBehaviorPreferences final : public QObject {
   Q_PROPERTY(QVariantList cropGuideOptions READ cropGuideOptions CONSTANT)
   Q_PROPERTY(int cropGuideIndex READ cropGuideIndex NOTIFY cropGuideChanged)
   Q_PROPERTY(int cropGuideVisibility READ cropGuideVisibility NOTIFY cropGuideChanged)
-  Q_PROPERTY(int cropGuideOrientation READ cropGuideOrientation NOTIFY cropGuideChanged)
 
  public:
   static constexpr auto kLockedNodeMaskActionSettingKey = "editor/lockedNodeMaskAction";
@@ -84,17 +83,13 @@ class EditorBehaviorPreferences final : public QObject {
   [[nodiscard]] auto        cropGuideIndex() const -> int;
   /// Visibility selector index, or -1 when the saved settings require explicit reset.
   [[nodiscard]] auto        cropGuideVisibility() const -> int;
-  /// Current orientation, or -1 when orientation is unavailable for this selection.
-  [[nodiscard]] auto        cropGuideOrientation() const -> int;
-  /// Select a guide, keeping the remembered spiral orientation. Rejects invalid settings or index.
+  /// Select a guide. Rejects invalid settings or index.
   Q_INVOKABLE bool          selectCropGuide(int index);
   /// Select when the guide appears. Rejects invalid settings or index.
   Q_INVOKABLE bool          selectCropGuideVisibility(int index);
   /// Cycle through all guides in selector order, including None.
   Q_INVOKABLE void          cycleCropGuide();
-  /// Cycle the selected asymmetric guide's orientation.
-  Q_INVOKABLE void          rotateCropGuide();
-  /// Restore Thirds, Always, and the default spiral orientation, including after a read error.
+  /// Restore Thirds and Always, including after a read error.
   Q_INVOKABLE void          resetCropGuide();
 
  signals:
@@ -104,9 +99,8 @@ class EditorBehaviorPreferences final : public QObject {
 
  private:
   struct CropGuideSettings {
-    CropGuide           guide                = CropGuide::Thirds;
-    CropGuideVisibility visibility           = CropGuideVisibility::Always;
-    int                 spiral_orientation   = 0;
+    CropGuide           guide      = CropGuide::Thirds;
+    CropGuideVisibility visibility = CropGuideVisibility::Always;
   };
 
   /// Load the preference as a unit. An invalid field invalidates the entire preference.

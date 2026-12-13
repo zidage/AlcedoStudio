@@ -306,8 +306,6 @@ Item {
                         cropGuideIndex: root.editorBehavior ? root.editorBehavior.cropGuideIndex : 0
                         cropGuideVisibility: root.editorBehavior
                                              ? root.editorBehavior.cropGuideVisibility : 0
-                        cropGuideOrientation: root.editorBehavior
-                                              ? Math.max(0, root.editorBehavior.cropGuideOrientation) : 0
                         cropPanelInputActive: adjustmentStack.cropPanelInputActive
                         maskOverlayControlColor: appTheme.maskOverlayControlColor
                         maskOverlayControlOutlineColor: appTheme.maskOverlayControlOutlineColor
@@ -1393,13 +1391,6 @@ Item {
         activeScope: root.cropEditShortcutScope
         commandEnabled: !!root.editorBehavior && root.editorBehavior.cropGuideIndex >= 0
         onActivated: root.editorBehavior.cycleCropGuide()
-    }
-
-    RegisteredShortcut {
-        commandId: "crop.rotateGuide"
-        activeScope: root.cropEditShortcutScope
-        commandEnabled: !!root.editorBehavior && root.editorBehavior.cropGuideOrientation >= 0
-        onActivated: root.editorBehavior.rotateCropGuide()
     }
 
     RegisteredShortcut {

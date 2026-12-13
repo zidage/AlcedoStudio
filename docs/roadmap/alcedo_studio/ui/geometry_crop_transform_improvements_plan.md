@@ -31,8 +31,8 @@ and [whole-image orientation #459](https://github.com/zidage/AlcedoStudio/issues
 Make the Geometry tab useful for composition, whole-image orientation, and manual perspective correction.
 Preserve the existing crop and rotation workflow.
 
-- Add Grid, Golden Ratio, Gold Spiral, Diagonal, Fifths, and Center beside Thirds.
-  Add None, visibility preferences, and orientation controls for Gold Spiral.
+- Add Fifths, Golden Ratio, Center, Diagonal, and Grid beside Thirds.
+  Add None and visibility preferences.
 - Add Horizontal, Vertical, Aspect, Scale, X Offset, and Y Offset image transforms.
   Horizontal and Vertical change perspective. They are not image flips or crop coordinates.
   Add Constrain Crop to keep the output frame inside valid transformed coverage.
@@ -124,7 +124,7 @@ after integration before claiming that this branch preserves them.
 | --- | --- | --- |
 | [Lightroom desktop crop and geometry](https://helpx.adobe.com/lightroom/desktop/edit-photos/crop-rotate-geometry.html) | Composition-guide selection, aspect lock, crop orientation, straightening, manual perspective and framing, and crop constraints. | Keep Crop and Transform together under Geometry. Separate crop framing from image distortion. |
 | [Lightroom Classic Transform](https://helpx.adobe.com/lightroom-classic/desktop/process-and-develop-photos/guided-upright-perspective-correction.html) | Manual Vertical, Horizontal, Rotate, Aspect, Scale, and two offsets. Constrain Crop removes uncovered edges. Upright is a separate correction method. | Add the six requested manual fields. Keep the existing rotation value as the only straightening angle. |
-| [Lightroom Classic shortcuts](https://helpx.adobe.com/lightroom-classic/desktop/introduction-to-lightroom-classic/keyboard-shortcuts.html) | `O` cycles crop guides. `Shift+O` changes guide orientation. `X` swaps crop orientation. | Propose scoped `O`, `Shift+O`, and `X` commands. Do not take keys from text editing or mask editing. |
+| [Lightroom Classic shortcuts](https://helpx.adobe.com/lightroom-classic/desktop/introduction-to-lightroom-classic/keyboard-shortcuts.html) | `O` cycles crop guides. `Shift+O` changes guide orientation. `X` swaps crop orientation. | Use scoped `O` and `X` commands. Do not take keys from text editing or mask editing. |
 | [LightCraft Crop actions](https://github.com/storytold/lightcraft/blob/f72ba11a2939653c866c07cf9189845ec31f1a50/crates/ui-egui/src/panels/right/crop.rs) | Crop contains Rotate Left, Rotate Right, Flip H, Flip V, and Swap Aspect (X). Buttons call named image or crop commands. | Add one compact action row in Crop & Rotate. Keep image orientation separate from crop-aspect swapping. |
 | [LightCraft composition-guide source](https://github.com/storytold/lightcraft/blob/f72ba11a2939653c866c07cf9189845ec31f1a50/crates/ui-egui/src/panels/crop_overlay.rs) | Thirds, Grid, Ratio, Diagonal, Triangle, Spiral, and None. Paths use crop-relative coordinates. Tests cover shape, bounds, and orientation. | Use the same separation between guide construction and screen placement. Verify geometry directly. |
 | [LightCraft manual-transform source](https://github.com/storytold/lightcraft/blob/f72ba11a2939653c866c07cf9189845ec31f1a50/crates/pipeline/src/transform.rs) | Manual controls compose into a projective matrix. Coordinates are centered and normalized to half the long edge. | Use one resolved image mapping. Avoid several independent image resampling operations. |
@@ -194,7 +194,7 @@ Geometry                                      Reset All
     Lock aspect ratio [checked when the preset is not Free]
     Custom width / height, when Custom is selected
     Existing crop position, size, and rotation controls
-    Guide [Thirds]      Change guide orientation
+    Guide [Thirds]
     Show guide [Always / During input / Never]
   Transform                                   Reset
     Vertical             [slider and numeric value]
@@ -281,9 +281,8 @@ Each action uses one validated crop-owner update and one settled history edit.
 
 ### 5.3 Composition guides
 
-Offer None, Thirds, Fifths, Grid, Golden Ratio, Center, Diagonal, and Gold Spiral.
-Default to Thirds. The release's guide revisions added Center and Fifths and retired Triangle.
-A saved Triangle selection opens as None.
+Offer None, Thirds, Fifths, Golden Ratio, Center, Diagonal, and Grid.
+Default to Thirds. A saved Triangle or Spiral selection opens as None.
 
 | Guide | Required geometry |
 | --- | --- |
@@ -293,12 +292,11 @@ A saved Triangle selection opens as None.
 | Golden Ratio | Lines at `1/phi^2` and `1/phi`, where `phi = (1 + sqrt(5)) / 2`. |
 | Center | One horizontal and one vertical line at 1/2. |
 | Diagonal | Lines at 45 degrees in crop pixel space from each corner to the opposite boundary. A normalized X alone is insufficient on a nonsquare crop. |
-| Gold Spiral | A complete quarter-arc composition guide derived from a phi-proportioned rectangle. Fit it to the crop. Keep the full curve on square, portrait, and landscape crops. Provide four mirrored orientations. |
 
 Generate paths in crop-relative coordinates. Map them through the current crop placement.
 Clip paths to the crop boundary. Preserve constant screen-space stroke width at each zoom and DPR.
 Use existing overlay styling. Guides must not capture pointer input or change the image pixels.
-Keep guide selection, orientation, and visibility in the existing application settings owner.
+Keep guide selection and visibility in the existing application settings owner.
 They are user preferences. Do not add them to image history, document JSON, or export settings.
 Default visibility is Always. Always draws while Geometry editing is active.
 During input draws while crop, straightening, or manual-transform input is active.
@@ -306,13 +304,10 @@ This includes pointer drags, active numeric editing, and keyboard edits until th
 Hover and menu opening do not count as image-editing input.
 Never draws no composition guide. None also draws no composition guide in every visibility mode.
 The crop boundary, handles, and PR #943's automatic rotation aid remain independent of this preference.
-Store the Gold Spiral orientation as 0 through 3. Preserve it when the user selects another
-guide. Enable the orientation action while Gold Spiral is selected.
 `O` cycles the offered guide sequence, including None. It does not change the visibility preference.
-`Shift+O` changes the current asymmetric guide orientation.
-Register these actions with crop-editing scope. Mask mode and editable fields retain their own keys.
+Register cycling with crop-editing scope. Mask mode and editable fields retain their own keys.
 Missing settings use the documented defaults. Invalid saved values produce a visible preference error.
-Offer Reset Guide beside that error. It restores Thirds, Always, and the Gold Spiral orientation.
+Offer Reset Guide beside that error. It restores Thirds and Always.
 Do not draw a substitute guide while an invalid preference awaits correction.
 
 #### 5.3.1 Composition guides and the automatic rotation grid
@@ -331,7 +326,7 @@ When a composition guide is also visible, draw it through the same crop placemen
 If the selected guide is Thirds, draw the coincident thirds lines once with the inherited reference style.
 When the rotation drag ends, remove only the automatic aid through the PR's existing repaint path.
 The selected composition guide then follows its own visibility preference.
-Guide selection, orientation, visibility, and Reset Guide must not change crop input or rotation-active state.
+Guide selection, visibility, and Reset Guide must not change crop input or rotation-active state.
 
 ### 5.4 Manual transforms
 
@@ -1011,13 +1006,13 @@ and the error path before a source extent is available.
 
 **Deliverable and inputs**
 
-Deliver all choices, visibility modes, orientations, shortcuts, and explicit preference recovery
+Deliver all choices, visibility modes, guide cycling, and explicit preference recovery
 in Section 5.3. Use F2's scope and the overlay and automatic rotation grid merged in #943.
 
 **Owners and steps**
 
 Add the proposed `crop_guide_paths.{hpp,cpp}` for the crop-relative paths.
-Keep preference storage in `EditorBehaviorPreferences`. Register scoped `O` and `Shift+O`.
+Keep preference storage in `EditorBehaviorPreferences`. Register scoped `O`.
 Project the current crop or straightening input through the interaction owner for During input.
 Connect choices and Reset Guide in the Crop panel. Draw through `BuildOverlaySceneGeometry()`.
 Reuse `fine_grid_triangles` and the existing rotation-active projection. Draw coincident Thirds
@@ -1250,7 +1245,7 @@ Do not format untouched lines or rename unrelated roadmap files.
 | Acceptance area | Required observable result |
 | --- | --- |
 | Defaults and compatibility | Existing documents render the same pixels and dimensions. Each format change preserves historical object identity. The actual prior reader rejects each unsupported revision. |
-| Composition | Every selected guide has correct paths, orientation, clipping, and preference persistence. Guides never enter exports. |
+| Composition | Every selected guide has correct paths, clipping, and preference persistence. Guides never enter exports. |
 | PR #943 integration | Inherited hit zones, rotation guards, brackets, cursors, angle badge, and automatic grid remain intact. Composition preferences do not suppress the active rotation aid. Coincident Thirds strokes appear once. |
 | Aspect selection | The complete sequence matches Section 5.2. Reopen restores both preset identity and effective ratio. Lock and Swap Aspect keep their specified states through further edits. |
 | Whole-image orientation / #459 | With default manual transforms and no crop, quarter turns preserve every source pixel and swap dimensions. With an existing crop or transform, they preserve the accepted framed result. Two right turns give 180 degrees. Reopen and export preserve orientation. |

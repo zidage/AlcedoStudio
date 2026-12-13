@@ -207,11 +207,8 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
   QSignalSpy history_changed(session, &EditorSessionController::HistoryChanged);
   ASSERT_TRUE(preferences->selectCropGuide(static_cast<int>(CropGuide::Diagonal)));
   QTest::keyClick(window, Qt::Key_O);
-  ASSERT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::Spiral));
-  EXPECT_EQ(overlay->cropGuideIndex(), static_cast<int>(CropGuide::Spiral));
-  QTest::keyClick(window, Qt::Key_O, Qt::ShiftModifier);
-  EXPECT_EQ(preferences->cropGuideOrientation(), 1);
-  EXPECT_EQ(overlay->cropGuideOrientation(), 1);
+  ASSERT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::Grid));
+  EXPECT_EQ(overlay->cropGuideIndex(), static_cast<int>(CropGuide::Grid));
   ASSERT_TRUE(QTest::qWaitFor([&] { return overlay->cropVisible(); }, 10000));
 
   auto* show_guide = panel->findChild<QQuickItem*>(QStringLiteral("cropGuideVisibilitySelector"));
@@ -231,7 +228,7 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
   ASSERT_TRUE(
       QTest::qWaitFor([&] { return !overlay->lastSceneGeometry().grid_triangles.empty(); }));
   QTest::keyClick(window, Qt::Key_O);
-  EXPECT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::Spiral));
+  EXPECT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::Grid));
   QTest::keyClick(window, Qt::Key_Escape);
   EXPECT_TRUE(QTest::qWaitFor([&] { return overlay->lastSceneGeometry().grid_triangles.empty(); }));
 

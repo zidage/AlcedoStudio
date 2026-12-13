@@ -397,27 +397,24 @@ TEST_F(ShortcutRegistryTest, CropBindingsRespectEditorRatingProbeAndEyedropperKe
   }
 }
 
-TEST_F(ShortcutRegistryTest, GuideCommandsUseCropScopeAndKeepSavedOverrides) {
+TEST_F(ShortcutRegistryTest, GuideCyclingUsesCropScopeAndKeepsSavedOverride) {
   auto registry = MakeRegistry();
   ASSERT_TRUE(registry->FinalizeRegistration().isEmpty());
-  const QString scope  = QLatin1String(shortcut_scope::kEditorCropEdit);
-  const QString cycle  = QLatin1String(shortcut_id::kCropCycleGuide);
-  const QString rotate = QLatin1String(shortcut_id::kCropRotateGuide);
+  const QString scope = QLatin1String(shortcut_scope::kEditorCropEdit);
+  const QString cycle = QLatin1String(shortcut_id::kCropCycleGuide);
   EXPECT_EQ(registry->commandIdForKey(scope, Qt::Key_O, Qt::NoModifier), cycle);
-  EXPECT_EQ(registry->commandIdForKey(scope, Qt::Key_O, Qt::ShiftModifier), rotate);
+  EXPECT_TRUE(registry->commandIdForKey(scope, Qt::Key_O, Qt::ShiftModifier).isEmpty());
   EXPECT_TRUE(registry
                   ->commandIdForKey(QLatin1String(shortcut_scope::kWorkspaceEditor), Qt::Key_O,
                                     Qt::NoModifier)
                   .isEmpty());
   EXPECT_FALSE(registry->commandAutoRepeat(cycle));
-  EXPECT_FALSE(registry->commandAutoRepeat(rotate));
   const auto result = registry->saveCandidate(cycle, Qt::Key_F8, Qt::NoModifier, kKeyChord);
   ASSERT_TRUE(result.value(QStringLiteral("succeeded")).toBool());
   const auto reopened = MakeRegistry();
   ASSERT_TRUE(reopened->FinalizeRegistration().isEmpty());
   EXPECT_EQ(reopened->commandIdForKey(scope, Qt::Key_F8, Qt::NoModifier), cycle);
   EXPECT_TRUE(reopened->commandIdForKey(scope, Qt::Key_O, Qt::NoModifier).isEmpty());
-  EXPECT_EQ(reopened->commandIdForKey(scope, Qt::Key_O, Qt::ShiftModifier), rotate);
 }
 
 TEST_F(ShortcutRegistryTest, CropShortcutScopeLeavesExistingBindingsUnchanged) {

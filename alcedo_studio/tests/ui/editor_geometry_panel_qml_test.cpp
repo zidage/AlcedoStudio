@@ -543,8 +543,7 @@ TEST(EditorGeometryPanelQmlTest, InvalidGuidePreferenceRequiresExplicitReset) {
   auto* visibility  = harness.findObject<QQuickItem>(QStringLiteral("cropGuideVisibilitySelector"));
   auto* error       = harness.findObject<QQuickItem>(QStringLiteral("cropGuidePreferenceError"));
   auto* reset       = harness.findObject<QQuickItem>(QStringLiteral("cropGuideResetButton"));
-  auto* orientation = harness.findObject<QQuickItem>(QStringLiteral("cropGuideOrientationButton"));
-  ASSERT_TRUE(selector && visibility && error && reset && orientation);
+  ASSERT_TRUE(selector && visibility && error && reset);
   EXPECT_FALSE(selector->isVisible());
   EXPECT_FALSE(visibility->isVisible());
   EXPECT_TRUE(error->isVisible());
@@ -556,11 +555,10 @@ TEST(EditorGeometryPanelQmlTest, InvalidGuidePreferenceRequiresExplicitReset) {
   EXPECT_TRUE(visibility->isVisible());
   EXPECT_EQ(selector->property("currentText").toString(), QStringLiteral("Thirds"));
   EXPECT_EQ(visibility->property("currentText").toString(), QStringLiteral("Always"));
-  EXPECT_FALSE(orientation->isEnabled());
   const QStringList labels{QStringLiteral("None"), QStringLiteral("Thirds"),
-                           QStringLiteral("Fifths"), QStringLiteral("Grid"),
-                           QStringLiteral("Golden Ratio"), QStringLiteral("Center"),
-                           QStringLiteral("Diagonal"), QStringLiteral("Gold Spiral")};
+                           QStringLiteral("Fifths"), QStringLiteral("Golden Ratio"),
+                           QStringLiteral("Center"), QStringLiteral("Diagonal"),
+                           QStringLiteral("Grid")};
   ASSERT_EQ(selector->property("count").toInt(), labels.size());
   for (int row = 0; row < labels.size(); ++row) {
     QString label;
@@ -568,12 +566,10 @@ TEST(EditorGeometryPanelQmlTest, InvalidGuidePreferenceRequiresExplicitReset) {
                                           Q_ARG(int, row)));
     EXPECT_EQ(label, labels.at(row));
   }
-  const int spiral_row = static_cast<int>(labels.size() - 1);
-  ASSERT_TRUE(QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, spiral_row)));
-  EXPECT_EQ(selector->property("currentText").toString(), QStringLiteral("Gold Spiral"));
-  EXPECT_TRUE(orientation->isEnabled());
-  ASSERT_TRUE(QMetaObject::invokeMethod(orientation, "clicked"));
-  EXPECT_EQ(preferences.cropGuideOrientation(), 1);
+  const int grid_row = static_cast<int>(labels.size() - 1);
+  ASSERT_TRUE(QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, grid_row)));
+  EXPECT_EQ(selector->property("currentText").toString(), QStringLiteral("Grid"));
+  EXPECT_EQ(preferences.cropGuideIndex(), static_cast<int>(CropGuide::Grid));
   ASSERT_TRUE(QMetaObject::invokeMethod(visibility, "activated",
                                         Q_ARG(int, static_cast<int>(CropGuideVisibility::Never))));
   EXPECT_EQ(visibility->property("currentText").toString(), QStringLiteral("Never"));
