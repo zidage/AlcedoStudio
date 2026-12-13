@@ -13,7 +13,6 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTranslator>
-#include <filesystem>
 #include <memory>
 
 #include "ui/alcedo_main/app_theme.hpp"
@@ -25,9 +24,9 @@ TEST(PhotoStackDisclosureTest, CountAndDisclosureRemainAccessibleAtEveryClassicZ
   QQmlEngine engine;
   engine.addImportPath(QStringLiteral(ALCEDO_QT_QML_IMPORT_PATH));
   engine.rootContext()->setContextProperty("appTheme", &AppTheme::Instance());
-  const auto    path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-                       "src/ui/alcedo_main/qml/PhotoStackDisclosure.qml";
-  QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromStdWString(path.wstring())));
+  QQmlComponent component(
+      &engine, QUrl::fromLocalFile(QStringLiteral(
+                   ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/PhotoStackDisclosure.qml")));
   QQuickItem    parent;
   parent.setWidth(600);
   std::unique_ptr<QObject> control(
@@ -69,12 +68,9 @@ TEST(PhotoStackDisclosureTest,
   QQmlEngine engine;
   engine.addImportPath(QStringLiteral(ALCEDO_QT_QML_IMPORT_PATH));
   engine.rootContext()->setContextProperty("appTheme", &AppTheme::Instance());
-  const auto repo =
-      std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path();
   QQmlComponent component(
-      &engine,
-      QUrl::fromLocalFile(QString::fromStdWString(
-          (repo / "alcedo_studio/src/ui/alcedo_main/qml/PhotoStackDisclosure.qml").wstring())));
+      &engine, QUrl::fromLocalFile(QStringLiteral(
+                   ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/PhotoStackDisclosure.qml")));
   std::unique_ptr<QObject> control(
       component.createWithInitialProperties({{"occurrenceKey", "[0,4,2,\"5\",\"uuid\",1,0]"},
                                              {"matchingCount", 2},
@@ -98,9 +94,9 @@ TEST(PhotoStackDisclosureTest, BadgeShowsCountOrMatchingPositionWithCompactStatu
   QQmlEngine engine;
   engine.addImportPath(QStringLiteral(ALCEDO_QT_QML_IMPORT_PATH));
   engine.rootContext()->setContextProperty("appTheme", &AppTheme::Instance());
-  const auto    path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-                       "src/ui/alcedo_main/qml/PhotoStackDisclosure.qml";
-  QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromStdWString(path.wstring())));
+  QQmlComponent component(
+      &engine, QUrl::fromLocalFile(QStringLiteral(
+                   ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/PhotoStackDisclosure.qml")));
   QQuickItem    parent;
   parent.setWidth(240);
   std::unique_ptr<QObject> badge(
@@ -166,10 +162,9 @@ QtObject {
   std::unique_ptr<QObject> app(inputs.create());
   ASSERT_TRUE(app) << inputs.errorString().toStdString();
   engine.rootContext()->setContextProperty("appModules", app.get());
-  const auto directory = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-                         "src/ui/alcedo_main/qml";
-  QQmlComponent actions_component(&engine, QUrl::fromLocalFile(QString::fromStdWString(
-                                               (directory / "PhotoStackActions.qml").wstring())));
+  QQmlComponent actions_component(
+      &engine, QUrl::fromLocalFile(QStringLiteral(
+                   ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/PhotoStackActions.qml")));
   std::unique_ptr<QObject> actions(
       actions_component.createWithInitialProperties({{"occurrenceKey", "clicked-member"}}));
   ASSERT_TRUE(actions) << actions_component.errorString().toStdString();
@@ -186,7 +181,7 @@ ImageContextMenu {
     stackMenuActions: stackActionsUnderTest.actions
     actions: [{id:"copy-adjustments",label:"Copy Adjustments"},{id:"delete",label:"Delete"}]
 })",
-      QUrl::fromLocalFile(QString::fromStdWString((directory / "menu_test.qml").wstring())));
+      QUrl::fromLocalFile(QStringLiteral(ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/menu_test.qml")));
   std::unique_ptr<QObject> menu(menu_component.create());
   ASSERT_TRUE(menu) << menu_component.errorString().toStdString();
   QCoreApplication::processEvents();

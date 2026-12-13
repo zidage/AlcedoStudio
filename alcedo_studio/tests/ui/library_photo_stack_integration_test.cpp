@@ -8,11 +8,13 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 
 #include "app/library_search_test_support.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 #include "support/storage_test_access.hpp"
+#include "ui/album_backend_test_fixture.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
 namespace alcedo::ui::test {
@@ -271,6 +273,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
                   ->GetSleeveService()
                   ->LinkFileToFolder(files[1], album)
                   .success_);
+  ASSERT_TRUE(WaitForFolderTree(*host->folders()));
   const auto folder = FindFolderId(host->folders()->Folders(), "Subset");
   ASSERT_GT(folder, 0);
   host->folders()->SelectFolder(folder);
@@ -383,8 +386,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
   EXPECT_EQ(thumbs.VisibleOccurrenceCount(cover_file), 0);
 }
 TEST_F(ApplicationModuleHostTestFixture, ImportedRawPhotosCanBeGroupedSavedAndReopened) {
-  const auto source_dir = std::filesystem::path(__FILE__).parent_path().parent_path() /
-                          "resources/sample_images/ci_rawfiles";
+  const auto source_dir = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles";
   std::vector<std::filesystem::path> sources;
   int                                arw = 0, dng = 0;
   for (const auto& entry : std::filesystem::directory_iterator(source_dir)) {
