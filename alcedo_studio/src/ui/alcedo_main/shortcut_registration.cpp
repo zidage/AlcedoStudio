@@ -84,6 +84,11 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   // The white balance eyedropper of the shown page (#1458): W arms and disarms it. W had no
   // binding in any scope.
   add(shortcut_id::kEditorWhiteBalanceEyedropper, "White balance eyedropper", {Chord(Qt::Key_W)});
+  AddSpec(registry, shortcut_id::kCropCycleGuide, "Editor", "Cycle crop guide", {Chord(Qt::Key_O)},
+          shortcut_scope::kEditorCropEdit, ShortcutInputKind::KeyChord, false);
+  AddSpec(registry, shortcut_id::kCropRotateGuide, "Editor", "Change crop guide orientation",
+          {Chord(Qt::Key_O, Qt::ShiftModifier)}, shortcut_scope::kEditorCropEdit,
+          ShortcutInputKind::KeyChord, false);
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {
