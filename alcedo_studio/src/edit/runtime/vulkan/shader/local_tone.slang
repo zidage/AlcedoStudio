@@ -28,7 +28,7 @@ struct ExtractPushConstants {
   int      output_height;
 };
 
-// ExtractReferencePushConstants: 64 bytes.
+// ExtractReferencePushConstants: 80 bytes.
 struct ExtractReferencePushConstants {
   uint64_t source;  // float4 row-major, or 0: scene_image
   uint64_t output;  // float plane
@@ -38,7 +38,7 @@ struct ExtractReferencePushConstants {
   int      output_height;
   float    full_ref_w;
   float    full_ref_h;
-  float    reference_to_render[6];  // the first two rows of the 3 x 3 matrix
+  float    reference_to_render[9];
 };
 
 // PyramidDownPushConstants: 32 bytes.
@@ -96,7 +96,7 @@ struct CollapsePushConstants {
   int      coarse_height;
 };
 
-// ApplyPushConstants: 88 bytes.
+// ApplyPushConstants: 104 bytes.
 struct ApplyPushConstants {
   uint64_t working;     // float4 row-major (a scene-work member)
   uint64_t mix_source;  // float4 row-major, or 0: scene_image
@@ -106,7 +106,7 @@ struct ApplyPushConstants {
   int      height;
   int      adjusted_width;
   int      adjusted_height;
-  float    render_to_uv[6];  // the first two rows of the 3 x 3 matrix
+  float    render_to_uv[9];
   int      apply_mix;        // 0: no mix; 1: the mix with the mix source
   int      has_mask;         // 1: the mix is multiplied by mask_image
   float    grade_mix;
@@ -215,9 +215,10 @@ static float RemapDelta(float delta, float sigma, float alpha, float beta) {
   return sign * (sigma + beta * (magnitude - sigma));
 }
 
-static float2 Transform(float matrix[6], float x, float y) {
+static float2 Transform(float matrix[9], float x, float y) {
+  const float w = matrix[6] * x + matrix[7] * y + matrix[8];
   return float2(matrix[0] * x + matrix[1] * y + matrix[2],
-                matrix[3] * x + matrix[4] * y + matrix[5]);
+                matrix[3] * x + matrix[4] * y + matrix[5]) / w;
 }
 
 static float Bilinear(uint64_t plane, int width, int height, float x, float y) {

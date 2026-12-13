@@ -119,8 +119,9 @@ static float3 GrainAggregateNoise(int x, int y) {
   const uint  m  = ALCEDO_VK_FG_RENDER_TO_REFERENCE;
   const float px = float(x) + 0.5f;
   const float py = float(y) + 0.5f;
-  const float rx = GrainF(m + 0u) * px + GrainF(m + 1u) * py + GrainF(m + 2u) - 0.5f;
-  const float ry = GrainF(m + 3u) * px + GrainF(m + 4u) * py + GrainF(m + 5u) - 0.5f;
+  const float w  = GrainF(m + 6u) * px + GrainF(m + 7u) * py + GrainF(m + 8u);
+  const float rx = (GrainF(m + 0u) * px + GrainF(m + 1u) * py + GrainF(m + 2u)) / w - 0.5f;
+  const float ry = (GrainF(m + 3u) * px + GrainF(m + 4u) * py + GrainF(m + 5u)) / w - 0.5f;
   const int   k  = int(GrainU(ALCEDO_VK_FG_AGGREGATE));
   const float offset = 0.5f * float(k - 1) - 0.5f;
   const int   base_x = int(floor(rx - offset));

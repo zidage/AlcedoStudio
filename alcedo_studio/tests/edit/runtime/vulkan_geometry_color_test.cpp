@@ -451,7 +451,7 @@ TEST_F(VulkanGeometryColorTest, PerspectiveResampleMapsPixelCentersInPreviewAndE
     unsigned interior_pixels = 0;
     for (unsigned y = 0; y < height; ++y) {
       for (unsigned x = 0; x < width; ++x) {
-        const auto p = inverse.MapPoint({x + 0.5, y + 0.5});
+        const auto p = inverse.Map({x + 0.5, y + 0.5});
         if (p.x < 2.0 || p.y < 2.0 || p.x >= extent.width - 2.0 || p.y >= extent.height - 2.0) {
           continue;
         }

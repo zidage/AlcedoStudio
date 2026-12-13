@@ -63,9 +63,9 @@ struct ReducePushConstants {
   float           gain              = 0.0F;
   float           low               = 0.0F;
   float           high              = 0.0F;
-  float           base_to_render[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           base_to_render[9] = {};
 };
-static_assert(sizeof(ReducePushConstants) == 64);
+static_assert(sizeof(ReducePushConstants) == 80);
 
 /// Push constants of `diffusion_filter_downsample` (scalar layout).
 struct DownsamplePushConstants {
@@ -97,9 +97,9 @@ struct MixPushConstants {
   int32_t         scatter_height    = 0;
   float           scatter_fraction  = 0.0F;
   float           transmission      = 1.0F;
-  float           render_to_base[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           render_to_base[9] = {};
 };
-static_assert(sizeof(MixPushConstants) == 64);
+static_assert(sizeof(MixPushConstants) == 80);
 
 template <class PushConstants>
 [[nodiscard]] inline auto Descriptor(std::string_view                 kernel,

@@ -25,7 +25,7 @@ struct DecodePushConstants {
   uint     height;
 };
 
-// ReducePushConstants: 64 bytes (DiffusionReduceParams of drt.cl and the source address).
+// ReducePushConstants: 80 bytes (DiffusionReduceParams of drt.cl and the source address).
 struct ReducePushConstants {
   uint64_t source;  // float4 row-major, or 0: scene_image
   int      src_width;
@@ -36,7 +36,7 @@ struct ReducePushConstants {
   float    gain;
   float    low;
   float    high;
-  float    base_to_render[6];  // the first two rows of the 3 x 3 matrix
+  float    base_to_render[9];
 };
 
 // DownsamplePushConstants: 16 bytes. coarse_image is the finer source level here.
@@ -57,7 +57,7 @@ struct UpsamplePushConstants {
   float level_weight;
 };
 
-// MixPushConstants: 64 bytes (DiffusionMixParams of drt.cl and the addresses).
+// MixPushConstants: 80 bytes (DiffusionMixParams of drt.cl and the addresses).
 struct MixPushConstants {
   uint64_t source;       // float4 row-major, or 0: scene_image
   uint64_t destination;  // float4 row-major, or 0: output_image
@@ -67,14 +67,14 @@ struct MixPushConstants {
   int      scatter_height;
   float    scatter_fraction;
   float    transmission;
-  float    render_to_base[6];  // the first two rows of the 3 x 3 matrix
+  float    render_to_base[9];
 };
 
 static float4* Float4At(uint64_t address) { return (float4*)address; }
 
-static float2 DiffusionTransform(float m0, float m1, float m2, float m3, float m4, float m5,
-                                 float x, float y) {
-  return float2(m0 * x + m1 * y + m2, m3 * x + m4 * y + m5);
+static float2 DiffusionTransform(float m[9], float x, float y) {
+  const float w = m[6] * x + m[7] * y + m[8];
+  return float2(m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]) / w;
 }
 
 static float4 DiffusionDecode(float4 value) {
@@ -215,10 +215,7 @@ void diffusion_filter_reduce_boost(uint3 id: SV_DispatchThreadID,
     const float by = float(y) + (float(j) + 0.5f) * step;
     for (int i = 0; i < push.samples; ++i) {
       const float  bx     = float(x) + (float(i) + 0.5f) * step;
-      const float2 render = DiffusionTransform(push.base_to_render[0], push.base_to_render[1],
-                                               push.base_to_render[2], push.base_to_render[3],
-                                               push.base_to_render[4], push.base_to_render[5],
-                                               bx, by);
+      const float2 render = DiffusionTransform(push.base_to_render, bx, by);
       const float4 linear = SceneBilinearDecoded(push.source, push.src_width, push.src_height,
                                                  render.x, render.y);
       sum += DiffusionBoostHighlights(linear, push.gain, push.low, push.high);
@@ -297,10 +294,7 @@ void diffusion_filter_mix_scene_rgba32f(uint3 id: SV_DispatchThreadID,
   const uint   index  = uint(y) * uint(push.width) + uint(x);
   const float4 source = push.source != 0u ? Float4At(push.source)[index] : scene_image[id.xy];
   const float4 linear = DiffusionDecode(source);
-  const float2 base   = DiffusionTransform(push.render_to_base[0], push.render_to_base[1],
-                                           push.render_to_base[2], push.render_to_base[3],
-                                           push.render_to_base[4], push.render_to_base[5],
-                                           float(x) + 0.5f, float(y) + 0.5f);
+  const float2 base   = DiffusionTransform(push.render_to_base, float(x) + 0.5f, float(y) + 0.5f);
   const float4 glow   = CoarseBSpline(push.scatter_width, push.scatter_height, base.x, base.y);
   const float  direct = 1.0f - push.scatter_fraction;
   const float  t      = push.transmission;

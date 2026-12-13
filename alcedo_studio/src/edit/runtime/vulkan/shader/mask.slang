@@ -40,23 +40,20 @@ struct MaskRangeParams {
 // (kind 1).
 struct AnalyticPushConstants {
   uint64_t        scene;                   // float4 row-major, or 0: scene_image
-  float           render_to_reference[6];  // the first two rows of the 3 x 3 matrix
+  float           render_to_reference_uv[9];
   uint            width;
   uint            height;
-  uint            reference_width;
-  uint            reference_height;
   uint            kind;
   uint            invert;
   float           shape[7];
   float           opacity;
   MaskRangeParams range;
-  uint            pad;
 };
 
-// RasterPushConstants: 96 bytes. The matrix maps render pixels to texture UV (SM6 R7).
+// RasterPushConstants: 112 bytes. The matrix maps render pixels to texture UV (SM6 R7).
 struct RasterPushConstants {
   uint64_t        scene;                    // float4 row-major, or 0: scene_image
-  float           render_to_texture_uv[6];  // the first two rows of the 3 x 3 matrix
+  float           render_to_texture_uv[9];
   uint            width;
   uint            height;
   uint            texture_width;
@@ -114,9 +111,9 @@ static float MaskRangeWeight(MaskRangeParams range, float4 acescc) {
       offset += 360.0f;
     }
     const float distance    = offset <= width ? 0.0f : min(offset - width, 360.0f - offset);
-    const float gate_offset = range.hue_min_chroma - 0.03f;
+    const float chroma_threshold_offset = range.hue_min_chroma - 0.03f;
     weight *= (1.0f - SmoothStep(0.0f, range.hue_softness, distance)) *
-              SmoothStep(0.015f + gate_offset, 0.045f + gate_offset, chroma);
+              SmoothStep(0.015f + chroma_threshold_offset, 0.045f + chroma_threshold_offset, chroma);
   }
   if (range.luminance_restricted != 0u) {
     const float lightness = min(max(lab.x, 0.0f), 1.0f);
@@ -137,15 +134,17 @@ static float RangeWeightAt(MaskRangeParams range, uint64_t scene, uint2 gid, uin
   return MaskRangeWeight(range, pixel);
 }
 
+static float3 HomogeneousMap(float m[9], float x, float y) {
+  return float3(m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5],
+                m[6] * x + m[7] * y + m[8]);
+}
+
 static float AnalyticSourceCoverage(AnalyticPushConstants push, uint2 gid) {
   const float px  = float(gid.x) + 0.5f;
   const float py  = float(gid.y) + 0.5f;
-  const float rx0 = push.render_to_reference[0] * px + push.render_to_reference[1] * py +
-                    push.render_to_reference[2];
-  const float ry0 = push.render_to_reference[3] * px + push.render_to_reference[4] * py +
-                    push.render_to_reference[5];
-  const float nx  = rx0 / float(push.reference_width);
-  const float ny  = ry0 / float(push.reference_height);
+  const float3 ref = HomogeneousMap(push.render_to_reference_uv, px, py);
+  const float nx   = ref.x / ref.z;
+  const float ny   = ref.y / ref.z;
   if (push.kind == 0u) {
     const float c      = AlcedoCos(push.shape[4]);
     const float s      = AlcedoSin(push.shape[4]);
@@ -173,10 +172,9 @@ static float CoverageTexel(int x, int y, int width, int height) {
 
 // Bilinear read at texel centers with clamp-to-edge indices; 0 outside UV [0, 1].
 static float SampleRasterMask(RasterPushConstants push, float x, float y) {
-  const float u = push.render_to_texture_uv[0] * x + push.render_to_texture_uv[1] * y +
-                  push.render_to_texture_uv[2];
-  const float v = push.render_to_texture_uv[3] * x + push.render_to_texture_uv[4] * y +
-                  push.render_to_texture_uv[5];
+  const float3 mapped = HomogeneousMap(push.render_to_texture_uv, x, y);
+  const float u       = mapped.x / mapped.z;
+  const float v       = mapped.y / mapped.z;
   if (!(u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f)) {
     return 0.0f;
   }
@@ -199,12 +197,30 @@ static float SampleRasterMask(RasterPushConstants push, float x, float y) {
   return top + (bottom - top) * fy;
 }
 
+// A projective map's footprint changes with position. A nonzero sample count is constant.
+static uint RasterSampleCount(RasterPushConstants push, float x, float y) {
+  if (push.samples != 0u) {
+    return push.samples;
+  }
+  const float3 mapped = HomogeneousMap(push.render_to_texture_uv, x, y);
+  const float2 uv     = mapped.xy / mapped.z;
+  const float2 extent = float2(push.texture_width, push.texture_height);
+  const float  wx     = push.render_to_texture_uv[6];
+  const float  wy     = push.render_to_texture_uv[7];
+  const float2 dx     = (float2(push.render_to_texture_uv[0], push.render_to_texture_uv[3]) -
+                         uv * wx) * extent / mapped.z;
+  const float2 dy     = (float2(push.render_to_texture_uv[1], push.render_to_texture_uv[4]) -
+                         uv * wy) * extent / mapped.z;
+  return uint(clamp(ceil(max(length(dx), length(dy)) - 1.0e-3f), 1.0f, 8.0f));
+}
+
 // Source coverage of render pixel @p gid: the mean of samples x samples bilinear reads.
 static float RasterMaskMean(RasterPushConstants push, uint2 gid) {
-  const float samples = float(push.samples);
+  const uint  count   = RasterSampleCount(push, float(gid.x) + 0.5f, float(gid.y) + 0.5f);
+  const float samples = float(count);
   float       sum     = 0.0f;
-  for (uint j = 0; j < push.samples; ++j) {
-    for (uint i = 0; i < push.samples; ++i) {
+  for (uint j = 0; j < count; ++j) {
+    for (uint i = 0; i < count; ++i) {
       sum += SampleRasterMask(push, float(gid.x) + (float(i) + 0.5f) / samples,
                               float(gid.y) + (float(j) + 0.5f) / samples);
     }

@@ -45,8 +45,8 @@ auto CheckedInt(std::uint32_t value, const char* label) -> std::int32_t {
   return static_cast<std::int32_t>(value);
 }
 
-void CopyAffine(float (&destination)[6], const Matrix3x3& matrix) {
-  for (int index = 0; index < 6; ++index) {
+void CopyTransform(float (&destination)[9], const Matrix3x3& matrix) {
+  for (int index = 0; index < 9; ++index) {
     destination[index] = matrix.m[index];
   }
 }
@@ -127,7 +127,7 @@ void BuildScatter(VulkanRenderDevice& device, const VulkanSceneView& source,
     push.gain       = layout.highlight_gain;
     push.low        = layout.highlight_low;
     push.high       = layout.highlight_high;
-    CopyAffine(push.base_to_render, mapping.base_to_render);
+    CopyTransform(push.base_to_render, mapping.base_to_render);
     const std::array<VulkanImageBinding, 2> images = {
         VulkanImageBinding{kernels::kSceneBinding, VulkanSceneImageBinding(backend, source)},
         VulkanImageBinding{kernels::kOutputBinding, levels[0]}};
@@ -187,7 +187,7 @@ void EncodeMix(VulkanRenderDevice& device, const VulkanSceneView& source,
   push.scatter_height   = CheckedInt(scatter.Height(), "scatter height");
   push.scatter_fraction = layout.scatter_fraction;
   push.transmission     = layout.transmission;
-  CopyAffine(push.render_to_base, mapping.render_to_base);
+  CopyTransform(push.render_to_base, mapping.render_to_base);
   const std::array<VulkanImageBinding, 3> images = {
       VulkanImageBinding{kernels::kSceneBinding, VulkanSceneImageBinding(backend, source)},
       VulkanImageBinding{kernels::kOutputBinding, VulkanSceneImageBinding(backend, output)},

@@ -151,6 +151,11 @@ TEST_F(VulkanMaskHarnessTest, AiMaskCoverageFollowsCropAndRotation) {
   ai_mask_test::CheckAiMaskFollowsCropAndRotation(h);
 }
 
+TEST_F(VulkanMaskHarnessTest, ProjectiveMasksRemainOnTheirSourceFeatures) {
+  auto harness = AiMaskHarness();
+  ai_mask_test::CheckMaskRemainsOnSourceFeatureAfterPerspectiveChange(harness);
+}
+
 TEST_F(VulkanMaskHarnessTest, AiMaskOutsideTextureBoundsIsZero) {
   auto h = AiMaskHarness();
   ai_mask_test::CheckAiMaskOutsideTextureBoundsIsZero(h);
@@ -221,9 +226,9 @@ TEST_F(VulkanMaskHarnessTest, OnlyRangedMasksReadTheGradeInput) {
   mask_range_test::CheckOnlyRangedMasksReadTheGradeInput(h);
 }
 
-TEST_F(VulkanMaskHarnessTest, DefaultSaturationThresholdKeepsTheFixedChromaGate) {
+TEST_F(VulkanMaskHarnessTest, DefaultSaturationThresholdKeepsTheFixedChromaLimit) {
   auto h = MaskRangeHarness();
-  mask_range_test::CheckDefaultMinChromaKeepsTheFixedChromaGate(h);
+  mask_range_test::CheckDefaultThresholdPreservesChromaRamp(h);
 }
 
 TEST_F(VulkanMaskHarnessTest, RaisedSaturationThresholdDropsLowChromaPixels) {

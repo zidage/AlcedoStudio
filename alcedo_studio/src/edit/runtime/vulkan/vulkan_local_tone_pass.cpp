@@ -63,8 +63,8 @@ auto RequirePlane(const Plane& plane, std::uint32_t width, std::uint32_t height,
   return plane.address;
 }
 
-void CopyTransform(float (&destination)[6], const Matrix3x3& matrix) {
-  for (int index = 0; index < 6; ++index) {
+void CopyTransform(float (&destination)[9], const Matrix3x3& matrix) {
+  for (int index = 0; index < 9; ++index) {
     destination[index] = matrix.m[index];
   }
 }
@@ -254,7 +254,7 @@ struct VulkanLocalToneOps {
     push.output_height = CheckedInt(out_h, "plane height");
     push.full_ref_w    = static_cast<float>(geometry.full_reference_extent.width);
     push.full_ref_h    = static_cast<float>(geometry.full_reference_extent.height);
-    CopyTransform(push.reference_to_render, geometry.reference_to_render);
+    CopyTransform(push.reference_to_render, geometry.ReferenceToRenderMap().ToFloatMatrix());
     const std::array<VulkanImageBinding, 1> images = {VulkanImageBinding{
         kernels::kSceneBinding, VulkanSceneImageBinding(device.Workspace().Device(), source)}};
     Dispatch(device, kKernel, images, push, out_w, out_h);
