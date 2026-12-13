@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import QtQml
 
 // Presentation of the project launch: the welcome-dialog visibility rule, the
@@ -32,6 +34,103 @@ Item {
 
         function onLaunchStateChanged() {
             root.updateWelcomeDialogVisibility()
+        }
+    }
+
+    Connections {
+        target: appModules.project
+        function onProjectRecoveryRequested() {
+            if (!root.automationMode)
+                recoveryDialog.open()
+        }
+    }
+
+    Dialog {
+        id: recoveryDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        z: 45
+        padding: appTheme.spaceLg
+        readonly property real preferredWidth: appTheme.viewportAlertWidth + appTheme.spaceLg * 2
+        width: parent ? Math.min(parent.width - appTheme.spaceXl * 2, preferredWidth) : preferredWidth
+        title: qsTr("Project Recovery")
+        onRejected: appModules.project.CancelProjectRecovery()
+        background: Rectangle {
+            color: appTheme.cardSurfaceColor
+            radius: appTheme.panelRadius
+            border.width: 1
+            border.color: appTheme.cardBorderColor
+        }
+        header: Label {
+            leftPadding: appTheme.spaceLg
+            rightPadding: appTheme.spaceLg
+            topPadding: appTheme.spaceLg
+            text: recoveryDialog.title
+            color: appTheme.textColor
+            font.family: appTheme.uiFontFamily
+            font.pixelSize: appTheme.fontSizeSection
+            font.weight: appTheme.fontWeightHeading
+        }
+        contentItem: ColumnLayout {
+            spacing: appTheme.spaceMd
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("A local recovery is available. Open the saved project or recover the local edits into a separate copy.")
+                color: appTheme.textColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeBody
+            }
+            ComboBox {
+                id: recoveryEntry
+                Layout.fillWidth: true
+                visible: count > 1
+                model: appModules.project.recoveryChoices
+                palette.button: appTheme.controlFillColor
+                palette.buttonText: appTheme.textColor
+                palette.base: appTheme.bgBaseColor
+                palette.text: appTheme.textColor
+                Accessible.name: qsTr("Recovery entry")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                wrapMode: Text.Wrap
+                text: appModules.project.recoveryError
+                color: appTheme.dangerColor
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeBody
+            }
+            DialogActionButton {
+                Layout.fillWidth: true
+                text: qsTr("Recover as Copy")
+                kind: "light"
+                enabled: recoveryEntry.currentIndex >= 0
+                Accessible.name: text
+                onClicked: {
+                    if (appModules.project.RecoverProjectAsCopy(recoveryEntry.currentIndex))
+                        recoveryDialog.close()
+                }
+            }
+            DialogActionButton {
+                Layout.fillWidth: true
+                text: qsTr("Open Saved Project")
+                enabled: appModules.project.recoveryCanOpenSaved
+                Accessible.name: text
+                onClicked: {
+                    if (appModules.project.OpenSavedProject())
+                        recoveryDialog.close()
+                }
+            }
+            DialogActionButton {
+                Layout.fillWidth: true
+                text: qsTr("Cancel")
+                Accessible.name: text
+                onClicked: recoveryDialog.reject()
+            }
         }
     }
 

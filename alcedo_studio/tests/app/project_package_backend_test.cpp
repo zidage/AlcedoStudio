@@ -163,6 +163,33 @@ class ProjectPackageBackendTest : public ::testing::Test {
   std::filesystem::path   root_;
 };
 
+TEST_F(ProjectPackageBackendTest, CheckedCreationKeepsPackageThatAppearsAfterPreparation) {
+  const auto database = root_ / "source.db";
+  const auto metadata = root_ / "source.json";
+  const auto destination = root_ / "recovered.alcd";
+  const auto external = root_ / "external.alcd";
+  {
+    ProjectService project(database, metadata, ProjectOpenMode::kCreateNew);
+    project.SaveProject(metadata);
+  }
+  QString error;
+  ASSERT_TRUE(project_pack::WritePackedProject(external, metadata, database, &error))
+      << error.toStdString();
+  WriteText(metadata, ReadAll(metadata) + "\n");
+  std::optional<uint64_t> expected;
+  bool other_file_installed = false;
+  const auto install_other = [&](uint64_t) {
+    other_file_installed = std::filesystem::copy_file(external, destination);
+  };
+
+  EXPECT_FALSE(project_pack::WritePackedProjectIfCurrent(destination, metadata, database, &error,
+                                                         expected, install_other));
+  EXPECT_TRUE(other_file_installed);
+  EXPECT_FALSE(error.isEmpty());
+  EXPECT_FALSE(expected.has_value());
+  EXPECT_EQ(ReadAll(destination), ReadAll(external));
+}
+
 // ── Streaming of large payloads ─────────────────────────────────────────────
 
 /// A database payload past 2 GiB (the old open limit) packs and unpacks byte for byte, and the

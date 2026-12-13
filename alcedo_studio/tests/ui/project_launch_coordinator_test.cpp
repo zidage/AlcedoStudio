@@ -8,7 +8,12 @@
 #include <gtest/gtest.h>
 
 #include <QSignalSpy>
+#include <fstream>
+#include <iterator>
 
+#include "app/project_package_writer.hpp"
+#include "app/project_recovery_open.hpp"
+#include "app/sleeve_service.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
 namespace alcedo::ui::test {
@@ -77,6 +82,94 @@ TEST_F(ProjectLaunchCoordinatorTest, CreateLaunchEntersProjectAndClearsLaunchSta
   EXPECT_FALSE(launch->loading_overlay_visible());
   EXPECT_FALSE(launch->welcome_dismissed_for_launch());
   EXPECT_FALSE(launch->launch_busy());
+}
+
+auto ReadPackageBytes(const std::filesystem::path& path) -> std::string {
+  std::ifstream input(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+TEST_F(ProjectLaunchCoordinatorTest, RecoveryConflictKeepsExternalAndLocalWorkAvailable) {
+  const auto package = temp_dir_ / "photos.alcd";
+  const auto copy = temp_dir_ / "recovered.alcd";
+  const auto root = ProjectRecoveryStore::DefaultRoot();
+  constexpr image_id_t image_id = 1;
+  {
+    auto project = std::make_shared<ProjectService>(db_path_, meta_path_, ProjectOpenMode::kCreateNew);
+    project->GetStorage()->GetImageStore().AddImage(
+        std::make_shared<Image>(image_id, temp_dir_ / "photo.jpg", L"photo.jpg", ImageType::JPEG));
+    const auto file = project->GetSleeveService()->Write<void>([](FileSystem& library) {
+      library.CreateFileInLibrary(L"photo.jpg")->image_id_ = image_id;
+    });
+    ASSERT_TRUE(file.success_);
+    ProjectPackageWriter writer(project, meta_path_, package, std::make_shared<std::mutex>());
+    ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
+
+    const auto local = temp_dir_ / "local";
+    std::filesystem::create_directory(local);
+    auto opened = OpenProjectWithRecovery(root, package, local, QStringLiteral("local"));
+    ASSERT_TRUE(opened.project);
+    const ProjectRatingRecoveryRecord edit{image_id, 5};
+    opened.project->GetRecoveryStore()->CommitRating(
+        edit, [&] { opened.project->ReplayRecoveryRating(edit); });
+
+    project->ReplayRecoveryRating({image_id, 2});
+    ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
+  }
+  const auto saved_bytes = ReadPackageBytes(package);
+  ASSERT_FALSE(saved_bytes.empty());
+
+  ApplicationModuleHost host;
+  auto* project = host.project();
+  QSignalSpy choices(project, &ProjectModule::projectRecoveryRequested);
+  ASSERT_TRUE(host.project_launch()->BeginOpen(PathToQString(package)));
+  ASSERT_TRUE(WaitForSignal(choices, 15000));
+  EXPECT_FALSE(project->ServiceReady());
+  EXPECT_TRUE(project->RecoveryCanOpenSaved());
+  ASSERT_EQ(project->RecoveryChoices().size(), 1);
+  EXPECT_EQ(ReadPackageBytes(package), saved_bytes);
+
+  // Reject a newly occupied destination and keep the recovery decision available.
+  ASSERT_TRUE(std::filesystem::copy_file(package, copy));
+  EXPECT_FALSE(project->RecoverProjectAsCopyTo(0, PathToQString(copy)));
+  EXPECT_FALSE(project->RecoveryError().isEmpty());
+  ASSERT_EQ(project->RecoveryChoices().size(), 1);
+  EXPECT_EQ(ReadPackageBytes(copy), saved_bytes);
+  ASSERT_TRUE(std::filesystem::remove(copy));
+
+  QSignalSpy changed(project, &ProjectModule::ProjectChanged);
+  ASSERT_TRUE(project->OpenSavedProject());
+  ASSERT_TRUE(WaitForSignal(changed, 15000));
+  ASSERT_EQ(project->handler().package_path(), package);
+  const auto saved_image = project->handler().project()->GetStorage()->GetImageStore().GetImageById(image_id);
+  ASSERT_TRUE(saved_image);
+  EXPECT_EQ(saved_image->exif_display_.rating_, 2);
+  EXPECT_EQ(ReadPackageBytes(package), saved_bytes);
+  ASSERT_TRUE(project->CloseProjectWithoutSaving());
+
+  choices.clear();
+  ASSERT_TRUE(host.project_launch()->BeginOpen(PathToQString(package)));
+  ASSERT_TRUE(WaitForSignal(choices, 15000));
+  ASSERT_EQ(project->RecoveryChoices().size(), 1);
+  changed.clear();
+  ASSERT_TRUE(project->RecoverProjectAsCopyTo(0, PathToQString(copy)));
+  ASSERT_TRUE(WaitForSignal(changed, 15000));
+  EXPECT_EQ(project->handler().package_path(), copy);
+  const auto recovered_image = project->handler().project()->GetStorage()->GetImageStore().GetImageById(image_id);
+  ASSERT_TRUE(recovered_image);
+  EXPECT_EQ(recovered_image->exif_display_.rating_, 5);
+  EXPECT_EQ(ReadPackageBytes(package), saved_bytes);
+
+  const auto verify = temp_dir_ / "verify";
+  ASSERT_TRUE(std::filesystem::create_directory(verify));
+  std::filesystem::path db, meta;
+  QString error;
+  ASSERT_TRUE(project_pack::UnpackProjectToWorkspace(copy, verify, QStringLiteral("verify"),
+                                                    &db, &meta, &error)) << error.toStdString();
+  ProjectService reopened(db, meta, ProjectOpenMode::kLoadExisting);
+  const auto published_image = reopened.GetStorage()->GetImageStore().GetImageById(image_id);
+  ASSERT_TRUE(published_image);
+  EXPECT_EQ(published_image->exif_display_.rating_, 5);
 }
 
 }  // namespace

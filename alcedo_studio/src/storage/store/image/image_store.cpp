@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -133,6 +134,19 @@ void ImageStore::RemoveImageByType(ImageType type) {
 void ImageStore::UpdateImage(const std::shared_ptr<Image> image) {
   auto db_lock = guard_.Lock();
   image_mapper_.Update(image, image->image_id_);
+}
+
+void ImageStore::SetRating(image_id_t id, int rating) {
+  if (rating < 0 || rating > 5) {
+    throw std::invalid_argument("Invalid image rating");
+  }
+  auto lock = guard_.Lock();
+  auto images = image_mapper_.GetImageById(id);
+  if (images.empty()) {
+    throw std::runtime_error("A project recovery rating refers to a missing image");
+  }
+  images.front()->exif_display_.rating_ = rating;
+  image_mapper_.Update(images.front(), id);
 }
 
 void ImageStore::UpdateImages(

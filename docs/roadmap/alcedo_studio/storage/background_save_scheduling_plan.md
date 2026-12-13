@@ -1,7 +1,7 @@
 # Background project save scheduling
 
 - Draft dated 2026-12-11.
-- Implementation status as of 2026-12-12. BS1 is complete.
+- Implementation status as of 2026-12-12. BS1 and BS2 are complete.
 - Source audit at upstream `main` revision `e75eb6b56a73ddfdde6ba36cf420a8131eae90ee`.
 - Parent [development roadmap](../../README.md).
 
@@ -147,7 +147,7 @@ build registration, and documentation.
 | Phase | Result | Modules | Depends on | Expected changed lines | Status |
 | --- | --- | --- | --- | ---: | --- |
 | BS1 | One package writer and asynchronous explicit save | App, project lifecycle, package service, automation | Audited main | 1,500–1,850 | Complete |
-| BS2 | Exact recovery base and durable replay infrastructure | App, loader, package backend | BS1 | 1,600–1,950 | Planned |
+| BS2 | Exact recovery base and durable replay infrastructure | App, loader, package backend | BS1 | 1,600–1,950 | Complete |
 | BS3 | Replayable Library operations and responsive rating input | Library, image pool, image and folder stores | BS2 | 1,300–1,800 | Planned |
 | BS4 | Replayable editor checkpoints and assets | Editor, pipeline history, mask storage | BS2 | 750–1,200 | Planned |
 | BS5 | Replayable import, mount, and semantic work | Import, mounts, semantic results | BS2–BS4 | 1,300–1,850 | Planned |
@@ -269,6 +269,72 @@ package. Let the package service report the checksum before replacement.
 `RecoveryConflictKeepsExternalAndLocalWorkAvailable`, and
 `JournalFlushFailureStopsCaptureUntilRetry`. Crash a child process at a real write boundary
 and verify the recovered state in a new process. Use the BS2 targets below.
+
+#### BS2 completion record (2026-12-12)
+
+Implemented from BS1 revision `06bf2aa61`. `ProjectRecoveryStore` owns the local journal,
+the active session lock, and the prepared and published checksum records. The loader copies the
+package into a locked staging directory and unpacks and verifies those bytes before retaining
+them as the immutable base. Sessions on the same checksum share that base. The store drops an
+abandoned empty entry and removes its base when the last reference is gone.
+
+The implementation, tests, and dialog guidance change 2,013 lines across 27 files. The existing
+package backend exposes the pre-replacement checksum and owns exclusive package creation. The
+separate store and loader own recovery record parsing, replay, and the lifetime of retained bases.
+
+- The first record type carries a stable image ID and its committed rating. The store validates
+  the record and flushes it to disk before returning success. A failed durable append keeps the
+  pending bytes and blocks later journaled mutations and capture until retry.
+- The writer captures the live database and the exact durable journal offset under the same
+  recovery lock. It records the staged checksum and offset before replacement. On restart it
+  checks the verified disk checksum against both prepared and published records before replay.
+- A recovery conflict offers **Open Saved Project** and **Recover as Copy**. A recovered copy
+  uses the pinned base and requires an unused `.alcd` destination. The original package stays
+  available. A damaged journal reports an error and remains on disk if the user opens the saved
+  package.
+
+```text
+Journaled edit → storage owner commits → local record write and durable flush → acknowledgement
+
+Save → writer captures database and journal offset → writes prepared checksum and offset
+  → replaces the package → records the published pair
+
+Open after a process crash → verify the package → match its checksum → replay the journal suffix
+  → enter the recovered runtime
+
+Open with a differing package → offer saved package or separate recovery copy
+  → replay the pinned base into a new package → verify the copy before retiring its local entry
+```
+
+| Behavior | Target and test |
+| --- | --- |
+| A crash after replacement replays only the journal suffix. A fresh child process verifies both ratings. | `ProjectRecoveryStoreTest.CrashAfterReplacementReplaysOnlyUnpublishedRecords` |
+| A crash before replacement retains the earlier published offset. An interrupted append keeps earlier complete records. | `ProjectRecoveryStoreTest.PreparedPackageBeforeReplaceKeepsPublishedOffset`, `InterruptedAppendLeavesEarlierEditsRecoverable` |
+| A journal I/O failure after the database update blocks capture and later journaled commits until retry. | `ProjectRecoveryStoreTest.JournalFlushFailureStopsCaptureUntilRetry` |
+| Damage preserves local files and leaves the saved package available. Active sessions retain their lock. | `ProjectRecoveryStoreTest.DamagedJournalOffersSavedPackageAndPreservesLocalFiles`, `ActiveOwnerIsNotOfferedForRecovery` |
+| An unused base is freed after its last abandoned empty entry retires. | `ProjectRecoveryStoreTest.AbandonedEmptyEntriesKeepTheBaseOnlyWhileItIsReferenced` |
+| Both versions remain available, and the recovered rating is present when the copy reopens. | `ProjectLaunchCoordinatorTest.RecoveryConflictKeepsExternalAndLocalWorkAvailable` |
+| A file created at the recovery destination after preparation survives the attempted publication. | `ProjectPackageBackendTest.CheckedCreationKeepsPackageThatAppearsAfterPreparation` |
+
+```powershell
+cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 6 --target ProjectRecoveryStoreTest ProjectPackageBackendTest ProjectPackageWriterTest ProjectLaunchCoordinatorTest ProjectModuleTest ApplicationCloseCoordinatorTest ProjectMaintenanceControllerTest AlbumBackendProjectTest AutomationProjectCommandsTest alcedo_main
+$storage = '^(ProjectRecoveryStoreTest|ProjectPackageBackendTest|ProjectPackageWriterTest)\.'
+$integration = '^(ProjectLaunchCoordinatorTest|ProjectModuleTest|ApplicationCloseCoordinatorTest|ProjectMaintenanceControllerTest|AlbumBackendProjectTest|AutomationProjectCommandsTest)\.'
+ctest --test-dir build/release -N -R $storage
+ctest --test-dir build/release -N -R $integration
+ctest --test-dir build/release --output-on-failure --timeout 180 -R $storage
+ctest --test-dir build/release --output-on-failure --timeout 180 -R $integration
+```
+
+The Windows Release application built successfully. Storage tests passed 17 of 17. The 85-case
+integration selection passed 82 and skipped the three optional external-catalog cases. The
+integration run used normal Windows filesystem access after the sandbox denied the rename into
+the per-user recovery store. The tests used fixture projects and a short `TEMP` and `TMP` path
+inside `build/tmp`. Logs were collected under `build/tmp/background_save_scheduling/bs2/`.
+
+The storage boundary and thread checks passed. Qt parsed and compiled the recovery dialog.
+Interactive UI verification was skipped by request. BS3 connects Library actions to the journal.
+The paced rating benchmark belongs to BS6.
 
 ### BS3 — Library mutation owners
 
