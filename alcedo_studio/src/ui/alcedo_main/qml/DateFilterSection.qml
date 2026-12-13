@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 // Album-inspector date filter: calendar tiles or a GitHub-style activity graph.
 // Style is local; both views consume the same dateStats list and emit one
-// day-clicked label for StatsEngine.ToggleStatsFilter("date", …). The header band, the fold
+// date label for StatsEngine (calendar year, month or day, or graph day). The header band, the fold
 // state, and the header actions come from InspectorSection.
 InspectorSection {
     id: section

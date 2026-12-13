@@ -111,14 +111,31 @@ auto UtcMidnight(const std::chrono::year_month_day& day, const std::string& time
   return bound;
 }
 
+// The day labels in both date columns sort in calendar order. Keep the existing
+// equality predicate for single days and use a half-open range for a month or year.
+auto CalendarPredicate(StatsDimensionId dimension, ColumnSource source, const std::string& label)
+    -> SqlFragment {
+  if (label.size() != 4 && label.size() != 7) {
+    return expr::eq(LabelExpression(dimension, source), expr::param(label));
+  }
+  const auto range = ParseStatsDateRange(label);
+  const auto label_of = [](std::chrono::year_month_day date) {
+    return std::format("{:04}-{:02}-{:02}", static_cast<int>(date.year()),
+                       static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()));
+  };
+  const auto column = LabelExpression(dimension, source);
+  return expr::and_({expr::ge(column, expr::param(label_of(range.first))),
+                     expr::lt(column, expr::param(label_of(range.end)))});
+}
+
 auto ImportDayPredicate(const StatsBucketCondition& condition, ColumnSource source) -> SqlFragment {
   if (std::holds_alternative<std::monostate>(condition.key)) {
     return expr::is_null(AddedTimeColumn(source));
   }
   const auto& label = LabelKey(condition.key);
-  const auto  day   = ParseStatsBucketDay(label);
+  const auto  range = ParseStatsDateRange(label);
   if (source == ColumnSource::kMatchSet) {
-    return expr::eq(LabelExpression(StatsDimensionId::kImportDay, source), expr::param(label));
+    return CalendarPredicate(condition.dimension, source, label);
   }
   if (condition.time_zone.empty()) {
     throw std::invalid_argument("Stats dimension: the import day has no time zone");
@@ -126,9 +143,9 @@ auto ImportDayPredicate(const StatsBucketCondition& condition, ColumnSource sour
   // The bounds are constants, so the import time column is not wrapped in a function. The next
   // calendar day, not start + 24 hours: each local midnight is converted on its own, so a
   // daylight-saving day keeps its real length.
-  const std::chrono::year_month_day next{std::chrono::sys_days{day} + std::chrono::days{1}};
-  return expr::and_({expr::ge(AddedTimeColumn(source), UtcMidnight(day, condition.time_zone)),
-                     expr::lt(AddedTimeColumn(source), UtcMidnight(next, condition.time_zone))});
+  return expr::and_({
+      expr::ge(AddedTimeColumn(source), UtcMidnight(range.first, condition.time_zone)),
+      expr::lt(AddedTimeColumn(source), UtcMidnight(range.end, condition.time_zone))});
 }
 
 auto SemanticLabelPredicate(const StatsBucketCondition& condition, ColumnSource source)
@@ -191,8 +208,7 @@ auto BucketPredicate(const StatsBucketCondition& condition, ColumnSource source)
       if (std::holds_alternative<std::monostate>(condition.key)) {
         return expr::is_null(ImageColumn(source, "capture_date"));
       }
-      return expr::eq(LabelExpression(condition.dimension, source),
-                      expr::param(LabelKey(condition.key)));
+      return CalendarPredicate(condition.dimension, source, LabelKey(condition.key));
     case StatsDimensionId::kCameraModel:
     case StatsDimensionId::kLens: {
       // The unknown bucket is the bucket of the unknown label; COALESCE puts NULL and the empty

@@ -84,13 +84,22 @@ enum class StatsDimensionId : std::uint8_t {
  * - std::monostate: the bucket of the photos without a value (no capture date, no import time,
  *   no rating, no camera model or lens text). For kDeleteMark it is the one bucket, the photos
  *   with the Delete mark.
- * - std::string: the bucket label as the stats read returns it: a `YYYY-MM-DD` day (capture
+ * - std::string: the bucket label as the stats read returns it: a year, month or day (capture
  *   date, import day), a camera model or lens label (the unknown label included), or a semantic
  *   label key.
  * - int64_t: a rating.
  * - ColorLabel: a color label code.
  */
 using StatsBucketKey = std::variant<std::monostate, std::string, int64_t, ColorLabel>;
+
+/// First day and exclusive upper bound of a calendar selection.
+struct StatsDateRange {
+  std::chrono::year_month_day first;
+  std::chrono::year_month_day end;
+};
+
+/// Read a YYYY, YYYY-MM, or YYYY-MM-DD label. Reject invalid calendar dates.
+[[nodiscard]] auto ParseStatsDateRange(std::string_view label) -> StatsDateRange;
 
 /// The photos of one stats bucket: a stats bar click.
 struct StatsBucketCondition {

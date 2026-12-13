@@ -736,6 +736,37 @@ void FillRowDisplayValues(const LibraryQueryInput& input, LibraryQueryOutput& ou
   }
 }
 
+// A calendar lists dates that match the other filters. Only omit its own
+// Inspector bucket. A date in the search expression must still restrict the list.
+void ReadCalendarChoices(const LibraryQueryInput& input, LibraryQueryOutput& output) {
+  if (!input.stats_filter_ || !output.result_.statistics_) {
+    return;
+  }
+  for (const auto dimension : {StatsDimensionId::kCaptureDate, StatsDimensionId::kImportDay}) {
+    const auto& children = input.stats_filter_->children_;
+    const auto selected = std::find_if(children.begin(), children.end(), [dimension](const auto& n) {
+      return n.stats_bucket_ && n.stats_bucket_->dimension == dimension;
+    });
+    if (selected == children.end()) {
+      continue;
+    }
+    std::optional<FilterNode> others;
+    if (children.size() > 1) {
+      others = input.stats_filter_;
+      others->children_.erase(others->children_.begin() + (selected - children.begin()));
+    }
+    auto choices = input.browse_->ReadAlbumQuery(
+        input.Scope(), MergeFilterNodes(others, output.search_filter_), input.options_,
+        input.active_model_key_, AlbumQueryRead{.read_statistics_ = true}, output.semantic_query_);
+    auto& stats = output.result_.statistics_.value();
+    if (dimension == StatsDimensionId::kCaptureDate) {
+      stats.date_stats_ = std::move(choices.statistics_.value().date_stats_);
+    } else {
+      stats.import_date_stats_ = std::move(choices.statistics_.value().import_date_stats_);
+    }
+  }
+}
+
 }  // namespace
 
 auto RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput {
@@ -763,6 +794,7 @@ auto RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput {
         input.Scope(), MergeFilterNodes(input.stats_filter_, output.search_filter_), input.options_,
         input.active_model_key_, input.read_, output.semantic_query_);
     NormalizePhotoResult(input, output.result_);
+    ReadCalendarChoices(input, output);
     FillRowDisplayValues(input, output);
   } catch (const std::exception& e) {
     output.error_ = QString::fromUtf8(e.what());

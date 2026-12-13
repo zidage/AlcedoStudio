@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -199,6 +200,35 @@ auto HasBucket(const std::vector<StorageStatsBucket>& buckets, const std::string
     }
   }
   return false;
+}
+
+TEST_F(StatsDimensionTest, CalendarPeriodsUseCaptureDatesAndLocalImportMidnights) {
+  ProjectService project(db_path_, meta_path_);
+  BuildFixture(project);
+  // Four January files, fifteen June files, and five files without a capture date.
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildCaptureDateBucketFilter(L"2026")), 19);
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildCaptureDateBucketFilter(L"2026-01")), 4);
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildCaptureDateBucketFilter(L"2026-06")), 15);
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildCaptureDateBucketFilter(L"2025")), 0);
+
+  // In New York March starts at 05:00 UTC and ends at 04:00 UTC.
+  RunStatement(project, "UPDATE Element SET added_time = NULL");
+  const std::array times{"2026-03-01 04:59:59", "2026-03-01 05:00:00",
+                         "2026-04-01 03:59:59", "2026-04-01 04:00:00"};
+  for (size_t i = 0; i < times.size(); ++i) {
+    RunStatement(project, std::format("UPDATE Element SET added_time = '{}' WHERE id = {}",
+                                      times[i], ids_[i]));
+  }
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildImportDateBucketFilter(L"2026-03", kNewYork)), 2);
+  EXPECT_EQ(PageTotal(project, sleeve_filter::BuildImportDateBucketFilter(L"2026", kNewYork)), 4);
+}
+
+TEST(StatsDimensionDefinitionTest, CalendarPeriodsAdvanceAcrossDecemberAndLeapDay) {
+  using namespace std::chrono;
+  EXPECT_EQ(ParseStatsDateRange("2025-12").end, year{2026} / January / 1);
+  EXPECT_EQ(ParseStatsDateRange("2024-02-29").end, year{2024} / March / 1);
+  EXPECT_THROW((void)ParseStatsDateRange("2026-13"), std::invalid_argument);
+  EXPECT_THROW((void)ParseStatsDateRange("2025-02-29"), std::invalid_argument);
 }
 
 TEST_F(StatsDimensionTest, EachBucketPredicateSelectsItsBucketCount) {
