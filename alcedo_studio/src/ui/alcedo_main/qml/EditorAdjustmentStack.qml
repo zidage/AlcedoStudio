@@ -69,7 +69,7 @@ Item {
           label: qsTr("Tone"), itemObjectName: "editorAdjustmentNav_tone" },
         { key: "look", icon: "qrc:/panel_icons/palette.svg",
           label: qsTr("Look"), itemObjectName: "editorAdjustmentNav_look" },
-        { key: "detail", icon: "qrc:/panel_icons/zoom-scan.svg",
+        { key: "detail", icon: "qrc:/panel_icons/details.svg",
           label: qsTr("Detail"), itemObjectName: "editorAdjustmentNav_detail" },
         { key: "lut", icon: "qrc:/panel_icons/box.svg",
           label: qsTr("LUT"), itemObjectName: "editorAdjustmentNav_lut" },
@@ -414,7 +414,7 @@ Item {
                         onCloseRequested: root.comparison.close()
                     }
 
-                    // The edited photo at 100 % (#1490); it renders only while this page shows.
+                    // The edited photo at 100 % or 200 % (#1490); it renders only while this page shows.
                     EditorDetailPanel {
                         id: detailPanel
                         objectName: "editorAdjustmentPanel_detail"

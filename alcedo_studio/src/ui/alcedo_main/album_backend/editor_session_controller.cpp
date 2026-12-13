@@ -43,6 +43,8 @@ constexpr auto   kFilmstripCollapsedKey          = "editor/filmstripCollapsed";
 constexpr auto   kFilmstripExpandedHeightKey     = "editor/filmstripExpandedHeight";
 constexpr auto   kActiveAdjustmentPanelKey       = "editor/activeAdjustmentPanel";
 constexpr auto   kColorProbeEnabledKey           = "editor/colorProbeEnabled";
+constexpr auto   kDetailMagnificationKey         = "editor/detailMagnification";
+constexpr auto   kDetailViewHeightKey            = "editor/detailViewHeight";
 // Floor matches the default expanded dock (minimum scale = current proportion).
 // Ceiling is intentionally high: QML clamps live drag to ≤ 50% of the window.
 // 168 px leaves an unobstructed thumbnail of about 80 px above the two caption lines (stars and
@@ -157,6 +159,22 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
     return visible.center();
   };
   detail_inspector_ = std::make_unique<EditorDetailInspector>(std::move(detail_deps), this);
+  // The magnification and the view height of the Detail page stay across images and restarts.
+  // The inspector ignores a stored value out of range.
+  {
+    const QSettings settings;
+    detail_inspector_->setMagnification(
+        settings.value(QLatin1String(kDetailMagnificationKey), 1).toInt());
+    detail_inspector_->setViewHeight(
+        settings.value(QLatin1String(kDetailViewHeightKey), 0.0).toDouble());
+  }
+  connect(detail_inspector_.get(), &EditorDetailInspector::MagnificationChanged, this, [this]() {
+    QSettings{}.setValue(QLatin1String(kDetailMagnificationKey),
+                         detail_inspector_->magnification());
+  });
+  connect(detail_inspector_.get(), &EditorDetailInspector::ViewHeightChanged, this, [this]() {
+    QSettings{}.setValue(QLatin1String(kDetailViewHeightKey), detail_inspector_->view_height());
+  });
   // The color probe (#1388): the model owns the samples, the scope controller reads their values
   // from the staged frames. A change of image removes the samples.
   color_probe_ = std::make_unique<EditorColorProbeModel>(this);

@@ -29,7 +29,8 @@ class PresentationRegistry;
 
 /**
  * @brief Owner of the region of the Detail page (#1490): the part of the edited photo
- *        that the view shows at 100 % in its own presentation target, apart from the main view.
+ *        that the view shows at 100 % or 200 % in its own presentation target, apart from the
+ *        main view.
  *
  * The view binds its EditorViewportItem (@ref bindViewport); the inspector registers slot 0 of
  * it as a presentation target and shows the region there with
@@ -38,9 +39,13 @@ class PresentationRegistry;
  *
  * Region: the center is image UV over the edit frame. It starts at the center of the part that
  * the main view shows, stays fixed through edits and node changes, moves with @ref panBy and
- * @ref centerOn, and is clamped to the crop. The size is the pane in physical pixels at 100 %,
- * or the whole photo where it is smaller. A change of center, pane, pixel ratio, or edit frame
- * shows the new region; an unchanged region requests nothing.
+ * @ref centerOn, and is clamped to the crop. The size is the pane in physical pixels divided by
+ * the magnification (@ref magnification: 1 for 100 %, 2 for 200 %), or the whole photo where it
+ * is smaller; a change of magnification keeps the center. A change of center, pane, pixel ratio,
+ * magnification, or edit frame shows the new region; an unchanged region requests nothing.
+ *
+ * The magnification and the height of the view (@ref viewHeight) are preferences of the page:
+ * EditorSessionController keeps them in QSettings.
  *
  * Lifetime: hidden (@ref shown false), no image, or no edit frame closes the region, which
  * cancels its pending and in-flight render. Another image session clears the view image and
@@ -56,16 +61,23 @@ class EditorDetailInspector final : public QObject {
   Q_PROPERTY(QSizeF paneSize READ pane_size WRITE setPaneSize NOTIFY InputChanged)
   Q_PROPERTY(qreal devicePixelRatio READ device_pixel_ratio WRITE setDevicePixelRatio NOTIFY
                  InputChanged)
-  /// While on, the Navigator moves the region instead of the main view.
-  Q_PROPERTY(bool locating READ locating WRITE setLocating NOTIFY LocatingChanged)
+  /// Screen pixels on each axis for one photo pixel: 1 (100 %) or 2 (200 %). Other values are
+  /// ignored.
+  Q_PROPERTY(
+      int magnification READ magnification WRITE setMagnification NOTIFY MagnificationChanged)
+  /// The logical height of the view on the Detail page; 0 until the user sets one. The page
+  /// clamps it to its own range.
+  Q_PROPERTY(qreal viewHeight READ view_height WRITE setViewHeight NOTIFY ViewHeightChanged)
   /// A region of the open photo is shown in the bound target.
   Q_PROPERTY(bool hasRegion READ has_region NOTIFY RegionChanged)
   /// The shown part of the photo, image UV over the edit frame.
   Q_PROPERTY(QRectF regionRect READ region_rect NOTIFY RegionChanged)
   /// Logical size of the view image.
   Q_PROPERTY(QSizeF displaySize READ display_size NOTIFY RegionChanged)
-  /// Physical pixels of the view image: the color buffer of the viewport.
+  /// Pixels of the rendered region, one for each photo pixel.
   Q_PROPERTY(QSize targetPixels READ target_pixels NOTIFY RegionChanged)
+  /// Physical screen pixels of the view image: the color buffer of the viewport.
+  Q_PROPERTY(QSize screenPixels READ screen_pixels NOTIFY RegionChanged)
   /// The error of the last frame of the region; empty after a ready frame.
   Q_PROPERTY(QString errorText READ error_text NOTIFY ErrorChanged)
 
@@ -90,12 +102,15 @@ class EditorDetailInspector final : public QObject {
   void               setPaneSize(QSizeF size);
   [[nodiscard]] auto device_pixel_ratio() const -> qreal { return device_pixel_ratio_; }
   void               setDevicePixelRatio(qreal ratio);
-  [[nodiscard]] auto locating() const -> bool { return locating_; }
-  void               setLocating(bool locating);
+  [[nodiscard]] auto magnification() const -> int { return magnification_; }
+  void               setMagnification(int magnification);
+  [[nodiscard]] auto view_height() const -> qreal { return view_height_; }
+  void               setViewHeight(qreal height);
   [[nodiscard]] auto has_region() const -> bool { return shown_region_.has_value(); }
   [[nodiscard]] auto region_rect() const -> QRectF { return region_rect_; }
   [[nodiscard]] auto display_size() const -> QSizeF { return display_size_; }
   [[nodiscard]] auto target_pixels() const -> QSize { return target_pixels_; }
+  [[nodiscard]] auto screen_pixels() const -> QSize { return screen_pixels_; }
   [[nodiscard]] auto error_text() const -> QString { return error_text_; }
 
   /// Register slot 0 of the EditorViewportItem @p viewportItem as the target of the view. The
@@ -127,7 +142,8 @@ class EditorDetailInspector final : public QObject {
 
  signals:
   void InputChanged();
-  void LocatingChanged();
+  void MagnificationChanged();
+  void ViewHeightChanged();
   void RegionChanged();
   void ErrorChanged();
 
@@ -144,7 +160,8 @@ class EditorDetailInspector final : public QObject {
   bool                                      shown_     = false;
   QSizeF                                    pane_size_{};
   qreal                                     device_pixel_ratio_ = 1.0;
-  bool                                      locating_           = false;
+  int                                       magnification_      = 1;
+  qreal                                     view_height_        = 0.0;
   qulonglong                                image_id_           = 0;
   qulonglong                                session_epoch_      = 0;
   bool                                      image_active_       = false;
@@ -157,6 +174,7 @@ class EditorDetailInspector final : public QObject {
   QRectF                                    region_rect_{};
   QSizeF                                    display_size_{};
   QSize                                     target_pixels_{};
+  QSize                                     screen_pixels_{};
   QString                                   error_text_;
 };
 

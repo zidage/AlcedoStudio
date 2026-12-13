@@ -45,6 +45,8 @@ class EditorDetailInspectorTest : public EditorSliderToDisplayFixture {
 
   /// Bind @p display as the view image of @p pane logical pixels at @p ratio and show the view.
   void OpenView(DisplayRecordingSink& display, QSizeF pane, double ratio) {
+    // The session reads the magnification from QSettings; the tests start at 100 %.
+    inspector().setMagnification(1);
     inspector().AttachSink(&display);
     inspector().setPaneSize(pane);
     inspector().setDevicePixelRatio(ratio);
@@ -232,6 +234,46 @@ TEST_F(EditorDetailInspectorTest, PanMovesTheRegionWithoutAFrameOfTheMainDisplay
   inspector().panBy(-10.0, 0.0);
   ASSERT_TRUE(WaitForIdle());
   EXPECT_NEAR(inspector().region_rect().x() * edit.width(), 10.0, 1.0);
+}
+
+// 200 %: half the photo pixels around the same center, each on 2 x 2 screen pixels; a pan moves
+// the photo with the pointer, so by half the photo pixels of 100 %.
+TEST_F(EditorDetailInspectorTest, TwoHundredPercentKeepsTheCenterAndRendersHalfThePixels) {
+  ASSERT_TRUE(OpenImage(0));
+  ASSERT_TRUE(WaitForIdle());
+  auto& view = NewDisplay();
+  OpenView(view, QSizeF(200.0, 150.0), 1.0);
+  WaitForViewFrame(view, 0);
+  inspector().panBy(-120.0, 60.0);
+  ASSERT_TRUE(WaitForIdle());
+  const QRectF one_to_one    = inspector().region_rect();
+  const auto   main_frames   = main_display().frame_count();
+  const QSize  edit          = EditFrame();
+
+  const auto   frames_before = view.frame_count();
+  inspector().setMagnification(2);
+  WaitForViewFrame(view, frames_before);
+  EXPECT_EQ(inspector().magnification(), 2);
+  EXPECT_EQ(inspector().target_pixels(), QSize(100, 75));
+  EXPECT_EQ(inspector().screen_pixels(), QSize(200, 150));
+  EXPECT_EQ(inspector().display_size(), QSizeF(200.0, 150.0));
+  const QRectF enlarged = inspector().region_rect();
+  EXPECT_NEAR(enlarged.center().x() * edit.width(), one_to_one.center().x() * edit.width(), 1.0);
+  EXPECT_NEAR(enlarged.center().y() * edit.height(), one_to_one.center().y() * edit.height(), 1.0);
+  ExpectShowsTheRegion(*view.last_frame());
+  EXPECT_EQ(main_display().frame_count(), main_frames);
+
+  const auto pan_frames = view.frame_count();
+  inspector().panBy(-40.0, 0.0);
+  WaitForViewFrame(view, pan_frames);
+  EXPECT_NEAR((inspector().region_rect().x() - enlarged.x()) * edit.width(), 20.0, 1.0);
+
+  // Values other than 100 % and 200 % change nothing.
+  inspector().setMagnification(3);
+  EXPECT_EQ(inspector().magnification(), 2);
+  inspector().setMagnification(1);
+  ASSERT_TRUE(WaitForIdle());
+  EXPECT_EQ(inspector().target_pixels(), QSize(200, 150));
 }
 
 TEST_F(EditorDetailInspectorTest, HiddenViewRequestsNothingAndShowsTheLastEditWhenShown) {

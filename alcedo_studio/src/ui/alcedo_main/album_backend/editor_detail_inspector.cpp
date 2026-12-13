@@ -38,9 +38,6 @@ void EditorDetailInspector::setShown(bool shown) {
     return;
   }
   shown_ = shown;
-  if (!shown_) {
-    setLocating(false);
-  }
   emit InputChanged();
   Refresh();
 }
@@ -63,12 +60,22 @@ void EditorDetailInspector::setDevicePixelRatio(qreal ratio) {
   Refresh();
 }
 
-void EditorDetailInspector::setLocating(bool locating) {
-  if (locating_ == locating) {
+void EditorDetailInspector::setMagnification(int magnification) {
+  if (magnification < kDetailInspectMinMagnification ||
+      magnification > kDetailInspectMaxMagnification || magnification_ == magnification) {
     return;
   }
-  locating_ = locating;
-  emit LocatingChanged();
+  magnification_ = magnification;
+  emit MagnificationChanged();
+  Refresh();
+}
+
+void EditorDetailInspector::setViewHeight(qreal height) {
+  if (!std::isfinite(height) || height < 0.0 || view_height_ == height) {
+    return;
+  }
+  view_height_ = height;
+  emit ViewHeightChanged();
 }
 
 void EditorDetailInspector::bindViewport(QObject* viewportItem) {
@@ -136,7 +143,7 @@ void EditorDetailInspector::panBy(qreal dx, qreal dy) {
     return;
   }
   center_uv_ = PanDetailInspectCenter(*center_uv_, QPointF(dx, dy), device_pixel_ratio_,
-                                      edit_extent_);
+                                      edit_extent_, magnification_);
   Refresh();
 }
 
@@ -202,22 +209,27 @@ void EditorDetailInspector::Refresh() {
     }
     center_uv_ = center.value_or(QPointF(0.5, 0.5));
   }
-  const auto computed =
-      ComputeDetailInspectRegion(*center_uv_, pane_size_, device_pixel_ratio_, edit_extent_);
+  const auto computed = ComputeDetailInspectRegion(*center_uv_, pane_size_, device_pixel_ratio_,
+                                                   edit_extent_, magnification_);
   if (!computed.has_value()) {
     CloseRegion();
     return;
   }
   // The stored center is clamped too, so a drag past the crop edge does not build up.
   center_uv_ = computed->center_uv;
-  if (shown_region_.has_value() && SameRegion(*shown_region_, computed->region)) {
+  // A photo smaller than the region at both magnifications keeps its region but not its size:
+  // the view image grows without a new render.
+  const bool same_region =
+      shown_region_.has_value() && SameRegion(*shown_region_, computed->region);
+  if (same_region && screen_pixels_ == computed->screen_pixels) {
     return;
   }
   shown_region_  = computed->region;
   region_rect_   = computed->uv_rect;
   display_size_  = computed->display_size;
   target_pixels_ = computed->target_pixels;
-  if (deps_.show_region) {
+  screen_pixels_ = computed->screen_pixels;
+  if (!same_region && deps_.show_region) {
     deps_.show_region(target_id_, computed->region);
   }
   emit RegionChanged();

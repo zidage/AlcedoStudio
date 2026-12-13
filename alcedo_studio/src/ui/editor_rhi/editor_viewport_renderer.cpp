@@ -858,11 +858,14 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
     }
     layout.coverage_style = coverage_style_;
 
-    draws.push_back({{primary_layer ? primary_layer->texture : nullptr,
-                      detail_layer ? detail_layer->texture : nullptr, coverage, detail_coverage},
-                     BuildViewportCompositeUniforms(layout),
-                     region.area,
-                     region.visible});
+    // A standalone patch covers whole screen pixels: one each at 100 %, a square of them when
+    // enlarged, where linear filtering would blur the photo pixels under inspection.
+    draws.push_back(
+        {{primary_layer ? primary_layer->texture : nullptr,
+          detail_layer ? detail_layer->texture : nullptr, coverage, detail_coverage, standalone},
+         BuildViewportCompositeUniforms(layout),
+         region.area,
+         region.visible});
     drawn_primaries.push_back(primary_layer);
   }
 

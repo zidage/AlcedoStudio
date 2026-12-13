@@ -19,17 +19,27 @@ auto ClampCenter(double center, double span) -> double {
   return std::clamp(center, half, 1.0 - half);
 }
 
+auto ValidMagnification(int magnification) -> bool {
+  return magnification >= kDetailInspectMinMagnification &&
+         magnification <= kDetailInspectMaxMagnification;
+}
+
 }  // namespace
 
 auto ComputeDetailInspectRegion(QPointF center_uv, QSizeF pane_size, double device_pixel_ratio,
-                                QSize edit_extent) -> std::optional<DetailInspectRegion> {
+                                QSize edit_extent, int magnification)
+    -> std::optional<DetailInspectRegion> {
   if (edit_extent.width() <= 0 || edit_extent.height() <= 0 || !ValidRatio(device_pixel_ratio) ||
-      !std::isfinite(pane_size.width()) || !std::isfinite(pane_size.height()) ||
-      !std::isfinite(center_uv.x()) || !std::isfinite(center_uv.y())) {
+      !ValidMagnification(magnification) || !std::isfinite(pane_size.width()) ||
+      !std::isfinite(pane_size.height()) || !std::isfinite(center_uv.x()) ||
+      !std::isfinite(center_uv.y())) {
     return std::nullopt;
   }
-  const int pane_width  = static_cast<int>(std::floor(pane_size.width() * device_pixel_ratio));
-  const int pane_height = static_cast<int>(std::floor(pane_size.height() * device_pixel_ratio));
+  // Photo pixels that fit the physical pixels of the pane at the magnification.
+  const int pane_width =
+      static_cast<int>(std::floor(pane_size.width() * device_pixel_ratio)) / magnification;
+  const int pane_height =
+      static_cast<int>(std::floor(pane_size.height() * device_pixel_ratio)) / magnification;
   if (pane_width <= 0 || pane_height <= 0) {
     return std::nullopt;
   }
@@ -61,18 +71,22 @@ auto ComputeDetailInspectRegion(QPointF center_uv, QSizeF pane_size, double devi
 
   result.uv_rect       = QRectF(x / extent_w, y / extent_h, span_u, span_v);
   result.target_pixels = QSize(width, height);
-  result.display_size  = QSizeF(width / device_pixel_ratio, height / device_pixel_ratio);
+  result.screen_pixels = QSize(width * magnification, height * magnification);
+  result.display_size  = QSizeF(result.screen_pixels.width() / device_pixel_ratio,
+                                result.screen_pixels.height() / device_pixel_ratio);
   return result;
 }
 
 auto PanDetailInspectCenter(QPointF center_uv, QPointF delta, double device_pixel_ratio,
-                            QSize edit_extent) -> QPointF {
+                            QSize edit_extent, int magnification) -> QPointF {
   if (edit_extent.width() <= 0 || edit_extent.height() <= 0 || !ValidRatio(device_pixel_ratio) ||
-      !std::isfinite(delta.x()) || !std::isfinite(delta.y())) {
+      !ValidMagnification(magnification) || !std::isfinite(delta.x()) ||
+      !std::isfinite(delta.y())) {
     return center_uv;
   }
-  return QPointF(center_uv.x() - delta.x() * device_pixel_ratio / edit_extent.width(),
-                 center_uv.y() - delta.y() * device_pixel_ratio / edit_extent.height());
+  const double photo_pixels = device_pixel_ratio / magnification;
+  return QPointF(center_uv.x() - delta.x() * photo_pixels / edit_extent.width(),
+                 center_uv.y() - delta.y() * photo_pixels / edit_extent.height());
 }
 
 }  // namespace alcedo::ui

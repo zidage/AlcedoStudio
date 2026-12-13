@@ -3,9 +3,9 @@ import QtQuick.Controls.Basic
 import QtQuick.Window
 import Alcedo.Main 1.0
 
-// The Actual Pixels view of the Detail page (#1490; DESIGN.md "Detail page"): the edited
-// photograph at 100 %, one edited pixel on one physical screen pixel, in an EditorViewportItem of
-// its own while the main view shows what it shows. The region opens at the middle of the main
+// The view of the Detail page (#1490; DESIGN.md "Detail page"): the edited photograph at 100 %
+// or 200 %, one edited pixel on one physical screen pixel or on 2 x 2 of them, in an
+// EditorViewportItem of its own while the main view shows what it shows. The region opens at the middle of the main
 // view and stays through edits and node changes. A drag of the image or the arrow keys move it;
 // the main view does not move. EditorDetailInspector (editorSession.detailInspector) owns the
 // region and the presentation target; this view gives it the pane and binds the viewport.
@@ -118,11 +118,11 @@ Item {
             visible: root.hasRegion
             width: root.hasRegion ? root.inspector.displaySize.width : 0
             height: root.hasRegion ? root.inspector.displaySize.height : 0
-            // Centered on whole physical pixels, so one photo pixel lands on one screen pixel.
+            // Centered on whole physical pixels, so each photo pixel covers whole screen pixels.
             x: Math.round((well.width - width) / 2 * root.ratio) / root.ratio
             y: Math.round((well.height - height) / 2 * root.ratio) / root.ratio
-            fixedColorBufferWidth: root.hasRegion ? root.inspector.targetPixels.width : 0
-            fixedColorBufferHeight: root.hasRegion ? root.inspector.targetPixels.height : 0
+            fixedColorBufferWidth: root.hasRegion ? root.inspector.screenPixels.width : 0
+            fixedColorBufferHeight: root.hasRegion ? root.inspector.screenPixels.height : 0
             maskCoverageVisible: false
             Accessible.ignored: true
         }

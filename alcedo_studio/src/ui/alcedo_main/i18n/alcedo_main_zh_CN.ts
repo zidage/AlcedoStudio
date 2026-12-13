@@ -6033,12 +6033,12 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>细节</translation>
     </message>
     <message>
-        <source>Actual Pixels</source>
-        <translation>实际像素</translation>
+        <source>100%</source>
+        <translation>100%</translation>
     </message>
     <message>
-        <source>Locate</source>
-        <translation>定位</translation>
+        <source>200%</source>
+        <translation>200%</translation>
     </message>
     <message>
         <source>No Color Grade</source>

@@ -946,19 +946,20 @@ Rules:
 ### Detail page
 
 The Detail page of the adjustment stack (`EditorDetailPanel.qml`, #1490) follows Look in the
-navbar (`zoom-scan.svg`). Every node kind keeps its selection on it: Actual Pixels shows the
-whole pipeline, and the Clarity and Sharpen sections below it belong to the selected Color Grade
-(#1495). The page scrolls vertically. With eight pages on page 0, the navbar slots
-(`SlidingIconNav.fitWidth`) shrink below `iconButtonHitSizeCompact` when the stack is too narrow
-for them; the glyph size stays.
+navbar (`details.svg`). Every node kind keeps its selection on it: the view shows the whole
+pipeline, and the Clarity and Sharpen sections below it belong to the selected Color Grade
+(#1495). The view stays at the top of the page; only the sections below it scroll. With eight
+pages on page 0, the navbar slots (`SlidingIconNav.fitWidth`) shrink below
+`iconButtonHitSizeCompact` when the stack is too narrow for them; the glyph size stays.
 
 | Item | Rule |
 | --- | --- |
-| Actual Pixels (`EditorDetailView.qml`) | A `CollapsibleSection`. The edited photograph at 100 percent: one edited pixel on one physical screen pixel (the device pixel ratio counts), in an `EditorViewportItem` of its own, centered in a square `bgBaseColor` well with a `spaceXs` inset. A photo smaller than the well is shown whole at 100 percent. The region opens at the middle of what the main view shows, stays through edits and node changes, and stops at the crop. A drag of the image moves the photo with the pointer; the arrow keys move it by a tenth of the well, with Shift by half; the main view does not move |
+| View (`EditorDetailView.qml`) | No header and no name, under the page title. The edited photograph at 100 or 200 percent: one edited pixel on one physical screen pixel, or on 2 x 2 of them (the device pixel ratio counts; nearest sampling, so an enlarged photo pixel stays a square), in an `EditorViewportItem` of its own, centered in a `bgBaseColor` well with a `spaceXs` inset. A photo smaller than the well is shown whole. The region opens at the middle of what the main view shows, stays through edits, node changes, and a change of magnification, and stops at the crop. A drag of the image moves the photo with the pointer; the arrow keys move it by a tenth of the well, with Shift by half; the main view does not move. The Navigator marks the region with a dashed box |
+| Magnification | A `SegmentedCardSwitcher` (100% / 200%, `fontSizeMicro`) in the top-right corner of the view, `spaceSm` from its edges. The choice stays across images and restarts (QSettings `editor/detailMagnification`) |
+| Height | A grip under the view (a 28 x 3 px bar, `cardBorderColor`, `textMutedColor` on hover and drag; vertical resize cursor) sets the height of the view, from 96 px to a square; the sections below keep at least 120 px. The first open is a square, as large as the page allows. The height stays across images and restarts (QSettings `editor/detailViewHeight`). A 1 px `cardBorderColor` line separates the view from the sections |
 | Focus | A 1 px `textColor` border on the well |
 | Status | Text in the middle of the well (`fontSizeCaption`): "Reading image" in `textMutedColor` until the first frame; a render failure in `dangerColor` on a `bgBaseColor` cover over the last image |
-| Header | Locate (`current-location.svg`, ink only: `textColor` while on): the Navigator moves the region; a dashed box there marks it |
-| Rendering | Only while the page is shown, the stack is expanded, and the section is expanded; otherwise the view is unloaded, its frames are cancelled, and its presentation target goes. The region stays for the next time. Another photo clears the image; the region opens again at the middle of the view |
+| Rendering | Only while the page is shown and the stack is expanded; otherwise the view is unloaded, its frames are cancelled, and its presentation target goes. The region stays for the next time. Another photo clears the image; the region opens again at the middle of the view |
 | Clarity, Sharpen (`EditorDetailControls.qml`) | Two `CollapsibleSection`s of `AdjustmentSlider`s. Clarity: Amount, Scale (px), Midtone Emphasis, Edge Protection. Sharpen: Amount, Radius (px), Threshold, Detail, Edge Masking. Each slider writes one `grade_` field of the selected Color Grade; range, default, and step come from the catalog (Amount of a grade -100 to 100). The Post Processing page shows the same component for the DRT/Post finish (fields without `grade_`, Sharpen Amount 0 to 100) |
 | Owner | The name of the selected Color Grade at the right of each section header (`fontSizeCaption`, `textMutedColor`); "Whole Image" on the Post Processing page. With a Develop or DRT selection the sliders are off, show their defaults, and the header says "No Color Grade" |
 
