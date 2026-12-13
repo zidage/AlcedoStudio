@@ -8,6 +8,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "edit/geometry/crop_frame.hpp"
 #include "edit/geometry/frame_orientation.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
 
@@ -260,11 +261,16 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
       step_degrees = -step_degrees;
     }
     drag_last_pointer_angle_ = current_angle;
+    // An older saved angle outside the new range can move toward it from its current value.
+    const float minimum = std::min(-kCropStraighteningLimitDegrees, crop_state.rotation_degrees);
+    const float maximum = std::max(kCropStraighteningLimitDegrees, crop_state.rotation_degrees);
+    const float minimum_delta =
+        std::max(-CropGeometry::kCropRotateMaxDragDegrees, drag_pre_press_rotation_ - maximum);
+    const float maximum_delta =
+        std::min(CropGeometry::kCropRotateMaxDragDegrees, drag_pre_press_rotation_ - minimum);
     drag_rotation_delta_ =
-        std::clamp(drag_rotation_delta_ + step_degrees, -CropGeometry::kCropRotateMaxDragDegrees,
-                   CropGeometry::kCropRotateMaxDragDegrees);
-    new_rotation_degrees =
-        std::clamp(drag_pre_press_rotation_ - drag_rotation_delta_, -180.0f, 180.0f);
+        std::clamp(drag_rotation_delta_ + step_degrees, minimum_delta, maximum_delta);
+    new_rotation_degrees = drag_pre_press_rotation_ - drag_rotation_delta_;
     if (std::abs(new_rotation_degrees) < CropGeometry::kCropRotateSnapDegrees) {
       new_rotation_degrees = 0.0f;
     }

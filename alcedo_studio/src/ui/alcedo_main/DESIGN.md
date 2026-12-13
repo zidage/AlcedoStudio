@@ -888,7 +888,7 @@ on every page and with the Inspect cards alone; the stack in the gap before its 
 | Edge | `spaceSm` wide, size-horizontal cursor; a 1 px `textMutedColor` line, `panelRadius` short of the ends, fades in on hover and while dragged |
 | Widths | Three: the left panel on the LUT page (default `editorLutBrowserPanelWidth`, minimum `editorLutBrowserPanelWidthMin`), the left panel on every other page (default `editorSidePanelWidth`, minimum `editorSidePanelWidthMin`), the stack (the same two tokens). The main window keeps them for the session, as it keeps the collections sidebar width |
 | Maximum | The row width less the rail, the other side's requested width, the 360 px viewport minimum, and the gaps. Each side reads the other's requested width, not its clamped one, so the clamps do not depend on each other |
-| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. A drag back out in the same gesture opens what it folded. A release while folded keeps the width from the start of the drag |
+| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. Dragging back out before release reopens the panel. A release while folded keeps the width from the start of the drag |
 | Double click | Restores the default width of the shown page |
 
 ### Photo strip

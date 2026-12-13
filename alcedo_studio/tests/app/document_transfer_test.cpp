@@ -394,12 +394,14 @@ TEST(DocumentTransferTest, ImportRejectsDevelopFieldCarryingImportBoundData) {
 }
 
 TEST(DocumentTransferTest, LegacyGeometryImportsAsIdentityAndRejectsAnOrientationField) {
+  const auto defaults = CreateDefaultPipelineDocument();
+  auto       stored   = defaults.ToJson();
+  stored["format_version"] = kCropRotateDocumentFormatVersion;
+  stored["geometry"]       = defaults.Geometry().ToJson(false);
   auto serialized =
-      ExportDocumentTransfer(CaptureDocumentTransfer(CreateDefaultPipelineDocument()));
+      ExportDocumentTransfer(CaptureDocumentTransfer(PipelineDocument::FromJson(stored)));
   serialized.erase("fingerprint");
-  serialized["document_format_version"] = kCropRotateDocumentFormatVersion;
-  auto& geometry                        = serialized.at("develop").at("geometry");
-  geometry.erase("orientation");
+  auto& geometry = serialized.at("develop").at("geometry");
   const auto legacy = ImportDocumentTransfer(serialized);
   EXPECT_FALSE(ExportDocumentTransfer(legacy).at("develop").at("geometry").contains("orientation"));
 

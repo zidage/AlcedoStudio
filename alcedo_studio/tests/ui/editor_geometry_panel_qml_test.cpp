@@ -651,6 +651,27 @@ TEST(EditorGeometryPanelQmlTest, RotationSliderShrinksTheCropToStayInsideTheSour
   EXPECT_NEAR(rect.height(), expected.height(), 1e-5);
 }
 
+TEST(EditorGeometryPanelQmlTest, RotationLimitsNewEditsAndRestoresOlderAngles) {
+  GeometrySession         session(MakeSnapshot(QStringLiteral("free"), 0.2, 0.2, 0.6, 0.6, 60.0));
+  FakeGeometryInteraction interaction;
+  AdjustmentStackHarness  harness(&session, &interaction);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* rotation = harness.findObject<QObject>(QStringLiteral("geometryRotationModel"));
+  ASSERT_NE(rotation, nullptr);
+  EXPECT_DOUBLE_EQ(rotation->property("minimum").toDouble(), -45.0);
+  EXPECT_DOUBLE_EQ(rotation->property("maximum").toDouble(), 45.0);
+  EXPECT_DOUBLE_EQ(rotation->property("value").toDouble(), 60.0);
+  EXPECT_FLOAT_EQ(interaction.cropRotationDegrees(), 60.0f);
+  EXPECT_TRUE(session.calls.empty());
+
+  ASSERT_TRUE(QMetaObject::invokeMethod(rotation, "beginDrag"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(rotation, "updateDrag", Q_ARG(double, -70.0)));
+  ASSERT_TRUE(QMetaObject::invokeMethod(rotation, "finishDrag"));
+  ASSERT_EQ(session.calls.size(), 2u);
+  EXPECT_NEAR(AngleOf(session.calls.front()), -45.0, 1e-6);
+  EXPECT_NEAR(AngleOf(session.calls.back()), -45.0, 1e-6);
+}
+
 TEST(EditorGeometryPanelQmlTest, SelectingAspectPresetSubmitsOneSettledCropOfThatShape) {
   GeometrySession         session(MakeSnapshot(QStringLiteral("free"), 0.0, 0.0, 1.0, 1.0, 0.0));
   FakeGeometryInteraction interaction;

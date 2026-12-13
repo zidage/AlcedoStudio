@@ -107,11 +107,11 @@ auto AabbOfTransformedCorners(const Matrix3x3& matrix, Vector2 a, Vector2 b, Vec
 }
 
 /// Expand sorted bounds by a sampling radius, clamp to the source, and keep at least one pixel.
-auto RequiredPixelSpan(float low, float high, float radius, std::uint32_t extent)
+auto RequiredPixelSpan(double low, double high, float radius, std::uint32_t extent)
     -> std::pair<std::int32_t, std::int32_t> {
   const auto limit = static_cast<double>(extent);
-  const auto lower = std::clamp(static_cast<double>(low) - radius, 0.0, limit);
-  const auto upper = std::clamp(static_cast<double>(high) + radius, 0.0, limit);
+  const auto lower = std::clamp(low - radius, 0.0, limit);
+  const auto upper = std::clamp(high + radius, 0.0, limit);
   auto       first = static_cast<std::int32_t>(std::floor(lower));
   auto       last  = static_cast<std::int32_t>(std::ceil(upper));
   if (first == last) {
@@ -155,7 +155,7 @@ auto FrameOrientationTransform(FrameOrientation orientation, Scalar width, Scala
     -> Transform {
   switch (orientation) {
     case FrameOrientation::Identity:
-      return Transform::Identity();
+      return Transform{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
     case FrameOrientation::Rotate90Clockwise:
       return Transform{{0, -1, height, 1, 0, 0, 0, 0, 1}};
     case FrameOrientation::Rotate180:
@@ -214,14 +214,11 @@ auto ProjectiveRequiredRegion(const ProjectiveTransform& map, Rectangle2d render
             static_cast<std::int32_t>(extent.height)};
   }
   const auto bounds = QuadBounds(map.MapQuad(render_frame.Corners()));
-  const auto clip   = [](double value, double limit) {
-    return static_cast<std::int32_t>(std::clamp(value, 0.0, limit));
-  };
-  return ClampRectI(clip(std::floor(bounds.x - footprint.radius_x), extent.width),
-                    clip(std::floor(bounds.y - footprint.radius_y), extent.height),
-                    clip(std::ceil(bounds.x + bounds.width + footprint.radius_x), extent.width),
-                    clip(std::ceil(bounds.y + bounds.height + footprint.radius_y), extent.height),
-                    extent);
+  const auto [x0, x1] =
+      RequiredPixelSpan(bounds.x, bounds.x + bounds.width, footprint.radius_x, extent.width);
+  const auto [y0, y1] =
+      RequiredPixelSpan(bounds.y, bounds.y + bounds.height, footprint.radius_y, extent.height);
+  return {x0, y0, x1 - x0, y1 - y0};
 }
 
 /// Converts normalized projective geometry into the pixel spaces required by a render request.

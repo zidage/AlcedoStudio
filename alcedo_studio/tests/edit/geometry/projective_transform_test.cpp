@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/geometry/projective_transform.hpp"
 
@@ -277,6 +276,33 @@ TEST(GpuDagGeometry, TransformedEditingBoundsFitTheUnstraightenedSourceAndRoundO
   EXPECT_NEAR(frame.height, bottom - top, kPixelTolerance);
   EXPECT_EQ(geometry.edit_extent.width, std::lround(right - left));
   EXPECT_EQ(geometry.edit_extent.height, std::lround(bottom - top));
+}
+
+TEST(GpuDagGeometry, ProjectiveFrameQuarterTurnAndFlipPreserveReferenceSampling) {
+  constexpr Extent2D extent{1200, 800};
+  ImageGeometryParams image;
+  image.horizontal = 35.0;
+  image.vertical   = -20.0;
+  image.scale      = 92.0;
+  const auto unturned = Resolve(extent, image);
+  ASSERT_TRUE(unturned.projective);
+  constexpr Point2d reference_point{213.5, 316.5};
+  const auto pixel = unturned.ReferenceToRenderMap().Map(reference_point);
+
+  image.orientation = FrameOrientation::Rotate90Clockwise;
+  const auto turned = Resolve(extent, image);
+  EXPECT_EQ(turned.render_extent, (Extent2D{unturned.render_extent.height,
+                                           unturned.render_extent.width}));
+  const Point2d turned_pixel{unturned.render_extent.height - pixel.y, pixel.x};
+  ExpectPointNear(turned.ReferenceToRenderMap().Map(reference_point), turned_pixel);
+  ExpectPointNear(turned.RenderToReferenceMap().Map(turned_pixel), reference_point);
+
+  image.orientation = FrameOrientation::FlipHorizontal;
+  const auto flipped = Resolve(extent, image);
+  EXPECT_EQ(flipped.render_extent, unturned.render_extent);
+  const Point2d flipped_pixel{unturned.render_extent.width - pixel.x, pixel.y};
+  ExpectPointNear(flipped.ReferenceToRenderMap().Map(reference_point), flipped_pixel);
+  ExpectPointNear(flipped.RenderToReferenceMap().Map(flipped_pixel), reference_point);
 }
 
 TEST(GpuDagGeometry, InvalidProjectiveMappingReturnsErrorWithoutGeometry) {

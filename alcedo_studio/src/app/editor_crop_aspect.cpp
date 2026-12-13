@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_crop_aspect.hpp"
 
@@ -141,16 +140,17 @@ auto SwapCropAspect(const ImageGeometryModel& geometry, Extent2D source,
   }
   const auto crop_width  = static_cast<float>(width);
   const auto crop_height = static_cast<float>(height);
-  const auto accepted =
-      ClampCropToRotatedSource({frame.x + (frame.w - crop_width) * 0.5f,
-                                frame.y + (frame.h - crop_height) * 0.5f, crop_width, crop_height},
-                               geometry.RotationDegrees(), source);
-  const double accepted_aspect = accepted.w * image_aspect / accepted.h;
-  if (std::abs(accepted_aspect / desired_aspect - 1.0) > kCropOrientationEps ||
-      !CropFitsRotatedSource(accepted, geometry.RotationDegrees(), source)) {
-    throw std::invalid_argument("Swapped crop aspect cannot fit inside the rotated source");
+  NormalizedRect requested{frame.x + (frame.w - crop_width) * 0.5f,
+                           frame.y + (frame.h - crop_height) * 0.5f, crop_width, crop_height};
+  if (!geometry.HasManualTransformSettings()) {
+    requested = ClampCropToRotatedSource(requested, geometry.RotationDegrees(), source);
+    const double accepted_aspect = requested.w * image_aspect / requested.h;
+    if (std::abs(accepted_aspect / desired_aspect - 1.0) > kCropOrientationEps ||
+        !CropFitsRotatedSource(requested, geometry.RotationDegrees(), source)) {
+      throw std::invalid_argument("Swapped crop aspect cannot fit inside the rotated source");
+    }
   }
-  update.crop_rect               = accepted;
+  update.crop_rect               = requested;
   update.document_format_version = kPipelineDocumentFormatVersion;
   return update;
 }

@@ -10,6 +10,9 @@
 
 namespace alcedo {
 
+/// Absolute straightening limit for new edits from the Geometry panel and crop handles.
+inline constexpr float kCropStraighteningLimitDegrees = 45.0f;
+
 /**
  * @brief Wraps @p degrees into [-180, 180]. Non-finite input returns 0.
  */

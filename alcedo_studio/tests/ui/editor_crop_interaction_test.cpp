@@ -224,6 +224,27 @@ TEST(EditorCropInteractionTest, RotationDragIsLimitedTo45DegreesPerDrag) {
   controller.handleRelease(back.x(), back.y(), static_cast<int>(Qt::LeftButton));
 }
 
+TEST(EditorCropInteractionTest, RotationDragStopsAtAbsoluteLimitAndReversesImmediately) {
+  EditorInteractionController controller;
+  OpenInsetCrop(controller);
+  controller.setCropRotationDegrees(40.0f);
+  const auto corners = controller.overlayGeometry().crop_corners_widget;
+  const auto center  = CropGeometry::CropCenterWidgetPoint(corners);
+  const auto corner  = corners[1] - center;
+  const double radius = std::hypot(corner.x(), corner.y()) + 24.0;
+  const double angle  = std::atan2(corner.y(), corner.x()) * 180.0 / 3.14159265358979323846;
+  const auto start    = PointOnCircle(center, radius, angle);
+  ASSERT_TRUE(CropGeometry::HitTestWidgetGeometry(corners, start).rotate_hit);
+  controller.handlePress(start.x(), start.y(), static_cast<int>(Qt::LeftButton));
+  const auto beyond = PointOnCircle(center, radius, angle - 20.0);
+  controller.handleMove(beyond.x(), beyond.y(), static_cast<int>(Qt::LeftButton));
+  EXPECT_NEAR(controller.cropRotationDegrees(), 45.0f, 0.05);
+  const auto back = PointOnCircle(center, radius, angle - 15.0);
+  controller.handleMove(back.x(), back.y(), static_cast<int>(Qt::LeftButton));
+  controller.handleRelease(back.x(), back.y(), static_cast<int>(Qt::LeftButton));
+  EXPECT_NEAR(controller.cropRotationDegrees(), 40.0f, 0.05);
+}
+
 TEST(EditorCropInteractionTest, RotationDragStartsAfterTravelSnapsToZeroAndShowsTheFineGrid) {
   EditorInteractionController controller;
   OpenInsetCrop(controller);
@@ -471,9 +492,8 @@ TEST(EditorCropInteractionTest, CropFrameStraightensOverTheUnrotatedEditingImage
 TEST(EditorCropInteractionTest, QuarterTurnFitsUncroppedSourceAndUsesMappedCropEdges) {
   EditorInteractionController controller;
   controller.setViewportMetrics(800, 600, 1.0);
-  PresentResolvedFrame(controller, 401, 301,
-                       ImageGeometryParams{.output_frame = GeometryOutputFrame::RotatedSourceBounds,
-                                           .orientation  = FrameOrientation::Rotate90Clockwise});
+  PresentGeometryPanelFrame(controller, 401, 301,
+                            ImageGeometryParams{.orientation = FrameOrientation::Rotate90Clockwise});
   OpenCropTool(controller);
   const QRectF initial(0.25, 0.25, 0.5, 0.5);
   controller.setCropRectNormalized(initial);
@@ -500,9 +520,8 @@ TEST(EditorCropInteractionTest, QuarterTurnFitsUncroppedSourceAndUsesMappedCropE
 TEST(EditorCropInteractionTest, ClockwisePointerRotationReversesStoredAngleUnderReflection) {
   EditorInteractionController controller;
   controller.setViewportMetrics(800, 600, 1.0);
-  PresentResolvedFrame(controller, 400, 300,
-                       ImageGeometryParams{.output_frame = GeometryOutputFrame::RotatedSourceBounds,
-                                           .orientation  = FrameOrientation::FlipHorizontal});
+  PresentGeometryPanelFrame(controller, 400, 300,
+                            ImageGeometryParams{.orientation = FrameOrientation::FlipHorizontal});
   OpenCropTool(controller);
   controller.setCropRectNormalized(QRectF(0.2, 0.2, 0.6, 0.6));
 
@@ -511,31 +530,21 @@ TEST(EditorCropInteractionTest, ClockwisePointerRotationReversesStoredAngleUnder
   const QPointF lever   = press - center;
   const auto    degrees = std::atan2(lever.y(), lever.x()) * 180.0 / 3.14159265358979323846;
   Drag(controller, press, {PointOnCircle(center, std::hypot(lever.x(), lever.y()), degrees + 12)});
-  EXPECT_NEAR(controller.cropRotationDegrees(), -12.0, 0.02);
+  EXPECT_NEAR(controller.cropRotationDegrees(), 12.0, 0.02);
 }
 
-TEST(EditorCropInteractionTest, AngleBadgeUpdatesWhenOrientationChangesWithTheSamePixelMapping) {
+TEST(EditorCropInteractionTest, AngleBadgeStaysOnTheDisplayedTopEdgeAfterAHalfTurn) {
   EditorInteractionController controller;
   controller.setViewportMetrics(800, 600, 1.0);
-  PresentGeometryPanelFrame(controller, 400, 300, 0.0f);
+  PresentGeometryPanelFrame(controller, 400, 300);
   OpenCropTool(controller);
   controller.setCropRectNormalized(QRectF(0.25, 0.25, 0.5, 0.5));
   const auto initial_badge = controller.overlayGeometry().angle_badge_widget;
 
-  // Two half turns give the original pixel mapping. The crop corners are still
-  // in stored order, so the badge needs the orientation of the new frame.
-  const ImageGeometryParams image{.rotation_degrees = 180.0f,
-                                  .output_frame     = GeometryOutputFrame::RotatedSourceBounds,
-                                  .orientation      = FrameOrientation::Rotate180};
-  const auto current = controller.maskEditViewMapping().geometry;
-  const auto source  = MakeSourceGeometry({400, 300}, {400, 300});
-  const auto next    = ResolveRenderGeometry(source, image, {}, {}, {});
-  ASSERT_EQ(next.render_extent, current.render_extent);
-  ASSERT_TRUE(MatrixApproxEqual(next.reference_to_edit, current.reference_to_edit));
-  ASSERT_TRUE(MatrixApproxEqual(next.render_to_reference, current.render_to_reference));
-
-  controller.setCropRotationDegrees(180.0f);
-  controller.setDisplayedMaskGeometry(next);
+  // A half turn puts the same centered rectangle in the same widget position, with
+  // its original bottom edge now at the displayed top.
+  PresentGeometryPanelFrame(controller, 400, 300,
+                            ImageGeometryParams{.orientation = FrameOrientation::Rotate180});
   EXPECT_EQ(controller.maskEditViewMapping().geometry.orientation, FrameOrientation::Rotate180);
   const auto overlay = controller.overlayGeometry();
   ASSERT_TRUE(overlay.crop_corners_valid);

@@ -199,7 +199,7 @@ Item {
         const wasRestoring = root.restoring
         root.restoring = true
         root.setRectModels(Qt.rect(state.x, state.y, state.width, state.height))
-        rotationModel.value = Number(state.angle_degrees)
+        rotationModel.restoreValue(Number(state.angle_degrees))
         aspectWidthModel.value = Number(state.aspect_width)
         aspectHeightModel.value = Number(state.aspect_height)
         const presetIndex = root.indexOfAspect(state.aspect_preset)

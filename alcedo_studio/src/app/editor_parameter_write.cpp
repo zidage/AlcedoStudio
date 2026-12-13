@@ -232,8 +232,11 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
             document.ApplyGeometryUpdate(std::move(*update), lock->source);
           }
         } else if (const auto* original = std::get_if<EditorResetOriginalCropWrite>(&write)) {
-          document.ApplyGeometryUpdate(
-              ResetOriginalCrop(geometry.RotationDegrees(), original->source), original->source);
+          // The projective owner fits the requested full frame to transformed coverage.
+          const auto rotation = geometry.HasManualTransformSettings() ? 0.0f
+                                                                       : geometry.RotationDegrees();
+          document.ApplyGeometryUpdate(ResetOriginalCrop(rotation, original->source),
+                                       original->source);
         } else if (std::holds_alternative<EditorResetCropRotateWrite>(write)) {
           geometry.ResetCropRotate();
         } else {

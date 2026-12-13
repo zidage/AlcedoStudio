@@ -284,12 +284,10 @@ void ValidateDevelopEntry(const TransferDevelopValue& develop, std::uint32_t doc
         (document_version >= kOrientationDocumentFormatVersion)) {
       Fail("transfer geometry orientation does not match document_format_version");
     }
-    EditorParameterTarget target;
-    target.owner_kind = EditorParameterOwnerKind::Document;
-    target.field_key = document_version >= kManualTransformDocumentFormatVersion
+    const auto field = document_version >= kManualTransformDocumentFormatVersion
                            ? "geometry_transform"
                            : "crop_rotate";
-    auto write        = ParseEditorParameterValue(target.field_key, *develop.geometry, &error);
+    auto write = ParseEditorParameterValue(field, *develop.geometry, &error);
     if (!write) {
       Fail("transfer geometry failed to load: " + error);
     }
@@ -298,7 +296,11 @@ void ValidateDevelopEntry(const TransferDevelopValue& develop, std::uint32_t doc
       Fail("transfer geometry requires an effective aspect ratio");
     }
     update.document_format_version = document_version;
-    document.ApplyGeometryUpdate(std::move(update));
+    try {
+      document.ApplyGeometryUpdate(std::move(update));
+    } catch (const std::invalid_argument& ex) {
+      Fail(std::string{"transfer geometry failed to load: "} + ex.what());
+    }
   }
 }
 

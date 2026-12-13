@@ -196,6 +196,12 @@ EditorAdjustmentValueModel::EditorAdjustmentValueModel(QObject* parent)
 
 void EditorAdjustmentValueModel::setValue(double v) { applyValue(v); }
 
+void EditorAdjustmentValueModel::restoreValue(double value) {
+  if (std::isfinite(value)) {
+    storeValue(value);
+  }
+}
+
 void EditorAdjustmentValueModel::setDefaultValue(double v) {
   if (defaultValue_ == v) {
     return;
@@ -427,12 +433,15 @@ void EditorAdjustmentValueModel::applyCompleteRange() {
 }
 
 auto EditorAdjustmentValueModel::applyValue(double v) -> bool {
-  const double clamped = clamp(v);
-  if (clamped == value_ && valid_) {
+  return storeValue(clamp(v));
+}
+
+auto EditorAdjustmentValueModel::storeValue(double v) -> bool {
+  if (v == value_ && valid_) {
     return false;
   }
   const bool wasValid = valid_;
-  value_              = clamped;
+  value_              = v;
   valid_              = true;
   errorMessage_.clear();
   emit valueChanged();

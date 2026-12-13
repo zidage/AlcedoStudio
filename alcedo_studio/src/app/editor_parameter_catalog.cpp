@@ -358,7 +358,6 @@ auto LensConstrain(const json& merged_ui, const json& ui_change, const json& cur
 // crop_rotate: crop frame in source-normalized coordinates, rotation, and aspect lock.
 
 constexpr double kCropPositionLimit  = 1.0;
-constexpr double kCropRotationLimit  = 180.0;
 constexpr double kCropRectStep       = 0.001;
 constexpr int    kCropRectDecimals   = 3;
 // The geometry module minimum (float) as the exact panel value 0.0001.
@@ -391,8 +390,9 @@ auto CropProperties() -> const std::array<EditorParameterProperty, 8>& {
                               1.0, kCropRectStep, kCropRectDecimals},
       EditorParameterProperty{"height", PropertyType::Number, {}, kCropSizeMin,
                               1.0, kCropRectStep, kCropRectDecimals},
-      EditorParameterProperty{"angle_degrees", PropertyType::Number, {}, -kCropRotationLimit,
-                              kCropRotationLimit, 0.1, 1},
+      EditorParameterProperty{"angle_degrees", PropertyType::Number, {},
+                              -kCropStraighteningLimitDegrees, kCropStraighteningLimitDegrees,
+                              0.1, 1},
       EditorParameterProperty{"aspect_preset", PropertyType::Option, CropAspectOptions()},
       EditorParameterProperty{"aspect_width", PropertyType::Number, {},
                               kCropSizeMin, kCropAspectDimensionMax, 0.01, 2},

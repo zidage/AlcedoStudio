@@ -20,6 +20,8 @@
 
 #include "app/editor_render_coordinator.hpp"
 #include "edit/frame_presentation_types.hpp"
+#include "edit/geometry/render_geometry_resolver.hpp"
+#include "edit/geometry/source_geometry.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "support/harness_completing_pipeline_scheduler_port.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
@@ -35,7 +37,6 @@
 #include "ui/alcedo_main/shortcut_registry.hpp"
 #include "ui/edit_viewer/crop_guide_paths.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
-#include "ui/edit_viewer/mask_edit_geometry.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 #include "ui/main_qml_test_fixture.hpp"
 
@@ -84,9 +85,10 @@ void EditorWorkspaceCropShortcutQmlTest::OpenPhoto(std::unique_ptr<LoadedMainWin
     if (mapping) {
       sink->UnmapResource();
     }
-    // WritePngPhotos creates a 48 by 32 photograph. Crop validation uses its full source extent.
+    // Present the uncropped editing image. WritePngPhotos creates a 48 by 32 photograph.
+    constexpr Extent2D extent{48, 32};
     sink->NotifyFrameReady(FrameCompletionSubmission{
-        .geometry = MaskEditGeometry::MakeIdentityPhotographGeometry({48, 32}),
+        .geometry = ResolveGeometryEditingView(MakeSourceGeometry(extent, extent), {}, {}, {}, {}),
     });
     return true;
   });
@@ -194,7 +196,6 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
   ASSERT_TRUE(viewport && overlay && panel);
 
   session->set_active_adjustment_panel(QStringLiteral("geometry"));
-  ASSERT_TRUE(QTest::qWaitFor([&] { return overlay->cropVisible(); }, 10000));
   viewport->forceActiveFocus();
   ASSERT_EQ(window->activeFocusItem(), viewport);
   ASSERT_EQ(workspace->property("cropEditShortcutScope").toString(),
@@ -208,6 +209,7 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
   QTest::keyClick(window, Qt::Key_O, Qt::ShiftModifier);
   EXPECT_EQ(preferences->cropGuideOrientation(), 1);
   EXPECT_EQ(overlay->cropGuideOrientation(), 1);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return overlay->cropVisible(); }, 10000));
 
   auto* show_guide = panel->findChild<QQuickItem*>(QStringLiteral("cropGuideVisibilitySelector"));
   ASSERT_NE(show_guide, nullptr);
@@ -230,10 +232,19 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
   QTest::keyClick(window, Qt::Key_Escape);
   EXPECT_TRUE(QTest::qWaitFor([&] { return overlay->lastSceneGeometry().grid_triangles.empty(); }));
 
+  numeric_input->forceActiveFocus();
+  ASSERT_EQ(window->activeFocusItem(), numeric_input);
+  const QPoint center =
+      viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() / 2)).toPoint();
+  QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+  ASSERT_EQ(window->activeFocusItem(), viewport);
+  QTest::keyClick(window, Qt::Key_O);
+  EXPECT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::None));
+
   session->set_active_adjustment_panel(QStringLiteral("tone"));
   viewport->forceActiveFocus();
   QTest::keyClick(window, Qt::Key_O);
-  EXPECT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::Spiral));
+  EXPECT_EQ(preferences->cropGuideIndex(), static_cast<int>(CropGuide::None));
   EXPECT_EQ(session->history_revision(), history_revision);
   EXPECT_EQ(history_changed.count(), 0);
   session->Finalize(false);

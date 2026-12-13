@@ -870,7 +870,10 @@ TEST(PipelineDocumentCheckpointFormat, EffectiveAspectRevisionRejectsInvalidRati
 }
 
 TEST(PipelineDocumentCheckpointFormat, OriginalRequiresItsRevisionAndAValidStoredFrame) {
-  auto  stored              = CreateDefaultPipelineDocument().ToJson();
+  const auto defaults       = CreateDefaultPipelineDocument();
+  auto  stored              = defaults.ToJson();
+  stored["format_version"] = kOriginalCropDocumentFormatVersion;
+  stored["geometry"]       = defaults.Geometry().ToJson(true, false);
   auto& geometry            = stored.at("geometry");
   geometry["aspect_preset"] = "original";
   geometry["aspect_ratio"]  = {1.5, 1.0};
