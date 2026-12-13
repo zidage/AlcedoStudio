@@ -127,6 +127,16 @@ TEST_F(EditorSessionRenderControllerTest, GeometryOverlayFlagIsStampedOnRenderIn
   EXPECT_TRUE(sched->scheduled().front().intent.geometry_overlay_only);
 }
 
+TEST_F(EditorSessionRenderControllerTest, RotateFrameModeReachesTheFirstPreview) {
+  render_->SetGeometryOverlayActive(true, true);
+  OpenImage();
+  auto* sched = dynamic_cast<EditorSessionBootstrapSchedulerPort*>(scheduler_.get());
+  ASSERT_NE(sched, nullptr);
+  ASSERT_FALSE(sched->scheduled().empty());
+  EXPECT_TRUE(sched->scheduled().front().intent.geometry_overlay_only);
+  EXPECT_TRUE(sched->scheduled().front().intent.rotate_crop_frame);
+}
+
 TEST_F(EditorSessionRenderControllerTest, FirstReadyFrameEntersInteractiveState) {
   OpenImage();
   EXPECT_LT(render_->first_frame_time_ms(), 0.0);

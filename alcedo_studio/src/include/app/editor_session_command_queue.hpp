@@ -171,6 +171,7 @@ struct EditorSessionCommand {
   int                                     presentation_width   = 0;
   int                                     presentation_height  = 0;
   bool                                    geometry_overlay_active = false;
+  bool                                    rotate_crop_frame       = false;
   /// SetPresentationSuspended only.
   bool                                    presentation_suspended  = false;
   /// SetSuspendedForGpuRelease only.

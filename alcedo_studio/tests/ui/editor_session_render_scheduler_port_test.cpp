@@ -1018,6 +1018,17 @@ TEST(EditorSessionRenderSchedulerPortTest, ShutdownCancelsAndWaitsForTheInFlight
   scheduler->Shutdown();
 }
 
+TEST(EditorSessionRenderSchedulerPortTest, FixedPhotoUsesReferenceSourceOnlyInsideGeometry) {
+  auto request                         = MakeRequest(93, 5);
+  request.intent.geometry_overlay_only = true;
+  request.intent.rotate_crop_frame     = true;
+  EXPECT_EQ(MakeEditorRenderDesc(request).document_geometry_,
+            alcedo::DocumentGeometryUse::ReferenceSource);
+  request.intent.geometry_overlay_only = false;
+  EXPECT_EQ(MakeEditorRenderDesc(request).document_geometry_,
+            alcedo::DocumentGeometryUse::ApplyCropAndRotation);
+}
+
 TEST(EditorSessionRenderSchedulerPortTest,
      GeometryOverlayIntentSetsRotatedUncroppedSourceOnlyForEditorRequests) {
   auto overlay                         = MakeRequest(91, 5);

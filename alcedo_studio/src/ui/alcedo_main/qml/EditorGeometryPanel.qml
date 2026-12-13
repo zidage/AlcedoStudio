@@ -16,8 +16,8 @@ import Alcedo.Main 1.0
 // patches and a settled patch on release; keyboard and field edits submit
 // through the model's debounce; overlay drags submit interactive patches while
 // moving and one settled patch on release. Each settled patch is one history
-// commit. While the panel is open the viewport shows the whole source with the
-// document rotation, locked to fit.
+// commit. The viewport fits the whole source. The preview can rotate the
+// source or the crop frame without changing the document representation.
 Item {
     id: root
     objectName: "editorAdjustmentPanel_geometry"
@@ -555,6 +555,16 @@ Item {
                         Layout.fillWidth: true
                         model: cropHeightModel
                         flickable: scroller
+                    }
+                    ThemeCheckBox {
+                        objectName: "geometryRotateCropFrame"
+                        text: qsTr("Rotate crop frame")
+                        enabled: root.canUseGeometry && root.editorSession !== null
+                                 && !root.inputActive
+                        checked: root.editorSession ? root.editorSession.rotateCropFrame : false
+                        onToggled: function(checked) {
+                            root.editorSession.rotateCropFrame = checked
+                        }
                     }
                     AdjustmentSlider {
                         objectName: "geometryRotationSlider"

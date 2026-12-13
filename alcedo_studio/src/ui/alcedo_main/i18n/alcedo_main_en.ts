@@ -2684,6 +2684,10 @@ Original source files on disk will be kept.</source>
 <context>
     <name>EditorGeometryPanel</name>
     <message>
+        <source>Rotate crop frame</source>
+        <translation>Rotate crop frame</translation>
+    </message>
+    <message>
         <location filename="../qml/EditorGeometryPanel.qml" line="+409"/>
         <source>Crop X</source>
         <translation type="unfinished"></translation>

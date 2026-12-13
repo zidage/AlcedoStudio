@@ -128,7 +128,7 @@ class EditorSessionRenderController final {
   void ClearComparisonDocuments();
   void                           SetPresentationSize(int width, int height);
   /// Select source-frame rendering while the geometry panel owns the overlay.
-  void                           SetGeometryOverlayActive(bool active);
+  void SetGeometryOverlayActive(bool active, bool rotate_frame = false);
   /**
    * @brief Source of the Mask coverage probe that every new render intent carries (Mask ranges
    *        D9). Called when an intent is built, on the thread that builds it; it must be
@@ -337,7 +337,9 @@ class EditorSessionRenderController final {
   double                                               first_frame_time_ms_ = -1.0;
   std::optional<AiDenoiseRenderError>                  ai_denoise_error_;
   std::optional<ErrorRecord>                           render_error_;
-  std::atomic<bool>                                    geometry_overlay_active_{false};
+  // Publish both preview choices together so a request cannot mix two modes.
+  enum class GeometryPreview { Closed, RotateImage, RotateFrame };
+  std::atomic<GeometryPreview> geometry_preview_{GeometryPreview::Closed};
   mutable std::mutex                                   probe_source_mutex_;
   std::function<std::optional<MaskCoverageProbe>()>    probe_source_;
   /// Guarded by probe_source_mutex_.

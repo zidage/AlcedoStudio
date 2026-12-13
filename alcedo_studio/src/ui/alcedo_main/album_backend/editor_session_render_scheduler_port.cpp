@@ -107,9 +107,12 @@ auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo:
   desc.viewport_region_                        = intent.view_region;
   desc.frame_metadata_                         = FrameRoleToPreviewMetadata(intent);
   desc.frame_metadata_.presentation_request_id = request.request_id;
-  desc.document_geometry_ = intent.geometry_overlay_only
-                                ? alcedo::DocumentGeometryUse::RotatedUncroppedSource
-                                : alcedo::DocumentGeometryUse::ApplyCropAndRotation;
+  desc.document_geometry_ = alcedo::DocumentGeometryUse::ApplyCropAndRotation;
+  if (intent.geometry_overlay_only) {
+    desc.document_geometry_ = intent.rotate_crop_frame
+                                  ? alcedo::DocumentGeometryUse::ReferenceSource
+                                  : alcedo::DocumentGeometryUse::RotatedUncroppedSource;
+  }
   // PipelineTask::MakeApplyRequest keeps both only for a render of the whole frame.
   desc.curve_input_histogram_                  = intent.curve_input_histogram;
   desc.pipeline_point_sample_                  = intent.pipeline_point_sample;

@@ -176,6 +176,28 @@ TEST(EditorCropInteractionTest, RotationDragHoldsNearTheCenterAndNeverFlips) {
   EXPECT_NEAR(controller.cropRotationDegrees(), after_first, 1e-3f);
 }
 
+TEST(EditorCropInteractionTest, FrameFollowsBothDragDirectionsOnAStationaryPhoto) {
+  const QPointF center(400.0, 300.0);
+  for (const double turn : {-12.0, 12.0}) {
+    EditorInteractionController controller;
+    OpenInsetCrop(controller);
+    controller.setRotateCropFrame(true);
+    Drag(controller, PointOnCircle(center, 342.0, -37.87),
+         {PointOnCircle(center, 342.0, -37.87 + turn)});
+    EXPECT_NEAR(controller.cropRotationDegrees(), -turn, 0.05);
+    const auto geometry = controller.overlayGeometry();
+    ASSERT_TRUE(geometry.crop_corners_valid);
+    const auto& corners = geometry.crop_corners_widget;
+    EXPECT_GT((corners[1].y() - corners[0].y()) * turn, 0.0);
+    EXPECT_NEAR((corners[0].x() + corners[2].x()) / 2, center.x(), 0.05);
+    EXPECT_NEAR((corners[0].y() + corners[2].y()) / 2, center.y(), 0.05);
+    const auto rect = controller.cropRectNormalized();
+    controller.setRotateCropFrame(false);
+    EXPECT_EQ(controller.cropRectNormalized(), rect);
+    EXPECT_NEAR(controller.cropRotationDegrees(), -turn, 0.05);
+  }
+}
+
 TEST(EditorCropInteractionTest, RotationDragIsLimitedTo45DegreesPerDrag) {
   EditorInteractionController controller;
   OpenInsetCrop(controller);

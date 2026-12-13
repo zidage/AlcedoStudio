@@ -249,7 +249,11 @@ class FakeSessionBackend final : public IEditorSessionBackend {
   bool                                render_busy_            = false;
   bool                                geometry_overlay_active = false;
 
-  void SetGeometryOverlayActive(bool active) override { geometry_overlay_active = active; }
+  bool rotate_frame = false;
+  void SetGeometryOverlayActive(bool active, bool rotate) override {
+    geometry_overlay_active = active;
+    rotate_frame            = active && rotate;
+  }
 
   auto RequestViewChange(EditorRenderReason reason, std::optional<ViewportRenderRegion> region)
       -> EditorSessionResult override {
@@ -772,6 +776,27 @@ TEST(EditorSessionControllerPhase5ATest,
   EXPECT_FALSE(backend.geometry_overlay_active);
   EXPECT_TRUE(backend.view_change_recorded);
   EXPECT_EQ(backend.view_change_reason, EditorRenderReason::CropRotate);
+}
+
+TEST(EditorSessionControllerPhase5ATest, RotateFrameRefreshesOnlyTheGeometryPreview) {
+  FakeSessionBackend      backend;
+  EditorSessionController controller(&backend);
+  controller.Open(7, 8);
+  backend.SimulateFirstFrameReady();
+  controller.set_active_adjustment_panel(QStringLiteral("geometry"));
+  EXPECT_FALSE(backend.rotate_frame);
+
+  backend.view_change_recorded = false;
+  controller.set_rotate_crop_frame(true);
+  EXPECT_TRUE(backend.rotate_frame);
+  EXPECT_TRUE(backend.view_change_recorded);
+  EXPECT_EQ(backend.view_change_reason, EditorRenderReason::CropRotate);
+
+  controller.set_active_adjustment_panel(QStringLiteral("tone"));
+  EXPECT_FALSE(backend.geometry_overlay_active);
+  EXPECT_FALSE(backend.rotate_frame);
+  controller.set_active_adjustment_panel(QStringLiteral("geometry"));
+  EXPECT_TRUE(backend.rotate_frame);
 }
 
 TEST(EditorSessionControllerPhase5ATest, RenderBusyReflectsBackendDiagnostics) {
