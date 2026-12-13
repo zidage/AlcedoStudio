@@ -8,7 +8,8 @@ import Alcedo.Main 1.0
 // panel (EditorInspectCards, #1379); the EXIF is in its photo strip (#1399).
 // The navbar does not hide pages when the selected node changes. Color Grade,
 // Develop, and geometry writes still require the owning node. Post Processing
-// (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node.
+// (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node; the
+// Clarity and Sharpen of the Detail page write the selected Color Grade.
 //
 // Surfaces use opaque named theme colors. The outer shell always uses the
 // shared card surface so the right column matches History/Versions, the
@@ -173,6 +174,8 @@ Item {
             rawPanel.loadFromSnapshot(snapshot)
         if (typeof masksPanel.loadFromSnapshot === "function")
             masksPanel.loadFromSnapshot(snapshot)
+        if (typeof detailPanel.loadFromSnapshot === "function")
+            detailPanel.loadFromSnapshot(snapshot)
     }
 
     function scheduleLoadFromSession() {
@@ -417,6 +420,7 @@ Item {
                         objectName: "editorAdjustmentPanel_detail"
                         theme: root.theme
                         editorSession: root.editorSession
+                        nodeController: root.nodeController
                         controlsEnabled: root.controlsEnabled
                         panelActive: root.activePanel === "detail" && root.expanded
                     }

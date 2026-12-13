@@ -946,10 +946,11 @@ Rules:
 ### Detail page
 
 The Detail page of the adjustment stack (`EditorDetailPanel.qml`, #1490) follows Look in the
-navbar (`zoom-scan.svg`). Every node kind keeps its selection on it: the page shows the whole
-pipeline, not a node. With eight pages on page 0, the navbar slots (`SlidingIconNav.fitWidth`)
-shrink below `iconButtonHitSizeCompact` when the stack is too narrow for them; the glyph size
-stays.
+navbar (`zoom-scan.svg`). Every node kind keeps its selection on it: Actual Pixels shows the
+whole pipeline, and the Clarity and Sharpen sections below it belong to the selected Color Grade
+(#1495). The page scrolls vertically. With eight pages on page 0, the navbar slots
+(`SlidingIconNav.fitWidth`) shrink below `iconButtonHitSizeCompact` when the stack is too narrow
+for them; the glyph size stays.
 
 | Item | Rule |
 | --- | --- |
@@ -958,6 +959,8 @@ stays.
 | Status | Text in the middle of the well (`fontSizeCaption`): "Reading image" in `textMutedColor` until the first frame; a render failure in `dangerColor` on a `bgBaseColor` cover over the last image |
 | Header | Locate (`current-location.svg`, ink only: `textColor` while on): the Navigator moves the region; a dashed box there marks it |
 | Rendering | Only while the page is shown, the stack is expanded, and the section is expanded; otherwise the view is unloaded, its frames are cancelled, and its presentation target goes. The region stays for the next time. Another photo clears the image; the region opens again at the middle of the view |
+| Clarity, Sharpen (`EditorDetailControls.qml`) | Two `CollapsibleSection`s of `AdjustmentSlider`s. Clarity: Amount, Scale (px), Midtone Emphasis, Edge Protection. Sharpen: Amount, Radius (px), Threshold, Detail, Edge Masking. Each slider writes one `grade_` field of the selected Color Grade; range, default, and step come from the catalog (Amount of a grade -100 to 100). The Post Processing page shows the same component for the DRT/Post finish (fields without `grade_`, Sharpen Amount 0 to 100) |
+| Owner | The name of the selected Color Grade at the right of each section header (`fontSizeCaption`, `textMutedColor`); "Whole Image" on the Post Processing page. With a Develop or DRT selection the sliders are off, show their defaults, and the header says "No Color Grade" |
 
 ### Color probe
 

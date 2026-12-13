@@ -3636,6 +3636,10 @@ Original source files on disk will be kept.</source>
         <source>Format</source>
         <translation>画幅</translation>
     </message>
+    <message>
+        <source>Whole Image</source>
+        <translation>整幅图像</translation>
+    </message>
 </context>
 <context>
     <name>EditorComparisonPanel</name>
@@ -6035,6 +6039,53 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Locate</source>
         <translation>定位</translation>
+    </message>
+    <message>
+        <source>No Color Grade</source>
+        <translation>无色彩分级</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailControls</name>
+    <message>
+        <source>Clarity</source>
+        <translation>清晰度</translation>
+    </message>
+    <message>
+        <source>Sharpen</source>
+        <translation>锐化</translation>
+    </message>
+    <message>
+        <source>Amount</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>尺度</translation>
+    </message>
+    <message>
+        <source>Midtone Emphasis</source>
+        <translation>中间调强调</translation>
+    </message>
+    <message>
+        <source>Edge Protection</source>
+        <translation>边缘保护</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>半径</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>阈值</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
+    <message>
+        <source>Edge Masking</source>
+        <translation>边缘蒙版</translation>
     </message>
 </context>
 <context>

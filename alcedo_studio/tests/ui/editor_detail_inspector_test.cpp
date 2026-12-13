@@ -12,6 +12,7 @@
 
 #include <QSize>
 #include <QSizeF>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 
@@ -114,6 +115,55 @@ TEST_F(EditorDetailInspectorTest, ViewOpensAtTheCenterAtOneToOneAndFollowsAnEdit
   ASSERT_TRUE(shown.has_value());
   EXPECT_DOUBLE_EQ(*shown, trace.FinalValue());
   EXPECT_GT(last->pixels.MeanLevel(), before.pixels.MeanLevel());
+  EXPECT_TRUE(inspector().error_text().isEmpty()) << inspector().error_text().toStdString();
+}
+
+// #1495: the Sharpen slider of the Detail page writes the selected Color Grade. One drag is one
+// history step; neither the drag nor a node change moves the region of the view.
+TEST_F(EditorDetailInspectorTest, GradeSharpenDragIsOneHistoryStepAndKeepsTheRegion) {
+  ASSERT_TRUE(OpenImage(0));
+  ASSERT_TRUE(WaitForIdle());
+  auto& view = NewDisplay();
+  OpenView(view, QSizeF(160.0, 120.0), 2.0);
+  WaitForViewFrame(view, 0);
+  ASSERT_TRUE(inspector().has_region());
+  const QRectF region         = inspector().region_rect();
+  const auto   commits_before = session()->history_snapshot().commits.size();
+  const auto   frames_before  = view.frame_count();
+
+  SliderDragPlan plan;
+  plan.field_key   = QStringLiteral("grade_sharpen");
+  plan.to          = -30.0;
+  plan.steps       = 8;
+  const auto trace = DragSlider(plan);
+  ASSERT_TRUE(WaitForIdle());
+  ASSERT_FALSE(trace.writes.empty());
+
+  const auto history = session()->history_snapshot();
+  ASSERT_EQ(history.commits.size(), commits_before + 1);
+  const auto sharpen_commits =
+      std::count_if(history.commits.begin(), history.commits.end(),
+                    [](const auto& commit) { return commit.field_key == "grade_sharpen"; });
+  EXPECT_EQ(sharpen_commits, 1);
+  nlohmann::json sharpen;
+  ASSERT_TRUE(DocumentParameter("grade_sharpen", &sharpen));
+  EXPECT_FLOAT_EQ(sharpen.value("amount", 0.0F), static_cast<float>(trace.FinalValue()));
+  EXPECT_LT(trace.FinalValue(), 0.0);
+
+  EXPECT_EQ(inspector().region_rect(), region);
+  ASSERT_GT(view.frame_count(), frames_before);
+  const auto last = view.last_frame();
+  ASSERT_TRUE(last.has_value());
+  ExpectShowsTheRegion(*last);
+  const auto shown = ShownValue(*last, trace);
+  ASSERT_TRUE(shown.has_value());
+  EXPECT_DOUBLE_EQ(*shown, trace.FinalValue());
+
+  // Selecting the DRT node is no edit and keeps the region.
+  nodes().selectDrt();
+  ASSERT_TRUE(WaitForIdle());
+  EXPECT_EQ(session()->history_snapshot().commits.size(), commits_before + 1);
+  EXPECT_EQ(inspector().region_rect(), region);
   EXPECT_TRUE(inspector().error_text().isEmpty()) << inspector().error_text().toStdString();
 }
 

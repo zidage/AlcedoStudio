@@ -6,6 +6,7 @@ import Alcedo.Main 1.0
 // Post Processing page. Every control writes the document DRT node, whichever node is
 // selected: the scene-linear Diffusion filter (before the display transform), then the
 // display-referred Clarity, Sharpen, Film Grain, and Halation adjustments, and the film format.
+// Clarity and Sharpen are EditorDetailControls, shared with the Detail page of a Color Grade.
 Item {
     id: root
     objectName: "editorAdjustmentPanel_post"
@@ -35,8 +36,6 @@ Item {
     function wireEnabled() {
         const on = root.controlsEnabled
         diffusionModel.enabled = on
-        clarityModel.enabled = on
-        sharpenModel.enabled = on
         filmGrainModel.enabled = on
         halationModel.enabled = on
         filmFormatModel.enabled = on
@@ -61,8 +60,7 @@ Item {
         root.loadFilmFormat(snapshot)
         // Each model converts its Model value to UI units through EditorParameterCatalog.
         diffusionModel.loadFromSnapshot(snapshot)
-        clarityModel.loadFromSnapshot(snapshot)
-        sharpenModel.loadFromSnapshot(snapshot)
+        postDetailControls.loadFromSnapshot(snapshot)
         filmGrainModel.loadFromSnapshot(snapshot)
         halationModel.loadFromSnapshot(snapshot)
     }
@@ -72,20 +70,6 @@ Item {
         objectName: "postDiffusionModel"
         fieldKey: "diffusion"
         label: qsTr("Strength")
-        submitter: root.editorSession
-    }
-    EditorAdjustmentValueModel {
-        id: clarityModel
-        objectName: "postClarityModel"
-        fieldKey: "clarity"
-        label: qsTr("Clarity")
-        submitter: root.editorSession
-    }
-    EditorAdjustmentValueModel {
-        id: sharpenModel
-        objectName: "postSharpenModel"
-        fieldKey: "sharpen"
-        label: qsTr("Sharpen")
         submitter: root.editorSession
     }
     EditorAdjustmentValueModel {
@@ -228,31 +212,21 @@ Item {
                 }
             }
 
-            SectionShell {
-                objectName: "editorAdjustmentGroupShell_post_detail"
-                title: qsTr("Detail")
-                bodyContentHeight: detailBody.implicitHeight + appTheme.spaceSm
-
-                ColumnLayout {
-                    id: detailBody
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: appTheme.spaceXs
-                    spacing: appTheme.spaceSm
-                    AdjustmentSlider {
-                        objectName: "postClaritySlider"
-                        Layout.fillWidth: true
-                        model: clarityModel
-                        flickable: postScroll
-                    }
-                    AdjustmentSlider {
-                        objectName: "postSharpenSlider"
-                        Layout.fillWidth: true
-                        model: sharpenModel
-                        flickable: postScroll
-                    }
-                }
+            // The Clarity and Sharpen values of the DRT/Post finish: the whole image.
+            EditorDetailControls {
+                id: postDetailControls
+                objectName: "postDetailControls"
+                scope: "post"
+                editorSession: root.editorSession
+                controlsEnabled: root.controlsEnabled
+                targetName: qsTr("Whole Image")
+                flickable: postScroll
+                textColor: root.colText
+                mutedColor: root.colMuted
+                surfaceColor: root.colCardSurface
+                borderColor: root.colCardBorder
+                hoverColor: root.colHover
+                accentColor: root.colAccent
             }
 
             SectionShell {

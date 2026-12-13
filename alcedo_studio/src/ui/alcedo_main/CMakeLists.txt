@@ -1081,6 +1081,7 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectNavigatorBody.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorDetailView.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorDetailPanel.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/EditorDetailControls.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectRegionBox.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectScopeBody.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/EditorInspectPhotoStrip.qml"
