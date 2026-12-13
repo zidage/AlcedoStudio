@@ -43,10 +43,9 @@ class GraphCompiler {
   /**
    * @brief Fill @p plan.geometry from document geometry and the per-frame request.
    *
-   * With `request.document_geometry == RotatedUncroppedSource` the frame uses a full-frame crop,
-   * straightening, and the bounding box of the oriented source. With `ReferenceSource` the
-   * frame uses the unaltered reference geometry (EditSpace is ReferenceSpace). The document is
-   * only read.
+   * GeometryEditingSource fits the transformed source without final crop or straightening.
+   * ReferenceSource uses identity geometry so EditSpace is ReferenceSpace. The document is read
+   * without mutation.
    * Does not change @p plan.static_key or the pass list. Must run before execute.
    */
   static void               BindFrameGeometry(ExecutionPlan& plan, const PipelineDocument& document,

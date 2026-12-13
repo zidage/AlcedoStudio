@@ -373,8 +373,8 @@ TEST_F(VulkanGeometryColorTest, RotatedPreviewRendersFullSourceAndAppliedCropRen
   const auto source = MakeGeometrySource(64, 48);
 
   for (const auto use :
-       {DocumentGeometryUse::RotatedUncroppedSource, DocumentGeometryUse::ApplyCropAndRotation}) {
-    const bool  editing_crop = use == DocumentGeometryUse::RotatedUncroppedSource;
+       {DocumentGeometryUse::GeometryEditingSource, DocumentGeometryUse::ApplyCropAndRotation}) {
+    const bool  editing_crop = use == DocumentGeometryUse::GeometryEditingSource;
     const char* view         = editing_crop ? "Rotated preview" : "Applied crop";
     SCOPED_TRACE(view);
     const auto    extent = editing_crop ? Extent2D{48, 64} : Extent2D{32, 24};
@@ -496,7 +496,7 @@ TEST_F(VulkanGeometryColorTest, GeometryPanelPreviewShowsWholeRotatedSourceWithO
   // The 64 x 48 source rotated by 30 degrees has an axis-aligned frame of 79 x 74.
   constexpr Extent2D extent{79, 74};
   RenderRequest      request;
-  request.document_geometry = DocumentGeometryUse::RotatedUncroppedSource;
+  request.document_geometry = DocumentGeometryUse::GeometryEditingSource;
   const auto pixels         = RenderEditedDocumentGeometry(request, extent, extent);
   ASSERT_EQ(pixels.size(), extent.width * extent.height * 4U);
   ExpectInRange("rotated source preview", pixels, 0.0F, 1.0F + 1.0e-6F);
@@ -656,7 +656,7 @@ TEST_F(VulkanGeometryColorTest, SavedThreeByTwoCropPreservesPreviewAndFramesExpo
     const auto source = MakeGeometrySource(width, height);
 
     RenderRequest preview_request;
-    preview_request.document_geometry = DocumentGeometryUse::RotatedUncroppedSource;
+    preview_request.document_geometry = DocumentGeometryUse::GeometryEditingSource;
     const auto preview = GraphCompiler::Compile(document, input.CompileSource(), preview_request);
     ASSERT_EQ(preview.geometry.render_extent, source_extent);
     EXPECT_FALSE(preview.encode_geometry_resample);

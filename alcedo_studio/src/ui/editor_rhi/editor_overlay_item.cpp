@@ -253,11 +253,11 @@ void AppendDashedGuide(std::vector<QPointF>& tris, const QPointF& a, const QPoin
 
 /// Use the current crop placement to draw its crop-relative polylines.
 void AppendCropGuide(std::vector<QPointF>& tris, CropGuide guide, int orientation,
-                     const QSizeF& crop_pixels, const std::array<QPointF, 4>& corners) {
-  const auto place = [&corners](const QPointF& point) {
-    const auto top    = corners[0] + (corners[1] - corners[0]) * point.x();
-    const auto bottom = corners[3] + (corners[2] - corners[3]) * point.x();
-    return top + (bottom - top) * point.y();
+                     const QSizeF& crop_pixels, const CropOverlayWidgetGeometry& geometry) {
+  const auto& corners = geometry.crop_corners_widget;
+  const auto place = [&geometry](const QPointF& point) {
+    const auto widget = geometry.crop_uv_to_widget.Map({point.x(), point.y()});
+    return QPointF(widget.x, widget.y);
   };
   for (const auto& path : BuildCropGuidePaths(guide, crop_pixels, orientation)) {
     auto   start = place(path.front());
@@ -398,16 +398,20 @@ auto BuildOverlaySceneGeometry(const CropOverlayWidgetGeometry& geometry, bool c
                           (guide.visibility == CropGuideVisibility::DuringInput &&
                            (geometry.crop_drag_active || guide.panel_input_active));
   if (show_guide && !(geometry.crop_rotation_active && guide.guide == CropGuide::Thirds)) {
-    AppendCropGuide(scene.grid_triangles, guide.guide, guide.orientation, geometry.crop_size_pixels,
-                    geometry.crop_corners_widget);
+    AppendCropGuide(scene.grid_triangles, guide.guide, guide.orientation,
+                    geometry.crop_size_pixels, geometry);
   }
 
+  const auto crop_point = [&geometry](double u, double v) {
+    const auto widget = geometry.crop_uv_to_widget.Map({u, v});
+    return QPointF(widget.x, widget.y);
+  };
   // Fine grid while a rotate drag is active: about kCropFineGridSpacingPx cells, each third
   // split evenly so the thirds lines stay on the grid. Thirds lines stay dashed above.
   if (geometry.crop_rotation_active) {
     const auto& c        = geometry.crop_corners_widget;
     // The reference thirds are part of the rotation aid and depend only on the placed corners.
-    AppendCropGuide(scene.grid_triangles, CropGuide::Thirds, 0, QSizeF(1.0, 1.0), c);
+    AppendCropGuide(scene.grid_triangles, CropGuide::Thirds, 0, QSizeF(1.0, 1.0), geometry);
     const auto  side_len = [](const QPointF& a, const QPointF& b) {
       return static_cast<float>(std::hypot(b.x() - a.x(), b.y() - a.y()));
     };
@@ -424,16 +428,14 @@ auto BuildOverlaySceneGeometry(const CropOverlayWidgetGeometry& geometry, bool c
         continue;
       }
       const float t = static_cast<float>(i) / static_cast<float>(lines_x);
-      AppendThickLine(scene.fine_grid_triangles, CropGeometry::LerpPoint(c[0], c[1], t),
-                      CropGeometry::LerpPoint(c[3], c[2], t), 1.0f);
+      AppendThickLine(scene.fine_grid_triangles, crop_point(t, 0.0), crop_point(t, 1.0), 1.0f);
     }
     for (int i = 1; i < lines_y; ++i) {
       if (i % split_y == 0) {
         continue;
       }
       const float t = static_cast<float>(i) / static_cast<float>(lines_y);
-      AppendThickLine(scene.fine_grid_triangles, CropGeometry::LerpPoint(c[0], c[3], t),
-                      CropGeometry::LerpPoint(c[1], c[2], t), 1.0f);
+      AppendThickLine(scene.fine_grid_triangles, crop_point(0.0, t), crop_point(1.0, t), 1.0f);
     }
   }
 
