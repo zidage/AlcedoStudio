@@ -310,13 +310,13 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
   if (!PassActive(push.range, push.gamma, push.gamma_step, push.flags)) {
     return;
   }
-  const int    thread    = int(local.y) * 16 + int(local.x);
-  const int    origin1_x = int(group.x) * 2 * kRemapOut - 2;
-  const int    origin1_y = int(group.y) * 2 * kRemapOut - 2;
-  const int    origin0_x = 2 * origin1_x - 2;
-  const int    origin0_y = 2 * origin1_y - 2;
-  const float4 gammas    = push.gamma + push.gamma_step * float4(0.0f, 1.0f, 2.0f, 3.0f);
-  for (int i = thread; i < kRemapIn * kRemapIn; i += kRemapLane) {
+  const int    invocation = int(local.y) * 16 + int(local.x);
+  const int    origin1_x  = int(group.x) * 2 * kRemapOut - 2;
+  const int    origin1_y  = int(group.y) * 2 * kRemapOut - 2;
+  const int    origin0_x  = 2 * origin1_x - 2;
+  const int    origin0_y  = 2 * origin1_y - 2;
+  const float4 gammas     = push.gamma + push.gamma_step * float4(0.0f, 1.0f, 2.0f, 3.0f);
+  for (int i = invocation; i < kRemapIn * kRemapIn; i += kRemapLane) {
     const float l = PyramidPlaneRead(push.source, origin0_x + i % kRemapIn,
                                      origin0_y + i / kRemapIn, push.src_width, push.src_height);
     remap_tile[i] = RemapCorrection4(l, gammas, push.gain, push.inv_two_sigma_sq);
@@ -327,7 +327,7 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
   float4 rows[kRemapRowsLanes];
   [unroll]
   for (int lane = 0; lane < kRemapRowsLanes; ++lane) {
-    const int i = thread + lane * kRemapLane;
+    const int i = invocation + lane * kRemapLane;
     float4    sum = float4(0.0f);
     if (i < kRemapRows) {
       const int c  = i % kRemapMid;
@@ -342,14 +342,14 @@ void clarity_remap_down(uint3 group: SV_GroupID, uint3 local: SV_GroupThreadID,
   GroupMemoryBarrierWithGroupSync();
   [unroll]
   for (int lane = 0; lane < kRemapRowsLanes; ++lane) {
-    const int i = thread + lane * kRemapLane;
+    const int i = invocation + lane * kRemapLane;
     if (i < kRemapRows) {
       remap_tile[i] = rows[lane];
     }
   }
   GroupMemoryBarrierWithGroupSync();
   // Level 1, columns, after the row sums (row stride kRemapMid).
-  for (int i = thread; i < kRemapMid * kRemapMid; i += kRemapLane) {
+  for (int i = invocation; i < kRemapMid * kRemapMid; i += kRemapLane) {
     const int c  = i % kRemapMid;
     const int r  = i / kRemapMid;
     const int cy = clamp(origin1_y + r, 0, push.level1_height - 1) - origin1_y;
