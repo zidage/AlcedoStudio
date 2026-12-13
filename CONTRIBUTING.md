@@ -167,6 +167,21 @@ area it touches.
 - A single pull request must not add more than 10,000 lines of diff. If your change is
   larger, split it into pull requests by module.
 
+## Licence of contributions
+
+Alcedo Studio is licensed under the Apache License, Version 2.0. A contribution that you
+submit to this repository is licensed under the same licence (section 5 of the
+[LICENSE](LICENSE)).
+
+- A new source file starts with the copyright line and the licence identifier:
+  `//  Copyright <year> <name>` and `//  SPDX-License-Identifier: Apache-2.0` (`#` in
+  Python, shell, and CMake files).
+- Do not add code from a project under the GPL or another copyleft licence. Code from a
+  permissive project keeps its notice, and its entry goes into
+  [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt).
+- `python scripts/relicense_headers.py --check` finds a file with the GPL-3.0-only header of
+  the earlier releases.
+
 ## For AI agents and LLMs
 
 This section applies to every AI agent or LLM that helps a user contribute to this

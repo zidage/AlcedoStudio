@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -8,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -17,10 +17,48 @@
 #include "app/editor_session_types.hpp"
 #include "edit/input/ai_denoise_error.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "type/type.hpp"
+#include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo {
+
+/**
+ * @brief One pipeline point sample request of the editor and the receiver of its result
+ *        (issue #1457).
+ *
+ * The request that the render intents carry has this object as its sink. It forwards the first
+ * sample or failure to @p receiver and drops each later one, so the receiver gets one result for
+ * each request although more than one render can carry it. Called on the render thread.
+ */
+class PipelinePointSampleDelivery final
+    : public IPipelinePointSampleSink,
+      public std::enable_shared_from_this<PipelinePointSampleDelivery> {
+ public:
+  /// @pre @p receiver is not null; @p grade_id is empty exactly for DevelopCameraRgb.
+  PipelinePointSampleDelivery(PipelineSampleStage stage, NodeId grade_id, float u, float v,
+                              std::shared_ptr<IPipelinePointSampleSink> receiver);
+
+  void               PublishPipelinePointSample(PipelinePointSample sample) override;
+  void               PublishPipelinePointSampleFailure(PipelinePointSampleFailure failure) override;
+
+  /// The request that the render intents carry; its sink is this delivery.
+  [[nodiscard]] auto Request() -> PipelinePointSampleRequest;
+  /// Whether a render gave this delivery its result.
+  [[nodiscard]] auto Delivered() const -> bool { return delivered_.load(); }
+
+ private:
+  /// True for the first call only.
+  auto                TakeDelivery() -> bool { return !delivered_.exchange(true); }
+
+  PipelineSampleStage stage_;
+  NodeId              grade_id_;
+  float               u_;
+  float               v_;
+  std::shared_ptr<IPipelinePointSampleSink> receiver_;
+  std::atomic<bool>                         delivered_{false};
+};
 
 /// Typed render events returned by the render controller to the facade. The
 /// facade maps these to EditorSessionResult values and publishes them.
@@ -33,6 +71,8 @@ enum class EditorRenderEventKind : std::uint8_t {
   BusyChanged,
   /// The AI Denoise error of the open photo was set or cleared (integration plan, DN7).
   AiDenoiseErrorChanged,
+  /// The error record of the last frame of the open photo was set or cleared (#1299).
+  RenderErrorChanged,
 };
 
 struct EditorRenderEvent {
@@ -71,6 +111,21 @@ class EditorSessionRenderController final {
   EditorSessionRenderController& operator=(const EditorSessionRenderController&) = delete;
 
   void                           SetPresentationSinkId(PresentationSinkId sink_id);
+  /// The presentation target of side B of a comparison (photo slot 1 of the viewport, #1326
+  /// step 3); 0 when none is bound. Side A presents to the target of @ref SetPresentationSinkId.
+  void                           SetComparisonPresentationSinkId(PresentationSinkId sink_id);
+  [[nodiscard]] auto             comparison_presentation_sink_id() const -> PresentationSinkId;
+  /**
+   * @brief The documents of the open comparison (#1326 step 3), or null when none is open.
+   *
+   * While they are set, every intent built here carries an EditorComparisonFrame: A to the
+   * editor target with the region of the command, and B to the comparison target with the
+   * comparison region of the command. Owner thread of the session.
+   */
+  void SetComparisonDocuments(std::uint64_t                                pair_id,
+                              std::shared_ptr<const PipelineGraphSnapshot> a,
+                              std::shared_ptr<const PipelineGraphSnapshot> b);
+  void ClearComparisonDocuments();
   void                           SetPresentationSize(int width, int height);
   /// Select source-frame rendering while the geometry panel owns the overlay.
   void                           SetGeometryOverlayActive(bool active);
@@ -87,6 +142,18 @@ class EditorSessionRenderController final {
   void SetCurveInputHistogramRequest(std::optional<CurveInputHistogramRequest> request);
   [[nodiscard]] auto curve_input_histogram_request() const
       -> std::optional<CurveInputHistogramRequest>;
+  /**
+   * @brief Pending pipeline point sample (issue #1457): every new render intent of the working
+   *        document carries it until a render gives its delivery the sample or the failure.
+   *        A later call replaces it. Any thread.
+   *
+   * The intent that first carries the request can be replaced in its quality slot by a newer
+   * intent, or render a viewport region that does not sample; so the request stays pending until
+   * it is delivered, and the delivery accepts only the first result of the renders that carry it.
+   */
+  void SetPipelinePointSampleRequest(std::shared_ptr<PipelinePointSampleDelivery> delivery);
+  [[nodiscard]] auto pipeline_point_sample_request() const
+      -> std::optional<PipelinePointSampleRequest>;
   /**
    * @brief Receiver of the render progress that every new render intent carries (AI Denoise
    *        plan, DN14). Empty: intents carry no progress callback. Any thread.
@@ -159,6 +226,16 @@ class EditorSessionRenderController final {
    */
   [[nodiscard]] auto ai_denoise_error() const -> std::optional<AiDenoiseRenderError>;
 
+  /**
+   * @brief The error record of the last frame of the open photo (#1299).
+   *
+   * A failed frame sets it from its message (`ErrorRecordFromMessage`). A text that no
+   * conversion knows sets it, with the photo scope, only for the first frame of the photo; a later
+   * frame that fails so keeps the frame on screen. A ready frame of the photo and the load of
+   * another photo clear it. Each change emits `RenderErrorChanged`.
+   */
+  [[nodiscard]] auto render_error() const -> std::optional<ErrorRecord>;
+
   /// Coordinator diagnostics pass-through.
   [[nodiscard]] auto render_diagnostics() const -> EditorRenderCoordinatorDiagnostics;
 
@@ -196,6 +273,9 @@ class EditorSessionRenderController final {
   /// Set or clear @ref ai_denoise_error_; emits `AiDenoiseErrorChanged` when it changes.
   void                SetAiDenoiseError(std::optional<AiDenoiseRenderError> error,
                                         const EditorSessionIdentity& identity, EditorSessionState state);
+  /// Set or clear @ref render_error_; emits `RenderErrorChanged` when it changes.
+  void SetRenderError(std::optional<ErrorRecord> error, const EditorSessionIdentity& identity,
+                      EditorSessionState state);
   /// Check if a render result matches the active first-frame request and the
   /// provided identity.
   [[nodiscard]] auto  MatchesActiveFirstFrame(const EditorRenderResult&    render_result,
@@ -231,6 +311,12 @@ class EditorSessionRenderController final {
   struct Dependencies deps_;
   mutable std::recursive_mutex      mutex_;
   PresentationSinkId                presentation_sink_id_    = 0;
+  /// Guarded by mutex_.
+  PresentationSinkId                comparison_sink_id_      = 0;
+  /// The documents of the open comparison; null when none is open. Guarded by mutex_.
+  std::uint64_t                                comparison_pair_id_ = 0;
+  std::shared_ptr<const PipelineGraphSnapshot> comparison_a_;
+  std::shared_ptr<const PipelineGraphSnapshot> comparison_b_;
   int                               presentation_width_      = 0;
   int                               presentation_height_     = 0;
   std::uint64_t                     first_frame_request_id_  = 0;
@@ -250,11 +336,14 @@ class EditorSessionRenderController final {
   std::optional<std::chrono::steady_clock::time_point> first_frame_route_time_{};
   double                                               first_frame_time_ms_ = -1.0;
   std::optional<AiDenoiseRenderError>                  ai_denoise_error_;
+  std::optional<ErrorRecord>                           render_error_;
   std::atomic<bool>                                    geometry_overlay_active_{false};
   mutable std::mutex                                   probe_source_mutex_;
   std::function<std::optional<MaskCoverageProbe>()>    probe_source_;
   /// Guarded by probe_source_mutex_.
   std::optional<CurveInputHistogramRequest>            curve_input_histogram_;
+  /// Guarded by probe_source_mutex_. Null: no pending point sample.
+  std::shared_ptr<PipelinePointSampleDelivery>         pipeline_point_sample_;
   /// Guarded by probe_source_mutex_.
   RenderProgressReceiver                               render_progress_receiver_;
   /// Guarded by mutex_.

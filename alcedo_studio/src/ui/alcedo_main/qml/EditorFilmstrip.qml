@@ -98,6 +98,30 @@ Item {
                                                         ? String(interactionPolicy.selectEditorImageReason || "")
                                                         : "")
     property bool hasImage: editorSession ? editorSession.hasImage : false
+    readonly property int openImageId: editorSession ? Number(editorSession.imageId || 0) : 0
+    // Rating of the open photo for the stars of the header (#1321): the list row of the photo,
+    // or the stored rating of a photo that the list does not hold (refreshOpenRating).
+    property int openRating: 0
+    // elementId:imageId of the stored rating in openRating, or "" when it comes from a list row.
+    property string _storedRatingKey: ""
+    // Whether the user may rate the open photo now, and the reason when not. Reading
+    // canChangeStateAsUser runs the binding again on every PolicyChanged, which also covers the
+    // per-photo check.
+    readonly property var openRatingPolicy: {
+        const policy = (typeof appModules !== "undefined" && appModules)
+                ? appModules.interactionPolicy : null
+        if (!policy || !hasImage || selectedElementId <= 0 || openImageId <= 0) {
+            return { allowed: false, reason: "" }
+        }
+        if (!policy.canChangeStateAsUser) {
+            return { allowed: false, reason: String(policy.changeStateAsUserReason || "") }
+        }
+        const result = policy.EvaluateEditImageRating(selectedElementId)
+        return {
+            allowed: !result || result.allowed !== false,
+            reason: result && result.reason ? String(result.reason) : ""
+        }
+    }
 
     readonly property real handleHeight: Math.max(28, handleRow.implicitHeight
                                                   + appTheme.spaceXs)
@@ -171,6 +195,42 @@ Item {
             }
         }
         currentFileName = name
+        refreshOpenRating(false)
+    }
+
+    // Reads the rating of the open photo from its list row. A photo without a row reads its
+    // stored rating once per photo, and again when @p rereadStored is set (after a rating write).
+    function refreshOpenRating(rereadStored) {
+        if (thumbnailModel && selectedIndex >= 0 && thumbnailModel.getItemAt) {
+            const row = thumbnailModel.getItemAt(selectedIndex)
+            if (row && Number(row.elementId) === selectedElementId) {
+                _storedRatingKey = ""
+                openRating = Math.max(0, Math.min(5, Number(row.rating || 0)))
+                return
+            }
+        }
+        const images = (typeof appModules !== "undefined" && appModules) ? appModules.images : null
+        if (!hasImage || selectedElementId <= 0 || openImageId <= 0 || !images) {
+            _storedRatingKey = ""
+            openRating = 0
+            return
+        }
+        const key = selectedElementId + ":" + openImageId
+        if (key === _storedRatingKey && !rereadStored) {
+            return
+        }
+        _storedRatingKey = key
+        const stored = images.GetImageRating(selectedElementId, openImageId)
+        openRating = stored && stored.success === true
+                ? Math.max(0, Math.min(5, Number(stored.rating || 0)))
+                : 0
+    }
+
+    // A click on the header stars; the editor rating shortcuts take the same path in Main.
+    function rateOpenImage(rating) {
+        if (host && host.requestSetOpenEditorImageRating) {
+            host.requestSetOpenEditorImageRating(rating)
+        }
     }
 
     function restoreFilmstripScroll() {
@@ -549,6 +609,8 @@ Item {
         }
     }
     onOpenImageFileNameChanged: refreshCurrentFileName()
+    onOpenImageIdChanged: refreshOpenRating(false)
+    onHasImageChanged: refreshOpenRating(false)
     onTotalCountChanged: {
         refreshCurrentFileName()
         if (totalCount <= 0) {
@@ -599,6 +661,9 @@ Item {
         ignoreUnknownSignals: true
         function onFilmstripScrollRequestIdChanged() {
             root.applyFilmstripScrollTarget()
+        }
+        function onEditorImageRatingRevisionChanged() {
+            root.refreshOpenRating(true)
         }
     }
 
@@ -778,6 +843,9 @@ Item {
 
             RowLayout {
                 id: handleRow
+                // Above handleMouse, so the rating control takes its own clicks. The labels
+                // take no pointer input; their clicks still reach handleMouse.
+                z: 1
                 anchors.fill: parent
                 anchors.leftMargin: appTheme.spaceMd
                 anchors.rightMargin: appTheme.spaceMd
@@ -840,6 +908,76 @@ Item {
                     color: root.colMuted
                     font.pixelSize: appTheme.fontSizeCaption
                     wrapMode: Text.Wrap
+                }
+
+                // Rating of the open photo (#1321). A click on a star sets that rating; a click
+                // on the star of the current rating clears it, as on a Library card. The five
+                // stars always show, and they stay while the filmstrip is collapsed.
+                Item {
+                    id: openRatingControl
+                    objectName: "editorFilmstripRating"
+                    visible: root.hasImage && root.selectedElementId > 0 && root.openImageId > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: openRatingStars.implicitWidth + 2 * appTheme.spaceSm
+                    implicitHeight: openRatingStars.implicitHeight + appTheme.spaceXs
+
+                    readonly property bool allowed: root.openRatingPolicy.allowed === true
+                    readonly property string toolTipText: {
+                        if (!allowed) {
+                            return String(root.openRatingPolicy.reason || "")
+                        }
+                        const star = openRatingStars.pointerStar
+                        if (star <= 0) {
+                            return ""
+                        }
+                        if (star === openRatingStars.clampedRating) {
+                            return ShortcutRegistry.decorateTooltip(qsTr("Clear rating"),
+                                                                    "editor.clearRating")
+                        }
+                        return ShortcutRegistry.decorateTooltip(qsTr("%n star(s)", "", star),
+                                                                "editor.rate" + star)
+                    }
+
+                    onAllowedChanged: {
+                        if (!allowed) {
+                            openRatingStars.pointerStar = 0
+                        }
+                    }
+
+                    // Takes the clicks next to the stars and on disabled stars, so they do not
+                    // fold the filmstrip.
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.AllButtons
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: appTheme.spaceSm
+                        color: openRatingStars.pointerInside ? root.colHover : "transparent"
+                    }
+
+                    ThumbnailStarRating {
+                        id: openRatingStars
+                        objectName: "editorFilmstripRatingStars"
+                        anchors.centerIn: parent
+                        photoId: root.selectedElementId
+                        rating: root.openRating
+                        interactive: true
+                        // Always hovered: the five stars show for an unrated photo as well.
+                        cardHovered: true
+                        handlesPointer: true
+                        enabled: openRatingControl.allowed
+                        opacity: openRatingControl.allowed ? 1 : 0.38
+                        pixelSize: appTheme.fontSizeSection
+                        onRatingRequested: rating => root.rateOpenImage(rating)
+                    }
+
+                    HoverHandler {
+                        id: openRatingHover
+                    }
+                    ToolTip.visible: openRatingHover.hovered && toolTipText.length > 0
+                    ToolTip.text: toolTipText
                 }
             }
 

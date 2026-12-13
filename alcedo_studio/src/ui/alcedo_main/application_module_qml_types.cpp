@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/application_module_qml_types.hpp"
 
@@ -10,13 +9,22 @@
 #include "ui/alcedo_main/album_backend/agent_control_owner.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/editor_ai_mask_tool.hpp"
+#include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
+#include "ui/alcedo_main/album_backend/editor_eyedropper_controller.hpp"
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
+#include "ui/alcedo_main/album_backend/project_maintenance_controller.hpp"
+#include "ui/alcedo_main/album_backend/project_maintenance_model.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
 namespace alcedo::ui {
 
 void RegisterApplicationModuleTypes() {
   RegisterShortcutRegistryQmlType();
+  qmlRegisterUncreatableType<ProjectMaintenanceController>(
+      "Alcedo.Main", 1, 0, "ProjectMaintenanceController", "Owned by ApplicationModuleHost");
+  qmlRegisterUncreatableType<ProjectMaintenanceModel>(
+      "Alcedo.Main", 1, 0, "ProjectMaintenanceModel", "Owned by ProjectMaintenanceController");
   qmlRegisterUncreatableType<ProjectModule>("Alcedo.Main", 1, 0, "ProjectModule",
                                             "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<LibraryModule>("Alcedo.Main", 1, 0, "LibraryModule",
@@ -68,8 +76,14 @@ void RegisterApplicationModuleTypes() {
       "Alcedo.Main", 1, 0, "EditorMaskCreationAdapter", "Owned by EditorSessionController");
   qmlRegisterUncreatableType<EditorScopeController>("Alcedo.Main", 1, 0, "EditorScopeController",
                                                     "Owned by EditorSessionController");
+  qmlRegisterUncreatableType<EditorInspectCardsModel>(
+      "Alcedo.Main", 1, 0, "EditorInspectCardsModel", "Owned by EditorSessionController");
+  qmlRegisterUncreatableType<EditorColorProbeModel>("Alcedo.Main", 1, 0, "EditorColorProbeModel",
+                                                    "Owned by EditorSessionController");
   qmlRegisterUncreatableType<EditorCurveHistogramController>(
       "Alcedo.Main", 1, 0, "EditorCurveHistogramController", "Owned by EditorSessionController");
+  qmlRegisterUncreatableType<EditorEyedropperController>(
+      "Alcedo.Main", 1, 0, "EditorEyedropperController", "Owned by EditorSessionController");
   qmlRegisterUncreatableType<WorkspaceRouter>("Alcedo.Main", 1, 0, "WorkspaceRouter",
                                               "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<EditorBehaviorPreferences>(

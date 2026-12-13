@@ -1,6 +1,5 @@
 //  Copyright 2026 Alcedo Studio contributors
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "storage/store/sleeve/photo_stack_store.hpp"
 
@@ -461,6 +460,31 @@ void PhotoStackStore::ValidateFileStacks(duckdb_connection&          connection,
     }
   }
   ValidateRelations(connection, nullptr, &ids);
+}
+
+auto PhotoStackStore::ExpectedRowsAfterFileRemoval(std::string_view                 table,
+                                                   std::span<const sl_element_id_t> file_ids)
+    -> std::optional<duckorm::SqlFragment> {
+  if (table != "PhotoStack" && table != "PhotoStackMember") {
+    return std::nullopt;
+  }
+  auto query = expr::raw("WITH remaining AS (SELECT * FROM PhotoStackMember WHERE NOT (");
+  query.append(expr::in_list(expr::col("file_id"), file_ids));
+  query.append(expr::raw(
+      ")), surviving AS (SELECT stack_id, arg_min(file_id, member_order) AS first_file_id "
+      "FROM remaining GROUP BY stack_id HAVING count(*) >= 2) "));
+  if (table == "PhotoStackMember") {
+    query.append(
+        expr::raw("SELECT m.file_id, m.stack_id, m.member_order FROM remaining m "
+                  "JOIN surviving s ON m.stack_id = s.stack_id"));
+  } else {
+    query.append(
+        expr::raw("SELECT s.stack_id, coalesce(cover.file_id, kept.first_file_id) AS cover_file_id "
+                  "FROM PhotoStack s JOIN surviving kept ON kept.stack_id = s.stack_id "
+                  "LEFT JOIN remaining cover ON cover.stack_id = s.stack_id AND cover.file_id = "
+                  "s.cover_file_id"));
+  }
+  return query;
 }
 
 }  // namespace alcedo

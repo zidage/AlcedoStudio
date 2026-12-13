@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file library_folder_section_qml_test.cpp
 /// @brief The folder section of the Library view (issue #1009) in the production Main.qml.

@@ -1,15 +1,17 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 
 #include <QDebug>
 #include <cstddef>
 
-#ifdef HAVE_OPENCL
-#include "opencl/opencl_context.hpp"
+#ifdef HAVE_VULKAN
+#include <exception>
+
 #include "utils/diagnostics/app_logging.hpp"
+
+#include "vulkan/vulkan_context.hpp"
 #endif
 
 namespace alcedo::automation {
@@ -21,7 +23,7 @@ constexpr std::size_t kChannels = 4;
 
 HeadlessFrameSink::~HeadlessFrameSink() {
   std::lock_guard lock(mutex_);
-  ReleaseOpenClImage();
+  ReleaseVulkanImage();
 }
 
 void HeadlessFrameSink::EnsureSize(int width, int height) {
@@ -33,7 +35,7 @@ void HeadlessFrameSink::EnsureSize(int width, int height) {
   height_ = height;
   host_pixels_.assign(
       static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * kChannels, 0.0F);
-  ReleaseOpenClImage();
+  ReleaseVulkanImage();
 }
 
 auto HeadlessFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain)
@@ -45,27 +47,23 @@ auto HeadlessFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain)
   }
   mapping.pixel_format = FramePixelFormat::RGBA32F;
 
-  if (preferred_domain == FrameMemoryDomain::OpenClDevice) {
-#ifdef HAVE_OPENCL
-    if (opencl_image_ == nullptr) {
-      const cl_image_format format{CL_RGBA, CL_FLOAT};
-      cl_image_desc         desc{};
-      desc.image_type   = CL_MEM_OBJECT_IMAGE2D;
-      desc.image_width  = static_cast<std::size_t>(width_);
-      desc.image_height = static_cast<std::size_t>(height_);
-      cl_int status     = CL_SUCCESS;
-      opencl_image_ = clCreateImage(OpenClContext::Instance().Context(), CL_MEM_READ_WRITE, &format,
-                                    &desc, nullptr, &status);
-      if (status != CL_SUCCESS || opencl_image_ == nullptr) {
-        qCWarning(alcedo::diag::gpuLog, "HeadlessFrameSink: clCreateImage(%dx%d) failed with %d",
-                  width_, height_, status);
-        opencl_image_ = nullptr;
+  if (preferred_domain == FrameMemoryDomain::VulkanDevice) {
+#ifdef HAVE_VULKAN
+    if (vulkan_image_.pipeline_image == VK_NULL_HANDLE) {
+      try {
+        vulkan_image_ = vulkan::CreateVulkanPipelineFrameImage(vulkan::VulkanContext::Instance(),
+                                                               static_cast<std::uint32_t>(width_),
+                                                               static_cast<std::uint32_t>(height_));
+      } catch (const std::exception& error) {
+        qCWarning(alcedo::diag::gpuLog, "HeadlessFrameSink: Vulkan frame image %dx%d: %s", width_,
+                  height_, error.what());
         return mapping;
       }
+      vulkan_target_ = {vulkan_image_.pipeline_image, vulkan_image_.width, vulkan_image_.height};
     }
-    mapping.data          = reinterpret_cast<void*>(opencl_image_);
-    mapping.memory_domain = FrameMemoryDomain::OpenClDevice;
-    mapping.target_type   = FrameWriteTargetType::OpenClImage;
+    mapping.image_array   = &vulkan_target_;
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
     return mapping;
 #else
     return mapping;
@@ -102,12 +100,14 @@ auto HeadlessFrameSink::GetHeight() const -> int {
   return height_;
 }
 
-void HeadlessFrameSink::ReleaseOpenClImage() {
-#ifdef HAVE_OPENCL
-  if (opencl_image_ != nullptr) {
-    clReleaseMemObject(opencl_image_);
-    opencl_image_ = nullptr;
+void HeadlessFrameSink::ReleaseVulkanImage() {
+#ifdef HAVE_VULKAN
+  // A context destroyed before the sink has destroyed its device and the image with it.
+  if (vulkan_image_.pipeline_image != VK_NULL_HANDLE && vulkan::VulkanContext::IsCreated()) {
+    vulkan::DestroyVulkanSharedFrameImage(vulkan::VulkanContext::Instance(), vulkan_image_);
   }
+  vulkan_image_  = {};
+  vulkan_target_ = {};
 #endif
 }
 

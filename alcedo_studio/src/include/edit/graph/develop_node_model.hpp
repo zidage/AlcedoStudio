@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -281,6 +280,10 @@ struct DevelopRawDecodeUpdate {
   /// it off; a value turns it on with the recorded model version.
   std::optional<std::optional<DevelopAiDenoise>> ai_denoise;
 };
+
+/// Why a raster image refuses a RAW white balance write or solve.
+inline constexpr std::string_view kRasterRawWhiteBalanceError =
+    "Develop: a raster image has no RAW white balance; use the Color Grade white balance";
 
 /**
  * @brief Focused color-temperature update. Omitted fields retain their values.

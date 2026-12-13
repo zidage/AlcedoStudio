@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -153,13 +152,27 @@ class Renderer {
    * Grade, the sink receives a histogram with no counts. The histogram changes no photo pixel and
    * no result key.
    *
+   * With `request.pipeline_point_sample`, the render also records the mean of the square of the
+   * requested pipeline value at the requested point (issue #1457), and after the photo frame it
+   * gives the sample to the sink of the request. The sink gets one call for each request: the
+   * sample, or a failure with its reason when the plan has no such Color Grade or the render
+   * throws (also for a throw before the render starts, and after the second try of an out of
+   * device memory render). The sample changes no photo pixel and no result key.
+   *
    * @pre No other render runs on this renderer.
    * @throws std::invalid_argument when `request.role` differs from @ref Role, for a probe
-   *         without an interactive role, a frame sink, and a coverage sink, or for a curve input
-   *         histogram without an interactive role and a histogram sink.
+   *         without an interactive role, a frame sink, and a coverage sink, for a curve input
+   *         histogram without an interactive role and a histogram sink, or for a pipeline point
+   *         sample without an interactive role and a sample sink.
    * @throws std::runtime_error for invalid input, GPU execution, presentation, coverage
    *         publication, or download failure. Nothing is returned for a failed render. A failed
    *         coverage publication happens after the photo frame and its results are published.
+   *
+   * A backend with a device memory limit (`kEnforcesDeviceMemoryLimit`, Vulkan) runs a render
+   * that fails out of device memory one more time, after it gives back the GPU caches of this
+   * renderer (#1301). The second failure throws: at the smallest preview size
+   * (`DecodeRes::EIGHTH`) with `kSmallestRenderOutOfDeviceMemoryText` after the error text, so its
+   * error record has the backend scope.
    */
   [[nodiscard]] auto RenderImage(const PipelineGraphSnapshot&        snapshot,
                                  const std::shared_ptr<ImageBuffer>& input,
@@ -236,8 +249,18 @@ class Renderer {
   [[nodiscard]] auto PlanCache() const -> const StaticExecutionPlanCache& { return plan_cache_; }
 
  private:
-  void EnsureDevice();
-  void ReleaseDeviceResources();
+  /// @ref RenderImage without the failure call of the pipeline point sample sink: one try, and one
+  /// more try after an out of device memory failure.
+  [[nodiscard]] auto RenderImageWithMemoryRetry(const PipelineGraphSnapshot&        snapshot,
+                                                const std::shared_ptr<ImageBuffer>& input,
+                                                const PipelineApplyRequest&         request)
+      -> RenderedPipelineImage;
+  /// One try of @ref RenderImage.
+  [[nodiscard]] auto RenderImageOnce(const PipelineGraphSnapshot&        snapshot,
+                                     const std::shared_ptr<ImageBuffer>& input,
+                                     const PipelineApplyRequest& request) -> RenderedPipelineImage;
+  void               EnsureDevice();
+  void               ReleaseDeviceResources();
 
   ExecutorRole                    role_;
   std::unique_ptr<RenderDevice>   device_;
@@ -331,6 +354,13 @@ void Renderer<Backend>::ReleaseDeviceResources() {
   device_->Workspace().ReleaseSessionResources();
   if constexpr (requires(RenderDevice& device) { device.ReleaseNeuralDemosaicWorkspace(); }) {
     device_->ReleaseNeuralDemosaicWorkspace();
+  }
+  if constexpr (requires(RenderDevice& device) {
+                  device.Workspace().Device().ReleaseKeptMemory();
+                }) {
+    // Vulkan (#1283): the memory that the exports of a queue kept for the next export, with the
+    // AI Denoise session (#1287).
+    device_->Workspace().Device().ReleaseKeptMemory();
   }
 }
 

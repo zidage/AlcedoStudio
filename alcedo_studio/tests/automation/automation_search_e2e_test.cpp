@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // search.query through real alcedo-cli and alcedo_main --headless processes on a CI RAW file:
 // the text search finds the imported file by its name and pages with offset and limit.

@@ -200,30 +200,17 @@ Item {
         return String(value)
     }
 
-    // The AI Denoise error {kind, text} of a row whose status is ai_denoise (DN8).
-    function aiDenoiseErrorForRow(statusKey) {
-        const map = appModules.importExport.exportItemAiDenoiseErrors
+    // The error record of a failed row (#1304): {category, scope, title, detail, retryPossible}.
+    function errorForRow(statusKey) {
+        const map = appModules.importExport.exportItemErrors
         return statusKey && map && map[statusKey] ? map[statusKey] : ({})
     }
 
-    // The titles of the editor error card (EditorAiDenoiseErrorCard).
-    function aiDenoiseErrorTitle(kind) {
-        switch (kind) {
-        case "model_not_installed":
-            return qsTr("AI Denoise model not installed")
-        case "device_too_slow":
-            return qsTr("This GPU is too slow for AI Denoise")
-        case "sensor_not_supported":
-            return qsTr("AI Denoise does not support this sensor")
-        default:
-            return qsTr("AI Denoise failed")
-        }
-    }
-
     function exportStatusText(status, statusKey) {
+        const record = root.errorForRow(statusKey)
+        if (record.title !== undefined && String(record.title).length > 0)
+            return String(record.title)
         switch (status) {
-        case "ai_denoise":
-            return root.aiDenoiseErrorTitle(String(root.aiDenoiseErrorForRow(statusKey).kind || ""))
         case "running":
             return qsTr("Exporting")
         case "succeeded":
@@ -1253,6 +1240,9 @@ Item {
                                             }
 
                                             Label {
+                                                id: rowStatusLabel
+                                                readonly property string errorDetail: String(
+                                                    root.errorForRow(modelData.statusKey).detail || "")
                                                 Layout.fillWidth: true
                                                 text: root.exportStatusText(itemStatus,
                                                                             modelData.statusKey)
@@ -1260,20 +1250,30 @@ Item {
                                                 color: root.exportStatusColor(itemStatus)
                                                 font.family: appTheme.uiFontFamily
                                                 font.pixelSize: appTheme.fontSizeCaption
+
+                                                HoverHandler {
+                                                    id: rowStatusHover
+                                                }
+
+                                                ToolTip.visible: rowStatusHover.hovered
+                                                                 && errorDetail.length > 0
+                                                ToolTip.text: errorDetail
+                                                ToolTip.delay: 500
                                             }
                                         }
 
                                         // Turn Off AI Denoise of an item whose model run failed, and
                                         // Manage for a missing model (AI Denoise plan, DN8).
                                         RowLayout {
-                                            readonly property string errorKind: String(
-                                                root.aiDenoiseErrorForRow(modelData.statusKey).kind || "")
+                                            readonly property string errorCategory: String(
+                                                root.errorForRow(modelData.statusKey).category || "")
                                             spacing: appTheme.spaceXs
                                             visible: !summaryRow && itemStatus === "ai_denoise"
 
                                             DialogActionButton {
                                                 objectName: "exportQueueManageAiModelsButton"
-                                                visible: parent.errorKind === "model_not_installed"
+                                                visible: parent.errorCategory
+                                                         === "ai_denoise_model_not_installed"
                                                 kind: "normal"
                                                 text: qsTr("Manage")
                                                 buttonWidth: contentItem.implicitWidth + 2 * appTheme.spaceSm
@@ -1376,15 +1376,6 @@ Item {
                            : appTheme.backgroundTaskFinishedColor
             }
 
-            Label {
-                Layout.fillWidth: true
-                visible: appModules.importExport.exportErrorSummary.length > 0
-                text: appModules.importExport.exportErrorSummary
-                wrapMode: Text.WordWrap
-                color: appTheme.dangerColor
-                font.family: appTheme.dataFontFamily
-                font.pixelSize: appTheme.fontSizeCaption
-            }
         }
     }
 }

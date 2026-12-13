@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -56,6 +55,9 @@ class StorageMaintenance {
    * is left out. Reads only.
    */
   [[nodiscard]] auto ReadDataSummary() -> std::vector<StorageTableSummary>;
+
+  /// Flush committed database changes to its file under the database lock before packaging.
+  void               Checkpoint();
 
   /**
    * @brief The largest element id and image id that any row holds (#1015).

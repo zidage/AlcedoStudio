@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Write the raster input test fixtures into this directory.
 
 Every file is small (16x12 pixels) and its name states the color description it carries.

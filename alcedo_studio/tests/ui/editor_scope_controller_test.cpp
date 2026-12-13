@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 
@@ -9,6 +8,7 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QThread>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -88,7 +88,7 @@ class DeferredRecordingScopeAnalyzer final : public IScopeAnalyzer {
 
 auto MakeFrame() -> FinalDisplayFrameView {
   FinalDisplayFrameView frame;
-  frame.image.backend   = GpuBackend::Cuda;
+  frame.image.backend   = GpuBackend::Vulkan;
   frame.image.resource  = std::make_shared<int>(1);
   frame.image.width     = 4;
   frame.image.height    = 4;
@@ -119,8 +119,9 @@ class StagingRecordingAnalyzer final : public IScopeAnalyzer {
 
   auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
   void               ResizeResources(const ScopeRequest&) override {}
-  void               ReleaseResources() override {}
+  void               ReleaseResources() override { ++release_count_; }
 
+  [[nodiscard]] auto release_count() const -> int { return release_count_.load(); }
   [[nodiscard]] auto staged_inputs() const -> std::vector<FinalDisplayFrameView> {
     std::lock_guard<std::mutex> lock(mutex_);
     return staged_inputs_;
@@ -134,6 +135,7 @@ class StagingRecordingAnalyzer final : public IScopeAnalyzer {
   mutable std::mutex                 mutex_;
   std::vector<FinalDisplayFrameView> staged_inputs_;
   std::vector<FinalDisplayFrameView> submitted_frames_;
+  std::atomic<int>                   release_count_{0};
 };
 
 // SubmitFrame blocks until Release() so a session-exit drain test can prove
@@ -504,14 +506,16 @@ class EditorScopeControllerTestPeer {
       : controller_(controller) {}
 
   auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot, std::uint64_t image_identity,
-                       std::uint64_t session_epoch, std::uint64_t request_revision) -> bool {
-    return controller_.publishSnapshot(snapshot, image_identity, session_epoch,
+                       std::uint64_t session_epoch, std::uint64_t request_revision,
+                       int slot = EditorScopeController::kPrimarySlot) -> bool {
+    return controller_.publishSnapshot(slot, snapshot, image_identity, session_epoch,
                                        request_revision);
   }
 
   void Poll() { controller_.pollSnapshot(); }
 
   auto ScopePool() -> QThreadPool& { return controller_.scope_pool_; }
+  auto ProbePool() -> QThreadPool& { return controller_.probe_pool_; }
 
  private:
   EditorScopeController& controller_;
@@ -543,8 +547,8 @@ TEST(EditorScopeControllerTest, SwitchingToUncomputedWaveformPublishesWaveformCo
     if ((request.enabled_mask & static_cast<uint32_t>(ScopeType::Waveform)) == 0U) {
       return;
     }
-    auto waveform            = MakeValidSnapshot(10, frame.image_identity, frame.session_epoch,
-                                                 frame.display_generation);
+    auto waveform =
+        MakeValidSnapshot(10, frame.image_identity, frame.session_epoch, frame.display_generation);
     waveform.histogram       = {};
     waveform.waveform.width  = 2;
     waveform.waveform.height = 2;
@@ -553,7 +557,7 @@ TEST(EditorScopeControllerTest, SwitchingToUncomputedWaveformPublishesWaveformCo
     (void)peer.PublishSnapshot(waveform, frame.image_identity, frame.session_epoch, 1);
   };
 
-  controller.set_active_view(1);
+  controller.SetScopeMask(static_cast<uint>(ScopeType::Waveform));
   (void)controller.refreshSnapshot();
 
   ASSERT_TRUE(controller.has_snapshot());
@@ -572,7 +576,7 @@ TEST(EditorScopeControllerTest, InactivePlotOutputDoesNotMarkSelectedPlotReady) 
   controller.set_visual_active(true);
   EditorScopeControllerTestPeer peer(controller);
 
-  controller.set_active_view(1);
+  controller.SetScopeMask(static_cast<uint>(ScopeType::Waveform));
   const auto histogram_only = MakeValidSnapshot(9, 42, 3, 30);
   EXPECT_TRUE(peer.PublishSnapshot(histogram_only, 42, 3, 1));
   EXPECT_FALSE(controller.has_snapshot());
@@ -768,6 +772,814 @@ TEST(EditorScopeControllerTest, RefreshDroppedByShutdownDoesNotBlockTheNextImage
   peer.Poll();
   peer.ScopePool().waitForDone();
   EXPECT_EQ(analyzer->submitted_count.load(), 1);
+}
+
+namespace {
+
+constexpr auto kHistogramBit = static_cast<uint>(ScopeType::Histogram);
+constexpr auto kWaveformBit  = static_cast<uint>(ScopeType::Waveform);
+constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
+constexpr auto kParadeBit    = static_cast<uint>(ScopeType::RgbParade);
+constexpr auto kVectorscopeBit = static_cast<uint>(ScopeType::Vectorscope);
+
+auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> alcedo::ScopeRenderSnapshot {
+  auto snapshot            = MakeValidSnapshot(generation, 42, 3, 30);
+  snapshot.waveform.width  = 2;
+  snapshot.waveform.height = 2;
+  snapshot.waveform.rgba   = std::vector<float>(16, 0.5f);
+  snapshot.waveform.valid  = true;
+  return snapshot;
+}
+
+}  // namespace
+
+// A histogram card and a waveform card (#1379): the analyzer computes both plots from one
+// submission of the staged frame, and the snapshot keeps both.
+TEST(EditorScopeControllerTest, HistogramAndWaveformCardsShareOneAnalysisPass) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  EXPECT_EQ(controller.scope_mask(), kHistogramBit | kWaveformBit);
+
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+
+  std::vector<uint32_t> submitted_masks;
+  analyzer->on_submit = [&submitted_masks](const FinalDisplayFrameView&,
+                                           const ScopeRequest& request) {
+    submitted_masks.push_back(request.enabled_mask);
+  };
+  (void)controller.refreshSnapshot();
+  ASSERT_EQ(submitted_masks.size(), 1U);
+  EXPECT_EQ(submitted_masks.front(), kHistogramBit | kWaveformBit);
+
+  EXPECT_TRUE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(9), 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// Closing or collapsing the waveform card takes the waveform out of the mask and the snapshot;
+// the histogram card keeps its data.
+TEST(EditorScopeControllerTest, PlotLeavingTheMaskLeavesTheSnapshotWhileTheOtherPlotStays) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  ASSERT_TRUE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(9), 42, 3, 1));
+
+  controller.SetScopeMask(kHistogramBit);
+
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Waveform));
+  EXPECT_FALSE(controller.snapshot().waveform.valid);
+  EXPECT_TRUE(controller.has_snapshot());
+  // An analysis of the previous mask that completes now is not published.
+  EXPECT_FALSE(peer.PublishSnapshot(MakeHistogramAndWaveformSnapshot(10), 42, 3, 1));
+
+  controller.SetScopeMask(kHistogramBit | kWaveformBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// With every scope card collapsed or closed, the scope neither polls nor stages frames.
+TEST(EditorScopeControllerTest, EmptyScopeMaskStopsPollingAndStagesNoFrame) {
+  auto                  analyzer = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  ASSERT_TRUE(timer->isActive());
+
+  controller.SetScopeMask(0U);
+  EXPECT_FALSE(timer->isActive());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  EXPECT_TRUE(analyzer->staged_inputs().empty());
+  EXPECT_FALSE(tap->GetCurrentScopeFrameView());
+
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetScopeMask(kWaveformBit);
+  EXPECT_TRUE(timer->isActive());
+  EXPECT_EQ(frame_requests, 1);
+  controller.set_visual_active(false);
+}
+
+// The Navigator's Overview (#1379) is a plot of the mask: alone it keeps the scope polling, it
+// is published, and it leaves the snapshot when its card collapses.
+TEST(EditorScopeControllerTest, OverviewAloneIsAPlotOfTheMask) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  EXPECT_EQ(controller.supported_scope_mask(), kBaseScopeMask);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kOverviewBit);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  EXPECT_TRUE(timer->isActive());
+
+  alcedo::ScopeRenderSnapshot overview;
+  overview.generation      = 9;
+  overview.image_identity  = 42;
+  overview.session_epoch   = 3;
+  overview.overview.width  = 2;
+  overview.overview.height = 1;
+  overview.overview.rgba   = {255, 0, 0, 255, 0, 0, 255, 255};
+  overview.overview.valid  = true;
+  ASSERT_TRUE(peer.PublishSnapshot(overview, 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Overview));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_snapshot());
+
+  controller.SetScopeMask(kHistogramBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Overview));
+  EXPECT_FALSE(controller.snapshot().overview.valid);
+  EXPECT_FALSE(controller.has_snapshot());
+  controller.set_visual_active(false);
+}
+
+// The RGB Parade card (#1379) asks for its own plot at the parade size of the editor; the parade
+// is published apart from the waveform and leaves the snapshot when its card closes.
+TEST(EditorScopeControllerTest, RgbParadeIsAPlotApartFromTheWaveform) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kWaveformBit | kParadeBit);
+
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  std::vector<ScopeRequest> requests;
+  analyzer->on_submit = [&requests](const FinalDisplayFrameView&, const ScopeRequest& request) {
+    requests.push_back(request);
+  };
+  (void)controller.refreshSnapshot();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front().enabled_mask, kWaveformBit | kParadeBit);
+  EXPECT_EQ(ScopeParadeChannelColumns(requests.front().parade_width), 120);
+  EXPECT_EQ(requests.front().parade_height, 160);
+
+  auto snapshot         = MakeHistogramAndWaveformSnapshot(9);
+  snapshot.histogram    = {};
+  snapshot.parade       = snapshot.waveform;
+  snapshot.parade.width = 3;
+  snapshot.parade.rgba  = std::vector<float>(24, 0.25f);
+  ASSERT_TRUE(peer.PublishSnapshot(snapshot, 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Waveform));
+  EXPECT_TRUE(controller.has_plot(ScopeType::RgbParade));
+
+  controller.SetScopeMask(kWaveformBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::RgbParade));
+  EXPECT_FALSE(controller.snapshot().parade.valid);
+  EXPECT_TRUE(controller.has_plot(ScopeType::Waveform));
+  controller.set_visual_active(false);
+}
+
+// The Vectorscope card (#1379) asks for its plot at the editor's size; the Vectorscope is
+// published with the other plots and leaves the snapshot when its card closes.
+TEST(EditorScopeControllerTest, VectorscopeIsAPlotOfTheMask) {
+  auto                  analyzer = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kHistogramBit | kVectorscopeBit);
+
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  std::vector<ScopeRequest> requests;
+  analyzer->on_submit = [&requests](const FinalDisplayFrameView&, const ScopeRequest& request) {
+    requests.push_back(request);
+  };
+  (void)controller.refreshSnapshot();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front().enabled_mask, kHistogramBit | kVectorscopeBit);
+  EXPECT_EQ(requests.front().vectorscope_size, 256);
+
+  auto snapshot = MakeValidSnapshot(9, 42, 3, 30);
+  snapshot.vectorscope =
+      BuildScopeVectorscopeRenderData(std::vector<uint32_t>{0U, 4U, 0U, 1U}, 2, {});
+  ASSERT_TRUE(peer.PublishSnapshot(snapshot, 42, 3, 1));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  EXPECT_TRUE(controller.has_plot(ScopeType::Vectorscope));
+
+  controller.SetScopeMask(kHistogramBit);
+  EXPECT_FALSE(controller.has_plot(ScopeType::Vectorscope));
+  EXPECT_FALSE(controller.snapshot().vectorscope.valid);
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram));
+  controller.set_visual_active(false);
+}
+
+TEST(ScopeParadeChannelColumnsTest, EachChannelGetsAThirdOfTheWidth) {
+  EXPECT_EQ(ScopeParadeChannelColumns(384), 128);
+  EXPECT_EQ(ScopeParadeChannelColumns(100), 33);
+  EXPECT_EQ(ScopeParadeChannelColumns(2), 1);
+  EXPECT_EQ(ScopeParadeChannelColumns(0), 128);
+}
+
+// #1379 step 5: each photo slot has its own tap, analyzer, mask, and snapshot. A frame of side B
+// reaches only the analyzer of slot 1, with the mask of slot 1.
+TEST(EditorScopeControllerTest, EachPhotoSlotHasItsOwnTapMaskAndSnapshot) {
+  auto                  primary    = std::make_shared<RecordingScopeAnalyzer>();
+  auto                  comparison = std::make_shared<RecordingScopeAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  controller.SetScopeMask(kOverviewBit, EditorScopeController::kPrimarySlot);
+  controller.SetScopeMask(kHistogramBit, EditorScopeController::kComparisonSlot);
+  EXPECT_EQ(controller.scope_mask(EditorScopeController::kPrimarySlot), kOverviewBit);
+  EXPECT_EQ(controller.scope_mask(EditorScopeController::kComparisonSlot), kHistogramBit);
+  ASSERT_NE(controller.frame_tap(EditorScopeController::kPrimarySlot),
+            controller.frame_tap(EditorScopeController::kComparisonSlot));
+  EXPECT_EQ(controller.frame_tap(EditorScopeController::kSlotCount), nullptr);
+
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_b, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  side_b->ObserveFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+
+  std::vector<uint32_t> comparison_masks;
+  comparison->on_submit = [&comparison_masks](const FinalDisplayFrameView&,
+                                              const ScopeRequest& request) {
+    comparison_masks.push_back(request.enabled_mask);
+  };
+  (void)controller.refreshSnapshot();
+  EXPECT_TRUE(primary->submitted_frames.empty());
+  ASSERT_EQ(comparison_masks.size(), 1U);
+  EXPECT_EQ(comparison_masks.front(), kHistogramBit);
+
+  std::vector<int> changed_slots;
+  QObject::connect(&controller, &EditorScopeController::SlotSnapshotChanged,
+                   [&changed_slots](int slot) { changed_slots.push_back(slot); });
+  EXPECT_TRUE(peer.PublishSnapshot(MakeValidSnapshot(9, 42, 3, 30), 42, 3, 1,
+                                   EditorScopeController::kComparisonSlot));
+  EXPECT_EQ(changed_slots, std::vector<int>{EditorScopeController::kComparisonSlot});
+  EXPECT_TRUE(controller.has_plot(ScopeType::Histogram, EditorScopeController::kComparisonSlot));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Histogram, EditorScopeController::kPrimarySlot));
+  EXPECT_FALSE(controller.has_plot(ScopeType::Overview, EditorScopeController::kPrimarySlot));
+  EXPECT_TRUE(controller.has_snapshot());
+  EXPECT_EQ(controller.scope_generation(EditorScopeController::kComparisonSlot), 9U);
+  EXPECT_EQ(controller.scope_generation(EditorScopeController::kPrimarySlot), 0U);
+  controller.set_visual_active(false);
+}
+
+// Side B stages nothing while no card follows it, and when its mask empties its analyzer frees its
+// device resources; the analyzer of slot 0 keeps them.
+TEST(EditorScopeControllerTest, ComparisonSlotStagesNothingAndReleasesWhenNoCardFollowsIt) {
+  auto                  primary    = std::make_shared<RecordingScopeAnalyzer>();
+  auto                  comparison = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  EditorScopeControllerTestPeer peer(controller);
+  ASSERT_EQ(controller.scope_mask(EditorScopeController::kComparisonSlot), 0U);
+
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_b, nullptr);
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+  EXPECT_TRUE(comparison->staged_inputs().empty());
+  EXPECT_FALSE(side_b->GetCurrentScopeFrameView());
+
+  controller.SetScopeMask(kWaveformBit, EditorScopeController::kComparisonSlot);
+  side_b->ObserveFinalDisplayFrame(MakeFrame());
+  EXPECT_EQ(comparison->staged_inputs().size(), 1U);
+  EXPECT_EQ(comparison->release_count(), 0);
+
+  controller.SetScopeMask(0U, EditorScopeController::kComparisonSlot);
+  peer.ScopePool().waitForDone();
+  EXPECT_EQ(comparison->release_count(), 1);
+  EXPECT_EQ(primary->release_count, 0);
+  controller.set_visual_active(false);
+}
+
+namespace {
+
+// Stages a copy like the Vulkan analyzer and reads probe values: the value of pixel (x, y) is
+// R = x / 1000, G = y / 1000, B = 0.5.
+class ProbingAnalyzer final : public IScopeAnalyzer {
+ public:
+  auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest&)
+      -> FinalDisplayFrameView override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++staged_count_;
+    FinalDisplayFrameView staged = frame;
+    staged.image.resource        = std::make_shared<int>(2);
+    staged.ready_signal.resource = std::make_shared<int>(2);
+    return staged;
+  }
+
+  void               SubmitFrame(const FinalDisplayFrameView&, const ScopeRequest&) override {}
+  auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
+  void               ResizeResources(const ScopeRequest&) override {}
+  void               ReleaseResources() override {}
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  auto SampleProbes(const FinalDisplayFrameView&, const std::vector<ScopeProbePixel>& pixels)
+      -> std::vector<ScopeProbeValue> override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    read_pixels_.push_back(pixels);
+    std::vector<ScopeProbeValue> values;
+    for (const auto& pixel : pixels) {
+      values.push_back(
+          {static_cast<float>(pixel.x) / 1000.0f, static_cast<float>(pixel.y) / 1000.0f, 0.5f});
+    }
+    return values;
+  }
+
+  [[nodiscard]] auto staged_count() const -> int {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return staged_count_;
+  }
+  [[nodiscard]] auto read_pixels() const -> std::vector<std::vector<ScopeProbePixel>> {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return read_pixels_;
+  }
+
+ private:
+  mutable std::mutex                        mutex_;
+  int                                       staged_count_ = 0;
+  std::vector<std::vector<ScopeProbePixel>> read_pixels_;
+};
+
+/// A @p width x @p height frame (100 x 80 by default) of image 42, session 3, covering @p roi of
+/// the image.
+void SubmitProbeFrame(FinalDisplayFrameTapSink& tap, std::uint64_t generation,
+                      FrameRoiRect roi = {}, int width = 100, int height = 80) {
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = generation;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  metadata.source_roi_norm    = roi;
+  tap.BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  auto frame   = MakeFrame();
+  frame.width  = width;
+  frame.height = height;
+  tap.SubmitFinalDisplayFrame(frame);
+}
+
+/// Runs the probe reads in flight and delivers their readings.
+auto FinishProbeReads(EditorScopeController& controller) -> std::vector<ColorProbeReading> {
+  std::vector<ColorProbeReading> last;
+  const auto                     connection = QObject::connect(
+      &controller, &EditorScopeController::ProbeReadingsReady, &controller,
+      [&last](int, const std::vector<ColorProbeReading>& readings) { last = readings; });
+  EditorScopeControllerTestPeer peer(controller);
+  for (int round = 0; round < 4; ++round) {
+    peer.ScopePool().waitForDone();
+    peer.ProbePool().waitForDone();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  }
+  QObject::disconnect(connection);
+  return last;
+}
+
+/// Runs the probe reads in flight and delivers the last readings of each photo slot.
+auto FinishProbeReadsBySlot(EditorScopeController& controller)
+    -> std::array<std::vector<ColorProbeReading>, EditorScopeController::kSlotCount> {
+  std::array<std::vector<ColorProbeReading>, EditorScopeController::kSlotCount> last;
+  const auto                                                                    connection =
+      QObject::connect(&controller, &EditorScopeController::ProbeReadingsReady, &controller,
+                       [&last](int slot, const std::vector<ColorProbeReading>& readings) {
+                         last[static_cast<std::size_t>(slot)] = readings;
+                       });
+  EditorScopeControllerTestPeer peer(controller);
+  for (int round = 0; round < 4; ++round) {
+    peer.ScopePool().waitForDone();
+    peer.ProbePool().waitForDone();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  }
+  QObject::disconnect(connection);
+  return last;
+}
+
+}  // namespace
+
+// The color probe (#1388): with points and no scope card, the tap stages the content frames, and
+// each point reads the pixel of its image UV in the staged frame.
+TEST(EditorScopeControllerTest, ProbePointsStageFramesWithAnEmptyMaskAndReadTheirPixels) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  ASSERT_TRUE(controller.probe_supported());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  EXPECT_EQ(analyzer->staged_count(), 0);
+
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetProbePoints({{0, 0.5f, 0.25f}, {1, 0.999f, 1.0f}});
+  // No staged frame shows the photograph: the probe asks for one.
+  EXPECT_EQ(frame_requests, 1);
+  auto* timer = controller.findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  EXPECT_TRUE(timer->isActive());
+
+  SubmitProbeFrame(*tap, 31);
+  EXPECT_EQ(analyzer->staged_count(), 1);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_EQ(readings[0].point, (ColorProbePoint{0, 0.5f, 0.25f}));
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
+  EXPECT_FLOAT_EQ(readings[0].value.green, 0.020f);
+  // The column across the frame, as the waveform kernels place pixel x: x / (width - 1).
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
+  EXPECT_TRUE(readings[1].inside);
+  EXPECT_FLOAT_EQ(readings[1].value.red, 0.099f);
+  EXPECT_FLOAT_EQ(readings[1].value.green, 0.079f);
+  EXPECT_FLOAT_EQ(readings[1].column, 1.0f);
+
+  // A frame that is already read is not read again; a new one is.
+  const auto reads = analyzer->read_pixels().size();
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->read_pixels().size(), reads);
+  SubmitProbeFrame(*tap, 32);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->read_pixels().size(), reads + 1);
+
+  // Without points the tap stages nothing again.
+  controller.SetProbePoints({});
+  EXPECT_FALSE(timer->isActive());
+  SubmitProbeFrame(*tap, 33);
+  EXPECT_EQ(analyzer->staged_count(), 2);
+}
+
+// A region frame (zoomed in) covers part of the image: a point maps through the region, and a
+// point outside it reads nothing.
+TEST(EditorScopeControllerTest, ProbePointOutsideTheRegionOfTheFrameReadsNothing) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.75f, 0.75f}, {2, 0.25f, 0.25f}});
+  SubmitProbeFrame(*tap, 30, FrameRoiRect{0.5f, 0.5f, 0.5f, 0.5f});
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_FLOAT_EQ(readings[0].value.red, 0.050f);
+  EXPECT_FLOAT_EQ(readings[0].value.green, 0.040f);
+  // The column is that of the region frame, whose columns the waveform shows.
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
+  EXPECT_FALSE(readings[1].inside);
+  ASSERT_FALSE(analyzer->read_pixels().empty());
+  EXPECT_EQ(analyzer->read_pixels().back(), (std::vector<ScopeProbePixel>{{50, 40}}));
+}
+
+// A content frame that went by while nothing staged it: turning the probe on asks for a frame.
+// A staged frame of the photograph on screen needs none.
+TEST(EditorScopeControllerTest, ProbeAsksForAFrameOnlyWhenTheStagedFrameIsOld) {
+  auto                  analyzer = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(kHistogramBit);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  ASSERT_TRUE(tap->GetCurrentScopeFrameView());
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_EQ(frame_requests, 0);
+  controller.SetProbePoints({});
+
+  controller.SetScopeMask(0U);
+  frame_requests = 0;
+  SubmitProbeFrame(*tap, 31);
+  EXPECT_TRUE(tap->HasUnstagedScopeFrame());
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_EQ(frame_requests, 1);
+  SubmitProbeFrame(*tap, 32);
+  EXPECT_FALSE(tap->HasUnstagedScopeFrame());
+  controller.SetProbePoints({});
+  (void)FinishProbeReads(controller);
+}
+
+// A comparison (#1388 step 4): one image UV reads each photo slot from the staged frame of its
+// own tap. Side B reads only while the comparison is shown.
+TEST(EditorScopeControllerTest, ComparisonProbeReadsEachSlotFromItsOwnFrame) {
+  auto                  primary    = std::make_shared<ProbingAnalyzer>();
+  auto                  comparison = std::make_shared<ProbingAnalyzer>();
+  EditorScopeController controller(primary, comparison);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* side_a = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kPrimarySlot));
+  auto* side_b = dynamic_cast<FinalDisplayFrameTapSink*>(
+      controller.frame_tap(EditorScopeController::kComparisonSlot));
+  ASSERT_NE(side_a, nullptr);
+  ASSERT_NE(side_b, nullptr);
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+
+  controller.SetProbePoints({{0, 0.5f, 0.25f}});
+  SubmitProbeFrame(*side_a, 30);
+  // No comparison: side B stages nothing for the probe.
+  SubmitProbeFrame(*side_b, 30, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 0);
+  EXPECT_FALSE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  frame_requests = 0;
+
+  controller.SetComparisonActive(true);
+  EXPECT_TRUE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  // Side B holds no staged frame of the photograph: the probe asks for one.
+  EXPECT_EQ(frame_requests, 1);
+  SubmitProbeFrame(*side_b, 31, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 1);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  const auto readings = FinishProbeReadsBySlot(controller);
+  ASSERT_EQ(readings[EditorScopeController::kPrimarySlot].size(), 1U);
+  ASSERT_EQ(readings[EditorScopeController::kComparisonSlot].size(), 1U);
+  // Side A: pixel (50, 20) of its 100 x 80 frame; side B: pixel (100, 40) of its 200 x 160 frame.
+  const auto& a = readings[EditorScopeController::kPrimarySlot].front();
+  const auto& b = readings[EditorScopeController::kComparisonSlot].front();
+  EXPECT_TRUE(a.inside);
+  EXPECT_FLOAT_EQ(a.value.red, 0.050f);
+  EXPECT_FLOAT_EQ(a.value.green, 0.020f);
+  EXPECT_TRUE(b.inside);
+  EXPECT_FLOAT_EQ(b.value.red, 0.100f);
+  EXPECT_FLOAT_EQ(b.value.green, 0.040f);
+  EXPECT_FLOAT_EQ(b.column, 100.0f / 199.0f);
+
+  // A new frame of side B is read; side A's frame is not read again.
+  const auto reads_a = primary->read_pixels().size();
+  const auto reads_b = comparison->read_pixels().size();
+  SubmitProbeFrame(*side_b, 32, {}, 200, 160);
+  peer.Poll();
+  (void)FinishProbeReadsBySlot(controller);
+  EXPECT_EQ(primary->read_pixels().size(), reads_a);
+  EXPECT_EQ(comparison->read_pixels().size(), reads_b + 1);
+
+  // The comparison ends: side B stages and reads nothing; side A keeps reading.
+  controller.SetComparisonActive(false);
+  EXPECT_FALSE(controller.probe_reads_slot(EditorScopeController::kComparisonSlot));
+  SubmitProbeFrame(*side_b, 33, {}, 200, 160);
+  EXPECT_EQ(comparison->staged_count(), 2);
+  SubmitProbeFrame(*side_a, 33);
+  peer.Poll();
+  const auto after = FinishProbeReadsBySlot(controller);
+  EXPECT_EQ(after[EditorScopeController::kPrimarySlot].size(), 1U);
+  EXPECT_TRUE(after[EditorScopeController::kComparisonSlot].empty());
+  EXPECT_EQ(comparison->read_pixels().size(), reads_b + 1);
+}
+
+namespace {
+
+// Stages like ProbingAnalyzer and gives host copies (ReadProbeImage): the codes of pixel (x, y)
+// are R = 16 x, G = 16 y, B = 32768. It counts the copies and the kernel reads.
+class CopyingAnalyzer final : public IScopeAnalyzer {
+ public:
+  auto StageFrame(const FinalDisplayFrameView& frame, const ScopeRequest&)
+      -> FinalDisplayFrameView override {
+    FinalDisplayFrameView staged = frame;
+    staged.image.resource        = std::make_shared<int>(2);
+    staged.ready_signal.resource = std::make_shared<int>(2);
+    return staged;
+  }
+
+  void               SubmitFrame(const FinalDisplayFrameView&, const ScopeRequest&) override {}
+  auto               GetLatestOutput() -> ScopeOutputSet override { return {}; }
+  void               ResizeResources(const ScopeRequest&) override {}
+  void               ReleaseResources() override {}
+
+  [[nodiscard]] auto SupportsProbeSampling() const -> bool override { return true; }
+
+  auto               SampleProbes(const FinalDisplayFrameView&, const std::vector<ScopeProbePixel>&)
+      -> std::vector<ScopeProbeValue> override {
+    ++kernel_reads;
+    return {};
+  }
+
+  auto ReadProbeImage(const FinalDisplayFrameView& frame)
+      -> std::shared_ptr<const ScopeProbeImage> override {
+    ++copies;
+    auto codes = std::make_shared<std::vector<std::uint16_t>>(
+        static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height) * 4U);
+    for (int y = 0; y < frame.height; ++y) {
+      for (int x = 0; x < frame.width; ++x) {
+        auto* texel = codes->data() + (static_cast<std::size_t>(y) * frame.width + x) * 4U;
+        texel[0]    = static_cast<std::uint16_t>(16 * x);
+        texel[1]    = static_cast<std::uint16_t>(16 * y);
+        texel[2]    = 32768;
+      }
+    }
+    auto image    = std::make_shared<ScopeProbeImage>();
+    image->width  = frame.width;
+    image->height = frame.height;
+    image->codes  = codes->data();
+    image->owner  = codes;
+    return image;
+  }
+
+  void            ReleaseProbeImages() override { ++copy_releases; }
+
+  std::atomic_int copies{0};
+  std::atomic_int kernel_reads{0};
+  std::atomic_int copy_releases{0};
+};
+
+/// The red of pixel column @p x in a copy of CopyingAnalyzer (inside the frame).
+auto CopyRed(int x) -> float { return static_cast<float>(16 * x) / 65535.0f; }
+
+}  // namespace
+
+// Host copies (#1388): with a copy of the staged frame, a move of the points reads at once, in
+// SetProbePoints, without the probe worker; a new staged frame gets a new copy.
+TEST(EditorScopeControllerTest, HostCopyReadsThePointsBeforeSetProbePointsReturns) {
+  auto                  analyzer = std::make_shared<CopyingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.5f, 0.25f}});
+  SubmitProbeFrame(*tap, 30);
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  auto readings = FinishProbeReads(controller);
+  ASSERT_EQ(readings.size(), 1U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_NEAR(readings[0].value.red, CopyRed(50), 1e-6);
+  EXPECT_FLOAT_EQ(readings[0].column, 50.0f / 99.0f);
+  EXPECT_EQ(analyzer->copies.load(), 1);
+  EXPECT_EQ(analyzer->kernel_reads.load(), 0);
+
+  std::vector<ColorProbeReading> at_once;
+  QObject::connect(&controller, &EditorScopeController::ProbeReadingsReady, &controller,
+                   [&at_once](int, const std::vector<ColorProbeReading>& next) { at_once = next; });
+  controller.SetProbePoints({{0, 0.25f, 0.5f}});
+  // No event ran: the reading came from the copy, in the call.
+  ASSERT_EQ(at_once.size(), 1U);
+  EXPECT_EQ(at_once[0].point, (ColorProbePoint{0, 0.25f, 0.5f}));
+  EXPECT_NEAR(at_once[0].value.red, CopyRed(25), 1e-6);
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 1);
+
+  // A new frame: the copy of the previous frame reads at once, and the new frame is copied.
+  SubmitProbeFrame(*tap, 31);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 2);
+  EXPECT_EQ(analyzer->kernel_reads.load(), 0);
+
+  // Without points the analyzer frees the memory of its copies.
+  EXPECT_EQ(analyzer->copy_releases.load(), 0);
+  controller.SetProbePoints({});
+  peer.ProbePool().waitForDone();
+  EXPECT_EQ(analyzer->copy_releases.load(), 1);
+}
+
+// Until the copy of a new frame is there, the copy of the previous frame (a zoomed region) reads
+// only the points in its region; the new copy then reads them all.
+TEST(EditorScopeControllerTest, CopyOfAnOlderFrameReadsOnlyThePointsInItsRegion) {
+  auto                  analyzer = std::make_shared<CopyingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  controller.SetProbePoints({{0, 0.75f, 0.75f}});
+  SubmitProbeFrame(*tap, 30, FrameRoiRect{0.5f, 0.5f, 0.5f, 0.5f});
+  EditorScopeControllerTestPeer peer(controller);
+  peer.Poll();
+  (void)FinishProbeReads(controller);
+  ASSERT_EQ(analyzer->copies.load(), 1);
+
+  // The whole image is staged; its copy is not there yet.
+  SubmitProbeFrame(*tap, 31);
+  std::vector<ColorProbeReading> at_once;
+  const auto                     connection = QObject::connect(
+      &controller, &EditorScopeController::ProbeReadingsReady, &controller,
+      [&at_once](int, const std::vector<ColorProbeReading>& next) { at_once = next; });
+  controller.SetProbePoints({{0, 0.75f, 0.75f}, {1, 0.25f, 0.25f}});
+  QObject::disconnect(connection);
+  // Pin 1 lies outside the region of the older copy: it waits for the new copy.
+  ASSERT_EQ(at_once.size(), 1U);
+  EXPECT_EQ(at_once[0].point.number, 0);
+  EXPECT_NEAR(at_once[0].value.red, CopyRed(50), 1e-6);
+
+  const auto readings = FinishProbeReads(controller);
+  EXPECT_EQ(analyzer->copies.load(), 2);
+  ASSERT_EQ(readings.size(), 2U);
+  EXPECT_TRUE(readings[0].inside);
+  EXPECT_NEAR(readings[0].value.red, CopyRed(75), 1e-6);
+  EXPECT_TRUE(readings[1].inside);
+  EXPECT_NEAR(readings[1].value.red, CopyRed(25), 1e-6);
+}
+
+// The copy reads the clamped 3 x 3 mean around a pixel, at an edge only the pixels inside.
+TEST(ScopeProbeImageTest, SampleIsTheMeanOfThePixelsAroundThePointInTheImage) {
+  constexpr int              kWidth  = 3;
+  constexpr int              kHeight = 2;
+  std::vector<std::uint16_t> codes(kWidth * kHeight * 4, 0);
+  // Red codes 0, 1000, 2000 on the first row and 3000, 4000, 5000 on the second.
+  for (int i = 0; i < kWidth * kHeight; ++i) {
+    codes[static_cast<std::size_t>(i) * 4U] = static_cast<std::uint16_t>(1000 * i);
+  }
+  ScopeProbeImage image;
+  image.width  = kWidth;
+  image.height = kHeight;
+  image.codes  = codes.data();
+  EXPECT_NEAR(image.Sample({0, 0}).red, (0 + 1000 + 3000 + 4000) / 4.0 / 65535.0, 1e-7);
+  EXPECT_NEAR(image.Sample({1, 1}).red, 15000.0 / 6.0 / 65535.0, 1e-7);
+  EXPECT_FLOAT_EQ(ScopeProbeImage{}.Sample({0, 0}).red, 0.0f);
+}
+
+// An analyzer without a probe kernel keeps the probe off.
+TEST(EditorScopeControllerTest, AnalyzerWithoutProbeSamplingKeepsTheProbeOff) {
+  auto                  analyzer = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.SetScopeMask(0U);
+  EXPECT_FALSE(controller.probe_supported());
+  controller.SetProbePoints({{0, 0.5f, 0.5f}});
+  EXPECT_TRUE(controller.probe_points().empty());
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  SubmitProbeFrame(*tap, 30);
+  EXPECT_TRUE(analyzer->staged_inputs().empty());
+}
+
+// The pixel of an image UV point (#1388): at fit the frame covers the whole image; zoomed in, a
+// region frame covers part of it, and a point outside that part has no pixel.
+TEST(ScopeProbePixelTest, FullFrameMapsTheWholeImage) {
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.0f, 0.0f, 2560, 1707, {}), (ScopeProbePixel{0, 0}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.5f, 0.5f, 2560, 1707, {}), (ScopeProbePixel{1280, 853}));
+  // The right and bottom edges belong to the last pixel.
+  EXPECT_EQ(ScopeProbePixelOfImageUv(1.0f, 1.0f, 2560, 1707, {}), (ScopeProbePixel{2559, 1706}));
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(-0.01f, 0.5f, 2560, 1707, {}).has_value());
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 1.01f, 2560, 1707, {}).has_value());
+}
+
+TEST(ScopeProbePixelTest, RegionFrameMapsThroughItsRegion) {
+  const FrameRoiRect roi{0.25f, 0.5f, 0.5f, 0.25f};
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.25f, 0.5f, 1600, 900, roi), (ScopeProbePixel{0, 0}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.5f, 0.625f, 1600, 900, roi), (ScopeProbePixel{800, 450}));
+  EXPECT_EQ(ScopeProbePixelOfImageUv(0.75f, 0.75f, 1600, 900, roi), (ScopeProbePixel{1599, 899}));
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.2f, 0.6f, 1600, 900, roi).has_value());
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 0.8f, 1600, 900, roi).has_value());
+}
+
+TEST(ScopeProbePixelTest, EmptyFrameOrRegionHasNoPixel) {
+  EXPECT_FALSE(ScopeProbePixelOfImageUv(0.5f, 0.5f, 0, 100, {}).has_value());
+  EXPECT_FALSE(
+      ScopeProbePixelOfImageUv(0.5f, 0.5f, 100, 100, {0.0f, 0.0f, 0.0f, 1.0f}).has_value());
 }
 
 }  // namespace alcedo::ui::test

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // denoise.* commands (AI Denoise integration plan, DN13): the switch of the open photo through
 // the owner of the editor switch.
@@ -100,7 +99,7 @@ auto RecordedModelVersion(const ui::EditorSessionController& editor) -> std::opt
 auto PhotoJson(const ui::EditorSessionController& editor, const EditorAiDenoiseControl& control)
     -> QJsonObject {
   const auto                   version = RecordedModelVersion(editor);
-  // Read from the session, which sets the error with the render result. The `aiDenoiseError`
+  // Read from the session, which sets the error with the render result. The `renderError`
   // property of the controller follows at the next change notification, after the frame.
   const IEditorSessionBackend* backend = editor.session_backend();
   const auto error = backend != nullptr ? backend->ai_denoise_error() : std::nullopt;

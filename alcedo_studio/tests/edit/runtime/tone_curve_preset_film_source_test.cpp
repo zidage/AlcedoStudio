@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Film sources of the Tone Curve presets (tone_curve_preset_study.md, section 3.4): the neutral
 // tone of Kodak 2383 through the reference negative 5207, Velvia 50, and Ektachrome E100, from

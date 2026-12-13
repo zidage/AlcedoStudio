@@ -1048,8 +1048,6 @@ dkms.conf
 # Raspberry Pi Pico disassembler file
 *.dis
 
-third_party/exiv2-0.28.4-windows/
-
 # Temp image files
 *.ARW
 *.NEF

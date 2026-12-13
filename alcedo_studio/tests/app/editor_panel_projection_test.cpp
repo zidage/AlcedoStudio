@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_panel_projection.hpp"
 
@@ -197,6 +196,36 @@ TEST(EditorPanelProjectionTest, FilmPrintMethodProjectsItsOwnName) {
   const auto* odt_value = std::get_if<EditorPanelOdtValue>(&odt->value);
   ASSERT_NE(odt_value, nullptr);
   EXPECT_EQ(odt_value->method, "film_print");
+}
+
+TEST(EditorPanelProjectionTest, AldrtOdtHistoryValueReplaysToTheSameModelJson) {
+  // The `odt` history value of a document with method ALDRT (aldrt_display_transform_plan.md,
+  // phase AL1) replays through the parse to the same state, and the projection names the method.
+  auto               document = CreateDefaultPipelineDocument();
+  DrtParameterUpdate update;
+  update.method = DrtMethod::Aldrt;
+  document.Drt()->Params().ApplyUpdate(update);
+  std::string error;
+  const auto  target = CompleteCurrentPanelParameterTarget(document, "odt", &error);
+  ASSERT_TRUE(target.has_value()) << error;
+  nlohmann::json model_json;
+  ASSERT_TRUE(ReadEditorParameterJson(document, *target, &model_json, &error)) << error;
+  EXPECT_EQ(model_json.at("method"), "aldrt");
+
+  auto replayed = CreateDefaultPipelineDocument();
+  ASSERT_TRUE(ApplyEditorParameterPatch(replayed, *target, model_json, &error)) << error;
+  EXPECT_EQ(replayed.Drt()->Params().Method(), DrtMethod::Aldrt);
+  nlohmann::json replayed_json;
+  ASSERT_TRUE(ReadEditorParameterJson(replayed, *target, &replayed_json, &error)) << error;
+  EXPECT_EQ(replayed_json, model_json);
+
+  EditorPanelProjection projection;
+  ASSERT_TRUE(ProjectCurrentPanelFields(document, 1, &projection, &error)) << error;
+  const auto* odt = FindField(projection, "odt");
+  ASSERT_NE(odt, nullptr);
+  const auto* odt_value = std::get_if<EditorPanelOdtValue>(&odt->value);
+  ASSERT_NE(odt_value, nullptr);
+  EXPECT_EQ(odt_value->method, "aldrt");
 }
 
 TEST(EditorPanelProjectionTest, FilmPrintFieldsProjectFromTheModel) {

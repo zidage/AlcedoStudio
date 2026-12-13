@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 
 // DngToneCurve against a line-by-line port of the DNG SDK 1.4 `dng_spline_solver`,
 // `dng_1d_table`, and `RefBaselineRGBTone` (dng_spline.cpp, dng_1d_table.cpp, dng_reference.cpp),

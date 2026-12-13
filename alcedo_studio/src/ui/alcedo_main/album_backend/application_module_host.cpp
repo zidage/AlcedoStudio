@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 
@@ -41,7 +40,6 @@
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 #include "io/image/embedded_preview_reader.hpp"
 #include "image/image.hpp"
-#include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/display_profile_readout.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_models.hpp"
@@ -115,7 +113,8 @@ void ReportSurvivingProjectServices(const ProjectServiceWatch& watch) {
 // ── ApplicationModuleHost ───────────────────────────────────────────────────
 
 ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver observer,
-                                             PackageServiceFactories package_services)
+                                             PackageServiceFactories package_services,
+                                             MountWatcherMode        mount_watcher)
     : QObject(parent), lifecycle_observer_(std::move(observer)) {
   // Removes the runtime workspaces and DB snapshots that an abnormal exit or a failed removal
   // left in the project temp root. Workspaces that a live process holds stay.
@@ -195,11 +194,17 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::filesystem::path(alcedo::ConfiguredSemanticModelDirectory().toStdWString()));
     return alcedo::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
   });
+  // The service message of a function error record goes to the project status (#1299).
+  error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
+  RecordConstruction("ErrorRecordService", error_records_.get());
+  project_->SetErrorRecordService(error_records_.get());
   library_ = std::make_unique<LibraryModule>(project_.get(), this);
   RecordConstruction("LibraryModule", library_.get());
+  library_->SetErrorRecordService(error_records_.get());
   folders_ =
       std::make_unique<FolderController>(project_.get(), library_.get(), project_.get(), this);
   RecordConstruction("FolderController", folders_.get());
+  folders_->SetErrorRecordService(error_records_.get());
   images_ = std::make_unique<ImageController>(project_.get(), library_.get(), folders_.get(),
                                               project_.get(), this);
   RecordConstruction("ImageController", images_.get());
@@ -231,6 +236,22 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
         std::make_unique<alcedo::AiModelPackageService>(std::move(ai_model_options));
   }
   RecordConstruction("AiModelPackageService", ai_model_packages_.get());
+  // The package rows and the check badge show the errors; the service logs their records and
+  // opens the dialog of a backend record (#1304).
+  {
+    const auto sink =
+        [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+          if (records != nullptr) {
+            records->Report(record, FunctionErrorDisplay::ReportingPath);
+          }
+        };
+    if (lut_packages_) {
+      lut_packages_->SetErrorRecordSink(sink);
+    }
+    if (ai_model_packages_) {
+      ai_model_packages_->SetErrorRecordSink(sink);
+    }
+  }
   // One download statement covers the CLIP models and the AI Mask model set (plan P8).
   model_download_->SetDownloadStatementCheck(
       [packages = ai_model_packages_.get()] { return packages->download_statement_accepted(); });
@@ -252,11 +273,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       project_.get(), library_.get(), model_download_.get(), background_tasks_.get(),
       project_.get(), this);
   RecordConstruction("SemanticGenerationController", semantic_generation_.get());
+  semantic_generation_->SetErrorRecordService(error_records_.get());
   import_export_ =
       std::make_unique<ImportExportHandler>(project_.get(), library_.get(), folders_.get(),
                                             project_.get(), this);
   RecordConstruction("ImportExportHandler", import_export_.get());
   import_export_->SetInteractionPolicy(interaction_policy_.get());
+  import_export_->SetErrorRecordService(error_records_.get());
   export_queue_ = std::make_unique<ExportQueue>(project_.get(), import_export_.get(), this);
   RecordConstruction("ExportQueue", export_queue_.get());
   export_recipe_ = std::make_unique<ExportRecipeBuilder>(import_export_.get(), this);
@@ -354,8 +377,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // The session owner runs on a dedicated worker so parameter reduction,
     // pacing deadlines, and serial frame consumption never wait on the GUI
     // thread's event loop or window-update waits.
-    // The scheduler port is also the comparison's image port: comparison pairs render on the
-    // editor's own executor and worker. It is also the coverage port of the AI Mask preview, on
+    // The scheduler port renders the frames of the comparison pair into the photo slots of the
+    // viewport (#1326 step 3). Its image jobs render the preview images of `render.preview` and
+    // the browser previews on the editor's own executor and worker. It is also the coverage
+    // port of the AI Mask preview, on
     // the same executor and device as the frames. ShutdownModules shuts it down (waiting for an
     // image job or a coverage job) before the session service is destroyed.
     // AI Mask R8 assets live in the project database of the open project.
@@ -380,8 +405,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   editor_session_ =
       std::make_unique<EditorSessionController>(editor_session_runtime_->service.get(), this);
   RecordConstruction("EditorSessionController", editor_session_.get());
-  editor_comparison_ = std::make_unique<EditorComparisonController>(
-      editor_session_.get(), SharedComparisonImageStore(), this);
+  editor_comparison_ = std::make_unique<EditorComparisonController>(editor_session_.get(), this);
   RecordConstruction("EditorComparisonController", editor_comparison_.get());
   EditorAiMaskTool::Services ai_mask_services;
   ai_mask_services.runtime = [this]() -> std::shared_ptr<alcedo::AiSidecarRuntimeService> {
@@ -559,6 +583,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                    [session = editor_session_.get()] { session->NotifyLutResourcesChanged(); });
   editor_session_->SetInteractionPolicy(interaction_policy_.get());
   editor_session_->SetAlbumCatalog(library_.get());
+  editor_session_->SetErrorRecordService(error_records_.get());
   // control.acquire waits while the user drags a slider: the pending input of the editor has a
   // sequence that no Release or Cancel boundary sealed. Every session result and state change
   // can end that state, so the waiting acquires are tried again on both.
@@ -637,17 +662,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
           });
   editor_session_->SetCopiedPackageAvailable(adjustment_transfer_->package_available());
   if (editor_session_scheduler_) {
-    editor_session_scheduler_->SetSinkResolver([this]() -> alcedo::IFrameSink* {
-      return editor_session_ ? editor_session_->presentation_frame_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetMaskCoverageSinkResolver([this]() -> alcedo::IMaskCoverageSink* {
-      return editor_session_ ? editor_session_->presentation_mask_coverage_sink() : nullptr;
-    });
-    editor_session_scheduler_->SetDetailMaskCoverageSinkResolver(
-        [this]() -> alcedo::IMaskCoverageSink* {
-          return editor_session_ ? editor_session_->presentation_detail_mask_coverage_sink()
-                                 : nullptr;
-        });
+    // Frames present to the target their intent names; coverage to the primary target (#1326).
+    editor_session_scheduler_->SetPresentationRegistry(editor_session_->presentation_registry());
   }
   // An export and semantic generation render on their own executors. The editor releases its GPU
   // resources before either allocates, and allocates them again on its next frame after the last
@@ -739,6 +755,18 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   application_close_ = std::make_unique<ApplicationCloseCoordinator>(
       editor_session_.get(), workspace_router_.get(), project_.get(), this);
   RecordConstruction("ApplicationCloseCoordinator", application_close_.get());
+  maintenance_service_ = std::make_unique<ProjectMaintenanceService>();
+  RecordConstruction("ProjectMaintenanceService", maintenance_service_.get());
+  maintenance_ = std::make_unique<ProjectMaintenanceController>(
+      *maintenance_service_, *project_, *project_launch_, *editor_session_, *background_tasks_,
+      *interaction_policy_, this);
+  RecordConstruction("ProjectMaintenanceController", maintenance_.get());
+  application_close_->SetProjectWorkCallbacks([this] { maintenance_->RequestProjectClose(); },
+                                              [this] { return maintenance_->Busy(); });
+  connect(application_close_.get(), &ApplicationCloseCoordinator::WaitingChanged,
+          maintenance_.get(), [this] {
+            if (!application_close_->waiting()) maintenance_->CancelProjectCloseRequest();
+          });
   library_mutations_ = std::make_unique<LibraryMutationOperations>(
       images_.get(), library_->selection(), folders_.get(), editor_session_.get(),
       workspace_router_.get(), this);
@@ -751,13 +779,15 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   mount_scan_dependencies.tasks           = background_tasks_.get();
   mount_scan_dependencies.clock           = CreateSteadyMountScanClock();
   mount_scan_dependencies.watcher         = CreatePlatformMountDirectoryWatcher();
+  mount_scan_dependencies.watcher_mode    = mount_watcher;
   mount_scan_dependencies.on_batch_stored = [library = library_.get(),
                                              folders = folders_.get()](mount_id_t) {
     // The Library shows the photos of each stored batch in place.
     library->RequestLibraryContentRefresh();
     folders->RefreshImageCounts();
   };
-  mount_scan_dependencies.on_scan_ended = [library = library_.get(), folders = folders_.get()](
+  mount_scan_dependencies.on_scan_ended = [library = library_.get(), folders = folders_.get(),
+                                           maintenance = maintenance_.get()](
                                               mount_id_t, const MountScanResult& result) {
     const bool folders_changed = result.folders_added_count + result.folders_removed_count > 0;
     if (folders_changed) {
@@ -766,10 +796,19 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     if (folders_changed || MountScanChangedPhotos(result)) {
       library->RequestLibraryContentRefresh();
     }
+    if (result.adopted_count > 0 || result.status == MountScanStatus::kStorageFailure) {
+      maintenance->RefreshSourceChangedEntries();
+    }
     // The count read also reads the mount states: an offline or relocated mount changes its
     // rows with no photo change.
     folders->RefreshImageCounts();
   };
+  mount_scan_dependencies.report_error =
+      [records = QPointer<ErrorRecordService>(error_records_.get())](const ErrorRecord& record) {
+        if (records != nullptr) {
+          records->Report(record, FunctionErrorDisplay::ReportingPath);
+        }
+      };
   mount_scans_ = std::make_unique<MountScanCoordinator>(std::move(mount_scan_dependencies));
   RecordConstruction("MountScanCoordinator", mount_scans_.get());
   folders_->BindMountScans(mount_scans_.get());
@@ -803,7 +842,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   nikon_he_recovery_->BindCollaborators(import_export_.get(), semantic_generation_.get());
 
   ProjectLifecycleHooks lifecycle_hooks;
-  lifecycle_hooks.project_switch_block_reason = [import_export = import_export_.get()] {
+  lifecycle_hooks.project_switch_block_reason = [import_export = import_export_.get(),
+                                                 maintenance   = maintenance_.get()] {
+    if (const auto reason = maintenance->ProjectSwitchBlockReason(); !reason.isEmpty())
+      return reason;
     // ImportRunning() stays true while the finished import is written to the project.
     if (import_export && (import_export->ImportRunning() ||
                           (import_export->current_import_job() &&
@@ -940,9 +982,9 @@ void ApplicationModuleHost::SyncMountScans() {
   auto&      handler    = project_->handler();
   const auto project    = handler.project();
   auto*      importer   = handler.import_service();
-  const bool should_run = !shutting_down_ && project && importer != nullptr &&
-                          handler.project_entered() && !handler.project_loading() &&
-                          project->GetMountService();
+  const bool should_run = !shutting_down_ && !maintenance_->BlocksMountScans() && project &&
+                          importer != nullptr && handler.project_entered() &&
+                          !handler.project_loading() && project->GetMountService();
   if (!should_run) {
     // No wait on the UI thread: the project load, the project close, and the exit each wait for
     // the scan worker before they save or replace the project.
@@ -1100,6 +1142,8 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   };
   destroy(mount_scans_, "MountScanCoordinator");
   destroy(library_mutations_, "LibraryMutationOperations");
+  destroy(maintenance_, "ProjectMaintenanceController");
+  destroy(maintenance_service_, "ProjectMaintenanceService");
   destroy(application_close_, "ApplicationCloseCoordinator");
   destroy(project_launch_, "ProjectLaunchCoordinator");
   destroy(log_folder_, "LogFolderController");
@@ -1145,6 +1189,7 @@ ApplicationModuleHost::~ApplicationModuleHost() {
   destroy(images_, "ImageController");
   destroy(folders_, "FolderController");
   destroy(library_, "LibraryModule");
+  destroy(error_records_, "ErrorRecordService");
   const auto project_services = WatchProjectServices(project_.get());
   destroy(project_, "ProjectModule");
   ReportSurvivingProjectServices(project_services);
@@ -1193,8 +1238,6 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
                            new MaskThumbnailImageProvider(SharedMaskThumbnailImageStore()));
   engine->addImageProvider(QString::fromUtf8(kSystemIconImageProviderId),
                            new SystemIconImageProvider());
-  engine->addImageProvider(QString::fromUtf8(kComparisonImageProviderId),
-                           new ComparisonImageProvider(SharedComparisonImageStore()));
   engine->addImageProvider(QString::fromUtf8(kLutPreviewImageProviderId),
                            new BrowserPreviewImageProvider(SharedLutPreviewImageStore()));
   engine->addImageProvider(QString::fromUtf8(kPresetPreviewImageProviderId),
@@ -1221,9 +1264,6 @@ void ApplicationModuleHost::AttachQmlEngine(QQmlEngine* engine) {
 }
 
 void ApplicationModuleHost::AttachDisplayWindow(QWindow* window) {
-  if (editor_comparison_) {
-    editor_comparison_->SetDisplayWindow(window);
-  }
   if (lut_preview_) {
     lut_preview_->SetDisplayWindow(window);
   }

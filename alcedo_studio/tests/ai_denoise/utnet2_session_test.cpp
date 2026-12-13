@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Tests of the platform session of the FP16 UtNet2 graph (AI Denoise integration plan, DN2, DN3,
 // DN10) against the expected outputs of DN0 (alcedo-denoise-lab, release

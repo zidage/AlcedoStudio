@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// Phase 5A / 5A-Fix: EditorSessionController with a fake IEditorSessionBackend,
 /// runtime→controller state propagation, dependency scan of QML editor path,
@@ -681,14 +680,19 @@ TEST(EditorSessionControllerPhase5ATest, SubmitViewChangeRoutesThroughBackend) {
   EXPECT_EQ(backend.view_change_reason, alcedo::EditorRenderReason::ZoomPan);
 }
 
-TEST(EditorSessionControllerPhase5ATest, ScopeSwitchRoutesScopeRefreshThroughBackend) {
+// A plot that joins the scope mask (an Inspect card opens or expands, #1379) asks the backend for
+// a scope refresh frame.
+TEST(EditorSessionControllerPhase5ATest, PlotJoiningTheScopeMaskRoutesScopeRefreshThroughBackend) {
   FakeSessionBackend      backend;
   EditorSessionController controller(&backend);
   controller.Open(7, 8);
   backend.SimulateFirstFrameReady();
   ASSERT_TRUE(controller.has_image());
 
-  controller.scope_controller()->set_active_view(1);
+  // The mask of the stored card layout does not matter: start from an empty mask.
+  controller.scope_controller()->SetScopeMask(0U);
+  backend.view_change_recorded = false;
+  controller.scope_controller()->SetScopeMask(static_cast<uint>(alcedo::ScopeType::Waveform));
 
   EXPECT_TRUE(backend.view_change_recorded);
   EXPECT_EQ(backend.view_change_reason, EditorRenderReason::ScopeRefresh);
