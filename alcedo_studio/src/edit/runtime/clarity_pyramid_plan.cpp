@@ -16,7 +16,7 @@ namespace {
 constexpr float kSceneUnitsPerStop   = 1.0f;
 constexpr float kDisplayUnitsPerStop = 1.0f / 6.0f;
 
-/// sigma_r = 0.5 * 2^(5 (1 - edge protection)) stops: 0.5 at 100, 1.19 at the default 75, and 16
+/// sigma_r = 0.5 * 2^(5 (1 - edge protection)) stops: 0.5 at 100, 2 at the default 60, and 16
 /// at 0, where the remap is close to a plain gain over the whole range.
 constexpr float kMinSigmaStops       = 0.5f;
 constexpr float kSigmaOctaves        = 5.0f;

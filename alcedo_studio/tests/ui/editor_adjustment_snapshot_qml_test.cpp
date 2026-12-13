@@ -303,7 +303,7 @@ TEST(EditorAdjustmentSnapshotQmlTest, DetailControlsLoadThePostFinishAndTheSelec
   ASSERT_NE(grade_detail, nullptr);
   ASSERT_NE(post_protection, nullptr);
   EXPECT_DOUBLE_EQ(grade_detail->property("value").toDouble(), 50.0);
-  EXPECT_DOUBLE_EQ(post_protection->property("value").toDouble(), 75.0);
+  EXPECT_DOUBLE_EQ(post_protection->property("value").toDouble(), 60.0);
   // Only a grade sharpens with a negative amount.
   EXPECT_DOUBLE_EQ(post_amount->property("minimum").toDouble(), 0.0);
   EXPECT_DOUBLE_EQ(grade_amount->property("minimum").toDouble(), -100.0);

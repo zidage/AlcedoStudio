@@ -128,10 +128,12 @@ auto GradeSharpenParams(float amount, float radius, float threshold, float detai
 
 /// DRT/Post Clarity: the display-encoded signal.
 auto ClarityParams(float value, std::uint32_t width, std::uint32_t height,
-                   float scale = kClarityDefaultScale) -> GradeNeighborParams {
+                   float scale           = kClarityDefaultScale,
+                   float edge_protection = kClarityDefaultEdgeProtection) -> GradeNeighborParams {
   ClarityModel clarity;
   clarity.SetValue(value);
   clarity.SetScale(scale);
+  clarity.SetEdgeProtection(edge_protection);
   return MakeGradeNeighborParams(clarity, AdjustmentBehavior::Clarity, MakeGeometry(width, height));
 }
 
@@ -799,7 +801,7 @@ TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 2);
   NeighborRun run;
   run.source          = &source;
-  // The DRT/Post finish: display-encoded values. Scale 15 is the band of levels 1 and 2.
+  // The DRT/Post finish: display-encoded values. The default Scale 8 is the band of level 1.
   const auto positive = ClarityParams(80.0F, kWidth, kHeight);
   const auto plan     = MakeClarityPyramidPlan(positive);
   EXPECT_EQ(plan.band_level, 1);
@@ -1633,8 +1635,11 @@ TEST_F(VulkanNeighborhoodTest, PostClarityProtectsAnObliqueEdgeAcrossGroups) {
       std::fill_n(image.data() + (y * kW + x) * 4, 3, x + y < 217 ? 0.4F : 0.6F);
     }
   }
+  // Edge protection 75 keeps a 0.2 step below 0.01 at every group; the default 60 lets it move
+  // about 0.012, the same in every group.
   for (float scale : {5.0F, 15.0F}) {
-    const auto output = RunSceneNeighborhood(image, ClarityParams(50.0F, kW, kH, scale), kW, kH);
+    const auto output =
+        RunSceneNeighborhood(image, ClarityParams(50.0F, kW, kH, scale, 75.0F), kW, kH);
     ExpectFiniteImage("display edge", output, kW, kH);
     float rim = 0.0F;
     for (std::size_t i = 0; i < output.size(); ++i) {

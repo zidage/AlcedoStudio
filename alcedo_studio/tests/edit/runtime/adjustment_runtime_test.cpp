@@ -73,10 +73,10 @@ TEST(GpuDagAdjustmentRuntime, SharpenAndClarityRadiiScaleWithPreviewResolution) 
   // The Gaussian support is ceil(3 sigma), without the former limit of 15 taps.
   EXPECT_EQ(full_sharpen.radius, 24U);
   EXPECT_EQ(half_sharpen.radius, 12U);
-  EXPECT_NEAR(full_clarity.sigma_x, 15.0f, 1.0e-5f);
+  EXPECT_NEAR(full_clarity.sigma_x, 8.0f, 1.0e-5f);
   EXPECT_NEAR(half_clarity.sigma_x, full_clarity.sigma_x * 0.5f, 1.0e-4f);
-  // The band of Scale 15 is level 1.91 at full size and 0.91 at half size: one octave finer, so
-  // its support and its grid halve.
+  // The band of the default Scale 8 is level 1 at full size and level 0 at half size: one octave
+  // finer, so its support and its grid halve.
   EXPECT_EQ(full_clarity.radius, 32U);
   EXPECT_EQ(half_clarity.radius, 16U);
   EXPECT_EQ(NeighborhoodGridAlignment(full_clarity), 8U);
@@ -115,13 +115,14 @@ TEST(GpuDagAdjustmentRuntime, ClarityPlanFollowsScaleEdgeProtectionAndSignal) {
               1.0e-4f);
   EXPECT_LE(plan.gamma_step, 0.5f * plan.sigma_r + 1.0e-5f);
 
-  // The display signal of the DRT/Post finish: one code value counts as 6 stops.
+  // The display signal of the DRT/Post finish: one code value counts as 6 stops. The default edge
+  // protection 60 gives sigma_r 0.5 * 2^2 = 2 stops.
   ClarityModel post;
   post.SetValue(50.0f);
   const auto post_plan = MakeClarityPyramidPlan(params_of(post));
   EXPECT_FALSE(post_plan.scene);
   EXPECT_FALSE(post_plan.black_fade);
-  EXPECT_NEAR(post_plan.sigma_r, plan.sigma_r / 6.0f, 1.0e-6f);
+  EXPECT_NEAR(post_plan.sigma_r, 2.0f / 6.0f, 1.0e-6f);
   EXPECT_FLOAT_EQ(post_plan.midtone_center, 0.5f);
   EXPECT_FLOAT_EQ(post_plan.gain, 1.875f);
   post.SetValue(100.0f);

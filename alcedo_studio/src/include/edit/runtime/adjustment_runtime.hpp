@@ -100,7 +100,7 @@ struct GradeNeighborParams {
   /// Clarity: 0 to 1, how much the change concentrates around middle gray.
   float         midtone_emphasis = 1.0f;
   /// Clarity: 0 to 1, how much strong boundaries are left out of the change.
-  float         edge_protection  = 0.75f;
+  float         edge_protection  = 0.60f;
 };
 
 static_assert(sizeof(GradeNeighborParams) == 320);

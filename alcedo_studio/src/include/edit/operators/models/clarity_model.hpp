@@ -12,15 +12,15 @@
 
 namespace alcedo {
 
-/// Default of @ref ClarityPayload::scale: the old Clarity Gaussian sigma, in source pixels.
-inline constexpr float kClarityDefaultScale           = 15.0f;
+/// Default of @ref ClarityPayload::scale, in source pixels: the band of level 1 alone.
+inline constexpr float kClarityDefaultScale           = 8.0f;
 /// Range of @ref ClarityPayload::scale in source pixels.
 inline constexpr float kClarityMinScale               = 4.0f;
 inline constexpr float kClarityMaxScale               = 128.0f;
 /// Default of @ref ClarityPayload::midtone_emphasis: the full weight bell around middle gray.
 inline constexpr float kClarityDefaultMidtoneEmphasis = 100.0f;
 /// Default of @ref ClarityPayload::edge_protection.
-inline constexpr float kClarityDefaultEdgeProtection  = 75.0f;
+inline constexpr float kClarityDefaultEdgeProtection  = 60.0f;
 
 struct ClarityPayload {
   /// -100 to 100: the signed gain of the relief band. Negative values soften it.
