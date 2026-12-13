@@ -9,8 +9,8 @@ and the [editor render plan](../ui/editor_render_path_simplification_plan.md).
 Phases 1–3 have implementation evidence for Sharpen
 ([#1492](https://github.com/zidage/AlcedoStudio/issues/1492), 2026-12-12), phase 4 for Clarity
 ([#1493](https://github.com/zidage/AlcedoStudio/issues/1493), 2026-12-12), phase 5 for the
-catalog ([#1494](https://github.com/zidage/AlcedoStudio/issues/1494), 2026-12-12). The sliders of
-phase 5 and phases 6–7 have none.
+catalog ([#1494](https://github.com/zidage/AlcedoStudio/issues/1494), 2026-12-12) and the sliders
+([#1495](https://github.com/zidage/AlcedoStudio/issues/1495), 2026-12-12). Phases 6–7 have none.
 
 ## GitHub work order
 
@@ -462,8 +462,7 @@ Record 5, catalog, 2026-12-12, commit 422f76d89 on feature/grade-detail-catalog 
 - Projection: each field is `{"<Model key>": value}`. The DRT/Post Sharpen amount was the nested
   `sharpen.offset`; it is `amount` now, and the history row of Sharpen, which read
   `sharpen.offset` and showed no value, reads `amount`.
-- Omitted: the sliders and EditorDetailControls.qml
-  ([#1495](https://github.com/zidage/AlcedoStudio/issues/1495)), and a build of alcedo_main.
+- Omitted: a build of alcedo_main. The sliders are in the record below.
 - Tests: EditorDetailFieldsTest (9 cases, named for the plan's EditorAdjustmentPipelineTest and
   AdjustmentTransferServiceTest checks): ranges and defaults of all 18 fields with the
   rejection of one step outside, independent edits of two grades, DRT/Post writes from a grade
@@ -487,6 +486,46 @@ Record 5, catalog, 2026-12-12, commit 422f76d89 on feature/grade-detail-catalog 
 - Defect found: undo of a paste that replaces the default grade puts the grade after the DRT node
   in the node list ([#1507](https://github.com/zidage/AlcedoStudio/issues/1507)). The paste test
   compares the nodes by id.
+
+Record 5, sliders, 2026-12-12, commit d5713180b on feature/grade-detail-sliders
+([#1495](https://github.com/zidage/AlcedoStudio/issues/1495)): 9 files, 688 lines added and 118 removed (PR #1510).
+
+- Controls: EditorDetailControls.qml has two sections, Clarity (Amount, Scale, Midtone Emphasis,
+  Edge Protection) and Sharpen (Amount, Radius, Threshold, Detail, Edge Masking). Each slider is
+  an EditorAdjustmentValueModel of one field of record 5: its range, default and step come from
+  the catalog, and AdjustmentSlider gives the drag grouping, the keyboard and typed input, and
+  the reset. Scale and Radius show "px". The Post Processing page shows the controls for the
+  DRT/Post finish in place of its Detail section; the Detail page shows them for the selected
+  Color Grade below Actual Pixels, and now scrolls.
+- Owner: the header of each section names the owner that the sliders change: the name of the
+  selected Color Grade, "Whole Image" on the Post Processing page, or "No Color Grade". With a
+  Develop or DRT selection the grade sliders are off and show their defaults: the snapshot can
+  still hold the values of the grade selected before. The page reads the kind and the name from
+  EditorNodeController.
+- Load: the stack loads the Detail page with the other pages. A load sets the values through the
+  property setters and submits nothing. A value that the snapshot lacks shows its default.
+- Ranges: the sliders keep the clamp ranges of the Models. Records 3 and 4 measured Radius up to
+  64 (support 192) and Scale up to 128, so no range changed.
+- Translations: Chinese labels in alcedo_main_zh_CN.ts (context EditorDetailControls, "No Color
+  Grade", "Whole Image"); lrelease 2266 finished.
+- Tests: EditorAdjustmentSnapshotQmlTest (3 new cases): both owners load their own fields without
+  a submit, with the grade Sharpen Amount from −100 and the DRT/Post one from 0; a drag of
+  `grade_sharpen_radius` is one settled write; with a DRT selection the grade sliders are off at
+  their defaults, and a Color Grade selection loads its values without a submit. The last case
+  fails when the page ignores the node kind. EditorDetailInspectorTest (1 new case, production
+  editor path, Vulkan): a drag of Grade Sharpen to −30 adds one history commit, writes the
+  `amount` of the selected grade, reaches the view with its last value, and keeps the region;
+  a DRT selection afterwards adds no commit and keeps the region.
+- Omitted: a build of alcedo_main and a manual check in it; the layout was checked on offscreen
+  captures of both pages in the test harness.
+- Commands: `cmd /c scripts\msvc_env.cmd --build build/debug --parallel 4 --target
+  EditorAdjustmentSnapshotQmlTest EditorDetailInspectorTest EditorAdjustmentHeaderQmlTest
+  EditorDisplayTransformSnapshotQmlTest EditorGeometryPanelQmlTest EditorLookPanelInteractionTest`
+  and the qmlcachegen objects of the four changed QML files, exit 0. `ctest --test-dir build/debug
+  -j 1 -R` with those suites: 115 discovered, 114 passed, 1 failed that also fails
+  with the QML files of the base.
+- Defect found: EditorDisplayTransformSnapshotQmlTest.WheelAndTouchpadScrollReachTheLastControlInBothMethods
+  fails also without this change ([#1509](https://github.com/zidage/AlcedoStudio/issues/1509)).
 
 ### 6. Render an independent detail region
 
