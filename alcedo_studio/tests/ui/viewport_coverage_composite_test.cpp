@@ -161,6 +161,41 @@ TEST(ViewportCoverageMapping, PhotoUvMapsToCoverageUvThroughTheReferenceSpace) {
   EXPECT_FALSE(MapPhotoUvToCoverageUv(ResolvedRenderGeometry{}, full).has_value());
 }
 
+TEST(ViewportCoverageMapping, OrientedPhotoUvMapsThroughTheOrientedReferenceSpace) {
+  const auto oriented = [](FrameOrientation orientation, float render_scale) {
+    ImageGeometryParams image;
+    image.orientation = orientation;
+    ResolutionRequest resolution;
+    resolution.render_scale = render_scale;
+    return ResolveRenderGeometry(MakeSourceGeometry(kAnalysis, kAnalysis), image, {}, resolution,
+                                 SamplingFootprint{});
+  };
+  const auto photo = oriented(FrameOrientation::Rotate90Clockwise, 1.0f);
+  ASSERT_EQ(photo.render_extent, (Extent2D{kAnalysis.height, kAnalysis.width}));
+
+  // The same orientation at another render scale: identity.
+  const auto half =
+      MapPhotoUvToCoverageUv(photo, oriented(FrameOrientation::Rotate90Clockwise, 0.5f));
+  ASSERT_TRUE(half.has_value());
+  EXPECT_NEAR(half->u_row[0], 1.0f, 1e-5f);
+  EXPECT_NEAR(half->u_row[1], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->u_row[2], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[0], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[1], 1.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[2], 0.0f, 1e-5f);
+
+  // An upright coverage frame: the top-left photo corner is the bottom-left source corner, and
+  // the photo u axis runs up the source.
+  const auto upright = MapPhotoUvToCoverageUv(photo, oriented(FrameOrientation::Identity, 1.0f));
+  ASSERT_TRUE(upright.has_value());
+  EXPECT_NEAR(upright->u_row[0], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->u_row[1], 1.0f, 1e-5f);
+  EXPECT_NEAR(upright->u_row[2], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[0], -1.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[1], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[2], 1.0f, 1e-5f);
+}
+
 TEST_F(ViewportCoverageCompositeTest, CandidateAndCommittedCoverageUseSameComposite) {
   const auto                 pixels = MakeCandidatePixels(0);
   const auto                 asset  = WholeImageAsset(pixels);
