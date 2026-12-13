@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string_view>
 
+#include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/adjustment_transfer_apply_coordinator.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
@@ -240,6 +241,7 @@ TEST_F(LibraryStackActionsTest, CoverMarksAndAlbumLinkUseOnlyExplicitTargets) {
   EXPECT_EQ(rows[1].color_labels_, 0);
   EXPECT_EQ(rows[2].color_labels_, 0);
   ASSERT_NE(host->folders()->CreateFolderIn(0, "Selected cover"), 0);
+  ASSERT_TRUE(WaitForFolderTree(*host->folders()));
   const auto folder = FindFolderId(host->folders()->Folders(), "Selected cover");
   ASSERT_NE(folder, 0);
   const auto linked = host->images()->AddImagesToFolder(targets, folder);

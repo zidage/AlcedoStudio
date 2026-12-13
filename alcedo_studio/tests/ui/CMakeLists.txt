@@ -629,6 +629,7 @@ add_executable(ProjectStackSaveDialogTest
     ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp)
 target_include_directories(ProjectStackSaveDialogTest
     PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_compile_definitions(ProjectStackSaveDialogTest PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}")
 target_link_libraries(ProjectStackSaveDialogTest PRIVATE AppTheme GTest::gtest
     Qt6::Core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickEffects Qt6::Widgets)
 alcedo_ui_gtest_discover_tests(ProjectStackSaveDialogTest TEST_PREFIX "ProjectStackSaveDialogTest.")
