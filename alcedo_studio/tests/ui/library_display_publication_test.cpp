@@ -1,6 +1,5 @@
 // Copyright 2026 Alcedo Studio contributors
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #include <gtest/gtest.h>
 
 #include <QAbstractItemModelTester>
@@ -166,18 +165,19 @@ TEST_F(LibraryDisplayPublicationTests, PublicationObserversSeeOneCompletePhotoAn
 }
 
 TEST_F(LibraryDisplayPublicationTests,
-       TemporaryCoverChangeKeepsFragmentIdentityWithoutSelectingTheNewCover) {
+       FilterKeepsStackIdentityAndDeselectsTheHiddenCover) {
   auto*       library  = host->library();
   const auto  identity = host->library_display()->ItemAt(0)->identity;
   const auto* saved    = library->FindAlbumItem(files[0]);
   ASSERT_NE(saved, nullptr);
   library->selection()->SetImageSelected(files[0], saved->image_id, saved->file_name, false, true);
+  ASSERT_TRUE(library->selection()->IsSelected(files[0]));
   host->stats()->ToggleStatsFilter("date", "2026-06-09");
   ASSERT_TRUE(Settle());
   EXPECT_EQ(DisplayIds(), (std::vector{files[1]}));
   EXPECT_EQ(host->library_display()->ItemAt(0)->identity, identity);
   EXPECT_TRUE(host->library_display()->ItemAt(0)->temporary_cover);
-  EXPECT_TRUE(library->selection()->IsSelected(files[0]));
+  EXPECT_FALSE(library->selection()->IsSelected(files[0]));
   EXPECT_FALSE(library->selection()->IsSelected(files[1]));
 }
 

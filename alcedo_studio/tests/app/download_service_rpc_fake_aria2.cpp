@@ -1,5 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
+//  SPDX-License-Identifier: Apache-2.0
 
 // A stand-in for aria2c that answers the JSON-RPC calls of DownloadService over HTTP on
 // --rpc-listen-port. aria2.addUri copies the file at <ALCEDO_FAKE_ARIA2_SOURCE_DIR>/<URL path>

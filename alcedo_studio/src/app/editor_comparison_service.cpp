@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_comparison_service.hpp"
 
@@ -9,13 +8,7 @@
 namespace alcedo {
 
 EditorComparisonService::EditorComparisonService(Dependencies dependencies)
-    : dependencies_(std::move(dependencies)) {}
-
-EditorComparisonService::~EditorComparisonService() {
-  if (activity_ && activity_->job_id != 0 && dependencies_.images) {
-    dependencies_.images->CancelImages(activity_->job_id);
-  }
-}
+    : dependencies_(dependencies) {}
 
 void EditorComparisonService::Open(std::uint64_t operation_id, ImageTarget target,
                                    std::shared_ptr<const PipelineGraphSnapshot> captured_current,
@@ -26,7 +19,7 @@ void EditorComparisonService::Open(std::uint64_t operation_id, ImageTarget targe
   activity.captured_current = std::move(captured_current);
   activity.kind             = kind;
   activity_                 = std::move(activity);
-  RenderSelectedPair();
+  BuildSelectedPair();
 }
 
 auto EditorComparisonService::SelectSources(EditorComparisonKind kind, const EditorComparisonSource& a,
@@ -36,7 +29,7 @@ auto EditorComparisonService::SelectSources(EditorComparisonKind kind, const Edi
     if (error != nullptr) *error = "No comparison is open";
     return false;
   }
-  if (Rendering()) {
+  if (rendering()) {
     if (error != nullptr) *error = "Wait until the comparison images are rendered";
     return false;
   }
@@ -45,10 +38,10 @@ auto EditorComparisonService::SelectSources(EditorComparisonKind kind, const Edi
   activity_->a               = a;
   activity_->b               = b;
   if (sources_changed) {
-    RenderSelectedPair();
+    BuildSelectedPair();
     return true;
   }
-  // A kind-only change keeps the pair and its images.
+  // A kind-only change keeps the pair and its status.
   std::scoped_lock lock(publish_mutex_);
   published_.kind = kind;
   return true;
@@ -59,11 +52,11 @@ auto EditorComparisonService::Retry(std::string* error) -> bool {
     if (error != nullptr) *error = "No comparison is open";
     return false;
   }
-  if (Rendering()) {
+  if (rendering()) {
     if (error != nullptr) *error = "Wait until the comparison images are rendered";
     return false;
   }
-  RenderSelectedPair();
+  BuildSelectedPair();
   return true;
 }
 
@@ -71,33 +64,59 @@ auto EditorComparisonService::Close() -> bool {
   if (!activity_) {
     return false;
   }
-  const auto job_id = activity_->job_id;
   activity_.reset();
-  if (job_id != 0 && dependencies_.images) {
-    dependencies_.images->CancelImages(job_id);
-  }
-  Publish(EditorComparisonStatus::Inactive, 0, {});
+  Publish(EditorComparisonStatus::Inactive, {});
   return true;
 }
 
-void EditorComparisonService::HandleImagesFinished(std::uint64_t           job_id,
-                                                   EditorImageRenderResult result) {
-  if (!activity_ || job_id == 0 || activity_->job_id != job_id) {
-    // The comparison closed, or its selection changed, after this job was accepted.
-    return;
+auto EditorComparisonService::HandleFrameResult(std::uint64_t pair_id, EditorRenderResultKind kind,
+                                                FrameRole          frame_role,
+                                                const std::string& message) -> bool {
+  if (!activity_ || pair_id == 0 || activity_->pair_id != pair_id || !rendering()) {
+    // The comparison closed, its selection changed, or the pair is shown already.
+    return false;
   }
-  activity_->job_id = 0;
-  if (result.status == EditorImageRenderStatus::Completed && result.images.size() == 2) {
-    Publish(EditorComparisonStatus::Ready, job_id, {}, std::move(result.images));
-    return;
+  switch (kind) {
+    case EditorRenderResultKind::FrameReady:
+      if (frame_role == FrameRole::DetailPatch) {
+        return false;
+      }
+      Publish(EditorComparisonStatus::Ready, {});
+      return true;
+    case EditorRenderResultKind::Failed:
+      Publish(EditorComparisonStatus::Failed,
+              message.empty() ? std::string("Rendering the comparison images failed") : message);
+      return true;
+    case EditorRenderResultKind::Cancelled:
+      Publish(EditorComparisonStatus::Failed,
+              message.empty() ? std::string("Rendering the comparison images was cancelled")
+                              : message);
+      return true;
+    case EditorRenderResultKind::RequestAccepted:
+    case EditorRenderResultKind::RenderStarted:
+    case EditorRenderResultKind::Replaced:
+    case EditorRenderResultKind::Reused:
+    case EditorRenderResultKind::PresentationSuspended:
+      // A replaced frame has a newer frame of the same pair behind it, and a suspended viewport
+      // renders the pair again when it is shown.
+      return false;
   }
-  std::string reason = result.message;
-  if (reason.empty()) {
-    reason = result.status == EditorImageRenderStatus::Cancelled
-                 ? "Rendering the comparison images was cancelled"
-                 : "Rendering the comparison images failed";
+  return false;
+}
+
+auto EditorComparisonService::selected_pair() const -> const EditorComparisonInputPair* {
+  if (!activity_ || !activity_->pair.has_value()) {
+    return nullptr;
   }
-  Publish(EditorComparisonStatus::Failed, 0, std::move(reason));
+  return &*activity_->pair;
+}
+
+auto EditorComparisonService::pair_id() const -> std::uint64_t {
+  return activity_ ? activity_->pair_id : 0;
+}
+
+auto EditorComparisonService::rendering() const -> bool {
+  return activity_ && activity_->status == EditorComparisonStatus::Rendering;
 }
 
 auto EditorComparisonService::state() const -> EditorComparisonState {
@@ -105,19 +124,12 @@ auto EditorComparisonService::state() const -> EditorComparisonState {
   return published_;
 }
 
-auto EditorComparisonService::TakeImages(std::uint64_t pair_id) -> std::vector<RenderedPipelineImage> {
-  std::scoped_lock lock(publish_mutex_);
-  if (pair_id == 0 || published_.pair_id != pair_id ||
-      published_.status != EditorComparisonStatus::Ready) {
-    return {};
-  }
-  return std::exchange(ready_images_, {});
-}
-
-void EditorComparisonService::RenderSelectedPair() {
+void EditorComparisonService::BuildSelectedPair() {
   auto& activity = *activity_;
+  activity.pair.reset();
+  activity.pair_id = 0;
   if (dependencies_.history == nullptr) {
-    Publish(EditorComparisonStatus::Failed, 0, "The image history is not available");
+    Publish(EditorComparisonStatus::Failed, "The image history is not available");
     return;
   }
   EditorComparisonInputPair pair;
@@ -125,71 +137,30 @@ void EditorComparisonService::RenderSelectedPair() {
   if (!dependencies_.history->BuildComparisonInputs(
           activity.target.guard, activity.captured_current, activity.a, activity.b,
           EditorComparisonDevelopSettings::CurrentSensor, &pair, &error)) {
-    Publish(EditorComparisonStatus::Failed, 0,
+    Publish(EditorComparisonStatus::Failed,
             error.empty() ? "The comparison images could not be prepared" : std::move(error));
     return;
   }
-  if (!dependencies_.images) {
-    Publish(EditorComparisonStatus::Failed, 0, "Comparison rendering is not available");
-    return;
-  }
-
-  EditorImageRenderRequest request;
-  request.element_id            = activity.target.element_id;
-  request.image_id              = activity.target.image_id;
-  request.image_load_request_id = activity.target.image_load_request;
-  request.snapshots             = {pair.a.snapshot, pair.b.snapshot};
-  // The completion runs on the render worker; it only moves the result to the owner thread,
-  // where HandleImagesFinished compares the job id with the selected pair. The worker can finish
-  // before ScheduleImages returns here, so the job id is read on the owner thread, after this
-  // function stored it.
-  auto job_cell                 = std::make_shared<std::uint64_t>(0);
-  auto post                     = dependencies_.post_to_owner;
-  const auto job_id             = dependencies_.images->ScheduleImages(
-      std::move(request),
-      [this, post, job_cell](EditorImageRenderResult result) {
-        if (!post) {
-          return;
-        }
-        post([this, job_cell, result = std::move(result)]() mutable {
-          HandleImagesFinished(*job_cell, std::move(result));
-        });
-      },
-      &error);
-  if (job_id == 0) {
-    Publish(EditorComparisonStatus::Failed, 0,
-            error.empty() ? "The comparison images could not be scheduled" : std::move(error));
-    return;
-  }
-  *job_cell       = job_id;
-  activity.job_id = job_id;
-  // A new selection clears the previous pair from display until both new images exist.
-  Publish(EditorComparisonStatus::Rendering, job_id, {});
+  activity.pair    = std::move(pair);
+  activity.pair_id = ++last_pair_id_;
+  // A new selection hides the previous pair until both new documents are presented.
+  Publish(EditorComparisonStatus::Rendering, {});
 }
 
-void EditorComparisonService::Publish(EditorComparisonStatus status, std::uint64_t pair_id,
-                                      std::string error, std::vector<RenderedPipelineImage> images) {
+void EditorComparisonService::Publish(EditorComparisonStatus status, std::string error) {
   EditorComparisonState next;
-  next.status  = status;
-  next.pair_id = pair_id;
-  next.error   = std::move(error);
+  next.status = status;
+  next.error  = std::move(error);
   if (activity_) {
+    activity_->status = status;
     next.kind         = activity_->kind;
     next.a            = activity_->a;
     next.b            = activity_->b;
     next.operation_id = activity_->operation_id;
+    next.pair_id      = activity_->pair_id;
   }
-  std::vector<RenderedPipelineImage> released;
-  {
-    std::scoped_lock lock(publish_mutex_);
-    published_ = std::move(next);
-    released   = std::exchange(ready_images_, std::move(images));
-  }
-  // Pixels of a replaced or closed pair are released outside the lock.
-}
-
-auto EditorComparisonService::Rendering() const -> bool {
-  return activity_ && activity_->job_id != 0;
+  std::scoped_lock lock(publish_mutex_);
+  published_ = std::move(next);
 }
 
 }  // namespace alcedo

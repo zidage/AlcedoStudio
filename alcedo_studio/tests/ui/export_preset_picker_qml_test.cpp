@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // ExportPresetPicker.qml with the presets of ExportRecipeBuilder: the preset that matches the
 // panel options, applying a preset, and saving and deleting a user preset.

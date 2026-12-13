@@ -1,5 +1,5 @@
 // Copyright 2026 Alcedo Studio contributors
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0
 #include <gtest/gtest.h>
 
 #include <QObject>
@@ -8,7 +8,6 @@
 #include <QQmlEngine>
 #include <QQuickStyle>
 #include <QUrl>
-#include <filesystem>
 #include <memory>
 
 #include "ui/alcedo_main/app_theme.hpp"
@@ -19,9 +18,9 @@ TEST(ProjectStackSaveDialogTest, PendingStackSaveShowsRetryDiagnosticAndWholePro
   QQmlEngine engine;
   engine.addImportPath(QStringLiteral(ALCEDO_QT_QML_IMPORT_PATH));
   engine.rootContext()->setContextProperty(QStringLiteral("appTheme"), &AppTheme::Instance());
-  const auto    path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-                       "src/ui/alcedo_main/qml/EditorCloseConfirmDialog.qml";
-  QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromStdWString(path.wstring())));
+  const auto url = QUrl::fromLocalFile(
+      QStringLiteral(ALCEDO_TEST_SRC_DIR "/ui/alcedo_main/qml/EditorCloseConfirmDialog.qml"));
+  QQmlComponent component(&engine, url);
   std::unique_ptr<QObject> dialog(component.createWithInitialProperties(
       {{"pendingStackSave", true}, {"stackSaveError", QStringLiteral("Package disk is full")}}));
   ASSERT_TRUE(dialog) << component.errorString().toStdString();

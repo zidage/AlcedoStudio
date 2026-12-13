@@ -3,12 +3,13 @@ set -euo pipefail
 
 install_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/install"
 bundle_name="AlcedoStudio"
-skip_metal_assets=0
+skip_vulkan_assets=0
 require_film_print_resources=0
 
 usage() {
   cat <<USAGE
-Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-metal-asset-check] [--require-film-print-resources]
+Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-vulkan-asset-check]
+          [--require-film-print-resources]
 
 Verify that the macOS .app install tree contains the payload needed on a clean user Mac.
 USAGE
@@ -24,8 +25,8 @@ while [[ $# -gt 0 ]]; do
       bundle_name="$2"
       shift 2
       ;;
-    --skip-metal-asset-check)
-      skip_metal_assets=1
+    --skip-vulkan-asset-check)
+      skip_vulkan_assets=1
       shift
       ;;
     --require-film-print-resources)
@@ -160,17 +161,35 @@ done
 assert_min_size "${macos_dir}/config/models/bayer.safetensors" 10240
 assert_min_size "${macos_dir}/config/models/xtrans.safetensors" 10240
 
-if [[ "$skip_metal_assets" -eq 0 ]]; then
-  metal_dir="${resources_dir}/metallib"
-  assert_dir "$metal_dir"
-  # The legacy fused edit pipeline metallib is archived (G10.10) and must not be packaged.
-  if [[ -e "${metal_dir}/fused_pipeline.metallib" ]]; then
-    fail "legacy fused pipeline metallib is packaged: ${metal_dir}/fused_pipeline.metallib"
-  fi
-  # The build targets own the inventory and hashes. Load each installed library
-  # and create every compute pipeline before accepting the bundle.
+# Vulkan is the only backend (#1408). The Metal compute backend is archived (#1416), so the bundle
+# holds no metallib.
+metallib_files="$(find "$app_dir" -name '*.metallib' -print)"
+if [[ -e "${resources_dir}/metallib" || -n "$metallib_files" ]]; then
+  fail "Metal compute files are in the bundle: ${resources_dir}/metallib ${metallib_files}"
+fi
+# The OpenCL backend is archived (#1414): no OpenCL program source and no OpenCL library.
+opencl_files="$(find "$app_dir" \( -name '*.cl' -o -iname 'libOpenCL*' -o -iname '*opencl*.dylib' \) -print)"
+if [[ -e "${macos_dir}/opencl" || -n "$opencl_files" ]]; then
+  fail "OpenCL files are in the bundle: ${macos_dir}/opencl ${opencl_files}"
+fi
+
+if [[ "$skip_vulkan_assets" -eq 0 ]]; then
+  # Vulkan through MoltenVK (#1036, VK24): the package ships MoltenVK and no Vulkan loader, and
+  # the kernel folder sits next to the executable. Create every compute pipeline from the
+  # packaged folder; a build computer also has the build folder, so the output must name it.
+  vulkan_dir="${macos_dir}/vulkan"
+  assert_file "${frameworks_dir}/libMoltenVK.dylib"
+  assert_file "${vulkan_dir}/runtime-assets.sha256"
+  compgen -G "${vulkan_dir}/*.spv" >/dev/null || fail "no Vulkan kernel module in ${vulkan_dir}"
+  compgen -G "${vulkan_dir}/*.kernels" >/dev/null || fail "no Vulkan kernel list in ${vulkan_dir}"
   assert_executable "${macos_dir}/alcedo-gpu-check"
-  PATH=/usr/bin:/bin:/usr/sbin:/sbin "${macos_dir}/alcedo-gpu-check" --metal
+  vulkan_output="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin "${macos_dir}/alcedo-gpu-check" --vulkan 2>&1)" ||
+    fail "installed Vulkan kernel check failed: ${vulkan_output}"
+  vulkan_dir_physical="$(cd "$vulkan_dir" && pwd -P)"
+  if ! grep -qF "kernels=${vulkan_dir_physical}" <<<"$vulkan_output"; then
+    fail "installed Vulkan kernel check did not use the packaged kernel folder: ${vulkan_output}"
+  fi
+  grep -E 'Vulkan device=|gpu.kernels.ok' <<<"$vulkan_output" || true
 fi
 
 # A run from the build tree writes the sidecar log next to alcedo_mind; logs must not be packaged.
@@ -208,6 +227,7 @@ fi
 
 bad_deps=()
 missing_deps=()
+retired_backend_deps=()
 
 has_swift_rpath() {
   otool -l "$1" 2>/dev/null | grep -q 'path /usr/lib/swift (offset'
@@ -220,6 +240,15 @@ verify_dep() {
     return
   fi
   case "$dep" in
+    /System/Library/Frameworks/OpenCL.framework/*)
+      # The OpenCL backend is archived (#1414): no file of Alcedo links OpenCL. The OpenCV core
+      # library of Homebrew links the system framework for its own OpenCL module, which is not a
+      # part of the archived backend.
+      if [[ "$(basename "$owner")" != libopencv_core.* ]]; then
+        retired_backend_deps+=("${owner} -> ${dep}")
+      fi
+      return
+      ;;
     /System/Library/*|/usr/lib/*)
       return
       ;;
@@ -264,6 +293,12 @@ for file in "${macho_files[@]}"; do
   done < <(otool -L "$file" 2>/dev/null | awk 'NR > 1 {print $1}')
 done
 
+if [[ "${#retired_backend_deps[@]}" -gt 0 ]]; then
+  printf '[alcedo] files of the bundle link the archived OpenCL backend:\n' >&2
+  printf '  %s\n' "${retired_backend_deps[@]}" >&2
+  exit 1
+fi
+
 if [[ "${#bad_deps[@]}" -gt 0 ]]; then
   printf '[alcedo] dependencies outside the bundle/system roots:\n' >&2
   printf '  %s\n' "${bad_deps[@]}" >&2
@@ -304,6 +339,20 @@ assert_file_contains \
 assert_file_contains \
   "${resources_dir}/third_party_licenses/QuickQanava-bezier-LICENSE.txt" \
   "Permission is hereby granted"
+
+assert_file_contains "${resources_dir}/NOTICE" "Tabler Icons"
+assert_file_contains "${resources_dir}/THIRD_PARTY_NOTICE.txt" "Tabler Icons"
+assert_file_contains "${resources_dir}/THIRD_PARTY_NOTICE.txt" "third_party_licenses/Tabler-Icons-LICENSE.txt"
+assert_file_contains "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" "MIT License"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  "Copyright (c) 2020-2026 Pawe"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  "The above copyright notice and this permission notice shall be included"
+assert_file_contains \
+  "${resources_dir}/third_party_licenses/Tabler-Icons-LICENSE.txt" \
+  'THE SOFTWARE IS PROVIDED "AS IS"'
 
 qml_probe_out="$(mktemp "${TMPDIR:-/tmp}/alcedo_qml_import.XXXXXX")"
 if ! "$main_exe" --verify-qml-imports >"$qml_probe_out" 2>&1; then

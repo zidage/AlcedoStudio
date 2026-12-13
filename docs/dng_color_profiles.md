@@ -130,7 +130,8 @@ OpenCL, and Metal.
 `BindDcpCameraProfile` resolves a stored reference through the library in every document build
 (editor, thumbnail, export, comparison, and analysis renders). A reference that the library cannot
 resolve stays unbound, and its render fails with `ColorTransformError::UnboundCameraProfileFile`
-and the message `camera profile "<name>" for "<camera>" is not in the DCP folder`. The project
+and the message `Develop color transform failed (unbound_camera_profile_file): camera profile
+"<name>" for "<camera>" is not in the DCP folder` (the marker gives the error record of #1299). The project
 still opens, the combo shows the stored name in the warning color, and the user can select another
 entry. When the library file of the identity has another fingerprint, the library file renders and
 the reference takes its fingerprint.
@@ -147,7 +148,7 @@ section 11, #911). Its symbols:
   below raw white), then `1 - (1 - k)^2 / (v + 1 - 2k)` for an input `v`. It has slope 1 at the
   knee and stays below 1, so raw white maps to 0.75 and each further stop halves the distance to
   the curve's white.
-- `N_m^-1` is the inverse neutral response of DRT method `m` (ACES 2.0 or OpenDRT) at its
+- `N_m^-1` is the inverse neutral response of DRT method `m` (ALDRT or ACES 2.0) at its
   default parameters on a 100-nit SDR reference display.
 
 The target output of the RGB curve is `y_t(x) = ACEScc(N_m^-1(C(H(v(x) * 2^-E_a))))`: through the
@@ -161,13 +162,13 @@ did (study section 11).
 In the editor, the switch **Tone Curve** under the Camera Profile combo sets the Develop key
 `camera_profile_file.profile_tone` (true by default; the key is written only as `false`). The RGB
 curve follows the profile curve while the reference is bound, its profile has the curve, the
-switch is on, and the DRT method is ACES 2.0 or OpenDRT:
+switch is on, and the DRT method is ALDRT or ACES 2.0:
 
 - An entry (a profile selection, the switch turned on, or a change from Film Print) writes the
   fitted points into the RGB curve, and saturation 1.0 of Color Grade 1 while it still holds the
   RAW import default 1.3, in the same Undo step. A document imported before the Film-like curve
   (#891) holds contrast 15 instead, and the entry writes contrast 0. Exposure stays.
-- A change of profile or of method (ACES 2.0 and OpenDRT have different fits) moves an RGB curve
+- A change of profile or of method (ALDRT and ACES 2.0 have different fits) moves an RGB curve
   that still has the earlier fitted points.
 - An exit (the switch turned off, the default entry, or Film Print) puts the RAW import curve back
   on such a curve: Film-like, or the identity on Film Print.

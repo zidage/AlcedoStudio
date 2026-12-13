@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Tone Curve TC4 (issue #889): view transform, layer geometry, hit test, input routing, and
 // painting of the reusable plot pane.
@@ -19,6 +18,7 @@
 #include <QSignalSpy>
 #include <QString>
 #include <QTest>
+#include <QVariantMap>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -34,6 +34,7 @@
 #include "ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_pane.hpp"
 #include "ui/alcedo_main/plot_pane/plot_polyline_layer.hpp"
+#include "ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_view_transform.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
@@ -917,6 +918,54 @@ TEST_F(PlotPanePaintTest, TwoPanesInOneWindowKeepTheirOwnViews) {
   EXPECT_NEAR(second->zoom(), 2.0, 1e-9);
   ExpectNear(pane_->mapFromData({0.2, 0.2}), {54.0, 146.0}, 1e-9);
   delete second;
+}
+
+// Color probe (#1388): where a sample sits on the curves.
+
+TEST(PlotProbeLayerTest, LineValueInterpolatesBetweenPointsAndHoldsTheEnds) {
+  const QList<QPointF> line = {{0.0, 0.1}, {0.5, 0.3}, {1.0, 0.9}};
+  EXPECT_NEAR(plot_probe::LineValueAt(line, 0.25), 0.2, kTolerance);
+  EXPECT_NEAR(plot_probe::LineValueAt(line, 0.75), 0.6, kTolerance);
+  EXPECT_NEAR(plot_probe::LineValueAt(line, 0.5), 0.3, kTolerance);
+  EXPECT_NEAR(plot_probe::LineValueAt(line, -0.2), 0.1, kTolerance);
+  EXPECT_NEAR(plot_probe::LineValueAt(line, 1.4), 0.9, kTolerance);
+  EXPECT_NEAR(plot_probe::LineValueAt({}, 0.4), 0.4, kTolerance);
+}
+
+TEST(PlotProbeLayerTest, ChannelCurveTakesTheOutputOfTheRgbCurve) {
+  // RGB: y = x / 2; red: y = 1 - x.
+  const QList<QPointF> rgb = {{0.0, 0.0}, {1.0, 0.5}};
+  const QList<QPointF> red = {{0.0, 1.0}, {1.0, 0.0}};
+  ExpectNear(plot_probe::CurvePoint(0.6, 0, rgb, red), {0.6, 0.3});
+  // On the red curve the input is the RGB output 0.3, and its output 0.7.
+  ExpectNear(plot_probe::CurvePoint(0.6, 1, rgb, red), {0.3, 0.7});
+  EXPECT_EQ(plot_probe::ShownChannels(0), (std::vector<int>{0, 1, 2}));
+  EXPECT_EQ(plot_probe::ShownChannels(2), (std::vector<int>{1}));
+}
+
+TEST(PlotProbeLayerTest, PinsCarryTheirNumberAndSamplesWithoutCurveInputsDrawNothing) {
+  PlotProbeLayer    layer;
+  PlotLayerGeometry geometry;
+  const auto        view  = UnitTransform();
+  const auto        entry = [](int number, bool valid) {
+    return QVariantMap{{QStringLiteral("number"), number},    {QStringLiteral("live"), number == 0},
+                              {QStringLiteral("curveValid"), valid}, {QStringLiteral("curveRed"), 0.6},
+                              {QStringLiteral("curveGreen"), 0.5},   {QStringLiteral("curveBlue"), 0.4}};
+  };
+  layer.set_samples({entry(2, false), entry(0, false)});
+  layer.Build(view, geometry);
+  EXPECT_TRUE(geometry.triangles.empty());
+  EXPECT_TRUE(geometry.labels.empty());
+
+  layer.set_samples({entry(2, true), entry(0, true)});
+  layer.Build(view, geometry);
+  EXPECT_FALSE(geometry.triangles.empty());
+  ASSERT_EQ(geometry.labels.size(), 1U);
+  EXPECT_EQ(geometry.labels.front().text, QStringLiteral("2"));
+  // The badge sits beside the highest dot: red 0.6 on the identity curve.
+  const QPointF red = view.ToItem({0.6, 0.6});
+  // The layer reads the inputs as float.
+  ExpectNear(geometry.labels.front().anchor, red + QPointF(-12.0, -10.0), 1e-4);
 }
 
 }  // namespace

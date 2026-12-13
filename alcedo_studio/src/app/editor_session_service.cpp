@@ -1,11 +1,11 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_session_service.hpp"
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <exception>
 #include <iterator>
 #include <memory>
@@ -87,9 +87,7 @@ EditorSessionService::EditorSessionService(Dependencies dependencies)
       edit_(EditorSessionEditController::Dependencies{dependencies_.history}),
       navigation_(lifecycle_, save_service_, render_, dependencies_.checkpoint_store.get(),
                   dependencies_.history.get(), &navigation_state_),
-      comparison_(EditorComparisonService::Dependencies{
-          dependencies_.history.get(), dependencies_.images,
-          [this](std::function<void()> task) { PostOwnerTask(std::move(task)); }}),
+      comparison_(EditorComparisonService::Dependencies{dependencies_.history.get()}),
       coverage_preview_(dependencies_.mask_coverage,
                         [this](std::function<void()> task) { PostOwnerTask(std::move(task)); }) {
   // Session mutations must run on the command-queue owner thread, not on the
@@ -308,8 +306,10 @@ void EditorSessionService::HandleRenderEvent(const EditorRenderEvent& event) {
     PublishRenderProgressIfChanged();
     return;
   }
-  if (event.kind == EditorRenderEventKind::AiDenoiseErrorChanged) {
-    // No session result: the controller reads ai_denoise_error() at the change notification.
+  if (event.kind == EditorRenderEventKind::AiDenoiseErrorChanged ||
+      event.kind == EditorRenderEventKind::RenderErrorChanged) {
+    // No session result: the controller reads ai_denoise_error() and render_error() at the
+    // change notification.
     if (publication_depth_ != 0) {
       publication_dirty_ = true;
     } else {
@@ -357,6 +357,7 @@ void EditorSessionService::HandleRenderEvent(const EditorRenderEvent& event) {
       break;
     case EditorRenderEventKind::BusyChanged:
     case EditorRenderEventKind::AiDenoiseErrorChanged:
+    case EditorRenderEventKind::RenderErrorChanged:
       return;
   }
   result.state    = event.state;
@@ -2687,11 +2688,35 @@ auto EditorSessionService::RequestViewChange(EditorRenderReason                 
       return RequestViewChange(queued.view_reason, queued.view_region);
     });
   }
+  return RouteViewChangeOnOwner(reason, std::move(region), std::nullopt);
+}
+
+auto EditorSessionService::RequestComparisonViewChange(
+    EditorRenderReason reason, std::optional<ViewportRenderRegion> region,
+    std::optional<ViewportRenderRegion> comparison_region) -> EditorSessionResult {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind                   = EditorSessionCommandKind::RequestViewChange;
+    command.view_reason            = reason;
+    command.view_region            = std::move(region);
+    command.comparison_view_region = std::move(comparison_region);
+    return SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
+      return RequestComparisonViewChange(queued.view_reason, queued.view_region,
+                                         queued.comparison_view_region);
+    });
+  }
+  return RouteViewChangeOnOwner(reason, std::move(region), std::move(comparison_region));
+}
+
+auto EditorSessionService::RouteViewChangeOnOwner(
+    EditorRenderReason reason, std::optional<ViewportRenderRegion> region,
+    std::optional<ViewportRenderRegion> comparison_region) -> EditorSessionResult {
   EditorRenderCommand command;
-  command.operation_id     = current_operation_id_;
-  command.reason           = reason;
-  command.view_region      = std::move(region);
-  const auto view_identity = lifecycle_.identity();
+  command.operation_id           = current_operation_id_;
+  command.reason                 = reason;
+  command.view_region            = std::move(region);
+  command.comparison_view_region = std::move(comparison_region);
+  const auto view_identity       = lifecycle_.identity();
   const auto view_state    = lifecycle_.state();
   const auto load_request  = lifecycle_.active_image_load_request();
   const auto event = render_.RouteViewChange(command, view_identity, load_request, view_state);
@@ -2752,10 +2777,12 @@ auto EditorSessionService::OpenComparison(EditorComparisonKind kind) -> EditorSe
   AcquireLease(EditorOperationLeaseKind::Comparison, current_operation_id_, identity.element_id,
                identity.image_id, load_request, "Close the comparison first");
   comparison_active_.store(true, std::memory_order_release);
+  const auto previous_pair_id = comparison_.pair_id();
   comparison_.Open(current_operation_id_,
                    EditorComparisonService::ImageTarget{identity.element_id, identity.image_id,
                                                         load_request, lifecycle_.history_guard()},
                    std::move(captured), kind);
+  RouteComparisonPair(previous_pair_id);
   EditorSessionResult result;
   result.kind     = EditorSessionResultKind::Accepted;
   result.state    = lifecycle_.state();
@@ -2778,9 +2805,11 @@ auto EditorSessionService::SelectComparisonSources(EditorComparisonKind kind, Ed
     });
   }
   std::string error;
+  const auto  previous_pair_id = comparison_.pair_id();
   if (!comparison_.SelectSources(kind, a, b, &error)) {
     return Reject(std::move(error));
   }
+  RouteComparisonPair(previous_pair_id);
   EditorSessionResult result;
   result.kind     = EditorSessionResultKind::Accepted;
   result.state    = lifecycle_.state();
@@ -2797,9 +2826,11 @@ auto EditorSessionService::RetryComparison() -> EditorSessionResult {
                          [this](const EditorSessionCommand&) { return RetryComparison(); });
   }
   std::string error;
+  const auto  previous_pair_id = comparison_.pair_id();
   if (!comparison_.Retry(&error)) {
     return Reject(std::move(error));
   }
+  RouteComparisonPair(previous_pair_id);
   EditorSessionResult result;
   result.kind     = EditorSessionResultKind::Accepted;
   result.state    = lifecycle_.state();
@@ -3196,6 +3227,8 @@ auto EditorSessionService::CloseComparisonOnOwner(bool refresh_current_view,
   const bool was_open = comparison_.Close();
   ReleaseLeasesByKind(EditorOperationLeaseKind::Comparison);
   comparison_active_.store(false, std::memory_order_release);
+  // Frames routed from now on render the working document into the editor target again.
+  render_.ClearComparisonDocuments();
   if (!was_open) {
     return false;
   }
@@ -3210,6 +3243,42 @@ auto EditorSessionService::CloseComparisonOnOwner(bool refresh_current_view,
                                   lifecycle_.active_image_load_request(), lifecycle_.state());
   }
   return true;
+}
+
+void EditorSessionService::RouteComparisonPair(std::uint64_t previous_pair_id) {
+  const auto* pair = comparison_.selected_pair();
+  if (pair == nullptr) {
+    // The build failed: no pair is shown, and frames render the working document again.
+    render_.ClearComparisonDocuments();
+    return;
+  }
+  const auto pair_id = comparison_.pair_id();
+  if (pair_id == previous_pair_id || !comparison_.rendering()) {
+    return;
+  }
+  // Every frame from now on renders the new pair into photo slots A and B (#1326 step 3).
+  render_.SetComparisonDocuments(pair_id, pair->a.snapshot, pair->b.snapshot);
+  EditorRenderCommand command;
+  command.operation_id = current_operation_id_;
+  command.reason       = EditorRenderReason::ComparisonSourcesChanged;
+  const auto event     = render_.RouteViewChange(
+      command, lifecycle_.identity(), lifecycle_.active_image_load_request(), lifecycle_.state());
+  if (event.kind == EditorRenderEventKind::RenderRejected) {
+    (void)comparison_.HandleFrameResult(
+        pair_id, EditorRenderResultKind::Failed, FrameRole::QualityBase,
+        event.message.empty() ? std::string("The comparison render was refused") : event.message);
+  }
+}
+
+void EditorSessionService::NoteComparisonFrameResult(const EditorRenderResult& render_result) {
+  const auto& frame = render_result.intent.comparison_frame;
+  if (!frame) {
+    return;
+  }
+  if (comparison_.HandleFrameResult(frame->pair_id, render_result.kind,
+                                    render_result.intent.frame_role, render_result.message)) {
+    publication_dirty_ = true;
+  }
 }
 
 auto EditorSessionService::OpenAiMaskEdit(const NodeId& grade_id, std::optional<MaskId> mask_id,
@@ -3689,6 +3758,77 @@ auto EditorSessionService::HideCurveInputHistogram() -> EditorSessionResult {
   return result;
 }
 
+auto IEditorSessionBackend::SolveDevelopWhiteBalanceForCameraNeutral(
+    const std::array<double, 3>& camera_rgb, std::string* error) const
+    -> std::optional<WhiteBalanceTemperatureTint> {
+  const auto fail = [error](std::string_view text) -> std::optional<WhiteBalanceTemperatureTint> {
+    if (error != nullptr) {
+      *error = std::string(text);
+    }
+    return std::nullopt;
+  };
+  const auto  document = pipeline_document();
+  const auto* develop  = document != nullptr ? document->Develop() : nullptr;
+  if (develop == nullptr) {
+    return fail("The RAW white balance solve requires an open photograph");
+  }
+  const auto& payload = develop->Params().Params();
+  if (payload.input.has_value()) {
+    return fail(kRasterRawWhiteBalanceError);
+  }
+  auto white = alcedo::SolveDevelopWhiteBalanceForCameraNeutral(payload, camera_rgb);
+  if (!white.has_value()) {
+    return fail("No white balance makes the sample neutral");
+  }
+  return white;
+}
+
+auto EditorSessionService::SamplePipelinePoint(PipelineSampleStage stage, const NodeId& grade_id,
+                                               float u, float v,
+                                               std::shared_ptr<IPipelinePointSampleSink> sink)
+    -> EditorSessionResult {
+  if (sink == nullptr) {
+    return Reject("The pipeline point sample requires a receiver");
+  }
+  const auto in_frame = [](float position) {
+    return std::isfinite(position) && position >= 0.0F && position <= 1.0F;
+  };
+  if (!in_frame(u) || !in_frame(v)) {
+    return Reject("The pipeline point sample requires a point inside the photograph");
+  }
+  if (PipelineSampleStageNamesGrade(stage) == grade_id.Empty()) {
+    return Reject(PipelineSampleStageNamesGrade(stage)
+                      ? "The pipeline point sample of a Color Grade requires its id"
+                      : "The camera RGB point sample takes no Color Grade");
+  }
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind    = EditorSessionCommandKind::SamplePipelinePoint;
+    command.node_id = grade_id;
+    return SubmitCommand(std::move(command), [this, stage, u, v, sink = std::move(sink)](
+                                                 const EditorSessionCommand& queued) {
+      return SamplePipelinePoint(stage, queued.node_id, u, v, sink);
+    });
+  }
+  if (lifecycle_.state() != EditorSessionState::Interactive || !lifecycle_.has_image()) {
+    return Reject("The pipeline point sample requires an open photograph");
+  }
+  render_.SetPipelinePointSampleRequest(
+      std::make_shared<PipelinePointSampleDelivery>(stage, grade_id, u, v, std::move(sink)));
+  // One Quality render of the whole frame samples the point.
+  EditorRenderCommand command;
+  command.operation_id = current_operation_id_;
+  command.reason       = EditorRenderReason::PipelinePointSampleRequested;
+  (void)render_.RouteViewChange(command, lifecycle_.identity(),
+                                lifecycle_.active_image_load_request(), lifecycle_.state());
+  EditorSessionResult result;
+  result.kind     = EditorSessionResultKind::Accepted;
+  result.state    = lifecycle_.state();
+  result.identity = lifecycle_.identity();
+  result.message  = "Pipeline point sample requested";
+  return result;
+}
+
 auto EditorSessionService::RetryMaskCoveragePreview(EditorMaskCoverageCompletion on_complete)
     -> EditorSessionResult {
   if (!on_complete) {
@@ -3847,6 +3987,7 @@ void EditorSessionService::NotifyRenderResult(const EditorRenderResult& render_r
     BeginPublication();
     render_.NotifyRenderResult(completion.render_result, lifecycle_.identity(),
                                lifecycle_.active_image_load_request(), lifecycle_.state());
+    NoteComparisonFrameResult(completion.render_result);
     const auto kind        = completion.render_result.kind;
     const bool frame_ready = kind == EditorRenderResultKind::FrameReady;
     const bool deferred    = kind == EditorRenderResultKind::PresentationSuspended;

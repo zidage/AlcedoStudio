@@ -1,12 +1,10 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -183,7 +181,6 @@ class FilterServiceTests : public ::testing::Test {
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";

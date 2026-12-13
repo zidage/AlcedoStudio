@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "edit/runtime/adjustment_runtime.hpp"
 
@@ -13,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "edit/geometry/render_geometry_resolver.hpp"
@@ -252,16 +252,17 @@ TEST(GpuDagAdjustmentRuntime, PackedGradeParamsMatchOwnerFieldsWithoutFullDtoCop
   hls.ApplyUpdate(hls_update);
   const auto packed_hls = MakeGradeRuntimeParams(hls, AdjustmentBehavior::Hls);
   EXPECT_EQ(packed_hls.count, 8U);
-  EXPECT_FLOAT_EQ(packed_hls.values[0], 0.0f);
-  EXPECT_FLOAT_EQ(packed_hls.values[7], 315.0f);
+  // A new HLS packs the named band centers.
+  EXPECT_FLOAT_EQ(packed_hls.values[0], kHlsNamedBandHues[0]);
+  EXPECT_FLOAT_EQ(packed_hls.values[7], kHlsNamedBandHues[7]);
   EXPECT_FLOAT_EQ(packed_hls.values[8], 0.1f);
   EXPECT_FLOAT_EQ(packed_hls.values[9], 0.2f);
   EXPECT_FLOAT_EQ(packed_hls.values[10], 0.3f);
   EXPECT_FLOAT_EQ(packed_hls.values[29], -0.2f);
   EXPECT_FLOAT_EQ(packed_hls.values[30], 0.4f);
   EXPECT_FLOAT_EQ(packed_hls.values[31], -0.1f);
-  EXPECT_FLOAT_EQ(packed_hls.values[32], 45.0f);
-  EXPECT_FLOAT_EQ(packed_hls.values[39], 45.0f);
+  EXPECT_FLOAT_EQ(packed_hls.values[32], kHlsNamedBandWidths[0]);
+  EXPECT_FLOAT_EQ(packed_hls.values[39], kHlsNamedBandWidths[7]);
 
   ColorWheelModel         wheel;
   ColorWheelUpdate        wheel_update;
@@ -308,6 +309,24 @@ TEST(GpuDagAdjustmentRuntime, PackedGradeParamsMatchOwnerFieldsWithoutFullDtoCop
   EXPECT_FLOAT_EQ(MakeGradeRuntimeParams(lmt, AdjustmentBehavior::Lmt).values[0], 0.0f);
 
   EXPECT_EQ(OperatorModelFullDtoCopyCount::Peek(), 0);
+}
+
+TEST(GpuDagAdjustmentRuntime, PackedHlsCentersEqualStoredHueBins) {
+  // The kernel reads the band centers and widths from the packed values: a named HLS and a stored
+  // HLS of the layout before EY4 (#1460) pack their own stored values.
+  for (const auto& [centers, widths] : {std::pair{kHlsNamedBandHues, kHlsNamedBandWidths},
+                                        std::pair{kHlsUniformBandHues, kHlsUniformBandWidths}}) {
+    HlsModel  hls;
+    HlsUpdate update;
+    update.hue_bins      = centers;
+    update.h_range_table = widths;
+    hls.ApplyUpdate(update);
+    const auto packed = MakeGradeRuntimeParams(hls, AdjustmentBehavior::Hls);
+    for (std::size_t i = 0; i < centers.size(); ++i) {
+      EXPECT_FLOAT_EQ(packed.values[i], centers[i]) << i;
+      EXPECT_FLOAT_EQ(packed.values[32 + i], widths[i]) << i;
+    }
+  }
 }
 
 TEST(GpuDagAdjustmentRuntime, CurvePackingCarriesAllSixteenPointsAndRejectsSeventeen) {

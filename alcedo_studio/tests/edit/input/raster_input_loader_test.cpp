@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Content classification, the raster decoder, and the raster develop pass list
 // (raster_image_input_plan.md, sections 6.1 and 6.2). Fixtures come from

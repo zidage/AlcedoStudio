@@ -17,6 +17,10 @@ On macOS, export uses a CoreGraphics named color space only when its primaries, 
 - `rec2020_pq.icc`: generated with LittleCMS 2.
 - `rec2020_hlg.icc`: generated with LittleCMS 2.
 
+## Profiles built at export time
+
+Each encoding space is valid with each EOTF (ALDRT plan, section 2.4). A pair with no file above (and no CoreGraphics named color space on macOS) embeds a profile that `ExportIccProfileResolver::BuildDisplayIccProfile` writes with LittleCMS: ICC v4.4, class `mntr`, the primaries and the D65 white of the space, and the decode curve of the EOTF (parametric for the power curves and sRGB, 4096 entries for ST 2084 and HLG; the HLG curve includes the 1.2 system gamma of the 1000-nit reference display). ST 2084 and HLG profiles also have the `cicp` tag. The SDR base image of an Ultra HDR export always carries the built profile of its space with the sRGB curve, because libultrahdr reads the gamut from the colorants and does not recognize the colorants of `upstream_displayp3_compat_v4.icc`.
+
 ## Upstream reference downloads
 
 - `upstream_displayp3_compat_v4.icc`: downloaded from `https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DisplayP3Compat-v4.icc`

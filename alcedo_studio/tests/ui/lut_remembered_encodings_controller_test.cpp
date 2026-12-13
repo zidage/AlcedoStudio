@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Remembered LUT encodings in the Editor (lut_color_encoding_plan.md, Phase L5): the "remember"
 // checkbox writes the library only, a checked combo selection updates its side of the pair, a

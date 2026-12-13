@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Construction of the spectral tables of the film model (alcedo-film-lab, ROADMAP U68). This is a
 // copy of the lab library, and it adds TableBandIntegral. The Film Print DRT Plan records the lab

@@ -1,11 +1,12 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #include "image/dng_color_profile_import.hpp"
 
 #include <cmath>
 #include <limits>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -13,20 +14,30 @@
 
 namespace alcedo {
 namespace {
-auto Find(const Exiv2::ExifData& exif, std::uint16_t tag) -> const Exiv2::Exifdatum* {
-  for (const auto& datum : exif) {
-    if (datum.groupName() == "Image" && datum.tag() == tag) return &datum;
+auto Find(const ExifData& exif, std::uint16_t tag) -> const ExifEntry* {
+  return exif.Find(ExifIfd::Ifd0, tag);
+}
+/// Value @p index of @p entry at float precision: a rational is the float quotient of its float
+/// numerator and denominator (0 when the denominator is 0). Stored profile fingerprints hash
+/// values read this way.
+auto ReadFloat(const ExifEntry& entry, std::size_t index) -> double {
+  if (const auto rational = entry.Rational(index);
+      rational.has_value() && (entry.Type() == 5 || entry.Type() == 10)) {
+    if (rational->second == 0) return 0.0;
+    return static_cast<float>(rational->first) / static_cast<float>(rational->second);
   }
-  return nullptr;
+  const auto value = entry.Number(index);
+  if (!value.has_value()) throw std::runtime_error("DNG profile: a tag value is not a number");
+  return static_cast<float>(*value);
 }
 template <typename T, std::size_t N>
-auto ReadArray(const Exiv2::ExifData& exif, std::uint16_t tag, std::array<T, N>& out) -> bool {
-  const auto* datum = Find(exif, tag);
-  if (!datum) return false;
-  if (datum->count() != N)
+auto ReadArray(const ExifData& exif, std::uint16_t tag, std::array<T, N>& out) -> bool {
+  const auto* entry = Find(exif, tag);
+  if (!entry) return false;
+  if (entry->Count() != N)
     throw std::runtime_error("DNG profile: invalid array length for tag " + std::to_string(tag));
   for (std::size_t i = 0; i < N; ++i) {
-    const double value = datum->toFloat(i);
+    const double value = ReadFloat(*entry, i);
     if (!std::isfinite(value)) throw std::runtime_error("DNG profile: non-finite array entry");
     if constexpr (std::is_integral_v<T>) {
       if (value < 0 || value > std::numeric_limits<T>::max() || value != std::floor(value)) {
@@ -37,35 +48,21 @@ auto ReadArray(const Exiv2::ExifData& exif, std::uint16_t tag, std::array<T, N>&
   }
   return true;
 }
-auto ReadString(const Exiv2::ExifData& exif, std::uint16_t tag) -> std::string {
-  const auto* datum = Find(exif, tag);
-  return datum ? datum->toString() : std::string{};
-}
-/// Text of an ASCII or BYTE tag (DNG permits both for the signatures), up to the first NUL.
-auto ReadText(const Exiv2::ExifData& exif, std::uint16_t tag) -> std::string {
-  const auto* datum = Find(exif, tag);
-  if (!datum) return {};
-  std::string text;
-  if (datum->typeId() == Exiv2::unsignedByte || datum->typeId() == Exiv2::undefined) {
-    for (std::size_t i = 0; i < datum->count(); ++i) {
-      const auto byte = datum->toInt64(i);
-      if (byte == 0) break;
-      text.push_back(static_cast<char>(byte));
-    }
-  } else {
-    text = datum->toString();
-  }
-  if (const auto end = text.find('\0'); end != std::string::npos) text.resize(end);
-  return text;
+/// Text of an ASCII or BYTE tag (DNG permits both for the names and signatures), up to the first
+/// NUL.
+auto ReadText(const ExifData& exif, std::uint16_t tag) -> std::string {
+  const auto* entry = Find(exif, tag);
+  return entry ? entry->Text() : std::string{};
 }
 /// A 3x3 matrix tag with nine finite entries; any other value counts as absent.
-auto ReadMatrixIfValid(const Exiv2::ExifData& exif, std::uint16_t tag, std::array<double, 9>& out)
+auto ReadMatrixIfValid(const ExifData& exif, std::uint16_t tag, std::array<double, 9>& out)
     -> bool {
-  const auto* datum = Find(exif, tag);
-  if (!datum || datum->count() != out.size()) return false;
+  const auto* entry = Find(exif, tag);
+  if (!entry || entry->Count() != out.size()) return false;
   std::array<double, 9> matrix{};
   for (std::size_t i = 0; i < matrix.size(); ++i) {
-    matrix[i] = datum->toFloat(i);
+    if (!entry->Number(i).has_value()) return false;
+    matrix[i] = ReadFloat(*entry, i);
     if (!std::isfinite(matrix[i])) return false;
   }
   out = matrix;
@@ -73,7 +70,7 @@ auto ReadMatrixIfValid(const Exiv2::ExifData& exif, std::uint16_t tag, std::arra
 }
 /// CameraCalibration tags as the file stores them. Malformed matrices count as absent, as in the
 /// Adobe DNG SDK, so a source whose signature never matches still imports.
-auto ReadSourceCalibration(const Exiv2::ExifData& exif) -> DngSourceCalibration {
+auto ReadSourceCalibration(const ExifData& exif) -> DngSourceCalibration {
   DngSourceCalibration calibration;
   calibration.signature = ReadText(exif, 50931);
   const bool first      = ReadMatrixIfValid(exif, 50723, calibration.camera_calibration_1);
@@ -82,20 +79,20 @@ auto ReadSourceCalibration(const Exiv2::ExifData& exif) -> DngSourceCalibration 
   if (second && !first) calibration.camera_calibration_1 = calibration.camera_calibration_2;
   return calibration;
 }
-auto ReadScalar(const Exiv2::ExifData& exif, std::uint16_t tag, double absent) -> double {
-  const auto* datum = Find(exif, tag);
-  if (!datum) return absent;
-  if (datum->count() != 1)
+auto ReadScalar(const ExifData& exif, std::uint16_t tag, double absent) -> double {
+  const auto* entry = Find(exif, tag);
+  if (!entry) return absent;
+  if (entry->Count() != 1)
     throw std::runtime_error("DNG profile: invalid scalar tag " + std::to_string(tag));
-  return datum->toFloat();
+  return ReadFloat(*entry, 0);
 }
-auto ReadMap(const Exiv2::ExifData& exif, std::uint16_t dims_tag, std::uint16_t data_tag,
+auto ReadMap(const ExifData& exif, std::uint16_t dims_tag, std::uint16_t data_tag,
              std::uint16_t encoding_tag) -> DngHueSatMap {
   DngHueSatMap map;
-  const auto*  datum = Find(exif, data_tag);
-  if (!datum) return map;
+  const auto*  data_entry = Find(exif, data_tag);
+  if (!data_entry) return map;
   const auto* dimensions = Find(exif, dims_tag);
-  if (dimensions && dimensions->count() == 2) {
+  if (dimensions && dimensions->Count() == 2) {
     std::array<std::uint32_t, 2> hs;
     ReadArray(exif, dims_tag, hs);
     map.divisions = {hs[0], hs[1], 1};
@@ -105,11 +102,13 @@ auto ReadMap(const Exiv2::ExifData& exif, std::uint16_t dims_tag, std::uint16_t 
   const double encoding = ReadScalar(exif, encoding_tag, 0);
   if (encoding != 0 && encoding != 1)
     throw std::runtime_error("DNG profile: unsupported table encoding");
-  if (datum->count() > kMaxDngTableFloats) {
+  if (data_entry->Count() > kMaxDngTableFloats) {
     throw std::runtime_error("DNG profile: table dimensions disagree with data count");
   }
-  std::vector<float> data(datum->count());
-  for (std::size_t i = 0; i < data.size(); ++i) data[i] = datum->toFloat(i);
+  std::vector<float> data(data_entry->Count());
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    data[i] = static_cast<float>(ReadFloat(*data_entry, i));
+  }
   return MakeDngHueSatMap(map.divisions, static_cast<std::uint32_t>(encoding), data);
 }
 }  // namespace
@@ -151,14 +150,14 @@ auto MakeDngHueSatMap(const std::array<std::uint32_t, 3>& divisions, std::uint32
   return map;
 }
 
-auto ReadDngColorProfile(const Exiv2::ExifData& exif) -> DngColorProfilePtr {
+auto ReadDngColorProfile(const ExifData& exif) -> DngColorProfilePtr {
   DngColorProfile profile;
   if ((Find(exif, 50937) && !Find(exif, 50938)) || (Find(exif, 50981) && !Find(exif, 50982))) {
     throw std::runtime_error("DNG profile: table data is missing");
   }
-  profile.name = ReadString(exif, 50936);
+  profile.name = ReadText(exif, 50936);
   ReadArray(exif, 50727, profile.analog_balance);
-  if (CameraCalibrationSignaturesMatch(ReadString(exif, 50931), ReadString(exif, 50932))) {
+  if (CameraCalibrationSignaturesMatch(ReadText(exif, 50931), ReadText(exif, 50932))) {
     const bool first  = ReadArray(exif, 50723, profile.camera_calibration_1);
     const bool second = ReadArray(exif, 50724, profile.camera_calibration_2);
     if (first && !second) profile.camera_calibration_2 = profile.camera_calibration_1;

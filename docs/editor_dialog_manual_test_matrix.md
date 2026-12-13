@@ -61,13 +61,12 @@ Expected global behavior:
 
 | Test | Steps | Expected result |
 | --- | --- | --- |
-| ODT method switch | Toggle between ACES and OpenDRT methods. | Method card styling and method-specific controls update. `ODT` commits once. |
+| ODT method switch | Toggle between the ALDRT and ACES 2.0 methods. | Method card styling and method-specific controls update. `ODT` commits once. |
 | Encoding space | Change encoding color space. | EOTF choices are sanitized to supported options. Viewer display encoding syncs. |
 | Encoding EOTF | Change EOTF. | `ODT` params update and viewer display encoding syncs. |
 | Peak luminance | Change peak luminance and release. | `ODT` commits once. |
 | ACES limiting space | Change ACES limiting space. | `ODT` commits once and reload keeps the selection. |
-| OpenDRT presets | Change OpenDRT look and tonescale presets. | Preset controls update without corrupting detail values. |
-| OpenDRT details | Edit a detail slider/spin box. | Preset is marked custom and `ODT` commits once on release/final change. |
+| ALDRT sliders | Drag one of the 7 ALDRT sliders and release. | The viewer shows the value during the drag. One history row with the label of the slider commits on release. |
 
 ## Geometry Panel
 

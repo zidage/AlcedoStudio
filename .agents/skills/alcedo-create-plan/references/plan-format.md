@@ -123,7 +123,8 @@ For each proposed API, give:
 - whether the operation changes state.
 
 Do not prescribe a forward declaration to reduce includes. The implementation
-must include the defining header unless `AGENTS.md` permits an exception.
+must include the defining header unless `docs/dev/code_style.md` permits an
+exception.
 
 ## 8. Phase summary
 

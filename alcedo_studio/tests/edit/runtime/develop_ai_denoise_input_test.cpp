@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise input of the Develop passes without a GPU: the loader factory, the pass list,
 // the content keys, and the input check (ai_denoise_integration_plan.md, DN5).
@@ -168,7 +167,7 @@ TEST(DevelopAiDenoiseInputTest, DenoisedInputCompilesTheRgbUploadWithHighlightRe
   EXPECT_EQ(plan.source.kind, DevelopInputKind::DenoisedRgb);
   EXPECT_EQ(plan.source.develop_output_extent, (Extent2D{40, 56}));
 
-  // The demosaic method resolves to Legacy, so no demosaic model runs.
+  // The demosaic method of an RGB input is Legacy (no demosaic), so no demosaic model runs.
   auto payload            = document.Develop()->Params().Params();
   payload.demosaic_method = "neural_engine";
   EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, denoised.CompileSource()),

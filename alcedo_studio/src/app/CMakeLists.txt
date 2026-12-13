@@ -171,7 +171,7 @@ def_library(LutPackageService
         "${ALCEDO_APP_ROOT}/lut_package_service.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/lut_package_service.hpp"
     PUBLIC_DEPS LutLibraryService LutPackageManifest PackageArchiveDownload SignedFeedFetch
-        DownloadService Qt6::Core Qt6::Network
+        DownloadService ErrorRecord Qt6::Core Qt6::Network
 )
 target_compile_definitions(LutPackageService PRIVATE
     ALCEDO_LUT_PACKAGE_FEED_URL="${ALCEDO_LUT_PACKAGE_FEED_URL}"
@@ -204,7 +204,7 @@ def_library(AiModelPackageService
         "${ALCEDO_APP_ROOT}/ai_model_package_service.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/ai_model_package_service.hpp"
     PUBLIC_DEPS AiModelPackageInstall AiModelPackageManifest PackageArchiveDownload
-        SignedFeedFetch Qt6::Core Qt6::Network
+        SignedFeedFetch ErrorRecord Qt6::Core Qt6::Network
     PRIVATE_DEPS PackageArchive
 )
 target_compile_definitions(AiModelPackageService PRIVATE
@@ -592,17 +592,8 @@ def_library(EditorSessionRenderController
     SOURCES
         "${ALCEDO_APP_ROOT}/editor_session_render_controller.cpp"
         "${ALCEDO_INCLUDE_ROOT}/app/editor_session_render_controller.hpp"
-    PUBLIC_DEPS xxHash JSON ${ALCEDO_OPENCV_CORE_DEPS}
+    PUBLIC_DEPS xxHash JSON ${ALCEDO_OPENCV_CORE_DEPS} ErrorRecord
 )
-
-# Session headers pull image_buffer.hpp -> metal_image.hpp under HAVE_METAL.
-# Provide metal-cpp include/link deps the same way ThreadPool does.
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(EditorComparisonService PUBLIC alcedo::metal_cpp)
-    target_link_libraries(EditorSessionCommandQueue PUBLIC alcedo::metal_cpp)
-    target_link_libraries(EditorSessionLifecycle PUBLIC alcedo::metal_cpp)
-    target_link_libraries(EditorSessionRenderController PUBLIC alcedo::metal_cpp)
-endif()
 
 def_library(EditorSessionEditController
     SOURCES
@@ -801,12 +792,6 @@ def_library(EditorSessionService
 # The session header holds the coverage preview by value.
 target_link_libraries(EditorSessionService PUBLIC EditorMaskCoveragePreview)
 
-# Facade consumers (tests/UI) include session headers that pull metal_image.hpp
-# under HAVE_METAL. Private session-controller deps do not propagate metal-cpp
-# include dirs, so expose them on the facade itself.
-if(ALCEDO_METAL_ENABLED)
-    target_link_libraries(EditorSessionService PUBLIC alcedo::metal_cpp)
-endif()
 # The pipeline port publishes previews of the editor's working document.
 target_link_libraries(EditorSessionService PUBLIC EditorWorkingDocument)
 
@@ -817,7 +802,14 @@ def_library(ImportService
     # Import creates each image's history root through InitializeImageRoot on the
     # PipelineMgmtService injected at construction; it constructs no executor.
     PUBLIC_DEPS SleeveManager ImageWriter ImagePoolService FSService PipelineMgmtService
+                ErrorRecord
     PRIVATE_DEPS AlcedoLog Qt6::Core SourceFileUtils
+)
+
+def_library(ProjectMaintenanceService
+    SOURCES "${ALCEDO_APP_ROOT}/project_maintenance_service.cpp"
+            "${ALCEDO_APP_ROOT}/project_maintenance_package.cpp"
+    PUBLIC_DEPS ProjectService Storage SourceFileUtils
 )
 
 def_library(ThumbnailService
@@ -864,5 +856,5 @@ def_library(ThumbnailDiskCacheService
 
 def_library(ExportService
     SOURCES "${ALCEDO_APP_ROOT}/export_service.cpp"
-    PUBLIC_DEPS ExportRecipe ImageWriter ImageLoader ImagePoolService PipelineMgmtService PipelineScheduler ThreadPool
+    PUBLIC_DEPS ExportRecipe ImageWriter ImageLoader ImagePoolService PipelineMgmtService PipelineScheduler ThreadPool ErrorRecord
 )

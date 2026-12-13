@@ -1,11 +1,12 @@
 //  Copyright 2026 Alcedo Studio contributors
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "sleeve/photo_stack.hpp"
@@ -71,6 +72,11 @@ class PhotoStackStore {
   /// transaction; the caller must retain live File bindings until this method returns.
   static void RemoveFileMemberships(duckdb_connection&               connection,
                                     std::span<const sl_element_id_t> file_ids);
+  /// Read-only SQL projection of the stack table rows expected after removing @p file_ids.
+  /// Maintenance hashes these rows before removal. Returns no query for other tables.
+  static auto ExpectedRowsAfterFileRemoval(std::string_view                 table,
+                                           std::span<const sl_element_id_t> file_ids)
+      -> std::optional<duckorm::SqlFragment>;
 
  private:
   Database& database_;

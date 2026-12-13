@@ -1,6 +1,6 @@
 ---
 name: alcedo-msvc-cmake
-description: Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, CUDA, or scripts/msvc_env.cmd, or when an agent would otherwise run bare cmake commands in this repository.
+description: Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, or scripts/msvc_env.cmd, or when an agent would otherwise run bare cmake commands in this repository.
 ---
 
 # Alcedo Studio MSVC CMake
@@ -12,7 +12,7 @@ Use this skill for configure, build, install, and test workflows in this reposit
 - Run commands from the repository root.
 - Prefer the presets in `CMakePresets.json`: `win_debug` and `win_release`.
 - Do not invoke bare `cmake` directly for configure/build/install when `scripts/msvc_env.cmd` is available.
-- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio, MSVC, and CUDA environment variables are initialized first.
+- Use `cmd /c scripts\msvc_env.cmd ...` so Visual Studio and MSVC environment variables are initialized first.
 - Treat MSVC configure/build/test commands in this repository as long-running by default. Typical compile times can reach about 20 minutes, so use generous command timeouts instead of short defaults.
 
 ## Command Templates

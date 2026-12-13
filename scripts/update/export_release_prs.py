@@ -74,23 +74,35 @@ def infer_pr_interval(base_ref: str, head_ref: str) -> tuple[int, int] | None:
     return lower + 1, upper
 
 
-def fetch_pull_request(repository: str, number: int) -> dict[str, Any] | None:
-    result = run(
-        [
-            "gh",
-            "pr",
-            "view",
-            str(number),
-            "--repo",
-            repository,
-            "--json",
-            GH_FIELDS,
-        ],
-        check=False,
-    )
-    if result.returncode != 0:
-        return None
-    return json.loads(result.stdout)
+NOT_A_PULL_REQUEST = "Could not resolve to a PullRequest"
+FETCH_ATTEMPTS = 3
+
+
+def fetch_pull_request(repository: str, number: int) -> tuple[dict[str, Any] | None, bool]:
+    """Returns (pull request, is_pull_request).
+
+    (None, False): GitHub has no pull request with this number (an issue, or no such number).
+    (None, True): the request failed for another reason in each attempt; the number is unknown.
+    """
+    for _ in range(FETCH_ATTEMPTS):
+        result = run(
+            [
+                "gh",
+                "pr",
+                "view",
+                str(number),
+                "--repo",
+                repository,
+                "--json",
+                GH_FIELDS,
+            ],
+            check=False,
+        )
+        if result.returncode == 0:
+            return json.loads(result.stdout), True
+        if NOT_A_PULL_REQUEST in result.stderr:
+            return None, False
+    return None, True
 
 
 def pull_request_oids(pull_request: dict[str, Any]) -> set[str]:
@@ -167,18 +179,26 @@ def main() -> int:
 
     pull_requests: list[dict[str, Any]] = []
     unavailable_numbers: list[int] = []
+    not_pull_request_numbers: set[int] = set()
+    # The interval has the numbers that GitHub gave out after the previous build. A pull request
+    # that was opened before the previous build and merged after it has a smaller number, so the
+    # numbers that the commit subjects name are candidates too.
+    candidate_numbers = set(subject_numbers)
     if pr_interval is not None:
-        first_pr, last_pr = pr_interval
+        candidate_numbers.update(range(pr_interval[0], pr_interval[1] + 1))
+    if candidate_numbers:
         with ThreadPoolExecutor(max_workers=8) as executor:
             futures = {
                 executor.submit(fetch_pull_request, repository, number): number
-                for number in range(first_pr, last_pr + 1)
+                for number in sorted(candidate_numbers)
             }
             for future in as_completed(futures):
                 number = futures[future]
-                pull_request = future.result()
+                pull_request, is_pull_request = future.result()
                 if pull_request is None:
                     unavailable_numbers.append(number)
+                    if not is_pull_request:
+                        not_pull_request_numbers.add(number)
                     continue
                 if not pull_request.get("mergedAt"):
                     continue
@@ -190,7 +210,10 @@ def main() -> int:
 
     pull_requests.sort(key=lambda item: int(item["number"]))
     selected_numbers = {int(item["number"]) for item in pull_requests}
-    missing_named = sorted(subject_numbers - selected_numbers)
+    # A subject can end with an issue number, "fix(x): ... (#1232)". GitHub has no pull request
+    # with that number; the review file lists it and the export continues.
+    subject_issue_numbers = sorted(subject_numbers & not_pull_request_numbers)
+    missing_named = sorted(subject_numbers - selected_numbers - set(subject_issue_numbers))
     if missing_named:
         raise RuntimeError(
             "GitHub data did not confirm build-range PRs: "
@@ -223,6 +246,7 @@ def main() -> int:
             else None
         ),
         "unavailableCandidateNumbers": sorted(unavailable_numbers),
+        "subjectNumbersWithoutPullRequest": subject_issue_numbers,
         "commits": commits,
         "pullRequests": pull_requests,
         "reviewRequirements": [

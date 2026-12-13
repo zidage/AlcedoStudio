@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Live checks of the published LUT package feed with the production components: the HTTPS feed
 // fetch, the build's Ed25519 update key, DownloadService with aria2c, the bundled libarchive, and a

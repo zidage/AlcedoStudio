@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/library_mutation_operations.hpp"
 
@@ -122,6 +121,16 @@ auto LibraryMutationOperations::StartDeleteTargets(const QVariantList& targets) 
                        {QStringLiteral("message"), tr("No valid image was selected.")}};
   }
   return images_->StartDeleteImages(targets);
+}
+
+auto LibraryMutationOperations::StartDeleteTargetsInFolder(const QVariantList& targets,
+                                                           sl_element_id_t     folder_id)
+    -> QVariantMap {
+  if (images_ == nullptr) {
+    return QVariantMap{{QStringLiteral("started"), false},
+                       {QStringLiteral("message"), tr("No valid image was selected.")}};
+  }
+  return images_->StartDeleteImagesInFolder(targets, folder_id);
 }
 
 void LibraryMutationOperations::OnDeleteImagesFinished(const QVariantMap& result) {

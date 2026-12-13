@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Check that code outside the storage layer does not reach the project database directly.
 
 Scans the C++ and Objective-C++ sources of ``alcedo_studio/src`` outside ``storage/``,
