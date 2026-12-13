@@ -27,8 +27,13 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <optional>
+#include <span>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "../support/storage_test_access.hpp"
@@ -36,21 +41,33 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/drt_node_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
+#include "edit/graph/pipeline_document.hpp"
+#include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/edit_commit_attribution.hpp"
+#include "edit/history/edit_commit.hpp"
 #include "edit/history/mini_git_working_history.hpp"
+#include "edit/history/pipeline_document_checkpoint.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/mask/mask_asset.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
+#include "edit/pipeline/pipeline_executor.hpp"
+#include "edit/runtime/pipeline_apply_request.hpp"
 #include "image/color_label.hpp"
 #include "image/image.hpp"
+#include "image/image_buffer.hpp"
+#include "image/raster_color_description.hpp"
 #include "json.hpp"
 #include "sleeve/storage.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
+#include "support/default_document_render_backend.hpp"
 #include "support/project_compat_render.hpp"
 #include "support/storage_invariants.hpp"
+#include "support/stored_open_drt_params.hpp"
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
@@ -372,6 +389,56 @@ constexpr const char* kMountTableCountSql =
 constexpr const char* kMountedElementCountSql =
     "SELECT COUNT(*) FROM Element WHERE mount_id IS NOT NULL;";
 
+TEST(ProjectCompatibilityTest, AcceptedProjectKeepsCanonicalRootBytesAndCommitHash) {
+  const test::TestTempDirectory temp_dir;
+  TimeProvider::Refresh();
+  const auto    fixture_dir = CompatDir();
+  std::ifstream expected_input(fixture_dir / "raw_project_abdb000c8.json", std::ios::binary);
+  ASSERT_TRUE(expected_input.is_open());
+  const auto            expected   = nlohmann::json::parse(expected_input);
+  const auto            element_id = expected.at("element_id").get<sl_element_id_t>();
+
+  std::filesystem::path db_path;
+  std::filesystem::path meta_path;
+  QString               error;
+  ASSERT_TRUE(project_pack::UnpackProjectToWorkspace(
+      fixture_dir / "raw_project_abdb000c8.alcd", temp_dir.Path() / "workspace",
+      QStringLiteral("Compat"), &db_path, &meta_path, &error))
+      << error.toStdString();
+
+  constexpr const char* kRootBytesSql =
+      "SELECT serialized_pipeline_state::VARCHAR FROM PipelineRoot";
+  constexpr const char* kCommitHashesSql =
+      "SELECT string_agg(commit_hash, ',' ORDER BY commit_hash) FROM EditCommit";
+  ASSERT_EQ(QueryDatabaseFileInt64(db_path, "SELECT count(*) FROM PipelineRoot"), 1);
+  const auto root_ids      = QueryDatabaseFileText(db_path, kRootIdsSql);
+  const auto root_bytes    = QueryDatabaseFileText(db_path, kRootBytesSql);
+  const auto commit_hashes = QueryDatabaseFileText(db_path, kCommitHashesSql);
+  ASSERT_FALSE(root_ids.empty());
+  ASSERT_FALSE(root_bytes.empty());
+  ASSERT_FALSE(commit_hashes.empty());
+  ASSERT_EQ(nlohmann::json::parse(root_bytes).dump(), root_bytes);
+
+  {
+    ProjectService      project(db_path, meta_path);
+    PipelineMgmtService pipelines(project.GetStorage());
+    const auto          committed = pipelines.AcquireCommittedSnapshot(element_id);
+    ASSERT_NE(committed, nullptr);
+    EXPECT_EQ(committed->Document().ToJson(), expected.at("committed_document"));
+    project.SaveProject(meta_path);
+  }
+  {
+    ProjectService      reopened(db_path, meta_path);
+    PipelineMgmtService pipelines(reopened.GetStorage());
+    const auto          committed = pipelines.AcquireCommittedSnapshot(element_id);
+    ASSERT_NE(committed, nullptr);
+    EXPECT_EQ(committed->Document().ToJson(), expected.at("committed_document"));
+  }
+  EXPECT_EQ(QueryDatabaseFileText(db_path, kRootIdsSql), root_ids);
+  EXPECT_EQ(QueryDatabaseFileText(db_path, kRootBytesSql), root_bytes);
+  EXPECT_EQ(QueryDatabaseFileText(db_path, kCommitHashesSql), commit_hashes);
+}
+
 // #769: a 0.10.0 project opens, gains the library mark columns with empty marks, keeps its root
 // ids, stores marks, and saves as the current version (0.15.0 since #1160).
 TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds) {
@@ -555,6 +622,69 @@ TEST(ProjectCompatibilityTest, StoredOpenDrtDocumentKeepsEncodingSpaceEotfAndPea
             0u);
 #endif
 }
+
+#ifdef HAVE_VULKAN
+TEST(ProjectCompatibilityTest, StoredOpenDrtRootRendersItsCropOnVulkan) {
+  constexpr int  kWidth  = 64;
+  constexpr int  kHeight = 48;
+  const cv::Rect crop{kWidth / 4, kHeight / 4, kWidth / 2, kHeight / 2};
+  cv::Mat        raster(kHeight, kWidth, CV_8UC3);
+  for (int y = 0; y < raster.rows; ++y) {
+    auto* row = raster.ptr<cv::Vec3b>(y);
+    for (int x = 0; x < raster.cols; ++x) {
+      const auto level = static_cast<std::uint8_t>(20 + 2 * x + y);
+      row[x]           = cv::Vec3b{level, level, level};
+    }
+  }
+  std::vector<std::uint8_t> png;
+  ASSERT_TRUE(cv::imencode(".png", raster, png));
+  const auto color =
+      ResolveRasterColorDescription(std::as_bytes(std::span{png}), RasterFileKind::Png);
+  auto document = CreateDefaultRasterPipelineDocument(color);
+  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
+  document.Geometry().SetCropRect({0.25f, 0.25f, 0.5f, 0.5f});
+
+  constexpr sl_element_id_t kElementId = 1;
+  const auto                root_id    = ComputeRootId(kElementId, document, std::nullopt);
+  const auto                encoded = EncodePipelineRootState(kElementId, document, std::nullopt);
+  EXPECT_EQ(DrtParamsOf(encoded.at("pipeline_document")).at("method"), "open_drt");
+  const auto stored   = encoded.dump();
+  const auto restored = DecodePipelineRootState(nlohmann::json::parse(stored), root_id);
+  ASSERT_EQ(restored.document.Drt()->Params().Params().method, DrtMethod::Aldrt);
+  EXPECT_EQ(EncodePipelineRootState(kElementId, restored.document, std::nullopt).dump(), stored);
+
+  const auto committed = PipelineGraphSnapshot::Committed(restored.document.Freeze(), kElementId,
+                                                          PipelineLineageId::Next(), std::nullopt,
+                                                          ComputeRootChainHash(root_id));
+  const auto input     = std::make_shared<ImageBuffer>(std::move(png));
+  const auto executor  = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
+  PipelineApplyRequest request;
+  request.role                         = ExecutorRole::Batch;
+  request.decode_res                   = DecodeRes::FULL;
+  request.geometry.resolution.max_edge = 0;
+  request.geometry.resolution.quality  = RenderQuality::Export;
+  request.require_host_output          = true;
+
+  const auto cropped                   = executor->ApplyImage(*committed, input, request);
+  request.geometry.document_geometry   = DocumentGeometryUse::ReferenceSource;
+  const auto full                      = executor->ApplyImage(*committed, input, request);
+  ASSERT_NE(cropped.pixels, nullptr);
+  ASSERT_NE(full.pixels, nullptr);
+  ASSERT_TRUE(cropped.pixels->cpu_data_valid_);
+  ASSERT_TRUE(full.pixels->cpu_data_valid_);
+  const auto& cropped_pixels = cropped.pixels->GetCPUData();
+  const auto& full_pixels    = full.pixels->GetCPUData();
+  ASSERT_EQ(cropped_pixels.size(), crop.size());
+  ASSERT_EQ(full_pixels.size(), cv::Size(kWidth, kHeight));
+  ASSERT_EQ(cropped_pixels.type(), CV_32FC4);
+  ASSERT_EQ(full_pixels.type(), CV_32FC4);
+  EXPECT_TRUE(cv::checkRange(cropped_pixels, true, nullptr, 0.0, 1.001));
+  EXPECT_TRUE(cv::checkRange(full_pixels, true, nullptr, 0.0, 1.001));
+  EXPECT_LT(cropped_pixels.at<cv::Vec4f>(0, 0)[0],
+            cropped_pixels.at<cv::Vec4f>(crop.height - 1, crop.width - 1)[0]);
+  EXPECT_LE(cv::norm(cropped_pixels, full_pixels(crop), cv::NORM_INF), 1e-3);
+}
+#endif
 
 /// Element ids of the comma-separated text of kElementIdsSql.
 auto ParseElementIds(const std::string& text) -> std::vector<sl_element_id_t> {
