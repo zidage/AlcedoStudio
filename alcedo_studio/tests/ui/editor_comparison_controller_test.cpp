@@ -1,11 +1,11 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_comparison_controller_test.cpp
 /// @brief The GUI side of the editor comparison: Compare-page selection and restore in the
 ///        production EditorSessionController, and the production EditorComparisonController over
-///        a session backend that publishes comparison states and rendered pairs.
+///        a session backend that publishes comparison states, with the photo slot layout it gives
+///        a bound viewport (#1326 step 3).
 
 #include "ui/alcedo_main/album_backend/editor_comparison_controller.hpp"
 
@@ -13,28 +13,27 @@
 
 #include <QCoreApplication>
 #include <QSettings>
-#include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QWindow>
-#include <filesystem>
 #include <memory>
-#include <opencv2/core.hpp>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "app/editor_session_service.hpp"
-#include "display_destination_test_support.hpp"
-#include "editor_comparison_test_support.hpp"
 #include "type/hash_type.hpp"
-#include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
+#include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
 
 namespace alcedo::ui::test {
 namespace {
+
+using editor_rhi::ViewportSlotArrangement;
+using editor_rhi::ViewportSlotLayout;
+using editor_rhi::ViewportSlotSplit;
 
 /**
  * @brief Session backend that publishes the comparison state the test sets, as the session owner
@@ -59,6 +58,9 @@ class ComparisonSessionBackend final : public IEditorSessionBackend {
   }
   void SetPresentationSinkId(PresentationSinkId) override {}
   void SetPresentationSize(int, int) override {}
+  void SetComparisonPresentationSinkId(PresentationSinkId sink_id) override {
+    comparison_sink_id = sink_id;
+  }
   auto Open(sl_element_id_t, image_id_t) -> EditorSessionResult override { return {}; }
   auto Switch(sl_element_id_t, image_id_t) -> EditorSessionResult override { return {}; }
   auto Close(bool) -> EditorSessionResult override { return {}; }
@@ -86,18 +88,10 @@ class ComparisonSessionBackend final : public IEditorSessionBackend {
     return {};
   }
   [[nodiscard]] auto comparison_state() const -> EditorComparisonState override { return state_; }
-  auto TakeComparisonImages(std::uint64_t pair_id) -> std::vector<RenderedPipelineImage> override {
-    if (pair_id != state_.pair_id || state_.status != EditorComparisonStatus::Ready) {
-      return {};
-    }
-    ++take_count;
-    return std::exchange(ready_images_, {});
-  }
 
-  /// Publish @p state (and the Ready pair) and notify, as the owner does after a change.
-  void Publish(EditorComparisonState state, std::vector<RenderedPipelineImage> images = {}) {
-    state_        = std::move(state);
-    ready_images_ = std::move(images);
+  /// Publish @p state and notify, as the owner does after a change.
+  void Publish(EditorComparisonState state) {
+    state_ = std::move(state);
     NotifyChange();
   }
 
@@ -106,17 +100,16 @@ class ComparisonSessionBackend final : public IEditorSessionBackend {
     EditorComparisonSource a;
     EditorComparisonSource b;
   };
-  EditorHistorySnapshot                history;
-  std::vector<EditorComparisonKind>    opened_kinds;
-  std::vector<Selection>               selections;
-  std::vector<bool>                    close_refresh;
-  int                                  retry_count = 0;
-  int                                  take_count  = 0;
+  EditorHistorySnapshot             history;
+  std::vector<EditorComparisonKind> opened_kinds;
+  std::vector<Selection>            selections;
+  std::vector<bool>                 close_refresh;
+  int                               retry_count        = 0;
+  PresentationSinkId                comparison_sink_id = 0;
 
  private:
-  EditorActionAvailability           availability_{};
-  EditorComparisonState              state_{};
-  std::vector<RenderedPipelineImage> ready_images_;
+  EditorActionAvailability availability_{};
+  EditorComparisonState    state_{};
 };
 
 auto OpenState(std::uint64_t operation_id, EditorComparisonStatus status, std::uint64_t pair_id,
@@ -139,9 +132,8 @@ class EditorComparisonControllerTest : public ::testing::Test {
     QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
     QCoreApplication::setApplicationName(QStringLiteral("EditorComparisonControllerTest"));
     QSettings().remove(QStringLiteral("editor/activeAdjustmentPanel"));
-    store_      = std::make_shared<ComparisonImageStore>();
     session_    = std::make_unique<EditorSessionController>(&backend_);
-    comparison_ = std::make_unique<EditorComparisonController>(session_.get(), store_);
+    comparison_ = std::make_unique<EditorComparisonController>(session_.get());
   }
   void TearDown() override {
     comparison_.reset();
@@ -149,21 +141,7 @@ class EditorComparisonControllerTest : public ::testing::Test {
     QSettings().remove(QStringLiteral("editor/activeAdjustmentPanel"));
   }
 
-  /// A rendered pair of a 400 x 300 source, with weak references to its float buffers.
-  auto MakePair(std::vector<std::weak_ptr<ImageBuffer>>* float_buffers)
-      -> std::vector<RenderedPipelineImage> {
-    const auto geometry = ResolveComparisonGeometry({400, 300});
-    std::vector<RenderedPipelineImage> images = {
-        MakeFilledRenderedImage(geometry, cv::Scalar(0.25, 0.5, 0.75, 1.0)),
-        MakeFilledRenderedImage(geometry, cv::Scalar(0.75, 0.5, 0.25, 1.0))};
-    if (float_buffers != nullptr) {
-      for (const auto& image : images) float_buffers->push_back(image.pixels);
-    }
-    return images;
-  }
-
   ComparisonSessionBackend                    backend_;
-  std::shared_ptr<ComparisonImageStore>       store_;
   std::unique_ptr<EditorSessionController>    session_;
   std::unique_ptr<EditorComparisonController> comparison_;
 };
@@ -196,94 +174,60 @@ TEST_F(EditorComparisonControllerTest, CompareNavPageRestoresPreviousPanelAfterC
   EXPECT_EQ(session_->active_adjustment_panel(), QStringLiteral("raw"));
 }
 
-TEST_F(EditorComparisonControllerTest, RepeatedOpenSelectCloseKeepsOneExecutorAndReleasesTemporaryImages) {
-  std::vector<std::weak_ptr<ImageBuffer>> float_buffers;
-  for (std::uint64_t cycle = 1; cycle <= 3; ++cycle) {
+// #1326 step 3: the pair shows in the photo slots of the bound viewport. Slot 0 alone until the
+// first frame of the pair is presented, then the slots split as the view options say; a view
+// option changes only the layout and requests nothing from the backend.
+TEST_F(EditorComparisonControllerTest, ViewportSlotLayoutFollowsThePairStatusAndTheViewOptions) {
+  editor_rhi::EditorViewportItem viewport;
+  session_->bindPresentationViewport(&viewport);
+  EXPECT_EQ(backend_.comparison_sink_id,
+            static_cast<PresentationSinkId>(
+                reinterpret_cast<std::uintptr_t>(viewport.photoSlotFrameSink(1))))
+      << "photo slot 1 is the target of side B";
+  EXPECT_EQ(viewport.photoSlotLayout(), ViewportSlotLayout{});
+
+  for (std::uint64_t cycle = 1; cycle <= 2; ++cycle) {
     comparison_->openBeforeAfter();
     const std::uint64_t operation = 100 + cycle;
-    const std::uint64_t first     = cycle * 10;
-    backend_.Publish(OpenState(operation, EditorComparisonStatus::Rendering, first));
+    backend_.Publish(OpenState(operation, EditorComparisonStatus::Rendering, cycle * 10));
     EXPECT_EQ(comparison_->status(), QStringLiteral("loading"));
-    EXPECT_FALSE(comparison_->pair().isValid());
-    EXPECT_EQ(store_->ImageCount(), 0);
+    EXPECT_EQ(viewport.photoSlotLayout().arrangement, ViewportSlotArrangement::Single)
+        << "no slot of an unrendered pair is drawn";
 
-    backend_.Publish(OpenState(operation, EditorComparisonStatus::Ready, first),
-                     MakePair(&float_buffers));
-    ASSERT_EQ(comparison_->status(), QStringLiteral("ready")) << comparison_->error_text().toStdString();
-    EXPECT_EQ(store_->ImageCount(), 2);
-    const auto pair = comparison_->pair().toMap();
-    EXPECT_EQ(pair.value(QStringLiteral("operationId")).toULongLong(), first);
-    EXPECT_EQ(pair.value(QStringLiteral("aSource")).toString(),
-              ComparisonImageStore::MakeUrl(first, ComparisonSide::A));
-    // The float renders are released after the one SDR conversion.
-    for (const auto& buffer : float_buffers) EXPECT_TRUE(buffer.expired());
-    // Re-reading the same Ready state neither takes nor converts again.
-    backend_.Publish(OpenState(operation, EditorComparisonStatus::Ready, first));
-    EXPECT_EQ(backend_.take_count, static_cast<int>(cycle));
+    backend_.Publish(OpenState(operation, EditorComparisonStatus::Ready, cycle * 10));
+    ASSERT_EQ(comparison_->status(), QStringLiteral("ready"));
+    EXPECT_EQ(viewport.photoSlotLayout(),
+              (ViewportSlotLayout{ViewportSlotArrangement::Divider, ViewportSlotSplit::LeftRight,
+                                  0.5f, false}))
+        << "each comparison starts with a left/right divider at the midpoint";
 
-    // A new selection drops the shown pair while it renders.
+    comparison_->setDividerPosition(0.3);
+    comparison_->setOrientation(QStringLiteral("vertical"));
+    comparison_->swap();
+    EXPECT_EQ(viewport.photoSlotLayout(),
+              (ViewportSlotLayout{ViewportSlotArrangement::Divider, ViewportSlotSplit::TopBottom,
+                                  0.3f, true}));
+    comparison_->setDisplayMode(QStringLiteral("complete"));
+    EXPECT_EQ(viewport.photoSlotLayout().arrangement, ViewportSlotArrangement::SideBySide);
+
+    // A new selection hides the pair until its first frame is presented.
     comparison_->selectBSource(QStringLiteral("root"));
-    backend_.Publish(OpenState(operation, EditorComparisonStatus::Rendering, first + 1,
+    backend_.Publish(OpenState(operation, EditorComparisonStatus::Rendering, cycle * 10 + 1,
                                EditorComparisonSource::Root(), EditorComparisonSource::Root()));
-    EXPECT_EQ(store_->ImageCount(), 0);
-    EXPECT_FALSE(comparison_->pair().isValid());
+    EXPECT_EQ(viewport.photoSlotLayout().arrangement, ViewportSlotArrangement::Single);
 
     comparison_->close();
     backend_.Publish({});
     EXPECT_FALSE(comparison_->active());
-    EXPECT_EQ(store_->ImageCount(), 0);
-    EXPECT_FALSE(comparison_->pair().isValid());
+    EXPECT_EQ(viewport.photoSlotLayout(), ViewportSlotLayout{});
   }
-  // Every pair was requested from the one session backend, which renders on the editor executor.
-  EXPECT_EQ(backend_.opened_kinds.size(), 3u);
-  EXPECT_EQ(backend_.selections.size(), 3u);
-  EXPECT_EQ(backend_.close_refresh, (std::vector<bool>{true, true, true}));
-}
+  EXPECT_EQ(backend_.opened_kinds.size(), 2u);
+  EXPECT_EQ(backend_.selections.size(), 2u);
+  EXPECT_EQ(backend_.close_refresh, (std::vector<bool>{true, true}));
+  EXPECT_EQ(backend_.retry_count, 0);
 
-// Windows display ICC plan, W5: a new destination of the display window gives the shown pair new
-// URLs, and the provider converts the stored pixels; nothing renders again.
-TEST_F(EditorComparisonControllerTest, NewDisplayDestinationPublishesNewPairUrls) {
-  QWindow window;
-  window.resize(64, 48);
-  comparison_->SetDisplayWindow(&window);
-  comparison_->openBeforeAfter();
-  backend_.Publish(OpenState(201, EditorComparisonStatus::Ready, 77), MakePair(nullptr));
-  ASSERT_EQ(comparison_->status(), QStringLiteral("ready"))
-      << comparison_->error_text().toStdString();
-  const auto    before = comparison_->pair().toMap();
-
-  QTemporaryDir dir;
-  ASSERT_TRUE(dir.isValid());
-  const auto profile_path =
-      std::filesystem::path(dir.filePath(QStringLiteral("p3.icc")).toStdWString());
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
-  alcedo::test::WriteProfileFile(profile_path, p3_bytes);
-  QSignalSpy pair_changes(comparison_.get(), &EditorComparisonController::PairChanged);
-  WindowDisplayDestination::ForWindow(&window)->ApplyMonitorReading(
-      alcedo::test::MonitorWithProfile(profile_path));
-
-  EXPECT_EQ(pair_changes.count(), 1);
-  const auto after = comparison_->pair().toMap();
-  EXPECT_EQ(after.value(QStringLiteral("operationId")),
-            before.value(QStringLiteral("operationId")));
-  EXPECT_NE(after.value(QStringLiteral("aSource")), before.value(QStringLiteral("aSource")));
-  EXPECT_NE(after.value(QStringLiteral("bSource")), before.value(QStringLiteral("bSource")));
-  EXPECT_EQ(after.value(QStringLiteral("aPlacement")), before.value(QStringLiteral("aPlacement")));
-  EXPECT_EQ(backend_.take_count, 1) << "a new destination renders nothing";
-
-  ComparisonImageProvider provider(store_);
-  const QString           prefix =
-      QStringLiteral("image://%1/").arg(QLatin1String(kComparisonImageProviderId));
-  const QImage shown = provider.requestImage(
-      after.value(QStringLiteral("aSource")).toString().mid(prefix.size()), nullptr, {});
-  EXPECT_EQ(shown, alcedo::test::ExpectedDisplayImage(store_->Get(77, ComparisonSide::A),
-                                                      ViewerDisplayConfig{}, p3_bytes));
-
-  // The same monitor state again publishes nothing.
-  WindowDisplayDestination::ForWindow(&window)->ApplyMonitorReading(
-      alcedo::test::MonitorWithProfile(profile_path));
-  EXPECT_EQ(pair_changes.count(), 1);
-  comparison_->SetDisplayWindow(nullptr);
+  session_->unbindPresentationViewport();
+  EXPECT_EQ(backend_.comparison_sink_id, 0u);
 }
 
 TEST_F(EditorComparisonControllerTest, LeavingTheEditorClosesTheComparisonWithoutARefresh) {
@@ -297,39 +241,32 @@ TEST_F(EditorComparisonControllerTest, LeavingTheEditorClosesTheComparisonWithou
   EXPECT_EQ(backend_.close_refresh, (std::vector<bool>{false}));
 }
 
-TEST_F(EditorComparisonControllerTest, ConversionAndImageLoadFailuresShowTheErrorAndRetryRenders) {
+TEST_F(EditorComparisonControllerTest, RenderFailureShowsTheErrorRecordTitleAndRetryRenders) {
   backend_.Publish(OpenState(7, EditorComparisonStatus::Rendering, 1));
-  // B's pixels do not match its render extent: no side is published.
-  auto images = MakePair(nullptr);
-  images[1].pixels =
-      std::make_shared<ImageBuffer>(cv::Mat(10, 10, CV_32FC4, cv::Scalar(0.5, 0.5, 0.5, 1.0)));
-  backend_.Publish(OpenState(7, EditorComparisonStatus::Ready, 1), std::move(images));
+  // A render failure in the backend shows the title of its error record (#1304): an unknown text
+  // is a photo that cannot be rendered, a known one names its condition.
+  backend_.Publish([] {
+    auto state  = OpenState(7, EditorComparisonStatus::Failed, 1);
+    state.error = "Vulkan download failed";
+    return state;
+  }());
   EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));
-  EXPECT_FALSE(comparison_->error_text().isEmpty());
-  EXPECT_EQ(store_->ImageCount(), 0);
-  EXPECT_FALSE(comparison_->pair().isValid());
+  EXPECT_EQ(comparison_->error_text(), QStringLiteral("This photo cannot be rendered"));
+  EXPECT_EQ(comparison_->slot_layout().arrangement, ViewportSlotArrangement::Single);
+  backend_.Publish([] {
+    auto state  = OpenState(7, EditorComparisonStatus::Failed, 1);
+    state.error = "vkAllocateMemory failed: VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)";
+    return state;
+  }());
+  EXPECT_EQ(comparison_->error_text(), QStringLiteral("The GPU is out of memory"));
 
   comparison_->retry();
   EXPECT_EQ(backend_.retry_count, 1);
   backend_.Publish(OpenState(7, EditorComparisonStatus::Rendering, 2));
   EXPECT_EQ(comparison_->status(), QStringLiteral("loading"));
-  backend_.Publish(OpenState(7, EditorComparisonStatus::Ready, 2), MakePair(nullptr));
-  ASSERT_EQ(comparison_->status(), QStringLiteral("ready"));
-
-  // A QML Image that cannot load its provider image fails the pair the same way.
-  comparison_->reportImageLoadFailed(QStringLiteral("The comparison images could not be loaded."));
-  EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));
-  EXPECT_EQ(comparison_->error_text(), QStringLiteral("The comparison images could not be loaded."));
-  EXPECT_EQ(store_->ImageCount(), 0);
-
-  // A render failure in the backend shows its real error.
-  backend_.Publish([] {
-    auto state  = OpenState(7, EditorComparisonStatus::Failed, 0);
-    state.error = "CUDA download failed";
-    return state;
-  }());
-  EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));
-  EXPECT_EQ(comparison_->error_text(), QStringLiteral("CUDA download failed"));
+  EXPECT_TRUE(comparison_->error_text().isEmpty());
+  backend_.Publish(OpenState(7, EditorComparisonStatus::Ready, 2));
+  EXPECT_EQ(comparison_->status(), QStringLiteral("ready"));
 }
 
 TEST_F(EditorComparisonControllerTest, SourceChoicesComeFromTheVersionListAndMapToBackendSources) {

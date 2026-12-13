@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The AI Denoise input through the Develop passes of one backend (ai_denoise_integration_plan.md,
 // DN5). The CUDA, OpenCL, and Metal Develop tests instantiate these checks with their device.
@@ -24,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/default_document_with_method.hpp"
 #include "../graph/test_camera_profile.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 #include "decoded_rgb_test_support.hpp"
@@ -67,7 +67,7 @@ auto MakeRgbaPlane(std::uint32_t width, std::uint32_t height, Value value) -> Ho
 }
 
 inline auto DenoiseDocument(bool highlights_reconstruct) -> PipelineDocument {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   EnsureTestCameraProfile(document);
   auto& develop = document.Develop()->Params();
   develop.ApplyAiDenoiseUpdate(DevelopAiDenoise{kDenoiseTestModelVersion});
@@ -274,13 +274,13 @@ void VerifyDenoisedExpectedCropKeepsTheLevelsAndLowersTheNoiseOfTheCfaRender() {
     EXPECT_TRUE(cv::checkRange(DownloadRgb(device, output_id)));
     return DownloadRgb(device, plan.sensor_linear_output);
   };
-  auto cfa_document = CreateDefaultPipelineDocument();
+  auto cfa_document = test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
   EnsureTestCameraProfile(cfa_document);
   const cv::Mat cfa_sensor      = render(cfa, cfa_document);
   const cv::Mat denoised_sensor = render(denoised, DenoiseDocument(true));
   ASSERT_EQ(denoised_sensor.cols, kSize);
   ASSERT_EQ(denoised_sensor.rows, kSize);
-  // The RCD border: the CFA render is the denoised area without 4 px at each side.
+  // The Bayer border: the CFA render is the denoised area without 4 px at each side.
   const int border = (kSize - cfa_sensor.cols) / 2;
   ASSERT_EQ(cfa_sensor.cols, kSize - 2 * border);
   ASSERT_EQ(cfa_sensor.rows, kSize - 2 * border);

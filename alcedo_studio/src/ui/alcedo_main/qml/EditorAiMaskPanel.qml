@@ -549,7 +549,8 @@ Rectangle {
 
                 AlertBadge {
                     objectName: "editorAiMaskError"
-                    text: root.tool ? root.tool.errorText : ""
+                    text: root.tool ? String(root.tool.error.title || "") : ""
+                    detail: root.tool ? String(root.tool.error.detail || "") : ""
                 }
                 // A failed coverage display keeps the previous coverage; Retry shows it again.
                 RowLayout {
@@ -560,7 +561,8 @@ Rectangle {
                     AlertBadge {
                         id: previewErrorBadge
                         objectName: "editorAiMaskPreviewError"
-                        text: root.tool ? root.tool.previewError : ""
+                        text: root.tool ? String(root.tool.previewError.title || "") : ""
+                        detail: root.tool ? String(root.tool.previewError.detail || "") : ""
                     }
                     ToolIconButton {
                         objectName: "editorAiMaskRetry"

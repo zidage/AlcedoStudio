@@ -1,11 +1,9 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
 #include <cstddef>
-#include <exiv2/types.hpp>
 #include <filesystem>
 #include <initializer_list>
 #include <string>
@@ -14,8 +12,6 @@
 /// Value and text helpers of the metadata readers.
 namespace alcedo::metadata_detail {
 
-/// Value of an EXIF rational, or 0 when the denominator is 0.
-auto RationalToFloat(const Exiv2::Rational& value) -> float;
 auto IsFinitePositive(float value) -> bool;
 /// Text of a zero-padded C string field of at most @p max_len bytes, without trailing zero bytes
 /// and spaces.

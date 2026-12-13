@@ -670,6 +670,23 @@ Item {
         }
     }
 
+    // Rates the photo open in the editor (#1321): the stars of the filmstrip header and the editor
+    // rating shortcuts. The checks and the write are those of a star click on a Library card. The
+    // revision tells the filmstrip to read the stored rating again: a photo outside the Library
+    // list has no list row whose change would show the new rating.
+    property int editorImageRatingRevision: 0
+    function requestSetOpenEditorImageRating(rating) {
+        const session = appModules.editorSession
+        if (!session || session.hasImage !== true) {
+            return
+        }
+        root.requestSetCardImageRating({
+            elementId: Number(session.elementId || 0),
+            imageId: Number(session.imageId || 0)
+        }, rating)
+        root.editorImageRatingRevision += 1
+    }
+
     function requestSetFocusedImageRating(rating) {
         if (!root.focusedImageTarget || Number(root.focusedImageTarget.imageId) <= 0) {
             return

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Close the issues that the merged pull requests of a push to main name with a closing keyword.
 
 GitHub closes an issue from ``Closes #N`` only when the pull request merges into the default

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -65,6 +64,7 @@ struct ToneCurvePreset {
  * - The first fit of #891, before the highlight shoulder.
  * - The fit with the highlight shoulder of #899, before the shadow toe of #910.
  * - The fit with the shadow toe of #910, before the points placed by hand of #914.
+ * - The points placed by hand of #914, before the shoulder of Kodak 2383.
  *
  * The RAW import look wrote each of them as the RGB curve of Color Grade 1, and documents store
  * their points, so documents imported with an earlier look keep them. The preset menu shows them

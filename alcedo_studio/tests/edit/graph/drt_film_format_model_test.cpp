@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The film format of the DRT node (plan 'film_grain_format_and_stock_plan.md', phase G2). The key
 // `film_format` is written only when the format is not 35mm, so a document made before the field
@@ -60,6 +59,7 @@ TEST(DrtFilmFormatModel, OutputTransformJsonExcludesFilmFormat) {
   document.Drt()->Params().ApplyFilmFormat(FilmFormat::Film70mm);
   auto without = document.Drt()->Params().ToJson();
   without.erase("film_format");
+  without.erase("aldrt");  // The ALDRT values are fields of their own.
   EXPECT_EQ(document.Drt()->Params().OutputTransformJson(), without);
 }
 

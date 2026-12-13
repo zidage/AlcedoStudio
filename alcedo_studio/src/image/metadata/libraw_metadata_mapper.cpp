@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "libraw_metadata_mapper.hpp"
 
@@ -222,7 +221,7 @@ void PopulateDngMetadataHintFromOpenLibRaw(LibRaw& raw_processor, const LensIden
     }
   }
 
-  // The capture time stays the EXIF date text that Exiv2 read (EXIFToDisplayMetaData).
+  // The capture time stays the EXIF date text (DisplayMetadataFromFileMetadata).
   SetDisplayDimensionsFromLibRaw(raw_processor, display);
 }
 

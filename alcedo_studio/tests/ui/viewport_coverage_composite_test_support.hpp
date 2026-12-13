@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file viewport_coverage_composite_test_support.hpp
 /// @brief Shared fixture of the viewport composite tests (SM8.6, Mask ranges MR3): the photo path
@@ -10,6 +9,8 @@
 #pragma once
 
 #include <QColor>
+#include <QPoint>
+#include <QRect>
 #include <QSize>
 #include <algorithm>
 #include <array>
@@ -20,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,7 +151,8 @@ struct ImportedPhoto {
   FramePresentationMode       mode    = FramePresentationMode::FullFrame;
   ResolvedRenderGeometry      geometry{};
   int                         slot = -1;
-  std::shared_ptr<const void> owner{};
+  /// The native handle of the imported queue slot; the adapter learns of its release.
+  std::uintptr_t              native = 0;
 };
 
 class ViewportCompositeFixture : public CoverageChannelTest {
@@ -206,15 +209,25 @@ class ViewportCompositeFixture : public CoverageChannelTest {
                  const ViewportCompositeUniforms& uniforms,
                  ViewportCompositeOutcome* outcome = nullptr, ViewportCompositePass* pass = nullptr)
       -> std::vector<float> {
+    const QRect                           whole(QPoint(0, 0), size);
+    const ViewportCompositePass::SlotDraw slot{textures, uniforms, whole, whole};
+    return CompositeSlots(size, std::span<const ViewportCompositePass::SlotDraw>(&slot, 1), outcome,
+                          pass);
+  }
+
+  /// Draw the photo slots @p slot_draws in one render pass of @p pass (the production pass by
+  /// default) into an RGBA32F render target of @p size and read it back, top row first.
+  auto CompositeSlots(QSize size, std::span<const ViewportCompositePass::SlotDraw> slot_draws,
+                      ViewportCompositeOutcome* outcome = nullptr,
+                      ViewportCompositePass*    pass    = nullptr) -> std::vector<float> {
     auto&              target         = TargetOfSize(size);
     QRhiCommandBuffer* command_buffer = nullptr;
     if (rhi_->beginOffscreenFrame(&command_buffer) != QRhi::FrameOpSuccess) {
       ADD_FAILURE() << "beginOffscreenFrame failed";
       return {};
     }
-    const auto result =
-        (pass != nullptr ? *pass : pass_)
-            .Record(rhi_.get(), command_buffer, target.render_target, textures, uniforms);
+    const auto result = (pass != nullptr ? *pass : pass_)
+                            .Record(rhi_.get(), command_buffer, target.render_target, slot_draws);
     if (outcome != nullptr) {
       *outcome = result;
     }
@@ -264,11 +277,8 @@ class ViewportCompositeFixture : public CoverageChannelTest {
         [this] { ServicePhotoTargets(); });
   }
 
-  /// EditorViewportRenderer::fulfillTargetRequests for the photo queue (CUDA, OpenCL).
+  /// EditorViewportRenderer::fulfillTargetRequests for the photo queue.
   void ServicePhotoTargets() {
-    if (!UsesQueuedTargets()) {
-      return;
-    }
     auto&      queue = *viewport_->present_queue();
     const auto epoch = viewport_->sessionEpoch();
     const auto image = viewport_->imageIdentity();
@@ -290,7 +300,6 @@ class ViewportCompositeFixture : public CoverageChannelTest {
         continue;
       }
       DirectPresentQueue::SlotNative native;
-      native.backend           = lease->backend;
       native.handle_kind       = lease->handle_kind;
       native.writable_kind     = lease->writable_kind;
       native.native_handle     = lease->native_handle;
@@ -315,39 +324,27 @@ class ViewportCompositeFixture : public CoverageChannelTest {
   }
 
   /// Import the newest photo frame of @p role with its geometry, as
-  /// EditorViewportRenderer::consumeDirectFrames / consumeImportedGpuFrames do.
+  /// EditorViewportRenderer::consumeDirectFrames does.
   auto ImportPhoto(FrameRole role = FrameRole::InteractivePrimary) -> ImportedPhoto& {
     ImportedPhoto photo;
     const auto    epoch = viewport_->sessionEpoch();
     const auto    image = viewport_->imageIdentity();
-    if (UsesQueuedTargets()) {
-      const auto frame = viewport_->present_queue()->ConsumeNewestReady(role, epoch, image);
-      if (frame.has_value()) {
-        photo.texture =
-            rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame->slot.width, frame->slot.height), 1);
-        EXPECT_TRUE(
-            photo.texture->createFrom({static_cast<quint64>(frame->slot.native.native_handle), 0}));
-        photo.width    = frame->slot.width;
-        photo.height   = frame->slot.height;
-        photo.mode     = frame->slot.presentation_mode;
-        photo.geometry = frame->slot.geometry;
-        photo.slot     = frame->slot.index;
-      }
-    } else {
-      auto frames = viewport_->frameSink()->DrainPendingImportedFrames(epoch, image);
-      for (auto& frame : frames) {
-        if (frame.preview_metadata.frame_role != role) {
-          continue;
-        }
-        photo.texture = rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame.width, frame.height), 1);
-        EXPECT_TRUE(photo.texture->createFrom(
-            {static_cast<quint64>(frame.texture_handle), frame.native_layout}));
-        photo.width    = frame.width;
-        photo.height   = frame.height;
-        photo.mode     = frame.presentation_mode;
-        photo.geometry = frame.geometry;
-        photo.owner    = std::move(frame.owner);
-      }
+    const auto    frame = viewport_->present_queue()->ConsumeNewestReady(role, epoch, image);
+    if (frame.has_value()) {
+      // Vulkan: the import layout and the ownership acquire of the adapter (phase VK18).
+      const int layout = adapter_->ImportedNativeLayout();
+      photo.texture =
+          rhi_->newTexture(QRhiTexture::RGBA32F, QSize(frame->slot.width, frame->slot.height), 1);
+      EXPECT_TRUE(photo.texture->createFrom(
+          {static_cast<quint64>(frame->slot.native.native_handle), layout}));
+      EXPECT_TRUE(adapter_->NoteRendererImport(frame->slot.native.native_handle))
+          << adapter_->lastError();
+      photo.width    = frame->slot.width;
+      photo.height   = frame->slot.height;
+      photo.mode     = frame->slot.presentation_mode;
+      photo.geometry = frame->slot.geometry;
+      photo.slot     = frame->slot.index;
+      photo.native   = frame->slot.native.native_handle;
     }
     photos_.push_back(std::move(photo));
     return photos_.back();
@@ -358,13 +355,11 @@ class ViewportCompositeFixture : public CoverageChannelTest {
     delete photo.texture;
     photo.texture = nullptr;
     if (photo.slot >= 0) {
-      if (g_backend == EditorBackend::OpenCl) {
-        FinishOpenGlBeforeOpenClSharedTextureReuse();
-      }
+      adapter_->NoteRendererRelease(photo.native);
       viewport_->present_queue()->CompleteRendererRead(photo.slot);
-      photo.slot = -1;
+      photo.slot   = -1;
+      photo.native = 0;
     }
-    photo.owner.reset();
   }
 
   ViewportCompositePass pass_;

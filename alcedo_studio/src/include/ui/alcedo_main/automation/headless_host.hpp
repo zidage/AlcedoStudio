@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -9,22 +8,20 @@
 #include <optional>
 
 #include "edit/pipeline/pipeline_accelerator.hpp"
-#include "ui/editor_rhi/editor_backend.hpp"
+#include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 
 namespace alcedo::automation {
 
 /// Exit codes of `alcedo_main --headless`.
 enum class HeadlessHostExitCode : int {
-  Success              = 0,
-  UsageError           = 2,
+  Success          = 0,
+  UsageError       = 2,
   /// The editor backend cannot start. No other backend is tried.
-  BackendError         = 3,
+  BackendError     = 3,
   /// The project cannot be opened or created.
-  ProjectLoadError     = 4,
+  ProjectLoadError = 4,
   /// The automation server or the session file cannot start.
-  SessionError         = 5,
-  /// The Exiv2 XMP toolkit cannot be initialized.
-  MetadataLibraryError = 6,
+  SessionError     = 5,
 };
 
 /// Options of `alcedo_main --headless`.
@@ -38,9 +35,6 @@ struct HeadlessHostOptions {
   QString                                  session_name = QStringLiteral("default");
   /// `--session-dir <dir>`. Empty selects `DefaultAutomationSessionDir()`.
   QString                                  session_dir;
-  /// `--editor-backend cuda|opencl|metal`. Empty selects the saved setting, then the platform
-  /// default.
-  std::optional<editor_rhi::EditorBackend> editor_backend;
   /// `--viewport WxH`: the presentation size of the editor session.
   int                                      viewport_width  = 1920;
   int                                      viewport_height = 1080;
@@ -48,16 +42,15 @@ struct HeadlessHostOptions {
   QString                                  settings_dir;
   /// `--log-file <path>`: the application log file.
   QString                                  log_file;
+  /// `--mount-watcher on|off`, a test entry point of the file management fuzz (#1191). With
+  /// `off` a change notification of a mount directory starts no scan; the scans of the project
+  /// open, `library.sync`, and the volume events stay (MountWatcherMode).
+  ui::MountWatcherMode                     mount_watcher = ui::MountWatcherMode::kOn;
 };
 
-/// The pipeline accelerator preference that matches @p backend.
-auto HeadlessAcceleratorPreference(editor_rhi::EditorBackend backend)
-    -> AcceleratorBackendPreference;
-
-/// Resolves and starts @p backend without a window and makes it the active editor backend.
-/// Metal also needs a Metal device. Returns the error text on failure and an empty string on
-/// success. No other backend is tried.
-auto StartHeadlessEditorBackend(editor_rhi::EditorBackend backend) -> QString;
+/// Starts the Vulkan backend without a window: the Vulkan context of the process. Returns the error
+/// text on failure and an empty string on success. No other backend is tried (#1409).
+auto StartHeadlessEditorBackend() -> QString;
 
 /// True when the command line has `--headless`.
 auto IsHeadlessHostRequested(int argc, char** argv) -> bool;

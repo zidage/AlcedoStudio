@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Storage S4 (#789): each stats dimension has one SQL definition, so the photos that a clicked
 // bucket selects are the photos that the bucket counts. The fixture holds empty, NULL, and

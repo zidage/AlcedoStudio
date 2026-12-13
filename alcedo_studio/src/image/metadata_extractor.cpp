@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "image/metadata_extractor.hpp"
 
@@ -27,8 +26,8 @@
 // src/image/metadata/: raster files (raster_metadata_reader), DNG color tags and geometry
 // (dng_color_metadata), the DNG import without unpack (dng_import_fast_path), LibRaw fields
 // (libraw_metadata_mapper, with camera_color_matrix_db), the lens name (lens_identity_resolver,
-// with nikon_lens_id_table), Exiv2 display values (exif_display_mapper) and HDR markers
-// (hdr_marker_probe).
+// with nikon_lens_id_table), EXIF and XMP display values (exif_display_mapper) and HDR markers
+// (hdr_marker_probe). ReadFileMetadata (image/file_metadata.hpp) reads the EXIF and XMP.
 
 namespace alcedo {
 namespace {
@@ -44,6 +43,7 @@ using metadata_detail::PopulateDisplayMetadataFromLibRaw;
 using metadata_detail::PopulateDngColorMetadataFromExif;
 using metadata_detail::PopulateMetadataRuntimeContext;
 using metadata_detail::PopulateStandardRating;
+using metadata_detail::ReadDngFileMetadata;
 }  // namespace
 
 auto MetadataExtractor::ClassifyRasterFile(const image_path_t& image_path)
@@ -62,76 +62,28 @@ void MetadataExtractor::PopulateRuntimeContextFromOpenLibRaw(LibRaw&            
                                  ctx);
 }
 
-auto MetadataExtractor::ExtractEXIF(const image_path_t& image_path) -> Exiv2::Image::UniquePtr {
-  Exiv2::Image::UniquePtr image = Exiv2::ImageFactory::open(image_path.string());
-  image->readMetadata();
-  return image;
-}
-
-auto MetadataExtractor::ExtractEXIFFromBuffer(const uint8_t* buffer, size_t size)
-    -> Exiv2::Image::UniquePtr {
-  if (!buffer || size == 0) {
-    throw std::runtime_error("MetadataExtractor: empty buffer");
-  }
-  Exiv2::Image::UniquePtr image =
-      Exiv2::ImageFactory::open(reinterpret_cast<const Exiv2::byte*>(buffer), size);
-  image->readMetadata();
-  return image;
-}
-
 auto MetadataExtractor::DetectHdrDisplayMetadata(const image_path_t& image_path,
-                                                 const Exiv2::Image* exif_image) -> bool {
-  return DetectHdrMetadata(image_path, exif_image);
+                                                 const FileMetadata* metadata) -> bool {
+  return DetectHdrMetadata(image_path, metadata);
 }
 
-auto MetadataExtractor::EXIFToDisplayMetaData(const Exiv2::Image::UniquePtr& exif_data)
+auto MetadataExtractor::DisplayMetadataFromFileMetadata(const FileMetadata& metadata)
     -> ExifDisplayMetaData {
   ExifDisplayMetaData display_metadata;
-  if (!exif_data) {
-    return display_metadata;
-  }
-  if (!exif_data->exifData().empty()) {
-    GetDisplayMetadataFromExif(exif_data->exifData(), display_metadata);
-  }
-  PopulateStandardRating(*exif_data, display_metadata);
+  GetDisplayMetadataFromExif(metadata.exif, display_metadata);
+  PopulateStandardRating(metadata, display_metadata);
   return display_metadata;
-}
-
-auto MetadataExtractor::BufferToDisplayMetaData(const uint8_t* buffer, size_t size)
-    -> ExifDisplayMetaData {
-  ExifDisplayMetaData display_metadata;
-  try {
-    auto exif_data = ExtractEXIFFromBuffer(buffer, size);
-    if (!exif_data) {
-      return display_metadata;
-    }
-    if (!exif_data->exifData().empty()) {
-      GetDisplayMetadataFromExif(exif_data->exifData(), display_metadata);
-    }
-    PopulateStandardRating(*exif_data, display_metadata);
-  } catch (...) {
-    return ExifDisplayMetaData{};
-  }
-  return display_metadata;
-}
-
-auto MetadataExtractor::EXIFToJSON(const Exiv2::Image::UniquePtr& exif_data) -> nlohmann::json {
-  // The full EXIF is too large, we only convert the display-friendly metadata to JSON
-  nlohmann::json exif_json;
-  auto           display_metadata = EXIFToDisplayMetaData(exif_data);
-  exif_json                       = display_metadata.ToJson();
-  return exif_json;
 }
 
 auto MetadataExtractor::ReadDngColorProfileFromSource(const image_path_t& image_path)
     -> DngColorProfilePtr {
-  auto exif = ExtractEXIF(image_path);
-  if (!exif || exif->exifData().empty()) {
+  const FileMetadata metadata = ReadDngFileMetadata(image_path);
+  if (metadata.exif.Empty()) {
     throw std::runtime_error("DNG profile: source metadata is unavailable for '" +
                              image_path.string() + "'");
   }
   RawRuntimeColorContext context;
-  PopulateDngColorMetadataFromExif(exif->exifData(), context);
+  PopulateDngColorMetadataFromExif(metadata.exif, context);
   return context.dng_profile_.Profile();
 }
 
@@ -153,7 +105,8 @@ void MetadataExtractor::ExtractEXIF_ToImage(const image_path_t& image_path, Imag
     ExtractRasterMetadata_ToImage(image_path, *raster_kind, image);
     return;
   }
-  // ExtractRawMetadata_ToImage reads RAW files with LibRaw. Exiv2 adds metadata to DNG files only.
+  // ExtractRawMetadata_ToImage reads RAW files with LibRaw. The EXIF adds metadata to DNG files
+  // only.
   if (ExtractRawMetadata_ToImage(image_path, image)) {
     if (!CategoryAllowed(allowed_categories, ImportFileCategory::Raw)) {
       exclude(ImportFileCategory::Raw);
@@ -192,17 +145,17 @@ auto MetadataExtractor::ExtractRawMetadata_ToImage(const image_path_t& image_pat
   // for the color tags, so its lens identity uses that EXIF.
   RawRuntimeColorContext ctx{};
   if (IsDngExtension(image_path)) {
-    auto exif_data = ExtractEXIF(image_path);
-    if (!exif_data || exif_data->exifData().empty()) {
+    const FileMetadata metadata = ReadDngFileMetadata(image_path);
+    if (metadata.exif.Empty()) {
       throw std::runtime_error("DNG color profile metadata could not be read");
     }
     PopulateMetadataRuntimeContext(
-        *raw_processor, LensIdentityResolver::Resolve(*raw_processor, exif_data->exifData()), ctx);
+        *raw_processor, LensIdentityResolver::Resolve(*raw_processor, metadata.exif), ctx);
     if (const auto dng_metadata = ExtractDngGeometryMetadataFromFile(image_path);
         dng_metadata.has_value()) {
       ctx.dng_warp_rectilinear_present_ = dng_metadata->warp_rectilinear.has_value();
     }
-    PopulateDngColorMetadataFromExif(exif_data->exifData(), ctx);
+    PopulateDngColorMetadataFromExif(metadata.exif, ctx);
   } else {
     PopulateMetadataRuntimeContext(*raw_processor,
                                    LensIdentityResolver::Resolve(*raw_processor, image_path), ctx);

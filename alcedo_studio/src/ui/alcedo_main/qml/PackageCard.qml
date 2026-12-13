@@ -44,7 +44,9 @@ Rectangle {
     property string progressSpeedText: ""
     property string progressEtaText: ""
 
+    // The title of the error record of the card (#1304), and its detail for the tooltip.
     property string errorText: ""
+    property string errorDetail: ""
     // Information without an error (the result of the last action, a requirement).
     property string messageText: ""
 
@@ -144,6 +146,9 @@ Rectangle {
 
         // Instantiator, not Repeater: the pills must exist under an offscreen test window too
         // (see SettingDialog.qml).
+        // The model is the count, not the list: the page builds a new list on each progress
+        // tick, and a list model would create every pill again (#1322). With the count, the
+        // pills stay and only a changed text updates.
         Flow {
             id: pillRow
             Layout.fillWidth: true
@@ -151,18 +156,19 @@ Rectangle {
             spacing: appTheme.spaceSm
 
             Instantiator {
-                model: card.pills
+                model: card.pills.length
                 onObjectAdded: function(index, object) {
                     object.parent = pillRow
                 }
                 delegate: Pill {
-                    required property var modelData
-                    text: String(modelData || "")
+                    required property int index
+                    text: String(card.pills[index] || "")
                 }
             }
         }
 
         // License names; a license with a URL (web page or installed file) opens on click.
+        // The model is the count, as for the pills above.
         Flow {
             id: licenseRow
             Layout.fillWidth: true
@@ -170,16 +176,16 @@ Rectangle {
             spacing: appTheme.spaceSm
 
             Instantiator {
-                model: card.licenses
+                model: card.licenses.length
                 onObjectAdded: function(index, object) {
                     object.parent = licenseRow
                 }
                 delegate: Pill {
                     required property int index
-                    required property var modelData
+                    readonly property var license: card.licenses[index] || ({})
                     objectName: card.namePrefix + "License" + index + ":" + card.cardKey
-                    text: String(modelData.name || "")
-                    url: String(modelData.url || "")
+                    text: String(license.name || "")
+                    url: String(license.url || "")
                     toolTip: qsTr("Open the license")
                 }
             }
@@ -193,6 +199,7 @@ Rectangle {
             objectName: card.namePrefix + "Error:" + card.cardKey
             Layout.fillWidth: true
             text: card.errorText
+            detail: card.errorDetail
         }
 
         Label {

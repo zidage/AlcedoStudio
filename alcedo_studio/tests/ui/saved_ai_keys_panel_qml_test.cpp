@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Saved AI Keys settings page and the launch reminder of issue #710. Advanced Content
 // Analysis is removed; the page lists the stored provider profiles and deletes their saved

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -245,7 +244,7 @@ TEST(GpuDagModelGraph, AddCleanColorGradeDoesNotCopyDefaultExposureOrSaturation)
   ASSERT_NE(primary_exposure, nullptr);
   ASSERT_NE(primary_saturation, nullptr);
   EXPECT_FLOAT_EQ(primary_exposure->Value(), 1.5f);
-  EXPECT_FLOAT_EQ(primary_saturation->Value(), 1.3f);
+  EXPECT_FLOAT_EQ(primary_saturation->Value(), kDefaultPipelineSaturation);
 
   const NodeId added{"grade.extra"};
   EXPECT_TRUE(AddCleanColorGrade(document, NodeId{"drt"}, added).empty());

@@ -28,7 +28,8 @@ messages, issue and pull request text, and all communication.
   | `envelope` | A wrapper or a bounding range: message envelope, performance envelope | the object or the operation: the edit batch, the request header, the payload, peak throughput | A paper envelope for mail |
 
   The full list of prohibited terms is in
-  [Naming and Terminology](AGENTS.md#naming-and-terminology) in `AGENTS.md`.
+  [Naming and terminology](docs/dev/code_style.md#naming-and-terminology) in
+  `docs/dev/code_style.md`.
 - Use the narrowest term that a human reader can understand. A replacement that is
   only another vague label does not obey this rule.
 - For technical communication, use
@@ -166,6 +167,21 @@ area it touches.
   pull request body.
 - A single pull request must not add more than 10,000 lines of diff. If your change is
   larger, split it into pull requests by module.
+
+## Licence of contributions
+
+Alcedo Studio is licensed under the Apache License, Version 2.0. A contribution that you
+submit to this repository is licensed under the same licence (section 5 of the
+[LICENSE](LICENSE)).
+
+- A new source file starts with the copyright line and the licence identifier:
+  `//  Copyright <year> <name>` and `//  SPDX-License-Identifier: Apache-2.0` (`#` in
+  Python, shell, and CMake files).
+- Do not add code from a project under the GPL or another copyleft licence. Code from a
+  permissive project keeps its notice, and its entry goes into
+  [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt).
+- `python scripts/relicense_headers.py --check` finds a file with the GPL-3.0-only header of
+  the earlier releases.
 
 ## For AI agents and LLMs
 

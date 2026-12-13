@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The photo timing tool of AI Denoise on macOS (integration plan, DN10): the time of the tile loop
 // (DenoiseBayerMosaic) with UtNet2CoreMlSession on full photos, the creation of the sessions of

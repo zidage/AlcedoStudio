@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -14,11 +13,7 @@
 
 namespace alcedo {
 
-#if defined(__CUDACC__)
-#define ALCEDO_HD __host__ __device__
-#else
 #define ALCEDO_HD
-#endif
 
 enum class RawInputKind {
   BayerRaw,

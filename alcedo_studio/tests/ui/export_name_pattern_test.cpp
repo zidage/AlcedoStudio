@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The file name pattern check of the export panel. The panel (ExportNamingEditor.qml) and the
 // export.run command use ExportRecipeBuilder, which reads the pattern with the parser of the

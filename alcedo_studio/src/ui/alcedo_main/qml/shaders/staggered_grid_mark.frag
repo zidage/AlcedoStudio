@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 //
 // StaggeredGridMark.qml: the 3 x 3 staggered grid loader drawn on one quad. A tile grows and
 // lights up as the wave passes its diagonal, top left to bottom right.

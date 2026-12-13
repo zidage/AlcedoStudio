@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -49,21 +48,6 @@ enum class MaskCoveragePublication : std::uint8_t {
   DiscardedForImageChange,
 };
 
-#ifdef HAVE_METAL
-/// A completed Metal coverage texture. @p owner keeps the MTLTexture until the renderer releases
-/// the frame.
-struct MaskCoverageMetalFrame {
-  int                         width          = 0;
-  int                         height         = 0;
-  std::uintptr_t              texture_handle = 0;
-  std::shared_ptr<const void> owner{};
-
-  explicit                    operator bool() const {
-    return width > 0 && height > 0 && texture_handle != 0 && owner != nullptr;
-  }
-};
-#endif
-
 /**
  * @brief Producer side of the dedicated coverage presentation channel of the editor viewport
  *        (SM8 C5, section 5.2).
@@ -72,9 +56,8 @@ struct MaskCoverageMetalFrame {
  * changes a photo frame, and nothing that it receives reaches scope analysis. Targets are RGBA32F;
  * the red channel holds the effective coverage, green and blue are 0, and alpha is 1.
  *
- * CUDA and OpenCL: MapCoverageTarget, a device write, UnmapCoverageTarget, PublishCoverage. On a
- * failure after a successful map, call AbandonCoverageTarget instead of PublishCoverage. Metal:
- * SubmitMetalCoverage after the command buffer completed.
+ * MapCoverageTarget, a device write, UnmapCoverageTarget, PublishCoverage. On a failure after a
+ * successful map, call AbandonCoverageTarget instead of PublishCoverage.
  *
  * Thread: the render thread of the producing device. The calls of one frame must not interleave
  * with the calls of another frame.
@@ -107,12 +90,6 @@ class IMaskCoverageSink {
    * displayed normally. @pre No target is mapped. Thread: the producing render thread.
    */
   virtual void ClearCoverage()                              = 0;
-#ifdef HAVE_METAL
-  /// Hand a completed Metal coverage texture to the render thread.
-  virtual auto SubmitMetalCoverage(const MaskCoveragePresentation& presentation,
-                                   const MaskCoverageMetalFrame&   frame)
-      -> MaskCoveragePublication = 0;
-#endif
 };
 
 }  // namespace alcedo

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Memory use of library writes (library_search_and_project_size_plan.md, Phase S6).
 // The tests read the process private bytes (Windows) around library builds through the

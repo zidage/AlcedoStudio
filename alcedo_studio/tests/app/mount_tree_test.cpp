@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Mounted Folder Plan, MF4 (#986): the sleeve operations of the mount scan. The tree of a mount
 // is read, changed, and removed through SleeveServiceImpl, then read again from the project

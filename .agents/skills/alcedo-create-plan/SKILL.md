@@ -140,7 +140,8 @@ Before implementation, the plan must tell the executor to read `AGENTS.md` and
 all applicable skills again. The repository rules can change after plan
 creation.
 
-Check new roadmap text against the prohibited terminology in `AGENTS.md`.
+Check new roadmap text against the prohibited terminology in
+`docs/dev/code_style.md`.
 Check the complete `docs/roadmap/` tree for prohibited filenames before you
 finish. Update links when you rename a file.
 

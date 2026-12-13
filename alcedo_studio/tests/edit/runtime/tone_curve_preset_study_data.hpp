@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Study data of the Tone Curve presets, written by scripts/fit_tone_curve_presets.py
 // (tone_curve_preset_study.md). Do not edit.

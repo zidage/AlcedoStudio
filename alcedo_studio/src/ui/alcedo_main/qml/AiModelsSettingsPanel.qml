@@ -443,7 +443,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: page.packagesEnabled && !page.packageService.checking
                       && page.packageService.lastError.length > 0
-                      ? qsTr("The AI model check failed: %1").arg(page.packageService.lastError) : ""
+                      ? appModules.errorRecords.title(page.packageService.lastErrorCategory,
+                                                     page.packageService.lastError) : ""
+                detail: page.packageService ? page.packageService.lastError : ""
             }
             Label {
                 objectName: "aiModelsPackagesUnavailable"
@@ -522,7 +524,8 @@ ColumnLayout {
                 busy: !!row.busy
                 progressIndeterminate: row.status !== "downloading"
                 progressPercent: (row.progress || 0) * 100
-                errorText: row.error || ""
+                errorText: row.error ? appModules.errorRecords.title(row.errorCategory || "", row.error) : ""
+                errorDetail: row.error || ""
                 actionText: page.packageActionText(row.action || "")
                 actionKind: row.action === "retry" ? "normal" : "accent"
                 cancelVisible: !!row.cancelable

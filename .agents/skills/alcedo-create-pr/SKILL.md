@@ -56,7 +56,7 @@ a paragraph of stacked sentences.
 Group work by module. Grain: finer than `editor` / `ui` / `pipeline`, coarser
 than a file path. Examples of the right grain: pending-input queue, session
 consume, static plan cache, plan executor, grade executor, local-tone
-executor, CUDA develop encode, texture pool, preview-performance diagnostics.
+executor, Vulkan develop encode, texture pool, preview-performance diagnostics.
 
 For each module write:
 

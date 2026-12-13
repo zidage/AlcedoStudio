@@ -1,12 +1,9 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
 #include <atomic>
-#include <exiv2/exif.hpp>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <json.hpp>
 #include <memory>
@@ -39,7 +36,6 @@ class Image {
   image_path_t                image_path_;
   file_name_t                 image_name_;
 
-  Exiv2::Image::UniquePtr     exif_data_;
   nlohmann::json              exif_json_;
   ExifDisplayMetaData         exif_display_;
   RawRuntimeColorContext      raw_color_context_;

@@ -45,6 +45,50 @@ CollapsibleSection {
         var dependency = section.model.points
         return section.model.evaluate(section.channel, pane.pointerPosition.x)
     }
+    // The color probe of the session (#1388); absent in test sessions.
+    readonly property var colorProbe: editorSession && editorSession.colorProbe
+                                      ? editorSession.colorProbe : null
+    readonly property var probeSamples: colorProbe ? colorProbe.samples : []
+    // The sample of the In and Out rows: the live sample, else the last pin; only one with
+    // curve inputs.
+    readonly property var probeReadoutSample: {
+        var latest = null
+        for (var i = 0; i < section.probeSamples.length; ++i) {
+            const sample = section.probeSamples[i]
+            if (!sample.curveValid)
+                continue
+            if (sample.live)
+                return sample
+            if (latest === null || sample.order > latest.order)
+                latest = sample
+        }
+        return latest
+    }
+    // Rows of the In and Out readout: the pointer while it is over the plot, else the marked
+    // channels of the probe sample (input of the shown curve and its output, as PlotProbeLayer
+    // places them).
+    readonly property var readoutRows: {
+        if (!section.model)
+            return []
+        var dependency = [section.model.rgbLine, section.lineOf(section.channel)]
+        if (pane.pointerInside) {
+            return [{ input: pane.pointerPosition.x, output: section.pointerOutput,
+                      color: appTheme.textColor }]
+        }
+        const sample = section.probeReadoutSample
+        if (!sample)
+            return []
+        const inputs = [sample.curveRed, sample.curveGreen, sample.curveBlue]
+        const channels = section.channel === 0 ? [0, 1, 2] : [section.channel - 1]
+        var rows = []
+        for (var i = 0; i < channels.length; ++i) {
+            const k = channels[i]
+            const input = section.channel === 0 ? inputs[k] : section.model.evaluate(0, inputs[k])
+            rows.push({ input: input, output: section.model.evaluate(section.channel, input),
+                        color: section.channelColors[k + 1] })
+        }
+        return rows
+    }
 
     // The body content margin and the curve body margin at the top and at the bottom.
     bodyContentHeight: curveBody.implicitHeight + 2 * appTheme.spaceXs
@@ -444,6 +488,24 @@ CollapsibleSection {
                             section.model.finishDrag()
                     }
                 }
+                // Samples of the color probe on the curve (#1388), in the colors of the viewport
+                // markers.
+                PlotProbeLayer {
+                    objectName: "toneCurveProbeLayer"
+                    visible: section.colorProbe !== null
+                    samples: section.probeSamples
+                    channel: section.channel
+                    rgbLine: section.lineOf(0)
+                    channelLine: section.lineOf(section.channel)
+                    ringColor: appTheme.maskOverlayControlColor
+                    outlineColor: appTheme.maskOverlayControlOutlineColor
+                    redColor: appTheme.plotChannelRedColor
+                    greenColor: appTheme.plotChannelGreenColor
+                    blueColor: appTheme.plotChannelBlueColor
+                    labelFont: Qt.font({ family: appTheme.dataFontFamily,
+                                         pixelSize: appTheme.fontSizeMicro,
+                                         weight: Font.Bold })
+                }
                 PlotHandleLayer {
                     id: handles
                     objectName: "toneCurveHandles"
@@ -485,41 +547,52 @@ CollapsibleSection {
                 }
             }
 
-            // In and Out at the pointer, at the top left of the plot.
-            Row {
+            // In and Out at the top left of the plot: at the pointer, else of the probe sample
+            // (one row per marked channel, in its color).
+            Column {
                 objectName: "toneCurvePointerReadout"
                 x: pane.plotRect.x + appTheme.spaceSm
                 y: pane.plotRect.y + appTheme.spaceXs
-                visible: pane.pointerInside
-                spacing: appTheme.spaceXs
+                visible: section.readoutRows.length > 0
 
-                Text {
-                    text: qsTr("In")
-                    color: appTheme.plotLabelColor
-                    font.family: appTheme.uiFontFamily
-                    font.pixelSize: appTheme.fontSizeMicro
-                }
-                Text {
-                    text: section.evText(pane.pointerPosition.x)
-                    color: appTheme.textColor
-                    font.family: appTheme.dataFontFamily
-                    font.pixelSize: appTheme.fontSizeMicro
-                }
-                Item {
-                    width: appTheme.spaceXs
-                    height: 1
-                }
-                Text {
-                    text: qsTr("Out")
-                    color: appTheme.plotLabelColor
-                    font.family: appTheme.uiFontFamily
-                    font.pixelSize: appTheme.fontSizeMicro
-                }
-                Text {
-                    text: section.evText(section.pointerOutput)
-                    color: appTheme.textColor
-                    font.family: appTheme.dataFontFamily
-                    font.pixelSize: appTheme.fontSizeMicro
+                Repeater {
+                    model: section.readoutRows
+
+                    Row {
+                        required property var modelData
+                        spacing: appTheme.spaceXs
+
+                        Text {
+                            text: qsTr("In")
+                            color: appTheme.plotLabelColor
+                            font.family: appTheme.uiFontFamily
+                            font.pixelSize: appTheme.fontSizeMicro
+                        }
+                        Text {
+                            text: section.evText(modelData.input)
+                            color: modelData.color
+                            font.family: appTheme.dataFontFamily
+                            font.pixelSize: appTheme.fontSizeMicro
+                            font.features: { "tnum": 1 }
+                        }
+                        Item {
+                            width: appTheme.spaceXs
+                            height: 1
+                        }
+                        Text {
+                            text: qsTr("Out")
+                            color: appTheme.plotLabelColor
+                            font.family: appTheme.uiFontFamily
+                            font.pixelSize: appTheme.fontSizeMicro
+                        }
+                        Text {
+                            text: section.evText(modelData.output)
+                            color: modelData.color
+                            font.family: appTheme.dataFontFamily
+                            font.pixelSize: appTheme.fontSizeMicro
+                            font.features: { "tnum": 1 }
+                        }
+                    }
                 }
             }
         }

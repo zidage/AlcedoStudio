@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Production QML of the Library inspector button row (#731): LibraryInspectorActions.qml with
 // an InspectorPanel and a SelectionState, loaded from the source tree against a real packed

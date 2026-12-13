@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -37,11 +36,6 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 namespace alcedo::ui::test {
 namespace {
 
-#ifdef __APPLE__
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Metal;
-#else
-editor_rhi::EditorBackend g_backend = editor_rhi::EditorBackend::Cuda;
-#endif
 editor_rhi::EditorStartupResult g_startup{};
 
 auto                            MainQmlUrl() -> QUrl {
@@ -102,42 +96,14 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
   if (!g_startup.ok) {
     GTEST_SKIP() << g_startup.error;
   }
-  // OpenCL/GL direct-present currently fails to MapResourceForWrite on this host
-  // (pipeline reports present=host_upload). Waiting for FrameReady then
-  // deadlocks inside a single Qt event-handler (processEvents never returns),
-  // so the harness becomes unresponsive. CUDA E2E exercises the same
-  // production DirectPresent + RAW + zoom/pan path with a working present backend.
-  if (g_backend == editor_rhi::EditorBackend::OpenCl) {
-    GTEST_SKIP() << "OpenCL direct present is host_upload-only here and deadlocks the GUI "
-                    "pump while waiting for FrameReady; run with "
-                    "ALCEDO_TEST_EDITOR_BACKEND=cuda for the production present E2E";
-  }
-
   const auto raw_files = CollectCiRawFiles();
   if (raw_files.size() < 2) {
     GTEST_SKIP() << "Two CI RAW fixtures are required";
   }
 
   ApplicationModuleHost host;
-  // Match production main.cpp: RHI backend and pipeline accelerator must agree
-  // or DirectFrameSink rejects OpenCL→CUDA / CUDA→OpenCL present mapping.
-  // CUDA must override the Windows OpenCL-first default. OpenCL keeps the
-  // default preference unless explicitly requested — calling
-  // SetRuntimeAcceleratorPreference(OpenCL) starts WarmUpOpenClRuntime on a
-  // detached thread that races GL-shared present and deadlocks the GUI pump.
-  if (g_backend == editor_rhi::EditorBackend::Cuda) {
-    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::CUDA);
-  } else if (g_backend == editor_rhi::EditorBackend::Metal) {
-    host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Metal);
-  } else if (g_backend == editor_rhi::EditorBackend::OpenCl) {
-    // Ensure preference is OpenCL without kicking the detached warm-up race.
-    // InitializeAcceleratorSettings already defaults to OpenCL on Windows.
-    if (host.project()->AcceleratorPreparing()) {
-      ASSERT_TRUE(WaitUntil([&] { return !host.project()->AcceleratorPreparing(); },
-                            std::chrono::seconds(120)))
-          << "OpenCL accelerator preparation never finished";
-    }
-  }
+  // Match production main.cpp: the pipeline accelerator is the Vulkan backend of the display.
+  host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
   ASSERT_TRUE(CreateTestProject(host));
   host.import_export()->StartImport(PathsToQStringList(raw_files));
   WaitForImportFinished(host);
@@ -221,11 +187,7 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
     if (i == 0) {
       const auto first_request_id = host.editor_session_service()->first_frame_request_id();
       ASSERT_NE(first_request_id, 0u);
-      // OpenCL/GL direct-present has deadlocked the nested event loop on this
-      // machine; keep the wait bounded and skip rather than hang the harness.
-      const auto first_frame_timeout = g_backend == editor_rhi::EditorBackend::OpenCl
-                                           ? std::chrono::seconds(45)
-                                           : std::chrono::minutes(2);
+      const auto first_frame_timeout = std::chrono::minutes(2);
       const bool first_submitted     = WaitUntil(
           [&] {
             const auto results = host.editor_render_coordinator()->results();
@@ -236,14 +198,6 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
                                });
           },
           first_frame_timeout);
-      if (!first_submitted && g_backend == editor_rhi::EditorBackend::OpenCl) {
-        GTEST_SKIP() << "OpenCL direct present did not publish FrameReady within "
-                     << "45s (OpenCL/GL share-group interop); CUDA E2E covers the production "
-                     << "present path on this host. backend="
-                     << viewport->backendName().toStdString()
-                     << " status=" << viewport->statusText().toStdString()
-                     << " presented=" << viewport->presentedFrameCount();
-      }
       ASSERT_TRUE(first_submitted) << "Primary frame never reached the submitted/visible state";
 
       // Production QML enables viewport interaction only when actions.canEdit is
@@ -400,12 +354,8 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
 
     EXPECT_EQ(viewport->lastPresentedSessionEpoch(), viewport->sessionEpoch());
     EXPECT_EQ(viewport->imageIdentity(), key.image_id);
-    // CUDA/OpenCL keep renderer-owned interop targets in DirectPresentQueue slots.
-    // Metal imports the completed producer texture directly, so a composed Metal
-    // frame intentionally has no queue-owned native target to count.
-    if (g_backend != editor_rhi::EditorBackend::Metal) {
-      EXPECT_GT(viewport->liveTargetCount(), 0);
-    }
+    // The renderer owns the Vulkan targets in DirectPresentQueue slots.
+    EXPECT_GT(viewport->liveTargetCount(), 0);
     EXPECT_TRUE(viewport->presentationAvailable());
   }
 
@@ -438,17 +388,8 @@ int main(int argc, char** argv) {
   alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
 
-  const QByteArray requested = qgetenv("ALCEDO_TEST_EDITOR_BACKEND").toLower();
-  if (requested == "metal") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::Metal;
-  } else if (requested == "opencl") {
-    alcedo::ui::test::g_backend = alcedo::editor_rhi::EditorBackend::OpenCl;
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-  }
-
   QApplication app(argc, argv);
-  alcedo::ui::test::g_startup =
-      alcedo::editor_rhi::ApplyEditorBackendBeforeWindow(alcedo::ui::test::g_backend);
+  alcedo::ui::test::g_startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
