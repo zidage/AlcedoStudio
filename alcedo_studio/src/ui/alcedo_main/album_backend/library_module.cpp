@@ -1432,8 +1432,7 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
                                        InPlaceChange change, const LibraryQueryOutput& rows) {
   auto&      result    = output.result_;
   const bool grouped   = accepted_options_.group_field_ != AlbumGroupField::kNone;
-  const bool expansion_changed =
-      accepted_input_->read_.expanded_fragments != input.read_.expanded_fragments;
+  const bool update_display_rows = input.read_.mode == AlbumReadMode::kDisplay;
   unpublished_replace_ = false;
 
   // Views read the previous result here (scroll anchor, cell positions).
@@ -1455,7 +1454,9 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
     return !new_items.contains(id) && thumbnail_model_.rowByElementId(id) < 0;
   });
 
-  if (expansion_changed) {
+  // Stack commands can change the accepted occurrences without changing expansion choices.
+  // Keep the display rows alive so the views can animate the changes they captured above.
+  if (update_display_rows) {
     display_model_.BeginPageUpdate(result.display_count, change.stack_member_splice_);
   } else {
     display_model_.BeginReplace();
@@ -1480,7 +1481,7 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
                                                 result.unique_file_count_, result.display_count);
       });
   thumbs().ReleaseUnloadedThumbnailPins();
-  if (expansion_changed) {
+  if (update_display_rows) {
     display_model_.EndPageUpdate();
   } else {
     display_model_.EndReplace();

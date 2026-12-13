@@ -4,6 +4,7 @@
 
 #include <QAbstractItemModelTester>
 #include <QCoreApplication>
+#include <QObject>
 #include <QPersistentModelIndex>
 #include <QSignalSpy>
 #include <QThread>
@@ -24,7 +25,9 @@
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 #include "support/storage_test_access.hpp"
 #include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
+#include "ui/album_backend_test_fixture.hpp"
 
 namespace alcedo::ui::test {
 namespace {
@@ -74,6 +77,22 @@ class LibraryDisplayPublicationTests : public ApplicationModuleHostTestFixture {
     ApplicationModuleHostTestFixture::TearDown();
   }
   auto Settle() -> bool { return WaitForLibraryQuery(*host); }
+  auto ApplyStackCommand(PhotoStackCommand command) -> bool {
+    auto* controller = host->photo_stacks();
+    bool saved = false;
+    QSignalSpy busy(controller, &PhotoStackController::BusyChanged);
+    QSignalSpy published(host->library(), &LibraryModule::LibraryChangeApplied);
+    QObject listener;
+    QObject::connect(controller, &PhotoStackController::Finished, &listener,
+                     [&](const PhotoStackCommandResult& result) {
+                       saved = result.outcome == PhotoStackCommandResult::Outcome::kSaved;
+                       EXPECT_TRUE(saved) << result.error.toStdString();
+                     });
+    const auto error = controller->Start(std::move(command));
+    EXPECT_TRUE(error.isEmpty()) << error.toStdString();
+    return error.isEmpty() && busy.wait(30000) && saved &&
+           (!published.isEmpty() || published.wait(15000)) && Settle();
+  }
   auto DisplayIds() const -> std::vector<sl_element_id_t> {
     std::vector<sl_element_id_t> ids;
     for (const auto& [start, items] : host->library_display()->pages())
@@ -175,8 +194,10 @@ TEST_F(LibraryDisplayPublicationTests,
   ASSERT_NE(saved, nullptr);
   library->selection()->SetImageSelected(files[0], saved->image_id, saved->file_name, false, true);
   ASSERT_TRUE(library->selection()->IsSelected(files[0]));
+  QSignalSpy selection_changed(library->selection(), &LibrarySelection::SelectionChanged);
   host->stats()->ToggleStatsFilter("date", "2026-06-09");
   ASSERT_TRUE(Settle());
+  ASSERT_TRUE(WaitForSignal(selection_changed));
   EXPECT_EQ(DisplayIds(), (std::vector{files[1]}));
   EXPECT_EQ(host->library_display()->ItemAt(0)->identity, identity);
   EXPECT_TRUE(host->library_display()->ItemAt(0)->temporary_cover);
@@ -273,6 +294,75 @@ TEST_F(LibraryDisplayPublicationTests, StackDisclosureKeepsSurvivingGridIndexesA
   EXPECT_EQ(tiles.slotOfIndex(1), following_slot);
   EXPECT_TRUE(grid_reset.isEmpty());
   EXPECT_TRUE(tiles_reset.isEmpty());
+  CheckComplete();
+}
+
+TEST_F(LibraryDisplayPublicationTests, StackOrderAndCoverChangesKeepTheGridAndItsTiles) {
+  auto* library = host->library();
+  auto* display = host->library_display();
+  display->SetStackExpanded(Key(), true);
+  ASSERT_TRUE(Settle());
+  ASSERT_EQ(DisplayIds(), files);
+  JustifiedLayoutModel tiles;
+  tiles.setGeometry(320, 80, 4, 0);
+  tiles.setViewportHeight(400);
+  tiles.setSource(display);
+  QSignalSpy grid_reset(display, &QAbstractItemModel::modelReset);
+  QSignalSpy tiles_reset(&tiles, &QAbstractItemModel::modelReset);
+  QObject check_query_state;
+  QObject::connect(library, &LibraryModule::QueryStateChanged, &check_query_state,
+                   [&] { EXPECT_FALSE(library->QueryReplacing()); });
+  const QPersistentModelIndex unrelated_photo(display->index(4));
+  const int unrelated_slot = tiles.slotOfIndex(4);
+  ASSERT_GE(unrelated_slot, 0);
+
+  using Operation = PhotoStackCommand::Operation;
+  ASSERT_TRUE(ApplyStackCommand({.operation = Operation::kMove,
+                                 .file_id = files[2],
+                                 .direction = PhotoStackMove::kEarlier}));
+  EXPECT_EQ(DisplayIds(), (std::vector{files[0], files[2], files[1], files[3], files[4], files[5]}));
+  ASSERT_TRUE(ApplyStackCommand({.operation = Operation::kMove,
+                                 .file_id = files[2],
+                                 .direction = PhotoStackMove::kLater}));
+  EXPECT_EQ(DisplayIds(), files);
+  ASSERT_TRUE(ApplyStackCommand(
+      {.operation = Operation::kSetCover, .stack_id = stack, .file_id = files[2]}));
+  EXPECT_EQ(DisplayIds(), (std::vector{files[2], files[0], files[1], files[3], files[4], files[5]}));
+  EXPECT_EQ(unrelated_photo.data(AlbumThumbnailModel::FileId).toUInt(), files[4]);
+  EXPECT_EQ(tiles.slotOfIndex(4), unrelated_slot);
+  EXPECT_TRUE(grid_reset.isEmpty());
+  EXPECT_TRUE(tiles_reset.isEmpty());
+  CheckComplete();
+}
+
+TEST_F(LibraryDisplayPublicationTests, StackMembershipChangesPublishWithoutResettingTheGrid) {
+  auto* library = host->library();
+  auto* display = host->library_display();
+  QSignalSpy grid_reset(display, &QAbstractItemModel::modelReset);
+  QSignalSpy photo_reset(&library->model(), &QAbstractItemModel::modelReset);
+  QSignalSpy section_reset(&library->section_model(), &QAbstractItemModel::modelReset);
+  QObject check_query_state;
+  QObject::connect(library, &LibraryModule::QueryStateChanged, &check_query_state,
+                   [&] { EXPECT_FALSE(library->QueryReplacing()); });
+
+  using Operation = PhotoStackCommand::Operation;
+  ASSERT_TRUE(ApplyStackCommand(
+      {.operation = Operation::kAdd, .file_ids = {files[4]}, .stack_id = stack}));
+  EXPECT_EQ(DisplayIds(), (std::vector{files[0], files[5]}));
+  ASSERT_TRUE(ApplyStackCommand({.operation = Operation::kRemove, .file_ids = {files[4]}}));
+  EXPECT_EQ(DisplayIds(), (std::vector{files[0], files[4], files[5]}));
+  ASSERT_TRUE(ApplyStackCommand(
+      {.operation = Operation::kSplit, .stack_id = stack, .file_id = files[2]}));
+  EXPECT_EQ(DisplayIds(), files);
+  ASSERT_TRUE(ApplyStackCommand({.operation = Operation::kUngroup, .stack_id = stack}));
+  EXPECT_EQ(DisplayIds(), files);
+  ASSERT_TRUE(ApplyStackCommand({.operation = Operation::kCreate,
+                                 .file_ids = {files[0], files[1]},
+                                 .file_id = files[0]}));
+  EXPECT_EQ(DisplayIds(), (std::vector{files[0], files[2], files[3], files[4], files[5]}));
+  EXPECT_TRUE(grid_reset.isEmpty());
+  EXPECT_TRUE(photo_reset.isEmpty());
+  EXPECT_TRUE(section_reset.isEmpty());
   CheckComplete();
 }
 
