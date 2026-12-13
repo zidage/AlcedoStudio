@@ -75,7 +75,8 @@ static_assert(FILM_GRAIN_TILE_SHARED_LIMIT == ALCEDO_VK_FG_SHARED_LIMIT);
 static_assert(FILM_GRAIN_POST_TILE_ROWS == ALCEDO_VK_FG_POST_TILE_ROWS);
 static_assert(FILM_GRAIN_NEGATIVE_TILE_ROWS == ALCEDO_VK_FG_NEGATIVE_TILE_ROWS);
 static_assert(kVulkanFilmGrainSharedBytes ==
-              4 * (ALCEDO_VK_FG_TILE_FLOATS + ALCEDO_VK_FG_SHARED_WORDS));
+              FILM_GRAIN_TILE_SHARED_LIMIT + sizeof(FilmGrainFieldParams) +
+                  sizeof(FilmGrainNegativeParams));
 
 /// The fixed values of one render of the post grain, in one value buffer.
 struct FilmGrainPostDeviceData {
