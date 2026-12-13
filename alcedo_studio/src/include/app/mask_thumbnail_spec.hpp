@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "edit/geometry/types.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/mask/mask_model.hpp"
 
 namespace alcedo {
@@ -20,16 +21,14 @@ inline constexpr std::size_t   kMaskThumbnailCacheCapacity   = 1000;
 /**
  * @brief Photograph geometry that changes 128×128 Mask coverage pixels.
  *
- * Holds full-reference size, committed crop, straightening, and orientation. Viewer pan, zoom, DPR,
+ * Holds full-reference size and committed image geometry. Viewer pan, zoom, DPR,
  * decode size, NodeId, MaskId, and history revision are not part of this value.
  */
 struct MaskThumbnailGeometry {
   Extent2D       full_reference{};
-  NormalizedRect crop_rect{};
-  float          rotation_degrees = 0.0f;
-  FrameOrientation   orientation      = FrameOrientation::Identity;
+  ImageGeometryParams image{};
 
-  [[nodiscard]] auto operator==(const MaskThumbnailGeometry& other) const -> bool;
+  [[nodiscard]] auto  operator==(const MaskThumbnailGeometry& other) const -> bool = default;
 };
 
 /**

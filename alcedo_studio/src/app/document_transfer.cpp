@@ -82,7 +82,6 @@ constexpr DevelopFieldSlot kDevelopFieldSlots[] = {
     {"lens_calib", &TransferDevelopValue::lens_calib},
 };
 
-constexpr const char* kGeometryFieldKey = "crop_rotate";
 
 auto DevelopEntryJson(const TransferDevelopValue& develop) -> nlohmann::json {
   nlohmann::json json = nlohmann::json::object();
@@ -287,8 +286,10 @@ void ValidateDevelopEntry(const TransferDevelopValue& develop, std::uint32_t doc
     }
     EditorParameterTarget target;
     target.owner_kind = EditorParameterOwnerKind::Document;
-    target.field_key  = kGeometryFieldKey;
-    auto write        = ParseEditorParameterValue(kGeometryFieldKey, *develop.geometry, &error);
+    target.field_key = document_version >= kManualTransformDocumentFormatVersion
+                           ? "geometry_transform"
+                           : "crop_rotate";
+    auto write        = ParseEditorParameterValue(target.field_key, *develop.geometry, &error);
     if (!write) {
       Fail("transfer geometry failed to load: " + error);
     }
@@ -297,9 +298,7 @@ void ValidateDevelopEntry(const TransferDevelopValue& develop, std::uint32_t doc
       Fail("transfer geometry requires an effective aspect ratio");
     }
     update.document_format_version = document_version;
-    if (!ApplyEditorParameterWrite(document, target, *write, &error)) {
-      Fail("transfer geometry failed to load: " + error);
-    }
+    document.ApplyGeometryUpdate(std::move(update));
   }
 }
 

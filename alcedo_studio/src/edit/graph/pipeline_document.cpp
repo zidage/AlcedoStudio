@@ -100,6 +100,8 @@ auto ReadDocumentGeometry(const nlohmann::json& json, std::uint32_t format_versi
     case kOrientationDocumentFormatVersion:
     case kEffectiveCropAspectDocumentFormatVersion:
     case kOriginalCropDocumentFormatVersion:
+      return ImageGeometryModel::FromJson(json, false);
+    case kManualTransformDocumentFormatVersion:
       return ImageGeometryModel::FromJson(json);
     default:
       throw std::runtime_error("Unsupported pipeline document geometry format_version");
@@ -401,7 +403,8 @@ auto PipelineDocument::ToJson() const -> nlohmann::json {
   const auto format_version = FormatVersion();
   return {
       {"format_version", format_version},
-      {"geometry", geometry_.ToJson(format_version >= kOrientationDocumentFormatVersion)},
+      {"geometry", geometry_.ToJson(format_version >= kOrientationDocumentFormatVersion,
+                                    format_version >= kManualTransformDocumentFormatVersion)},
       {"next_color_grade_name_number", next_color_grade_name_number_},
       {"default_grade_id", default_grade_id_.Empty() ? nlohmann::json(nullptr)
                                                      : nlohmann::json(default_grade_id_.Value())},
@@ -409,7 +412,8 @@ auto PipelineDocument::ToJson() const -> nlohmann::json {
       {"edges", std::move(edges)}};
 }
 
-void PipelineDocument::ApplyGeometryUpdate(ImageGeometryUpdate update) {
+void PipelineDocument::ApplyGeometryUpdate(ImageGeometryUpdate update,
+                                           std::optional<Extent2D> source) {
   const auto revision = update.document_format_version;
   if (revision &&
       (!IsSupportedPipelineDocumentFormatVersion(*revision) ||
@@ -422,7 +426,11 @@ void PipelineDocument::ApplyGeometryUpdate(ImageGeometryUpdate update) {
       revision.value_or(FormatVersion()) < kOriginalCropDocumentFormatVersion) {
     throw std::invalid_argument("Original crop requires a newer pipeline document revision");
   }
-  geometry_.ApplyUpdate(std::move(update));
+  if (source) {
+    geometry_.ApplyResolvedUpdate(update, *source);
+  } else {
+    geometry_.ApplyUpdate(update);
+  }
   if (revision) {
     format_version_ = *revision;
   }

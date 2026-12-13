@@ -16,6 +16,7 @@
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_aldrt_fields.hpp"
 #include "edit/geometry/frame_orientation.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
@@ -701,6 +702,69 @@ auto ParseGeometryUpdate(const nlohmann::json& params, ParseForm form) -> ImageG
   return update;
 }
 
+/// Read a partial transform write or a complete accepted geometry value from history.
+auto ParseGeometryTransformUpdate(const nlohmann::json& params, ParseForm form)
+    -> ImageGeometryUpdate {
+  constexpr std::string_view field  = "geometry_transform";
+  const auto&                object = UnwrapObject(params, {field}, field);
+  if (form == ParseForm::Value) {
+    RejectUnknownKeys(
+        object,
+        {"crop_rect", "rotation_degrees", "aspect_preset", "aspect_ratio", "horizontal", "vertical",
+         "aspect", "scale", "offset_x", "offset_y", "constrain_crop", "orientation",
+         "document_format_version"},
+        field);
+  } else {
+    RejectUnknownKeys(
+        object,
+        {"horizontal", "vertical", "aspect", "scale", "offset_x", "offset_y", "constrain_crop"},
+        field);
+  }
+  const auto read = [&](const char* key, double minimum = kManualTransformMinimum,
+                        double maximum = kManualTransformMaximum) {
+    return ReadOptionalValue(
+        object, {key}, field, [&](const nlohmann::json& value, std::string_view name) {
+          const double number = value.is_number() ? value.get<double>() : NAN;
+          if (!std::isfinite(number) || number < minimum || number > maximum) {
+            throw std::invalid_argument(std::string{name} +
+                                        " is outside the supported numeric range");
+          }
+          return number;
+        });
+  };
+  ImageGeometryUpdate update;
+  update.horizontal     = read("horizontal");
+  update.vertical       = read("vertical");
+  update.aspect         = read("aspect");
+  update.scale          = read("scale", kManualTransformScaleMinimum, kManualTransformScaleMaximum);
+  update.offset_x       = read("offset_x");
+  update.offset_y       = read("offset_y");
+  update.constrain_crop = ReadOptionalBool(object, {"constrain_crop"}, field);
+  if (form == ParseForm::Value) {
+    auto crop = object;
+    for (const char* key : {"horizontal", "vertical", "aspect", "scale", "offset_x", "offset_y",
+                            "constrain_crop"}) {
+      crop.erase(key);
+    }
+    const auto crop_update = ParseGeometryUpdate(crop, form);
+    update.crop_rect = crop_update.crop_rect;
+    update.rotation_degrees = crop_update.rotation_degrees;
+    update.aspect_preset = crop_update.aspect_preset;
+    update.aspect_ratio = crop_update.aspect_ratio;
+    update.orientation = crop_update.orientation;
+    update.document_format_version = crop_update.document_format_version;
+    if (!update.crop_rect || !update.rotation_degrees || !update.aspect_preset ||
+        !update.aspect_ratio) {
+      throw std::invalid_argument("geometry_transform history value requires complete crop fields");
+    }
+    if (!update.horizontal || !update.vertical || !update.aspect || !update.scale ||
+        !update.offset_x || !update.offset_y || !update.constrain_crop) {
+      throw std::invalid_argument("geometry_transform history value requires all transform fields");
+    }
+  }
+  return update;
+}
+
 auto ParseSharpenUpdate(const nlohmann::json& params) -> SharpenUpdate {
   const auto& object = (params.contains("sharpen") && params.at("sharpen").is_object())
                            ? UnwrapObject(params, {"sharpen"}, "sharpen")
@@ -1019,6 +1083,9 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   }
   if (field == "crop_rotate") {
     return ParseGeometryUpdate(params, form);
+  }
+  if (field == "geometry_transform") {
+    return ParseGeometryTransformUpdate(params, form);
   }
   RequireObject(params, field);
   if (params.contains("index") && params.contains("value") && params.at("value").is_string()) {

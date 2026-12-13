@@ -100,7 +100,8 @@ class EditorParameterCatalogAdapter : public QObject {
    *         is not valid.
    */
   Q_INVOKABLE QVariantMap  constrainCrop(const QVariantMap& cropState, const QString& driver,
-                                         int sourceWidth, int sourceHeight) const;
+                                         int sourceWidth, int sourceHeight,
+                                         bool useProjectiveCrop = false) const;
 
   /// Map a complete crop value between stored and displayed axes for the given orientation.
   Q_INVOKABLE QVariantMap  projectCrop(const QVariantMap& cropState, const QString& orientation,
@@ -110,7 +111,8 @@ class EditorParameterCatalogAdapter : public QObject {
   Q_INVOKABLE QVariantMap  constrainDisplayedCrop(const QVariantMap& cropState,
                                                   const QString& driver, int sourceWidth,
                                                   int            sourceHeight,
-                                                  const QString& orientation) const;
+                                                  const QString& orientation,
+                                                  bool useProjectiveCrop = false) const;
 
   /// Restore saved crop controls in displayed axes, resolving a legacy ratio when source size is
   /// known.

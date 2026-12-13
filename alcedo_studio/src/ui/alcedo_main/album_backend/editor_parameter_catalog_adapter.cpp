@@ -257,15 +257,18 @@ QString EditorParameterCatalogAdapter::modelParamsJson(const QString&     field,
 
 QVariantMap EditorParameterCatalogAdapter::constrainCrop(const QVariantMap& cropState,
                                                          const QString& driver, int sourceWidth,
-                                                         int sourceHeight) const {
+                                                         int  sourceHeight,
+                                                         bool useProjectiveCrop) const {
   std::string error;
   const auto  state = ValidCropState(cropState, &error);
   if (!state.has_value()) {
     qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.c_str());
     return {};
   }
-  return ToVariantMap(EditorParameterCatalog::ConstrainCrop(*state, ParseCropDriver(driver),
-                                                            ToSource(sourceWidth, sourceHeight)));
+  auto source                = ToSource(sourceWidth, sourceHeight);
+  source.use_projective_crop = useProjectiveCrop;
+  return ToVariantMap(
+      EditorParameterCatalog::ConstrainCrop(*state, ParseCropDriver(driver), source));
 }
 
 QVariantMap EditorParameterCatalogAdapter::projectCrop(const QVariantMap& cropState,
@@ -286,7 +289,7 @@ QVariantMap EditorParameterCatalogAdapter::projectCrop(const QVariantMap& cropSt
 
 QVariantMap EditorParameterCatalogAdapter::constrainDisplayedCrop(
     const QVariantMap& cropState, const QString& driver, int sourceWidth, int sourceHeight,
-    const QString& orientation) const {
+    const QString& orientation, bool useProjectiveCrop) const {
   try {
     const auto mapping = ParseFrameOrientation(orientation.toStdString());
     std::string error;
@@ -296,10 +299,11 @@ QVariantMap EditorParameterCatalogAdapter::constrainDisplayedCrop(
       return {};
     }
     auto stored_driver = ParseCropDriver(driver);
-    const auto source        = ToSource(sourceWidth, sourceHeight);
+    auto source                = ToSource(sourceWidth, sourceHeight);
+    source.use_projective_crop = useProjectiveCrop;
     if (stored_driver == EditorCropDriver::AspectPreset && FrameOrientationSwapsAxes(mapping)) {
       return ToVariantMap(EditorParameterCatalog::ConstrainCrop(
-          *crop, stored_driver, EditorParameterSource{source.height, source.width}));
+          *crop, stored_driver, EditorParameterSource{source.height, source.width, useProjectiveCrop}));
     }
     if (FrameOrientationSwapsAxes(mapping)) {
       if (stored_driver == EditorCropDriver::Width) {

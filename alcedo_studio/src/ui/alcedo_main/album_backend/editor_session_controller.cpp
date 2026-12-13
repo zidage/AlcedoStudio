@@ -1801,6 +1801,15 @@ auto EditorSessionController::presentation_viewport() const -> QObject* {
   return presentation_viewport_.data();
 }
 
+auto EditorSessionController::PresentedSourceExtent() const -> alcedo::Extent2D {
+  if (const auto* viewport =
+          qobject_cast<const editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    return viewport->presentedMaskGeometry().full_reference_extent;
+  }
+  const auto* sink = presentation_target_frame_sink();
+  return sink ? sink->GetPresentedSourceExtent() : alcedo::Extent2D{};
+}
+
 auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameSink* {
   return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
@@ -2203,6 +2212,9 @@ auto EditorSessionController::EnqueueAdjustmentPatch(
                              .reason;
     }
     return rejected;
+  }
+  if (patch->target.owner_kind == alcedo::EditorParameterOwnerKind::Document) {
+    patch->source_extent = PresentedSourceExtent();
   }
   if (viewport) {
     if (settled) {

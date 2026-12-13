@@ -187,7 +187,8 @@ void ApplyDrtPostWrite(IOperatorModel& model, std::string_view field,
 }  // namespace
 
 auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameterTarget& target,
-                               const EditorParameterWrite& write, std::string* error) -> bool {
+                               const EditorParameterWrite& write, std::string* error,
+                               Extent2D source_extent) -> bool {
   const auto target_error = DescribeEditorParameterTargetError(target, target.field_key);
   if (!target_error.empty()) {
     return SetError(error, target_error);
@@ -216,20 +217,34 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
         } else if (const auto* swap = std::get_if<EditorSwapCropAspectWrite>(&write)) {
           if (auto update = SwapCropAspect(geometry, swap->source,
                                                                    document.FormatVersion())) {
-            document.ApplyGeometryUpdate(std::move(*update));
+            document.ApplyGeometryUpdate(std::move(*update), swap->source);
           }
         } else if (const auto* lock = std::get_if<EditorSetCropAspectLockWrite>(&write)) {
           if (auto update = SetCropAspectLocked(geometry, lock->source,
                                                                         lock->locked)) {
-            document.ApplyGeometryUpdate(std::move(*update));
+            document.ApplyGeometryUpdate(std::move(*update), lock->source);
           }
         } else if (const auto* original = std::get_if<EditorResetOriginalCropWrite>(&write)) {
           document.ApplyGeometryUpdate(
-              ResetOriginalCrop(geometry.RotationDegrees(), original->source));
+              ResetOriginalCrop(geometry.RotationDegrees(), original->source), original->source);
         } else if (std::holds_alternative<EditorResetCropRotateWrite>(write)) {
           geometry.ResetCropRotate();
         } else {
-          document.ApplyGeometryUpdate(RequireWrite<ImageGeometryUpdate>(write, target.field_key));
+          const auto& update = RequireWrite<ImageGeometryUpdate>(write, target.field_key);
+          if (target.field_key == "crop_rotate") {
+            if (update.horizontal || update.vertical || update.aspect || update.scale ||
+                update.offset_x || update.offset_y || update.constrain_crop) {
+              return SetError(error, "Manual transform fields require geometry_transform");
+            }
+          } else if (target.field_key == "geometry_transform") {
+            if (update.crop_rect || update.rotation_degrees || update.aspect_preset ||
+                update.aspect_ratio || update.orientation) {
+              return SetError(error, "Crop and straightening fields require crop_rotate");
+            }
+          } else {
+            return SetError(error, "Unsupported document geometry field: " + target.field_key);
+          }
+          document.ApplyGeometryUpdate(update, source_extent);
         }
         return true;
       }

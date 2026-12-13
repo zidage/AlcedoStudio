@@ -531,6 +531,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// viewport or the headless sink, and the taps of the target observe it. Null when no target
   /// is bound. Callers must read it again after PresentationBindingChanged / StateChanged.
   [[nodiscard]] auto presentation_frame_sink() const -> alcedo::IFrameSink*;
+  /// Full reference extent from the registered viewport or headless presentation sink.
+  [[nodiscard]] auto PresentedSourceExtent() const -> alcedo::Extent2D;
   /// The frame sink that the primary presentation target registered (the frame sink of the bound
   /// viewport or the headless sink), for a caller that reads the state of that sink. Null when no
   /// target is bound.

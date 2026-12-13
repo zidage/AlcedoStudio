@@ -39,8 +39,6 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_editor_commands.hpp"
 #include "ui/alcedo_main/automation/automation_editor_operation.hpp"
-#include "ui/alcedo_main/automation/headless_frame_sink.hpp"
-#include "ui/editor_rhi/editor_viewport_item.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -228,15 +226,10 @@ struct PreparedWrite {
 /// Source size of the frame that the editor presented last, like the Geometry panel reads it:
 /// from the bound viewport, otherwise from the headless sink. Zero before the first frame.
 auto PresentedSource(const ui::EditorSessionController& editor) -> EditorParameterSource {
-  Extent2D extent{};
-  if (const auto* item =
-          qobject_cast<const editor_rhi::EditorViewportItem*>(editor.presentation_viewport())) {
-    extent = item->presentedMaskGeometry().full_reference_extent;
-  } else if (const auto* sink =
-                 dynamic_cast<const HeadlessFrameSink*>(editor.presentation_target_frame_sink())) {
-    extent = sink->presented_source_extent();
-  }
-  return EditorParameterSource{extent.width, extent.height};
+  const auto extent   = editor.PresentedSourceExtent();
+  const auto document = editor.pipeline_document();
+  return EditorParameterSource{extent.width, extent.height,
+                               document && document->Geometry().HasManualTransformSettings()};
 }
 
 /// Converts the UI value @p value of @p field to one typed write. Writes the reason to @p error.

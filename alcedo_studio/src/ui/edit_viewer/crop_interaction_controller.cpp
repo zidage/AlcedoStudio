@@ -8,6 +8,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "edit/geometry/frame_orientation.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
 
 namespace alcedo {
@@ -139,10 +140,13 @@ auto CropInteractionController::HandlePress(ViewerState& state, const MaskEditVi
       const auto   plane_height = geometry.projective
                                       ? geometry.projective->frame_in_reference_plane.height
                                       : geometry.full_reference_extent.height;
+      const bool swap_axes = FrameOrientationSwapsAxes(geometry.orientation);
       const double widget_per_x =
-          placement.render_to_widget.m[0] * geometry.render_extent.width * scale.x / plane_width;
+          placement.render_to_widget.m[0] * geometry.render_extent.width *
+          (swap_axes ? scale.y / plane_height : scale.x / plane_width);
       const double widget_per_y =
-          placement.render_to_widget.m[4] * geometry.render_extent.height * scale.y / plane_height;
+          placement.render_to_widget.m[4] * geometry.render_extent.height *
+          (swap_axes ? scale.x / plane_width : scale.y / plane_height);
       drag_rotation_y_scale_ = widget_per_x / widget_per_y;
     } else {
       widget_to_drag_plane_ = placement.crop.render_to_drag_plane * placement.widget_to_render;
@@ -252,8 +256,7 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
     float step_degrees = CropGeometry::NormalizeAngleDegrees(
         (current_angle - drag_last_pointer_angle_) * (180.0f / kPi));
     // A reflection reverses the pointer angle relative to the stored crop axes.
-    const auto& to_edit = mapping.geometry.reference_to_edit.m;
-    if (to_edit[0] * to_edit[4] < to_edit[1] * to_edit[3]) {
+    if (FrameOrientationReflects(mapping.geometry.orientation)) {
       step_degrees = -step_degrees;
     }
     drag_last_pointer_angle_ = current_angle;
