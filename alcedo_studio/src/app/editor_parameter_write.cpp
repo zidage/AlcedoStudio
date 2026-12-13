@@ -188,7 +188,8 @@ void ApplyDrtPostWrite(IOperatorModel& model, std::string_view field,
 
 auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameterTarget& target,
                                const EditorParameterWrite& write, std::string* error,
-                               Extent2D source_extent) -> bool {
+                               Extent2D                      source_extent,
+                               std::optional<NormalizedRect> requested_transform_crop) -> bool {
   const auto target_error = DescribeEditorParameterTargetError(target, target.field_key);
   if (!target_error.empty()) {
     return SetError(error, target_error);
@@ -210,6 +211,12 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
       }
       case EditorParameterOwnerKind::Document: {
         auto& geometry = document.Geometry();
+        if (target.field_key == "geometry_transform") {
+          if (const auto* reset = std::get_if<GeometryResetScope>(&write)) {
+            geometry.Reset(*reset, source_extent);
+            return true;
+          }
+        }
         if (const auto* turn = std::get_if<EditorRotateImageWrite>(&write)) {
           geometry.RotateImageQuarterTurn(turn->direction, turn->source);
         } else if (const auto* flip = std::get_if<EditorFlipImageWrite>(&write)) {
@@ -244,7 +251,7 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
           } else {
             return SetError(error, "Unsupported document geometry field: " + target.field_key);
           }
-          document.ApplyGeometryUpdate(update, source_extent);
+          document.ApplyGeometryUpdate(update, source_extent, requested_transform_crop);
         }
         return true;
       }

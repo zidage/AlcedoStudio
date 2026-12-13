@@ -322,6 +322,65 @@ QVariantMap EditorParameterCatalogAdapter::constrainDisplayedCrop(
   }
 }
 
+QVariantMap EditorParameterCatalogAdapter::projectTransform(
+    QVariantMap values, const QString& orientation, bool toDisplayed) const {
+  const auto orientation_value = ParseFrameOrientation(orientation.toStdString());
+  const auto mapping = toDisplayed ? orientation_value : InverseFrameOrientation(orientation_value);
+  const auto project = [&](const QString& x_key, const QString& y_key, double y_direction) {
+    const auto x = values.take(x_key);
+    const auto y = values.take(y_key);
+    const auto write = [&](const QString& key, const QVariant& value, double sign) {
+      if (value.isValid()) {
+        values.insert(key, sign * value.toDouble());
+      }
+    };
+    using enum FrameOrientation;
+    switch (mapping) {
+      case Identity:
+        write(x_key, x, 1);
+        write(y_key, y, 1);
+        break;
+      case Rotate90Clockwise:
+        write(x_key, y, -y_direction);
+        write(y_key, x, y_direction);
+        break;
+      case Rotate180:
+        write(x_key, x, -1);
+        write(y_key, y, -1);
+        break;
+      case Rotate90Counterclockwise:
+        write(x_key, y, y_direction);
+        write(y_key, x, -y_direction);
+        break;
+      case FlipHorizontal:
+        write(x_key, x, -1);
+        write(y_key, y, 1);
+        break;
+      case FlipVertical:
+        write(x_key, x, 1);
+        write(y_key, y, -1);
+        break;
+      case Transpose:
+        write(x_key, y, y_direction);
+        write(y_key, x, y_direction);
+        break;
+      case Transverse:
+        write(x_key, y, -y_direction);
+        write(y_key, x, -y_direction);
+        break;
+    }
+  };
+  project(QStringLiteral("horizontal"), QStringLiteral("vertical"), 1);
+  project(QStringLiteral("offset_x"), QStringLiteral("offset_y"), -1);
+  if (FrameOrientationSwapsAxes(mapping)) {
+    const auto aspect = values.find(QStringLiteral("aspect"));
+    if (aspect != values.end()) {
+      *aspect = -aspect->toDouble();
+    }
+  }
+  return values;
+}
+
 QVariantMap EditorParameterCatalogAdapter::restoreCrop(const QVariantMap& entry, int sourceWidth,
                                                        int sourceHeight) const {
   try {

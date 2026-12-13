@@ -63,7 +63,9 @@ class PipelineDocument {
 
   /// Apply a focused geometry edit and its saved revision after validating the revision.
   void               ApplyGeometryUpdate(ImageGeometryUpdate update,
-                                          std::optional<Extent2D> source = std::nullopt);
+                                          std::optional<Extent2D> source = std::nullopt,
+                                          std::optional<NormalizedRect> requested_crop =
+                                              std::nullopt);
 
   /// A legacy document requires the orientation revision only when it contains a turn or flip.
   [[nodiscard]] auto FormatVersion() const -> std::uint32_t {

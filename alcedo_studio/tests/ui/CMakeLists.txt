@@ -509,7 +509,7 @@ if(TARGET puerhlab_libraw)
     $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 target_link_libraries(EditorSessionRenderSchedulerPortTest
-  AlbumBackendLib
+  AutomationHostLib
   libraw::raw_r
   GTest::gtest_main)
 alcedo_ui_gtest_discover_tests(EditorSessionRenderSchedulerPortTest
