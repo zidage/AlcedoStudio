@@ -58,6 +58,10 @@
 #include "edit/runtime/mask_coverage_selection.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
 #include "edit/runtime/rendered_pipeline_image.hpp"
+#include "edit/runtime/renderer.hpp"
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_backend.hpp"
+#endif
 #include "image/dng_color_profile_import.hpp"
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"

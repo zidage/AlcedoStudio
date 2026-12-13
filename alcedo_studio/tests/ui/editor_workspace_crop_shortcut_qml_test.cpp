@@ -23,6 +23,7 @@
 #include "edit/geometry/render_geometry_resolver.hpp"
 #include "edit/geometry/source_geometry.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
+#include "support/default_document_render_backend.hpp"
 #include "support/harness_completing_pipeline_scheduler_port.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
@@ -46,7 +47,8 @@ namespace {
 class EditorWorkspaceCropShortcutQmlTest : public MainQmlTestFixture {
  protected:
   /// Load the packaged workspace with an editable photograph and a presented frame extent.
-  void OpenPhoto(std::unique_ptr<LoadedMainWindow>& loaded);
+  void OpenPhoto(std::unique_ptr<LoadedMainWindow>& loaded,
+                 AcceleratorBackendPreference backend = AcceleratorBackendPreference::None);
 };
 
 /// Find the input by the name prefix of the instantiated shared slider.
@@ -54,7 +56,8 @@ auto RotationValueInput(QQuickItem* slider) -> QQuickItem* {
   return slider->findChild<QQuickItem*>(slider->property("partName").toString() + "ValueInput");
 }
 
-void EditorWorkspaceCropShortcutQmlTest::OpenPhoto(std::unique_ptr<LoadedMainWindow>& loaded) {
+void EditorWorkspaceCropShortcutQmlTest::OpenPhoto(std::unique_ptr<LoadedMainWindow>& loaded,
+                                                   AcceleratorBackendPreference backend) {
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, PathToQString(temp_dir_));
   QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
@@ -62,7 +65,7 @@ void EditorWorkspaceCropShortcutQmlTest::OpenPhoto(std::unique_ptr<LoadedMainWin
 
   const auto photos = WritePngPhotos(temp_dir_, "geometry-shortcut-", 1);
   ASSERT_EQ(photos.size(), 1u);
-  loaded = LoadMainWindowFromModule();
+  loaded = LoadMainWindowFromModule(backend);
   ASSERT_NE(loaded->window, nullptr);
   ASSERT_TRUE(ImportAndWait(loaded->host, photos));
   const auto thumbnails = loaded->host.library()->Thumbnails();
@@ -252,13 +255,14 @@ TEST_F(EditorWorkspaceCropShortcutQmlTest, GuidePreferenceChangesDoNotCreateHist
 }
 
 TEST_F(EditorWorkspaceCropShortcutQmlTest, CropGuideDoesNotChangeExportedPixels) {
+  constexpr auto backend = alcedo::test::kDefaultDocumentRenderBackend;
   try {
-    (void)ResolveAcceleratorBackend(AcceleratorBackendPreference::Auto);
+    (void)ResolveAcceleratorBackend(backend);
   } catch (const std::exception& error) {
     GTEST_SKIP() << error.what();
   }
   std::unique_ptr<LoadedMainWindow> loaded;
-  ASSERT_NO_FATAL_FAILURE(OpenPhoto(loaded));
+  ASSERT_NO_FATAL_FAILURE(OpenPhoto(loaded, backend));
   auto& host        = loaded->host;
   auto* session     = host.editor_session();
   auto* preferences = host.editor_behavior();

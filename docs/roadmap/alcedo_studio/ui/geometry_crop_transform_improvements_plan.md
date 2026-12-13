@@ -2,10 +2,10 @@
 
 Date: 2026-11-14
 
-Revised: 2026-11-18
+Revised: 2026-12-12
 
-Status: UI layout approved from the standalone QML preview. F1 is complete.
-The later numerical design and new geometry fields remain proposals.
+The combined review branch ports the crop and transform feature to Vulkan-only upstream.
+The standalone phase pull requests remain the units for upstream review.
 
 Parent: Standalone extension to the editor workspace roadmap.
 
@@ -14,7 +14,14 @@ Implementation base and revision audit: upstream `main`, `d587167860c03aaf338fa2
 This base includes PR #943 at `f599ab8c9ed3a51d73babbd57c33cd2700cc6a5a`.
 Source inspection and upstream test reports do not supply local execution evidence.
 
-Implementation branch for F1: `feature/geometry-crop-transform-f1`.
+Combined review branch `feature/geometry-crop-transform-all-in-one` starts at upstream
+`5726b830b`, with F1 [#977](https://github.com/zidage/AlcedoStudio/pull/977),
+F2 [#979](https://github.com/zidage/AlcedoStudio/pull/979),
+O1 [#1483](https://github.com/zidage/AlcedoStudio/pull/1483),
+A1 [#1035](https://github.com/zidage/AlcedoStudio/pull/1035), and
+T1 [#1487](https://github.com/zidage/AlcedoStudio/pull/1487).
+Section 4 describes the original audit. The review branch uses the Vulkan sampler and the
+current viewport comparison slots.
 Design branch: `docs/geometry-crop-transform-improvements`.
 Tracking issues: [manual transforms, composition guides, and aspect controls #954](https://github.com/zidage/AlcedoStudio/issues/954)
 and [whole-image orientation #459](https://github.com/zidage/AlcedoStudio/issues/459).
@@ -24,10 +31,8 @@ and [whole-image orientation #459](https://github.com/zidage/AlcedoStudio/issues
 Make the Geometry tab useful for composition, whole-image orientation, and manual perspective correction.
 Preserve the existing crop and rotation workflow.
 
-- Add Grid, Ratio, Spiral, Diagonal, and Triangle composition guides beside Thirds.
-  Adobe calls the two mathematical composition guides **Golden Ratio** and **Golden Spiral**.
-  These names describe mathematical composition geometry.
-  Add None, visibility preferences, and orientation controls for asymmetric guides.
+- Add Grid, Golden Ratio, Gold Spiral, Diagonal, Fifths, and Center beside Thirds.
+  Add None, visibility preferences, and orientation controls for Gold Spiral.
 - Add Horizontal, Vertical, Aspect, Scale, X Offset, and Y Offset image transforms.
   Horizontal and Vertical change perspective. They are not image flips or crop coordinates.
   Add Constrain Crop to keep the output frame inside valid transformed coverage.
@@ -276,17 +281,19 @@ Each action uses one validated crop-owner update and one settled history edit.
 
 ### 5.3 Composition guides
 
-Offer None, Thirds, Grid, Ratio, Spiral, Diagonal, and Triangle. Default to Thirds.
-Use the full mathematical labels from Section 1 in visible UI copy.
+Offer None, Thirds, Fifths, Grid, Golden Ratio, Center, Diagonal, and Gold Spiral.
+Default to Thirds. The release's guide revisions added Center and Fifths and retired Triangle.
+A saved Triangle selection opens as None.
 
 | Guide | Required geometry |
 | --- | --- |
 | Thirds | Two horizontal and two vertical lines at 1/3 and 2/3. |
-| Grid | Seven internal horizontal and seven internal vertical lines, at multiples of 1/8. |
-| Ratio | Lines at `1/phi^2` and `1/phi`, where `phi = (1 + sqrt(5)) / 2`. |
+| Fifths | Four horizontal and four vertical lines at multiples of 1/5. |
+| Grid | 31 internal lines per axis, at multiples of 1/32. |
+| Golden Ratio | Lines at `1/phi^2` and `1/phi`, where `phi = (1 + sqrt(5)) / 2`. |
+| Center | One horizontal and one vertical line at 1/2. |
 | Diagonal | Lines at 45 degrees in crop pixel space from each corner to the opposite boundary. A normalized X alone is insufficient on a nonsquare crop. |
-| Triangle | A main diagonal and perpendiculars from the other two corners. Change orientation selects the other main diagonal. |
-| Spiral | A complete quarter-arc composition guide derived from a phi-proportioned rectangle. Fit it to the crop. Keep the full curve on square, portrait, and landscape crops. Provide four mirrored orientations. |
+| Gold Spiral | A complete quarter-arc composition guide derived from a phi-proportioned rectangle. Fit it to the crop. Keep the full curve on square, portrait, and landscape crops. Provide four mirrored orientations. |
 
 Generate paths in crop-relative coordinates. Map them through the current crop placement.
 Clip paths to the crop boundary. Preserve constant screen-space stroke width at each zoom and DPR.
@@ -299,19 +306,18 @@ This includes pointer drags, active numeric editing, and keyboard edits until th
 Hover and menu opening do not count as image-editing input.
 Never draws no composition guide. None also draws no composition guide in every visibility mode.
 The crop boundary, handles, and PR #943's automatic rotation aid remain independent of this preference.
-Store Triangle orientation as 0 or 1 and Spiral orientation as 0 through 3.
-Preserve each asymmetric guide's orientation when the user selects another guide.
-The orientation action is disabled for symmetric guides. Triangle has two distinct states.
+Store the Gold Spiral orientation as 0 through 3. Preserve it when the user selects another
+guide. Enable the orientation action while Gold Spiral is selected.
 `O` cycles the offered guide sequence, including None. It does not change the visibility preference.
 `Shift+O` changes the current asymmetric guide orientation.
 Register these actions with crop-editing scope. Mask mode and editable fields retain their own keys.
 Missing settings use the documented defaults. Invalid saved values produce a visible preference error.
-Offer Reset Guide beside that error. It restores Thirds, Always, and both orientation defaults.
+Offer Reset Guide beside that error. It restores Thirds, Always, and the Gold Spiral orientation.
 Do not draw a substitute guide while an invalid preference awaits correction.
 
 #### 5.3.1 Composition guides and the automatic rotation grid
 
-The selectable Grid is a composition guide with seven internal lines on each axis.
+The selectable Grid is a composition guide with 31 internal lines on each axis.
 PR #943's fine grid is an automatic straightening aid with approximately 28 px cells.
 It is not another selector entry. Reuse its existing geometry generator and scene node.
 Drive it from `CropInteractionController::RotationActive()` through `crop_rotation_active`.
@@ -619,15 +625,16 @@ and format revisions easy to review. See each PR's completion record for its sta
 | O3 | Flip Horizontal and Flip Vertical | Geometry commands, Crop panel | O2 | 350–850 | Add flips through the same exact orientation path. |
 | A1 | Crop preset menu order | Aspect option table, catalog, Crop panel test | None | 80–300 | Review the menu order and stable identifiers. |
 | A2 | Lock aspect ratio and Swap Aspect | Crop owner, catalog, commands, history, Crop panel | F1, F2 | 1000–1750 | Deliver crop framing and its saved effective ratio. |
+| A3 | Original crop reset | Aspect catalog, geometry owner, history | A1, A2 | 750–1500 | Restore the source aspect and reset the crop together. |
 | G1 | Selectable composition guides | Settings, shortcut registry, overlay, Crop panel | F2 | 1150–1750 | Deliver the guides without image or render-format changes. |
 | T1 | Projective equations and frame resolution | Geometry math and resolver | None | 950–1700 | Prove the numerical behavior. |
-| T2 | Projective sampling on each backend | CUDA, Metal, OpenCL geometry passes | T1 | 1000–1700 | Verify one coordinate convention on all backends. |
+| T2 | Projective sampling on Vulkan | Vulkan geometry pass | T1 | 1000–1700 | Check the same mapping at preview and export quality. |
 | T3 | Projective masks, comparison, ROI, and export | Geometry consumers | T1, T2 | 950–1650 | Verify final-frame consumers. |
 | T4 | Transformed editing view and crop mapping | Viewer request, overlay, crop input | T1, T2 | 850–1500 | Verify editing-view consumers and inherited crop input. |
 | T5 | Durable transform writes | Document, catalog, command service, history | F1, T1–T4 | 1100–1800 | Publish a complete owner write after all render consumers work. |
 | T6 | Transform controls and resets | Geometry panel, adjustment models, command service | T5 | 900–1650 | Complete the manual-transform workflow. |
 
-O1–O3, A1–A2, G1, and T1–T6 are separate review tracks. Aspect and guide controls need no
+O1–O3, A1–A3, G1, and T1–T6 are separate review tracks. Aspect and guide controls need no
 orientation commands. The guides use the merged crop overlay. The transform math and render
 consumers accept identity orientation and the current crop behavior when those are the only inputs.
 When the displayed-axis mapping from O1 is available, reuse it. Test the combined result whenever
@@ -635,11 +642,11 @@ a PR is the first to have both features. T4 owns guide placement with the transf
 when G1 is present. T6 owns visibility during transform input and the complete reset scopes.
 If G1 lands after T6, connect the transformed placement and input visibility in G1.
 
-O2, A2, and T5 publish successive format revisions in the order shown. Take the revision values
+O2, A2, A3, and T5 publish successive format revisions in the order shown. Take the revision values
 and supported older revisions from the merged base of each writer PR. If the order changes,
 update Section 6.1 first and repeat the actual prior-reader checks. A1 and G1 require no new
 document or project version. O2, O3, and A2 introduce UI actions only when their own commands work.
-Add each action to the common row in Section 5.6. Show the Transform section first in T6.
+Add each action to the common row in Section 5.6. The combined review uses the release layout with Crop and Rotate above Transform.
 Use the tracker links for partial work. Use a closing reference for #954 only after all its
 acceptance criteria have evidence. Track the #459 result separately.
 
@@ -648,6 +655,46 @@ Reestimate against the merged base before coding. Split work by owner if the est
 can exceed 2000 lines. Keep each atomic update, its failure behavior, and its tests together.
 For each PR, use the build and test commands in Section 8 with the targets below. Record the
 actual commands, results, and any unavailable evidence in that PR's Section 9 record.
+
+#### Combined Vulkan review record (2026-12-12)
+
+O2, A2, A3, and T5 write document revisions 8–11 and project metadata 0.16.0–0.19.0,
+respectively. The project revisions follow the existing upstream metadata 0.15.0.
+The geometry readers continue to load document revision 7.
+
+- Geometry writes pass from the panel or automation command through the parameter catalog
+  to the geometry owner. The owner validates the crop and transform together before the
+  history port journals and publishes the complete edit.
+- The graph compiler passes the resolved mapping to the Vulkan geometry and mask passes.
+  The editing view maps input through the inverse, and the comparison slots map their
+  shared center through reference coordinates. Export uses the final frame.
+- A rejected command retains the prior crop and transform. A render failure returns the
+  existing render error before a successful frame is presented.
+
+Windows Release, MSVC 14.44, RTX 3080, Vulkan. The five changed shader groups and both film
+print shader groups compiled and passed SPIR-V validation. The focused build used
+`cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 4` with the test
+targets below. CTest used `--test-dir build/release -R <target prefixes> --output-on-failure -j 1`.
+
+| Verification | Targets | Result |
+| --- | --- | --- |
+| Orientation, projective math, viewport sizing, and valid crop coverage | `GpuDagGeometryTest`, `VulkanGeometryTest` | Passed |
+| Preview and export positions, opaque borders, ROI, and historical preset framing | `VulkanGeometryColorTest` | 17 passed after the editing view and legacy fixture updates |
+| Analytic and raster mask placement, diffusion, local tone, and film passes | `VulkanMaskTest`, `VulkanDrtTest`, `VulkanLocalToneTest`, `VulkanFilmPrintTest`, `VulkanFilmGrainTest`, `GpuDagRawInputTest` | Passed with fixture-dependent skips |
+
+Across those targets, 454 cases passed and nine skipped because optional RAW or film-grain
+fixtures were unavailable. The installed driver exposed no Vulkan validation layer.
+
+The 24 application, history, and UI targets verified command and history writes, checkpoint and
+transfer formats, project reopen, Vulkan export, editor crop and guide controls, comparison,
+mask thumbnails, and viewport placement. After focused reruns, 641 cases passed. One ICC export
+case skipped because the DNG fixture was unavailable, and three existing export cases were
+disabled. Qt's offscreen platform did not deliver the transform slider drag. That case skipped.
+`EditorSessionHistoryPortTest` passed the settled transform and history checks, and the Vulkan
+export test verified that changing a guide leaves exported pixels unchanged.
+
+The runs used a local build cache with gRPC and protobuf binaries from the same pinned sources.
+The full CTest suite, native pointer delivery, Linux, and macOS were outside these runs.
 
 ### F1. Shared geometry compatibility readers
 
@@ -952,6 +999,14 @@ verify reciprocal ratios after quarter turns and reflections. Build the F1 targe
 Confirm `X` retains text entry and mask-tool priority.
 Completion record pending. Use Section 9.
 
+### A3. Original crop aspect and reset
+
+Original restores the source aspect in displayed axes. The geometry owner uses the presented
+source extent to resolve the crop and records it with the selection in one history edit.
+The saved selection uses document revision 10 and project metadata 0.18.0 in the combined branch.
+Exercise the action on landscape, portrait, and oriented frames. Check reopen, further edits,
+and the error path before a source extent is available.
+
 ### G1. Selectable composition guides
 
 **Deliverable and inputs**
@@ -976,8 +1031,8 @@ no composition paths until valid dimensions arrive. The rotation aid remains ind
 
 **Verification and exit**
 
-Add `CompositionGuidesStayInsideCropAtAllOrientations` (within `1e-6` normalized units),
-`DiagonalAnglesAndTrianglePerpendicularsMatchCropPixels` (within `1e-4` radians),
+Check each guide stays within the crop (within `1e-6` normalized units). Run
+`DiagonalLinesAreAt45DegreesInCropPixels` (within `1e-4` radians),
 `GuidePreferenceChangesDoNotCreateHistoryEntries`, and
 `InvalidGuidePreferenceRequiresExplicitReset`. Verify None, Never, and invalid preferences
 during rotate drag. Check deduplication, release repaint, preference persistence, and export
@@ -1015,33 +1070,19 @@ Build `GpuDagGeometryTest`. Add `ProjectivePointRoundTripMatchesWithinTolerance`
 extents, combined extrema, and default pixel and dimension parity.
 Completion record pending. Use Section 9.
 
-### T2. Projective sampling on CUDA, Metal, and OpenCL
+### T2. Projective sampling on Vulkan
 
-**Deliverable and inputs**
+The geometry resolver fills the existing sample parameters with the complete inverse pixel map.
+The Vulkan geometry pass passes nine row-major coefficients to the Slang sampler. The sampler
+divides by the homogeneous coordinate before selecting taps. Preview uses bilinear sampling,
+and export uses bicubic sampling. Both retain the opaque black border.
 
-Execute T1 mappings on every production backend through the existing geometry sample.
+The resolver rejects invalid geometry before the dispatch. The existing renderer reports a
+resource or dispatch error before it can publish a successful frame.
 
-**Owners and steps**
-
-Update the current host geometry pass parameters and the CUDA, Metal, and OpenCL files in
-Section 4. Pass nine coefficients with matching host and shader layout. Divide by the
-homogeneous coordinate before sampling. Preserve the current interpolation and black border
-policy. Register and install changed program resources through the existing backend owners.
-
-**Success and failure**
-
-Resolved geometry → selected backend → source sample → output buffer.
-A resource or dispatch failure returns the render error before successful frame publication.
-
-**Verification and exit**
-
-Add `ProjectiveResampleMatchesIndependentPixelOracle` and
-`BackendFailureReportsErrorWithoutPublishingFrame`. Use ramps and labeled corners. Compare
-valid interiors within `1e-3` source pixel and `2e-4` in float ramp values. Assert the expected
-border pixels separately. Build and run `GpuDagCudaDevelopTest`, `GpuDagMetalDevelopTest`, and
-`GpuDagOpenClDevelopTest` on their supported configurations. Record unavailable backends and
-compare existing failures with upstream reports such as #869.
-Completion record pending. Use Section 9.
+`PerspectiveResampleMapsPixelCentersInPreviewAndExport` in `VulkanGeometryColorTest` checks
+the mapped source position against a linear ramp for both filters within `2e-4`.
+The Windows run uses the same Vulkan shader programs as the product.
 
 ### T3. Projective final-frame consumers
 
@@ -1052,9 +1093,9 @@ Bring masks, comparison, ROI, and export onto the same final-frame mapping from 
 **Owners and steps**
 
 Audit resolved geometry in mask sampling and overlays, viewport coverage, ROI and sampling
-footprints, `comparison_presentation_image.cpp`, `EditorComparisonCanvas.qml`, and export
-geometry requests. Preserve mask source coordinates. Evaluate spatial scale with the projective
-Jacobian where coverage needs it. Extend comparison placement and QML together. Compare each
+footprints, the viewport comparison slots, and export geometry requests. Preserve mask source
+coordinates. Evaluate spatial scale with the projective Jacobian where coverage needs it. Map
+the comparison center through reference coordinates and use the local Jacobian to match scale. Compare each
 consumer against the same labeled source positions. Keep projective maps out of affine-only APIs.
 
 **Success and failure**
@@ -1067,10 +1108,8 @@ export. An invalid map returns a geometry error before presenting the affected r
 Add `MaskRemainsOnSourceFeatureAfterPerspectiveChange` for analytic and raster masks,
 `PerspectiveRoiPixelsMatchCompleteImageWithinTolerance` (interior float pixels within `2e-4`),
 and `PerspectiveComparisonAndExportUseResolvedGeometry`. Check all eight orientations when
-O1 is present. Build `EditorComparisonGeometryTest`, `ExportServiceTest`,
-`GpuDagCudaDocumentGeometryRequestTest` where configured, and the registered direct mask and
-viewport coverage tests, including `MaskCoveragePresentationTest` and
-`ViewportCoverageCompositeTest`.
+O1 is present. Build `ViewportPhotoSlotsTest`, `ExportServiceTest`, `VulkanGeometryColorTest`,
+`VulkanMaskTest`, `MaskCoveragePresentationTest`, and `ViewportCoverageCompositeTest`.
 Completion record pending. Use Section 9.
 
 ### T4. Transformed editing view and crop input
@@ -1190,10 +1229,10 @@ ctest --test-dir build/debug -R '^(EditorGeometryMathTest|EditorGeometryPanelQml
 ```
 
 Replace the target list and anchored expression with each phase's confirmed targets.
-Do not configure a second build tree. Allow at least 20 minutes for a CUDA build invocation.
+Use the configured build tree of the review checkout. Allow at least 20 minutes for a Windows build.
 Poll the same healthy build process. Never build and test concurrently in one build directory.
 Run GPU tests serially. Check runtime DLL copies if behavior does not match the rebuilt source.
-On macOS, use `macos_debug` with tests enabled in `build/macos-debug` for Metal evidence.
+On macOS, use `macos_debug` with tests enabled in `build/macos-debug` for Vulkan through MoltenVK.
 Only the user can request a full test suite. Focused suites do not count as a full-suite result.
 
 Use C++ owner and service tests for input behavior. Do not depend on unreliable offscreen
@@ -1220,7 +1259,7 @@ Do not format untouched lines or rename unrelated roadmap files.
 | Crop constraints | Enabled mode contains no uncovered source area. Disabled mode retains framing and explicit black borders. |
 | History and versions | One settled edit records transform and crop together. Undo, Redo, reset, and version selection restore all fields. |
 | Section resets | Each effective reset creates one owner update and one history edit. Guides remain unchanged. Crop constraints adjust framing only as specified in Section 5.1. |
-| Rendering and input | CUDA, Metal, OpenCL, masks, pointer mapping, ROI, comparison, and export use the same mapping. |
+| Rendering and input | Vulkan sampling, masks, pointer mapping, ROI, comparison, and export use the same mapping. |
 | Failures | Validation and render errors remain visible. No backend, algorithm, or quality substitution occurs. |
 | Accessibility | All new controls have names and keyboard behavior. Text editing and mask shortcuts retain priority. |
 

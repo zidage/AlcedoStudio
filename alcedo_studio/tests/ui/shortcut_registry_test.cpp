@@ -380,13 +380,8 @@ TEST_F(ShortcutRegistryTest, CropShortcutScopeYieldsToTextInputAndMaskEditing) {
 }
 
 TEST_F(ShortcutRegistryTest, CropBindingsRespectEditorRatingProbeAndEyedropperKeys) {
-  const QString       crop_command = QStringLiteral("test.cropCommand");
-  ShortcutBindingSpec binding;
-  binding.id               = crop_command;
-  binding.scope            = QLatin1String(shortcut_scope::kEditorCropEdit);
-  binding.default_bindings = {{ShortcutInputKind::KeyChord, Qt::Key_X, Qt::NoModifier}};
-  auto registry            = MakeRegistry();
-  registry->Register(binding);
+  const QString crop_command = QLatin1String(shortcut_id::kGeometrySwapAspect);
+  auto registry = MakeRegistry();
   const auto registration_error = registry->FinalizeRegistration();
   ASSERT_TRUE(registration_error.isEmpty())
       << registration_error.join(QStringLiteral("\n")).toStdString();

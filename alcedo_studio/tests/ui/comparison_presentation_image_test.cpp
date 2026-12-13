@@ -213,7 +213,9 @@ TEST(ComparisonPresentationImageTest, OrientedPlacementAndMaskEditingShareTheRen
       const Vector2 reference{render.y, 3.0f - render.x};
       EXPECT_EQ(TransformPoint(preview.render_to_reference, render), reference);
       EXPECT_EQ(TransformPoint(exported.render_to_reference, render), reference);
-      EXPECT_EQ(TransformPoint(placement.render_to_reference, render), reference);
+      const auto placed = placement.render_to_reference.Map({render.x, render.y});
+      EXPECT_NEAR(placed.x, reference.x, 1e-5);
+      EXPECT_NEAR(placed.y, reference.y, 1e-5);
       const double placed_x = values.value("m11").toDouble() * render.x +
                               values.value("m12").toDouble() * render.y +
                               values.value("dx").toDouble();

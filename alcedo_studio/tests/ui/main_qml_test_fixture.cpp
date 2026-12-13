@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "ui/album_backend_populated_project_fixture.hpp"
+#include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
@@ -85,8 +86,10 @@ auto MainQmlTestFixture::LoadMainWindow(bool create_project)
   return FinishLoad(std::move(loaded));
 }
 
-auto MainQmlTestFixture::LoadMainWindowFromModule() -> std::unique_ptr<LoadedMainWindow> {
+auto MainQmlTestFixture::LoadMainWindowFromModule(AcceleratorBackendPreference backend)
+    -> std::unique_ptr<LoadedMainWindow> {
   auto loaded = std::make_unique<LoadedMainWindow>();
+  loaded->host.project()->SetRuntimeAcceleratorPreference(backend);
   alcedo::ui::AppTheme::RegisterFonts();
   ForceReducedMotionForWorkflowTests();
   EXPECT_TRUE(CreateTestProject(loaded->host));

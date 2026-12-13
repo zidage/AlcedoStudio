@@ -470,7 +470,7 @@ TEST(ProjectCompatibilityTest, Version010ProjectGainsLibraryMarksAndKeepsRootIds
   const auto image_id = expected.at("image_id").get<image_id_t>();
   {
     ProjectService project(db_path, meta_path);
-    EXPECT_EQ(ReadProjectFileVersion(meta_path), "0.13.0");
+    EXPECT_EQ(ReadProjectFileVersion(meta_path), kProjectFileVersion);
     auto           image_pool = project.GetImagePoolService();
     EXPECT_EQ(image_pool->Read<int>(image_id,
                                     [](const std::shared_ptr<Image>& image) {

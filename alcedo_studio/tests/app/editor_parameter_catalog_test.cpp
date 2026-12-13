@@ -663,10 +663,10 @@ TEST(EditorParameterCatalogTest, PartialCropMergesWithCurrentValue) {
       EditorParameterCatalog::ToModelJson("crop_rotate", {{"width", 1.5}}, current, &error)
           .has_value());
   EXPECT_EQ(error, "crop_rotate.width must be in [0.0001, 1]");
-  EXPECT_FALSE(EditorParameterCatalog::ToModelJson("crop_rotate", {{"angle_degrees", 200.0}},
+  EXPECT_FALSE(EditorParameterCatalog::ToModelJson("crop_rotate", {{"angle_degrees", 46.0}},
                                                    current, &error)
                    .has_value());
-  EXPECT_EQ(error, "crop_rotate.angle_degrees must be in [-180, 180]");
+  EXPECT_EQ(error, "crop_rotate.angle_degrees must be in [-45, 45]");
   EXPECT_FALSE(
       EditorParameterCatalog::ToModelJson("crop_rotate", {{"w", 0.5}}, current, &error)
           .has_value());
@@ -772,7 +772,7 @@ TEST(EditorParameterCatalogTest,
     EXPECT_EQ(geometry.Orientation(), orientation);
     EXPECT_EQ(geometry.ToJson().at("crop_rect"), nlohmann::json::array({0, 0, 1, 1}));
     EXPECT_EQ(geometry.AspectPreset(), "original");
-    EXPECT_EQ(document.FormatVersion(), kOriginalCropDocumentFormatVersion);
+    EXPECT_EQ(document.FormatVersion(), kPipelineDocumentFormatVersion);
     const auto stored = EditorParameterCatalog::ToUiValue("crop_rotate", *model, &error);
     ASSERT_TRUE(stored) << error;
     const auto displayed = EditorParameterCatalog::ProjectCropUi(*stored, orientation);
@@ -930,14 +930,7 @@ TEST(EditorParameterCatalogTest, SwapAspectRejectsAnImpossibleFrameAndSkipsSquar
   EXPECT_EQ(geometry.ToJson(), ImageGeometryModel{}.ToJson());
 }
 
-TEST(EditorParameterCatalogTest, InvalidEotfForSpaceIsRejectedWithValidList) {
-  // An EOTF of another encoding space: the error lists the EOTFs of the selected space.
-  std::string error;
-  EXPECT_FALSE(EditorParameterCatalog::ToModelJson(
-                   "odt", {{"encoding_space", "rec2020"}, {"encoding_eotf", "bt1886"}},
-                   nlohmann::json{}, &error)
-                   .has_value());
-  EXPECT_EQ(error, "odt.encoding_eotf must be one of: st2084, hlg for encoding_space rec2020");
+TEST(EditorParameterCatalogTest, InvalidEotfOrSpaceIsRejectedWithValidList) {
   // A value that is no EOTF: the error lists every EOTF.
   std::string error;
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson(

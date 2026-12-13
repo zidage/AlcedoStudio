@@ -659,9 +659,11 @@ TEST_F(EditorSessionHistoryPortTest, SwapAspectChangesFrameWithoutRotatingImage)
 }
 
 TEST_F(EditorSessionHistoryPortTest, FixedPresetSwapSurvivesFurtherCropEditsAndReopen) {
-  auto legacy_json                 = alcedo::CreateDefaultPipelineDocument().ToJson();
-  legacy_json["format_version"]    = alcedo::kOrientationDocumentFormatVersion;
-  auto& legacy_geometry            = legacy_json["geometry"];
+  const auto defaults = alcedo::CreateDefaultPipelineDocument();
+  auto legacy_json = defaults.ToJson();
+  legacy_json["format_version"] = alcedo::kOrientationDocumentFormatVersion;
+  legacy_json["geometry"] = defaults.Geometry().ToJson(true, false);
+  auto& legacy_geometry = legacy_json["geometry"];
   legacy_geometry["aspect_preset"] = "ratio_16_9";
   legacy_geometry["aspect_ratio"]  = {16.0, 9.0};
   legacy_geometry["crop_rect"]     = {0.25, 0.125, 0.5, 0.75};
@@ -775,9 +777,11 @@ TEST_F(EditorSessionHistoryPortTest, OriginalWithMissingSourceExtentKeepsCropSel
 }
 
 TEST_F(EditorSessionHistoryPortTest, OriginalSelectionAndAcceptedCropSurviveUndoRedoAndReopen) {
-  auto legacy                      = alcedo::CreateDefaultPipelineDocument().ToJson();
-  legacy["format_version"]         = alcedo::kEffectiveCropAspectDocumentFormatVersion;
-  auto& old_geometry               = legacy.at("geometry");
+  const auto defaults = alcedo::CreateDefaultPipelineDocument();
+  auto legacy = defaults.ToJson();
+  legacy["format_version"] = alcedo::kEffectiveCropAspectDocumentFormatVersion;
+  legacy["geometry"] = defaults.Geometry().ToJson(true, false);
+  auto& old_geometry = legacy.at("geometry");
   old_geometry["crop_rect"]        = {0.125, 0.25, 0.5, 0.5};
   old_geometry["rotation_degrees"] = 15.0;
   old_geometry["orientation"]      = "rotate_90_cw";
@@ -949,8 +953,8 @@ TEST_F(EditorSessionHistoryPortTest, QueuedFlipsCommitSeparatelyAndUndoRedoResto
   EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
 }
 
-/// The Default document with the RAW import look before #891 (contrast 15, identity curve): the
-/// look that the pinned hashes below fold in as prior values.
+/// The revision 7 Default document with the RAW import look before #891. The pinned hashes
+/// below include the prior contrast of 15 and the identity curve.
 auto DefaultDocumentWithTheImportLookBeforeFilmLike() -> alcedo::PipelineDocument {
   auto  document = alcedo::CreateDefaultPipelineDocument();
   auto* grade    = document.PrimaryGrade();
@@ -958,7 +962,10 @@ auto DefaultDocumentWithTheImportLookBeforeFilmLike() -> alcedo::PipelineDocumen
       ->LoadJson({{"contrast", alcedo::kImportLookContrastBeforeFilmLike}});
   dynamic_cast<alcedo::CurveModel*>(grade->FindAdjustmentByType(alcedo::type_ids::Curve()))
       ->SetPoints(alcedo::IdentityCurvePoints());
-  return document;
+  auto stored = document.ToJson();
+  stored["format_version"] = alcedo::kCropRotateDocumentFormatVersion;
+  stored["geometry"] = document.Geometry().ToJson(false, false);
+  return alcedo::PipelineDocument::FromJson(stored);
 }
 
 /// The package of a whole Default document with the import look before #891 and exposure
@@ -1017,9 +1024,9 @@ TEST_F(EditorSessionHistoryPortTest, ExposureEditSequenceProducesUnchangedCommit
 
 // G10.3 changed Checkout and Paste to build-then-swap. The pinned root id and CommitClock make the
 // hashes depend only on the payloads. The exposure hashes are from cd0a4f2e. Paste serializes
-// the Grade Models, including the HLS defaults from d3f46808f and the Color Wheel format from
-// e1effd87d. Use the Paste hashes that clean main (18c86370) produced with these Models (#555).
-// The root keeps the import look before the Film-like curve (#891).
+// the current Grade Models. The Windows Release history test built before the combined
+// geometry phases produces the pinned paste hashes below. The root keeps the import look
+// before the Film-like curve (#891).
 TEST_F(EditorSessionHistoryPortTest, CheckoutAndPasteHashesAreUnchanged) {
   lease_ =
       alcedo::test::MakeInMemoryEditorLease(42, DefaultDocumentWithTheImportLookBeforeFilmLike());
@@ -1062,8 +1069,8 @@ TEST_F(EditorSessionHistoryPortTest, CheckoutAndPasteHashesAreUnchanged) {
   ASSERT_TRUE(paste_head.has_value());
   EXPECT_EQ(edit_head->ToString(), "b6cf9394111073bfab5f5020f7c5c9c3");
   EXPECT_EQ(edit_chain.ToString(), "e89bc194d74eae2ca7e4e4f1b6fec12a");
-  EXPECT_EQ(paste_head->ToString(), "29b6a17ebae47cb72a36218fa532f924");
-  EXPECT_EQ(paste_chain.ToString(), "f9d5940854782cfc378077b3a248954c");
+  EXPECT_EQ(paste_head->ToString(), "c609b37491b4f7a2af7d146f7d0694c7");
+  EXPECT_EQ(paste_chain.ToString(), "6066b2afb0170a803d22c19dca59cfa2");
   EXPECT_EQ(checkout_default_head, edit_head);
   EXPECT_EQ(checkout_default_chain, edit_chain);
   EXPECT_EQ(checkout_pasted_head, paste_head);

@@ -22,6 +22,7 @@
 #include <memory>
 #include <vector>
 
+#include "edit/pipeline/pipeline_accelerator.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
@@ -71,8 +72,9 @@ class MainQmlTestFixture : public ApplicationModuleHostTestFixture {
   /// @return Owned loaded window; window may be null when QML failed to load.
   auto LoadMainWindow(bool create_project = true) -> std::unique_ptr<LoadedMainWindow>;
 
-  /// Load Main from the application QML module with an empty temp project.
-  auto LoadMainWindowFromModule() -> std::unique_ptr<LoadedMainWindow>;
+  /// Load Main from the application QML module with a temp project using @p backend.
+  auto LoadMainWindowFromModule(AcceleratorBackendPreference backend)
+      -> std::unique_ptr<LoadedMainWindow>;
 
   /// Load Main.qml after opening a packed project so serviceReady is true at init.
   auto LoadMainWindowWithPackedProject(const std::filesystem::path& packed_path)
