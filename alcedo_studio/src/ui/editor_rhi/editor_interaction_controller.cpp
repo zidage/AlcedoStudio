@@ -637,40 +637,31 @@ void EditorInteractionController::resetCropToFull() {
 }
 
 QPointF EditorInteractionController::itemPointToImageUv(qreal x, qreal y) const {
-  const auto view = viewer_state_.GetViewTransform();
-  float      zoom = view.zoom * cropFitZoom();
-  QVector2D  pan  = view.pan;
-  if (presentation_mode_ == FramePresentationMode::RoiFrame) {
-    zoom = 1.0f;
-    pan  = QVector2D(0.0f, 0.0f);
-  }
+  const auto view = presentation_mode_ == FramePresentationMode::RoiFrame
+                        ? ViewTransformState{}
+                        : cropFittedView(viewer_state_.GetViewTransform());
   const auto uv =
-      ViewportMapper::WidgetPointToImageUv(QPointF(x, y), widgetInfo(), interactionImageInfo(), zoom, pan);
+      ViewportMapper::WidgetPointToImageUv(QPointF(x, y), widgetInfo(), interactionImageInfo(),
+                                           view.zoom, view.pan);
   return uv.value_or(QPointF());
 }
 
 QPointF EditorInteractionController::imageUvToItemPoint(qreal u, qreal v) const {
-  const auto view = viewer_state_.GetViewTransform();
-  float      zoom = view.zoom * cropFitZoom();
-  QVector2D  pan  = view.pan;
-  if (presentation_mode_ == FramePresentationMode::RoiFrame) {
-    zoom = 1.0f;
-    pan  = QVector2D(0.0f, 0.0f);
-  }
+  const auto view = presentation_mode_ == FramePresentationMode::RoiFrame
+                        ? ViewTransformState{}
+                        : cropFittedView(viewer_state_.GetViewTransform());
   const auto point =
-      ViewportMapper::ImageUvToWidgetPoint(QPointF(u, v), widgetInfo(), interactionImageInfo(), zoom, pan);
+      ViewportMapper::ImageUvToWidgetPoint(QPointF(u, v), widgetInfo(), interactionImageInfo(),
+                                           view.zoom, view.pan);
   return point.value_or(QPointF());
 }
 
 bool EditorInteractionController::isItemPointInsideImage(qreal x, qreal y) const {
-  const auto view = viewer_state_.GetViewTransform();
-  float      zoom = view.zoom * cropFitZoom();
-  QVector2D  pan  = view.pan;
-  if (presentation_mode_ == FramePresentationMode::RoiFrame) {
-    zoom = 1.0f;
-    pan  = QVector2D(0.0f, 0.0f);
-  }
-  return ViewportMapper::WidgetPointToImageUv(QPointF(x, y), widgetInfo(), interactionImageInfo(), zoom, pan)
+  const auto view = presentation_mode_ == FramePresentationMode::RoiFrame
+                        ? ViewTransformState{}
+                        : cropFittedView(viewer_state_.GetViewTransform());
+  return ViewportMapper::WidgetPointToImageUv(QPointF(x, y), widgetInfo(), interactionImageInfo(),
+                                              view.zoom, view.pan)
       .has_value();
 }
 
@@ -695,10 +686,13 @@ void EditorInteractionController::setDisplayedMaskGeometry(const ResolvedRenderG
   if (same) {
     return;
   }
+  const auto previous_fit    = cropFittedView({});
   const bool source_changed  = current.full_reference_extent != geometry.full_reference_extent;
   const bool display_changed = current.edit_extent != geometry.edit_extent;
   displayed_mask_geometry_   = geometry;
-  if (display_changed) {
+  const auto next_fit        = cropFittedView({});
+  const bool fit_changed     = previous_fit.zoom != next_fit.zoom || previous_fit.pan != next_fit.pan;
+  if (display_changed || fit_changed) {
     // True zoom and the zoom-field ceiling are defined against the displayed
     // photograph's source pixels.
     applyMaxZoomToController();
@@ -707,6 +701,9 @@ void EditorInteractionController::setDisplayedMaskGeometry(const ResolvedRenderG
   }
   if (source_changed) {
     emit imageGeometryChanged();
+  }
+  if (fit_changed) {
+    emit viewStateChanged();
   }
   // The Mask and crop mapping basis changed with the presented frame; overlays
   // holding mapped handles must rebuild even before the next pointer event.
@@ -720,9 +717,9 @@ auto EditorInteractionController::maskEditViewMapping() const -> MaskEditViewMap
   mapping.photograph = interactionImageInfo();
   mapping.geometry   = displayed_mask_geometry_;
   mapping.presentation = presentation_mode_;
-  const auto view     = viewer_state_.GetViewTransform();
-  mapping.zoom         = view.zoom * cropFitZoom();
-  mapping.pan         = view.pan;
+  const auto view      = cropFittedView(viewer_state_.GetViewTransform());
+  mapping.zoom         = view.zoom;
+  mapping.pan          = view.pan;
   if (presentation_mode_ == FramePresentationMode::RoiFrame) {
     mapping.zoom = 1.0f;
     mapping.pan  = QVector2D(0.0f, 0.0f);
@@ -774,7 +771,7 @@ auto EditorInteractionController::viewerViewState() const -> ViewerViewState {
   state.snapshot                   = viewer_state_.Snapshot();
   state.prefer_interactive_primary = state.snapshot.view_transform.zoom > 1.0f + 1.0e-4f;
   state.allow_detail_patch         = state.prefer_interactive_primary;
-  state.snapshot.view_transform.zoom *= cropFitZoom();
+  state.snapshot.view_transform = cropFittedView(state.snapshot.view_transform);
   return state;
 }
 
@@ -824,19 +821,40 @@ auto EditorInteractionController::viewLockedToFit() const -> bool {
   return crop.tool_enabled && crop.overlay_visible;
 }
 
-/// Fits the complete image inside the viewport with room for controls outside its corners.
-auto EditorInteractionController::cropFitZoom() const -> float {
-  if (!viewLockedToFit() || crop_fit_margin_ <= 0.0) {
-    return 1.0f;
+auto EditorInteractionController::cropFittedView(ViewTransformState view) const
+    -> ViewTransformState {
+  if (!viewLockedToFit()) {
+    return view;
   }
-  const auto   widget = widgetInfo();
-  const auto   image  = interactionImageInfo();
+  const auto widget = widgetInfo();
+  const auto image  = interactionImageInfo();
+  if (widget.widget_width <= 0 || widget.widget_height <= 0 ||
+      image.image_width <= 0 || image.image_height <= 0) {
+    return view;
+  }
+
+  const auto& geometry = displayed_mask_geometry_;
+  QPointF     pivot(0.5, 0.5);
+  if (geometry.editing_crop_plane && geometry.projective && !geometry.edit_extent.Empty()) {
+    // The tight render bounds move asymmetrically when the photo tilts. Center the view on
+    // the projected source center so the physical pivot stays at the center of the viewport.
+    const auto& source = geometry.full_reference_extent;
+    const auto center = geometry.projective->reference_to_edit.Map(
+        {0.5 * source.width, 0.5 * source.height});
+    pivot = QPointF(center.x / geometry.edit_extent.width, center.y / geometry.edit_extent.height);
+  }
+
   const auto   scale  = ViewportMapper::ComputeLetterboxScale(widget, image);
   const double width  = widget.widget_width;
   const double height = widget.widget_height;
-  const double margin = std::min(crop_fit_margin_, 0.25 * std::min(width, height));
-  return static_cast<float>(std::min({1.0, (width - 2.0 * margin) / (width * scale.x),
-                                      (height - 2.0 * margin) / (height * scale.y)}));
+  const double margin = std::clamp(crop_fit_margin_, 0.0, 0.25 * std::min(width, height));
+  // Fit the farther edge on each axis after placing the pivot at the viewport center.
+  const double reach_x = width * scale.x * (1.0 + std::abs(2.0 * pivot.x() - 1.0));
+  const double reach_y = height * scale.y * (1.0 + std::abs(2.0 * pivot.y() - 1.0));
+  view.zoom *= static_cast<float>(
+      std::min({1.0, (width - 2.0 * margin) / reach_x, (height - 2.0 * margin) / reach_y}));
+  view.pan += ViewportMapper::PanCenteringImageUv(pivot, widget, image, view.zoom);
+  return view;
 }
 
 auto EditorInteractionController::fitFraction() const -> float {
@@ -856,7 +874,7 @@ auto EditorInteractionController::fitFraction() const -> float {
   const float fx         = scale.x * viewport_w / static_cast<float>(effective.image_width);
   const float fy         = scale.y * viewport_h / static_cast<float>(effective.image_height);
   // fx and fy are equal (aspect preserved); min is robust to float rounding.
-  return std::min(fx, fy) * cropFitZoom();
+  return std::min(fx, fy) * cropFittedView({}).zoom;
 }
 
 auto EditorInteractionController::maxZoomField() const -> float {

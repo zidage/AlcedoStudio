@@ -14,7 +14,7 @@ namespace {
 
 auto ResolveZoomPan(const EditViewerOverlaySnapshot& snapshot) -> std::pair<float, QVector2D> {
   float     zoom = snapshot.mapping.zoom;
-  QVector2D pan  = snapshot.viewer_state.view_transform.pan;
+  QVector2D pan  = snapshot.mapping.pan;
   if (snapshot.presentation_mode == FramePresentationMode::RoiFrame) {
     zoom = 1.0f;
     pan  = QVector2D(0.0f, 0.0f);

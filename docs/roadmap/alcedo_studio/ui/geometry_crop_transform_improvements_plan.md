@@ -334,8 +334,8 @@ Proposed catalog values use UI units below. Persist the corresponding named valu
 
 | Field | UI range | Default | Meaning |
 | --- | --- | --- | --- |
-| Vertical | -100 to +100 | 0 | Negative values widen the top. Positive values widen the bottom. |
-| Horizontal | -100 to +100 | 0 | Negative values widen the left. Positive values widen the right. |
+| Vertical | -100 to +100 | 0 | Tilt about the horizontal center line. Positive values bring the bottom closer. |
+| Horizontal | -100 to +100 | 0 | Tilt about the vertical center line. Positive values bring the right side closer. |
 | Aspect | -100 to +100 | 0 | Positive values stretch height and compress width. Negative values reverse that change. |
 | Scale | 50 to 150 percent | 100 | Uniform scale about the image center. Separate from viewport zoom. |
 | X Offset | -100 to +100 | 0 | Positive values move image content right. |
@@ -363,15 +363,15 @@ Use a right-handed 3D rotation `Rx(-v) * Ry(h)` on the plane `(p.x, p.y, 0)`.
 Project with denominator `f + z`. The equivalent normalized 2D map is:
 
 ```text
-n = 1 / sqrt(cos(h) * cos(v))
-P = [ n*cos(h)             0          0 ]
-    [ -n*sin(v)*sin(h)     n*cos(v)   0 ]
-    [ -cos(v)*sin(h)/f     -sin(v)/f  1 ]
+P = [ cos(h)            0          0 ]
+    [ -sin(v)*sin(h)    cos(v)     0 ]
+    [ -cos(v)*sin(h)/f  -sin(v)/f  1 ]
 ```
 
 Divide the first two coordinates by the third. The source center maps to zero.
-The factor `n` makes the local area scale one at that center.
-Positive Vertical widens the bottom. Positive Horizontal widens the right.
+Horizontal alone fixes every point on the vertical center line and gives opposite depths to the left
+and right halves. Vertical alone fixes the horizontal center line and gives opposite depths to the
+top and bottom halves. The focal length stays fixed during both rotations.
 Use column vectors. The forward image map before crop is `T(d) * S(s) * A(k) * R(c) * P`.
 Here `A(k) = diag(1/k, k, 1)` and `R(c)` applies existing straightening around the crop center `c`.
 Express `c` in the same normalized reference plane. Keep that pivot for nondefault perspective too.
@@ -424,7 +424,8 @@ Use the same paths for drawing and crop hit testing. Guides themselves do not re
 Pass the mapped crop quad to PR #943's hit testing, brackets, grips, and rotation-grid drawing.
 Retain its corner-before-edge-before-rotation priority, outside-image cursors, and angle-badge helper.
 Extend coordinate conversion for the new transform; do not replace the inherited pointer state machine.
-Fit the editing view to the transformed source bounds, with finite extents from the resolver.
+Fit the full transformed source inside the editing viewport. Center the view on the projected
+source center, so the tilt pivots stay centered as the two sides change size.
 This explicitly extends the earlier uncropped-source rule to support the new image operations.
 Closing Geometry returns to the normal complete document render without changing the document.
 

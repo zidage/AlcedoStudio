@@ -4693,12 +4693,12 @@ Original source files on disk will be kept.</source>
         <translation>设置输出画面的形状。</translation>
     </message>
     <message>
-        <source>Adjust vertical perspective. Positive values widen the bottom.</source>
-        <translation>调整垂直透视。正值加宽底部。</translation>
+        <source>Tilt around the horizontal center line. Positive values bring the bottom closer.</source>
+        <translation>绕水平中心线倾斜。正值使底部更靠近。</translation>
     </message>
     <message>
-        <source>Adjust horizontal perspective. Positive values widen the right.</source>
-        <translation>调整水平透视。正值加宽右侧。</translation>
+        <source>Tilt around the vertical center line. Positive values bring the right side closer.</source>
+        <translation>绕垂直中心线倾斜。正值使右侧更靠近。</translation>
     </message>
     <message>
         <source>Stretch image content. Crop Aspect Ratio sets the frame shape.</source>

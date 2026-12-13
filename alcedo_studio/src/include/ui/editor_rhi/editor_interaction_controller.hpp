@@ -313,7 +313,7 @@ class EditorInteractionController : public QObject {
   // source pixels), not the 2K render reference, because 100% is defined
   // against real image pixels.
   [[nodiscard]] auto fitFraction() const -> float;
-  [[nodiscard]] auto             cropFitZoom() const -> float;
+  [[nodiscard]] auto cropFittedView(ViewTransformState view) const -> ViewTransformState;
   // Zoom-field ceiling that maps to kMaxTrueZoom at the current image/viewport.
   [[nodiscard]] auto maxZoomField() const -> float;
   // Recompute maxZoomField() and push it to the view transform controller. Call

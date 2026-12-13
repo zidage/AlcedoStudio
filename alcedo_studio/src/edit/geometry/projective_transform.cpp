@@ -46,7 +46,8 @@ void ValidateControl(double value, double minimum, double maximum, const char* n
   }
 }
 
-/// Evaluates Rx(-v) * Ry(h) and the perspective projection about the image center.
+/// Rotate the centered image plane about Y for Horizontal, then X for Vertical.
+/// Project at a fixed focal length so points on either single-axis pivot keep their positions.
 auto Perspective(double horizontal, double vertical) -> ProjectiveTransform {
   constexpr double kFocalLength = 1.5;
   const double     h            = 0.005 * horizontal;
@@ -55,9 +56,9 @@ auto Perspective(double horizontal, double vertical) -> ProjectiveTransform {
   const double     sin_h        = std::sin(h);
   const double     cos_v        = std::cos(v);
   const double     sin_v        = std::sin(v);
-  const double     n            = 1.0 / std::sqrt(cos_h * cos_v);
-  return {{n * cos_h, 0.0, 0.0, -n * sin_v * sin_h, n * cos_v, 0.0, -cos_v * sin_h / kFocalLength,
-           -sin_v / kFocalLength, 1.0}};
+  return {{cos_h, 0.0, 0.0,
+           -sin_v * sin_h, cos_v, 0.0,
+           -cos_v * sin_h / kFocalLength, -sin_v / kFocalLength, 1.0}};
 }
 
 }  // namespace

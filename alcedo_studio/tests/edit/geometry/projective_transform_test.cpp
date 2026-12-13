@@ -45,7 +45,7 @@ auto ExpectedPlanePoint(const ImageGeometryParams& image, Extent2D extent, Point
   const double yaw_z         = -std::sin(h) * x;
   const double pitch_y       = std::cos(v) * y + std::sin(v) * yaw_z;
   const double pitch_z       = -std::sin(v) * y + std::cos(v) * yaw_z;
-  const double magnification = 1.5 / (1.5 + pitch_z) / std::sqrt(std::cos(h) * std::cos(v));
+  const double magnification = 1.5 / (1.5 + pitch_z);
   const double px            = (image.crop_rect.x + 0.5 * image.crop_rect.w) * extent.width - cx;
   const double py            = (image.crop_rect.y + 0.5 * image.crop_rect.h) * extent.height - cy;
   const double dx            = q * yaw_x * magnification - px;
@@ -134,17 +134,27 @@ TEST(GpuDagGeometry, PerspectiveSignsAndAspectScaleOffsetsMatchSpecification) {
   const auto h_span     = [&](double x) {
     return ToPlanePixels(horizontal, {x, 229.5}).y - ToPlanePixels(horizontal, {x, 69.5}).y;
   };
-  EXPECT_GT(h_span(360.5), h_span(40.5));
+  EXPECT_GT(h_span(360.5), h_span(200.5));
+  EXPECT_GT(h_span(200.5), h_span(40.5));
+  for (const double y : {0.5, 69.5, 149.5, 229.5, 298.5}) {
+    ExpectPointNear(ToPlanePixels(horizontal, {200.5, y}), {200.5, y});
+  }
   ExpectPointNear(ToPlanePixels(horizontal, {360.5, 229.5}),
                   ExpectedPlanePoint(image, extent, {360.5, 229.5}));
 
   image.horizontal    = 0.0;
   image.vertical      = 100.0;
   const auto vertical = Resolve(extent, image);
-  EXPECT_GT(ToPlanePixels(vertical, {360.5, 229.5}).x - ToPlanePixels(vertical, {40.5, 229.5}).x,
-            ToPlanePixels(vertical, {360.5, 69.5}).x - ToPlanePixels(vertical, {40.5, 69.5}).x);
-  const auto jacobian = vertical.projective->reference_to_edit.Jacobian({200.5, 149.5});
-  EXPECT_NEAR(jacobian[0].x * jacobian[1].y - jacobian[0].y * jacobian[1].x, 1.0, 1e-12);
+  const auto v_span = [&](double y) {
+    return ToPlanePixels(vertical, {360.5, y}).x - ToPlanePixels(vertical, {40.5, y}).x;
+  };
+  EXPECT_GT(v_span(229.5), v_span(149.5));
+  EXPECT_GT(v_span(149.5), v_span(69.5));
+  for (const double x : {0.5, 40.5, 200.5, 360.5, 400.5}) {
+    ExpectPointNear(ToPlanePixels(vertical, {x, 149.5}), {x, 149.5});
+  }
+  ExpectPointNear(ToPlanePixels(vertical, {360.5, 229.5}),
+                  ExpectedPlanePoint(image, extent, {360.5, 229.5}));
 
   image.vertical    = 0.0;
   image.aspect      = 100.0;

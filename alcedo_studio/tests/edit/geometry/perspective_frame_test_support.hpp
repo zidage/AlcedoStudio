@@ -34,13 +34,12 @@ inline auto InverseTiltedPosition(Extent2D extent, double x, double y) -> Point2
       ((y - height / 2.0) / q + 0.005 * kTiltedFrame.offset_y) / (kTiltedFrame.scale / 100.0);
   const double h             = kTiltedFrame.horizontal / 200.0;
   const double v             = kTiltedFrame.vertical / 200.0;
-  const double normalization = 1.0 / std::sqrt(std::cos(h) * std::cos(v));
   const double z_from_x      = std::cos(v) * std::sin(h) / 1.5;
   const double z_from_y      = std::sin(v) / 1.5;
-  const double a             = normalization * std::cos(h) + plane_x * z_from_x;
+  const double a             = std::cos(h) + plane_x * z_from_x;
   const double b             = plane_x * z_from_y;
-  const double c             = -normalization * std::sin(v) * std::sin(h) + plane_y * z_from_x;
-  const double d             = normalization * std::cos(v) + plane_y * z_from_y;
+  const double c             = -std::sin(v) * std::sin(h) + plane_y * z_from_x;
+  const double d             = std::cos(v) + plane_y * z_from_y;
   const double det           = a * d - b * c;
   return {width / 2.0 + q * (plane_x * d - b * plane_y) / det,
           height / 2.0 + q * (a * plane_y - c * plane_x) / det};

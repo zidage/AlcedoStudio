@@ -478,7 +478,8 @@ TEST(EditViewerLogicTests, OverlayGeometryMapsDetailRoiBoundsInSourceImageUv) {
   EditViewerOverlaySnapshot snapshot;
   snapshot.widget_info = kWidgetInfo;
   snapshot.image_info = kImageInfo;
-  snapshot.viewer_state.view_transform = {2.0f, QVector2D(0.1f, -0.05f)};
+  snapshot.mapping.zoom = 2.0f;
+  snapshot.mapping.pan = QVector2D(0.1f, -0.05f);
   snapshot.detail_roi_visible = true;
   snapshot.detail_roi_uv = QRectF(0.3, 0.25, 0.2, 0.15);
 

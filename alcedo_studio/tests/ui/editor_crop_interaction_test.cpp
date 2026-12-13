@@ -712,6 +712,67 @@ TEST(EditorCropInteractionTest, TrueZoomFollowsThePresentedFrameExtent) {
   EXPECT_NEAR(controller.trueZoom(), 1.0f, 1.0e-4f);
 }
 
+TEST(EditorCropInteractionTest, PerspectivePreviewKeepsTheSourcePivotAtTheViewportCenter) {
+  EditorInteractionController controller;
+  controller.setViewportMetrics(1000, 800, 1.0);
+  controller.setCropFitMargin(24.0);
+  PresentGeometryPanelFrame(controller, 600, 400);
+  OpenCropTool(controller);
+
+  const QRectF  safe_viewport(24.0, 24.0, 952.0, 752.0);
+  const QPointF viewport_center(500.0, 400.0);
+
+  for (const bool horizontal : {true, false}) {
+    for (const double direction : {1.0, -1.0}) {
+      SCOPED_TRACE(horizontal);
+      SCOPED_TRACE(direction);
+      ImageGeometryParams image;
+      image.horizontal = horizontal ? 100.0 * direction : 0.0;
+      image.vertical   = horizontal ? 0.0 : 100.0 * direction;
+      QSignalSpy changed(&controller, &EditorInteractionController::viewStateChanged);
+      PresentGeometryPanelFrame(controller, 600, 400, image);
+      EXPECT_FALSE(changed.empty());
+
+      const auto pivot = controller.MapMaskReferenceToItem({300.0f, 200.0f});
+      ASSERT_TRUE(pivot);
+      EXPECT_NEAR(pivot->x(), viewport_center.x(), 0.03);
+      EXPECT_NEAR(pivot->y(), viewport_center.y(), 0.03);
+
+      const auto painted = controller.viewerViewState().snapshot.view_transform;
+      const auto mapping = controller.maskEditViewMapping();
+      EXPECT_FLOAT_EQ(painted.zoom, mapping.zoom);
+      EXPECT_EQ(painted.pan, mapping.pan);
+      const auto overlay = controller.overlayGeometry();
+      ASSERT_TRUE(overlay.image_rect_valid);
+      EXPECT_TRUE(safe_viewport.adjusted(-0.03, -0.03, 0.03, 0.03).contains(overlay.image_rect));
+
+      const float side = static_cast<float>(direction * 100.0);
+      const auto near_side = controller.MapMaskReferenceToItem(
+          horizontal ? Vector2{300.0f + side, 200.0f} : Vector2{300.0f, 200.0f + side});
+      const auto far_side = controller.MapMaskReferenceToItem(
+          horizontal ? Vector2{300.0f - side, 200.0f} : Vector2{300.0f, 200.0f - side});
+      ASSERT_TRUE(near_side && far_side);
+      if (horizontal) {
+        EXPECT_GT(std::abs(near_side->x() - pivot->x()), std::abs(far_side->x() - pivot->x()));
+      } else {
+        EXPECT_GT(std::abs(near_side->y() - pivot->y()), std::abs(far_side->y() - pivot->y()));
+      }
+
+      for (const float offset : {-100.0f, 100.0f}) {
+        const Vector2 on_axis = horizontal ? Vector2{300.0f, 200.0f + offset}
+                                          : Vector2{300.0f + offset, 200.0f};
+        const auto point = controller.MapMaskReferenceToItem(on_axis);
+        ASSERT_TRUE(point);
+        if (horizontal) {
+          EXPECT_NEAR(point->x(), viewport_center.x(), 0.03);
+        } else {
+          EXPECT_NEAR(point->y(), viewport_center.y(), 0.03);
+        }
+      }
+    }
+  }
+}
+
 TEST(EditorCropInteractionTest, PointerRoundTripTargetsRenderedSourcePixel) {
   constexpr Extent2D extent{903, 605};
   const auto         image = TransformedCrop();

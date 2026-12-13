@@ -821,9 +821,9 @@ Item {
                         id: transformSliders
                         model: [
                             { key: "vertical", title: qsTr("Vertical"),
-                                hint: qsTr("Adjust vertical perspective. Positive values widen the bottom.") },
+                                hint: qsTr("Tilt around the horizontal center line. Positive values bring the bottom closer.") },
                             { key: "horizontal", title: qsTr("Horizontal"),
-                                hint: qsTr("Adjust horizontal perspective. Positive values widen the right.") },
+                                hint: qsTr("Tilt around the vertical center line. Positive values bring the right side closer.") },
                             { key: "aspect", title: qsTr("Aspect"),
                                 hint: qsTr("Stretch image content. Crop Aspect Ratio sets the frame shape.") },
                             { key: "scale", title: qsTr("Scale"),
