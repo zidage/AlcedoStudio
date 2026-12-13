@@ -296,7 +296,7 @@ class IEditorSessionBackend {
   virtual void SetPresentationSize(int width, int height)        = 0;
   /// Keep geometry editing on the source-frame overlay until the panel closes.
   /// Backends that do not render through the unified session path may ignore it.
-  virtual void SetGeometryOverlayActive(bool /*active*/) {}
+  virtual void SetGeometryOverlayActive(bool /*active*/, bool /*rotate_frame*/ = false) {}
   /// The bound viewport was minimized/hidden (true) or shown again (false). Frames refused
   /// while suspended are rendered again on resume. Backends without a viewport may ignore it.
   virtual void SetPresentationSuspended(bool /*suspended*/) {}
@@ -1120,7 +1120,7 @@ class EditorSessionService final : public IEditorSessionBackend {
 
   void SetPresentationSinkId(PresentationSinkId sink_id) override;
   void SetPresentationSize(int width, int height) override;
-  void SetGeometryOverlayActive(bool active) override;
+  void SetGeometryOverlayActive(bool active, bool rotate_frame = false) override;
   void SetPresentationSuspended(bool suspended) override;
   void SetSuspendedForGpuRelease(bool suspended) override;
 

@@ -38,6 +38,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
   Q_PROPERTY(QString activeAdjustmentPanel READ activeAdjustmentPanel WRITE setActiveAdjustmentPanel
                  NOTIFY activeAdjustmentPanelChanged)
   Q_PROPERTY(bool canEdit READ canEdit NOTIFY canEditChanged)
+  Q_PROPERTY(bool rotateCropFrame MEMBER rotate_frame NOTIFY rotateFrameChanged)
 
  public:
   struct Call {
@@ -90,6 +91,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
     return ok;
   }
 
+  bool              rotate_frame = false;
   std::vector<Call> calls;
   QStringList       actions;
 
@@ -97,6 +99,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
   void adjustmentSnapshotChanged();
   void activeAdjustmentPanelChanged();
   void canEditChanged();
+  void rotateFrameChanged();
 
  private:
   QVariantMap snapshot_;
@@ -315,6 +318,22 @@ TEST(EditorGeometryPanelQmlTest, GeometryPanelExposesTypedModelsAndEnablesOverla
             nullptr);
   EXPECT_TRUE(interaction.cropToolEnabled());
   EXPECT_TRUE(interaction.cropOverlayVisible());
+  EXPECT_TRUE(session.calls.empty());
+}
+
+TEST(EditorGeometryPanelQmlTest, RotateFrameSwitchDoesNotSubmitAnEdit) {
+  GeometrySession session(MakeSnapshot(QStringLiteral("ratio_16_9"), 0.1, 0.2, 0.7, 0.6, 12.5), 4);
+  FakeGeometryInteraction interaction;
+  AdjustmentStackHarness  harness(&session, &interaction);
+  auto* toggle = harness.findObject<QObject>(QStringLiteral("geometryRotateCropFrame"));
+  ASSERT_NE(toggle, nullptr) << harness.errors().toStdString();
+  const auto rect  = interaction.cropRectNormalized();
+  const auto angle = interaction.cropRotationDegrees();
+  EXPECT_FALSE(toggle->property("checked").toBool());
+  ASSERT_TRUE(QMetaObject::invokeMethod(toggle, "toggle"));
+  EXPECT_TRUE(session.rotate_frame);
+  EXPECT_EQ(interaction.cropRectNormalized(), rect);
+  EXPECT_EQ(interaction.cropRotationDegrees(), angle);
   EXPECT_TRUE(session.calls.empty());
 }
 

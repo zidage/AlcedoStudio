@@ -40,8 +40,8 @@ struct CropInteractionResult {
  * @brief Pointer edits of the Geometry crop frame.
  *
  * Pointer positions map to source reference pixels through @p mapping, the presented frame's
- * geometry (the same mapping Mask input uses). While the Geometry panel is open that frame is the
- * whole source rotated by the document rotation, so the crop frame is axis-aligned on screen.
+ * geometry (the same mapping Mask input uses). The preview rotates either the whole source
+ * under a level crop frame or the crop frame over a stationary source.
  * Edits are done in frame space (see CropGeometry) and every result is constrained with
  * ClampCropToRotatedSource. Rotation drags start in the rotate zones outside the frame corners
  * and change the angle about the crop center; the center stays on the same source content and
@@ -56,6 +56,8 @@ struct CropInteractionResult {
 class CropInteractionController {
  public:
   CropInteractionController() = default;
+
+  void SetRotateFrame(bool enabled) { rotate_frame_ = enabled; }
 
   /// Widget-space crop corners, clockwise from the output's top-left. Empty when @p mapping
   /// cannot map the crop (no presented frame yet).
@@ -83,6 +85,7 @@ class CropInteractionController {
   }
 
  private:
+  bool         rotate_frame_ = false;
   CropDragMode drag_mode_ = CropDragMode::None;
   CropEdge     drag_edge_ = CropEdge::None;
   Extent2D     drag_source_{};

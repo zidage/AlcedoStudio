@@ -2579,13 +2579,14 @@ void EditorSessionService::SetPresentationSize(int width, int height) {
   // to change observers.
 }
 
-void EditorSessionService::SetGeometryOverlayActive(bool active) {
+void EditorSessionService::SetGeometryOverlayActive(bool active, bool rotate_frame) {
   if (!InOwnerReduction()) {
     EditorSessionCommand command;
     command.kind                    = EditorSessionCommandKind::SetGeometryOverlay;
     command.geometry_overlay_active = active;
+    command.rotate_crop_frame       = rotate_frame;
     (void)SubmitCommand(std::move(command), [this](const EditorSessionCommand& queued) {
-      SetGeometryOverlayActive(queued.geometry_overlay_active);
+      SetGeometryOverlayActive(queued.geometry_overlay_active, queued.rotate_crop_frame);
       EditorSessionResult accepted;
       accepted.kind     = EditorSessionResultKind::Accepted;
       accepted.state    = lifecycle_.state();
@@ -2595,7 +2596,7 @@ void EditorSessionService::SetGeometryOverlayActive(bool active) {
     });
     return;
   }
-  render_.SetGeometryOverlayActive(active);
+  render_.SetGeometryOverlayActive(active, rotate_frame);
 }
 
 void EditorSessionService::SetPresentationSuspended(bool suspended) {

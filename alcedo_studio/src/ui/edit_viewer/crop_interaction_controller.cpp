@@ -190,8 +190,10 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
     drag_rotation_delta_ =
         std::clamp(drag_rotation_delta_ + step_degrees, -CropGeometry::kCropRotateMaxDragDegrees,
                    CropGeometry::kCropRotateMaxDragDegrees);
-    new_rotation_degrees =
-        std::clamp(drag_pre_press_rotation_ + drag_rotation_delta_, -180.0f, 180.0f);
+    // The document rotates the source into the output. On a stationary source,
+    // the frame corners use the inverse rotation to follow the pointer.
+    const float delta = rotate_frame_ ? -drag_rotation_delta_ : drag_rotation_delta_;
+    new_rotation_degrees = std::clamp(drag_pre_press_rotation_ + delta, -180.0f, 180.0f);
     if (std::abs(new_rotation_degrees) < CropGeometry::kCropRotateSnapDegrees) {
       new_rotation_degrees = 0.0f;
     }

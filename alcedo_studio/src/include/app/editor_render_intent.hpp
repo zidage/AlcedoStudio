@@ -161,11 +161,10 @@ struct EditorRenderIntent {
   EditorRenderPriority                           priority = EditorRenderPriority::Normal;
   std::shared_ptr<EditorRenderCancellationToken> cancellation;
   PresentationSinkId                             presentation_sink_id  = 0;
-  // Geometry-panel previews show the whole rotated source while the crop frame is
-  // edited. The port maps this to DocumentGeometryUse::RotatedUncroppedSource; the
-  // overlay maps the crop frame through the presented frame's geometry. The
-  // document is not changed.
+  // Geometry previews show the entire source. A rotating frame needs the source
+  // without the document rotation. Neither option changes the document.
   bool                                           geometry_overlay_only = false;
+  bool                                           rotate_crop_frame     = false;
   // The Mask whose coverage this frame also presents (Mask ranges D9). Presentation state: the
   // port hands it to the renderer with the coverage channel of the frame role; it is in no key.
   std::optional<MaskCoverageProbe>               mask_coverage_probe;

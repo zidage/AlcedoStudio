@@ -120,6 +120,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // workspace Loader teardown; application restart restores it except masks and compare.
   Q_PROPERTY(QString activeAdjustmentPanel READ active_adjustment_panel WRITE
                  set_active_adjustment_panel NOTIFY DesktopUiChanged)
+  // Preview choice for this session. It is independent of the crop in the document.
+  Q_PROPERTY(bool rotateCropFrame READ rotate_crop_frame WRITE set_rotate_crop_frame NOTIFY
+                 RotateCropFrameChanged)
   /// Image-owned EXIF readout for the photo strip of the Inspect area. Updated when the open
   /// image identity changes, not when the selected NodeId changes.
   Q_PROPERTY(QString exifLineText READ exif_line_text NOTIFY ImageExifChanged)
@@ -550,6 +553,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void               set_filmstrip_collapsed(bool collapsed);
   void               set_filmstrip_expanded_height(double height);
   void               set_filmstrip_scroll_position(double position);
+  [[nodiscard]] auto rotate_crop_frame() const -> bool { return rotate_crop_frame_; }
+  void               set_rotate_crop_frame(bool enabled);
   void               set_active_adjustment_panel(const QString& panel);
   void               set_editor_tool_panel_page(const QString& page);
 
@@ -567,6 +572,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void FilmstripUiChanged();
   void ImageExifChanged();
   void DesktopUiChanged();
+  void RotateCropFrameChanged();
   void PresentationBindingChanged();
   /// Result of presenting the coverage preview again after the bound viewport lost the displayed
   /// coverage with its QRhi resources (#514). Not emitted when nothing was presented again
@@ -711,6 +717,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   QString                         close_error_;
   QString                         persist_error_;
 
+  bool                            rotate_crop_frame_             = false;
   QString                         active_adjustment_panel_       = QStringLiteral("tone");
   QString                         panel_before_mask_edit_        = QStringLiteral("tone");
   bool                            mask_edit_was_active_          = false;

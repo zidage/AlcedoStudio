@@ -79,7 +79,9 @@ auto EditorSessionRenderController::MakeRenderIntent(const EditorRenderCommand& 
   intent.quality               = DefaultQualityForReason(command.reason);
   intent.priority              = DefaultPriorityForReason(command.reason);
   intent.frame_role            = FrameRoleForQuality(intent.quality);
-  intent.geometry_overlay_only = geometry_overlay_active_.load(std::memory_order_acquire);
+  const auto preview           = geometry_preview_.load(std::memory_order_acquire);
+  intent.geometry_overlay_only = preview != GeometryPreview::Closed;
+  intent.rotate_crop_frame     = preview == GeometryPreview::RotateFrame;
   intent.requested_width       = presentation_width_;
   intent.requested_height      = presentation_height_;
   intent.presentation_sink_id  = presentation_sink_id_;
@@ -127,8 +129,9 @@ auto EditorSessionRenderController::MakeRenderIntent(const EditorRenderCommand& 
   return intent;
 }
 
-void EditorSessionRenderController::SetGeometryOverlayActive(bool active) {
-  geometry_overlay_active_.store(active, std::memory_order_release);
+void EditorSessionRenderController::SetGeometryOverlayActive(bool active, bool rotate_frame) {
+  const auto mode = rotate_frame ? GeometryPreview::RotateFrame : GeometryPreview::RotateImage;
+  geometry_preview_.store(active ? mode : GeometryPreview::Closed, std::memory_order_release);
 }
 
 void EditorSessionRenderController::SetMaskCoverageProbeSource(

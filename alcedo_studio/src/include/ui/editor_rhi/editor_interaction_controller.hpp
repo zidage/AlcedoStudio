@@ -145,6 +145,7 @@ class EditorInteractionController : public QObject {
   [[nodiscard]] auto interactionEnabled() const -> bool { return interaction_enabled_; }
   [[nodiscard]] auto visibleImageRect() const -> QRectF { return visible_image_rect_; }
 
+  void setRotateCropFrame(bool enabled);
   Q_INVOKABLE void setCropToolEnabled(bool enabled);
   Q_INVOKABLE void setCropOverlayVisible(bool visible);
   // Crop setters show a document value on the overlay. They do not emit

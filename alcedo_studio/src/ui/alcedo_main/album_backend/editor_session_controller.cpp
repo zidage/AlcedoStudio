@@ -204,8 +204,8 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   LoadFilmstripUiPrefs();
   LoadDesktopUiPrefs();
   if (session_backend_) {
-    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ ==
-                                               QLatin1String("geometry"));
+    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ == QLatin1String("geometry"),
+                                               rotate_crop_frame_);
     SyncIdentityFromBackend();
     ApplyActionAvailability();
   }
@@ -319,8 +319,8 @@ void EditorSessionController::SetSessionBackend(alcedo::IEditorSessionBackend* s
   }
   session_backend_ = session_backend;
   if (session_backend_) {
-    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ ==
-                                               QLatin1String("geometry"));
+    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ == QLatin1String("geometry"),
+                                               rotate_crop_frame_);
     InstallBackendNotifier();
     SyncIdentityFromBackend();
     ApplyActionAvailability();
@@ -1721,6 +1721,7 @@ void EditorSessionController::bindInteractionController(QObject* interactionCont
   if (!interaction) {
     return;
   }
+  interaction->setRotateCropFrame(rotate_crop_frame_);
   // A frame may have been presented before this binding; push the stored
   // presented-frame geometry so Mask mapping does not wait for the next frame.
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
@@ -2338,8 +2339,8 @@ void EditorSessionController::ApplySelectedAdjustmentNode(const alcedo::NodeId& 
     return;
   }
   if (session_backend_ != nullptr) {
-    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ ==
-                                               QLatin1String("geometry"));
+    session_backend_->SetGeometryOverlayActive(active_adjustment_panel_ == QLatin1String("geometry"),
+                                               rotate_crop_frame_);
   }
 }
 
@@ -2548,6 +2549,25 @@ void EditorSessionController::CloseComparison(bool refresh_current_view) {
   (void)session_backend_->CloseComparison(refresh_current_view, std::move(region));
 }
 
+void EditorSessionController::set_rotate_crop_frame(bool enabled) {
+  if (rotate_crop_frame_ == enabled) {
+    return;
+  }
+  rotate_crop_frame_ = enabled;
+  if (auto* interaction = qobject_cast<editor_rhi::EditorInteractionController*>(
+          interaction_controller_.data())) {
+    interaction->setRotateCropFrame(enabled);
+  }
+  if (session_backend_ && active_adjustment_panel_ == QLatin1String("geometry")) {
+    session_backend_->SetGeometryOverlayActive(true, enabled);
+    if (session_backend_->has_image() &&
+        session_backend_->state() == alcedo::EditorSessionState::Interactive) {
+      session_backend_->RequestViewChange(alcedo::EditorRenderReason::CropRotate, std::nullopt);
+    }
+  }
+  emit RotateCropFrameChanged();
+}
+
 void EditorSessionController::SetActiveAdjustmentPanel(const QString& panel, bool request_view) {
   const QString normalized = NormalizeAdjustmentPanel(panel);
   if (active_adjustment_panel_ == normalized) {
@@ -2558,7 +2578,8 @@ void EditorSessionController::SetActiveAdjustmentPanel(const QString& panel, boo
   active_adjustment_panel_ = normalized;
   SaveDesktopUiPrefs();
   if (session_backend_) {
-    session_backend_->SetGeometryOverlayActive(normalized == QLatin1String("geometry"));
+    session_backend_->SetGeometryOverlayActive(normalized == QLatin1String("geometry"),
+                                               rotate_crop_frame_);
     if (request_view && geometry_changed && session_backend_->has_image() &&
         session_backend_->state() == alcedo::EditorSessionState::Interactive) {
       session_backend_->RequestViewChange(alcedo::EditorRenderReason::CropRotate, std::nullopt);

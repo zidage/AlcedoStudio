@@ -4468,6 +4468,10 @@ Original source files on disk will be kept.</source>
 <context>
     <name>EditorGeometryPanel</name>
     <message>
+        <source>Rotate crop frame</source>
+        <translation>旋转裁切框</translation>
+    </message>
+    <message>
         <location filename="../qml/EditorGeometryPanel.qml" line="+409"/>
         <source>Crop X</source>
         <translation>裁剪 X</translation>

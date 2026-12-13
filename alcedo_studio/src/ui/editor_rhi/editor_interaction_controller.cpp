@@ -118,6 +118,10 @@ auto EditorInteractionController::overlayGeometryValid() const -> bool {
   return overlayGeometry().image_rect_valid;
 }
 
+void EditorInteractionController::setRotateCropFrame(bool enabled) {
+  crop_interaction_controller_.SetRotateFrame(enabled);
+}
+
 void EditorInteractionController::setCropToolEnabled(bool enabled) {
   if (viewer_state_.GetCropOverlay().tool_enabled == enabled) {
     return;
