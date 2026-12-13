@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "storage/store/storage_maintenance.hpp"
 
@@ -272,6 +271,12 @@ void StorageMaintenance::DropHnswIndexesOfOlderProject() {
                         QuoteIdentifier(index.index_name)),
             "drop HNSW index");
   }
+}
+
+void StorageMaintenance::Checkpoint() {
+  auto guard = database_.GetConnectionGuard();
+  auto lock  = guard.Lock();
+  duckorm::execute(guard.conn_, expr::raw("CHECKPOINT"));
 }
 
 void StorageMaintenance::WriteSnapshot(const std::filesystem::path& snapshot_path) {

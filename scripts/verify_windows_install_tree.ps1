@@ -5,8 +5,7 @@
 #>
 param(
     [string]$InstallDir = "$PSScriptRoot\..\build\install",
-    [string]$CudaBinDir = "$env:CUDA_PATH\bin",
-    [switch]$SkipOpenCLAssetCheck,
+    [switch]$SkipVulkanAssetCheck,
     [switch]$RequireFilmPrintResources
 )
 
@@ -79,9 +78,6 @@ $requiredFiles = @(
     'fonts\main_Inter.ttf',
     'fonts\main_NotoSans_zh.ttf',
     'lensfun.dll',
-    'editruntimecuda.dll',
-    'editruntimelens.dll',
-    'editscope.dll',
     'config\icc\rec709_gamma22.icc',
     'config\lens_calib\lens_catalog.json',
     'config\nikon_lens\id_map.json',
@@ -116,37 +112,72 @@ if ($RequireFilmPrintResources) {
     if ($LASTEXITCODE -ne 0) { throw 'Installed film print resource verification failed.' }
 }
 
-Assert-AnyFile -Directory $binDir -Filter 'cudart64_*.dll'
-& (Join-Path $PSScriptRoot 'verify_windows_cuda_modules.ps1') -BinDir $binDir -CudaBinDir $CudaBinDir
-
-if (-not $SkipOpenCLAssetCheck) {
-    # Alcedo first-party OpenCL runtime DLLs (SHARED when CUDA DLLs are enabled).
-    Assert-File (Join-Path $binDir 'OpenClContext.dll')
-    Assert-File (Join-Path $binDir 'OpenClProgramLibrary.dll')
-
-    # Khronos ICD loader: usually already installed by the GPU driver. Prefer the
-    # system copy when present; warn (do not fail) if the package also omitted it.
-    $bundledOpenClIcd = Join-Path $binDir 'OpenCL.dll'
-    $systemOpenClIcd = Join-Path $env:SystemRoot 'System32\OpenCL.dll'
-    if (-not (Test-Path -LiteralPath $bundledOpenClIcd -PathType Leaf) -and
-        -not (Test-Path -LiteralPath $systemOpenClIcd -PathType Leaf)) {
-        Write-Host "[alcedo] Warning: OpenCL.dll (Khronos ICD) not found in install tree or System32. OpenCL backends need a GPU driver ICD or a bundled loader." -ForegroundColor Yellow
+# Vulkan is the only backend (#1408). The package holds no file of the CUDA and OpenCL backends,
+# which the build leaves out since #1413: no first-party backend DLL, no CUDA or OpenCL runtime
+# library, no OpenCV CUDA module, and no OpenCL program source, in any folder of the tree.
+$retiredBackendPatterns = @(
+    '*cuda*',
+    'cublas*.dll',
+    'cufft*.dll',
+    'curand*.dll',
+    'cusolver*.dll',
+    'cusparse*.dll',
+    'nvrtc*.dll',
+    'nvjpeg*.dll',
+    'npp*64_*.dll',
+    'OpenCL.dll',
+    'OpenClContext.dll',
+    'OpenClProgramLibrary.dll',
+    '*.cl'
+)
+$retiredBackendFiles = @(
+    Get-ChildItem -LiteralPath $installRoot -File -Recurse -ErrorAction SilentlyContinue | Where-Object {
+        $name = $_.Name
+        @($retiredBackendPatterns | Where-Object { $name -like $_ }).Count -gt 0
     }
+)
+if ($retiredBackendFiles) {
+    throw "Files of the CUDA or OpenCL backend are in the install tree: $($retiredBackendFiles.FullName -join ', ')"
+}
+$openClSourceDir = Join-Path $binDir 'opencl'
+if (Test-Path -LiteralPath $openClSourceDir) {
+    throw "The OpenCL program sources are in the install tree: $openClSourceDir"
+}
 
+if (-not $SkipVulkanAssetCheck) {
+    # The kernel folder next to the executable must have its asset list: without it the
+    # application reads the kernel folder of the build computer, which a user PC does not have.
+    Assert-File (Join-Path $binDir 'VulkanContext.dll')
+    $vulkanKernelDir = Join-Path $binDir 'vulkan'
+    Assert-File (Join-Path $vulkanKernelDir 'runtime-assets.sha256')
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.spv'
+    Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.kernels'
+    # The application runs this program as the Vulkan start check (#1302) before a Vulkan start.
     $gpuCheck = Join-Path $binDir 'alcedo-gpu-check.exe'
     Assert-File $gpuCheck
-    $savedGpuPath = $env:Path
-    try {
-        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-        & $gpuCheck --opencl
-        if ($LASTEXITCODE -ne 0) { throw 'Installed OpenCL program compilation failed.' }
-    } finally {
-        $env:Path = $savedGpuPath
-    }
-    # The legacy edit_pipeline OpenCL programs are archived (G10.10) and must not be packaged.
-    $legacyOpenClDir = Join-Path $binDir 'opencl\edit\pipeline\opencl_shader'
-    if (Test-Path -LiteralPath $legacyOpenClDir) {
-        throw "Legacy OpenCL edit_pipeline shaders are packaged: $legacyOpenClDir"
+
+    # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
+    $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
+    if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
+        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start Alcedo Studio." -ForegroundColor Yellow
+    } else {
+        $savedGpuPath = $env:Path
+        try {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            # stdout only: Windows PowerShell 5.1 turns redirected stderr lines into errors under Stop.
+            $vulkanOutput = & $gpuCheck --vulkan
+            $vulkanExit = $LASTEXITCODE
+        } finally {
+            $env:Path = $savedGpuPath
+        }
+        $vulkanText = ($vulkanOutput | Out-String)
+        if ($vulkanExit -ne 0) { throw "Installed Vulkan kernel check failed: $vulkanText" }
+        # The check must have read the packaged folder, not the build folder of this computer.
+        $expectedFolder = "kernels=$vulkanKernelDir"
+        if ($vulkanText.IndexOf($expectedFolder, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Installed Vulkan kernel check did not use the packaged kernel folder ($expectedFolder): $vulkanText"
+        }
+        Write-Host (($vulkanText -split "`n") | Where-Object { $_ -match 'Vulkan device=|gpu.kernels.ok' })
     }
 }
 
@@ -188,6 +219,22 @@ Assert-FileContains `
 Assert-FileContains `
     -Path (Join-Path $noticeDir 'QuickQanava-bezier-LICENSE.txt') `
     -Needle 'Permission is hereby granted'
+
+Assert-FileContains -Path (Join-Path $binDir 'NOTICE') -Needle 'Tabler Icons'
+Assert-FileContains -Path (Join-Path $binDir 'THIRD_PARTY_NOTICE.txt') -Needle 'Tabler Icons'
+Assert-FileContains `
+    -Path (Join-Path $binDir 'THIRD_PARTY_NOTICE.txt') `
+    -Needle 'third_party_licenses/Tabler-Icons-LICENSE.txt'
+Assert-FileContains -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') -Needle 'MIT License'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'Copyright (c) 2020-2026 Pawe'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'The above copyright notice and this permission notice shall be included'
+Assert-FileContains `
+    -Path (Join-Path $noticeDir 'Tabler-Icons-LICENSE.txt') `
+    -Needle 'THE SOFTWARE IS PROVIDED "AS IS"'
 
 $mainExe = Join-Path $binDir 'alcedo_main.exe'
 $qmlStdoutPath = Join-Path $installRoot 'qml_import_probe_stdout.txt'

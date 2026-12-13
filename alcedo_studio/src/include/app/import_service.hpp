@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -10,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -24,6 +24,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
+#include "utils/diagnostics/error_record.hpp"
 #include "utils/import/import_error_code.hpp"
 #include "utils/import/import_log.hpp"
 
@@ -101,6 +102,20 @@ struct ImportError {
   image_path_t    path_{};
   std::string     message_{};
 };
+
+/// The most files that the detail of ImportFilesFailedRecord names; the rest are counted.
+inline constexpr std::size_t kImportFilesFailedDetailLimit = 20;
+
+/**
+ * @brief The record of the files of an import that cannot be read (#1304), or std::nullopt.
+ *
+ * The files are the entries of @p snapshot `metadata_failed_` that are errors: an unsupported or
+ * not selected file type, a file left unread by Cancel, and a Nikon HE RAW file (its recovery
+ * runs after the import) are not. The record is `import_files_failed`; its detail names the
+ * count, then each file with its error text, at most kImportFilesFailedDetailLimit lines.
+ */
+[[nodiscard]] auto           ImportFilesFailedRecord(const ImportLogSnapshot& snapshot)
+    -> std::optional<ErrorRecord>;
 
 struct ImportResult {
   uint32_t requested_ = 0;

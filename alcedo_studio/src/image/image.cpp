@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 #include "image/image.hpp"
 
 #include <algorithm>
@@ -8,8 +7,6 @@
 
 #include <cstdint>
 #include <exception>
-#include <exiv2/exif.hpp>
-#include <exiv2/tags.hpp>
 #include <json.hpp>
 #include <stdexcept>
 #include <string>
@@ -151,7 +148,6 @@ Image::Image(image_path_t image_path, ImageType image_type)
 Image::Image(Image&& other)
     : image_id_(other.image_id_),
       image_path_(std::move(other.image_path_)),
-      exif_data_(std::move(other.exif_data_)),
       image_data_(std::move(other.image_data_)),
       thumbnail_(std::move(other.thumbnail_)),
       image_type_(other.image_type_),

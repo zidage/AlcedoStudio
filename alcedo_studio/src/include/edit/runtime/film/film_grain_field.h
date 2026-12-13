@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_FILM_GRAIN_FIELD_H
 #define ALCEDO_FILM_GRAIN_FIELD_H
 
@@ -41,11 +40,7 @@
 #define FILM_GRAIN_FIELD_PARAMS  constant
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define FILM_GRAIN_FIELD_INLINE static __host__ __device__ inline
-#else
 #define FILM_GRAIN_FIELD_INLINE static inline
-#endif
 #define FILM_GRAIN_FIELD_UINT  unsigned int
 #define FILM_GRAIN_FIELD_LOG   logf
 #define FILM_GRAIN_FIELD_SQRT  sqrtf

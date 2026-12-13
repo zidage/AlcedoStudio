@@ -42,5 +42,4 @@ function(check_layout name source_root relative)
     message(STATUS "PASS ${name}: relative path, build checksum, and stale installed bytes")
 endfunction()
 
-check_layout(opencl "${_work}/source" "include/color/math.h")
-check_layout(metal "" "mask.metallib")
+check_layout(vulkan "${_work}/source" "raw/raw_core.spv")

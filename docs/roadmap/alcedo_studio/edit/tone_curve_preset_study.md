@@ -312,6 +312,51 @@ Display codes of a neutral at the curve input (8 bit, gamma 2.2):
 The shadows now render darker than Linear: -3 EV at 13.1 codes against 20.1, -5 EV at 3.6
 against 5.4. The mid-tones and the highlights stay where the #910 points had them.
 
+### 4.6 Shoulder of Kodak 2383 (ALDRT)
+
+Finding (user review of ALDRT, 2026-12-03): with ALDRT as the default display transform, Cl.
+Digit pushed skies to white quickly; Kodak 2383 on ALDRT kept them better. The user asked for the
+shoulder of Kodak 2383 on Cl. Digit.
+
+Cause: the shoulder of section 4.5 was placed for ACES 2.0. Its slope rises from 1.29 at grey to
+1.82 at +2.8 EV, so the curve output runs from +2.8 EV to +6.1 EV over 2 stops of input. ALDRT
+reaches 248 codes at +6 EV, so a neutral at +4 EV renders at 248.7 codes. The RGB curve works on
+each channel in ACEScc, so the same slope also stretches the log ratios of a colour by 1.8: the
+blue channel of a sky runs into the shoulder of ALDRT first. The Kodak 2383 preset has a slope of
+about 1.2 from +1 to +4 EV and rolls off above +5 EV.
+
+Change: the points above 18% grey follow the Kodak 2383 preset; the toe of section 4.5 stays (the
+2383 toe holds a film black above 0). The ends and the rule of section 4.5 stay, except that from
+18% grey up the codes follow Kodak 2383 in place of the ACR3 tone.
+
+| Input (EV) | -7.25 (x = 0) | -4 | 0 | +2 | +5 | +8.2 | +10.27 (x = 1) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Output (EV) | -7.25 | -4.7 | 0 | +2.6 | +6.1 | +8.5 | +9.47 |
+| Curve axis | (0, 0) | (0.18528, 0.14532) | (0.41359, 0.41359) | (0.52774, 0.56199) | (0.69898, 0.76176) | (0.88162, 0.89875) | (1, 0.95434) |
+
+The Kodak 2383 preset at the same inputs: +2.57 EV at +2, +6.05 EV at +5, +8.53 EV at +8.2.
+
+Shape of the product spline: the slope is 0.78 at x = 0, 1.24 at 18% grey, 1.33 at the
+inflection (+0.97 EV), and 0.47 at x = 1. Largest value of `y - x` below 18% grey: -0.00012.
+Against the S the slope moves 0.049 below the inflection (the first segment, as in section 4.5)
+and 0.032 above it.
+
+Display codes of a neutral at the curve input (8 bit, gamma 2.2):
+
+| Form | -7 | -6 | -5 | -4 | -3 | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 | +6 | +8 | +10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cl. Digit, ACES 2.0 | 1.2 | 2.1 | 3.6 | 6.6 | 13.1 | 27.1 | 52.5 | 89.5 | 136.5 | 182.9 | 217.0 | 236.9 | 246.2 | 250.5 | 253.9 | 254.9 |
+| Cl. Digit of #914, ACES 2.0 | 1.2 | 2.1 | 3.6 | 6.6 | 13.1 | 26.7 | 51.8 | 89.5 | 138.1 | 189.2 | 229.7 | 246.2 | 251.2 | 253.3 | 254.5 | 254.9 |
+| Kodak 2383, ACES 2.0 | 11.3 | 11.7 | 12.3 | 13.7 | 17.1 | 28.4 | 50.7 | 89.5 | 139.0 | 182.5 | 215.3 | 235.4 | 245.9 | 251.2 | 254.0 | 254.5 |
+| Cl. Digit, ALDRT | 6.5 | 8.6 | 11.5 | 15.9 | 23.4 | 36.2 | 57.4 | 89.5 | 135.1 | 184.6 | 221.4 | 240.9 | 248.7 | 251.9 | 254.0 | 254.6 |
+| Cl. Digit of #914, ALDRT | 6.5 | 8.6 | 11.5 | 15.9 | 23.3 | 35.9 | 56.8 | 89.5 | 136.7 | 191.6 | 234.2 | 248.7 | 252.4 | 253.7 | 254.3 | 254.6 |
+| Kodak 2383, ALDRT | 21.5 | 21.9 | 22.5 | 24.0 | 27.2 | 37.3 | 55.9 | 89.5 | 137.6 | 184.2 | 219.6 | 239.4 | 248.5 | 252.4 | 254.1 | 254.4 |
+
+From 18% grey up Cl. Digit stays within 2.5 codes of Kodak 2383 on both display transforms; the
+shadows keep the toe of section 4.5. A neutral at +3 EV renders 13 codes lower on ALDRT than
+with the points of #914. The same review lowered the ALDRT roll-off to 1.28 and the import look
+saturation to +15 (section 6).
+
 ## 5. Results
 
 | Preset | Points | Fit error (codes) | Grey exposure `e_g` (EV) |
@@ -320,7 +365,7 @@ against 5.4. The mid-tones and the highlights stay where the #910 points had the
 | Soft Contrast | 6 | 0.15 | 0 |
 | Medium Contrast | 6 | 0.22 | 0 |
 | Strong Contrast | 6 | 0.26 | 0 |
-| Cl. Digit | 7 | placed by hand (section 4.5) | |
+| Cl. Digit | 7 | placed by hand (sections 4.5, 4.6) | |
 | Kodak 2383 | 12 | 0.46 | -0.344 |
 | Velvia 50 | 15 | 0.51 | -0.897 |
 | Ektachrome E100 | 15 | 0.41 | -0.925 |
@@ -334,8 +379,8 @@ Cl. Digit the test checks the rule of section 4.5: at most 8 points, the ends (0
 grey with a slope above 1 at grey, and the slope within 0.06 of an S on both sides of the
 inflection (1024 steps).
 
-Cl. Digit points (section 4.5): (0, 0), (0.18528, 0.14532), (0.41359, 0.41359),
-(0.52774, 0.57341), (0.64190, 0.76176), (0.78459, 0.88733), (1, 0.95434).
+Cl. Digit points (section 4.6): (0, 0), (0.18528, 0.14532), (0.41359, 0.41359),
+(0.52774, 0.56199), (0.69898, 0.76176), (0.88162, 0.89875), (1, 0.95434).
 
 Figures: for each preset, the curve on the axis (target, fitted spline, points) and the neutral
 axis through ACES 2.0 (source tone, the render with the preset, and Linear). Cl. Digit
@@ -368,7 +413,9 @@ Observations:
 User decision of 2026-11-13: the default look is Film-like (menu name Cl. Digit since
 #914). `CreateDefaultPipelineDocument` sets
 the RGB curve of Color Grade 1 to the points of `cl_digital` (`film_like` before #914), with exposure +1.5 EV and saturation
-1.3 as before. Contrast stays 0, because the curve carries the contrast of the look: the curve
+1.3 as before. Since the ALDRT review of 2026-12-03 (section 4.6) the saturation is 1.15 (editor
+value +15): ALDRT with roll-off 1.28 keeps more purity in the mid-tones and the highlights.
+Contrast stays 0, because the curve carries the contrast of the look: the curve
 and ACES 2.0 together give the Adobe tone at Alcedo +1.5 EV = ACR 0 EV, and contrast +15 on top
 would add a second S. Documents imported before keep their stored values (contrast 15, the
 identity curve), and their bytes and root ids stay the same.
@@ -385,8 +432,8 @@ Film-like points are the current points or those of an earlier fit (section 7):
 
 ## 7. Documents with earlier Film-like points
 
-The shoulder of #899, the toe of #910, and the points placed by hand of #914 each changed the
-Film-like points. A document stores its
+The shoulder of #899, the toe of #910, the points placed by hand of #914, and the shoulder of
+Kodak 2383 (section 4.6) each changed the Film-like points. A document stores its
 curve points, so a document imported with an earlier look keeps its points and renders as before;
 new imports get the points of section 5.
 
@@ -406,6 +453,9 @@ only the current points:
   (0.28192, 0.28731), (0.32285, 0.32092), (0.36954, 0.36613), (0.41359, 0.41359),
   (0.50517, 0.53603), (0.57179, 0.64589), (0.59180, 0.68831), (0.63221, 0.76256),
   (0.66469, 0.79612), (0.71636, 0.84267), (1, 0.95434)
+- #914, placed by hand and before the shoulder of Kodak 2383 (section 4.6): (0, 0),
+  (0.18528, 0.14532), (0.41359, 0.41359), (0.52774, 0.57341), (0.64190, 0.76176),
+  (0.78459, 0.88733), (1, 0.95434)
 
 The preset menu matches exact points, so it shows an earlier fit as a custom curve; choosing
 Film-like gives the current points.

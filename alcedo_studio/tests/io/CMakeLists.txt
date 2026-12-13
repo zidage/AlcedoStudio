@@ -10,7 +10,8 @@ alcedo_register_test_target(ImageWriterTest io ci_core)
 
 add_executable(ExportIccProfileResolverTest ${ALCEDO_TEST_ROOT}/io/export_icc_profile_resolver_test.cpp)
 target_include_directories(ExportIccProfileResolverTest PUBLIC ${ALCEDO_INCLUDE_DIR})
-target_link_libraries(ExportIccProfileResolverTest PRIVATE GTest::gtest_main ExportIccProfileResolver)
+target_link_libraries(ExportIccProfileResolverTest PRIVATE GTest::gtest_main ExportIccProfileResolver
+    ColorEncodingCatalog lcms2::lcms2)
 gtest_discover_tests(ExportIccProfileResolverTest TEST_PREFIX "ExportIccProfileResolverTest.")
 alcedo_register_test_target(ExportIccProfileResolverTest io)
 

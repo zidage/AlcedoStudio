@@ -23,6 +23,41 @@ Item {
     implicitHeight: section.implicitHeight
     implicitWidth: 200
 
+    // The RAW white balance eyedropper (#1458). The section reports whether the tool can run:
+    // shown (RAW Decode page, a RAW photograph), editable, and no comparison open. The
+    // controller disarms the tool when that ends.
+    readonly property var eyedropper: root.editorSession ? root.editorSession.eyedropper : null
+    readonly property bool eyedropperArmed: !!(root.eyedropper
+                                               && root.eyedropper.activeTool
+                                                  === EditorEyedropperController.DevelopWhiteBalance)
+    readonly property bool comparisonActive: !!(appModules.editorComparison
+                                                && appModules.editorComparison.active)
+    readonly property bool eyedropperAvailable: root.visible && root.controlsEnabled
+                                                && colorTempModel.supported
+                                                && !root.comparisonActive
+
+    function syncEyedropperAvailable() {
+        if (root.eyedropper)
+            root.eyedropper.setToolAvailable(EditorEyedropperController.DevelopWhiteBalance,
+                                             root.eyedropperAvailable)
+    }
+
+    onEyedropperChanged: syncEyedropperAvailable()
+    onEyedropperAvailableChanged: syncEyedropperAvailable()
+    Component.onCompleted: syncEyedropperAvailable()
+    Component.onDestruction: {
+        if (root.eyedropper)
+            root.eyedropper.setToolAvailable(EditorEyedropperController.DevelopWhiteBalance, false)
+    }
+
+    // A click with the tool armed: Custom with the solved values, one history entry.
+    Connections {
+        target: root.eyedropper
+        function onDevelopWhiteBalanceSolved(cct, tint) {
+            colorTempModel.applyTemperatureAndTint(cct, tint)
+        }
+    }
+
     function loadFromSnapshot(snapshot) {
         if (!snapshot || snapshot.color_temp === undefined)
             return
@@ -53,6 +88,22 @@ Item {
         hoverColor: theme ? theme.colHover : appTheme.hoverColor
         accentColor: appTheme.editorSliderHandleColor
         bodyContentHeight: wbBody.implicitHeight + appTheme.spaceSm
+        // Armed: the outline of the selected rail tools, no accent. A click does not fold the
+        // section.
+        headerActions: Component {
+            IconActionButton {
+                objectName: "rawWhiteBalanceEyedropperButton"
+                compact: true
+                iconSrc: "qrc:/panel_icons/eyedropper.svg"
+                actionName: qsTr("White Balance Eyedropper")
+                toolTipCommandId: "editor.whiteBalanceEyedropper"
+                selected: root.eyedropperArmed
+                selectedOutline: true
+                enabled: root.eyedropperAvailable
+                focusOnPointerPress: false
+                onClicked: root.eyedropper.toggle(EditorEyedropperController.DevelopWhiteBalance)
+            }
+        }
 
         ColumnLayout {
             id: wbBody

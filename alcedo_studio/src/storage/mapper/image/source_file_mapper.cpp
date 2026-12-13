@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "storage/mapper/image/source_file_mapper.hpp"
 
@@ -17,6 +16,22 @@
 #include "storage/mapper/utc_timestamp_text.hpp"
 
 namespace alcedo {
+
+void SourceFileMapper::ClearChangeMarks(std::span<const sl_element_id_t> element_ids) {
+  if (!element_ids.empty()) {
+    duckorm::remove(conn_, "SourceFileChanged",
+                    duckorm::expr::in_list(duckorm::expr::col("element_id"), element_ids));
+  }
+}
+
+void SourceFileMapper::RemoveByIds(std::span<const sl_element_id_t> element_ids) {
+  ClearChangeMarks(element_ids);
+  Mapper::RemoveByIds(element_ids);
+}
+
+void SourceFileMapper::RemoveById(const sl_element_id_t& element_id) {
+  RemoveByIds(std::span(&element_id, 1));
+}
 
 auto SourceFileMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> SourceFileMapperParams {

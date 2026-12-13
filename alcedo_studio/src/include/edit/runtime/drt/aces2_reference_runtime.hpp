@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Host tables and parameters of the OpenColorIO 2.5.1 ACES 2.0 output transform, both directions
 // (aces2_reference_math.h). The raster input conversion uses the inverse

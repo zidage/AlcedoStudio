@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file adjustment_transfer_dialog_model_test.cpp
 /// @brief NM10.4 dialog-model tests: stable identity roles, derived three-state

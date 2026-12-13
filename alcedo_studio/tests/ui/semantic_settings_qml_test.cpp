@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Settings > Local Content Recognition and the AI label dialog (#762), loaded alone from the
 // source qml/ directory with a QML stand-in for SemanticGenerationController and the

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/thumbnail_service.hpp"
 
@@ -21,17 +20,22 @@
 #include <memory>
 #include <mutex>
 #include <opencv2/core/mat.hpp>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+#include "../support/default_document_render_backend.hpp"
 #include "../support/storage_test_access.hpp"
+#include "../support/stored_open_drt_params.hpp"
 #include "app/import_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
 #include "app/sleeve_service.hpp"
+#include "app/thumbnail_disk_cache_service.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
@@ -51,27 +55,11 @@
 #include "type/type.hpp"
 #include "utils/cache/lru_cache.hpp"
 #include "utils/clock/time_provider.hpp"
-#ifdef HAVE_METAL
-#include "image/metal_image.hpp"
-#endif
 
 namespace alcedo {
 
 namespace {
 using namespace std::chrono_literals;
-
-auto MetalAvailable() -> bool {
-#ifdef HAVE_METAL
-  auto* device = MTL::CreateSystemDefaultDevice();
-  if (device == nullptr) {
-    return false;
-  }
-  device->release();
-  return true;
-#else
-  return false;
-#endif
-}
 
 static uint64_t HashBytesFnv1a64(const uint8_t* data, size_t size) {
   // FNV-1a 64-bit
@@ -193,19 +181,17 @@ static void PersistExposureEv(PipelineMgmtService& pipelines, sl_element_id_t el
   ASSERT_NE(pipelines.PersistHistory(base, graph), nullptr);
 }
 
-/// Set the output encoding of the DRT node of @p element_id with one commit on its stored history,
-/// as the editor's "odt" field does. @p space and @p eotf are the stored names ("p3_d65",
-/// "gamma_2_2").
-static void PersistDrtEncoding(PipelineMgmtService& pipelines, sl_element_id_t element_id,
-                               const std::string& space, const std::string& eotf) {
+/// Write the `odt` value @p after to the DRT node of @p element_id with one commit on its stored
+/// history, as the editor's "odt" field does. An absent key of @p after keeps the stored value.
+static void PersistDrtValue(PipelineMgmtService& pipelines, sl_element_id_t element_id,
+                            const nlohmann::json& value) {
   auto        base    = pipelines.LoadHistorySnapshot(element_id);
   const auto  current = pipelines.AcquireCommittedSnapshot(element_id);
   const auto* drt     = current->Document().Drt();
   ASSERT_NE(drt, nullptr);
-  nlohmann::json before   = drt->Params().OutputTransformJson();
-  nlohmann::json after    = before;
-  after["encoding_space"] = space;
-  after["encoding_eotf"]  = eotf;
+  nlohmann::json before = drt->Params().OutputTransformJson();
+  nlohmann::json after  = before;
+  after.update(value);
 
   PipelineEditBatch  batch;
   SetParameterChange change;
@@ -227,6 +213,46 @@ static void PersistDrtEncoding(PipelineMgmtService& pipelines, sl_element_id_t e
   ASSERT_TRUE(graph.InsertCommit(std::move(commit)));
   graph.MoveWorkingHead(graph.GetActiveVersionId(), head);
   ASSERT_NE(pipelines.PersistHistory(base, graph), nullptr);
+}
+
+/// Set the output encoding of the DRT node of @p element_id with one commit on its stored history.
+/// @p space and @p eotf are the stored names ("p3_d65", "gamma_2_2").
+static void PersistDrtEncoding(PipelineMgmtService& pipelines, sl_element_id_t element_id,
+                               const std::string& space, const std::string& eotf) {
+  PersistDrtValue(pipelines, element_id, {{"encoding_space", space}, {"encoding_eotf", eotf}});
+}
+
+/// Rewrite each entry of the disk cache index under @p cache_root as an entry of cache schema
+/// @p schema_version: the entry that a version with that schema wrote for the same history.
+static void RewriteDiskCacheEntriesAsSchema(const std::filesystem::path& cache_root,
+                                            uint32_t                     schema_version) {
+  int rewritten = 0;
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() != "cache_metadata.json") {
+      continue;
+    }
+    nlohmann::json index;
+    {
+      std::ifstream in(file.path());
+      ASSERT_TRUE(in.is_open()) << file.path().string();
+      in >> index;
+    }
+    for (auto& entry : index.at("entries")) {
+      ThumbnailDiskCacheKey key;
+      key.project_uuid = entry.at("project_uuid").get<std::string>();
+      key.element_id   = entry.at("element_id").get<sl_element_id_t>();
+      key.resolution   = static_cast<ThumbnailResolution>(entry.at("resolution").get<uint32_t>());
+      key.purpose = static_cast<ThumbnailDiskCachePurpose>(entry.at("purpose").get<uint32_t>());
+      key.edit_version_hash         = entry.at("edit_version_hash").get<std::string>();
+      key.cache_schema_version      = schema_version;
+      entry["cache_schema_version"] = schema_version;
+      entry["key_hash"]             = ThumbnailDiskCacheService::MakeKeyHashString(key);
+      ++rewritten;
+    }
+    std::ofstream out(file.path(), std::ios::trunc);
+    out << index.dump();
+  }
+  ASSERT_GT(rewritten, 0) << "no disk cache entry under " << cache_root.string();
 }
 
 static void DrainAndValidateFuture(ThumbnailService& service, sl_element_id_t element_id,
@@ -691,13 +717,43 @@ static void FuzzAlbumScrollGridCellsNoThrow(
 
 class ThumbnailServiceTests : public ::testing::Test {
  protected:
+  /// Import @p path into @p project and save it. Returns the element and the image of the file.
+  auto ImportOneFile(ProjectService& project, const std::filesystem::path& path)
+      -> std::optional<std::pair<sl_element_id_t, image_id_t>> {
+    auto import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ImportServiceImpl import_service(project.GetSleeveService(), project.GetImagePoolService(),
+                                     import_pipelines);
+    auto              import_job = std::make_shared<ImportJob>();
+    std::promise<ImportResult> final_result;
+    auto                       final_result_future = final_result.get_future();
+    import_job->on_finished_                       = [&final_result](const ImportResult& result) {
+      final_result.set_value(result);
+    };
+    import_job = import_service.ImportToFolder({path}, L"", {}, import_job);
+    if (import_job == nullptr || final_result_future.wait_for(60s) != std::future_status::ready ||
+        final_result_future.get().imported_ != 1u) {
+      ADD_FAILURE() << "the import of " << path.string() << " failed";
+      return std::nullopt;
+    }
+    const auto snapshot = import_job->import_log_->Snapshot();
+    if (snapshot.created_.size() != 1u) {
+      ADD_FAILURE() << "the import of " << path.string() << " created no element";
+      return std::nullopt;
+    }
+    import_service.SyncImports(snapshot, L"");
+    project.GetSleeveService()->Sync();
+    project.GetImagePoolService()->SyncWithStorage();
+    project.SaveProject(meta_path_);
+    return std::pair{snapshot.created_.front().element_id_, snapshot.created_.front().image_id_};
+  }
+
   test::TestTempDirectory temp_dir_;
   std::filesystem::path db_path_;
   std::filesystem::path meta_path_;
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
     // Each test has its own directory, so the global scheduler's worker threads (which may
     // still hold the previous test's DB) do not block the current test.
     db_path_   = temp_dir_ / "project.db";
@@ -737,7 +793,7 @@ TEST(ThumbnailCacheUtilityTest, ResizeWithEvictDropsLruRecordsImmediately) {
 }
 
 TEST_F(ThumbnailServiceTests, ThumbnailApplyRequestCarriesRequestedDecodeResolution) {
-  auto         exec = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+  auto         exec = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
 
   PipelineTask task;
   task.pipeline_executor_                 = exec;
@@ -761,7 +817,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_GenerateThumbnailAndCallbacks) {
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
 
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
   std::vector<image_path_t> paths{};
@@ -798,7 +855,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_GenerateThumbnailAndCallbacks) {
   const auto       file_id          = snapshot.created_.front().element_id_;
   const auto       image_id         = snapshot.created_.front().image_id_;
 
-  auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
 
@@ -889,82 +947,6 @@ TEST_F(ThumbnailServiceTests, DISABLED_GenerateThumbnailAndCallbacks) {
   EXPECT_EQ(no_pin_guard->pin_count_, 0);
 }
 
-TEST_F(ThumbnailServiceTests, MetalGeometryPipelineThumbnailStillRenders) {
-#ifndef HAVE_METAL
-  GTEST_SKIP() << "Metal is not enabled in this build.";
-#else
-  if (!MetalAvailable()) {
-    GTEST_SKIP() << "Metal device is unavailable in this environment.";
-  }
-
-  const auto raw_path =
-      std::filesystem::path(TEST_IMG_PATH) / "raw" / "still_life" / "DSC_2674.NEF";
-  if (!std::filesystem::exists(raw_path)) {
-    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
-  }
-
-  ProjectService             project(db_path_, meta_path_);
-  auto                       fs_service = project.GetSleeveService();
-  auto                       img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-
-  std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-  std::promise<ImportResult> final_result;
-  auto                       final_result_future = final_result.get_future();
-  import_job->on_finished_                       = [&final_result](const ImportResult& result) {
-    final_result.set_value(result);
-  };
-
-  import_job = import_service.ImportToFolder({raw_path}, L"", {}, import_job);
-  ASSERT_NE(import_job, nullptr);
-  ASSERT_EQ(final_result_future.wait_for(60s), std::future_status::ready);
-
-  const auto import_result = final_result_future.get();
-  ASSERT_EQ(import_result.imported_, 1u);
-  ASSERT_EQ(import_result.failed_, 0u);
-  ASSERT_NE(import_job->import_log_, nullptr);
-
-  const auto snapshot = import_job->import_log_->Snapshot();
-  ASSERT_EQ(snapshot.created_.size(), 1u);
-
-  import_service.SyncImports(snapshot, L"");
-  project.GetSleeveService()->Sync();
-  project.GetImagePoolService()->SyncWithStorage();
-  project.SaveProject(meta_path_);
-
-  const auto element_id       = snapshot.created_.front().element_id_;
-  const auto image_id         = snapshot.created_.front().image_id_;
-
-  auto       pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
-  // Model the editor: hold the lease, crop its document, and publish it as the committed state.
-  auto       lease            = pipeline_service->AcquireEditorLease(element_id);
-  ASSERT_NE(lease.document_, nullptr);
-  lease.document_->Geometry().SetCropRect({0.10f, 0.10f, 0.65f, 0.60f});
-  const auto head = lease.graph_.GetActiveVersionRef().head_commit_hash;
-  pipeline_service->PublishCommitted(PipelineGraphSnapshot::Committed(
-      lease.document_->Freeze(), element_id, PipelineLineageId::Next(), head,
-      lease.graph_.ChainHashForHead(head)));
-
-  ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
-  auto             guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id);
-  pipeline_service->ReleaseEditorLease(element_id);
-
-  ASSERT_NE(guard, nullptr);
-  ASSERT_NE(guard->thumbnail_buffer_, nullptr);
-
-  auto* buffer = guard->thumbnail_buffer_.get();
-  if (!buffer->cpu_data_valid_ && buffer->gpu_data_valid_) {
-    ASSERT_NO_THROW(buffer->SyncToCPU());
-  }
-  ASSERT_TRUE(buffer->cpu_data_valid_);
-  const cv::Mat& mat = buffer->GetCPUData();
-  ASSERT_FALSE(mat.empty());
-  EXPECT_EQ(mat.type(), CV_8UC4);
-  EXPECT_LE(std::max(mat.cols, mat.rows), 1024);
-#endif
-}
-
 TEST_F(ThumbnailServiceTests, ThumbnailRenderUsesInjectedRawMetadataForDng) {
   const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
   if (!std::filesystem::exists(raw_path)) {
@@ -974,7 +956,8 @@ TEST_F(ThumbnailServiceTests, ThumbnailRenderUsesInjectedRawMetadataForDng) {
   ProjectService             project(db_path_, meta_path_);
   auto                       fs_service = project.GetSleeveService();
   auto                       img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                       import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
 
   std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
@@ -1004,7 +987,8 @@ TEST_F(ThumbnailServiceTests, ThumbnailRenderUsesInjectedRawMetadataForDng) {
   const auto       element_id       = snapshot.created_.front().element_id_;
   const auto       image_id         = snapshot.created_.front().image_id_;
 
-  auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
 
   const uint64_t thumbnail_hash = GetThumbnailHashBlocking(thumbnail_service, element_id, image_id);
@@ -1017,7 +1001,7 @@ TEST_F(ThumbnailServiceTests, ThumbnailRenderUsesInjectedRawMetadataForDng) {
 
   // The direct render reads the same committed snapshot the thumbnail rendered, which carries the
   // imported camera profile bound from the stored root.
-  auto       direct_exec     = std::make_shared<PipelineExecutor>(ExecutorRole::Batch);
+  auto       direct_exec     = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Batch);
   const auto direct_snapshot = pipeline_service->AcquireCommittedSnapshot(element_id);
   ASSERT_NE(direct_snapshot, nullptr);
   PipelineApplyRequest request;
@@ -1076,7 +1060,8 @@ void ExpectRasterThumbnailRenders(const std::filesystem::path& db_path,
 
   ProjectService    project(db_path, meta_path);
   auto              img_pool         = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(project.GetSleeveService(), img_pool, import_pipelines);
 
   std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
@@ -1095,7 +1080,8 @@ void ExpectRasterThumbnailRenders(const std::filesystem::path& db_path,
 
   const auto       element_id       = snapshot.created_.front().element_id_;
   const auto       image_id         = snapshot.created_.front().image_id_;
-  auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
 
   auto             guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id);
@@ -1138,7 +1124,8 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
   ProjectService             project(db_path_, meta_path_);
   auto                       fs_service = project.GetSleeveService();
   auto                       img_pool   = project.GetImagePoolService();
-  auto                       pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                       pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl          import_service(fs_service, img_pool, pipeline_service);
   auto                       import_job = std::make_shared<ImportJob>();
   std::promise<ImportResult> imported;
@@ -1167,7 +1154,7 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
   lease.document_->PrimaryGrade()
       ->FindAdjustmentByType(type_ids::Exposure())
       ->LoadJson({{"exposure_ev", 2.0f}});
-  auto editor_executor = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
+  auto editor_executor = test::MakeDefaultDocumentRenderExecutor(ExecutorRole::Interactive);
   PipelineDocument* const working_document = lease.document_.get();
   const auto              working_json     = lease.document_->ToJson();
 
@@ -1182,15 +1169,6 @@ TEST_F(ThumbnailServiceTests, ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditor
       << "a thumbnail render must not end the editor lease";
   // The render ran on the service's own batch executors: the editor executor never created a
   // batch renderer.
-#ifdef HAVE_CUDA
-  EXPECT_EQ(editor_executor->DebugCudaBatchRenderer(), nullptr);
-#endif
-#ifdef HAVE_METAL
-  EXPECT_EQ(editor_executor->DebugMetalBatchRenderer(), nullptr);
-#endif
-#ifdef HAVE_OPENCL
-  EXPECT_EQ(editor_executor->DebugOpenClBatchRenderer(), nullptr);
-#endif
 
   thumbnail_service.ReleaseThumbnail(ThumbnailCacheKey{element_id, ThumbnailResolution::k256});
   pipeline_service->ReleaseEditorLease(element_id);
@@ -1209,7 +1187,8 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
   ProjectService             project(db_path_, meta_path_);
   auto                       fs_service = project.GetSleeveService();
   auto                       img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                       import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
 
   std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
@@ -1239,7 +1218,8 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
   const auto element_id            = snapshot.created_.front().element_id_;
   const auto image_id              = snapshot.created_.front().image_id_;
 
-  auto       root_pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto       root_pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   const auto root_lease            = root_pipeline_service->AcquireEditorLease(element_id);
   ASSERT_NE(root_lease.document_, nullptr);
   root_pipeline_service->ReleaseEditorLease(element_id);
@@ -1258,7 +1238,8 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
 
   uint64_t first_hash = 0;
   {
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
                                        project.GetStorage(), project.GetProjectUUID(), cache_root);
 
@@ -1283,12 +1264,13 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
 
   // Thumbnails replay the stored history, so the commit's before side must be the committed value
   // (the imported DNG carries a non-zero exposure).
-  const auto committed_exposure = PipelineMgmtService(project.GetStorage())
-                                      .AcquireCommittedSnapshot(element_id)
-                                      ->Document()
-                                      .PrimaryGrade()
-                                      ->FindAdjustmentByType(type_ids::Exposure())
-                                      ->ToJson();
+  const auto committed_exposure =
+      PipelineMgmtService(project.GetStorage(), test::kDefaultDocumentRenderBackend)
+          .AcquireCommittedSnapshot(element_id)
+          ->Document()
+          .PrimaryGrade()
+          ->FindAdjustmentByType(type_ids::Exposure())
+          ->ToJson();
   auto raised_exposure           = committed_exposure;
   raised_exposure["exposure_ev"] = committed_exposure.at("exposure_ev").get<float>() + 0.25f;
 
@@ -1324,7 +1306,8 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
   }
 
   {
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
                                        project.GetStorage(), project.GetProjectUUID(), cache_root);
     auto             guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
@@ -1348,12 +1331,14 @@ TEST_F(ThumbnailServiceTests, DiskCacheTracksRootAndActiveHeadAndServesAfterPipe
     EXPECT_TRUE(cache_hashes.contains(active_label));
   }
 
-  auto deleting_pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto deleting_pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   deleting_pipeline_service->DeletePipeline(element_id);
   deleting_pipeline_service->Sync();
 
   {
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
                                        project.GetStorage(), project.GetProjectUUID(), cache_root);
 
@@ -1379,30 +1364,13 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
   if (!std::filesystem::exists(raw_path)) {
     GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
   }
-  const auto        cache_root = temp_dir_ / "thumbnail_cache";
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
 
-  ProjectService    project(db_path_, meta_path_);
-  auto              img_pool         = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
-  ImportServiceImpl import_service(project.GetSleeveService(), img_pool, import_pipelines);
-  auto              import_job = std::make_shared<ImportJob>();
-  std::promise<ImportResult> final_result;
-  auto                       final_result_future = final_result.get_future();
-  import_job->on_finished_                       = [&final_result](const ImportResult& result) {
-    final_result.set_value(result);
-  };
-  import_job = import_service.ImportToFolder({raw_path}, L"", {}, import_job);
-  ASSERT_NE(import_job, nullptr);
-  ASSERT_EQ(final_result_future.wait_for(60s), std::future_status::ready);
-  ASSERT_EQ(final_result_future.get().imported_, 1u);
-  const auto snapshot = import_job->import_log_->Snapshot();
-  ASSERT_EQ(snapshot.created_.size(), 1u);
-  import_service.SyncImports(snapshot, L"");
-  project.GetSleeveService()->Sync();
-  project.GetImagePoolService()->SyncWithStorage();
-  project.SaveProject(meta_path_);
-  const auto element_id = snapshot.created_.front().element_id_;
-  const auto image_id   = snapshot.created_.front().image_id_;
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [element_id, image_id] = *imported;
 
   {
     PipelineMgmtService pipelines(project.GetStorage());
@@ -1412,7 +1380,8 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
 
   // Render path: a new disk cache misses.
   {
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
                                        project.GetStorage(), project.GetProjectUUID(), cache_root);
     const auto       guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
@@ -1427,7 +1396,8 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
 
   // Disk cache path: a new service with the same cache root reads the entry of that history.
   {
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
                                        project.GetStorage(), project.GetProjectUUID(), cache_root);
     const auto       guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
@@ -1439,6 +1409,52 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
     EXPECT_EQ(guard->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
     thumbnail_service.ReleaseThumbnail(key);
   }
+}
+
+// A document of before ALDRT keeps its history and renders with ALDRT (ALDRT plan, section 2.3,
+// rule 8). The disk cache entry of that history from before ALDRT (cache schema 3) shows the
+// OpenDRT rendering, so the service renders the thumbnail again; the new entry serves after.
+TEST_F(ThumbnailServiceTests, ThumbnailOfAStoredOpenDrtDocumentIsRenderedAgain) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [element_id, image_id] = *imported;
+  {
+    // The history row of 0.3.8: method `open_drt` with its object, Rec.2020 with ST 2084.
+    PipelineMgmtService pipelines(project.GetStorage());
+    PersistDrtValue(pipelines, element_id, test::StoredOpenDrtParamsJson());
+    const auto committed = pipelines.AcquireCommittedSnapshot(element_id);
+    ASSERT_EQ(committed->Document().Drt()->Params().Method(), DrtMethod::Aldrt);
+  }
+  const ThumbnailCacheKey key{element_id, ThumbnailResolution::k256};
+  const auto              render = [&](uint64_t expected_hits) {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
+                                                    project.GetStorage(), project.GetProjectUUID(), cache_root);
+    const auto       guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
+                                                               ThumbnailResolution::k256);
+    ASSERT_NE(guard, nullptr);
+    ASSERT_NE(guard->thumbnail_buffer_, nullptr);
+    EXPECT_EQ(thumbnail_service.GetDiskCacheStats().hit_count, expected_hits);
+    EXPECT_EQ(guard->encoding.encoding_space, ColorUtils::ColorSpace::REC2020);
+    EXPECT_EQ(guard->encoding.encoding_eotf, ColorUtils::EOTF::ST2084);
+    thumbnail_service.ReleaseThumbnail(key);
+  };
+
+  render(0u);
+  RewriteDiskCacheEntriesAsSchema(cache_root, 3u);
+  // The entry of schema 3 for the same history does not serve: the thumbnail renders again.
+  render(0u);
+  // The entry of this version serves.
+  render(1u);
 }
 
 TEST_F(ThumbnailServiceTests, DISABLED_PipelineRestoredFromDBGeneratesCorrectThumbnail) {
@@ -1453,7 +1469,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_PipelineRestoredFromDBGeneratesCorrectThu
     ProjectService            project(db_path_, meta_path_);
     auto                      fs_service = project.GetSleeveService();
     auto                      img_pool   = project.GetImagePoolService();
-    auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ImportServiceImpl         import_service(fs_service, img_pool, import_pipelines);
     std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -1503,7 +1520,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_PipelineRestoredFromDBGeneratesCorrectThu
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     std::string    pipline_before;
     {
@@ -1545,7 +1563,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_PipelineRestoredFromDBGeneratesCorrectThu
   {
     ProjectService   project(db_path_, meta_path_);
     auto             img_pool         = project.GetImagePoolService();
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
     const auto       restored_hash = GetThumbnailHashBlocking(thumbnail_service, file_id, image_id);
@@ -1567,7 +1586,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzScrollBrowsingNoThrowReloadService) {
     ProjectService            project(db_path_, meta_path_);
     auto                      fs_service = project.GetSleeveService();
     auto                      img_pool   = project.GetImagePoolService();
-    auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ImportServiceImpl         import_service(fs_service, img_pool, import_pipelines);
     std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -1615,7 +1635,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzScrollBrowsingNoThrowReloadService) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     {
       ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
@@ -1632,7 +1653,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzScrollBrowsingNoThrowReloadService) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     {
       ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
@@ -1661,7 +1683,8 @@ TEST_F(ThumbnailServiceTests, FuzzScrollBrowsingSharedPtrLifetimeStress) {
     ProjectService            project(db_path_, meta_path_);
     auto                      fs_service = project.GetSleeveService();
     auto                      img_pool   = project.GetImagePoolService();
-    auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ImportServiceImpl         import_service(fs_service, img_pool, import_pipelines);
     std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -1717,7 +1740,8 @@ TEST_F(ThumbnailServiceTests, FuzzScrollBrowsingSharedPtrLifetimeStress) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     {
       ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
@@ -1759,7 +1783,8 @@ TEST_F(ThumbnailServiceTests, FuzzScrollBrowsingSharedPtrLifetimeStress) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     {
       ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
@@ -1789,7 +1814,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_Generate16ThumbnailsAndValidateAll) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
 
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
@@ -1824,7 +1850,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_Generate16ThumbnailsAndValidateAll) {
   ASSERT_GE(snapshot.created_.size(), paths.size());
   ASSERT_GE(snapshot.metadata_ok_.size(), paths.size());
 
-  auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   auto             scheduler        = std::make_shared<PipelineScheduler>(8);
   ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service);
 
@@ -1897,7 +1924,8 @@ TEST_F(ThumbnailServiceTests, ThumbnailOfImageWithoutHistoryReportsError) {
   // Every imported image has a history root; an element without one is a broken invariant and
   // the request fails with that reason instead of rendering some other document.
   ProjectService   project(db_path_, meta_path_);
-  auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ThumbnailService thumbnail_service(project.GetSleeveService(), project.GetImagePoolService(),
                                      pipeline_service);
 
@@ -1919,7 +1947,8 @@ TEST_F(ThumbnailServiceTests, ThumbnailOfImageMissingFromThePoolReportsError) {
     GTEST_SKIP() << "Sample DNG file is missing: " << raw_path.string();
   }
   ProjectService    project(db_path_, meta_path_);
-  auto              pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto              pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(project.GetSleeveService(), project.GetImagePoolService(),
                                    pipeline_service);
   auto              import_job = std::make_shared<ImportJob>();
@@ -1965,7 +1994,8 @@ TEST_F(ThumbnailServiceTests, CacheKeySeparatesResolutions) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -1977,7 +2007,8 @@ TEST_F(ThumbnailServiceTests, CacheKeySeparatesResolutions) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2061,7 +2092,8 @@ TEST_F(ThumbnailServiceTests, MultiResolutionPinIndependence) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2073,7 +2105,8 @@ TEST_F(ThumbnailServiceTests, MultiResolutionPinIndependence) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2128,7 +2161,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingDoesNotCrash) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2140,7 +2174,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingDoesNotCrash) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2191,7 +2226,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingStressMultiple) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2203,7 +2239,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingStressMultiple) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2266,7 +2303,8 @@ TEST_F(ThumbnailServiceTests, ResizeCachePreservesPinnedEntries) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2278,7 +2316,8 @@ TEST_F(ThumbnailServiceTests, ResizeCachePreservesPinnedEntries) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2325,7 +2364,8 @@ TEST_F(ThumbnailServiceTests, ResizeCacheClampsToBounds) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2337,7 +2377,8 @@ TEST_F(ThumbnailServiceTests, ResizeCacheClampsToBounds) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2377,7 +2418,8 @@ TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2389,7 +2431,8 @@ TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2441,7 +2484,8 @@ TEST_F(ThumbnailServiceTests, BackwardCompatibleDefaultResolution) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2453,7 +2497,8 @@ TEST_F(ThumbnailServiceTests, BackwardCompatibleDefaultResolution) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   {
     std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
     std::promise<ImportResult> final_result;
@@ -2507,7 +2552,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzCompositeKeyMultiResNoCrash) {
     ProjectService            project(db_path_, meta_path_);
     auto                      fs_service = project.GetSleeveService();
     auto                      img_pool   = project.GetImagePoolService();
-    auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ImportServiceImpl         import_service(fs_service, img_pool, import_pipelines);
     std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -2545,7 +2591,8 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzCompositeKeyMultiResNoCrash) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           img_pool         = project.GetImagePoolService();
-    auto           pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto           pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     {
       ThumbnailService          svc(project.GetSleeveService(), img_pool, pipeline_service);
@@ -2617,7 +2664,8 @@ TEST_F(ThumbnailServiceTests, CancelPendingReturnsNull) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2629,7 +2677,8 @@ TEST_F(ThumbnailServiceTests, CancelPendingReturnsNull) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   // Import.
   sl_element_id_t eid              = 0;
@@ -2691,7 +2740,8 @@ TEST_F(ThumbnailServiceTests, CancelPendingDrainsAllResolutions) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2703,7 +2753,8 @@ TEST_F(ThumbnailServiceTests, CancelPendingDrainsAllResolutions) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   sl_element_id_t eid              = 0;
   image_id_t      iid              = 0;
@@ -2767,7 +2818,8 @@ TEST_F(ThumbnailServiceTests, ReleaseThumbnailTriggersCancel) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service        = project.GetSleeveService();
   auto                      img_pool          = project.GetImagePoolService();
-  auto                      pipeline_service  = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      pipeline_service  = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl         import_service(fs_service, img_pool, pipeline_service);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2831,7 +2883,8 @@ TEST_F(ThumbnailServiceTests, RapidCancelRequestCycle) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -2843,7 +2896,8 @@ TEST_F(ThumbnailServiceTests, RapidCancelRequestCycle) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   sl_element_id_t eid              = 0;
   image_id_t      iid              = 0;
@@ -2910,7 +2964,8 @@ TEST_F(ThumbnailServiceTests, CancelIsolationMultipleElements) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -2920,7 +2975,8 @@ TEST_F(ThumbnailServiceTests, CancelIsolationMultipleElements) {
   }
   ASSERT_GE(paths.size(), 4u) << "Need at least 4 images for isolation test";
 
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   std::vector<std::pair<sl_element_id_t, image_id_t>> ids;
   {
@@ -2988,7 +3044,8 @@ TEST_F(ThumbnailServiceTests, GenerationTokenSurvivesConcurrentCancel) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -3000,7 +3057,8 @@ TEST_F(ThumbnailServiceTests, GenerationTokenSurvivesConcurrentCancel) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   sl_element_id_t eid              = 0;
   image_id_t      iid              = 0;
@@ -3092,7 +3150,8 @@ TEST_F(ThumbnailServiceTests, CancelWhileRenderInProgress) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -3104,7 +3163,8 @@ TEST_F(ThumbnailServiceTests, CancelWhileRenderInProgress) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   sl_element_id_t eid              = 0;
   image_id_t      iid              = 0;
@@ -3157,7 +3217,8 @@ TEST_F(ThumbnailServiceTests, CancelThenImmediateRerequestSameTierCompletes) {
   ProjectService            project(db_path_, meta_path_);
   auto                      fs_service = project.GetSleeveService();
   auto                      img_pool   = project.GetImagePoolService();
-  auto              import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
   ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
   std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
 
@@ -3169,7 +3230,8 @@ TEST_F(ThumbnailServiceTests, CancelThenImmediateRerequestSameTierCompletes) {
   }
   ASSERT_GE(paths.size(), 1u);
 
-  auto            pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
   sl_element_id_t eid              = 0;
   image_id_t      iid              = 0;
@@ -3246,7 +3308,8 @@ TEST_F(ThumbnailServiceTests, FuzzCancelRequestRace) {
     ProjectService            project(db_path_, meta_path_);
     auto                      fs_service = project.GetSleeveService();
     auto                      img_pool   = project.GetImagePoolService();
-    auto import_pipelines = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
     ImportServiceImpl         import_service(fs_service, img_pool, import_pipelines);
     std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/batch_import"};
 
@@ -3285,7 +3348,8 @@ TEST_F(ThumbnailServiceTests, FuzzCancelRequestRace) {
   {
     ProjectService   project(db_path_, meta_path_);
     auto             img_pool         = project.GetImagePoolService();
-    auto             pipeline_service = std::make_shared<PipelineMgmtService>(project.GetStorage());
+    auto             pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
 
     ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service);
 

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // ExportRecipeBuilder rules that ExportInspectorPanel.qml had: the defaults, the limits of the
 // size values, the bit depths of each format, and the output folder rule.

@@ -1,6 +1,5 @@
 //  Copyright 2026 Alcedo Studio contributors
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -51,7 +50,12 @@ class PhotoStackPackageTest : public test::PhotoStackProjectTest {
       std::ofstream out(meta_path, std::ios::binary | std::ios::trunc);
       out << metadata.dump(2);
     }
-    Reopen();
+    OpenSavedProject();
+  }
+
+  void OpenSavedProject() {
+    project.reset();
+    project = std::make_shared<ProjectService>(db_path, meta_path, ProjectOpenMode::kLoadExisting);
   }
 };
 
@@ -122,7 +126,7 @@ TEST_F(PhotoStackPackageTest, Version013ProjectKeepsStackMembershipOnSave) {
     std::ofstream out(meta_path, std::ios::binary | std::ios::trunc);
     out << metadata.dump(2);
   }
-  Reopen();
+  OpenSavedProject();
   EXPECT_EQ(StackRows(), before);
   project->SaveProject(meta_path);
   EXPECT_EQ(

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
 
@@ -276,7 +275,7 @@ TEST(DevelopTransientFailure, DescribesResolvedDemosaicMethodNotEmptyPayloadStri
   EXPECT_NE(message.find("hlr=1"), std::string::npos);
 }
 
-TEST(DevelopTransientSizing, NeuralConservativeBytesIncludeTileScratchAndExceedLegacy) {
+TEST(DevelopTransientSizing, NeuralConservativeBytesIncludeTileScratchAndExceedLmmse) {
   DevelopCompileSource source;
   source.kind        = DevelopInputKind::BayerCfa;
   source.host_extent = Extent2D{64, 64};
@@ -284,8 +283,8 @@ TEST(DevelopTransientSizing, NeuralConservativeBytesIncludeTileScratchAndExceedL
             64U * 64U * kConservativeNeuralDevelopBytesPerPixel +
                 kConservativeNeuralTileScratchBytes);
   EXPECT_GT(ConservativeDevelopInitialBytes(source, RawDemosaicMethod::NeuralEngine),
-            ConservativeDevelopInitialBytes(source, RawDemosaicMethod::Legacy));
-  EXPECT_EQ(ConservativeDevelopInitialBytes(source, RawDemosaicMethod::Legacy),
+            ConservativeDevelopInitialBytes(source, RawDemosaicMethod::Lmmse));
+  EXPECT_EQ(ConservativeDevelopInitialBytes(source, RawDemosaicMethod::Lmmse),
             64U * 64U * kConservativeDevelopBytesPerPixel);
   EXPECT_EQ(ConservativeDevelopInitialBytes(DevelopCompileSource{.kind = DevelopInputKind::DirectRgb}),
             0U);

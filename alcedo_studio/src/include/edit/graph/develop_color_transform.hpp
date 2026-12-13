@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -166,11 +165,15 @@ struct XyzToCameraResult {
 
 [[nodiscard]] auto ColorTransformErrorMessage(ColorTransformError error) -> std::string_view;
 
+/// The stable token of @p error, for example `singular_camera_matrix`.
+[[nodiscard]] auto ColorTransformErrorToken(ColorTransformError error) -> std::string_view;
+
 /**
  * @brief Message for a failed @ref ResolveDevelopColorTransform of @p develop.
  *
- * For `UnboundCameraProfileFile` it names the profile and the camera model of the reference; for
- * the other errors it equals @ref ColorTransformErrorMessage.
+ * The form is `Develop color transform failed (<token of @p error>): <text>`, which the error
+ * record conversion (#1299) reads. For `UnboundCameraProfileFile` the text names the profile and
+ * the camera model of the reference; for the other errors it is @ref ColorTransformErrorMessage.
  */
 [[nodiscard]] auto      ColorTransformFailureMessage(const DevelopPayload& develop,
                                                      ColorTransformError   error) -> std::string;
@@ -208,6 +211,28 @@ struct WhiteBalanceTemperatureTint {
  * the cases of @ref RawWhiteBalanceCct.
  */
 [[nodiscard]] auto RawWhiteBalanceWhite(const DevelopPayload& develop)
+    -> std::optional<WhiteBalanceTemperatureTint>;
+
+/**
+ * @brief The Custom Temperature and Tint of the RAW white balance that make @p camera_neutral a
+ *        neutral of the render of @p develop (white balance eyedropper, issue #1458).
+ *
+ * @p camera_neutral is a camera RGB value before the camera color matrix (the sample of
+ * `geometry:scene_source`); only the ratios of its channels count. The solve is the As Shot solve
+ * of @ref ResolveDevelopColorTransform with @p camera_neutral in place of the as-shot neutral of
+ * the profile: the same effective profile (DCP, AnalogBalance, CameraCalibration), the same mired
+ * scan and bisection. So the As Shot neutral of the profile gives the as-shot values, and the
+ * camera-to-AP1 matrix of the result maps @p camera_neutral to equal AP1 channels when the values
+ * are inside the white balance ranges. A white outside the ranges gives the nearest values of the
+ * scan, limited to the ranges.
+ *
+ * @return None for a raster input, for a channel of @p camera_neutral that is not finite or not
+ *         positive, and when the color transform of the solve fails (no usable matrices, an
+ *         unbound reference, or no CCT of the scan with a valid white).
+ * Thread: CPU, no shared mutable state.
+ */
+[[nodiscard]] auto SolveDevelopWhiteBalanceForCameraNeutral(
+    const DevelopPayload& develop, const std::array<double, 3>& camera_neutral)
     -> std::optional<WhiteBalanceTemperatureTint>;
 
 /**

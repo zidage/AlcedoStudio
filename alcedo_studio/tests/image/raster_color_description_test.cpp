@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Resolution of the source color description of JPEG, PNG, TIFF and OpenEXR files
 // (docs/roadmap/alcedo_studio/edit/raster_image_input_plan.md, sections 4 and 7.3). The

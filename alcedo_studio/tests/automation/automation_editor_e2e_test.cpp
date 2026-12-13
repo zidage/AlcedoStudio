@@ -1,10 +1,9 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Editor commands and render.preview through real alcedo-cli and alcedo_main --headless
-// processes on a CI RAW file. The CI preset runs these tests (label ci_automation_flow) with the
-// default editor backend of the platform; on Windows a build with CUDA uses CUDA.
+// processes on a CI RAW file. The CI preset runs these tests (label ci_automation_flow) on the Vulkan
+// editor.
 
 #include <gtest/gtest.h>
 
@@ -78,6 +77,36 @@ TEST_F(AutomationEditorE2ETest, SetExposureCreatesOneCommitAndReadsBackUiValue) 
   const QJsonObject same = Set(QStringLiteral("saturation"), 20);
   EXPECT_EQ(same.value("head_commit"), head);
   EXPECT_EQ(CommitCount(), commits_before + 2);
+  Stop();
+}
+
+TEST_F(AutomationEditorE2ETest, AutomationWritesAnAldrtFieldAndReadsItBack) {
+  // Each ALDRT value is an editor field of its own (ALDRT plan, phase AL3): editor.set writes one
+  // commit, editor.get reads the value back, and a value outside the range is the range error of
+  // the catalog with no commit.
+  ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("aldrt_project")).isEmpty());
+  OpenPhoto();
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.28, 1e-6);
+  const qsizetype   commits_before = CommitCount();
+  const QJsonObject set            = Set(QStringLiteral("aldrt_purity"), 1.4);
+  EXPECT_NEAR(set.value("value").toDouble(), 1.4, 1e-6);
+  EXPECT_EQ(CommitCount(), commits_before + 1);
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.4, 1e-6);
+
+  const QJsonValue head = Head();
+  const CliRun     run =
+      Call(QStringLiteral("editor.set"), QJsonObject{{"field", "aldrt_purity"}, {"value", 9.0}});
+  EXPECT_EQ(run.exit_code, 1);
+  EXPECT_TRUE(run.json.value("error").toObject().value("message").toString().contains(
+      QStringLiteral("aldrt_purity must be in [0.5, 2]")))
+      << QJsonDocument(run.json).toJson().toStdString();
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(CommitCount(), commits_before + 1);
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.4, 1e-6);
+
+  // Undo restores the default.
+  (void)Result(QStringLiteral("editor.undo"));
+  EXPECT_NEAR(Value(QStringLiteral("aldrt_purity")), 1.28, 1e-6);
   Stop();
 }
 
@@ -328,13 +357,13 @@ TEST_F(AutomationFilmPrintE2ETest, LeavingFilmPrintSetsFilmGrainToZeroAndAStored
   commits = CommitCount();
   const QJsonObject leave =
       Result(QStringLiteral("editor.set"),
-             QJsonObject{{"field", "odt"}, {"value", QJsonObject{{"method", "open_drt"}}}});
+             QJsonObject{{"field", "odt"}, {"value", QJsonObject{{"method", "aldrt"}}}});
   EXPECT_DOUBLE_EQ(leave.value("values").toObject().value("film_grain").toDouble(-1), 0.0);
   EXPECT_EQ(CommitCount(), commits + 2);
   EXPECT_DOUBLE_EQ(Value(QStringLiteral("film_grain")), 0.0);
   EXPECT_EQ(DisplayTransformItemText(
                 Result(QStringLiteral("adjustments.items"), QJsonObject{{"element_id", element_}})),
-            QStringLiteral("OpenDRT"));
+            QStringLiteral("ALDRT"));
   Stop();
 }
 
@@ -652,9 +681,9 @@ TEST_F(AutomationEditorE2ETest, EditsPersistAfterSessionRestart) {
   ASSERT_FALSE(project_path.isEmpty());
   OpenPhoto();
   ASSERT_GT(std::abs(Value(QStringLiteral("exposure")) - 0.75), 0.1);
-  ASSERT_GT(std::abs(Value(QStringLiteral("saturation")) - 15), 1);
+  ASSERT_GT(std::abs(Value(QStringLiteral("saturation")) - 25), 1);
   Set(QStringLiteral("exposure"), 0.75);
-  Set(QStringLiteral("saturation"), 15);
+  Set(QStringLiteral("saturation"), 25);
   const QJsonObject history = Result(QStringLiteral("editor.history"));
   EXPECT_TRUE(Result(QStringLiteral("editor.close")).value("closed").toBool());
   Stop();
@@ -662,7 +691,7 @@ TEST_F(AutomationEditorE2ETest, EditsPersistAfterSessionRestart) {
   ASSERT_TRUE(StartWithProject(project_path));
   OpenPhoto();
   EXPECT_NEAR(Value(QStringLiteral("exposure")), 0.75, 1e-6);
-  EXPECT_NEAR(Value(QStringLiteral("saturation")), 15, 1e-4);
+  EXPECT_NEAR(Value(QStringLiteral("saturation")), 25, 1e-4);
   const QJsonObject reopened = Result(QStringLiteral("editor.history"));
   EXPECT_EQ(reopened.value("head_commit"), history.value("head_commit"));
   EXPECT_EQ(reopened.value("commits").toArray().size(), history.value("commits").toArray().size());
