@@ -13,7 +13,7 @@ namespace alcedo {
 namespace {
 
 // Every accepted field key, including the aliases that panels and older history rows use.
-constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 37> kFieldKeys = {{
+constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 38> kFieldKeys = {{
     {"exposure", EditorAdjustmentField::Exposure},
     {"contrast", EditorAdjustmentField::Contrast},
     {"white", EditorAdjustmentField::Whites},
@@ -43,6 +43,7 @@ constexpr std::array<std::pair<std::string_view, EditorAdjustmentField>, 37> kFi
     {"input_profile", EditorAdjustmentField::InputProfile},
     {"camera_profile_file", EditorAdjustmentField::CameraProfileFile},
     {"diffusion", EditorAdjustmentField::Diffusion},
+    {"dehaze", EditorAdjustmentField::Dehaze},
     {"film_format", EditorAdjustmentField::FilmFormat},
     {"aldrt_contrast", EditorAdjustmentField::AldrtContrast},
     {"aldrt_mid_grey", EditorAdjustmentField::AldrtMidGrey},

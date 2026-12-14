@@ -15,6 +15,7 @@
 
 #include "../edit/graph/imported_camera_profile_fixtures.hpp"
 #include "../edit/graph/test_camera_profile.hpp"
+#include "app/editor_adjustment_context.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
@@ -463,6 +464,30 @@ TEST(EditorPanelProjectionTest, MissingNodeOrInstanceFailsBeforeAnyPanelValue) {
                                         &error));
   EXPECT_EQ(sentinel.session_generation, 99u);
   EXPECT_EQ(sentinel.fields.front().field_key, "leftover");
+}
+
+TEST(EditorPanelProjectionTest, DehazeInGradeAndDrtPanelsProjectsTheSameDocumentField) {
+  auto        document = CreateDefaultPipelineDocument();
+  std::string error;
+  const auto  grade_target = CompleteSelectedNodeParameterTarget(
+      document, document.PrimaryGrade()->Id(), "dehaze", &error);
+  ASSERT_TRUE(grade_target.has_value()) << error;
+  EXPECT_EQ(grade_target->node_id, document.Drt()->Id());
+  EXPECT_EQ(grade_target->owner_kind, EditorParameterOwnerKind::DrtPost);
+  EXPECT_TRUE(grade_target->adjustment_instance_id.Empty());
+  ASSERT_TRUE(ApplyEditorParameterPatch(document, *grade_target, {{"strength", -25.0}}, &error))
+      << error;
+  for (const auto& node : {document.PrimaryGrade()->Id(), document.Drt()->Id()}) {
+    EditorPanelProjection projection;
+    ASSERT_TRUE(ProjectSelectedNodePanelFields(document, node, 3, &projection, &error)) << error;
+    const auto* field = FindField(projection, "dehaze");
+    ASSERT_NE(field, nullptr);
+    const auto* value = std::get_if<EditorPanelNestedScalarValue>(&field->value);
+    ASSERT_NE(value, nullptr);
+    EXPECT_EQ(value->object_key, "dehaze");
+    EXPECT_EQ(value->value_key, "strength");
+    EXPECT_FLOAT_EQ(value->value, -25.0f);
+  }
 }
 
 TEST(EditorPanelProjectionTest, PanelProjectionDoesNotCallModelJsonOrFullDto) {

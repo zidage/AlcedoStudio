@@ -36,15 +36,15 @@ struct CatalogMessage {
 using CatalogMessages = QList<CatalogMessage>;
 using Catalog         = QMap<QString, CatalogMessages>;
 
-// Audited live message counts per target context. Update the catalog by hand
+// Audited catalog message counts per target context. Update the catalog by hand
 // to preserve translations outside the changed contexts.
 const QMap<QString, int>& ExpectedContextMessageCounts() {
   static const QMap<QString, int> counts = {
-      {QStringLiteral("AdjustmentTransferDialog"), 7},
+      {QStringLiteral("AdjustmentTransferDialog"), 8},
       {QStringLiteral("AdjustmentTransferItemPane"), 14},
       {QStringLiteral("AdjustmentTransferNodePane"), 4},
       {QStringLiteral("AdjustmentTransferVersionPane"), 4},
-      {QStringLiteral("CollectionsPanel"), 36},
+      {QStringLiteral("CollectionsPanel"), 39},
       {QStringLiteral("EditorAdjustmentHeader"), 4},
       {QStringLiteral("EditorAdjustmentStack"), 11},
       {QStringLiteral("EditorAiMaskPanel"), 40},
@@ -59,7 +59,7 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
       {QStringLiteral("EditorNodeMaskTypeRow"), 3},
       {QStringLiteral("EditorNodePortDelegate"), 2},
       {QStringLiteral("EditorNodesPanel"), 14},
-      {QStringLiteral("EditorPostProcessPanel"), 10},
+      {QStringLiteral("EditorPostProcessPanel"), 11},
       {QStringLiteral("EditorWhiteBalanceSection"), 6},
       {QStringLiteral("EditorWorkspaceRail"), 21},
       {QStringLiteral("InspectorToggleButton"), 4},
@@ -70,7 +70,7 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
   return counts;
 }
 
-constexpr int kExpectedTargetMessageTotal = 332;
+constexpr int kExpectedTargetMessageTotal = 337;
 
 /// Parses a Qt TS catalog into context -> messages. Numerus translations keep
 /// their combined <numerusform> text so placeholder checks stay meaningful.
@@ -313,8 +313,9 @@ TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesQmlAndCppContexts) {
   ASSERT_FALSE(translator.isEmpty());
   ASSERT_TRUE(QCoreApplication::installTranslator(&translator));
 
-  // One QML context (EditorMaskGroupsPanel) and one C++ context
-  // (alcedo::ui::EditorNodeController) resolve through the installed catalog.
+  // QML and C++ contexts resolve through the installed catalog.
+  EXPECT_EQ(QCoreApplication::translate("EditorPostProcessPanel", "Dehaze"),
+            QStringLiteral("去朦胧"));
   EXPECT_EQ(QCoreApplication::translate("EditorMaskGroupsPanel", "Mask Groups"),
             QStringLiteral("图层（蒙版组）"));
   EXPECT_EQ(QCoreApplication::translate("alcedo::ui::EditorNodeController",

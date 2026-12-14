@@ -18,6 +18,8 @@
 //   Quality Base frame of that photo first and stays alive, as an editor with the photo open.
 //   [--ai-denoise-graph <onnx>]: the documents have AI Denoise on with that graph (Bayer photos);
 //   the decode column then includes the model run.
+//   [--dehaze <-100..100>]: strength of the exported document.
+//   [--dehaze-preview-samples]: time headless Fit and native ROI renders of --editor-photo.
 //   [--gpu-debug-log]: the debug lines of alcedo.gpu (a Debug build writes the bands of each
 //   export submission above the budget).
 //   [--pipeline-cache-folder <folder>]: the Vulkan pipeline cache folder of the application
@@ -30,6 +32,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -40,10 +43,13 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/input/ai_denoise_model_session.hpp"
@@ -58,8 +64,10 @@
 #include "image/metadata_extractor.hpp"
 #include "io/image/export_recipe.hpp"
 #include "io/image/image_writer.hpp"
+#include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 #ifdef HAVE_VULKAN
+#include "edit/runtime/dehaze_analysis_plan.hpp"
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #include "vulkan/vulkan_context.hpp"
 #endif
@@ -134,6 +142,7 @@ struct RenderTimes {
   double                           heap_used_mib   = 0.0;
   double                           heap_budget_mib = 0.0;
   double                           kept_mib        = 0.0;
+  std::uint64_t                    dehaze_builds   = 0;
 };
 
 auto MakeRequest(const PipelineDocument& document, bool host_output, RenderTimes& times)
@@ -184,6 +193,7 @@ auto MakeRequest(const PipelineDocument& document, bool host_output, RenderTimes
 void ReadSplit(PipelineExecutor& executor, RenderTimes& times) {
 #ifdef HAVE_VULKAN
   if (auto* renderer = executor.DebugVulkanBatchRenderer(); renderer != nullptr) {
+    times.dehaze_builds    = renderer->Device().PassStats().dehaze_analysis_build;
     const auto submissions = renderer->Device().CommandContext().SplitSubmissionMilliseconds();
     times.submissions      = submissions.size();
     times.submission_ms    = std::accumulate(submissions.begin(), submissions.end(), 0.0);
@@ -207,6 +217,11 @@ auto RenderOnce(PipelineExecutor& executor, const PipelineGraphSnapshot& snapsho
                 bool host_output, RenderTimes& times) -> std::shared_ptr<ImageBuffer> {
   auto             request = MakeRequest(document, host_output, times);
   std::unique_lock lock(executor.GetRenderLock());
+#ifdef HAVE_VULKAN
+  if (auto* renderer = executor.DebugVulkanBatchRenderer()) {
+    renderer->Device().ResetPassStats();
+  }
+#endif
   times.start = Clock::now();
   std::shared_ptr<ImageBuffer> pixels;
   if (host_output) {
@@ -265,6 +280,8 @@ struct Options {
   std::filesystem::path ai_denoise_graph;
   bool                  gpu_debug_log = false;
   std::filesystem::path pipeline_cache_folder;
+  float                 dehaze                 = 0.0f;
+  bool                  dehaze_preview_samples = false;
 };
 
 auto ParseOptions(int argc, char** argv) -> Options {
@@ -293,6 +310,16 @@ auto ParseOptions(int argc, char** argv) -> Options {
       options.editor_photo = next();
     } else if (word == "--ai-denoise-graph") {
       options.ai_denoise_graph = next();
+    } else if (word == "--dehaze") {
+      const auto  text     = next();
+      std::size_t parsed   = 0;
+      const auto  strength = std::stod(text, &parsed);
+      if (parsed != text.size() || !DrtParamsModel::IsValidDehazeStrength(strength)) {
+        throw std::invalid_argument("--dehaze must be in [-100, 100]");
+      }
+      options.dehaze = static_cast<float>(strength);
+    } else if (word == "--dehaze-preview-samples") {
+      options.dehaze_preview_samples = true;
     } else if (word == "--gpu-debug-log") {
       options.gpu_debug_log = true;
     } else if (word == "--pipeline-cache-folder") {
@@ -303,6 +330,9 @@ auto ParseOptions(int argc, char** argv) -> Options {
   }
   if (options.list.empty() || options.out.empty()) {
     throw std::invalid_argument("--list and --out are required");
+  }
+  if (options.dehaze_preview_samples && options.editor_photo.empty()) {
+    throw std::invalid_argument("--dehaze-preview-samples needs --editor-photo");
   }
   if (options.encode && options.encode_dir.empty()) {
     options.encode_dir = std::filesystem::temp_directory_path() / "alcedo_export_stage_benchmark";
@@ -331,6 +361,114 @@ auto ReadList(const std::filesystem::path& list) -> std::vector<Photo> {
   return photos;
 }
 
+#ifdef HAVE_VULKAN
+/// Measure the editor renderer from owner update to completed host pixels on a decoded photo.
+/// The benchmark has no window, compositor, or queued input.
+void MeasureDehazePreview(PipelineExecutor& editor, PipelineDocument& document,
+                          const std::shared_ptr<ImageBuffer>& encoded, PipelineLineageId lineage,
+                          Extent2D edit_extent) {
+  auto&         device = editor.DebugVulkanRenderer()->Device();
+  auto&         params = document.Drt()->Params();
+  std::uint64_t id     = 0;
+  for (const bool detail : {false, true}) {
+    for (const std::string_view group : {"cold", "warm", "settled"}) {
+      struct GpuTimes {
+        std::vector<double> analysis;
+        std::vector<double> apply;
+      };
+      const auto gpu = std::make_shared<GpuTimes>();
+      diag::PreviewPerformance::InstallRecordSink([gpu](const diag::PreviewRequestRecord& record) {
+        for (const auto& pass : record.passes) {
+          if (pass.gpu_status != diag::PreviewGpuTimeStatus::Available) {
+            continue;
+          }
+          const auto ms = static_cast<double>(pass.gpu_ns) * 1e-6;
+          if (pass.kind == diag::PreviewPassKind::DehazeAnalysis) {
+            gpu->analysis.push_back(ms);
+          } else if (pass.kind == diag::PreviewPassKind::DehazeApply) {
+            gpu->apply.push_back(ms);
+          }
+        }
+      });
+      std::vector<double> times;
+      std::uint64_t       builds  = 0;
+      const int           samples = group == "cold" ? 10 : 30;
+      for (int i = 0; i < samples; ++i) {
+        std::unique_lock lock(editor.GetRenderLock());
+        if (group == "cold") {
+          auto& images = device.Workspace().Images();
+          images.DropPublished(DehazeTransmissionId(document.Drt()->Id()));
+          images.DropPublished(DehazeAtmosphereId(document.Drt()->Id()));
+        }
+        const auto start      = Clock::now();
+        const auto input_time = diag::PreviewPerformance::NowNs();
+        params.ApplyDehazeStrength(++id % 2 == 0 ? 50.0f : -50.0f);
+        auto request = MakeQualityBaseApplyRequest({}, DocumentGeometryUse::ApplyCropAndRotation);
+        request.require_host_output                         = true;
+        request.submission.metadata.presentation_request_id = id;
+        request.geometry.resolution.max_edge = group == "settled" && !detail ? 4096 : 1600;
+        if (group != "settled") {
+          request.submission.metadata.frame_role = FrameRole::InteractivePrimary;
+        }
+        if (detail) {
+          const auto width  = std::min(1.0f, 1280.0f / edit_extent.width);
+          const auto height = std::min(1.0f, 720.0f / edit_extent.height);
+          request.geometry.view.visible_rect_in_edit_space = {
+              (1.0f - width) * 0.5f, (1.0f - height) * 0.5f, width, height};
+          request.submission.mode = FramePresentationMode::RoiFrame;
+          if (group == "settled") {
+            request.submission.metadata.frame_role = FrameRole::DetailPatch;
+          }
+        }
+
+        const auto role    = group != "settled" ? diag::PreviewFrameRole::InteractivePrimary
+                             : detail           ? diag::PreviewFrameRole::DetailPatch
+                                                : diag::PreviewFrameRole::QualityBase;
+        const auto quality = group != "settled" ? diag::PreviewQuality::Interactive
+                             : detail           ? diag::PreviewQuality::Detail
+                                                : diag::PreviewQuality::Quality;
+        diag::PreviewPerformance::NoteSubmit(id, role, quality, group, true);
+        diag::PreviewPerformance::NoteInputTimes(id, id, input_time, input_time);
+        diag::PreviewPerformance::NoteWorkerStart(id);
+        device.ResetPassStats();
+        const auto snapshot = PipelineGraphSnapshot::Preview(document.Freeze(), 1, lineage,
+                                                             transaction_chain_hash_t{});
+        const auto result   = editor.ApplyImage(*snapshot, encoded, request);
+        if (!result.pixels || !result.pixels->cpu_data_valid_) {
+          throw std::runtime_error("headless preview did not complete with pixels");
+        }
+        times.push_back(Ms(start, Clock::now()));
+        builds += device.PassStats().dehaze_analysis_build;
+        diag::PreviewPerformance::NoteDisplayed(id);
+      }
+      if (builds != (group == "cold" ? static_cast<std::uint64_t>(samples) : 0u)) {
+        throw std::runtime_error("unexpected Dehaze analysis build count in preview samples");
+      }
+      diag::PreviewPerformance::FlushWriter();
+      diag::PreviewPerformance::InstallRecordSink({});
+      const auto summarize = [](std::vector<double>& values) -> std::array<double, 2> {
+        if (values.empty()) {
+          return {-1.0, -1.0};
+        }
+        std::sort(values.begin(), values.end());
+        const auto count = values.size();
+        return {(values[(count - 1) / 2] + values[count / 2]) * 0.5,
+                values[(count * 95 + 99) / 100 - 1]};
+      };
+      const auto [median, p95]                   = summarize(times);
+      const auto [analysis_median, analysis_p95] = summarize(gpu->analysis);
+      const auto [apply_median, apply_p95]       = summarize(gpu->apply);
+      std::printf(
+          "[preview] %s %.*s n=%d median=%.2f ms p95=%.2f ms builds=%llu "
+          "gpu analysis n=%zu median=%.2f p95=%.2f apply n=%zu median=%.2f p95=%.2f ms\n",
+          detail ? "detail" : "fit", static_cast<int>(group.size()), group.data(), samples, median,
+          p95, static_cast<unsigned long long>(builds), gpu->analysis.size(), analysis_median,
+          analysis_p95, gpu->apply.size(), apply_median, apply_p95);
+    }
+  }
+}
+#endif
+
 auto Run(const Options& options) -> int {
   constexpr auto preference = AcceleratorBackendPreference::Vulkan;
   if (options.gpu_debug_log) {
@@ -346,13 +484,19 @@ auto Run(const Options& options) -> int {
   vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(options.pipeline_cache_folder);
 #endif
   const auto photos = ReadList(options.list);
+  const bool trace_preview =
+      options.dehaze_preview_samples || std::getenv("ALCEDO_PREVIEW_PERF_LOG") != nullptr;
+  if (trace_preview) {
+    diag::PreviewPerformance::Initialize();
+  }
   if (options.encode) {
     std::filesystem::create_directories(options.encode_dir);
   }
   std::ofstream csv(options.out);
   csv << "backend,index,class,file,width,height,read_ms,decode_ms,sensor_ms,lens_ms,color_ms,"
          "grade_ms,display_download_ms,display_ms,download_ms,render_ms,render_nodl_ms,"
-         "submissions,submission_gpu_ms,largest_submission_ms,jpeg_ms,tiff16_ms\n";
+         "submissions,submission_gpu_ms,largest_submission_ms,jpeg_ms,tiff16_ms,"
+         "dehaze_strength,dehaze_analysis_builds,heap_used_mib,kept_mib\n";
 
   // The editor with a photo open: its executor keeps the Develop result and the frame.
   std::optional<PipelineExecutor> editor;
@@ -362,15 +506,22 @@ auto Run(const Options& options) -> int {
     auto       bytes    = ReadBytes(options.editor_photo);
     const auto document = MakeDocument(bytes, options.editor_photo);
     const auto encoded  = std::make_shared<ImageBuffer>(std::move(bytes));
-    const auto snapshot = PipelineGraphSnapshot::Preview(
-        document->Freeze(), 1, PipelineLineageId::Next(), transaction_chain_hash_t{});
+    const auto lineage  = PipelineLineageId::Next();
+    const auto snapshot =
+        PipelineGraphSnapshot::Preview(document->Freeze(), 1, lineage, transaction_chain_hash_t{});
     auto request = MakeQualityBaseApplyRequest({}, DocumentGeometryUse::ApplyCropAndRotation);
     request.require_host_output = true;
     std::unique_lock lock(editor->GetRenderLock());
     const auto       start = Clock::now();
-    (void)editor->ApplyImage(*snapshot, encoded, request);
+    const auto       result = editor->ApplyImage(*snapshot, encoded, request);
+    lock.unlock();
     std::printf("[bench] editor photo %s rendered in %.1f ms\n",
                 options.editor_photo.filename().string().c_str(), Ms(start, Clock::now()));
+#ifdef HAVE_VULKAN
+    if (options.dehaze_preview_samples) {
+      MeasureDehazePreview(*editor, *document, encoded, lineage, result.geometry.edit_extent);
+    }
+#endif
   }
 
   const auto       executor_start = Clock::now();
@@ -386,6 +537,7 @@ auto Run(const Options& options) -> int {
       auto         bytes      = ReadBytes(photo.path);
       const double read_ms    = Ms(read_start, Clock::now());
       const auto   document   = MakeDocument(bytes, photo.path);
+      document->Drt()->Params().ApplyDehazeStrength(options.dehaze);
       const auto   encoded    = std::make_shared<ImageBuffer>(std::move(bytes));
       const auto   snapshot   = PipelineGraphSnapshot::Preview(
           document->Freeze(), 1, PipelineLineageId::Next(), transaction_chain_hash_t{});
@@ -412,7 +564,7 @@ auto Run(const Options& options) -> int {
       const double display_only =
           options.split_render ? Between(no_download.display, no_download.end) : -1.0;
       const double download = options.split_render ? display_download - display_only : -1.0;
-      csv << kBackend << ','<< index << ',' << photo.input_class << ','
+      csv << kBackend << ',' << index << ',' << photo.input_class << ','
           << photo.path.filename().string() << ',' << export_times.width << ','
           << export_times.height << ',' << read_ms << ','
           << Between(export_times.read_raw, export_times.sensor) << ','
@@ -424,7 +576,9 @@ auto Run(const Options& options) -> int {
           << Ms(export_times.start, export_times.end) << ','
           << (options.split_render ? Ms(no_download.start, no_download.end) : -1.0) << ','
           << export_times.submissions << ',' << export_times.submission_ms << ','
-          << export_times.largest_ms << ',' << jpeg_ms << ',' << tiff_ms << '\n';
+          << export_times.largest_ms << ',' << jpeg_ms << ',' << tiff_ms << ',' << options.dehaze
+          << ',' << export_times.dehaze_builds << ',' << export_times.heap_used_mib << ','
+          << export_times.kept_mib << '\n';
       csv.flush();
       std::printf(
           "[bench] %3d %-6s %-28s render %8.1f ms (decode %7.1f, sensor %7.1f, "
@@ -445,6 +599,9 @@ auto Run(const Options& options) -> int {
     vulkan::VulkanContext::Instance().StorePipelineCache();
   }
 #endif
+  if (trace_preview) {
+    diag::PreviewPerformance::Shutdown();
+  }
   return 0;
 }
 

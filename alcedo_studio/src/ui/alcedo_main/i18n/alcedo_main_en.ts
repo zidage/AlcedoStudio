@@ -2151,6 +2151,10 @@ Original source files on disk will be kept.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Dehaze</source>
+        <translation>Dehaze</translation>
+    </message>
+    <message>
         <location line="+12"/>
         <source>Sharpen</source>
         <translation type="unfinished"></translation>

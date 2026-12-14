@@ -267,12 +267,9 @@ void AppendDrtParameterChanges(const PipelineDocument& root, const TransferDrtPo
   }
   std::string error;
   if (drt_post.params.has_value()) {
-    // The package holds the stored DRT params: the output transform, the diffusion strength, the
-    // film format, and the ALDRT values. History records them as editor fields of their own:
-    // "odt" (output transform only), "diffusion" ({"strength"}), "film_format"
-    // ({"film_format"}), and one field for each ALDRT value ({"<key of params.aldrt>"}), so each
-    // field that differs gets its own change. A package made before the film format reads 35mm,
-    // and one made before ALDRT has the stored default ALDRT values. A package made before ALDRT
+    // Emit a change for each DRT field that differs. The package loader supplies zero for missing
+    // Diffusion and Dehaze, 35mm for missing film format, and defaults for missing ALDRT values.
+    // A package made before ALDRT
     // applies as an ALDRT document: its method `open_drt` reads as ALDRT, and its OpenDRT object
     // is not written, so the `odt` change writes `aldrt` (ALDRT plan, section 2.3, rules 5 and 7).
     DrtParamsModel package_params;
@@ -283,6 +280,7 @@ void AppendDrtParameterChanges(const PipelineDocument& root, const TransferDrtPo
     std::vector<std::pair<std::string, nlohmann::json>> fields = {
         {"odt", package_params.OutputTransformJson()},
         {"diffusion", nlohmann::json{{"strength", package_params.DiffusionStrength()}}},
+        {"dehaze", nlohmann::json{{"strength", package_params.DehazeStrength()}}},
         {"film_format",
          nlohmann::json{{"film_format", std::string{FilmFormatId(package_params.FilmFormat())}}}},
     };

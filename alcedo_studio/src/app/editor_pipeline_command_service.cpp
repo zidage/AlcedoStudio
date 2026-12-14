@@ -174,6 +174,10 @@ auto ReadEditorParameterJson(const PipelineDocument& document, const EditorParam
           *json = {{"strength", drt->Params().DiffusionStrength()}};
           return true;
         }
+        if (target.field_key == "dehaze") {
+          *json = {{"strength", drt->Params().DehazeStrength()}};
+          return true;
+        }
         if (target.field_key == "film_format") {
           *json = {{"film_format", std::string{FilmFormatId(drt->Params().FilmFormat())}}};
           return true;
@@ -454,7 +458,8 @@ auto CompleteCurrentPanelParameterTarget(const PipelineDocument& document, std::
     return target;
   }
   if (target.field_key == "odt" || target.field_key == "diffusion" ||
-      target.field_key == "film_format" || FindEditorAldrtField(target.field_key) != nullptr) {
+      target.field_key == "dehaze" || target.field_key == "film_format" ||
+      FindEditorAldrtField(target.field_key) != nullptr) {
     const auto* drt = document.Drt();
     if (drt == nullptr) {
       SetError(error, "DRT node is missing");

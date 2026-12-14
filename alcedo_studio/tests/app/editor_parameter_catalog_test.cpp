@@ -104,7 +104,7 @@ auto FramePixelAspect(const nlohmann::json& crop_model, double source_w, double 
 TEST(EditorParameterCatalogTest, EveryScalarFieldIsAKnownFieldKey) {
   const std::set<std::string> expected = {
       "exposure", "contrast", "highlights", "shadows", "white", "black", "saturation", "vibrance",
-      "clarity", "sharpen", "diffusion", "film_grain", "halation",
+      "clarity", "dehaze", "sharpen", "diffusion", "film_grain", "halation",
       // The 7 ALDRT values (ALDRT plan, phase AL3).
       "aldrt_contrast", "aldrt_mid_grey", "aldrt_purity", "aldrt_rolloff", "aldrt_coupling",
       "aldrt_hue_flow", "aldrt_gamut_hue_flow"};
@@ -149,7 +149,7 @@ TEST(EditorParameterCatalogTest, ScalarRangesMatchPreviousPanelSliders) {
       {"saturation", "look", -100.0, 100.0, 1.0, 0}, {"vibrance", "look", -100.0, 100.0, 1.0, 0},
       {"diffusion", "post", 0.0, 100.0, 1.0, 0},     {"clarity", "post", -100.0, 100.0, 1.0, 0},
       {"sharpen", "post", 0.0, 100.0, 1.0, 0},       {"film_grain", "post", 0.0, 200.0, 1.0, 0},
-      {"halation", "post", 0.0, 100.0, 1.0, 0},
+      {"dehaze", "post", -100.0, 100.0, 1.0, 0},     {"halation", "post", 0.0, 100.0, 1.0, 0},
   };
   for (const auto& test_case : cases) {
     const auto* entry = EditorParameterCatalog::Find(test_case.field);

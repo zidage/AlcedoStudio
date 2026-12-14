@@ -13,6 +13,7 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/dirty_field_mask.hpp"
+#include "edit/runtime/dehaze_analysis_plan.hpp"
 #include "edit/runtime/diffusion_filter_plan.hpp"
 #include "edit/runtime/film_print_plan.hpp"
 #include "edit/runtime/grade_lut.hpp"
@@ -375,6 +376,20 @@ void RuntimeInvalidationState::CollectAndPropagate(const ExecutionPlan&       pl
   CollectDevelopChanges(plan, document, origins);
   CollectGradeChanges(plan, document, lut_resources, seen_adjustments, origins);
   CollectDrtChanges(plan, document, seen_adjustments, origins);
+  const float dehaze_strength = plan.dehaze ? plan.dehaze->strength : 0.0F;
+  if (dehaze_strength != last_dehaze_strength_) {
+    origins.push_back(DiffusionScatterId(plan.drt.node_id));
+    last_dehaze_strength_ = dehaze_strength;
+  }
+  if (plan.dehaze) {
+    const auto identity = HashDehazeAnalysisInput(plan, input, document, last_lut_identity_).hash;
+    if (identity != dehaze_analysis_identity_) {
+      origins.push_back(DehazeTransmissionId(plan.drt.node_id));
+      origins.push_back(DehazeAtmosphereId(plan.drt.node_id));
+      origins.push_back(DiffusionScatterId(plan.drt.node_id));
+      dehaze_analysis_identity_ = identity;
+    }
+  }
   // Keep only instances present this frame, so a removed and re-added ID counts as changed.
   last_adjustment_revision_ = std::move(seen_adjustments);
 
@@ -416,6 +431,8 @@ void RuntimeInvalidationState::ClearLastSeenRevisions() {
   last_diffusion_revision_     = kNoParameterRevision;
   last_film_exposure_revision_ = kNoParameterRevision;
   last_film_halation_revision_ = kNoParameterRevision;
+  last_dehaze_strength_        = 0.0F;
+  dehaze_analysis_identity_    = 0;
 }
 
 void RuntimeInvalidationState::Clear() {
@@ -476,6 +493,8 @@ auto RuntimeInvalidationState::MakeImageRepresentation(const GraphValueId& id, I
   repr.source_detail  = source_detail;
   if (id == sensor_output_) {
     repr.identity = sensor_identity_;
+  } else if (IsDehazeAnalysisPort(id)) {
+    repr.identity = dehaze_analysis_identity_;
   } else if (IsLocalTonePort(id) || IsDiffusionScatterPort(id) || IsFilmPrintResultPort(id)) {
     repr.identity = canonical_identity_;
   } else {

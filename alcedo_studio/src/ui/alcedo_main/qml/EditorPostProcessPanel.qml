@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import Alcedo.Main 1.0
 
 // Post Processing page. Every control writes the document DRT node, whichever node is
-// selected: the scene-linear Diffusion filter (before the display transform), then the
-// display-referred Clarity, Sharpen, Film Grain, and Halation adjustments, and the film format.
+// selected. Dehaze and Diffusion work in scene-linear light before the display transform.
+// Clarity, Sharpen, Film Grain, and Halation work on the display image.
 Item {
     id: root
     objectName: "editorAdjustmentPanel_post"
@@ -36,6 +36,7 @@ Item {
         const on = root.controlsEnabled
         diffusionModel.enabled = on
         clarityModel.enabled = on
+        dehazeModel.enabled = on
         sharpenModel.enabled = on
         filmGrainModel.enabled = on
         halationModel.enabled = on
@@ -62,6 +63,7 @@ Item {
         // Each model converts its Model value to UI units through EditorParameterCatalog.
         diffusionModel.loadFromSnapshot(snapshot)
         clarityModel.loadFromSnapshot(snapshot)
+        dehazeModel.loadFromSnapshot(snapshot)
         sharpenModel.loadFromSnapshot(snapshot)
         filmGrainModel.loadFromSnapshot(snapshot)
         halationModel.loadFromSnapshot(snapshot)
@@ -79,6 +81,13 @@ Item {
         objectName: "postClarityModel"
         fieldKey: "clarity"
         label: qsTr("Clarity")
+        submitter: root.editorSession
+    }
+    EditorAdjustmentValueModel {
+        id: dehazeModel
+        objectName: "postDehazeModel"
+        fieldKey: "dehaze"
+        label: qsTr("Dehaze")
         submitter: root.editorSession
     }
     EditorAdjustmentValueModel {
@@ -244,6 +253,12 @@ Item {
                         objectName: "postClaritySlider"
                         Layout.fillWidth: true
                         model: clarityModel
+                        flickable: postScroll
+                    }
+                    AdjustmentSlider {
+                        objectName: "postDehazeSlider"
+                        Layout.fillWidth: true
+                        model: dehazeModel
                         flickable: postScroll
                     }
                     AdjustmentSlider {

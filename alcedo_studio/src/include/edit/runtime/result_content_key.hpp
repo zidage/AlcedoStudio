@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <span>
 
@@ -152,6 +153,18 @@ struct FrameResultContentKeys {
  * Distinct from an empty list, which mixes no Mask key into the Grade.
  */
 [[nodiscard]] auto AllDisabledMaskUnionKey() -> ContentKey;
+
+/**
+ * @brief Hash the input of the whole-image Dehaze analysis.
+ *
+ * Includes Develop, canonical geometry, visible grades, masks, and resolved LUT identities.
+ * The request strength and the viewport, diffusion, and display settings are omitted.
+ * @pre The plan has bound Dehaze settings.
+ */
+[[nodiscard]] auto HashDehazeAnalysisInput(const ExecutionPlan& plan, const PreparedRawInput& input,
+                                           const PipelineDocument&                document,
+                                           const std::map<NodeId, std::uint64_t>& lut_identities)
+    -> ContentKey;
 
 /**
  * @brief Build layer keys for the current document, prepared source, and bound geometry.

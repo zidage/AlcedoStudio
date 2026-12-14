@@ -144,6 +144,14 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     KERNELS ai_mask_morphology_r8 ai_mask_feather_rows_r32f ai_mask_feather_columns_r8
 )
 
+alcedo_add_slang_kernels(AlcedoVulkanKernels
+    GROUP dehaze
+    SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/dehaze.slang"
+    KERNELS dehaze_minimum_x dehaze_minimum_y dehaze_tile_histograms
+            dehaze_histogram_rows dehaze_histogram_thresholds dehaze_airlight_tiles
+            dehaze_reduce_airlight dehaze_refine_transmission dehaze_apply
+)
+
 # Phase VK12: the DiffusionFilter and the display transform of the DRT (ACES 2.0 and ALDRT).
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP diffusion_filter

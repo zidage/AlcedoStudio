@@ -89,7 +89,7 @@ void EncodeDecode(VulkanRenderDevice& device, const VulkanSceneView& source,
  */
 void BuildScatter(VulkanRenderDevice& device, const VulkanSceneView& source,
                   const DiffusionFilterLayout& layout, const DiffusionScatterMapping& mapping,
-                  const Texture& target) {
+                  const Texture& target, bool source_is_linear) {
   auto&      workspace = device.Workspace();
   auto&      backend   = workspace.Device();
   const auto count     = layout.level_count;
@@ -127,6 +127,7 @@ void BuildScatter(VulkanRenderDevice& device, const VulkanSceneView& source,
     push.gain       = layout.highlight_gain;
     push.low        = layout.highlight_low;
     push.high       = layout.highlight_high;
+    push.source_is_linear = source_is_linear ? 1U : 0U;
     CopyAffine(push.base_to_render, mapping.base_to_render);
     const std::array<VulkanImageBinding, 2> images = {
         VulkanImageBinding{kernels::kSceneBinding, VulkanSceneImageBinding(backend, source)},
@@ -175,7 +176,8 @@ void BuildScatter(VulkanRenderDevice& device, const VulkanSceneView& source,
 
 void EncodeMix(VulkanRenderDevice& device, const VulkanSceneView& source,
                const VulkanSceneView& output, const Texture& scatter,
-               const DiffusionFilterLayout& layout, const DiffusionScatterMapping& mapping) {
+               const DiffusionFilterLayout& layout, const DiffusionScatterMapping& mapping,
+               bool source_is_linear) {
   static const auto         kKernel = kernels::MixSceneDescriptor();
   auto&                     backend = device.Workspace().Device();
   kernels::MixPushConstants push;
@@ -187,6 +189,7 @@ void EncodeMix(VulkanRenderDevice& device, const VulkanSceneView& source,
   push.scatter_height   = CheckedInt(scatter.Height(), "scatter height");
   push.scatter_fraction = layout.scatter_fraction;
   push.transmission     = layout.transmission;
+  push.source_is_linear = source_is_linear ? 1U : 0U;
   CopyAffine(push.render_to_base, mapping.render_to_base);
   const std::array<VulkanImageBinding, 3> images = {
       VulkanImageBinding{kernels::kSceneBinding, VulkanSceneImageBinding(backend, source)},
@@ -195,7 +198,27 @@ void EncodeMix(VulkanRenderDevice& device, const VulkanSceneView& source,
   Dispatch(device, kKernel, images, push, source.width, source.height);
 }
 
+/// Resolve the peer work member and verify its extent before recording an operation.
+auto ResolveOutput(VulkanRenderDevice& device, const VulkanSceneView& source,
+                   const FrameSceneBinding& output_binding) -> VulkanSceneView {
+  const auto output = VulkanBindScene(device, output_binding);
+  if (output.width != source.width || output.height != source.height) {
+    Fail("scene-work extent does not match scene");
+  }
+  (void)CheckedInt(source.width, "scene width");
+  (void)CheckedInt(source.height, "scene height");
+  return output;
+}
+
 }  // namespace
+
+auto DecodeVulkanSceneToLinear(VulkanRenderDevice& device, const FrameSceneBinding& scene)
+    -> FrameSceneBinding {
+  const auto output_binding = FrameSceneBinding::WorkImage(DestinationWorkMember(scene));
+  const auto source         = VulkanBindScene(device, scene);
+  EncodeDecode(device, source, ResolveOutput(device, source, output_binding));
+  return output_binding;
+}
 
 auto ExecuteVulkanDiffusionFilter(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                   const PipelineDocument& document, const FrameSceneBinding& scene)
@@ -208,20 +231,14 @@ auto ExecuteVulkanDiffusionFilter(VulkanRenderDevice& device, const ExecutionPla
   if (drt == nullptr) {
     Fail("missing DRT endpoint");
   }
-  const auto output_binding = FrameSceneBinding::WorkImage(DestinationWorkMember(scene));
-  const auto source         = VulkanBindScene(device, scene);
-  const auto output         = VulkanBindScene(device, output_binding);
-  if (output.width != source.width || output.height != source.height) {
-    Fail("scene-work extent does not match scene");
-  }
-  (void)CheckedInt(source.width, "scene width");
-  (void)CheckedInt(source.height, "scene height");
-
+  const bool  source_is_linear = plan.dehaze.has_value();
   const float strength = drt->Params().DiffusionStrength();
   if (!IsDiffusionFilterActive(strength)) {
-    EncodeDecode(device, source, output);
-    return output_binding;
+    return source_is_linear ? scene : DecodeVulkanSceneToLinear(device, scene);
   }
+  const auto  output_binding = FrameSceneBinding::WorkImage(DestinationWorkMember(scene));
+  const auto  source         = VulkanBindScene(device, scene);
+  const auto  output         = ResolveOutput(device, source, output_binding);
 
   const auto& geometry = plan.geometry;
   const auto  layout   = MakeDiffusionFilterLayout(
@@ -267,7 +284,7 @@ auto ExecuteVulkanDiffusionFilter(VulkanRenderDevice& device, const ExecutionPla
           workspace.Textures().Acquire({base.width, base.height, TextureFormat::Rgba32f}));
       target = &transient_scatter->Texture();
     }
-    BuildScatter(device, source, layout, mapping, *target);
+    BuildScatter(device, source, layout, mapping, *target, source_is_linear);
     if (decision.persist_canonical) {
       const auto published = invalidation.MakeImageRepresentation(
           scatter_id, base, TextureFormat::Rgba32f, decision.current_long_edge);
@@ -279,7 +296,7 @@ auto ExecuteVulkanDiffusionFilter(VulkanRenderDevice& device, const ExecutionPla
     ++device.PassStats().diffusion_scatter_rebuild;
   }
 
-  EncodeMix(device, source, output, *scatter, layout, mapping);
+  EncodeMix(device, source, output, *scatter, layout, mapping, source_is_linear);
   return output_binding;
 }
 

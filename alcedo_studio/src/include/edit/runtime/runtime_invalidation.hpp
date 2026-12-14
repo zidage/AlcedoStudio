@@ -239,6 +239,8 @@ class RuntimeInvalidationState {
   std::uint64_t                                     sensor_identity_     = 0;
   std::uint64_t                                     frame_identity_      = 0;
   std::uint64_t                                     canonical_identity_  = 0;
+  std::uint64_t                                     dehaze_analysis_identity_ = 0;
+  float                                             last_dehaze_strength_     = 0.0F;
   GraphValueId                                      sensor_output_{};
   GraphValueId                                      geometry_output_{};
   GraphValueId                                      develop_output_{};

@@ -13,11 +13,12 @@
 namespace alcedo {
 
 /**
- * @brief Decode the ACEScc AP1 @p scene to linear AP1 and apply the diffusion filter (phase
+ * @brief Decode ACEScc AP1 when needed, then apply the diffusion filter (phase
  *        VK12): the Vulkan form of `ExecuteOpenClDiffusionFilter`.
  *
  * Writes the scene-work member that @ref DestinationWorkMember selects for @p scene. With strength
- * 0 the pass only decodes. With a positive strength a render that covers the full edit space
+ * 0 the pass only decodes. A Dehaze request brings a linear input, so the pass omits the decode.
+ * With a positive strength a render that covers the full edit space
  * builds the scatter image on the canvas of @ref DiffusionCanvasExtent and publishes it as
  * @ref DiffusionScatterId; a region of interest samples the published image at the reference
  * position of each pixel. Without a current published image (or when the render may not persist
@@ -35,6 +36,10 @@ namespace alcedo {
                                                 const PipelineDocument&  document,
                                                 const FrameSceneBinding& scene)
     -> FrameSceneBinding;
+
+/// Decode ACEScc into the free linear AP1 work member on the open Vulkan recording.
+[[nodiscard]] auto DecodeVulkanSceneToLinear(VulkanRenderDevice&      device,
+                                             const FrameSceneBinding& scene) -> FrameSceneBinding;
 
 }  // namespace alcedo
 

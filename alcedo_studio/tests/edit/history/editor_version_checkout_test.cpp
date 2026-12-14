@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "../../support/storage_test_access.hpp"
 #include "app/editor_mini_git_materializer.hpp"
 #include "app/editor_node_graph_projection.hpp"
 #include "app/editor_pipeline_command_service.hpp"
@@ -23,6 +24,7 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_service.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/history/commit_graph.hpp"
@@ -38,7 +40,6 @@
 #include "support/editor_parameter_target_test.hpp"
 #include "type/hash_type.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
-#include "../../support/storage_test_access.hpp"
 
 namespace alcedo::ui {
 namespace {
@@ -310,6 +311,39 @@ TEST_F(EditorVersionCheckoutTest, VersionCheckoutReplacesTheDocumentWithoutRetak
   ASSERT_TRUE(history_.CheckoutVersion(handle, default_id, &error)) << error;
   EXPECT_EQ(WorkingHash(), edited_hash);
   EXPECT_EQ(lease_acquire_count_, 1);
+}
+
+TEST_F(EditorVersionCheckoutTest, DehazeSurvivesUndoRedoAndVersionCheckout) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto original = Graph()->GetActiveVersionId();
+  const auto strength = [&] { return Working()->Document().Drt()->Params().DehazeStrength(); };
+  EXPECT_FLOAT_EQ(strength(), 0.0f);
+  const auto root_bytes = WorkingHash();
+
+  ASSERT_TRUE(CommitPanelField(history_, handle, "dehaze", R"({"strength":25.0})", &error))
+      << error;
+  const auto edited_head  = Head();
+  const auto edited_bytes = WorkingHash();
+  EXPECT_FLOAT_EQ(strength(), 25.0f);
+  ASSERT_TRUE(CommitPanelField(history_, handle, "dehaze", R"({"strength":25.0})", &error))
+      << error;
+  EXPECT_EQ(Head(), edited_head);
+  EXPECT_EQ(Graph()->CommitCount(), 1u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_FLOAT_EQ(strength(), 0.0f);
+  EXPECT_EQ(WorkingHash(), root_bytes);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_FLOAT_EQ(strength(), 25.0f);
+  EXPECT_EQ(Head(), edited_head);
+
+  alcedo::version_ref_id_t clean{};
+  ASSERT_TRUE(history_.CreateRootVersionAndCheckout(handle, "Clean", &clean, &error)) << error;
+  EXPECT_FLOAT_EQ(strength(), 0.0f);
+  ASSERT_TRUE(history_.CheckoutVersion(handle, original, &error)) << error;
+  EXPECT_FLOAT_EQ(strength(), 25.0f);
+  EXPECT_EQ(WorkingHash(), edited_bytes);
 }
 
 TEST_F(EditorVersionCheckoutTest, FailedCheckoutRestoresPriorVersionAndDocument) {

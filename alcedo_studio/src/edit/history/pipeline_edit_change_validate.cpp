@@ -9,6 +9,7 @@
 #include <string_view>
 #include <type_traits>
 
+#include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/history/pipeline_edit_change.hpp"
 #include "edit/history/pipeline_edit_json.hpp"
@@ -23,11 +24,29 @@ using pipeline_edit_json::CanonicalMaskJson;
 using pipeline_edit_json::CanonicalMaskSourceJson;
 using pipeline_edit_json::Fail;
 using pipeline_edit_json::RequireEdgeEndpoints;
+using pipeline_edit_json::RequireExactObjectKeys;
 using pipeline_edit_json::RequireModelObject;
 using pipeline_edit_json::ValidateParameterTarget;
 
+void ValidateDehazeValue(const nlohmann::json& value) {
+  RequireExactObjectKeys(value, {"strength"}, "SetParameter dehaze");
+  const auto& strength = value.at("strength");
+  if (!strength.is_number() || !DrtParamsModel::IsValidDehazeStrength(strength.get<double>())) {
+    Fail("SetParameter dehaze.strength must be finite and in [-100, 100]");
+  }
+}
+
 void ValidateSetParameter(const SetParameterChange& change) {
   ValidateParameterTarget(change.target);
+  if (change.target.field_key == "dehaze") {
+    if (change.target.owner_kind != PipelineParameterOwnerKind::DrtPost ||
+        !change.target.adjustment_instance_id.Empty()) {
+      Fail("SetParameter dehaze requires the DRT node without an adjustment instance");
+    }
+    ValidateDehazeValue(change.before_value);
+    ValidateDehazeValue(change.after_value);
+    return;
+  }
   RequireModelObject(change.before_value, "SetParameter before_value");
   RequireModelObject(change.after_value, "SetParameter after_value");
 }

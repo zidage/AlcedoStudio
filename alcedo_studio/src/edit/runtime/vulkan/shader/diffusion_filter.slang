@@ -25,7 +25,7 @@ struct DecodePushConstants {
   uint     height;
 };
 
-// ReducePushConstants: 64 bytes (DiffusionReduceParams of drt.cl and the source address).
+// ReducePushConstants: 72 bytes.
 struct ReducePushConstants {
   uint64_t source;  // float4 row-major, or 0: scene_image
   int      src_width;
@@ -37,6 +37,8 @@ struct ReducePushConstants {
   float    low;
   float    high;
   float    base_to_render[6];  // the first two rows of the 3 x 3 matrix
+  uint     source_is_linear;
+  uint     padding;
 };
 
 // DownsamplePushConstants: 16 bytes. coarse_image is the finer source level here.
@@ -57,7 +59,7 @@ struct UpsamplePushConstants {
   float level_weight;
 };
 
-// MixPushConstants: 64 bytes (DiffusionMixParams of drt.cl and the addresses).
+// MixPushConstants: 72 bytes.
 struct MixPushConstants {
   uint64_t source;       // float4 row-major, or 0: scene_image
   uint64_t destination;  // float4 row-major, or 0: output_image
@@ -68,6 +70,8 @@ struct MixPushConstants {
   float    scatter_fraction;
   float    transmission;
   float    render_to_base[6];  // the first two rows of the 3 x 3 matrix
+  uint     source_is_linear;
+  uint     padding;
 };
 
 static float4* Float4At(uint64_t address) { return (float4*)address; }
@@ -116,8 +120,15 @@ static float4 CoarseBilinear(int width, int height, float px, float py) {
   return top * (1.0f - ay) + bottom * ay;
 }
 
-// Bilinear sample of the ACEScc scene, decoded to linear AP1 per tap before interpolation.
-static float4 SceneBilinearDecoded(uint64_t buffer, int width, int height, float px, float py) {
+static float4 SceneFetchLinear(uint64_t buffer, int width, int height, int x, int y,
+                                uint source_is_linear) {
+  const float4 pixel = SceneFetch(buffer, width, height, x, y);
+  return source_is_linear != 0u ? pixel : DiffusionDecode(pixel);
+}
+
+// Decode each tap before interpolation when the scene is still ACEScc.
+static float4 SceneBilinearLinear(uint64_t buffer, int width, int height, float px, float py,
+                                   uint source_is_linear) {
   const float  fx     = px - 0.5f;
   const float  fy     = py - 0.5f;
   const float  x0     = floor(fx);
@@ -126,10 +137,10 @@ static float4 SceneBilinearDecoded(uint64_t buffer, int width, int height, float
   const float  ay     = fy - y0;
   const int    ix     = int(x0);
   const int    iy     = int(y0);
-  const float4 a      = DiffusionDecode(SceneFetch(buffer, width, height, ix, iy));
-  const float4 b      = DiffusionDecode(SceneFetch(buffer, width, height, ix + 1, iy));
-  const float4 c      = DiffusionDecode(SceneFetch(buffer, width, height, ix, iy + 1));
-  const float4 d      = DiffusionDecode(SceneFetch(buffer, width, height, ix + 1, iy + 1));
+  const float4 a = SceneFetchLinear(buffer, width, height, ix, iy, source_is_linear);
+  const float4 b = SceneFetchLinear(buffer, width, height, ix + 1, iy, source_is_linear);
+  const float4 c = SceneFetchLinear(buffer, width, height, ix, iy + 1, source_is_linear);
+  const float4 d = SceneFetchLinear(buffer, width, height, ix + 1, iy + 1, source_is_linear);
   const float4 top    = a * (1.0f - ax) + b * ax;
   const float4 bottom = c * (1.0f - ax) + d * ax;
   return top * (1.0f - ay) + bottom * ay;
@@ -219,8 +230,8 @@ void diffusion_filter_reduce_boost(uint3 id: SV_DispatchThreadID,
                                                push.base_to_render[2], push.base_to_render[3],
                                                push.base_to_render[4], push.base_to_render[5],
                                                bx, by);
-      const float4 linear = SceneBilinearDecoded(push.source, push.src_width, push.src_height,
-                                                 render.x, render.y);
+      const float4 linear = SceneBilinearLinear(push.source, push.src_width, push.src_height,
+                                                 render.x, render.y, push.source_is_linear);
       sum += DiffusionBoostHighlights(linear, push.gain, push.low, push.high);
     }
   }
@@ -296,7 +307,7 @@ void diffusion_filter_mix_scene_rgba32f(uint3 id: SV_DispatchThreadID,
   }
   const uint   index  = uint(y) * uint(push.width) + uint(x);
   const float4 source = push.source != 0u ? Float4At(push.source)[index] : scene_image[id.xy];
-  const float4 linear = DiffusionDecode(source);
+  const float4 linear = push.source_is_linear != 0u ? source : DiffusionDecode(source);
   const float2 base   = DiffusionTransform(push.render_to_base[0], push.render_to_base[1],
                                            push.render_to_base[2], push.render_to_base[3],
                                            push.render_to_base[4], push.render_to_base[5],

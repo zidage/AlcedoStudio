@@ -280,7 +280,8 @@ if(ALCEDO_VULKAN_ENABLED)
     # the DRT from phase VK12; the film print from phase VK13; Negative Scan and the film grain from
     # phase VK14; the neural Develop branch from phase VK16; the host download from phase VK17.
     def_library(EditRuntimeVulkanPasses
-        SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_develop_pass.cpp
+        SOURCES ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_dehaze_pass.cpp
+                ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_develop_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_diffusion_filter_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_display_to_ap1_pass.cpp
                 ${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/vulkan_drt_params.cpp

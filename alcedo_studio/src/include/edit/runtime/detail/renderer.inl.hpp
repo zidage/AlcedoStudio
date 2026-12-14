@@ -267,9 +267,9 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
     }
     RenderDevice& device;
   };
-  BoundPreviewRequest    bound_request(*render_device,
-                                       request.submission.metadata.presentation_request_id,
-                                       interactive && request.sink != nullptr);
+  BoundPreviewRequest bound_request(
+      *render_device, request.submission.metadata.presentation_request_id,
+      interactive && (request.sink != nullptr || request.require_host_output));
   // The steps of the render (DN14): only a render that reads the RAW file or runs the model
   // reports them; a render that reads the caches reports nothing.
   RenderProgressReporter progress;

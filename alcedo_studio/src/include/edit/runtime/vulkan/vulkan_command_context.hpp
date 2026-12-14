@@ -10,6 +10,7 @@
 #include <vma/vk_mem_alloc.h>
 // clang-format on
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -19,6 +20,7 @@
 
 #include "edit/runtime/vulkan/vulkan_staging_buffers.hpp"
 #include "edit/runtime/vulkan/vulkan_submission_split.hpp"
+#include "utils/diagnostics/preview_performance_record.hpp"
 #include "vulkan/vulkan_context.hpp"
 
 namespace alcedo {
@@ -124,6 +126,11 @@ class VulkanCommandContext {
   [[nodiscard]] auto PreviewTimings() const noexcept -> const PreviewGpuTimes& {
     return preview_gpu_times_;
   }
+  /// Timestamp the current diagnostic pass on the existing preview recording. Call End only
+  /// after a successful Begin. The measured pass must finish in the same command buffer.
+  [[nodiscard]] auto BeginPreviewPass(VulkanBackend& backend) -> bool;
+  void               EndPreviewPass() noexcept;
+
   /// The name of this context in the queue trace of the preview diagnostics (a string literal).
   void SetQueueTraceSource(const char* source) noexcept { queue_trace_source_ = source; }
 
@@ -171,6 +178,11 @@ class VulkanCommandContext {
  private:
   friend class VulkanBackend;
 
+  // At most the Dehaze analysis and apply intervals occur in the same preview recording.
+  static constexpr std::uint32_t kPreviewPassCapacity = 2;
+  static constexpr std::uint32_t kBatchTimestampCount = 2;
+  using PreviewPassTargets = std::array<diag::PreviewGpuSampleTarget, kPreviewPassCapacity>;
+
   struct Batch {
     std::uint64_t   serial         = 0;
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
@@ -183,6 +195,8 @@ class VulkanCommandContext {
     bool            preview_display_copy = false;
     /// Host time of the submission (steady_clock ns) of a timed batch.
     std::int64_t    preview_submit_ns    = 0;
+    PreviewPassTargets preview_passes{};
+    std::uint32_t      preview_pass_count = 0;
   };
   /// The timestamp bits of the pipeline queue family as a mask; 0 when it writes none.
   void               EnsureTimestampMask() noexcept;
@@ -259,6 +273,8 @@ class VulkanCommandContext {
   bool                                             preview_display_copy_   = false;
   const char*                                      queue_trace_source_     = "pipeline";
   PreviewGpuTimes                                  preview_gpu_times_;
+  PreviewPassTargets                               recording_preview_passes_{};
+  std::uint32_t                                    recording_preview_pass_count_ = 0;
 };
 
 }  // namespace alcedo

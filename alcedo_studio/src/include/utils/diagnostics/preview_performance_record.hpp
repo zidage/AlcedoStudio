@@ -40,6 +40,8 @@ enum class PreviewPassKind : std::uint8_t {
   MaskUnion         = 14,
   DiffusionFilter   = 15,
   DisplayToAp1      = 16,
+  DehazeAnalysis    = 17,
+  DehazeApply       = 18,
 };
 
 enum class PreviewSubStageKind : std::uint8_t {
@@ -282,6 +284,10 @@ struct PreviewGpuSampleTarget {
       return "DiffusionFilter";
     case PreviewPassKind::DisplayToAp1:
       return "DisplayToAp1";
+    case PreviewPassKind::DehazeAnalysis:
+      return "DehazeAnalysis";
+    case PreviewPassKind::DehazeApply:
+      return "DehazeApply";
   }
   return "Unknown";
 }

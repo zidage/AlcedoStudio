@@ -47,10 +47,19 @@ class GraphCompiler {
    * the document rotation, and the bounding box of the rotated source. With `ReferenceSource` the
    * frame uses a full-frame crop and no rotation (EditSpace is ReferenceSpace). The document is
    * only read.
+   * Binds the document's Dehaze strength and, when nonzero, its analysis geometry.
    * Does not change @p plan.static_key or the pass list. Must run before execute.
    */
   static void               BindFrameGeometry(ExecutionPlan& plan, const PipelineDocument& document,
                                               const RenderRequest& request);
+
+  /**
+   * @brief Bind an explicit Dehaze request to the rotated, uncropped source.
+   *
+   * Zero removes the request. Other values must be finite and in [-100, 100].
+   * The analysis uses its own fixed geometry and shares the prepared source and document.
+   */
+  static void BindDehaze(ExecutionPlan& plan, const PipelineDocument& document, float strength);
 
   /**
    * @brief CompileStatic plus BindFrameGeometry. Existing tests and one-shot callers use this.

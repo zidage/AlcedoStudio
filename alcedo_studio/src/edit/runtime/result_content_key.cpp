@@ -553,13 +553,15 @@ auto HashResolvedRenderGeometry(const ResolvedRenderGeometry& geometry) -> Conte
   return hash.Key();
 }
 
-auto BuildFrameResultContentKeys(const ExecutionPlan& plan, const PreparedRawInput& input,
-                                 const PipelineDocument& document) -> FrameResultContentKeys {
-  FrameResultContentKeys keys;
+namespace {
+
+/// Build input and grade keys up to the display endpoint, using the requested scene geometry.
+auto BuildSceneResultContentKeys(const ExecutionPlan& plan, const ResolvedRenderGeometry& geometry,
+                                 const PreparedRawInput& input, const PipelineDocument& document,
+                                 FrameResultContentKeys& keys) -> ContentKey {
   keys.sensor_extent = ImageExtent{plan.source.develop_output_extent.width,
                                    plan.source.develop_output_extent.height};
-  keys.geometry_extent =
-      ImageExtent{plan.geometry.render_extent.width, plan.geometry.render_extent.height};
+  keys.geometry_extent = ImageExtent{geometry.render_extent.width, geometry.render_extent.height};
 
   const auto* develop = document.Develop();
   const auto  params  = develop == nullptr ? DevelopPayload{} : develop->Params().Params();
@@ -572,10 +574,10 @@ auto BuildFrameResultContentKeys(const ExecutionPlan& plan, const PreparedRawInp
   sensor.MixU32(kSensorDevelopImplementationVersion);
   keys.sensor_linear = sensor.Key();
 
-  ContentHash geometry;
-  geometry.MixKey(keys.sensor_linear);
-  geometry.MixKey(HashResolvedRenderGeometry(plan.geometry));
-  keys.geometry_scene_source = geometry.Key();
+  ContentHash resampled;
+  resampled.MixKey(keys.sensor_linear);
+  resampled.MixKey(HashResolvedRenderGeometry(geometry));
+  keys.geometry_scene_source = resampled.Key();
 
   ContentHash camera;
   camera.MixKey(keys.geometry_scene_source);
@@ -663,8 +665,36 @@ auto BuildFrameResultContentKeys(const ExecutionPlan& plan, const PreparedRawInp
     keys.primary_grade = grade.Key();
   }
 
+  return scene;
+}
+
+}  // namespace
+
+auto HashDehazeAnalysisInput(const ExecutionPlan& plan, const PreparedRawInput& input,
+                             const PipelineDocument&                document,
+                             const std::map<NodeId, std::uint64_t>& lut_identities) -> ContentKey {
+  FrameResultContentKeys keys;
+  ContentHash            hash;
+  hash.MixKey(BuildSceneResultContentKeys(plan, plan.dehaze.value().analysis_geometry, input,
+                                          document, keys));
+  for (const auto& [grade, identity] : lut_identities) {
+    hash.MixText(grade.Value());
+    hash.MixU64(identity);
+  }
+  return hash.Key();
+}
+
+auto BuildFrameResultContentKeys(const ExecutionPlan& plan, const PreparedRawInput& input,
+                                 const PipelineDocument& document) -> FrameResultContentKeys {
+  FrameResultContentKeys keys;
+  const auto  scene = BuildSceneResultContentKeys(plan, plan.geometry, input, document, keys);
+
   ContentHash drt;
   drt.MixKey(scene);
+  if (plan.dehaze) {
+    drt.MixKey(HashDehazeAnalysisInput(plan, input, document, {}));
+    drt.MixF32(plan.dehaze->strength);
+  }
   if (document.Drt() != nullptr) {
     drt.MixText(document.Drt()->Params().ToJson().dump());
     MixDrtPost(drt, *document.Drt());

@@ -21,8 +21,9 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
-#include "edit/runtime/local_tone_mapping.hpp"
+#include "edit/runtime/dehaze_analysis_plan.hpp"
 #include "edit/runtime/develop_demosaic.hpp"
+#include "edit/runtime/local_tone_mapping.hpp"
 
 namespace alcedo {
 namespace {
@@ -552,6 +553,28 @@ void GraphCompiler::BindFrameGeometry(ExecutionPlan& plan, const PipelineDocumen
       ResolveRenderGeometry(geom_source, ImageParamsForRequest(document, request.document_geometry),
                             request.view, request.resolution, request.footprint);
   plan.encode_geometry_resample = !IsIdentityResample(plan.geometry);
+  BindDehaze(plan, document, document.Drt()->Params().DehazeStrength());
+}
+
+void GraphCompiler::BindDehaze(ExecutionPlan& plan, const PipelineDocument& document,
+                               float strength) {
+  if (!DrtParamsModel::IsValidDehazeStrength(strength)) {
+    throw std::invalid_argument("GraphCompiler: Dehaze strength must be finite and in [-100, 100]");
+  }
+  if (strength == 0.0F) {
+    plan.dehaze.reset();
+    return;
+  }
+  const auto source =
+      MakeSourceGeometry(plan.source.develop_output_extent, plan.source.full_reference_extent,
+                         plan.source.sensor_active_area, plan.source.downsample_passes);
+  const auto image = ImageParamsForRequest(document, DocumentGeometryUse::RotatedUncroppedSource);
+  ResolutionRequest resolution;
+  resolution.max_edge              = kDehazeAnalysisLongEdge;
+  resolution.quality               = RenderQuality::Export;
+  auto analysis                    = ResolveRenderGeometry(source, image, {}, resolution, {});
+  analysis.gpu_data.border_rgba[3] = 0.0F;
+  plan.dehaze                      = ExecutionPlan::Dehaze{analysis, strength};
 }
 
 auto GraphCompiler::Compile(const PipelineDocument& document, const DevelopCompileSource& source,

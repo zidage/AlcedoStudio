@@ -327,6 +327,20 @@ if(ALCEDO_VULKAN_ENABLED)
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;mask")
   alcedo_register_test_target(VulkanMaskTest gpu)
 
+  add_executable(VulkanDehazeTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_dehaze_test.cpp
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_dehaze_render_test.cpp)
+  target_compile_definitions(VulkanDehazeTest PRIVATE
+    ALCEDO_CI_RAW_FIXTURE_ROOT="${ALCEDO_TEST_ROOT}/resources/sample_images/ci_rawfiles")
+  target_include_directories(VulkanDehazeTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanDehazeTest PRIVATE GTest::gtest_main EditRuntimeVulkanPasses
+    ${ALCEDO_TEST_OPENCV_MIN_DEPS})
+  add_dependencies(VulkanDehazeTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanDehazeTest TEST_PREFIX "VulkanDehazeTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;dehaze")
+  alcedo_register_test_target(VulkanDehazeTest gpu)
+
   # The DiffusionFilter and the DRT on Vulkan against the CPU reference of the scatter and the
   # host ALDRT (#1036, phase VK12).
   add_executable(VulkanDrtTest
@@ -396,6 +410,7 @@ if(ALCEDO_VULKAN_ENABLED)
     Image)
   add_dependencies(VulkanExportTest AlcedoVulkanKernels)
   if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    target_compile_definitions(VulkanExportTest PRIVATE ALCEDO_TEST_FILM_PRINT=1)
     add_custom_command(TARGET VulkanExportTest POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
         "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"

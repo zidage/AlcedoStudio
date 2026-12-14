@@ -3588,6 +3588,10 @@ Original source files on disk will be kept.</source>
         <translation>清晰度</translation>
     </message>
     <message>
+        <source>Dehaze</source>
+        <translation>去朦胧</translation>
+    </message>
+    <message>
         <location line="+12"/>
         <source>Sharpen</source>
         <translation>锐化</translation>

@@ -376,8 +376,8 @@ class BasicRenderWorkspace {
   /**
    * @brief Publish recorded writes allowed by the current result persistence.
    *
-   * QualityBase publishes only `develop:sensor_linear` and the prescan of Negative Scan
-   * (@ref kFilmScanPrescanPort). Other recorded writes
+   * QualityBase publishes sensor Develop and fixed-size whole-image analyses.
+   * Other recorded writes
    * stay until @ref DiscardUnpublished after present/download. Interactive
    * publishes every recorded write and drops leftover slots.
    */
@@ -496,7 +496,8 @@ class BasicRenderWorkspace {
     images_.DropStalePublished([this](const GraphValueId& id, RuntimeRevision revision,
                                       const ResultRepresentation& published) {
       (void)revision;
-      if (persistence_scope_ == ResultPersistenceScope::SensorDevelopOnly) {
+      if (persistence_scope_ == ResultPersistenceScope::SensorDevelopOnly ||
+          IsDehazeAnalysisPort(id)) {
         return true;
       }
       const auto needed = invalidation_.MakeImageRepresentation(

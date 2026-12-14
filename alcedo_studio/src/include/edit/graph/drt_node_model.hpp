@@ -72,6 +72,8 @@ struct DrtPayload {
   float                 peak_luminance         = 100.0f;
   /// Stored diffusion filter strength in [0, 1]. See @ref ResolveDiffusionFilterShape.
   float                 diffusion_strength = 0.0f;
+  /// Dehaze strength in slider units, from -100 to 100.
+  float                         dehaze_strength        = 0.0f;
   /// Written only when @ref method is @ref DrtMethod::FilmPrint.
   FilmPrintParams       film_print{};
   /// The film format of the frame. Every method reads it. Key `film_format`, written only when the
@@ -120,8 +122,9 @@ enum class DrtDirty : std::uint32_t {
   /// The stored OpenDRT object (@ref DrtPayload::stored_open_drt_json). It changes the serialized
   /// document only, not the rendering.
   StoredOpenDrt = 1U << 11,
+  Dehaze        = 1U << 12,
   All = Method | Encoding | Diffusion | FilmExposure | FilmHalation | FilmFlare | FilmScan |
-        FilmScanner | FilmFormat | Aldrt | StoredOpenDrt,
+      FilmScanner | FilmFormat | Aldrt | StoredOpenDrt | Dehaze,
 };
 
 /**
@@ -183,6 +186,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto LimitingSpace() const -> DrtColorSpace;
   [[nodiscard]] auto PeakLuminance() const -> float;
   [[nodiscard]] auto DiffusionStrength() const -> float;
+  [[nodiscard]] auto        DehazeStrength() const -> float;
   [[nodiscard]] auto FilmPrint() const -> FilmPrintParams;
   [[nodiscard]] auto FilmFormat() const -> alcedo::FilmFormat;
   [[nodiscard]] auto Aldrt() const -> AldrtParams;
@@ -202,6 +206,15 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
    * @throws std::invalid_argument for a non-finite value. No field changes.
    */
   void               ApplyDiffusionStrength(float strength);
+
+  /// Validate before converting a numeric input to the stored float.
+  [[nodiscard]] static auto IsValidDehazeStrength(double strength) noexcept -> bool;
+
+  /**
+   * @brief Set Dehaze strength and mark @ref DrtDirty::Dehaze only when it changes.
+   * @throws std::invalid_argument for a non-finite value or a value outside [-100, 100].
+   */
+  void                      ApplyDehazeStrength(float strength);
 
   /**
    * @brief Set the film format. A change marks @ref DrtDirty::FilmFormat and
@@ -225,7 +238,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
 
   /**
    * @brief Output-transform fields only (method, encoding, the stored OpenDRT object, and
-   *        `film_print` when the method is the film print). Excludes the diffusion filter, the
+   *        `film_print` when the method is the film print). Excludes Dehaze, Diffusion, the
    *        film format, and the ALDRT values, which the editor writes through their own fields.
    *
    * The stored OpenDRT object is written back unchanged under `open_drt`. Method
@@ -235,7 +248,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto OutputTransformJson() const -> nlohmann::json;
 
   /**
-   * @brief @ref OutputTransformJson plus `diffusion.strength` when the strength is not 0,
+   * @brief @ref OutputTransformJson plus each nonzero `diffusion.strength` and `dehaze.strength`,
    *        `film_format` when the format is not `35mm`, and `aldrt` with each ALDRT value that
    *        differs from its default.
    *
@@ -248,9 +261,9 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
    * @ref DrtMethod::Aldrt. The object `open_drt` is kept unchanged as the stored OpenDRT object
    * and is not read.
    *
-   * @throws std::runtime_error that names the key for an invalid `diffusion`, `film_print`,
-   *         `film_format`, or `aldrt` value (an ALDRT value also names the value and its range,
-   *         and an unknown key of `aldrt` is invalid). No field changes. A missing object or key
+   * @throws std::runtime_error that names the key for an invalid `diffusion`, `dehaze`,
+   * `film_print`, `film_format`, or `aldrt` value (an ALDRT value also names the value and its
+   * range, and an unknown key of `aldrt` is invalid). No field changes. A missing object or key
    *         reads as its default.
    */
   void               LoadJson(const nlohmann::json& json) override;
@@ -263,7 +276,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
  * @brief Display-referred endpoint. One scene-image input; display output is not
  * a scene graph port.
  *
- * Owns output-transform parameters, the scene-linear diffusion filter that runs before the
+ * Owns output-transform parameters, the scene-linear Dehaze and Diffusion filters before the
  * display transform, and the four display-referred DRT/Post adjustments (Clarity, Sharpen,
  * Halation, Film Grain) that run after it.
  */

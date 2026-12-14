@@ -28,9 +28,14 @@
 #include <string>
 #include <vector>
 
+#include "../../ai_denoise/ai_denoise_test_support.hpp"
+#include "../graph/test_camera_profile.hpp"
 #include "edit/graph/develop_color_transform.hpp"
+#include "edit/graph/drt_node_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
+#include "edit/input/ai_denoise_model_session.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "edit/pipeline/pipeline_executor.hpp"
@@ -40,10 +45,8 @@
 #include "edit/runtime/vulkan/vulkan_submission_split.hpp"
 #include "image/image_buffer.hpp"
 #include "image/metadata_extractor.hpp"
+#include "io/image/export_color_profile_config.hpp"
 #include "vulkan/vulkan_context.hpp"
-#include "../../ai_denoise/ai_denoise_test_support.hpp"
-#include "../graph/test_camera_profile.hpp"
-#include "edit/input/ai_denoise_model_session.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
@@ -143,6 +146,60 @@ auto LargestDifference(const cv::Mat& a, const cv::Mat& b) -> double {
 }
 
 class VulkanExportTest : public vulkan_workspace_test::VulkanWorkspaceFixture {};
+
+/// Compare the editor's host preview and an independent cold batch render on the same grid.
+void ExpectMatchingDehazeExport(DrtMethod method, const ExportColorProfileConfig& color) {
+  auto input = LoadExportInput("ci_rawfiles/credit @ryanbreitkreutz _DSC0027.ARW");
+  input.document->Geometry().SetRotationDegrees(11.0f);
+  input.document->Geometry().SetCropRect({0.14f, 0.18f, 0.67f, 0.58f});
+  auto&              params = input.document->Drt()->Params();
+  DrtParameterUpdate update;
+  update.method = method;
+  params.ApplyUpdate(update);
+  auto export_request                         = MakeExportRequest();
+  export_request.geometry.resolution.max_edge = 640;
+  export_request.output_color                 = color;
+  auto preview_request                        = export_request;
+  preview_request.role                        = ExecutorRole::Interactive;
+  PipelineExecutor preview(ExecutorRole::Interactive);
+  preview.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
+  const auto zero = Render(preview, input, preview_request);
+  for (const float strength : {-50.0f, 50.0f}) {
+    SCOPED_TRACE(strength);
+    params.ApplyDehazeStrength(strength);
+    const auto       expected = Render(preview, input, preview_request);
+    PipelineExecutor batch(ExecutorRole::Batch);
+    batch.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
+    const auto exported = Render(batch, input, export_request);
+    ASSERT_EQ(expected.size(), exported.size());
+    EXPECT_EQ(std::max(exported.cols, exported.rows), 640);
+    EXPECT_GT(LargestDifference(expected, zero), 0.01);
+    const double difference = LargestDifference(expected, exported);
+    EXPECT_LE(difference, 1e-4);
+    const std::string output = color.encoding_eotf == ColorUtils::EOTF::ST2084 ? "pq" : "sdr";
+    const std::string sign   = strength < 0.0f ? "negative" : "positive";
+    ::testing::Test::RecordProperty(output + "_" + sign + "_export_max",
+                                    std::to_string(difference));
+    ASSERT_NE(batch.DebugVulkanBatchRenderer(), nullptr);
+    EXPECT_EQ(batch.DebugVulkanBatchRenderer()->Device().PassStats().dehaze_analysis_build, 1u);
+  }
+}
+
+TEST_F(VulkanExportTest, DehazeMatchesIndependentAldrtExportsInSdrAndPq) {
+  ExpectMatchingDehazeExport(DrtMethod::Aldrt,
+                             {ColorUtils::ColorSpace::REC709, ColorUtils::EOTF::GAMMA_2_2, 100.0f});
+  ExpectMatchingDehazeExport(DrtMethod::Aldrt,
+                             {ColorUtils::ColorSpace::REC2020, ColorUtils::EOTF::ST2084, 600.0f});
+}
+
+TEST_F(VulkanExportTest, DehazeMatchesIndependentFilmPrintExportInSdr) {
+#if defined(ALCEDO_TEST_FILM_PRINT)
+  ExpectMatchingDehazeExport(DrtMethod::FilmPrint,
+                             {ColorUtils::ColorSpace::REC709, ColorUtils::EOTF::GAMMA_2_2, 100.0f});
+#else
+  GTEST_SKIP() << "Film Print resources were not configured";
+#endif
+}
 
 TEST_F(VulkanExportTest, BayerExportWithoutASavedMethodUsesLmmse) {
   // #1282: the export resolves the Bayer default of the Vulkan backend, as the editor does.

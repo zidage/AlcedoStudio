@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
+#include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_result.hpp"
@@ -81,6 +82,32 @@ void VulkanCommandContext::SetPreviewTimingRequest(std::uint64_t request_id) noe
   }
 }
 
+auto VulkanCommandContext::BeginPreviewPass(VulkanBackend& backend) -> bool {
+  if (preview_request_id_ == 0 || recording_preview_pass_count_ == kPreviewPassCapacity) {
+    return false;
+  }
+  const auto target = diag::PreviewPerformance::CurrentGpuSampleTarget();
+  if (!target.valid || target.request_id != preview_request_id_) {
+    return false;
+  }
+  const auto command = BeginCommand(backend);
+  if (recording_preview_pool_ == VK_NULL_HANDLE) {
+    return false;
+  }
+  recording_preview_passes_[recording_preview_pass_count_] = target;
+  const auto query = kBatchTimestampCount + 2 * recording_preview_pass_count_;
+  functions_->vkCmdWriteTimestamp2(command, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                   recording_preview_pool_, query);
+  return true;
+}
+
+void VulkanCommandContext::EndPreviewPass() noexcept {
+  const auto query = kBatchTimestampCount + 2 * recording_preview_pass_count_ + 1;
+  functions_->vkCmdWriteTimestamp2(recording_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                   recording_preview_pool_, query);
+  ++recording_preview_pass_count_;
+}
+
 void VulkanCommandContext::EnsureTimestampMask() noexcept {
   if (preview_timestamp_mask_ != 0) {
     return;
@@ -107,14 +134,15 @@ void VulkanCommandContext::BeginPreviewBatch(VkCommandBuffer command_buffer) {
     VkQueryPoolCreateInfo info{};
     info.sType      = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     info.queryType  = VK_QUERY_TYPE_TIMESTAMP;
-    info.queryCount = 2;
+    info.queryCount = kBatchTimestampCount + 2 * kPreviewPassCapacity;
     if (functions_->vkCreateQueryPool(device_, &info, nullptr, &entry->second) != VK_SUCCESS) {
       preview_pools_.erase(entry);
       return;
     }
   }
   recording_preview_pool_ = entry->second;
-  functions_->vkCmdResetQueryPool(command_buffer, recording_preview_pool_, 0, 2);
+  functions_->vkCmdResetQueryPool(command_buffer, recording_preview_pool_, 0,
+                                  kBatchTimestampCount + 2 * kPreviewPassCapacity);
   functions_->vkCmdWriteTimestamp2(command_buffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                                    recording_preview_pool_, 0);
 }
@@ -153,6 +181,21 @@ void VulkanCommandContext::ReadPreviewBatch(
   }
   if (batch.preview_request_id == 0 || batch.preview_request_id != preview_request_id_) {
     return;
+  }
+  for (std::uint32_t i = 0; i < batch.preview_pass_count; ++i) {
+    std::array<std::uint64_t, 2> pass_ticks{};
+    const auto                   query  = kBatchTimestampCount + 2 * i;
+    const auto                   result = functions_->vkGetQueryPoolResults(
+        device_, batch.preview_pool, query, 2, sizeof(pass_ticks), pass_ticks.data(),
+        sizeof(pass_ticks[0]), VK_QUERY_RESULT_64_BIT);
+    const auto& target   = batch.preview_passes[i];
+    const auto  duration = static_cast<std::int64_t>(std::llround(
+        static_cast<double>((pass_ticks[1] - pass_ticks[0]) & preview_timestamp_mask_) * period));
+    diag::PreviewPerformance::NoteGpuDuration(target.request_id, target.pass_index, target.is_sub,
+                                              target.sub_index, result == VK_SUCCESS ? duration : 0,
+                                              result == VK_SUCCESS
+                                                  ? diag::PreviewGpuTimeStatus::Available
+                                                  : diag::PreviewGpuTimeStatus::Failed);
   }
   auto& times = preview_gpu_times_;
   if (clock.has_value()) {
@@ -312,7 +355,8 @@ auto VulkanCommandContext::SubmitRecording(std::uint64_t serial) -> std::vector<
     }
     vulkan::NoteVulkanSubmit();
     batches_.push_back(Batch{serial, recording_, fence, query_pool, recording_preview_pool_,
-                             preview_request_id_, preview_display_copy_, submit_ns});
+                             preview_request_id_, preview_display_copy_, submit_ns,
+                             recording_preview_passes_, recording_preview_pass_count_});
   } catch (...) {
     if (split_) {
       split_->ReleasePool(query_pool);
@@ -329,6 +373,7 @@ auto VulkanCommandContext::SubmitRecording(std::uint64_t serial) -> std::vector<
   unsynchronized_write_ = false;
   recording_preview_pool_ = VK_NULL_HANDLE;
   preview_display_copy_   = false;
+  recording_preview_pass_count_ = 0;
   return initialized;
 }
 
@@ -356,6 +401,7 @@ void VulkanCommandContext::DropRecording() noexcept {
   unsynchronized_write_ = false;
   recording_preview_pool_ = VK_NULL_HANDLE;
   preview_display_copy_   = false;
+  recording_preview_pass_count_ = 0;
 }
 
 auto VulkanCommandContext::WaitSubmittedBatches() -> std::uint64_t {

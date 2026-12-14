@@ -947,6 +947,16 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   if (field == "diffusion") {
     return ParseScalarWrite(params, field, "strength");
   }
+  if (field == "dehaze") {
+    const auto& object = UnwrapObject(params, {field}, field);
+    RejectUnknownKeys(object, {"strength"}, field);
+    const auto value = object.find("strength");
+    if (value == object.end() || !value->is_number() ||
+        !DrtParamsModel::IsValidDehazeStrength(value->get<double>())) {
+      throw std::invalid_argument("dehaze.strength must be finite and in [-100, 100]");
+    }
+    return EditorScalarWrite{value->get<float>()};
+  }
   if (const auto* aldrt = FindEditorAldrtField(field); aldrt != nullptr) {
     // One ALDRT value: `{"<key of params.aldrt>": number}`. A value outside its range is the
     // range error of the Model, before any Model changes.

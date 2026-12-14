@@ -110,6 +110,48 @@ TEST_F(AutomationEditorE2ETest, AutomationWritesAnAldrtFieldAndReadsItBack) {
   Stop();
 }
 
+TEST_F(AutomationEditorE2ETest, DehazeChangesTheRenderedPhotoAndSurvivesProjectReopen) {
+  const auto path = StartWithOnePhoto(QStringLiteral("dehaze_project"));
+  ASSERT_FALSE(path.isEmpty());
+  OpenPhoto();
+  EXPECT_DOUBLE_EQ(Value(QStringLiteral("dehaze")), 0.0);
+  const auto initial_head     = Head();
+  const auto initial_exposure = Value(QStringLiteral("exposure"));
+  const auto invalid_batch    = Call(
+      QStringLiteral("editor.batch_set"),
+      QJsonObject{{"changes",
+                   QJsonArray{QJsonObject{{"field", "exposure"}, {"value", initial_exposure + 1.0}},
+                              QJsonObject{{"field", "dehaze"}, {"value", 100.0000001}}}}});
+  EXPECT_EQ(invalid_batch.exit_code, 1);
+  const auto error = invalid_batch.json.value("error").toObject();
+  EXPECT_EQ(error.value("code").toInt(), -32602);
+  const auto data = error.value("data").toObject();
+  EXPECT_EQ(data.value("applied").toInt(-1), 0);
+  EXPECT_EQ(data.value("pointer").toString(), QStringLiteral("/changes/1/value"));
+  EXPECT_EQ(Head(), initial_head);
+  EXPECT_DOUBLE_EQ(Value(QStringLiteral("exposure")), initial_exposure);
+  EXPECT_DOUBLE_EQ(Set(QStringLiteral("dehaze"), -60.0).value("value").toDouble(), -60.0);
+  const auto head = Head();
+  const auto preview =
+      Result(QStringLiteral("render.preview"),
+             QJsonObject{{"out_dir", QDir(root_).filePath(QStringLiteral("dehazed"))},
+                         {"long_edge", 512}});
+  const QImage edited(preview.value("current").toObject().value("path").toString());
+  const QImage root(preview.value("root").toObject().value("path").toString());
+  ASSERT_FALSE(edited.isNull());
+  ASSERT_FALSE(root.isNull());
+  EXPECT_EQ(edited.size(), root.size());
+  EXPECT_NE(edited, root);
+  ASSERT_TRUE(Result(QStringLiteral("editor.close")).value("closed").toBool());
+  Stop();
+
+  ASSERT_TRUE(StartWithProject(path));
+  OpenPhoto();
+  EXPECT_DOUBLE_EQ(Value(QStringLiteral("dehaze")), -60.0);
+  EXPECT_EQ(Head(), head);
+  Stop();
+}
+
 TEST_F(AutomationEditorE2ETest, UndoRestoresPreviousUiValue) {
   ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("undo_project")).isEmpty());
   OpenPhoto();

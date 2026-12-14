@@ -39,6 +39,7 @@ enum class EditorAdjustmentField {
   LensCalibration,
   ColorTemperature,
   Diffusion,
+  Dehaze,
   /// Raster input profile override (Develop `input.profile_override`).
   InputProfile,
   /// The film format of the DRT node (`film_format`: 16mm, 35mm, or 70mm).

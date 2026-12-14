@@ -418,6 +418,25 @@ class BatchApply final : public std::enable_shared_from_this<BatchApply> {
     }
   }
 
+  void Start() {
+    for (qsizetype index = 0; index < changes_.size(); ++index) {
+      const auto change = changes_.at(index).toObject();
+      if (change.value("field").toString() != QStringLiteral("dehaze")) {
+        continue;
+      }
+      std::string reason;
+      if (!EditorParameterCatalog::ToModelJson("dehaze", ToModelValue(change.value("value")), {},
+                                               &reason)) {
+        const auto error = QString::fromStdString(reason);
+        wait_->SendError(AutomationErrorCode::InvalidParams, error,
+                         FailureData(error, QStringLiteral("/changes/%1/value").arg(index)));
+        return;
+      }
+    }
+    Next();
+  }
+
+ private:
   void Next() {
     if (wait_ == nullptr) {
       return;
@@ -455,7 +474,6 @@ class BatchApply final : public std::enable_shared_from_this<BatchApply> {
                [self](std::optional<OperationFailure> failure) { self->Finished(failure); });
   }
 
- private:
   void Finished(const std::optional<OperationFailure>& failure) {
     if (wait_ == nullptr) {
       return;
@@ -908,7 +926,8 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
   batch.description = QStringLiteral(
       "Sets several fields in order. Each change that alters a value is one history commit, "
       "applied after the frame "
-      "of the previous one. The first change that fails stops the batch: the error data has "
+      "of the previous one. Dehaze values are checked before the first change. "
+      "The first change that fails during application stops the batch: the error data has "
       "'applied' (the changes before it, which stay) and 'head_commit'. A change whose frame "
       "fails to render is committed and stays, so 'applied' counts it. Each commit has the "
       "author agent and the optional 'note'. A change of the 'odt' method follows the film_grain "
@@ -941,7 +960,7 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
     auto* wait = new AutomationCommandWait(std::move(reply), host);
     std::make_shared<BatchApply>(&registry, host->editor_session(), wait, changes,
                                  AgentAttribution(params))
-        ->Next();
+        ->Start();
   };
   RegisterOrFail(registry, std::move(batch), &ok, error);
 

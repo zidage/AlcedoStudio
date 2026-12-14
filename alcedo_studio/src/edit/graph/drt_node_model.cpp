@@ -160,6 +160,23 @@ auto ReadDiffusionStrength(const nlohmann::json& json) -> float {
   return static_cast<float>(strength);
 }
 
+/// An absent field reads as zero, including in projects saved before Dehaze.
+auto ReadDehazeStrength(const nlohmann::json& json) -> float {
+  const auto dehaze = json.find("dehaze");
+  if (dehaze == json.end()) {
+    return 0.0f;
+  }
+  if (!dehaze->is_object()) {
+    throw std::runtime_error("DRT params: dehaze must be an object");
+  }
+  const auto value = dehaze->find("strength");
+  if (dehaze->size() != 1 || value == dehaze->end() || !value->is_number() ||
+      !DrtParamsModel::IsValidDehazeStrength(value->get<double>())) {
+    throw std::runtime_error("DRT params: dehaze.strength must be finite and in [-100, 100]");
+  }
+  return value->get<float>();
+}
+
 /// A missing key reads as 35mm, the frame of every document made before the field. A present value
 /// that is not a format identifier fails the load.
 auto ReadFilmFormat(const nlohmann::json& json) -> FilmFormat {
@@ -375,7 +392,7 @@ auto DrtParamsModel::IsDefault() const -> bool {
   return Read([](const DrtPayload& payload) {
     return payload.method == DrtMethod::Aldrt && payload.encoding_space == DrtColorSpace::Rec709 &&
            payload.encoding_eotf == DrtEotf::Gamma22 && payload.peak_luminance == 100.0f &&
-           payload.diffusion_strength == kDiffusionStrengthMin &&
+           payload.diffusion_strength == kDiffusionStrengthMin && payload.dehaze_strength == 0.0f &&
            payload.film_format == FilmFormat::Film35mm && payload.aldrt == AldrtParams{};
   });
 }
@@ -402,6 +419,10 @@ auto DrtParamsModel::PeakLuminance() const -> float {
 
 auto DrtParamsModel::DiffusionStrength() const -> float {
   return Read([](const DrtPayload& payload) { return payload.diffusion_strength; });
+}
+
+auto DrtParamsModel::DehazeStrength() const -> float {
+  return Read([](const DrtPayload& payload) { return payload.dehaze_strength; });
 }
 
 auto DrtParamsModel::FilmPrint() const -> FilmPrintParams {
@@ -450,6 +471,23 @@ void DrtParamsModel::ApplyDiffusionStrength(float strength) {
     }
     payload.diffusion_strength = clamped;
     return DirtyFieldMask{DrtDirty::Diffusion};
+  });
+}
+
+auto DrtParamsModel::IsValidDehazeStrength(double strength) noexcept -> bool {
+  return std::isfinite(strength) && strength >= -100.0 && strength <= 100.0;
+}
+
+void DrtParamsModel::ApplyDehazeStrength(float strength) {
+  if (!IsValidDehazeStrength(strength)) {
+    throw std::invalid_argument("dehaze.strength must be finite and in [-100, 100]");
+  }
+  MutateWithDirtyFields([strength](DrtPayload& payload) {
+    if (payload.dehaze_strength == strength) {
+      return DirtyFieldMask{};
+    }
+    payload.dehaze_strength = strength;
+    return DirtyFieldMask{DrtDirty::Dehaze};
   });
 }
 
@@ -548,6 +586,9 @@ auto DrtParamsModel::ToJson() const -> nlohmann::json {
   if (strength != kDiffusionStrengthMin) {
     json["diffusion"] = {{"strength", strength}};
   }
+  if (const auto dehaze = DehazeStrength(); dehaze != 0.0f) {
+    json["dehaze"] = {{"strength", dehaze}};
+  }
   const auto format = FilmFormat();
   if (format != alcedo::FilmFormat::Film35mm) {
     json["film_format"] = std::string{FilmFormatId(format)};
@@ -582,6 +623,7 @@ auto DrtParamsModel::OutputTransformJson() const -> nlohmann::json {
 void DrtParamsModel::LoadJson(const nlohmann::json& json) {
   // Read the validated groups first: a rejected document changes no field.
   const auto diffusion_strength = ReadDiffusionStrength(json);
+  const auto                    dehaze_strength    = ReadDehazeStrength(json);
   auto       film_print         = ReadFilmPrint(json);
   const auto film_format        = ReadFilmFormat(json);
   const auto peak_luminance     = ReadPeakLuminance(json, PeakLuminance());
@@ -601,6 +643,7 @@ void DrtParamsModel::LoadJson(const nlohmann::json& json) {
     payload.peak_luminance       = peak_luminance;
     payload.stored_open_drt_json = std::move(stored_open_drt_json);
     payload.diffusion_strength   = diffusion_strength;
+    payload.dehaze_strength      = dehaze_strength;
     payload.film_print           = std::move(film_print);
     payload.film_format          = film_format;
     payload.aldrt                = aldrt;
@@ -608,6 +651,9 @@ void DrtParamsModel::LoadJson(const nlohmann::json& json) {
 }
 
 void DrtParamsModel::ReplaceParams(DrtPayload payload) {
+  if (!IsValidDehazeStrength(payload.dehaze_strength)) {
+    throw std::invalid_argument("dehaze.strength must be finite and in [-100, 100]");
+  }
   Mutate(DrtDirty::All,
          [payload = std::move(payload)](DrtPayload& dest) mutable { dest = std::move(payload); });
 }

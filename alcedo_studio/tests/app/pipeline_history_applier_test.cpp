@@ -10,6 +10,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -367,6 +368,49 @@ TEST(PipelineHistoryApplierTest, NegativeScanChangesUndoAndRedoToEachStoredValue
   ASSERT_TRUE(ApplyPipelineEditBatch(document, method, PipelineEditApplyDirection::Inverse, &error))
       << error;
   EXPECT_EQ(CanonicalPipelineDocumentJson(document), states.back());
+}
+
+TEST(PipelineHistoryApplierTest, DehazeRejectsInvalidBatchWithoutChangingAnyField) {
+  auto        document = CreateDefaultPipelineDocument();
+  const auto  before   = CanonicalPipelineDocumentJson(document);
+  auto&       params   = document.Drt()->Params();
+  const auto  revision = params.Revision();
+  std::string error;
+  const auto  target = CompleteCurrentPanelParameterTarget(document, "dehaze", &error);
+  ASSERT_TRUE(target.has_value()) << error;
+  const nlohmann::json invalid[] = {
+      {{"strength", -101.0}},
+      {{"strength", 100.0000001}},
+      {{"strength", std::numeric_limits<double>::quiet_NaN()}},
+      {{"strength", "25"}},
+      nlohmann::json::object(),
+  };
+  bool                        applied_any = false;
+  PipelineHistoryApplyContext context;
+  context.after_successful_change = [&](std::size_t) { applied_any = true; };
+  auto               batch        = TwoFieldPaste(document);
+  SetParameterChange dehaze;
+  dehaze.target         = ToPipelineParameterTarget(*target);
+  dehaze.before_value   = {{"strength", 0.0}};
+  dehaze.before_enabled = dehaze.after_enabled = true;
+  for (const auto& value : invalid) {
+    SCOPED_TRACE(value.dump());
+    EXPECT_FALSE(ApplyEditorParameterPatch(document, *target, value, &error));
+    EXPECT_NE(error.find("dehaze"), std::string::npos) << error;
+    auto stored              = params.ToJson();
+    stored["peak_luminance"] = 250.0;
+    stored["dehaze"]         = value;
+    EXPECT_THROW(params.LoadJson(stored), std::runtime_error);
+    dehaze.after_value = value;
+    batch.changes.push_back(dehaze);
+    EXPECT_FALSE(ApplyPipelineEditBatch(document, batch, PipelineEditApplyDirection::Forward,
+                                        &error, context));
+    EXPECT_NE(error.find("dehaze"), std::string::npos) << error;
+    EXPECT_EQ(CanonicalPipelineDocumentJson(document), before);
+    EXPECT_EQ(params.Revision(), revision);
+    batch.changes.pop_back();
+  }
+  EXPECT_FALSE(applied_any);
 }
 
 TEST(PipelineHistoryApplierTest, LaterChangeFailureReversesEarlierBatchChanges) {

@@ -21,12 +21,21 @@ namespace alcedo {
  */
 inline constexpr std::string_view kFilmScanPrescanPort = "film.scan_prescan.0";
 
+inline constexpr std::string_view kDehazeTransmissionPort = "dehaze.transmission";
+inline constexpr std::string_view kDehazeAtmospherePort   = "dehaze.atmosphere";
+
+/// Fixed-geometry Dehaze results that a settled base frame can publish for detail renders.
+[[nodiscard]] inline auto         IsDehazeAnalysisPort(const GraphValueId& id) -> bool {
+  const auto port = id.output_port.Value();
+  return port == kDehazeTransmissionPort || port == kDehazeAtmospherePort;
+}
+
 /**
  * @brief Which published GPU results a render may look up or replace.
  *
  * Derived from @ref FrameRole, never from long-edge size. Interactive and Detail
  * keep the current result of every graph value. QualityBase may reuse and publish
- * only `develop:sensor_linear` and the prescan of Negative Scan (@ref kFilmScanPrescanPort);
+ * sensor Develop and fixed-size whole-image analyses (Negative Scan and Dehaze);
  * Geometry and every other downstream result stay submission-local so Interactive 2560px outputs
  * are not replaced. The prescan has a fixed size, so a QualityBase prescan replaces no detail. A
  * settled edit, an undo, or a redo renders only a QualityBase before the Detail patch, so with no
@@ -62,7 +71,8 @@ enum class ResultPersistenceScope : std::uint8_t {
     case ResultPersistenceScope::AllCurrentResults:
       return true;
     case ResultPersistenceScope::SensorDevelopOnly:
-      return id == sensor_linear || id.output_port.Value() == kFilmScanPrescanPort;
+      return id == sensor_linear || id.output_port.Value() == kFilmScanPrescanPort ||
+             IsDehazeAnalysisPort(id);
   }
   return true;
 }

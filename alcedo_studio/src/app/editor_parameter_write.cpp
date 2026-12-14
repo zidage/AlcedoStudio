@@ -255,6 +255,11 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
               RequireWrite<EditorScalarWrite>(write, target.field_key).value);
           return true;
         }
+        if (target.field_key == "dehaze") {
+          drt->Params().ApplyDehazeStrength(
+              RequireWrite<EditorScalarWrite>(write, target.field_key).value);
+          return true;
+        }
         if (const auto* aldrt = FindEditorAldrtField(target.field_key); aldrt != nullptr) {
           drt->Params().ApplyAldrtValue(
               aldrt->aldrt_field, RequireWrite<EditorScalarWrite>(write, target.field_key).value);

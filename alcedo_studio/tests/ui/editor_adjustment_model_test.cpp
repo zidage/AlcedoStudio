@@ -4,7 +4,7 @@
 // Phase 6A unit tests for the typed adjustment models. Verifies pointer-drag
 // behavior (one settled transaction per completed drag), the
 // debounced settled commit for keyboard/wheel bursts, clamping, validation,
-// enum/toggle commits, canEdit gating, and the load-vs-edit separation. The
+// enum/toggle commits, edit availability, and loading without submitting. The
 // models are exercised directly in C++ with a recording submitter fake; no QML
 // or GPU is involved. QSignalSpy drives the debounce timer deterministically
 // through the event loop (interval 0 fires on the next loop iteration).
@@ -338,6 +338,14 @@ TEST(EditorAdjustmentModelTest, CatalogFieldKeyAppliesCatalogRange) {
   EXPECT_DOUBLE_EQ(exposure.step(), 0.01);
   EXPECT_EQ(exposure.precision(), 2);
 
+  EditorAdjustmentValueModel dehaze;
+  dehaze.setFieldKey(QStringLiteral("dehaze"));
+  EXPECT_DOUBLE_EQ(dehaze.minimum(), -100.0);
+  EXPECT_DOUBLE_EQ(dehaze.maximum(), 100.0);
+  EXPECT_DOUBLE_EQ(dehaze.defaultValue(), 0.0);
+  EXPECT_DOUBLE_EQ(dehaze.step(), 1.0);
+  EXPECT_EQ(dehaze.precision(), 0);
+
   EditorAdjustmentValueModel film_grain;
   film_grain.setFieldKey(QStringLiteral("film_grain"));
   EXPECT_DOUBLE_EQ(film_grain.minimum(), 0.0);
@@ -404,6 +412,9 @@ TEST(EditorAdjustmentModelTest, LoadFromSnapshotConvertsModelUnitsWithoutSubmit)
       {"film_grain",
        QVariantMap{{QStringLiteral("film_grain"), QVariantMap{{QStringLiteral("strength"), 0.35}}}},
        35.0},
+      {"dehaze",
+       QVariantMap{{QStringLiteral("dehaze"), QVariantMap{{QStringLiteral("strength"), -35.0}}}},
+       -35.0},
       {"sharpen",
        QVariantMap{{QStringLiteral("sharpen"), QVariantMap{{QStringLiteral("offset"), 65.0}}}},
        65.0},

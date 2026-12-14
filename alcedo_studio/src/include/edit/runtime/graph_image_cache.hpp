@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -230,8 +232,13 @@ class GraphImageCache {
    * GPU last-use so they do not shadow Interactive published results.
    */
   void ReleaseUnpublishedExcept(const GraphValueId& keep) {
+    ReleaseUnpublishedExcept(std::span{&keep, 1U});
+  }
+
+  /// Discard temporary results of an ordered prefix, keeping its caller's live writes.
+  void ReleaseUnpublishedExcept(std::span<const GraphValueId> keep) {
     for (auto it = write_slots_.begin(); it != write_slots_.end();) {
-      if (it->first == keep) {
+      if (std::find(keep.begin(), keep.end(), it->first) != keep.end()) {
         ++it;
         continue;
       }

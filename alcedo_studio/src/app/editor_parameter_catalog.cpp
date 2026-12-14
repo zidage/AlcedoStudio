@@ -1565,8 +1565,8 @@ auto ModelEntry(std::string_view field, std::string_view alias, EditorAdjustment
 // Values of the Tone, Look, LUT, Post Processing, RAW Decode, Geometry, and Display Transform
 // panels (the Display Transform panel: odt and the 7 ALDRT values). The exposure default is the
 // neutral reset value; the product Default document starts at +1.5 EV.
-auto Table() -> const std::array<EditorParameterCatalogEntry, 32>& {
-  static const std::array<EditorParameterCatalogEntry, 32> entries = {
+auto Table() -> const std::array<EditorParameterCatalogEntry, 33>& {
+  static const std::array<EditorParameterCatalogEntry, 33> entries = {
       Scalar("exposure", {}, EditorAdjustmentField::Exposure, "tone", "exposure_ev",
              Conversion::Identity, kExposureRange),
       Scalar("contrast", {}, EditorAdjustmentField::Contrast, "tone", "contrast",
@@ -1587,6 +1587,8 @@ auto Table() -> const std::array<EditorParameterCatalogEntry, 32>& {
              Conversion::Percent, kPercentRange),
       Scalar("clarity", {}, EditorAdjustmentField::Clarity, "post", "clarity",
              Conversion::Identity, kSignedPercentRange),
+      Scalar("dehaze", {}, EditorAdjustmentField::Dehaze, "post", "strength", Conversion::Identity,
+             kSignedPercentRange),
       Scalar("sharpen", {}, EditorAdjustmentField::Sharpen, "post", "offset",
              Conversion::Identity, kPercentRange),
       Scalar("film_grain", {}, EditorAdjustmentField::FilmGrain, "post", "strength",

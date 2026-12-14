@@ -61,6 +61,8 @@
 - [ ] Add a scene-linear Black Pro-Mist diffusion filter simulation to the Develop pipeline on
       CUDA, OpenCL, and Metal; see the
       [Black Pro-Mist Diffusion Filter Simulation Plan](alcedo_studio/edit/black_pro_mist_diffusion_plan.md).
+- [ ] Add a Vulkan Dehaze slider below Clarity. Validate image quality, slider latency, zoom,
+      and export with the [Vulkan Dehaze plan](alcedo_studio/edit/vulkan_dehaze_plan.md).
 - [ ] Extend HDR workflow and output.
 - [ ] Complete AI Mask GPU coverage and one shared viewport composite in SM8, then the SM9 tool,
       then the SM7 misalignment notice; see the

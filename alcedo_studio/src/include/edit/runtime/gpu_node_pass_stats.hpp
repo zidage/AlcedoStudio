@@ -36,6 +36,9 @@ struct GpuNodePassStats {
   std::uint64_t         pipeline_point_sample_execute = 0;
   std::uint64_t diffusion_filter_execute = 0;
   std::uint64_t diffusion_filter_skip    = 0;
+  /// Canonical Dehaze analyses recorded and already-published analyses reused.
+  std::uint64_t         dehaze_analysis_build         = 0;
+  std::uint64_t         dehaze_analysis_reuse         = 0;
   /// Active diffusion encodes that sampled the published full-frame scatter image.
   std::uint64_t diffusion_scatter_sample  = 0;
   /// Active diffusion encodes that built the scatter image from the current render.

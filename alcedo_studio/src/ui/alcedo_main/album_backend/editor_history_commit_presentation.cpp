@@ -222,6 +222,8 @@ auto DisplayName(std::optional<EditorAdjustmentField> field) -> QString {
       return QStringLiteral("Color Temp");
     case EditorAdjustmentField::Diffusion:
       return QStringLiteral("Diffusion");
+    case EditorAdjustmentField::Dehaze:
+      return QStringLiteral("Dehaze");
     case EditorAdjustmentField::InputProfile:
       return QStringLiteral("Input Profile");
     case EditorAdjustmentField::FilmFormat:
@@ -254,6 +256,7 @@ auto IconResource(std::optional<EditorAdjustmentField> field) -> QString {
     case EditorAdjustmentField::Whites:
     case EditorAdjustmentField::Halation:
     case EditorAdjustmentField::Diffusion:
+    case EditorAdjustmentField::Dehaze:
       return QStringLiteral(":/history_icons/sun.svg");
     case EditorAdjustmentField::Blacks:
       return QStringLiteral(":/history_icons/moon.svg");
@@ -810,6 +813,7 @@ auto BuildSummary(std::optional<EditorAdjustmentField> field, const nlohmann::js
       return SignedScalar(JsonNumberAtPath(before, {"halation", "strength"}),
                           JsonNumberAtPath(after, {"halation", "strength"}));
     case EditorAdjustmentField::Diffusion:
+    case EditorAdjustmentField::Dehaze:
       return SignedScalar(JsonNumberAtPath(before, {"strength"}),
                           JsonNumberAtPath(after, {"strength"}));
     case EditorAdjustmentField::RawDecode:

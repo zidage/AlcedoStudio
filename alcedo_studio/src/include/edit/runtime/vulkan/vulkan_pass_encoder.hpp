@@ -6,6 +6,7 @@
 #ifdef HAVE_VULKAN
 
 #include "edit/runtime/pass_encoder.hpp"
+#include "edit/runtime/vulkan/vulkan_dehaze_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_diffusion_filter_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_display_to_ap1_pass.hpp"
@@ -86,6 +87,21 @@ struct PassEncoder<VulkanBackend, GpuPassKind::PrimaryColorGrade> {
     return ExecuteVulkanPrimaryGrade(device, plan, prepared, document, compiled_grade, scene,
                                      histogram, point_sample)
         .output_binding;
+  }
+};
+
+template <>
+struct PassEncoder<VulkanBackend, GpuPassKind::Dehaze> {
+  static auto BindAnalysis(VulkanRenderDevice& device, const ExecutionPlan& plan) -> bool {
+    return BindVulkanDehazeAnalysis(device, plan);
+  }
+  static void RecordAnalysis(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                             const FrameSceneBinding& scene) {
+    RecordVulkanDehazeAnalysis(device, plan, scene);
+  }
+  static auto Apply(VulkanRenderDevice& device, const ExecutionPlan& plan,
+                    const FrameSceneBinding& scene) -> FrameSceneBinding {
+    return ApplyVulkanDehazeAnalysis(device, plan, scene);
   }
 };
 

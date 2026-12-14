@@ -903,6 +903,28 @@ TEST(DocumentTransferTest, DrtPasteFromSourceWithoutDiffusionClearsTargetDiffusi
   EXPECT_FLOAT_EQ(working.Drt()->Params().DiffusionStrength(), 0.0f);
 }
 
+TEST(DocumentTransferTest, DisplayTransformTransferCopiesDehazeAndCanResetItToZero) {
+  auto source = CreateDefaultPipelineDocument();
+  source.Drt()->Params().ApplyDehazeStrength(-40.0f);
+  source.Drt()->Params().ApplyDiffusionStrength(0.5f);
+  AdjustmentTransferSelection selection;
+  selection.nodes.push_back(
+      {source.Drt()->Id(), {{AdjustmentTransferItemKind::DrtParameters, std::nullopt}}});
+  const auto edited = AdjustmentTransferPackageBuilder::Build(source, selection);
+  const auto target = CreateDefaultPipelineDocument();
+  const auto pasted = ApplyPasteToClone(PlanSelectivePaste(edited, target), target);
+  EXPECT_FLOAT_EQ(pasted.Drt()->Params().DehazeStrength(), -40.0f);
+  EXPECT_FLOAT_EQ(pasted.Drt()->Params().DiffusionStrength(), 0.5f);
+
+  source.Drt()->Params().ApplyDehazeStrength(0.0f);
+  ASSERT_FALSE(source.Drt()->Params().ToJson().contains("dehaze"));
+  const auto off   = AdjustmentTransferPackageBuilder::Build(source, selection);
+  const auto reset = ApplyPasteToClone(PlanSelectivePaste(off, pasted), pasted);
+  EXPECT_FLOAT_EQ(reset.Drt()->Params().DehazeStrength(), 0.0f);
+  EXPECT_FLOAT_EQ(reset.Drt()->Params().DiffusionStrength(), 0.5f);
+  EXPECT_EQ(reset.Drt()->Params().ToJson(), source.Drt()->Params().ToJson());
+}
+
 TEST(DocumentTransferTest, DrtPasteAppliesSourceFilmFormat) {
   auto source = CreateDefaultPipelineDocument();
   source.Drt()->Params().ApplyFilmFormat(FilmFormat::Film16mm);

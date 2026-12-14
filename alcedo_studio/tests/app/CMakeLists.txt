@@ -1170,6 +1170,17 @@ gtest_discover_tests(ThumbnailDiskCacheServiceTest TEST_PREFIX "ThumbnailDiskCac
 alcedo_register_test_target(ThumbnailDiskCacheServiceTest app)
 
 add_executable(ExportServiceTest ${ALCEDO_TEST_ROOT}/app/export_service_test.cpp)
+if(ALCEDO_VULKAN_ENABLED)
+  target_sources(ExportServiceTest PRIVATE ${ALCEDO_TEST_ROOT}/app/dehaze_export_test.cpp)
+  if(ALCEDO_FILM_PRINT_RESOURCE_DIR)
+    target_compile_definitions(ExportServiceTest PRIVATE ALCEDO_TEST_FILM_PRINT=1)
+    add_custom_command(TARGET ExportServiceTest POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${ALCEDO_FILM_PRINT_RESOURCE_DIR}"
+        "$<TARGET_FILE_DIR:ExportServiceTest>/config/film_print"
+      VERBATIM)
+  endif()
+endif()
 target_include_directories(ExportServiceTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
 target_link_libraries(ExportServiceTest StorageInvariantsTestSupport ExportService ProjectService ImportService GTest::gtest_main ImageWriter ${ALCEDO_TEST_OPENCV_MIN_DEPS})
 target_compile_definitions(ExportServiceTest PRIVATE

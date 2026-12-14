@@ -319,20 +319,19 @@ auto ReadHalation(const PipelineDocument& document, const EditorParameterTarget&
   return ReadDrtNestedScalar<HalationModel>(document, target, "halation", "strength", out, error);
 }
 
-auto ReadDiffusion(const PipelineDocument& document, const EditorParameterTarget& target,
-                   EditorPanelFieldPresentation* out, std::string* error) -> bool {
+auto ReadDrtFilterStrength(const PipelineDocument& document, const EditorParameterTarget& target,
+                           EditorPanelFieldPresentation* out, std::string* error) -> bool {
   if (target.owner_kind != EditorParameterOwnerKind::DrtPost) {
-    return SetError(error, "Diffusion panel field requires a DRT target");
+    return SetError(error, target.field_key + " panel field requires a DRT target");
   }
   const auto* drt = document.Drt();
   if (drt == nullptr || drt->Id() != target.node_id) {
     return SetError(error, "DRT node is missing: " + std::string(target.node_id.Value()));
   }
-  EditorPanelNestedScalarValue nested;
-  nested.object_key = "diffusion";
-  nested.value_key  = "strength";
-  nested.value      = drt->Params().DiffusionStrength();
-  return FinishField(target, std::move(nested), out);
+  const auto strength = target.field_key == "dehaze" ? drt->Params().DehazeStrength()
+                                                     : drt->Params().DiffusionStrength();
+  return FinishField(target, EditorPanelNestedScalarValue{target.field_key, "strength", strength},
+                     out);
 }
 
 /// One ALDRT value of the document DRT: `{"<key of params.aldrt>": value}` under its field key.
@@ -569,10 +568,11 @@ auto EditorPanelAdapterTable::Production() -> EditorPanelAdapterTable {
     table.Add({"color_wheel", "look", &ReadColorWheel, true});
     table.Add({"lut", "lut", &ReadLut, true});
     table.Add({"clarity", "look", &ReadClarity});
+    table.Add({"dehaze", "post", &ReadDrtFilterStrength});
     table.Add({"sharpen", "look", &ReadSharpen});
     table.Add({"film_grain", "look", &ReadFilmGrain});
     table.Add({"halation", "look", &ReadHalation});
-    table.Add({"diffusion", "look", &ReadDiffusion});
+    table.Add({"diffusion", "look", &ReadDrtFilterStrength});
     table.Add({"film_format", "look", &ReadFilmFormat});
     table.Add({"odt", "display", &ReadOdt});
     for (const auto& aldrt : kAldrtFields) {

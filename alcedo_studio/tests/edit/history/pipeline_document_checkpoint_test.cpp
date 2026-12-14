@@ -477,6 +477,38 @@ TEST(PipelineDocumentCheckpointFormat,
   }
 }
 
+TEST(PipelineDocumentCheckpointFormat, DehazeAbsentFromOldProjectReadsZeroAndKeepsCanonicalBytes) {
+  const auto root_bytes       = LoadExpectedBytes("raw_root_before_raster_input.json");
+  const auto checkpoint_bytes = LoadExpectedBytes("raw_checkpoint_before_raster_input.json");
+  auto       root             = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
+  const auto checkpoint = DecodePipelineDocumentCheckpoint(nlohmann::json::parse(checkpoint_bytes));
+  auto&      params     = root.document.Drt()->Params();
+  EXPECT_FLOAT_EQ(params.DehazeStrength(), 0.0f);
+  EXPECT_FLOAT_EQ(checkpoint.document.Drt()->Params().DehazeStrength(), 0.0f);
+  EXPECT_EQ(ComputeRootId(root.element_id, root.document, root.raw_color_context),
+            checkpoint.root_id);
+  EXPECT_EQ(EncodePipelineDocumentCheckpoint(checkpoint.root_id, checkpoint.head_commit_hash,
+                                             checkpoint.transaction_chain_hash, checkpoint.document)
+                .dump(),
+            checkpoint_bytes);
+
+  params.ApplyDehazeStrength(25.0f);
+  EXPECT_EQ(params.ToJson().at("dehaze"), (nlohmann::json{{"strength", 25.0}}));
+  EXPECT_FALSE(params.OutputTransformJson().contains("dehaze"));
+  const auto edited =
+      EncodePipelineRootState(root.element_id, root.document, root.raw_color_context);
+  EXPECT_FLOAT_EQ(DecodePipelineRootState(edited).document.Drt()->Params().DehazeStrength(), 25.0f);
+  const auto revision = params.Revision();
+  params.ApplyDehazeStrength(25.0f);
+  EXPECT_EQ(params.Revision(), revision);
+
+  params.ApplyDehazeStrength(0.0f);
+  EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+            root_bytes);
+  EXPECT_EQ(ComputeRootId(root.element_id, root.document, root.raw_color_context),
+            checkpoint.root_id);
+}
+
 TEST(PipelineDocumentCheckpointFormat, ExistingRootBytesStayAfterTheAldrtFields) {
   // Each stored root and checkpoint was written before the ALDRT values existed
   // (aldrt_display_transform_plan.md, phase AL1): it decodes with the ALDRT defaults, encodes to
