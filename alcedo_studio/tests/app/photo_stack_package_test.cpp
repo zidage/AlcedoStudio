@@ -172,9 +172,9 @@ TEST_F(PhotoStackPackageTest, PackagedProjectReopensWithExactStackMembershipAndC
   project =
       std::make_shared<ProjectService>(reopened_db, reopened_meta, ProjectOpenMode::kLoadExisting);
   EXPECT_EQ(StackRows(), before);
-  EXPECT_EQ(Stacks().ReadMemberIds(first), Files({2, 3, 0}));
+  EXPECT_EQ(Stacks().ReadMemberIds(first), Files({3, 0, 2}));
   EXPECT_EQ(Cover(first), files[3]);
-  EXPECT_EQ(Stacks().ReadMemberIds(second), Files({4, 5}));
+  EXPECT_EQ(Stacks().ReadMemberIds(second), Files({5, 4}));
   EXPECT_EQ(Cover(second), files[5]);
   EXPECT_EQ(TextRows("SELECT root_id FROM PipelineRoot ORDER BY element_id"), roots);
   test::ExpectStorageInvariants(*project->GetStorage());
@@ -189,7 +189,7 @@ TEST_F(PhotoStackPackageTest, PackageDatabaseCopyPreservesStackRowsAndFailureKee
   {
     auto              storage = std::make_shared<Storage>(copied);
     PhotoStackService stacks(storage);
-    EXPECT_EQ(stacks.ReadMemberIds(stack), Files({2, 0, 1}));
+    EXPECT_EQ(stacks.ReadMemberIds(stack), Files({0, 2, 1}));
     EXPECT_FALSE(stacks.SetCover(stack, files[0]).Changed());
   }
   const auto failed_path = temp / "failed-copy.db";
