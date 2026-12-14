@@ -97,9 +97,13 @@ inline constexpr std::array<EditorDetailProperty, 5> kSharpenDetailProperties = 
       case EditorDetailProperty::Amount:
         return {"clarity", "Clarity", -100.0, 100.0, 0.0, 1.0, 0};
       case EditorDetailProperty::Scale:
-        return {
-            "scale", "Clarity Scale", kClarityMinScale, kClarityMaxScale, kClarityDefaultScale, 1.0,
-            0};
+        return {kClarityScaleKey,
+                "Clarity Scale",
+                kClarityMinScale,
+                kClarityMaxScale,
+                kClarityDefaultScale,
+                1.0,
+                0};
       case EditorDetailProperty::MidtoneEmphasis:
         return {"midtone_emphasis",
                 "Clarity Midtone Emphasis",
@@ -109,7 +113,7 @@ inline constexpr std::array<EditorDetailProperty, 5> kSharpenDetailProperties = 
                 1.0,
                 0};
       case EditorDetailProperty::EdgeProtection:
-        return {"edge_protection",
+        return {kClarityEdgeProtectionKey,
                 "Clarity Edge Protection",
                 0.0,
                 100.0,

@@ -14,12 +14,47 @@ namespace {
 
 auto ClampPercent(float value) -> float { return std::clamp(value, 0.0f, 100.0f); }
 
+auto ReadKey(const nlohmann::json& json, std::string_view key, float fallback) -> float {
+  return json_util::ReadFloat(json, std::string{key}.c_str(), fallback);
+}
+
 }  // namespace
+
+auto IsLegacyClarityJson(const nlohmann::json& json) -> bool {
+  return json.is_object() && (json.contains(std::string{kClarityLegacyScaleKey}) ||
+                              json.contains(std::string{kClarityLegacyEdgeProtectionKey}));
+}
+
+auto ClarityValuesFromJson(const nlohmann::json& json) -> ClarityPayload {
+  ClarityPayload payload;
+  if (!json.is_object()) {
+    return payload;
+  }
+  payload.amount = std::clamp(ReadKey(json, "clarity", 0.0f), -100.0f, 100.0f);
+  payload.scale  = std::clamp(ReadKey(json, kClarityScaleKey, kClarityDefaultScale),
+                              kClarityMinScale, kClarityMaxScale);
+  payload.midtone_emphasis =
+      ClampPercent(ReadKey(json, "midtone_emphasis", kClarityDefaultMidtoneEmphasis));
+  payload.edge_protection =
+      ClampPercent(ReadKey(json, kClarityEdgeProtectionKey, kClarityDefaultEdgeProtection));
+  return payload;
+}
+
+auto ClarityValuesJson(const ClarityPayload& payload) -> nlohmann::json {
+  nlohmann::json json;
+  json["clarity"]                              = payload.amount;
+  json[std::string{kClarityScaleKey}]          = payload.scale;
+  json["midtone_emphasis"]                     = payload.midtone_emphasis;
+  json[std::string{kClarityEdgeProtectionKey}] = payload.edge_protection;
+  return json;
+}
 
 template <class Traits>
 auto BasicClarityModel<Traits>::IsDefault() const -> bool {
   return this->Read([](const ClarityPayload& payload) {
-    return payload.amount == 0.0f && payload.scale == kClarityDefaultScale &&
+    // A held record of v0.3.8-hotfix was not default there; a Color Grade keeps it on save.
+    return !payload.legacy_json.has_value() && payload.amount == 0.0f &&
+           payload.scale == kClarityDefaultScale &&
            payload.midtone_emphasis == kClarityDefaultMidtoneEmphasis &&
            payload.edge_protection == kClarityDefaultEdgeProtection;
   });
@@ -80,6 +115,10 @@ void BasicClarityModel<Traits>::ApplyUpdate(ClarityUpdate update) {
     assign(payload.scale, update.scale, ClarityDirty::Scale);
     assign(payload.midtone_emphasis, update.midtone_emphasis, ClarityDirty::MidtoneEmphasis);
     assign(payload.edge_protection, update.edge_protection, ClarityDirty::EdgeProtection);
+    // A changed value ends the held record: the Model writes its own JSON from then on.
+    if (changed.Any()) {
+      payload.legacy_json.reset();
+    }
     return changed;
   });
 }
@@ -106,30 +145,50 @@ auto BasicClarityModel<Traits>::EdgeProtection() const -> float {
 
 template <class Traits>
 auto BasicClarityModel<Traits>::ToJson() const -> nlohmann::json {
-  const auto     payload = this->PayloadCopy();
+  const auto payload = this->PayloadCopy();
+  if (payload.legacy_json.has_value()) {
+    return *payload.legacy_json;
+  }
   nlohmann::json json;
   json[std::string{kJsonKey}] = payload.amount;
   // Written only away from the default, so a record from before #1493 keeps its bytes.
   if (payload.scale != kClarityDefaultScale) {
-    json["scale"] = payload.scale;
+    json[std::string{kClarityScaleKey}] = payload.scale;
   }
   if (payload.midtone_emphasis != kClarityDefaultMidtoneEmphasis) {
     json["midtone_emphasis"] = payload.midtone_emphasis;
   }
   if (payload.edge_protection != kClarityDefaultEdgeProtection) {
-    json["edge_protection"] = payload.edge_protection;
+    json[std::string{kClarityEdgeProtectionKey}] = payload.edge_protection;
   }
   return json;
 }
 
 template <class Traits>
 void BasicClarityModel<Traits>::LoadJson(const nlohmann::json& json) {
-  ApplyUpdate(ClarityUpdate{.amount = json_util::ReadFloat(json, kJsonKey.data(), 0.0f),
-                            .scale  = json_util::ReadFloat(json, "scale", kClarityDefaultScale),
-                            .midtone_emphasis = json_util::ReadFloat(
-                                json, "midtone_emphasis", kClarityDefaultMidtoneEmphasis),
-                            .edge_protection = json_util::ReadFloat(
-                                json, "edge_protection", kClarityDefaultEdgeProtection)});
+  auto values = ClarityValuesFromJson(json);
+  if (IsLegacyClarityJson(json)) {
+    values.legacy_json = json;
+  }
+  this->MutateWithDirtyFields([values = std::move(values)](ClarityPayload& payload) {
+    DirtyFieldMask changed;
+    const auto     assign = [&changed](float& field, float value, ClarityDirty bit) {
+      if (field != value) {
+        field = value;
+        changed |= DirtyFieldMask{bit};
+      }
+    };
+    assign(payload.amount, values.amount, ClarityDirty::Amount);
+    assign(payload.scale, values.scale, ClarityDirty::Scale);
+    assign(payload.midtone_emphasis, values.midtone_emphasis, ClarityDirty::MidtoneEmphasis);
+    assign(payload.edge_protection, values.edge_protection, ClarityDirty::EdgeProtection);
+    // The held record changes the JSON, not the image.
+    if (payload.legacy_json != values.legacy_json) {
+      payload.legacy_json = values.legacy_json;
+      changed |= DirtyFieldMask{ClarityDirty::Amount};
+    }
+    return changed;
+  });
 }
 
 template class BasicClarityModel<PostClarityTraits>;

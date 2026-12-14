@@ -22,17 +22,41 @@ inline constexpr float kClarityDefaultMidtoneEmphasis = 100.0f;
 /// Default of @ref ClarityPayload::edge_protection.
 inline constexpr float kClarityDefaultEdgeProtection  = 60.0f;
 
+/// The JSON keys of Scale and Edge Protection (#1530). The Clarity of #1493 and #1522 (released in
+/// v0.3.8-hotfix) wrote `scale` in source pixels and `edge_protection` as the width of a local
+/// Laplacian remap. Those keys do not carry over: a load reads them as the defaults.
+inline constexpr std::string_view kClarityScaleKey                = "band_scale";
+inline constexpr std::string_view kClarityEdgeProtectionKey       = "edge_limit";
+inline constexpr std::string_view kClarityLegacyScaleKey          = "scale";
+inline constexpr std::string_view kClarityLegacyEdgeProtectionKey = "edge_protection";
+
 struct ClarityPayload {
   /// -100 to 100: the signed gain of the light-and-shadow band. Negative values soften it.
-  float amount           = 0.0f;
+  float                         amount           = 0.0f;
   /// 0 to 100: the size of the light-and-shadow structure that the band holds, relative to the
   /// long edge of the frame; 25 is one octave (#1530).
-  float scale            = kClarityDefaultScale;
+  float                         scale            = kClarityDefaultScale;
   /// 0 to 100: how much the change concentrates around middle gray (#1493).
-  float midtone_emphasis = kClarityDefaultMidtoneEmphasis;
+  float                         midtone_emphasis = kClarityDefaultMidtoneEmphasis;
   /// 0 to 100: how low the bound of the change at strong boundaries is (#1530).
-  float edge_protection  = kClarityDefaultEdgeProtection;
+  float                         edge_protection  = kClarityDefaultEdgeProtection;
+  /// The loaded JSON of a record with a legacy key, written back unchanged until a value changes,
+  /// so the root id and the history of a project saved by v0.3.8-hotfix stay the same.
+  std::optional<nlohmann::json> legacy_json;
 };
+
+/// Whether @p json has a key of the Clarity of v0.3.8-hotfix that this Clarity reads as default.
+[[nodiscard]] auto IsLegacyClarityJson(const nlohmann::json& json) -> bool;
+
+/**
+ * @brief The values of the Clarity JSON @p json: a key that it omits, or a legacy key, reads as
+ *        the default; the values are clamped to their ranges. `legacy_json` stays empty.
+ */
+[[nodiscard]] auto ClarityValuesFromJson(const nlohmann::json& json) -> ClarityPayload;
+
+/// The four values of @p payload under their keys, defaults included: the form in which two
+/// Clarity records compare (an undo of a legacy key compares equal and changes nothing).
+[[nodiscard]] auto ClarityValuesJson(const ClarityPayload& payload) -> nlohmann::json;
 
 enum class ClarityDirty : std::uint32_t {
   None            = 0,
@@ -70,9 +94,14 @@ struct GradeClarityTraits {
  * these fields and the kernel; only the type differs. Amount is clamped to -100 to 100, scale,
  * midtone emphasis, and edge protection to 0 to 100.
  *
- * The JSON holds the amount under `clarity` always, and `scale`, `midtone_emphasis`, and
- * `edge_protection` only when they differ from their defaults, so a Clarity record written before
+ * The JSON holds the amount under `clarity` always, and `band_scale`, `midtone_emphasis`, and
+ * `edge_limit` only when they differ from their defaults, so a Clarity record written before
  * #1493 keeps its bytes (the root id hashes them and history replay compares them).
+ *
+ * A record of v0.3.8-hotfix with `scale` or `edge_protection` (IsLegacyClarityJson) loads with
+ * those values at their defaults and the other values as written. The Model writes that record
+ * back unchanged until a value changes, and it is not default while it holds the record, so a
+ * Color Grade keeps it on save.
  */
 template <class Traits>
 class BasicClarityModel final

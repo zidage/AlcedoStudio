@@ -717,7 +717,8 @@ auto ReadDetailValue(const nlohmann::json& object, const EditorDetailField& fiel
 /// it needs one value at least. A complete value (a history side, the Model JSON) reads a value
 /// that it omits as its default, as the Model load does: the Model omits detail, edge masking,
 /// scale, midtone emphasis, and edge protection at their defaults. A value outside the range of
-/// the Model is rejected, not clamped.
+/// the Model is rejected, not clamped. The legacy Clarity keys `scale` and `edge_protection`
+/// (v0.3.8-hotfix) are not read: the complete value reads those values as their defaults.
 auto ParseDetailWrite(const EditorDetailField& field, const nlohmann::json& params, ParseForm form)
     -> EditorParameterWrite {
   const auto& object =
@@ -729,7 +730,12 @@ auto ParseDetailWrite(const EditorDetailField& field, const nlohmann::json& para
                               : std::span<const EditorDetailProperty>{kSharpenDetailProperties};
   for (const auto& [key, value] : object.items()) {
     static_cast<void>(value);
-    bool known = key == "value" || key == field.field_key ||
+    // `scale` and `edge_protection` of the Clarity of v0.3.8-hotfix (#1530) are known and read as
+    // their defaults: a stored history side keeps them.
+    const bool legacy_clarity =
+        field.detail == EditorDetailAdjustment::Clarity &&
+        (key == kClarityLegacyScaleKey || key == kClarityLegacyEdgeProtectionKey);
+    bool known = key == "value" || key == field.field_key || legacy_clarity ||
                  (key == "offset" && field.detail == EditorDetailAdjustment::Sharpen);
     for (const auto property : properties) {
       known =

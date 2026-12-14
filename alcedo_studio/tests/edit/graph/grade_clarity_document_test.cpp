@@ -134,8 +134,9 @@ TEST(GpuDagModelGraph, ClarityJsonWrittenBeforeTheNewFieldsKeepsItsBytes) {
   EXPECT_EQ(post.ToJson().dump(), legacy.dump());
 
   post.SetScale(60.0f);
-  EXPECT_FLOAT_EQ(post.ToJson().at("scale").get<float>(), 60.0f);
-  EXPECT_FALSE(post.ToJson().contains("edge_protection"));
+  EXPECT_FLOAT_EQ(post.ToJson().at("band_scale").get<float>(), 60.0f);
+  EXPECT_FALSE(post.ToJson().contains("scale"));
+  EXPECT_FALSE(post.ToJson().contains("edge_limit"));
 
   GradeClarityModel grade;
   grade.ApplyUpdate(ClarityUpdate{-250.0f, -5.0f, 140.0f, -5.0f});
@@ -157,6 +158,56 @@ TEST(GpuDagModelGraph, GradeClarityRunsFirstInTheDetailGroupBeforeGradeSharpen) 
   EXPECT_EQ(ColorGradeCompileGroupOf(type_ids::GradeSharpen()), ColorGradeCompileGroup::Detail);
   EXPECT_EQ(ColorGradeCompileGroupOf(type_ids::Cat02WhiteBalance()),
             ColorGradeCompileGroup::BasicTone);
+}
+
+// #1530: a Clarity record of v0.3.8-hotfix (`scale` in pixels, `edge_protection` of the local
+// Laplacian remap) loads with those values at their defaults and the others as written. The record
+// stays as written until a value changes, so the root id of a saved project stays the same.
+TEST(GpuDagModelGraph, ClarityRecordOfTheHotfixReadsItsScaleAndEdgeProtectionAsDefaults) {
+  const nlohmann::json legacy{{"clarity", 35.0f},
+                              {"edge_protection", 75.0f},
+                              {"midtone_emphasis", 40.0f},
+                              {"scale", 15.0f}};
+  EXPECT_TRUE(IsLegacyClarityJson(legacy));
+  EXPECT_FALSE(IsLegacyClarityJson(nlohmann::json{{"clarity", 35.0f}, {"band_scale", 60.0f}}));
+  GradeClarityModel grade;
+  grade.LoadJson(legacy);
+  EXPECT_FLOAT_EQ(grade.Value(), 35.0f);
+  EXPECT_FLOAT_EQ(grade.Scale(), kClarityDefaultScale);
+  EXPECT_FLOAT_EQ(grade.MidtoneEmphasis(), 40.0f);
+  EXPECT_FLOAT_EQ(grade.EdgeProtection(), kClarityDefaultEdgeProtection);
+  EXPECT_EQ(grade.ToJson().dump(), legacy.dump());
+  EXPECT_FALSE(grade.IsDefault());
+
+  // A write of the same values keeps the record; a changed value writes the new form.
+  grade.SetMidtoneEmphasis(40.0f);
+  EXPECT_EQ(grade.ToJson().dump(), legacy.dump());
+  grade.SetValue(20.0f);
+  EXPECT_EQ(grade.ToJson().dump(),
+            (nlohmann::json{{"clarity", 20.0f}, {"midtone_emphasis", 40.0f}}).dump());
+
+  // A record of the hotfix that differs only in its legacy values: default values, but it is kept
+  // on save. In a Color Grade, the grade JSON keeps its bytes.
+  auto  document = CreateDefaultPipelineDocument();
+  auto* clarity  = GradeClarityOf(*document.PrimaryGrade());
+  ASSERT_NE(clarity, nullptr);
+  clarity->SetValue(10.0f);
+  auto  json   = document.PrimaryGrade()->ToJson();
+  auto& params = json.at("adjustments").back().at("params");
+  ASSERT_TRUE(params.contains("clarity"));
+  params               = nlohmann::json{{"clarity", 0.0f}, {"scale", 24.0f}};
+  const auto  restored = ColorGradeNodeModel::FromJson(json);
+  const auto* loaded   = GradeClarityOf(*restored);
+  ASSERT_NE(loaded, nullptr);
+  EXPECT_FLOAT_EQ(loaded->Value(), 0.0f);
+  EXPECT_FLOAT_EQ(loaded->Scale(), kClarityDefaultScale);
+  EXPECT_FALSE(loaded->IsDefault());
+  EXPECT_EQ(restored->ToJson().dump(), json.dump());
+
+  // The values of a record compare without its legacy keys.
+  EXPECT_EQ(ClarityValuesJson(ClarityValuesFromJson(legacy)),
+            ClarityValuesJson(ClarityValuesFromJson(
+                nlohmann::json{{"clarity", 35.0f}, {"midtone_emphasis", 40.0f}})));
 }
 
 }  // namespace alcedo

@@ -262,7 +262,7 @@ auto DetailSnapshot() -> QVariantMap {
   add("clarity", "clarity", 20.0f);
   add("sharpen_radius", "radius", 2.5f);
   add("grade_sharpen", "amount", -40.0f);
-  add("grade_clarity_scale", "scale", 32.0f);
+  add("grade_clarity_scale", "band_scale", 32.0f);
   return alcedo::ui::PanelProjectionToVariantMap(projection);
 }
 

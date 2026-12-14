@@ -340,7 +340,7 @@ TEST(EditorDetailFieldsTest, RejectedWriteLeavesTheOwnerUnchanged) {
       {"radius above the range", {{"radius", 65.0}}},
       {"amount below the range", {{"amount", -101.0}}},
       {"unknown key", {{"radius", 2.5}, {"sigma", 1.0}}},
-      {"Clarity key on Sharpen", {{"scale", 20.0}}},
+      {"Clarity key on Sharpen", {{"band_scale", 20.0}}},
       {"two aliases of one value", {{"radius", 2.5}, {"value", 2.5}}},
       {"no value", nlohmann::json::object()},
       {"not a number", {{"radius", "2.5"}}},
@@ -472,6 +472,76 @@ TEST(EditorDetailFieldsTest, UndoAndRedoAfterSwitchingNodesRestoreEachStep) {
   EXPECT_FALSE(
       ApplyPipelineEditBatch(document, batches[0], PipelineEditApplyDirection::Forward, &error));
   EXPECT_EQ(CanonicalPipelineDocumentJson(document), head);
+}
+
+// #1530: the history of a Grade Clarity edited in v0.3.8-hotfix. Its sides hold `scale` and
+// `edge_protection` of the old Clarity, which read as the defaults: an entry that changed only
+// those values does nothing in either direction, and the amount entries replay. The same history
+// replays from the root and undoes from a head that holds the record of the hotfix.
+TEST(EditorDetailFieldsTest, HistoryOfTheHotfixClarityReplaysWithItsLegacyValuesAsNoOperation) {
+  using Json               = nlohmann::json;
+  const auto amount_target = [](const PipelineDocument& document) {
+    return SelectedTarget(document, kPrimary, "grade_clarity");
+  };
+  auto       document = TwoGradeDocument();
+  const auto root     = CanonicalPipelineDocumentJson(document);
+  const std::vector<std::pair<std::string, std::pair<Json, Json>>> entries = {
+      {"grade_clarity", {Json{{"clarity", 0.0f}}, Json{{"clarity", 50.0f}}}},
+      {"grade_clarity_scale",
+       {Json{{"clarity", 50.0f}}, Json{{"clarity", 50.0f}, {"scale", 24.0f}}}},
+      {"grade_clarity_edge_protection",
+       {Json{{"clarity", 50.0f}, {"scale", 24.0f}},
+        Json{{"clarity", 50.0f}, {"edge_protection", 75.0f}, {"scale", 24.0f}}}},
+      {"grade_clarity",
+       {Json{{"clarity", 50.0f}, {"edge_protection", 75.0f}, {"scale", 24.0f}},
+        Json{{"clarity", 70.0f}, {"edge_protection", 75.0f}, {"scale", 24.0f}}}},
+  };
+  std::vector<PipelineEditBatch> batches;
+  for (const auto& [field, sides] : entries) {
+    batches.push_back(MakeSetParameterBatch(SelectedTarget(document, kPrimary, field), sides.first,
+                                            sides.second, true, true,
+                                            std::string{kPrimary.Value()}));
+  }
+  const auto         values = [&]() { return GradeClarityOf(document, kPrimary); };
+
+  // From the root: the scale and edge protection entries leave the defaults.
+  std::string        error;
+  std::vector<float> amounts;
+  for (std::size_t step = 0; step < batches.size(); ++step) {
+    ASSERT_TRUE(ApplyPipelineEditBatch(document, batches[step], PipelineEditApplyDirection::Forward,
+                                       &error))
+        << "redo " << step << ": " << error;
+    EXPECT_FLOAT_EQ(values().scale, kClarityDefaultScale) << "redo " << step;
+    EXPECT_FLOAT_EQ(values().edge_protection, kClarityDefaultEdgeProtection) << "redo " << step;
+    amounts.push_back(values().amount);
+  }
+  EXPECT_EQ(amounts, (std::vector<float>{50.0f, 50.0f, 50.0f, 70.0f}));
+  for (std::size_t step = batches.size(); step > 0; --step) {
+    ASSERT_TRUE(ApplyPipelineEditBatch(document, batches[step - 1],
+                                       PipelineEditApplyDirection::Inverse, &error))
+        << "undo " << step << ": " << error;
+  }
+  EXPECT_EQ(CanonicalPipelineDocumentJson(document), root);
+
+  // From a head saved by the hotfix: the Model holds the record; the undo of the amount writes the
+  // new form, and the legacy entries before it do nothing.
+  auto* clarity = document.PrimaryGrade()->FindAdjustmentByType(type_ids::GradeClarity());
+  ASSERT_NE(clarity, nullptr);
+  clarity->LoadJson(entries.back().second.second);
+  nlohmann::json head;
+  ASSERT_TRUE(ReadEditorParameterJson(document, amount_target(document), &head, &error)) << error;
+  EXPECT_EQ(head, entries.back().second.second);
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(document, batches[3], PipelineEditApplyDirection::Inverse, &error))
+      << error;
+  ASSERT_TRUE(ReadEditorParameterJson(document, amount_target(document), &head, &error)) << error;
+  EXPECT_EQ(head, (Json{{"clarity", 50.0f}}));
+  for (const std::size_t step : {2U, 1U, 0U}) {
+    ASSERT_TRUE(ApplyPipelineEditBatch(document, batches[step], PipelineEditApplyDirection::Inverse,
+                                       &error))
+        << "undo " << step << ": " << error;
+  }
+  EXPECT_EQ(CanonicalPipelineDocumentJson(document), root);
 }
 
 // Copy and paste of a Grade Sharpen and a DRT/Post Clarity carry every value of the adjustment, not
