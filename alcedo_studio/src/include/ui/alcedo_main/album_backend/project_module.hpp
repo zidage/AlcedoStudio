@@ -222,6 +222,10 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   void               HandlePreviewLoadFailed(const std::filesystem::path& projectPath,
                                              const QString&               errorMessage);
   void               HandleProjectOpened();
+  /// Reports the folder rows (#1526) and photo stacks (#1535) that the open of the current
+  /// project skipped as one `project_rows_skipped` record, which the service message shows.
+  /// No record without one.
+  void               ReportDamagedRowsOfOpenedProject();
   void               ClearProjectUiState();
   [[nodiscard]] auto ProjectSwitchBlockReason() const -> QString;
   void               FinalizeEditorSession();

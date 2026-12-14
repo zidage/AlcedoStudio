@@ -80,6 +80,8 @@ enum class ErrorCategory : std::uint8_t {
   StorageFailed,
   /// The project file of the Welcome preview is missing or damaged (#1304).
   ProjectFileUnreadable,
+  /// The project opened without stored rows that it cannot read; the detail lists them (#1526).
+  ProjectRowsSkipped,
 };
 
 /// The part of the application that an error stops. The scope selects the display position.

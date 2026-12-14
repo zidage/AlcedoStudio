@@ -12,6 +12,7 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -44,17 +45,24 @@ auto FileSystem::InitRoot() -> bool {
   if (root_ != nullptr) {
     throw std::runtime_error("Filesystem: root has already been initialized");
   }
-  // root's id is always 0
+  // root's id is always 0. Only a project without a root row gets a new root: a damaged root row
+  // stops the open with its error, since a new root would show an empty library (#1526).
   std::shared_ptr<SleeveElement> root;
   try {
-    root = storage_service_.GetElementStore().GetElementById(0);
-  } catch (std::exception& e) {
+    root = storage_service_.GetElementStore().FindElementById(0);
+  } catch (const std::exception& e) {
+    throw std::runtime_error(
+        std::string("Filesystem: the stored row of the library root cannot be read: ") + e.what());
+  }
+  if (!root) {
     root = SleeveElementFactory::CreateElement(ElementType::FOLDER, 0, L"");
+  } else if (root->type_ != ElementType::FOLDER) {
+    throw std::runtime_error("Filesystem: the stored row of the library root is not a folder");
   }
   nodes_.Insert(root);
   root_ = std::static_pointer_cast<SleeveFolder>(root);
   if (root_->SyncState() != SyncFlag::UNSYNC) {
-    storage_handler_.LoadFolderTree();
+    damaged_folder_rows_ = storage_handler_.LoadFolderTree();
   }
   resolver_.SetRoot(root_);
   return true;

@@ -74,6 +74,8 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
       return PL_TEXT("The project storage failed");
     case ErrorCategory::ProjectFileUnreadable:
       return PL_TEXT("The project file cannot be opened");
+    case ErrorCategory::ProjectRowsSkipped:
+      return PL_TEXT("Damaged project data was skipped when the project opened");
     case ErrorCategory::Unclassified:
       break;
   }

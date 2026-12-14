@@ -1390,6 +1390,13 @@ UUID validation, and one grouped relation query. It checks covers, member count/
 identity, and exactly one valid image binding. It neither repairs nor discards damaged relations.
 This avoids one query per stack at open. No performance benchmark was run.
 
+**Changed by #1535.** A damaged stack no longer stops the open. `PhotoStackStore::FindDamagedStacks`
+replaces `ValidateAll`: it reads each damaged stack and its cause with the same checks, and
+`ProjectService` logs each stack and keeps the list for the `project_rows_skipped` record. Library
+reads exclude damaged stacks (`PhotoStackStore::DamagedStacksQuery`), so their members show as
+ordinary photos. A command on a damaged stack reports the cause. A command that moves or deletes a
+member takes it out of the damaged stack and repairs that stack by the source-stack rule.
+
 StorageMaintenance::ReadDataSummary includes PhotoStack and PhotoStackMember with the existing
 summary schema and key conversion. The existing database-copy and packed-project paths preserve
 the whole database. They need no stack sidecar or second persisted representation.
@@ -1413,6 +1420,7 @@ ProjectService load -> Storage/Database idempotent table creation
 ```text
 invalid persisted cover / orphan member / empty stack / malformed stack ID
   -> project-open validation throws the actual diagnostic -> stored stack rows stay unchanged
+     (since #1535: the open reports the stack and continues; the rows stay unchanged)
 database-copy or package-replacement failure
   -> existing copy/package owner reports failure -> source stack rows stay unchanged
   -> later explicit copy or project reopen succeeds after the test obstruction is removed

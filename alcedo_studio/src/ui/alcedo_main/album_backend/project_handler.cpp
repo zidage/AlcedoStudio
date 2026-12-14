@@ -336,6 +336,8 @@ bool ProjectHandler::StartProjectLoad(
                         : PL_TEXT("Loaded packed project: %1 (DB temp: %2)",
                                   album_util::PathToQString(ph.project_package_path_),
                                   album_util::PathToQString(ph.db_path_)));
+          // After the loaded message, so the service message shows the skipped rows (#1526).
+          self->ReportDamagedRowsOfOpenedProject();
           if (ph.project_entered_) {
             self->RegisterRecentProject(ph.recent_project_path_);
           }

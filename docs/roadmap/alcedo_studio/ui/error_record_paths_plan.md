@@ -42,6 +42,7 @@ Appended to `ErrorCategory`; a token never changes once it is in a release.
 | `mount_operation_refused` | function | no | mounted folders | The folder operation cannot be done |
 | `storage_failed` | function | yes | mounted folders | The project storage failed |
 | `project_file_unreadable` | function | no | Welcome preview | The project file cannot be opened |
+| `project_rows_skipped` | function | no | project open (#1526, #1535) | Damaged project data was skipped when the project opened |
 
 Each pull request adds the categories of its path.
 

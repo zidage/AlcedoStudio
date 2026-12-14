@@ -4,6 +4,7 @@
 #include "storage/store/sleeve/folder_entry_store.hpp"
 
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <span>
@@ -56,14 +57,21 @@ auto FolderEntryStore::ReadFolderTree() const -> FolderTreeRows {
 
   auto           guard   = database_.GetConnectionGuard();
   auto           db_lock = guard.Lock();
-  auto           rows    = ElementMapper(guard.conn_).GetElementsByQuery(folder_query);
+  auto           rows    = ElementMapper(guard.conn_).GetRowsByQuery(folder_query);
 
   FolderTreeRows tree;
   tree.edges_ = FolderMapper(guard.conn_).GetByQuery(edge_query);
   tree.folders_.reserve(rows.size());
+  // One damaged row must not stop the open of the project (#1526): each row decodes on its own.
   for (auto& row : rows) {
-    row->SetSyncFlag(SyncFlag::SYNCED);
-    tree.folders_.push_back(std::static_pointer_cast<SleeveFolder>(std::move(row)));
+    const auto id = row.id;
+    try {
+      auto folder = ElementMapper::FromParams(std::move(row));
+      folder->SetSyncFlag(SyncFlag::SYNCED);
+      tree.folders_.push_back(std::static_pointer_cast<SleeveFolder>(std::move(folder)));
+    } catch (const std::exception& e) {
+      tree.damaged_.push_back(DamagedFolderRow{.folder_id = id, .cause = e.what()});
+    }
   }
   return tree;
 }

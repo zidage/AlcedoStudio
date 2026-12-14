@@ -9,9 +9,13 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
@@ -27,10 +31,6 @@ namespace expr = duckorm::expr;
 struct FileIdRow {
   std::int64_t file_id;
   using Columns = duckorm::RowColumns<&FileIdRow::file_id>;
-};
-struct StackIdRow {
-  std::string stack_id;
-  using Columns = duckorm::RowColumns<&StackIdRow::stack_id>;
 };
 
 /// Reject noncanonical UUID text without introducing a Qt dependency in storage.
@@ -69,14 +69,15 @@ auto FileId(std::int64_t id) -> sl_element_id_t {
 }
 
 /// Read the cover first, then saved order. This also reads projects saved before cover moves
-/// changed member positions, without mutating their rows during a read.
+/// changed member positions, without mutating their rows during a read. A damaged stack
+/// (#1535) gives its members in range, also when it has no saved header.
 auto MemberIds(duckdb_connection conn, const std::string& id) -> std::vector<sl_element_id_t> {
   std::vector<sl_element_id_t> result;
   for (const auto& row : duckorm::query<FileIdRow>(
-           conn,
-           {"SELECT m.file_id FROM PhotoStackMember m JOIN PhotoStack s USING (stack_id) "
-            "WHERE m.stack_id = ? ORDER BY (m.file_id = s.cover_file_id) DESC, m.member_order",
-            {id}})) {
+           conn, {"SELECT m.file_id FROM PhotoStackMember m LEFT JOIN PhotoStack s USING "
+                  "(stack_id) WHERE m.stack_id = ? AND m.file_id BETWEEN 0 AND ? "
+                  "ORDER BY (m.file_id = s.cover_file_id) DESC NULLS LAST, m.member_order",
+                  {id, static_cast<std::int64_t>(std::numeric_limits<sl_element_id_t>::max())}})) {
     result.push_back(FileId(row.file_id));
   }
   return result;
@@ -109,39 +110,65 @@ void ValidateFiles(duckdb_connection conn, std::span<const sl_element_id_t> ids)
   }
 }
 
-/// Check the same persisted invariants for one stack or every header, with one grouped query.
-/// The caller holds the connection lock and transaction; this read never repairs stored rows.
-void ValidateRelations(duckdb_connection conn, const std::string* stack_id = nullptr,
-                       const duckorm::SqlFragment* stack_ids = nullptr) {
+struct DamagedStackRow {
+  std::string stack_id;
+  std::string cause;
+  using Columns = duckorm::RowColumns<&DamagedStackRow::stack_id, &DamagedStackRow::cause>;
+};
+
+/// The one rule for a damaged stack (#1535): SELECT stack_id, cause. A membership without a
+/// saved stack names its stack ID; a saved stack gives its first broken invariant. With
+/// @p stack_ids (a SELECT of stack IDs), only those stacks are checked. Read-only SQL.
+auto DamagedStacks(const duckorm::SqlFragment* stack_ids) -> duckorm::SqlFragment {
+  const auto in_scope = [&](std::string_view column) {
+    duckorm::SqlFragment scope;
+    if (stack_ids) {
+      scope.sql_.append(" AND ").append(column).append(" IN (");
+      scope.append(*stack_ids);
+      scope.sql_.append(")");
+    }
+    return scope;
+  };
   auto query = expr::raw(
-      "SELECT s.stack_id FROM PhotoStack s LEFT JOIN PhotoStackMember m "
-      "ON m.stack_id = s.stack_id");
-  if (stack_id) {
-    query.append(expr::raw(" WHERE s.stack_id = "));
-    query.append(expr::param(*stack_id));
-  }
-  if (stack_ids) {
-    query.sql_.append(" WHERE s.stack_id IN (");
-    query.append(*stack_ids);
-    query.sql_.append(")");
-  }
-  query.append(
-      expr::raw(" GROUP BY s.stack_id, s.cover_file_id HAVING COUNT(m.file_id) < 2 "
-                "OR COUNT(DISTINCT m.member_order) <> COUNT(m.file_id) OR MIN(m.member_order) < 0 "
-                "OR COUNT(*) FILTER (WHERE m.file_id = s.cover_file_id) <> 1 "
-                "OR COUNT(*) FILTER (WHERE m.file_id < 0 OR m.file_id > "));
+      "SELECT stack_id, cause FROM (SELECT DISTINCT m.stack_id, "
+      "'the membership has no saved stack' AS cause FROM PhotoStackMember m "
+      "WHERE NOT EXISTS (SELECT 1 FROM PhotoStack h WHERE h.stack_id = m.stack_id)");
+  query.append(in_scope("m.stack_id"));
+  query.append(expr::raw(
+      " UNION ALL SELECT s.stack_id, CASE WHEN NOT regexp_full_match(s.stack_id, "
+      "'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') "
+      "THEN 'the stack ID is not a canonical UUID' "
+      "WHEN COUNT(m.file_id) < 2 THEN 'the stack has fewer than two members' "
+      "WHEN COUNT(DISTINCT m.member_order) <> COUNT(m.file_id) OR MIN(m.member_order) < 0 "
+      "THEN 'a member position is repeated or negative' "
+      "WHEN COUNT(*) FILTER (WHERE m.file_id = s.cover_file_id) <> 1 "
+      "THEN 'the cover is not a member' "
+      "WHEN COUNT(*) FILTER (WHERE m.file_id < 0 OR m.file_id > "));
   query.append(expr::param(static_cast<std::int64_t>(std::numeric_limits<sl_element_id_t>::max())));
   query.append(
       expr::raw(") > 0 OR COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM Element e "
                 "JOIN FileImage fi ON fi.file_id = e.id LEFT JOIN Image i ON i.id = fi.image_id "
                 "WHERE e.id = m.file_id AND e.type = "));
   query.append(expr::param(static_cast<std::int64_t>(ElementType::FILE)));
+  query.append(expr::raw(
+      " GROUP BY e.id HAVING COUNT(*) = 1 AND COUNT(i.id) = 1)) > 0 "
+      "THEN 'a member is not a live File with one image binding' END AS cause "
+      "FROM PhotoStack s LEFT JOIN PhotoStackMember m ON m.stack_id = s.stack_id WHERE TRUE"));
+  query.append(in_scope("s.stack_id"));
   query.append(
-      expr::raw(" GROUP BY e.id HAVING COUNT(*) = 1 AND COUNT(i.id) = 1)) > 0 "
-                "ORDER BY s.stack_id LIMIT 1"));
-  const auto invalid = duckorm::query<StackIdRow>(conn, query);
-  if (!invalid.empty()) {
-    throw std::runtime_error("Invalid persisted photo stack relation: " + invalid.front().stack_id);
+      expr::raw(" GROUP BY s.stack_id, s.cover_file_id) damaged WHERE cause IS NOT NULL"));
+  return query;
+}
+
+/// Throw the damage diagnostic of one stack. The caller holds the lock and transaction; this
+/// read never repairs stored rows.
+void ThrowIfDamaged(duckdb_connection conn, const std::string& stack_id) {
+  auto scope = expr::raw("SELECT ");
+  scope.append(expr::param(stack_id));
+  const auto damaged = duckorm::query<DamagedStackRow>(conn, DamagedStacks(&scope));
+  if (!damaged.empty()) {
+    throw std::runtime_error("Invalid persisted photo stack relation: " + stack_id + ": " +
+                             damaged.front().cause);
   }
 }
 
@@ -153,22 +180,45 @@ auto ValidateStack(duckdb_connection conn, const std::string& id) -> sl_element_
   if (!cover) {
     throw std::invalid_argument("Unknown photo stack: " + id);
   }
-  ValidateRelations(conn, &id);
+  ThrowIfDamaged(conn, id);
   return FileId(*cover);
 }
 
-/// Find and validate the source stacks of explicit Files before any mutation.
-auto SourceStacks(duckdb_connection conn, std::span<const sl_element_id_t> ids)
-    -> std::vector<std::string> {
-  std::vector<std::string> result;
-  if (!ids.empty()) {
-    auto query = expr::raw("SELECT DISTINCT stack_id FROM PhotoStackMember WHERE ");
-    query.append(expr::in_list(expr::col("file_id"), ids));
-    query.append(expr::raw(" ORDER BY stack_id"));
-    for (auto& row : duckorm::query<StackIdRow>(conn, query)) {
-      ValidateStack(conn, row.stack_id);
-      result.push_back(std::move(row.stack_id));
-    }
+/// The source stacks of explicit Files, in stack ID order, split by the damage rule.
+struct SourceStacks {
+  std::vector<std::string> valid;
+  std::vector<std::string> damaged;
+
+  /// Every source; a File that leaves its stack leaves a damaged one too (#1535).
+  [[nodiscard]] auto All() const -> std::vector<std::string> {
+    auto all = valid;
+    all.insert(all.end(), damaged.begin(), damaged.end());
+    return all;
+  }
+};
+
+struct SourceRow {
+  std::string                stack_id;
+  std::optional<std::string> cause;
+  using Columns = duckorm::RowColumns<&SourceRow::stack_id, &SourceRow::cause>;
+};
+
+/// Find the source stacks of explicit Files before any mutation. A damaged source is no
+/// error here: its members are ordinary photos for the commands (#1535).
+auto FindSources(duckdb_connection conn, std::span<const sl_element_id_t> ids) -> SourceStacks {
+  SourceStacks result;
+  if (ids.empty()) {
+    return result;
+  }
+  auto sources = expr::raw("SELECT DISTINCT stack_id FROM PhotoStackMember WHERE ");
+  sources.append(expr::in_list(expr::col("file_id"), ids));
+  auto query = expr::raw("SELECT source.stack_id, damaged.cause FROM (");
+  query.append(sources);
+  query.sql_.append(") source LEFT JOIN (");
+  query.append(DamagedStacks(&sources));
+  query.sql_.append(") damaged ON damaged.stack_id = source.stack_id ORDER BY source.stack_id");
+  for (auto& row : duckorm::query<SourceRow>(conn, query)) {
+    (row.cause ? result.damaged : result.valid).push_back(std::move(row.stack_id));
   }
   return result;
 }
@@ -209,6 +259,7 @@ class PhotoStackChangeBuilder {
 };
 
 /// Repair a source after explicit removal, within the caller's still-uncommitted transaction.
+/// The same rule applies to a damaged source (#1535); ExpectedRowsAfterFileRemoval models it.
 void RepairStack(duckdb_connection& conn, const std::string& id) {
   const auto       count = duckorm::select_int64(
                                conn, {"SELECT COUNT(*) FROM PhotoStackMember WHERE stack_id = ?", {id}})
@@ -226,12 +277,11 @@ void RepairStack(duckdb_connection& conn, const std::string& id) {
              {id}})
             .value();
     if (retained_cover == 0) {
-      stacks.SetCover(id,
-                      FileId(duckorm::select_int64(
-                                 conn, {"SELECT file_id FROM PhotoStackMember WHERE stack_id = ? "
-                                        "ORDER BY member_order LIMIT 1",
-                                        {id}})
-                                 .value()));
+      // In SQL: the first member of a damaged source can hold a File ID out of range.
+      duckorm::execute(conn, {"UPDATE PhotoStack SET cover_file_id = (SELECT file_id FROM "
+                              "PhotoStackMember WHERE stack_id = ? ORDER BY member_order LIMIT 1) "
+                              "WHERE stack_id = ?",
+                              {id, id}});
     }
   }
 }
@@ -272,15 +322,16 @@ auto PhotoStackStore::CreateStack(const std::string&               stack_id,
             .value() != 0) {
       throw std::invalid_argument("Photo stack ID already exists: " + stack_id);
     }
-    const auto sources = SourceStacks(conn, ids);
-    if (sources.size() == 1) {
-      const auto                                current = MemberIds(conn, sources.front());
+    const auto found = FindSources(conn, ids);
+    if (found.valid.size() == 1 && found.damaged.empty()) {
+      const auto                                current = MemberIds(conn, found.valid.front());
       const std::unordered_set<sl_element_id_t> current_ids(current.begin(), current.end());
       if (current.size() == ids.size() &&
           std::all_of(ids.begin(), ids.end(), [&](auto id) { return current_ids.contains(id); })) {
-        return PhotoStackChange{.stack_id = sources.front()};
+        return PhotoStackChange{.stack_id = found.valid.front()};
       }
     }
+    const auto sources = found.All();
     PhotoStackChangeBuilder change(stack_id);
     for (const auto& source : sources) {
       change.RecordStack(conn, source);
@@ -310,7 +361,7 @@ auto PhotoStackStore::AddMembers(const std::string&               stack_id,
     if (ids.empty()) {
       return PhotoStackChange{.stack_id = stack_id};
     }
-    const auto sources = SourceStacks(conn, ids);
+    const auto sources = FindSources(conn, ids).All();
     const auto last =
         duckorm::select_int64(
             conn, {"SELECT MAX(member_order) FROM PhotoStackMember WHERE stack_id = ?", {stack_id}})
@@ -338,7 +389,7 @@ auto PhotoStackStore::RemoveMembers(std::span<const sl_element_id_t> file_ids) -
   return InTransaction(database_, [&](duckdb_connection& conn) {
     const auto ids = UniqueFiles(file_ids);
     ValidateFiles(conn, ids);
-    const auto       sources = SourceStacks(conn, ids);
+    const auto       sources = FindSources(conn, ids).All();
     PhotoStackChangeBuilder change;
     for (const auto& source : sources) {
       change.RecordStack(conn, source);
@@ -387,7 +438,8 @@ auto PhotoStackStore::MoveMember(sl_element_id_t file_id, PhotoStackMove directi
     }
     const std::array ids{file_id};
     ValidateFiles(conn, ids);
-    const auto sources = SourceStacks(conn, ids);
+    // A member of a damaged stack is an ordinary photo here: the move changes nothing.
+    const auto sources = FindSources(conn, ids).valid;
     if (sources.empty()) {
       return PhotoStackChange{};
     }
@@ -448,12 +500,11 @@ auto PhotoStackStore::ReadActionOptions(std::span<const sl_element_id_t> ids,
     PhotoStackActionOptions options;
     options.group = files.size() >= 2;
     if (!files.empty()) {
-      auto query = expr::raw("SELECT DISTINCT stack_id FROM PhotoStackMember WHERE ");
-      query.append(expr::in_list(expr::col("file_id"), std::span<const sl_element_id_t>(files)));
-      const auto stacks = duckorm::query<StackIdRow>(conn, query);
+      // Members of a damaged stack show as ordinary photos (#1535).
+      const auto stacks = FindSources(conn, files).valid;
       options.remove    = !stacks.empty();
       if (stacks.size() == 1) {
-        auto members = MemberIds(conn, stacks.front().stack_id);
+        auto members = MemberIds(conn, stacks.front());
         auto sorted  = files;
         std::sort(members.begin(), members.end());
         std::sort(sorted.begin(), sorted.end());
@@ -461,7 +512,7 @@ auto PhotoStackStore::ReadActionOptions(std::span<const sl_element_id_t> ids,
       }
     }
     if (!stack.empty()) {
-      ValidateRelations(conn, &stack);
+      ThrowIfDamaged(conn, stack);
       const auto members = MemberIds(conn, stack);
       options.add        = std::any_of(files.begin(), files.end(), [&](auto file) {
         return std::find(members.begin(), members.end(), file) == members.end();
@@ -503,59 +554,26 @@ auto PhotoStackStore::ReadMemberIds(const std::string& stack_id) -> std::vector<
   });
 }
 
-void PhotoStackStore::ValidateAll() {
-  auto                 guard = database_.GetConnectionGuard();
-  auto                 lock  = guard.Lock();
-  duckorm::Transaction transaction(guard.conn_);
-  const auto           orphan = duckorm::query<StackIdRow>(
-      guard.conn_, expr::raw("SELECT m.stack_id FROM PhotoStackMember m LEFT JOIN PhotoStack s "
-                             "ON s.stack_id = m.stack_id WHERE s.stack_id IS NULL LIMIT 1"));
-  if (!orphan.empty()) {
-    throw std::runtime_error("Photo stack membership has no saved stack: " +
-                             orphan.front().stack_id);
-  }
-  for (const auto& row :
-       duckorm::query<StackIdRow>(guard.conn_, expr::raw("SELECT stack_id FROM PhotoStack"))) {
-    try {
-      ValidateStackId(row.stack_id);
-    } catch (const std::invalid_argument& error) {
-      throw std::runtime_error("Invalid persisted photo stack ID: " + row.stack_id + ": " +
-                               error.what());
+auto PhotoStackStore::FindDamagedStacks() -> std::vector<DamagedPhotoStack> {
+  return InTransaction(database_, [&](duckdb_connection& conn) {
+    auto query = DamagedStacks(nullptr);
+    query.sql_.append(" ORDER BY stack_id");
+    std::vector<DamagedPhotoStack> result;
+    for (auto& row : duckorm::query<DamagedStackRow>(conn, query)) {
+      result.push_back({std::move(row.stack_id), std::move(row.cause)});
     }
-  }
-  ValidateRelations(guard.conn_);
-  transaction.commit();
+    return result;
+  });
 }
 
 void PhotoStackStore::RemoveFileMemberships(duckdb_connection&               connection,
                                             std::span<const sl_element_id_t> file_ids) {
-  const auto sources = SourceStacks(connection, file_ids);
-  Detach(connection, file_ids, sources);
+  Detach(connection, file_ids, FindSources(connection, file_ids).All());
 }
 
-void PhotoStackStore::ValidateFileStacks(duckdb_connection&          connection,
-                                         const duckorm::SqlFragment& file_ids) {
-  auto ids = expr::raw("SELECT DISTINCT m.stack_id FROM PhotoStackMember m WHERE m.file_id IN (");
-  ids.append(file_ids);
-  ids.sql_.append(")");
-  auto headers = expr::raw("SELECT selected.stack_id FROM (");
-  headers.append(ids);
-  headers.sql_.append(
-      ") selected LEFT JOIN PhotoStack s ON s.stack_id = selected.stack_id "
-      "WHERE s.stack_id IS NULL LIMIT 1");
-  if (const auto orphan = duckorm::query<StackIdRow>(connection, headers); !orphan.empty()) {
-    throw std::runtime_error("Photo stack membership has no saved stack: " +
-                             orphan.front().stack_id);
-  }
-  for (const auto& row : duckorm::query<StackIdRow>(connection, ids)) {
-    try {
-      ValidateStackId(row.stack_id);
-    } catch (const std::invalid_argument& error) {
-      throw std::runtime_error("Invalid persisted photo stack ID: " + row.stack_id + ": " +
-                               error.what());
-    }
-  }
-  ValidateRelations(connection, nullptr, &ids);
+auto PhotoStackStore::DamagedStacksQuery(const duckorm::SqlFragment& stack_ids)
+    -> duckorm::SqlFragment {
+  return DamagedStacks(&stack_ids);
 }
 
 auto PhotoStackStore::ExpectedRowsAfterFileRemoval(std::string_view                 table,
@@ -564,21 +582,29 @@ auto PhotoStackStore::ExpectedRowsAfterFileRemoval(std::string_view             
   if (table != "PhotoStack" && table != "PhotoStackMember") {
     return std::nullopt;
   }
-  auto query = expr::raw("WITH remaining AS (SELECT * FROM PhotoStackMember WHERE NOT (");
+  // Only the source stacks of the removed Files change (RepairStack); a damaged stack that
+  // the removal does not touch keeps its rows (#1535).
+  auto query = expr::raw("WITH touched AS (SELECT DISTINCT stack_id FROM PhotoStackMember WHERE ");
+  query.append(expr::in_list(expr::col("file_id"), file_ids));
+  query.append(expr::raw("), remaining AS (SELECT * FROM PhotoStackMember WHERE NOT ("));
   query.append(expr::in_list(expr::col("file_id"), file_ids));
   query.append(expr::raw(
       ")), surviving AS (SELECT stack_id, arg_min(file_id, member_order) AS first_file_id "
-      "FROM remaining GROUP BY stack_id HAVING count(*) >= 2) "));
+      "FROM remaining WHERE stack_id IN (SELECT stack_id FROM touched) GROUP BY stack_id "
+      "HAVING count(*) >= 2) "));
   if (table == "PhotoStackMember") {
     query.append(
         expr::raw("SELECT m.file_id, m.stack_id, m.member_order FROM remaining m "
-                  "JOIN surviving s ON m.stack_id = s.stack_id"));
+                  "WHERE m.stack_id NOT IN (SELECT stack_id FROM touched) "
+                  "OR m.stack_id IN (SELECT stack_id FROM surviving)"));
   } else {
-    query.append(
-        expr::raw("SELECT s.stack_id, coalesce(cover.file_id, kept.first_file_id) AS cover_file_id "
-                  "FROM PhotoStack s JOIN surviving kept ON kept.stack_id = s.stack_id "
-                  "LEFT JOIN remaining cover ON cover.stack_id = s.stack_id AND cover.file_id = "
-                  "s.cover_file_id"));
+    query.append(expr::raw(
+        "SELECT s.stack_id, CASE WHEN kept.stack_id IS NULL THEN s.cover_file_id "
+        "ELSE coalesce(cover.file_id, kept.first_file_id) END AS cover_file_id "
+        "FROM PhotoStack s LEFT JOIN surviving kept ON kept.stack_id = s.stack_id "
+        "LEFT JOIN remaining cover ON cover.stack_id = s.stack_id AND cover.file_id = "
+        "s.cover_file_id WHERE s.stack_id NOT IN (SELECT stack_id FROM touched) "
+        "OR kept.stack_id IS NOT NULL"));
   }
   return query;
 }

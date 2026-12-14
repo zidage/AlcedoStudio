@@ -33,4 +33,13 @@ struct PhotoStackChange {
   [[nodiscard]] auto           Changed() const -> bool { return !changed_stack_ids.empty(); }
 };
 
+/// A saved stack that breaks a stack invariant (#1535). Library reads show its members as
+/// ordinary photos; a command on the stack itself reports the cause.
+struct DamagedPhotoStack {
+  std::string stack_id;  ///< As stored; also a membership stack ID without a saved stack.
+  std::string cause;     ///< English diagnostic of the first broken invariant.
+
+  auto        operator==(const DamagedPhotoStack&) const -> bool = default;
+};
+
 }  // namespace alcedo

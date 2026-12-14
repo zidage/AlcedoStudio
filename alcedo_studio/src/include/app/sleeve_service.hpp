@@ -187,6 +187,9 @@ class SleeveServiceImpl final : public SleeveService {
   /// read lock (see FileSystem::ListFolderTree). The entries are values that the read copies
   /// under the lock. Reads memory only.
   auto ListFolderTree() -> std::vector<FolderTreeEntry>;
+  /// The folder rows that the open of the project skipped because they do not decode, in id
+  /// order (FileSystem::DamagedFolderRows, #1526), under the read lock.
+  auto DamagedFolderRows() -> std::vector<DamagedFolderRow>;
   /** @name User operations
    * Each checks its target before any change and throws SleeveOperationError (Mounted Folder
    * Plan, MF5): a folder that gains, loses, or changes an element must pass

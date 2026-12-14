@@ -20,8 +20,11 @@ namespace alcedo {
  *
  * Each call opens a connection, takes the database lock, and uses one transaction.
  * Complete input and affected-stack validation precedes writes. Writes commit together,
- * including source-stack repair. Invalid input throws std::invalid_argument; damaged rows
- * or SQL failures throw std::runtime_error with the diagnostic. No failed write changes rows.
+ * including source-stack repair. Invalid input throws std::invalid_argument; a command on a
+ * damaged stack or an SQL failure throws std::runtime_error with the diagnostic. No failed
+ * write changes rows. Damaged stacks (#1535): for the other commands and the library reads,
+ * the members of a damaged stack are ordinary photos; a File that a command moves or deletes
+ * leaves its damaged stack, which is repaired by the same rule as a valid source.
  * The Database must outlive this store. Results belong to callers; no stack state is cached.
  */
 class PhotoStackStore {
@@ -58,17 +61,14 @@ class PhotoStackStore {
   /// Read validated cover-first member order; accept older independent cover positions.
   /// Unknown stacks are errors, never empty successes. This read changes no stored rows.
   auto ReadMemberIds(const std::string& stack_id) -> std::vector<sl_element_id_t>;
-  /// Validate every stored stack and detect orphan memberships under one read transaction.
-  /// Project open calls this before exposing services. Throws the persisted-data diagnostic;
-  /// never repairs damaged data or changes covers, memberships, or positions.
-  void        ValidateAll();
-  /// Validate the stacks touched by a File ID SELECT on the caller's locked read transaction.
-  /// The prepared query returns one file_id column. Reads minimal IDs and checks the complete
-  /// affected relations; opens no connection and changes no rows. Throws the actual diagnostic.
-  static void ValidateFileStacks(duckdb_connection&          connection,
-                                 const duckorm::SqlFragment& file_ids);
+  /// Read every damaged stack, with the cause, in stack ID order, under one read transaction
+  /// (#1535). Project open reports them. Changes no covers, memberships, or positions.
+  auto        FindDamagedStacks() -> std::vector<DamagedPhotoStack>;
+  /// Read-only SQL SELECT (stack_id, cause) of the damaged stacks among @p stack_ids, a SELECT
+  /// of one stack ID column. Library reads exclude these stacks on their own transaction.
+  static auto DamagedStacksQuery(const duckorm::SqlFragment& stack_ids) -> duckorm::SqlFragment;
   /// Remove memberships before File deletion on the caller's locked transaction connection.
-  /// Validate affected stacks, then repair covers or dissolve them. Opens no connection or
+  /// Repair covers or dissolve the affected stacks, damaged ones too. Opens no connection or
   /// transaction; the caller must retain live File bindings until this method returns.
   static void RemoveFileMemberships(duckdb_connection&               connection,
                                     std::span<const sl_element_id_t> file_ids);

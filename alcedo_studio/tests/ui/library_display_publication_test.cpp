@@ -124,14 +124,13 @@ class LibraryDisplayPublicationTests : public ApplicationModuleHostTestFixture {
       EXPECT_EQ(library->section_model().UniqueFileCount(), library->TotalCount());
     }
   }
-  void SetStoredCover(sl_element_id_t file) {
+  /// Test-only SQL: a renamed stack table makes the next library read fail.
+  void Execute(const std::string& sql) {
     auto guard =
         alcedo::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
             .GetConnectionGuard();
     auto               lock = guard.Lock();
-    duckorm::Statement statement(
-        guard.conn_,
-        std::format("UPDATE PhotoStack SET cover_file_id = {} WHERE stack_id = '{}'", file, stack));
+    duckorm::Statement statement(guard.conn_, sql);
     statement.Execute();
   }
 };
@@ -371,7 +370,7 @@ TEST_F(LibraryDisplayPublicationTests,
   auto*      library = host->library();
   const auto before  = DisplayIds();
   const auto key     = Key();
-  SetStoredCover(files[5]);
+  Execute("ALTER TABLE PhotoStack RENAME TO UnavailablePhotoStack");
   library->RequestLibraryRefresh();
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
   do {
@@ -381,7 +380,7 @@ TEST_F(LibraryDisplayPublicationTests,
   EXPECT_EQ(DisplayIds(), before);
   CheckComplete();
   EXPECT_EQ(Key(), key);
-  SetStoredCover(files[0]);
+  Execute("ALTER TABLE UnavailablePhotoStack RENAME TO PhotoStack");
   library->RetryLibraryQuery();
   ASSERT_TRUE(Settle());
   EXPECT_TRUE(library->QueryError().isEmpty());
