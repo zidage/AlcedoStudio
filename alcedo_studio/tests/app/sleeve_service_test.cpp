@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -27,11 +28,13 @@
 
 #include "../support/storage_test_access.hpp"
 #include "app/album_browse_service.hpp"
+#include "app/image_pool_service.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
 #include "app/sleeve_error.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "image/image.hpp"
 #include "json.hpp"
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "sleeve/sleeve_element/sleeve_file.hpp"
@@ -289,6 +292,116 @@ TEST_F(SleeveServiceTests, DeleteTest) {
   ASSERT_TRUE(service->DeleteElement(created.first->element_id_).success_);
 
   EXPECT_EQ(FileIdNamed(*service, L"/", L"File"), 0u);
+}
+
+namespace {
+/// The value of the one-cell query @p sql on the project's connection.
+auto ProjectCount(ProjectService& project, const std::string& sql) -> int64_t {
+  auto guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+  auto lock  = guard.Lock();
+  return duckorm::select_int64(guard.conn_, duckorm::expr::raw(sql)).value();
+}
+
+/// A library file bound to @p image_id that no sync has written: the placeholder of an import.
+auto CreateFileBoundTo(SleeveServiceImpl& service, const file_name_t& name, image_id_t image_id)
+    -> sl_element_id_t {
+  return service.Write_NoSync<sl_element_id_t>([&name, image_id](FileSystem& fs) {
+    auto file       = fs.CreateFileInLibrary(name);
+    file->image_id_ = image_id;
+    return file->element_id_;
+  });
+}
+
+/// A new pool image with no stored row, held pinned as the import holds it.
+auto CreatePoolImage(ImagePoolService& pool, const file_name_t& name)
+    -> ImagePoolManager::PinnedImageHandle {
+  return pool.CreateAndReturnPinned([&name](Image& image) {
+    image.image_path_ = std::filesystem::path(L"C:/photos") / name;
+    image.image_name_ = name;
+  });
+}
+}  // namespace
+
+// #1528: the sync that writes a file row writes the new Image row that it binds, in one
+// transaction.
+TEST_F(SleeveServiceTests, SyncWritesTheNewImageOfAFileWithTheFileRows) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service  = project.GetSleeveService();
+  auto           image    = CreatePoolImage(*project.GetImagePoolService(), L"a.ARW");
+  const auto     image_id = image.Get()->image_id_;
+  const auto     file_id  = CreateFileBoundTo(*service, L"a.ARW", image_id);
+
+  ASSERT_TRUE(service->Sync().success_);
+
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM Image WHERE id={}", image_id)),
+            1);
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM FileImage WHERE file_id={} "
+                                              "AND image_id={}",
+                                              file_id, image_id)),
+            1);
+  EXPECT_EQ(image.Get()->GetSyncState(), ImageSyncState::SYNCED);
+}
+
+// #1528: when the Image row cannot be written, the sync writes no file row either.
+TEST_F(SleeveServiceTests, FailedImageWriteOfASyncWritesNoFileRow) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service  = project.GetSleeveService();
+  auto           image    = CreatePoolImage(*project.GetImagePoolService(), L"a.ARW");
+  const auto     image_id = image.Get()->image_id_;
+  // A stored row with the id of the new image makes its insert fail.
+  project.GetStorage()->GetImageStore().AddImage(
+      std::make_shared<Image>(image_id, L"C:/photos/other.ARW", ImageType::ARW));
+  const auto file_id = CreateFileBoundTo(*service, L"a.ARW", image_id);
+
+  EXPECT_FALSE(service->Sync().success_);
+
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM Element WHERE id={}", file_id)),
+            0);
+  EXPECT_EQ(ProjectCount(project,
+                         std::format("SELECT count(*) FROM FileImage WHERE file_id={}", file_id)),
+            0);
+  // The failed sync restored the committed tree, which has no such file.
+  EXPECT_EQ(FileIdNamed(*service, L"/", L"a.ARW"), 0u);
+  EXPECT_EQ(image.Get()->GetSyncState(), ImageSyncState::UNSYNCED);
+  // The next sync has nothing of the failed one left to write.
+  EXPECT_TRUE(service->Sync().success_);
+}
+
+// #1528: a file removal removes the Image that only the removed files bind, in the same
+// transaction; an Image that another file binds stays, also through the image pool.
+TEST_F(SleeveServiceTests, FileRemovalRemovesOnlyTheImagesThatNoOtherFileBinds) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service      = project.GetSleeveService();
+  auto           pool         = project.GetImagePoolService();
+  auto           shared_image = CreatePoolImage(*pool, L"a.ARW");
+  auto           own_image    = CreatePoolImage(*pool, L"b.ARW");
+  const auto     shared_id    = shared_image.Get()->image_id_;
+  const auto     own_id       = own_image.Get()->image_id_;
+  const auto     a            = CreateFileBoundTo(*service, L"a.ARW", shared_id);
+  const auto     b            = CreateFileBoundTo(*service, L"b.ARW", own_id);
+  const auto     copy         = CreateFileBoundTo(*service, L"a copy.ARW", shared_id);
+  ASSERT_TRUE(service->Sync().success_);
+  const auto image_rows = [&project](image_id_t id) {
+    return ProjectCount(project, std::format("SELECT count(*) FROM Image WHERE id={}", id));
+  };
+  ASSERT_EQ(image_rows(shared_id), 1);
+  ASSERT_EQ(image_rows(own_id), 1);
+
+  const std::array<sl_element_id_t, 2> removed{a, b};
+  ASSERT_TRUE(service->DeleteFilesEverywhere(removed).second.success_);
+
+  EXPECT_EQ(image_rows(own_id), 0);
+  EXPECT_EQ(image_rows(shared_id), 1);
+
+  // The delete batch of the library then removes the images of the deleted files from the pool.
+  const std::array<image_id_t, 2> image_ids{shared_id, own_id};
+  pool->RemoveBatch(image_ids);
+  EXPECT_TRUE(pool->SyncWithStorage().failed_images_.empty());
+  EXPECT_EQ(image_rows(shared_id), 1);
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM FileImage WHERE file_id={} "
+                                              "AND image_id={}",
+                                              copy, shared_id)),
+            1);
 }
 
 TEST_F(SleeveServiceTests, CopyTest) {

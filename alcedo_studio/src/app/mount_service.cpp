@@ -787,6 +787,8 @@ auto MountService::RemoveMissingPhotos(mount_id_t                  mount_id,
   if (remove_edit_data) {
     remove_edit_data(removal.element_ids);
   }
+  // The file removal above removed the Image rows that only these files bound (#1528); this
+  // drops the images from the pool.
   std::vector<image_id_t> image_ids;
   std::copy_if(removal.image_ids.begin(), removal.image_ids.end(), std::back_inserter(image_ids),
                [](image_id_t image_id) { return image_id != 0; });

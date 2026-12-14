@@ -173,6 +173,11 @@ Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
 - `StorageSession` is one connection held under the database lock, with the commit graph store
   and the mask asset store on it. Keep a session only for one operation: other threads wait for
   the database lock while it lives. Keep no reference to its stores after it ends.
+- A write that changes rows of more than one store in one transaction is a `StorageSession`
+  operation on the session connection, for example `InsertImageRoots` and `WriteLibrarySync`.
+  `SleeveServiceImpl` writes each sync with `WriteLibrarySync`: the element rows and the new
+  Image rows that its files bind commit together, and a removed file takes the Image rows that
+  no other file binds.
 - The stores write and read rows through the mappers of `storage/mapper/`, which use
   `storage/mapper/duckorm/`.
 - The library file system (`sleeve/`) has file and folder elements (`SleeveFile`, `SleeveFolder`)

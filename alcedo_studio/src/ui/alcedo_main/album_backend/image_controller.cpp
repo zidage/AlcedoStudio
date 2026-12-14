@@ -1023,6 +1023,8 @@ auto ImageController::MakeDeleteJob(DeleteBatch batch) const
       } catch (...) {
       }
     }
+    // The file removal removed the Image rows that only the deleted files bound, in its
+    // transaction (#1528); this drops the images from the pool.
     if (!cleanup_image_ids.empty() && image_pool) {
       try {
         image_pool->RemoveBatch(cleanup_image_ids);

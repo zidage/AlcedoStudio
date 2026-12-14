@@ -5,6 +5,9 @@
 
 #include <charconv>
 #include <cstdlib>
+#include <initializer_list>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -12,6 +15,7 @@
 #include <vector>
 
 #include "edit/graph/pipeline_document.hpp"
+#include "image/image.hpp"
 #include "storage/store/mount/mount_store.hpp"
 #include "type/mount_records.hpp"
 #include "type/source_file_record.hpp"
@@ -146,11 +150,15 @@ void ClonePipelineForDuplicate(Storage& storage_service, sl_element_id_t source_
 
 }  // namespace
 
-SleeveServiceImpl::SleeveServiceImpl(std::shared_ptr<Storage> storage_service,
+SleeveServiceImpl::SleeveServiceImpl(std::shared_ptr<Storage>          storage_service,
+                                     std::shared_ptr<ImagePoolService> image_pool,
                                      const std::filesystem::path& db_path, sl_element_id_t start_id)
-    : storage_(std::move(storage_service)), db_path_(db_path) {
+    : storage_(std::move(storage_service)), image_pool_(std::move(image_pool)), db_path_(db_path) {
   if (!storage_) {
     throw std::invalid_argument("Storage is null");
+  }
+  if (!image_pool_) {
+    throw std::invalid_argument("ImagePoolService is null");
   }
   fs_ = std::make_unique<FileSystem>(db_path_, *storage_, start_id);
   fs_->InitRoot();
@@ -221,8 +229,29 @@ auto SleeveServiceImpl::SyncLocked() -> SyncResult {
     }
   }
 
+  // The images that the written file rows bind. A new one gets its row in the same transaction,
+  // so no file row refers to an Image row that a failure left unwritten (#1528).
+  std::vector<image_id_t> bound_image_ids;
+  for (const auto* group : {&inserts, &updates}) {
+    for (const auto& element : *group) {
+      if (element->type_ != ElementType::FILE) {
+        continue;
+      }
+      const auto image_id = std::static_pointer_cast<SleeveFile>(element)->image_id_;
+      if (image_id != 0) {
+        bound_image_ids.push_back(image_id);
+      }
+    }
+  }
+
   try {
-    storage_->GetElementStore().WriteSync(inserts, updates, deletes);
+    image_pool_->WriteNewImages(
+        bound_image_ids, [&](std::span<const std::shared_ptr<Image>> new_images) {
+          if (new_images.empty() && inserts.empty() && updates.empty() && deletes.empty()) {
+            return;
+          }
+          storage_->OpenSession().WriteLibrarySync(new_images, inserts, updates, deletes);
+        });
   } catch (const std::exception& error) {
     try {
       fs_->RestoreAfterFailedSync(dirty);

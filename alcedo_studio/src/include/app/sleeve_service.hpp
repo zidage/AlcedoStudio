@@ -16,6 +16,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "app/image_pool_service.hpp"
 #include "app/mount_tree.hpp"
 #include "app/sleeve_error.hpp"
 #include "sleeve/node_storage_handler.hpp"
@@ -75,6 +76,9 @@ inline constexpr const char* kTestCleanFileLimitVariable = "ALCEDO_TEST_SLEEVE_C
 class SleeveServiceImpl final : public SleeveService {
  private:
   std::shared_ptr<Storage> storage_;
+  /// The images that the file elements bind. A sync writes the new Image row of each file it
+  /// writes in the transaction of the file rows (#1528).
+  std::shared_ptr<ImagePoolService> image_pool_;
   std::unique_ptr<FileSystem>     fs_;
   std::filesystem::path           db_path_;
 
@@ -83,14 +87,17 @@ class SleeveServiceImpl final : public SleeveService {
   std::string sync_restore_error_;
 
   /// The sync itself. The caller holds `fs_lock_`: it reads the dirty list of the node cache and
-  /// moves the written elements to the clean list. On SQL failure it restores committed state.
+  /// moves the written elements to the clean list. The element rows and the new Image rows that
+  /// the files bind commit in one transaction (StorageSession::WriteLibrarySync, #1528). On SQL
+  /// failure it restores committed state; the images keep their pool state.
   auto SyncLocked() -> SyncResult;
 
  public:
   SleeveServiceImpl() = delete;
-  SleeveServiceImpl(std::shared_ptr<Storage> storage_service,
-                    const std::filesystem::path&   db_path,
-                    sl_element_id_t                start_id = 0);
+  /// @throws std::invalid_argument when @p storage_service or @p image_pool is null.
+  SleeveServiceImpl(std::shared_ptr<Storage>          storage_service,
+                    std::shared_ptr<ImagePoolService> image_pool,
+                    const std::filesystem::path& db_path, sl_element_id_t start_id = 0);
 
   // Each fs_lock_ scope ends with FileSystem::EvictToLimit (Sleeve Node Cache Plan, SN7), after
   // the result is complete: an element that the result holds stays in the cache, so the caller

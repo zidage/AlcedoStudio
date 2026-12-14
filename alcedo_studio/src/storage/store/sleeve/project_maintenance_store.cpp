@@ -12,7 +12,6 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
-#include "storage/store/image/image_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
 #include "storage/store/sleeve/element_store.hpp"
 #include "storage/store/sleeve/photo_stack_store.hpp"
@@ -239,16 +238,10 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
   }
   duckorm::Transaction         transaction(guard.conn_);
   std::vector<sl_element_id_t> removed;
-  std::vector<image_id_t>      images;
   if (progress) progress(0, removals.size());
   for (const auto& checked : removals) {
     const auto& removal = checked.removal;
-    const auto id = removal.entry_id;
-    images.push_back(static_cast<image_id_t>(
-        duckorm::select_int64(
-            guard.conn_,
-            duckorm::expr::raw(std::format("SELECT image_id FROM FileImage WHERE file_id={}", id)))
-            .value()));
+    const auto  id      = removal.entry_id;
     if (removal.retained_id) {
       ElementStore::MergeFileAlbumMembershipsInTransaction(guard.conn_, id, *removal.retained_id);
     }
@@ -256,8 +249,8 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
     removed.push_back(id);
     if (progress) progress(removed.size(), removals.size());
   }
+  // Removes the Image of each file that no retained file binds, in this transaction.
   ElementStore::RemoveFilesInTransaction(guard.conn_, removed);
-  ImageStore::RemoveUnreferencedImagesInTransaction(guard.conn_, images);
   transaction.commit();
   return removed;
 }
