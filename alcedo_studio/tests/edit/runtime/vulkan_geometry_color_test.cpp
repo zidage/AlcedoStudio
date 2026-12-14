@@ -29,7 +29,9 @@
 #include "aces2_ocio_reference.hpp"
 #include "dng_profile_test_support.hpp"
 #include "edit/geometry/render_geometry_resolver.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/graph/develop_node_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/input/raw_input_loader.hpp"
 #include "edit/runtime/display_to_ap1_math.h"
@@ -44,6 +46,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 #include "image/raster_color_description.hpp"
+#include "json.hpp"
 #include "raster_render_test_support.hpp"
 #include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
@@ -373,6 +376,65 @@ TEST_F(VulkanGeometryColorTest, GeometryWithoutResampleAliasesTheSensorImage) {
   device.WaitIdle();
   EXPECT_EQ(DownloadImage(device, plan.geometry_output),
             DownloadImage(device, plan.sensor_linear_output));
+}
+
+TEST_F(VulkanGeometryColorTest, SavedThreeByTwoCropPreservesPreviewAndFramesExport) {
+  constexpr auto kSavedPreset = "ratio_1_5_1_native_vistavision";
+  for (const bool portrait : {false, true}) {
+    SCOPED_TRACE(portrait ? "portrait" : "landscape");
+    const Extent2D source_extent = portrait ? Extent2D{64, 72} : Extent2D{72, 64};
+    const Extent2D export_extent = portrait ? Extent2D{48, 72} : Extent2D{72, 48};
+
+    auto           saved         = CreateDefaultPipelineDocument().ToJson();
+    saved["geometry"]            = {
+        {"crop_rect", portrait ? nlohmann::json::array({0.0625F, 0.0F, 0.75F, 1.0F})
+                               : nlohmann::json::array({0.0F, 0.0625F, 1.0F, 0.75F})},
+        {"aspect_preset", kSavedPreset},
+        {"aspect_ratio", nlohmann::json::array({1.5F, 1.0F})},
+    };
+    auto document = PipelineDocument::FromJson(saved);
+    gpu_dag_test::EnsureTestCameraProfile(document);
+    ASSERT_EQ(document.Geometry().AspectPreset(), kSavedPreset);
+    EXPECT_EQ(document.Geometry().AspectRatio(), (CropAspectRatio{1.5F, 1.0F}));
+
+    const int  width  = static_cast<int>(source_extent.width);
+    const int  height = static_cast<int>(source_extent.height);
+    const auto input  = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
+                                                      gpu_dag_test::FullSensor(width, height));
+    const auto source = MakeGeometrySource(width, height);
+
+    RenderRequest preview_request;
+    preview_request.document_geometry = DocumentGeometryUse::RotatedUncroppedSource;
+    const auto preview = GraphCompiler::Compile(document, input.CompileSource(), preview_request);
+    ASSERT_EQ(preview.geometry.render_extent, source_extent);
+    EXPECT_FALSE(preview.encode_geometry_resample);
+    const auto preview_pixels = RenderGeometry(preview, input, document, source);
+    ASSERT_EQ(preview_pixels.size(), static_cast<std::size_t>(width) * height * 4);
+    ExpectFinite("uncropped geometry preview", preview_pixels);
+    ExpectInRange("uncropped geometry preview", preview_pixels, 0.0F, 1.0F);
+
+    RenderRequest export_request;
+    export_request.resolution.quality = RenderQuality::Export;
+    const auto output = GraphCompiler::Compile(document, input.CompileSource(), export_request);
+    ASSERT_EQ(output.geometry.render_extent, export_extent);
+    ASSERT_TRUE(output.encode_geometry_resample);
+    const auto export_pixels = RenderGeometry(output, input, document, source);
+    ASSERT_EQ(export_pixels.size(), 72U * 48U * 4U);
+    ExpectFinite("cropped export", export_pixels);
+    ExpectInRange("cropped export", export_pixels, 0.0F, 1.0F);
+
+    // Red increases along x and green along y. The crop moves both ends of one axis inward.
+    const std::size_t cropped_axis = portrait ? 0 : 1;
+    const std::size_t full_axis    = 1 - cropped_axis;
+    const auto        preview_last = preview_pixels.size() - 4;
+    const auto        export_last  = export_pixels.size() - 4;
+    EXPECT_GT(export_pixels[cropped_axis], preview_pixels[cropped_axis]);
+    EXPECT_LT(export_pixels[export_last + cropped_axis],
+              preview_pixels[preview_last + cropped_axis]);
+    EXPECT_NEAR(export_pixels[full_axis], preview_pixels[full_axis], 1.0e-5F);
+    EXPECT_NEAR(export_pixels[export_last + full_axis], preview_pixels[preview_last + full_axis],
+                1.0e-5F);
+  }
 }
 
 TEST_F(VulkanGeometryColorTest, CameraColorWithADcpProfileMatchesTheScalarProfile) {
