@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -82,9 +81,10 @@ struct PassEncoder<VulkanBackend, GpuPassKind::PrimaryColorGrade> {
   static auto Encode(VulkanRenderDevice& device, const ExecutionPlan& plan,
                      const PreparedRawInput& prepared, const PipelineDocument& document,
                      const CompiledGradeNode& compiled_grade, const FrameSceneBinding& scene,
-                     CurveInputHistogramRecord* histogram = nullptr) -> FrameSceneBinding {
+                     CurveInputHistogramRecord* histogram    = nullptr,
+                     PipelinePointSampleRecord* point_sample = nullptr) -> FrameSceneBinding {
     return ExecuteVulkanPrimaryGrade(device, plan, prepared, document, compiled_grade, scene,
-                                     histogram)
+                                     histogram, point_sample)
         .output_binding;
   }
 };

@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_DISPLAY_TO_AP1_MATH_H
 #define ALCEDO_DISPLAY_TO_AP1_MATH_H
 
@@ -40,11 +39,7 @@
 #else
 #include <cmath>
 #define D2A_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define D2A_INLINE static __host__ __device__ inline
-#else
 #define D2A_INLINE static inline
-#endif
 #define D2A_POW powf
 #endif
 

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_curve_histogram_controller_test.cpp
 /// @brief Tone Curve TC3 (issue #888): the QML-facing owner of the curve input histogram.
@@ -149,7 +148,7 @@ TEST_F(EditorCurveHistogramControllerTest, CurveInputMapGoesWithTheHistogram) {
   EXPECT_EQ(controller_.input_map(), map);
   EXPECT_EQ(changed.count(), 1);
 
-  // A backend without a map (CUDA, OpenCL) gives none; an invalid map is not kept.
+  // A result without a map gives none; an invalid map is not kept.
   Publish(MakeResult(7, 3));
   EXPECT_EQ(controller_.input_map(), nullptr);
   auto broken = std::make_shared<CurveInputMap>(*map);

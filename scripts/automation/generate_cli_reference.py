@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Writes the generated parts of the alcedo-cli command reference.
 
 The command schemas (`session.describe`) and the editor field catalog (`editor.catalog`) are

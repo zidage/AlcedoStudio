@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The one translation unit with the implementation of the VulkanMemoryAllocator library.
 // volk.h defines VK_NO_PROTOTYPES, so VMA uses no static Vulkan function. VulkanContext gives VMA

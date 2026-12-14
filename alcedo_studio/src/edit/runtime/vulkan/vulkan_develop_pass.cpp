@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #ifdef HAVE_VULKAN
 
@@ -78,8 +77,8 @@ void                  CompleteStage(VulkanRenderDevice& device, std::size_t scra
 
 /// The output image of the input stage, acquired at its first use. The image is as large as four
 /// planes of the photo and only the last step of the stage writes it, so a stage acquires it
-/// after its largest scratch is gone (#1271: the RCD planes of a 100 MP photo and the output
-/// together do not fit an 8 GB GPU).
+/// after its largest scratch is gone (#1271: the demosaic planes of a 100 MP photo and the output
+/// together did not fit an 8 GB GPU).
 class StageOutput {
  public:
   StageOutput(VulkanRenderWorkspace& workspace, GraphValueId id, std::uint32_t width,
@@ -184,9 +183,8 @@ auto RequireSupportedInput(VulkanRenderDevice& device, const ExecutionPlan& plan
   if (input.pixels.stride_bytes != width * sizeof(std::uint16_t)) {
     throw Fail("CFA plane must be tightly packed");
   }
-  const auto method = ResolveDevelopDemosaicMethod(
-      develop->Params().Params(), input.cfa_pattern.kind, input.downsample_passes,
-      DevelopDemosaicSupportOf<VulkanBackend>());
+  const auto method = ResolveDevelopDemosaicMethod(develop->Params().Params(),
+                                                   input.cfa_pattern.kind, input.downsample_passes);
   if (method != RawDemosaicMethod::NeuralEngine) {
     return std::nullopt;
   }
@@ -369,8 +367,8 @@ void EncodeBayerLmmse(VulkanRenderDevice& device, const PreparedRawInput& input,
                                             width, height, input.sensor.orientation_flip);
 }
 
-/// CFA input: the method @p method of a Bayer CFA (RCD for Legacy, or LMMSE), the X-Trans
-/// interpolation of VK4, or the Neural Engine demosaic when @p neural_module is set.
+/// CFA input: the LMMSE demosaic of a Bayer CFA, the Neural Engine demosaic when @p neural_module
+/// is set, or the X-Trans interpolation of VK4 (the method Legacy of an X-Trans CFA).
 void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, bool hlr,
                     StageOutput& output, RawDemosaicMethod method,
                     const std::optional<NeuralRequest>& neural,
@@ -378,6 +376,11 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   if (method == RawDemosaicMethod::Lmmse) {
     EncodeBayerLmmse(device, input, hlr, output);
     return;
+  }
+  const bool run_neural = neural.has_value() && neural_module != nullptr;
+  if (!run_neural && input.cfa_pattern.kind != RawCfaKind::XTrans6x6) {
+    throw Fail("a Bayer CFA has no demosaic for the method " +
+               std::string(RawDemosaicMethodToString(method)));
   }
   auto&      backend     = device.Workspace().Device();
   auto&      context     = device.CommandContext();
@@ -407,7 +410,7 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
   }
   cfa.Reset();
 
-  if (neural.has_value() && neural_module != nullptr) {
+  if (run_neural) {
     diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::Tiled);
     diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
     EncodeNeural(device, input, hlr, *neural, *neural_module, linear, output);
@@ -416,57 +419,27 @@ void EncodeCfaInput(VulkanRenderDevice& device, const PreparedRawInput& input, b
 
   diag::PreviewPerformance::NoteDevelopLayout(diag::PreviewDevelopLayout::FullFrame);
   diag::PreviewSubStageInterval demosaic(diag::PreviewSubStageKind::Demosaic);
-  const RectI                   crop = CropOrFull(input, width, height);
-  if (input.cfa_pattern.kind == RawCfaKind::XTrans6x6) {
-    auto green = backend.CreateBuffer(plane_bytes);
-    auto rgba  = backend.CreateBuffer(plane_bytes * 4);
-    vulkan::raw::EncodeXTrans(backend, context, {&linear, 0}, {&green, 0}, {&rgba, 0},
-                              {&parameters, static_cast<std::uint32_t>(xtrans_parameter_offset)},
-                              input.cfa_pattern.xtrans_pattern, width, height,
-                              input.downsample_passes == 0 ? 3 : 1);
-    linear.Reset();
-    green.Reset();
-    CompleteStage(device, plane_bytes * 2);
-    auto& decoded = output.Texture();
-    if (hlr) {
-      auto highlight = CreateHighlightScratch(backend, crop);
-      vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, decoded,
-                                              {&highlight, 0}, input.linearization.cam_mul, crop,
-                                              width, height, input.sensor.orientation_flip);
-      return;
-    }
-    vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&rgba, 0}, decoded, crop, width,
-                                                 height, input.linearization.cam_mul,
-                                                 input.sensor.orientation_flip);
-    return;
-  }
-
-  auto r  = backend.CreateBuffer(plane_bytes);
-  auto g  = backend.CreateBuffer(plane_bytes);
-  auto b  = backend.CreateBuffer(plane_bytes);
-  auto vh = backend.CreateBuffer(plane_bytes);
-  auto pq = backend.CreateBuffer(plane_bytes);
-  vulkan::raw::EncodeBayerRcd(
-      backend, context, {&linear, 0},
-      vulkan::raw::RcdPlanes{
-          .r = {&r, 0}, .g = {&g, 0}, .b = {&b, 0}, .vh = {&vh, 0}, .pq = {&pq, 0}},
-      input.cfa_pattern.bayer_pattern, width, height);
+  const RectI                   crop  = CropOrFull(input, width, height);
+  auto                          green = backend.CreateBuffer(plane_bytes);
+  auto                          rgba  = backend.CreateBuffer(plane_bytes * 4);
+  vulkan::raw::EncodeXTrans(backend, context, {&linear, 0}, {&green, 0}, {&rgba, 0},
+                            {&parameters, static_cast<std::uint32_t>(xtrans_parameter_offset)},
+                            input.cfa_pattern.xtrans_pattern, width, height,
+                            input.downsample_passes == 0 ? 3 : 1);
   linear.Reset();
-  vh.Reset();
-  pq.Reset();
-  // The linear plane and the two direction planes go before the output image comes.
-  CompleteStage(device, plane_bytes * 3);
+  green.Reset();
+  CompleteStage(device, plane_bytes * 2);
   auto& decoded = output.Texture();
   if (hlr) {
     auto highlight = CreateHighlightScratch(backend, crop);
-    vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded,
-                                              {&highlight, 0}, input.linearization.cam_mul, crop,
-                                              width, height, input.sensor.orientation_flip);
+    vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, decoded, {&highlight, 0},
+                                            input.linearization.cam_mul, crop, width, height,
+                                            input.sensor.orientation_flip);
     return;
   }
-  vulkan::raw::EncodePackPlanesCropInverseOrient(
-      backend, context, {&r, 0}, {&g, 0}, {&b, 0}, decoded, crop, width, height,
-      input.linearization.cam_mul, input.sensor.orientation_flip);
+  vulkan::raw::EncodeCopyRgbaCropInverseOrient(backend, context, {&rgba, 0}, decoded, crop, width,
+                                               height, input.linearization.cam_mul,
+                                               input.sensor.orientation_flip);
 }
 
 /// `GpuPassKind::Lens`: the lens calibration of `develop.sensor_linear` in place, recorded into the
@@ -554,8 +527,7 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
     EncodeRgbInput(device, input, hlr, output);
   } else {
     const auto method =
-        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes,
-                                     DevelopDemosaicSupportOf<VulkanBackend>());
+        ResolveDevelopDemosaicMethod(flags, input.cfa_pattern.kind, input.downsample_passes);
     EncodeCfaInput(device, input, hlr, output, method, neural, neural_module);
   }
   if (input.dng_warp_rectilinear.has_value() || plan.Contains(GpuPassKind::Lens)) {

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "utils/diagnostics/error_record.hpp"
 
@@ -31,8 +30,6 @@ constexpr std::array kCategoryRows{
                 true},
     CategoryRow{ErrorCategory::OutOfHostMemory, "out_of_host_memory", ErrorScope::Function, true},
     CategoryRow{ErrorCategory::GpuCallFailed, "gpu_call_failed", ErrorScope::Function, false},
-    CategoryRow{ErrorCategory::PreviousSessionCrashed, "previous_session_crashed",
-                ErrorScope::Backend, false},
     CategoryRow{ErrorCategory::StartCheckFailed, "start_check_failed", ErrorScope::Backend, false},
     CategoryRow{ErrorCategory::AiDenoiseModelNotInstalled, "ai_denoise_model_not_installed",
                 ErrorScope::Function, false},
@@ -202,8 +199,8 @@ auto ErrorActionToken(ErrorAction action) -> std::string_view {
   switch (action) {
     case ErrorAction::Retry:
       return "retry";
-    case ErrorAction::UseOtherBackend:
-      return "use_other_backend";
+    case ErrorAction::Quit:
+      return "quit";
     case ErrorAction::CopyDetails:
       return "copy_details";
   }
@@ -221,7 +218,7 @@ auto MakeErrorRecord(ErrorCategory category, std::string detail) -> ErrorRecord 
     record.actions.push_back(ErrorAction::Retry);
   }
   if (row.scope == ErrorScope::Backend) {
-    record.actions.push_back(ErrorAction::UseOtherBackend);
+    record.actions.push_back(ErrorAction::Quit);
   }
   record.actions.push_back(ErrorAction::CopyDetails);
   return record;
@@ -263,7 +260,7 @@ auto ErrorRecordFromMessage(std::string_view message, ErrorScope unclassified_sc
       // The smallest render failed after the cache release: the backend renders no photo (#1301).
       record.scope          = ErrorScope::Backend;
       record.retry_possible = false;
-      record.actions        = {ErrorAction::UseOtherBackend, ErrorAction::CopyDetails};
+      record.actions        = {ErrorAction::Quit, ErrorAction::CopyDetails};
     }
     return record;
   }
@@ -300,11 +297,6 @@ auto ErrorRecordForBackendStartFailure(std::string_view error) -> ErrorRecord {
     category = ErrorCategory::DeviceCreateFailed;
   }
   return MakeErrorRecord(category, std::string(error));
-}
-
-auto IsStartFallbackCategory(ErrorCategory category) -> bool {
-  return category == ErrorCategory::StartCheckFailed ||
-         category == ErrorCategory::PreviousSessionCrashed;
 }
 
 auto ErrorDisplayPositionForScope(ErrorScope scope) -> ErrorDisplayPosition {

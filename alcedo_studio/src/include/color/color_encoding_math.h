@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_COLOR_ENCODING_MATH_H
 #define ALCEDO_COLOR_ENCODING_MATH_H
 
@@ -68,11 +67,7 @@
 #define CE_SQRT   sqrt
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define CE_INLINE static __host__ __device__ inline
-#else
 #define CE_INLINE static inline
-#endif
 #define CE_POW  powf
 #define CE_EXP  expf
 #define CE_EXP2 exp2f

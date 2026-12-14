@@ -367,22 +367,6 @@ gtest_discover_tests(AdjustmentTransferCatalogTest
     PROPERTIES LABELS "ci_core_flow;edit;history")
 alcedo_register_test_target(AdjustmentTransferCatalogTest app ci_core)
 
-# Geometry overlay preview: crop disable + bilinear GPU resize path that the
-# unified scheduler runs when the Geometry panel owns the source-frame overlay. The test calls the
-# CUDA geometry helper only, so it exists only in CUDA builds.
-if(ALCEDO_CUDA_ENABLED)
-  add_executable(EditorGeometryOverlayPipelineTest
-      ${ALCEDO_TEST_ROOT}/app/editor_geometry_overlay_pipeline_test.cpp)
-  target_include_directories(EditorGeometryOverlayPipelineTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
-  target_link_libraries(EditorGeometryOverlayPipelineTest
-      PRIVATE GTest::gtest_main EditorAdjustmentPipeline EditRuntimeLens EditPipeline JSON ThreadPool
-              ${ALCEDO_TEST_OPENCV_MIN_DEPS})
-  gtest_discover_tests(EditorGeometryOverlayPipelineTest
-      TEST_PREFIX "EditorGeometryOverlayPipelineTest."
-      PROPERTIES LABELS "app;geometry;gpu")
-  alcedo_register_test_target(EditorGeometryOverlayPipelineTest app)
-endif()
-
 # Sleeve operations of the mount scan (mounted_folder_plan.md, MF4): the tree of a mount through
 # SleeveServiceImpl and a real project database.
 add_executable(MountTreeTest ${ALCEDO_TEST_ROOT}/app/mount_tree_test.cpp)
@@ -500,16 +484,14 @@ gtest_discover_tests(PipelineDcpProfileBindingTest TEST_PREFIX "PipelineDcpProfi
 alcedo_copy_duckdb_fts_extension(PipelineDcpProfileBindingTest)
 alcedo_register_test_target(PipelineDcpProfileBindingTest app ci_core)
 
-if(ALCEDO_CUDA_ENABLED)
-  qt_add_executable(ImportPipelineDocumentTest
-    ${ALCEDO_TEST_ROOT}/app/import_pipeline_document_test.cpp)
-  target_include_directories(ImportPipelineDocumentTest PRIVATE ${ALCEDO_INCLUDE_DIR})
-  target_link_libraries(ImportPipelineDocumentTest PRIVATE
-    ImportService ProjectService PipelineMgmtService GTest::gtest_main)
-  gtest_discover_tests(ImportPipelineDocumentTest TEST_PREFIX "ImportPipelineDocumentTest."
-    PROPERTIES LABELS "gpu;app;import;pipeline")
-  alcedo_register_test_target(ImportPipelineDocumentTest app)
-endif()
+qt_add_executable(ImportPipelineDocumentTest
+  ${ALCEDO_TEST_ROOT}/app/import_pipeline_document_test.cpp)
+target_include_directories(ImportPipelineDocumentTest PRIVATE ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(ImportPipelineDocumentTest PRIVATE
+  ImportService ProjectService PipelineMgmtService GTest::gtest_main)
+gtest_discover_tests(ImportPipelineDocumentTest TEST_PREFIX "ImportPipelineDocumentTest."
+  PROPERTIES LABELS "gpu;app;import;pipeline")
+alcedo_register_test_target(ImportPipelineDocumentTest app)
 
 add_executable(SleeveServiceTest ${ALCEDO_TEST_ROOT}/app/sleeve_service_test.cpp)
 target_include_directories(SleeveServiceTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})

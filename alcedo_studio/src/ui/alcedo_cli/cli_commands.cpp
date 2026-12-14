@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "cli_commands.hpp"
 
@@ -73,7 +72,6 @@ Commands:
                                   print one JSON line per request.
   schema                          Print the command schemas.
   session start --headless (--project <path> | --create <folder>,<name>)
-        [--editor-backend vulkan|opencl|cuda|metal] [--batch-backend vulkan]
         [--viewport <w>x<h>] [--settings-dir <dir>] [--log-file <path>] [--host-binary <path>]
         [--mount-watcher on|off]
                                   Start a headless session and wait until it answers.
@@ -530,9 +528,7 @@ auto ParseStartOptions(const QStringList& words, QStringList* host_arguments, QS
       *host_arguments << word << QFileInfo(value.left(comma)).absoluteFilePath()
                       << value.mid(comma + 1);
       project = true;
-    } else if (word == QStringLiteral("--editor-backend") ||
-               word == QStringLiteral("--batch-backend") || word == QStringLiteral("--viewport") ||
-               word == QStringLiteral("--mount-watcher")) {
+    } else if (word == QStringLiteral("--viewport") || word == QStringLiteral("--mount-watcher")) {
       if (!take_value(&value)) return false;
       *host_arguments << word << value;
     } else if (word == QStringLiteral("--settings-dir")) {

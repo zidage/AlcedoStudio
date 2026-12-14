@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The point stages of the Vulkan film print (plan #1036, phase VK13): the float32 form of
 // include/edit/runtime/film/film_print_math.h for FP1, FP4, FP5, and FP6 (the print, the light

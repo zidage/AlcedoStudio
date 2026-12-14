@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // SQL meaning of "edited" and "edit time" for library reads. Used by ElementStore and the album
 // query SQL only. Every read that asks whether a photo is edited uses these fragments, so the

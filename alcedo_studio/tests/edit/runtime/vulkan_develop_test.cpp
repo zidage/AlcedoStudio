@@ -1,13 +1,11 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
-// The Develop pass of the Vulkan backend against the Develop pass of a reference backend on the
-// same GPU (#1036, phase VK6, decision B9). The reference backend is OpenCL when the build has
-// OpenCL (Windows), else Metal (macOS, where the build has no OpenCL). Both sides run the product
-// functions on the same prepared input and compare `develop.sensor_linear`. With highlight
-// reconstruction the Vulkan Develop has the method of #1275, which the reference backends do not
-// have: those cases compare the Develop with the chain of the Vulkan encode functions.
+// The Develop pass of the Vulkan backend (#1036, phase VK6): `develop.sensor_linear` of real RAW
+// files and of synthetic inputs has the output size and finite values; the Develop with highlight
+// reconstruction and the LMMSE Develop (each Bayer method value, full and reduced resolution,
+// #1442) equal the chain of the Vulkan encode functions bit for bit; the lens stage changes the
+// image; the recording, scratch, and failure rules of the pass.
 
 #include <gtest/gtest.h>
 
@@ -44,14 +42,13 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
-#include "vulkan/vulkan_context.hpp"
-#include "vulkan_reference_backend_support.hpp"
+#include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
 namespace alcedo {
 namespace {
 
-using namespace vulkan_reference;
+using namespace vulkan_pass_test;
 
 constexpr const char* kClippedBayerRaw = "raw/street/_DSC0155.NEF";
 constexpr const char* kXTransRaw       = "raw/xtrans_edge/DSCF0019.RAF";
@@ -59,10 +56,13 @@ constexpr const char* kLinearDng       = "raw/linear_dng/mfzoty.dng";
 constexpr const char* kWarpDng =
     "tag @ryanbreitkreutz - free raws from @signatureeditsco - DSC06683.dng";
 
-/// The full-size prepared input of @p path, decoded one time for the run. Null when it is absent.
-auto LoadEncoded(const std::filesystem::path& path) -> std::shared_ptr<const PreparedRawInput> {
+/// The prepared input of @p path at @p decode_res, decoded one time for the run. Null when it is
+/// absent.
+auto LoadEncoded(const std::filesystem::path& path, DecodeRes decode_res = DecodeRes::FULL)
+    -> std::shared_ptr<const PreparedRawInput> {
   static std::map<std::string, std::shared_ptr<const PreparedRawInput>> cache;
-  if (const auto it = cache.find(path.string()); it != cache.end()) {
+  const auto key = path.string() + "@" + std::to_string(static_cast<int>(decode_res));
+  if (const auto it = cache.find(key); it != cache.end()) {
     return it->second;
   }
   std::ifstream file(path, std::ios::binary);
@@ -74,12 +74,12 @@ auto LoadEncoded(const std::filesystem::path& path) -> std::shared_ptr<const Pre
   std::vector<std::byte>  bytes(chars.size());
   std::memcpy(bytes.data(), chars.data(), chars.size());
   auto input = std::make_shared<const PreparedRawInput>(
-      RawInputLoader::LoadEncoded(std::span<const std::byte>(bytes), DecodeRes::FULL));
-  cache[path.string()] = input;
+      RawInputLoader::LoadEncoded(std::span<const std::byte>(bytes), decode_res));
+  cache[key] = input;
   return input;
 }
 
-auto MakeDocument(bool highlights_reconstruct, const char* demosaic_method = "legacy")
+auto MakeDocument(bool highlights_reconstruct, const char* demosaic_method = "default")
     -> PipelineDocument {
   auto document                  = CreateDefaultPipelineDocument();
   auto payload                   = document.Develop()->Params().Params();
@@ -89,17 +89,14 @@ auto MakeDocument(bool highlights_reconstruct, const char* demosaic_method = "le
   return document;
 }
 
-/// One Develop on a new render device of @p Device; returns `develop.sensor_linear`.
-template <class Device, class Execute>
-auto RenderDevelop(const PipelineDocument& document, const PreparedRawInput& input, Execute execute)
-    -> std::vector<float> {
-  const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
-  Device     device;
-  device.BeginRender();
-  execute(device, plan, input, document);
-  device.EndRender();
-  device.WaitIdle();
-  return DownloadImage(device, plan.sensor_linear_output);
+/// The method of the tests of @p input: `legacy` (the X-Trans interpolation) for an X-Trans CFA,
+/// whose default is Neural Engine (vulkan_neural_develop_test.cpp); `default` (LMMSE for Bayer)
+/// for each other input.
+auto MethodOf(const PreparedRawInput& input) -> const char* {
+  return input.cfa_pattern.kind == RawCfaKind::XTrans6x6 &&
+                 input.input_kind == RawInputKind::BayerRaw
+             ? "legacy"
+             : "default";
 }
 
 /// The width of `develop.sensor_linear` of @p input.
@@ -109,91 +106,60 @@ auto DevelopWidth(const PreparedRawInput& input) -> std::uint32_t {
       .source.develop_output_extent.width;
 }
 
-auto RenderVulkan(const PipelineDocument& document, const PreparedRawInput& input)
-    -> std::vector<float> {
-  return RenderDevelop<VulkanRenderDevice>(document, input, ExecuteVulkanDevelop);
+/// The extent of `develop.sensor_linear` of @p input with @p document.
+auto DevelopExtent(const PipelineDocument& document, const PreparedRawInput& input) -> Extent2D {
+  return GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{})
+      .source.develop_output_extent;
 }
 
-auto RenderReference(const PipelineDocument& document, const PreparedRawInput& input)
+/// One Develop on a new Vulkan render device; returns `develop.sensor_linear`.
+auto RenderVulkan(const PipelineDocument& document, const PreparedRawInput& input)
     -> std::vector<float> {
-  return RenderDevelop<ReferenceRenderDevice>(document, input, ExecuteReferenceDevelop);
+  const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
+  VulkanRenderDevice device;
+  device.BeginRender();
+  ExecuteVulkanDevelop(device, plan, input, document);
+  device.EndRender();
+  device.WaitIdle();
+  return DownloadImage(device, plan.sensor_linear_output);
 }
 
 class VulkanDevelopTest : public vulkan_workspace_test::VulkanWorkspaceFixture {
  protected:
-  void SetUp() override {
-    VulkanWorkspaceFixture::SetUp();
-    const std::string reason = PrepareReferenceBackend();
-    ASSERT_TRUE(reason.empty()) << reason;
-  }
-
   static auto RequireSample(const char* relative) -> std::shared_ptr<const PreparedRawInput> {
     auto input = LoadEncoded(std::filesystem::path(TEST_IMG_PATH) / relative);
     EXPECT_NE(input, nullptr) << "test image is missing: " << relative;
     return input;
   }
 
-  /// The Develop of @p input without highlight reconstruction on both backends.
-  static void ExpectDevelopEqualsTheReferenceBackend(const std::string&      label,
-                                                     const PreparedRawInput& input,
-                                                     const Tolerance&        tolerance) {
-    const auto document = MakeDocument(false);
-    ExpectEqualToReference(label, RenderReference(document, input), RenderVulkan(document, input),
-                           DevelopWidth(input), tolerance);
+  /// The Develop of @p input without highlight reconstruction: the output size, finite values.
+  static void ExpectDevelopGivesFiniteValues(const std::string&      label,
+                                             const PreparedRawInput& input) {
+    const auto document = MakeDocument(false, MethodOf(input));
+    const auto extent   = DevelopExtent(document, input);
+    ExpectFiniteImage(label, RenderVulkan(document, input), extent.width, extent.height);
   }
 };
 
-// The tolerances of the measurement of this phase (plan, VK6 completion record).
-/// The demosaic and highlight cases where the two backends round the RCD steps differently: the
-/// bound is the root mean square; the largest value only catches a gross error.
-constexpr Tolerance kRoundingDemosaicTolerance = {0.5, 0.5, 0, 2.5e-4};
-
-/// The tolerance of the demosaic and highlight cases on the GPU of the Vulkan context.
-auto                DemosaicTolerance() -> Tolerance {
-#if defined(HAVE_OPENCL)
-  // Intel Iris Xe: on a clipped Bayer RAW the red and blue RCD steps of the Intel Vulkan and
-  // OpenCL drivers differ by up to 0.058 at about 2600 of 24 million texels (rms 1.4e-5; 1.2e-4
-  // with the highlight reconstruction, which spreads them). Accepted by the user 2026-11-27
-  // (#1213). Other GPUs: the RCD tolerance of VK4 against OpenCL (B9).
-  constexpr std::uint32_t kIntelVendorId = 0x8086;
-  if (vulkan::VulkanContext::Instance().Capabilities().vendor_id == kIntelVendorId) {
-    return kRoundingDemosaicTolerance;
-  }
-  return Uniform(1.0e-4);
-#else
-  // Metal: the Metal RAW kernels have fast math and contract products into FMAs, the OpenCL and
-  // Vulkan kernels do not: on the Apple M4 the RCD and X-Trans results of Metal differ from Vulkan
-  // by up to 0.47 (rms 1.3e-4) at a few edges of the image. With Metal built without fast math and
-  // contraction, the two were equal bit for bit (VK6 record).
-  return kRoundingDemosaicTolerance;
-#endif
-}
-constexpr Tolerance kDevelopTolerance = Uniform(1.0e-4);
-constexpr Tolerance kLensTolerance    = Uniform(5.0e-4);
-/// 1e-5 inside (the DNG warp tolerance of VK5); 8 ulp of a coordinate below 16384 in the border
-/// band, where the bilinear footprint reaches outside the source and a value difference is the
-/// position difference (VK5 record).
-constexpr Tolerance kWarpTolerance    = {1.0e-5, 8.0 * 0x1p-10, 16};
-
-TEST_F(VulkanDevelopTest, BayerRawEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, BayerRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kClippedBayerRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::Bayer2x2);
-  ExpectDevelopEqualsTheReferenceBackend("Bayer NEF", *input, DemosaicTolerance());
+  ExpectDevelopGivesFiniteValues("Bayer NEF", *input);
 }
 
-TEST_F(VulkanDevelopTest, XTransRawEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, XTransRawDevelopsToFiniteValues) {
   const auto input = RequireSample(kXTransRaw);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::XTrans6x6);
-  ExpectDevelopEqualsTheReferenceBackend("X-Trans RAF", *input, DemosaicTolerance());
+  ExpectDevelopGivesFiniteValues("X-Trans RAF", *input);
 }
 
-TEST_F(VulkanDevelopTest, LinearDngEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, LinearDngDevelopsToFiniteValues) {
   const auto input = RequireSample(kLinearDng);
   ASSERT_NE(input, nullptr);
   ASSERT_EQ(input->input_kind, RawInputKind::DebayeredRgb);
-  ExpectDevelopEqualsTheReferenceBackend("linear DNG", *input, kDevelopTolerance);
+  ExpectDevelopGivesFiniteValues("linear DNG", *input);
 }
 
 // ---- Highlight reconstruction
@@ -207,9 +173,9 @@ auto CropOf(const PreparedRawInput& input) -> RectI {
                static_cast<std::int32_t>(input.host_extent.height)};
 }
 
-/// The Develop of @p input with highlight reconstruction and the legacy demosaic, recorded with the
-/// encode functions: the linearization, the demosaic (RCD for Bayer, the X-Trans interpolation),
-/// and the reconstruction with the pack (vulkan_highlight_reconstruct.hpp).
+/// The Develop of @p input (an X-Trans CFA or RGB) with highlight reconstruction, recorded with the
+/// encode functions: the linearization, the X-Trans interpolation of a CFA, and the reconstruction
+/// with the pack (vulkan_highlight_reconstruct.hpp). The LMMSE tests below hold the Bayer form.
 auto HighlightDevelopWithTheEncodeFunctions(const PreparedRawInput& input) -> std::vector<float> {
   const auto         width  = input.host_extent.width;
   const auto         height = input.host_extent.height;
@@ -235,36 +201,20 @@ auto HighlightDevelopWithTheEncodeFunctions(const PreparedRawInput& input) -> st
     vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&upload, 0}, destination,
                                             {&scratch, 0}, cam, crop, width, height, flip);
   } else {
+    EXPECT_EQ(input.cfa_pattern.kind, RawCfaKind::XTrans6x6);
     auto linear     = backend.CreateBuffer(count * sizeof(float));
     auto parameters = backend.CreateBuffer(vulkan::raw::kToLinearRefParameterBytes);
     vulkan::raw::EncodeToLinearRef(backend, context, {&upload, 0}, {&linear, 0}, {&parameters, 0},
                                    width, height, input.linearization, input.cfa_pattern);
-    if (input.cfa_pattern.kind == RawCfaKind::XTrans6x6) {
-      auto green             = backend.CreateBuffer(count * sizeof(float));
-      auto rgba              = backend.CreateBuffer(count * 4 * sizeof(float));
-      auto xtrans_parameters = backend.CreateBuffer(vulkan::raw::kXTransParameterBytes);
-      vulkan::raw::EncodeXTrans(backend, context, {&linear, 0}, {&green, 0}, {&rgba, 0},
-                                {&xtrans_parameters, 0}, input.cfa_pattern.xtrans_pattern, width,
-                                height, input.downsample_passes == 0 ? 3 : 1);
-      vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, destination,
-                                              {&scratch, 0}, cam, crop, width, height, flip);
-      backend.SynchronizeRecordedWork(context);
-    } else {
-      auto r  = backend.CreateBuffer(count * sizeof(float));
-      auto g  = backend.CreateBuffer(count * sizeof(float));
-      auto b  = backend.CreateBuffer(count * sizeof(float));
-      auto vh = backend.CreateBuffer(count * sizeof(float));
-      auto pq = backend.CreateBuffer(count * sizeof(float));
-      vulkan::raw::EncodeBayerRcd(
-          backend, context, {&linear, 0},
-          vulkan::raw::RcdPlanes{
-              .r = {&r, 0}, .g = {&g, 0}, .b = {&b, 0}, .vh = {&vh, 0}, .pq = {&pq, 0}},
-          input.cfa_pattern.bayer_pattern, width, height);
-      vulkan::raw::EncodeHighlightPlanesAndPack(backend, context, {&r, 0}, {&g, 0}, {&b, 0},
-                                                destination, {&scratch, 0}, cam, crop, width,
-                                                height, flip);
-      backend.SynchronizeRecordedWork(context);
-    }
+    auto green             = backend.CreateBuffer(count * sizeof(float));
+    auto rgba              = backend.CreateBuffer(count * 4 * sizeof(float));
+    auto xtrans_parameters = backend.CreateBuffer(vulkan::raw::kXTransParameterBytes);
+    vulkan::raw::EncodeXTrans(backend, context, {&linear, 0}, {&green, 0}, {&rgba, 0},
+                              {&xtrans_parameters, 0}, input.cfa_pattern.xtrans_pattern, width,
+                              height, input.downsample_passes == 0 ? 3 : 1);
+    vulkan::raw::EncodeHighlightRgbaAndPack(backend, context, {&rgba, 0}, destination,
+                                            {&scratch, 0}, cam, crop, width, height, flip);
+    backend.SynchronizeRecordedWork(context);
   }
   std::vector<float> rgba(static_cast<std::size_t>(crop.width) * crop.height * 4);
   backend.DownloadTexture2D(destination, std::as_writable_bytes(std::span<float>(rgba)), context);
@@ -277,14 +227,8 @@ void ExpectHighlightDevelopEqualsTheEncodeFunctions(const std::string&      labe
                                                     const PreparedRawInput& input) {
   ExpectEqualToReference(label + ", highlight reconstruction",
                          HighlightDevelopWithTheEncodeFunctions(input),
-                         RenderVulkan(MakeDocument(true), input), DevelopWidth(input), Uniform(0.0),
-                         "the encode functions");
-}
-
-TEST_F(VulkanDevelopTest, HighlightDevelopOfABayerRawEqualsTheEncodeFunctions) {
-  const auto input = RequireSample(kClippedBayerRaw);
-  ASSERT_NE(input, nullptr);
-  ExpectHighlightDevelopEqualsTheEncodeFunctions("Bayer NEF", *input);
+                         RenderVulkan(MakeDocument(true, MethodOf(input)), input),
+                         DevelopWidth(input), Uniform(0.0), "the encode functions");
 }
 
 TEST_F(VulkanDevelopTest, HighlightDevelopOfAnXTransRawEqualsTheEncodeFunctions) {
@@ -300,7 +244,7 @@ TEST_F(VulkanDevelopTest, HighlightDevelopOfALinearDngEqualsTheEncodeFunctions) 
   ExpectHighlightDevelopEqualsTheEncodeFunctions("linear DNG", *input);
 }
 
-TEST_F(VulkanDevelopTest, DngWarpOfARealDngEqualsTheReferenceBackend) {
+TEST_F(VulkanDevelopTest, DngWarpOfARealDngGivesFiniteValues) {
   // The OpcodeList3 WarpRectilinear of a real DNG on a position ramp of its sensor size (plan
   // section 11): `develop.sensor_unwarped` to `develop.sensor_linear` in the Develop pass.
   const auto dng = LoadEncoded(std::filesystem::path(ALCEDO_CI_RAW_FIXTURE_ROOT) / kWarpDng);
@@ -311,18 +255,14 @@ TEST_F(VulkanDevelopTest, DngWarpOfARealDngEqualsTheReferenceBackend) {
   auto input = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(width, height),
                                              gpu_dag_test::FullSensor(width, height));
   input.dng_warp_rectilinear = dng->dng_warp_rectilinear;
-  const auto document        = MakeDocument(false);
-  const auto vulkan          = RenderVulkan(document, input);
-  const auto expected        = RenderReference(document, input);
-  ExpectEqualToReference("WarpRectilinear of a real DNG (" +
-                             std::to_string(dng->dng_warp_rectilinear->coefficient_set_count) +
-                             " sets)",
-                         expected, vulkan, width, kWarpTolerance);
+  ExpectFiniteImage("WarpRectilinear of a real DNG (" +
+                        std::to_string(dng->dng_warp_rectilinear->coefficient_set_count) + " sets)",
+                    RenderVulkan(MakeDocument(false), input), width, height);
 }
 
-TEST_F(VulkanDevelopTest, LensCalibrationEqualsTheReferenceBackend) {
-  // A position ramp (R = (x + 0.5) / width, G = (y + 0.5) / height; plan section 11) with the
-  // Lensfun profile of the OpenCL vignetting test: a value difference is a position difference.
+TEST_F(VulkanDevelopTest, LensCalibrationChangesTheImage) {
+  // A position ramp (R = (x + 0.5) / width, G = (y + 0.5) / height; plan section 11) with a
+  // Lensfun profile that has vignetting, distortion, and TCA.
   constexpr std::uint32_t kWidth  = 640;
   constexpr std::uint32_t kHeight = 480;
   auto input = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(kWidth, kHeight),
@@ -350,14 +290,12 @@ TEST_F(VulkanDevelopTest, LensCalibrationEqualsTheReferenceBackend) {
   const auto plan = GraphCompiler::Compile(document, input.CompileSource(), RenderRequest{});
   ASSERT_TRUE(plan.Contains(GpuPassKind::Lens));
 
-  const auto vulkan   = RenderVulkan(document, input);
-  const auto expected = RenderReference(document, input);
-  const auto without  = RenderVulkan(plain, input);
+  const auto vulkan  = RenderVulkan(document, input);
+  const auto without = RenderVulkan(plain, input);
+  ExpectFiniteImage("lens vignetting, distortion, TCA", vulkan, kWidth, kHeight);
   ASSERT_EQ(vulkan.size(), without.size());
   // The lens stage ran.
   EXPECT_GT(Compare(without, vulkan, Uniform(1.0e-3)).above, 0U);
-  ExpectEqualToReference("lens vignetting, distortion, TCA", expected, vulkan, kWidth,
-                         kLensTolerance);
 }
 
 TEST_F(VulkanDevelopTest, DevelopRecordsIntoOneRecordingWithoutASubmission) {
@@ -384,24 +322,6 @@ TEST_F(VulkanDevelopTest, DevelopRecordsIntoOneRecordingWithoutASubmission) {
   EXPECT_TRUE(std::all_of(pixels.begin(), pixels.end(), [](float v) { return std::isfinite(v); }));
 }
 
-TEST_F(VulkanDevelopTest, LargeDevelopCompletesAStageBeforeTheNextOneAllocates) {
-  // #1271: the three RCD planes that a 24 MP Develop gives back are above the stage scratch
-  // size, so the recorded work completes and they are destroyed before the highlight
-  // reconstruction allocates.
-  const auto input = RequireSample(kClippedBayerRaw);
-  ASSERT_NE(input, nullptr);
-  const auto document = MakeDocument(true);
-  const auto plan     = GraphCompiler::Compile(document, input->CompileSource(), RenderRequest{});
-  VulkanRenderDevice device;
-  auto&              backend = device.Workspace().Device();
-  backend.ResetCounters();
-  device.BeginRender();
-  PassEncoder<VulkanBackend, GpuPassKind::UploadRaw>::Encode(device, plan, *input, document);
-  EXPECT_GE(backend.SubmitCount(), 1U);
-  device.EndRender();
-  device.WaitIdle();
-}
-
 TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop) {
   const auto pattern = gpu_dag_test::MakeRggbPattern();
   const auto input   = RawInputLoader::FromUnpackedCfa(
@@ -416,10 +336,10 @@ TEST_F(VulkanDevelopTest, ScratchIsReleasedAndTheOutputIsReusedByASecondDevelop)
 
   device.BeginRender();
   ExecuteVulkanDevelop(device, plan, input, document);
-  // The output texture; the buffers: the CFA upload, the linear plane, the parameters, five RCD
-  // planes, the highlight scratch.
+  // The output texture; the buffers of LMMSE with highlight reconstruction: the CFA code, the
+  // parameters, the difference words, the R, G, and B planes, the highlight scratch.
   EXPECT_EQ(backend.TextureCreateCount(), 1U);
-  EXPECT_EQ(backend.BufferCreateCount(), 9U);
+  EXPECT_EQ(backend.BufferCreateCount(), 7U);
   // PlanExecutor waits after the Develop pass; then only the output is live.
   backend.SynchronizeRecordedWork(device.CommandContext());
   EXPECT_EQ(backend.RetiredResourceCount(), 0U);
@@ -500,10 +420,6 @@ TEST_F(VulkanDevelopTest, LmmseDevelopOfABayerRawEqualsTheLmmseEncodeFunctions) 
                            LmmseWithTheEncodeFunctions(*input, hlr), RenderVulkan(document, *input),
                            width, Uniform(0.0), "the LMMSE encode functions");
   }
-  // The method changes the image: the Develop does not run RCD for it.
-  const auto lmmse  = RenderVulkan(MakeDocument(false, "lmmse"), *input);
-  const auto legacy = RenderVulkan(MakeDocument(false), *input);
-  EXPECT_GT(Compare(legacy, lmmse, Uniform(1.0e-3)).above, 0U);
 }
 
 TEST_F(VulkanDevelopTest, LmmseDevelopHoldsLessThanAPlaneOfScratchBesideTheOutput) {
@@ -534,89 +450,100 @@ TEST_F(VulkanDevelopTest, LmmseDevelopHoldsLessThanAPlaneOfScratchBesideTheOutpu
     device.WaitIdle();
     return bytes;
   };
-  std::uint32_t     lmmse_buffers  = 0;
-  std::uint32_t     legacy_buffers = 0;
-  const std::size_t lmmse          = recorded_bytes("lmmse", &lmmse_buffers);
-  const std::size_t legacy         = recorded_bytes("legacy", &legacy_buffers);
+  std::uint32_t     lmmse_buffers = 0;
+  const std::size_t lmmse         = recorded_bytes("lmmse", &lmmse_buffers);
   std::printf(
-      "[%u x %u] recorded bytes beside the output of %zu: LMMSE %zu (%u buffers), RCD %zu "
-      "(%u buffers); one plane is %zu\n",
-      kWidth, kHeight, output_bytes, lmmse - output_bytes, lmmse_buffers, legacy - output_bytes,
-      legacy_buffers, plane_bytes);
+      "[%u x %u] recorded bytes beside the output of %zu: LMMSE %zu (%u buffers); one plane is "
+      "%zu\n",
+      kWidth, kHeight, output_bytes, lmmse - output_bytes, lmmse_buffers, plane_bytes);
   // The CFA code, the parameters, and the difference words.
   EXPECT_EQ(lmmse_buffers, 3U);
   EXPECT_LT(lmmse - output_bytes, plane_bytes);
-  // RCD: the CFA upload, the linear plane, and five planes.
-  EXPECT_GT(legacy - output_bytes, plane_bytes * 6);
 }
 
-TEST_F(VulkanDevelopTest, BayerRawWithoutASavedMethodDevelopsWithLmmse) {
-  // #1282: the Bayer default of the Vulkan backend is LMMSE.
+TEST_F(VulkanDevelopTest, BayerRawWithTheDefaultOrAStoredLegacyMethodDevelopsWithLmmse) {
+  // #1282, #1442: LMMSE is the Bayer method. A Bayer document without a saved method, and a
+  // document of an older version with `legacy` or `classical`, render with it.
   const auto input = RequireSample(kClippedBayerRaw);
   ASSERT_NE(input, nullptr);
   const std::uint32_t width = DevelopWidth(*input);
   for (const bool hlr : {false, true}) {
-    ExpectEqualToReference(hlr ? "default, highlight reconstruction" : "default",
-                           RenderVulkan(MakeDocument(hlr, "lmmse"), *input),
-                           RenderVulkan(MakeDocument(hlr, "default"), *input), width, Uniform(0.0),
-                           "the LMMSE method");
+    const auto lmmse = RenderVulkan(MakeDocument(hlr, "lmmse"), *input);
+    for (const char* method : {"default", "legacy", "classical"}) {
+      ExpectEqualToReference(std::string(method) + (hlr ? ", highlight reconstruction" : ""), lmmse,
+                             RenderVulkan(MakeDocument(hlr, method), *input), width, Uniform(0.0),
+                             "the LMMSE method");
+    }
   }
 }
 
-TEST_F(VulkanDevelopTest, ReferenceBackendDevelopsABayerRawWithRcdForDefaultAndLmmse) {
-  // The reference backend (OpenCL or Metal) has no LMMSE demosaic. Its Bayer default stays RCD,
-  // and a photo with the saved method `lmmse` renders with that default, without an error
-  // (#1282).
-  const auto input = RequireSample(kClippedBayerRaw);
-  ASSERT_NE(input, nullptr);
-  const std::uint32_t width  = DevelopWidth(*input);
-  const auto          legacy = RenderReference(MakeDocument(false, "legacy"), *input);
-  ExpectEqualToReference("default", legacy, RenderReference(MakeDocument(false, "default"), *input),
-                         width, Uniform(0.0), "the Legacy method");
-  ExpectEqualToReference("lmmse", legacy, RenderReference(MakeDocument(false, "lmmse"), *input),
-                         width, Uniform(0.0), "the Legacy method");
+TEST_F(VulkanDevelopTest, ReducedResolutionBayerRawDevelopsWithLmmse) {
+  // #1442: a reduced-resolution Bayer input (a CFA of the same pattern at half size) renders with
+  // LMMSE for each method value: the Develop equals the LMMSE encode functions on that CFA.
+  const auto input =
+      LoadEncoded(std::filesystem::path(TEST_IMG_PATH) / kClippedBayerRaw, DecodeRes::HALF);
+  ASSERT_NE(input, nullptr) << "test image is missing: " << kClippedBayerRaw;
+  ASSERT_EQ(input->cfa_pattern.kind, RawCfaKind::Bayer2x2);
+  ASSERT_EQ(input->downsample_passes, 1U);
+  for (const bool hlr : {false, true}) {
+    const auto reference = LmmseWithTheEncodeFunctions(*input, hlr);
+    for (const char* method : {"default", "legacy", "lmmse", "neural_engine"}) {
+      const auto document = MakeDocument(hlr, method);
+      const auto extent   = DevelopExtent(document, *input);
+      const auto label =
+          std::string("half size, ") + method + (hlr ? ", highlight reconstruction" : "");
+      const auto pixels = RenderVulkan(document, *input);
+      ExpectFiniteImage(label, pixels, extent.width, extent.height);
+      ExpectEqualToReference(label, reference, pixels, extent.width, Uniform(0.0),
+                             "the LMMSE encode functions");
+    }
+  }
 }
 
-TEST(DevelopDemosaicMethodTest, LmmseIsABayerMethodOfTheFullSize) {
-  constexpr DevelopDemosaicSupport kWithLmmse{.lmmse = true};
-  DevelopPayload                   payload;
-  payload.demosaic_method = "lmmse";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
+TEST(DevelopDemosaicMethodTest, BayerMethodsAreLmmseAndNeuralEngine) {
+  DevelopPayload payload;
+  EXPECT_EQ(payload.demosaic_method, "default");
+  // Each stored value other than `neural_engine` is LMMSE, at full and reduced resolution.
+  for (const char* method : {"default", "legacy", "classical", "lmmse"}) {
+    payload.demosaic_method = method;
+    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0),
+              RawDemosaicMethod::Lmmse)
+        << method;
+    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1),
+              RawDemosaicMethod::Lmmse)
+        << method;
+  }
+  // Neural Engine runs at full resolution; a reduced-resolution input uses LMMSE.
+  payload.demosaic_method = "neural_engine";
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0),
+            RawDemosaicMethod::NeuralEngine);
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 2),
             RawDemosaicMethod::Lmmse);
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0, kWithLmmse),
-            RawDemosaicMethod::Legacy);
-  // A reduced-resolution input uses Legacy for every method.
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1, kWithLmmse),
-            RawDemosaicMethod::Legacy);
+  // The stored value is not changed.
+  payload.demosaic_method = "legacy";
+  (void)ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0);
+  EXPECT_EQ(payload.demosaic_method, "legacy");
   EXPECT_EQ(RawDemosaicMethodToString(RawDemosaicMethod::Lmmse), "lmmse");
 }
 
-TEST(DevelopDemosaicMethodTest, DefaultFollowsTheLmmseSupportOfTheBackend) {
-  // #1282: LMMSE is the Bayer default of a backend with LMMSE; the other backends keep Legacy
-  // (RCD) and render a saved `lmmse` with it.
-  constexpr DevelopDemosaicSupport kWithLmmse{.lmmse = true};
-  constexpr DevelopDemosaicSupport kWithoutLmmse{};
-  static_assert(DevelopDemosaicSupportOf<VulkanBackend>().lmmse);
+TEST(DevelopDemosaicMethodTest, XTransKeepsNeuralEngineAndTheLegacyInterpolation) {
   DevelopPayload payload;
-  EXPECT_EQ(payload.demosaic_method, "default");
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
-            RawDemosaicMethod::Lmmse);
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithoutLmmse),
-            RawDemosaicMethod::Legacy);
-  // X-Trans and reduced-resolution inputs keep their rule on each backend.
-  for (const auto support : {kWithLmmse, kWithoutLmmse}) {
-    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0, support),
-              RawDemosaicMethod::NeuralEngine);
-    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 1, support),
-              RawDemosaicMethod::Legacy);
-  }
-  payload.demosaic_method = "lmmse";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithoutLmmse),
-            RawDemosaicMethod::Legacy);
-  // A saved method stays as saved.
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0),
+            RawDemosaicMethod::NeuralEngine);
   payload.demosaic_method = "legacy";
-  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::Bayer2x2, 0, kWithLmmse),
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0),
             RawDemosaicMethod::Legacy);
+  // LMMSE is a Bayer method: an X-Trans CFA with it uses the X-Trans interpolation.
+  payload.demosaic_method = "lmmse";
+  EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 0),
+            RawDemosaicMethod::Legacy);
+  // A reduced-resolution X-Trans input uses the X-Trans interpolation for each value.
+  for (const char* method : {"default", "legacy", "neural_engine", "lmmse"}) {
+    payload.demosaic_method = method;
+    EXPECT_EQ(ResolveDevelopDemosaicMethod(payload, RawCfaKind::XTrans6x6, 1),
+              RawDemosaicMethod::Legacy)
+        << method;
+  }
 }
 
 // The Neural Engine method runs since phase VK16 (vulkan_neural_develop_test.cpp).

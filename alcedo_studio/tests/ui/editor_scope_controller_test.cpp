@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 
@@ -89,7 +88,7 @@ class DeferredRecordingScopeAnalyzer final : public IScopeAnalyzer {
 
 auto MakeFrame() -> FinalDisplayFrameView {
   FinalDisplayFrameView frame;
-  frame.image.backend   = GpuBackend::Cuda;
+  frame.image.backend   = GpuBackend::Vulkan;
   frame.image.resource  = std::make_shared<int>(1);
   frame.image.width     = 4;
   frame.image.height    = 4;

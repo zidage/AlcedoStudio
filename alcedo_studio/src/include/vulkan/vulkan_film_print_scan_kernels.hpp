@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `film_print_scan` (src/edit/runtime/vulkan/shader/film_print_scan.slang): FP6 of
 // print material Negative Scan (film_print_scan.cl of the OpenCL DRT program) and the two passes of

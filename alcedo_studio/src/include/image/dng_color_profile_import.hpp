@@ -1,17 +1,16 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <array>
 #include <cstdint>
-#include <exiv2/exif.hpp>
 #include <span>
 
 #include "image/dng_color_profile.hpp"
+#include "image/file_metadata.hpp"
 
 namespace alcedo {
 /// Read the embedded IFD0 profile. Present but malformed tables are errors, not ignored tags.
-auto ReadDngColorProfile(const Exiv2::ExifData& exif) -> DngColorProfilePtr;
+auto ReadDngColorProfile(const ExifData& exif) -> DngColorProfilePtr;
 
 /**
  * @brief Build a validated hue/saturation/value table from DNG table data.

@@ -10,7 +10,7 @@ It is meant for the next agent that will implement the CUDA rendering stage.
 - Backend scope for the next implementation step: CUDA first.
 - User-facing control for now: `strength` only.
 - Hidden algorithm parameters should keep defaults until the UI/product decision expands them.
-- Avoid CUDA random-number helper libraries such as cuRAND. This GPLv3 project should keep the
+- Avoid CUDA random-number helper libraries such as cuRAND. This project should keep the
   random generation logic local and auditable.
 
 ## Algorithm Summary

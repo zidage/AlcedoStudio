@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 /// @file editor_comparison_controller_test.cpp
 /// @brief The GUI side of the editor comparison: Compare-page selection and restore in the
@@ -248,7 +247,7 @@ TEST_F(EditorComparisonControllerTest, RenderFailureShowsTheErrorRecordTitleAndR
   // is a photo that cannot be rendered, a known one names its condition.
   backend_.Publish([] {
     auto state  = OpenState(7, EditorComparisonStatus::Failed, 1);
-    state.error = "CUDA download failed";
+    state.error = "Vulkan download failed";
     return state;
   }());
   EXPECT_EQ(comparison_->status(), QStringLiteral("failed"));

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/export_service.hpp"
 
@@ -9,7 +8,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <exiv2/exiv2.hpp>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -155,6 +153,20 @@ auto ReadFileBytes(const std::filesystem::path& path) -> std::vector<uint8_t> {
   return std::vector<uint8_t>(std::istreambuf_iterator<char>(input),
                               std::istreambuf_iterator<char>());
 }
+
+/// ICC profile that OpenImageIO reads from the image file @p path; empty when it has none.
+auto ReadIccProfileWithOiio(const std::filesystem::path& path) -> std::vector<uint8_t> {
+  auto input = OIIO::ImageInput::open(path.string());
+  if (!input) {
+    return {};
+  }
+  const OIIO::ParamValue* profile = input->spec().find_attribute("ICCProfile");
+  if (profile == nullptr || profile->datasize() == 0) {
+    return {};
+  }
+  const auto* bytes = static_cast<const uint8_t*>(profile->data());
+  return {bytes, bytes + profile->datasize()};
+}
 }  // namespace
 
 class ExportServiceTests : public ::testing::Test {
@@ -170,7 +182,6 @@ class ExportServiceTests : public ::testing::Test {
 
   void                  SetUp() override {
     TimeProvider::Refresh();
-    Exiv2::LogMsg::setLevel(Exiv2::LogMsg::Level::mute);
 
     db_path_   = temp_dir_ / "project.db";
     meta_path_ = temp_dir_ / "project.json";
@@ -788,15 +799,7 @@ TEST_F(ExportServiceTests, ReexportedRasterUsesExportProfileNotSourceIcc) {
   std::filesystem::copy_file(
       std::filesystem::path(ALCEDO_RASTER_FIXTURE_DIR) / "prophoto_icc_16bit.tif", source_path,
       std::filesystem::copy_options::overwrite_existing);
-  auto read_icc = [](const std::filesystem::path& path) {
-    auto image = Exiv2::ImageFactory::open(path.string());
-    image->readMetadata();
-    if (!image->iccProfileDefined() || image->iccProfile().empty()) {
-      return std::vector<uint8_t>{};
-    }
-    const auto& profile = image->iccProfile();
-    return std::vector<uint8_t>(profile.c_data(), profile.c_data() + profile.size());
-  };
+  auto read_icc = [](const std::filesystem::path& path) { return ReadIccProfileWithOiio(path); };
   const auto source_icc = read_icc(source_path);
   ASSERT_FALSE(source_icc.empty());
 
@@ -922,18 +925,7 @@ TEST_F(ExportServiceTests, ExportPixelsAndIccUseTheSameRecipeColorConfiguration)
 
   const auto rec709_icc = ExportIccProfileResolver::ResolveIccProfileBytes(rec709);
   const auto p3_icc     = ExportIccProfileResolver::ResolveIccProfileBytes(p3);
-  auto       read_icc   = [](const std::filesystem::path& path) {
-    auto image = Exiv2::ImageFactory::open(path.string());
-    image->readMetadata();
-    if (!image->iccProfileDefined()) {
-      return std::vector<uint8_t>{};
-    }
-    const auto& profile = image->iccProfile();
-    if (profile.empty()) {
-      return std::vector<uint8_t>{};
-    }
-    return std::vector<uint8_t>(profile.c_data(), profile.c_data() + profile.size());
-  };
+  auto read_icc = [](const std::filesystem::path& path) { return ReadIccProfileWithOiio(path); };
   EXPECT_FALSE(rec709_icc.empty());
   EXPECT_FALSE(p3_icc.empty());
   EXPECT_EQ(read_icc(rec709_path), rec709_icc);

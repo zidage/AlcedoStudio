@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/alcedo_main/album_backend/presentation_registry.hpp"
 
@@ -46,11 +45,6 @@ class PresentationRegistry::Route final : public alcedo::IFrameSink {
   void SubmitHostFrame(const alcedo::ViewerFrame& frame) override {
     target_->SubmitHostFrame(frame);
   }
-#ifdef HAVE_METAL
-  void SubmitMetalFrame(const alcedo::ViewerMetalFrame& frame) override {
-    target_->SubmitMetalFrame(frame);
-  }
-#endif
   void SubmitFinalDisplayFrame(const alcedo::FinalDisplayFrameView& frame) override {
     target_->SubmitFinalDisplayFrame(frame);
     for (auto* tap : TapsNow()) {

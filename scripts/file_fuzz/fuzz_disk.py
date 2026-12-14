@@ -1,6 +1,5 @@
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """The disk side of the file management fuzz (#1192): the test files, the listing rules of
 ListMountDirectory, the fingerprint rule of ComputeSourceFileFingerprint, and the disk changes
 of the driver (files, directories, permissions, links, locks, and macOS disk images).

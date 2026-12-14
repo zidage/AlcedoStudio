@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // VulkanShaderModuleRegistry and the kernel inventory: the folder rule (packaged folder before the
 // build folder), the errors of an absent or a changed kernel, and one module for each group. The

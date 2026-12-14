@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #ifdef HAVE_VULKAN
 
@@ -19,9 +18,7 @@ namespace {
 
 static_assert(ALCEDO_VK_DRT_TABLE_SIZE == TOTAL_TABLE_SIZE);
 static_assert(ALCEDO_VK_DRT_ACES_END - ALCEDO_VK_DRT_ACES == 2680,
-              "OpenClODTParams has 10 720 bytes");
-static_assert(ALCEDO_VK_DRT_ODRT_END - ALCEDO_VK_DRT_ODRT == 82,
-              "OpenClOpenDRTParams has 328 bytes");
+              "the ACES 2.0 words have 10 720 bytes");
 
 void PutFloat(VulkanDrtParamBlock& block, int word, float value) {
   block[static_cast<std::size_t>(word)] = std::bit_cast<std::uint32_t>(value);
@@ -31,7 +28,7 @@ void PutInt(VulkanDrtParamBlock& block, int word, std::int32_t value) {
   block[static_cast<std::size_t>(word)] = static_cast<std::uint32_t>(value);
 }
 
-/// The nine values of @p matrix in the order of `Copy33` of the OpenCL packing (row by row).
+/// The nine values of @p matrix, row by row.
 void PutMatrix(VulkanDrtParamBlock& block, int word, const cv::Matx33f& matrix) {
   for (int row = 0; row < 3; ++row) {
     for (int column = 0; column < 3; ++column) {
@@ -104,42 +101,6 @@ void PutAces(VulkanDrtParamBlock& block, const ColorUtils::ODTParams& source, bo
   }
 }
 
-void PutOpenDrt(VulkanDrtParamBlock& block, const ColorUtils::OpenDRTParams& s) {
-  PutInt(block, ALCEDO_VK_DRT_ODRT_TN_HCON_ENABLE, s.tn_hcon_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_TN_LCON_ENABLE, s.tn_lcon_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_PT_ENABLE, s.pt_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_PTL_ENABLE, s.ptl_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_PTM_ENABLE, s.ptm_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_BRL_ENABLE, s.brl_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_BRLP_ENABLE, s.brlp_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_HC_ENABLE, s.hc_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_HS_RGB_ENABLE, s.hs_rgb_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_HS_CMY_ENABLE, s.hs_cmy_enable_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_CREATIVE_WHITE, s.creative_white_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_SURROUND, s.surround_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_CLAMP, s.clamp_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_DISPLAY_GAMUT, s.display_gamut_);
-  PutInt(block, ALCEDO_VK_DRT_ODRT_DISPLAY_EOTF, s.display_eotf_);
-  const float values[] = {
-      s.tn_con_,      s.tn_sh_,      s.tn_toe_,    s.tn_off_,       s.tn_hcon_,     s.tn_hcon_pv_,
-      s.tn_hcon_st_,  s.tn_lcon_,    s.tn_lcon_w_, s.cwp_lm_,       s.rs_sa_,       s.rs_rw_,
-      s.rs_bw_,       s.pt_lml_,     s.pt_lml_r_,  s.pt_lml_g_,     s.pt_lml_b_,    s.pt_lmh_,
-      s.pt_lmh_r_,    s.pt_lmh_b_,   s.ptl_c_,     s.ptl_m_,        s.ptl_y_,       s.ptm_low_,
-      s.ptm_low_rng_, s.ptm_low_st_, s.ptm_high_,  s.ptm_high_rng_, s.ptm_high_st_, s.brl_,
-      s.brl_r_,       s.brl_g_,      s.brl_b_,     s.brl_rng_,      s.brl_st_,      s.brlp_,
-      s.brlp_r_,      s.brlp_g_,     s.brlp_b_,    s.hc_r_,         s.hc_r_rng_,    s.hs_r_,
-      s.hs_r_rng_,    s.hs_g_,       s.hs_g_rng_,  s.hs_b_,         s.hs_b_rng_,    s.hs_c_,
-      s.hs_c_rng_,    s.hs_m_,       s.hs_m_rng_,  s.hs_y_,         s.hs_y_rng_,    s.ts_x1_,
-      s.ts_y1_,       s.ts_x0_,      s.ts_y0_,     s.ts_s0_,        s.ts_p_,        s.ts_s10_,
-      s.ts_m1_,       s.ts_m2_,      s.ts_s_,      s.ts_dsc_,       s.pt_cmp_Lf_,   s.s_Lp100_,
-      s.ts_s1_};
-  static_assert(sizeof(values) / sizeof(float) ==
-                ALCEDO_VK_DRT_ODRT_END - ALCEDO_VK_DRT_ODRT_TN_CON);
-  for (int index = 0; index < ALCEDO_VK_DRT_ODRT_END - ALCEDO_VK_DRT_ODRT_TN_CON; ++index) {
-    PutFloat(block, ALCEDO_VK_DRT_ODRT_TN_CON + index, values[index]);
-  }
-}
-
 /// A row-major matrix of the ALDRT runtime (out = M in), as floats.
 void PutRowMajor(VulkanDrtParamBlock& block, int word, const std::array<double, 9>& matrix) {
   for (int index = 0; index < 9; ++index) {
@@ -183,7 +144,6 @@ auto PackVulkanDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved) -> Vulkan
   PutInt(block, ALCEDO_VK_DRT_METHOD, static_cast<std::int32_t>(resolved.method_));
   PutInt(block, ALCEDO_VK_DRT_EOTF, static_cast<std::int32_t>(resolved.eotf_));
   PutAces(block, resolved.aces_params_, resolved.method_ == ColorUtils::ODTMethod::ACES_2_0);
-  PutOpenDrt(block, resolved.open_drt_params_);
   PutMatrix(block, ALCEDO_VK_DRT_LIMIT_TO_DISPLAY, resolved.limit_to_display_matx_);
   PutFloat(block, ALCEDO_VK_DRT_DISPLAY_LINEAR_SCALE, resolved.display_linear_scale_);
   if (resolved.method_ == ColorUtils::ODTMethod::ALDRT) {

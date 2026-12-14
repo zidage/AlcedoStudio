@@ -59,12 +59,7 @@
         <translation>版权所有 © 2026 Yurun Zi</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Licensed under GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+23"/>
         <source>Links</source>
         <translation>链接</translation>
     </message>
@@ -99,22 +94,7 @@
         <translation>相机色彩矩阵 — AcademySoftwareFoundation/rawtoaces-data</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Highlight reconstruction — RawTherapee hilite_recon.cc</source>
-        <translation>高光重建 — RawTherapee hilite_recon.cc</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>RCD demosaic — LuisSR/RCD-Demosaicing</source>
-        <translation>RCD 去马赛克 — LuisSR/RCD-Demosaicing</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>OpenDRT — jedypod/open-display-transform</source>
-        <translation>OpenDRT — jedypod/open-display-transform</translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+36"/>
         <source>ACES 2.0 — aces-aswf/aces-core</source>
         <translation>ACES 2.0 — aces-aswf/aces-core</translation>
     </message>
@@ -192,16 +172,8 @@
         <translation>高光重建</translation>
     </message>
     <message>
-        <source>Inpaint-opposed highlight reconstruction</source>
-        <translation>Inpaint-opposed 高光重建</translation>
-    </message>
-    <message>
-        <source>RCD demosaicing</source>
-        <translation>RCD 去马赛克</translation>
-    </message>
-    <message>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
+        <source>ALDRT display transform</source>
+        <translation>ALDRT 显示变换</translation>
     </message>
     <message>
         <source>ACES 2.0 output transforms</source>
@@ -218,10 +190,6 @@
     <message>
         <source>Lens correction</source>
         <translation>镜头校正</translation>
-    </message>
-    <message>
-        <source>Metadata</source>
-        <translation>元数据</translation>
     </message>
     <message>
         <source>Image IO</source>
@@ -256,8 +224,8 @@
         <translation>许可证</translation>
     </message>
     <message>
-        <source>GPL-3.0-only, with an additional permission under GPLv3 section 7 for combining and distributing the required NVIDIA CUDA components.</source>
-        <translation>基于 GPL-3.0-only 许可，并依据 GPLv3 第 7 条附加许可，允许组合与分发所需的 NVIDIA CUDA 组件。</translation>
+        <source>Apache License, Version 2.0</source>
+        <translation>Apache 许可证 2.0 版</translation>
     </message>
     <message>
         <source>GitHub</source>
@@ -1277,10 +1245,6 @@
         <translation>GPU 操作失败</translation>
     </message>
     <message>
-        <source>The last session ended unexpectedly</source>
-        <translation>上次会话意外结束</translation>
-    </message>
-    <message>
         <source>The GPU start check failed</source>
         <translation>GPU 启动检查失败</translation>
     </message>
@@ -1291,6 +1255,10 @@
     <message>
         <source>Log file: %1</source>
         <translation>日志文件：%1</translation>
+    </message>
+    <message>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
     <message>
         <source>AI Denoise model not installed</source>
@@ -1673,6 +1641,18 @@
         <location filename="../album_backend/project_module.cpp" line="+82"/>
         <source>CPU</source>
         <translation>CPU</translation>
+    </message>
+    <message>
+        <source>Not run at this start</source>
+        <translation>本次启动未运行</translation>
+    </message>
+    <message>
+        <source>Passed for this driver and Alcedo version</source>
+        <translation>已通过（此驱动与 Alcedo 版本）</translation>
+    </message>
+    <message>
+        <source>Passed at this start</source>
+        <translation>本次启动已通过</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -3971,11 +3951,6 @@ Original source files on disk will be kept.</source>
         <translation>ACES 2.0</translation>
     </message>
     <message>
-        <location line="-107"/>
-        <source>OpenDRT</source>
-        <translation>OpenDRT</translation>
-    </message>
-    <message>
         <location line="+11"/>
         <source>Encoding Space</source>
         <translation>编码色域</translation>
@@ -4713,9 +4688,49 @@ Original source files on disk will be kept.</source>
         <translation>选择性色彩</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Target Hue: %1°</source>
-        <translation>目标色相：%1°</translation>
+        <location line="+12"/>
+        <source>HSL Eyedropper</source>
+        <translation>HSL 吸管</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>红色</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>橙色</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>绿色</translation>
+    </message>
+    <message>
+        <source>Aqua</source>
+        <translation>浅绿色</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>蓝色</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>紫色</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>洋红色</translation>
+    </message>
+    <message>
+        <source>%1°</source>
+        <translation>%1°</translation>
+    </message>
+    <message>
+        <source>Hue map</source>
+        <translation>色相图</translation>
     </message>
     <message>
         <location line="+31"/>
@@ -4786,6 +4801,17 @@ Original source files on disk will be kept.</source>
         <location line="+12"/>
         <source>Reset wheels</source>
         <translation>重置色轮</translation>
+    </message>
+</context>
+<context>
+    <name>EditorHlsHueMap</name>
+    <message>
+        <source>In</source>
+        <translation>输入</translation>
+    </message>
+    <message>
+        <source>Out</source>
+        <translation>输出</translation>
     </message>
 </context>
 <context>
@@ -5756,16 +5782,12 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>退出</translation>
     </message>
     <message>
-        <source>Use %1 and Restart</source>
-        <translation>使用 %1 并重启</translation>
+        <source>Log file: %1</source>
+        <translation>日志文件：%1</translation>
     </message>
     <message>
-        <source>Try Vulkan Again</source>
-        <translation>重新尝试 Vulkan</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>继续</translation>
+        <source>Previous Release</source>
+        <translation>上一版本</translation>
     </message>
 </context>
 <context>
@@ -6328,12 +6350,17 @@ Refresh the library afterwards; they are listed under the User category. Import 
 <context>
     <name>EditorWhiteBalanceSection</name>
     <message>
-        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+45"/>
+        <location filename="../qml/EditorWhiteBalanceSection.qml" line="+80"/>
         <source>White Balance</source>
         <translation>白平衡</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+18"/>
+        <source>White Balance Eyedropper</source>
+        <translation>白平衡吸管</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>As Shot</source>
         <translation>按拍摄参数</translation>
     </message>
@@ -9022,6 +9049,18 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation>重新尝试 Vulkan</translation>
     </message>
     <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Driver version</source>
+        <translation>驱动版本</translation>
+    </message>
+    <message>
+        <source>Start check</source>
+        <translation>启动检查</translation>
+    </message>
+    <message>
         <source>Language / Theme</source>
         <translation>语言/主题</translation>
     </message>
@@ -11210,10 +11249,6 @@ The verified backup was restored and reopened.</source>
         <translation>显示变换</translation>
     </message>
     <message>
-        <source>OpenDRT Look</source>
-        <translation>OpenDRT 外观</translation>
-    </message>
-    <message>
         <source>Lens Correction</source>
         <translation>镜头校正</translation>
     </message>
@@ -11319,10 +11354,6 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>The display transform must be ALDRT or ACES 2.0.</source>
         <translation>显示变换必须是 ALDRT 或 ACES 2.0。</translation>
-    </message>
-    <message>
-        <source>No OpenDRT look preset has the id %1.</source>
-        <translation>没有 ID 为 %1 的 OpenDRT 外观预设。</translation>
     </message>
 </context>
 <context>

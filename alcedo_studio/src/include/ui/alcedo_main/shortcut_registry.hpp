@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -56,6 +55,7 @@ inline constexpr const char* kEditorRate5                   = "editor.rate5";
 inline constexpr const char* kEditorPinColorSample          = "editor.pinColorSample";
 inline constexpr const char* kEditorClearColorSamples       = "editor.clearColorSamples";
 inline constexpr const char* kEditorToggleColorProbe        = "editor.toggleColorProbe";
+inline constexpr const char* kEditorWhiteBalanceEyedropper  = "editor.whiteBalanceEyedropper";
 
 inline constexpr const char* kFilmstripPreviousImage        = "filmstrip.previousImage";
 inline constexpr const char* kFilmstripNextImage            = "filmstrip.nextImage";

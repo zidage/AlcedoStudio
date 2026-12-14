@@ -1,6 +1,5 @@
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """The operations of the file management fuzz (#1192): the weight table, the generator, the
 executor, and the checks after each step.
 

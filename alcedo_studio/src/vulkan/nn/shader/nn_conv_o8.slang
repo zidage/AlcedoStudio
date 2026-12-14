@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group nn_conv_o8 (plan #1036, phase VK15): the convolution layers of nn_conv.slangh
 // with 8 output channel blocks (32 channels, the X-Trans DemosaicNet width).

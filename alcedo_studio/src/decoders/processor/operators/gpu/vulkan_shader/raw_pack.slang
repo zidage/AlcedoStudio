@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group raw_pack: the Slang form of pack_planes_crop_inverse_orient and
 // copy_rgba_crop_inverse_orient of opencl_shader/cvt_ref_space.cl (plan phase VK4). The source is

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Apply Preset... for many photos (edit_presets_plan.md, PS4A): PresetController applies a preset
 // to library photos through the multi-target Paste of AdjustmentTransferController, against a

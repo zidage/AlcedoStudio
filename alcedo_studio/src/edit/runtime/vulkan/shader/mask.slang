@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group mask (plan #1036, phase VK11): the kernels of opencl/shader/mask.cl. They
 // evaluate a Mask of a Color Grade on the render grid (MaskEvaluate), fold the Masks of a Grade

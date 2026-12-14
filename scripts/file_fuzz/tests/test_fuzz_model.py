@@ -1,6 +1,5 @@
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Unit tests of the reference model of the file management fuzz (#1192): the fingerprint rule,
 the scan prediction of the cases M2 and M3 of #1188, and the folder rules of A and B.
 

@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_RASTER_LINEARIZE_MATH_H
 #define ALCEDO_RASTER_LINEARIZE_MATH_H
 
@@ -37,11 +36,7 @@
 #else
 #include <cmath>
 #define RL_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define RL_INLINE static __host__ __device__ inline
-#else
 #define RL_INLINE static inline
-#endif
 #define RL_POW   powf
 #define RL_FLOOR floorf
 #endif

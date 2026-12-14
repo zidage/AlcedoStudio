@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The memory free of VulkanBackend after the queued work of every render thread (#1397).
 // MoltenVK names each device-address buffer of the device in each dispatch that uses device

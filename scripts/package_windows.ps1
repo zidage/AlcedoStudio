@@ -17,7 +17,6 @@ param(
     [string]$PackageOutDir = "$PSScriptRoot\..\build\release\package",
     [string]$DuckDbVssExtension = $env:ALCEDO_DUCKDB_VSS_EXTENSION,
     [string]$DuckDbFtsExtension = $env:ALCEDO_DUCKDB_FTS_EXTENSION,
-    [bool]$RequireOpenCLAssets = $true,
     [bool]$RequireVulkanAssets = $true,
     [ValidateRange(0, [long]::MaxValue)][long]$BuildNumber = 0,
     [ValidateSet('stable','beta')][string]$Channel = 'stable',
@@ -214,7 +213,6 @@ $verifyScript = Join-Path $repoRoot "scripts\verify_windows_install_tree.ps1"
 function Invoke-InstallTreeVerification {
     param([string]$Directory)
     $verifyArgs = @('-ExecutionPolicy', 'Bypass', '-File', $verifyScript, '-InstallDir', $Directory)
-    if (-not $RequireOpenCLAssets) { $verifyArgs += '-SkipOpenCLAssetCheck' }
     if (-not $RequireVulkanAssets) { $verifyArgs += '-SkipVulkanAssetCheck' }
     $verifyArgs += '-RequireFilmPrintResources'
     & powershell @verifyArgs

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `diffusion_filter` (src/edit/runtime/vulkan/shader/diffusion_filter.slang): the
 // DiffusionFilter kernels of the OpenCL program opencl_dag_drt (drt.cl) that the DiffusionFilter

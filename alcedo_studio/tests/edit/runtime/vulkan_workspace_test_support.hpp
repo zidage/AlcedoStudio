@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Support of the Vulkan workspace tests: a fixture that creates the Vulkan context of the run with
 // the validation layer, and parameter helpers for the ParameterArena of VulkanBackend.

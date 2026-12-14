@@ -11,7 +11,7 @@ if (-not $WorkDir.StartsWith((Join-Path $repoRoot 'build\tmp\'), [StringComparis
     throw 'Use a new test directory under build/tmp/.'
 }
 $runtimeDir = Join-Path $WorkDir 'alcedo_studio\src'
-$productDir = Join-Path $runtimeDir 'opencl'
+$productDir = Join-Path $runtimeDir 'image'
 $unrelatedDir = Join-Path $runtimeDir 'decoders'
 New-Item -ItemType Directory -Force -Path $productDir, $unrelatedDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $WorkDir 'CMakeCache.txt'), '')

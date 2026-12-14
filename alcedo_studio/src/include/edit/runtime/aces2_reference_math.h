@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 //
 // Portions of this file are a port of OpenColorIO 2.5.1
 // (src/OpenColorIO/ops/fixedfunction/ACES2/Transform.cpp and FixedFunctionOpGPU.cpp):
@@ -61,11 +60,7 @@
 #else
 #include <cmath>
 #define A2R_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define A2R_INLINE static __host__ __device__ inline
-#else
 #define A2R_INLINE static inline
-#endif
 #define A2R_POW   powf
 #define A2R_SQRT  sqrtf
 #define A2R_ATAN2 atan2f

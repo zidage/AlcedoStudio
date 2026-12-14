@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The host form of the highlight reconstruction by a local censored Gaussian estimate (#1275):
 // the equations of include/decoders/processor/operators/highlight_censored_gaussian.hpp in the

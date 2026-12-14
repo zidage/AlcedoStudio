@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -423,8 +422,6 @@ class EditorViewportItem : public QQuickRhiItem {
   QMetaObject::Connection    frame_swapped_connection_;
   QMetaObject::Connection    after_frame_end_connection_;
   std::atomic<bool>          window_color_space_applied_{false};
-  // The first composed frame of this viewport reached the window (NoteEditorFrameShown, #1303).
-  std::atomic<bool>          frame_shown_noted_{false};
   bool                       last_diagnostics_available_      = false;
   qulonglong                 last_diag_target_gen_            = 0;
   qulonglong                 last_diag_presented_session_epoch_   = 0;

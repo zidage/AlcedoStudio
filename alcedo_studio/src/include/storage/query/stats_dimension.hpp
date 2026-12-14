@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The one SQL definition of each library stats dimension. The stats read (ElementStore) groups
 // and counts with these expressions, and the filter compiler selects a clicked bucket with the

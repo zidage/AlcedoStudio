@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group lens_calib: the Slang form of the vignetting and warp kernels of
 // edit/runtime/lens/opencl/shader/lens_calib.cl (plan phase VK5), on RGBA32F storage images. The

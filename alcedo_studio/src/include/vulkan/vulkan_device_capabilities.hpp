@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -93,6 +92,10 @@ struct VulkanDeviceCapabilities {
 
 /// `major.minor.patch` of a `VK_MAKE_API_VERSION` value.
 [[nodiscard]] auto FormatVulkanApiVersion(uint32_t api_version) -> std::string;
+
+/// The driver version of `VkPhysicalDeviceProperties::driverVersion` in the form of the vendor
+/// @p vendor_id: NVIDIA 10.8.8.6 bits, Intel on Windows 18.14 bits, others the Vulkan version form.
+[[nodiscard]] auto FormatVulkanDriverVersion(uint32_t vendor_id, uint32_t version) -> std::string;
 
 /**
  * @brief Reads the capabilities of @p physical_device from the driver.

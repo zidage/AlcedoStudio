@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_panel_projection.hpp"
 
@@ -273,7 +272,7 @@ auto ReadHls(const PipelineDocument& document, const EditorParameterTarget& targ
   }
   EditorPanelHlsValue value;
   value.hls_adj_table = typed->AdjustmentTable();
-  value.h_range_table = typed->HueRangeTable();
+  value.bands         = typed->PanelBands();
   value.target_hls    = typed->TargetHls();
   return FinishField(target, std::move(value), out);
 }

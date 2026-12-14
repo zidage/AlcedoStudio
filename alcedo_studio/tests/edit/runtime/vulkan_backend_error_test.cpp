@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan fatal conditions of a render and their error records (#1301): a kernel folder without
 // one module, the test switch of each other condition, and the second try of a render that is out
@@ -51,7 +50,9 @@ struct RenderInput {
 };
 
 auto LoadBayerInput() -> RenderInput {
-  const auto path = std::filesystem::path(TEST_IMG_PATH) / "raw/street/_DSC0155.NEF";
+  // The smallest Bayer RAW of the CI fixtures (git LFS), so the CI runner has it.
+  const auto path = std::filesystem::path(TEST_IMG_PATH) / "ci_rawfiles" /
+                    "Tag @ryanbreitkreutz - Free files from @signatureeditscoDSC00830.ARW";
   if (!std::filesystem::exists(path)) {
     throw std::runtime_error("missing test RAW " + path.string());
   }
@@ -115,7 +116,7 @@ TEST_F(VulkanBackendErrorTest, PipelineThatDoesNotCompileGivesItsBackendRecord) 
   EXPECT_EQ(record.category, ErrorCategory::PipelineCompileFailed) << record.detail;
   EXPECT_EQ(record.scope, ErrorScope::Backend);
   EXPECT_EQ(record.actions,
-            (std::vector{ErrorAction::UseOtherBackend, ErrorAction::CopyDetails}));
+            (std::vector{ErrorAction::Quit, ErrorAction::CopyDetails}));
 }
 
 TEST_F(VulkanBackendErrorTest, LostDeviceGivesItsBackendRecord) {

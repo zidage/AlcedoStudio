@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The color probe of the Vulkan scope analyzer (#1388): the probe kernel (SampleProbes) and the
 // host copy (ReadProbeImage) of a staged frame read known pixels. These tests need no OpenCL, so
@@ -240,12 +239,12 @@ TEST_F(VulkanScopeProbeTest, DefaultAnalyzerReadsTheProbeOfAVulkanFrame) {
                   });
 }
 
-// A frame that the analyzer did not stage (another backend) has no probe values and no copy.
+// A frame that the analyzer did not stage (no Vulkan image) has no probe values and no copy.
 TEST_F(VulkanScopeProbeTest, FrameThatTheAnalyzerDidNotStageReadsNothing) {
   auto                  analyzer = CreateVulkanScopeAnalyzer();
   FinalDisplayFrameView frame;
   frame.image =
-      SharedGpuImageHandle{GpuBackend::OpenCL,        std::make_shared<int>(1),          4, 4, 0,
+      SharedGpuImageHandle{GpuBackend::None,          std::make_shared<int>(1),          4, 4, 0,
                            FramePixelFormat::RGBA32F, FrameWriteTargetType::LinearBuffer};
   frame.width  = 4;
   frame.height = 4;

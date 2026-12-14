@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_ACES_REFERENCE_GAMUT_COMPRESSION_H
 #define ALCEDO_ACES_REFERENCE_GAMUT_COMPRESSION_H
 
@@ -19,11 +18,7 @@
 #define ACES_RGC_POW    AlcedoPow
 #else
 #include <cmath>
-#ifdef __CUDACC__
-#define ACES_RGC_INLINE static __host__ __device__ inline
-#else
 #define ACES_RGC_INLINE static inline
-#endif
 #define ACES_RGC_POW powf
 #endif
 

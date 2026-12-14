@@ -1,0 +1,12 @@
+{
+  "description": "Nikon Z-mount lens IDs read from RAW files of a known lens. Input of scripts/build_nikon_lens_id_map.py (--file-lens-ids) for IDs that ExifTool does not list. Each entry records the file values that name the lens: the LensID of the Nikon LensData and the EXIF LensModel (0xA434) of the same file.",
+  "numeric_id_map": [
+    {
+      "id": 57346,
+      "name": "Tamron 35-150mm F/2-2.8 Di III VXD A058Z",
+      "camera": "Nikon Z6 III",
+      "exif_lens_model": "TAMRON 35-150mm F/2-2.8 Di III VXD A058Z",
+      "reported_in": "https://github.com/zidage/AlcedoStudio/issues/1479"
+    }
+  ]
+}

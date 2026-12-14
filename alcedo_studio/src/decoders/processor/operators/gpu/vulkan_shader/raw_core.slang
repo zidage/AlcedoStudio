@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group raw_core: the Slang form of linearize_rgb, to_linear_ref_u16_to_f32, and
 // cfa_clamp01_f32 of opencl_shader/to_linear_ref.cl (plan phase VK4). Buffers are device

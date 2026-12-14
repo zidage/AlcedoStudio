@@ -86,7 +86,7 @@ function(alcedo_runtime_find_first_party_dll build_root dll_name out_var)
     set(${out_var} "" PARENT_SCOPE)
     return()
   endif()
-  foreach(_alcedo_product_dir IN ITEMS decoders edit image opencl utils)
+  foreach(_alcedo_product_dir IN ITEMS decoders edit image utils)
     set(_alcedo_candidate "${build_root}/alcedo_studio/src/${_alcedo_product_dir}/${dll_name}")
     if(EXISTS "${_alcedo_candidate}")
       set(${out_var} "${_alcedo_candidate}" PARENT_SCOPE)
@@ -167,14 +167,13 @@ if(DEFINED ALCEDO_RUNTIME_EXECUTABLE AND EXISTS "${ALCEDO_RUNTIME_EXECUTABLE}")
   endforeach()
 
   if(_alcedo_unresolved_runtime_dlls)
-    # Thin unit tests may import first-party CUDA product DLLs without those
+    # Thin unit tests may import first-party product DLLs without those
     # output dirs being in DIRECTORIES. Resolve remaining names from product
     # output directories, never leftover copies under tests/ or ui/.
     get_filename_component(_alcedo_exe_dir "${ALCEDO_RUNTIME_EXECUTABLE}" DIRECTORY)
     alcedo_runtime_find_build_root("${_alcedo_exe_dir}" _alcedo_build_root)
 
     set(_alcedo_still_unresolved "")
-    set(_alcedo_resolved_any FALSE)
     foreach(_alcedo_missing IN LISTS _alcedo_unresolved_runtime_dlls)
       get_filename_component(_alcedo_missing_name "${_alcedo_missing}" NAME)
       set(_alcedo_found "")
@@ -187,28 +186,10 @@ if(DEFINED ALCEDO_RUNTIME_EXECUTABLE AND EXISTS "${ALCEDO_RUNTIME_EXECUTABLE}")
       endif()
       if(NOT "${_alcedo_found}" STREQUAL "" AND EXISTS "${_alcedo_found}")
         alcedo_runtime_copy_dll("${_alcedo_found}" "${ALCEDO_RUNTIME_DEST}")
-        set(_alcedo_resolved_any TRUE)
       else()
         list(APPEND _alcedo_still_unresolved "${_alcedo_missing}")
       endif()
     endforeach()
-
-    # Product CUDA DLLs (DemosaicNet, CudaDemosaicNetEntry) import CudaUtils but
-    # thin tests do not always list it as a direct PE dependency of the EXE.
-    if(_alcedo_resolved_any AND NOT "${_alcedo_build_root}" STREQUAL "")
-      foreach(_alcedo_extra IN ITEMS CudaUtils.dll)
-        if(NOT EXISTS "${ALCEDO_RUNTIME_DEST}/${_alcedo_extra}")
-          alcedo_runtime_find_first_party_dll(
-            "${_alcedo_build_root}"
-            "${_alcedo_extra}"
-            _alcedo_extra_found
-          )
-          if(NOT "${_alcedo_extra_found}" STREQUAL "" AND EXISTS "${_alcedo_extra_found}")
-            alcedo_runtime_copy_dll("${_alcedo_extra_found}" "${ALCEDO_RUNTIME_DEST}")
-          endif()
-        endif()
-      endforeach()
-    endif()
 
     if(_alcedo_still_unresolved)
       list(JOIN _alcedo_still_unresolved "\n  " _alcedo_unresolved_text)

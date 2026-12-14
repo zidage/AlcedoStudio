@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """The file management fuzz (#1188, #1192): random operation sequences on the sleeve folder
 tree, the photo membership, and the mounted folders, driven through a headless alcedo-cli
 session and checked against a reference model after each step.
@@ -52,7 +51,7 @@ def log(message: str) -> None:
 
 def default_build_dirs() -> list[Path]:
     return [REPO / "build" / name for name in
-            ("release", "macos-arm-metal-ci", "macos-release", "debug", "macos-debug")]
+            ("release", "macos-arm-vulkan-ci", "macos-release", "debug", "macos-debug")]
 
 
 def find_invariant_check(explicit: str | None, build_dir: Path | None) -> Path | None:

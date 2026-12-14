@@ -1,6 +1,5 @@
 //  Copyright 2025 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -12,18 +11,6 @@
 
 #include "image/gpu_backend.hpp"
 
-#ifdef HAVE_CUDA
-#include <opencv2/core/cuda.hpp>
-#endif
-
-#ifdef HAVE_METAL
-#include "metal_image.hpp"
-#endif
-
-#ifdef HAVE_OPENCL
-#include "image/opencl_image.hpp"
-#endif
-
 namespace alcedo {
 class GpuImageWrapper {
  public:
@@ -34,23 +21,6 @@ class GpuImageWrapper {
   GpuImageWrapper(GpuImageWrapper&&) noexcept                    = default;
   auto operator=(GpuImageWrapper&&) noexcept -> GpuImageWrapper& = default;
 
-#ifdef HAVE_CUDA
-  explicit GpuImageWrapper(cv::cuda::GpuMat&& image);
-  auto GetCUDAImage() -> cv::cuda::GpuMat&;
-  auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
-
-#ifdef HAVE_OPENCL
-  explicit GpuImageWrapper(opencl::OpenClImage&& image);
-  auto GetOpenClImage() -> opencl::OpenClImage&;
-  auto GetOpenClImage() const -> const opencl::OpenClImage&;
-#endif
-
-#ifdef HAVE_METAL
-  explicit GpuImageWrapper(metal::MetalImage&& image);
-  auto GetMetalImage() -> metal::MetalImage&;
-  auto GetMetalImage() const -> const metal::MetalImage&;
-#endif
   auto Backend() const -> GpuBackendKind;
   auto Empty() const -> bool;
   auto Width() const -> int;
@@ -67,15 +37,6 @@ class GpuImageWrapper {
 
  private:
   GpuBackendKind backend_ = GpuBackendKind::None;
-#ifdef HAVE_CUDA
-  cv::cuda::GpuMat cuda_image_;
-#endif
-#ifdef HAVE_OPENCL
-  opencl::OpenClImage opencl_image_;
-#endif
-#ifdef HAVE_METAL
-  metal::MetalImage metal_image_;
-#endif
 };
 
 class ImageBuffer {
@@ -106,15 +67,6 @@ class ImageBuffer {
 
   ImageBuffer(cv::Mat& data);
   ImageBuffer(cv::Mat&& data);
-#ifdef HAVE_CUDA
-  ImageBuffer(cv::cuda::GpuMat&& data);
-#endif
-#ifdef HAVE_OPENCL
-  ImageBuffer(opencl::OpenClImage&& data);
-#endif
-#ifdef HAVE_METAL
-  ImageBuffer(metal::MetalImage&& data);
-#endif
   ImageBuffer(std::vector<uint8_t>&& buffer);
 
   void ReadFromVectorBuffer(std::vector<uint8_t>&& buffer);
@@ -127,18 +79,6 @@ class ImageBuffer {
   auto GetCPUData() -> cv::Mat&;
   auto GetBuffer() -> std::vector<uint8_t>&;
 
-#ifdef HAVE_CUDA
-  auto GetCUDAImage() -> cv::cuda::GpuMat&;
-  auto GetCUDAImage() const -> const cv::cuda::GpuMat&;
-#endif
-#ifdef HAVE_OPENCL
-  auto GetOpenClImage() -> opencl::OpenClImage&;
-  auto GetOpenClImage() const -> const opencl::OpenClImage&;
-#endif
-#ifdef HAVE_METAL
-  auto GetMetalImage() -> metal::MetalImage&;
-  auto GetMetalImage() const -> const metal::MetalImage&;
-#endif
   auto        GetGPUBackend() const -> GpuBackendKind;
   auto        GetGPUWidth() const -> int;
   auto        GetGPUHeight() const -> int;

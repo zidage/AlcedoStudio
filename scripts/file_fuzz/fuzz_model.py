@@ -1,6 +1,5 @@
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """The reference model of the file management fuzz (#1192): the library folder tree, the photos
 of each folder, the mounts, and the scan prediction.
 

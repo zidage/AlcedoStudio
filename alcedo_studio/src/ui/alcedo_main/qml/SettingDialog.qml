@@ -41,7 +41,6 @@ Dialog {
     property int pendingThemeIndex: appTheme.currentThemeIndex
     property string pendingLanguageCode: languageManager.currentLanguageCode
     property string pendingSemanticImportPreference: appModules.semanticGeneration.importPreference
-    property string pendingAcceleratorBackend: appModules.project.acceleratorBackend
     property string pendingLockedNodeMaskAction: appModules.editorBehavior.lockedNodeMaskAction
     // Default action of Import Folder: "ask", "import", or "mount" (#1077).
     property string pendingImportFolderAction: appModules.libraryBehavior.importFolderAction
@@ -67,10 +66,6 @@ Dialog {
     // first shown (AI Models plan, P6).
     property bool aiModelFeedCheckedThisOpening: false
     readonly property bool canCompleteSettings: appModules.interactionPolicy.canRunSemanticGeneration
-    readonly property bool acceleratorRestartHintVisible:
-        (pendingAcceleratorBackend.length > 0
-         && pendingAcceleratorBackend !== appModules.project.acceleratorBackend)
-        || appModules.backendStart.restartNeeded
 
     signal messageRequested(string message)
     signal semanticGenerationBackgroundRequested()
@@ -128,7 +123,6 @@ Dialog {
         pendingThemeIndex = appTheme.currentThemeIndex
         pendingLanguageCode = languageManager.currentLanguageCode
         pendingSemanticImportPreference = appModules.semanticGeneration.importPreference
-        pendingAcceleratorBackend = appModules.project.acceleratorBackend
         pendingLockedNodeMaskAction = appModules.editorBehavior.lockedNodeMaskAction
         pendingImportFolderAction = appModules.libraryBehavior.importFolderAction
         pendingSkipDuplicateImports = appModules.libraryBehavior.skipDuplicateImports
@@ -145,16 +139,6 @@ Dialog {
         const names = pendingColorLabelNames.slice()
         names[code] = name
         pendingColorLabelNames = names
-    }
-
-    function acceleratorIndexForValue(value) {
-        const options = appModules.project.acceleratorOptions
-        for (let i = 0; i < options.length; ++i) {
-            if (options[i].value === value) {
-                return i
-            }
-        }
-        return options.length > 0 ? 0 : -1
     }
 
     function languageIndexForCode(code) {
@@ -283,12 +267,6 @@ Dialog {
         if (appModules.semanticGeneration.importPreference !== pendingSemanticImportPreference) {
             appModules.semanticGeneration.SetImportPreference(pendingSemanticImportPreference)
         }
-        if (appModules.project.acceleratorBackend !== pendingAcceleratorBackend) {
-            if (!appModules.project.SetAcceleratorBackend(pendingAcceleratorBackend)) {
-                messageRequested(appModules.project.serviceMessage)
-                return
-            }
-        }
         messageRequested(qsTr("Settings applied"))
         close()
     }
@@ -361,19 +339,6 @@ Dialog {
             const item = entries[index]
             if (item)
                 dialog.pendingLibraryGridLayout = item.value
-        }
-    }
-
-    QtObject {
-        id: acceleratorComboModel
-        property string label: ""
-        property bool enabled: appModules.project.acceleratorOptions.length > 0
-        readonly property var entries: appModules.project.acceleratorOptions || []
-        property int currentIndex: dialog.acceleratorIndexForValue(dialog.pendingAcceleratorBackend)
-        function selectIndex(index) {
-            const options = entries
-            if (index >= 0 && index < options.length)
-                dialog.pendingAcceleratorBackend = String(options[index].value || "")
         }
     }
 
@@ -1042,102 +1007,47 @@ Dialog {
                                         Layout.fillWidth: true
                                         spacing: 10
 
-                                        // Windows starts every session on Vulkan; the list below
-                                        // chooses the fallback backend (#1284).
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 16
-                                            visible: appModules.project.acceleratorChoiceIsFallback
+                                        // Vulkan is the only backend (#1408): the device, its
+                                        // driver, and the start check of this start (#1417).
+                                        Repeater {
+                                            model: [
+                                                { name: "settingsAcceleratorBackend",
+                                                  label: qsTr("Backend"), value: "Vulkan" },
+                                                { name: "settingsAcceleratorDevice",
+                                                  label: qsTr("Device"),
+                                                  value: appModules.project.acceleratorDevice },
+                                                { name: "settingsAcceleratorDriverVersion",
+                                                  label: qsTr("Driver version"),
+                                                  value: appModules.project.acceleratorDriverVersion },
+                                                { name: "settingsAcceleratorStartCheck",
+                                                  label: qsTr("Start check"),
+                                                  value: appModules.project.acceleratorStartCheck }
+                                            ]
 
-                                            Label {
-                                                Layout.preferredWidth: 160
-                                                text: qsTr("In use")
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeTitle
-                                                font.weight: appTheme.fontWeightStrong
-                                            }
+                                            delegate: RowLayout {
+                                                required property var modelData
 
-                                            Label {
-                                                objectName: "settingsAcceleratorInUse"
                                                 Layout.fillWidth: true
-                                                text: appModules.project.acceleratorBackendInUse
-                                                elide: Text.ElideRight
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeBody
-                                                font.weight: appTheme.fontWeightRegular
+                                                spacing: 16
+
+                                                Label {
+                                                    Layout.preferredWidth: 160
+                                                    text: modelData.label
+                                                    color: dialog.textColor
+                                                    font.pixelSize: appTheme.fontSizeTitle
+                                                    font.weight: appTheme.fontWeightStrong
+                                                }
+
+                                                Label {
+                                                    objectName: modelData.name
+                                                    Layout.fillWidth: true
+                                                    text: modelData.value
+                                                    elide: Text.ElideRight
+                                                    color: dialog.textColor
+                                                    font.pixelSize: appTheme.fontSizeBody
+                                                    font.weight: appTheme.fontWeightRegular
+                                                }
                                             }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 16
-
-                                            Label {
-                                                Layout.preferredWidth: 160
-                                                text: appModules.project.acceleratorChoiceIsFallback
-                                                      ? qsTr("Fallback backend")
-                                                      : qsTr("Backend")
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeTitle
-                                                font.weight: appTheme.fontWeightStrong
-                                            }
-
-                                            AdjustmentCombo {
-                                                id: acceleratorCombo
-                                                objectName: "settingsAcceleratorControl"
-                                                controlObjectName: "settingsAcceleratorCombo"
-                                                Layout.fillWidth: true
-                                                controlHeight: 36
-                                                showResetButton: false
-                                                model: acceleratorComboModel
-                                            }
-                                        }
-
-                                        // The Vulkan start override of "Use <backend> and Restart"
-                                        // (#1300): the reason and the way back to Vulkan.
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 16
-                                            visible: appModules.backendStart.overrideActive
-
-                                            Label {
-                                                Layout.preferredWidth: 160
-                                                text: qsTr("Vulkan")
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeTitle
-                                                font.weight: appTheme.fontWeightStrong
-                                            }
-
-                                            Label {
-                                                objectName: "settingsVulkanOverrideReason"
-                                                Layout.fillWidth: true
-                                                text: appModules.backendStart.overrideReason
-                                                wrapMode: Text.WordWrap
-                                                color: dialog.textColor
-                                                font.pixelSize: appTheme.fontSizeBody
-                                                font.weight: appTheme.fontWeightRegular
-                                            }
-
-                                            DialogActionButton {
-                                                objectName: "settingsTryVulkanAgainButton"
-                                                kind: "normal"
-                                                buttonWidth: implicitContentWidth + 36
-                                                buttonHeight: 36
-                                                text: qsTr("Try Vulkan Again")
-                                                onClicked: appModules.backendStart.tryVulkanAgain()
-                                            }
-                                        }
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            Layout.leftMargin: 176
-                                            visible: dialog.acceleratorRestartHintVisible
-                                            text: qsTr("Restart Alcedo yourself to apply this backend change.")
-                                            wrapMode: Text.WordWrap
-                                            color: dialog.mutedTextColor
-                                            font.pixelSize: appTheme.fontSizeBody
-                                            font.weight: appTheme.fontWeightRegular
-                                            lineHeight: 1.25
                                         }
 
                                         Label {

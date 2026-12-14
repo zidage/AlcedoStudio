@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/thumbnail_service.hpp"
 
@@ -296,7 +295,7 @@ struct ThumbnailService::State {
         storage_(std::move(storage_service)),
         project_uuid_(std::move(project_uuid)),
         executors_(batch_executor_count,
-                   pipeline_service_ ? pipeline_service_->GetBatchAcceleratorBackendPreference()
+                   pipeline_service_ ? pipeline_service_->GetAcceleratorBackendPreference()
                                      : AcceleratorBackendPreference::TestDefault,
                    pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                    pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // #564 (RP2): the range bar moves a handle by the cursor delta from the press, Shift drags at
 // 1/10 speed, and Left/Right keys and the wheel over a handle report steps. The bar holds no

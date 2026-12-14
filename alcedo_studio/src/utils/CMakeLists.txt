@@ -71,9 +71,6 @@ def_library(ErrorRecord
         ${ALCEDO_SRC_ROOT}/include/utils/diagnostics/error_record.hpp
 )
 
-def_library(CudaDriverRequirements
-    SOURCES ${ALCEDO_SRC_ROOT}/utils/cuda/cuda_driver_requirements.cpp
-)
 
 # SHA-256 digests of in-memory data (ICC profile identity for raster input).
 def_library(Sha256Digest

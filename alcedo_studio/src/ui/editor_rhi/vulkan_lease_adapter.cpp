@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan pairing of the editor viewport on Windows (#1036, phase VK18; the macOS form of
 // phase VK24 is vulkan_metal_lease_adapter.cpp). The volk headers come first: QRhi includes the
@@ -324,7 +323,6 @@ auto VulkanLeaseAdapter::CreateTarget(QRhi* rhi, const QSize& size, TargetGenera
     const auto&         created = *state_->targets.back();
 
     WritableTargetLease lease;
-    lease.backend       = EditorBackend::Vulkan;
     lease.handle_kind   = LeaseNativeHandleKind::VulkanImage;
     lease.writable_kind = LeaseWritableResourceKind::VulkanImage;
     lease.pixel_format  = LeasePixelFormat::Rgba32f;
@@ -478,9 +476,9 @@ auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
          completed >= value;
 }
 
-#elif !(defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL))
-// A build without Vulkan, or macOS without Metal. macOS with both has the adapter of
-// vulkan_metal_lease_adapter.cpp (phase VK24).
+#elif !defined(HAVE_VULKAN)
+// A build without Vulkan. macOS with Vulkan has the adapter of vulkan_metal_lease_adapter.cpp
+// (phase VK24).
 
 struct VulkanLeaseAdapter::State {};
 

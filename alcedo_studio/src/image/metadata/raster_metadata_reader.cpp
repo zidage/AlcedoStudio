@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "raster_metadata_reader.hpp"
 
@@ -11,12 +10,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "hdr_marker_probe.hpp"
+#include "image/file_metadata.hpp"
 #include "image/image_content_class.hpp"
 #include "image/metadata_extractor.hpp"
 #include "read_only_file_mapping.hpp"
@@ -169,21 +170,22 @@ void ExtractRasterMetadataToImage(const image_path_t& image_path, RasterFileKind
     throw MetadataExtractionError(code, image_path, e.what());
   }
 
-  ExifDisplayMetaData     display{};
-  Exiv2::Image::UniquePtr exiv;
+  ExifDisplayMetaData         display{};
+  std::optional<FileMetadata> metadata;
   if (kind != RasterFileKind::OpenExr) {
     try {
-      exiv = MetadataExtractor::ExtractEXIFFromBuffer(
-          reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
-      display = MetadataExtractor::EXIFToDisplayMetaData(exiv);
-    } catch (const Exiv2::Error&) {
-      // A file without readable EXIF or XMP has display metadata from its header only.
-      exiv.reset();
+      metadata = ReadFileMetadata(bytes);
+    } catch (const FileMetadataError&) {
+      // A file without a readable EXIF structure has display metadata from its header only.
+      metadata.reset();
+    }
+    if (metadata.has_value()) {
+      display = MetadataExtractor::DisplayMetadataFromFileMetadata(*metadata);
     }
   }
   PopulateRasterDimensionsFromHeader(image_path, bytes, kind, display);
   display.is_hdr_ = kind == RasterFileKind::OpenExr || TransferIsHdr(description) ||
-                    DetectHdrMetadata(image_path, exiv.get());
+                    DetectHdrMetadata(image_path, metadata.has_value() ? &*metadata : nullptr);
 
   image.image_type_ = ImageTypeFor(kind);
   image.SetExifDisplayMetaData(std::move(display));

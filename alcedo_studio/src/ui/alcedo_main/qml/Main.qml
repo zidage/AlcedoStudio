@@ -356,9 +356,6 @@ ApplicationWindow {
     // install hand-off.
     property bool allowApplicationClose: false
     property bool updateInstallPending: false
-    // "Use <backend> and Restart" of the backend error dialog (#1300): the accepted close asks
-    // main() to start the application again.
-    property bool backendRestartPending: false
 
     // A scroll anchor names occurrences of one project's result.
     Connections {
@@ -410,7 +407,6 @@ ApplicationWindow {
 
     function cancelEditorCloseConfirm() {
         appModules.applicationClose.Cancel()
-        root.backendRestartPending = false
         if (root.updateInstallPending) {
             root.updateInstallPending = false
             appModules.updates.CancelInstall()
@@ -437,7 +433,6 @@ ApplicationWindow {
     }
 
     function abortEditorCloseSave(messageText) {
-        root.backendRestartPending = false
         if (root.updateInstallPending) {
             root.updateInstallPending = false
             appModules.updates.CancelInstall()
@@ -476,10 +471,6 @@ ApplicationWindow {
                     close.accepted = false
                     root.showSnackbar(appModules.updates.errorText)
                 }
-            }
-            if (close.accepted && root.backendRestartPending) {
-                root.backendRestartPending = false
-                appModules.backendStart.requestRestart()
             }
             return
         }
@@ -1147,6 +1138,21 @@ ApplicationWindow {
                         && root.editorColorProbe !== null
                         && root.editorColorProbe.available === true
         onActivated: root.editorColorProbe.enabled = !root.editorColorProbe.enabled
+    }
+
+    // W arms and disarms the white balance eyedropper of the shown page (#1458): its section
+    // reports the tool available while it is shown and editable.
+    readonly property var editorEyedropper: appModules.editorSession
+                                            ? appModules.editorSession.eyedropper : null
+
+    RegisteredShortcut {
+        objectName: "editorWhiteBalanceEyedropperShortcut"
+        commandId: "editor.whiteBalanceEyedropper"
+        activeScope: root.activeShortcutScope
+        commandEnabled: !appDialogs.anyDialogOpened()
+                        && root.editorEyedropper !== null
+                        && root.editorEyedropper.whiteBalanceAvailable === true
+        onActivated: root.editorEyedropper.toggleWhiteBalance()
     }
 
     // ── Accelerator preparation overlay ───────────────────────────────

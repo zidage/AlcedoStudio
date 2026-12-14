@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Mounted Folder Plan, MF6 (#988) and MF8 (#990): the mount fields of the folder rows and the
 // mount commands of FolderController, in an ApplicationModuleHost with a real project, a real

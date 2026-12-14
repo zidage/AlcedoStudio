@@ -1,6 +1,5 @@
 // Copyright 2026 Yurun Zi
-// SPDX-License-Identifier: GPL-3.0-only
-// Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+// SPDX-License-Identifier: Apache-2.0
 #ifndef ALCEDO_DNG_PROFILE_GPU_MATH_H
 #define ALCEDO_DNG_PROFILE_GPU_MATH_H
 
@@ -25,11 +24,7 @@
 #else
 #include <cmath>
 #define DNG_CONST_FLOAT_PTR const float*
-#ifdef __CUDACC__
-#define DNG_INLINE static __host__ __device__ inline
-#else
 #define DNG_INLINE static inline
-#endif
 #endif
 
 typedef struct {

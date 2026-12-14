@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // StorageSession: the session holds the database lock for its whole lifetime, and the image root
 // write stores the history root and the element pipeline JSON together or not at all.

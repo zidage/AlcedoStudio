@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "ui/editor_rhi/vulkan_start_check.hpp"
 
@@ -11,7 +10,7 @@
 #include <cstdio>
 #include <string>
 
-#include "ui/editor_rhi/editor_backend_start_override.hpp"
+#include "ui/editor_rhi/gpu_driver_identity.hpp"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -384,10 +383,6 @@ auto IsVulkanStartCheckPassSaved(const std::optional<VulkanStartCheckPass>& stor
          stored->app_version == app_version;
 }
 
-auto VulkanStartCheckApplies(const EditorBackendStartChoice& choice) -> bool {
-  return choice.backend == EditorBackend::Vulkan && choice.vulkan_fallback.has_value();
-}
-
 auto EvaluateVulkanStartCheckRun(const ChildProcessRun& run, const std::filesystem::path& program,
                                  std::chrono::milliseconds time_limit) -> VulkanStartCheckResult {
   VulkanStartCheckResult result;
@@ -523,12 +518,6 @@ auto RunVulkanStartCheck(QSettings& settings, const VulkanStartCheckOptions& opt
     WriteVulkanStartCheckPass(settings, pass);
   } else {
     ClearVulkanStartCheckPass(settings);
-    VulkanStartOverride value;
-    value.category        = "start_check_failed";
-    value.detail          = result.detail;
-    value.driver_identity = driver_identity;
-    value.app_version     = app_version;
-    WriteVulkanStartOverride(settings, value);
   }
   return result;
 }

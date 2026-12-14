@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // OpenColorIO 2.5.1 reference for the ACES 2.0 output transform, both directions
 // (raster_image_input_plan.md, section 5.7; lut_color_encoding_plan.md, phase L2). Only test

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // VulkanContext on the GPUs of the local computer. Each test creates the context with the
 // validation layer (when it is installed) and checks that the layer reports no error.
@@ -23,6 +22,8 @@
 #include "vulkan/vulkan_shared_frame_image.hpp"
 
 #if defined(__APPLE__)
+#include <dlfcn.h>
+
 #include <alcedo/metal/Metal.hpp>
 #endif
 
@@ -40,8 +41,33 @@ struct LocalDevice {
 
 // Lists the physical devices through an instance of the test. The test has its own volk copy:
 // the context can be a DLL that does not export its volk function pointers.
+auto InitializeTestVolk() -> bool {
+  if (volkInitialize() == VK_SUCCESS) {
+    return true;
+  }
+#if defined(__APPLE__)
+  // The Homebrew loader is outside the dlopen search path; VulkanContext loads it by its full path
+  // (MacVulkanLoaderCandidates in vulkan_context.cpp), and so does the test.
+  for (const char* library : {"/opt/homebrew/lib/libvulkan.1.dylib",
+                              "/usr/local/lib/libvulkan.1.dylib"}) {
+    void* handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+    if (handle == nullptr) {
+      continue;
+    }
+    auto* get_instance_proc_addr =
+        reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(handle, "vkGetInstanceProcAddr"));
+    if (get_instance_proc_addr != nullptr) {
+      volkInitializeCustom(get_instance_proc_addr);
+      return true;
+    }
+    dlclose(handle);
+  }
+#endif
+  return false;
+}
+
 auto ListLocalDevices() -> std::vector<LocalDevice> {
-  if (volkInitialize() != VK_SUCCESS) {
+  if (!InitializeTestVolk()) {
     return {};
   }
   VkApplicationInfo application{};

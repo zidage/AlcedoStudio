@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -87,25 +86,6 @@ void EncodeToLinearRef(VulkanBackend& backend, VulkanCommandContext& command_con
 /// @brief Clamps width * height F32 CFA values to [0, 1] in place (4-byte aligned).
 void EncodeCfaClamp01(VulkanBackend& backend, VulkanCommandContext& command_context,
                       VulkanBufferView r32f, std::uint32_t width, std::uint32_t height);
-
-/// The scratch planes of @ref EncodeBayerRcd: width * height float values each.
-struct RcdPlanes {
-  VulkanBufferView r;   ///< output: red
-  VulkanBufferView g;   ///< output: green
-  VulkanBufferView b;   ///< output: blue
-  VulkanBufferView vh;  ///< scratch: vertical and horizontal weight
-  VulkanBufferView pq;  ///< scratch: diagonal weight
-};
-
-/**
- * @brief RCD demosaic of a linear Bayer CFA into R, G, B planes: five dispatches in the order of
- * `OpenCL::EncodeBayerRcd`. In the 4-texel border each plane has the CFA value at the samples
- * of its color and 0 at the other samples.
- * @param linear width * height float values; read only.
- */
-void EncodeBayerRcd(VulkanBackend& backend, VulkanCommandContext& command_context,
-                    VulkanBufferView linear, const RcdPlanes& planes,
-                    const BayerPattern2x2& pattern, std::uint32_t width, std::uint32_t height);
 
 /**
  * @brief X-Trans demosaic of a linear CFA into a green plane and RGBA: two dispatches.

@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -35,7 +34,7 @@ namespace alcedo {
  * blur kernels) are uploaded into one value buffer of the DRT node. Every dispatch records into the
  * open recording. Negative Scan with auto colour builds or samples the canonical prescan
  * (`FilmScanPrescanResultId`) and reads it on the host: the one submission and wait of the pass, as
- * the blocking read of the OpenCL pass; the terms of the scan and the OpenDRT block that shows its
+ * the blocking read of the OpenCL pass; the terms of the scan and the ALDRT block that shows its
  * linear AP1 are a second value buffer. The grain of the negative (decision U4) runs in the FP6
  * kernel with the steps of film_grain.slangh, and its fixed values are the value buffer
  * `runtime.film_grain_negative`.

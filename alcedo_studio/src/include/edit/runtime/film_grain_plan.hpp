@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -24,7 +23,7 @@ inline constexpr std::uint32_t         kFilmGrainMaxBlurRadius = FILM_GRAIN_MAX_
 /// Largest k of rule 'grain_aggregate': reference pixels summed per render pixel and axis.
 inline constexpr std::uint32_t         kFilmGrainMaxAggregate  = FILM_GRAIN_MAX_AGGREGATE;
 
-/// The film whose grain data the DRT/Post Film Grain of ACES 2.0 and OpenDRT reads (section 2.2).
+/// The film whose grain data the DRT/Post Film Grain of ACES 2.0 and ALDRT reads (section 2.2).
 inline constexpr std::string_view      kFilmGrainPostFilm      = "kodak_5207";
 /// The channel correlation rg, gb, rb of the 5207 scans of #660. The post path mixes its unit
 /// fields with it, so the post grain has the colour of the scans (user decision of G3).
@@ -37,7 +36,7 @@ inline constexpr std::uint32_t         kFilmGrainSeed = 0x6a09e667U;
 
 /// Where the grain goes. It selects the curves and the correlation of the plan.
 enum class FilmGrainTarget : std::uint8_t {
-  /// The DRT/Post Film Grain pass of ACES 2.0 and OpenDRT: the channel curves of the stock, and the
+  /// The DRT/Post Film Grain pass of ACES 2.0 and ALDRT: the channel curves of the stock, and the
   /// channel correlation of the 5207 scans, @ref kFilmGrainPostScanCorrelation. The display
   /// correlation of `common/grain_post_display_correlation` is the colour of the film print, which
   /// the film print makes from its layers (phase G5).

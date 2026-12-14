@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Check kernels of the shared color math (vulkan_compute_backend_plan.md, phase VK3). They evaluate
 // the functions of color/color_encoding_math.h and oklab.slangh for a list of inputs, so a test can

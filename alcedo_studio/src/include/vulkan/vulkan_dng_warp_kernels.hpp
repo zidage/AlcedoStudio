@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The kernel group `dng_warp` (src/edit/runtime/vulkan/shader/dng_warp.slang): the DNG
 // OpcodeList3 WarpRectilinear kernel of the OpenCL program opencl_dag_geometry_camera (phase VK5).

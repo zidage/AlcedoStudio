@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // Private to the semantic stores: the score cutoff of label assignment (over the scores of a
 // few label prototypes). Natural-language search uses the relevance rule of

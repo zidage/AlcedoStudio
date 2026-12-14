@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // RecordKernelDispatch on the local GPU (plan phase VK3) with the check kernel test_fill_image of
 // VK1: it writes one value to each texel of an RGBA32F storage image at binding 0. Each test runs

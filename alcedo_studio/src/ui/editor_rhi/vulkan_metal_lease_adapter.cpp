@@ -1,12 +1,11 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // The macOS form of the Vulkan pairing of the editor viewport (#1036, phase VK24): the Vulkan
 // pipeline (MoltenVK) writes frame images whose Metal textures Qt Quick on Metal samples. The
 // Windows form is vulkan_lease_adapter.cpp. The volk headers come first: QRhi includes the Vulkan
 // headers with VK_NO_PROTOTYPES as volk needs.
-#if defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL)
+#if defined(HAVE_VULKAN) && defined(__APPLE__)
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_present_target.hpp"
 #include "vulkan/vulkan_shared_frame_image.hpp"
@@ -14,7 +13,7 @@
 
 #include <QtGui/rhi/qrhi.h>
 
-#if defined(HAVE_VULKAN) && defined(__APPLE__) && defined(HAVE_METAL)
+#if defined(HAVE_VULKAN) && defined(__APPLE__)
 
 #include <alcedo/metal/Metal.hpp>
 #include <algorithm>
@@ -225,7 +224,6 @@ auto VulkanLeaseAdapter::CreateTarget(QRhi* rhi, const QSize& size, TargetGenera
     const auto&         created = *state_->targets.back();
 
     WritableTargetLease lease;
-    lease.backend       = EditorBackend::Vulkan;
     lease.handle_kind   = LeaseNativeHandleKind::MetalTexture;
     lease.writable_kind = LeaseWritableResourceKind::VulkanImage;
     lease.pixel_format  = LeasePixelFormat::Rgba32f;

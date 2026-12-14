@@ -33,3 +33,10 @@ The plan is [Phase G10 — Legacy Pipeline Removal](../../../docs/roadmap/alcedo
 | G10.10 | The legacy OpenCL `edit_pipeline` program manifest and its nine programs; `fused_pipeline.metal` and the eight legacy Metal operator shaders; `RawProcessor` with its CUDA, Metal, and OpenCL backends; `RawDecoder`; the CPU RAW operators; the RAW GPU wrappers that only `RawProcessor` called (CUDA downsample and rotate; Metal and OpenCL to-linear, RCD, X-Trans, highlight, and reference-space conversion; the Metal and OpenCL Neural Engine entry points); and the tests, benchmarks, and previews whose subject is one of these files | moved in `3ca68f1a` and `636c603b`, build references removed in `636c603b` |
 | Film grain G3 | `include/edit/runtime/cuda/cuda_film_grain_math.cuh`: the CUDA helpers of the Bernoulli draw for each blur tap of the DRT/Post Film Grain, replaced by the grain field (plan [Film Grain Format and Stock Granularity](../../../docs/roadmap/alcedo_studio/edit/film_grain_format_and_stock_plan.md), phase G3) | moved and build references removed in the G3 commit |
 | Film grain G4 | `include/edit/runtime/film/film_grain_math.h` (the dye clouds of the Bernoulli grain of the DRT/Post Film Grain on OpenCL and Metal) and its test `tests/edit/runtime/film_grain_math_test.cpp`, replaced by the grain field on every backend (plan [Film Grain Format and Stock Granularity](../../../docs/roadmap/alcedo_studio/edit/film_grain_format_and_stock_plan.md), phase G4) | moved and build references removed in the G4 commit |
+
+## Files removed for the licence migration
+
+The files of this archive that held code from GPL-3.0 sources (the RCD demosaic, the opposed
+highlight reconstruction, AMaZE, and OpenDRT) are removed and are not distributed any more. A table
+row above can name a removed file. The record of the removed files and of their purpose is
+[`../license_migration/README.md`](../license_migration/README.md).

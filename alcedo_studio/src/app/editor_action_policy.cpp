@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/editor_action_policy.hpp"
 
@@ -267,6 +266,7 @@ auto EditorActionPolicy::ActionForCommand(EditorSessionCommandKind kind)
     case EditorSessionCommandKind::HideMaskRangeCoverage:
     case EditorSessionCommandKind::ShowCurveInputHistogram:
     case EditorSessionCommandKind::HideCurveInputHistogram:
+    case EditorSessionCommandKind::SamplePipelinePoint:
       return std::nullopt;
     case EditorSessionCommandKind::SetPresentationTarget:
     case EditorSessionCommandKind::SetPresentationSize:

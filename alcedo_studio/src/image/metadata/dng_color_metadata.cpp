@@ -1,19 +1,16 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "dng_color_metadata.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <limits>
-#include <sstream>
 #include <string>
-#include <vector>
+#include <utility>
 
 #include "camera_name_match.hpp"
 #include "image/dng_camera_matrix.hpp"
@@ -23,104 +20,58 @@
 
 namespace alcedo::metadata_detail {
 namespace {
-auto ParseExifNumericToken(std::string token, double& out_value) -> bool {
-  token.erase(std::remove_if(token.begin(), token.end(),
-                             [](unsigned char ch) {
-                               return ch == '[' || ch == ']' || ch == '(' || ch == ')' || ch == ',';
-                             }),
-              token.end());
-  if (token.empty()) {
-    return false;
-  }
+// IFD0 tags of a DNG file.
+constexpr uint16_t kMakeTag                   = 0x010F;
+constexpr uint16_t kModelTag                  = 0x0110;
+constexpr uint16_t kUniqueCameraModelTag      = 0xC614;
+constexpr uint16_t kColorMatrix1Tag           = 0xC621;
+constexpr uint16_t kColorMatrix2Tag           = 0xC622;
+constexpr uint16_t kAsShotNeutralTag          = 0xC628;
+constexpr uint16_t kCalibrationIlluminant1Tag = 0xC65A;
+constexpr uint16_t kCalibrationIlluminant2Tag = 0xC65B;
+constexpr uint16_t kForwardMatrix1Tag         = 0xC714;
+constexpr uint16_t kForwardMatrix2Tag         = 0xC715;
 
-  const size_t slash_pos = token.find('/');
-  if (slash_pos != std::string::npos) {
-    const std::string numerator_text   = token.substr(0, slash_pos);
-    const std::string denominator_text = token.substr(slash_pos + 1);
-    char*             numerator_end    = nullptr;
-    char*             denominator_end  = nullptr;
-    const double      numerator        = std::strtod(numerator_text.c_str(), &numerator_end);
-    const double      denominator      = std::strtod(denominator_text.c_str(), &denominator_end);
-    if (numerator_end == numerator_text.c_str() || denominator_end == denominator_text.c_str() ||
-        !std::isfinite(numerator) || !std::isfinite(denominator) || std::abs(denominator) < 1e-12) {
-      return false;
-    }
-    out_value = numerator / denominator;
-    return std::isfinite(out_value);
-  }
-
-  char*        value_end = nullptr;
-  const double value     = std::strtod(token.c_str(), &value_end);
-  if (value_end == token.c_str() || !std::isfinite(value)) {
-    return false;
-  }
-  out_value = value;
-  return true;
-}
-
-auto ParseExifNumericList(const std::string& text) -> std::vector<double> {
-  std::istringstream  iss(text);
-  std::string         token;
-  std::vector<double> values;
-
-  while (iss >> token) {
-    double parsed_value = 0.0;
-    if (ParseExifNumericToken(token, parsed_value)) {
-      values.push_back(parsed_value);
-    }
-  }
-
-  return values;
-}
-
-auto ReadExifStringTag(const Exiv2::ExifData& exif_data, const char* key) -> std::string {
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
+auto               ReadExifStringTag(const ExifData& exif_data, uint16_t tag) -> std::string {
+  const ExifEntry* entry = exif_data.Find(ExifIfd::Ifd0, tag);
+  if (entry == nullptr) {
     return {};
   }
-  return TrimAscii(it->toString());
+  return TrimAscii(entry->Text());
 }
 
-auto ReadExifNumericArrayTag(const Exiv2::ExifData& exif_data, const char* key, const int count,
+/// The first @p count values of the IFD0 tag @p tag. False when the tag is absent, has fewer
+/// values, or a value is not a finite number.
+auto ReadExifNumericArrayTag(const ExifData& exif_data, uint16_t tag, const int count,
                              double* values_out) -> bool {
   if (!values_out || count <= 0) {
     return false;
   }
-
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
+  const ExifEntry* entry = exif_data.Find(ExifIfd::Ifd0, tag);
+  if (entry == nullptr || entry->Count() < static_cast<uint32_t>(count)) {
     return false;
   }
-
-  const auto values = ParseExifNumericList(it->toString());
-  if (static_cast<int>(values.size()) < count) {
-    return false;
-  }
-
   for (int i = 0; i < count; ++i) {
-    values_out[i] = values[static_cast<size_t>(i)];
+    const auto value = entry->Number(static_cast<std::size_t>(i));
+    if (!value.has_value() || !std::isfinite(*value)) {
+      return false;
+    }
+    values_out[i] = *value;
   }
   return true;
 }
 
-auto ReadExifUnsignedIntTag(const Exiv2::ExifData& exif_data, const char* key, uint32_t& out_value)
-    -> bool {
-  const auto it = exif_data.findKey(Exiv2::ExifKey(key));
-  if (it == exif_data.end()) {
+auto ReadExifUnsignedIntTag(const ExifData& exif_data, uint16_t tag, uint32_t& out_value) -> bool {
+  const ExifEntry* entry = exif_data.Find(ExifIfd::Ifd0, tag);
+  if (entry == nullptr) {
     return false;
   }
-
-  try {
-    out_value = static_cast<uint32_t>(it->toUint32());
-    return true;
-  } catch (...) {
-    try {
-      out_value = static_cast<uint32_t>(it->toInt64());
-      return true;
-    } catch (...) {
-      return false;
-    }
+  const auto value = entry->Integer();
+  if (!value.has_value() || *value < 0) {
+    return false;
   }
+  out_value = static_cast<uint32_t>(*value);
+  return true;
 }
 
 auto ShouldPreferUniqueCameraModel(const std::string& current_model, const std::string& exif_model,
@@ -160,12 +111,18 @@ auto ExtractDngGeometryMetadataFromFile(const std::filesystem::path& path)
   return dng::ExtractMetadata(mapping.Bytes());
 }
 
-void PopulateDngColorMetadataFromExif(const Exiv2::ExifData&  exif_data,
-                                      RawRuntimeColorContext& ctx) {
-  const std::string exif_make  = ReadExifStringTag(exif_data, "Exif.Image.Make");
-  const std::string exif_model = ReadExifStringTag(exif_data, "Exif.Image.Model");
-  const std::string unique_camera_model =
-      ReadExifStringTag(exif_data, "Exif.Image.UniqueCameraModel");
+auto ReadDngFileMetadata(const std::filesystem::path& path) -> FileMetadata {
+  auto metadata = ReadFileMetadataFromFile(path);
+  if (!metadata.has_value()) {
+    throw FileMetadataError("the file '" + path.string() + "' is not a TIFF-based DNG file");
+  }
+  return std::move(*metadata);
+}
+
+void PopulateDngColorMetadataFromExif(const ExifData& exif_data, RawRuntimeColorContext& ctx) {
+  const std::string exif_make           = ReadExifStringTag(exif_data, kMakeTag);
+  const std::string exif_model          = ReadExifStringTag(exif_data, kModelTag);
+  const std::string unique_camera_model = ReadExifStringTag(exif_data, kUniqueCameraModelTag);
 
   if (ctx.camera_make_.empty() && !exif_make.empty()) {
     ctx.camera_make_ = exif_make;
@@ -178,8 +135,8 @@ void PopulateDngColorMetadataFromExif(const Exiv2::ExifData&  exif_data,
 
   double     cm1[9]  = {};
   double     cm2[9]  = {};
-  const bool has_cm1 = ReadExifNumericArrayTag(exif_data, "Exif.Image.ColorMatrix1", 9, cm1);
-  const bool has_cm2 = ReadExifNumericArrayTag(exif_data, "Exif.Image.ColorMatrix2", 9, cm2);
+  const bool has_cm1 = ReadExifNumericArrayTag(exif_data, kColorMatrix1Tag, 9, cm1);
+  const bool has_cm2 = ReadExifNumericArrayTag(exif_data, kColorMatrix2Tag, 9, cm2);
   if (!has_cm1 && !has_cm2) {
     return;
   }
@@ -198,8 +155,8 @@ void PopulateDngColorMetadataFromExif(const Exiv2::ExifData&  exif_data,
 
   double     fm1[9]         = {};
   double     fm2[9]         = {};
-  const bool has_fm1 = ReadExifNumericArrayTag(exif_data, "Exif.Image.ForwardMatrix1", 9, fm1);
-  const bool has_fm2 = ReadExifNumericArrayTag(exif_data, "Exif.Image.ForwardMatrix2", 9, fm2);
+  const bool has_fm1        = ReadExifNumericArrayTag(exif_data, kForwardMatrix1Tag, 9, fm1);
+  const bool has_fm2        = ReadExifNumericArrayTag(exif_data, kForwardMatrix2Tag, 9, fm2);
   if (has_fm1 || has_fm2) {
     if (!has_fm1 && has_fm2) {
       std::memcpy(fm1, fm2, sizeof(fm1));
@@ -213,7 +170,7 @@ void PopulateDngColorMetadataFromExif(const Exiv2::ExifData&  exif_data,
   }
 
   double as_shot_neutral[3] = {};
-  if (ReadExifNumericArrayTag(exif_data, "Exif.Image.AsShotNeutral", 3, as_shot_neutral)) {
+  if (ReadExifNumericArrayTag(exif_data, kAsShotNeutralTag, 3, as_shot_neutral)) {
     std::memcpy(ctx.as_shot_neutral_, as_shot_neutral, sizeof(ctx.as_shot_neutral_));
     ctx.as_shot_neutral_valid_ =
         std::all_of(std::begin(ctx.as_shot_neutral_), std::end(ctx.as_shot_neutral_),
@@ -223,9 +180,9 @@ void PopulateDngColorMetadataFromExif(const Exiv2::ExifData&  exif_data,
   uint32_t   illuminant1 = 0;
   uint32_t   illuminant2 = 0;
   const bool has_illuminant1 =
-      ReadExifUnsignedIntTag(exif_data, "Exif.Image.CalibrationIlluminant1", illuminant1);
+      ReadExifUnsignedIntTag(exif_data, kCalibrationIlluminant1Tag, illuminant1);
   const bool has_illuminant2 =
-      ReadExifUnsignedIntTag(exif_data, "Exif.Image.CalibrationIlluminant2", illuminant2);
+      ReadExifUnsignedIntTag(exif_data, kCalibrationIlluminant2Tag, illuminant2);
   if (has_illuminant1 || has_illuminant2) {
     const double cct1 = has_illuminant1 ? CalibrationIlluminantToCct(illuminant1)
                                         : std::numeric_limits<double>::quiet_NaN();

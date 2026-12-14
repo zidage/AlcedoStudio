@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 // LUT color encodings (lut_color_encoding_plan.md, L4): a LUT with non-default input and output
 // encodings is committed through the editor history and stored. The stored history is read back

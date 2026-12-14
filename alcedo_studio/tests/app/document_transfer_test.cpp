@@ -1,6 +1,5 @@
 //  Copyright 2026 Yurun Zi
-//  SPDX-License-Identifier: GPL-3.0-only
-//  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+//  SPDX-License-Identifier: Apache-2.0
 
 #include "app/document_transfer.hpp"
 
@@ -831,9 +830,8 @@ TEST(DocumentTransferTest, UncheckedMaskSetAddsNoMask) {
 TEST(DocumentTransferTest, DrtOnlyPasteKeepsTargetRootGrades) {
   auto source = CreateDefaultPipelineDocument();
   ASSERT_TRUE(AddCleanColorGrade(source, NodeId{"drt"}, NodeId{"grade.b"}).empty());
-  auto drt_payload                   = source.Drt()->Params().Params();
-  drt_payload.peak_luminance         = 250.0f;
-  drt_payload.display_grey_luminance = 42.0f;
+  auto drt_payload           = source.Drt()->Params().Params();
+  drt_payload.peak_luminance = 250.0f;
   source.Drt()->Params().ReplaceParams(drt_payload);
   const auto                  source_drt_json = source.Drt()->Params().ToJson();
 

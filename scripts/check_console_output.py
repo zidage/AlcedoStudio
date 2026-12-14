@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 #  Copyright 2026 Yurun Zi
-#  SPDX-License-Identifier: GPL-3.0-only
-#  Additional permission under GPLv3 section 7 applies; see the LICENSE file.
+#  SPDX-License-Identifier: Apache-2.0
 """Check that production code writes diagnostics through the log, not to stdout or stderr.
 
 Scans the C++, CUDA, and Objective-C++ sources of ``alcedo_studio/src`` outside the vendored
