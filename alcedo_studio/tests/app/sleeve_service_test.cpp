@@ -2177,26 +2177,48 @@ INSTANTIATE_TEST_SUITE_P(
       return std::string(info.param.name);
     });
 
-// #1526: every photo has its link in the library root, so a damaged root row stops the open with
-// its error; the open does not replace it with a new, empty root.
-TEST_F(SleeveServiceTests, DamagedRootRowStopsTheOpenWithItsError) {
+namespace {
+class SleeveServiceDamagedRootRowTests
+    : public SleeveServiceTests,
+      public ::testing::WithParamInterface<DamagedFolderRowCase> {};
+}  // namespace
+
+// #1526, #1527: every photo has its link in the library root, so a root row that does not read
+// stops the open with its error; the open does not replace it with a new, empty root. The failed
+// open writes no new root row, so a second open stops with the same error.
+TEST_P(SleeveServiceDamagedRootRowTests, DamagedRootRowStopsTheOpenWithItsError) {
   {
     ProjectService project(db_path_, meta_path_);
     auto           service = project.GetSleeveService();
     ASSERT_NE(service->CreateFileInLibrary(L"Photo.arw").first, nullptr);
     project.SaveProject(meta_path_);
-    ExecuteOnProjectDatabase(project, "UPDATE Element SET element_name = NULL WHERE id = 0");
+    ExecuteOnProjectDatabase(project, std::string("UPDATE Element SET ") + GetParam().assignment +
+                                          " WHERE id = 0");
   }
 
-  try {
-    ProjectService reopened(db_path_, meta_path_);
-    ADD_FAILURE() << "a project with a damaged root row opened";
-  } catch (const std::runtime_error& e) {
-    const std::string message = e.what();
-    EXPECT_NE(message.find("library root"), std::string::npos) << message;
-    EXPECT_NE(message.find("has no stored name"), std::string::npos) << message;
+  for (int attempt = 1; attempt <= 2; ++attempt) {
+    try {
+      ProjectService reopened(db_path_, meta_path_);
+      ADD_FAILURE() << "open " << attempt << ": a project with a damaged root row opened";
+    } catch (const std::runtime_error& e) {
+      const std::string message = e.what();
+      EXPECT_NE(message.find("library root"), std::string::npos) << attempt << ": " << message;
+      EXPECT_NE(message.find(GetParam().cause), std::string::npos) << attempt << ": " << message;
+    }
   }
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    DamagedRootRows, SleeveServiceDamagedRootRowTests,
+    ::testing::Values(DamagedFolderRowCase{"NullName", "element_name = NULL", "has no stored name"},
+                      DamagedFolderRowCase{"NegativeMountId", "mount_id = -1",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"MountIdAboveRange", "mount_id = 4294967296",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"FileType", "type = 0", "is not a folder"}),
+    [](const ::testing::TestParamInfo<DamagedFolderRowCase>& info) {
+      return std::string(info.param.name);
+    });
 
 namespace {
 /// The file ids of the folder @p folder_id (FileSystem::ListFileIds) under the read lock.
