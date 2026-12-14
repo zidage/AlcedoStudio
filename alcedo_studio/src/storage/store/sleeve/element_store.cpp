@@ -31,6 +31,7 @@
 #include "storage/query/filter_compiler.hpp"
 #include "storage/query/stats_dimension.hpp"
 #include "storage/store/ai/ai_store.hpp"
+#include "storage/store/image/image_store.hpp"
 #include "storage/store/semantic/semantic_embedding_store.hpp"
 #include "storage/store/semantic/semantic_vector_search.hpp"
 #include "storage/store/sleeve/album_edit_state_sql.hpp"
@@ -922,8 +923,8 @@ auto ElementStore::GetFolderContent(const sl_element_id_t folder_id)
  *
  * Low-level row delete: removes the Element row only. It does NOT cascade
  * AI / semantic / pipeline / file-binding rows — that orchestration
- * runs in RemoveElementBatchRows, shared by WriteSync and full standalone removal. It repairs
- * stacks and removes file-owned rows on the same transaction connection.
+ * runs in RemoveElementBatchRows, shared by WriteSyncInTransaction and full standalone removal. It
+ * repairs stacks and removes file-owned rows on the same transaction connection.
  *
  * @param id
  */
@@ -1003,6 +1004,9 @@ void ElementStore::RemoveElementBatchRows(duckorm::Connection&             conn,
     DeleteSemanticAndAiRowsForFiles(conn, file_ids);
     PipelineMapper(conn).RemoveByIds(file_ids);
     SourceFileMapper(conn).RemoveByIds(file_ids);
+    // The Images that only these files bind go in the same transaction as the bindings (#1528).
+    // After the stack repair, which reads the Image of each member, and before the bindings go.
+    ImageStore::RemoveImagesOfRemovedFilesInTransaction(conn, file_ids);
     FileMapper(conn).RemoveByIds(file_ids);
   }
   if (!folder_ids.empty()) {
@@ -1068,23 +1072,17 @@ void ElementStore::UpdateElements(std::span<const std::shared_ptr<SleeveElement>
   }
 }
 
-void ElementStore::WriteSync(std::span<const std::shared_ptr<SleeveElement>> inserts,
-                             std::span<const std::shared_ptr<SleeveElement>> updates,
-                             std::span<const std::shared_ptr<SleeveElement>> deletes) {
-  if (inserts.empty() && updates.empty() && deletes.empty()) {
-    return;
-  }
-  auto                 guard   = database_.GetConnectionGuard();
-  auto                 db_lock = guard.Lock();
-  duckorm::Transaction transaction(guard.conn_);
-  InsertElementBatchRows(guard.conn_, inserts);
+void ElementStore::WriteSyncInTransaction(duckorm::Connection&                            conn,
+                                          std::span<const std::shared_ptr<SleeveElement>> inserts,
+                                          std::span<const std::shared_ptr<SleeveElement>> updates,
+                                          std::span<const std::shared_ptr<SleeveElement>> deletes) {
+  InsertElementBatchRows(conn, inserts);
   for (const auto& element : updates) {
-    UpdateElementRows(guard.conn_, element);
+    UpdateElementRows(conn, element);
   }
   if (!deletes.empty()) {
-    RemoveElementBatchRows(guard.conn_, deletes);
+    RemoveElementBatchRows(conn, deletes);
   }
-  transaction.commit();
 }
 
 auto ElementStore::GetElementsInFolderByFilter(const std::shared_ptr<FilterCombo> filter,

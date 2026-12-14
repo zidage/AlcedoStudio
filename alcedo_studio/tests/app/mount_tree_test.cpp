@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "app/image_pool_service.hpp"
 #include "app/sleeve_service.hpp"
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "sleeve/sleeve_element/sleeve_file.hpp"
@@ -51,7 +52,8 @@ class MountTreeTest : public ::testing::Test {
 
   void Open() {
     storage_ = std::make_shared<Storage>(db_path_);
-    sleeve_  = std::make_shared<SleeveServiceImpl>(storage_, db_path_, next_id_);
+    sleeve_  = std::make_shared<SleeveServiceImpl>(
+        storage_, std::make_shared<ImagePoolService>(storage_, 0), db_path_, next_id_);
   }
 
   /// Close the project database and read the tree from it again.

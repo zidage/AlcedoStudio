@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <stdexcept>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -189,6 +191,30 @@ auto ImagePoolService::SyncWithStorage() -> ImagePoolSyncStatus {
     pool_manager_->GetPool().erase(id);
   }
   return status;
+}
+
+void ImagePoolService::WriteNewImages(
+    std::span<const image_id_t>                                         image_ids,
+    const std::function<void(std::span<const std::shared_ptr<Image>>)>& write) {
+  std::unique_lock lock(pool_lock_);
+  if (!pool_manager_) {
+    throw std::runtime_error("[ERROR] ImagePoolService: Pool manager is not initialized.");
+  }
+  std::vector<std::shared_ptr<Image>> new_images;
+  std::unordered_set<image_id_t>      seen;
+  for (const auto image_id : image_ids) {
+    if (!seen.insert(image_id).second) {
+      continue;
+    }
+    auto image = pool_manager_->GetImage(image_id);
+    if (image && image->GetSyncState() == ImageSyncState::UNSYNCED) {
+      new_images.push_back(std::move(image));
+    }
+  }
+  write(new_images);
+  for (const auto& image : new_images) {
+    image->MarkSyncState(ImageSyncState::SYNCED);
+  }
 }
 
 auto ImagePoolService::GetCurrentID() -> image_id_t {

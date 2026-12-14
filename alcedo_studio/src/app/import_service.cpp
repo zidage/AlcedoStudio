@@ -654,13 +654,16 @@ void ImportServiceImpl::SyncImports(const ImportLogSnapshot& log_snapshot,
         [&failed_element_ids](FileSystem& fs) { fs.DeleteFilesEverywhere(failed_element_ids); });
   }
   image_pool_service_->RemoveBatch(failed_image_ids);
-  const auto images = image_pool_service_->SyncWithStorage();
-  const auto files  = fs_service_->Sync();
-  if (!images.failed_images_.empty()) {
-    throw std::runtime_error(images.failed_images_.front().message_);
-  }
+  // The file rows and the new Image rows that they bind commit in one transaction (#1528): a
+  // failure writes neither. The pool sync after it writes the metadata of each Image that an
+  // earlier sync stored, and removes the Images of the failed files.
+  const auto files = fs_service_->Sync();
   if (!files.success_) {
     throw std::runtime_error(files.message_);
+  }
+  const auto images = image_pool_service_->SyncWithStorage();
+  if (!images.failed_images_.empty()) {
+    throw std::runtime_error(images.failed_images_.front().message_);
   }
   if (log_snapshot.source_records) {
     fs_service_->GetStorage()->GetSourceFileStore().UpsertSourceFiles(*log_snapshot.source_records);

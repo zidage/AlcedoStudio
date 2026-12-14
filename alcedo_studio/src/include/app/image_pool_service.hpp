@@ -147,9 +147,24 @@ class ImagePoolService {
   /// @throws std::runtime_error when the pool manager is not initialized.
   auto Contains(image_id_t image_id) -> bool;
 
+  /// Marks the image @p image_id deleted in the pool, or removes its row when the pool does not
+  /// hold it. A row that a file still binds stays (#1528).
   void Remove(image_id_t image_id);
+  /// Remove for each id of @p image_ids, with one storage statement.
   void RemoveBatch(std::span<const image_id_t> image_ids);
   auto SyncWithStorage() -> ImagePoolSyncStatus;
+  /**
+   * @brief Pass the images of @p image_ids that have no stored row yet (UNSYNCED in the pool) to
+   *        @p write, under the pool lock, and mark them synced when it returns (#1528).
+   *
+   * SleeveServiceImpl calls it with the images that the files of a sync bind, and writes them in
+   * the transaction of the file rows. An id that the pool does not hold, or holds in another
+   * state, is not passed.
+   * @throws what @p write throws. The images then keep their state, and a later write stores
+   *         them.
+   */
+  void WriteNewImages(std::span<const image_id_t>                                         image_ids,
+                      const std::function<void(std::span<const std::shared_ptr<Image>>)>& write);
   auto GetCurrentID() -> image_id_t;
 };
 };  // namespace alcedo

@@ -216,7 +216,7 @@ def_library(FSService
     SOURCES
         "${ALCEDO_APP_ROOT}/sleeve_service.cpp"
         "${ALCEDO_APP_ROOT}/mount_tree.cpp"
-    PUBLIC_DEPS SleeveFS PipelineHistory
+    PUBLIC_DEPS SleeveFS PipelineHistory ImagePoolService
 )
 
 # Mounted folder scan change list (mounted_folder_plan.md, MF3): compares the records of one

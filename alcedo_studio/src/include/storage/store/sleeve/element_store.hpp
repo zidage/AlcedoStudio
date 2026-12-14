@@ -281,8 +281,9 @@ class ElementStore {
   static void InsertElementBatchRows(duckorm::Connection&                            conn,
                                      std::span<const std::shared_ptr<SleeveElement>> elements);
   // Delete the rows of each element of @p elements: for a file its pipeline, source file,
-  // image binding, semantic, AI, and FolderContent rows; for a folder its FolderContent rows;
-  // then the Element rows. Same transaction-neutrality behavior as InsertElementRows.
+  // image binding, the Image that only it binds, semantic, AI, and FolderContent rows; for a
+  // folder its FolderContent rows; then the Element rows. Same transaction-neutrality behavior as
+  // InsertElementRows.
   static void RemoveElementBatchRows(duckorm::Connection&                            conn,
                                      std::span<const std::shared_ptr<SleeveElement>> elements);
   static void RemoveElementBatchRows(duckorm::Connection&             conn,
@@ -332,18 +333,20 @@ class ElementStore {
   // Bulk-update a batch of elements in a single transaction.
   void UpdateElements(std::span<const std::shared_ptr<SleeveElement>> elements);
   /**
-   * @brief Writes the rows of one sync in one transaction: the inserts of @p inserts, the
-   *        updates of @p updates (for a folder, only its pending content changes), and the
+   * @brief Writes the rows of one sync in the caller's transaction: the inserts of @p inserts,
+   *        the updates of @p updates (for a folder, only its pending content changes), and the
    *        deletes of @p deletes, in that order.
    *
-   * Changes no element: the caller marks the elements after the call returns (Sleeve Node Cache
-   * Plan, P7). A deleted element without a row costs statements that remove nothing.
-   * @throws std::runtime_error with the DuckDB message when a statement or the commit fails.
-   *         The transaction then rolls back, so the database holds no part of the three groups.
+   * A deleted file takes the Image rows that only it binds (#1528). Changes no element: the
+   * caller marks the elements after the commit (Sleeve Node Cache Plan, P7). A deleted element
+   * without a row costs statements that remove nothing. StorageSession::WriteLibrarySync runs it
+   * with the Image rows that the files bind.
+   * @throws std::runtime_error with the DuckDB message when a statement fails.
    */
-  void WriteSync(std::span<const std::shared_ptr<SleeveElement>> inserts,
-                 std::span<const std::shared_ptr<SleeveElement>> updates,
-                 std::span<const std::shared_ptr<SleeveElement>> deletes);
+  static void WriteSyncInTransaction(duckorm::Connection&                            conn,
+                                     std::span<const std::shared_ptr<SleeveElement>> inserts,
+                                     std::span<const std::shared_ptr<SleeveElement>> updates,
+                                     std::span<const std::shared_ptr<SleeveElement>> deletes);
   /// The element of the row @p id, as FindElementById loads it.
   /// @throws std::runtime_error when no row has the id, and the error of FindElementById.
   auto GetElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement>;
