@@ -16,6 +16,7 @@
 
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -61,7 +62,7 @@ auto ColorGradeOf(const PipelineDocument& document, const NodeId& id, std::strin
 }
 
 auto IsDrtPostAdjustmentField(std::string_view field) -> bool {
-  return field == "clarity" || field == "sharpen" || field == "halation" || field == "film_grain";
+  return IsEditorPostDetailField(field) || field == "halation" || field == "film_grain";
 }
 
 auto OperatorTypeForCurrentPanelField(std::string_view field) -> const OperatorTypeId* {
@@ -78,8 +79,9 @@ auto OperatorTypeForCurrentPanelField(std::string_view field) -> const OperatorT
   if (field == "hls" || field == "HLS") return &type_ids::Hls();
   if (field == "color_wheel") return &type_ids::ColorWheel();
   if (field == "lut" || field == "ocio_lmt") return &type_ids::Lmt();
-  if (field == "clarity") return &type_ids::Clarity();
-  if (field == "sharpen") return &type_ids::Sharpen();
+  if (const auto* detail = FindEditorDetailField(field); detail != nullptr) {
+    return &EditorDetailOperatorType(*detail);
+  }
   if (field == "halation") return &type_ids::Halation();
   if (field == "film_grain") return &type_ids::FilmGrain();
   return nullptr;

@@ -13,6 +13,7 @@
 // binding.
 
 #include "color/color_encoding_math.h"
+#include "pyramid.slangh"
 
 [[vk::binding(0, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> scene_image;
 [[vk::binding(1, 0)]] [vk::image_format("r8")] RWTexture2D<float> mask_image;
@@ -168,41 +169,6 @@ static float4 SceneReadRgbaBilinear(uint64_t buffer, int width, int height, floa
   return Mix4(Mix4(a, b, tx), Mix4(c, d, tx), ty);
 }
 
-static float PlaneRead(uint64_t plane, int x, int y, int width, int height) {
-  x = min(max(x, 0), width - 1);
-  y = min(max(y, 0), height - 1);
-  return FloatAt(plane)[uint(y) * uint(width) + uint(x)];
-}
-
-static float Weight(int tap) {
-  return (tap == -2 || tap == 2) ? 1.0f / 16.0f
-       : (tap == -1 || tap == 1) ? 4.0f / 16.0f
-                                 : 6.0f / 16.0f;
-}
-
-// The expand of the coarser level at (x, y). A coordinate is halved only when it is even, so the
-// arithmetic shift equals the OpenCL division and stays correct for a negative coordinate.
-static float Expand(uint64_t coarse, int coarse_width, int coarse_height, int x, int y) {
-  float sum = 0.0f;
-  for (int ky = -2; ky <= 2; ++ky) {
-    const int sample_y = y - ky;
-    if ((sample_y & 1) != 0) {
-      continue;
-    }
-    const int cy = min(max(sample_y >> 1, 0), coarse_height - 1);
-    for (int kx = -2; kx <= 2; ++kx) {
-      const int sample_x = x - kx;
-      if ((sample_x & 1) != 0) {
-        continue;
-      }
-      const int cx = min(max(sample_x >> 1, 0), coarse_width - 1);
-      sum += 4.0f * Weight(kx) * Weight(ky) *
-             FloatAt(coarse)[uint(cy) * uint(coarse_width) + uint(cx)];
-    }
-  }
-  return sum;
-}
-
 static float RemapDelta(float delta, float sigma, float alpha, float beta) {
   const float magnitude = abs(delta);
   if (magnitude <= 1.0e-6f) {
@@ -273,7 +239,8 @@ void local_tone_extract_reference_scene(uint3 id: SV_DispatchThreadID,
                                          source.x - 0.5f, source.y - 0.5f));
 }
 
-// One level down the Gaussian pyramid: the 5 x 5 binomial filter at the even source texels.
+// One level down the Gaussian pyramid: the 5 x 5 binomial filter at the even source texels. The
+// Clarity of #1493 builds its pyramids with this kernel too.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void local_tone_pyr_down(uint3 id: SV_DispatchThreadID, uniform PyramidDownPushConstants push) {
@@ -282,14 +249,8 @@ void local_tone_pyr_down(uint3 id: SV_DispatchThreadID, uniform PyramidDownPushC
   if (x >= push.dst_width || y >= push.dst_height) {
     return;
   }
-  float sum = 0.0f;
-  for (int ky = -2; ky <= 2; ++ky) {
-    for (int kx = -2; kx <= 2; ++kx) {
-      sum += Weight(kx) * Weight(ky) *
-             PlaneRead(push.source, x * 2 + kx, y * 2 + ky, push.src_width, push.src_height);
-    }
-  }
-  FloatAt(push.output)[uint(y) * uint(push.dst_width) + uint(x)] = sum;
+  FloatAt(push.output)[uint(y) * uint(push.dst_width) + uint(x)] =
+      PyramidDownAt(push.source, push.src_width, push.src_height, x, y);
 }
 
 // The remap of the source plane around one sample gamma.
@@ -333,13 +294,14 @@ void local_tone_select(uint3 id: SV_DispatchThreadID, uniform SelectPushConstant
     return;
   }
   const float lap_lo =
-      lo - Expand(push.lo_coarse, push.coarse_width, push.coarse_height, x, y);
+      lo - PyramidExpand(push.lo_coarse, push.coarse_width, push.coarse_height, x, y);
   const float lap_hi =
-      hi - Expand(push.hi_coarse, push.coarse_width, push.coarse_height, x, y);
+      hi - PyramidExpand(push.hi_coarse, push.coarse_width, push.coarse_height, x, y);
   FloatAt(push.output)[index] = lap_lo + (lap_hi - lap_lo) * t;
 }
 
-// One level up the Laplacian pyramid: the level plus the expand of the coarser result.
+// One level up the Laplacian pyramid: the level plus the expand of the coarser result. The
+// Clarity of #1493 joins its two band levels with this kernel.
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void local_tone_collapse(uint3 id: SV_DispatchThreadID, uniform CollapsePushConstants push) {
@@ -351,7 +313,7 @@ void local_tone_collapse(uint3 id: SV_DispatchThreadID, uniform CollapsePushCons
   const uint index = uint(y) * uint(push.width) + uint(x);
   FloatAt(push.output)[index] =
       FloatAt(push.laplacian)[index] +
-      Expand(push.coarse, push.coarse_width, push.coarse_height, x, y);
+      PyramidExpand(push.coarse, push.coarse_width, push.coarse_height, x, y);
 }
 
 // The tone of the working texel by the ratio of the adjusted and the reference log intensity,

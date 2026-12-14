@@ -10,51 +10,10 @@
 #include <string_view>
 #include <utility>
 
+#include "app/editor_adjustment_field.hpp"
 #include "app/editor_adjustment_types.hpp"
 
 namespace alcedo {
-
-/// Editor adjustment that a stable QML field key names. Aliases resolve to the same value.
-enum class EditorAdjustmentField {
-  Exposure,
-  Contrast,
-  Whites,
-  Blacks,
-  Shadows,
-  Highlights,
-  Curve,
-  Saturation,
-  Vibrance,
-  GradeWhiteBalance,
-  Hls,
-  ColorWheel,
-  Lut,
-  Clarity,
-  Sharpen,
-  Drt,
-  FilmGrain,
-  Halation,
-  CropRotate,
-  RawDecode,
-  LensCalibration,
-  ColorTemperature,
-  Diffusion,
-  /// Raster input profile override (Develop `input.profile_override`).
-  InputProfile,
-  /// The film format of the DRT node (`film_format`: 16mm, 35mm, or 70mm).
-  FilmFormat,
-  /// DCP camera profile reference of the Develop node (`camera_profile_file`).
-  CameraProfileFile,
-  /// The 7 values of ALDRT (`aldrt_contrast` to `aldrt_gamut_hue_flow`): one field each. The
-  /// table kAldrtFields of app/editor_aldrt_fields.hpp maps them to AldrtField.
-  AldrtContrast,
-  AldrtMidGrey,
-  AldrtPurity,
-  AldrtRolloff,
-  AldrtCoupling,
-  AldrtHueFlow,
-  AldrtGamutHueFlow,
-};
 
 /// Every accepted field key with the adjustment it controls, including the aliases that panels
 /// and older history rows use.

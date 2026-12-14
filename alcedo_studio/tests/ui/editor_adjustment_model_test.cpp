@@ -312,21 +312,32 @@ TEST(EditorAdjustmentModelTest, LookPercentSlidersSubmitModelUnits) {
   }
 }
 
-TEST(EditorAdjustmentModelTest, SharpenSliderKeepsPercentAmountForNeighborPacking) {
-  RecordingSubmitter         sub;
-  EditorAdjustmentValueModel model;
-  model.setSubmitter(&sub);
-  model.setFieldKey(QStringLiteral("sharpen"));
-  model.setMinimum(0.0);
-  model.setMaximum(100.0);
-  model.editValue(65.0);
+// A Clarity or Sharpen slider submits the scalar of its own value; the owner write sets that value
+// of the Model and keeps the others. The catalog gives the range of the field.
+TEST(EditorAdjustmentModelTest, DetailSlidersSubmitTheScalarOfTheirValue) {
+  struct Case {
+    const char* field;
+    double      ui_value;
+    double      minimum;
+  };
+  const Case cases[] = {{"sharpen", 65.0, 0.0},
+                        {"grade_sharpen", -40.0, -100.0},
+                        {"grade_sharpen_radius", 1.5, 0.1},
+                        {"clarity_scale", 32.0, 0.0}};
+  for (const auto& test_case : cases) {
+    RecordingSubmitter         sub;
+    EditorAdjustmentValueModel model;
+    model.setSubmitter(&sub);
+    model.setFieldKey(QString::fromLatin1(test_case.field));
+    EXPECT_DOUBLE_EQ(model.minimum(), test_case.minimum) << test_case.field;
+    model.editValue(test_case.ui_value);
 
-  ASSERT_EQ(sub.interactiveCount(), 1);
-  const auto* update = std::get_if<alcedo::SharpenUpdate>(&sub.calls.back().write);
-  ASSERT_NE(update, nullptr);
-  ASSERT_TRUE(update->amount.has_value());
-  EXPECT_FLOAT_EQ(*update->amount, 65.0f);
-  model.commitImmediately();
+    ASSERT_EQ(sub.interactiveCount(), 1) << test_case.field;
+    const auto* write = std::get_if<alcedo::EditorScalarWrite>(&sub.calls.back().write);
+    ASSERT_NE(write, nullptr) << test_case.field;
+    EXPECT_FLOAT_EQ(write->value, static_cast<float>(test_case.ui_value)) << test_case.field;
+    model.commitImmediately();
+  }
 }
 
 TEST(EditorAdjustmentModelTest, CatalogFieldKeyAppliesCatalogRange) {
@@ -404,9 +415,9 @@ TEST(EditorAdjustmentModelTest, LoadFromSnapshotConvertsModelUnitsWithoutSubmit)
       {"film_grain",
        QVariantMap{{QStringLiteral("film_grain"), QVariantMap{{QStringLiteral("strength"), 0.35}}}},
        35.0},
-      {"sharpen",
-       QVariantMap{{QStringLiteral("sharpen"), QVariantMap{{QStringLiteral("offset"), 65.0}}}},
-       65.0},
+      {"sharpen", QVariantMap{{QStringLiteral("amount"), 65.0}}, 65.0},
+      {"grade_sharpen_radius", QVariantMap{{QStringLiteral("radius"), 1.5}}, 1.5},
+      {"grade_clarity", QVariantMap{{QStringLiteral("clarity"), -30.0}}, -30.0},
   };
   for (const auto& test_case : cases) {
     RecordingSubmitter         sub;

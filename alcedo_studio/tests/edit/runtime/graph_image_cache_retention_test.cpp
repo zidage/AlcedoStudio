@@ -449,6 +449,100 @@ TEST(GraphImageCacheRetention, QualityBaseKeepsInteractiveGeometryWhenCropChange
   EXPECT_EQ(harness.pool.EntryCount(), 2U);
 }
 
+// #1498: two display targets take turns. The viewport results of one target are set aside while
+// the other target renders, and are the valid results again when the first target renders next.
+TEST(GraphImageCacheRetention, ResultsOfAViewReturnAfterAnotherViewRendered) {
+  HostRetentionHarness     harness;
+  constexpr TextureRequest kMain{8, 8, TextureFormat::Rgba32f};
+  constexpr TextureRequest kRegion{4, 4, TextureFormat::Rgba32f};
+  constexpr std::uint64_t  kMainView   = 11;
+  constexpr std::uint64_t  kRegionView = 12;
+  harness.Publish(harness.Sensor(), kMain);
+  harness.Publish(harness.Geometry(), kMain);
+  const auto main_geometry = harness.cache.Find(harness.Geometry())->Handle();
+  const auto revision      = harness.cache.PublishedRevision(harness.Geometry());
+  const auto main_repr     = MakeExtentRepresentation({8, 8}, TextureFormat::Rgba32f);
+  const auto region_repr   = MakeExtentRepresentation({4, 4}, TextureFormat::Rgba32f);
+  // The sensor result does not depend on the viewport: every view reuses it.
+  const auto usable_for = [&](const TextureRequest& extent) {
+    return [&harness, extent](const GraphValueId& id, RuntimeRevision,
+                              const ResultRepresentation& published) {
+      return id == harness.Sensor() || published.extent == ImageExtent{extent.width, extent.height};
+    };
+  };
+
+  // The region target renders: the main geometry is set aside, not dropped.
+  harness.cache.SetAsideForView(kMainView, usable_for(kRegion));
+  harness.cache.ReturnFromView(kRegionView);
+  EXPECT_EQ(harness.cache.SetAsideCount(), 1U);
+  EXPECT_EQ(harness.cache.PublishedCount(), 1U);
+  EXPECT_FALSE(harness.cache.FindValidResult(harness.Geometry(), revision, region_repr, 1));
+  harness.Publish(harness.Geometry(), kRegion);
+  const auto region_geometry = harness.cache.Find(harness.Geometry())->Handle();
+  EXPECT_NE(region_geometry, main_geometry);
+
+  // The main target renders again: its geometry is valid without a new write.
+  harness.cache.SetAsideForView(kRegionView, usable_for(kMain));
+  harness.cache.ReturnFromView(kMainView);
+  EXPECT_TRUE(harness.cache.FindValidResult(harness.Geometry(), revision, main_repr, 1));
+  EXPECT_EQ(harness.cache.Find(harness.Geometry())->Handle(), main_geometry);
+  EXPECT_EQ(harness.cache.SetAsideCount(), 1U);
+
+  // And the region target after it.
+  harness.cache.SetAsideForView(kMainView, usable_for(kRegion));
+  harness.cache.ReturnFromView(kRegionView);
+  EXPECT_TRUE(harness.cache.FindValidResult(harness.Geometry(), revision, region_repr, 1));
+  EXPECT_EQ(harness.cache.Find(harness.Geometry())->Handle(), region_geometry);
+  EXPECT_TRUE(harness.cache.FindValidResult(harness.Sensor(),
+                                            harness.cache.PublishedRevision(harness.Sensor()),
+                                            main_repr, 1));
+}
+
+TEST(GraphImageCacheRetention, SetAsideResultOfAnOlderRevisionIsDroppedAndFreesItsTexture) {
+  HostRetentionHarness     harness;
+  constexpr TextureRequest kMain{8, 8, TextureFormat::Rgba32f};
+  harness.Publish(harness.Geometry(), kMain);
+  harness.cache.SetAsideForView(
+      11, [](const GraphValueId&, RuntimeRevision, const ResultRepresentation&) { return false; });
+  ASSERT_EQ(harness.cache.SetAsideCount(), 1U);
+  ASSERT_EQ(harness.cache.PublishedCount(), 0U);
+
+  // A current revision stays.
+  harness.cache.DropStaleSetAside([&](const GraphValueId& id, RuntimeRevision revision) {
+    return harness.invalidation.HasCurrentRevision(id, revision);
+  });
+  EXPECT_EQ(harness.cache.SetAsideCount(), 1U);
+
+  // A new document generation: no render reads the result again.
+  harness.invalidation.AdvanceDocumentEpoch();
+  harness.invalidation.CollectAndPropagate(harness.plan, harness.document, harness.prepared);
+  harness.cache.DropStaleSetAside([&](const GraphValueId& id, RuntimeRevision revision) {
+    return harness.invalidation.HasCurrentRevision(id, revision);
+  });
+  EXPECT_EQ(harness.cache.SetAsideCount(), 0U);
+  harness.cache.ReturnFromView(11);
+  EXPECT_EQ(harness.cache.PublishedCount(), 0U);
+  harness.pool.ReleaseUnleased();
+  EXPECT_EQ(harness.pool.EntryCount(), 0U);
+}
+
+TEST(GraphImageCacheRetention, OldestSetAsideViewIsDroppedBeyondTheViewLimit) {
+  HostRetentionHarness     harness;
+  constexpr TextureRequest kMain{8, 8, TextureFormat::Rgba32f};
+  const auto               none = [](const GraphValueId&, RuntimeRevision,
+                       const ResultRepresentation&) { return false; };
+  const auto limit = GraphImageCache<HostTextureBackend>::kMaxSetAsideViews;
+  for (std::uint64_t view = 1; view <= limit + 1; ++view) {
+    harness.Publish(harness.Geometry(), kMain);
+    harness.cache.SetAsideForView(view, none);
+  }
+  EXPECT_EQ(harness.cache.SetAsideCount(), limit);
+  harness.cache.ReturnFromView(1);
+  EXPECT_EQ(harness.cache.PublishedCount(), 0U);
+  harness.cache.ReturnFromView(2);
+  EXPECT_EQ(harness.cache.PublishedCount(), 1U);
+}
+
 TEST(TexturePoolRetention, UnusedSizeReclaimFreesReleasedExtentWithoutBeginFrame) {
   HostTextureBackend              backend;
   TexturePool<HostTextureBackend> pool(backend);

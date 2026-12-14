@@ -17,9 +17,11 @@
 namespace alcedo {
 
 /**
- * @brief Checks that @p params is a behavior of the neighborhood kernels: Clarity, Sharpen, or
- * Halation. Film Grain has its own pass (the DRT finish, phase VK14).
- * @throws std::invalid_argument "<caller>: ..." for Film Grain or another behavior.
+ * @brief Checks that @p params is a behavior of the separable neighborhood kernels: Halation.
+ * Sharpen (VulkanNeighborOps::ExecuteSharpen, #1492), Clarity (VulkanNeighborOps::ExecuteClarity,
+ * #1493), and Film Grain (the DRT finish, phase VK14) have kernels of their own.
+ * @throws std::invalid_argument "<caller>: ..." for Sharpen, Clarity, Film Grain, or another
+ *         behavior.
  */
 void RequireVulkanNeighborhoodKernelBehavior(const GradeNeighborParams& params, const char* caller);
 
@@ -73,6 +75,53 @@ struct VulkanNeighborOps {
                                     const NeighborWork& work, float mix,
                                     const GraphValueId* mask_id, std::uint32_t width,
                                     std::uint32_t height);
+
+  /**
+   * @brief Records Sharpen (#1492): `sharpen_blur_h` from @p src into a transient buffer of
+   *        `sharpen_kernels::kRowBytes` for each pixel, then `sharpen_apply` into @p dst, with the
+   *        mix with @p original times the R8 mask when @p mix is not 1 or @p mask_id is set.
+   *
+   * The apply kernel reads only its own pixel of @p src, so @p dst may be @p src. The parameter
+   * record is the node value of @ref VulkanNeighborParamsValueId. Records into the open recording
+   * and submits nothing.
+   *
+   * @throws std::invalid_argument For a behavior other than Sharpen, a support above
+   *         kSharpenMaxSupport, or a sigma that is not positive and finite, before a command.
+   * @throws std::runtime_error For scene images of different sizes, a missing or wrong mask, and
+   *         a failed transient allocation.
+   */
+  static void ExecuteSharpen(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                             const FrameSceneBinding& dst, const FrameSceneBinding& original,
+                             const NeighborWork& work, float mix, const GraphValueId* mask_id,
+                             std::uint32_t width, std::uint32_t height);
+
+  /**
+   * @brief Records Clarity (#1493), the countershading of ClarityPyramidPlan (#1530), into
+   *        @p dst, with the mix with @p original times the R8 mask when @p mix is not 1 or
+   *        @p mask_id is set.
+   *
+   * `clarity_signal` writes the detail signal of @p src into a plane and `local_tone_pyr_down`
+   * builds its Gaussian pyramid to the deepest level. From there to the gain level,
+   * `clarity_band` collapses the weighted band levels and their pooled magnitudes, and
+   * `clarity_gain` turns the activity into the gain map. Each snap level pools sqrt|B| with
+   * `clarity_texture`, three `local_tone_pyr_down`, and two `clarity_expand`, and
+   * `clarity_correct` brings the correction from the band down to level 1. `clarity_apply`
+   * finishes level 0 and reads only its own pixel of @p src, so @p dst may be @p src.
+   *
+   * The planes come from the transient arena: at most about 12 bytes for each pixel (the signal
+   * pyramid, sqrt|B_0| when level 0 has a snap weight, and the float2 corrections from level 1
+   * up). They are free when the call returns: a SessionPacked arena rewinds, and an ExactRelease
+   * arena waits for the recorded work and frees their slabs. Records into the open recording.
+   *
+   * @throws std::invalid_argument For a behavior other than Clarity or a scale that is not
+   *         positive and finite, before a command.
+   * @throws std::runtime_error For scene images of different sizes, a missing or wrong mask, and
+   *         a failed transient allocation.
+   */
+  static void ExecuteClarity(VulkanRenderDevice& device, const FrameSceneBinding& src,
+                             const FrameSceneBinding& dst, const FrameSceneBinding& original,
+                             const NeighborWork& work, float mix, const GraphValueId* mask_id,
+                             std::uint32_t width, std::uint32_t height);
 };
 
 }  // namespace alcedo

@@ -236,6 +236,22 @@ gtest_discover_tests(EditorParameterCatalogTest
     TEST_PREFIX "EditorParameterCatalogTest.")
 alcedo_register_test_target(EditorParameterCatalogTest app)
 
+# The Clarity and Sharpen fields of the DRT/Post finish and of each Color Grade (#1494): catalog,
+# owner routing, write, projection, history, paste, and a document written before the Grade values.
+add_executable(EditorDetailFieldsTest
+    ${ALCEDO_TEST_ROOT}/app/editor_detail_fields_test.cpp)
+target_include_directories(EditorDetailFieldsTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_compile_definitions(EditorDetailFieldsTest PRIVATE
+    ALCEDO_COMPAT_FIXTURE_DIR="${ALCEDO_TEST_ROOT}/resources/compat")
+target_link_libraries(EditorDetailFieldsTest
+    PRIVATE GTest::gtest_main AdjustmentTransferService PipelineHistoryApplier
+            EditorPipelineCommandService EditorPanelProjection EditorParameterCatalog
+            EditorParameterWrite EditGraph EditMaskCore EditRuntime JSON)
+gtest_discover_tests(EditorDetailFieldsTest
+    TEST_PREFIX "EditorDetailFieldsTest.")
+alcedo_register_test_target(EditorDetailFieldsTest app)
+
 add_executable(VersionNameRulesTest
     ${ALCEDO_TEST_ROOT}/app/version_name_rules_test.cpp)
 target_include_directories(VersionNameRulesTest

@@ -15,6 +15,7 @@
 
 #include "app/editor_adjustment_pipeline.hpp"
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_history_types.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "edit/graph/film_print_model.hpp"
@@ -203,9 +204,27 @@ auto DisplayName(std::optional<EditorAdjustmentField> field) -> QString {
     case EditorAdjustmentField::Lut:
       return QStringLiteral("LUT");
     case EditorAdjustmentField::Clarity:
-      return QStringLiteral("Clarity");
+    case EditorAdjustmentField::ClarityScale:
+    case EditorAdjustmentField::ClarityMidtoneEmphasis:
+    case EditorAdjustmentField::ClarityEdgeProtection:
     case EditorAdjustmentField::Sharpen:
-      return QStringLiteral("Sharpen");
+    case EditorAdjustmentField::SharpenRadius:
+    case EditorAdjustmentField::SharpenThreshold:
+    case EditorAdjustmentField::SharpenDetail:
+    case EditorAdjustmentField::SharpenEdgeMasking:
+    case EditorAdjustmentField::GradeClarity:
+    case EditorAdjustmentField::GradeClarityScale:
+    case EditorAdjustmentField::GradeClarityMidtoneEmphasis:
+    case EditorAdjustmentField::GradeClarityEdgeProtection:
+    case EditorAdjustmentField::GradeSharpen:
+    case EditorAdjustmentField::GradeSharpenRadius:
+    case EditorAdjustmentField::GradeSharpenThreshold:
+    case EditorAdjustmentField::GradeSharpenDetail:
+    case EditorAdjustmentField::GradeSharpenEdgeMasking: {
+      // The row names its node, so a Grade value has the label of the DRT/Post value.
+      const auto label = EditorDetailPropertySpecOf(*FindEditorDetailField(*field)).label;
+      return QString::fromUtf8(label.data(), static_cast<qsizetype>(label.size()));
+    }
     case EditorAdjustmentField::Drt:
       return QStringLiteral("ODT");
     case EditorAdjustmentField::FilmGrain:
@@ -275,8 +294,24 @@ auto IconResource(std::optional<EditorAdjustmentField> field) -> QString {
     case EditorAdjustmentField::Lut:
       return QStringLiteral(":/history_icons/file-sliders.svg");
     case EditorAdjustmentField::Clarity:
+    case EditorAdjustmentField::ClarityScale:
+    case EditorAdjustmentField::ClarityMidtoneEmphasis:
+    case EditorAdjustmentField::ClarityEdgeProtection:
+    case EditorAdjustmentField::GradeClarity:
+    case EditorAdjustmentField::GradeClarityScale:
+    case EditorAdjustmentField::GradeClarityMidtoneEmphasis:
+    case EditorAdjustmentField::GradeClarityEdgeProtection:
       return QStringLiteral(":/history_icons/focus.svg");
     case EditorAdjustmentField::Sharpen:
+    case EditorAdjustmentField::SharpenRadius:
+    case EditorAdjustmentField::SharpenThreshold:
+    case EditorAdjustmentField::SharpenDetail:
+    case EditorAdjustmentField::SharpenEdgeMasking:
+    case EditorAdjustmentField::GradeSharpen:
+    case EditorAdjustmentField::GradeSharpenRadius:
+    case EditorAdjustmentField::GradeSharpenThreshold:
+    case EditorAdjustmentField::GradeSharpenDetail:
+    case EditorAdjustmentField::GradeSharpenEdgeMasking:
     case EditorAdjustmentField::FilmGrain:
       return QStringLiteral(":/history_icons/scan-line.svg");
     case EditorAdjustmentField::Drt:
@@ -328,6 +363,36 @@ auto SignedScalar(const std::optional<double>& old_v, const std::optional<double
   const QString delta = before.isEmpty() ? QStringLiteral("Set to %1").arg(after)
                                          : QStringLiteral("%1 \u2192 %2").arg(before, after);
   return {before, after, delta};
+}
+
+/// Before and after of one Clarity or Sharpen value. A side is the Model JSON of the adjustment,
+/// which omits some values at their defaults, so a missing key of a stored side reads as the
+/// default. The amounts show with a sign, the other values with the decimals of their slider.
+auto SummarizeDetailValue(const EditorDetailField& field, const nlohmann::json& after,
+                          const nlohmann::json& before) -> CommitSummary {
+  if (after.empty()) {
+    return {};
+  }
+  const auto        spec = EditorDetailPropertySpecOf(field);
+  const std::string key{spec.model_key};
+  const auto        read = [&](const nlohmann::json& side) -> std::optional<double> {
+    if (side.empty()) {
+      return std::nullopt;
+    }
+    return JsonNumberAtPath(side, {key.c_str()}).value_or(spec.default_value);
+  };
+  const auto value     = read(after);
+  const auto old_value = read(before);
+  if (field.property == EditorDetailProperty::Amount) {
+    return SignedScalar(old_value, value);
+  }
+  const QString after_text = QString::number(*value, 'f', spec.decimals);
+  const QString before_text =
+      old_value.has_value() ? QString::number(*old_value, 'f', spec.decimals) : QString();
+  const QString delta = before_text.isEmpty()
+                            ? QStringLiteral("Set to %1").arg(after_text)
+                            : QStringLiteral("%1 → %2").arg(before_text, after_text);
+  return {before_text, after_text, delta};
 }
 
 /// Before and after of one ALDRT value (`{"<key of params.aldrt>": value}`), with the decimal
@@ -798,11 +863,24 @@ auto BuildSummary(std::optional<EditorAdjustmentField> field, const nlohmann::js
       return SignedScalar(JsonNumberAtPath(before, {"vibrance"}),
                           JsonNumberAtPath(after, {"vibrance"}));
     case EditorAdjustmentField::Clarity:
-      return SignedScalar(JsonNumberAtPath(before, {"clarity"}),
-                          JsonNumberAtPath(after, {"clarity"}));
+    case EditorAdjustmentField::ClarityScale:
+    case EditorAdjustmentField::ClarityMidtoneEmphasis:
+    case EditorAdjustmentField::ClarityEdgeProtection:
     case EditorAdjustmentField::Sharpen:
-      return SignedScalar(JsonNumberAtPath(before, {"sharpen", "offset"}),
-                          JsonNumberAtPath(after, {"sharpen", "offset"}));
+    case EditorAdjustmentField::SharpenRadius:
+    case EditorAdjustmentField::SharpenThreshold:
+    case EditorAdjustmentField::SharpenDetail:
+    case EditorAdjustmentField::SharpenEdgeMasking:
+    case EditorAdjustmentField::GradeClarity:
+    case EditorAdjustmentField::GradeClarityScale:
+    case EditorAdjustmentField::GradeClarityMidtoneEmphasis:
+    case EditorAdjustmentField::GradeClarityEdgeProtection:
+    case EditorAdjustmentField::GradeSharpen:
+    case EditorAdjustmentField::GradeSharpenRadius:
+    case EditorAdjustmentField::GradeSharpenThreshold:
+    case EditorAdjustmentField::GradeSharpenDetail:
+    case EditorAdjustmentField::GradeSharpenEdgeMasking:
+      return SummarizeDetailValue(*FindEditorDetailField(*field), after, before);
     case EditorAdjustmentField::FilmGrain:
       return SignedScalar(JsonNumberAtPath(before, {"film_grain", "strength"}),
                           JsonNumberAtPath(after, {"film_grain", "strength"}));

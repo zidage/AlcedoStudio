@@ -3386,6 +3386,10 @@ Original source files on disk will be kept.</source>
         <source>Compare</source>
         <translation>对比</translation>
     </message>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
 </context>
 <context>
     <name>EditorAiMaskPanel</name>
@@ -3637,6 +3641,10 @@ Original source files on disk will be kept.</source>
     <message>
         <source>Format</source>
         <translation>画幅</translation>
+    </message>
+    <message>
+        <source>Whole Image</source>
+        <translation>整幅图像</translation>
     </message>
 </context>
 <context>
@@ -6022,6 +6030,83 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Select an image to navigate</source>
         <translation>选择图像以导航</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailPanel</name>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
+    <message>
+        <source>100%</source>
+        <translation>100%</translation>
+    </message>
+    <message>
+        <source>200%</source>
+        <translation>200%</translation>
+    </message>
+    <message>
+        <source>No Color Grade</source>
+        <translation>无色彩分级</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailControls</name>
+    <message>
+        <source>Clarity</source>
+        <translation>清晰度</translation>
+    </message>
+    <message>
+        <source>Sharpen</source>
+        <translation>锐化</translation>
+    </message>
+    <message>
+        <source>Amount</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>尺度</translation>
+    </message>
+    <message>
+        <source>Midtone Emphasis</source>
+        <translation>中间调强调</translation>
+    </message>
+    <message>
+        <source>Edge Protection</source>
+        <translation>边缘保护</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>半径</translation>
+    </message>
+    <message>
+        <source>Threshold</source>
+        <translation>阈值</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>细节</translation>
+    </message>
+    <message>
+        <source>Edge Masking</source>
+        <translation>边缘蒙版</translation>
+    </message>
+</context>
+<context>
+    <name>EditorDetailView</name>
+    <message>
+        <source>Detail Image</source>
+        <translation>细节图像</translation>
+    </message>
+    <message>
+        <source>Reading image</source>
+        <translation>正在读取图像</translation>
+    </message>
+    <message>
+        <source>Select an image to inspect</source>
+        <translation>选择图像以检查</translation>
     </message>
 </context>
 <context>

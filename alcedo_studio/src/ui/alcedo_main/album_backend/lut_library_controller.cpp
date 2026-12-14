@@ -34,7 +34,7 @@ auto ToUtf8(const QString& text) -> std::string {
 /// browser apply to the Color Grade that the LUT panel edits. Geometry is not in this set.
 auto PanelTargetsLutPanelNode(const QString& panel) -> bool {
   return panel == QLatin1String("raw") || panel == QLatin1String("display") ||
-         panel == QLatin1String("post");
+         panel == QLatin1String("post") || panel == QLatin1String("detail");
 }
 
 /// Production target source: the editor session and its bound node selection.

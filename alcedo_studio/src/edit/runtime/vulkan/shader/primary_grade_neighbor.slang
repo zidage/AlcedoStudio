@@ -4,12 +4,13 @@
 // The kernel group primary_grade_neighbor (plan #1036, phase VK9): the separable neighborhood
 // kernels of opencl/shader/primary_grade_neighbor.cl that the product dispatches,
 // primary_grade_neighbor_blur_h_scene_rgba32f and primary_grade_neighbor_apply_v_scene_rgba32f.
-// The DRT finish runs Clarity, Sharpen, and Halation with them. The names, the bindings, and the
-// push constant layouts are in include/vulkan/vulkan_primary_grade_neighbor_kernels.hpp.
+// The DRT finish runs Halation with them; Sharpen (#1492) and Clarity (#1493) have kernel groups
+// of their own. The names, the bindings, and the push constant layouts are in
+// include/vulkan/vulkan_primary_grade_neighbor_kernels.hpp.
 //
 // A scene image is a cached RGBA32F storage image or a scene-work member (an RGBA32F row-major
 // buffer). A kernel reads the buffer when its address is not 0, else the image of its binding.
-// GradeNeighborParams (adjustment_runtime.hpp, 300 bytes) is read by address arithmetic: a
+// GradeNeighborParams (adjustment_runtime.hpp, 320 bytes) is read by address arithmetic: a
 // pointer to a record struct crashes the Intel compiler (phase VK4 record).
 
 #include "vulkan/shader/math.slangh"
@@ -43,19 +44,10 @@ struct NeighborApplyPushConstants {
 };
 
 // Byte layout of GradeNeighborParams.
-static const uint kBehaviorOffset  = 0u;
-static const uint kRadiusOffset    = 4u;
-static const uint kTapCountOffset  = 8u;
-static const uint kAmountOffset    = 12u;
-static const uint kThresholdOffset = 16u;
-static const uint kWeightsOffset   = 20u;
-static const uint kSigmaXOffset    = 280u;
-static const uint kSigmaYOffset    = 284u;
-static const uint kRedshiftOffset  = 288u;
-
-static const uint kBehaviorClarity  = 13u;
-static const uint kBehaviorSharpen  = 14u;
-static const uint kBehaviorHalation = 15u;
+static const uint kAmountOffset   = 12u;
+static const uint kSigmaXOffset   = 280u;
+static const uint kSigmaYOffset   = 284u;
+static const uint kRedshiftOffset = 288u;
 
 // GRADE_NEIGHBOR_MAX_TAPS - 1: the largest vertical radius, which sizes the workgroup tile.
 static const int  kMaxRadius = 63;
@@ -64,20 +56,8 @@ static const uint kTileCount = kGroupEdge * (kGroupEdge + 2u * uint(kMaxRadius))
 
 static uint  ParamUint(uint64_t params, uint offset) { return *((uint*)(params + offset)); }
 static float ParamFloat(uint64_t params, uint offset) { return *((float*)(params + offset)); }
-static float Weight(uint64_t params, uint tap) {
-  return ParamFloat(params, kWeightsOffset + tap * 4u);
-}
 
 static float4* Float4At(uint64_t address) { return (float4*)address; }
-
-static float GradeNeighborLuma(float3 value) {
-  return value.x * 0.114f + value.y * 0.587f + value.z * 0.299f;
-}
-
-static float GradeNeighborSmoothstep(float edge0, float edge1, float value) {
-  const float t = clamp((value - edge0) / max(edge1 - edge0, 1.0e-6f), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
 
 static int GradeHalationRadius(float sigma) {
   if (!(sigma > 0.0f)) {
@@ -99,10 +79,7 @@ static float GradeHalationNormalization(int radius, float sigma) {
 }
 
 static int GradeVerticalRadius(uint64_t params) {
-  if (ParamUint(params, kBehaviorOffset) == kBehaviorHalation) {
-    return GradeHalationRadius(ParamFloat(params, kSigmaYOffset));
-  }
-  return int(ParamUint(params, kRadiusOffset));
+  return GradeHalationRadius(ParamFloat(params, kSigmaYOffset));
 }
 
 // A texel of a scene image with the coordinate clamped to the image: SceneTap of the OpenCL file.
@@ -116,8 +93,8 @@ static float4 SceneTap(uint64_t buffer, RWTexture2D<float4> image, int2 coord, u
   return image[uint2(x, y)];
 }
 
-// The horizontal blur of the source into blur_image: the Gaussian weights of the parameters, or
-// the exponential window of the Halation (sigma_x).
+// The horizontal blur of the source into blur_image: the exponential window of the Halation
+// (sigma_x).
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void primary_grade_neighbor_blur_h_scene_rgba32f(uint3 id: SV_DispatchThreadID,
@@ -125,31 +102,16 @@ void primary_grade_neighbor_blur_h_scene_rgba32f(uint3 id: SV_DispatchThreadID,
   if (id.x >= push.width || id.y >= push.height) {
     return;
   }
-  const int2 gid = int2(id.xy);
-  float4     result;
-  if (ParamUint(push.params, kBehaviorOffset) == kBehaviorHalation) {
-    const float sigma  = ParamFloat(push.params, kSigmaXOffset);
-    const int   radius = GradeHalationRadius(sigma);
-    const float norm   = GradeHalationNormalization(radius, sigma);
-    result = SceneTap(push.source, source_image, gid, push.width, push.height) * norm;
-    for (int tap = 1; tap <= radius; ++tap) {
-      const float weight = GradeHalationWeight(tap, sigma) * norm;
-      result += (SceneTap(push.source, source_image, gid + int2(tap, 0), push.width, push.height) +
-                 SceneTap(push.source, source_image, gid - int2(tap, 0), push.width, push.height)) *
-                weight;
-    }
-  } else {
-    result = SceneTap(push.source, source_image, gid, push.width, push.height) *
-             Weight(push.params, 0u);
-    const uint tap_count = ParamUint(push.params, kTapCountOffset);
-    for (uint tap = 1u; tap < tap_count; ++tap) {
-      const int distance = int(tap);
-      result += (SceneTap(push.source, source_image, gid + int2(distance, 0), push.width,
-                          push.height) +
-                 SceneTap(push.source, source_image, gid - int2(distance, 0), push.width,
-                          push.height)) *
-                Weight(push.params, tap);
-    }
+  const int2  gid    = int2(id.xy);
+  const float sigma  = ParamFloat(push.params, kSigmaXOffset);
+  const int   radius = GradeHalationRadius(sigma);
+  const float norm   = GradeHalationNormalization(radius, sigma);
+  float4      result = SceneTap(push.source, source_image, gid, push.width, push.height) * norm;
+  for (int tap = 1; tap <= radius; ++tap) {
+    const float weight = GradeHalationWeight(tap, sigma) * norm;
+    result += (SceneTap(push.source, source_image, gid + int2(tap, 0), push.width, push.height) +
+               SceneTap(push.source, source_image, gid - int2(tap, 0), push.width, push.height)) *
+              weight;
   }
   blur_image[id.xy] = result;
 }
@@ -162,16 +124,6 @@ groupshared float vertical_tile_b[kTileCount];
 
 static float3 TileAt(int index) {
   return float3(vertical_tile_r[index], vertical_tile_g[index], vertical_tile_b[index]);
-}
-
-static float3 GradeGaussianVertical(int center, uint64_t params) {
-  float3     blur      = TileAt(center) * Weight(params, 0u);
-  const uint tap_count = ParamUint(params, kTapCountOffset);
-  for (uint tap = 1u; tap < tap_count; ++tap) {
-    const int distance = int(tap) * int(kGroupEdge);
-    blur += (TileAt(center + distance) + TileAt(center - distance)) * Weight(params, tap);
-  }
-  return blur;
 }
 
 static float3 GradeHalationVertical(int center, uint64_t params) {
@@ -187,9 +139,9 @@ static float3 GradeHalationVertical(int center, uint64_t params) {
   return blur;
 }
 
-// The vertical blur of blur_image in the workgroup tile, then Sharpen, Clarity, or Halation on the
-// source, then the optional (masked) mix with the mix source. The host sends no other behavior
-// (RequireVulkanNeighborhoodKernelBehavior) and no vertical radius above kMaxRadius.
+// The vertical blur of blur_image in the workgroup tile, then Halation on the source, then the
+// optional (masked) mix with the mix source. The host sends no other behavior
+// (RequireVulkanNeighborhoodKernelBehavior).
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void primary_grade_neighbor_apply_v_scene_rgba32f(uint3 id: SV_DispatchThreadID,
@@ -220,32 +172,13 @@ void primary_grade_neighbor_apply_v_scene_rgba32f(uint3 id: SV_DispatchThreadID,
   const int2   gid    = int2(id.xy);
   const float4 source = SceneTap(push.source, source_image, gid, push.width, push.height);
   const int    center = int((local_id.y + uint(radius)) * kGroupEdge + local_id.x);
-  const uint   behavior = ParamUint(push.params, kBehaviorOffset);
   const float  amount   = ParamFloat(push.params, kAmountOffset);
-  float4       adjusted = source;
-  if (behavior == kBehaviorSharpen) {
-    const float3 blur      = GradeGaussianVertical(center, push.params);
-    float3       high      = source.xyz - blur;
-    const float  threshold = ParamFloat(push.params, kThresholdOffset);
-    if (threshold > 0.0f && abs(GradeNeighborLuma(high)) <= threshold) {
-      high = float3(0.0f);
-    }
-    adjusted = float4(source.xyz + high * amount, source.w);
-  } else if (behavior == kBehaviorClarity) {
-    const float3 blur    = GradeGaussianVertical(center, push.params);
-    const float3 diff    = source.xyz - blur;
-    const float  protect = 1.0f - GradeNeighborSmoothstep(0.0f, 0.18f, abs(GradeNeighborLuma(diff)));
-    const float  centered = (GradeNeighborLuma(source.xyz) - 0.5f) * 2.0f;
-    const float  strength = amount * protect * max(1.0f - centered * centered, 0.0f);
-    adjusted = float4(fma(diff, float3(strength), source.xyz), source.w);
-  } else if (behavior == kBehaviorHalation) {
-    const float3 blur     = GradeHalationVertical(center, push.params);
-    const float3 spill    = max(blur - source.xyz, float3(0.0f));
-    const float3 redshift = float3(ParamFloat(push.params, kRedshiftOffset),
-                                   ParamFloat(push.params, kRedshiftOffset + 4u),
-                                   ParamFloat(push.params, kRedshiftOffset + 8u));
-    adjusted = float4(source.xyz + spill * amount * redshift, source.w);
-  }
+  const float3 blur     = GradeHalationVertical(center, push.params);
+  const float3 spill    = max(blur - source.xyz, float3(0.0f));
+  const float3 redshift = float3(ParamFloat(push.params, kRedshiftOffset),
+                                 ParamFloat(push.params, kRedshiftOffset + 4u),
+                                 ParamFloat(push.params, kRedshiftOffset + 8u));
+  float4       adjusted = float4(source.xyz + spill * amount * redshift, source.w);
   if (push.apply_mix != 0u) {
     const float4 original = SceneTap(push.mix_source, mix_image, gid, push.width, push.height);
     float        mix      = push.grade_mix;

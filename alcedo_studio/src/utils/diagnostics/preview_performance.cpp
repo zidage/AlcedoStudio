@@ -667,6 +667,9 @@ void PreviewPerformance::NoteInputTimes(const std::uint64_t request_id,
   if (sample == nullptr) {
     return;
   }
+  // A request that shows an edit shows user input, whatever its reason: the frame of a detail
+  // region of another display target has the reason of a view change (#1489).
+  sample->has_user_input      = sample->has_user_input || latest_accepted_ns > 0;
   sample->input_sequence_id   = sequence_id;
   sample->first_accepted_ns   = first_accepted_ns;
   sample->latest_accepted_ns  = latest_accepted_ns;

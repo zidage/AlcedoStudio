@@ -51,7 +51,7 @@ struct VulkanKernelFolder {
 /// One line of a kernel inventory.
 struct VulkanKernelInventoryEntry {
   std::string kernel;
-  /// The file name of the SPIR-V module of the kernel group, in the kernel folder.
+  /// The file name of the SPIR-V module of the kernel, in the kernel folder.
   std::string module_file;
   /// Lower-case hexadecimal SHA-256 of the module file.
   std::string module_sha256;

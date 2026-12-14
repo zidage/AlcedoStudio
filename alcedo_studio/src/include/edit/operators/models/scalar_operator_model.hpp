@@ -169,18 +169,6 @@ struct VibranceTraits {
   static constexpr float            kMax            = 100.0f;
 };
 
-struct ClarityTraits {
-  using Payload = ScalarFloatPayload;
-  enum class Dirty : std::uint32_t { None = 0, Value = 1U << 0, All = Value };
-  static auto TypeId() -> const OperatorTypeId& { return type_ids::Clarity(); }
-  static constexpr std::string_view kJsonKey        = "clarity";
-  static constexpr std::string_view kDisplayName    = "Clarity";
-  static constexpr std::string_view kInstanceSuffix = "clarity";
-  static constexpr float            kDefault        = 0.0f;
-  static constexpr float            kMin            = -100.0f;
-  static constexpr float            kMax            = 100.0f;
-};
-
 struct HalationTraits {
   using Payload = ScalarFloatPayload;
   enum class Dirty : std::uint32_t { None = 0, Value = 1U << 0, All = Value };
@@ -227,7 +215,6 @@ using ShadowsModel    = ScalarOperatorModel<ShadowsTraits>;
 using HighlightsModel = ScalarOperatorModel<HighlightsTraits>;
 using SaturationModel = ScalarOperatorModel<SaturationTraits>;
 using VibranceModel   = ScalarOperatorModel<VibranceTraits>;
-using ClarityModel    = ScalarOperatorModel<ClarityTraits>;
 using HalationModel   = ScalarOperatorModel<HalationTraits>;
 using FilmGrainModel  = ScalarOperatorModel<FilmGrainTraits>;
 using TintModel       = ScalarOperatorModel<TintTraits>;

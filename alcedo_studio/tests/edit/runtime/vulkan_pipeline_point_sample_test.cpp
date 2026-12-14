@@ -27,6 +27,7 @@
 #include "edit/input/raw_input_loader.hpp"
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
+#include "edit/operators/models/sharpen_model.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
@@ -302,6 +303,56 @@ void RemoveColorAdjustments(PipelineDocument& document) {
     ASSERT_NE(id, nullptr) << type.Text();
     grade->RemoveAdjustment(AdjustmentInstanceId{*id});
   }
+}
+
+// #1492: Grade Sharpen runs before Basic Tone, so the HLS input reads its output. As the only write
+// with a mix, it writes the unmixed output, which the sample reads, and a pass without commands
+// mixes.
+TEST_F(VulkanPipelinePointSampleTest, GradeHlsInputSampleReadsGradeSharpenOutputBeforeMix) {
+  constexpr auto kX       = 22U;
+  constexpr auto kY       = 30U;
+  const auto     input    = MakeSampleInput();
+  auto           document = multi_grade_test::MakeIdentityGradeDocument();
+  RemoveColorAdjustments(document);
+  if (HasFatalFailure()) {
+    return;
+  }
+  const auto grade_id = document.PrimaryGrade()->Id();
+  auto&      sharpen  = multi_grade_test::GradeAdjustment<GradeSharpenModel>(document, grade_id,
+                                                                             type_ids::GradeSharpen());
+  sharpen.SetAmount(80.0F);
+  sharpen.SetRadius(2.0F);
+  VulkanRenderDevice device;
+  const auto         unsharpened = [&] {
+    auto copy = PipelineDocument::FromJson(document.ToJson());
+    multi_grade_test::GradeAdjustment<GradeSharpenModel>(copy, grade_id, type_ids::GradeSharpen())
+        .SetAmount(0.0F);
+    return RenderGrades(device, copy, input, nullptr);
+  }();
+  auto       full_record = MakeRecord(PipelineSampleStage::GradeHlsInput, grade_id, kX, kY);
+  const auto full        = RenderGrades(device, document, input, &full_record);
+  ASSERT_TRUE(full.sample.has_value());
+  ExpectRgbNear("mix 1 against its Grade output", full.sample->rgb,
+                SquareMean(full.output, kX, kY).rgb, kMeanTolerance);
+  float sharpen_change = 0.0F;
+  for (std::size_t i = 0; i < full.output.size(); ++i) {
+    sharpen_change = std::max(sharpen_change, std::fabs(full.output[i] - unsharpened.output[i]));
+  }
+  EXPECT_GT(sharpen_change, 1.0e-3F) << "Grade Sharpen does not change the Grade output";
+
+  document.PrimaryGrade()->SetMix(0.5F);
+  const auto plain       = RenderGrades(device, document, input, nullptr);
+  auto       half_record = MakeRecord(PipelineSampleStage::GradeHlsInput, grade_id, kX, kY);
+  const auto half        = RenderGrades(device, document, input, &half_record);
+  ASSERT_TRUE(half.sample.has_value());
+  ExpectRgbNear("mix 0.5 against mix 1", half.sample->rgb, full.sample->rgb, 1.0e-6F);
+  ExpectEqualToReference("mix 0.5 with the sample against the render without it", plain.output,
+                         half.output, kWidth, Uniform(1.0e-6), "the render without it");
+  float mix_change = 0.0F;
+  for (std::size_t i = 0; i < half.output.size(); ++i) {
+    mix_change = std::max(mix_change, std::fabs(half.output[i] - full.output[i]));
+  }
+  EXPECT_GT(mix_change, 1.0e-4F) << "the mix does not change the Grade output";
 }
 
 TEST_F(VulkanPipelinePointSampleTest, GradeHlsInputSampleReadsLocalLaplacianOutputBeforeMix) {
