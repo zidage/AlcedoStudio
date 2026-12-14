@@ -25,8 +25,9 @@ void ValidatePreferredGroup(AlbumGroupField field, const std::optional<AlbumGrou
 
 /// Populate display fields of the existing read result from SearchMatchSet. The caller owns
 /// its connection, database lock, and read transaction. Photo counts/statistics remain those
-/// of the match set. Only bounded display metadata leaves this operation. Throws on damaged
-/// participating stacks or SQL failure; no membership, cover, or order is written.
+/// of the match set. Only bounded display metadata leaves this operation. The members of a
+/// damaged stack are ordinary photos (#1535). Throws on SQL failure; no membership, cover, or
+/// order is written.
 void ReadDisplay(duckorm::Connection connection, const AlbumScope& scope,
                  const AlbumQueryOptions& options, const std::string& model,
                  const AlbumQueryRead& read, bool has_relevance, AlbumQueryResult& result);
@@ -36,14 +37,14 @@ void ProjectUnstackedPage(const AlbumScope& scope, const AlbumQueryOptions& opti
                           AlbumQueryResult& result);
 
 /// Read only the requested display location from the same projection as ReadDisplay.
-/// Caller owns SearchMatchSet, lock, and transaction; throws on damaged data or SQL failure.
+/// Caller owns SearchMatchSet, lock, and transaction; throws on SQL failure.
 auto ReadPosition(duckorm::Connection connection, const AlbumScope& scope,
                   const AlbumQueryOptions& options, const std::string& model,
                   std::span<const AlbumStackFragmentKey> expanded_fragments, bool has_relevance,
                   sl_element_id_t file_id, const std::optional<AlbumGroupKey>& preferred_group)
     -> std::optional<AlbumDisplayPosition>;
 /// Read unique represented File IDs in a validated display range, with no photo metadata.
-/// Caller owns SearchMatchSet, lock, and transaction; throws on damaged data or SQL failure.
+/// Caller owns SearchMatchSet, lock, and transaction; throws on SQL failure.
 auto ReadFileIds(duckorm::Connection connection, const AlbumQueryOptions& options,
                  const std::string&                     model,
                  std::span<const AlbumStackFragmentKey> expanded_fragments, bool has_relevance,

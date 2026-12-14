@@ -687,16 +687,22 @@ void ProjectModule::ReportDamagedRowsOfOpenedProject() {
   if (error_records_ == nullptr || !project || !project->GetSleeveService()) {
     return;
   }
-  const auto damaged = project->GetSleeveService()->DamagedFolderRows();
-  if (damaged.empty()) {
-    return;
-  }
   std::string detail;
-  for (const auto& row : damaged) {
+  const auto  add_line = [&detail](const std::string& line) {
     if (!detail.empty()) {
       detail += '\n';
     }
-    detail += "Folder " + std::to_string(row.folder_id) + ": " + row.cause;
+    detail += line;
+  };
+  for (const auto& row : project->GetSleeveService()->DamagedFolderRows()) {
+    add_line("Folder " + std::to_string(row.folder_id) + ": " + row.cause);
+  }
+  // #1535: the members of a damaged stack stay in the library as ordinary photos.
+  for (const auto& stack : project->DamagedPhotoStacksAtOpen()) {
+    add_line("Photo stack " + stack.stack_id + ": " + stack.cause);
+  }
+  if (detail.empty()) {
+    return;
   }
   error_records_->Report(MakeErrorRecord(ErrorCategory::ProjectRowsSkipped, std::move(detail)));
 }

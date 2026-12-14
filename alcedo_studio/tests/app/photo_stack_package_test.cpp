@@ -9,12 +9,14 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "app/import_service.hpp"
 #include "app/mount_tree.hpp"
@@ -56,6 +58,42 @@ class PhotoStackPackageTest : public test::PhotoStackProjectTest {
   void OpenSavedProject() {
     project.reset();
     project = std::make_shared<ProjectService>(db_path, meta_path, ProjectOpenMode::kLoadExisting);
+  }
+
+  /// #1535: damage the first of two saved stacks, then open the saved project. @p damage
+  /// changes the rows of the given stack and returns its stored stack ID. The open reports
+  /// only that stack with @p cause and changes no row; every photo shows, the members of the
+  /// damaged stack as ordinary photos; the other stack stays usable; the photos of the
+  /// damaged stack can be grouped and deleted; a command on the damaged stack reports an error.
+  void ExpectOpenIsolatesDamagedStack(
+      const std::function<std::string(const std::string&)>& damage, const std::string& cause) {
+    const auto stack      = Create({0, 1, 2}, 0);
+    const auto other      = Create({3, 4}, 3);
+    const auto damaged_id = damage(stack);
+    project->SaveProject(meta_path);
+    const auto before = StackRows();
+    ASSERT_NO_THROW(OpenSavedProject());
+    EXPECT_EQ(project->DamagedPhotoStacksAtOpen(),
+              (std::vector<DamagedPhotoStack>{{damaged_id, cause}}));
+    EXPECT_EQ(StackRows(), before);
+    EXPECT_EQ(Stacks().ReadMemberIds(other), Files({3, 4}));
+    EXPECT_ANY_THROW(Stacks().UngroupStack(damaged_id));
+
+    const auto page = project->GetAlbumBrowseService()->ReadAlbumQuery(
+        0, {}, {}, "stack-package-model", {.limit_ = 1000, .mode = AlbumReadMode::kDisplay});
+    std::vector<sl_element_id_t> shown;
+    for (const auto& row : page.display_rows) {
+      shown.push_back(row.file_id);
+      EXPECT_EQ(row.identity.kind, row.file_id == files[3] ? AlbumDisplayKind::kStackRepresentative
+                                                           : AlbumDisplayKind::kPhoto);
+    }
+    std::sort(shown.begin(), shown.end());
+    EXPECT_EQ(shown, Files({0, 1, 2, 3, 5}));
+
+    EXPECT_TRUE(Stacks().CreateStack(Files({2, 5}), files[5]).Changed());
+    const auto removed = project->GetSleeveService()->DeleteFileEverywhere(files[1]);
+    EXPECT_TRUE(removed.success_) << removed.message_;
+    EXPECT_EQ(Stacks().ReadMemberIds(other), Files({3, 4}));
   }
 };
 
@@ -226,30 +264,6 @@ TEST_F(PhotoStackPackageTest, PackageWriteFailureReportsErrorAndKeepsWorkingStac
   EXPECT_EQ(StackRows(), before);
 }
 
-TEST_F(PhotoStackPackageTest, InvalidSavedCoverStopsProjectOpenWithoutChangingStackRows) {
-  const auto stack = Create({0, 1, 2}, 0);
-  Execute(std::format("UPDATE PhotoStack SET cover_file_id = {}", files[5]));
-  project->SaveProject(meta_path);
-  const auto before = StackRows();
-  EXPECT_THROW(ProjectService(db_path, meta_path, ProjectOpenMode::kLoadExisting),
-               std::runtime_error);
-  EXPECT_EQ(StackRows(), before);
-  Execute(std::format("UPDATE PhotoStack SET cover_file_id = {}", files[0]));
-  Reopen();
-  EXPECT_EQ(Stacks().ReadMemberIds(stack), Files({0, 1, 2}));
-}
-
-TEST_F(PhotoStackPackageTest, OrphanMembershipStopsProjectOpenWithoutDiscardingTheRows) {
-  const auto stack = Create({0, 1, 2}, 0);
-  Execute("DELETE FROM PhotoStack");
-  project->SaveProject(meta_path);
-  const auto before = StackRows();
-  EXPECT_THROW(ProjectService(db_path, meta_path, ProjectOpenMode::kLoadExisting),
-               std::runtime_error);
-  EXPECT_EQ(StackRows(), before);
-  Execute(std::format("INSERT INTO PhotoStack VALUES ('{}', {})", stack, files[0]));
-}
-
 TEST_F(PhotoStackPackageTest, ImportAndMetadataWritesPreserveExistingStackMembership) {
   Create({0, 1, 2}, 0);
   const auto before = StackRows();
@@ -283,29 +297,64 @@ TEST_F(PhotoStackPackageTest, ImportAndMetadataWritesPreserveExistingStackMember
   test::ExpectStorageInvariants(*project->GetStorage());
 }
 
-TEST_F(PhotoStackPackageTest, EmptySavedStackStopsProjectOpenWithoutImplicitDissolution) {
-  const auto stack = Create({0, 1}, 0);
-  Execute("DELETE FROM PhotoStackMember");
-  project->SaveProject(meta_path);
-  const auto before = StackRows();
-  EXPECT_THROW(ProjectService(db_path, meta_path, ProjectOpenMode::kLoadExisting),
-               std::runtime_error);
-  EXPECT_EQ(StackRows(), before);
-  Execute(std::format("INSERT INTO PhotoStackMember VALUES ({}, '{}', 0), ({}, '{}', 1)", files[0],
-                      stack, files[1], stack));
+TEST_F(PhotoStackPackageTest, OpenIsolatesAStackWithAnInvalidSavedCover) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        Execute(std::format("UPDATE PhotoStack SET cover_file_id = {} WHERE stack_id = '{}'",
+                            files[5], stack));
+        return stack;
+      },
+      "the cover is not a member");
 }
 
-TEST_F(PhotoStackPackageTest, MalformedSavedStackIdStopsProjectOpenWithoutChangingMemberships) {
-  const auto stack = Create({0, 1}, 0);
-  Execute("UPDATE PhotoStack SET stack_id = 'invalid'");
-  Execute("UPDATE PhotoStackMember SET stack_id = 'invalid'");
-  project->SaveProject(meta_path);
-  const auto before = StackRows();
-  EXPECT_THROW(ProjectService(db_path, meta_path, ProjectOpenMode::kLoadExisting),
-               std::runtime_error);
-  EXPECT_EQ(StackRows(), before);
-  Execute(std::format("UPDATE PhotoStack SET stack_id = '{}'", stack));
-  Execute(std::format("UPDATE PhotoStackMember SET stack_id = '{}'", stack));
+TEST_F(PhotoStackPackageTest, OpenIsolatesMembershipsWithoutASavedStack) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        Execute(std::format("DELETE FROM PhotoStack WHERE stack_id = '{}'", stack));
+        return stack;
+      },
+      "the membership has no saved stack");
+}
+
+TEST_F(PhotoStackPackageTest, OpenIsolatesASavedStackWithOneMember) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        Execute(std::format("DELETE FROM PhotoStackMember WHERE stack_id = '{}' AND file_id <> {}",
+                            stack, files[0]));
+        return stack;
+      },
+      "the stack has fewer than two members");
+}
+
+TEST_F(PhotoStackPackageTest, OpenIsolatesAnEmptySavedStack) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        Execute(std::format("DELETE FROM PhotoStackMember WHERE stack_id = '{}'", stack));
+        return stack;
+      },
+      "the stack has fewer than two members");
+}
+
+TEST_F(PhotoStackPackageTest, OpenIsolatesAStackWithAMalformedSavedId) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        Execute(std::format("UPDATE PhotoStack SET stack_id = 'invalid' WHERE stack_id = '{}'",
+                            stack));
+        Execute(std::format(
+            "UPDATE PhotoStackMember SET stack_id = 'invalid' WHERE stack_id = '{}'", stack));
+        return std::string("invalid");
+      },
+      "the stack ID is not a canonical UUID");
+}
+
+TEST_F(PhotoStackPackageTest, OpenIsolatesAStackWithAMemberThatIsNotAFile) {
+  ExpectOpenIsolatesDamagedStack(
+      [&](const std::string& stack) {
+        // Element 0 is the library root folder.
+        Execute(std::format("INSERT INTO PhotoStackMember VALUES (0, '{}', 3)", stack));
+        return stack;
+      },
+      "a member is not a live File with one image binding");
 }
 
 }  // namespace

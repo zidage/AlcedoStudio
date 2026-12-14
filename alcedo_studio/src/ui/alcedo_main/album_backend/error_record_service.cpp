@@ -75,7 +75,7 @@ auto ErrorRecordTitle(const ErrorRecord& record) -> i18n::LocalizedText {
     case ErrorCategory::ProjectFileUnreadable:
       return PL_TEXT("The project file cannot be opened");
     case ErrorCategory::ProjectRowsSkipped:
-      return PL_TEXT("Damaged folders were skipped when the project opened");
+      return PL_TEXT("Damaged project data was skipped when the project opened");
     case ErrorCategory::Unclassified:
       break;
   }
