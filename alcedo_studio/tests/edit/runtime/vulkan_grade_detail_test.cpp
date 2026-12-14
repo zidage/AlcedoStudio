@@ -513,21 +513,22 @@ TEST_F(VulkanGradeDetailTest, ConsecutiveMaskedGradesApplyClarityInOrder) {
 
 // A region render with Grade Clarity, Grade Sharpen, and the DRT/Post Clarity reads the pixels
 // around it and starts on the pyramid grid of the full render, so it equals the same pixels of the
-// full render at an odd origin and at the edge of the image.
+// full render at an odd origin and at the edge of the image. Scale follows the long edge of the
+// frame, not of the region (#1530); Grade Clarity at Scale 25 has an edge snap at level 0.
 TEST_F(VulkanGradeDetailTest, RegionRenderWithClarityEqualsTheFullRender) {
-  constexpr std::uint32_t kFullWidth  = 512;
-  constexpr std::uint32_t kFullHeight = 384;
+  constexpr std::uint32_t kFullWidth  = 1024;
+  constexpr std::uint32_t kFullHeight = 640;
   const auto input = std::make_shared<const PreparedRawInput>(MakeInput(kFullWidth, kFullHeight));
   auto       document = multi_grade_test::MakeIdentityGradeDocument();
   GradeClarity(document, document.PrimaryGrade()->Id())
-      .ApplyUpdate(ClarityUpdate{80.0F, 4.0F, 50.0F, 75.0F});
+      .ApplyUpdate(ClarityUpdate{80.0F, 25.0F, 50.0F, 75.0F});
   GradeSharpen(document).SetAmount(60.0F);
   GradeSharpen(document).SetRadius(2.0F);
   auto* post =
       dynamic_cast<ClarityModel*>(document.Drt()->FindAdjustmentByType(type_ids::Clarity()));
   ASSERT_NE(post, nullptr);
   post->SetValue(50.0F);
-  post->SetScale(6.0F);
+  post->SetScale(0.0F);
 
   VulkanRenderer renderer(ExecutorRole::Batch);
   const auto     full = RenderDisplay(renderer, document, input, RenderRequest{});
@@ -536,7 +537,7 @@ TEST_F(VulkanGradeDetailTest, RegionRenderWithClarityEqualsTheFullRender) {
   struct Region {
     std::uint32_t x, y, w, h;
   };
-  for (const Region region : {Region{201, 147, 50, 34}, Region{3, 341, 40, 43}}) {
+  for (const Region region : {Region{401, 300, 50, 34}, Region{3, 597, 40, 43}}) {
     RenderRequest request;
     request.view.visible_rect_in_edit_space = NormalizedRect{
         static_cast<float>(region.x) / kFullWidth, static_cast<float>(region.y) / kFullHeight,

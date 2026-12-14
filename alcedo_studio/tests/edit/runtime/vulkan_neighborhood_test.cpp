@@ -410,7 +410,7 @@ auto HostSharpen(const std::vector<float>& source, const std::vector<float>& ori
 }
 
 // ------------------------------------------------------------------------------------------------
-// Host evaluation of Clarity (#1493), in the steps of VulkanNeighborOps::ExecuteClarity.
+// Host evaluation of Clarity (#1493, #1530), in the steps of VulkanNeighborOps::ExecuteClarity.
 
 /// One pyramid level; a read outside it takes the nearest edge texel.
 struct HostPlane {
@@ -469,98 +469,159 @@ auto HostExpand(const HostPlane& coarse, int x, int y) -> double {
   return sum;
 }
 
+/// The expand of @p coarse into a plane of @p width x @p height.
+auto HostExpandPlane(const HostPlane& coarse, int width, int height) -> HostPlane {
+  HostPlane out(width, height);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      out.Ref(x, y) = HostExpand(coarse, x, y);
+    }
+  }
+  return out;
+}
+
+/// The Laplacian level of @p guide over the next level @p coarse.
+auto HostLaplacian(const HostPlane& guide, const HostPlane& coarse) -> HostPlane {
+  HostPlane out(guide.width, guide.height);
+  for (int y = 0; y < guide.height; ++y) {
+    for (int x = 0; x < guide.width; ++x) {
+      out.Ref(x, y) = guide.At(x, y) - HostExpand(coarse, x, y);
+    }
+  }
+  return out;
+}
+
+auto HostMap(HostPlane plane, double (*function)(double)) -> HostPlane {
+  for (auto& value : plane.values) {
+    value = function(value);
+  }
+  return plane;
+}
+
 auto HostClarity(const std::vector<float>& source, const std::vector<float>& original,
                  const std::vector<std::uint8_t>* mask, float mix, const GradeNeighborParams& p,
                  std::uint32_t width, std::uint32_t height) -> HostResult {
   const auto plan = MakeClarityPyramidPlan(p);
-  const int  band = plan.band_level;
   HostPlane  signal(static_cast<int>(width), static_cast<int>(height));
   for (std::size_t i = 0; i < signal.values.size(); ++i) {
     signal.values[i] = HostDetailSignal(&source[i * 4], p.signal);
   }
   std::vector<HostPlane> guide{signal};
-  for (int level = 1; level <= band + 1; ++level) {
+  for (int level = 1; level <= plan.deepest_level; ++level) {
     guide.push_back(HostDown(guide.back()));
   }
-  std::array<HostPlane, 2> correction       = {HostPlane(guide[band].width, guide[band].height),
-                                               HostPlane(guide[band + 1].width, guide[band + 1].height)};
-  const double             sigma_r          = plan.sigma_r;
-  const double             inv_two_sigma_sq = 0.5 / (sigma_r * sigma_r);
-  const double             width_r          = plan.midtone_width;
-  const double             inv_two_width_sq = 0.5 / (width_r * width_r);
-  const auto remap = [&](double d) {
-    if (plan.gain > 0.0F) {
-      return plan.gain * d / std::pow(1.0 + 0.5 * d * d * inv_two_sigma_sq, 2);
+  const auto laplacian = [&](int level) { return HostLaplacian(guide[level], guide[level + 1]); };
+
+  // The band sum and the activity from the deepest level down to the gain level.
+  HostPlane  band_sum, activity;
+  for (int level = plan.deepest_level; level >= plan.gain_level; --level) {
+    const HostPlane& g = guide[level];
+    HostPlane        sum(g.width, g.height), act(g.width, g.height);
+    const double     band_weight = plan.band_weights[level];
+    const double     pool_weight = plan.band_weights[level - 1];
+    HostPlane        b, pooled;
+    if (band_weight != 0.0) {
+      b = laplacian(level);
     }
-    return plan.gain * d * std::exp(-d * d * inv_two_sigma_sq);
-  };
-  for (int sample = 0; sample < plan.sample_count; ++sample) {
-    const double           gamma = plan.gamma_first + plan.gamma_step * static_cast<float>(sample);
-    std::vector<HostPlane> levels{HostPlane(signal.width, signal.height)};
-    for (std::size_t i = 0; i < signal.values.size(); ++i) {
-      levels[0].values[i] = remap(signal.values[i] - gamma);
+    if (pool_weight != 0.0) {
+      pooled = HostDown(HostMap(laplacian(level - 1), [](double v) { return std::abs(v); }));
     }
-    for (int level = 1; level < plan.level_count; ++level) {
-      levels.push_back(HostDown(levels.back()));
+    for (int y = 0; y < g.height; ++y) {
+      for (int x = 0; x < g.width; ++x) {
+        double s = 0.0, a = 0.0;
+        if (level < plan.deepest_level) {
+          s = HostExpand(band_sum, x, y);
+          a = HostExpand(activity, x, y);
+        }
+        if (band_weight != 0.0) {
+          s += band_weight * b.At(x, y);
+        }
+        if (pool_weight != 0.0) {
+          a += pool_weight * pooled.At(x, y);
+        }
+        sum.Ref(x, y) = s;
+        act.Ref(x, y) = a;
+      }
     }
-    for (int index = 0; index < 2; ++index) {
-      const int level = band + index;
-      auto&     out   = correction[index];
-      for (int y = 0; y < out.height; ++y) {
-        for (int x = 0; x < out.width; ++x) {
-          const double g      = guide[level].At(x, y);
-          const double offset = (g - gamma) / plan.gamma_step;
-          double       tent   = std::max(1.0 - std::abs(offset), 0.0);
-          if ((sample == 0 && offset <= 0.0) ||
-              (sample + 1 == plan.sample_count && offset >= 0.0)) {
-            tent = 1.0;
-          }
-          if (tent <= 0.0) {
-            continue;
-          }
-          const double laplacian = levels[level].At(x, y) - HostExpand(levels[level + 1], x, y);
-          const double bell =
-              std::exp(-(g - plan.midtone_center) * (g - plan.midtone_center) * inv_two_width_sq);
-          double weight = static_cast<double>(plan.level_weights[index]) *
-                          (1.0 - plan.midtone_emphasis + plan.midtone_emphasis * bell);
-          if (plan.black_fade) {
-            weight *= HostSmoothStep(plan.black_fade_low, plan.black_fade_high, g);
-          }
-          const auto&  plane = guide[level];
-          const double dx    = plane.At(x + 3, y) - plane.At(x - 3, y);
-          const double dy    = plane.At(x, y + 3) - plane.At(x, y - 3);
-          weight *= std::exp(-14.0 * (dx * dx + dy * dy) * inv_two_sigma_sq);
-          if (plan.gain > 0.0F) {
-            const double dxx = plane.At(x - 3, y) + plane.At(x + 3, y) - 2.0 * g;
-            const double dyy = plane.At(x, y - 3) + plane.At(x, y + 3) - 2.0 * g;
-            const double relief = dxx * dxx + dyy * dyy + 0.0025 * sigma_r * sigma_r;
-            weight *= relief / (relief + dx * dx + dy * dy);
-          }
-          out.Ref(x, y) += tent * weight * laplacian;
+    band_sum = std::move(sum);
+    activity = std::move(act);
+  }
+
+  // The gain map: the blurred activity, the saturating gain, the midtone weight, and the fade.
+  const HostPlane& gain_guide = guide[plan.gain_level];
+  HostPlane        gain(gain_guide.width, gain_guide.height);
+  const double     inv_two_width_sq =
+      0.5 / (static_cast<double>(plan.midtone_width) * static_cast<double>(plan.midtone_width));
+  for (int y = 0; y < gain.height; ++y) {
+    for (int x = 0; x < gain.width; ++x) {
+      double a = 0.0;
+      for (int ky = -2; ky <= 2; ++ky) {
+        for (int kx = -2; kx <= 2; ++kx) {
+          a += kBinomial[kx + 2] * kBinomial[ky + 2] * activity.At(x + kx, y + ky);
         }
       }
+      const double u     = std::min(static_cast<double>(plan.gain_rate) * std::max(a, 0.0), 15.0);
+      const double ratio = u < 1.0e-3 ? 1.0 - u * u / 3.0 : std::tanh(u) / u;
+      const double g     = gain_guide.At(x, y);
+      const double bell =
+          std::exp(-(g - plan.midtone_center) * (g - plan.midtone_center) * inv_two_width_sq);
+      double value = static_cast<double>(plan.gain_scale) * plan.gain_rate * ratio *
+                     (1.0 - plan.midtone_emphasis + plan.midtone_emphasis * bell);
+      if (plan.black_fade) {
+        value *= HostSmoothStep(plan.black_fade_low, plan.black_fade_high, g);
+      }
+      gain.Ref(x, y) = value;
     }
   }
-  // The band joins at its level and expands down to level 1, which each pixel expands.
-  HostPlane joined = correction[0];
-  for (int y = 0; y < joined.height; ++y) {
-    for (int x = 0; x < joined.width; ++x) {
-      joined.Ref(x, y) += HostExpand(correction[1], x, y);
+
+  // The correction from the band level down to level 0.
+  HostPlane coarse_value = band_sum;
+  HostPlane coarse_gain  = gain;
+  bool      from_band    = true;
+  for (int level = plan.band_low; level >= 0; --level) {
+    const HostPlane& g           = guide[level];
+    const double     band_weight = plan.band_weights[level];
+    const double     snap_weight = plan.snap_weights[level];
+    HostPlane        b, pooled_mean;
+    if (band_weight != 0.0 || snap_weight != 0.0) {
+      b = laplacian(level);
     }
-  }
-  for (int level = band - 1; level >= 0; --level) {
-    HostPlane finer(guide[level].width, guide[level].height);
-    for (int y = 0; y < finer.height; ++y) {
-      for (int x = 0; x < finer.width; ++x) {
-        finer.Ref(x, y) = HostExpand(joined, x, y);
+    if (snap_weight != 0.0) {
+      // sqrt|B| pooled three levels down and expanded back to the level above.
+      const HostPlane root  = HostMap(b, [](double v) { return std::sqrt(std::abs(v)); });
+      const HostPlane one   = HostDown(root);
+      const HostPlane two   = HostDown(one);
+      const HostPlane three = HostDown(two);
+      pooled_mean =
+          HostExpandPlane(HostExpandPlane(three, two.width, two.height), one.width, one.height);
+    }
+    HostPlane value(g.width, g.height), next_gain(g.width, g.height);
+    for (int y = 0; y < g.height; ++y) {
+      for (int x = 0; x < g.width; ++x) {
+        const double c     = HostExpand(coarse_value, x, y);
+        const double cg    = HostExpand(coarse_gain, x, y);
+        double       terms = 0.0;
+        if (band_weight != 0.0 || snap_weight != 0.0) {
+          terms = band_weight * b.At(x, y);
+          if (snap_weight != 0.0) {
+            const double mean  = HostExpand(pooled_mean, x, y);
+            const double limit = plan.snap_ratio * mean * mean;
+            const double part  = std::max(std::abs(b.At(x, y)) - limit, 0.0);
+            terms += snap_weight * (b.At(x, y) < 0.0 ? -part : (b.At(x, y) > 0.0 ? part : 0.0));
+          }
+        }
+        value.Ref(x, y)     = from_band ? cg * (c + terms) : c + cg * terms;
+        next_gain.Ref(x, y) = cg;
       }
     }
-    joined = std::move(finer);
+    coarse_value = std::move(value);
+    coarse_gain  = std::move(next_gain);
+    from_band    = false;
   }
   HostResult result;
   result.pixels.resize(source.size());
   for (std::size_t index = 0; index < signal.values.size(); ++index) {
-    HostCompose(source, original, mask, mix, plan.scene, index, joined.values[index], result);
+    HostCompose(source, original, mask, mix, plan.scene, index, coarse_value.values[index], result);
   }
   return result;
 }
@@ -801,74 +862,63 @@ TEST_F(VulkanNeighborhoodTest, ClarityEqualsTheHostEvaluation) {
   const auto  source = MakePlane(kWidth, kHeight, 2);
   NeighborRun run;
   run.source          = &source;
-  // The DRT/Post finish: display-encoded values. The default Scale 8 is the band of level 1.
+  // The DRT/Post finish: display-encoded values. On 203 pixels the default Scale 50 puts the band
+  // at levels 0 to 3, with no level below it to snap.
   const auto positive = ClarityParams(80.0F, kWidth, kHeight);
   const auto plan     = MakeClarityPyramidPlan(positive);
-  EXPECT_EQ(plan.band_level, 1);
-  EXPECT_EQ(positive.radius, 32U);
-  EXPECT_EQ(NeighborhoodGridAlignment(positive), 8U);
+  EXPECT_EQ(plan.band_low, 0);
+  EXPECT_EQ(plan.band_high, 3);
+  EXPECT_EQ(plan.snap_low, 1);
+  EXPECT_EQ(positive.radius, plan.support);
+  EXPECT_EQ(NeighborhoodGridAlignment(positive), 16U);
   ExpectNeighborhoodEqualsTheHost("clarity +80", positive, run, kWidth, kHeight);
   ExpectNeighborhoodEqualsTheHost("clarity -60", ClarityParams(-60.0F, kWidth, kHeight), run,
                                   kWidth, kHeight);
-  // A Color Grade: the same values as ACEScc codes, with the band at level 0 (scale 1, below the
-  // range of the model, set on the parameters) and at level 1, and without midtone emphasis.
-  auto finest    = GradeClarityParams(70.0F, 4.0F, 100.0F, 75.0F, kWidth, kHeight);
-  finest.sigma_x = 1.0F;
-  ASSERT_EQ(MakeClarityPyramidPlan(finest).band_level, 0);
-  ExpectNeighborhoodEqualsTheHost("grade clarity +70, band 0", finest, run, kWidth, kHeight);
-  ExpectNeighborhoodEqualsTheHost("grade clarity -100, scale 4, uniform weight",
-                                  GradeClarityParams(-100.0F, 4.0F, 0.0F, 40.0F, kWidth, kHeight),
-                                  run, kWidth, kHeight);
-  // Within about half a stop of middle gray one of the seven passes reaches a texel; the others are
-  // skipped and add nothing, as in the host evaluation of every reference value. Scale 8 is band 1.
-  std::vector<float> narrow(static_cast<std::size_t>(kWidth) * kHeight * 4);
-  for (std::uint32_t y = 0; y < kHeight; ++y) {
-    for (std::uint32_t x = 0; x < kWidth; ++x) {
-      // ACEScc of 0.18 is 0.4136; one stop is 1 / 17.52.
-      const float code = 0.4136F + 0.02F * std::sin(0.4F * static_cast<float>(x)) +
-                         0.012F * std::cos(0.27F * static_cast<float>(y));
-      const auto index  = (static_cast<std::size_t>(y) * kWidth + x) * 4;
-      narrow[index]     = code;
-      narrow[index + 1] = code + 0.004F;
-      narrow[index + 2] = code - 0.006F;
-      narrow[index + 3] = 1.0F;
-    }
-  }
-  run.source             = &narrow;
-  const auto narrow_plan = GradeClarityParams(100.0F, 8.0F, 100.0F, 75.0F, kWidth, kHeight);
-  EXPECT_EQ(MakeClarityPyramidPlan(narrow_plan).band_level, 1);
-  EXPECT_EQ(MakeClarityPyramidPlan(narrow_plan).sample_count, 28);
-  ExpectNeighborhoodEqualsTheHost("grade clarity +100, band 1, narrow range", narrow_plan, run,
+  // A Color Grade: the same values as ACEScc codes. Scale 80 starts the band between levels 0 and
+  // 1, so level 0 has a band weight and a snap weight, both joined in the apply kernel.
+  const auto between      = GradeClarityParams(70.0F, 80.0F, 100.0F, 60.0F, kWidth, kHeight);
+  const auto between_plan = MakeClarityPyramidPlan(between);
+  ASSERT_EQ(between_plan.band_low, 0);
+  ASSERT_GT(between_plan.band_weights[0], 0.0F);
+  ASSERT_GT(between_plan.snap_weights[0], 0.0F);
+  ASSERT_EQ(between_plan.band_high, 4);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +70, scale 80", between, run, kWidth, kHeight);
+  // Scale 100 starts the band above level 1: the correction kernel joins level 1 with its band and
+  // snap weights, and the apply kernel snaps level 0.
+  const auto coarse      = GradeClarityParams(100.0F, 100.0F, 50.0F, 0.0F, kWidth, kHeight);
+  const auto coarse_plan = MakeClarityPyramidPlan(coarse);
+  ASSERT_EQ(coarse_plan.band_low, 1);
+  ASSERT_GT(coarse_plan.snap_weights[1], 0.0F);
+  ASSERT_GT(coarse_plan.snap_weights[0], 0.0F);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +100, scale 100, edge protection 0", coarse, run,
                                   kWidth, kHeight);
-  // A longer period exercises reconstruction from band 3.
-  for (std::size_t i = 0; i < narrow.size(); i += 4) {
-    const auto  x     = (i / 4) % kWidth;
-    const float value = 0.4136F + 0.015F * std::cos(0.15F * static_cast<float>(x));
-    std::fill_n(narrow.data() + i, 3, value);
-  }
-  ExpectNeighborhoodEqualsTheHost("grade clarity +70, broad texture",
-                                  GradeClarityParams(70.0F, 36.0F, 50.0F, 75.0F, kWidth, kHeight),
-                                  run, kWidth, kHeight);
-  // The upper levels of the band are a few texels of a small image.
+  // Negative Clarity has no edge snap.
+  const auto softening = GradeClarityParams(-100.0F, 100.0F, 0.0F, 40.0F, kWidth, kHeight);
+  EXPECT_EQ(MakeClarityPyramidPlan(softening).snap_low, 2);
+  ExpectNeighborhoodEqualsTheHost("grade clarity -100, scale 100, uniform weight", softening, run,
+                                  kWidth, kHeight);
+
+  // A larger image: the band from level 3 and the snap levels 0 to 3, the first of them partial.
+  constexpr std::uint32_t kLargeWidth  = 520;
+  constexpr std::uint32_t kLargeHeight = 300;
+  const auto              large_source = MakePlane(kLargeWidth, kLargeHeight, 5);
+  run.source                           = &large_source;
+  const auto large = GradeClarityParams(60.0F, 100.0F, 70.0F, 30.0F, kLargeWidth, kLargeHeight);
+  const auto large_plan = MakeClarityPyramidPlan(large);
+  ASSERT_EQ(large_plan.band_low, 3);
+  ASSERT_EQ(large_plan.snap_low, 0);
+  ExpectNeighborhoodEqualsTheHost("grade clarity +60 on 520 x 300", large, run, kLargeWidth,
+                                  kLargeHeight);
+
+  // The upper levels of the band are single texels of a small image.
   constexpr std::uint32_t kSmallWidth  = 37;
   constexpr std::uint32_t kSmallHeight = 29;
-  // Keep the small field near middle gray. A ten-stop ramp across 37 pixels is
-  // entirely protected at 100, so it cannot exercise the reconstruction.
   auto                    small_source = MakePlane(kSmallWidth, kSmallHeight, 3);
-  const auto broad = GradeClarityParams(100.0F, 12.0F, 50.0F, 100.0F, kSmallWidth, kSmallHeight);
-  run.source       = &small_source;
-  VulkanRenderDevice device;
-  const auto protected_ramp = RunNeighborhood(device, broad, run, kSmallWidth, kSmallHeight);
-  ASSERT_EQ(protected_ramp.size(), small_source.size());
-  for (std::size_t i = 0; i < small_source.size(); ++i) {
-    EXPECT_NEAR(protected_ramp[i], small_source[i], 0.001F);
-  }
-  for (auto& code : small_source) {
-    code = 0.40F + 0.04F * code;
-  }
-  EXPECT_EQ(MakeClarityPyramidPlan(broad).band_level, 1);
-  ExpectNeighborhoodEqualsTheHost("grade clarity +100, scale 12 on 37 x 29", broad, run,
-                                  kSmallWidth, kSmallHeight);
+  run.source                           = &small_source;
+  ExpectNeighborhoodEqualsTheHost(
+      "grade clarity +100 on 37 x 29",
+      GradeClarityParams(100.0F, 100.0F, 50.0F, 60.0F, kSmallWidth, kSmallHeight), run, kSmallWidth,
+      kSmallHeight);
 }
 
 TEST_F(VulkanNeighborhoodTest, HalationEqualsTheHostEvaluation) {
@@ -1377,9 +1427,8 @@ TEST_F(VulkanNeighborhoodTest, DarkNoiseAndWeakDetailBelowTheThresholdStayNearly
 }
 
 // ------------------------------------------------------------------------------------------------
-// Measurements of Clarity (#1493, plan node_detail_and_inspection_plan.md section 4): mid-scale
-// contrast, fine noise, rims at strong boundaries, and color drift, against an unsharp mask of the
-// old Clarity at matched mid-scale contrast.
+// Measurements of Clarity (#1530): the gain of light and shadow against fine texture, the bound at
+// strong boundaries, softening, the size of the frame, and color drift.
 
 TEST_F(VulkanNeighborhoodTest, ExecuteClarityRejectsInvalidParametersBeforeACommand) {
   const auto  source = MakePlane(kWidth, kHeight, 11);
@@ -1396,7 +1445,7 @@ TEST_F(VulkanNeighborhoodTest, ExecuteClarityRejectsInvalidParametersBeforeAComm
   };
   EXPECT_THROW(execute(SharpenParams(50.0F, 1.0F, 0.0F, kWidth, kHeight), kWidth),
                std::invalid_argument);
-  auto flat    = GradeClarityParams(50.0F, 15.0F, 100.0F, 75.0F, kWidth, kHeight);
+  auto flat    = GradeClarityParams(50.0F, 50.0F, 100.0F, 75.0F, kWidth, kHeight);
   flat.sigma_x = 0.0F;
   EXPECT_THROW(execute(flat, kWidth), std::invalid_argument);
   auto infinite    = flat;
@@ -1404,7 +1453,7 @@ TEST_F(VulkanNeighborhoodTest, ExecuteClarityRejectsInvalidParametersBeforeAComm
   EXPECT_THROW(execute(infinite, kWidth), std::invalid_argument);
   // An image size that differs from the scene images.
   EXPECT_THROW(
-      execute(GradeClarityParams(50.0F, 15.0F, 100.0F, 75.0F, kWidth, kHeight), kWidth - 1),
+      execute(GradeClarityParams(50.0F, 50.0F, 100.0F, 75.0F, kWidth, kHeight), kWidth - 1),
       std::runtime_error);
   EXPECT_EQ(backend.HostToDeviceCopyCount(), 0U);
   device.CancelRender();
@@ -1451,183 +1500,186 @@ auto FineDeviation(const std::vector<float>& image, std::uint32_t width, std::ui
   return std::sqrt(std::max(squares / count - mean * mean, 0.0));
 }
 
-/// The luminance in stops of @p image, as a plane of @p width x @p height.
-auto StopsPlane(const std::vector<float>& image, std::uint32_t width, std::uint32_t height)
-    -> std::vector<double> {
-  std::vector<double> plane(static_cast<std::size_t>(width) * height);
-  for (std::uint32_t y = 0; y < height; ++y) {
-    for (std::uint32_t x = 0; x < width; ++x) {
-      plane[static_cast<std::size_t>(y) * width + x] = StopsAt(image, width, x, y);
-    }
+//// The largest change in stops of @p output against @p source over the row @p y.
+auto LargestRowChange(const std::vector<float>& source, const std::vector<float>& output,
+                      std::uint32_t width, std::uint32_t y) -> double {
+  const auto in     = RowStops(source, width, y);
+  const auto out    = RowStops(output, width, y);
+  double     change = 0.0;
+  for (std::size_t x = 0; x < in.size(); ++x) {
+    change = std::max(change, std::abs(out[x] - in[x]));
   }
-  return plane;
+  return change;
 }
 
-/// The old Clarity on the host: L + k (L - G(15) L) on the luminance in stops, a separable Gaussian
-/// of sigma 15 with the edge texels extended.
-auto HostUnsharpStops(const std::vector<double>& stops, std::uint32_t width, std::uint32_t height,
-                      double k) -> std::vector<double> {
-  constexpr int       kRadius = 45;
-  std::vector<double> weights(kRadius + 1);
-  double              norm = 0.0;
-  for (int t = 0; t <= kRadius; ++t) {
-    weights[t] = std::exp(-(t * t) / (2.0 * 15.0 * 15.0));
-    norm += t == 0 ? weights[t] : 2.0 * weights[t];
-  }
-  const int  w  = static_cast<int>(width);
-  const int  h  = static_cast<int>(height);
-  const auto at = [&](const std::vector<double>& plane, int x, int y) {
-    return plane[static_cast<std::size_t>(std::clamp(y, 0, h - 1)) * width +
-                 static_cast<std::size_t>(std::clamp(x, 0, w - 1))];
-  };
-  std::vector<double> horizontal(stops.size()), out(stops.size());
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      double sum = 0.0;
-      for (int t = -kRadius; t <= kRadius; ++t) {
-        sum += weights[std::abs(t)] * at(stops, x + t, y);
-      }
-      horizontal[static_cast<std::size_t>(y) * width + x] = sum / norm;
-    }
-  }
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      double sum = 0.0;
-      for (int t = -kRadius; t <= kRadius; ++t) {
-        sum += weights[std::abs(t)] * at(horizontal, x, y + t);
-      }
-      const auto index = static_cast<std::size_t>(y) * width + x;
-      out[index]       = stops[index] + k * (stops[index] - sum / norm);
-    }
-  }
-  return out;
-}
-
-// At the mid-scale contrast of Clarity +100, the old unsharp form amplifies the noise of single
-// texels more and draws wider and higher rims along a strong boundary.
-TEST_F(VulkanNeighborhoodTest, ClarityRaisesMidScaleContrastWithLessFineNoiseAndSmallerRims) {
-  constexpr std::uint32_t kW      = 256;
-  constexpr std::uint32_t kH      = 64;
-  constexpr double        kPeriod = 32.0;
-  // Texture: a sine of 32 pixels (+-0.25 stop) and texel noise (+-0.05 stop) at middle gray.
-  const auto              texture = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
-    return Gray(0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod) +
-                             0.1 * (Hash(x, y, 61) - 0.5));
+// #1530: Clarity raises the light and shadow of the band (a sine of 128 pixels on a long edge of
+// 1024, inside the band of levels 2 to 5) and leaves the texture of single texels almost as it
+// is, also on a gradient.
+TEST_F(VulkanNeighborhoodTest, ClarityRaisesLightAndShadowAndLeavesFineTexture) {
+  constexpr std::uint32_t kW      = 1024;
+  constexpr std::uint32_t kH      = 48;
+  constexpr double        kPeriod = 128.0;
+  const auto              params  = GradeClarityParams(100.0F, 50.0F, 100.0F, 60.0F, kW, kH);
+  ASSERT_EQ(MakeClarityPyramidPlan(params).band_low, 2);
+  const auto shading      = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t) {
+    return Gray(0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod));
   });
-  // A backlit boundary: -2 stops to +2 stops at x = 128.
-  const auto              step    = MakeSceneImage(
-      kW, kH, [](std::uint32_t x, std::uint32_t) { return Gray(x < kW / 2 ? -2.0 : 2.0); });
-  const auto params          = GradeClarityParams(100.0F, 15.0F, 100.0F, 75.0F, kW, kH);
-  const auto clarity_texture = RunSceneNeighborhood(texture, params, kW, kH);
-  const auto clarity_step    = RunSceneNeighborhood(step, params, kW, kH);
+  const auto shading_out  = RunSceneNeighborhood(shading, params, kW, kH);
+  const auto shading_gain = SineAmplitude(RowStops(shading_out, kW, kH / 2), 256, 4, kPeriod) /
+                            SineAmplitude(RowStops(shading, kW, kH / 2), 256, 4, kPeriod);
 
-  const auto mid_in          = SineAmplitude(RowStops(texture, kW, kH / 2), 64, 4, kPeriod);
-  const auto mid_out         = SineAmplitude(RowStops(clarity_texture, kW, kH / 2), 64, 4, kPeriod);
-  const auto fine_in         = FineDeviation(texture, kW, 16, kW - 16, 8, kH - 8);
-  const auto fine_out        = FineDeviation(clarity_texture, kW, 16, kW - 16, 8, kH - 8);
-  // The rims of a step: the largest overshoot beyond the plateaus, and the texels that move by
-  // more than 0.05 stop.
-  const auto rims            = [&](const std::vector<double>& row) {
-    double      overshoot = 0.0;
-    std::size_t wide      = 0;
-    for (std::size_t x = 0; x < row.size(); ++x) {
-      const double plateau = x < kW / 2 ? -2.0 : 2.0;
-      overshoot            = std::max({overshoot, row[x] - 2.0, -2.0 - row[x]});
-      wide += std::abs(row[x] - plateau) > 0.05 ? 1U : 0U;
-    }
-    return std::pair<double, std::size_t>{overshoot, wide};
+  // Texel noise of +-0.05 stop on a flat field and on a ramp of 0.004 stop per texel.
+  const auto fine_gain = [&](double slope) {
+    const auto texture = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
+      return Gray(slope * (static_cast<double>(x) - kW / 2.0) + 0.1 * (Hash(x, y, 81) - 0.5));
+    });
+    const auto output  = RunSceneNeighborhood(texture, params, kW, kH);
+    return FineDeviation(output, kW, 64, kW - 64, 8, kH - 8) /
+           FineDeviation(texture, kW, 64, kW - 64, 8, kH - 8);
   };
-  const auto [clarity_overshoot, clarity_width] = rims(RowStops(clarity_step, kW, kH / 2));
-
-  // The old Clarity at the same mid-scale gain.
-  const auto texture_stops                      = StopsPlane(texture, kW, kH);
-  const auto step_stops                         = StopsPlane(step, kW, kH);
-  double     k                                  = 0.0;
-  for (; k < 4.0; k += 0.01) {
-    const auto                unsharp = HostUnsharpStops(texture_stops, kW, kH, k);
-    const std::vector<double> row(unsharp.begin() + (kH / 2) * kW,
-                                  unsharp.begin() + (kH / 2 + 1) * kW);
-    if (SineAmplitude(row, 64, 4, kPeriod) >= mid_out) {
-      break;
-    }
-  }
-  const auto unsharp_texture = HostUnsharpStops(texture_stops, kW, kH, k);
-  double     fine_unsharp    = 0.0;
-  {
-    double sum = 0.0, squares = 0.0, count = 0.0;
-    for (std::uint32_t y = 8; y < kH - 8; ++y) {
-      for (std::uint32_t x = 16; x < kW - 16; ++x) {
-        double mean = 0.0;
-        for (int dy = -1; dy <= 1; ++dy) {
-          for (int dx = -1; dx <= 1; ++dx) {
-            mean += unsharp_texture[(y + dy) * kW + x + dx] / 9.0;
-          }
-        }
-        const double value = unsharp_texture[y * kW + x] - mean;
-        sum += value;
-        squares += value * value;
-        count += 1.0;
-      }
-    }
-    fine_unsharp = std::sqrt(std::max(squares / count - (sum / count) * (sum / count), 0.0));
-  }
-  const auto unsharp_step                       = HostUnsharpStops(step_stops, kW, kH, k);
-  const auto [unsharp_overshoot, unsharp_width] = rims(std::vector<double>(
-      unsharp_step.begin() + (kH / 2) * kW, unsharp_step.begin() + (kH / 2 + 1) * kW));
-  std::printf(
-      "clarity: mid-scale amplitude %.4f -> %.4f stops; fine noise %.4f -> %.4f; 4-stop step "
-      "overshoot %.4f stops, %zu texels moved\n"
-      "unsharp sigma 15 at k %.2f: fine noise %.4f; overshoot %.4f stops, %zu texels moved\n",
-      mid_in, mid_out, fine_in, fine_out, clarity_overshoot, clarity_width, k, fine_unsharp,
-      unsharp_overshoot, unsharp_width);
-  EXPECT_GT(mid_out, 1.3 * mid_in);
-  EXPECT_LT(fine_out - fine_in, 0.5 * (fine_unsharp - fine_in));
-  EXPECT_LT(clarity_overshoot, 0.25 * unsharp_overshoot);
-  EXPECT_LT(clarity_width, unsharp_width / 2);
+  const double flat = fine_gain(0.0);
+  const double ramp = fine_gain(0.004);
+  std::printf("clarity: shading gain %.4f; texel texture gain %.4f flat, %.4f on a ramp\n",
+              shading_gain, flat, ramp);
+  EXPECT_GT(shading_gain, 1.3);
+  EXPECT_LT(flat, 1.1);
+  EXPECT_LT(ramp, 1.1);
 }
 
-// Measure several texture periods separately from the rims on otherwise flat surfaces.
-TEST_F(VulkanNeighborhoodTest, DefaultClarityRaisesTextureAndLimitsModerateEdgeRims) {
-  constexpr unsigned kW = 768, kH = 48;
-  const auto         params = GradeClarityParams(50.0F, 15.0F, 100.0F, 75.0F, kW, kH);
-  for (const unsigned period : {12U, 16U, 24U, 32U, 64U, 96U}) {
-    const auto image  = MakeSceneImage(kW, kH, [&](unsigned x, unsigned) {
-      return Gray(0.25 * std::sin(6.283185307179586 * (x + 0.5) / period));
+// The correction beside a boundary is limited by the bound of Edge Protection 60 (0.2 stops) and
+// stays above 0 for strong boundaries; a local Laplacian band leaves those unchanged.
+TEST_F(VulkanNeighborhoodTest, ClarityCountershadesStrongBoundariesUpToTheBound) {
+  constexpr std::uint32_t kW     = 1024;
+  constexpr std::uint32_t kH     = 32;
+  const auto              params = GradeClarityParams(100.0F, 50.0F, 0.0F, 60.0F, kW, kH);
+  const double            bound  = MakeClarityPyramidPlan(params).bound_stops;
+  EXPECT_NEAR(bound, 0.2, 1.0e-6);
+  for (const double step : {0.2, 1.0, 3.0}) {
+    const auto image  = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t) {
+      return Gray(x < kW / 2 ? -step / 2.0 : step / 2.0);
     });
     const auto output = RunSceneNeighborhood(image, params, kW, kH);
-    ExpectFiniteImage("texture", output, kW, kH);
-    const double gain =
-        SineAmplitude(RowStops(output, kW, kH / 2), 192, 384 / period, period) / 0.25;
-    std::printf("Clarity period %u gain %.4f\n", period, gain);
-    if (period <= 32) {
-      EXPECT_GT(gain, 1.45) << period;
-      if (period == 16 || period == 24) {
-        EXPECT_GT(gain, 1.70) << period;
-        EXPECT_LT(gain, 2.0) << period;
-      }
-    } else {
-      EXPECT_LT(gain, 1.15) << period;
-    }
-  }
-  for (double step : {0.5, 1.0, 2.0}) {
-    for (unsigned edge : {kW / 2, kW / 2 + 3}) {
-      const auto image = MakeSceneImage(
-          kW, kH, [&](unsigned x, unsigned) { return Gray(x < edge ? -step / 2 : step / 2); });
-      const auto output = RunSceneNeighborhood(image, params, kW, kH);
-      ExpectFiniteImage("edge", output, kW, kH);
-      const auto row = RowStops(output, kW, kH / 2);
-      double     rim = 0.0;
-      for (unsigned x = 0; x < kW; ++x) {
-        rim = std::max(rim, std::abs(row[x] - (x < edge ? -step / 2 : step / 2)));
-      }
-      std::printf("Clarity step %.1f at %u rim %.4f EV\n", step, edge, rim);
-      EXPECT_LT(rim, 0.045) << step;
-    }
+    ExpectFiniteImage("step", output, kW, kH);
+    const auto   in      = RowStops(image, kW, kH / 2);
+    const auto   out     = RowStops(output, kW, kH / 2);
+    const double inside  = out[kW / 2 + 16] - in[kW / 2 + 16];
+    const double outside = in[kW / 2 - 17] - out[kW / 2 - 17];
+    const double largest = LargestRowChange(image, output, kW, kH / 2);
+    std::printf("clarity step %.1f: +%.4f bright side, -%.4f dark side at 16 px, largest %.4f\n",
+                step, inside, outside, largest);
+    EXPECT_GT(inside, 0.04) << step;
+    EXPECT_GT(outside, 0.04) << step;
+    EXPECT_LT(largest, 1.5 * bound) << step;
   }
 }
 
-// An oblique display edge crosses both group axes and the partial groups at the borders.
-TEST_F(VulkanNeighborhoodTest, PostClarityProtectsAnObliqueEdgeAcrossGroups) {
+// Edge Protection lowers the bound: the countershading of a 3-stop boundary shrinks by about the
+// ratio of the bounds, 4 from 0 to 60.
+TEST_F(VulkanNeighborhoodTest, EdgeProtectionLowersTheBoundOfStrongBoundaries) {
+  constexpr std::uint32_t kW    = 512;
+  constexpr std::uint32_t kH    = 32;
+  const auto              image = MakeSceneImage(
+      kW, kH, [](std::uint32_t x, std::uint32_t) { return Gray(x < kW / 2 ? -1.5 : 1.5); });
+  const auto change = [&](float protection) {
+    const auto output = RunSceneNeighborhood(
+        image, GradeClarityParams(100.0F, 50.0F, 0.0F, protection, kW, kH), kW, kH);
+    return LargestRowChange(image, output, kW, kH / 2);
+  };
+  const double none = change(0.0F);
+  const double some = change(60.0F);
+  const double full = change(100.0F);
+  std::printf("edge protection: largest change at a 3-stop step %.4f (0), %.4f (60), %.4f (100)\n",
+              none, some, full);
+  EXPECT_GT(none, 2.5 * some);
+  EXPECT_GT(some, 1.5 * full);
+  EXPECT_GT(full, 0.0);
+}
+
+// Negative Clarity lowers the light and shadow of the band and keeps a broad gradient and the
+// texture of single texels.
+TEST_F(VulkanNeighborhoodTest, NegativeClaritySoftensLightAndShadowAndKeepsTheGradient) {
+  constexpr std::uint32_t kW      = 1024;
+  constexpr std::uint32_t kH      = 48;
+  constexpr double        kPeriod = 128.0;
+  const auto              source  = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
+    const double ramp = -1.0 + 2.0 * static_cast<double>(x) / (kW - 1);
+    return Gray(ramp +
+                0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod) +
+                0.1 * (Hash(x, y, 71) - 0.5));
+  });
+  const auto              output =
+      RunSceneNeighborhood(source, GradeClarityParams(-100.0F, 50.0F, 0.0F, 60.0F, kW, kH), kW, kH);
+  const auto row_in         = RowStops(source, kW, kH / 2);
+  const auto row_out        = RowStops(output, kW, kH / 2);
+  const auto mid_in         = SineAmplitude(row_in, 256, 4, kPeriod);
+  const auto mid_out        = SineAmplitude(row_out, 256, 4, kPeriod);
+  const auto fine_in        = FineDeviation(source, kW, 64, kW - 64, 8, kH - 8);
+  const auto fine_out       = FineDeviation(output, kW, 64, kW - 64, 8, kH - 8);
+  // The gradient: the mean of each period, which holds no sine.
+  double     gradient_shift = 0.0;
+  for (std::size_t x0 = 128; x0 + 128 <= kW - 128; x0 += 128) {
+    double in = 0.0, out = 0.0;
+    for (std::size_t x = x0; x < x0 + 128; ++x) {
+      in += row_in[x] / 128.0;
+      out += row_out[x] / 128.0;
+    }
+    gradient_shift = std::max(gradient_shift, std::abs(out - in));
+  }
+  std::printf(
+      "negative clarity: shading amplitude %.4f -> %.4f stops; fine noise %.4f -> %.4f; "
+      "largest shift of the gradient %.4f stops\n",
+      mid_in, mid_out, fine_in, fine_out, gradient_shift);
+  EXPECT_LT(mid_out, 0.8 * mid_in);
+  EXPECT_NEAR(fine_out, fine_in, 0.1 * fine_in);
+  EXPECT_LT(gradient_shift, 0.03);
+}
+
+// Scale is relative to the long edge: the same scene at twice the size gets the band one level
+// up, and the same correction at the same place of the image (an export at another size).
+TEST_F(VulkanNeighborhoodTest, ClarityFollowsTheSizeOfTheFrame) {
+  constexpr std::uint32_t kSmall = 256;
+  constexpr std::uint32_t kLarge = 512;
+  constexpr std::uint32_t kH     = 32;
+  const auto              scene  = [](double u) {
+    // A step of 2 stops at 3/8 of the width, on a texel border at both sizes, and a broad bump
+    // at 3/4.
+    const double bump = 0.6 * std::exp(-((u - 0.75) * (u - 0.75)) / (2.0 * 0.04 * 0.04));
+    return Gray((u < 0.375 ? -1.0 : 1.0) + bump);
+  };
+  const auto small        = MakeSceneImage(kSmall, kH, [&](std::uint32_t x, std::uint32_t) {
+    return scene((static_cast<double>(x) + 0.5) / kSmall);
+  });
+  const auto large        = MakeSceneImage(kLarge, kH, [&](std::uint32_t x, std::uint32_t) {
+    return scene((static_cast<double>(x) + 0.5) / kLarge);
+  });
+  const auto small_params = GradeClarityParams(100.0F, 60.0F, 0.0F, 60.0F, kSmall, kH);
+  const auto large_params = GradeClarityParams(100.0F, 60.0F, 0.0F, 60.0F, kLarge, kH);
+  EXPECT_NEAR(MakeClarityPyramidPlan(large_params).band_start,
+              MakeClarityPyramidPlan(small_params).band_start + 1.0F, 1.0e-5F);
+  const auto small_out = RunSceneNeighborhood(small, small_params, kSmall, kH);
+  const auto large_out = RunSceneNeighborhood(large, large_params, kLarge, kH);
+  const auto small_in  = RowStops(small, kSmall, kH / 2);
+  const auto small_row = RowStops(small_out, kSmall, kH / 2);
+  const auto large_in  = RowStops(large, kLarge, kH / 2);
+  const auto large_row = RowStops(large_out, kLarge, kH / 2);
+  double     peak = 0.0, difference = 0.0;
+  for (std::uint32_t x = 8; x + 8 < kSmall; ++x) {
+    // The two texels of the large image that cover texel x of the small one.
+    const double small_change = small_row[x] - small_in[x];
+    const double large_change =
+        0.5 * ((large_row[2 * x] - large_in[2 * x]) + (large_row[2 * x + 1] - large_in[2 * x + 1]));
+    peak       = std::max(peak, std::abs(small_change));
+    difference = std::max(difference, std::abs(large_change - small_change));
+  }
+  std::printf("clarity at two sizes: peak change %.4f, largest difference %.4f stops\n", peak,
+              difference);
+  EXPECT_GT(peak, 0.05);
+  EXPECT_LT(difference, 0.15 * peak);
+}
+
+// An oblique display edge crosses both group axes and the partial groups at the borders. The
+// display bound at Edge Protection 75 is 0.8 * 2^-2.5 / 6 = 0.024 code values.
+TEST_F(VulkanNeighborhoodTest, PostClarityBoundsAnObliqueEdgeAcrossGroups) {
   constexpr unsigned kW = 259, kH = 193;
   std::vector<float> image(kW * kH * 4, 1.0F);
   for (unsigned y = 0; y < kH; ++y) {
@@ -1635,87 +1687,19 @@ TEST_F(VulkanNeighborhoodTest, PostClarityProtectsAnObliqueEdgeAcrossGroups) {
       std::fill_n(image.data() + (y * kW + x) * 4, 3, x + y < 217 ? 0.4F : 0.6F);
     }
   }
-  // Edge protection 75 keeps a 0.2 step below 0.01 at every group; the default 60 lets it move
-  // about 0.012, the same in every group.
-  for (float scale : {5.0F, 15.0F}) {
-    const auto output =
-        RunSceneNeighborhood(image, ClarityParams(50.0F, kW, kH, scale, 75.0F), kW, kH);
+  for (float scale : {30.0F, 80.0F}) {
+    const auto params = ClarityParams(50.0F, kW, kH, scale, 75.0F);
+    const auto bound  = MakeClarityPyramidPlan(params).bound_stops / 6.0F;
+    const auto output = RunSceneNeighborhood(image, params, kW, kH);
     ExpectFiniteImage("display edge", output, kW, kH);
-    float rim = 0.0F;
+    float change = 0.0F;
     for (std::size_t i = 0; i < output.size(); ++i) {
-      rim = std::max(rim, std::abs(output[i] - image[i]));
+      change = std::max(change, std::abs(output[i] - image[i]));
     }
-    EXPECT_LT(rim, 0.01F) << scale;
+    std::printf("post clarity scale %.0f: largest change %.4f, bound %.4f\n", scale, change, bound);
+    EXPECT_GT(change, 0.1F * bound) << scale;
+    EXPECT_LT(change, 0.75F * bound) << scale;
   }
-}
-
-// Negative Clarity lowers mid-scale relief and keeps a broad gradient and the texel detail.
-TEST_F(VulkanNeighborhoodTest, NegativeClaritySoftensMidScaleReliefAndKeepsTheGradient) {
-  constexpr std::uint32_t kW      = 256;
-  constexpr std::uint32_t kH      = 64;
-  constexpr double        kPeriod = 32.0;
-  const auto              source  = MakeSceneImage(kW, kH, [&](std::uint32_t x, std::uint32_t y) {
-    const double ramp = -1.0 + 2.0 * static_cast<double>(x) / (kW - 1);
-    return Gray(ramp +
-                              0.25 * std::sin(6.283185307179586 * (static_cast<double>(x) + 0.5) / kPeriod) +
-                              0.1 * (Hash(x, y, 71) - 0.5));
-  });
-  const auto              output =
-      RunSceneNeighborhood(source, GradeClarityParams(-100.0F, 15.0F, 0.0F, 75.0F, kW, kH), kW, kH);
-  const auto row_in         = RowStops(source, kW, kH / 2);
-  const auto row_out        = RowStops(output, kW, kH / 2);
-  const auto mid_in         = SineAmplitude(row_in, 64, 4, kPeriod);
-  const auto mid_out        = SineAmplitude(row_out, 64, 4, kPeriod);
-  const auto fine_in        = FineDeviation(source, kW, 16, kW - 16, 8, kH - 8);
-  const auto fine_out       = FineDeviation(output, kW, 16, kW - 16, 8, kH - 8);
-  // The gradient: the mean of each 32-texel period, which holds no sine.
-  double     gradient_shift = 0.0;
-  for (std::size_t x0 = 32; x0 + 32 <= kW - 32; x0 += 32) {
-    double in = 0.0, out = 0.0;
-    for (std::size_t x = x0; x < x0 + 32; ++x) {
-      in += row_in[x] / 32.0;
-      out += row_out[x] / 32.0;
-    }
-    gradient_shift = std::max(gradient_shift, std::abs(out - in));
-  }
-  std::printf(
-      "negative clarity: mid-scale amplitude %.4f -> %.4f stops; fine noise %.4f -> %.4f; "
-      "largest shift of the gradient %.4f stops\n",
-      mid_in, mid_out, fine_in, fine_out, gradient_shift);
-  EXPECT_LT(mid_out, 0.7 * mid_in);
-  EXPECT_NEAR(fine_out, fine_in, 0.1 * fine_in);
-  EXPECT_LT(gradient_shift, 0.03);
-}
-
-// Edge protection keeps a strong boundary: its rims shrink as protection rises, while the
-// mid-scale texture keeps most of its gain.
-TEST_F(VulkanNeighborhoodTest, EdgeProtectionShrinksTheRimsOfStrongBoundaries) {
-  constexpr std::uint32_t kW     = 256;
-  constexpr std::uint32_t kH     = 32;
-  // A dark branch of 4 texels against a sky 4 stops brighter.
-  const auto              branch = MakeSceneImage(kW, kH, [](std::uint32_t x, std::uint32_t) {
-    return Gray(x >= 126 && x < 130 ? -1.0 : 3.0);
-  });
-  const auto              rim    = [&](float protection) {
-    const auto output = RunSceneNeighborhood(
-        branch, GradeClarityParams(100.0F, 15.0F, 0.0F, protection, kW, kH), kW, kH);
-    const auto row  = RowStops(output, kW, kH / 2);
-    double     glow = 0.0;
-    for (std::size_t x = 0; x < kW; ++x) {
-      if (x < 120 || x >= 136) {
-        glow = std::max(glow, std::abs(row[x] - 3.0));
-      }
-    }
-    return glow;
-  };
-  const double none = rim(0.0F);
-  const double some = rim(75.0F);
-  const double full = rim(100.0F);
-  std::printf("edge protection: sky rim beside a 4-stop branch %.4f (0), %.4f (75), %.4f (100)\n",
-              none, some, full);
-  EXPECT_GT(none, 0.05);
-  EXPECT_LT(some, 0.25 * none);
-  EXPECT_LE(full, some);
 }
 
 // Clarity leaves a constant field as it is, keeps neutrals neutral and the chromaticity of

@@ -138,7 +138,7 @@ TEST(GpuDagModelGraph, ClarityJsonWrittenBeforeTheNewFieldsKeepsItsBytes) {
   EXPECT_FALSE(post.ToJson().contains("edge_protection"));
 
   GradeClarityModel grade;
-  grade.ApplyUpdate(ClarityUpdate{-250.0f, 1.0f, 140.0f, -5.0f});
+  grade.ApplyUpdate(ClarityUpdate{-250.0f, -5.0f, 140.0f, -5.0f});
   EXPECT_FLOAT_EQ(grade.Value(), -100.0f);
   EXPECT_FLOAT_EQ(grade.Scale(), kClarityMinScale);
   EXPECT_FLOAT_EQ(grade.MidtoneEmphasis(), 100.0f);

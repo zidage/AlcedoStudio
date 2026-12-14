@@ -323,7 +323,7 @@ TEST(EditorAdjustmentModelTest, DetailSlidersSubmitTheScalarOfTheirValue) {
   const Case cases[] = {{"sharpen", 65.0, 0.0},
                         {"grade_sharpen", -40.0, -100.0},
                         {"grade_sharpen_radius", 1.5, 0.1},
-                        {"clarity_scale", 32.0, 4.0}};
+                        {"clarity_scale", 32.0, 0.0}};
   for (const auto& test_case : cases) {
     RecordingSubmitter         sub;
     EditorAdjustmentValueModel model;

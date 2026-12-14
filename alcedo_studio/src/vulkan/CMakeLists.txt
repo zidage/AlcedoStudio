@@ -125,12 +125,12 @@ alcedo_add_slang_kernels(AlcedoVulkanKernels
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 
-# #1493: Clarity of a Color Grade and of the DRT/Post finish.
+# #1493, #1530: Clarity of a Color Grade and of the DRT/Post finish.
 alcedo_add_slang_kernels(AlcedoVulkanKernels
     GROUP clarity
     SOURCE "${ALCEDO_SRC_ROOT}/edit/runtime/vulkan/shader/clarity.slang"
-    KERNELS clarity_signal clarity_range clarity_remap_down clarity_down clarity_accumulate
-            clarity_expand clarity_apply
+    KERNELS clarity_signal clarity_band clarity_gain clarity_texture clarity_expand clarity_correct
+            clarity_apply
     INCLUDE_DIRS "${ALCEDO_INCLUDE_ROOT}" "${ALCEDO_SRC_ROOT}"
 )
 

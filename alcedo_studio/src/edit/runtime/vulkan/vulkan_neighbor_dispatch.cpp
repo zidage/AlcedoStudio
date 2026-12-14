@@ -106,8 +106,8 @@ void RequireSharpenParams(const GradeNeighborParams& params) {
   }
 }
 
-/// One level of a Clarity pyramid: an R32F plane, or an RGBA32F plane of the four remap
-/// corrections of a pass, in the transient arena, read by device address.
+/// One level of a Clarity pyramid: an R32F plane, or a float2 plane of two values of each texel,
+/// in the transient arena, read by device address.
 struct ClarityPlane {
   VkDeviceAddress address = 0;
   std::int32_t    width   = 0;
@@ -155,38 +155,6 @@ class ClarityRecorder {
     push.src_height = source.height;
     push.dst_width  = output.width;
     push.dst_height = output.height;
-    Dispatch(kKernel, {}, push, output.width, output.height);
-  }
-
-  /// A level down of the RGBA32F remap planes of one pass; nothing when no texel of the band
-  /// reads the pass.
-  void Down4(const ClarityPlane& source, const ClarityPlane& output, VkDeviceAddress range,
-             float gamma, float gamma_step, std::uint32_t flags) {
-    static const auto                          kKernel = vulkan::clarity_kernels::DownDescriptor();
-    vulkan::clarity_kernels::DownPushConstants push;
-    push.source     = source.address;
-    push.output     = output.address;
-    push.range      = range;
-    push.src_width  = source.width;
-    push.src_height = source.height;
-    push.dst_width  = output.width;
-    push.dst_height = output.height;
-    push.gamma      = gamma;
-    push.gamma_step = gamma_step;
-    push.flags      = flags;
-    Dispatch(kKernel, {}, push, output.width, output.height);
-  }
-
-  void Collapse(const ClarityPlane& fine, const ClarityPlane& coarse, const ClarityPlane& output) {
-    static const auto kKernel = vulkan::local_tone_kernels::CollapseDescriptor();
-    vulkan::local_tone_kernels::CollapsePushConstants push;
-    push.laplacian     = fine.address;
-    push.coarse        = coarse.address;
-    push.output        = output.address;
-    push.width         = output.width;
-    push.height        = output.height;
-    push.coarse_width  = coarse.width;
-    push.coarse_height = coarse.height;
     Dispatch(kKernel, {}, push, output.width, output.height);
   }
 
@@ -407,25 +375,18 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   RequireSize(destination, width, height, "destination");
   ClarityRecorder recorder(device);
 
-  const int       band        = plan.band_level;
-  const int       levels      = plan.level_count;
-  const auto      level_plane = [&](int level) {
-    return recorder.Allocate(ClarityLevelExtent(width, level), ClarityLevelExtent(height, level));
+  const auto      level_plane = [&](int level, std::size_t channels = 1) {
+    return recorder.Allocate(ClarityLevelExtent(width, level), ClarityLevelExtent(height, level),
+                                  channels);
   };
 
-  // The signal and its Gaussian pyramid up to the upper band level.
-  std::array<ClarityPlane, kClarityMaxBandLevel + 3> guide{};
+  // The signal and its Gaussian pyramid to the deepest level.
+  std::array<ClarityPlane, kClarityMaxLevel + 2> guide{};
   guide[0] = level_plane(0);
-  // One min/max pair for the image and one per 16 x 16 group of the band guide.
-  constexpr auto     group   = clarity::kGroupSize;
-  const auto         columns = (ClarityLevelExtent(width, band) + group - 1U) / group;
-  const auto         rows    = (ClarityLevelExtent(height, band) + group - 1U) / group;
-  const ClarityPlane range   = recorder.Allocate(2, 1 + columns * rows);
   {
     clarity::SignalPushConstants push;
     push.source                                    = source.buffer;
     push.output                                    = guide[0].address;
-    push.range                                     = range.address;
     push.width                                     = width;
     push.height                                    = height;
     push.signal                                    = work.params.signal;
@@ -434,122 +395,129 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
     static const auto kKernel = clarity::SignalDescriptor();
     recorder.Dispatch(kKernel, images, push, guide[0].width, guide[0].height);
   }
-  for (int level = 1; level <= band + 1; ++level) {
+  for (int level = 1; level <= plan.deepest_level; ++level) {
     guide[level] = level_plane(level);
     recorder.Down(guide[level - 1], guide[level]);
   }
+
+  // The band sum and the activity, from the deepest level down to the gain level. The deepest
+  // level has no band weight, only the pooled magnitude of the level below.
+  static const auto kBand = clarity::BandDescriptor();
+  ClarityPlane      upper{};
+  for (int level = plan.deepest_level; level >= plan.gain_level; --level) {
+    const ClarityPlane         output = level_plane(level, 2);
+    clarity::BandPushConstants push;
+    push.fine        = guide[level - 1].address;
+    push.guide       = guide[level].address;
+    push.upper       = upper.address;
+    push.output      = output.address;
+    push.fine_width  = guide[level - 1].width;
+    push.fine_height = guide[level - 1].height;
+    push.width       = output.width;
+    push.height      = output.height;
+    push.band_weight = plan.band_weights[level];
+    push.pool_weight = plan.band_weights[level - 1];
+    if (push.band_weight != 0.0F || upper.address != 0) {
+      const auto coarse_width  = static_cast<std::int32_t>(ClarityLevelExtent(width, level + 1));
+      const auto coarse_height = static_cast<std::int32_t>(ClarityLevelExtent(height, level + 1));
+      push.coarse_width        = coarse_width;
+      push.coarse_height       = coarse_height;
+      push.coarse_guide        = push.band_weight != 0.0F ? guide[level + 1].address : 0;
+    }
+    recorder.Dispatch(kBand, {}, push, output.width, output.height);
+    upper = output;
+  }
+
+  // The gain map, beside the band sum.
+  ClarityPlane coarse = level_plane(plan.gain_level, 2);
   {
-    clarity::RangePushConstants push;
-    push.guide_upper          = guide[band + 1].address;
-    push.guide                = guide[band].address;
-    push.range                = range.address;
-    push.width                = guide[band].width;
-    push.height               = guide[band].height;
-    static const auto kKernel = clarity::RangeDescriptor();
+    clarity::GainPushConstants push;
+    push.band                 = upper.address;
+    push.guide                = guide[plan.gain_level].address;
+    push.output               = coarse.address;
+    push.width                = coarse.width;
+    push.height               = coarse.height;
+    push.gain_scale           = plan.gain_scale;
+    push.gain_rate            = plan.gain_rate;
+    push.midtone_emphasis     = plan.midtone_emphasis;
+    push.midtone_center       = plan.midtone_center;
+    push.inv_two_width_sq     = 0.5F / (plan.midtone_width * plan.midtone_width);
+    push.black_fade_low       = plan.black_fade_low;
+    push.black_fade_high      = plan.black_fade_high;
+    push.flags                = plan.black_fade ? clarity::kBlackFade : 0U;
+    static const auto kKernel = clarity::GainDescriptor();
     recorder.Dispatch(kKernel, {}, push, push.width, push.height);
   }
 
-  // The remap pyramids of one pass of four reference values, levels 2 to band + 2 (and level 1
-  // when a band level reads it), rebuilt for each pass, and the corrections of the two band
-  // levels. clarity_remap_down reads the signal once for the four values and writes level 2
-  // directly; level 1 stays in shared memory unless the band reads it.
-  std::array<ClarityPlane, kClarityMaxBandLevel + 3> remap{};
-  for (int level = band <= 1 ? 1 : 2; level < levels; ++level) {
-    // Only band 0 expands level 1. For band 1 the four reference weights are known
-    // at the write position, so one float stores the interpolated fine term.
-    const auto channels = level == 1 && band == 1 ? 1 : kClaritySamplesPerPass;
-    remap[level]        = recorder.Allocate(ClarityLevelExtent(width, level),
-                                            ClarityLevelExtent(height, level), channels);
-  }
-  const std::array<ClarityPlane, 2> correction       = {level_plane(band), level_plane(band + 1)};
-  const float                       inv_two_sigma_sq = 0.5F / (plan.sigma_r * plan.sigma_r);
-  const float       inv_two_width_sq = 0.5F / (plan.midtone_width * plan.midtone_width);
-  static const auto kRemapDown       = clarity::RemapDownDescriptor();
-  static const auto kAccumulate      = clarity::AccumulateDescriptor();
-  const int                         pass_count       = plan.sample_count / kClaritySamplesPerPass;
-  for (int pass = 0; pass < pass_count; ++pass) {
-    const float gamma =
-        plan.gamma_first + plan.gamma_step * static_cast<float>(pass * kClaritySamplesPerPass);
-    // A pass that no texel of the band reads does nothing in any of its kernels.
-    const std::uint32_t ends =
-        (pass == 0 ? clarity::kFirstPass : 0U) | (pass + 1 == pass_count ? clarity::kLastPass : 0U);
+  // The pooled sqrt|B| of a snap level at the level above it: three levels down and two expands
+  // back; the correction expands the last.
+  const auto pooled_texture = [&](int level) -> VkDeviceAddress {
+    if (plan.snap_weights[level] == 0.0F) {
+      return 0;
+    }
+    std::array<ClarityPlane, 4> pooled{};
+    pooled[0] = level_plane(level);
     {
-      clarity::RemapDownPushConstants push;
-      push.source           = guide[0].address;
-      push.output           = remap[2].address;
-      push.output_level1    = remap[1].address;
-      push.guide_level1     = guide[1].address;
-      push.range            = range.address;
-      push.flags            = ends;
-      push.band_level       = static_cast<std::uint32_t>(band);
-      push.src_width        = guide[0].width;
-      push.src_height       = guide[0].height;
-      push.level1_width     = static_cast<std::int32_t>(ClarityLevelExtent(width, 1));
-      push.level1_height    = static_cast<std::int32_t>(ClarityLevelExtent(height, 1));
-      push.dst_width        = remap[2].width;
-      push.dst_height       = remap[2].height;
-      push.gamma            = gamma;
-      push.gamma_step       = plan.gamma_step;
-      push.gain             = plan.gain;
-      push.inv_two_sigma_sq = inv_two_sigma_sq;
-      RecordKernelDispatch(
-          backend, device.CommandContext(), kRemapDown, {}, PushConstantBytes(push),
-          WorkgroupsCovering(static_cast<std::uint32_t>(push.dst_width),
-                             static_cast<std::uint32_t>(push.dst_height),
-                             clarity::kRemapDownOutputTile, clarity::kRemapDownOutputTile));
+      clarity::TexturePushConstants push;
+      push.guide                = guide[level].address;
+      push.coarse_guide         = guide[level + 1].address;
+      push.output               = pooled[0].address;
+      push.width                = pooled[0].width;
+      push.height               = pooled[0].height;
+      push.coarse_width         = guide[level + 1].width;
+      push.coarse_height        = guide[level + 1].height;
+      static const auto kKernel = clarity::TextureDescriptor();
+      recorder.Dispatch(kKernel, {}, push, push.width, push.height);
     }
-    for (int level = 3; level < levels; ++level) {
-      recorder.Down4(remap[level - 1], remap[level], range.address, gamma, plan.gamma_step, ends);
+    for (int step = 1; step <= 3; ++step) {
+      pooled[step] = level_plane(level + step);
+      recorder.Down(pooled[step - 1], pooled[step]);
     }
-    clarity::AccumulatePushConstants push;
-    // At level 0 the kernel remaps the signal itself.
-    push.fine               = band == 0 ? 0 : remap[band].address;
-    push.middle             = remap[band + 1].address;
-    push.coarse             = remap[band + 2].address;
-    push.guide              = guide[band].address;
-    push.guide_upper        = guide[band + 1].address;
-    push.output             = correction[0].address;
-    push.output_upper       = correction[1].address;
-    push.range              = range.address;
-    push.width              = correction[0].width;
-    push.height             = correction[0].height;
-    push.gamma              = gamma;
-    push.gamma_step         = plan.gamma_step;
-    push.gain               = plan.gain;
-    push.inv_two_sigma_sq   = inv_two_sigma_sq;
-    push.level_weight       = plan.level_weights[0];
-    push.level_weight_upper = plan.level_weights[1];
-    push.midtone_emphasis   = plan.midtone_emphasis;
-    push.midtone_center     = plan.midtone_center;
-    push.inv_two_width_sq   = inv_two_width_sq;
-    push.black_fade_low     = plan.black_fade_low;
-    push.black_fade_high    = plan.black_fade_high;
-    push.flags              = ends | (pass == 0 ? clarity::kAssign : 0U) |
-                 (plan.black_fade ? clarity::kBlackFade : 0U) |
-                 (band == 1 ? clarity::kInterpolatedFine : 0U);
-    recorder.Dispatch(kAccumulate, {}, push, push.width, push.height);
+    ClarityPlane back = pooled[3];
+    for (int step = 2; step >= 1; --step) {
+      const ClarityPlane finer = level_plane(level + step);
+      recorder.Expand(back, finer);
+      back = finer;
+    }
+    return back.address;
+  };
+
+  // The correction from the band level down to level 1.
+  static const auto kCorrect  = clarity::CorrectDescriptor();
+  bool              from_band = true;
+  for (int level = plan.band_low; level >= 1; --level) {
+    const ClarityPlane            output = level_plane(level, 2);
+    clarity::CorrectPushConstants push;
+    push.guide         = guide[level].address;
+    push.coarse_guide  = guide[level + 1].address;
+    push.coarse        = coarse.address;
+    push.pooled        = pooled_texture(level);
+    push.output        = output.address;
+    push.width         = output.width;
+    push.height        = output.height;
+    push.coarse_width  = coarse.width;
+    push.coarse_height = coarse.height;
+    push.band_weight   = plan.band_weights[level];
+    push.snap_weight   = plan.snap_weights[level];
+    push.snap_ratio    = plan.snap_ratio;
+    push.flags         = from_band ? clarity::kFromBand : 0U;
+    recorder.Dispatch(kCorrect, {}, push, push.width, push.height);
+    coarse    = output;
+    from_band = false;
   }
 
-  // The correction of the band joins at the band level and expands down to level 1; the apply
-  // kernel expands level 1 at each pixel. A band at level 0 joins in the apply kernel.
+  // Level 0 joins in the apply kernel.
   clarity::ApplyPushConstants apply;
-  if (band == 0) {
-    apply.fine          = correction[0].address;
-    apply.coarse        = correction[1].address;
-    apply.coarse_width  = correction[1].width;
-    apply.coarse_height = correction[1].height;
-  } else {
-    // The source signal and its guide levels have no readers after the last accumulation.
-    ClarityPlane joined = guide[band];
-    recorder.Collapse(correction[0], correction[1], joined);
-    for (int level = band - 1; level >= 1; --level) {
-      ClarityPlane finer = guide[level];
-      recorder.Expand(joined, finer);
-      joined = finer;
-    }
-    apply.coarse        = joined.address;
-    apply.coarse_width  = joined.width;
-    apply.coarse_height = joined.height;
+  apply.coarse        = coarse.address;
+  apply.coarse_width  = coarse.width;
+  apply.coarse_height = coarse.height;
+  apply.band_weight   = plan.band_weights[0];
+  apply.snap_weight   = plan.snap_weights[0];
+  apply.snap_ratio    = plan.snap_ratio;
+  apply.flags         = from_band ? clarity::kFromBand : 0U;
+  if (apply.band_weight != 0.0F || apply.snap_weight != 0.0F) {
+    apply.coarse_guide = guide[1].address;
+    apply.pooled       = pooled_texture(0);
   }
   apply.source                               = source.buffer;
   apply.destination                          = destination.buffer;

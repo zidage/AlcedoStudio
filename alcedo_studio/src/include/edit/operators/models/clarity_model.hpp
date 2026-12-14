@@ -12,24 +12,25 @@
 
 namespace alcedo {
 
-/// Default of @ref ClarityPayload::scale, in source pixels: the band of level 1 alone.
-inline constexpr float kClarityDefaultScale           = 8.0f;
-/// Range of @ref ClarityPayload::scale in source pixels.
-inline constexpr float kClarityMinScale               = 4.0f;
-inline constexpr float kClarityMaxScale               = 128.0f;
+/// Default of @ref ClarityPayload::scale: the band from 1/64 to 1/8 of the long edge (#1530).
+inline constexpr float kClarityDefaultScale           = 50.0f;
+/// Range of @ref ClarityPayload::scale: 25 is one octave of the band.
+inline constexpr float kClarityMinScale               = 0.0f;
+inline constexpr float kClarityMaxScale               = 100.0f;
 /// Default of @ref ClarityPayload::midtone_emphasis: the full weight bell around middle gray.
 inline constexpr float kClarityDefaultMidtoneEmphasis = 100.0f;
 /// Default of @ref ClarityPayload::edge_protection.
 inline constexpr float kClarityDefaultEdgeProtection  = 60.0f;
 
 struct ClarityPayload {
-  /// -100 to 100: the signed gain of the relief band. Negative values soften it.
+  /// -100 to 100: the signed gain of the light-and-shadow band. Negative values soften it.
   float amount           = 0.0f;
-  /// 4 to 128 source pixels: the size of the relief that the band holds (#1493).
+  /// 0 to 100: the size of the light-and-shadow structure that the band holds, relative to the
+  /// long edge of the frame; 25 is one octave (#1530).
   float scale            = kClarityDefaultScale;
   /// 0 to 100: how much the change concentrates around middle gray (#1493).
   float midtone_emphasis = kClarityDefaultMidtoneEmphasis;
-  /// 0 to 100: how much strong boundaries are left out of the change (#1493).
+  /// 0 to 100: how low the bound of the change at strong boundaries is (#1530).
   float edge_protection  = kClarityDefaultEdgeProtection;
 };
 
@@ -66,8 +67,8 @@ struct GradeClarityTraits {
  * @brief Clarity parameters. Amount 0 is identity.
  *
  * The DRT/Post finish (@ref ClarityModel) and each Color Grade (@ref GradeClarityModel) share
- * these fields and the kernel; only the type differs. Amount is clamped to -100 to 100, scale to
- * 4 to 128, midtone emphasis and edge protection to 0 to 100.
+ * these fields and the kernel; only the type differs. Amount is clamped to -100 to 100, scale,
+ * midtone emphasis, and edge protection to 0 to 100.
  *
  * The JSON holds the amount under `clarity` always, and `scale`, `midtone_emphasis`, and
  * `edge_protection` only when they differ from their defaults, so a Clarity record written before

@@ -304,9 +304,13 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
   }
 
   if (behavior == AdjustmentBehavior::Clarity) {
-    // A Fast Local Laplacian band of the luminance (#1493): the Grade input in stops, or the
-    // display output in encoded units. A negative amount softens the relief.
+    // The countershading of the light-and-shadow band of the luminance (#1493, #1530): the Grade
+    // input in stops, or the display output in encoded units. A negative amount softens the band.
+    // Scale is relative to the long edge of the frame, so a region render, a preview, and an
+    // export of the same frame have the same band relative to the image.
     const auto clarity      = RequireClarityPayload(model);
+    const auto long_edge =
+        static_cast<float>(std::max(geometry.edit_extent.width, geometry.edit_extent.height));
     result.amount           = std::clamp(clarity.amount / 100.0f, -1.0f, 1.0f);
     result.midtone_emphasis = std::clamp(clarity.midtone_emphasis / 100.0f, 0.0f, 1.0f);
     result.edge_protection  = std::clamp(clarity.edge_protection / 100.0f, 0.0f, 1.0f);
@@ -314,7 +318,7 @@ auto MakeGradeNeighborParams(const IOperatorModel& model, AdjustmentBehavior beh
                                                              ? DetailSignal::SceneAcescc
                                                              : DetailSignal::DisplayEncoded);
     result.enabled          = result.amount != 0.0f ? 1U : 0U;
-    result.sigma_x          = std::max(clarity.scale * render_scale, 1.0e-3f);
+    result.sigma_x          = ClarityBandPeriod(clarity.scale, long_edge * render_scale);
     result.sigma_y          = result.sigma_x;
     result.radius           = MakeClarityPyramidPlan(result).support;
     result.tap_count        = 0;

@@ -76,9 +76,10 @@ enum class DetailSignal : std::uint32_t {
  * coarse sigma in render pixels; the fine band uses half of it), detail, edge_masking, and signal.
  * Its kernels compute their own Gaussian weights; `weights` and `tap_count` are unused.
  *
- * Clarity (#1493) uses amount (the gain, -1 to 1), sigma_x (Scale in render pixels),
- * midtone_emphasis, edge_protection, signal, and radius (its support,
- * ClarityPyramidPlan::support). Its kernels read no part of this record.
+ * Clarity (#1493, #1530) uses amount (-1 to 1), sigma_x (the period of the first band level in
+ * render pixels, ClarityBandPeriod of Scale and the long edge of the frame), midtone_emphasis,
+ * edge_protection, signal, and radius (its support, ClarityPyramidPlan::support). Its kernels
+ * read no part of this record.
  */
 struct GradeNeighborParams {
   std::uint32_t behavior  = 0;

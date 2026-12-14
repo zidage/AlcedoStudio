@@ -96,23 +96,22 @@ struct VulkanNeighborOps {
                              std::uint32_t width, std::uint32_t height);
 
   /**
-   * @brief Records Clarity (#1493), the fast local Laplacian filter of ClarityPyramidPlan, into
+   * @brief Records Clarity (#1493), the countershading of ClarityPyramidPlan (#1530), into
    *        @p dst, with the mix with @p original times the R8 mask when @p mix is not 1 or
    *        @p mask_id is set.
    *
-   * `clarity_signal` writes the detail signal of @p src into a plane, `local_tone_pyr_down` builds
-   * its Gaussian pyramid, and `clarity_range` finds the range of its band level. Each pass of
-   * four reference values (RGBA32F planes) runs `clarity_remap_down`, which remaps the signal
-   * once and filters it to level 2 in shared memory, `clarity_down` up to level band + 2, and
-   * `clarity_accumulate`, which adds the Laplacians to both band levels. A pass whose reference
-   * values no texel of the band reads does nothing, which leaves the result the same.
-   * `local_tone_collapse` and `clarity_expand` bring the correction to level 1, and
-   * `clarity_apply` reads only its own pixel of @p src, so @p dst may be @p src.
+   * `clarity_signal` writes the detail signal of @p src into a plane and `local_tone_pyr_down`
+   * builds its Gaussian pyramid to the deepest level. From there to the gain level,
+   * `clarity_band` collapses the weighted band levels and their pooled magnitudes, and
+   * `clarity_gain` turns the activity into the gain map. Each snap level pools sqrt|B| with
+   * `clarity_texture`, three `local_tone_pyr_down`, and two `clarity_expand`, and
+   * `clarity_correct` brings the correction from the band down to level 1. `clarity_apply`
+   * finishes level 0 and reads only its own pixel of @p src, so @p dst may be @p src.
    *
-   * The planes come from the transient arena: about 8 bytes for each pixel (12 when the band is
-   * level 1, 16 at level 0). They are free when the call returns: a SessionPacked arena rewinds,
-   * and an ExactRelease arena waits for the recorded work and frees their slabs. Records into the
-   * open recording.
+   * The planes come from the transient arena: at most about 12 bytes for each pixel (the signal
+   * pyramid, sqrt|B_0| when level 0 has a snap weight, and the float2 corrections from level 1
+   * up). They are free when the call returns: a SessionPacked arena rewinds, and an ExactRelease
+   * arena waits for the recorded work and frees their slabs. Records into the open recording.
    *
    * @throws std::invalid_argument For a behavior other than Clarity or a scale that is not
    *         positive and finite, before a command.

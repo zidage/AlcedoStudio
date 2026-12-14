@@ -10,91 +10,107 @@
 
 namespace alcedo {
 
-/// Limit the pyramid depth for enlarged renders. Scale 128 reaches level 5 at full size.
-inline constexpr int kClarityMaxBandLevel = 6;
-
-/// Reference values of one pass of the Clarity kernels: the remap pyramids of four values share
-/// the reads of the signal and the dispatches, as the four channels of an RGBA32F plane. A pass
-/// whose four values no texel of the band level reads is skipped on the device.
-inline constexpr int kClaritySamplesPerPass = 4;
+/// The deepest level of the Clarity pyramids. The band starts at most 5 levels below it.
+inline constexpr int kClarityMaxLevel   = 14;
+/// Whole Laplacian levels of the band. A band that starts between two levels has five levels, the
+/// first and the last with a partial weight.
+inline constexpr int kClarityBandLevels = 4;
+/// Levels below the band whose edge part joins the correction (the edge snap).
+inline constexpr int kClaritySnapLevels = 3;
 
 /**
- * @brief The Fast Local Laplacian evaluation of one Clarity (#1493), from its
- *        GradeNeighborParams.
+ * @brief The countershading evaluation of one Clarity (#1530), from its GradeNeighborParams.
  *
- * The detail signal L (DetailSignal) has a Gaussian pyramid of the 5-tap binomial filter, levels 0
- * to `band_level + 2`, each level `(size + 1) / 2` of the one below. Clarity changes the Laplacian
- * levels `band_level` and `band_level + 1` only, weighted by `level_weights`, so the finest levels
- * and the coarsest base stay as they are. At the position t of Scale between the two levels the
- * weights are cos(pi t / 2) and sin(pi t / 2). Opposite samples three texels away on each
- * axis measure a sustained brightness change across a contour. Its squared gradient reduces
- * the gain with the same range parameter as the remap. For positive amounts, the ratio
- * of squared curvature to combined curvature and slope favors texture peaks over ramps.
- * A floor of (0.05 sigma_r)^2 on squared curvature preserves faint detail.
+ * The detail signal L (DetailSignal) has a Gaussian pyramid G of the 5-tap binomial filter, each
+ * level `(size + 1) / 2` of the one below, and the Laplacian levels B_l = G_l - expand(G_{l+1}).
+ * Clarity raises the light-and-shadow structure of the band, levels `band_start` to
+ * `band_start + 4`, with one smooth gain map, and leaves fine texture as it is (Trentacoste et
+ * al., Eurographics 2012; Li, Sharan, Adelson, SIGGRAPH 2005).
  *
- * For each reference g_k, let d = L - g_k and x = d^2 / (4 sigma_r^2). Positive Clarity
- * uses f_k = gain d / (1 + x)^2. The slope of L + f_k is 1 + gain (1 - 3x) / (1 + x)^3,
- * with minimum 1 - gain / 4 at x = 1. At +100 this leaves a slope of 1/16. Negative
- * Clarity uses f_k = gain d exp(-2x), with minimum slope 1 + gain at d = 0.
+ * - Band. B_l takes `band_weights[l]`: 1 inside the band, the fractional parts at its two ends. S
+ *   is the collapse of the weighted band levels at level `band_low`.
+ * - Activity. A is the sum over the band of `band_weights[l] * down(|B_l|)` (pooled one level,
+ *   at level l + 1), collapsed to `gain_level`, then blurred by the 5 x 5 binomial filter.
+ * - Gain map, at `gain_level`: g = gain_scale * tanh(gain_rate * A) / A, so g is
+ *   gain_scale * gain_rate (the amount times 1.5, or times 1 when negative) where A is small, and
+ *   the correction g * A saturates at gain_scale (the amount times the bound) where A is large. It
+ *   is multiplied by the midtone weight
+ *   `1 - midtone_emphasis + midtone_emphasis * exp(-(G - midtone_center)^2 / (2 midtone_width^2))`
+ *   and, for the scene signal, by smoothstep(black_fade_low, black_fade_high, G).
+ * - Edge snap. Level l below the band adds `snap_weights[l]` times the part of B_l above
+ *   `snap_ratio` times its local texture level T_l (soft threshold). T_l is the square of the
+ *   mean of sqrt|B_l|, pooled three levels down and expanded back. A sparse edge passes; uniform
+ *   texture and noise stay below the threshold. Negative Clarity has no edge snap, so it softens
+ *   the band and keeps the edges.
+ * - Correction. C at `band_low` is expand(g) * (expand(S) + the terms of `band_low`); each level
+ *   below is expand(C) + expand(g) * its terms, and the change of a pixel is C at level 0.
  *
- * The correction of a band level is the Laplacian of f_k, interpolated linearly between
- * references at the Gaussian value of L (fast local Laplacian filter of Aubry et al., 2014).
- * Outside the reference range use the nearest endpoint.
- *
- * The correction of a band level is multiplied by the midtone weight of the Gaussian value g:
- * `1 - midtone_emphasis + midtone_emphasis * exp(-(g - midtone_center)^2 / (2 * midtone_width^2))`
- * and, for the scene signal, by smoothstep(black_fade_low, black_fade_high, g).
- *
- * The reference values depend only on the parameters, so a region render uses the same values as
+ * The plan depends only on the parameters, so a region render uses the same levels and weights as
  * the full render.
  */
 struct ClarityPyramidPlan {
-  /// The finer of the two Laplacian levels that Clarity changes.
-  int                  band_level       = 0;
-  /// The position of Scale between level `band_level` (0) and `band_level + 1` (1).
-  float                band_position    = 0.0f;
-  /// The weights of the corrections of level `band_level` and `band_level + 1`.
-  std::array<float, 2> level_weights{1.0f, 0.0f};
-  /// Levels of each pyramid: 0 to `band_level + 2`.
-  int                  level_count      = 3;
-  /// The normalized amount times 3.75 when positive, unchanged when negative.
-  float                gain             = 0.0f;
-  /// Range scale of the remap and contour protection in signal units.
-  float                sigma_r          = 1.0f;
-  float                gamma_first      = 0.0f;
-  float                gamma_step       = 1.0f;
-  /// A multiple of kClaritySamplesPerPass.
-  int                  sample_count     = 4;
+  /// The continuous first level of the band: log2(sigma_x / 4), 0 to kClarityMaxLevel - 5.
+  float                                   band_start    = 0.0f;
+  /// floor(band_start): the level of the band sum and of the first correction.
+  int                                     band_low      = 0;
+  /// The highest level with a band weight.
+  int                                     band_high     = 3;
+  /// The level of the activity and the gain map: `band_low + 1`.
+  int                                     gain_level    = 1;
+  /// The deepest level of the Gaussian pyramid: `band_high + 1`.
+  int                                     deepest_level = 4;
+  /// The lowest level with a snap weight, or `band_low + 1` when no level has one.
+  int                                     snap_low      = 1;
+  std::array<float, kClarityMaxLevel + 1> band_weights{};
+  std::array<float, kClarityMaxLevel + 1> snap_weights{};
+  /// The amount times the bound, in signal units: the largest correction, with its sign.
+  float                                   gain_scale       = 0.0f;
+  /// The gain of weak structure over gain_scale: 1.5 / bound (positive), 1 / bound (negative).
+  float                                   gain_rate        = 0.0f;
+  /// The bound of the correction in stops (Edge Protection).
+  float                                   bound_stops      = 0.2f;
+  /// The threshold of the edge snap in units of the local texture level.
+  float                                   snap_ratio       = 3.0f;
   /// 0 to 1.
-  float                midtone_emphasis = 1.0f;
-  float                midtone_center   = 0.0f;
-  float                midtone_width    = 1.0f;
-  /// The scene signal fades the correction out between these values of g; the display signal has
-  /// no fade.
-  bool                 black_fade       = false;
-  float                black_fade_low   = 0.0f;
-  float                black_fade_high  = 0.0f;
-  bool                 scene            = false;
-  /// Render pixels around an output pixel that the evaluation reads: 2^(band_level + 4).
-  std::uint32_t        support          = 16;
+  float                                   midtone_emphasis = 1.0f;
+  float                                   midtone_center   = 0.0f;
+  float                                   midtone_width    = 1.0f;
+  /// The scene signal fades the gain out between these values of G; the display signal has no
+  /// fade.
+  bool                                    black_fade       = false;
+  float                                   black_fade_low   = 0.0f;
+  float                                   black_fade_high  = 0.0f;
+  bool                                    scene            = false;
+  /// Render pixels around an output pixel that the evaluation reads.
+  std::uint32_t                           support          = 16;
   /// The origin of a region render, in render pixels of the full render, must be a multiple of
   /// this value, so that the pyramid levels of the region fall on those of the full render:
-  /// 2^(band_level + 2).
-  std::uint32_t        alignment        = 4;
+  /// 2^deepest_level.
+  std::uint32_t                           alignment        = 16;
 };
 
 /**
  * @brief The evaluation plan of the Clarity in @p params.
  *
- * Reads amount (the gain, -1 to 1), sigma_x (Scale in render pixels), midtone_emphasis and
- * edge_protection (0 to 1), and signal. Scale s selects the continuous level
- * log2(s / 4) for a texture period of s pixels; it is clamped to 0 to
- * kClarityMaxBandLevel.
+ * Reads amount (-1 to 1), sigma_x (the period of the first band level in render pixels,
+ * ClarityBandPeriod), midtone_emphasis and edge_protection (0 to 1), and signal. The first band
+ * level is log2(sigma_x / 4), clamped to 0 to kClarityMaxLevel - 5. Edge protection p gives the
+ * bound 0.8 * 2^(-10 p / 3) stops: 0.8 at 0, 0.2 at the default 60, and 0.079 at 100.
  *
  * @throws std::invalid_argument When @p params is not Clarity, or when sigma_x is not positive and
  *         finite.
  */
 [[nodiscard]] auto MakeClarityPyramidPlan(const GradeNeighborParams& params) -> ClarityPyramidPlan;
+
+/**
+ * @brief The period of the first band level in render pixels, for Clarity @p scale (0 to 100) and
+ *        a frame whose long edge has @p long_edge render pixels.
+ *
+ * Scale 50 puts the first band level at a period of 1/64 of the long edge, so the band reaches
+ * 1/8 of it; each 25 of Scale is one octave. The band follows the frame, so a render at another
+ * size (a preview, an export) gives the same profile relative to the image.
+ */
+[[nodiscard]] auto ClarityBandPeriod(float scale, float long_edge) -> float;
 
 /// The extent of pyramid level @p level of an image of @p extent pixels along one axis.
 [[nodiscard]] auto ClarityLevelExtent(std::uint32_t extent, int level) -> std::uint32_t;

@@ -79,7 +79,6 @@ ColumnLayout {
         objectName: detailControls.scope + "ClarityScaleModel"
         fieldKey: detailControls.keyPrefix + "clarity_scale"
         label: qsTr("Scale")
-        suffix: " px"
         enabled: detailControls.controlsEnabled
         submitter: detailControls.editorSession
     }
