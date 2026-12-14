@@ -33,6 +33,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_curve_histogram_controller.hpp"
+#include "ui/alcedo_main/album_backend/editor_eyedropper_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
 #include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_mask_creation_adapter.hpp"
@@ -155,6 +156,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // Histogram of the Curve input of a Color Grade (issue #888); the Tone Curve section binds it.
   Q_PROPERTY(
       EditorCurveHistogramController* curveHistogram READ curve_histogram_controller CONSTANT)
+  // The eyedropper tools (#1323, EY2 #1458): the armed tool owns the left button of the viewport.
+  Q_PROPERTY(EditorEyedropperController* eyedropper READ eyedropper CONSTANT)
   Q_PROPERTY(EditorMaskCreationAdapter* maskCreation READ mask_creation CONSTANT)
   // Phase 5D: the render coordinator has in-flight or pending work for this
   // session. QML binds a busy indicator to it. Reflects backend render_busy()
@@ -504,6 +507,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto curve_histogram_controller() const -> EditorCurveHistogramController* {
     return curve_histogram_controller_.get();
   }
+  [[nodiscard]] auto eyedropper() const -> EditorEyedropperController* { return eyedropper_.get(); }
   [[nodiscard]] auto mask_creation() const -> EditorMaskCreationAdapter* {
     return mask_creation_.get();
   }
@@ -656,6 +660,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void ApplyCurveHistogramRequest();
   /// Grade of the curve input histogram: the node of the `curve` field of @p projection, or none.
   void SyncCurveHistogramGrade(const alcedo::EditorPanelProjection& projection);
+  /// Node of the HSL eyedropper (#1461): the node of the `hls` field of @p projection, or none.
+  void SyncEyedropperGrade(const alcedo::EditorPanelProjection& projection);
   /// Show the Compare page while the backend comparison is open, and restore the panel that was
   /// active before it when the comparison closes.
   void SyncComparisonAdjustmentPanel();
@@ -762,6 +768,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// document again, and a zoomed view renders its detail region for it.
   bool                                  detail_after_comparison_ = false;
   std::unique_ptr<EditorCurveHistogramController> curve_histogram_controller_;
+  std::unique_ptr<EditorEyedropperController>     eyedropper_;
   std::unique_ptr<EditorMaskCreationAdapter>     mask_creation_;
   std::shared_ptr<alcedo::MaskThumbnailService>  mask_thumbnail_service_;
 };

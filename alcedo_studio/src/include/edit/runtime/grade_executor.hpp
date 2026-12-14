@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -25,6 +26,7 @@
 #include "edit/runtime/grade_schedule.hpp"
 #include "edit/runtime/neighbor_executor.hpp"
 #include "edit/runtime/parameter_arena.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
 namespace alcedo {
@@ -67,6 +69,7 @@ concept RecordsCurveInputMap = requires { requires Ops::kRecordsCurveInputMap; }
  *         members, Neighbor scratch lifetime, and Mix fusion into the last write.
  *         Ops::DispatchCurveInputHistogram adds the bins of the curve input (issue #888)
  *         and, with RecordsCurveInputMap, writes the curve input map (#1388).
+ *         Ops::RecordPointSample records the pipeline point sample (issue #1457).
  *
  * @pre Ops::Device exposes Workspace() with IsRendering, Parameters, Values, and SceneWork.
  */
@@ -88,11 +91,18 @@ class GradeExecutor {
    *        mix; otherwise it evaluates the Basic Tone adjustments on the Grade input.
    *        A zero-mix Grade does not run the Local Laplacian stage, so its histogram
    *        leaves out Shadows and Highlights.
+   * @param point_sample When not null, also record the pipeline point sample of this Grade
+   *        (Ops::RecordPointSample, issue #1457), also for an aliased Grade. The caller passes
+   *        it only to the Grade that it names. GradeInput reads @p scene with no adjustment.
+   *        GradeHlsInput reads the HLS input: the Basic Tone and Curve adjustments on @p scene,
+   *        or, when the Local Laplacian stage runs, the Curve adjustment on its output before
+   *        the mix, as the histogram does.
    */
   static auto Execute(Device& device, const ExecutionPlan& plan, const PreparedRawInput& prepared,
                       const PipelineDocument& document, const CompiledGradeNode& compiled_grade,
                       const FrameSceneBinding&   scene,
-                      CurveInputHistogramRecord* histogram = nullptr) -> GradeExecutionResult {
+                      CurveInputHistogramRecord* histogram    = nullptr,
+                      PipelinePointSampleRecord* point_sample = nullptr) -> GradeExecutionResult {
     (void)prepared;
     auto& workspace = device.Workspace();
     if (!workspace.IsRendering()) {
@@ -122,7 +132,7 @@ class GradeExecutor {
     auto schedule =
         BindAndScheduleGrade(arena, *grade, compiled_grade, plan.geometry, Ops::kErrorPrefix);
     result.trace = MakeGradeDecisionTrace(schedule);
-    if (schedule.alias_to_input && histogram == nullptr) {
+    if (schedule.alias_to_input && histogram == nullptr && point_sample == nullptr) {
       diag::PreviewPerformance::SetPassState(diag::PreviewExecutionState::Aliased);
       return result;
     }
@@ -130,12 +140,28 @@ class GradeExecutor {
     auto& context = device.CommandContext();
     arena.UploadDirty(context);
     // The Curve reads the output of the Local Laplacian stage when that stage runs
-    // (ColorGradeCompileOrder), so the histogram then waits for it.
-    const bool histogram_after_local_tone =
-        histogram != nullptr && !schedule.alias_to_input && schedule.local_tone_active;
+    // (ColorGradeCompileOrder), so the histogram and the HLS input sample then read that output
+    // before the mix.
+    const bool local_tone_feeds_curve     = !schedule.alias_to_input && schedule.local_tone_active;
+    const bool histogram_after_local_tone = histogram != nullptr && local_tone_feeds_curve;
+    const bool hls_sample =
+        point_sample != nullptr && point_sample->stage == PipelineSampleStage::GradeHlsInput;
+    const bool sample_after_local_tone = hls_sample && local_tone_feeds_curve;
+    const bool reads_local_tone_output_before_mix =
+        histogram_after_local_tone || sample_after_local_tone;
     if (histogram != nullptr && !histogram_after_local_tone) {
       RecordCurveInputHistogram(device, *grade, scene,
                                 BasicToneCommandOffsets(arena, *grade, compiled_grade), *histogram);
+    }
+    if (point_sample != nullptr && point_sample->stage == PipelineSampleStage::GradeInput) {
+      Ops::RecordPointSample(device, scene, {}, *point_sample);
+    }
+    if (hls_sample && !sample_after_local_tone) {
+      auto offsets = BasicToneCommandOffsets(arena, *grade, compiled_grade);
+      if (const auto curve = CurveCommandOffset(arena, *grade, compiled_grade); curve.has_value()) {
+        offsets.push_back(*curve);
+      }
+      Ops::RecordPointSample(device, scene, offsets, *point_sample);
     }
     if (schedule.alias_to_input) {
       diag::PreviewPerformance::SetPassState(diag::PreviewExecutionState::Aliased);
@@ -183,9 +209,10 @@ class GradeExecutor {
         ++result.detail_pass_count;
         wrote_dest = true;
       } else if (op.kind == CompiledGradeStageKind::LocalLaplacian) {
-        // The histogram reads the stage output before the mix. When this stage is the last
-        // write and mixes, it writes the unmixed output, and a pass without commands mixes.
-        const bool          separate_mix = histogram_after_local_tone && last && needs_mix;
+        // The histogram and the HLS input sample read the stage output before the mix. When this
+        // stage is the last write and mixes, it writes the unmixed output, and a pass without
+        // commands mixes.
+        const bool          separate_mix = reads_local_tone_output_before_mix && last && needs_mix;
         const float         stage_mix    = last && !separate_mix ? mix : 1.0f;
         const GraphValueId* stage_mask   = last && needs_mix && !separate_mix ? mask_id : nullptr;
         const auto tone =
@@ -200,6 +227,14 @@ class GradeExecutor {
         wrote_dest = true;
         if (histogram_after_local_tone) {
           RecordCurveInputHistogram(device, *grade, dest_binding, {}, *histogram);
+        }
+        if (sample_after_local_tone) {
+          std::vector<std::uint32_t> offsets;
+          if (const auto curve = CurveCommandOffset(arena, *grade, compiled_grade);
+              curve.has_value()) {
+            offsets.push_back(*curve);
+          }
+          Ops::RecordPointSample(device, dest_binding, offsets, *point_sample);
         }
         if (separate_mix) {
           diag::PreviewSubStageInterval pointwise(diag::PreviewSubStageKind::Pointwise);
@@ -252,6 +287,25 @@ class GradeExecutor {
       offsets.push_back(arena.Binding(ParameterSlotKey{grade.Id(), compiled.instance_id}).offset);
     }
     return offsets;
+  }
+
+  /// Byte offset of the GPU slot of the compiled Curve adjustment, or nullopt when the Grade has
+  /// none. The Curve is pointwise and runs after the Local Laplacian stage, before the HLS
+  /// adjustment (ColorGradeCompileOrder).
+  static auto CurveCommandOffset(const ParameterArena<typename Ops::Backend>& arena,
+                                 const ColorGradeNodeModel&                   grade,
+                                 const CompiledGradeNode&                     compiled_grade)
+      -> std::optional<std::uint32_t> {
+    for (const auto& compiled : compiled_grade.adjustments) {
+      if (compiled.type != type_ids::Curve()) {
+        continue;
+      }
+      if (compiled.algorithm != CompiledAdjustmentAlgorithm::Pointwise) {
+        throw std::runtime_error(std::string{Ops::kErrorPrefix} + ": the Curve is not pointwise");
+      }
+      return arena.Binding(ParameterSlotKey{grade.Id(), compiled.instance_id}).offset;
+    }
+    return std::nullopt;
   }
 
   static auto EnsureValueBuffer(Device& device, const GraphValueId& id, std::size_t bytes) ->

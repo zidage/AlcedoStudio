@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -16,11 +17,48 @@
 #include "app/editor_session_types.hpp"
 #include "edit/input/ai_denoise_error.hpp"
 #include "edit/runtime/curve_input_histogram.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "type/type.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
 namespace alcedo {
+
+/**
+ * @brief One pipeline point sample request of the editor and the receiver of its result
+ *        (issue #1457).
+ *
+ * The request that the render intents carry has this object as its sink. It forwards the first
+ * sample or failure to @p receiver and drops each later one, so the receiver gets one result for
+ * each request although more than one render can carry it. Called on the render thread.
+ */
+class PipelinePointSampleDelivery final
+    : public IPipelinePointSampleSink,
+      public std::enable_shared_from_this<PipelinePointSampleDelivery> {
+ public:
+  /// @pre @p receiver is not null; @p grade_id is empty exactly for DevelopCameraRgb.
+  PipelinePointSampleDelivery(PipelineSampleStage stage, NodeId grade_id, float u, float v,
+                              std::shared_ptr<IPipelinePointSampleSink> receiver);
+
+  void               PublishPipelinePointSample(PipelinePointSample sample) override;
+  void               PublishPipelinePointSampleFailure(PipelinePointSampleFailure failure) override;
+
+  /// The request that the render intents carry; its sink is this delivery.
+  [[nodiscard]] auto Request() -> PipelinePointSampleRequest;
+  /// Whether a render gave this delivery its result.
+  [[nodiscard]] auto Delivered() const -> bool { return delivered_.load(); }
+
+ private:
+  /// True for the first call only.
+  auto                TakeDelivery() -> bool { return !delivered_.exchange(true); }
+
+  PipelineSampleStage stage_;
+  NodeId              grade_id_;
+  float               u_;
+  float               v_;
+  std::shared_ptr<IPipelinePointSampleSink> receiver_;
+  std::atomic<bool>                         delivered_{false};
+};
 
 /// Typed render events returned by the render controller to the facade. The
 /// facade maps these to EditorSessionResult values and publishes them.
@@ -104,6 +142,18 @@ class EditorSessionRenderController final {
   void SetCurveInputHistogramRequest(std::optional<CurveInputHistogramRequest> request);
   [[nodiscard]] auto curve_input_histogram_request() const
       -> std::optional<CurveInputHistogramRequest>;
+  /**
+   * @brief Pending pipeline point sample (issue #1457): every new render intent of the working
+   *        document carries it until a render gives its delivery the sample or the failure.
+   *        A later call replaces it. Any thread.
+   *
+   * The intent that first carries the request can be replaced in its quality slot by a newer
+   * intent, or render a viewport region that does not sample; so the request stays pending until
+   * it is delivered, and the delivery accepts only the first result of the renders that carry it.
+   */
+  void SetPipelinePointSampleRequest(std::shared_ptr<PipelinePointSampleDelivery> delivery);
+  [[nodiscard]] auto pipeline_point_sample_request() const
+      -> std::optional<PipelinePointSampleRequest>;
   /**
    * @brief Receiver of the render progress that every new render intent carries (AI Denoise
    *        plan, DN14). Empty: intents carry no progress callback. Any thread.
@@ -292,6 +342,8 @@ class EditorSessionRenderController final {
   std::function<std::optional<MaskCoverageProbe>()>    probe_source_;
   /// Guarded by probe_source_mutex_.
   std::optional<CurveInputHistogramRequest>            curve_input_histogram_;
+  /// Guarded by probe_source_mutex_. Null: no pending point sample.
+  std::shared_ptr<PipelinePointSampleDelivery>         pipeline_point_sample_;
   /// Guarded by probe_source_mutex_.
   RenderProgressReceiver                               render_progress_receiver_;
   /// Guarded by mutex_.

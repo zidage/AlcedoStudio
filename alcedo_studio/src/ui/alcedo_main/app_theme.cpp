@@ -1190,6 +1190,16 @@ auto AppTheme::plotCurveHitRadius() const -> qreal { return 6.0; }
 
 auto AppTheme::plotChannelMarkSize() const -> qreal { return 4.0; }
 
+// Selective Color (EY4, #1460): the band share curves above the input and output strips of the
+// hue map, and the round band swatches.
+auto AppTheme::hlsHueMapCurveHeight() const -> int { return 40; }
+
+auto AppTheme::hlsHueMapStripHeight() const -> int { return 11; }
+
+auto AppTheme::hlsHueMapShareFillOpacity() const -> qreal { return 0.42; }
+
+auto AppTheme::hlsSwatchSize() const -> int { return 22; }
+
 auto AppTheme::dateGraphLevel0Color() const -> QColor {
   return Blend(bgBaseColor(), textMutedColor(), 0.22);
 }

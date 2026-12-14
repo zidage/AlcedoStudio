@@ -152,10 +152,18 @@ class Renderer {
    * Grade, the sink receives a histogram with no counts. The histogram changes no photo pixel and
    * no result key.
    *
+   * With `request.pipeline_point_sample`, the render also records the mean of the square of the
+   * requested pipeline value at the requested point (issue #1457), and after the photo frame it
+   * gives the sample to the sink of the request. The sink gets one call for each request: the
+   * sample, or a failure with its reason when the plan has no such Color Grade or the render
+   * throws (also for a throw before the render starts, and after the second try of an out of
+   * device memory render). The sample changes no photo pixel and no result key.
+   *
    * @pre No other render runs on this renderer.
    * @throws std::invalid_argument when `request.role` differs from @ref Role, for a probe
-   *         without an interactive role, a frame sink, and a coverage sink, or for a curve input
-   *         histogram without an interactive role and a histogram sink.
+   *         without an interactive role, a frame sink, and a coverage sink, for a curve input
+   *         histogram without an interactive role and a histogram sink, or for a pipeline point
+   *         sample without an interactive role and a sample sink.
    * @throws std::runtime_error for invalid input, GPU execution, presentation, coverage
    *         publication, or download failure. Nothing is returned for a failed render. A failed
    *         coverage publication happens after the photo frame and its results are published.
@@ -241,6 +249,12 @@ class Renderer {
   [[nodiscard]] auto PlanCache() const -> const StaticExecutionPlanCache& { return plan_cache_; }
 
  private:
+  /// @ref RenderImage without the failure call of the pipeline point sample sink: one try, and one
+  /// more try after an out of device memory failure.
+  [[nodiscard]] auto RenderImageWithMemoryRetry(const PipelineGraphSnapshot&        snapshot,
+                                                const std::shared_ptr<ImageBuffer>& input,
+                                                const PipelineApplyRequest&         request)
+      -> RenderedPipelineImage;
   /// One try of @ref RenderImage.
   [[nodiscard]] auto RenderImageOnce(const PipelineGraphSnapshot&        snapshot,
                                      const std::shared_ptr<ImageBuffer>& input,

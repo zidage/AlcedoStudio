@@ -324,6 +324,7 @@ add_executable(EditorMaskCoveragePreviewTest
     ${ALCEDO_TEST_ROOT}/app/editor_mask_coverage_preview_test.cpp
     ${ALCEDO_TEST_ROOT}/app/editor_mask_range_coverage_test.cpp
     ${ALCEDO_TEST_ROOT}/app/editor_curve_input_histogram_test.cpp
+    ${ALCEDO_TEST_ROOT}/app/editor_pipeline_point_sample_test.cpp
     ${ALCEDO_EDITOR_HISTORY_PORT_SOURCES})
 target_include_directories(EditorMaskCoveragePreviewTest
   PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR} ${ALCEDO_TEST_ROOT}/edit/graph)
@@ -2031,6 +2032,30 @@ alcedo_ui_gtest_discover_tests(EditorCurveHistogramControllerTest
     TEST_PREFIX "EditorCurveHistogramControllerTest."
     PROPERTIES LABELS "workspace_qml;editor_tone_curve")
 alcedo_register_test_target(EditorCurveHistogramControllerTest ui)
+
+# Eyedroppers EY2 (issue #1458): arming, the left button, the pending point, the rejection of an
+# unusable sample, and the disarm on a change of photograph.
+add_executable(EditorEyedropperControllerTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_eyedropper_controller_test.cpp
+)
+target_include_directories(EditorEyedropperControllerTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorEyedropperControllerTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        JSON
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Test
+)
+alcedo_ui_gtest_discover_tests(EditorEyedropperControllerTest
+    TEST_PREFIX "EditorEyedropperControllerTest."
+    PROPERTIES LABELS "workspace_qml;editor_eyedropper")
+alcedo_register_test_target(EditorEyedropperControllerTest ui)
 
 # Tone Curve TC4 (issue #889): view transform, layer geometry, hit test, input routing, and
 # painting of the reusable plot pane.

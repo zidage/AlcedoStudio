@@ -130,9 +130,11 @@ auto PipelineTask::MakeApplyRequest() const -> PipelineApplyRequest {
                     bool export_quality, std::optional<ViewportRenderRegion> view) {
     // Only interactive renders present. A batch render returns host pixels and never reads the
     // executor's frame sink, whatever executor it runs on.
-    request.sink = role == ExecutorRole::Interactive ? pipeline_executor_->GetFrameSink() : nullptr;
-    if (role == ExecutorRole::Interactive && desc.mask_coverage_probe_.has_value() &&
-        desc.mask_coverage_sink_ != nullptr) {
+    request.sink = role == ExecutorRole::Interactive && desc.present_frame_
+                                        ? pipeline_executor_->GetFrameSink()
+                                        : nullptr;
+    if (role == ExecutorRole::Interactive && desc.present_frame_ &&
+        desc.mask_coverage_probe_.has_value() && desc.mask_coverage_sink_ != nullptr) {
       request.mask_coverage_probe = desc.mask_coverage_probe_;
       request.mask_coverage_sink  = desc.mask_coverage_sink_;
     }
@@ -141,6 +143,8 @@ auto PipelineTask::MakeApplyRequest() const -> PipelineApplyRequest {
     if (role == ExecutorRole::Interactive && presentation_mode != FramePresentationMode::RoiFrame &&
         frame_metadata.frame_role != FrameRole::DetailPatch) {
       request.curve_input_histogram = desc.curve_input_histogram_;
+      // The point is UV over the edit frame: only a frame of the whole edit frame samples it.
+      request.pipeline_point_sample = desc.pipeline_point_sample_;
     }
     request.decode_res          = decode;
     request.require_host_output = host_output;
@@ -173,18 +177,21 @@ auto PipelineTask::MakeApplyRequest() const -> PipelineApplyRequest {
   }
   if (requested_render_type == RenderType::QUALITY_BASE_PREVIEW) {
     auto quality             = MakeQualityBaseApplyRequest(frame_metadata, desc.document_geometry_);
-    quality.sink             = pipeline_executor_->GetFrameSink();
+    // A render that only samples a point presents no frame (issue #1457).
+    quality.sink             = desc.present_frame_ ? pipeline_executor_->GetFrameSink() : nullptr;
     quality.cancel_requested = request.cancel_requested;
     quality.prepared_input   = request.prepared_input;
     quality.progress         = request.progress;
     // A settled frame carries the Mask coverage probe like an interactive frame does, so the
     // coverage follows the committed document and "Show selection" presents without a drag.
-    if (desc.mask_coverage_probe_.has_value() && desc.mask_coverage_sink_ != nullptr) {
+    if (desc.present_frame_ && desc.mask_coverage_probe_.has_value() &&
+        desc.mask_coverage_sink_ != nullptr) {
       quality.mask_coverage_probe = desc.mask_coverage_probe_;
       quality.mask_coverage_sink  = desc.mask_coverage_sink_;
     }
     // A Quality Base frame renders the whole edit frame, so it carries the curve input histogram.
     quality.curve_input_histogram = desc.curve_input_histogram_;
+    quality.pipeline_point_sample = desc.pipeline_point_sample_;
     return quality;
   }
   if (requested_render_type == RenderType::DETAIL_ROI_PREVIEW) {

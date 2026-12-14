@@ -36,8 +36,10 @@ struct LensIdentity {
  *    preview when it reads the RW2 file.
  * 5. The EXIF LensModel tag (0xA434).
  *
- * The lens maker is LibRaw `lens.LensMake`, then `Nikon` for a Nikon camera, then the EXIF
- * LensMake tag (0xA433).
+ * The lens maker is LibRaw `lens.LensMake`, then `Nikon` for a Nikon camera when the lens model
+ * from sources 1 to 3 contains "Nikkor" or "Nikon", then the EXIF LensMake tag (0xA433). A
+ * third-party lens on a Nikon camera thus has no maker unless the file states one: Lensfun
+ * matches its profile by the lens name.
  *
  * Sources 1 to 3 read the opened LibRaw state. Sources 4 and 5 read the EXIF of ReadFileMetadata.
  * The overloads that take a file or an encoded buffer read the EXIF only when sources 1 to 3 give

@@ -29,6 +29,7 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "edit/operators/models/hls_model.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/runtime/grade_lut.hpp"
@@ -225,6 +226,62 @@ TEST_F(EditorDocumentHistoryTest, UndoSettledExposureRestoresDocumentValue) {
                   alcedo::kDefaultPipelineExposureEv);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.5f);
+}
+
+auto DocumentHlsJson(const alcedo::PipelineDocument& document) -> nlohmann::json {
+  const auto* grade = document.PrimaryGrade();
+  EXPECT_NE(grade, nullptr);
+  const auto* hls =
+      grade != nullptr ? grade->FindAdjustmentByType(alcedo::type_ids::Hls()) : nullptr;
+  EXPECT_NE(hls, nullptr);
+  return hls != nullptr ? hls->ToJson() : nlohmann::json{};
+}
+
+TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
+  // The root holds the unchanged HLS of the layout before EY4 (#1460). The first panel write
+  // stores the named bands; its undo gives back the stored bytes.
+  auto  root_document = CreateDefaultPipelineDocument();
+  auto* hls           = root_document.PrimaryGrade()->FindAdjustmentByType(alcedo::type_ids::Hls());
+  ASSERT_NE(hls, nullptr);
+  auto stored             = hls->ToJson();
+  stored["hue_bins"]      = alcedo::kHlsUniformBandHues;
+  stored["h_range_table"] = alcedo::kHlsUniformBandWidths;
+  stored["target_hls"][0] = 0.0;
+  stored["h_range"]       = 45.0;
+  hls->LoadJson(stored);
+  const auto stored_bytes = hls->ToJson().dump();
+  lease_                  = test::MakeInMemoryEditorLease(42, std::move(root_document));
+
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  EXPECT_EQ(DocumentHlsJson(Working()->Document()).dump(), stored_bytes);
+
+  nlohmann::json table = nlohmann::json::array();
+  for (int i = 0; i < alcedo::kHlsHueBinCount; ++i) {
+    table.push_back(i == 1 ? nlohmann::json::array({0.0, 0.0, -0.03})
+                           : nlohmann::json::array({0.0, 0.0, 0.0}));
+  }
+  const nlohmann::json write   = {{"HLS",
+                                   {{"hue_bins", alcedo::kHlsNamedBandHues},
+                                    {"hls_adj_table", table},
+                                    {"h_range_table", alcedo::kHlsNamedBandWidths},
+                                    {"target_hls", {40.0, 0.5, 0.5}},
+                                    {"hls_adj", {0.0, 0.0, -0.03}},
+                                    {"h_range", 21.0},
+                                    {"l_range", 1.0},
+                                    {"s_range", 1.0}}}};
+  auto                 settled = WithColorGradeTarget({"hls", write.dump(), true});
+  ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, settled, &error)) << error;
+  ASSERT_TRUE(history_.CommitAdjustment(handle, settled, &error)) << error;
+  EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("hue_bins"),
+            nlohmann::json(alcedo::kHlsNamedBandHues));
+
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(DocumentHlsJson(Working()->Document()).dump(), stored_bytes);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("hue_bins"),
+            nlohmann::json(alcedo::kHlsNamedBandHues));
 }
 
 auto DocumentSaturation(const alcedo::PipelineDocument& document) -> float {

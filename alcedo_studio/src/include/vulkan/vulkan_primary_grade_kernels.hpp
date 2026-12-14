@@ -27,6 +27,10 @@ inline constexpr uint32_t         kGroupSize           = 16;
 /// dispatch).
 inline constexpr uint32_t         kHistogramGroupSize  = 256;
 inline constexpr uint32_t         kHistogramMaxGroups  = 128;
+/// The pipeline point sample (issue #1457).
+inline constexpr std::string_view kPointSample          = "primary_grade_point_sample";
+/// Workgroup 32 x 1 x 1 of the point sample kernel: one invocation for each pixel of the square.
+inline constexpr uint32_t         kPointSampleGroupSize = 32;
 /// The RGBA32F storage image of a cached source image (set 0); a dummy when the source is a
 /// scene-work buffer.
 inline constexpr uint32_t         kSourceBinding       = 0;
@@ -72,6 +76,21 @@ struct CurveInputHistogramPushConstants {
 };
 static_assert(sizeof(CurveInputHistogramPushConstants) == 64);
 
+/// Push constants of `primary_grade_point_sample` (scalar layout).
+struct PointSamplePushConstants {
+  VkDeviceAddress parameter_base = 0;
+  VkDeviceAddress commands       = 0;  ///< the records that the sample applies
+  VkDeviceAddress source         = 0;  ///< RGBA32F row-major, or 0: the source image binding
+  VkDeviceAddress sums           = 0;  ///< 4 float: red, green, and blue sums, then the count
+  uint32_t        width          = 0;
+  uint32_t        height         = 0;
+  uint32_t        center_x       = 0;  ///< the pixel of the point
+  uint32_t        center_y       = 0;
+  uint32_t        radius         = 0;  ///< kPointSampleGroupSize holds (2 radius + 1)^2 pixels
+  uint32_t        command_count  = 0;
+};
+static_assert(sizeof(PointSamplePushConstants) == 56);
+
 [[nodiscard]] inline auto PointwiseSceneDescriptor() -> VulkanKernelDescriptor {
   return {std::string(kPointwiseScene),
           {{kSourceBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
@@ -85,6 +104,13 @@ static_assert(sizeof(CurveInputHistogramPushConstants) == 64);
   return {std::string(kCurveInputHistogram),
           {{kSourceBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}},
           sizeof(CurveInputHistogramPushConstants),
+          {}};
+}
+
+[[nodiscard]] inline auto PointSampleDescriptor() -> VulkanKernelDescriptor {
+  return {std::string(kPointSample),
+          {{kSourceBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}},
+          sizeof(PointSamplePushConstants),
           {}};
 }
 

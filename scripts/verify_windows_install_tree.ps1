@@ -113,18 +113,31 @@ if ($RequireFilmPrintResources) {
 }
 
 # Vulkan is the only backend (#1408). The package holds no file of the CUDA and OpenCL backends,
-# which the build leaves out since #1413.
+# which the build leaves out since #1413: no first-party backend DLL, no CUDA or OpenCL runtime
+# library, no OpenCV CUDA module, and no OpenCL program source, in any folder of the tree.
+$retiredBackendPatterns = @(
+    '*cuda*',
+    'cublas*.dll',
+    'cufft*.dll',
+    'curand*.dll',
+    'cusolver*.dll',
+    'cusparse*.dll',
+    'nvrtc*.dll',
+    'nvjpeg*.dll',
+    'npp*64_*.dll',
+    'OpenCL.dll',
+    'OpenClContext.dll',
+    'OpenClProgramLibrary.dll',
+    '*.cl'
+)
 $retiredBackendFiles = @(
-    Get-ChildItem -LiteralPath $binDir -File -ErrorAction SilentlyContinue | Where-Object {
-        $_.Name -like 'cudart64_*.dll' -or
-        $_.Name -ieq 'EditRuntimeCuda.dll' -or
-        $_.Name -ieq 'OpenClContext.dll' -or
-        $_.Name -ieq 'OpenClProgramLibrary.dll' -or
-        $_.Name -ieq 'cuda-runtime-modules.txt'
+    Get-ChildItem -LiteralPath $installRoot -File -Recurse -ErrorAction SilentlyContinue | Where-Object {
+        $name = $_.Name
+        @($retiredBackendPatterns | Where-Object { $name -like $_ }).Count -gt 0
     }
 )
 if ($retiredBackendFiles) {
-    throw "Files of the CUDA or OpenCL backend are in the install tree: $($retiredBackendFiles.Name -join ', ')"
+    throw "Files of the CUDA or OpenCL backend are in the install tree: $($retiredBackendFiles.FullName -join ', ')"
 }
 $openClSourceDir = Join-Path $binDir 'opencl'
 if (Test-Path -LiteralPath $openClSourceDir) {
@@ -139,14 +152,15 @@ if (-not $SkipVulkanAssetCheck) {
     Assert-File (Join-Path $vulkanKernelDir 'runtime-assets.sha256')
     Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.spv'
     Assert-AnyFile -Directory $vulkanKernelDir -Filter '*.kernels'
+    # The application runs this program as the Vulkan start check (#1302) before a Vulkan start.
+    $gpuCheck = Join-Path $binDir 'alcedo-gpu-check.exe'
+    Assert-File $gpuCheck
 
     # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
     $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
     if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
         Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start Alcedo Studio." -ForegroundColor Yellow
     } else {
-        $gpuCheck = Join-Path $binDir 'alcedo-gpu-check.exe'
-        Assert-File $gpuCheck
         $savedGpuPath = $env:Path
         try {
             $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"

@@ -505,6 +505,35 @@ TEST(LensCalibDevelopResolve, NikonZLensIdNamesMatchAddedLensfunProfiles) {
   }
 }
 
+TEST(LensCalibDevelopResolve, NikonZTamron35To150MatchesItsProfileWithoutLensMake) {
+  // Issue #1479: a Nikon Z6 III NEF with the Tamron A058Z has an empty EXIF LensMake. The lens
+  // name does not say Nikon, so the importer gives the lens no make (a "Nikon" make makes Lensfun
+  // reject the Tamron profile). Both names of the NEF match the profile: the EXIF LensModel, and
+  // the name of the lens ID 57346 (scripts/nikon_lens_ids_from_files.json).
+  const std::string tamron_35_150 = ReadNikonZLensName("57346");
+  for (const std::string& lens_model :
+       {tamron_35_150, std::string("TAMRON 35-150mm F/2-2.8 Di III VXD A058Z")}) {
+    LensMatchCase lens;
+    lens.camera_maker      = "Nikon Corporation";
+    lens.camera_model      = "Nikon Z6_3";
+    lens.lens_maker        = "";
+    lens.lens_model        = lens_model.c_str();
+    lens.focal_length_mm   = 70.0f;
+    lens.aperture_f_number = 2.8f;
+
+    const auto result =
+        LensCalibrationResolver::ResolveProfile(MetaFor(lens), AllCorrectionsSettings(), {});
+    ASSERT_EQ(result.status_, LensProfileStatus::Resolved) << lens_model;
+    EXPECT_EQ(result.matched_lens_maker_, "Tamron") << lens_model;
+    EXPECT_EQ(result.matched_lens_model_, "Tamron E 35-150mm f/2-2.8 2.0-2.8 Di III VXD A058Z")
+        << lens_model;
+    // The profile has distortion and vignetting data and no TCA data.
+    EXPECT_EQ(result.params_.apply_distortion, 1) << lens_model;
+    EXPECT_EQ(result.params_.apply_vignetting, 1) << lens_model;
+    EXPECT_EQ(result.params_.apply_tca, 0) << lens_model;
+  }
+}
+
 TEST(LensCalibDevelopResolve, SelectedLensNameOutranksLensWhoseRangesFitTheShot) {
   // The shot values fit the FE 28mm f/2 (28 mm, f/2) and not the f/4 zoom. The name decides: the
   // shot values only order Lensfun results with equal scores.

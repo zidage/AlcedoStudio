@@ -77,6 +77,7 @@ set(EDIT_GRAPH_SRCS
     ${ALCEDO_SRC_ROOT}/edit/operators/models/color_wheel_tone.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/curve_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/hls_model.cpp
+    ${ALCEDO_SRC_ROOT}/edit/operators/models/hls_band_display.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/lmt_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/lut_reference.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/parameter_revision.cpp

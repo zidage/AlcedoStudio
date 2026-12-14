@@ -84,6 +84,7 @@ auto EditorSessionRenderController::MakeRenderIntent(const EditorRenderCommand& 
   intent.requested_height      = presentation_height_;
   intent.presentation_sink_id  = presentation_sink_id_;
   intent.cancellation          = std::make_shared<EditorRenderCancellationToken>();
+  intent.present_frame         = command.reason != EditorRenderReason::PipelinePointSampleRequested;
   {
     std::scoped_lock lock(mutex_);
     if (comparison_a_ && comparison_b_) {
@@ -108,6 +109,12 @@ auto EditorSessionRenderController::MakeRenderIntent(const EditorRenderCommand& 
     }
     if (!intent.comparison_frame) {
       intent.curve_input_histogram = curve_input_histogram_;
+      // The point is UV over the edit frame: a frame of the uncropped source (Geometry panel)
+      // does not sample it.
+      if (pipeline_point_sample_ != nullptr && !pipeline_point_sample_->Delivered() &&
+          !intent.geometry_overlay_only) {
+        intent.pipeline_point_sample = pipeline_point_sample_->Request();
+      }
     }
     if (render_progress_receiver_) {
       intent.render_progress = [receiver = render_progress_receiver_,
@@ -140,6 +147,43 @@ auto EditorSessionRenderController::curve_input_histogram_request() const
     -> std::optional<CurveInputHistogramRequest> {
   std::scoped_lock lock(probe_source_mutex_);
   return curve_input_histogram_;
+}
+
+void EditorSessionRenderController::SetPipelinePointSampleRequest(
+    std::shared_ptr<PipelinePointSampleDelivery> delivery) {
+  std::scoped_lock lock(probe_source_mutex_);
+  pipeline_point_sample_ = std::move(delivery);
+}
+
+auto EditorSessionRenderController::pipeline_point_sample_request() const
+    -> std::optional<PipelinePointSampleRequest> {
+  std::scoped_lock lock(probe_source_mutex_);
+  if (pipeline_point_sample_ == nullptr || pipeline_point_sample_->Delivered()) {
+    return std::nullopt;
+  }
+  return pipeline_point_sample_->Request();
+}
+
+PipelinePointSampleDelivery::PipelinePointSampleDelivery(
+    PipelineSampleStage stage, NodeId grade_id, float u, float v,
+    std::shared_ptr<IPipelinePointSampleSink> receiver)
+    : stage_(stage), grade_id_(std::move(grade_id)), u_(u), v_(v), receiver_(std::move(receiver)) {}
+
+void PipelinePointSampleDelivery::PublishPipelinePointSample(PipelinePointSample sample) {
+  if (TakeDelivery()) {
+    receiver_->PublishPipelinePointSample(std::move(sample));
+  }
+}
+
+void PipelinePointSampleDelivery::PublishPipelinePointSampleFailure(
+    PipelinePointSampleFailure failure) {
+  if (TakeDelivery()) {
+    receiver_->PublishPipelinePointSampleFailure(std::move(failure));
+  }
+}
+
+auto PipelinePointSampleDelivery::Request() -> PipelinePointSampleRequest {
+  return PipelinePointSampleRequest{stage_, grade_id_, u_, v_, shared_from_this()};
 }
 
 void EditorSessionRenderController::SetRenderProgressReceiver(RenderProgressReceiver receiver) {
@@ -632,6 +676,11 @@ void EditorSessionRenderController::ResetForNewImage() {
   // Drop prior image render inputs before the new open/switch binds a context.
   if (deps_.render) {
     deps_.render->ClearSessionRenderContext();
+  }
+  {
+    // The point of a pending sample is a point of the previous photograph: no render samples it.
+    std::scoped_lock probe_lock(probe_source_mutex_);
+    pipeline_point_sample_.reset();
   }
   std::scoped_lock lock(mutex_);
   first_frame_request_id_  = 0;

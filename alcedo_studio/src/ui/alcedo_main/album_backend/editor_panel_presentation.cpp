@@ -81,16 +81,21 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           curve.insert(QStringLiteral("blue"), point_list(value.blue));
           map.insert(QStringLiteral("curve"), curve);
         } else if constexpr (std::is_same_v<T, alcedo::EditorPanelHlsValue>) {
+          // The panel bands: the catalog reads them as the stored hue_bins and h_range_table.
           QVariantList table;
+          QVariantList centers;
           QVariantList ranges;
           table.reserve(alcedo::kHlsHueBinCount);
+          centers.reserve(alcedo::kHlsHueBinCount);
           ranges.reserve(alcedo::kHlsHueBinCount);
           for (int i = 0; i < alcedo::kHlsHueBinCount; ++i) {
             const auto& row = value.hls_adj_table[static_cast<std::size_t>(i)];
             table.push_back(QVariantList{row.h, row.l, row.s});
-            ranges.push_back(value.h_range_table[static_cast<std::size_t>(i)]);
+            centers.push_back(value.bands.centers[static_cast<std::size_t>(i)]);
+            ranges.push_back(value.bands.widths[static_cast<std::size_t>(i)]);
           }
           QVariantMap hls;
+          hls.insert(QStringLiteral("hue_bins"), centers);
           hls.insert(QStringLiteral("hls_adj_table"), table);
           hls.insert(QStringLiteral("h_range_table"), ranges);
           hls.insert(QStringLiteral("target_hls"),

@@ -3,8 +3,9 @@
 
 // The kernel group primary_grade (plan #1036, phase VK8): the point kernels of the Color Grade of
 // opencl/shader/primary_grade.cl that the Grade pass calls, primary_grade_pointwise_scene_rgba32f
-// and primary_grade_curve_input_histogram. The names, the bindings, and the push constant layouts
-// are in include/vulkan/vulkan_primary_grade_kernels.hpp.
+// and primary_grade_curve_input_histogram, and the pipeline point sample primary_grade_point_sample
+// (issue #1457). The names, the bindings, and the push constant layouts are in
+// include/vulkan/vulkan_primary_grade_kernels.hpp.
 //
 // A scene image is a cached RGBA32F storage image or a scene-work member (an RGBA32F row-major
 // buffer). A kernel reads the buffer when its address is not 0, else the image of its binding.
@@ -49,6 +50,20 @@ struct CurveInputHistogramPushConstants {
   uint     sample_count;
   uint     command_count;
   uint     invocation_count;  // workgroups * 256: the stride of the sample loop
+};
+
+// PipelinePointSamplePushConstants: 56 bytes.
+struct PipelinePointSamplePushConstants {
+  uint64_t parameter_base;
+  uint64_t commands;  // uint offsets of the records that the sample applies
+  uint64_t source;    // float4 row-major, or 0: source_image
+  uint64_t sums;      // float4: the sums of red, green, and blue, then the pixel count
+  uint     width;
+  uint     height;
+  uint     center_x;  // the pixel of the point
+  uint     center_y;
+  uint     radius;    // the square has 2 radius + 1 pixels on each edge; at most 2
+  uint     command_count;
 };
 
 // Byte layout of GradeAdjustmentParams (adjustment_runtime.hpp).
@@ -414,5 +429,40 @@ void primary_grade_curve_input_histogram(uint3 id: SV_DispatchThreadID,
     if (count != 0u) {
       InterlockedAdd(counts[i], count);
     }
+  }
+}
+
+groupshared float4 point_sample_values[32];
+
+// Pipeline point sample (EY1, issue #1457): one workgroup. Invocation i < (2 radius + 1)^2 reads
+// the pixel (center_x - radius + i % side, center_y - radius + i / side) of the square, applies the
+// adjustments at commands[0 .. command_count), and stores its value with weight 1; a pixel outside
+// the image stores weight 0. Invocation 0 then writes the sums of red, green, and blue and the
+// pixel count. With no command, the sums are of the stored values.
+[shader("compute")]
+[numthreads(32, 1, 1)]
+void primary_grade_point_sample(uint3 local_id: SV_GroupThreadID,
+                                uniform PipelinePointSamplePushConstants push) {
+  const uint side  = 2u * push.radius + 1u;
+  float4     value = float4(0.0f);
+  if (local_id.x < side * side) {
+    const int x = int(push.center_x) - int(push.radius) + int(local_id.x % side);
+    const int y = int(push.center_y) - int(push.radius) + int(local_id.x / side);
+    if (x >= 0 && y >= 0 && x < int(push.width) && y < int(push.height)) {
+      const uint2  gid    = uint2(uint(x), uint(y));
+      const float4 source = SceneRead(push.source, source_image, gid, push.width);
+      const float3 c      = ApplyCommands(source.xyz, push.parameter_base, push.commands, 0u,
+                                          push.command_count, 0u, 0u);
+      value               = float4(c, 1.0f);
+    }
+  }
+  point_sample_values[local_id.x] = value;
+  GroupMemoryBarrierWithGroupSync();
+  if (local_id.x == 0u) {
+    float4 sum = float4(0.0f);
+    for (uint i = 0u; i < 32u; ++i) {
+      sum += point_sample_values[i];
+    }
+    Float4At(push.sums)[0] = sum;
   }
 }

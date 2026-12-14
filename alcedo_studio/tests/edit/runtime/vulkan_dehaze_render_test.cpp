@@ -33,6 +33,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/runtime/dehaze_analysis_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/result_content_key.hpp"
 #include "edit/runtime/result_persistence.hpp"
 #include "edit/runtime/vulkan/vulkan_command_context.hpp"
@@ -99,12 +100,13 @@ auto DetailRequest() -> RenderRequest {
 
 /// Execute the ordinary Vulkan graph, publish on success, then read the display texture.
 auto Render(VulkanRenderDevice& device, const ExecutionPlan& plan, const PreparedRawInput& input,
-            const PipelineDocument&   document,
-            ResultPersistenceScope    persistence = ResultPersistenceScope::AllCurrentResults,
-            TransientAllocationPolicy allocation  = TransientAllocationPolicy::SessionPacked)
-    -> std::vector<float> {
+            const PipelineDocument&    document,
+            ResultPersistenceScope     persistence  = ResultPersistenceScope::AllCurrentResults,
+            TransientAllocationPolicy  allocation   = TransientAllocationPolicy::SessionPacked,
+            PipelinePointSampleRecord* point_sample = nullptr) -> std::vector<float> {
   device.ResetPassStats();
-  const auto result = device.Execute(plan, input, document, true, allocation, persistence);
+  const auto result = device.Execute(plan, input, document, true, allocation, persistence, nullptr,
+                                     nullptr, nullptr, point_sample);
   device.WaitIdle();
   return DownloadImage(device, result);
 }
@@ -218,6 +220,50 @@ TEST_F(VulkanDehazeRenderTest, FirstDetailRequestUsesWholeImageAnalysis) {
   }
   EXPECT_LE(largest, 1e-4F);
   RecordProperty("matched_relative_pixel_error", std::to_string(largest));
+}
+
+TEST_F(VulkanDehazeRenderTest, PointSamplesReadTheRequestedDetailBeforeDehaze) {
+  const auto document     = Document();
+  const auto input        = SceneInput();
+  const auto detail       = DetailRequest();
+  const auto neutral_plan = DehazePlan(document, input, 0.0F, detail);
+  const auto dehaze_plan  = DehazePlan(document, input, 50.0F, detail);
+  ASSERT_TRUE(dehaze_plan.dehaze.has_value());
+  ASSERT_NE(dehaze_plan.geometry.render_extent,
+            dehaze_plan.dehaze->analysis_geometry.render_extent);
+
+  for (auto stage : {PipelineSampleStage::DevelopCameraRgb, PipelineSampleStage::GradeInput,
+                     PipelineSampleStage::GradeHlsInput}) {
+    SCOPED_TRACE(static_cast<int>(stage));
+    VulkanRenderDevice        neutral_device;
+    VulkanRenderDevice        dehaze_device;
+    const auto                grade_id = document.PrimaryGrade()->Id();
+    PipelinePointSampleRecord neutral_record{stage, grade_id, 0.83F, 0.50F, false};
+    auto                      dehaze_record = neutral_record;
+    const auto neutral_pixels = Render(neutral_device, neutral_plan, input, document,
+                                       ResultPersistenceScope::AllCurrentResults,
+                                       TransientAllocationPolicy::SessionPacked, &neutral_record);
+    const auto dehaze_pixels  = Render(dehaze_device, dehaze_plan, input, document,
+                                       ResultPersistenceScope::AllCurrentResults,
+                                       TransientAllocationPolicy::SessionPacked, &dehaze_record);
+    EXPECT_NE(neutral_pixels, dehaze_pixels);
+    EXPECT_EQ(dehaze_device.PassStats().dehaze_analysis_build, 1U);
+    EXPECT_EQ(dehaze_device.PassStats().pipeline_point_sample_execute, 1U);
+
+    ASSERT_TRUE(neutral_record.recorded);
+    ASSERT_TRUE(dehaze_record.recorded);
+    const auto neutral_sample =
+        PipelinePointSampleFromSums(neutral_record, ReadPipelinePointSampleSums(neutral_device));
+    const auto dehaze_sample =
+        PipelinePointSampleFromSums(dehaze_record, ReadPipelinePointSampleSums(dehaze_device));
+    ASSERT_TRUE(neutral_sample.has_value());
+    ASSERT_TRUE(dehaze_sample.has_value());
+    EXPECT_EQ(neutral_sample->pixel_count, kPipelinePointSampleSquareSize);
+    EXPECT_EQ(dehaze_sample->pixel_count, kPipelinePointSampleSquareSize);
+    for (std::size_t channel = 0; channel < neutral_sample->rgb.size(); ++channel) {
+      EXPECT_NEAR(neutral_sample->rgb[channel], dehaze_sample->rgb[channel], 1.0e-5F);
+    }
+  }
 }
 
 TEST_F(VulkanDehazeRenderTest, FitDetailAndPanReuseTheRotatedAnalysisAndMatchAtPatchEdges) {

@@ -1403,18 +1403,17 @@ TEST(EditorParameterCatalogTest, GradeWhiteBalanceDefaultIsTheCat02Identity) {
 }
 
 TEST(EditorParameterCatalogTest, HlsUiScaleMatchesModuleConstant) {
-  // Lightness 20 and chroma -40 on the 90 degree bin; the Model value is UI / 1000.
+  // Lightness 20 and chroma -40 on the Yellow band (61 degrees); the Model value is UI / 1000.
   nlohmann::json lightness = nlohmann::json::array({0, 0, 20, 0, 0, 0, 0, 0});
   nlohmann::json chroma    = nlohmann::json::array({0, 0, -40, 0, 0, 0, 0, 0});
   std::string    error;
   const auto     model = EditorParameterCatalog::ToModelJson(
-      "hls", {{"hue", 90}, {"lightness", lightness}, {"chroma", chroma}}, nlohmann::json{},
-      &error);
+      "hls", {{"hue", 61}, {"lightness", lightness}, {"chroma", chroma}}, nlohmann::json{}, &error);
   ASSERT_TRUE(model.has_value()) << error;
   const auto& table = model->at("HLS").at("hls_adj_table");
   EXPECT_DOUBLE_EQ(table.at(2).at(1).get<double>(), 20.0 / ui::hls::kAdjUiToParamScale);
   EXPECT_DOUBLE_EQ(table.at(2).at(2).get<double>(), -40.0 / ui::hls::kAdjUiToParamScale);
-  EXPECT_DOUBLE_EQ(model->at("HLS").at("target_hls").at(0).get<double>(), 90.0);
+  EXPECT_DOUBLE_EQ(model->at("HLS").at("target_hls").at(0).get<double>(), 61.0);
 
   const auto write = ParseEditorParameterWrite("hls", *model, &error);
   ASSERT_TRUE(write.has_value()) << error;
@@ -1426,16 +1425,18 @@ TEST(EditorParameterCatalogTest, HlsUiScaleMatchesModuleConstant) {
   ASSERT_TRUE(update->hls_adj.has_value());
   EXPECT_FLOAT_EQ(update->hls_adj->l, 0.02f);
   ASSERT_TRUE(update->h_range.has_value());
-  EXPECT_FLOAT_EQ(*update->h_range, ui::hls::kDefaultHueRange);
+  EXPECT_FLOAT_EQ(*update->h_range, kHlsNamedBandWidths[2]);
+  ASSERT_TRUE(update->hue_bins.has_value());
+  EXPECT_EQ(*update->hue_bins, kHlsNamedBandHues);
 
   // The Model tables read back in UI units; the HLS alias names the same entry.
   const auto ui = EditorParameterCatalog::ToUiValue("HLS", *model, &error);
   ASSERT_TRUE(ui.has_value()) << error;
   EXPECT_NEAR(ui->at("lightness").at(2).get<double>(), 20.0, 1e-6);
   EXPECT_NEAR(ui->at("chroma").at(2).get<double>(), -40.0, 1e-6);
-  EXPECT_DOUBLE_EQ(ui->at("hue").get<double>(), 90.0);
+  EXPECT_DOUBLE_EQ(ui->at("hue").get<double>(), 61.0);
 
-  // Panel ranges, and a hue that is not a bin.
+  // Panel ranges.
   EXPECT_FALSE(EditorParameterCatalog::ToModelJson(
                    "hls", {{"lightness", nlohmann::json::array({0, 0, 120, 0, 0, 0, 0, 0})}},
                    nlohmann::json{}, &error)
@@ -1446,10 +1447,94 @@ TEST(EditorParameterCatalogTest, HlsUiScaleMatchesModuleConstant) {
                    nlohmann::json{}, &error)
                    .has_value());
   EXPECT_EQ(error, "hls.hue_shift must be a list of 8 numbers in [-30, 30]");
+}
+
+TEST(EditorParameterCatalogTest, HlsUiValueCarriesBandsOfTheModel) {
+  std::string error;
+  // A new HLS: the named bands and widths.
+  {
+    const HlsModel model;
+    const auto     ui = EditorParameterCatalog::ToUiValue("hls", model.ToJson(), &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("bands"), nlohmann::json(kHlsNamedBandHues));
+    EXPECT_EQ(ui->at("hue_smoothness"), nlohmann::json(kHlsNamedBandWidths));
+    EXPECT_DOUBLE_EQ(ui->at("hue").get<double>(), kHlsNamedBandHues[0]);
+  }
+  // A stored HLS of the older layout with an adjustment: its own centers and widths, and the
+  // target hue 90 selects the band at 90.
+  {
+    HlsModel  model;
+    HlsUpdate update;
+    update.hue_bins      = kHlsUniformBandHues;
+    update.h_range_table = kHlsUniformBandWidths;
+    auto table           = model.AdjustmentTable();
+    table[2].s           = -0.03f;
+    update.hls_adj_table = table;
+    update.target_hls    = HlsVec3{90.0f, 0.5f, 0.5f};
+    model.ApplyUpdate(update);
+    const auto ui = EditorParameterCatalog::ToUiValue("hls", model.ToJson(), &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("bands"), nlohmann::json(kHlsUniformBandHues));
+    EXPECT_EQ(ui->at("hue_smoothness"), nlohmann::json(kHlsUniformBandWidths));
+    EXPECT_DOUBLE_EQ(ui->at("hue").get<double>(), 90.0);
+    EXPECT_NEAR(ui->at("chroma").at(2).get<double>(), -30.0, 1e-4);
+  }
+  // An unchanged HLS of the older layout: the named bands.
+  {
+    HlsModel  model;
+    HlsUpdate update;
+    update.hue_bins      = kHlsUniformBandHues;
+    update.h_range_table = kHlsUniformBandWidths;
+    model.ApplyUpdate(update);
+    const auto ui = EditorParameterCatalog::ToUiValue("hls", model.ToJson(), &error);
+    ASSERT_TRUE(ui.has_value()) << error;
+    EXPECT_EQ(ui->at("bands"), nlohmann::json(kHlsNamedBandHues));
+    EXPECT_EQ(ui->at("hue_smoothness"), nlohmann::json(kHlsNamedBandWidths));
+  }
+}
+
+TEST(EditorParameterCatalogTest, HlsWriteWithHueOutsideBandsIsRejected) {
+  std::string error;
+  // 45 is a center of the older layout, not of the named bands of a new HLS.
   EXPECT_FALSE(
-      EditorParameterCatalog::ToModelJson("hls", {{"hue", 30}}, nlohmann::json{}, &error)
+      EditorParameterCatalog::ToModelJson("hls", {{"hue", 45}}, HlsModel{}.ToJson(), &error)
           .has_value());
-  EXPECT_EQ(error, "hls.hue must be one of: 0, 45, 90, 135, 180, 225, 270, 315");
+  EXPECT_EQ(error, "hls.hue must be one of: 10, 40, 61, 95, 184, 246, 268, 290");
+  // Bands of neither layout.
+  EXPECT_FALSE(
+      EditorParameterCatalog::ToModelJson(
+          "hls",
+          {{"hue", 10}, {"bands", nlohmann::json::array({10, 40, 60, 95, 184, 246, 268, 290})}},
+          nlohmann::json{}, &error)
+          .has_value());
+  EXPECT_EQ(error,
+            "hls.bands must be the named bands (10, 40, 61, 95, 184, 246, 268, 290) or the uniform "
+            "bands (0, 45, 90, 135, 180, 225, 270, 315)");
+}
+
+TEST(EditorParameterCatalogTest, HlsUiRoundTripKeepsUniformLayout) {
+  // A stored HLS of the older layout with an adjustment: a client that reads the UI value,
+  // changes a value, and writes it back keeps the stored centers and widths.
+  HlsModel  model;
+  HlsUpdate update;
+  update.hue_bins      = kHlsUniformBandHues;
+  update.h_range_table = kHlsUniformBandWidths;
+  auto table           = model.AdjustmentTable();
+  table[1].h           = 5.0f;
+  update.hls_adj_table = table;
+  update.target_hls    = HlsVec3{45.0f, 0.5f, 0.5f};
+  model.ApplyUpdate(update);
+  const auto  stored = model.ToJson();
+  std::string error;
+  auto        ui = EditorParameterCatalog::ToUiValue("hls", stored, &error);
+  ASSERT_TRUE(ui.has_value()) << error;
+  (*ui)["chroma"][1] = -20.0;
+  const auto written = EditorParameterCatalog::ToModelJson("hls", *ui, stored, &error);
+  ASSERT_TRUE(written.has_value()) << error;
+  EXPECT_EQ(written->at("HLS").at("hue_bins"), stored.at("hue_bins"));
+  EXPECT_EQ(written->at("HLS").at("h_range_table"), stored.at("h_range_table"));
+  EXPECT_DOUBLE_EQ(written->at("HLS").at("target_hls").at(0).get<double>(), 45.0);
+  EXPECT_NEAR(written->at("HLS").at("hls_adj_table").at(1).at(2).get<double>(), -0.02, 1e-9);
 }
 
 TEST(EditorParameterCatalogTest, ColorWheelUiMatchesTrackballWrite) {

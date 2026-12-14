@@ -26,6 +26,7 @@
 #include "edit/runtime/mask_coverage_probe_record.hpp"
 #include "edit/runtime/pass_encoder.hpp"
 #include "edit/runtime/pass_kind.hpp"
+#include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/render_progress.hpp"
 #include "edit/runtime/result_persistence.hpp"
 #include "edit/runtime/runtime_invalidation.hpp"
@@ -68,6 +69,11 @@ class PlanExecutor {
    *        (Sensor, Lens and geometry, Color, each Color Grade, Display) is reported when it
    *        starts, also when its result is valid and it records nothing. The Sensor group ends
    *        with a wait for the device; the later groups wait only with ExactRelease.
+   * @param point_sample Optional pipeline point sample (issue #1457). DevelopCameraRgb records
+   *        the square of `geometry:scene_source` after GeometryResample (or its valid result) and
+   *        before ExactRelease releases it. GradeInput and GradeHlsInput are recorded by the grade
+   *        pass of the Grade with `point_sample->grade_id`. Sets `recorded`; when the plan has no
+   *        such Grade, `recorded` stays false. It changes no result key and no photo pixel.
    * @return Display GraphValueId of the compiled plan.
    * @throws std::exception from encode, upload, or submit after CancelRender.
    */
@@ -78,8 +84,8 @@ class PlanExecutor {
       TransientAllocationPolicy         transient_policy = TransientAllocationPolicy::SessionPacked,
       ResultPersistenceScope            persistence = ResultPersistenceScope::AllCurrentResults,
       MaskCoverageProbeRecord<Backend>* probe       = nullptr,
-      CurveInputHistogramRecord*        histogram   = nullptr,
-      RenderProgressReporter*           progress    = nullptr) -> GraphValueId {
+      CurveInputHistogramRecord* histogram = nullptr, RenderProgressReporter* progress = nullptr,
+      PipelinePointSampleRecord* point_sample = nullptr) -> GraphValueId {
     try {
       const int  grade_count = static_cast<int>(plan.grade_nodes.size());
       const int  group_count = DevelopGroupCount(grade_count);
@@ -95,6 +101,9 @@ class PlanExecutor {
       if (histogram != nullptr) {
         histogram->recorded     = false;
         histogram->sample_count = 0;
+      }
+      if (point_sample != nullptr) {
+        point_sample->recorded = false;
       }
       auto& workspace = device.Workspace();
       workspace.TransientBuffers().SetAllocationPolicy(transient_policy);
@@ -195,8 +204,8 @@ class PlanExecutor {
       if (plan.dehaze) {
         PrepareDehazeAnalysis(device, plan, input, document, persistence);
       }
-      const auto scene =
-          EncodeScene(device, plan, input, document, exact_release, probe, histogram, report_group);
+      const auto scene = EncodeScene(device, plan, input, document, exact_release, probe, histogram,
+                                     point_sample, report_group);
 
       report_group(DevelopGroup::Display, group_count - 1);
       {
@@ -278,7 +287,8 @@ class PlanExecutor {
   static auto EncodeScene(Device& device, const ExecutionPlan& plan, const PreparedRawInput& input,
                           const PipelineDocument& document, bool exact_release,
                           MaskCoverageProbeRecord<Backend>* probe,
-                          CurveInputHistogramRecord* histogram, const ReportGroup& report_group)
+                          CurveInputHistogramRecord*        histogram,
+                          PipelinePointSampleRecord* point_sample, const ReportGroup& report_group)
       -> FrameSceneBinding {
     auto&             workspace    = device.Workspace();
     auto&             invalidation = workspace.ResultInvalidation();
@@ -300,6 +310,12 @@ class PlanExecutor {
         Record(device, invalidation, plan.geometry_output, geometry_extent);
         ++stats.geometry_execute;
       }
+    }
+    // The camera RGB is the bound geometry value (executed or valid), on the render grid of the
+    // edit frame. CameraToAp1 releases it with ExactRelease, so the sample is recorded first.
+    if (point_sample != nullptr && point_sample->stage == PipelineSampleStage::DevelopCameraRgb) {
+      RecordPipelinePointSample(device, FrameSceneBinding::CachedImage(plan.geometry_output), {},
+                                *point_sample);
     }
     if (exact_release && plan.encode_geometry_resample) {
       workspace.Device().SynchronizeRecordedWork(device.CommandContext());
@@ -407,8 +423,13 @@ class PlanExecutor {
         auto*                     grade_histogram =
             histogram != nullptr && histogram->grade_id == compiled_grade.node_id ? histogram
                                                                                   : nullptr;
+        auto* grade_point_sample =
+            point_sample != nullptr && point_sample->ReadsGrade(compiled_grade.node_id)
+                ? point_sample
+                : nullptr;
         scene = PassEncoder<Backend, GpuPassKind::PrimaryColorGrade>::Encode(
-            device, plan, input, document, compiled_grade, scene, grade_histogram);
+            device, plan, input, document, compiled_grade, scene, grade_histogram,
+            grade_point_sample);
         ++stats.primary_grade_execute;
       }
       if (exact_release) {
@@ -456,7 +477,7 @@ class PlanExecutor {
       workspace.SetResultPersistence(ResultPersistenceScope::SensorDevelopOnly,
                                      plan.sensor_linear_output);
       const auto scene = EncodeScene(device, analysis, input, document, false, nullptr, nullptr,
-                                     [](DevelopGroup, int, int = 0) {});
+                                     nullptr, [](DevelopGroup, int, int = 0) {});
       {
         diag::PreviewPassInterval pass(plan.drt.node_id.Value(),
                                        diag::PreviewPassKind::DehazeAnalysis);

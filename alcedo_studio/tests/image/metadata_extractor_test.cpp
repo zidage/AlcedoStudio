@@ -9,11 +9,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -710,6 +712,26 @@ TEST(MetadataExtractorTest, ExifLensSourcesPreferPanasonicLensTypeOverPhotoLensM
   EXPECT_TRUE(from_standard.make.empty());
 
   EXPECT_TRUE(LensIdentityResolver::FromExif(ExifData{}).model.empty());
+}
+
+// Issue #1479: a Nikon NEF has no LensMake. A Nikon lens gets the make "Nikon"; a third-party lens
+// gets no make, because Lensfun rejects every profile whose maker differs from the lens make.
+TEST(MetadataExtractorTest, NikonLensMakeOnlyForLensNamesThatSayNikon) {
+  const auto lens_of = [](const char* lens_model) {
+    auto raw = std::make_unique<LibRaw>();
+    std::snprintf(raw->imgdata.idata.make, sizeof(raw->imgdata.idata.make), "%s", "Nikon");
+    std::snprintf(raw->imgdata.idata.model, sizeof(raw->imgdata.idata.model), "%s", "Z6_3");
+    std::snprintf(raw->imgdata.lens.Lens, sizeof(raw->imgdata.lens.Lens), "%s", lens_model);
+    return LensIdentityResolver::FromLibRaw(*raw);
+  };
+
+  const LensIdentity tamron = lens_of("TAMRON 35-150mm F/2-2.8 Di III VXD A058Z");
+  EXPECT_EQ(tamron.model, "TAMRON 35-150mm F/2-2.8 Di III VXD A058Z");
+  EXPECT_TRUE(tamron.make.empty());
+
+  const LensIdentity nikkor = lens_of("NIKKOR Z 24-70mm f/4 S");
+  EXPECT_EQ(nikkor.model, "NIKKOR Z 24-70mm f/4 S");
+  EXPECT_EQ(nikkor.make, "Nikon");
 }
 
 // Issue #714: LibRaw reads no lens name from a DC-G9 RW2. The name is only in the Panasonic maker

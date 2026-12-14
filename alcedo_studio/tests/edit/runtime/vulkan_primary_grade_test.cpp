@@ -322,6 +322,167 @@ TEST_F(VulkanPrimaryGradeTest, EachPointAdjustmentChangesTheImage) {
   }
 }
 
+// Named HSL bands (EY4, #1460): Chroma -100 on Orange lowers the chroma of the texels whose kernel
+// hue is near the Orange center and leaves the texels near the Blue center. The kernel hue of each
+// texel comes from its Develop output (the ACEScc AP1 input of the Grade).
+TEST_F(VulkanPrimaryGradeTest, OrangeBandChangesOrangePatchAndLeavesBluePatch) {
+  const auto input    = MakeGradeInput();
+  auto       document = multi_grade_test::MakeIdentityGradeDocument();
+  auto&      hls      = PrimaryAdjustment<HlsModel>(document, type_ids::Hls());
+  ASSERT_EQ(hls.HueBins(), kHlsNamedBandHues);
+  auto table = hls.AdjustmentTable();
+  table[1].s = -0.1F;  // Orange, Chroma -100 in panel units.
+  HlsUpdate update;
+  update.hls_adj_table = table;
+  hls.ApplyUpdate(update);
+
+  const auto         plan = Compile(document, input);
+  VulkanRenderDevice device;
+  const auto         images = RenderVulkan(device, plan, input, document);
+  ASSERT_EQ(images.output.size(), images.develop.size());
+  int orange_texels = 0;
+  int blue_texels   = 0;
+  for (std::size_t i = 0; i + 3 < images.develop.size(); i += 4) {
+    const float r      = images.develop[i];
+    const float g      = images.develop[i + 1];
+    const float b      = images.develop[i + 2];
+    const float chroma = std::max({r, g, b}) - std::min({r, g, b});
+    const auto  hue    = HlsHueDegrees(r, g, b);
+    if (!hue.has_value() || chroma < 0.02F) {
+      continue;
+    }
+    const float out_chroma =
+        std::max({images.output[i], images.output[i + 1], images.output[i + 2]}) -
+        std::min({images.output[i], images.output[i + 1], images.output[i + 2]});
+    if (std::abs(*hue - kHlsNamedBandHues[1]) < 8.0F) {
+      ++orange_texels;
+      EXPECT_LT(out_chroma, 0.95F * chroma) << "texel " << i / 4 << ", hue " << *hue;
+    }
+    if (std::abs(*hue - kHlsNamedBandHues[5]) < 12.0F) {
+      ++blue_texels;
+      for (std::size_t c = 0; c < 3; ++c) {
+        EXPECT_LT(std::abs(images.output[i + c] - images.develop[i + c]), 1.0e-3F)
+            << "texel " << i / 4 << ", hue " << *hue;
+      }
+    }
+  }
+  EXPECT_GT(orange_texels, 0);
+  EXPECT_GT(blue_texels, 0);
+}
+
+// HSL eyedropper (EY5, #1461): the band that HlsDominantBandIndex gives for the kernel hue of a
+// texel is the band whose Chroma -100 changes that texel the most. This ties the host formula of
+// the eyedropper to the kernel. One texel near Orange, one near Green, one near Blue. The input
+// has 384 rows, so its hue sweep has a step below 1 degree.
+TEST_F(VulkanPrimaryGradeTest, EyedropperBandOfPatchIsTheBandThatChangesThePatchMost) {
+  const auto         input = MakeGradeInput(kWidth, 384);
+  VulkanRenderDevice device;
+
+  // Texels: for each target band the texel of the Develop output, with chroma, whose dominant
+  // band it is and whose kernel hue is nearest to its center. The camera RGB sweep of the input
+  // has no texel at the Green center itself.
+  auto       identity = multi_grade_test::MakeIdentityGradeDocument();
+  const auto base     = RenderVulkan(device, Compile(identity, input), input, identity);
+  const std::array<std::size_t, 3> targets = {1, 3, 5};  // Orange, Green, Blue.
+  std::array<std::size_t, 3>       texels{};
+  std::array<float, 3>             texel_distance;
+  texel_distance.fill(360.0F);
+  for (std::size_t i = 0; i + 3 < base.develop.size(); i += 4) {
+    const float r = base.develop[i];
+    const float g = base.develop[i + 1];
+    const float b = base.develop[i + 2];
+    if (std::max({r, g, b}) - std::min({r, g, b}) < 0.02F) {
+      continue;
+    }
+    const auto hue = HlsHueDegrees(r, g, b);
+    if (!hue.has_value()) {
+      continue;
+    }
+    const auto dominant = static_cast<std::size_t>(
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+    for (std::size_t t = 0; t < targets.size(); ++t) {
+      if (dominant != targets[t]) {
+        continue;
+      }
+      const float d        = std::abs(*hue - kHlsNamedBandHues[dominant]);
+      const float distance = std::min(d, 360.0F - d);
+      if (distance < texel_distance[t]) {
+        texel_distance[t] = distance;
+        texels[t]         = i;
+      }
+    }
+  }
+  for (std::size_t t = 0; t < targets.size(); ++t) {
+    ASSERT_LT(texel_distance[t], 360.0F) << "no texel of band " << targets[t];
+  }
+
+  // Change of each texel by Chroma -100 on each band.
+  std::array<std::array<float, kHlsHueBinCount>, 3> change{};
+  for (std::size_t band = 0; band < kHlsHueBinCount; ++band) {
+    auto  document = multi_grade_test::MakeIdentityGradeDocument();
+    auto& hls      = PrimaryAdjustment<HlsModel>(document, type_ids::Hls());
+    auto  table    = hls.AdjustmentTable();
+    table[band].s  = -0.1F;
+    HlsUpdate update;
+    update.hls_adj_table = table;
+    hls.ApplyUpdate(update);
+    const auto images = RenderVulkan(device, Compile(document, input), input, document);
+    ASSERT_EQ(images.output.size(), base.output.size());
+    for (std::size_t t = 0; t < texels.size(); ++t) {
+      float sum = 0.0F;
+      for (std::size_t c = 0; c < 3; ++c) {
+        sum += std::abs(images.output[texels[t] + c] - base.output[texels[t] + c]);
+      }
+      change[t][band] = sum;
+    }
+  }
+
+  for (std::size_t t = 0; t < texels.size(); ++t) {
+    const std::size_t i   = texels[t];
+    const auto        hue = HlsHueDegrees(base.develop[i], base.develop[i + 1], base.develop[i + 2]);
+    ASSERT_TRUE(hue.has_value());
+    const auto dominant = static_cast<std::size_t>(
+        HlsDominantBandIndex(*hue, kHlsNamedBandHues, kHlsNamedBandWidths));
+    SCOPED_TRACE(::testing::Message() << "kernel hue " << *hue << ", band " << dominant);
+    EXPECT_GT(change[t][dominant], 0.0F);
+    for (std::size_t band = 0; band < kHlsHueBinCount; ++band) {
+      if (band != dominant) {
+        EXPECT_GT(change[t][dominant], change[t][band]) << "band " << band;
+      }
+    }
+  }
+}
+
+// A stored HLS of the layout before EY4 with an adjustment keeps its centers through a JSON
+// reload, so the render of the reloaded document equals the render before.
+TEST_F(VulkanPrimaryGradeTest, StoredUniformHlsRendersEqualBeforeAndAfterReload) {
+  const auto input    = MakeGradeInput();
+  auto       document = multi_grade_test::MakeIdentityGradeDocument();
+  auto&      hls      = PrimaryAdjustment<HlsModel>(document, type_ids::Hls());
+  HlsUpdate  update;
+  update.hue_bins      = kHlsUniformBandHues;
+  update.h_range_table = kHlsUniformBandWidths;
+  auto table           = hls.AdjustmentTable();
+  table[1]             = {6.0F, 0.0F, -0.05F};
+  table[5]             = {0.0F, 0.02F, 0.03F};
+  update.hls_adj_table = table;
+  hls.ApplyUpdate(update);
+
+  auto reloaded = multi_grade_test::MakeIdentityGradeDocument();
+  PrimaryAdjustment<HlsModel>(reloaded, type_ids::Hls()).LoadJson(hls.ToJson());
+  EXPECT_EQ(PrimaryAdjustment<HlsModel>(reloaded, type_ids::Hls()).HueBins(), kHlsUniformBandHues);
+
+  VulkanRenderDevice device;
+  const auto         before = RenderVulkan(device, Compile(document, input), input, document);
+  const auto         after  = RenderVulkan(device, Compile(reloaded, input), input, reloaded);
+  ASSERT_EQ(before.output.size(), after.output.size());
+  double change = 0.0;
+  for (std::size_t i = 0; i < before.output.size(); ++i) {
+    change = std::max(change, std::abs(static_cast<double>(before.output[i]) - after.output[i]));
+  }
+  EXPECT_EQ(change, 0.0);
+}
+
 TEST_F(VulkanPrimaryGradeTest, GradeMixAndMaskChangeTheImage) {
   const auto input = MakeGradeInput();
   {
