@@ -107,7 +107,9 @@ QVariant AlbumThumbnailModel::roleValue(const AlbumItem& item, int role) const {
     case ColorLabels:
       return static_cast<int>(item.color_labels);
     case DeleteMark:
-      return item.delete_mark;
+      return item.photo_flag == PhotoFlag::kMarkedForDeletion;
+    case PhotoFlagRole:
+      return static_cast<int>(item.photo_flag);
     default:
       return {};
   }
@@ -144,6 +146,7 @@ auto AlbumThumbnailModel::RoleNameTable() -> QHash<int, QByteArray> {
       {AspectRatio, "aspectRatio"},
       {ColorLabels, "colorLabels"},
       {DeleteMark, "deleteMark"},
+      {PhotoFlagRole, "photoFlag"},
   };
 }
 
@@ -353,18 +356,18 @@ bool AlbumThumbnailModel::updateRating(sl_element_id_t elementId, image_id_t ima
 }
 
 bool AlbumThumbnailModel::updateMarks(sl_element_id_t elementId, image_id_t imageId,
-                                      ColorLabelMask colorLabels, bool deleteMark) {
+                                      ColorLabelMask colorLabels, PhotoFlag photoFlag) {
   const int row = rowByElementId(elementId);
   if (row < 0 || row >= static_cast<int>(rows_.size())) return false;
 
   auto& item = rows_[static_cast<size_t>(row)];
   if (imageId != 0 && item.image_id != imageId) return false;
-  if (item.color_labels == colorLabels && item.delete_mark == deleteMark) return false;
+  if (item.color_labels == colorLabels && item.photo_flag == photoFlag) return false;
 
   item.color_labels     = colorLabels;
-  item.delete_mark      = deleteMark;
+  item.photo_flag       = photoFlag;
   const QModelIndex idx = index(row);
-  emit dataChanged(idx, idx, {ColorLabels, DeleteMark});
+  emit              dataChanged(idx, idx, {ColorLabels, DeleteMark, PhotoFlagRole});
   return true;
 }
 
@@ -413,7 +416,8 @@ QVariantMap AlbumThumbnailModel::getItemAt(int idx) const {
       {"fileName", item.file_name.isEmpty() ? QStringLiteral("(unnamed)") : item.file_name},
       {"rating", item.rating},
       {"colorLabels", static_cast<int>(item.color_labels)},
-      {"deleteMark", item.delete_mark},
+      {"deleteMark", item.photo_flag == PhotoFlag::kMarkedForDeletion},
+      {"photoFlag", static_cast<int>(item.photo_flag)},
       {"isHdr", item.is_hdr},
       {"captureDate", item.capture_date.isValid()
                           ? item.capture_date.toString(QStringLiteral("yyyy-MM-dd"))

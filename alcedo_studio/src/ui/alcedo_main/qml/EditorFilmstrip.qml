@@ -1,4 +1,5 @@
 import QtQuick
+import "PhotoFlags.js" as PhotoFlags
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
@@ -546,6 +547,28 @@ Item {
         root.handleIndexSelection(nextIndex, modifiers || 0, false, true)
     }
 
+    function nextPhotoForFlag(elementId) {
+        const index = thumbnailModel ? thumbnailModel.rowByElementId(elementId) : -1
+        const next = index >= 0 ? selectionItemForIndex(index + 1) : null
+        return next ? next.elementId : 0
+    }
+
+    function nextPhotoFlagPosition(elementId) {
+        const index = thumbnailModel ? thumbnailModel.rowByElementId(elementId) : -1
+        return index >= 0 && !libraryModule.grouped && index + 1 < libraryModule.totalCount
+                ? index + 1 : -1
+    }
+
+    function advanceAfterFlag(elementId, locatedPhoto) {
+        const index = thumbnailModel ? thumbnailModel.rowByElementId(elementId) : -1
+        if (index >= 0) {
+            root.handleIndexSelection(index, Qt.NoModifier, true, true)
+        } else if (locatedPhoto && root.selectionEnabled && root.workspaceRouter) {
+            root.replaceSelection([locatedPhoto])
+            root.workspaceRouter.openEditor(elementId, Number(locatedPhoto.imageId))
+        }
+    }
+
     function activateAdjacentImage(delta) {
         // Left/Right open the adjacent image and move the selection with it, so
         // the editing tile is also the only selected tile. Out-of-range indices
@@ -1065,14 +1088,35 @@ Item {
                 height: filmstripListView.height
                 Accessible.role: Accessible.ListItem
                 Accessible.name: root.openImageFileName
-                Accessible.description: qsTr("Current image, not in this list")
+                Accessible.description: {
+                    const description = qsTr("Current image, not in this list")
+                    const flag = PhotoFlags.label(photoFlag)
+                    return flag.length > 0 ? description + ", " + flag : description
+                }
 
+                property int photoFlag: -1
                 property int pinnedElementId: 0
                 property int pinnedImageId: 0
                 property string thumbUrl: ""
                 property bool thumbLoading: false
                 property bool thumbMissingSource: false
                 property string thumbErrorText: ""
+
+                // Read just the displayed photo flag through its owner.
+                function readPhotoFlag() {
+                    photoFlag = pinnedImageId > 0 && appModules.images
+                                ? appModules.images.photoFlagForImage(pinnedImageId)
+                                                  : -1
+                }
+
+                Connections {
+                    target: appModules.images || null
+                    function onImageMarksFinished(result) {
+                        if (result.markedElementIds
+                                && result.markedElementIds.indexOf(outsideListSlot.pinnedElementId) >= 0)
+                            outsideListSlot.readPhotoFlag()
+                    }
+                }
 
                 // The slot holds its own thumbnail pin: no list row pins this image.
                 function bindThumbnail() {
@@ -1088,6 +1132,7 @@ Item {
                     }
                     pinnedElementId = elementId
                     pinnedImageId = imageId
+                    readPhotoFlag()
                     thumbLoading = true
                     root.libraryModule.SetThumbnailVisible(elementId, imageId, true,
                                                            root.filmstripThumbnailMaxEdge)
@@ -1101,6 +1146,7 @@ Item {
                     }
                     pinnedElementId = 0
                     pinnedImageId = 0
+                    photoFlag = -1
                     thumbUrl = ""
                     thumbLoading = false
                     thumbMissingSource = false
@@ -1135,6 +1181,7 @@ Item {
                     id: outsideListCard
                     anchors.fill: parent
                     fileName: root.openImageFileName
+                    photoFlag: outsideListSlot.photoFlag
                     imageIndex: 0
                     liveThumbUrl: outsideListSlot.thumbUrl
                     liveThumbLoading: outsideListSlot.thumbLoading
@@ -1148,6 +1195,19 @@ Item {
                     saving: root.saving
                     renderBusy: root.renderBusy
                     thumbnailMaxEdge: root.filmstripThumbnailMaxEdge
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: function(mouse) {
+                        const point = mapToItem(null, mouse.x, mouse.y)
+                        root.contextMenuRequested({
+                            elementId: outsideListSlot.pinnedElementId,
+                            imageId: outsideListSlot.pinnedImageId,
+                            fileName: root.openImageFileName
+                        }, point.x, point.y)
+                    }
                 }
             }
 
@@ -1259,6 +1319,7 @@ Item {
                     required property int imageId
                     required property string fileName
                     required property int rating
+                    required property int photoFlag
                     required property bool isEdited
                     required property var editedAt
                     required property string editVersionName
@@ -1305,6 +1366,9 @@ Item {
                                        : qsTr("Unrated")]
                         if (isEdited) {
                             parts.push(qsTr("Edited"))
+                        }
+                        if (photoFlag !== PhotoFlags.unflagged) {
+                            parts.push(PhotoFlags.label(photoFlag))
                         }
                         return parts.join(", ")
                     }
@@ -1369,6 +1433,7 @@ Item {
                         saving: root.saving
                         renderBusy: root.renderBusy
                         displayRating: thumbnailDelegate.displayRating
+                        photoFlag: thumbnailDelegate.photoFlag
                         edited: thumbnailDelegate.isEdited
                         editedAt: thumbnailDelegate.editedAt
                         editVersionName: thumbnailDelegate.editVersionName

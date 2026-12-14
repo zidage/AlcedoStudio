@@ -1,4 +1,5 @@
 import QtQuick
+import "PhotoFlags.js" as PhotoFlags
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -1059,6 +1060,26 @@ ApplicationWindow {
                         && appModules.editorSession.closeInFlight !== true
         suppressWhileEditing: false
         onActivated: appModules.editorSession.PersistCurrentImage()
+    }
+
+    Repeater {
+        model: [
+            { command: "pickPhoto", flag: PhotoFlags.picked, advance: false },
+            { command: "clearPhotoFlag", flag: PhotoFlags.unflagged, advance: false },
+            { command: "markPhotoForDeletion", flag: PhotoFlags.markedForDeletion, advance: false },
+            { command: "pickPhotoAndAdvance", flag: PhotoFlags.picked, advance: true },
+            { command: "clearPhotoFlagAndAdvance", flag: PhotoFlags.unflagged, advance: true },
+            { command: "markPhotoForDeletionAndAdvance",
+              flag: PhotoFlags.markedForDeletion, advance: true }
+        ]
+        delegate: RegisteredShortcut {
+            required property var modelData
+            commandId: root.activeWorkspace + "." + modelData.command
+            activeScope: root.activeShortcutScope
+            commandEnabled: root.backendInteractive && !appDialogs.anyDialogOpened()
+            onActivated: imageActionsController.requestPhotoFlagShortcut(modelData.flag,
+                                                                          modelData.advance)
+        }
     }
 
     // Rating of the open photo (#1321): Clear rating, then Rate 1 to 5 stars. The index of a

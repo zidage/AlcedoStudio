@@ -135,7 +135,7 @@ TEST_F(ProjectMaintenanceStorageTest, MarkAddedAfterReviewRejectsTheWholeRemoval
   ASSERT_TRUE(service_.Scan(*store_));
   const std::vector<sl_element_id_t> ids{3, 2};
   const auto                         removals = service_.Selection(ids);
-  for (const auto* mark : {"color_labels=4", "color_labels=0,delete_mark=true"}) {
+  for (const auto* mark : {"color_labels=4", "color_labels=0,photo_flag=2", "photo_flag=1"}) {
     Execute(std::string("UPDATE Image SET ") + mark + " WHERE id=2");
     const auto images  = Rows("Image");
     const auto entries = Rows("Element");

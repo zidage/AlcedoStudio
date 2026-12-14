@@ -1,12 +1,11 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 
 // Content of the By Custom Label section of the Library Overview (#772): one chip per color
-// label code in code order (0 Red ... 6 Gray), always present, then "Deleted". A chip shows the
+// label code in code order (0 Red ... 6 Gray). A chip shows the
 // color, the user name of the code (Settings > Library > Color Labels), and the photos of the
 // match set with it. A click toggles the filter of that chip (StatsEngine "colorLabel" with the
-// code, or "deleted"). The chips follow the section card rules of DESIGN.md "Library workspace
+// code). The chips follow the section card rules of DESIGN.md "Library workspace
 // chrome" (controlFillColor; the selected chip is the editorListSelectedFillColor well).
 Flow {
     id: root
@@ -17,13 +16,10 @@ Flow {
     property var colors: appTheme.colorLabelColors
     // Photos of the match set with each code, index = code.
     property var counts: appModules.stats.colorLabelCounts
-    property int deletedCount: appModules.stats.deleteMarkCount
     // Code of the active color label filter, or -1.
     property int selectedCode: appModules.stats.statsFilterColorLabel
-    property bool deletedSelected: appModules.stats.statsFilterDeleteMark
 
     signal codeClicked(int code)
-    signal deletedClicked()
 
     spacing: 8
 
@@ -66,8 +62,6 @@ Flow {
         property int count: 0
         property bool selected: false
         property color dotColor: "transparent"
-        property bool showDot: true
-        property bool showTrash: false
         property string countText: ""
         signal clicked()
 
@@ -93,23 +87,11 @@ Flow {
             spacing: 6
 
             Rectangle {
-                visible: chip.showDot
                 anchors.verticalCenter: parent.verticalCenter
                 width: 10
                 height: 10
                 radius: 5
                 color: chip.dotColor
-            }
-
-            ColorImage {
-                visible: chip.showTrash
-                anchors.verticalCenter: parent.verticalCenter
-                width: 12
-                height: 12
-                source: "qrc:/panel_icons/trash.svg"
-                sourceSize.width: 24
-                sourceSize.height: 24
-                color: chip.selected ? appTheme.editorListSelectedInkColor : appTheme.textMutedColor
             }
 
             Label {
@@ -160,14 +142,4 @@ Flow {
         }
     }
 
-    Chip {
-        objectName: "colorLabelChipDeleted"
-        name: qsTr("Deleted")
-        count: root.deletedCount
-        countText: root.compactCount(root.deletedCount)
-        showDot: false
-        showTrash: true
-        selected: root.deletedSelected
-        onClicked: root.deletedClicked()
-    }
 }

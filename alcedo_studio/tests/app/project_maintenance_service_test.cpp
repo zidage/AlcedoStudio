@@ -132,17 +132,19 @@ TEST_F(ProjectMaintenanceServiceTest, RatedUneditedEntryIsProtected) {
   EXPECT_THROW(service_.Selection(std::span(&id, 1)), std::invalid_argument);
 }
 TEST_F(ProjectMaintenanceServiceTest,
-       ColorLabelsAndDeletionMarksProtectDuplicateAndMissingEntries) {
+       ColorLabelsAndPhotoFlagsProtectDuplicateAndMissingEntries) {
   Add(1);
   Add(2);
   Add(3);
+  Add(4);
   Execute(
       "UPDATE Image SET color_labels=1 WHERE id=2;"
-      "UPDATE Image SET delete_mark=true WHERE id=3");
+      "UPDATE Image SET photo_flag=2 WHERE id=3;"
+      "UPDATE Image SET photo_flag=1 WHERE id=4");
   ASSERT_TRUE(service_.Scan(*store_));
   EXPECT_TRUE(Find(1).removable);
   EXPECT_EQ(Find(1).retained_id, 2);
-  for (const sl_element_id_t id : {2U, 3U}) {
+  for (const sl_element_id_t id : {2U, 3U, 4U}) {
     EXPECT_FALSE(Find(id).removable);
     EXPECT_THROW(service_.Selection(std::span(&id, 1)), std::invalid_argument);
   }
@@ -151,6 +153,7 @@ TEST_F(ProjectMaintenanceServiceTest,
   EXPECT_TRUE(Find(1).removable);
   EXPECT_FALSE(Find(2).removable);
   EXPECT_FALSE(Find(3).removable);
+  EXPECT_FALSE(Find(4).removable);
 }
 TEST_F(ProjectMaintenanceServiceTest, RenamedVersionAndMissingSourceRemainProtected) {
   Add(1);
