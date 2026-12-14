@@ -308,6 +308,10 @@ auto SleeveServiceImpl::ListFolderTree() -> std::vector<FolderTreeEntry> {
   return Read<std::vector<FolderTreeEntry>>([](FileSystem& fs) { return fs.ListFolderTree(); });
 }
 
+auto SleeveServiceImpl::DamagedFolderRows() -> std::vector<DamagedFolderRow> {
+  return Read<std::vector<DamagedFolderRow>>([](FileSystem& fs) { return fs.DamagedFolderRows(); });
+}
+
 auto SleeveServiceImpl::CreateFolder(const std::filesystem::path& parent_path,
                                      const file_name_t&           name)
     -> std::pair<std::shared_ptr<SleeveFolder>, SyncResult> {
