@@ -33,6 +33,7 @@ Item {
     // (LibraryMutationOperations::ResolveTargets): the whole selection when it
     // holds the clicked image, otherwise the clicked image alone. Only Discard
     // depends on the origin.
+    property string stackOccurrenceKey: ""
     property string menuOrigin: "library"
     property bool _pendingEditorLibraryListSync: false
     property bool _pendingEditorLibraryListReveal: false
@@ -177,6 +178,11 @@ Item {
         }
         root.pendingDeleteTargets = []
         root.pendingAdjustmentPasteTargets = []
+        root.stackOccurrenceKey = root.menuOrigin === "library"
+            ? String(clickedItem.occurrenceKey || "") : ""
+        if (root.menuOrigin === "library" && appModules.photoStacks) {
+            appModules.photoStacks.PrepareMenu(root.stackOccurrenceKey)
+        }
         root.setFocusedImage(clickedItem)
         const ratingResult = appModules.images.GetImageRating(
             Number(clickedItem.elementId),

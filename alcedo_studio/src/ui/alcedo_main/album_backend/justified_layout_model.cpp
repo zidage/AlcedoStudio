@@ -5,6 +5,7 @@
 
 #include <qqml.h>
 
+#include <QString>
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
@@ -58,20 +59,23 @@ QVariant JustifiedLayoutModel::data(const QModelIndex& index, int role) const {
         return tile->height;
     }
   }
-  auto* model = thumbnailModel();
+  auto* model = sourceModel();
   if (!model) {
     return {};
   }
   if (source_row < 0) {
     // An empty slot: typed values, so that the required properties of its delegate stay valid.
+    if (role == LibraryDisplayModel::OccurrenceKey) {
+      return QString{};
+    }
     static const AlbumItem kEmptyItem{};
-    return model->roleValue(kEmptyItem, role);
+    return AlbumThumbnailModel::roleValue(kEmptyItem, role);
   }
   return model->data(model->index(source_row, 0), role);
 }
 
 QHash<int, QByteArray> JustifiedLayoutModel::roleNames() const {
-  auto names = AlbumThumbnailModel::RoleNameTable();
+  auto names = source_ ? source_->roleNames() : AlbumThumbnailModel::RoleNameTable();
   names.insert(PhotoIndex, "photoIndex");
   names.insert(TileX, "tileX");
   names.insert(TileY, "tileY");
@@ -80,10 +84,10 @@ QHash<int, QByteArray> JustifiedLayoutModel::roleNames() const {
   return names;
 }
 
-auto JustifiedLayoutModel::thumbnailModel() const -> AlbumThumbnailModel* { return source_.data(); }
+auto JustifiedLayoutModel::sourceModel() const -> QAbstractListModel* { return source_.data(); }
 
 void JustifiedLayoutModel::setSource(QObject* source) {
-  auto* model = qobject_cast<AlbumThumbnailModel*>(source);
+  auto* model = qobject_cast<QAbstractListModel*>(source);
   if (model == source_.data()) {
     return;
   }
@@ -104,14 +108,15 @@ void JustifiedLayoutModel::setSource(QObject* source) {
                 &JustifiedLayoutModel::OnSourceRowsRemoved),
         connect(model, &QAbstractItemModel::dataChanged, this,
                 &JustifiedLayoutModel::OnSourceDataChanged),
-        connect(model, &AlbumThumbnailModel::totalCountChanged, this,
-                [this]() {
-                  ++tiles_revision_;
-                  emit tilesChanged();
-                }),
     };
   }
-  layout_.Reset(model ? AspectRatios(0, model->count() - 1) : std::vector<double>{});
+  if (auto* photos = qobject_cast<AlbumThumbnailModel*>(model))
+    source_connections_.push_back(
+        connect(photos, &AlbumThumbnailModel::totalCountChanged, this, [this] {
+          ++tiles_revision_;
+          emit tilesChanged();
+        }));
+  layout_.Reset(model ? AspectRatios(0, SourceCount() - 1) : std::vector<double>{});
   PlaceWindowInOrder();
   endResetModel();
   ++tiles_revision_;
@@ -120,12 +125,18 @@ void JustifiedLayoutModel::setSource(QObject* source) {
   emit windowChanged();
 }
 
+int JustifiedLayoutModel::SourceCount() const {
+  if (const auto* display = qobject_cast<LibraryDisplayModel*>(source_.data()))
+    return static_cast<int>(display->LoadedEnd());
+  return source_ ? source_->rowCount() : 0;
+}
+
 auto JustifiedLayoutModel::AspectRatioAt(int source_row) const -> double {
-  auto* model = thumbnailModel();
-  if (!model || source_row < 0 || source_row >= model->count()) {
+  auto* model = sourceModel();
+  if (!model || source_row < 0 || source_row >= SourceCount()) {
     return 0.0;
   }
-  return model->items()[static_cast<size_t>(source_row)].aspect_ratio;
+  return model->data(model->index(source_row), AlbumThumbnailModel::AspectRatio).toDouble();
 }
 
 auto JustifiedLayoutModel::AspectRatios(int first, int last) const -> std::vector<double> {
@@ -236,11 +247,12 @@ void JustifiedLayoutModel::setOverscan(qreal value) {
 }
 
 auto JustifiedLayoutModel::contentHeight() const -> qreal {
-  auto* model = thumbnailModel();
+  auto* model = sourceModel();
   if (!model) {
     return 0.0;
   }
-  return layout_.EstimatedHeight(std::max(model->count(), static_cast<int>(model->totalCount())));
+  return layout_.EstimatedHeight(
+      std::max(model->rowCount(), model->property("totalCount").toInt()));
 }
 
 auto JustifiedLayoutModel::WantedWindow() const -> JustifiedRowLayout::IndexRange {
@@ -290,8 +302,9 @@ void JustifiedLayoutModel::UpdateWindow(WindowChange change) {
   // A photo that leaves (or whose slot is removed) empties its slot; a photo that stays keeps it.
   std::vector<char> photo_changed(static_cast<size_t>(old_slots), 0);
   std::vector<int>  next_window_slot(static_cast<size_t>(new_count), -1);
-  for (int photo = old_first; photo < old_first + old_count; ++photo) {
-    const int slot = window_slot_[static_cast<size_t>(photo - old_first)];
+  for (int slot = 0; slot < old_slots; ++slot) {
+    const int photo = slot_photo_[static_cast<size_t>(slot)];
+    if (photo < 0) continue;
     if (in_new_window(photo) && slot < kept_slots) {
       next_window_slot[static_cast<size_t>(photo - new_first)] = slot;
     } else {
@@ -348,7 +361,7 @@ void JustifiedLayoutModel::UpdateWindow(WindowChange change) {
   const auto notify_of = [&](int slot) {
     const bool has_photo = slot_photo_[static_cast<size_t>(slot)] >= 0;
     if (photo_changed[static_cast<size_t>(slot)] != 0 ||
-        (change == WindowChange::kPhotos && has_photo)) {
+        change == WindowChange::kPhotos) {
       return Notify::kAll;
     }
     return change == WindowChange::kTiles && has_photo ? Notify::kTiles : Notify::kNone;
@@ -372,8 +385,8 @@ void JustifiedLayoutModel::UpdateWindow(WindowChange change) {
 }
 
 void JustifiedLayoutModel::OnSourceReset() {
-  auto* model = thumbnailModel();
-  layout_.Reset(model ? AspectRatios(0, model->count() - 1) : std::vector<double>{});
+  auto* model = sourceModel();
+  layout_.Reset(model ? AspectRatios(0, SourceCount() - 1) : std::vector<double>{});
   // A reset installs another result (a filter, a search, a collection), which shows from its
   // first photo. The old viewport can lie below the end of a shorter result, where the window
   // has no photo.
@@ -394,7 +407,15 @@ void JustifiedLayoutModel::OnSourceRowsInserted(const QModelIndex& parent, int f
   if (parent.isValid() || last < first) {
     return;
   }
-  layout_.Insert(first, AspectRatios(first, last));
+  const int count = last - first + 1;
+  for (auto& photo : slot_photo_) {
+    if (photo >= first) photo += count;
+  }
+  if (qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+  } else {
+    layout_.Insert(first, AspectRatios(first, last));
+  }
   UpdateWindow(WindowChange::kPhotos);
 }
 
@@ -402,7 +423,15 @@ void JustifiedLayoutModel::OnSourceRowsRemoved(const QModelIndex& parent, int fi
   if (parent.isValid() || last < first) {
     return;
   }
-  layout_.Remove(first, last - first + 1);
+  const int count = last - first + 1;
+  for (auto& photo : slot_photo_) {
+    if (photo >= first) photo = photo <= last ? -1 : photo - count;
+  }
+  if (qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+  } else {
+    layout_.Remove(first, count);
+  }
   UpdateWindow(WindowChange::kPhotos);
 }
 
@@ -412,11 +441,27 @@ void JustifiedLayoutModel::OnSourceDataChanged(const QModelIndex& top_left,
   if (!top_left.isValid() || !bottom_right.isValid()) {
     return;
   }
+  if (roles.isEmpty() && qobject_cast<LibraryDisplayModel*>(source_.data())) {
+    // A page publication can replace or evict many aspect ratios at once. Reflow them together.
+    layout_.Reset(AspectRatios(0, SourceCount() - 1));
+    UpdateWindow(WindowChange::kPhotos);
+    return;
+  }
   const int first         = top_left.row();
   const int last          = bottom_right.row();
   bool      tiles_changed = false;
+  // Display pages change within a model whose row count already includes unloaded rows.
+  // Grow only the scalar geometry buffer when its loaded extent advances.
+  const int loaded        = SourceCount();
+  if (loaded > layout_.ItemCount()) {
+    layout_.Append(AspectRatios(layout_.ItemCount(), loaded - 1));
+    tiles_changed = true;
+  } else if (loaded < layout_.ItemCount()) {
+    layout_.Remove(loaded, layout_.ItemCount() - loaded);
+    tiles_changed = true;
+  }
   if (roles.isEmpty() || roles.contains(AlbumThumbnailModel::AspectRatio)) {
-    for (int row = first; row <= last; ++row) {
+    for (int row = first; row <= std::min(last, loaded - 1); ++row) {
       tiles_changed = layout_.SetAspectRatio(row, AspectRatioAt(row)) || tiles_changed;
     }
   }

@@ -131,12 +131,36 @@ struct AlbumQueryRow {
   std::string            edit_version_name_{};
 };
 
+/// Minimal display-page values, owned by their result or the GUI display model. Actual File
+/// ID and stable identity differ for representatives. No photo metadata or member list is kept.
+/// These values are read results, never editable copies of persisted stack organization.
+struct AlbumDisplayItem {
+  AlbumDisplayIdentity identity;
+  sl_element_id_t      file_id                                           = 0;
+  sl_element_id_t      saved_cover_file_id                               = 0;
+  int64_t              stack_total                                       = 1;
+  int64_t              query_match_count                                 = 1;
+  int64_t              fragment_match_count                              = 1;
+  bool                 temporary_cover                                   = false;
+  bool                 expanded                                          = false;
+  int64_t fragment_position = 1;  ///< One-based displayed cover first, then saved order.
+  auto                 operator==(const AlbumDisplayItem&) const -> bool = default;
+};
+
+/// One bounded display result. Move its item into the display owner and its photo values
+/// into the thumbnail owner; neither owner retains a second copy of the other's data.
+struct AlbumDisplayRow : AlbumDisplayItem {
+  AlbumQueryRow photo;
+};
+
 /// One group of an album query: its key, its photo count, and the position of its first
 /// occurrence in the ordered occurrence stream. It does not hold the photos.
 struct AlbumGroupDescriptor {
   AlbumGroupKey key_{};
   int64_t       photo_count_      = 0;
   int64_t       first_occurrence_ = 0;
+  int64_t       display_count     = 0;
+  int64_t       first_display     = 0;
 };
 
 /// Parts of one album query read. A read without groups and statistics is a scroll page.
@@ -151,10 +175,17 @@ struct AlbumQueryRead {
   /// Read the unique file ids of the result in ascending id order (AlbumQueryResult::
   /// match_file_ids_), in the same transaction as the counts and the groups.
   bool    read_match_file_ids_      = false;
+  /// Read the complete minimal display stream for retained-page relocation, without metadata.
+  bool                               read_display_items        = false;
+  AlbumReadMode mode                      = AlbumReadMode::kPhotos;
+  /// Display offsets never use the raw occurrence offset. limit_ bounds either page mode.
+  int64_t       display_offset            = 0;
+  /// Immutable request values, captured with the query; no member metadata or owner state.
+  std::vector<AlbumStackFragmentKey> expanded_fragments;
 };
 
 /// Result of ElementStore::ReadAlbumQuery: counts, the requested groups and statistics, and one
-/// bounded page of the ordered occurrence stream.
+/// bounded photo-occurrence or display-item page, selected by the request mode.
 struct AlbumQueryResult {
   /// Matching unique files. The occurrence count can be larger in the label group.
   int64_t                           unique_file_count_ = 0;
@@ -170,12 +201,25 @@ struct AlbumQueryResult {
   /// Unique file ids of the result in ascending id order, for a membership test with
   /// std::binary_search. Empty unless AlbumQueryRead::read_match_file_ids_.
   std::vector<sl_element_id_t>      match_file_ids_{};
+  int64_t                           display_count = 0;
+  int64_t                           first_display = 0;
+  std::vector<AlbumDisplayRow>      display_rows;
+  /// Empty unless read_display_items; independent algorithm output, never a second GUI cache.
+  std::vector<AlbumDisplayItem>     display_items;
 };
 
 /// Position of one file's occurrence in the ordered occurrence stream.
 struct AlbumFilePosition {
   int64_t       occurrence_index_ = 0;
   AlbumGroupKey group_key_{};
+};
+
+/// A display location, distinct from a raw occurrence or a layout's visual row. A matching
+/// collapsed member points to its representative; a nonmatching File has no location.
+struct AlbumDisplayPosition {
+  int64_t              display_index = 0;
+  AlbumDisplayIdentity identity;
+  bool                 hidden_by_collapse = false;
 };
 
 /// Whole-project counts that the welcome surface shows for a loaded project. A query result
@@ -255,6 +299,10 @@ class ElementStore {
  public:
   explicit ElementStore(Database& database);
 
+  /// Restore the committed fields and file binding on an existing identity. The caller holds
+  /// the FileSystem lock. Returns false if the element has no stored row. Propagates SQL errors.
+  auto RestoreElement(SleeveElement& element) -> bool;
+
   void AddElement(const std::shared_ptr<SleeveElement>& element);
   // Bulk-insert a batch of elements (and their file/folder-content child
   // rows) in a single transaction. Import sync should prefer this over the per-row
@@ -266,8 +314,11 @@ class ElementStore {
   void RemoveFolderContent(sl_element_id_t folder_id, sl_element_id_t content_id);
   auto GetFolderContent(const sl_element_id_t folder_id) -> std::vector<sl_element_id_t>;
 
+  /// Removes only the Element row. Full file removal uses the overload below.
   void RemoveElement(const sl_element_id_t id);
+  /// Full removal on one transaction, including File bindings, folder links, and stack repair.
   void RemoveElement(const std::shared_ptr<SleeveElement> element);
+  /// Full batch removal and stack repair in the same transaction.
   void RemoveElements(std::span<const std::shared_ptr<SleeveElement>> elements);
   /// Remove file elements and their dependent rows in the caller's transaction.
   static void RemoveFilesInTransaction(duckorm::Connection&             conn,
@@ -374,7 +425,7 @@ class ElementStore {
   /**
    * @brief Read the matching files of a scope with the presentation @p options: counts, the
    *        groups and the Inspector statistics when @p read asks for them, and one bounded
-   *        page of the ordered occurrence stream.
+   *        page of photo occurrences or stack display items, selected by read.mode.
    *
    * @details The filter is evaluated once into a temporary match set inside one read
    * transaction; every count, group, statistic, and row of the call comes from that set. The
@@ -424,6 +475,43 @@ class ElementStore {
       const AlbumScope& scope, const std::optional<duckorm::SqlFragment>& extra_filter,
       const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
       int64_t occurrence_begin, int64_t occurrence_end,
+      const std::optional<SemanticQueryEmbedding>& semantic_relevance = std::nullopt) const
+      -> std::vector<sl_element_id_t>;
+
+  /// Display position in the same stream as a display page. A preferred typed group wins
+  /// when present, otherwise use the first occurrence. A collapsed matching member returns
+  /// its representative with hidden_by_collapse; a nonmatching File returns nullopt.
+  /// Worker-safe, read-only, and throws like ReadAlbumQuery, including invalid fragment keys.
+  auto ReadAlbumDisplayPosition(
+      const AlbumScope& scope, const std::optional<duckorm::SqlFragment>& extra_filter,
+      const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+      std::span<const AlbumStackFragmentKey> expanded_fragments, sl_element_id_t file_id,
+      const std::optional<AlbumGroupKey>&          preferred_group,
+      const std::optional<SemanticQueryEmbedding>& semantic_relevance = std::nullopt) const
+      -> std::optional<AlbumDisplayPosition>;
+  /// Unique represented Files in [display_begin, display_end), in first-use order. Hidden
+  /// members are excluded; the raw ID API still selects all matches. Reads no metadata.
+  /// Worker-safe; throws like ReadAlbumQuery and rejects negative or reversed bounds.
+  auto ReadAlbumDisplayFileIds(
+      const AlbumScope& scope, const std::optional<duckorm::SqlFragment>& extra_filter,
+      const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+      std::span<const AlbumStackFragmentKey> expanded_fragments, int64_t display_begin,
+      int64_t                                      display_end,
+      const std::optional<SemanticQueryEmbedding>& semantic_relevance = std::nullopt) const
+      -> std::vector<sl_element_id_t>;
+  /// Read typed keys of every matching stack fragment, without photo metadata. Worker-safe.
+  auto ReadAlbumStackFragmentKeys(
+      const AlbumScope& scope, const std::optional<duckorm::SqlFragment>& filter,
+      const AlbumQueryOptions& options, const std::string& model,
+      const std::optional<SemanticQueryEmbedding>& relevance = std::nullopt) const
+      -> std::vector<AlbumStackFragmentKey>;
+  /// Every matching File in the exact scoped fragment, including unloaded members. Cover
+  /// first, then saved order. An absent valid key returns empty. Reads no metadata or writes.
+  /// Worker-safe; invalid scope/group/type throws invalid_argument; SQL failure throws.
+  auto ReadAlbumMatchingFragmentIds(
+      const AlbumScope& scope, const std::optional<duckorm::SqlFragment>& extra_filter,
+      const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+      const AlbumStackFragmentKey&                 fragment,
       const std::optional<SemanticQueryEmbedding>& semantic_relevance = std::nullopt) const
       -> std::vector<sl_element_id_t>;
 

@@ -37,6 +37,11 @@ Item {
     Connections {
         target: appModules.project
         ignoreUnknownSignals: true
+        function onStackSaveStateChanged() {
+            if (root.host && appModules.project.hasUnsavedStackChanges) {
+                root.host.showSnackbar(qsTr("Stack changed, but project save failed: %1").arg(appModules.project.stackSaveError))
+            }
+        }
         function onProjectChanged() {
             if (root.host) {
                 root.host.updateWelcomeDialogVisibility()
@@ -76,9 +81,7 @@ Item {
         target: appModules.folders
         ignoreUnknownSignals: true
         function onFolderSelectionChanged() {
-            if (root.selectionState) {
-                root.selectionState.clearSelectedImages()
-            }
+            // The C++ selection owner intersects with the newly accepted matching result.
             if (root.host) {
                 root.host.pendingDeleteTargets = []
                 root.host.pendingRatingTarget = ({})

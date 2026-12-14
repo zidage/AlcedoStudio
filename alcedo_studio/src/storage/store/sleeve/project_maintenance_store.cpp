@@ -15,6 +15,7 @@
 #include "storage/store/image/image_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
 #include "storage/store/sleeve/element_store.hpp"
+#include "storage/store/sleeve/photo_stack_store.hpp"
 
 namespace alcedo {
 namespace {
@@ -283,7 +284,10 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
   auto        guard = database_.GetConnectionGuard();
   auto        lock  = guard.Lock();
   std::string ids = "-1", images = "-1", retained = "-1";
+  std::vector<sl_element_id_t> file_ids;
+  file_ids.reserve(removals.size());
   for (const auto& item : removals) {
+    file_ids.push_back(item.entry_id);
     ids += "," + std::to_string(item.entry_id);
     if (item.retained_id) retained += "," + std::to_string(*item.retained_id);
   }
@@ -323,14 +327,18 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
              table == "SourceFile" || table == "SourceFileChanged") {
       query += " WHERE element_id NOT IN (" + ids + ")";
     }
-    result[table] =
-        duckorm::select_string(
-            guard.conn_,
-            duckorm::expr::raw(
-                "SELECT sha256(coalesce(string_agg(digest, '' ORDER BY digest), '')) FROM "
-                "(SELECT sha256(to_json(t)::VARCHAR) AS digest FROM (" +
-                query + ") t) hashes"))
-            .value();
+    auto rows = duckorm::expr::raw(std::move(query));
+    if (before_removal) {
+      if (auto expected = PhotoStackStore::ExpectedRowsAfterFileRemoval(table, file_ids)) {
+        rows = std::move(*expected);
+      }
+    }
+    auto digest = duckorm::expr::raw(
+        "SELECT sha256(coalesce(string_agg(digest, '' ORDER BY digest), '')) FROM "
+        "(SELECT sha256(to_json(t)::VARCHAR) AS digest FROM (");
+    digest.append(std::move(rows));
+    digest.append(duckorm::expr::raw(") t) hashes"));
+    result[table] = duckorm::select_string(guard.conn_, digest).value();
   }
   return result;
 }
