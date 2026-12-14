@@ -1299,6 +1299,10 @@
         <translation>无法打开项目文件</translation>
     </message>
     <message>
+        <source>Damaged project data was skipped when the project opened</source>
+        <translation>打开项目时已跳过损坏的项目数据</translation>
+    </message>
+    <message>
         <source>The package list cannot be checked</source>
         <translation>无法检查包列表</translation>
     </message>

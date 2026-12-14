@@ -438,7 +438,6 @@ TEST_F(PhotoStackStoreTest, DamagedMemberBindingIsReportedBeforeAnyAffectedStack
   const auto rows = StackRows();
   EXPECT_THROW(Stacks().ReadMemberIds(stack), std::runtime_error);
   EXPECT_THROW(Stacks().AddMembers(stack, Files({3})), std::runtime_error);
-  EXPECT_THROW(Stacks().CreateStack(Files({0, 3}), files[3]), std::runtime_error);
   EXPECT_EQ(StackRows(), rows);
   EXPECT_FALSE(test::FindStorageInvariantViolations(*project->GetStorage()).empty());
   Execute(std::format("INSERT INTO FileImage VALUES ({}, {})", files[1], image));
@@ -454,6 +453,42 @@ TEST_F(PhotoStackStoreTest, DamagedMemberBindingIsReportedBeforeAnyAffectedStack
   }));
   Execute(std::format("DELETE FROM FileImage WHERE file_id = {} AND image_id = {}", files[1],
                       missing_image));
+}
+
+TEST_F(PhotoStackStoreTest, MembersOfADamagedStackAreOrdinaryPhotosForOtherCommands) {
+  const auto damaged = Create({0, 1, 2, 3}, 0);
+  const auto valid   = Create({4, 5}, 4);
+  const auto damage  = [&] {
+    Execute(std::format("UPDATE PhotoStack SET cover_file_id = {} WHERE stack_id = '{}'",
+                         files[7], damaged));
+  };
+  damage();
+  ASSERT_EQ(project->GetStorage()->GetPhotoStackStore().FindDamagedStacks(),
+            (std::vector<DamagedPhotoStack>{{damaged, "the cover is not a member"}}));
+  const auto options = Stacks().ReadActionOptions(Files({0, 1}), {}, files[0]);
+  EXPECT_TRUE(options.group);
+  EXPECT_FALSE(options.remove);
+  EXPECT_FALSE(Stacks().MoveMember(files[1], PhotoStackMove::kEarlier).Changed());
+  // A command on the damaged stack itself reports the cause.
+  EXPECT_THROW(Stacks().ReadActionOptions(Files({0}), damaged, files[0]), std::runtime_error);
+  EXPECT_THROW(Stacks().UngroupStack(damaged), std::runtime_error);
+
+  // A File that joins another stack leaves the damaged stack, which is repaired by the same
+  // rule as a valid source: the first remaining member becomes the cover.
+  const auto added = Stacks().AddMembers(valid, Files({0}));
+  EXPECT_EQ(added.changed_stack_ids, (std::vector<std::string>{valid, damaged}));
+  EXPECT_EQ(Stacks().ReadMemberIds(valid), Files({4, 5, 0}));
+  EXPECT_EQ(Stacks().ReadMemberIds(damaged), Files({1, 2, 3}));
+  EXPECT_EQ(Cover(damaged), files[1]);
+
+  // Two of three members form a new stack; the damaged stack keeps one and dissolves.
+  damage();
+  const auto created = Stacks().CreateStack(Files({1, 2}), files[2]);
+  ASSERT_TRUE(created.Changed());
+  EXPECT_EQ(Stacks().ReadMemberIds(created.stack_id), Files({2, 1}));
+  EXPECT_THROW(Stacks().ReadMemberIds(damaged), std::invalid_argument);
+  EXPECT_TRUE(project->GetStorage()->GetPhotoStackStore().FindDamagedStacks().empty());
+  test::ExpectStorageInvariants(*project->GetStorage());
 }
 
 TEST_F(PhotoStackStoreTest, StackSchemaRejectsDuplicateMembershipAndInvalidPositions) {

@@ -546,7 +546,14 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
 
   storage_ = std::make_shared<Storage>(db_path_);
 
-  storage_->GetPhotoStackStore().ValidateAll();
+  // #1535: a damaged photo stack does not stop the open. Library reads show its members as
+  // ordinary photos; ProjectModule reports the stacks in the project_rows_skipped record.
+  damaged_photo_stacks_ = storage_->GetPhotoStackStore().FindDamagedStacks();
+  for (const auto& stack : damaged_photo_stacks_) {
+    qCWarning(diag::projectLog).noquote()
+        << QStringLiteral("project.open.photo_stack_skipped stack=%1 cause=%2")
+               .arg(QString::fromStdString(stack.stack_id), QString::fromStdString(stack.cause));
+  }
 
   // #1015: the metadata start ids are the values of the last save. A database that was written
   // after that save (a mount scan, then an exit without a save) holds larger ids. Each generator

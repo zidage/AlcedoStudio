@@ -15,10 +15,13 @@
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
+#include <string>
 #include <utility>
 
 #include "app/project_package_backend.hpp"
 #include "app/project_package_service.hpp"
+#include "app/project_service.hpp"
+#include "app/sleeve_service.hpp"
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
@@ -677,6 +680,31 @@ void ProjectModule::HandleProjectOpened() {
   if (lifecycle_hooks_.project_opened) {
     lifecycle_hooks_.project_opened();
   }
+}
+
+void ProjectModule::ReportDamagedRowsOfOpenedProject() {
+  const auto project = handler_.project();
+  if (error_records_ == nullptr || !project || !project->GetSleeveService()) {
+    return;
+  }
+  std::string detail;
+  const auto  add_line = [&detail](const std::string& line) {
+    if (!detail.empty()) {
+      detail += '\n';
+    }
+    detail += line;
+  };
+  for (const auto& row : project->GetSleeveService()->DamagedFolderRows()) {
+    add_line("Folder " + std::to_string(row.folder_id) + ": " + row.cause);
+  }
+  // #1535: the members of a damaged stack stay in the library as ordinary photos.
+  for (const auto& stack : project->DamagedPhotoStacksAtOpen()) {
+    add_line("Photo stack " + stack.stack_id + ": " + stack.cause);
+  }
+  if (detail.empty()) {
+    return;
+  }
+  error_records_->Report(MakeErrorRecord(ErrorCategory::ProjectRowsSkipped, std::move(detail)));
 }
 
 void ProjectModule::ClearProjectUiState() {

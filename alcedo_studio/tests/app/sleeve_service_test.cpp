@@ -2211,6 +2211,129 @@ TEST_F(SleeveServiceTests, FolderEdgeCycleIsSkippedWithWarning) {
 }
 
 namespace {
+/// One kind of damage of a stored folder row (#1526): the SET clause and a part of the error.
+struct DamagedFolderRowCase {
+  const char* name;
+  const char* assignment;
+  const char* cause;
+};
+
+class SleeveServiceDamagedFolderRowTests
+    : public SleeveServiceTests,
+      public ::testing::WithParamInterface<DamagedFolderRowCase> {};
+}  // namespace
+
+// #1526: a folder row that does not decode is skipped at the open with one warning and one
+// DamagedFolderRows entry that name its id. The project opens: the other folders, the folder
+// links of a photo, and the library root load, and a new folder can be created and stored.
+TEST_P(SleeveServiceDamagedFolderRowTests, DamagedFolderRowIsSkippedAndTheProjectOpens) {
+  sl_element_id_t kept_id    = 0;
+  sl_element_id_t damaged_id = 0;
+  sl_element_id_t file_id    = 0;
+  {
+    ProjectService project(db_path_, meta_path_);
+    auto           service = project.GetSleeveService();
+    kept_id                = service->CreateFolder(L"/", L"Kept").first->element_id_;
+    damaged_id             = service->CreateFolder(L"/", L"Damaged").first->element_id_;
+    ASSERT_NE(service->CreateFolder(L"/Damaged", L"Inner").first, nullptr);
+    file_id = service->CreateFileInLibrary(L"Photo.arw").first->element_id_;
+    ASSERT_TRUE(service->LinkFileToFolder(file_id, kept_id).success_);
+    ASSERT_TRUE(service->LinkFileToFolder(file_id, damaged_id).success_);
+    project.SaveProject(meta_path_);
+    ExecuteOnProjectDatabase(project, std::string("UPDATE Element SET ") + GetParam().assignment +
+                                          " WHERE id = " + std::to_string(damaged_id));
+  }
+
+  WarningCapture warnings;
+  ProjectService reopened(db_path_, meta_path_);
+  auto           service = reopened.GetSleeveService();
+
+  const auto     damaged = service->DamagedFolderRows();
+  ASSERT_EQ(damaged.size(), 1u);
+  EXPECT_EQ(damaged.front().folder_id, damaged_id);
+  EXPECT_NE(damaged.front().cause.find(GetParam().cause), std::string::npos)
+      << damaged.front().cause;
+  EXPECT_NE(damaged.front().cause.find(std::to_string(damaged_id)), std::string::npos)
+      << damaged.front().cause;
+  const auto damaged_warnings = warnings.Containing("is damaged");
+  ASSERT_EQ(damaged_warnings.size(), 1u);
+  EXPECT_NE(damaged_warnings.front().find(std::to_string(damaged_id)), std::string::npos)
+      << damaged_warnings.front();
+
+  // The damaged folder and the folders below it are not in the tree; the other folder is.
+  EXPECT_EQ(TreePaths(reopened.GetAlbumBrowseService()->ListFolderTree()),
+            (std::vector<std::wstring>{L"/Kept"}));
+  EXPECT_THROW((void)service->ResolveFolder(L"/Damaged"), std::runtime_error);
+  EXPECT_EQ(service->ResolveFolder(L"/Kept")->element_id_, kept_id);
+
+  // The photo keeps its library root link and its link in the other folder.
+  const auto root_ids = service->Read<std::vector<sl_element_id_t>>(
+      [](FileSystem& fs) { return fs.ListFolderContent(0); });
+  EXPECT_TRUE(ContainsId(root_ids, file_id));
+  EXPECT_EQ(FileIdNamed(*service, L"/Kept", L"Photo.arw"), file_id);
+
+  const auto created = service->CreateFolder(L"/", L"New");
+  ASSERT_NE(created.first, nullptr);
+  EXPECT_TRUE(created.second.success_) << created.second.message_;
+  EXPECT_EQ(TreePaths(reopened.GetAlbumBrowseService()->ListFolderTree()),
+            (std::vector<std::wstring>{L"/Kept", L"/New"}));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DamagedFolderRows, SleeveServiceDamagedFolderRowTests,
+    ::testing::Values(DamagedFolderRowCase{"NullName", "element_name = NULL", "has no stored name"},
+                      DamagedFolderRowCase{"NegativeMountId", "mount_id = -1",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"MountIdAboveRange", "mount_id = 4294967296",
+                                           "is not a valid mount id"}),
+    [](const ::testing::TestParamInfo<DamagedFolderRowCase>& info) {
+      return std::string(info.param.name);
+    });
+
+namespace {
+class SleeveServiceDamagedRootRowTests
+    : public SleeveServiceTests,
+      public ::testing::WithParamInterface<DamagedFolderRowCase> {};
+}  // namespace
+
+// #1526, #1527: every photo has its link in the library root, so a root row that does not read
+// stops the open with its error; the open does not replace it with a new, empty root. The failed
+// open writes no new root row, so a second open stops with the same error.
+TEST_P(SleeveServiceDamagedRootRowTests, DamagedRootRowStopsTheOpenWithItsError) {
+  {
+    ProjectService project(db_path_, meta_path_);
+    auto           service = project.GetSleeveService();
+    ASSERT_NE(service->CreateFileInLibrary(L"Photo.arw").first, nullptr);
+    project.SaveProject(meta_path_);
+    ExecuteOnProjectDatabase(project, std::string("UPDATE Element SET ") + GetParam().assignment +
+                                          " WHERE id = 0");
+  }
+
+  for (int attempt = 1; attempt <= 2; ++attempt) {
+    try {
+      ProjectService reopened(db_path_, meta_path_);
+      ADD_FAILURE() << "open " << attempt << ": a project with a damaged root row opened";
+    } catch (const std::runtime_error& e) {
+      const std::string message = e.what();
+      EXPECT_NE(message.find("library root"), std::string::npos) << attempt << ": " << message;
+      EXPECT_NE(message.find(GetParam().cause), std::string::npos) << attempt << ": " << message;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DamagedRootRows, SleeveServiceDamagedRootRowTests,
+    ::testing::Values(DamagedFolderRowCase{"NullName", "element_name = NULL", "has no stored name"},
+                      DamagedFolderRowCase{"NegativeMountId", "mount_id = -1",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"MountIdAboveRange", "mount_id = 4294967296",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"FileType", "type = 0", "is not a folder"}),
+    [](const ::testing::TestParamInfo<DamagedFolderRowCase>& info) {
+      return std::string(info.param.name);
+    });
+
+namespace {
 /// The file ids of the folder @p folder_id (FileSystem::ListFileIds) under the read lock.
 auto FolderFileIds(SleeveServiceImpl& service, sl_element_id_t folder_id)
     -> std::vector<sl_element_id_t> {

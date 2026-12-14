@@ -402,17 +402,22 @@ TEST_F(AlbumStackPagingTest, SemanticDisplayReadsUseOneKeptSetAndRunOnTheCalling
   EXPECT_NE(worker, std::this_thread::get_id());
 }
 
-TEST_F(AlbumStackPagingTest, FailedDisplayReadsLeaveRowsUnchangedAndNextReadUsable) {
+TEST_F(AlbumStackPagingTest, DamagedStackReadsShowItsMembersAsOrdinaryPhotosWithoutWrites) {
   auto       browse = project->GetAlbumBrowseService();
   const auto key    = Page({}, {}, scope).display_rows[0].identity.fragment;
   Execute(std::format("UPDATE PhotoStack SET cover_file_id = {} WHERE stack_id = '{}'", files[5],
                       stack));
   const auto before = OrganizationRows();
-  EXPECT_THROW((void)Position({}, {}, files[2], scope), std::runtime_error);
-  EXPECT_THROW((void)browse->ReadAlbumDisplayFileIds(scope, {}, {}, model, {}, 0, 1000),
-               std::runtime_error);
-  EXPECT_THROW((void)browse->ReadAlbumMatchingFragmentIds(scope, {}, {}, model, key),
-               std::runtime_error);
+  // #1535: the damaged stack takes no part in the display; each member is an ordinary photo.
+  auto       shown  = DisplayIds(Page({}, {}, scope));
+  std::sort(shown.begin(), shown.end());
+  EXPECT_EQ(shown, Files({0, 1, 2, 3}));
+  const auto position = Position({}, {}, files[2], scope);
+  ASSERT_TRUE(position);
+  EXPECT_EQ(position->identity.kind, AlbumDisplayKind::kPhoto);
+  EXPECT_FALSE(position->hidden_by_collapse);
+  EXPECT_EQ(browse->ReadAlbumDisplayFileIds(scope, {}, {}, model, {}, 0, 1000).size(), 4);
+  EXPECT_TRUE(browse->ReadAlbumMatchingFragmentIds(scope, {}, {}, model, key).empty());
   EXPECT_EQ(OrganizationRows(), before);
   Execute(std::format("UPDATE PhotoStack SET cover_file_id = {} WHERE stack_id = '{}'", files[0],
                       stack));
@@ -485,7 +490,7 @@ TEST_F(AlbumStackPagingTest,
   Execute("INSERT INTO PhotoStackMember (file_id, stack_id, member_order) WITH ordered AS (" +
           remaining +
           ") SELECT id, printf('00000000-0000-4000-8000-%012d', (n//2)::BIGINT), n%2 FROM ordered");
-  project->GetStorage()->GetPhotoStackStore().ValidateAll();
+  EXPECT_TRUE(project->GetStorage()->GetPhotoStackStore().FindDamagedStacks().empty());
   const auto browse  = project->GetAlbumBrowseService();
   const auto measure = [&](const char* name, auto operation) {
     std::vector<double> times;

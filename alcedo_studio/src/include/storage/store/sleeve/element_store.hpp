@@ -347,7 +347,14 @@ class ElementStore {
                                      std::span<const std::shared_ptr<SleeveElement>> inserts,
                                      std::span<const std::shared_ptr<SleeveElement>> updates,
                                      std::span<const std::shared_ptr<SleeveElement>> deletes);
+  /// The element of the row @p id, as FindElementById loads it.
+  /// @throws std::runtime_error when no row has the id, and the error of FindElementById.
   auto GetElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement>;
+  /// The element of the row @p id (SYNCED; a file gets its image binding), or null when no row
+  /// has the id.
+  /// @throws std::runtime_error from ElementMapper::FromParams when the row does not decode, and
+  ///         with the DuckDB message when the statement fails.
+  auto        FindElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement>;
   // Every element that FolderContent lists under @p folder_id, loaded as GetElementById loads
   // one element (SYNCED, file image binding read), with two queries for the whole folder.
   // Order is unspecified.

@@ -838,9 +838,22 @@ void ElementStore::RemoveFolderContent(sl_element_id_t folder_id, sl_element_id_
  * @return std::shared_ptr<SleeveElement>
  */
 auto ElementStore::GetElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement> {
+  auto result = FindElementById(id);
+  if (!result) {
+    throw std::runtime_error(
+        std::format("ElementMapper: No element with id {} is stored in DB", id));
+  }
+  return result;
+}
+
+auto ElementStore::FindElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement> {
   auto guard   = database_.GetConnectionGuard();
   auto db_lock = guard.Lock();
-  auto result  = ElementMapper(guard.conn_).GetElementById(id);
+  auto row     = ElementMapper(guard.conn_).GetById(id);
+  if (!row.has_value()) {
+    return nullptr;
+  }
+  auto result = ElementMapper::FromParams(std::move(*row));
   if (result->type_ == ElementType::FILE) {
     auto file = std::static_pointer_cast<SleeveFile>(result);
     try {

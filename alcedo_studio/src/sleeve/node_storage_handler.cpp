@@ -43,13 +43,18 @@ auto NodeStorageHandler::GetElement(sl_element_id_t id) -> std::shared_ptr<Sleev
   return result;
 }
 
-void NodeStorageHandler::LoadFolderTree() {
+auto NodeStorageHandler::LoadFolderTree() -> std::vector<DamagedFolderRow> {
   FolderTreeRows tree;
   try {
     tree = folder_entry_store_.ReadFolderTree();
   } catch (const std::exception& e) {
     ALCEDO_LOG_ERROR(Library) << "NodeStorageHandler: the folder tree did not load: " << e.what();
     throw;
+  }
+  for (const auto& damaged : tree.damaged_) {
+    ALCEDO_LOG_WARN(Library) << "NodeStorageHandler: the stored row of folder " << damaged.folder_id
+                             << " is damaged; the folder and its links are skipped: "
+                             << damaged.cause;
   }
 
   // The stored folders in id order; a folder that the cache holds (the root) keeps its object.
@@ -142,6 +147,7 @@ void NodeStorageHandler::LoadFolderTree() {
       walk_from(*folders.at(id));
     }
   }
+  return std::move(tree.damaged_);
 }
 
 auto NodeStorageHandler::IsDeletedInCache(sl_element_id_t id) const -> bool {

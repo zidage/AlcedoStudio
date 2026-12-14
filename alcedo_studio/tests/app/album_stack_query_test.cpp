@@ -198,11 +198,17 @@ TEST_F(AlbumStackQueryTest, PhotoModeReturnsEveryMatchingFileRegardlessOfStackCo
   EXPECT_TRUE(out.display_rows.empty());
 }
 
-TEST_F(AlbumStackQueryTest, InvalidStoredCoverReportsErrorInsteadOfChoosingATemporaryCover) {
+TEST_F(AlbumStackQueryTest, InvalidStoredCoverShowsTheMembersAsOrdinaryPhotos) {
   Execute(std::format("UPDATE PhotoStack SET cover_file_id = {}", files[5]));
   const auto before = StackRows();
-  EXPECT_THROW(Read({}, sleeve_filter::BuildCaptureDateBucketFilter(L"2026-06-09")),
-               std::runtime_error);
+  // #1535: no temporary cover and no error; the damaged stack takes no part in the display.
+  const auto out    = Read({}, sleeve_filter::BuildCaptureDateBucketFilter(L"2026-06-09"));
+  ASSERT_EQ(out.display_rows.size(), 2);
+  for (const auto& row : out.display_rows) {
+    EXPECT_EQ(row.identity.kind, AlbumDisplayKind::kPhoto);
+    EXPECT_TRUE(row.identity.fragment.stack_id.empty());
+    EXPECT_EQ(row.stack_total, 1);
+  }
   EXPECT_EQ(StackRows(), before);
   Execute(std::format("UPDATE PhotoStack SET cover_file_id = {}", files[0]));
 }
