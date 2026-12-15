@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -142,6 +143,17 @@ struct ThumbnailPreviewRequest {
  * disk cache. It scales that entry down to the size of a render of the requested tier and
  * delivers it with the encoding of the entry: no decode and no render run. The scaled pixels go
  * into the memory cache only. A larger tier never comes from a smaller one.
+ *
+ * The master (#1548): the disk cache keeps one entry of @ref kThumbnailMasterResolution for each
+ * edit version of a photo, and the tiers of @ref IsServedFromThumbnailMaster come from it by the
+ * scale-down above. A request for such a tier without a stored master still renders its own tier
+ * first. After its delivery from a render or from a stored entry smaller than the master, the
+ * photo waits for a master render. The service starts one master render at a time, when no
+ * thumbnail request waits and none arrived or ended for @ref kMasterRenderIdleDelay, so a
+ * thumbnail request always goes before a waiting master render. A master render ends without
+ * pixels when no tier of its photo has a pin, or when InvalidateThumbnail or the photo-wide
+ * CancelPending runs for the photo. Its pixels go to the disk cache only: the memory cache does
+ * not change.
  */
 class ThumbnailService {
  private:
@@ -151,6 +163,11 @@ class ThumbnailService {
  public:
   /// Batch executors (and render workers) of one service unless the caller asks for another count.
   static constexpr std::size_t kDefaultBatchExecutorCount = 2;
+
+  /// The time without a thumbnail request that arrives or ends before a master render starts
+  /// (#1548). A scroll asks for new photos at short intervals; the delay keeps the master renders
+  /// out of the gaps between its requests.
+  static constexpr std::chrono::milliseconds kMasterRenderIdleDelay{300};
 
   ThumbnailService() = delete;
   /**
@@ -288,9 +305,16 @@ class ThumbnailService {
     uint64_t pipeline_renders = 0;
     /// Thumbnails delivered from a stored larger tier, scaled down (#1547).
     uint64_t tier_scales      = 0;
+    /// Master renders (#1548) that produced pixels. Their decodes and renders are also in
+    /// source_decodes and pipeline_renders.
+    uint64_t master_renders   = 0;
   };
   /// Thread: any thread.
   [[nodiscard]] auto GetRenditionWorkCounts() const -> RenditionWorkCounts;
+
+  /// The photos that wait for a master render, with the one that renders now (#1548). A photo
+  /// without a pin still counts until the scheduler reaches it. Thread: any thread.
+  [[nodiscard]] auto GetWaitingMasterRenders() const -> std::size_t;
 };
 
 };  // namespace alcedo

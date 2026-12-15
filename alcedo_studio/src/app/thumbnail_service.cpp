@@ -5,9 +5,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <format>
 #include <list>
@@ -20,6 +22,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -207,6 +210,9 @@ struct RenditionRequest {
                                           build_document;
   /// Output encoding of the render; set by the lookup stage of a preview render only.
   std::optional<ExportColorProfileConfig> output_color;
+  /// A master render (#1548): renders the master tier for the disk cache only. It reads no
+  /// stored entry and ends with no render when the master of its edit version is stored.
+  bool                                    master_render = false;
   /// Edit version of the delivered pixels: the history label of the committed snapshot
   /// (CommittedHistoryLabel). Set by the lookup stage of a thumbnail.
   std::string                             history_label;
@@ -315,8 +321,34 @@ struct ThumbnailService::State {
   std::atomic<uint64_t>                          source_decodes_{0};
   std::atomic<uint64_t>                          pipeline_renders_{0};
   std::atomic<uint64_t>                          tier_scales_{0};
+  std::atomic<uint64_t>                          master_renders_{0};
 
   std::mutex                                     cache_lock_;
+
+  // ── Master renders (#1548); every member below is under cache_lock_ ──
+  /// One photo that waits for a master render. @ref epoch is the value of master_epochs_ for
+  /// the photo when it entered the queue.
+  struct MasterJob {
+    sl_element_id_t element_id = 0;
+    image_id_t      image_id   = 0;
+    uint64_t        epoch      = 0;
+  };
+  std::deque<MasterJob>                          master_queue_;
+  /// The photos of master_queue_.
+  std::unordered_set<sl_element_id_t>            master_queued_;
+  /// Bumped for a photo by InvalidateThumbnail and the photo-wide CancelPending: a master render
+  /// of an older value ends without pixels.
+  std::unordered_map<sl_element_id_t, uint64_t>  master_epochs_;
+  /// The last time a thumbnail request arrived or ended (pending_ changed).
+  std::chrono::steady_clock::time_point          last_request_change_{};
+  std::condition_variable                        master_cv_;
+  bool                                           master_stopping_ = false;
+  /// The job of the master render that runs now.
+  std::optional<MasterJob>                       master_running_job_;
+  /// True when the service has a disk cache; set before the scheduler starts.
+  bool                                           master_enabled_ = false;
+  /// The scheduler of the master renders; runs only with a disk cache.
+  std::thread                                    master_thread_;
 
   /// One entry of the memory cache (#1549).
   struct CacheEntry {
@@ -470,6 +502,63 @@ struct ThumbnailService::State {
     token->fetch_add(1);
   }
 
+  // ── Master renders (#1548); every function below runs with cache_lock_ held ──
+
+  /// True when a tier of @p element_id has a memory cache entry with a pin.
+  [[nodiscard]] auto ElementPinnedLocked(sl_element_id_t element_id) const -> bool {
+    for (const auto tier : kAllThumbnailResolutions) {
+      const auto it = cache_.find(ThumbnailCacheKey{element_id, tier});
+      if (it != cache_.end() && it->second.guard && it->second.guard->pin_count_ > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  [[nodiscard]] auto MasterEpochLocked(sl_element_id_t element_id) const -> uint64_t {
+    const auto it = master_epochs_.find(element_id);
+    return it == master_epochs_.end() ? 0 : it->second;
+  }
+
+  /// The photo changed or left: its waiting master render goes, and a running one ends.
+  void BumpMasterEpochLocked(sl_element_id_t element_id) {
+    ++master_epochs_[element_id];
+    if (master_queued_.erase(element_id) > 0) {
+      std::erase_if(master_queue_,
+                    [element_id](const MasterJob& job) { return job.element_id == element_id; });
+    }
+  }
+
+  /// A thumbnail request arrived or ended (pending_ changed). The master renders wait until no
+  /// request waits and kMasterRenderIdleDelay has passed since the last change.
+  void NoteRequestChangeLocked() {
+    last_request_change_ = std::chrono::steady_clock::now();
+    if (pending_.empty()) {
+      master_cv_.notify_one();
+    }
+  }
+
+  /// A master render ended, with or without pixels: the next one can start.
+  void FinishMasterRender() {
+    std::unique_lock lock(cache_lock_);
+    master_running_job_.reset();
+    master_cv_.notify_one();
+  }
+
+  /**
+   * @brief Queue a master render of the photo of @p request after its delivery (#1548).
+   *
+   * Only a thumbnail of a tier that the master serves queues one, and only when its pixels came
+   * from @p source_tier smaller than the master: from a render or from a stored smaller entry.
+   * A photo is in the queue at most once.
+   */
+  static void QueueMasterRender(const std::shared_ptr<State>& st, const RenditionRequest& request,
+                                ThumbnailResolution source_tier);
+  /// The scheduler thread: starts one master render at a time while no thumbnail request waits.
+  void        RunMasterScheduler(const std::weak_ptr<State>& weak_self);
+  /// Start the master render of @p job: lookup, decode, render, then the disk cache write.
+  static void StartMasterRender(const std::shared_ptr<State>& st, const MasterJob& job);
+
   auto BuildDiskCacheKey(const PipelineGraphSnapshot& snapshot,
                          ThumbnailResolution          resolution) const
       -> std::optional<ThumbnailDiskCacheKey> {
@@ -497,6 +586,8 @@ struct ThumbnailService::State {
   struct ScaledTier {
     std::unique_ptr<ImageBuffer> pixels;
     ViewerDisplayConfig          encoding{};
+    /// The stored tier that the pixels come from.
+    ThumbnailResolution          source_tier = ThumbnailResolution::k1024;
   };
   /**
    * @brief The nearest larger tier of the photo of @p request with the edit version of
@@ -546,6 +637,18 @@ struct ThumbnailService::State {
   /// work finishes. Each queued task holds the State, so the owner calls this before it drops its
   /// reference; otherwise the last task would destroy the pools from their own thread.
   void        StopWorkers() {
+    {
+      std::lock_guard lock(cache_lock_);
+      master_stopping_ = true;
+    }
+    master_cv_.notify_all();
+    if (master_thread_.joinable()) {
+      if (master_thread_.get_id() == std::this_thread::get_id()) {
+        master_thread_.detach();
+      } else {
+        master_thread_.join();
+      }
+    }
     {
       std::lock_guard lock(decode_slot_mutex_);
       stopping_ = true;
@@ -614,6 +717,16 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
 
   request->history_label = CommittedHistoryLabel(*snapshot);
   const auto disk_key    = st->BuildDiskCacheKey(*snapshot, request->resolution);
+  if (request->master_render) {
+    // The master of this edit version may be stored since the photo entered the queue.
+    if (!disk_key.has_value() || st->disk_cache_service_->Contains(*disk_key)) {
+      request->Fail(ThumbnailRequestStatus::kCanceled,
+                    "The master of this edit version is stored.");
+      return;
+    }
+    DecodeRenditionSource(st, request, std::move(snapshot), disk_key);
+    return;
+  }
   if (disk_key.has_value()) {
     auto disk_buffer = st->disk_cache_service_->Read(*disk_key);
     if (request->IsCanceled()) {
@@ -624,7 +737,9 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
       if (auto display = MakeDisplayCacheThumbnailBuffer(*disk_buffer)) {
         // The entry was rendered from the history that the key names, so its pixels have the
         // encoding of this snapshot. The codec stores the code values without a color change.
-        (void)request->DeliverPixels(std::move(display), ThumbnailEncodingOf(*snapshot));
+        if (request->DeliverPixels(std::move(display), ThumbnailEncodingOf(*snapshot))) {
+          QueueMasterRender(st, *request, request->resolution);
+        }
         return;
       }
     }
@@ -638,7 +753,9 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
       return;
     }
     st->tier_scales_.fetch_add(1, std::memory_order_relaxed);
-    (void)request->DeliverPixels(std::move(scaled->pixels), scaled->encoding);
+    if (request->DeliverPixels(std::move(scaled->pixels), scaled->encoding)) {
+      QueueMasterRender(st, *request, scaled->source_tier);
+    }
     return;
   }
 
@@ -679,7 +796,8 @@ auto ThumbnailService::State::ScaleFromLargerTier(const std::shared_ptr<State>& 
     // alive while the entry leaves the cache.
     if (auto pixels =
             ScaleDisplayPixelsToTier(source->thumbnail_buffer_->GetCPUData(), request.resolution)) {
-      return ScaledTier{.pixels = std::move(pixels), .encoding = source->encoding};
+      return ScaledTier{
+          .pixels = std::move(pixels), .encoding = source->encoding, .source_tier = tier};
     }
   }
 
@@ -702,7 +820,9 @@ auto ThumbnailService::State::ScaleFromLargerTier(const std::shared_ptr<State>& 
       continue;
     }
     if (auto pixels = ScaleDisplayPixelsToTier(display->GetCPUData(), request.resolution)) {
-      return ScaledTier{.pixels = std::move(pixels), .encoding = ThumbnailEncodingOf(snapshot)};
+      return ScaledTier{.pixels      = std::move(pixels),
+                        .encoding    = ThumbnailEncodingOf(snapshot),
+                        .source_tier = tier};
     }
   }
   return std::nullopt;
@@ -808,6 +928,9 @@ void ThumbnailService::State::ScheduleRenditionRender(
         // The disk cache only speeds up later requests; the pixels were already delivered.
       }
     }
+    if (guard) {
+      QueueMasterRender(st, *request, request->resolution);
+    }
   };
 
   // Runs once on every terminal path, after the render released the executor's lock. A request
@@ -835,6 +958,100 @@ void ThumbnailService::State::ScheduleRenditionRender(
   }
 }
 
+void ThumbnailService::State::QueueMasterRender(const std::shared_ptr<State>& st,
+                                                const RenditionRequest&       request,
+                                                ThumbnailResolution           source_tier) {
+  if (request.master_render || request.build_document ||
+      !IsServedFromThumbnailMaster(request.resolution) ||
+      ResolutionToMaxEdge(source_tier) >= ResolutionToMaxEdge(kThumbnailMasterResolution)) {
+    return;
+  }
+  if (!st->disk_cache_service_ || !st->disk_cache_service_->IsEnabled()) {
+    return;
+  }
+  std::unique_lock lock(st->cache_lock_);
+  if (!st->master_enabled_ || st->master_stopping_ ||
+      st->master_queued_.contains(request.element_id)) {
+    return;
+  }
+  const uint64_t epoch = st->MasterEpochLocked(request.element_id);
+  if (st->master_running_job_.has_value() &&
+      st->master_running_job_->element_id == request.element_id &&
+      st->master_running_job_->epoch == epoch) {
+    return;
+  }
+  st->master_queue_.push_back(
+      MasterJob{.element_id = request.element_id, .image_id = request.image_id, .epoch = epoch});
+  st->master_queued_.insert(request.element_id);
+  st->master_cv_.notify_one();
+}
+
+void ThumbnailService::State::RunMasterScheduler(const std::weak_ptr<State>& weak_self) {
+  std::unique_lock lock(cache_lock_);
+  while (!master_stopping_) {
+    if (master_running_job_.has_value() || master_queue_.empty() || !pending_.empty()) {
+      master_cv_.wait(lock);
+      continue;
+    }
+    const auto start_at = last_request_change_ + ThumbnailService::kMasterRenderIdleDelay;
+    if (std::chrono::steady_clock::now() < start_at) {
+      master_cv_.wait_until(lock, start_at);
+      continue;
+    }
+    const MasterJob job = master_queue_.front();
+    master_queue_.pop_front();
+    master_queued_.erase(job.element_id);
+    // A photo that left the view (no pin on any tier) gets its master with a later delivery.
+    if (job.epoch != MasterEpochLocked(job.element_id) || !ElementPinnedLocked(job.element_id)) {
+      continue;
+    }
+    master_running_job_ = job;
+    lock.unlock();
+    bool started = false;
+    if (auto st = weak_self.lock()) {
+      try {
+        StartMasterRender(st, job);
+        started = true;
+      } catch (...) {
+      }
+    }
+    lock.lock();
+    if (!started) {
+      master_running_job_.reset();
+    }
+  }
+}
+
+void ThumbnailService::State::StartMasterRender(const std::shared_ptr<State>& st,
+                                                const MasterJob&              job) {
+  auto request           = std::make_shared<RenditionRequest>();
+  request->element_id    = job.element_id;
+  request->image_id      = job.image_id;
+  request->resolution    = kThumbnailMasterResolution;
+  request->master_render = true;
+  request->canceled      = [st, job] {
+    std::unique_lock lock(st->cache_lock_);
+    return st->master_stopping_ || job.epoch != st->MasterEpochLocked(job.element_id) ||
+           !st->ElementPinnedLocked(job.element_id);
+  };
+  // The guard goes to the disk cache write of the render stage only; the memory cache does not
+  // change.
+  request->on_pixels = [st](std::unique_ptr<ImageBuffer> pixels,
+                            const ViewerDisplayConfig&   encoding,
+                            const std::string& /*history_label*/) -> std::shared_ptr<ThumbnailGuard> {
+    auto guard               = std::make_shared<ThumbnailGuard>();
+    guard->thumbnail_buffer_ = std::move(pixels);
+    guard->encoding          = encoding;
+    st->master_renders_.fetch_add(1, std::memory_order_relaxed);
+    st->FinishMasterRender();
+    return guard;
+  };
+  request->on_failure = [st](ThumbnailRequestStatus /*status*/, std::string /*message*/) {
+    st->FinishMasterRender();
+  };
+  StartRendition(st, std::move(request));
+}
+
 ThumbnailService::ThumbnailService(std::shared_ptr<SleeveServiceImpl>   sleeve_service,
                                    std::shared_ptr<ImagePoolService>    image_pool_service,
                                    std::shared_ptr<PipelineMgmtService> pipeline_service,
@@ -854,6 +1071,13 @@ ThumbnailService::ThumbnailService(std::shared_ptr<SleeveServiceImpl>   sleeve_s
       st->TrimCacheLocked();
     }
   });
+  // Master renders exist only for the disk cache. The destructor stops the scheduler before it
+  // drops the state, so the scheduler's lock of the weak state never ends the state.
+  if (state_->disk_cache_service_) {
+    state_->master_enabled_ = true;
+    state_->master_thread_  = std::thread(
+        [raw = state_.get(), weak_state] { raw->RunMasterScheduler(weak_state); });
+  }
 }
 
 ThumbnailService::~ThumbnailService() {
@@ -917,7 +1141,8 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
     pending_cb.callback_   = std::move(callback);
     pending_cb.dispatcher_ = std::move(dispatcher);
     pending_cb.key_        = cache_key;
-    auto it                = st->pending_.find(cache_key);
+    st->NoteRequestChangeLocked();
+    auto it = st->pending_.find(cache_key);
     if (it != st->pending_.end()) {
       it->second.push_back(std::move(pending_cb));
       return;
@@ -958,6 +1183,7 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
       }
       callbacks = std::move(pending_it->second);
       st->pending_.erase(pending_it);
+      st->NoteRequestChangeLocked();
 
       published                    = std::make_shared<ThumbnailGuard>();
       published->thumbnail_buffer_ = std::move(pixels);
@@ -988,6 +1214,7 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
       if (it != st->pending_.end()) {
         callbacks = std::move(it->second);
         st->pending_.erase(it);
+        st->NoteRequestChangeLocked();
       }
     }
     for (const auto& pending_cb : callbacks) {
@@ -1063,6 +1290,7 @@ void ThumbnailService::CancelPending(const ThumbnailCacheKey& key) {
     if (it != st->pending_.end()) {
       callbacks_to_dispatch = std::move(it->second);
       st->pending_.erase(it);
+      st->NoteRequestChangeLocked();
     }
   }
 
@@ -1099,6 +1327,8 @@ void ThumbnailService::CancelPending(sl_element_id_t sleeve_element_id) {
                                    std::make_move_iterator(callbacks.begin()),
                                    std::make_move_iterator(callbacks.end()));
     }
+    st->BumpMasterEpochLocked(sleeve_element_id);
+    st->NoteRequestChangeLocked();
   }
 
   for (const auto& cb : callbacks_to_dispatch) {
@@ -1163,6 +1393,8 @@ void ThumbnailService::InvalidateThumbnail(sl_element_id_t sleeve_element_id) {
       }
       st->EraseCachedLocked(key);
     }
+    st->BumpMasterEpochLocked(sleeve_element_id);
+    st->NoteRequestChangeLocked();
   }
 
   for (const auto& cb : callbacks_to_dispatch) {
@@ -1310,7 +1542,17 @@ auto ThumbnailService::GetRenditionWorkCounts() const -> RenditionWorkCounts {
   }
   return {.source_decodes   = state_->source_decodes_.load(std::memory_order_relaxed),
           .pipeline_renders = state_->pipeline_renders_.load(std::memory_order_relaxed),
-          .tier_scales      = state_->tier_scales_.load(std::memory_order_relaxed)};
+          .tier_scales      = state_->tier_scales_.load(std::memory_order_relaxed),
+          .master_renders   = state_->master_renders_.load(std::memory_order_relaxed)};
+}
+
+auto ThumbnailService::GetWaitingMasterRenders() const -> std::size_t {
+  auto st = state_;
+  if (!st) {
+    return 0;
+  }
+  std::unique_lock lock(st->cache_lock_);
+  return st->master_queue_.size() + (st->master_running_job_.has_value() ? 1 : 0);
 }
 
 };  // namespace alcedo

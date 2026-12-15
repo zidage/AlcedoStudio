@@ -16,6 +16,7 @@
 #include <opencv2/core/mat.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -342,6 +343,31 @@ bool ThumbnailDiskCacheService::Lookup(const ThumbnailDiskCacheKey& key) {
   return false;
 }
 
+bool ThumbnailDiskCacheService::Contains(const ThumbnailDiskCacheKey& key) const {
+  if (!state_->initialized_ || !state_->enabled_) {
+    return false;
+  }
+  if (key.project_uuid != state_->project_uuid_) {
+    return false;
+  }
+  const auto       key_hash = MakeKeyHashString(key);
+  std::unique_lock lock(state_->metadata_mutex_);
+  return state_->index_.contains(key_hash);
+}
+
+auto ThumbnailDiskCacheService::ServedTierKeyHashes(const ThumbnailDiskCacheKey& key)
+    -> std::vector<std::string> {
+  std::vector<std::string> hashes;
+  for (const auto tier : {ThumbnailResolution::k256, ThumbnailResolution::k512}) {
+    static_assert(IsServedFromThumbnailMaster(ThumbnailResolution::k256) &&
+                  IsServedFromThumbnailMaster(ThumbnailResolution::k512));
+    ThumbnailDiskCacheKey served = key;
+    served.resolution            = tier;
+    hashes.push_back(MakeKeyHashString(served));
+  }
+  return hashes;
+}
+
 std::unique_ptr<ImageBuffer> ThumbnailDiskCacheService::Read(const ThumbnailDiskCacheKey& key) {
   if (!state_->initialized_ || !state_->enabled_) {
     return nullptr;
@@ -629,11 +655,22 @@ bool ThumbnailDiskCacheService::WriteEntry(WriteTask& task) {
 
   const auto invalidation_key =
       MakeElementInvalidationKey(task.key.project_uuid, task.key.element_id);
+  // A tier that the master serves is not stored while the master of its edit version is (#1548).
+  const bool                 is_thumbnail = task.key.purpose == ThumbnailDiskCachePurpose::kThumbnail;
+  std::optional<std::string> master_hash;
+  if (is_thumbnail && IsServedFromThumbnailMaster(task.key.resolution)) {
+    ThumbnailDiskCacheKey master_key = task.key;
+    master_key.resolution            = kThumbnailMasterResolution;
+    master_hash                      = MakeKeyHashString(master_key);
+  }
   {
     std::unique_lock lock(state_->metadata_mutex_);
     const auto       current_generation = state_->invalidation_generations_[invalidation_key];
     if (current_generation != task.invalidation_generation ||
         state_->clear_generation_ != task.clear_generation) {
+      return false;
+    }
+    if (master_hash.has_value() && state_->index_.contains(*master_hash)) {
       return false;
     }
   }
@@ -722,9 +759,19 @@ bool ThumbnailDiskCacheService::WriteEntry(WriteTask& task) {
     std::unique_lock lock(state_->metadata_mutex_);
     const auto       current_generation = state_->invalidation_generations_[invalidation_key];
     if (current_generation != task.invalidation_generation ||
-        state_->clear_generation_ != task.clear_generation) {
+        state_->clear_generation_ != task.clear_generation ||
+        (master_hash.has_value() && state_->index_.contains(*master_hash))) {
       std::filesystem::remove(file_path, ec);
       return false;
+    }
+
+    // A stored master replaces the entries of the tiers that it serves.
+    if (is_thumbnail && task.key.resolution == kThumbnailMasterResolution) {
+      for (const auto& served_hash : ServedTierKeyHashes(task.key)) {
+        if (served_hash != task.key_hash) {
+          RemoveEntryFromIndexLocked(served_hash);
+        }
+      }
     }
 
     auto it = state_->index_.find(task.key_hash);

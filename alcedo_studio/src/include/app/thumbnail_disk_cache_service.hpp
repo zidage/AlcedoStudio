@@ -68,6 +68,12 @@ namespace alcedo {
  * Each project has its own directory under the cache root, with its own index file
  * (cache_metadata.json) and its own LRU budget of max entries. Opening a project reads only that
  * project's index, and one project's writes never evict another project's thumbnails.
+ *
+ * The master entry (#1548): a thumbnail entry of @ref kThumbnailMasterResolution is the master of
+ * its edit version. The write of a master removes the entries of the tiers that the master serves
+ * (@ref IsServedFromThumbnailMaster) with the same project, photo, edit version, and schema; the
+ * write of such a tier is skipped while the master of its edit version is stored. The entry limit
+ * counts the masters as any other entry.
  */
 class ThumbnailDiskCacheService {
  public:
@@ -94,6 +100,9 @@ class ThumbnailDiskCacheService {
   void                         Shutdown();
 
   bool                         Lookup(const ThumbnailDiskCacheKey& key);
+  /// True when the index holds @p key. Unlike Lookup, it changes no hit or miss count and no
+  /// LRU position.
+  bool                         Contains(const ThumbnailDiskCacheKey& key) const;
   std::unique_ptr<ImageBuffer> Read(const ThumbnailDiskCacheKey& key);
   void                         EnqueueWrite(const ThumbnailDiskCacheKey& key, ImageBuffer buffer,
                                             ThumbnailCacheFormat format = ThumbnailCacheFormat::kJpeg);
@@ -158,6 +167,9 @@ class ThumbnailDiskCacheService {
   void                   LoadMetadata();
   void                   RecordLruAccessLocked(const std::string& key_hash);
   void                   RemoveEntryFromIndexLocked(const std::string& key_hash);
+  /// The index keys of the entries that the master of @p key serves (#1548): the same key with
+  /// each tier of IsServedFromThumbnailMaster.
+  static std::vector<std::string> ServedTierKeyHashes(const ThumbnailDiskCacheKey& key);
   void                   EvictLruLocked(size_t target_count);
   void                   ReopenWithCacheRoot(const std::filesystem::path& cache_root);
   void                   BumpClearGenerationLocked();

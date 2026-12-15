@@ -19,6 +19,16 @@ enum class ThumbnailResolution : uint32_t {
   k2048 = 2048,
 };
 
+/// The tier of the master entry of the disk cache (#1548): the disk cache keeps one master for
+/// each edit version of a photo, and the tiers of @ref IsServedFromThumbnailMaster come from it.
+inline constexpr ThumbnailResolution kThumbnailMasterResolution = ThumbnailResolution::k1024;
+
+/// True for the tiers that the master serves by a scale-down: 256 and 512. The 2048 tier has its
+/// own render and its own disk entry.
+constexpr bool IsServedFromThumbnailMaster(ThumbnailResolution resolution) {
+  return resolution == ThumbnailResolution::k256 || resolution == ThumbnailResolution::k512;
+}
+
 // Composite memory cache key: element + resolution tier.
 // Different resolutions of the same element are independent cache entries.
 struct ThumbnailCacheKey {
