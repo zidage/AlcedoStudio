@@ -10,6 +10,7 @@
 #include <QSignalBlocker>
 #include <QTimeZone>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <iterator>
@@ -146,6 +147,7 @@ LibraryModule::LibraryModule(ProjectModule* project, QObject* parent)
       query_worker_(std::make_unique<SearchRequestWorker>()) {
   selection_operations_ = std::make_unique<LibrarySelectionOperations>(
       selection_, *query_worker_, [this](const QString& error) { SetQueryError(error); }, this);
+  editor_photos_ = std::make_unique<EditorPhotoList>(*this);
   LoadThumbnailDiskCacheSettings();
   connect(&display_model_, &LibraryDisplayModel::ExpansionChanged, this, [this] {
     if (stack_display_enabled_) RequestLibraryContentRefresh();
@@ -161,16 +163,91 @@ void LibraryModule::SetStackDisplayEnabled(bool enabled) {
   stack_display_enabled_ = enabled;
   RequestLibraryRefresh();
 }
-void LibraryModule::SetEditorPhotoView(bool active) {
-  if (editor_photo_view_ == active) return;
-  editor_photo_view_ = active;
-  if (stack_display_enabled_) RequestLibraryRefresh();
+auto LibraryModule::EditorPhotos() -> QObject* { return editor_photos_.get(); }
+
+void LibraryModule::NoteResultInstalled() {
+  ++result_generation_;
+  editor_photos_->NoteLibraryResultChanged();
 }
+
+auto LibraryModule::PhotoReadInput(const LibraryQueryInput& query, AlbumQueryRead read) const
+    -> std::shared_ptr<const LibraryQueryInput> {
+  auto proj = project_ ? project_->handler().project() : nullptr;
+  if (!proj) {
+    return nullptr;
+  }
+  auto input                 = std::make_shared<LibraryQueryInput>(query);
+  input->read_               = std::move(read);
+  input->read_.mode          = AlbumReadMode::kPhotos;
+  input->read_.display_offset = 0;
+  input->read_.expanded_fragments.clear();
+  input->browse_         = proj->GetAlbumBrowseService();
+  input->filter_service_ = proj->GetSleeveFilterService();
+  input->image_pool_     = proj->GetImagePoolService();
+  input->storage_        = proj->GetStorage();
+  input->label_language_ = CurrentUiSemanticLabelLanguage();
+  if (!input->browse_) {
+    return nullptr;
+  }
+  return input;
+}
+
+void LibraryModule::CopyShownThumbnailState(AlbumItem& item) const {
+  if (!item.thumb_url.isEmpty() || item.thumb_loading || !item.thumb_error_text.isEmpty()) {
+    return;
+  }
+  const std::array<const AlbumThumbnailModel*, 2> models{&thumbnail_model_,
+                                                         &editor_photos_->model()};
+  for (const auto* model : models) {
+    const auto* shown = model->itemByFile(item.element_id);
+    if (shown != nullptr && shown->image_id == item.image_id && !shown->thumb_url.isEmpty()) {
+      item.thumb_url            = shown->thumb_url;
+      item.thumb_missing_source = shown->thumb_missing_source;
+      item.thumb_error_text     = shown->thumb_error_text;
+      return;
+    }
+  }
+}
+
+void LibraryModule::CopyShownThumbnailState(std::vector<AlbumItem>& items) const {
+  for (auto& item : items) {
+    CopyShownThumbnailState(item);
+  }
+}
+
+void LibraryModule::UpdateItemRating(sl_element_id_t elementId, image_id_t imageId, int rating) {
+  thumbnail_model_.updateRating(elementId, imageId, rating);
+  editor_photos_->model().updateRating(elementId, imageId, rating);
+}
+
+void LibraryModule::UpdateItemMarks(sl_element_id_t elementId, image_id_t imageId,
+                                    ColorLabelMask colorLabels, bool deleteMark) {
+  thumbnail_model_.updateMarks(elementId, imageId, colorLabels, deleteMark);
+  editor_photos_->model().updateMarks(elementId, imageId, colorLabels, deleteMark);
+}
+
+bool LibraryModule::UpdateItemThumbnailState(sl_element_id_t elementId, const QString& thumbUrl,
+                                             bool loading, bool missingSource,
+                                             const QString& errorText) {
+  bool changed = false;
+  for (auto* model : {&thumbnail_model_, &editor_photos_->model()}) {
+    const auto* item = model->itemByFile(elementId);
+    if (item == nullptr || (item->thumb_url == thumbUrl && item->thumb_loading == loading &&
+                            item->thumb_missing_source == missingSource &&
+                            item->thumb_error_text == errorText)) {
+      continue;
+    }
+    model->updateThumbnailState(elementId, thumbUrl, loading, missingSource, errorText);
+    changed = true;
+  }
+  return changed;
+}
+
 void LibraryModule::ClearProjectPresentation() {
   for (auto kind :
        {SearchRequestKind::kApply, SearchRequestKind::kLibraryPage, SearchRequestKind::kLibraryIds,
-        SearchRequestKind::kEditorList, SearchRequestKind::kSelectAll,
-        SearchRequestKind::kSelectionVisibility, SearchRequestKind::kStatistics}) {
+        SearchRequestKind::kSelectAll, SearchRequestKind::kSelectionVisibility,
+        SearchRequestKind::kStatistics}) {
     query_worker_->Invalidate(kind);
   }
   ResetThumbnailWindow(true);
@@ -518,7 +595,12 @@ void LibraryModule::ResetThumbnailWindow(bool close_session) {
   thumbnail_model_.beginReplace();
   section_model_.BeginReplace();
   display_model_.BeginReplace();
-  thumbs().ReleaseVisibleThumbnailPins();
+  // A project close releases every pin; another reset keeps the pins of the Editor list.
+  if (close_session) {
+    thumbs().ReleaseVisibleThumbnailPins();
+  } else {
+    thumbs().ReleaseConsumerThumbnailPins(ThumbnailConsumer::kLibrary);
+  }
   view_state_.total_count_ = 0;
   occurrence_count_ = loaded_display_end_ = 0;
   load_through_                           = -1;
@@ -533,6 +615,7 @@ void LibraryModule::ResetThumbnailWindow(bool close_session) {
   thumbnail_model_.endReplace();
   section_model_.EndReplace();
   display_model_.EndReplace();
+  NoteResultInstalled();
   emit CountsChanged();
 }
 
@@ -692,6 +775,8 @@ void ReadRowDisplayValues(const LibraryQueryInput& input, LibraryQueryOutput& ou
   }
 }
 
+}  // namespace
+
 auto RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput {
   LibraryQueryOutput output;
   try {
@@ -725,6 +810,8 @@ auto RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput {
   }
   return output;
 }
+
+namespace {
 
 auto GroupKeyFromTitle(AlbumGroupField field, const QString& title, bool unknown)
     -> std::optional<AlbumGroupKey> {
@@ -784,6 +871,20 @@ auto SamePresentation(const AlbumQueryOptions& left, const AlbumQueryOptions& ri
 }
 
 }  // namespace
+
+auto SamePhotoQuery(const LibraryQueryInput& left, const LibraryQueryInput& right) -> bool {
+  const auto* left_filter  = left.stats_filter_ ? &*left.stats_filter_ : nullptr;
+  const auto* right_filter = right.stats_filter_ ? &*right.stats_filter_ : nullptr;
+  // The search filter follows from the display query and the field mask (AcceptQueryInput).
+  return left.Scope() == right.Scope() && SameInspectorFilter(left_filter, right_filter) &&
+         left.search_.display_query_ == right.search_.display_query_ &&
+         left.search_.field_mask_ == right.search_.field_mask_ &&
+         left.search_.filter_.has_value() == right.search_.filter_.has_value() &&
+         left.search_.semantic_query_.has_value() == right.search_.semantic_query_.has_value() &&
+         SamePresentation(left.options_, right.options_) &&
+         left.options_.local_day_time_zone_ == right.options_.local_day_time_zone_ &&
+         left.active_model_key_ == right.active_model_key_ && left.page_size_ == right.page_size_;
+}
 
 auto LibraryModule::RequestedOptions() const -> AlbumQueryOptions {
   return pending_options_.value_or(accepted_options_);
@@ -1000,7 +1101,6 @@ void LibraryModule::SubmitPendingRefresh() {
     query_worker_->Invalidate(SearchRequestKind::kApply);
     query_worker_->Invalidate(SearchRequestKind::kLibraryPage);
     query_worker_->Invalidate(SearchRequestKind::kLibraryIds);
-    query_worker_->Invalidate(SearchRequestKind::kEditorList);
     query_worker_->Invalidate(SearchRequestKind::kSelectAll);
     query_worker_->Invalidate(SearchRequestKind::kStatistics);
     ResetThumbnailWindow();
@@ -1053,9 +1153,8 @@ void LibraryModule::SubmitPendingRefresh() {
   const bool in_place =
       requested_kind == RefreshKind::kInPlace && !unpublished_replace_ && accepted_input_ &&
       !pending_options_.has_value() &&
-      accepted_input_->read_.mode == (stack_display_enabled_ && !editor_photo_view_
-                                          ? AlbumReadMode::kDisplay
-                                          : AlbumReadMode::kPhotos) &&
+      accepted_input_->read_.mode ==
+          (stack_display_enabled_ ? AlbumReadMode::kDisplay : AlbumReadMode::kPhotos) &&
       accepted_input_->Scope() == input->Scope() &&
       SamePresentation(accepted_input_->options_, input->options_) &&
       accepted_input_->options_.local_day_time_zone_ == input->options_.local_day_time_zone_ &&
@@ -1078,8 +1177,9 @@ void LibraryModule::SubmitPendingRefresh() {
     emit QueryStateChanged();
   }
 
-  input->read_.mode = stack_display_enabled_ && !editor_photo_view_ ? AlbumReadMode::kDisplay
-                                                                    : AlbumReadMode::kPhotos;
+  // The Editor reads its photo list itself (EditorPhotoList), so the Library keeps one mode.
+  input->read_.mode =
+      stack_display_enabled_ ? AlbumReadMode::kDisplay : AlbumReadMode::kPhotos;
   if (input->read_.mode == AlbumReadMode::kDisplay) {
     input->read_.read_display_items        = in_place;
     input->read_.read_occurrence_file_ids_ = false;
@@ -1101,10 +1201,7 @@ void LibraryModule::SubmitPendingRefresh() {
   query_worker_->Invalidate(SearchRequestKind::kLibraryIds);
   query_worker_->Invalidate(SearchRequestKind::kSelectAll);
   query_worker_->Invalidate(SearchRequestKind::kSelectionVisibility);
-  // An editor list check of the old result is dropped; the check asks again after this
-  // refresh is accepted.
-  query_worker_->Invalidate(SearchRequestKind::kEditorList);
-  page_in_flight_                                    = false;
+  page_in_flight_                                   = false;
   std::shared_ptr<const LibraryQueryInput> submitted = input;
   query_worker_->Submit(
       SearchRequestKind::kApply, [this, submitted, in_place](std::uint64_t generation) {
@@ -1244,7 +1341,9 @@ void LibraryModule::PublishRefresh(const LibraryQueryInput& input, LibraryQueryO
   thumbnail_model_.beginReplace();
   section_model_.BeginReplace();
   display_model_.BeginReplace();
-  thumbs().ReleaseVisibleThumbnailPins();
+  // The pins of the Editor list stay: the filmstrip keeps its rows through this replacement.
+  thumbs().ReleaseConsumerThumbnailPins(ThumbnailConsumer::kLibrary);
+  CopyShownThumbnailState(items);
   unpublished_replace_ = false;
   accepted_options_ = input.options_;
   // A change requested after this read was submitted stays pending for its own refresh.
@@ -1277,6 +1376,9 @@ void LibraryModule::PublishRefresh(const LibraryQueryInput& input, LibraryQueryO
   if (input.read_.read_match_file_ids_) {
     PruneSelectionToResult(result.match_file_ids_);
   }
+  // Before FinishRefresh: a view that reacts to the finished refresh sees the Editor list
+  // updating already.
+  NoteResultInstalled();
   FinishRefresh(search_changed);
   RefreshSelectionMembership(intersect_selection);
 }
@@ -1447,7 +1549,9 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
         thumbnail_model_.rowByElementId(id) >= 0) {
       continue;
     }
-    new_items.emplace(id, ItemFromRow(row.photo, rows.row_display_[index], input.folder_id_));
+    auto item = ItemFromRow(row.photo, rows.row_display_[index], input.folder_id_);
+    CopyShownThumbnailState(item);
+    new_items.emplace(id, std::move(item));
   }
   // A row without an image has no item, as in a replacement; its cell shows no photo.
   std::erase_if(change.loaded_order_, [&](sl_element_id_t id) {
@@ -1492,6 +1596,7 @@ void LibraryModule::ApplyInPlaceChange(const LibraryQueryInput& input, LibraryQu
   if (input.read_.read_match_file_ids_) {
     PruneSelectionToResult(result.match_file_ids_);
   }
+  NoteResultInstalled();
   FinishRefresh(false);
   RefreshSelectionMembership();
   ContinuePaging();
@@ -1565,6 +1670,7 @@ void LibraryModule::PublishPage(const LibraryQueryInput& input, LibraryQueryOutp
       photos.push_back(ItemFromRow(row.photo, output.row_display_[i], input.folder_id_));
     items.push_back(std::move(static_cast<AlbumDisplayItem&>(row)));
   }
+  CopyShownThumbnailState(photos);
   const auto first    = output.result_.first_display;
   loaded_display_end_ = first + static_cast<int64_t>(items.size());
   const bool raw_flat = input.read_.mode == AlbumReadMode::kPhotos &&
@@ -1780,76 +1886,6 @@ void LibraryModule::RequestFocusPosition(uint fileId, const QString& preferredGr
       });
 }
 
-auto LibraryModule::RequestEditorListPosition(uint fileId, bool loadPage) -> qulonglong {
-  if (fileId == 0) {
-    return 0;
-  }
-  const qulonglong request_id = ++editor_list_request_id_;
-  SubmitEditorListPosition(request_id, fileId, loadPage);
-  return request_id;
-}
-
-void LibraryModule::SubmitEditorListPosition(qulonglong requestId, uint fileId, bool loadPage) {
-  if (requestId != editor_list_request_id_) {
-    return;
-  }
-  if (refresh_in_flight_) {
-    RunAfterRefresh([this, requestId, fileId, loadPage]() {
-      SubmitEditorListPosition(requestId, fileId, loadPage);
-    });
-    return;
-  }
-  auto input = AcceptedReadInput({});
-  if (!input) {
-    // No accepted result: the list holds no file. Answer on the next event, like a read.
-    QMetaObject::invokeMethod(
-        this,
-        [this, requestId, fileId]() {
-          if (requestId == editor_list_request_id_) {
-            emit editorListPositionReady(requestId, fileId, -1);
-          }
-        },
-        Qt::QueuedConnection);
-    return;
-  }
-  query_worker_->Submit(SearchRequestKind::kEditorList, [this, input, requestId, fileId,
-                                                         loadPage](std::uint64_t generation) {
-    std::optional<AlbumFilePosition> position;
-    QString                          error;
-    try {
-      position = input->browse_->ReadAlbumFilePosition(
-          input->Scope(), MergeFilterNodes(input->stats_filter_, input->search_.filter_),
-          input->options_, input->active_model_key_, static_cast<sl_element_id_t>(fileId),
-          std::nullopt, input->search_.semantic_query_);
-    } catch (const std::exception& e) {
-      error = QString::fromUtf8(e.what());
-    }
-    QMetaObject::invokeMethod(
-        this,
-        [this, generation, requestId, fileId, loadPage, position, error]() {
-          if (!query_worker_->IsCurrent(SearchRequestKind::kEditorList, generation) ||
-              requestId != editor_list_request_id_) {
-            return;
-          }
-          if (!error.isEmpty()) {
-            SetQueryError(error);
-            emit editorListPositionReady(requestId, fileId, -2);
-            return;
-          }
-          if (!position.has_value()) {
-            emit editorListPositionReady(requestId, fileId, -1);
-            return;
-          }
-          const auto occurrence = position->occurrence_index_;
-          if (loadPage) {
-            LoadThumbnailsThroughIndex(static_cast<int>(occurrence));
-          }
-          emit editorListPositionReady(requestId, fileId, occurrence);
-        },
-        Qt::QueuedConnection);
-  });
-}
-
 void LibraryModule::SetOccurrenceThumbnailVisible(const QString& groupTitle, bool groupUnknown,
                                                   uint elementId, uint imageId, bool visible,
                                                   uint maxEdge) {
@@ -1861,6 +1897,7 @@ void LibraryModule::SetOccurrenceThumbnailVisible(const QString& groupTitle, boo
 
 void LibraryModule::SetAlbumItemHdrFlag(sl_element_id_t elementId, image_id_t imageId, bool isHdr) {
   thumbnail_model_.updateHdrFlag(elementId, imageId, isHdr);
+  editor_photos_->model().updateHdrFlag(elementId, imageId, isHdr);
 }
 
 void LibraryModule::SetAlbumItemEditState(sl_element_id_t elementId, image_id_t imageId,
@@ -1868,6 +1905,7 @@ void LibraryModule::SetAlbumItemEditState(sl_element_id_t elementId, image_id_t 
                                           const QString&              versionName) {
   const QString name = editedAtNs.has_value() ? versionName : QString{};
   thumbnail_model_.updateEditState(elementId, imageId, editedAtNs, name);
+  editor_photos_->model().updateEditState(elementId, imageId, editedAtNs, name);
 }
 
 void LibraryModule::PersistImageHdrFlag(sl_element_id_t elementId, image_id_t imageId, bool isHdr) {
@@ -1889,7 +1927,11 @@ void LibraryModule::PersistImageHdrFlag(sl_element_id_t elementId, image_id_t im
 }
 
 auto LibraryModule::FindAlbumItem(sl_element_id_t elementId) const -> const AlbumItem* {
-  return thumbnail_model_.itemByFile(elementId);
+  // The Editor list also holds the members of a collapsed stack, which the Library rows lack.
+  if (const auto* item = thumbnail_model_.itemByFile(elementId)) {
+    return item;
+  }
+  return editor_photos_->model().itemByFile(elementId);
 }
 
 // ── Phase 4: Thumbnail disk cache settings ─────────────────────────────────

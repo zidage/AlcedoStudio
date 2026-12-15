@@ -319,11 +319,12 @@ TEST_F(DeleteTests, AddToAlbumThenDeleteFromAlbum_KeepsRootFile) {
   (void)image_id;
 }
 
-/// The editor list check of @p fileId (LibraryModule::RequestEditorListPosition): the
+/// The editor list check of @p fileId (EditorPhotoList::RequestEditorListPosition): the
 /// occurrence that the query worker answers, or -3 when no answer arrives.
 auto EditorListPosition(ApplicationModuleHost& backend, uint fileId) -> qint64 {
-  QSignalSpy       answers(backend.library(), &LibraryModule::editorListPositionReady);
-  const qulonglong request_id = backend.library()->RequestEditorListPosition(fileId);
+  auto&            list = backend.library()->editor_photos();
+  QSignalSpy       answers(&list, &EditorPhotoList::editorListPositionReady);
+  const qulonglong request_id = list.RequestEditorListPosition(fileId);
   if (request_id == 0 || !WaitUntil([&]() { return answers.count() > 0; })) {
     return -3;
   }

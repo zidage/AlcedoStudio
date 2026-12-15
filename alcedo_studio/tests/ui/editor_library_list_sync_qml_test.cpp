@@ -8,8 +8,11 @@
 // check waits for the accepted library query.
 //
 // Issue 747: the check runs no database read on the GUI thread. A photo outside the loaded rows
-// is found with LibraryModule::RequestEditorListPosition on the query worker; the fake library
+// is found with EditorPhotoList::RequestEditorListPosition on the query worker; the fake library
 // has no synchronous lookup, and the tests answer each request explicitly.
+// Issue 1546: the editor list check reads the Editor list (LibraryModule.editorPhotos), which
+// reads again after each accepted Library result. The fake library is also its Editor list: its
+// read follows the library query (updating == queryUpdating).
 // Issue 746: the check is about the route target, and waits while the session still shows the
 // previous photo (the router publishes the route before the queued Switch runs).
 //
@@ -209,23 +212,30 @@ class FakeThumbnailModel final : public QObject {
   QList<int> element_ids_{1000, 1001, 1002};
 };
 
-// LibraryModule: queryUpdating notifies through QueryStateChanged. The position read of the
+// LibraryModule: queryUpdating notifies through QueryStateChanged. The fake is also the
+// EditorPhotoList of editorPhotos: updating follows queryUpdating. The position read of the
 // editor list check only records the request; the test answers it (the query worker).
 class FakeLibrary final : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool queryUpdating READ queryUpdating NOTIFY QueryStateChanged)
   Q_PROPERTY(QObject* thumbnailModel READ thumbnailModel CONSTANT)
+  Q_PROPERTY(QObject* editorPhotos READ editorPhotos CONSTANT)
+  Q_PROPERTY(bool updating READ queryUpdating NOTIFY updatingChanged)
 
  public:
   [[nodiscard]] auto queryUpdating() const -> bool { return query_updating_; }
+  [[nodiscard]] auto editorPhotos() -> QObject* { return this; }
   [[nodiscard]] auto thumbnailModel() -> QObject* { return &model_; }
   [[nodiscard]] auto model() -> FakeThumbnailModel& { return model_; }
   [[nodiscard]] auto requestCount() const -> int { return request_count_; }
   [[nodiscard]] auto lastRequestId() const -> qulonglong { return last_request_id_; }
   [[nodiscard]] auto lastRequestFileId() const -> uint { return last_request_file_id_; }
 
+  // As in LibraryModule: the Editor list notes a new result before the library query reports
+  // that it finished.
   void               SetQueryUpdating(bool updating) {
     query_updating_ = updating;
+    emit updatingChanged();
     emit QueryStateChanged();
   }
 
@@ -244,6 +254,7 @@ class FakeLibrary final : public QObject {
 
  signals:
   void QueryStateChanged();
+  void updatingChanged();
   void editorListPositionReady(qulonglong requestId, uint fileId, qint64 occurrence);
 
  private:

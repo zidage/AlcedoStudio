@@ -29,6 +29,8 @@ enum class SearchRequestKind : std::uint8_t {
   kSelectionMarks      = 9,   ///< Ratings and marks of the selected photos (marks control).
   kLastEditedFile = 11,  ///< Global project-open reveal; independent of accepted-query ID reads.
   kFolderTree = 12,  ///< Folder tree of the Collections sidebar.
+  kEditorPhotos   = 13,  ///< First pages of the Editor photo list (EditorPhotoList).
+  kEditorPhotoPage = 14,  ///< Later page of the Editor photo list (filmstrip scroll).
 };
 
 /// One worker thread that runs search requests in submit order with latest-wins coalescing.
@@ -85,7 +87,7 @@ class SearchRequestWorker {
   std::condition_variable      wake_;
   std::deque<PendingRequest>   pending_{};
   std::condition_variable      idle_;
-  std::array<std::uint64_t, 13> newest_generation_{};
+  std::array<std::uint64_t, 15> newest_generation_{};
   std::uint64_t                last_generation_ = 0;
   bool                         stopping_        = false;
   bool                         running_         = false;

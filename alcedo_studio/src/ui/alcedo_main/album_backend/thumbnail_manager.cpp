@@ -135,13 +135,20 @@ auto ThumbnailManager::VisibleOccurrenceCount(sl_element_id_t elementId) const -
 }
 
 void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t imageId,
-                                           bool visible, uint32_t maxEdge) {
+                                           bool visible, uint32_t maxEdge,
+                                           ThumbnailConsumer consumer) {
   if (elementId == 0 || imageId == 0) {
     return;
   }
 
   auto thumb_svc = library_.project()->handler().thumbnail_service();
   const auto key = MakeThumbnailKey(elementId, maxEdge);
+  const auto consumer_index = static_cast<size_t>(consumer);
+  const auto first_pin      = [&] {
+    PinnedThumbnailState pin{.ref_count_ = 1, .image_id_ = imageId, .resolution_ = key.resolution};
+    pin.consumer_refs_[consumer_index] = 1;
+    return pin;
+  };
 
   if (visible) {
     if (!thumb_svc) {
@@ -153,6 +160,7 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
       auto& pin = pin_it->second;
       if (pin.image_id_ == imageId) {
         pin.ref_count_++;
+        pin.consumer_refs_[consumer_index]++;
         const auto* item = library_.FindAlbumItem(elementId);
         if (item == nullptr) {
           // No row carries the state of a photo outside the loaded rows: the new consumer gets
@@ -180,16 +188,12 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
         thumb_svc->InvalidateThumbnail(elementId);
       } catch (...) {
       }
-      thumbnail_pins_[key] = {.ref_count_ = 1,
-                              .image_id_ = imageId,
-                              .resolution_ = key.resolution};
+      thumbnail_pins_[key] = first_pin();
     } else {
       // Pins of other tiers belong to other consumers (the grid and the Editor filmstrip can
       // show the same element at different tiers). A consumer that changes its own tier
       // releases its old tier itself.
-      thumbnail_pins_[key] = {.ref_count_ = 1,
-                              .image_id_ = imageId,
-                              .resolution_ = key.resolution};
+      thumbnail_pins_[key] = first_pin();
     }
 
     // A row with a known missing source checks the file again before it asks for a render. The
@@ -208,10 +212,12 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
   }
 
   const auto it = thumbnail_pins_.find(key);
-  if (it == thumbnail_pins_.end()) {
+  if (it == thumbnail_pins_.end() || it->second.consumer_refs_[consumer_index] == 0) {
+    // A tile whose pin a result replacement of its list already released.
     return;
   }
 
+  it->second.consumer_refs_[consumer_index]--;
   if (it->second.ref_count_ > 1) {
     it->second.ref_count_--;
     return;
@@ -525,26 +531,18 @@ void ThumbnailManager::SetStoredMissingSources(std::unordered_set<sl_element_id_
 void ThumbnailManager::UpdateThumbnailState(sl_element_id_t elementId, const QString& thumbUrl,
                                             bool loading, bool missingSource,
                                             const QString& errorText) {
-  auto* item = library_.FindAlbumItem(elementId);
-  if (!item) {
-    // A pinned photo outside the loaded rows, for example the open editor image that the current
-    // Library list does not hold: its consumer reads the state from ThumbnailUpdated alone.
-    if (IsThumbnailPinned(elementId)) {
-      library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
-                                    errorText);
-    }
+  // Each row that shows the photo gets the state: the Library row and the Editor list row.
+  if (library_.UpdateItemThumbnailState(elementId, thumbUrl, loading, missingSource, errorText)) {
+    library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
+                                  errorText);
     return;
   }
-
-  if (item->thumb_url == thumbUrl && item->thumb_loading == loading &&
-      item->thumb_missing_source == missingSource && item->thumb_error_text == errorText) {
-    return;
+  // A pinned photo outside the loaded rows, for example the open editor image that the Editor
+  // list does not hold: its consumer reads the state from ThumbnailUpdated alone.
+  if (library_.FindAlbumItem(elementId) == nullptr && IsThumbnailPinned(elementId)) {
+    library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
+                                  errorText);
   }
-
-  library_.model().updateThumbnailState(elementId, thumbUrl, loading, missingSource, errorText);
-
-  library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
-                                errorText);
 }
 
 bool ThumbnailManager::IsThumbnailPinned(sl_element_id_t elementId) const {
@@ -672,14 +670,67 @@ void ThumbnailManager::RemoveThumbnailState(sl_element_id_t elementId, image_id_
 
 void ThumbnailManager::ReleaseUnloadedThumbnailPins() {
   // Minimal operation keys are necessary because release erases both pin and request maps.
+  constexpr auto                 kLibrary = static_cast<size_t>(ThumbnailConsumer::kLibrary);
+  const auto&                    rows     = library_.model();
   std::vector<ThumbnailCacheKey> removed;
   for (const auto& [key, pin] : thumbnail_pins_) {
-    if (!library_.FindAlbumItem(key.element_id)) removed.push_back(key);
+    if (pin.consumer_refs_[kLibrary] > 0 && !rows.itemByFile(key.element_id)) {
+      removed.push_back(key);
+    }
   }
-  std::erase_if(visible_occurrences_, [this](const auto& occurrence) {
-    return !library_.FindAlbumItem(std::get<1>(occurrence));
+  std::erase_if(visible_occurrences_, [&rows](const auto& occurrence) {
+    return !rows.itemByFile(std::get<1>(occurrence));
   });
-  for (const auto& key : removed) ReleasePinnedThumbnailRequest(key);
+  ReleaseConsumerPins(removed, ThumbnailConsumer::kLibrary);
+}
+
+void ThumbnailManager::ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer) {
+  if (consumer == ThumbnailConsumer::kLibrary) {
+    visible_occurrences_.clear();
+  }
+  const auto                     index = static_cast<size_t>(consumer);
+  std::vector<ThumbnailCacheKey> keys;
+  for (const auto& [key, pin] : thumbnail_pins_) {
+    if (pin.consumer_refs_[index] > 0) {
+      keys.push_back(key);
+    }
+  }
+  ReleaseConsumerPins(keys, consumer);
+}
+
+void ThumbnailManager::ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
+                                           ThumbnailConsumer                     consumer) {
+  const auto                     index = static_cast<size_t>(consumer);
+  std::vector<ThumbnailCacheKey> released;
+  for (const auto& key : keys) {
+    const auto it = thumbnail_pins_.find(key);
+    if (it == thumbnail_pins_.end()) {
+      continue;
+    }
+    auto& pin = it->second;
+    pin.ref_count_ -= std::min(pin.ref_count_, pin.consumer_refs_[index]);
+    pin.consumer_refs_[index] = 0;
+    if (pin.ref_count_ == 0) {
+      released.push_back(key);
+    }
+  }
+  std::set<sl_element_id_t> elements;
+  for (const auto& key : released) {
+    ReleasePinnedThumbnailRequest(key);
+    elements.insert(key.element_id);
+  }
+  // The pixels of a released tier left the store. A row that another consumer still shows gets
+  // its remaining tier; the other rows show no thumbnail. The rows change without
+  // ThumbnailUpdated: the tiles of the released consumer are about to go.
+  for (const auto element_id : elements) {
+    if (IsThumbnailPinned(element_id)) {
+      ShowRemainingPinnedTier(element_id);
+    } else if (const auto* item = library_.FindAlbumItem(element_id)) {
+      const bool    missing_source = item->thumb_missing_source;
+      const QString error_text     = item->thumb_error_text;
+      (void)library_.UpdateItemThumbnailState(element_id, {}, false, missing_source, error_text);
+    }
+  }
 }
 
 void ThumbnailManager::ReleaseVisibleThumbnailPins() {
@@ -702,8 +753,10 @@ void ThumbnailManager::ReleaseVisibleThumbnailPins() {
 
   for (const auto& key : pinned_keys) {
     if (const auto* item = library_.FindAlbumItem(key.element_id)) {
-      library_.model().updateThumbnailState(key.element_id, {}, false, item->thumb_missing_source,
-                                            item->thumb_error_text);
+      const bool    missing_source = item->thumb_missing_source;
+      const QString error_text     = item->thumb_error_text;
+      (void)library_.UpdateItemThumbnailState(key.element_id, {}, false, missing_source,
+                                              error_text);
     }
 
     DeactivateThumbnailRequest(key);

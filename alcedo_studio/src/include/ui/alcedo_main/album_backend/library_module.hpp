@@ -9,6 +9,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QWindow>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -30,6 +31,7 @@
 #include "ui/alcedo_main/album_backend/album_section_model.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
+#include "ui/alcedo_main/album_backend/editor_photo_list.hpp"
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_display_model.hpp"
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
@@ -99,6 +101,16 @@ struct LibraryQueryOutput {
   std::vector<AlbumItem>    row_display_{};
 };
 
+/// One library read on the query worker: the pending search WHERE build, then the read of
+/// @p input. Photo-mode results come back as ordinary display rows. Worker thread.
+[[nodiscard]] auto  RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput;
+
+/// True when @p left and @p right list the same photos in the same order: the same scope,
+/// Inspector filter, search, presentation, semantic model, and page size. The stack choices
+/// (AlbumQueryRead) do not count.
+[[nodiscard]] auto  SamePhotoQuery(const LibraryQueryInput& left, const LibraryQueryInput& right)
+    -> bool;
+
 /// IANA id of the system time zone. Import-day filters, groups, and statistics and edit-day
 /// groups use it.
 [[nodiscard]] auto  CurrentLocalDayTimeZone() -> std::string;
@@ -121,6 +133,8 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   Q_PROPERTY(QVariantList thumbnails READ Thumbnails NOTIFY ThumbnailsChanged)
   Q_PROPERTY(QObject* thumbnailModel READ ThumbnailModel CONSTANT)
   Q_PROPERTY(LibraryDisplayModel* displayModel READ display_model CONSTANT)
+  /// The photo list of the Editor (EditorPhotoList): the filmstrip rows.
+  Q_PROPERTY(QObject* editorPhotos READ EditorPhotos CONSTANT)
   Q_PROPERTY(int shownCount READ ShownCount NOTIFY CountsChanged)
   Q_PROPERTY(int totalCount READ TotalCount NOTIFY CountsChanged)
   Q_PROPERTY(bool hasMoreThumbnails READ HasMoreThumbnails NOTIFY CountsChanged)
@@ -198,8 +212,48 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   /// C++ composition setting only. Production keeps photo mode until every layout supports
   /// stacks. Changing it requests a replacement through the existing query worker.
   void               SetStackDisplayEnabled(bool enabled);
-  /// Use raw photo reads while the editor filmstrip owns the thumbnail surface. GUI thread.
-  void               SetEditorPhotoView(bool active);
+  /// The photo list of the Editor (filmstrip and previous/next navigation, #1546).
+  [[nodiscard]] auto editor_photos() -> EditorPhotoList& { return *editor_photos_; }
+  [[nodiscard]] auto editor_photos() const -> const EditorPhotoList& { return *editor_photos_; }
+  [[nodiscard]] auto EditorPhotos() -> QObject*;
+  /// Number of results the Library installed (replacements, in-place changes, and empties).
+  [[nodiscard]] auto result_generation() const -> std::uint64_t { return result_generation_; }
+  /// The accepted query without services; null without an accepted result.
+  [[nodiscard]] auto accepted_query() const -> std::shared_ptr<const LibraryQueryInput> {
+    return accepted_input_;
+  }
+  /**
+   * @brief A read of @p query in AlbumReadMode::kPhotos (every matching photo, no stack
+   *        collapse) with @p read and the services of the open project.
+   * @return Null without an open project.
+   */
+  [[nodiscard]] auto PhotoReadInput(const LibraryQueryInput& query, AlbumQueryRead read) const
+      -> std::shared_ptr<const LibraryQueryInput>;
+  /// Album item of one query row: SQL display values and edit state, plus the image pool
+  /// fields SQL lacks.
+  auto ItemFromRow(const AlbumQueryRow& row, const AlbumItem& display, sl_element_id_t folderId)
+      -> AlbumItem;
+  /**
+   * @brief Give each item of @p items without a thumbnail state the state of its row in the
+   *        Library model or the Editor list model, so a new row shows the thumbnail that the
+   *        other list already shows.
+   */
+  void               CopyShownThumbnailState(std::vector<AlbumItem>& items) const;
+  void               CopyShownThumbnailState(AlbumItem& item) const;
+  /// The row owners of the photos: the Library model and the Editor list model.
+  [[nodiscard]] auto photo_models() const -> std::array<const AlbumThumbnailModel*, 2> {
+    return {&thumbnail_model_, &editor_photos_->model()};
+  }
+  /// Patch the rating of the row of @p elementId in the Library and the Editor list models.
+  void               UpdateItemRating(sl_element_id_t elementId, image_id_t imageId, int rating);
+  /// Patch the color labels and the Delete mark of the rows of @p elementId in both models.
+  void               UpdateItemMarks(sl_element_id_t elementId, image_id_t imageId,
+                                     ColorLabelMask colorLabels, bool deleteMark);
+  /// Patch the thumbnail state of the rows of @p elementId in both models. Returns true when a
+  /// row changed.
+  bool               UpdateItemThumbnailState(sl_element_id_t elementId, const QString& thumbUrl,
+                                              bool loading, bool missingSource,
+                                              const QString& errorText);
   /// Project-close owner operation: invalidate reads and release photos, pages, and choices.
   void               ClearProjectPresentation();
   [[nodiscard]] auto accepted_options() const -> const AlbumQueryOptions& {
@@ -314,17 +368,6 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   /// FocusPositionReady reports -1 for a nonmatch, preserving the current filter and scope.
   Q_INVOKABLE void       RequestFocusPosition(uint fileId, const QString& preferredGroupTitle = {},
                                               bool preferredGroupUnknown = false);
-  /**
-   * @brief Editor list check: find @p fileId in the accepted result on the query worker.
-   *
-   * @details The answer arrives with editorListPositionReady(requestId, fileId, occurrence):
-   * the occurrence index of the file, -1 when the accepted result does not hold it, or -2 when
-   * the read failed. With @p loadPage the page that holds the file loads when it is found. A
-   * newer request replaces an older one, and a library refresh drops a running request, so a
-   * caller sends a new request after each accepted result. While a refresh runs, the read waits
-   * for the refreshed result. Returns the request id (> 0), or 0 for @p fileId 0.
-   */
-  Q_INVOKABLE qulonglong RequestEditorListPosition(uint fileId, bool loadPage = false);
   /// Grouped-view visibility of one occurrence (see ThumbnailManager).
   Q_INVOKABLE void       SetOccurrenceThumbnailVisible(const QString& groupTitle, bool groupUnknown,
                                                        uint elementId, uint imageId, bool visible,
@@ -431,8 +474,6 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   void orderedFileIdsReady(qulonglong requestId, const QVariantList& fileIds);
   void FocusPositionReady(uint fileId, qint64 occurrence, int sectionRow);
   void focusPositionReady(uint fileId, qint64 occurrence, int sectionRow);
-  /// Answer of RequestEditorListPosition.
-  void editorListPositionReady(qulonglong requestId, uint fileId, qint64 occurrence);
   void PendingRevealChanged();
   void pendingRevealChanged();
   /// The project's last edited photo was read (see RevealLastEditedFile).
@@ -515,16 +556,12 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   void               SubmitStatisticsRead();
   /// Load the next missing page of the requested section rows or flat range, if any.
   void               ContinuePaging();
-  /// Album item of one query row: SQL display values and edit state, plus the image pool
-  /// fields SQL lacks.
-  auto ItemFromRow(const AlbumQueryRow& row, const AlbumItem& display, sl_element_id_t folderId)
-      -> AlbumItem;
   void               SetQueryError(const QString& message);
   void               RunAfterRefresh(std::function<void()> action);
   /// Give the thumbnails the destination of the display window, and the shown thumbnails new URLs.
   void                  ApplyDisplayDestination();
-  /// Run request @p requestId of RequestEditorListPosition unless a newer one replaced it.
-  void                SubmitEditorListPosition(qulonglong requestId, uint fileId, bool loadPage);
+  /// A new result is installed (or none): count it and let the Editor list follow it.
+  void                NoteResultInstalled();
   void                SetPendingReveal(uint fileId);
   /// Finish the pending reveal and report a miss without changing scope. Returns false so
   /// the caller always delivers this position result.
@@ -556,8 +593,8 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   LibraryDisplayModel                      display_model_{&thumbnail_model_};
   AlbumSectionModel                        section_model_{display_model_};
   bool                                     stack_display_enabled_ = false;
-  bool                                     editor_photo_view_              = false;
-  bool                                     intersect_selection_on_refresh_ = false;
+  std::uint64_t                            result_generation_     = 0;
+  bool                                    intersect_selection_on_refresh_ = false;
   AlbumQueryOptions                        accepted_options_{};
   std::optional<AlbumQueryOptions>         pending_options_{};
   std::shared_ptr<const LibraryQueryInput> accepted_input_{};
@@ -581,8 +618,8 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   bool                                     edit_order_stale_       = false;
   uint                                     pending_reveal_file_id_ = 0;
 
-  /// Id of the newest RequestEditorListPosition request.
-  qulonglong                               editor_list_request_id_ = 0;
+  /// Reads on query_worker_ and posts to itself; the destructor joins the worker first.
+  std::unique_ptr<EditorPhotoList>         editor_photos_;
   /// Last member: destroyed first, so no job outlives the state it posts to.
   std::unique_ptr<SearchRequestWorker> query_worker_;
   std::unique_ptr<LibrarySelectionOperations> selection_operations_;

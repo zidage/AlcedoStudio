@@ -830,8 +830,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   connect(project_.get(), &ProjectModule::ProjectLoadStateChanged, this,
           [this] { SyncMountScans(); });
 
+  // A switch starts no Library refresh: the Editor reads its own photo list (#1546).
   connect(workspace_router_.get(), &WorkspaceRouter::RouteChanged, library_.get(), [this] {
-    library_->SetEditorPhotoView(workspace_router_->workspace() == QStringLiteral("editor"));
+    library_->editor_photos().SetActive(workspace_router_->workspace() ==
+                                        QStringLiteral("editor"));
   });
 
   library_->BindCollaborators(folders_.get(), search_.get(), stats_.get());

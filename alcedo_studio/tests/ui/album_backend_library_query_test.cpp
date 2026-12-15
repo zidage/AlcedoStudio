@@ -1021,10 +1021,10 @@ TEST_F(LibraryQueryTests, EditorListPositionDoesNotWaitForDatabaseLockOnUiThread
     ASSERT_TRUE(hold_changed.wait_for(lock, std::chrono::seconds(10), [&]() { return held; }));
   }
 
-  QSignalSpy    answers(module, &LibraryModule::editorListPositionReady);
+  QSignalSpy    answers(&module->editor_photos(), &EditorPhotoList::editorListPositionReady);
   QElapsedTimer timer;
   timer.start();
-  const qulonglong request_id = module->RequestEditorListPosition(target);
+  const qulonglong request_id = module->editor_photos().RequestEditorListPosition(target);
   const qint64     request_ms = timer.elapsed();
   EXPECT_GT(request_id, 0u);
   EXPECT_LT(request_ms, 1000);
@@ -1043,7 +1043,7 @@ TEST_F(LibraryQueryTests, EditorListPositionDoesNotWaitForDatabaseLockOnUiThread
   // A rating filter that the photo does not match: the list does not hold it.
   backend.stats()->ToggleStatsFilter(QStringLiteral("rating"), QStringLiteral("5"));
   ASSERT_TRUE(Settle(backend));
-  module->RequestEditorListPosition(target);
+  module->editor_photos().RequestEditorListPosition(target);
   ASSERT_TRUE(WaitUntil([&]() { return answers.count() == 1; }));
   EXPECT_EQ(answers.takeFirst().at(2).toLongLong(), -1);
   EXPECT_TRUE(observer.UiThreadOperations().empty());
@@ -1058,10 +1058,11 @@ TEST_F(LibraryQueryTests, NewerEditorListRequestReplacesOlderOne) {
   WorkerHold hold(library.browse());
   hold.ArmNext();
 
-  QSignalSpy       answers(module, &LibraryModule::editorListPositionReady);
-  const qulonglong first = module->RequestEditorListPosition(static_cast<uint>(library.ids()[1]));
+  auto&            list = module->editor_photos();
+  QSignalSpy       answers(&list, &EditorPhotoList::editorListPositionReady);
+  const qulonglong first = list.RequestEditorListPosition(static_cast<uint>(library.ids()[1]));
   ASSERT_TRUE(hold.WaitHeld());
-  const qulonglong second = module->RequestEditorListPosition(static_cast<uint>(library.ids()[3]));
+  const qulonglong second = list.RequestEditorListPosition(static_cast<uint>(library.ids()[3]));
   hold.Release();
   ASSERT_TRUE(WaitUntil([&]() { return answers.count() >= 1; }));
   ProcessEvents(100);

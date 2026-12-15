@@ -352,8 +352,9 @@ Item {
             return
         }
         host.setFocusedImage(item)
+        // The filmstrip has its own rows (the Editor list): it finds the photo by its id.
         if (host.requestFilmstripScrollToElement) {
-            host.requestFilmstripScrollToElement(item.elementId, index)
+            host.requestFilmstripScrollToElement(item.elementId, -1)
         }
     }
 

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QString>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "app/thumbnail_service.hpp"
 #include "type/type.hpp"
@@ -23,13 +25,26 @@ namespace alcedo::ui {
 
 class LibraryModule;
 
+/// The list whose tiles hold a thumbnail pin. A result replacement of the Library releases the
+/// pins of its own tiles only; the filmstrip of the Editor keeps its pins (#1546).
+enum class ThumbnailConsumer : std::uint8_t {
+  kLibrary = 0,  ///< The Library grid, its sections, and the welcome covers.
+  kEditor  = 1,  ///< The Editor filmstrip (EditorPhotoList).
+};
+
 /// Manages thumbnail pin reference counts and async image:// provider delivery.
+///
+/// The thumbnail state of a photo goes to every row that shows the photo: the row of the Library
+/// model and the row of the Editor list model (LibraryModule::UpdateItemThumbnailState).
 class ThumbnailManager {
  public:
   explicit ThumbnailManager(LibraryModule& library);
 
+  /// Pin (@p visible) or release one tile of @p consumer. A release of a consumer that holds no
+  /// pin of the key (its pins were released in bulk) changes nothing.
   void SetThumbnailVisible(sl_element_id_t elementId, image_id_t imageId, bool visible,
-                           uint32_t maxEdge = 1024);
+                           uint32_t maxEdge = 1024,
+                           ThumbnailConsumer consumer = ThumbnailConsumer::kLibrary);
   /// Visibility of one occurrence of a photo in a grouped view, identified by
   /// `(group_key, elementId, tier)`. Repeated notifications for the same occurrence change
   /// nothing; the photo stays pinned while at least one of its occurrences is visible.
@@ -45,9 +60,15 @@ class ThumbnailManager {
                             bool missingSource, const QString& errorText = {});
   [[nodiscard]] bool IsThumbnailPinned(sl_element_id_t elementId) const;
   void               RemoveThumbnailState(sl_element_id_t elementId, image_id_t imageId);
+  /// Release every pin of every consumer and empty the image store (project close, shutdown).
   void               ReleaseVisibleThumbnailPins();
-  /// Release only pins whose photo values left the accepted display pages. Existing cache
-  /// entries stay available; no source invalidation or decode is requested. GUI thread only.
+  /**
+   * @brief Release the pins of @p consumer (a result replacement of its list). A key that
+   *        another consumer also pins stays pinned, with its stored image. GUI thread only.
+   */
+  void               ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer);
+  /// Release only the Library pins whose photo values left the accepted display pages. Existing
+  /// cache entries stay available; no source invalidation or decode is requested. GUI thread only.
   void               ReleaseUnloadedThumbnailPins();
 
   /**
@@ -82,10 +103,18 @@ class ThumbnailManager {
 
  private:
   struct PinnedThumbnailState {
-    uint32_t            ref_count_  = 0;
-    image_id_t          image_id_   = 0;
-    ThumbnailResolution resolution_ = ThumbnailResolution::k1024;
+    /// Sum of consumer_refs_.
+    uint32_t                ref_count_     = 0;
+    /// Pins of each ThumbnailConsumer.
+    std::array<uint32_t, 2> consumer_refs_{};
+    image_id_t              image_id_      = 0;
+    ThumbnailResolution     resolution_    = ThumbnailResolution::k1024;
   };
+
+  /// Drop the pins of @p consumer on @p keys. Keys without pins left are released; the rows of
+  /// their photos show the remaining tier, or no thumbnail.
+  void ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
+                           ThumbnailConsumer                     consumer);
 
   [[nodiscard]] auto ResolveThumbnailSourcePath(sl_element_id_t elementId,
                                                 image_id_t      imageId) const

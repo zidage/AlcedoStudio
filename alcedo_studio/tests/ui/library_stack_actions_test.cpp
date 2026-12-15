@@ -37,6 +37,12 @@ class LibraryStackActionsTest : public PhotoStackProjectFixture {
     return ready();
   }
   auto Selection() -> LibrarySelection* { return host->library()->selection(); }
+  auto EditorListIds() -> std::vector<sl_element_id_t> {
+    std::vector<sl_element_id_t> ids;
+    for (const auto& item : host->library()->editor_photos().model().items())
+      ids.push_back(item.element_id);
+    return ids;
+  }
   auto Rows() -> std::vector<SearchResultRow> {
     return host->project()->handler().project()->GetAlbumBrowseService()->ReadAlbumFileRows(files);
   }
@@ -274,22 +280,93 @@ TEST_F(LibraryStackActionsTest, AdjustmentPasteUpdatesOnlyTheSelectedCover) {
   EXPECT_EQ(pipeline->LoadHistorySnapshot(files[2]).graph_->CommitCount(), second_count);
 }
 
+// #1546: the filmstrip (the Editor list) lists the members of a collapsed stack while the
+// Library grid shows the cover only.
 TEST_F(LibraryStackActionsTest, EditorFilmstripKeepsAllMatchingFilesWhenLibraryStacksCollapse) {
   EXPECT_EQ(host->library_display()->DisplayCount(), 2);
-  host->library()->SetEditorPhotoView(true);
-  ASSERT_TRUE(WaitForLibraryQuery(*host));
-  EXPECT_EQ(host->library()->model().count(), 4);
-  QSignalSpy ready(host->library(), &LibraryModule::OrderedFileIdsReady);
-  host->library()->RequestOrderedFileIds({QVariantMap{{"begin", 0}, {"end", 4}}});
-  ASSERT_TRUE(WaitForSignal(ready));
-  EXPECT_EQ(ready.front()[1].toList().size(), 4);
-  QSignalSpy position(host->library(), &LibraryModule::editorListPositionReady);
-  host->library()->RequestEditorListPosition(files[2]);
-  ASSERT_TRUE(WaitForSignal(position));
-  EXPECT_GE(position.front()[2].toLongLong(), 0);
-  host->library()->SetEditorPhotoView(false);
-  ASSERT_TRUE(WaitForLibraryQuery(*host));
+  auto& list = host->library()->editor_photos();
+  host->workspace_router()->OpenEditor();
+  ASSERT_TRUE(Until([&] { return !list.Updating() && list.model().count() == 4; }));
+  EXPECT_EQ(EditorListIds(), files);
+  // The Library keeps its collapsed result: the cover and the photo outside the stack.
   EXPECT_EQ(host->library_display()->DisplayCount(), 2);
+  EXPECT_EQ(host->library()->model().count(), 2);
+  QSignalSpy position(&list, &EditorPhotoList::editorListPositionReady);
+  list.RequestEditorListPosition(files[2]);
+  ASSERT_TRUE(WaitForSignal(position));
+  EXPECT_EQ(position.front()[2].toLongLong(), 2);
+  host->workspace_router()->OpenLibrary();
+  ProcessEvents(100);
+  EXPECT_EQ(host->library_display()->DisplayCount(), 2);
+  EXPECT_EQ(list.model().count(), 4);
+}
+
+// #1546: a switch Library -> Editor -> Library starts no Library refresh. The Editor list reads
+// at the first open only; the second open finds it current.
+TEST_F(LibraryStackActionsTest, WorkspaceSwitchStartsNoLibraryRefresh) {
+  auto*      library    = host->library();
+  auto&      list       = library->editor_photos();
+  auto*      router     = host->workspace_router();
+  const auto generation = library->result_generation();
+  QSignalSpy display_resets(host->library_display(), &QAbstractItemModel::modelReset);
+  QSignalSpy grid_resets(&library->model(), &QAbstractItemModel::modelReset);
+  QSignalSpy query_state(library, &LibraryModule::QueryStateChanged);
+  for (int i = 0; i < 2; ++i) {
+    router->OpenEditor();
+    ASSERT_TRUE(Until([&] { return !list.Updating() && list.model().count() == 4; }));
+    router->OpenLibrary();
+    ProcessEvents(100);
+  }
+  EXPECT_FALSE(library->QueryUpdating());
+  EXPECT_EQ(library->result_generation(), generation);
+  EXPECT_EQ(display_resets.count(), 0);
+  EXPECT_EQ(grid_resets.count(), 0);
+  EXPECT_EQ(query_state.count(), 0);
+  EXPECT_EQ(list.read_count(), 1u);
+}
+
+// #1546: a filter change in the Library updates the Editor list: at the next open while the
+// Library shows, at once while the Editor shows.
+TEST_F(LibraryStackActionsTest, LibraryFilterChangeUpdatesEditorList) {
+  auto& list   = host->library()->editor_photos();
+  auto* router = host->workspace_router();
+  router->OpenEditor();
+  ASSERT_TRUE(Until([&] { return !list.Updating() && list.model().count() == 4; }));
+  router->OpenLibrary();
+  ProcessEvents(100);
+
+  NikonOnly();
+  EXPECT_EQ(list.model().count(), 4);  // The hidden Editor reads at its next open.
+  router->OpenEditor();
+  ASSERT_TRUE(Until([&] { return !list.Updating() && list.model().count() == 2; }));
+  EXPECT_EQ(EditorListIds(), (std::vector{files[1], files[2]}));
+
+  // While the Editor shows, the list follows each accepted result.
+  host->stats()->ToggleStatsFilter("camera", "Nikon");
+  ASSERT_TRUE(WaitForLibraryQuery(*host));
+  ASSERT_TRUE(Until([&] { return !list.Updating() && list.model().count() == 4; }));
+  EXPECT_EQ(EditorListIds(), files);
+}
+
+// #1546: a result replacement of the Library releases the pins of the Library tiles only; the
+// filmstrip tile of the same photo stays pinned, and a late release of the grid tile is a no-op.
+TEST_F(LibraryStackActionsTest, LibraryReplacementKeepsFilmstripPins) {
+  auto*      library  = host->library();
+  auto&      list     = library->editor_photos();
+  const auto image_id = static_cast<uint>(Rows()[3].image_id_);
+  const auto file_id  = static_cast<uint>(files[3]);
+  library->SetThumbnailVisible(file_id, image_id, true, 256);
+  list.SetThumbnailVisible(file_id, image_id, true, 256);
+  ASSERT_TRUE(library->thumbs().IsThumbnailPinned(file_id));
+
+  library->RequestLibraryRefresh();
+  ASSERT_TRUE(WaitForLibraryQuery(*host));
+  EXPECT_TRUE(library->thumbs().IsThumbnailPinned(file_id));
+  // The grid tile of the replaced result releases its pin after the replacement.
+  library->SetThumbnailVisible(file_id, image_id, false, 256);
+  EXPECT_TRUE(library->thumbs().IsThumbnailPinned(file_id));
+  list.SetThumbnailVisible(file_id, image_id, false, 256);
+  EXPECT_FALSE(library->thumbs().IsThumbnailPinned(file_id));
 }
 
 TEST_F(LibraryStackActionsTest, ReturningToHiddenMatchingMemberExpandsOnlyItsPreferredFragment) {

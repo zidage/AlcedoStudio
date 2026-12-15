@@ -5,7 +5,7 @@
 // switch the UI thread changes visibility and queues commands only:
 // - The toolbar return to the editor runs no database read on the UI thread. The editor list
 //   check reads the position of the open photo on the query worker
-//   (LibraryModule::RequestEditorListPosition).
+//   (EditorPhotoList::RequestEditorListPosition).
 // - The hidden workspace keeps its size while the collections sidebar folds, so it does not lay
 //   out on every frame of the fold (WorkspaceHost.qml).
 // Issue 751: the motion of the collections sidebar.
