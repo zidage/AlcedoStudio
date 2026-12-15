@@ -32,6 +32,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -40,11 +41,13 @@
 #include <vector>
 
 #include "app/pipeline_service.hpp"
+#include "app/thumbnail_service.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/edit_commit.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "edit/pipeline/pipeline_accelerator.hpp"
 #include "image/color_label.hpp"
 #include "json.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
@@ -56,6 +59,8 @@
 #include "ui/alcedo_main/album_backend/library_view_preferences.hpp"
 #include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
+#include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
+#include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
@@ -2807,6 +2812,166 @@ TEST_F(AlbumSectionQmlTests, JustifiedTilesReadNoStackStateOnAThumbnailUpdate) {
 
 TEST_F(AlbumSectionQmlTests, SectionCellsReadNoStackStateOnAThumbnailUpdate) {
   ExpectAThumbnailUpdateReadsNoStackState(temp_dir_, StackSurface::kSections);
+}
+
+// ── Thumbnail memory cache (#1549) ──────────────────────────────────────────
+
+namespace {
+
+/// A classic grid at 6 columns over imported PNG photos that render real thumbnails.
+struct ImportedGrid {
+  std::vector<sl_element_id_t>     ids;
+  std::shared_ptr<ThumbnailService> service;
+};
+
+auto ImportPngLibrary(ApplicationModuleHost& backend, const std::filesystem::path& dir,
+                      const std::vector<std::pair<std::string, int>>& stems) -> ImportedGrid {
+  std::vector<std::filesystem::path> paths;
+  for (const auto& [stem, count] : stems) {
+    for (auto& path : WritePngPhotos(dir / "source", stem, count, QSize(1600, 1000))) {
+      paths.push_back(std::move(path));
+    }
+  }
+  backend.import_export()->StartImport(PathsToQStringList(paths));
+  WaitForImportFinished(backend, 120000);
+  WaitForLibraryQuery(backend);
+  ImportedGrid grid;
+  for (const QVariant& row : backend.library()->Thumbnails()) {
+    grid.ids.push_back(static_cast<sl_element_id_t>(row.toMap().value("elementId").toUInt()));
+  }
+  grid.service = backend.project()->handler().thumbnail_service();
+  return grid;
+}
+
+/// Max edge of the thumbnail that @p card shows, or 0.
+auto ShownTier(QQuickItem* card) -> uint32_t {
+  uint32_t edge = 0;
+  return card != nullptr && !card->property("thumbnailLoadingState").toBool() &&
+                 ThumbnailImageStore::ParseUrl(card->property("liveThumbUrl").toString(),
+                                               nullptr, &edge, nullptr)
+             ? edge
+             : 0;
+}
+
+}  // namespace
+
+// A zoom from 6 columns to 14 and back to 6 shows the 512 tier of the shown photos from the
+// memory cache: no decode and no render.
+TEST_F(AlbumSectionQmlTests, FlatGridZoomTo14ColumnsAndBackShowsThe512TierFromTheMemoryCache) {
+  UseTestSettings(temp_dir_);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(backend.library_view()->setGridLayout(QStringLiteral("classic")));
+  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
+  ASSERT_TRUE(CreateTestProject(backend));
+  const auto library = ImportPngLibrary(backend, temp_dir_, {{"zoom-", 24}});
+  ASSERT_EQ(library.ids.size(), 24u);
+  ASSERT_NE(library.service, nullptr);
+
+  LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
+  ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
+  auto* window = qobject_cast<QQuickWindow*>(view.window());
+  ASSERT_NE(window, nullptr);
+  const auto settled_at = [&](int columns) {
+    return view.loaded()->property("columns").toInt() == columns &&
+           !view.loaded()->property("thumbnailBindingSuspended").toBool();
+  };
+  const auto every_card_shows = [&](uint32_t edge) {
+    for (const auto id : library.ids) {
+      if (ShownTier(GridCard(window, id)) != edge) return false;
+    }
+    return true;
+  };
+
+  view.loaded()->setProperty("zoomLevel", 4);
+  ASSERT_TRUE(WaitUntil([&]() { return settled_at(6) && every_card_shows(512); }, 120000))
+      << Joined(view.warnings());
+  ProcessEvents(300);
+  const auto work = library.service->GetRenditionWorkCounts();
+
+  view.loaded()->setProperty("zoomLevel", 7);
+  ASSERT_TRUE(WaitUntil([&]() { return settled_at(14); })) << Joined(view.warnings());
+  ProcessEvents(500);
+
+  view.loaded()->setProperty("zoomLevel", 4);
+  ASSERT_TRUE(WaitUntil([&]() { return settled_at(6) && every_card_shows(512); }, 30000))
+      << Joined(view.warnings());
+  ProcessEvents(300);
+  const auto after = library.service->GetRenditionWorkCounts();
+  EXPECT_EQ(after.source_decodes, work.source_decodes);
+  EXPECT_EQ(after.pipeline_renders, work.pipeline_renders);
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
+}
+
+// A search that keeps a shown photo in the result: the tile of the new result shows the stored
+// thumbnail at once and starts no request for it.
+TEST_F(AlbumSectionQmlTests, FlatGridSearchThatKeepsAShownPhotoStartsNoRequestForIt) {
+  UseTestSettings(temp_dir_);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(backend.library_view()->setGridLayout(QStringLiteral("classic")));
+  backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
+  ASSERT_TRUE(CreateTestProject(backend));
+  const auto library = ImportPngLibrary(backend, temp_dir_, {{"keep-", 4}, {"left-", 4}});
+  ASSERT_EQ(library.ids.size(), 8u);
+  ASSERT_NE(library.service, nullptr);
+  auto* module = backend.library();
+
+  LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
+  ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
+  auto* window = qobject_cast<QQuickWindow*>(view.window());
+  ASSERT_NE(window, nullptr);
+  view.loaded()->setProperty("zoomLevel", 4);
+  ASSERT_TRUE(WaitUntil(
+      [&]() {
+        for (const auto id : library.ids) {
+          if (ShownTier(GridCard(window, id)) != 512) return false;
+        }
+        return true;
+      },
+      120000))
+      << Joined(view.warnings());
+  ProcessEvents(300);
+
+  std::set<sl_element_id_t> kept;
+  for (const QVariant& row : module->Thumbnails()) {
+    const auto map = row.toMap();
+    if (map.value("fileName").toString().startsWith(QStringLiteral("keep-"))) {
+      kept.insert(static_cast<sl_element_id_t>(map.value("elementId").toUInt()));
+    }
+  }
+  ASSERT_EQ(kept.size(), 4u);
+  const auto requests = library.service->GetMemoryCacheStats().requests;
+  std::set<sl_element_id_t> loaded_again;
+  QObject::connect(module, &LibraryModule::ThumbnailUpdated, module,
+                   [&loaded_again](uint element_id, const QString&, bool loading, bool,
+                                   const QString&) {
+                     if (loading) loaded_again.insert(static_cast<sl_element_id_t>(element_id));
+                   });
+
+  backend.search()->ApplyFuzzySearch(QStringLiteral("keep"));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  ASSERT_EQ(module->ShownCount(), 4);
+  const auto pinned_in_this_generation = [&](sl_element_id_t id) {
+    auto* card = GridCard(window, id);
+    auto* pin  = card ? card->findChild<QObject*>(QStringLiteral("thumbnailPinBinding")) : nullptr;
+    return pin != nullptr && pin->property("pinnedElementId").toUInt() == id &&
+           pin->property("pinnedGeneration").toInt() ==
+               module->property("thumbnailPinGeneration").toInt();
+  };
+  ASSERT_TRUE(WaitUntil([&]() {
+    for (const auto id : kept) {
+      if (ShownTier(GridCard(window, id)) != 512 || !pinned_in_this_generation(id)) return false;
+    }
+    return true;
+  })) << Joined(view.warnings());
+  ProcessEvents(300);
+
+  for (const auto id : kept) {
+    EXPECT_TRUE(module->thumbs().IsThumbnailPinned(id)) << "photo " << id;
+  }
+  EXPECT_EQ(module->thumbs().CarriedTierCount(), 0u);
+  EXPECT_EQ(library.service->GetMemoryCacheStats().requests, requests);
+  EXPECT_TRUE(loaded_again.empty());
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
 }  // namespace alcedo::ui::test

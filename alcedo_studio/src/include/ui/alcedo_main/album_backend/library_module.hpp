@@ -300,7 +300,6 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   // ── Q_INVOKABLE ────────────────────────────────────────────────────────
   Q_INVOKABLE void SetThumbnailVisible(uint elementId, uint imageId, bool visible,
                                        uint maxEdge = 1024);
-  Q_INVOKABLE void SetThumbnailCacheHint(uint visibleCells, uint maxEdge = 1024);
   Q_INVOKABLE bool LoadMoreThumbnails();
   Q_INVOKABLE bool LoadThumbnailsThroughIndex(int index);
   /**

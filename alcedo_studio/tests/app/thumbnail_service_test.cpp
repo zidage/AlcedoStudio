@@ -17,6 +17,7 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <opencv2/core/mat.hpp>
@@ -1983,7 +1984,7 @@ TEST_F(ThumbnailServiceTests, ThumbnailOfImageMissingFromThePoolReportsError) {
 };  // namespace alcedo
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Phase 1 tests: composite cache key, CancelPending, ResizeCache
+// Phase 1 tests: composite cache key, CancelPending, memory limit
 // ─────────────────────────────────────────────────────────────────────────────
 
 namespace alcedo {
@@ -2143,13 +2144,14 @@ TEST_F(ThumbnailServiceTests, MultiResolutionPinIndependence) {
       EXPECT_NO_THROW(svc.ReleaseThumbnail(eid));
     }
 
-    // After all releases, unpinned request should succeed and get a fresh entry.
-    auto fresh = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
+    // After all releases the entry stays in the memory cache without pins (#1549): an unpinned
+    // request gets it from memory and does not pin it.
+    const auto hits  = svc.GetMemoryCacheStats().memory_hits;
+    auto       fresh = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
     ASSERT_NE(fresh, nullptr);
     ASSERT_NE(fresh->thumbnail_buffer_, nullptr);
-    // Newly-created guard always starts at pin_count_=1 (the request itself
-    // holds one reference), even with pin_if_found=false.
-    EXPECT_GT(fresh->pin_count_, 0);
+    EXPECT_EQ(fresh->pin_count_, 0);
+    EXPECT_EQ(svc.GetMemoryCacheStats().memory_hits, hits + 1);
   }
 }
 
@@ -2298,119 +2300,96 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingStressMultiple) {
   }
 }
 
-TEST_F(ThumbnailServiceTests, ResizeCachePreservesPinnedEntries) {
-  // ResizeCache must not evict pinned entries, even when target size < pinned count.
-  ProjectService            project(db_path_, meta_path_);
-  auto                      fs_service = project.GetSleeveService();
-  auto                      img_pool   = project.GetImagePoolService();
-  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-  std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
-
-  std::vector<image_path_t> paths{};
-  for (const auto& entry : std::filesystem::directory_iterator(img_root_path)) {
-    if (entry.is_regular_file() && entry.path().extension() == ".dng") {
-      paths.push_back(entry.path());
-    }
-  }
-  ASSERT_GE(paths.size(), 1u);
-
-  auto pipeline_service = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  {
-    std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-    std::promise<ImportResult> final_result;
-    auto                       fut = final_result.get_future();
-    import_job->on_finished_       = [&final_result](const ImportResult& r) {
-      final_result.set_value(r);
-    };
-    import_job = import_service.ImportToFolder(paths, L"", {}, import_job);
-    ASSERT_NE(import_job, nullptr);
-    ASSERT_EQ(fut.wait_for(120s), std::future_status::ready);
-    ASSERT_EQ(fut.get().failed_, 0u);
-
-    auto snapshot = import_job->import_log_->Snapshot();
-    import_service.SyncImports(snapshot, L"");
-    fs_service->Sync();
-    img_pool->SyncWithStorage();
-    project.SaveProject(meta_path_);
-
-    const auto       eid = snapshot.created_[0].element_id_;
-    const auto       iid = snapshot.created_[0].image_id_;
-
-    ThumbnailService svc(fs_service, img_pool, pipeline_service);
-
-    // Pin k1024.
-    auto             guard = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024);
-    ASSERT_NE(guard, nullptr);
-    ASSERT_GT(guard->pin_count_, 0);
-
-    // Resize to 1 — pinned entry survives.
-    EXPECT_NO_THROW(svc.ResizeCache(1));
-
-    auto still_there = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
-    ASSERT_NE(still_there, nullptr);
-    EXPECT_EQ(still_there.get(), guard.get());
-
-    // Release pin, then resize to 1 — unpinned entry may be evicted.
-    svc.ReleaseThumbnail(eid);
-    EXPECT_NO_THROW(svc.ResizeCache(1));
-  }
+// Issue #1549: the thumbnail memory limit is 1/32 of the physical memory, between 128 MiB and
+// 1 GiB.
+TEST(ThumbnailMemoryLimitTest, LimitIsAThirtySecondOfThePhysicalMemoryBetweenTheLimits) {
+  constexpr std::uint64_t kGiB = 1ull << 30;
+  constexpr std::uint64_t kMiB = 1ull << 20;
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(2 * kGiB), 128 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(8 * kGiB), 256 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(16 * kGiB), 512 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(32 * kGiB), 1 * kGiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(64 * kGiB), 1 * kGiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(0), 128 * kMiB);
+  EXPECT_LE(kThumbnailMemoryUpperLimitBytes, 3 * kGiB / 2);
 }
 
-TEST_F(ThumbnailServiceTests, ResizeCacheClampsToBounds) {
-  // ResizeCache clamps to a small positive lower bound and a large upper bound.
-  ProjectService            project(db_path_, meta_path_);
-  auto                      fs_service = project.GetSleeveService();
-  auto                      img_pool   = project.GetImagePoolService();
-  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-  std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
-
-  std::vector<image_path_t> paths{};
-  for (const auto& entry : std::filesystem::directory_iterator(img_root_path)) {
-    if (entry.is_regular_file() && entry.path().extension() == ".dng") {
-      paths.push_back(entry.path());
-    }
+// Issue #1549: a release keeps the entry in the memory cache, and the byte limit removes the
+// unpinned entries of the least recent use, also when another holder of the budget grows.
+// Pinned entries stay.
+TEST_F(ThumbnailServiceTests, MemoryCacheKeepsReleasedTiersAndTrimsTheLeastRecentUnpinnedOnes) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
   }
-  ASSERT_GE(paths.size(), 1u);
-
+  ProjectService project(db_path_, meta_path_);
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
   auto pipeline_service = std::make_shared<PipelineMgmtService>(
       project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  {
-    std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-    std::promise<ImportResult> final_result;
-    auto                       fut = final_result.get_future();
-    import_job->on_finished_       = [&final_result](const ImportResult& r) {
-      final_result.set_value(r);
-    };
-    import_job = import_service.ImportToFolder(paths, L"", {}, import_job);
-    ASSERT_NE(import_job, nullptr);
-    ASSERT_EQ(fut.wait_for(120s), std::future_status::ready);
-    ASSERT_EQ(fut.get().failed_, 0u);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+  auto budget = svc.memory_budget();
+  ASSERT_NE(budget, nullptr);
+  EXPECT_EQ(budget->LimitBytes(), ThumbnailMemoryLimitBytes(PhysicalMemoryBytes()));
 
-    auto snapshot = import_job->import_log_->Snapshot();
-    import_service.SyncImports(snapshot, L"");
-    fs_service->Sync();
-    img_pool->SyncWithStorage();
-    project.SaveProject(meta_path_);
-
-    const auto       eid = snapshot.created_[0].element_id_;
-    const auto       iid = snapshot.created_[0].image_id_;
-
-    ThumbnailService svc(fs_service, img_pool, pipeline_service);
-
-    // Extreme values should be clamped without crash.
-    EXPECT_NO_THROW(svc.ResizeCache(0));
-    EXPECT_NO_THROW(svc.ResizeCache(1000000));
-
-    // Normal operation after extreme resizes should work.
-    auto guard = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
+  // Three tiers, the 1024 tier used last.
+  std::map<ThumbnailResolution, std::size_t> bytes;
+  for (const auto tier :
+       {ThumbnailResolution::k256, ThumbnailResolution::k512, ThumbnailResolution::k1024}) {
+    auto guard = GetThumbnailBlocking(svc, eid, iid, true, tier);
     ASSERT_NE(guard, nullptr);
     ASSERT_NE(guard->thumbnail_buffer_, nullptr);
+    const auto& pixels = guard->thumbnail_buffer_->GetCPUData();
+    bytes[tier]        = pixels.total() * pixels.elemSize();
+    ASSERT_GT(bytes[tier], 0u);
   }
+  for (const auto& [tier, size] : bytes) {
+    (void)size;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, tier});
+  }
+  auto stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 3u);
+  EXPECT_EQ(stats.pinned_entries, 0u);
+  EXPECT_EQ(stats.cache_bytes, bytes[ThumbnailResolution::k256] +
+                                   bytes[ThumbnailResolution::k512] +
+                                   bytes[ThumbnailResolution::k1024]);
+
+  // A released tier comes from the memory cache: no render. The 256 tier is now used last.
+  const auto renders_before = svc.GetRenditionWorkCounts().pipeline_renders;
+  const auto hits_before    = stats.memory_hits;
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k256), nullptr);
+  EXPECT_EQ(svc.GetMemoryCacheStats().memory_hits, hits_before + 1);
+  EXPECT_EQ(svc.GetRenditionWorkCounts().pipeline_renders, renders_before);
+
+  // A limit one byte below the cache removes the least recent entry: the 512 tier.
+  budget->SetLimitBytes(stats.cache_bytes - 1);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 2u);
+  EXPECT_EQ(stats.cache_bytes,
+            bytes[ThumbnailResolution::k256] + bytes[ThumbnailResolution::k1024]);
+  EXPECT_LE(stats.cache_bytes + stats.held_bytes, stats.limit_bytes);
+
+  // A pinned entry stays above the limit; the unpinned one goes.
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024), nullptr);
+  budget->SetLimitBytes(1);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 1u);
+  EXPECT_EQ(stats.pinned_entries, 1u);
+  EXPECT_EQ(stats.cache_bytes, bytes[ThumbnailResolution::k1024]);
+
+  // Bytes of another holder count too: their growth removes the released 1024 tier.
+  budget->SetLimitBytes(bytes[ThumbnailResolution::k1024] + 100);
+  svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k1024});
+  EXPECT_EQ(svc.GetMemoryCacheStats().entries, 1u);
+  EXPECT_EQ(svc.GetMemoryCacheStats().pinned_entries, 0u);
+  budget->AddHeldBytes(200);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 0u);
+  EXPECT_EQ(stats.held_bytes, 200u);
+  budget->AddHeldBytes(-200);
+  EXPECT_EQ(svc.GetMemoryCacheStats().held_bytes, 0u);
 }
 
 TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
@@ -2624,9 +2603,9 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzCompositeKeyMultiResNoCrash) {
           EXPECT_NO_THROW(svc.CancelPending(other_id));
         }
 
-        // Occasionally resize cache.
+        // Occasionally change the memory limit.
         if (iter % 13 == 0) {
-          EXPECT_NO_THROW(svc.ResizeCache(32 + (iter % 10) * 8));
+          EXPECT_NO_THROW(svc.memory_budget()->SetLimitBytes((4u + iter % 10) << 20));
         }
 
         // Release.
@@ -2951,7 +2930,8 @@ TEST_F(ThumbnailServiceTests, RapidCancelRequestCycle) {
       EXPECT_NO_THROW(f.get());
     }
 
-    if (cycle % 7 == 0) EXPECT_NO_THROW(svc.ResizeCache(40 + (cycle % 10) * 4));
+    if (cycle % 7 == 0)
+      EXPECT_NO_THROW(svc.memory_budget()->SetLimitBytes((4u + cycle % 10) << 20));
     if (cycle % 5 == 0) EXPECT_NO_THROW(svc.ReleaseThumbnail(eid));
   }
 
@@ -3396,7 +3376,7 @@ TEST_F(ThumbnailServiceTests, FuzzCancelRequestRace) {
           } else if (op < 85) {
             svc.CancelPending(element_id);
           } else if (op < 95) {
-            svc.ResizeCache(32 + (op % 20) * 8);
+            svc.memory_budget()->SetLimitBytes((4u + op % 20) << 20);
           } else {
             svc.InvalidateThumbnail(element_id);
             auto guard = GetThumbnailBlocking(svc, element_id, image_id, false, res);

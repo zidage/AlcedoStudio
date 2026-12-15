@@ -16,6 +16,7 @@
 #include "app/image_pool_service.hpp"
 #include "app/pipeline_service.hpp"
 #include "app/sleeve_service.hpp"
+#include "app/thumbnail_memory_budget.hpp"
 #include "app/thumbnail_types.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "image/image_buffer.hpp"
@@ -139,8 +140,6 @@ class ThumbnailService {
   struct State;
   std::shared_ptr<State> state_;
 
-  static void            HandleEvict(State& st, std::optional<ThumbnailCacheKey> evicted_key);
-
  public:
   /// Batch executors (and render workers) of one service unless the caller asks for another count.
   static constexpr std::size_t kDefaultBatchExecutorCount = 2;
@@ -205,17 +204,43 @@ class ThumbnailService {
   // Next GetThumbnail() will re-render via pipeline.
   void InvalidateThumbnail(sl_element_id_t sleeve_element_id);
 
-  // Release a cached/pending thumbnail for one element/resolution key.
+  // Cancel the pending request of one element/resolution key and drop one pin of its cached
+  // entry. An entry without pins stays in the memory cache until the byte limit removes it.
   void ReleaseThumbnail(const ThumbnailCacheKey& key);
 
   // Release all resolution tiers for an element.
   // Use this only for full element teardown or legacy callers.
   void ReleaseThumbnail(sl_element_id_t sleeve_element_id);
 
-  // Proactively resize the cache to the desired capacity.
-  // Useful when zoom level changes: growing avoids eviction churn,
-  // shrinking reduces wasted memory.
-  void ResizeCache(uint32_t desired_capacity);
+  /**
+   * @brief The byte limit of all thumbnail pixels of the process (#1549).
+   *
+   * The service computes the limit one time at its construction
+   * (ThumbnailMemoryLimitBytes of the physical memory). The memory cache counts each entry with
+   * the size of its pixel buffer; another holder of thumbnail pixels reports its bytes to the
+   * budget (ThumbnailMemoryBudget::AddHeldBytes). When the sum is above the limit, the cache
+   * removes unpinned entries of the least recent use. A pinned entry stays, and a release that
+   * ends the last pin keeps the entry as an unpinned one.
+   * @thread Any thread.
+   */
+  [[nodiscard]] auto memory_budget() const -> std::shared_ptr<ThumbnailMemoryBudget>;
+
+  /// State of the memory cache. Thread: any thread.
+  struct MemoryCacheStats {
+    /// The limit of the budget.
+    std::size_t limit_bytes    = 0;
+    /// Bytes of the pixel buffers of the cache entries.
+    std::size_t cache_bytes    = 0;
+    /// Bytes that the other holders report to the budget.
+    std::size_t held_bytes     = 0;
+    std::size_t entries        = 0;
+    std::size_t pinned_entries = 0;
+    /// Calls of GetThumbnail and GetThumbnailDetailed since the construction.
+    uint64_t    requests       = 0;
+    /// Requests that the memory cache answered.
+    uint64_t    memory_hits    = 0;
+  };
+  [[nodiscard]] auto GetMemoryCacheStats() const -> MemoryCacheStats;
 
   // ── Phase 4: Disk cache configuration & operations ──────────────────
   void SetDiskCacheEnabled(bool enabled);

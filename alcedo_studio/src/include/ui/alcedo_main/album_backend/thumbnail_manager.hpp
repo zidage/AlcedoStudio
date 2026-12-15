@@ -63,12 +63,25 @@ class ThumbnailManager {
   /// Release every pin of every consumer and empty the image store (project close, shutdown).
   /// Starts a new pin generation of each consumer.
   void               ReleaseVisibleThumbnailPins();
+  /// The photos of the first page of a new result, with their images (#1549).
+  using KeptPhotos = std::unordered_map<sl_element_id_t, image_id_t>;
   /**
    * @brief Release the pins of @p consumer (a result replacement of its list). A key that
    *        another consumer also pins stays pinned, with its stored image. Starts a new pin
    *        generation of @p consumer. GUI thread only.
+   *
+   * A released tier of a photo that @p kept holds with the same image is carried (#1549): its
+   * stored image and its cache entry stay, and the row keeps its URL. A tile of the new result
+   * that pins the tier shows the stored image and starts no request. A carried tier that no
+   * tile pins goes after kCarriedTierHoldMs, at the next replacement that does not keep its
+   * photo, or when its photo leaves the loaded rows.
    */
-  void               ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer);
+  void               ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer,
+                                                  const KeptPhotos& kept = {});
+  /// Time that a carried tier waits for a tile of the new result to pin it.
+  static constexpr int kCarriedTierHoldMs = 1000;
+  /// Number of carried tiers; read by tests.
+  [[nodiscard]] auto CarriedTierCount() const -> size_t { return carried_tiers_.size(); }
   /**
    * @brief The pin generation of @p consumer: the number of bulk releases of its pins
    *        (ReleaseConsumerThumbnailPins, ReleaseVisibleThumbnailPins).
@@ -123,10 +136,23 @@ class ThumbnailManager {
     ThumbnailResolution     resolution_    = ThumbnailResolution::k1024;
   };
 
-  /// Drop the pins of @p consumer on @p keys. Keys without pins left are released; the rows of
-  /// their photos show the remaining tier, or no thumbnail.
+  /// Drop the pins of @p consumer on @p keys. Keys without pins left are released, or carried
+  /// when @p kept holds their photo (see ReleaseConsumerThumbnailPins); the rows of the
+  /// released photos show the remaining tier, or no thumbnail.
   void ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
-                           ThumbnailConsumer                     consumer);
+                           ThumbnailConsumer consumer, const KeptPhotos& kept = {});
+  /// Release the carried tier @p key: its stored image and the pin of its cache entry. The row
+  /// of its photo shows another tier, or no thumbnail.
+  void ReleaseCarriedTier(const ThumbnailCacheKey& key);
+  /// Release every carried tier for which @p leaves is true.
+  template <typename Predicate>
+  void ReleaseCarriedTiersIf(Predicate leaves);
+  /// URL of the largest carried tier of @p elementId, or empty.
+  [[nodiscard]] auto CarriedUrl(sl_element_id_t elementId) const -> QString;
+  /// Remove the stored images of @p elementId except the carried tiers.
+  void               RemoveUncarriedImages(sl_element_id_t elementId);
+  /// Count the image store in the memory budget of @p service (#1549).
+  void               AttachStoreBudget(const ThumbnailService& service);
   /// Start a new pin generation of @p consumer (see PinGeneration).
   void AdvancePinGeneration(ThumbnailConsumer consumer);
 
@@ -152,6 +178,12 @@ class ThumbnailManager {
   std::array<int, 2>                                           pin_generations_{};
   /// See SetStoredMissingSources.
   std::unordered_set<sl_element_id_t>                          stored_missing_sources_{};
+  /// Carried tiers (ReleaseConsumerThumbnailPins) and their images. A carried tier has no pin;
+  /// it keeps its stored image and holds one pin of its cache entry in the service.
+  std::unordered_map<ThumbnailCacheKey, image_id_t>            carried_tiers_{};
+  /// Advanced by each carry and each release of all carried tiers; a release timer of an older
+  /// value does nothing.
+  int                                                          carry_token_ = 0;
   /// Visible grouped-view occurrences: (group key, element id, tier edge).
   std::set<std::tuple<std::string, sl_element_id_t, uint32_t>> visible_occurrences_{};
   // Strategy B: active flags for in-flight thumbnail requests. A key leaves the map when its

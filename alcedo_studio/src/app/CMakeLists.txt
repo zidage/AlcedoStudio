@@ -814,6 +814,8 @@ def_library(ProjectMaintenanceService
 
 def_library(ThumbnailService
     SOURCES "${ALCEDO_APP_ROOT}/thumbnail_service.cpp"
+            "${ALCEDO_APP_ROOT}/thumbnail_memory_budget.cpp"
+            "${ALCEDO_INCLUDE_ROOT}/app/thumbnail_memory_budget.hpp"
     # Thumbnails decode RAW sources (EditInput, ImageLoader) on their own CPU workers.
     PUBLIC_DEPS EditPipeline EditInput ImageLoader ThreadPool StrConv ImagePoolService
                 PipelineMgmtService ThumbnailDiskCacheService Storage

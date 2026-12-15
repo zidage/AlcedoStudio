@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <opencv2/imgproc.hpp>
@@ -66,6 +67,13 @@ constexpr uint32_t kDiskCacheSchemaVersion = 4;
 auto ThumbnailDecodeWorkerCount() -> std::size_t {
   const std::size_t cores = std::max(1U, std::thread::hardware_concurrency());
   return std::clamp<std::size_t>(cores / 2, 2, 6);
+}
+
+/// The memory limit of the thumbnail pixels (#1549), read one time for the process.
+auto DefaultThumbnailMemoryLimit() -> std::size_t {
+  static const std::size_t limit =
+      static_cast<std::size_t>(ThumbnailMemoryLimitBytes(PhysicalMemoryBytes()));
+  return limit;
 }
 
 void DispatchThumbnailResultCallback(const ThumbnailResultCallback& callback,
@@ -241,8 +249,6 @@ auto RenditionEncodingOf(const PipelineGraphSnapshot&                   snapshot
 }  // namespace
 
 struct ThumbnailService::State {
-  static constexpr size_t default_cache_size_ = 64;
-
   struct PendingCallback {
     ThumbnailResultCallback callback_{};
     CallbackDispatcher      dispatcher_{};
@@ -277,10 +283,25 @@ struct ThumbnailService::State {
 
   std::mutex                                     cache_lock_;
 
-  // LRU keyed by composite {element_id, resolution_tier}.
-  LRUCache<ThumbnailCacheKey, ThumbnailCacheKey> thumbnail_cache_;
-  std::unordered_map<ThumbnailCacheKey, std::shared_ptr<ThumbnailGuard>> thumbnail_cache_data_{};
-  std::unordered_map<ThumbnailCacheKey, std::vector<PendingCallback>>    pending_{};
+  /// One entry of the memory cache (#1549).
+  struct CacheEntry {
+    std::shared_ptr<ThumbnailGuard>        guard;
+    /// Size of the pixel buffer of the guard.
+    std::size_t                            bytes = 0;
+    /// Position in cache_lru_.
+    std::list<ThumbnailCacheKey>::iterator lru;
+  };
+  // The memory cache, keyed by {element_id, resolution_tier}. cache_lru_ holds its keys with the
+  // most recent use first; cache_bytes_ is the sum of the entry sizes. Under cache_lock_.
+  std::list<ThumbnailCacheKey>                                        cache_lru_;
+  std::unordered_map<ThumbnailCacheKey, CacheEntry>                   cache_{};
+  std::size_t                                                         cache_bytes_ = 0;
+  // The byte limit of the thumbnail pixels of the process (ThumbnailService::memory_budget).
+  std::shared_ptr<ThumbnailMemoryBudget>                              memory_budget_;
+  // MemoryCacheStats::requests and memory_hits.
+  std::atomic<uint64_t>                                               requests_{0};
+  std::atomic<uint64_t>                                               memory_hits_{0};
+  std::unordered_map<ThumbnailCacheKey, std::vector<PendingCallback>> pending_{};
 
   // Generation tokens for Strategy A (pre-flight cancellation).
   // Tokens are keyed by {element, resolution} so cancelling an old zoom tier
@@ -307,7 +328,7 @@ struct ThumbnailService::State {
         lookup_thread_pool_(2),
         decode_thread_pool_(ThumbnailDecodeWorkerCount()),
         decode_slot_limit_(ThumbnailDecodeWorkerCount() + 2 * executors_.Size()),
-        thumbnail_cache_(default_cache_size_) {
+        memory_budget_(std::make_shared<ThumbnailMemoryBudget>(DefaultThumbnailMemoryLimit())) {
     if (storage_ && !project_uuid_.empty()) {
       if (thumbnail_cache_root.empty()) {
         disk_cache_service_ = std::make_unique<ThumbnailDiskCacheService>();
@@ -316,6 +337,79 @@ struct ThumbnailService::State {
       }
       disk_cache_service_->Initialize(project_uuid_);
     }
+  }
+
+  // ── Memory cache; every function below runs with cache_lock_ held ──
+
+  /// The entry of @p key, now the entry of the most recent use; null when the cache has none.
+  auto TouchCachedLocked(const ThumbnailCacheKey& key) -> CacheEntry* {
+    const auto it = cache_.find(key);
+    if (it == cache_.end()) {
+      return nullptr;
+    }
+    cache_lru_.splice(cache_lru_.begin(), cache_lru_, it->second.lru);
+    return &it->second;
+  }
+
+  /// Put @p guard as the entry of @p key (replacing an entry of the key), then trim.
+  void InsertCachedLocked(const ThumbnailCacheKey& key, std::shared_ptr<ThumbnailGuard> guard) {
+    EraseCachedLocked(key);
+    const std::size_t bytes = PixelBytes(guard.get());
+    cache_lru_.push_front(key);
+    cache_.emplace(key, CacheEntry{.guard = std::move(guard), .bytes = bytes,
+                                   .lru = cache_lru_.begin()});
+    cache_bytes_ += bytes;
+    TrimCacheLocked();
+  }
+
+  void EraseCachedLocked(const ThumbnailCacheKey& key) {
+    const auto it = cache_.find(key);
+    if (it == cache_.end()) {
+      return;
+    }
+    cache_bytes_ -= it->second.bytes;
+    cache_lru_.erase(it->second.lru);
+    cache_.erase(it);
+  }
+
+  /// Remove unpinned entries of the least recent use while the cache and the other holders of
+  /// the budget hold more than its limit. Pinned entries stay.
+  void TrimCacheLocked() {
+    const std::size_t limit = memory_budget_->LimitBytes();
+    const auto        over  = [&] { return cache_bytes_ + memory_budget_->HeldBytes() > limit; };
+    for (auto it = cache_lru_.end(); it != cache_lru_.begin() && over();) {
+      --it;
+      const auto entry_it = cache_.find(*it);
+      if (entry_it == cache_.end()) {
+        it = cache_lru_.erase(it);
+        continue;
+      }
+      const auto& guard = entry_it->second.guard;
+      if (guard && guard->pin_count_ > 0) {
+        continue;
+      }
+      cache_bytes_ -= entry_it->second.bytes;
+      cache_.erase(entry_it);
+      it = cache_lru_.erase(it);
+    }
+  }
+
+  /// Size of the pixel buffer of @p guard: its CPU pixels, or its GPU pixels without them.
+  static auto PixelBytes(ThumbnailGuard* guard) -> std::size_t {
+    if (guard == nullptr || !guard->thumbnail_buffer_) {
+      return 0;
+    }
+    auto& buffer = *guard->thumbnail_buffer_;
+    if (buffer.cpu_data_valid_) {
+      const cv::Mat& pixels = buffer.GetCPUData();
+      return pixels.total() * pixels.elemSize();
+    }
+    if (buffer.gpu_data_valid_) {
+      return static_cast<std::size_t>(std::max(0, buffer.GetGPUWidth())) *
+             static_cast<std::size_t>(std::max(0, buffer.GetGPUHeight())) *
+             static_cast<std::size_t>(CV_ELEM_SIZE(buffer.GetGPUType()));
+    }
+    return 0;
   }
 
   // Get or create a generation token for the given request key.
@@ -617,10 +711,21 @@ ThumbnailService::ThumbnailService(std::shared_ptr<SleeveServiceImpl>   sleeve_s
                                    std::size_t                          batch_executor_count)
     : state_(std::make_shared<State>(std::move(sleeve_service), std::move(image_pool_service),
                                      std::move(pipeline_service), std::move(storage_service),
-                                     project_uuid, thumbnail_cache_root, batch_executor_count)) {}
+                                     project_uuid, thumbnail_cache_root, batch_executor_count)) {
+  // A growth of the bytes of another holder trims the cache. The handler holds no reference
+  // to the state: the budget can outlive the service in the image store of the Library.
+  std::weak_ptr<State> weak_state = state_;
+  state_->memory_budget_->SetTrimHandler([weak_state] {
+    if (auto st = weak_state.lock()) {
+      std::unique_lock lock(st->cache_lock_);
+      st->TrimCacheLocked();
+    }
+  });
+}
 
 ThumbnailService::~ThumbnailService() {
   if (state_) {
+    state_->memory_budget_->SetTrimHandler(nullptr);
     state_->StopWorkers();
   }
 }
@@ -649,19 +754,16 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
 
   const ThumbnailCacheKey         cache_key{id, resolution};
 
+  st->requests_.fetch_add(1, std::memory_order_relaxed);
   std::shared_ptr<ThumbnailGuard> guard;
   {
     std::unique_lock lock(st->cache_lock_);
-    if (st->thumbnail_cache_.AccessElement(cache_key).has_value()) {
-      auto guard_it = st->thumbnail_cache_data_.find(cache_key);
-      if (guard_it != st->thumbnail_cache_data_.end() && guard_it->second) {
-        guard = guard_it->second;
-        if (pin_if_found) {
-          guard->pin_count_++;
-        }
-      } else {
-        st->thumbnail_cache_.RemoveRecord(cache_key);
+    if (auto* entry = st->TouchCachedLocked(cache_key); entry != nullptr && entry->guard) {
+      guard = entry->guard;
+      if (pin_if_found) {
+        guard->pin_count_++;
       }
+      st->memory_hits_.fetch_add(1, std::memory_order_relaxed);
     }
   }
 
@@ -728,9 +830,7 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
       published->thumbnail_buffer_ = std::move(pixels);
       published->encoding          = encoding;
       published->pin_count_        = static_cast<int>(std::max<size_t>(1, callbacks.size()));
-      auto evicted = st->thumbnail_cache_.RecordAccess_WithEvict(cache_key, cache_key);
-      HandleEvict(*st, evicted);
-      st->thumbnail_cache_data_[cache_key] = published;
+      st->InsertCachedLocked(cache_key, published);
     }
     for (const auto& pending_cb : callbacks) {
       DispatchThumbnailResultCallback(
@@ -887,21 +987,17 @@ void ThumbnailService::ReleaseThumbnail(const ThumbnailCacheKey& key) {
   CancelPending(key);
 
   std::unique_lock lock(st->cache_lock_);
-
-  auto             it = st->thumbnail_cache_data_.find(key);
-  if (it == st->thumbnail_cache_data_.end() || !it->second) {
-    st->thumbnail_cache_.RemoveRecord(key);
+  const auto       it = st->cache_.find(key);
+  if (it == st->cache_.end() || !it->second.guard) {
     return;
   }
-
-  auto guard = it->second;
+  auto& guard = it->second.guard;
   if (guard->pin_count_ > 0) {
     guard->pin_count_--;
   }
-
+  // The entry stays without pins; the byte limit removes it when the cache needs the room.
   if (guard->pin_count_ == 0) {
-    st->thumbnail_cache_.RemoveRecord(key);
-    st->thumbnail_cache_data_.erase(it);
+    st->TrimCacheLocked();
   }
 }
 
@@ -925,8 +1021,7 @@ void ThumbnailService::InvalidateThumbnail(sl_element_id_t sleeve_element_id) {
       ThumbnailCacheKey key{sleeve_element_id, res};
       st->IncrementGenerationTokenLocked(key);
       st->pending_.erase(key);
-      st->thumbnail_cache_.RemoveRecord(key);
-      st->thumbnail_cache_data_.erase(key);
+      st->EraseCachedLocked(key);
     }
   }
 
@@ -935,52 +1030,29 @@ void ThumbnailService::InvalidateThumbnail(sl_element_id_t sleeve_element_id) {
   }
 }
 
-void ThumbnailService::ResizeCache(uint32_t desired_capacity) {
-  auto st = state_;
-  if (!st) {
-    return;
-  }
-
-  std::unique_lock   lock(st->cache_lock_);
-
-  // Clamp to reasonable bounds. The UI may request very small capacities for
-  // 2048px tiers because cached thumbnails are float RGBA ImageBuffers.
-  constexpr uint32_t kMinCacheSize = 4;
-  constexpr uint32_t kMaxCacheSize = 1024;
-  const uint32_t     capacity      = std::clamp(desired_capacity, kMinCacheSize, kMaxCacheSize);
-
-  // Only shrink if all currently-cached entries are unpinned.
-  // If pinned items would exceed capacity, keep current size.
-  uint32_t           pinned_count  = 0;
-  for (const auto& [key, guard] : st->thumbnail_cache_data_) {
-    if (guard && guard->pin_count_ > 0) {
-      pinned_count++;
-    }
-  }
-
-  const uint32_t effective_capacity = std::max(capacity, pinned_count);
-  const auto     evicted_keys       = st->thumbnail_cache_.Resize_WithEvict(effective_capacity);
-  for (const auto& evicted_key : evicted_keys) {
-    HandleEvict(*st, evicted_key);
-  }
+auto ThumbnailService::memory_budget() const -> std::shared_ptr<ThumbnailMemoryBudget> {
+  return state_ ? state_->memory_budget_ : nullptr;
 }
 
-void ThumbnailService::HandleEvict(State& st, std::optional<ThumbnailCacheKey> evicted_key) {
-  if (evicted_key.has_value()) {
-    const auto& key = evicted_key.value();
-    auto        it  = st.thumbnail_cache_data_.find(key);
-    if (it != st.thumbnail_cache_data_.end() && it->second) {
-      auto guard = it->second;
-      if (guard->pin_count_ <= 0) {
-        st.thumbnail_cache_data_.erase(it);
-      } else {
-        // Re-insert into cache since it's still pinned.
-        // Boost the cache size to avoid immediate eviction.
-        st.thumbnail_cache_.Resize(static_cast<uint32_t>(st.thumbnail_cache_data_.size() + 5));
-        st.thumbnail_cache_.RecordAccess(key, key);
-      }
+auto ThumbnailService::GetMemoryCacheStats() const -> MemoryCacheStats {
+  auto st = state_;
+  if (!st) {
+    return {};
+  }
+  MemoryCacheStats stats;
+  stats.limit_bytes = st->memory_budget_->LimitBytes();
+  stats.held_bytes  = st->memory_budget_->HeldBytes();
+  stats.requests    = st->requests_.load(std::memory_order_relaxed);
+  stats.memory_hits = st->memory_hits_.load(std::memory_order_relaxed);
+  std::unique_lock lock(st->cache_lock_);
+  stats.cache_bytes = st->cache_bytes_;
+  stats.entries     = st->cache_.size();
+  for (const auto& [key, entry] : st->cache_) {
+    if (entry.guard && entry.guard->pin_count_ > 0) {
+      ++stats.pinned_entries;
     }
   }
+  return stats;
 }
 
 // ── Phase 4: Disk cache configuration & operations ────────────────────────

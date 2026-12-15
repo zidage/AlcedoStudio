@@ -12,7 +12,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -26,7 +28,10 @@
 #include "edit/history/edit_commit.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
+#include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
+#include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
+#include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 
 namespace alcedo::ui::test {
 namespace {
@@ -41,17 +46,6 @@ using ThumbnailTests = ApplicationModuleHostTestFixture;
 // renders on Vulkan only (ALDRT plan, phase AL4), so the thumbnails render on Vulkan.
 void PinAcceleratorBeforeProjectOpen(ApplicationModuleHost& backend) {
   backend.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
-}
-
-void WaitForImportFinished(ApplicationModuleHost& backend, int timeoutMs = 30000) {
-  QSignalSpy spy(backend.import_export(), &ImportExportHandler::ImportStateChanged);
-  const int  step_ms = 200;
-  int        elapsed = 0;
-  while (backend.import_export()->ImportRunning() && elapsed < timeoutMs) {
-    spy.wait(step_ms);
-    elapsed += step_ms;
-  }
-  ProcessEvents(500);
 }
 
 auto WaitForThumbnailUrl(ApplicationModuleHost& backend, sl_element_id_t element_id,
@@ -636,6 +630,213 @@ TEST_F(ThumbnailTests, NewDestinationPublishesNewUrlsForLoadedRows) {
                                          false, kGridEdge);
   backend.library()->SetDisplayDestination(nullptr);
   ProcessEvents(250);
+}
+
+// ── Memory budget (#1549) ───────────────────────────────────────────────────
+
+namespace {
+
+/// PNG photos whose 256, 512, and 1024 tiers have different sizes.
+auto WriteTierPngPhotos(const std::filesystem::path& dir, const std::string& stem, int count)
+    -> std::vector<std::filesystem::path> {
+  return WritePngPhotos(dir, stem, count, QSize(1600, 1000));
+}
+
+/// Import @p paths into the open project of @p backend; the element and image of each row.
+auto ImportPhotos(ApplicationModuleHost& backend, const std::vector<std::filesystem::path>& paths)
+    -> std::map<QString, std::pair<sl_element_id_t, image_id_t>> {
+  backend.import_export()->StartImport(PathsToQStringList(paths));
+  WaitForImportFinished(backend);
+  std::map<QString, std::pair<sl_element_id_t, image_id_t>> photos;
+  for (const QVariant& row_value : backend.library()->Thumbnails()) {
+    const QVariantMap row = row_value.toMap();
+    photos[row.value("fileName").toString()] = {
+        static_cast<sl_element_id_t>(row.value("elementId").toUInt()),
+        static_cast<image_id_t>(row.value("imageId").toUInt())};
+  }
+  return photos;
+}
+
+/// The row of @p element_id shows a thumbnail of the @p max_edge tier and does not load.
+auto ShowsTier(uint max_edge) -> std::function<bool(const QVariantMap&)> {
+  return [max_edge](const QVariantMap& row) {
+    uint32_t edge = 0;
+    return !row.value("thumbLoading").toBool() &&
+           ThumbnailImageStore::ParseUrl(row.value("thumbUrl").toString(), nullptr, &edge,
+                                         nullptr) &&
+           edge == max_edge;
+  };
+}
+
+}  // namespace
+
+// A tier that a zoom releases stays in the memory cache: the next pin of the tier gets it with
+// no render.
+TEST_F(ThumbnailTests, ReleasedTierComesBackFromTheMemoryCacheWithoutARender) {
+  ApplicationModuleHost backend;
+  PinAcceleratorBeforeProjectOpen(backend);
+  ASSERT_TRUE(CreateTestProject(backend));
+  const auto photos =
+      ImportPhotos(backend, WriteTierPngPhotos(temp_dir_ / "tier_source", "tier-", 1));
+  ASSERT_EQ(photos.size(), 1u);
+  const auto [element_id, image_id] = photos.begin()->second;
+  auto service = backend.project()->handler().thumbnail_service();
+  ASSERT_NE(service, nullptr);
+  auto* library = backend.library();
+
+  library->SetThumbnailVisible(element_id, image_id, true, 512);
+  ASSERT_FALSE(WaitForThumbnailRow(backend, element_id, ShowsTier(512)).isEmpty());
+  const auto work  = service->GetRenditionWorkCounts();
+  const auto stats = service->GetMemoryCacheStats();
+  EXPECT_EQ(stats.pinned_entries, 1u);
+
+  library->SetThumbnailVisible(element_id, image_id, false, 512);
+  ASSERT_FALSE(WaitForThumbnailRow(backend, element_id, [](const QVariantMap& row) {
+                 return row.value("thumbUrl").toString().isEmpty();
+               }).isEmpty());
+  EXPECT_EQ(service->GetMemoryCacheStats().entries, stats.entries);
+  EXPECT_EQ(service->GetMemoryCacheStats().pinned_entries, 0u);
+
+  library->SetThumbnailVisible(element_id, image_id, true, 512);
+  ASSERT_FALSE(WaitForThumbnailRow(backend, element_id, ShowsTier(512)).isEmpty());
+  EXPECT_EQ(service->GetMemoryCacheStats().memory_hits, stats.memory_hits + 1);
+  EXPECT_EQ(service->GetRenditionWorkCounts().pipeline_renders, work.pipeline_renders);
+  EXPECT_EQ(service->GetRenditionWorkCounts().source_decodes, work.source_decodes);
+  library->SetThumbnailVisible(element_id, image_id, false, 512);
+  ProcessEvents(100);
+}
+
+// The cache of the service and the image store of the Library share one byte limit: with
+// entries of mixed tiers their sum stays at or below it.
+TEST_F(ThumbnailTests, ServiceCacheAndImageStoreStayBelowTheByteLimitWithMixedTiers) {
+  ApplicationModuleHost backend;
+  PinAcceleratorBeforeProjectOpen(backend);
+  ASSERT_TRUE(CreateTestProject(backend));
+  const auto photos =
+      ImportPhotos(backend, WriteTierPngPhotos(temp_dir_ / "budget_source", "budget-", 3));
+  ASSERT_EQ(photos.size(), 3u);
+  auto service = backend.project()->handler().thumbnail_service();
+  ASSERT_NE(service, nullptr);
+  auto* library = backend.library();
+  auto  store   = library->thumbs().image_store();
+
+  // Every photo in every tier, one after the other; each tier is released after it loaded.
+  for (const auto& [name, ids] : photos) {
+    for (const uint tier : {256u, 512u, 1024u}) {
+      SCOPED_TRACE(name.toStdString() + " " + std::to_string(tier));
+      library->SetThumbnailVisible(ids.first, ids.second, true, tier);
+      ASSERT_FALSE(WaitForThumbnailRow(backend, ids.first, ShowsTier(tier)).isEmpty());
+      library->SetThumbnailVisible(ids.first, ids.second, false, tier);
+    }
+  }
+  ProcessEvents(200);
+  auto stats = service->GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 9u);
+  EXPECT_EQ(stats.pinned_entries, 0u);
+  EXPECT_EQ(store->Bytes(), 0u);
+  EXPECT_EQ(store->MemoryBudget(), service->memory_budget());
+
+  // Half of the cache as the limit: the least recent entries go.
+  const auto limit = stats.cache_bytes / 2;
+  service->memory_budget()->SetLimitBytes(limit);
+  stats = service->GetMemoryCacheStats();
+  EXPECT_LT(stats.entries, 9u);
+  EXPECT_LE(stats.cache_bytes + stats.held_bytes, limit);
+
+  // Two photos shown again in two tiers: the store holds their pixels too, and the sum of both
+  // copies stays within the limit.
+  auto       it     = photos.begin();
+  const auto first  = (it++)->second;
+  const auto second = it->second;
+  library->SetThumbnailVisible(first.first, first.second, true, 256);
+  library->SetThumbnailVisible(second.first, second.second, true, 512);
+  ASSERT_FALSE(WaitForThumbnailRow(backend, first.first, ShowsTier(256)).isEmpty());
+  ASSERT_FALSE(WaitForThumbnailRow(backend, second.first, ShowsTier(512)).isEmpty());
+  ProcessEvents(100);
+  stats = service->GetMemoryCacheStats();
+  EXPECT_GT(store->Bytes(), 0u);
+  EXPECT_EQ(stats.held_bytes, store->Bytes());
+  EXPECT_EQ(stats.pinned_entries, 2u);
+  EXPECT_LE(stats.cache_bytes + stats.held_bytes, limit);
+
+  library->SetThumbnailVisible(first.first, first.second, false, 256);
+  library->SetThumbnailVisible(second.first, second.second, false, 512);
+  ProcessEvents(100);
+  EXPECT_EQ(store->Bytes(), 0u);
+  EXPECT_EQ(service->GetMemoryCacheStats().held_bytes, 0u);
+}
+
+// A replacement of the Library result (a search) keeps the stored thumbnail of a shown photo
+// that the new result holds: the row keeps its URL, and the pin of the new tile starts no
+// request. The thumbnail of a photo that left goes. A kept thumbnail that no tile pins goes after
+// the hold time, and its cache entry stays without a pin.
+TEST_F(ThumbnailTests, AReplacementThatKeepsAShownPhotoStartsNoRequestForIt) {
+  ApplicationModuleHost backend;
+  PinAcceleratorBeforeProjectOpen(backend);
+  ASSERT_TRUE(CreateTestProject(backend));
+  auto paths = WriteTierPngPhotos(temp_dir_ / "keep_source", "keep-", 2);
+  for (auto& path : WriteTierPngPhotos(temp_dir_ / "left_source", "left-", 1)) {
+    paths.push_back(std::move(path));
+  }
+  const auto photos = ImportPhotos(backend, paths);
+  ASSERT_EQ(photos.size(), 3u);
+  auto service = backend.project()->handler().thumbnail_service();
+  ASSERT_NE(service, nullptr);
+  auto* library = backend.library();
+  auto& thumbs  = library->thumbs();
+  auto  store   = thumbs.image_store();
+  const auto kept_names = std::set<QString>{QStringLiteral("keep-0.png"), QStringLiteral("keep-1.png")};
+
+  for (const auto& [name, ids] : photos) {
+    library->SetThumbnailVisible(ids.first, ids.second, true, 256);
+  }
+  for (const auto& [name, ids] : photos) {
+    ASSERT_FALSE(WaitForThumbnailRow(backend, ids.first, ShowsTier(256)).isEmpty())
+        << name.toStdString();
+  }
+  ProcessEvents(100);
+  const auto requests = service->GetMemoryCacheStats().requests;
+  // Any thumbnail state change of a kept photo: it must not load again.
+  std::set<sl_element_id_t> loaded_again;
+  QObject::connect(library, &LibraryModule::ThumbnailUpdated, library,
+                   [&loaded_again](uint element_id, const QString&, bool loading, bool,
+                                   const QString&) {
+                     if (loading) loaded_again.insert(static_cast<sl_element_id_t>(element_id));
+                   });
+
+  backend.search()->ApplyFuzzySearch(QStringLiteral("keep"));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  ASSERT_EQ(library->ShownCount(), 2);
+  EXPECT_EQ(thumbs.CarriedTierCount(), 2u);
+  for (const auto& [name, ids] : photos) {
+    SCOPED_TRACE(name.toStdString());
+    const bool kept = kept_names.contains(name);
+    EXPECT_EQ(store->Get(ids.first, 256).isNull(), !kept);
+    if (kept) {
+      // The row of the new result keeps the shown URL; the tile pins it again.
+      EXPECT_FALSE(WaitForThumbnailRow(backend, ids.first, ShowsTier(256), 100).isEmpty());
+      library->SetThumbnailVisible(ids.first, ids.second, true, 256);
+      EXPECT_TRUE(thumbs.IsThumbnailPinned(ids.first));
+    }
+  }
+  EXPECT_EQ(thumbs.CarriedTierCount(), 0u);
+  ProcessEvents(200);
+  EXPECT_EQ(service->GetMemoryCacheStats().requests, requests);
+  EXPECT_TRUE(loaded_again.empty());
+
+  // Back to all photos, and no tile pins the kept ones: after the hold time their stored
+  // thumbnails go, and their cache entries stay without pins.
+  const auto entries = service->GetMemoryCacheStats().entries;
+  backend.search()->ClearFuzzySearch();
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  ASSERT_EQ(library->ShownCount(), 3);
+  EXPECT_EQ(thumbs.CarriedTierCount(), 2u);
+  ProcessEvents(ThumbnailManager::kCarriedTierHoldMs + 500);
+  EXPECT_EQ(thumbs.CarriedTierCount(), 0u);
+  EXPECT_EQ(store->Bytes(), 0u);
+  const auto stats = service->GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, entries);
+  EXPECT_EQ(stats.pinned_entries, 0u);
 }
 
 }  // namespace alcedo::ui::test

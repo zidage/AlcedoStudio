@@ -71,31 +71,83 @@ auto ThumbnailImageStore::Put(sl_element_id_t element_id, uint32_t max_edge, QIm
   const quint64 revision = next_revision_.fetch_add(1, std::memory_order_relaxed);
   {
     std::lock_guard lock(mutex_);
-    images_[Key{element_id, max_edge}] =
-        Entry{.image = std::move(image), .encoding = encoding, .revision = revision};
+    auto&           entry   = images_[Key{element_id, max_edge}];
+    const auto      removed = ImageBytes(entry.image);
+    entry = Entry{.image = std::move(image), .encoding = encoding, .revision = revision};
+    AddBytesLocked(static_cast<std::ptrdiff_t>(ImageBytes(entry.image)) -
+                   static_cast<std::ptrdiff_t>(removed));
   }
   return MakeUrl(element_id, max_edge, revision);
 }
 
 void ThumbnailImageStore::Remove(sl_element_id_t element_id, uint32_t max_edge) {
   std::lock_guard lock(mutex_);
-  images_.erase(Key{element_id, max_edge});
+  const auto      it = images_.find(Key{element_id, max_edge});
+  if (it == images_.end()) {
+    return;
+  }
+  AddBytesLocked(-static_cast<std::ptrdiff_t>(ImageBytes(it->second.image)));
+  images_.erase(it);
 }
 
 void ThumbnailImageStore::RemoveElement(sl_element_id_t element_id) {
   std::lock_guard lock(mutex_);
+  std::ptrdiff_t  removed = 0;
   for (auto it = images_.begin(); it != images_.end();) {
     if (it->first.element_id == element_id) {
+      removed += static_cast<std::ptrdiff_t>(ImageBytes(it->second.image));
       it = images_.erase(it);
     } else {
       ++it;
     }
   }
+  AddBytesLocked(-removed);
 }
 
 void ThumbnailImageStore::Clear() {
   std::lock_guard lock(mutex_);
   images_.clear();
+  AddBytesLocked(-static_cast<std::ptrdiff_t>(bytes_));
+}
+
+void ThumbnailImageStore::SetMemoryBudget(std::shared_ptr<ThumbnailMemoryBudget> budget) {
+  std::lock_guard lock(mutex_);
+  if (budget_ == budget) {
+    return;
+  }
+  if (budget_) {
+    budget_->AddHeldBytes(-static_cast<std::ptrdiff_t>(bytes_));
+  }
+  budget_ = std::move(budget);
+  if (budget_) {
+    budget_->AddHeldBytes(static_cast<std::ptrdiff_t>(bytes_));
+  }
+}
+
+auto ThumbnailImageStore::MemoryBudget() const -> std::shared_ptr<ThumbnailMemoryBudget> {
+  std::lock_guard lock(mutex_);
+  return budget_;
+}
+
+auto ThumbnailImageStore::Bytes() const -> std::size_t {
+  std::lock_guard lock(mutex_);
+  return bytes_;
+}
+
+auto ThumbnailImageStore::ImageBytes(const QImage& image) -> std::size_t {
+  return image.isNull() ? 0 : static_cast<std::size_t>(image.sizeInBytes());
+}
+
+void ThumbnailImageStore::AddBytesLocked(std::ptrdiff_t delta) {
+  if (delta == 0) {
+    return;
+  }
+  bytes_ = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(bytes_) + delta);
+  // Under the lock, so a new budget never gets a delta that its start count holds already. The
+  // trim of the budget owner takes only its own lock and never calls the store.
+  if (budget_) {
+    budget_->AddHeldBytes(delta);
+  }
 }
 
 auto ThumbnailImageStore::FindEntry(sl_element_id_t element_id, uint32_t max_edge) const

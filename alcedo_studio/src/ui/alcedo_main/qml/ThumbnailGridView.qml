@@ -133,11 +133,9 @@ Item {
     // viewport positions.
     property var _changeCapture: null
     property bool _changeLayoutAnimating: false
-    // True while the view width follows the collections sidebar fold. The thumbnail cache size
-    // waits for the final size.
+    // True while the view width follows the collections sidebar fold. The relayout waits for the
+    // final size.
     property bool geometryAnimating: false
-    // Calls of LibraryModule::SetThumbnailCacheHint; read by tests.
-    property int cacheHintUpdateCount: 0
     // When more cards than this appear or disappear in the view, the change is shown without
     // animation; the scroll anchor stays.
     readonly property int changeAnimationLimit: 48
@@ -224,7 +222,6 @@ Item {
         _zoomReady = true
         root.applyJustifiedGeometry()
         root.relayoutAndClamp()
-        root.updateCacheHint()
     }
 
     onZoomLevelChanged: {
@@ -273,15 +270,12 @@ Item {
         } else {
             root.relayoutAndClamp()
         }
-        root.updateCacheHint()
     }
     onHeightChanged: {
         root.clampContentY()
-        root.updateCacheHint()
     }
-    // The fold ends: one relayout and one cache size for the final size, at once. A relayout
-    // queued by the last frame is cancelled, so the cache size is set exactly once and before
-    // the next event.
+    // The fold ends: one relayout for the final size, at once. A relayout queued by the last frame
+    // is cancelled.
     onGeometryAnimatingChanged: {
         if (geometryAnimating) {
             return
@@ -291,7 +285,6 @@ Item {
             grid.forceLayout()
         }
         root.clampContentY()
-        root.updateCacheHint()
     }
 
     function modelCount() {
@@ -557,17 +550,6 @@ Item {
         return Math.floor(index / root.effectiveColumnCount()) * grid.cellHeight
     }
 
-    // Photos of the rows that the viewport shows (the thumbnail cache size).
-    function visiblePhotoCount() {
-        if (_layoutJustified) {
-            const range = justifiedModel.indexRangeForY(justifiedView.contentY,
-                                                        justifiedView.contentY + justifiedView.height)
-            return Math.max(1, range.last - range.first + 1)
-        }
-        const rows = Math.max(1, Math.ceil(grid.height / grid.cellHeight))
-        return root.effectiveColumnCount() * rows
-    }
-
     // Exposed for library view-state restore across workspace Loader teardown.
     readonly property real contentX: view.contentX
     readonly property real contentY: view.contentY
@@ -635,7 +617,6 @@ Item {
         root.syncVisibleThumbnailBindings()
         root.flushDeferredThumbnailReleases()
         root.clampContentY()
-        root.updateCacheHint()
         loadMoreThumbnailTimer.restart()
     }
 
@@ -716,7 +697,6 @@ Item {
             grid.forceLayout()
         }
         root.clampContentY()
-        root.updateCacheHint()
     }
 
     // Justified rows for the current width and zoom level. The photo at the top of the view
@@ -774,7 +754,6 @@ Item {
         } else {
             root.clampContentY()
         }
-        root.updateCacheHint()
     }
 
     function setZoomLevelAt(nextZoomLevel, focusViewportY, focusViewportX) {
@@ -905,7 +884,6 @@ Item {
             })
         }
         zoomLayoutAnimDoneTimer.restart()
-        root.updateCacheHint()
     }
 
     function finishActiveZoomLayoutAnimations() {
@@ -918,14 +896,6 @@ Item {
             changeGhostLayer.children[g].destroy()
         }
         _zoomLayoutAnimating = false
-    }
-
-    function updateCacheHint() {
-        if (thumbnailBindingSuspended || geometryAnimating || !root.layoutReady()) {
-            return
-        }
-        root.cacheHintUpdateCount += 1
-        appModules.library.SetThumbnailCacheHint(root.visiblePhotoCount(), root.desiredMaxEdge)
     }
 
     // ── Scroll bar ──

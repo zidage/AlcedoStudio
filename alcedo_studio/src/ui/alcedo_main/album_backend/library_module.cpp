@@ -333,31 +333,6 @@ void LibraryModule::SetThumbnailVisible(uint elementId, uint imageId, bool visib
 }
 
 
-void LibraryModule::SetThumbnailCacheHint(uint visibleCells, uint maxEdge) {
-  auto thumb_svc = project_->handler().thumbnail_service();
-  if (!thumb_svc) {
-    return;
-  }
-
-  // Cache by count, but cap high-resolution tiers aggressively because
-  // thumbnails are stored as float RGBA ImageBuffers before QML conversion.
-  const uint32_t scroll_buffer = std::max<uint32_t>(visibleCells * 3, visibleCells + 4);
-  uint32_t       tier_cap      = 96;
-  if (maxEdge > 1024) {
-    tier_cap = 8;
-  } else if (maxEdge > 512) {
-    tier_cap = 16;
-  } else if (maxEdge > 256) {
-    tier_cap = 48;
-  }
-  const uint32_t desired = std::clamp<uint32_t>(scroll_buffer, 4, tier_cap);
-  try {
-    thumb_svc->ResizeCache(desired);
-  } catch (...) {
-  }
-}
-
-
 bool LibraryModule::LoadMoreThumbnails() {
   if (refresh_in_flight_ || page_in_flight_ || !thumbnail_model_.hasMore() || !accepted_input_) {
     return false;
@@ -1345,8 +1320,15 @@ void LibraryModule::PublishRefresh(const LibraryQueryInput& input, LibraryQueryO
   thumbnail_model_.beginReplace();
   section_model_.BeginReplace();
   display_model_.BeginReplace();
-  // The pins of the Editor list stay: the filmstrip keeps its rows through this replacement.
-  thumbs().ReleaseConsumerThumbnailPins(ThumbnailConsumer::kLibrary);
+  // The pins of the Editor list stay: the filmstrip keeps its rows through this replacement. The
+  // photos of the first page keep their stored thumbnails for the tiles of the new result
+  // (#1549).
+  ThumbnailManager::KeptPhotos kept;
+  kept.reserve(items.size());
+  for (const auto& item : items) {
+    kept.emplace(item.element_id, item.image_id);
+  }
+  thumbs().ReleaseConsumerThumbnailPins(ThumbnailConsumer::kLibrary, kept);
   CopyShownThumbnailState(items);
   unpublished_replace_ = false;
   accepted_options_ = input.options_;

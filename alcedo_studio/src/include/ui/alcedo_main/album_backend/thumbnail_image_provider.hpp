@@ -7,12 +7,14 @@
 #include <QQuickImageProvider>
 #include <QString>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
 
+#include "app/thumbnail_memory_budget.hpp"
 #include "type/type.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
@@ -65,6 +67,18 @@ class ThumbnailImageStore {
   void               RemoveElement(sl_element_id_t element_id);
   void               Clear();
 
+  /**
+   * @brief Count the bytes of the stored images in @p budget from now on (#1549): the bytes
+   *        leave the budget before and go to @p budget. Null counts them nowhere.
+   *
+   * The image store of the Library counts in the budget of the thumbnail service of the open
+   * project, so the cache of the service and this store share one limit.
+   */
+  void               SetMemoryBudget(std::shared_ptr<ThumbnailMemoryBudget> budget);
+  [[nodiscard]] auto MemoryBudget() const -> std::shared_ptr<ThumbnailMemoryBudget>;
+  /// Bytes of the stored source pixels.
+  [[nodiscard]] auto Bytes() const -> std::size_t;
+
   /// The source pixels of the key, or null.
   [[nodiscard]] auto Get(sl_element_id_t element_id, uint32_t max_edge) const -> QImage;
   /// The output encoding of the key; std::nullopt when the key has no image.
@@ -108,9 +122,16 @@ class ThumbnailImageStore {
 
   [[nodiscard]] auto FindEntry(sl_element_id_t element_id, uint32_t max_edge) const
       -> std::optional<Entry>;
+  [[nodiscard]] static auto ImageBytes(const QImage& image) -> std::size_t;
+  /// Add @p delta to bytes_ and to the budget. Under mutex_.
+  void                      AddBytesLocked(std::ptrdiff_t delta);
 
   mutable std::mutex                      mutex_;
   std::unordered_map<Key, Entry, KeyHash> images_;
+  /// Sum of ImageBytes of images_; under mutex_.
+  std::size_t                             bytes_ = 0;
+  /// See SetMemoryBudget; under mutex_.
+  std::shared_ptr<ThumbnailMemoryBudget>  budget_;
   std::atomic<quint64>                    next_revision_{1};
   DisplayImageConverter                   converter_;
 };

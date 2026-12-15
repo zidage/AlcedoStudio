@@ -336,8 +336,7 @@ TEST_F(EditorWorkspaceSwitchQmlTest, WorkspaceSwitchAppliesSidebarAtOnceAndFades
 
 // Issue 751: a manual toggle in the Library. The sidebar slides at its full width (its content
 // does not reflow), and the Library follows the sidebar edge with one width change per frame.
-// The thumbnail cache size waits for the end of the fold.
-TEST_F(EditorWorkspaceSwitchQmlTest, LibraryFollowsManualSidebarToggleAndSizesCacheOnce) {
+TEST_F(EditorWorkspaceSwitchQmlTest, LibraryFollowsManualSidebarToggle) {
   ASSERT_TRUE(QCoreApplication::instance());
   const auto populated = CreatePopulatedPackedProject(temp_dir_, {}, 24);
   ASSERT_TRUE(populated.has_value());
@@ -365,25 +364,19 @@ TEST_F(EditorWorkspaceSwitchQmlTest, LibraryFollowsManualSidebarToggleAndSizesCa
     int        width_changes = 0;
     const auto connection    = QObject::connect(library_loader, &QQuickItem::widthChanged,
                                                 [&]() { ++width_changes; });
-    const int  hints_before  = IntProperty(grid, "cacheHintUpdateCount");
-    bool       hint_in_fold  = false;
     bool       panel_resized = false;
     const int  edge_steps    = RunManualSidebarToggle(window, [&]() {
-      hint_in_fold  = hint_in_fold || IntProperty(grid, "cacheHintUpdateCount") != hints_before;
       panel_resized = panel_resized || sidebar->width() != sidebar_width;
       EXPECT_DOUBLE_EQ(library_loader->width(), host->width());
     });
     QObject::disconnect(connection);
     EXPECT_EQ(window->property("collectionsSidebarExpanded").toBool(), expanded_after);
-    EXPECT_FALSE(hint_in_fold);
     EXPECT_FALSE(panel_resized);
-    EXPECT_EQ(IntProperty(grid, "cacheHintUpdateCount"), hints_before + 1);
     // Issue 754: the grid has its final width when the flag drops. The next layout passes keep
-    // it and do not set the cache size again.
+    // it.
     const qreal grid_width_at_end = grid->width();
     ProcessEvents(100);
     EXPECT_DOUBLE_EQ(grid->width(), grid_width_at_end);
-    EXPECT_EQ(IntProperty(grid, "cacheHintUpdateCount"), hints_before + 1);
     // The content follows the sidebar edge during the fold: its width changes once for each
     // step of the edge (the host sizes the loader directly) and at no other time.
     EXPECT_EQ(width_changes, edge_steps);
