@@ -1,0 +1,607 @@
+import QtQuick
+import QtTest
+
+// Frame times of the Library on the production window (#1545). The C++ side
+// (library_frame_time_quicktest.cpp, `frameRecorder`) opens a copy of a real project and creates
+// Main of the compiled Alcedo.Main module; these functions drive that window only through the
+// TestCase input functions and read the shown state of the Library.
+//
+// Each function is one run of scripts/library_frame_time.py, which selects it on the command
+// line (LibraryFrameTime::test_scroll) and gives its conditions in ALCEDO_FRAME_TIME_* variables
+// (frameRecorder.config, keys in lower case without the prefix). Each measured operation is one
+// row of frameRecorder.endOperation.
+//
+// The functions wait with frameRecorder.waitMs (an event loop), never with TestCase.wait, which
+// sleeps the GUI thread between its event passes. A check of the shown thumbnails runs every
+// 50 ms; each row gives the time of its checks (checkMs), which the frames of the row include.
+TestCase {
+    id: testCase
+    name: "LibraryFrameTime"
+    when: windowShown
+
+    readonly property var config: frameRecorder.config
+    readonly property var zoomColumns: [2, 3, 4, 5, 6, 8, 11, 14]
+    readonly property var zoomEdges: [2048, 1024, 1024, 512, 512, 256, 256, 256]
+    // Wheel scroll: one notch (120) moves the grid 120 px. A notch every 33 ms is a fast turn of
+    // a wheel.
+    readonly property int notchIntervalMs: 33
+    readonly property int switchRepeats: 5
+    // Interval of the checks of the shown thumbnails, and the frames recorded after the state
+    // that ends an operation.
+    readonly property int thumbnailCheckMs: 50
+    readonly property int tailMs: 300
+    property var mainWindow: null
+    property var pacing: null
+    // The Image of each card that the checks found (card -> Image), and the check time of the
+    // running operation.
+    property var imageOfCard: new Map()
+    property real checkMs: 0
+
+    // Animates on every frame while it exists, so the render loop prepares a frame for every
+    // animation tick: a longer frame interval is time that the operation used.
+    Component {
+        id: pacingComponent
+        Rectangle {
+            width: 1
+            height: 1
+            z: 1000000
+            color: "black"
+            NumberAnimation on opacity {
+                from: 0.02
+                to: 0.03
+                duration: 1000
+                loops: Animation.Infinite
+            }
+        }
+    }
+
+    function configText(key, fallback) {
+        const value = config[key]
+        return value === undefined || String(value).length === 0 ? fallback : String(value)
+    }
+
+    function configInt(key, fallback) {
+        return parseInt(configText(key, String(fallback)), 10)
+    }
+
+    // Max edge of a thumbnail URL: image://alcedo-thumb/<element id>/<max edge>/<revision>.
+    function urlMaxEdge(url) {
+        const prefix = "image://alcedo-thumb/"
+        const text = String(url || "")
+        if (!text.startsWith(prefix)) {
+            return 0
+        }
+        const edge = parseInt(text.substring(prefix.length).split("/")[1], 10)
+        return isNaN(edge) ? 0 : edge
+    }
+
+    function now() {
+        return frameRecorder.nowMs()
+    }
+
+    function pause(ms) {
+        frameRecorder.waitMs(ms)
+    }
+
+    // Run the event loop until @p predicate is true; the elapsed milliseconds. @p intervalMs is
+    // the time between two checks.
+    function waitUntil(predicate, timeoutMs, what, intervalMs) {
+        const step = intervalMs === undefined ? 5 : intervalMs
+        const start = now()
+        while (!predicate()) {
+            if (now() - start > timeoutMs) {
+                fail("Timed out after " + timeoutMs + " ms: " + what)
+            }
+            pause(step)
+        }
+        return now() - start
+    }
+
+    // The root item of the window: the content item of ApplicationWindow and its header.
+    function rootItem() {
+        const content = mainWindow.contentItem
+        return content.parent ? content.parent : content
+    }
+
+    function grid() {
+        const view = findChild(rootItem(), "libraryThumbnailGridView")
+        verify(view !== null, "the Library shows the photo grid")
+        return view
+    }
+
+    function onScreenCards(view) {
+        const cards = view.photoDelegates()
+        const shown = []
+        for (let i = 0; i < cards.length; ++i) {
+            const r = view.drawnViewportRect(cards[i])
+            if (r.y + r.h > 0 && r.y < view.view.height && r.x + r.w > 0 && r.x < view.view.width) {
+                shown.push(cards[i])
+            }
+        }
+        return shown
+    }
+
+    // The Image of @p item (a card or a tile) that loads @p url.
+    function findImage(item, url) {
+        const children = item.children
+        for (let i = 0; i < children.length; ++i) {
+            const child = children[i]
+            if (child.status !== undefined && child.sourceSize !== undefined
+                    && String(child.source) === url) {
+                return child
+            }
+            const found = findImage(child, url)
+            if (found !== null) {
+                return found
+            }
+        }
+        return null
+    }
+
+    // The card shows a thumbnail of at least @p minEdge px, loaded. A photo without a thumbnail
+    // (a missing source or an error) counts as shown: no thumbnail comes for it.
+    function cardShowsTier(card, minEdge) {
+        if (card.thumbnailProblemState) {
+            return true
+        }
+        const url = String(card.liveThumbUrl || "")
+        if (url.length === 0 || urlMaxEdge(url) < minEdge) {
+            return false
+        }
+        // The thumbnail Image of a card binds its source to liveThumbUrl: it is the same object
+        // for each later photo and tier of the card.
+        let image = imageOfCard.get(card)
+        if (image === undefined || String(image.source) !== url) {
+            image = findImage(card, url)
+            if (image === null) {
+                return false
+            }
+            imageOfCard.set(card, image)
+        }
+        return image.status === Image.Ready
+    }
+
+    function screenShowsTier(view, minEdge) {
+        const start = now()
+        const cards = onScreenCards(view)
+        let shown = cards.length > 0
+        for (let i = 0; shown && i < cards.length; ++i) {
+            shown = cardShowsTier(cards[i], minEdge)
+        }
+        checkMs += now() - start
+        return shown
+    }
+
+    // The cards on the screen that do not show the tier: element id, URL, Image state.
+    function missingThumbnails(view, minEdge) {
+        const cards = onScreenCards(view)
+        const missing = []
+        for (let i = 0; i < cards.length; ++i) {
+            const card = cards[i]
+            if (cardShowsTier(card, minEdge)) {
+                continue
+            }
+            const url = String(card.liveThumbUrl || "")
+            const image = url.length > 0 ? findImage(card, url) : null
+            missing.push("element " + card.elementId + " index " + card.cardIndex
+                         + " url '" + url + "' loading " + card.thumbnailLoadingState
+                         + " image " + (image ? image.status : "none"))
+        }
+        return "view " + view + " cards on screen " + cards.length + ", not shown "
+                + missing.length + ": " + missing.slice(0, 8).join("; ")
+    }
+
+    function waitForThumbnails(view, minEdge, timeoutMs, what) {
+        const start = now()
+        while (!screenShowsTier(view, minEdge)) {
+            if (now() - start > timeoutMs) {
+                fail("Timed out after " + timeoutMs + " ms: " + what + ". "
+                     + missingThumbnails(view, minEdge))
+            }
+            pause(thumbnailCheckMs)
+        }
+        return now() - start
+    }
+
+    function zoomSettled(view) {
+        return !view._zoomLayoutAnimating && !view.thumbnailBindingSuspended
+    }
+
+    function timedWheel(view, yDelta, modifiers) {
+        const overlay = view.inputOverlay
+        const start = now()
+        mouseWheel(overlay, overlay.width / 2, overlay.height / 2, 0, yDelta, Qt.NoButton,
+                   modifiers)
+        return now() - start
+    }
+
+    function timedClick(item) {
+        const start = now()
+        mouseClick(item)
+        return now() - start
+    }
+
+    function countsSince(before) {
+        const after = frameRecorder.renditionCounts()
+        return {
+            sourceDecodes: after.sourceDecodes - before.sourceDecodes,
+            pipelineRenders: after.pipelineRenders - before.pipelineRenders,
+            diskHits: after.diskHits - before.diskHits,
+            diskMisses: after.diskMisses - before.diskMisses
+        }
+    }
+
+    function stats(values) {
+        if (values.length === 0) {
+            return { count: 0 }
+        }
+        const sorted = values.slice().sort(function(a, b) { return a - b })
+        return {
+            count: sorted.length,
+            min: sorted[0],
+            p50: sorted[Math.round(0.5 * (sorted.length - 1))],
+            max: sorted[sorted.length - 1]
+        }
+    }
+
+    function beginOperation(name, conditions) {
+        imageOfCard = new Map()
+        checkMs = 0
+        frameRecorder.beginOperation(name, conditions)
+    }
+
+    function endOperation(values) {
+        values.checkMs = checkMs
+        frameRecorder.endOperation(values)
+    }
+
+    // Scroll @p screens screens down with wheel notches (not measured).
+    function scrollScreens(view, screens) {
+        const notches = Math.ceil(screens * view.view.height / 120)
+        for (let i = 0; i < notches; ++i) {
+            timedWheel(view, -120, Qt.NoModifier)
+            pause(16)
+        }
+    }
+
+    function libraryCondition() {
+        return configText("library", "flat")
+    }
+
+    function initTestCase() {
+        // One exposed window: the render loop paces the frames of the production window as in
+        // alcedo_main.
+        testCase.Window.window.visible = false
+        frameRecorder.captureRenderLoopTiming()
+        verify(frameRecorder.openProject(), "the copy of the project opens")
+        waitUntil(function() { return frameRecorder.libraryReady() }, 300000, "the project opens")
+        mainWindow = frameRecorder.createMainWindow(configInt("zoom_level", 4))
+        verify(mainWindow !== null, "Main of Alcedo.Main is created")
+        waitUntil(function() { return mainWindow.visible && mainWindow.width > 0 }, 30000,
+                  "the window shows")
+        waitUntil(function() { return !appModules.library.queryUpdating }, 60000,
+                  "the Library shows its result")
+    }
+
+    function cleanupTestCase() {
+        if (pacing) {
+            pacing.destroy()
+        }
+        if (mainWindow) {
+            frameRecorder.closeMainWindow()
+            mainWindow = null
+        }
+    }
+
+    // Start the item that animates on every frame, and record 2 s without an operation: the
+    // frame intervals of the render loop alone, to read the rows of the run with.
+    function startPacing() {
+        if (pacing) {
+            return
+        }
+        pacing = pacingComponent.createObject(rootItem())
+        pause(200)
+        beginOperation("idle", { library: libraryCondition() })
+        pause(2000)
+        endOperation({})
+    }
+
+    // ── Stacked library: preparation run ──
+    // Stack 4 photos at every 10 photos of the first page, 60 stacks; the copy keeps them.
+    function test_prepareStacks() {
+        verify(frameRecorder.startStackPreparation(4, 10, 60), "the stacks start")
+        waitUntil(function() { return !frameRecorder.stackPreparationRunning() }, 1800000,
+                  "the stacks are saved", 100)
+        verify(frameRecorder.preparedStackCount() > 0, "stacks were saved")
+    }
+
+    function prepareStackedLibrary() {
+        if (libraryCondition() !== "stacks") {
+            return
+        }
+        verify(frameRecorder.expandStacks(), "the stack list of the stacked library is read")
+        pause(50)
+        waitUntil(function() { return !appModules.library.queryUpdating }, 60000,
+                  "the expanded stacks show")
+    }
+
+    // ── Library <-> Editor ──
+    function workspaceShown(target) {
+        return appModules.workspaceRouter.workspace === target
+                && !appModules.library.queryUpdating
+    }
+
+    // After a switch to the Library: the time until each card on the screen shows a thumbnail,
+    // at most @p timeoutMs. A card that requests no thumbnail (#1553) does not stop the run: the
+    // values give the cards that showed none.
+    function libraryThumbnailValues(view, start, timeoutMs) {
+        while (!screenShowsTier(view, 0) && now() - start < timeoutMs) {
+            pause(thumbnailCheckMs)
+        }
+        const values = { thumbnailsShownMs: now() - start, cardsWithoutThumbnail: 0 }
+        if (!screenShowsTier(view, 0)) {
+            values.thumbnailsShownMs = -1
+            const cards = onScreenCards(view)
+            const missing = []
+            for (let i = 0; i < cards.length; ++i) {
+                if (!cardShowsTier(cards[i], 0)) {
+                    missing.push(cards[i].elementId)
+                }
+            }
+            values.cardsWithoutThumbnail = missing.length
+            values.elementsWithoutThumbnail = missing
+            console.warn("frame_time: cards without a thumbnail after the switch: "
+                         + missingThumbnails(view, 0))
+        }
+        return values
+    }
+
+    function switchWorkspace(button, target) {
+        mouseClick(button)
+        waitUntil(function() { return workspaceShown(target) }, 60000, "the " + target + " shows")
+        if (target === "library") {
+            libraryThumbnailValues(grid(), now(), 15000)
+        }
+        pause(500)
+    }
+
+    function measureSwitch(button, from, target, repeat) {
+        const before = frameRecorder.renditionCounts()
+        const contentYBefore = from === "library" ? grid().contentY : -1
+        beginOperation("switch_" + from + "_to_" + target, {
+            library: libraryCondition(),
+            repeat: repeat
+        })
+        const start = now()
+        const handlerMs = timedClick(button)
+        const shownMs = waitUntil(function() { return workspaceShown(target) }, 60000,
+                                  "the " + target + " shows")
+        let thumbnails = { thumbnailsShownMs: -1, cardsWithoutThumbnail: 0 }
+        let contentY = -1
+        if (target === "library") {
+            const view = grid()
+            thumbnails = libraryThumbnailValues(view, start, 15000)
+            contentY = view.contentY
+        }
+        pause(tailMs)
+        const values = countsSince(before)
+        values.clickHandlerMs = handlerMs
+        values.workspaceShownMs = shownMs
+        values.thumbnailsShownMs = thumbnails.thumbnailsShownMs
+        values.cardsWithoutThumbnail = thumbnails.cardsWithoutThumbnail
+        if (thumbnails.elementsWithoutThumbnail) {
+            values.elementsWithoutThumbnail = thumbnails.elementsWithoutThumbnail
+        }
+        values.gridContentY = contentY
+        values.gridContentYBefore = contentYBefore
+        endOperation(values)
+        pause(500)
+    }
+
+    // Open the editor with a double click on the card in the middle of the screen.
+    function openEditorOnScreenCard(view) {
+        const cards = onScreenCards(view)
+        verify(cards.length > 0, "the screen shows cards")
+        const card = cards[Math.floor(cards.length / 2)]
+        // The switch replaces the Library result, which can destroy the card.
+        const elementId = card.elementId
+        mouseDoubleClickSequence(card, card.width / 2, card.height / 2)
+        waitUntil(function() { return workspaceShown("editor") }, 60000, "the editor shows")
+        compare(appModules.workspaceRouter.elementId, elementId,
+                "the editor shows the photo of the card")
+        pause(500)
+    }
+
+    function test_switch() {
+        prepareStackedLibrary()
+        const view = grid()
+        waitForThumbnails(view, 0, 180000, "the first screen shows its thumbnails")
+        // Editor to Library is measured with the grid away from the top.
+        scrollScreens(view, 5)
+        waitForThumbnails(view, 0, 180000, "the scrolled screen shows its thumbnails")
+        verify(view.contentY > view.view.height, "the grid is away from the top")
+        const navigation = findChild(rootItem(), "editorWorkspaceNavigation")
+        const editorButton = findChild(navigation, "editorNavButton")
+        const libraryButton = findChild(navigation, "libraryNavButton")
+        verify(editorButton !== null && libraryButton !== null, "the workspace switch shows")
+        // The first open of the editor (its first render and pipelines) is not measured. It
+        // opens a photo of the scrolled screen.
+        openEditorOnScreenCard(view)
+        switchWorkspace(libraryButton, "library")
+        startPacing()
+        for (let i = 0; i < switchRepeats; ++i) {
+            // The return to the Library can show the top of the grid (#1546): each switch
+            // starts with the grid 5 screens away from the top. Each row gives the position of
+            // the grid after the return (gridContentY).
+            const shown = grid()
+            if (shown.contentY < 4 * shown.view.height) {
+                scrollScreens(shown, 5)
+                libraryThumbnailValues(shown, now(), 15000)
+                pause(500)
+            }
+            measureSwitch(editorButton, "library", "editor", i)
+            measureSwitch(libraryButton, "editor", "library", i)
+        }
+    }
+
+    // ── Zoom steps ──
+    function zoomStep(view, yDelta, measured) {
+        waitUntil(function() { return zoomSettled(view) }, 30000, "the zoom settles")
+        const from = view.zoomLevel
+        const to = from - (yDelta > 0 ? 1 : -1)
+        const before = frameRecorder.renditionCounts()
+        if (measured) {
+            beginOperation("zoom_step", {
+                layout: view.justified ? "justified" : "classic",
+                fromColumns: zoomColumns[from],
+                toColumns: zoomColumns[to],
+                direction: yDelta > 0 ? "larger" : "smaller"
+            })
+        }
+        const start = now()
+        const handlerMs = timedWheel(view, yDelta, Qt.ControlModifier)
+        compare(view.zoomLevel, to, "the wheel notch changes the zoom level by one")
+        const settledMs = waitUntil(function() { return zoomSettled(view) }, 30000,
+                                    "the zoom settles")
+        waitForThumbnails(view, zoomEdges[to], measured ? 60000 : 180000,
+                          "the tier of the level shows")
+        const tierMs = now() - start
+        pause(tailMs)
+        if (measured) {
+            const values = countsSince(before)
+            values.wheelHandlerMs = handlerMs
+            values.settledMs = settledMs
+            values.tierShownMs = tierMs
+            values.visiblePhotos = onScreenCards(view).length
+            endOperation(values)
+        }
+        pause(500)
+    }
+
+    function test_zoom() {
+        const view = grid()
+        compare(view.justified, configText("layout", "classic") === "justified",
+                "the grid shows the layout of the run")
+        waitForThumbnails(view, 0, 180000, "the first screen shows its thumbnails")
+        // Not measured: to 2 columns, which fills the caches of the levels on the way.
+        while (view.zoomLevel > 0) {
+            zoomStep(view, 120, false)
+        }
+        startPacing()
+        while (view.zoomLevel < zoomColumns.length - 1) {
+            zoomStep(view, -120, true)
+        }
+        while (view.zoomLevel > 0) {
+            zoomStep(view, 120, true)
+        }
+    }
+
+    // ── Scroll ──
+    function test_scroll() {
+        const view = grid()
+        const level = view.zoomLevel
+        const cache = configText("cache_state", "warm")
+        waitForThumbnails(view, zoomEdges[level], 180000, "the first screen shows its thumbnails")
+        startPacing()
+        const notches = Math.ceil(20 * view.view.height / 120)
+        const startY = view.contentY
+        const before = frameRecorder.renditionCounts()
+        beginOperation("scroll", {
+            layout: view.justified ? "justified" : "classic",
+            columns: zoomColumns[level],
+            cache: cache
+        })
+        const handlers = []
+        const start = now()
+        for (let i = 0; i < notches; ++i) {
+            // The events that the app queued before the notch run first, as with the wheel
+            // messages of the system: a notch that is late still waits for one event pass.
+            const due = start + i * notchIntervalMs
+            pause(Math.max(0, Math.round(due - now())))
+            handlers.push(timedWheel(view, -120, Qt.NoModifier))
+        }
+        const scrolledMs = now() - start
+        const scrollCounts = countsSince(before)
+        // The last screen: the time from the last notch until it shows its thumbnails.
+        const lastNotch = now()
+        waitForThumbnails(view, zoomEdges[level], 180000, "the last screen shows its thumbnails")
+        const lastScreenMs = now() - lastNotch
+        pause(tailMs)
+        const values = countsSince(before)
+        values.notches = notches
+        values.notchIntervalMs = notchIntervalMs
+        values.scrollMs = scrolledMs
+        values.screens = (view.contentY - startY) / view.view.height
+        values.wheelHandlerMs = stats(handlers)
+        values.scrollSourceDecodes = scrollCounts.sourceDecodes
+        values.scrollPipelineRenders = scrollCounts.pipelineRenders
+        values.lastScreenShownMs = lastScreenMs
+        endOperation(values)
+    }
+
+    // ── Zoom to a larger tier ──
+    // The run starts with an empty disk cache at the level of ALCEDO_FRAME_TIME_ZOOM_LEVEL, so
+    // the caches hold only the smaller tier when the zoom to TARGET_LEVEL starts. The photos are
+    // checked every 25 ms for the time at which each shows the new tier.
+    function test_tier() {
+        const target = configInt("target_level", -1)
+        const view = grid()
+        const from = view.zoomLevel
+        verify(target >= 0 && target < from, "the target level shows larger photos")
+        waitForThumbnails(view, zoomEdges[from], 180000, "the smaller tier shows")
+        // The disk cache writer stores the smaller tier.
+        pause(1000)
+        startPacing()
+        const before = frameRecorder.renditionCounts()
+        beginOperation("zoom_to_larger_tier", {
+            layout: view.justified ? "justified" : "classic",
+            fromColumns: zoomColumns[from],
+            toColumns: zoomColumns[target],
+            fromEdge: zoomEdges[from],
+            toEdge: zoomEdges[target]
+        })
+        const start = now()
+        let handlerMs = 0
+        while (view.zoomLevel > target) {
+            handlerMs += timedWheel(view, 120, Qt.ControlModifier)
+            pause(16)
+        }
+        // The time from the first wheel notch until each photo on the screen shows the new tier.
+        const edge = zoomEdges[target]
+        const shownAt = {}
+        let allShownMs = -1
+        while (allShownMs < 0) {
+            if (now() - start > 180000) {
+                fail("Timed out: the larger tier shows")
+            }
+            const checkStart = now()
+            let all = zoomSettled(view)
+            const cards = onScreenCards(view)
+            for (let i = 0; i < cards.length; ++i) {
+                const id = cards[i].elementId
+                if (shownAt[id] === undefined && cardShowsTier(cards[i], edge)) {
+                    shownAt[id] = now() - start
+                }
+                all = all && shownAt[id] !== undefined
+            }
+            checkMs += now() - checkStart
+            if (all && cards.length > 0) {
+                allShownMs = now() - start
+            } else {
+                pause(25)
+            }
+        }
+        const visible = onScreenCards(view)
+        const times = []
+        for (let i = 0; i < visible.length; ++i) {
+            times.push(shownAt[visible[i].elementId])
+        }
+        pause(tailMs)
+        const values = countsSince(before)
+        values.wheelHandlerMs = handlerMs
+        values.visiblePhotos = visible.length
+        values.photoTierShownMs = stats(times)
+        values.allShownMs = allShownMs
+        endOperation(values)
+    }
+}

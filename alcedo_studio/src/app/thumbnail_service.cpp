@@ -271,6 +271,10 @@ struct ThumbnailService::State {
   std::size_t                                    decode_slot_limit_   = 0;
   bool                                           stopping_            = false;
 
+  // RenditionWorkCounts: the decodes and renders that the rendition stages ran.
+  std::atomic<uint64_t>                          source_decodes_{0};
+  std::atomic<uint64_t>                          pipeline_renders_{0};
+
   std::mutex                                     cache_lock_;
 
   // LRU keyed by composite {element_id, resolution_tier}.
@@ -516,6 +520,7 @@ void ThumbnailService::State::DecodeRenditionSource(
         source = std::make_shared<const PreparedRawInput>(
             LoadEncodedImage(std::as_bytes(std::span<const uint8_t>(encoded)),
                              ResolutionToDecodeRes(request->resolution)));
+        st->source_decodes_.fetch_add(1, std::memory_order_relaxed);
       }
       ScheduleRenditionRender(st, request, std::move(snapshot), std::move(disk_key),
                               std::move(source), std::move(decode_slot));
@@ -559,6 +564,7 @@ void ThumbnailService::State::ScheduleRenditionRender(
   };
 
   task.callback_ = [st, request, disk_key, encoding](ImageBuffer& result) {
+    st->pipeline_renders_.fetch_add(1, std::memory_order_relaxed);
     if (request->IsCanceled()) {
       return;
     }
@@ -1075,6 +1081,14 @@ auto ThumbnailService::GetDiskCacheStats() const -> DiskCacheStats {
     s.cache_root_path  = raw.cache_root_path;
   }
   return s;
+}
+
+auto ThumbnailService::GetRenditionWorkCounts() const -> RenditionWorkCounts {
+  if (!state_) {
+    return {};
+  }
+  return {.source_decodes   = state_->source_decodes_.load(std::memory_order_relaxed),
+          .pipeline_renders = state_->pipeline_renders_.load(std::memory_order_relaxed)};
 }
 
 };  // namespace alcedo

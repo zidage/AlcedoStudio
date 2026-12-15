@@ -243,6 +243,18 @@ class ThumbnailService {
     std::string cache_root_path;
   };
   DiskCacheStats GetDiskCacheStats() const;
+
+  /// Work that the renditions of this service did since its construction. A frame-time
+  /// measurement (#1545) reads it before and after an operation; the difference is the work that
+  /// the operation started. Preview renders (RenderPreview) count too.
+  struct RenditionWorkCounts {
+    /// Source files decoded: a RAW decode or a raster decode, one for each render.
+    uint64_t source_decodes   = 0;
+    /// Pipeline renders that produced pixels.
+    uint64_t pipeline_renders = 0;
+  };
+  /// Thread: any thread.
+  [[nodiscard]] auto GetRenditionWorkCounts() const -> RenditionWorkCounts;
 };
 
 };  // namespace alcedo
