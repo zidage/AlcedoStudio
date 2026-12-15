@@ -131,9 +131,17 @@ struct ThumbnailPreviewRequest {
  * scheduler with one worker per executor. It never takes the editor's render lock and never
  * renders on the editor's executor.
  *
- * Request flow: memory cache → lookup worker (snapshot, disk cache read) →
- * batch render → RGBA8 display buffer → disk cache write → callback. Each delivered guard
- * reports the output encoding of its pixels (@ref ThumbnailGuard::encoding).
+ * Request flow: memory cache → lookup worker (snapshot, disk cache read of the tier, then a
+ * stored larger tier of the same edit version scaled down) → batch render → RGBA8 display
+ * buffer → disk cache write → callback. Each delivered guard reports the output encoding of its
+ * pixels (@ref ThumbnailGuard::encoding).
+ *
+ * A larger tier (#1547): when the memory cache and the disk cache have no entry of the requested
+ * tier, the lookup worker looks for the nearest larger tier of the same photo and the same edit
+ * version (the history label of the committed snapshot), first in the memory cache, then in the
+ * disk cache. It scales that entry down to the size of a render of the requested tier and
+ * delivers it with the encoding of the entry: no decode and no render run. The scaled pixels go
+ * into the memory cache only. A larger tier never comes from a smaller one.
  */
 class ThumbnailService {
  private:
@@ -277,6 +285,8 @@ class ThumbnailService {
     uint64_t source_decodes   = 0;
     /// Pipeline renders that produced pixels.
     uint64_t pipeline_renders = 0;
+    /// Thumbnails delivered from a stored larger tier, scaled down (#1547).
+    uint64_t tier_scales      = 0;
   };
   /// Thread: any thread.
   [[nodiscard]] auto GetRenditionWorkCounts() const -> RenditionWorkCounts;

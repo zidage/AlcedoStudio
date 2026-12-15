@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -145,6 +146,36 @@ auto MakeDisplayCacheThumbnailBuffer(ImageBuffer& source) -> std::unique_ptr<Ima
   return std::make_unique<ImageBuffer>(std::move(rgba8));
 }
 
+/**
+ * @brief Scale the RGBA8 display pixels of a larger tier to the size of a render of @p resolution.
+ *
+ * The size follows the rule of a thumbnail render (ClampMaxEdge of the render geometry): the long
+ * edge at most the tier, the aspect of @p source, each side rounded to the nearest pixel. A
+ * source with a long edge at most the tier keeps its size. The area filter averages the stored
+ * display code values, so the result has the encoding of @p source (#1547).
+ * @return Null when @p source is not RGBA8.
+ */
+auto ScaleDisplayPixelsToTier(const cv::Mat& source, ThumbnailResolution resolution)
+    -> std::unique_ptr<ImageBuffer> {
+  if (source.empty() || source.type() != CV_8UC4) {
+    return nullptr;
+  }
+  const auto max_edge  = static_cast<int>(ResolutionToMaxEdge(resolution));
+  const int  long_edge = std::max(source.cols, source.rows);
+  cv::Mat    scaled;
+  if (long_edge <= max_edge) {
+    scaled = source.clone();
+  } else {
+    const float scale = static_cast<float>(max_edge) / static_cast<float>(long_edge);
+    const auto  width =
+        static_cast<int>(std::max(1L, std::lround(static_cast<float>(source.cols) * scale)));
+    const auto height =
+        static_cast<int>(std::max(1L, std::lround(static_cast<float>(source.rows) * scale)));
+    cv::resize(source, scaled, cv::Size(width, height), 0.0, 0.0, cv::INTER_AREA);
+  }
+  return std::make_unique<ImageBuffer>(std::move(scaled));
+}
+
 /// Disk cache label of a committed snapshot: its head (or "root" before the first commit) and
 /// its transaction chain, which folds the root identity and every first-parent commit.
 auto CommittedHistoryLabel(const PipelineGraphSnapshot& snapshot) -> std::string {
@@ -176,11 +207,14 @@ struct RenditionRequest {
                                           build_document;
   /// Output encoding of the render; set by the lookup stage of a preview render only.
   std::optional<ExportColorProfileConfig> output_color;
-  /// Takes the RGBA8 display buffer and the output encoding of its pixels. Returns the guard that
-  /// now owns it, or null when the requester no longer wants it; only an owned buffer is written
-  /// to the disk cache.
+  /// Edit version of the delivered pixels: the history label of the committed snapshot
+  /// (CommittedHistoryLabel). Set by the lookup stage of a thumbnail.
+  std::string                             history_label;
+  /// Takes the RGBA8 display buffer, the output encoding of its pixels, and their edit version
+  /// (@ref history_label). Returns the guard that now owns it, or null when the requester no
+  /// longer wants it; only an owned buffer is written to the disk cache.
   std::function<std::shared_ptr<ThumbnailGuard>(std::unique_ptr<ImageBuffer>,
-                                                const ViewerDisplayConfig&)>
+                                                const ViewerDisplayConfig&, const std::string&)>
                                                            on_pixels;
   std::function<void(ThumbnailRequestStatus, std::string)> on_failure;
   std::atomic<bool>                                        finished{false};
@@ -198,7 +232,7 @@ struct RenditionRequest {
     if (finished.exchange(true)) {
       return nullptr;
     }
-    return on_pixels ? on_pixels(std::move(pixels), encoding) : nullptr;
+    return on_pixels ? on_pixels(std::move(pixels), encoding, history_label) : nullptr;
   }
 
   void Fail(ThumbnailRequestStatus status, std::string message) {
@@ -280,12 +314,15 @@ struct ThumbnailService::State {
   // RenditionWorkCounts: the decodes and renders that the rendition stages ran.
   std::atomic<uint64_t>                          source_decodes_{0};
   std::atomic<uint64_t>                          pipeline_renders_{0};
+  std::atomic<uint64_t>                          tier_scales_{0};
 
   std::mutex                                     cache_lock_;
 
   /// One entry of the memory cache (#1549).
   struct CacheEntry {
     std::shared_ptr<ThumbnailGuard>        guard;
+    /// Edit version of the pixels: the history label of the snapshot they show (#1547).
+    std::string                            history_label;
     /// Size of the pixel buffer of the guard.
     std::size_t                            bytes = 0;
     /// Position in cache_lru_.
@@ -352,12 +389,16 @@ struct ThumbnailService::State {
   }
 
   /// Put @p guard as the entry of @p key (replacing an entry of the key), then trim.
-  void InsertCachedLocked(const ThumbnailCacheKey& key, std::shared_ptr<ThumbnailGuard> guard) {
+  /// @p history_label is the edit version of its pixels.
+  void InsertCachedLocked(const ThumbnailCacheKey& key, std::shared_ptr<ThumbnailGuard> guard,
+                          std::string history_label) {
     EraseCachedLocked(key);
     const std::size_t bytes = PixelBytes(guard.get());
     cache_lru_.push_front(key);
-    cache_.emplace(key, CacheEntry{.guard = std::move(guard), .bytes = bytes,
-                                   .lru = cache_lru_.begin()});
+    cache_.emplace(key, CacheEntry{.guard         = std::move(guard),
+                                   .history_label = std::move(history_label),
+                                   .bytes         = bytes,
+                                   .lru           = cache_lru_.begin()});
     cache_bytes_ += bytes;
     TrimCacheLocked();
   }
@@ -448,9 +489,25 @@ struct ThumbnailService::State {
   /// Queue @p request on a lookup worker.
   static void StartRendition(const std::shared_ptr<State>&     st,
                              std::shared_ptr<RenditionRequest> request);
-  /// Lookup stage: committed snapshot, then the disk cache, then a render.
+  /// Lookup stage: committed snapshot, then the disk cache, then a larger tier, then a render.
   static void LookUpRendition(const std::shared_ptr<State>&            st,
                               const std::shared_ptr<RenditionRequest>& request);
+
+  /// Pixels of a stored larger tier scaled to the requested tier, with their encoding.
+  struct ScaledTier {
+    std::unique_ptr<ImageBuffer> pixels;
+    ViewerDisplayConfig          encoding{};
+  };
+  /**
+   * @brief The nearest larger tier of the photo of @p request with the edit version of
+   *        @p snapshot, scaled to the tier of @p request (#1547).
+   *
+   * Reads the memory cache first, then the disk cache, each from the nearest larger tier up.
+   * Runs on a lookup worker. @return nullopt when no larger tier of that edit version is stored.
+   */
+  static auto ScaleFromLargerTier(const std::shared_ptr<State>& st, const RenditionRequest& request,
+                                  const PipelineGraphSnapshot& snapshot)
+      -> std::optional<ScaledTier>;
   /// Decode stage on a decode worker: read the file and decode the RAW at the tier's resolution.
   static void DecodeRenditionSource(const std::shared_ptr<State>&                st,
                                     const std::shared_ptr<RenditionRequest>&     request,
@@ -555,7 +612,8 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
     return;
   }
 
-  const auto disk_key = st->BuildDiskCacheKey(*snapshot, request->resolution);
+  request->history_label = CommittedHistoryLabel(*snapshot);
+  const auto disk_key    = st->BuildDiskCacheKey(*snapshot, request->resolution);
   if (disk_key.has_value()) {
     auto disk_buffer = st->disk_cache_service_->Read(*disk_key);
     if (request->IsCanceled()) {
@@ -572,7 +630,82 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
     }
   }
 
+  // A miss of the tier: a stored larger tier of this edit version, scaled down, takes the place
+  // of a decode and a render. The scaled pixels go to the memory cache only.
+  if (auto scaled = ScaleFromLargerTier(st, *request, *snapshot)) {
+    if (request->IsCanceled()) {
+      request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
+      return;
+    }
+    st->tier_scales_.fetch_add(1, std::memory_order_relaxed);
+    (void)request->DeliverPixels(std::move(scaled->pixels), scaled->encoding);
+    return;
+  }
+
   DecodeRenditionSource(st, request, std::move(snapshot), disk_key);
+}
+
+auto ThumbnailService::State::ScaleFromLargerTier(const std::shared_ptr<State>& st,
+                                                  const RenditionRequest&       request,
+                                                  const PipelineGraphSnapshot&  snapshot)
+    -> std::optional<ScaledTier> {
+  if (request.history_label.empty()) {
+    return std::nullopt;
+  }
+  // kAllThumbnailResolutions goes from the smallest tier up, so the nearest larger tier is first.
+  std::vector<ThumbnailResolution> larger_tiers;
+  for (const auto tier : kAllThumbnailResolutions) {
+    if (ResolutionToMaxEdge(tier) > ResolutionToMaxEdge(request.resolution)) {
+      larger_tiers.push_back(tier);
+    }
+  }
+
+  // The memory cache: the pixels are ready. An entry of another edit version does not serve.
+  for (const auto tier : larger_tiers) {
+    std::shared_ptr<ThumbnailGuard> source;
+    {
+      std::unique_lock lock(st->cache_lock_);
+      const auto       it = st->cache_.find(ThumbnailCacheKey{request.element_id, tier});
+      if (it != st->cache_.end() && it->second.history_label == request.history_label &&
+          it->second.guard && it->second.guard->thumbnail_buffer_ &&
+          it->second.guard->thumbnail_buffer_->cpu_data_valid_) {
+        source = it->second.guard;
+      }
+    }
+    if (!source) {
+      continue;
+    }
+    // The pixels of a cache entry do not change after its insertion, and the guard keeps them
+    // alive while the entry leaves the cache.
+    if (auto pixels =
+            ScaleDisplayPixelsToTier(source->thumbnail_buffer_->GetCPUData(), request.resolution)) {
+      return ScaledTier{.pixels = std::move(pixels), .encoding = source->encoding};
+    }
+  }
+
+  // The disk cache: an entry of a larger tier was rendered from the history that its key names,
+  // so its pixels have the encoding of this snapshot.
+  for (const auto tier : larger_tiers) {
+    if (request.IsCanceled()) {
+      return std::nullopt;
+    }
+    const auto disk_key = st->BuildDiskCacheKey(snapshot, tier);
+    if (!disk_key.has_value()) {
+      break;
+    }
+    auto disk_buffer = st->disk_cache_service_->Read(*disk_key);
+    if (!disk_buffer || !disk_buffer->cpu_data_valid_) {
+      continue;
+    }
+    const auto display = MakeDisplayCacheThumbnailBuffer(*disk_buffer);
+    if (!display) {
+      continue;
+    }
+    if (auto pixels = ScaleDisplayPixelsToTier(display->GetCPUData(), request.resolution)) {
+      return ScaledTier{.pixels = std::move(pixels), .encoding = ThumbnailEncodingOf(snapshot)};
+    }
+  }
+  return std::nullopt;
 }
 
 void ThumbnailService::State::DecodeRenditionSource(
@@ -810,8 +943,8 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
   request->canceled   = generation_changed;
 
   request->on_pixels  = [st, cache_key, generation_changed](
-                           std::unique_ptr<ImageBuffer> pixels,
-                           const ViewerDisplayConfig& encoding) -> std::shared_ptr<ThumbnailGuard> {
+                           std::unique_ptr<ImageBuffer> pixels, const ViewerDisplayConfig& encoding,
+                           const std::string& history_label) -> std::shared_ptr<ThumbnailGuard> {
     std::shared_ptr<ThumbnailGuard>     published;
     std::vector<State::PendingCallback> callbacks;
     {
@@ -830,7 +963,7 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
       published->thumbnail_buffer_ = std::move(pixels);
       published->encoding          = encoding;
       published->pin_count_        = static_cast<int>(std::max<size_t>(1, callbacks.size()));
-      st->InsertCachedLocked(cache_key, published);
+      st->InsertCachedLocked(cache_key, published, history_label);
     }
     for (const auto& pending_cb : callbacks) {
       DispatchThumbnailResultCallback(
@@ -888,8 +1021,8 @@ void ThumbnailService::RenderPreview(ThumbnailPreviewRequest request) {
   // The pixels go to the caller only: no guard is returned, so nothing enters the memory cache,
   // and the request has no disk cache key.
   rendition->on_pixels =
-      [on_complete](std::unique_ptr<ImageBuffer> pixels,
-                    const ViewerDisplayConfig&   encoding) -> std::shared_ptr<ThumbnailGuard> {
+      [on_complete](std::unique_ptr<ImageBuffer> pixels, const ViewerDisplayConfig& encoding,
+                    const std::string& /*history_label*/) -> std::shared_ptr<ThumbnailGuard> {
     ThumbnailPreviewResult result;
     result.status   = ThumbnailRequestStatus::kReady;
     result.pixels   = std::shared_ptr<ImageBuffer>(std::move(pixels));
@@ -1160,7 +1293,8 @@ auto ThumbnailService::GetRenditionWorkCounts() const -> RenditionWorkCounts {
     return {};
   }
   return {.source_decodes   = state_->source_decodes_.load(std::memory_order_relaxed),
-          .pipeline_renders = state_->pipeline_renders_.load(std::memory_order_relaxed)};
+          .pipeline_renders = state_->pipeline_renders_.load(std::memory_order_relaxed),
+          .tier_scales      = state_->tier_scales_.load(std::memory_order_relaxed)};
 }
 
 };  // namespace alcedo

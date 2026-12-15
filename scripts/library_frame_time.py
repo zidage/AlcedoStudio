@@ -260,14 +260,14 @@ def report(rows: list[dict]) -> None:
         row = group[0]
         zoom_lines.append([layout, f"{from_columns} -> {to_columns}"] + frame_cells(group) + [
             row["wheelHandlerMs"], row["settledMs"], row["tierShownMs"], row["visiblePhotos"],
-            row.get("sourceDecodes"), row.get("pipelineRenders")])
+            row.get("sourceDecodes"), row.get("pipelineRenders"), row.get("tierScales")])
     zoom_lines.sort(key=lambda line: (line[0], ZOOM_COLUMNS.index(int(line[1].split()[0])),
                                       line[1]))
     if zoom_lines:
         table("Zoom step (Ctrl+wheel notch at the view centre)",
               ["Layout", "Columns"] + FRAME_HEADER
               + ["Wheel handler (ms)", "Settled (ms)", "Tier shown (ms)", "Photos", "Decodes",
-                 "Renders"], zoom_lines)
+                 "Renders", "Scaled from a larger tier"], zoom_lines)
 
     scroll_lines = []
     for key, group in groups.items():

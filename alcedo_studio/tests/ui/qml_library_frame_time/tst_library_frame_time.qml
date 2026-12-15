@@ -228,6 +228,7 @@ TestCase {
         return {
             sourceDecodes: after.sourceDecodes - before.sourceDecodes,
             pipelineRenders: after.pipelineRenders - before.pipelineRenders,
+            tierScales: after.tierScales - before.tierScales,
             diskHits: after.diskHits - before.diskHits,
             diskMisses: after.diskMisses - before.diskMisses
         }

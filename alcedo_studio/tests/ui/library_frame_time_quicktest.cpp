@@ -334,6 +334,7 @@ class FrameTimeRecorder : public QObject {
       const auto disk                           = service->GetDiskCacheStats();
       counts[QStringLiteral("sourceDecodes")]   = static_cast<qulonglong>(work.source_decodes);
       counts[QStringLiteral("pipelineRenders")] = static_cast<qulonglong>(work.pipeline_renders);
+      counts[QStringLiteral("tierScales")]      = static_cast<qulonglong>(work.tier_scales);
       counts[QStringLiteral("diskHits")]        = static_cast<qulonglong>(disk.hit_count);
       counts[QStringLiteral("diskMisses")]      = static_cast<qulonglong>(disk.miss_count);
     }
