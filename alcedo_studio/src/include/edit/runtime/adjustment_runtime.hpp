@@ -50,12 +50,36 @@ struct GradeAdjustmentCommand {
 
 inline constexpr std::uint32_t kGradeNeighborMaxTapCount = 64;
 
+/// The largest Gaussian support of the Sharpen kernels in render pixels: 3 sigma of the largest
+/// radius (64 source pixels) at full size, rounded up to the workgroup tile (#1492).
+inline constexpr std::uint32_t kSharpenMaxSupport        = 256;
+/// Render pixels that the Sharpen apply kernel reads around its pixel beyond the Gaussian
+/// support: the local extrema and the gradients of the edge mask.
+inline constexpr std::uint32_t kSharpenApron             = 2;
+
+/// The signal that Sharpen (#1492) and Clarity (#1493) measure detail in.
+enum class DetailSignal : std::uint32_t {
+  /// The display-encoded output of the DRT/Post finish: BT.709 luma of the encoded values.
+  DisplayEncoded = 0,
+  /// ACEScc-encoded AP1 of a Color Grade: log2 of the AP1 luminance in stops from 0.18.
+  SceneAcescc    = 1,
+};
+
 /**
  * @brief Per-dispatch parameters for a separable neighborhood adjustment.
  *
  * This layout is shared verbatim with GPU neighborhood kernels. The horizontal pass writes the
  * filtered neighborhood to a scratch image. The vertical pass reads that scratch image while
  * retaining the unfiltered source image for the final operator formula.
+ *
+ * Sharpen (#1492) uses radius (its Gaussian support), amount (-1 to 1), threshold, sigma_x (the
+ * coarse sigma in render pixels; the fine band uses half of it), detail, edge_masking, and signal.
+ * Its kernels compute their own Gaussian weights; `weights` and `tap_count` are unused.
+ *
+ * Clarity (#1493, #1530) uses amount (-1 to 1), sigma_x (the period of the first band level in
+ * render pixels, ClarityBandPeriod of Scale and the long edge of the frame), midtone_emphasis,
+ * edge_protection, signal, and radius (its support, ClarityPyramidPlan::support). Its kernels
+ * read no part of this record.
  */
 struct GradeNeighborParams {
   std::uint32_t behavior  = 0;
@@ -68,9 +92,19 @@ struct GradeNeighborParams {
   float         sigma_x = 0.0f;
   float         sigma_y = 0.0f;
   float         redshift[3]{};
+  /// Sharpen: 0 to 1, the weight of the fine band against the coarse band.
+  float         detail       = 0.5f;
+  /// Sharpen: 0 to 1, how much the change is confined to coherent edges.
+  float         edge_masking = 0.0f;
+  /// Sharpen and Clarity: a DetailSignal.
+  std::uint32_t signal       = 0;
+  /// Clarity: 0 to 1, how much the change concentrates around middle gray.
+  float         midtone_emphasis = 1.0f;
+  /// Clarity: 0 to 1, how much strong boundaries are left out of the change.
+  float         edge_protection  = 0.60f;
 };
 
-static_assert(sizeof(GradeNeighborParams) == 300);
+static_assert(sizeof(GradeNeighborParams) == 320);
 
 inline constexpr std::uint32_t kGradeRuntimeParamDirtyBit = 1;
 inline constexpr std::uint32_t kGradeRuntimeParamBytes =
@@ -158,5 +192,23 @@ static_assert(sizeof(CurveGradeRuntimeParams) == kCurveGradeRecordCount * kGrade
  * Halation uses a 3-sigma window of @p params.sigma_y. Other operators use @p params.radius.
  */
 [[nodiscard]] auto NeighborhoodVerticalRadius(const GradeNeighborParams& params) -> std::uint32_t;
+
+/**
+ * @brief Render pixels around an output pixel that the kernel of @p params reads on either axis.
+ *
+ * GraphCompiler::BindFrameGeometry enlarges a region render by the sum of these supports
+ * (#1492). Halation reads a 3-sigma window on each axis; Sharpen reads @p params.radius and
+ * kSharpenApron more; Clarity reads @p params.radius, the support of its pyramids.
+ */
+[[nodiscard]] auto NeighborhoodSupportRadius(const GradeNeighborParams& params) -> std::uint32_t;
+
+/**
+ * @brief The multiple of render pixels that the origin of a region render must have in the full
+ *        render for the kernel of @p params to give the pixels of the full render.
+ *
+ * Clarity (#1493) evaluates pyramids, whose levels fall on those of the full render only from
+ * such an origin (ClarityPyramidPlan::alignment). The other kernels return 1.
+ */
+[[nodiscard]] auto NeighborhoodGridAlignment(const GradeNeighborParams& params) -> std::uint32_t;
 
 }  // namespace alcedo

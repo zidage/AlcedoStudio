@@ -69,11 +69,13 @@ class NodeStorageHandler {
    * folder that the root does not reach, uses an explicit stack. A link to a folder on the
    * current walk path closes a cycle: the load skips the link and writes one warning with both
    * ids. A link whose child name the parent already holds for another folder is skipped with one
-   * warning. No file element loads.
+   * warning. A folder row that does not decode is skipped with one warning that names its id and
+   * the cause; no folder holds it, and its links are skipped (#1526). No file element loads.
+   * @return The skipped folder rows, in id order.
    * @throws The store error of FolderEntryStore::ReadFolderTree, after one error log line with
    *         its text; the cache then holds the root only.
    */
-  void LoadFolderTree();
+  auto LoadFolderTree() -> std::vector<DamagedFolderRow>;
   /**
    * @brief The ids of the live files that @p folder holds, in id order: its stored file rows
    *        with the pending sets applied (section 3.3 of the plan). Loads no element.

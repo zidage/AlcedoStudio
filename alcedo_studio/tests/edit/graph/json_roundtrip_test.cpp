@@ -16,6 +16,7 @@
 #endif
 #include "edit/operators/models/adjustment_catalog.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 #include "grade_owned_mask_support.hpp"
@@ -94,7 +95,7 @@ TEST(GpuDagModelGraph, PipelineDocumentRoundTripPreservesNodeIdsEdgesAndAdjustme
   EXPECT_EQ(restored.Graph().Edges()[1].to_node, NodeId{"drt"});
 
   const auto* grade = restored.PrimaryGrade();
-  ASSERT_EQ(grade->AdjustmentCount(), 13u);
+  ASSERT_EQ(grade->AdjustmentCount(), kColorGradeAdjustmentTypeCount);
   EXPECT_EQ(std::string{grade->AdjustmentIdAt(8).Value()}, "grade.primary.lmt");
   const auto* restored_exposure = dynamic_cast<const ExposureModel*>(&grade->AdjustmentAt(1));
   ASSERT_NE(restored_exposure, nullptr);

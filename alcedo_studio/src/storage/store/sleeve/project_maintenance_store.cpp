@@ -12,9 +12,9 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
-#include "storage/store/image/image_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
 #include "storage/store/sleeve/element_store.hpp"
+#include "storage/store/sleeve/photo_stack_store.hpp"
 
 namespace alcedo {
 namespace {
@@ -238,16 +238,10 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
   }
   duckorm::Transaction         transaction(guard.conn_);
   std::vector<sl_element_id_t> removed;
-  std::vector<image_id_t>      images;
   if (progress) progress(0, removals.size());
   for (const auto& checked : removals) {
     const auto& removal = checked.removal;
-    const auto id = removal.entry_id;
-    images.push_back(static_cast<image_id_t>(
-        duckorm::select_int64(
-            guard.conn_,
-            duckorm::expr::raw(std::format("SELECT image_id FROM FileImage WHERE file_id={}", id)))
-            .value()));
+    const auto  id      = removal.entry_id;
     if (removal.retained_id) {
       ElementStore::MergeFileAlbumMembershipsInTransaction(guard.conn_, id, *removal.retained_id);
     }
@@ -255,8 +249,8 @@ auto ProjectMaintenanceStore::RemovePristineProjectEntries(
     removed.push_back(id);
     if (progress) progress(removed.size(), removals.size());
   }
+  // Removes the Image of each file that no retained file binds, in this transaction.
   ElementStore::RemoveFilesInTransaction(guard.conn_, removed);
-  ImageStore::RemoveUnreferencedImagesInTransaction(guard.conn_, images);
   transaction.commit();
   return removed;
 }
@@ -283,7 +277,10 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
   auto        guard = database_.GetConnectionGuard();
   auto        lock  = guard.Lock();
   std::string ids = "-1", images = "-1", retained = "-1";
+  std::vector<sl_element_id_t> file_ids;
+  file_ids.reserve(removals.size());
   for (const auto& item : removals) {
+    file_ids.push_back(item.entry_id);
     ids += "," + std::to_string(item.entry_id);
     if (item.retained_id) retained += "," + std::to_string(*item.retained_id);
   }
@@ -323,14 +320,18 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
              table == "SourceFile" || table == "SourceFileChanged") {
       query += " WHERE element_id NOT IN (" + ids + ")";
     }
-    result[table] =
-        duckorm::select_string(
-            guard.conn_,
-            duckorm::expr::raw(
-                "SELECT sha256(coalesce(string_agg(digest, '' ORDER BY digest), '')) FROM "
-                "(SELECT sha256(to_json(t)::VARCHAR) AS digest FROM (" +
-                query + ") t) hashes"))
-            .value();
+    auto rows = duckorm::expr::raw(std::move(query));
+    if (before_removal) {
+      if (auto expected = PhotoStackStore::ExpectedRowsAfterFileRemoval(table, file_ids)) {
+        rows = std::move(*expected);
+      }
+    }
+    auto digest = duckorm::expr::raw(
+        "SELECT sha256(coalesce(string_agg(digest, '' ORDER BY digest), '')) FROM "
+        "(SELECT sha256(to_json(t)::VARCHAR) AS digest FROM (");
+    digest.append(std::move(rows));
+    digest.append(duckorm::expr::raw(") t) hashes"));
+    result[table] = duckorm::select_string(guard.conn_, digest).value();
   }
   return result;
 }

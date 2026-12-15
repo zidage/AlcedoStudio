@@ -618,8 +618,11 @@ void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
   }
 
   // The frame goes to the one target its intent names (#1326).
-  auto target = registry ? registry->Acquire(job.request.intent.presentation_sink_id)
-                         : PresentationTargetLease{};
+  // A detail region of another target presents to that target only (#1489).
+  const auto target_id = job.request.intent.region_target != 0
+                             ? job.request.intent.region_target
+                             : job.request.intent.presentation_sink_id;
+  auto       target    = registry ? registry->Acquire(target_id) : PresentationTargetLease{};
   {
     std::scoped_lock lock(mutex_);
     ++sink_resolve_count_;

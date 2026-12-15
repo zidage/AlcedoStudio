@@ -4,7 +4,8 @@
 // The kernel group `primary_grade_neighbor`
 // (src/edit/runtime/vulkan/shader/primary_grade_neighbor.slang): the two separable neighborhood
 // kernels of the OpenCL program opencl_dag_primary_grade (primary_grade_neighbor.cl) that the
-// product dispatches (phase VK9). The DRT finish runs Clarity, Sharpen, and Halation with them.
+// product dispatches (phase VK9). The DRT finish runs Clarity and Halation with them; Sharpen has
+// the kernel group sharpen (#1492).
 
 #pragma once
 
@@ -42,7 +43,7 @@ inline constexpr uint32_t         kMaskBinding        = 4;
 
 /// Push constants of `primary_grade_neighbor_blur_h_scene_rgba32f` (scalar layout).
 struct BlurPushConstants {
-  VkDeviceAddress params = 0;  ///< GradeNeighborParams (300 bytes)
+  VkDeviceAddress params = 0;  ///< GradeNeighborParams (312 bytes)
   VkDeviceAddress source = 0;  ///< RGBA32F row-major, or 0: the source image binding
   uint32_t        width  = 0;
   uint32_t        height = 0;
@@ -51,7 +52,7 @@ static_assert(sizeof(BlurPushConstants) == 24);
 
 /// Push constants of `primary_grade_neighbor_apply_v_scene_rgba32f` (scalar layout).
 struct ApplyPushConstants {
-  VkDeviceAddress params      = 0;  ///< GradeNeighborParams (300 bytes)
+  VkDeviceAddress params      = 0;  ///< GradeNeighborParams (312 bytes)
   VkDeviceAddress source      = 0;  ///< RGBA32F row-major, or 0: the source image binding
   VkDeviceAddress destination = 0;  ///< RGBA32F row-major, or 0: the destination image binding
   VkDeviceAddress mix_source  = 0;  ///< RGBA32F row-major, or 0: the mix image binding

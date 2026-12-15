@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
@@ -228,6 +227,12 @@ Item {
         }]
     }
 
+    PhotoStackActions {
+        id: stackActions
+        active: root.imageActionsController.menuOrigin === "library"
+        occurrenceKey: root.imageActionsController.stackOccurrenceKey
+    }
+
     // Mounted folders (Mounted Folder Plan, section 2.3 and MF8). The reads name
     // currentFolderMounted, whose MountStateChanged also announces each new mount state, so the
     // bindings follow a scan.
@@ -275,6 +280,7 @@ Item {
         collectionRows: appModules.folders.folders ? appModules.folders.folders : []
         currentCollectionId: Number(appModules.folders.currentFolderId)
         addToEnabled: Number(root.imageActionsController.menuClickedItem.elementId) > 0
+        stackMenuActions: stackActions.actions
         actions: root.filmstripDiscardActions().concat(root.mountedPhotoActions()).concat([
             {
                 id: "copy-adjustments",
@@ -309,6 +315,10 @@ Item {
         }
         onActionRequested: function(actionId) {
             imageContextMenuObj.close()
+            if (actionId.indexOf("stack-") === 0) {
+                stackActions.request(actionId)
+                return
+            }
             if (actionId === "discard-edit") {
                 if (appModules.editorSession
                         && appModules.editorSession.canDiscardCurrentCommit === true) {
@@ -436,6 +446,8 @@ Item {
     // while they are open, and the Save / Discard question must show on top.
     EditorCloseConfirmDialog {
         id: editorCloseConfirmDialogObj
+        pendingStackSave: appModules.project.hasUnsavedStackChanges
+        stackSaveError: appModules.project.stackSaveError
         parent: Overlay.overlay
         z: 40
         theme: root.host

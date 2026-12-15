@@ -11,9 +11,12 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <vector>
 
+#include "app/image_pool_service.hpp"
 #include "app/mount_tree.hpp"
 #include "app/sleeve_error.hpp"
 #include "sleeve/node_storage_handler.hpp"
@@ -73,21 +76,28 @@ inline constexpr const char* kTestCleanFileLimitVariable = "ALCEDO_TEST_SLEEVE_C
 class SleeveServiceImpl final : public SleeveService {
  private:
   std::shared_ptr<Storage> storage_;
+  /// The images that the file elements bind. A sync writes the new Image row of each file it
+  /// writes in the transaction of the file rows (#1528).
+  std::shared_ptr<ImagePoolService> image_pool_;
   std::unique_ptr<FileSystem>     fs_;
   std::filesystem::path           db_path_;
 
   mutable std::mutex fs_lock_;  // Use a fat lock for now, but I have no plan to design a
                                 // fine-grained concurrency model for FS
+  std::string sync_restore_error_;
 
   /// The sync itself. The caller holds `fs_lock_`: it reads the dirty list of the node cache and
-  /// moves the written elements to the clean list.
+  /// moves the written elements to the clean list. The element rows and the new Image rows that
+  /// the files bind commit in one transaction (StorageSession::WriteLibrarySync, #1528). On SQL
+  /// failure it restores committed state; the images keep their pool state.
   auto SyncLocked() -> SyncResult;
 
  public:
   SleeveServiceImpl() = delete;
-  SleeveServiceImpl(std::shared_ptr<Storage> storage_service,
-                    const std::filesystem::path&   db_path,
-                    sl_element_id_t                start_id = 0);
+  /// @throws std::invalid_argument when @p storage_service or @p image_pool is null.
+  SleeveServiceImpl(std::shared_ptr<Storage>          storage_service,
+                    std::shared_ptr<ImagePoolService> image_pool,
+                    const std::filesystem::path& db_path, sl_element_id_t start_id = 0);
 
   // Each fs_lock_ scope ends with FileSystem::EvictToLimit (Sleeve Node Cache Plan, SN7), after
   // the result is complete: an element that the result holds stays in the cache, so the caller
@@ -96,6 +106,9 @@ class SleeveServiceImpl final : public SleeveService {
   template <typename TResult>
   auto Read(std::function<TResult(FileSystem&)> operation) -> TResult {
     std::lock_guard<std::mutex> lock(fs_lock_);
+    if (!sync_restore_error_.empty()) {
+      throw std::runtime_error(sync_restore_error_);
+    }
     if constexpr (std::is_void_v<TResult>) {
       operation(*fs_);
       fs_->EvictToLimit();
@@ -113,6 +126,10 @@ class SleeveServiceImpl final : public SleeveService {
                             std::pair<TResult, SyncResult>> {
     std::lock_guard<std::mutex> lock(fs_lock_);
 
+    if (!sync_restore_error_.empty()) {
+      throw std::runtime_error(sync_restore_error_);
+    }
+
     if constexpr (std::is_void_v<TResult>) {
       operation(*fs_);
       SyncResult sync_result = SyncLocked();  // void: only return SyncResult
@@ -129,6 +146,9 @@ class SleeveServiceImpl final : public SleeveService {
   template <typename TResult>
   auto Write_NoSync(std::function<TResult(FileSystem&)> operation) -> TResult {
     std::lock_guard<std::mutex> lock(fs_lock_);
+    if (!sync_restore_error_.empty()) {
+      throw std::runtime_error(sync_restore_error_);
+    }
 
     if constexpr (std::is_void_v<TResult>) {
       operation(*fs_);
@@ -143,7 +163,7 @@ class SleeveServiceImpl final : public SleeveService {
 
 
   /// Writes the changed elements to the database in one `fs_lock_` scope. A caller on any
-  /// thread can call it; a caller that holds `fs_lock_` uses SyncLocked.
+  /// thread can call it. If restoration fails, further access requires reopening the project.
   auto Sync() -> SyncResult override;
 
   /**
@@ -174,6 +194,9 @@ class SleeveServiceImpl final : public SleeveService {
   /// read lock (see FileSystem::ListFolderTree). The entries are values that the read copies
   /// under the lock. Reads memory only.
   auto ListFolderTree() -> std::vector<FolderTreeEntry>;
+  /// The folder rows that the open of the project skipped because they do not decode, in id
+  /// order (FileSystem::DamagedFolderRows, #1526), under the read lock.
+  auto DamagedFolderRows() -> std::vector<DamagedFolderRow>;
   /** @name User operations
    * Each checks its target before any change and throws SleeveOperationError (Mounted Folder
    * Plan, MF5): a folder that gains, loses, or changes an element must pass

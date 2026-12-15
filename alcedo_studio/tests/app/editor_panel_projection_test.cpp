@@ -22,6 +22,7 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/dirty_field_mask.hpp"
 #include "edit/operators/models/i_operator_model.hpp"
@@ -331,10 +332,13 @@ TEST(EditorPanelProjectionTest, ProjectsToneLookLutRawOdtAndGeometryFromExplicit
   EXPECT_EQ(grain->value_key, "strength");
   EXPECT_FLOAT_EQ(grain->value, 0.4f);
 
-  const auto* sharpen = NestedOf(projection, "sharpen");
+  // The Sharpen amount under its Model key, like the other values of the Sharpen Model.
+  const auto* sharpen = FindField(projection, "sharpen");
   ASSERT_NE(sharpen, nullptr);
-  EXPECT_EQ(sharpen->value_key, "offset");
-  EXPECT_FLOAT_EQ(sharpen->value, 0.35f);
+  const auto* sharpen_value = std::get_if<EditorPanelScalarValue>(&sharpen->value);
+  ASSERT_NE(sharpen_value, nullptr);
+  EXPECT_EQ(sharpen_value->display_key, "amount");
+  EXPECT_FLOAT_EQ(sharpen_value->value, 0.35f);
 
   const auto* raw = FindField(projection, "raw_decode");
   ASSERT_NE(raw, nullptr);

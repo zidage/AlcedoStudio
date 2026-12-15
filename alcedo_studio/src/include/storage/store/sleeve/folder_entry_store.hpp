@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -16,14 +17,25 @@
 
 namespace alcedo {
 
+/// A stored folder row that ElementMapper::FromParams refuses (#1526).
+struct DamagedFolderRow {
+  sl_element_id_t folder_id = 0;
+  /// The text of the mapper error.
+  std::string     cause;
+
+  auto            operator==(const DamagedFolderRow&) const -> bool = default;
+};
+
 /// The stored folder structure: every folder element and every folder-to-folder link.
 struct FolderTreeRows {
-  /// Every `Element` row of type FOLDER, in id order, with sync flag SYNCED. New objects; their
-  /// children are not loaded.
+  /// Every `Element` row of type FOLDER that decodes, in id order, with sync flag SYNCED. New
+  /// objects; their children are not loaded.
   std::vector<std::shared_ptr<SleeveFolder>>               folders_;
   /// Every `FolderContent` row `(parent_id, child_id)` whose two ends are folder elements,
-  /// ordered by parent id and then by child id.
+  /// ordered by parent id and then by child id. A link to or from a damaged row is included.
   std::vector<std::pair<sl_element_id_t, sl_element_id_t>> edges_;
+  /// Every `Element` row of type FOLDER that does not decode, in id order (#1526).
+  std::vector<DamagedFolderRow>                            damaged_;
 };
 
 /// One stored link of a file into a mounted folder (FolderEntryStore::ReadMountFileFolders).
@@ -53,9 +65,10 @@ class FolderEntryStore {
    *        database lock with one statement for the folders and one for the links.
    *
    * @details The result has no file element and no link to a file. The folders are new objects:
-   * the caller puts them into the node cache or uses the live object that the cache holds.
-   * @throws std::runtime_error with the DuckDB message when a statement fails, and when a row
-   *         has values that a mapper refuses.
+   * the caller puts them into the node cache or uses the live object that the cache holds. Each
+   * folder row decodes on its own: a row that ElementMapper::FromParams refuses goes into
+   * `damaged_` with the mapper error, and the other rows load (#1526).
+   * @throws std::runtime_error with the DuckDB message when a statement fails.
    */
   auto ReadFolderTree() const -> FolderTreeRows;
 
@@ -65,6 +78,9 @@ class FolderEntryStore {
    * @throws std::runtime_error with the DuckDB message when the statement fails.
    */
   auto ReadFolderFiles(sl_element_id_t folder_id) const -> std::vector<sl_element_id_t>;
+
+  /// Stored child folder ids in entry order. Loads no elements.
+  auto ReadChildFolderIds(sl_element_id_t folder_id) const -> std::vector<sl_element_id_t>;
 
   /**
    * @brief The ids of @p file_ids that name a file element with a `FolderContent` row in
@@ -88,9 +104,9 @@ class FolderEntryStore {
   auto ReadMountFileFolders(mount_id_t mount_id) const -> std::vector<MountFileFolderRow>;
 
  private:
-  /// The file ids of the rows of @p folder_id that @p condition also selects (an extra
+  /// The child ids of @p type under @p folder_id that @p condition also selects (an extra
   /// predicate on `fc.element_id`, or an empty fragment).
-  auto ReadFileRows(sl_element_id_t folder_id, duckorm::SqlFragment condition) const
+  auto ReadChildIds(sl_element_id_t folder_id, ElementType type, duckorm::SqlFragment condition) const
       -> std::vector<sl_element_id_t>;
 
   Database& database_;

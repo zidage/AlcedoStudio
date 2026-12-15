@@ -79,6 +79,16 @@ inline auto Sharpen() -> const OperatorTypeId& {
   static const OperatorTypeId id{"alcedo.adjustment.sharpen"};
   return id;
 }
+/// Sharpen of one Color Grade (#1492). The DRT/Post finish keeps @ref Sharpen.
+inline auto GradeSharpen() -> const OperatorTypeId& {
+  static const OperatorTypeId id{"alcedo.adjustment.grade_sharpen"};
+  return id;
+}
+/// Clarity of one Color Grade (#1493). The DRT/Post finish keeps @ref Clarity.
+inline auto GradeClarity() -> const OperatorTypeId& {
+  static const OperatorTypeId id{"alcedo.adjustment.grade_clarity"};
+  return id;
+}
 
 inline auto DevelopNode() -> const OperatorTypeId& {
   static const OperatorTypeId id{"alcedo.node.develop"};

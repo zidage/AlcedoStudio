@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -21,13 +22,13 @@
 namespace alcedo {
 namespace {
 
-constexpr std::array<std::string_view, 2> kDevelopPanels{kAdjustmentPanelRaw,
-                                                         kAdjustmentPanelGeometry};
-constexpr std::array<std::string_view, 5> kColorGradePanels{
-    kAdjustmentPanelTone, kAdjustmentPanelLook, kAdjustmentPanelLut, kAdjustmentPanelPost,
-    kAdjustmentPanelMasks};
-constexpr std::array<std::string_view, 2> kDrtPanels{kAdjustmentPanelDisplay,
-                                                     kAdjustmentPanelPost};
+constexpr std::array<std::string_view, 3> kDevelopPanels{
+    kAdjustmentPanelRaw, kAdjustmentPanelGeometry, kAdjustmentPanelDetail};
+constexpr std::array<std::string_view, 6> kColorGradePanels{
+    kAdjustmentPanelTone, kAdjustmentPanelLook,  kAdjustmentPanelDetail,
+    kAdjustmentPanelLut,  kAdjustmentPanelPost, kAdjustmentPanelMasks};
+constexpr std::array<std::string_view, 3> kDrtPanels{
+    kAdjustmentPanelDisplay, kAdjustmentPanelPost, kAdjustmentPanelDetail};
 
 auto SetError(std::string* error, std::string message) -> bool {
   if (error != nullptr) {
@@ -50,7 +51,7 @@ auto KindOf(const INodeModel& node) -> std::optional<EditorNodeKind> {
 }
 
 auto IsDrtPostField(std::string_view field) -> bool {
-  return field == "clarity" || field == "sharpen" || field == "halation" || field == "film_grain";
+  return IsEditorPostDetailField(field) || field == "halation" || field == "film_grain";
 }
 
 auto IsDevelopField(std::string_view field) -> bool {
@@ -64,7 +65,8 @@ auto IsColorGradeField(std::string_view field) -> bool {
          field == "black" || field == "blacks" || field == "shadows" || field == "highlights" ||
          field == "curve" || field == "saturation" || field == "vibrance" ||
          field == "grade_white_balance" || field == "hls" || field == "HLS" ||
-         field == "color_wheel" || field == "lut" || field == "ocio_lmt";
+         field == "color_wheel" || field == "lut" || field == "ocio_lmt" ||
+         IsEditorGradeDetailField(field);
 }
 
 auto OperatorTypeForField(std::string_view field) -> const OperatorTypeId* {
@@ -81,8 +83,9 @@ auto OperatorTypeForField(std::string_view field) -> const OperatorTypeId* {
   if (field == "hls" || field == "HLS") return &type_ids::Hls();
   if (field == "color_wheel") return &type_ids::ColorWheel();
   if (field == "lut" || field == "ocio_lmt") return &type_ids::Lmt();
-  if (field == "clarity") return &type_ids::Clarity();
-  if (field == "sharpen") return &type_ids::Sharpen();
+  if (const auto* detail = FindEditorDetailField(field); detail != nullptr) {
+    return &EditorDetailOperatorType(*detail);
+  }
   if (field == "halation") return &type_ids::Halation();
   if (field == "film_grain") return &type_ids::FilmGrain();
   return nullptr;

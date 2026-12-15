@@ -5,6 +5,9 @@
 
 #include <charconv>
 #include <cstdlib>
+#include <initializer_list>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -12,6 +15,7 @@
 #include <vector>
 
 #include "edit/graph/pipeline_document.hpp"
+#include "image/image.hpp"
 #include "storage/store/mount/mount_store.hpp"
 #include "type/mount_records.hpp"
 #include "type/source_file_record.hpp"
@@ -146,11 +150,15 @@ void ClonePipelineForDuplicate(Storage& storage_service, sl_element_id_t source_
 
 }  // namespace
 
-SleeveServiceImpl::SleeveServiceImpl(std::shared_ptr<Storage> storage_service,
+SleeveServiceImpl::SleeveServiceImpl(std::shared_ptr<Storage>          storage_service,
+                                     std::shared_ptr<ImagePoolService> image_pool,
                                      const std::filesystem::path& db_path, sl_element_id_t start_id)
-    : storage_(std::move(storage_service)), db_path_(db_path) {
+    : storage_(std::move(storage_service)), image_pool_(std::move(image_pool)), db_path_(db_path) {
   if (!storage_) {
     throw std::invalid_argument("Storage is null");
+  }
+  if (!image_pool_) {
+    throw std::invalid_argument("ImagePoolService is null");
   }
   fs_ = std::make_unique<FileSystem>(db_path_, *storage_, start_id);
   fs_->InitRoot();
@@ -194,42 +202,69 @@ auto SleeveServiceImpl::Sync() -> SyncResult {
 }
 
 auto SleeveServiceImpl::SyncLocked() -> SyncResult {
-  SyncResult result{true, 0, ""};
-  try {
-    // The dirty list holds each changed element once with its current flag, so the three
-    // groups do not overlap. An element that a write created and deleted is in the deletes.
-    const auto                                  dirty = fs_->DirtyElements();
-    std::vector<std::shared_ptr<SleeveElement>> inserts;
-    std::vector<std::shared_ptr<SleeveElement>> updates;
-    std::vector<std::shared_ptr<SleeveElement>> deletes;
-    for (const auto& element : dirty) {
-      switch (element->SyncState()) {
-        case SyncFlag::UNSYNC:
-          LogSyncElement("Unsynced", element);
-          inserts.push_back(element);
-          break;
-        case SyncFlag::MODIFIED:
-          LogSyncElement("Modified", element);
-          updates.push_back(element);
-          break;
-        case SyncFlag::DELETED:
-          LogSyncElement("Deleted", element);
-          deletes.push_back(element);
-          break;
-        case SyncFlag::SYNCED:
-          break;
+  if (!sync_restore_error_.empty()) {
+    return {false, 0, sync_restore_error_};
+  }
+
+  const auto dirty = fs_->DirtyElements();
+  std::vector<std::shared_ptr<SleeveElement>> inserts;
+  std::vector<std::shared_ptr<SleeveElement>> updates;
+  std::vector<std::shared_ptr<SleeveElement>> deletes;
+  for (const auto& element : dirty) {
+    switch (element->SyncState()) {
+      case SyncFlag::UNSYNC:
+        LogSyncElement("Unsynced", element);
+        inserts.push_back(element);
+        break;
+      case SyncFlag::MODIFIED:
+        LogSyncElement("Modified", element);
+        updates.push_back(element);
+        break;
+      case SyncFlag::DELETED:
+        LogSyncElement("Deleted", element);
+        deletes.push_back(element);
+        break;
+      case SyncFlag::SYNCED:
+        break;
+    }
+  }
+
+  // The images that the written file rows bind. A new one gets its row in the same transaction,
+  // so no file row refers to an Image row that a failure left unwritten (#1528).
+  std::vector<image_id_t> bound_image_ids;
+  for (const auto* group : {&inserts, &updates}) {
+    for (const auto& element : *group) {
+      if (element->type_ != ElementType::FILE) {
+        continue;
+      }
+      const auto image_id = std::static_pointer_cast<SleeveFile>(element)->image_id_;
+      if (image_id != 0) {
+        bound_image_ids.push_back(image_id);
       }
     }
-    // One transaction: a failure leaves the database and the dirty list unchanged, and the
-    // next sync writes the same elements.
-    storage_->GetElementStore().WriteSync(inserts, updates, deletes);
-    fs_->MarkWritten(dirty);
-    result.elements_synced_ = static_cast<uint32_t>(dirty.size());
-  } catch (std::exception& e) {
-    result.success_ = false;
-    result.message_ = e.what();
   }
-  return result;
+
+  try {
+    image_pool_->WriteNewImages(
+        bound_image_ids, [&](std::span<const std::shared_ptr<Image>> new_images) {
+          if (new_images.empty() && inserts.empty() && updates.empty() && deletes.empty()) {
+            return;
+          }
+          storage_->OpenSession().WriteLibrarySync(new_images, inserts, updates, deletes);
+        });
+  } catch (const std::exception& error) {
+    try {
+      fs_->RestoreAfterFailedSync(dirty);
+    } catch (const std::exception& restore_error) {
+      sync_restore_error_ =
+          std::string(error.what()) + "\nFileSystem restoration failed: " + restore_error.what();
+      return {false, 0, sync_restore_error_};
+    }
+    return {false, 0, error.what()};
+  }
+
+  fs_->MarkWritten(dirty);
+  return {true, static_cast<uint32_t>(dirty.size()), ""};
 }
 
 auto SleeveServiceImpl::CanEditFolderStructure(const SleeveElement& folder) -> bool {
@@ -300,6 +335,10 @@ auto SleeveServiceImpl::ListChildFolders(const std::filesystem::path& folder_pat
 
 auto SleeveServiceImpl::ListFolderTree() -> std::vector<FolderTreeEntry> {
   return Read<std::vector<FolderTreeEntry>>([](FileSystem& fs) { return fs.ListFolderTree(); });
+}
+
+auto SleeveServiceImpl::DamagedFolderRows() -> std::vector<DamagedFolderRow> {
+  return Read<std::vector<DamagedFolderRow>>([](FileSystem& fs) { return fs.DamagedFolderRows(); });
 }
 
 auto SleeveServiceImpl::CreateFolder(const std::filesystem::path& parent_path,
@@ -430,6 +469,10 @@ auto SleeveServiceImpl::DuplicateFileToFolder(sl_element_id_t file_id,
                                               sl_element_id_t folder_id)
     -> std::pair<std::shared_ptr<SleeveFile>, SyncResult> {
   std::lock_guard<std::mutex> lock(fs_lock_);
+
+  if (!sync_restore_error_.empty()) {
+    throw std::runtime_error(sync_restore_error_);
+  }
 
   RequireEditableFolder(*fs_, folder_id);
   auto       duplicated  = fs_->DuplicateFileToFolder(file_id, folder_id);

@@ -183,6 +183,9 @@ class ViewportCompositePass {
     QRhiTexture* detail          = nullptr;
     QRhiTexture* coverage        = nullptr;
     QRhiTexture* detail_coverage = nullptr;
+    /// Sample the primary texture at the nearest texel, so that an enlarged patch shows each
+    /// photo pixel as a square (the standalone patch of the Detail page, #1490).
+    bool         primary_nearest = false;
   };
 
   /// One photo slot of a render pass.
@@ -237,6 +240,7 @@ class ViewportCompositePass {
     QRhiTexture*                bound_detail          = nullptr;
     QRhiTexture*                bound_coverage        = nullptr;
     QRhiTexture*                bound_detail_coverage = nullptr;
+    bool                        bound_primary_nearest = false;
   };
 
   auto EnsureResources(QRhi* rhi, QRhiResourceUpdateBatch* updates) -> bool;

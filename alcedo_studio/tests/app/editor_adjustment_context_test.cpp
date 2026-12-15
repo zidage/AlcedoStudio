@@ -20,6 +20,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/dirty_field_mask.hpp"
 #include "edit/operators/models/i_operator_model.hpp"
 #include "edit/operators/models/operator_param_dto.hpp"

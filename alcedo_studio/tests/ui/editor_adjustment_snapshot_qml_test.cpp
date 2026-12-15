@@ -68,6 +68,9 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
       last_scalar_value_ = scalar->value;
     }
     last_settled_ = settled;
+    if (settled) {
+      ++settled_count_;
+    }
     ++submit_count_;
     return true;
   }
@@ -84,6 +87,7 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
   auto lastScalarField() const -> QString { return last_scalar_field_; }
   auto lastScalarValue() const -> float { return last_scalar_value_; }
   auto lastSettled() const -> bool { return last_settled_; }
+  auto settledCount() const -> int { return settled_count_; }
 
  signals:
   void AdjustmentSnapshotChanged();
@@ -95,6 +99,32 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
   QString     last_scalar_field_;
   float       last_scalar_value_ = 0.0f;
   bool        last_settled_      = false;
+  int         settled_count_     = 0;
+};
+
+/// The selection of EditorNodeController that the Detail page reads.
+class FakeNodeController final : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(QString selectedNodeKind READ selectedNodeKind NOTIFY SelectionChanged)
+  Q_PROPERTY(QString selectedNodeName READ selectedNodeName NOTIFY SelectionChanged)
+
+ public:
+  FakeNodeController(QString kind, QString name) : kind_(std::move(kind)), name_(std::move(name)) {}
+
+  auto selectedNodeKind() const -> QString { return kind_; }
+  auto selectedNodeName() const -> QString { return name_; }
+  void Select(QString kind, QString name) {
+    kind_ = std::move(kind);
+    name_ = std::move(name);
+    emit SelectionChanged();
+  }
+
+ signals:
+  void SelectionChanged();
+
+ private:
+  QString kind_;
+  QString name_;
 };
 
 auto QmlDirectory() -> QString {
@@ -113,7 +143,8 @@ void RegisterQmlTypesOnce() {
 
 class AdjustmentSnapshotQmlHarness {
  public:
-  explicit AdjustmentSnapshotQmlHarness(SnapshotSession* session) {
+  explicit AdjustmentSnapshotQmlHarness(SnapshotSession*    session,
+                                        FakeNodeController* node_controller = nullptr) {
     RegisterQmlTypesOnce();
     AppTheme::RegisterFonts();
     AppTheme::Instance().setReduceMotion(true);
@@ -133,6 +164,10 @@ class AdjustmentSnapshotQmlHarness {
     initial_properties.insert(QStringLiteral("editorSession"),
                               QVariant::fromValue(static_cast<QObject*>(session)));
     initial_properties.insert(QStringLiteral("controlsEnabled"), true);
+    if (node_controller != nullptr) {
+      initial_properties.insert(QStringLiteral("nodeController"),
+                                QVariant::fromValue(static_cast<QObject*>(node_controller)));
+    }
     root_.reset(
         qobject_cast<QQuickItem*>(component.createWithInitialProperties(initial_properties)));
     if (!root_) {
@@ -211,6 +246,117 @@ TEST(EditorAdjustmentSnapshotQmlTest, QmlLoadFromTypedProjectionDoesNotSubmit) {
   ASSERT_NE(lut_panel, nullptr);
   EXPECT_DOUBLE_EQ(tone_exposure->property("value").toDouble(), -1.5);
   EXPECT_NEAR(look_saturation->property("value").toDouble(), 40.0, 1.0e-5);
+  EXPECT_EQ(session.submitCount(), 0);
+}
+
+/// A snapshot with Clarity and Sharpen values of the DRT/Post finish and of the selected grade.
+auto DetailSnapshot() -> QVariantMap {
+  alcedo::EditorPanelProjection projection;
+  projection.session_generation = 1;
+  const auto add = [&projection](const char* field_key, const char* model_key, float value) {
+    alcedo::EditorPanelFieldPresentation field;
+    field.field_key = field_key;
+    field.value     = alcedo::EditorPanelScalarValue{model_key, value};
+    projection.fields.push_back(std::move(field));
+  };
+  add("clarity", "clarity", 20.0f);
+  add("sharpen_radius", "radius", 2.5f);
+  add("grade_sharpen", "amount", -40.0f);
+  add("grade_clarity_scale", "band_scale", 32.0f);
+  return alcedo::ui::PanelProjectionToVariantMap(projection);
+}
+
+TEST(EditorAdjustmentSnapshotQmlTest, DetailControlsLoadThePostFinishAndTheSelectedGradeWithoutSubmit) {
+  SnapshotSession              session(DetailSnapshot(), 1);
+  FakeNodeController           node(QStringLiteral("colorGrade"), QStringLiteral("Skin"));
+  AdjustmentSnapshotQmlHarness harness(&session, &node);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+
+  auto* post_clarity = harness.root()->findChild<QObject*>(QStringLiteral("postClarityAmountModel"));
+  auto* post_radius  = harness.root()->findChild<QObject*>(QStringLiteral("postSharpenRadiusModel"));
+  auto* post_amount  = harness.root()->findChild<QObject*>(QStringLiteral("postSharpenAmountModel"));
+  auto* grade_amount =
+      harness.root()->findChild<QObject*>(QStringLiteral("gradeSharpenAmountModel"));
+  auto* grade_scale = harness.root()->findChild<QObject*>(QStringLiteral("gradeClarityScaleModel"));
+  auto* post_controls = harness.root()->findChild<QObject*>(QStringLiteral("postDetailControls"));
+  auto* grade_controls =
+      harness.root()->findChild<QObject*>(QStringLiteral("gradeDetailControls"));
+  ASSERT_NE(post_clarity, nullptr);
+  ASSERT_NE(post_radius, nullptr);
+  ASSERT_NE(post_amount, nullptr);
+  ASSERT_NE(grade_amount, nullptr);
+  ASSERT_NE(grade_scale, nullptr);
+  ASSERT_NE(post_controls, nullptr);
+  ASSERT_NE(grade_controls, nullptr);
+
+  // Each owner reads its own fields: `grade_sharpen` is not the Sharpen of the finish.
+  EXPECT_DOUBLE_EQ(post_clarity->property("value").toDouble(), 20.0);
+  EXPECT_DOUBLE_EQ(post_radius->property("value").toDouble(), 2.5);
+  EXPECT_DOUBLE_EQ(post_amount->property("value").toDouble(), 0.0);
+  EXPECT_DOUBLE_EQ(grade_amount->property("value").toDouble(), -40.0);
+  EXPECT_DOUBLE_EQ(grade_scale->property("value").toDouble(), 32.0);
+  // A value that the snapshot lacks shows its default.
+  auto* grade_detail =
+      harness.root()->findChild<QObject*>(QStringLiteral("gradeSharpenDetailModel"));
+  auto* post_protection =
+      harness.root()->findChild<QObject*>(QStringLiteral("postClarityEdgeProtectionModel"));
+  ASSERT_NE(grade_detail, nullptr);
+  ASSERT_NE(post_protection, nullptr);
+  EXPECT_DOUBLE_EQ(grade_detail->property("value").toDouble(), 50.0);
+  EXPECT_DOUBLE_EQ(post_protection->property("value").toDouble(), 60.0);
+  // Only a grade sharpens with a negative amount.
+  EXPECT_DOUBLE_EQ(post_amount->property("minimum").toDouble(), 0.0);
+  EXPECT_DOUBLE_EQ(grade_amount->property("minimum").toDouble(), -100.0);
+  EXPECT_EQ(post_controls->property("targetName").toString(), QStringLiteral("Whole Image"));
+  EXPECT_EQ(grade_controls->property("targetName").toString(), QStringLiteral("Skin"));
+  EXPECT_EQ(session.submitCount(), 0);
+}
+
+TEST(EditorAdjustmentSnapshotQmlTest, GradeDetailDragIsOneSettledWriteOfTheGradeField) {
+  SnapshotSession              session(DetailSnapshot(), 1);
+  FakeNodeController           node(QStringLiteral("colorGrade"), QStringLiteral("Skin"));
+  AdjustmentSnapshotQmlHarness harness(&session, &node);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* radius = harness.root()->findChild<QObject*>(QStringLiteral("gradeSharpenRadiusModel"));
+  ASSERT_NE(radius, nullptr);
+
+  ASSERT_TRUE(QMetaObject::invokeMethod(radius, "beginDrag"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(radius, "updateDrag", Q_ARG(double, 4.0)));
+  ASSERT_TRUE(QMetaObject::invokeMethod(radius, "updateDrag", Q_ARG(double, 6.0)));
+  ASSERT_TRUE(QMetaObject::invokeMethod(radius, "finishDrag"));
+
+  EXPECT_EQ(session.settledCount(), 1);
+  EXPECT_EQ(session.lastScalarField(), QStringLiteral("grade_sharpen_radius"));
+  EXPECT_FLOAT_EQ(session.lastScalarValue(), 6.0f);
+  EXPECT_TRUE(session.lastSettled());
+}
+
+TEST(EditorAdjustmentSnapshotQmlTest, GradeDetailIsOffWithoutASelectedColorGrade) {
+  // The snapshot still holds the values of the grade selected before.
+  SnapshotSession              session(DetailSnapshot(), 1);
+  FakeNodeController           node(QStringLiteral("drt"), QStringLiteral("Display Transform"));
+  AdjustmentSnapshotQmlHarness harness(&session, &node);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* grade_amount =
+      harness.root()->findChild<QObject*>(QStringLiteral("gradeSharpenAmountModel"));
+  auto* grade_controls =
+      harness.root()->findChild<QObject*>(QStringLiteral("gradeDetailControls"));
+  auto* post_clarity = harness.root()->findChild<QObject*>(QStringLiteral("postClarityAmountModel"));
+  ASSERT_NE(grade_amount, nullptr);
+  ASSERT_NE(grade_controls, nullptr);
+  ASSERT_NE(post_clarity, nullptr);
+
+  EXPECT_FALSE(grade_amount->property("enabled").toBool());
+  EXPECT_DOUBLE_EQ(grade_amount->property("value").toDouble(), 0.0);
+  EXPECT_EQ(grade_controls->property("targetName").toString(), QStringLiteral("No Color Grade"));
+  EXPECT_TRUE(post_clarity->property("enabled").toBool());
+  EXPECT_DOUBLE_EQ(post_clarity->property("value").toDouble(), 20.0);
+
+  node.Select(QStringLiteral("colorGrade"), QStringLiteral("Eyes"));
+  QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+  EXPECT_TRUE(grade_amount->property("enabled").toBool());
+  EXPECT_DOUBLE_EQ(grade_amount->property("value").toDouble(), -40.0);
+  EXPECT_EQ(grade_controls->property("targetName").toString(), QStringLiteral("Eyes"));
   EXPECT_EQ(session.submitCount(), 0);
 }
 

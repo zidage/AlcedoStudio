@@ -161,6 +161,7 @@ void ViewportCompositePass::ForgetBindings(SlotResources& slot) {
   slot.bound_detail          = nullptr;
   slot.bound_coverage        = nullptr;
   slot.bound_detail_coverage = nullptr;
+  slot.bound_primary_nearest = false;
 }
 
 void ViewportCompositePass::ForgetTexture(const QRhiTexture* texture) {
@@ -287,7 +288,8 @@ auto ViewportCompositePass::EnsureBindings(QRhi* rhi, SlotResources& slot, const
       textures.detail_coverage != nullptr ? textures.detail_coverage : placeholder_texture_;
   if (slot.bindings != nullptr && slot.bound_primary == textures.primary &&
       slot.bound_detail == detail && slot.bound_coverage == coverage &&
-      slot.bound_detail_coverage == detail_coverage) {
+      slot.bound_detail_coverage == detail_coverage &&
+      slot.bound_primary_nearest == textures.primary_nearest) {
     return true;
   }
   ForgetBindings(slot);
@@ -296,8 +298,9 @@ auto ViewportCompositePass::EnsureBindings(QRhi* rhi, SlotResources& slot, const
       {QRhiShaderResourceBinding::uniformBuffer(
            0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
            slot.uniform_buffer),
-       QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
-                                                 textures.primary, linear_sampler_),
+       QRhiShaderResourceBinding::sampledTexture(
+           1, QRhiShaderResourceBinding::FragmentStage, textures.primary,
+           textures.primary_nearest ? nearest_sampler_ : linear_sampler_),
        QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
                                                  detail, nearest_sampler_),
        QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage,
@@ -316,6 +319,7 @@ auto ViewportCompositePass::EnsureBindings(QRhi* rhi, SlotResources& slot, const
   slot.bound_detail          = detail;
   slot.bound_coverage        = coverage;
   slot.bound_detail_coverage = detail_coverage;
+  slot.bound_primary_nearest = textures.primary_nearest;
   return true;
 }
 

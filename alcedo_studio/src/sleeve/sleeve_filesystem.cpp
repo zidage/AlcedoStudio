@@ -12,6 +12,7 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -44,17 +45,24 @@ auto FileSystem::InitRoot() -> bool {
   if (root_ != nullptr) {
     throw std::runtime_error("Filesystem: root has already been initialized");
   }
-  // root's id is always 0
+  // root's id is always 0. Only a project without a root row gets a new root: a damaged root row
+  // stops the open with its error, since a new root would show an empty library (#1526).
   std::shared_ptr<SleeveElement> root;
   try {
-    root = storage_service_.GetElementStore().GetElementById(0);
-  } catch (std::exception& e) {
+    root = storage_service_.GetElementStore().FindElementById(0);
+  } catch (const std::exception& e) {
+    throw std::runtime_error(
+        std::string("Filesystem: the stored row of the library root cannot be read: ") + e.what());
+  }
+  if (!root) {
     root = SleeveElementFactory::CreateElement(ElementType::FOLDER, 0, L"");
+  } else if (root->type_ != ElementType::FOLDER) {
+    throw std::runtime_error("Filesystem: the stored row of the library root is not a folder");
   }
   nodes_.Insert(root);
   root_ = std::static_pointer_cast<SleeveFolder>(root);
   if (root_->SyncState() != SyncFlag::UNSYNC) {
-    storage_handler_.LoadFolderTree();
+    damaged_folder_rows_ = storage_handler_.LoadFolderTree();
   }
   resolver_.SetRoot(root_);
   return true;
@@ -546,6 +554,34 @@ void FileSystem::MarkWritten(std::span<const std::shared_ptr<SleeveElement>> wri
       std::static_pointer_cast<SleeveFolder>(element)->MarkContentSynced();
     }
     element->SetSyncFlag(SyncFlag::SYNCED);
+  }
+}
+
+void FileSystem::RestoreAfterFailedSync(
+    std::span<const std::shared_ptr<SleeveElement>> affected) {
+  auto  session = storage_service_.OpenSession();
+  auto& store   = storage_service_.GetElementStore();
+  auto& entries = storage_service_.GetFolderEntryStore();
+  resolver_.InvalidateAll();
+  for (const auto& element : affected) {
+    if (store.RestoreElement(*element)) {
+      continue;
+    }
+    if (element == root_) {
+      root_->Clear();
+      root_->MarkContentSynced();
+      root_->SetSyncFlag(SyncFlag::UNSYNC);
+    } else {
+      element->SetSyncFlag(SyncFlag::DELETED);
+      nodes_.Erase(element->element_id_);
+    }
+  }
+  for (const auto& element : affected) {
+    if (element->type_ == ElementType::FOLDER && element->SyncState() == SyncFlag::SYNCED) {
+      auto& folder = static_cast<SleeveFolder&>(*element);
+      folder.RestoreChildFolders(entries.ReadChildFolderIds(folder.element_id_),
+                                 [this](sl_element_id_t id) { return nodes_.Find(id); });
+    }
   }
 }
 

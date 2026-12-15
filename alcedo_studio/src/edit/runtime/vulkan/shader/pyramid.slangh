@@ -1,0 +1,61 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+// The Gaussian pyramid operations of R32F planes that the kernel groups local_tone (Shadows and
+// Highlights) and clarity (#1493) share: the 5-tap binomial filter, a level down, and the expand
+// of the coarser level. A plane is a row-major float range, read by its device address; a read
+// outside the plane takes the nearest edge texel. Level j + 1 has (size + 1) / 2 texels of level
+// j along each axis.
+
+#pragma once
+
+static float* PyramidFloatAt(uint64_t address) { return (float*)address; }
+
+// The weight of tap -2 to 2 of the binomial filter 1 4 6 4 1 / 16.
+static float PyramidWeight(int tap) {
+  return (tap == -2 || tap == 2) ? 1.0f / 16.0f
+       : (tap == -1 || tap == 1) ? 4.0f / 16.0f
+                                 : 6.0f / 16.0f;
+}
+
+static float PyramidPlaneRead(uint64_t plane, int x, int y, int width, int height) {
+  x = min(max(x, 0), width - 1);
+  y = min(max(y, 0), height - 1);
+  return PyramidFloatAt(plane)[uint(y) * uint(width) + uint(x)];
+}
+
+// Texel (x, y) of the level below the plane: the 5 x 5 binomial filter at the even texel
+// (2x, 2y).
+static float PyramidDownAt(uint64_t source, int src_width, int src_height, int x, int y) {
+  float sum = 0.0f;
+  for (int ky = -2; ky <= 2; ++ky) {
+    for (int kx = -2; kx <= 2; ++kx) {
+      sum += PyramidWeight(kx) * PyramidWeight(ky) *
+             PyramidPlaneRead(source, x * 2 + kx, y * 2 + ky, src_width, src_height);
+    }
+  }
+  return sum;
+}
+
+// The expand of the coarser level at (x, y). A coordinate is halved only when it is even, so the
+// arithmetic shift equals the OpenCL division and stays correct for a negative coordinate.
+static float PyramidExpand(uint64_t coarse, int coarse_width, int coarse_height, int x, int y) {
+  float sum = 0.0f;
+  for (int ky = -2; ky <= 2; ++ky) {
+    const int sample_y = y - ky;
+    if ((sample_y & 1) != 0) {
+      continue;
+    }
+    const int cy = min(max(sample_y >> 1, 0), coarse_height - 1);
+    for (int kx = -2; kx <= 2; ++kx) {
+      const int sample_x = x - kx;
+      if ((sample_x & 1) != 0) {
+        continue;
+      }
+      const int cx = min(max(sample_x >> 1, 0), coarse_width - 1);
+      sum += 4.0f * PyramidWeight(kx) * PyramidWeight(ky) *
+             PyramidFloatAt(coarse)[uint(cy) * uint(coarse_width) + uint(cx)];
+    }
+  }
+  return sum;
+}

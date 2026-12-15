@@ -3,11 +3,14 @@
 
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "image/image.hpp"
+#include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "storage/store/database.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
@@ -64,6 +67,22 @@ class StorageSession {
    */
   void InsertImageRoots(std::span<const EncodedRootPipeline> roots,
                         std::vector<std::string>             element_pipeline_json);
+
+  /**
+   * @brief Write one library sync in one transaction (#1528): the Image rows of
+   *        @p new_images, then the element rows of @p inserts, @p updates, and @p deletes (see
+   *        ElementStore::WriteSyncInTransaction).
+   *
+   * A file row and the Image row that it binds commit together, and a deleted file takes the
+   * Image rows that only it binds. Changes no element and no Image: the caller marks them after
+   * the call returns.
+   * @throws std::runtime_error with the DuckDB message when a statement or the commit fails.
+   *         The transaction then rolls back, so the database holds no part of the write.
+   */
+  void WriteLibrarySync(std::span<const std::shared_ptr<Image>>         new_images,
+                        std::span<const std::shared_ptr<SleeveElement>> inserts,
+                        std::span<const std::shared_ptr<SleeveElement>> updates,
+                        std::span<const std::shared_ptr<SleeveElement>> deletes);
 
  private:
   ConnectionGuard                        guard_;

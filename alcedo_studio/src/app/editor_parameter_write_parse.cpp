@@ -6,6 +6,8 @@
 #include <exception>
 #include <initializer_list>
 #include <optional>
+#include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -15,6 +17,7 @@
 
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "edit/geometry/frame_orientation.hpp"
 #include "edit/geometry/render_request.hpp"
 #include "edit/graph/aldrt_params.hpp"
@@ -768,15 +771,94 @@ auto ParseGeometryTransformUpdate(const nlohmann::json& params, ParseForm form)
   return update;
 }
 
-auto ParseSharpenUpdate(const nlohmann::json& params) -> SharpenUpdate {
-  const auto& object = (params.contains("sharpen") && params.at("sharpen").is_object())
-                           ? UnwrapObject(params, {"sharpen"}, "sharpen")
-                           : RequireObject(params, "sharpen");
-  RejectUnknownKeys(object, {"amount", "offset", "radius", "threshold"}, "sharpen");
+/// The value of @p property in @p object under its Model key or one of its aliases, checked against
+/// the range of the Model. The value of the property that @p field names also reads under the field
+/// key and under `value`; the Sharpen amount also reads under `offset`, the key of the editor
+/// before #1492.
+auto ReadDetailValue(const nlohmann::json& object, const EditorDetailField& field,
+                     EditorDetailProperty property) -> std::optional<float> {
+  const auto spec = EditorDetailPropertySpecOf(field.detail, field.scope, property);
+  const bool own  = property == field.property;
+  const bool sharpen_amount =
+      field.detail == EditorDetailAdjustment::Sharpen && property == EditorDetailProperty::Amount;
+  // An alias that does not apply repeats the Model key, which the read takes once.
+  const std::string_view legacy_key = sharpen_amount ? "offset" : spec.model_key;
+  const std::string_view field_key  = own ? field.field_key : spec.model_key;
+  const std::string_view value_key  = own ? "value" : spec.model_key;
+  const auto value = ReadOptionalFloat(object, {spec.model_key, legacy_key, field_key, value_key},
+                                       field.field_key);
+  if (value.has_value() &&
+      (*value < static_cast<float>(spec.minimum) || *value > static_cast<float>(spec.maximum))) {
+    std::ostringstream message;
+    message << field.field_key << "." << spec.model_key << " must be in [" << spec.minimum << ", "
+            << spec.maximum << "]";
+    throw std::invalid_argument(message.str());
+  }
+  return value;
+}
+
+/// A Clarity or Sharpen field: the object of its adjustment, `{"<Model key>": number, ...}`, or the
+/// object under the field key. A write may give any values of the adjustment and keeps the others;
+/// it needs one value at least. A complete value (a history side, the Model JSON) reads a value
+/// that it omits as its default, as the Model load does: the Model omits detail, edge masking,
+/// scale, midtone emphasis, and edge protection at their defaults. A value outside the range of
+/// the Model is rejected, not clamped. The legacy Clarity keys `scale` and `edge_protection`
+/// (v0.3.8-hotfix) are not read: the complete value reads those values as their defaults.
+auto ParseDetailWrite(const EditorDetailField& field, const nlohmann::json& params, ParseForm form)
+    -> EditorParameterWrite {
+  const auto& object =
+      (params.contains(field.field_key) && params.at(std::string{field.field_key}).is_object())
+          ? UnwrapObject(params, {field.field_key}, field.field_key)
+          : RequireObject(params, field.field_key);
+  const auto properties = field.detail == EditorDetailAdjustment::Clarity
+                              ? std::span<const EditorDetailProperty>{kClarityDetailProperties}
+                              : std::span<const EditorDetailProperty>{kSharpenDetailProperties};
+  for (const auto& [key, value] : object.items()) {
+    static_cast<void>(value);
+    // `scale` and `edge_protection` of the Clarity of v0.3.8-hotfix (#1530) are known and read as
+    // their defaults: a stored history side keeps them.
+    const bool legacy_clarity =
+        field.detail == EditorDetailAdjustment::Clarity &&
+        (key == kClarityLegacyScaleKey || key == kClarityLegacyEdgeProtectionKey);
+    bool known = key == "value" || key == field.field_key || legacy_clarity ||
+                 (key == "offset" && field.detail == EditorDetailAdjustment::Sharpen);
+    for (const auto property : properties) {
+      known =
+          known || key == EditorDetailPropertySpecOf(field.detail, field.scope, property).model_key;
+    }
+    if (!known) {
+      throw std::invalid_argument("Unknown parameter: " + std::string{field.field_key} + "." + key);
+    }
+  }
+  const auto read = [&](EditorDetailProperty property) -> std::optional<float> {
+    auto value = ReadDetailValue(object, field, property);
+    if (!value.has_value() && form == ParseForm::Value) {
+      value = static_cast<float>(
+          EditorDetailPropertySpecOf(field.detail, field.scope, property).default_value);
+    }
+    return value;
+  };
+  if (field.detail == EditorDetailAdjustment::Clarity) {
+    ClarityUpdate update;
+    update.amount           = read(EditorDetailProperty::Amount);
+    update.scale            = read(EditorDetailProperty::Scale);
+    update.midtone_emphasis = read(EditorDetailProperty::MidtoneEmphasis);
+    update.edge_protection  = read(EditorDetailProperty::EdgeProtection);
+    if (!update.amount && !update.scale && !update.midtone_emphasis && !update.edge_protection) {
+      throw std::invalid_argument(std::string{field.field_key} + " requires a numeric value");
+    }
+    return update;
+  }
   SharpenUpdate update;
-  update.amount    = ReadOptionalFloat(object, {"amount", "offset"}, "sharpen");
-  update.radius    = ReadOptionalFloat(object, {"radius"}, "sharpen");
-  update.threshold = ReadOptionalFloat(object, {"threshold"}, "sharpen");
+  update.amount       = read(EditorDetailProperty::Amount);
+  update.radius       = read(EditorDetailProperty::Radius);
+  update.threshold    = read(EditorDetailProperty::Threshold);
+  update.detail       = read(EditorDetailProperty::Detail);
+  update.edge_masking = read(EditorDetailProperty::EdgeMasking);
+  if (!update.amount && !update.radius && !update.threshold && !update.detail &&
+      !update.edge_masking) {
+    throw std::invalid_argument(std::string{field.field_key} + " requires a numeric value");
+  }
   return update;
 }
 
@@ -1020,8 +1102,8 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   if (field == "vibrance") {
     return ParseScalarWrite(params, field, "vibrance");
   }
-  if (field == "clarity") {
-    return ParseScalarWrite(params, field, "clarity");
+  if (const auto* detail = FindEditorDetailField(field); detail != nullptr) {
+    return ParseDetailWrite(*detail, params, form);
   }
   if (field == "halation") {
     return ParseScalarWrite(params, field, "strength");
@@ -1056,9 +1138,6 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
   }
   if (field == "grade_white_balance") {
     return ParseCat02Update(params);
-  }
-  if (field == "sharpen") {
-    return ParseSharpenUpdate(params);
   }
   if (field == "raw_decode") {
     return ParseRawDecodeUpdate(params, form);

@@ -52,7 +52,13 @@ class ElementMapper
  public:
   static auto FromRawData(std::vector<duckorm::VarTypes>&& data) -> ElementMapperParams;
   static auto ToParams(const std::shared_ptr<SleeveElement>& source) -> ElementMapperParams;
+  /// The element of one stored row.
+  /// @throws std::runtime_error that names the row id when the row has no name, a type that is
+  ///         not a file or a folder, or a mount id outside the mount id range (#1526).
   static auto FromParams(ElementMapperParams&& param) -> std::shared_ptr<SleeveElement>;
+  /// Apply a database row to an existing identity. Validate ID, type, and name before mutation.
+  /// The caller owns synchronization; no child membership or image binding is changed here.
+  static void RestoreFields(SleeveElement& element, const ElementMapperParams& param);
 
   auto        GetElementById(const sl_element_id_t id) -> std::shared_ptr<SleeveElement>;
   auto GetElementByName(const std::wstring& name) -> std::vector<std::shared_ptr<SleeveElement>>;

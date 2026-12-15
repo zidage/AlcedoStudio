@@ -300,6 +300,20 @@ if(ALCEDO_VULKAN_ENABLED)
     PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
   alcedo_register_test_target(VulkanNeighborhoodTest gpu)
 
+  # Grade Sharpen (#1492) and Grade Clarity (#1493) on Vulkan: the Detail stage of the Color Grade,
+  # its mix and mask, consecutive masked Grades, the curve input after it, and region renders
+  # against the full render.
+  add_executable(VulkanGradeDetailTest
+    ${ALCEDO_TEST_ROOT}/edit/runtime/vulkan_grade_detail_test.cpp)
+  target_include_directories(VulkanGradeDetailTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+  target_link_libraries(VulkanGradeDetailTest PRIVATE
+    GTest::gtest_main EditPipeline EditRuntimeVulkanPasses EditInput EditGraph Image)
+  add_dependencies(VulkanGradeDetailTest AlcedoVulkanKernels)
+  gtest_discover_tests(VulkanGradeDetailTest TEST_PREFIX "VulkanGradeDetailTest."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES LABELS "gpu;edit;runtime;vulkan;grade")
+  alcedo_register_test_target(VulkanGradeDetailTest gpu)
+
   # The Local Laplacian stage of the Color Grade (Shadows, Highlights) on Vulkan (#1036, phase
   # VK10).
   add_executable(VulkanLocalToneTest
@@ -586,6 +600,8 @@ add_executable(GpuDagModelGraphTest
   ${ALCEDO_TEST_ROOT}/edit/graph/pipeline_document_freeze_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/pipeline_graph_snapshot_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/json_roundtrip_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/graph/grade_clarity_document_test.cpp
+  ${ALCEDO_TEST_ROOT}/edit/graph/grade_sharpen_document_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_diffusion_filter_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_format_model_test.cpp
   ${ALCEDO_TEST_ROOT}/edit/graph/drt_film_print_model_test.cpp

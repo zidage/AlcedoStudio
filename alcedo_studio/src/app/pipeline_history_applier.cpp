@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app/editor_adjustment_pipeline.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "edit/geometry/frame_orientation.hpp"
@@ -20,6 +21,7 @@
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "edit/mask/mask_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 
 namespace alcedo {
 namespace {
@@ -145,9 +147,15 @@ namespace {
 /// The owned JSON that the expected-side check compares. The fingerprint of a DCP reference is
 /// binding state: a load takes the fingerprint of the DCP folder file when that file changed
 /// (plan section 2.3), so a stored side keeps the earlier fingerprint. The identity selects the
-/// profile, so the check compares the identity only.
+/// profile, so the check compares the identity only. A Clarity side compares by its values: a
+/// side of v0.3.8-hotfix reads its legacy Scale and Edge Protection as the defaults (#1530), so an
+/// entry that changed only those values compares equal on both sides and does nothing.
 auto ComparedParameterJson(std::string_view field_key, const nlohmann::json& json)
     -> nlohmann::json {
+  if (const auto* detail = FindEditorDetailField(field_key);
+      detail != nullptr && detail->detail == EditorDetailAdjustment::Clarity) {
+    return ClarityValuesJson(ClarityValuesFromJson(json));
+  }
   auto owned = FieldOwnedParameterJson(field_key, json);
   if (field_key == "camera_profile_file" && owned.contains("camera_profile_file") &&
       owned.at("camera_profile_file").is_object()) {

@@ -68,9 +68,8 @@ struct ExistingFolderEntry {
   std::optional<mount_id_t> mount_id_{};
 };
 
-/// UI-only display cache state. No filesystem or DB ownership.
+/// Accepted matching-photo total, owned by LibraryModule. Photo values belong to the model.
 struct AlbumViewState {
-  std::vector<AlbumItem> all_images_{};
   size_t                 total_count_ = 0;
 };
 

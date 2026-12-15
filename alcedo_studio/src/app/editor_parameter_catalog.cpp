@@ -16,6 +16,7 @@
 #include "app/editor_adjustment_context.hpp"
 #include "app/editor_aldrt_fields.hpp"
 #include "app/editor_crop_aspect.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_panel_projection.hpp"
 #include "edit/geometry/crop_frame.hpp"
 #include "edit/geometry/frame_orientation.hpp"
@@ -77,6 +78,19 @@ auto AldrtScalar(const EditorAldrtField& field) -> EditorParameterCatalogEntry {
       DecimalOfFloat(spec.default_value, field.decimals), field.step, field.decimals};
   return Scalar(field.field_key, {}, field.adjustment, "display", spec.key, Conversion::Identity,
                 range);
+}
+
+/// The scalar entry of one Clarity or Sharpen value: the Model value is the UI value, with the
+/// range, default, and step of EditorDetailPropertySpecOf. The DRT/Post values show on the Post
+/// Processing panel, the Color Grade values on the Detail panel.
+auto DetailScalar(const EditorDetailField& field) -> EditorParameterCatalogEntry {
+  const auto                spec = EditorDetailPropertySpecOf(field);
+  const EditorScalarUiRange range{spec.minimum, spec.maximum, spec.default_value, spec.step,
+                                  spec.decimals};
+  return Scalar(
+      field.field_key, {}, field.adjustment,
+      field.scope == EditorDetailScope::Grade ? kAdjustmentPanelDetail : kAdjustmentPanelPost,
+      spec.model_key, Conversion::Identity, range);
 }
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -1628,11 +1642,12 @@ auto ModelEntry(std::string_view field, std::string_view alias, EditorAdjustment
   return entry;
 }
 
-// Values of the Tone, Look, LUT, Post Processing, RAW Decode, Geometry, and Display Transform
-// panels (the Display Transform panel: odt and the 7 ALDRT values). The exposure default is the
-// neutral reset value; the product Default document starts at +1.5 EV.
-auto Table() -> const std::array<EditorParameterCatalogEntry, 33>& {
-  static const std::array<EditorParameterCatalogEntry, 33> entries = {
+// Values of the Tone, Look, LUT, Post Processing, RAW Decode, Geometry, Display Transform, and
+// Detail panels (the Display Transform panel: odt and the 7 ALDRT values; Post Processing and
+// Detail: the 9 Clarity and Sharpen values of the DRT/Post finish and of a Color Grade). The
+// exposure default is the neutral reset value; the product Default document starts at +1.5 EV.
+auto Table() -> const std::array<EditorParameterCatalogEntry, 49>& {
+  static const std::array<EditorParameterCatalogEntry, 49> entries = {
       Scalar("exposure", {}, EditorAdjustmentField::Exposure, "tone", "exposure_ev",
              Conversion::Identity, kExposureRange),
       Scalar("contrast", {}, EditorAdjustmentField::Contrast, "tone", "contrast",
@@ -1651,10 +1666,15 @@ auto Table() -> const std::array<EditorParameterCatalogEntry, 33>& {
              Conversion::Identity, kSignedPercentRange),
       Scalar("diffusion", {}, EditorAdjustmentField::Diffusion, "post", "strength",
              Conversion::Percent, kPercentRange),
-      Scalar("clarity", {}, EditorAdjustmentField::Clarity, "post", "clarity", Conversion::Identity,
-             kSignedPercentRange),
-      Scalar("sharpen", {}, EditorAdjustmentField::Sharpen, "post", "offset", Conversion::Identity,
-             kPercentRange),
+      DetailScalar(kEditorDetailFields[0]),
+      DetailScalar(kEditorDetailFields[1]),
+      DetailScalar(kEditorDetailFields[2]),
+      DetailScalar(kEditorDetailFields[3]),
+      DetailScalar(kEditorDetailFields[4]),
+      DetailScalar(kEditorDetailFields[5]),
+      DetailScalar(kEditorDetailFields[6]),
+      DetailScalar(kEditorDetailFields[7]),
+      DetailScalar(kEditorDetailFields[8]),
       Scalar("film_grain", {}, EditorAdjustmentField::FilmGrain, "post", "strength",
              Conversion::Percent, kFilmGrainRange),
       ObjectEntry("film_format", EditorAdjustmentField::FilmFormat, "post", kFilmFormatProperties,
@@ -1711,6 +1731,15 @@ auto Table() -> const std::array<EditorParameterCatalogEntry, 33>& {
                  "\"name\", \"strength\" (0 to 1), \"input_encoding\", and "
                  "\"output_encoding\" (color encoding ids). {} is no LUT",
                  &LutUiDefault, &LutModelToUi),
+      DetailScalar(kEditorDetailFields[9]),
+      DetailScalar(kEditorDetailFields[10]),
+      DetailScalar(kEditorDetailFields[11]),
+      DetailScalar(kEditorDetailFields[12]),
+      DetailScalar(kEditorDetailFields[13]),
+      DetailScalar(kEditorDetailFields[14]),
+      DetailScalar(kEditorDetailFields[15]),
+      DetailScalar(kEditorDetailFields[16]),
+      DetailScalar(kEditorDetailFields[17]),
   };
   return entries;
 }

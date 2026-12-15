@@ -400,4 +400,133 @@ TEST(GpuDagGeometry, WideOrientedSamplingFootprintClampsToBothSourceExtents) {
   EXPECT_EQ(geometry.required_reference_region, (RectI{0, 0, 50, 30}));
 }
 
+// #1492: a region render enlarged for its neighborhood operations keeps its render grid, so each
+// pixel of the requested region samples the point it sampled before.
+TEST(GpuDagGeometry, PaddedRegionKeepsTheRenderGridOfTheRequestedRegion) {
+  ImageGeometryParams image;
+  image.crop_rect        = NormalizedRect{0.10f, 0.15f, 0.70f, 0.60f};
+  image.rotation_degrees = 23.0f;
+  ViewRequest view;
+  view.visible_rect_in_edit_space = NormalizedRect{0.30f, 0.25f, 0.40f, 0.40f};
+  view.viewport_extent            = Extent2D{160, 120};
+  const auto geometry =
+      ResolveSimple(MakeSourceGeometry({400, 300}, {400, 300}), image, view, {}, {});
+  const auto padded = PadRenderGeometry(geometry, 16, {});
+
+  EXPECT_EQ(padded.output_region.x, 16);
+  EXPECT_EQ(padded.output_region.y, 16);
+  EXPECT_EQ(padded.output_region.width, static_cast<std::int32_t>(geometry.render_extent.width));
+  EXPECT_EQ(padded.output_region.height, static_cast<std::int32_t>(geometry.render_extent.height));
+  EXPECT_EQ(padded.geometry.render_extent,
+            (Extent2D{geometry.render_extent.width + 32, geometry.render_extent.height + 32}));
+  EXPECT_FALSE(CoversFullEditSpace(padded.geometry));
+
+  float max_err = 0.0f;
+  for (std::uint32_t y = 0; y < geometry.render_extent.height; y += 5) {
+    for (std::uint32_t x = 0; x < geometry.render_extent.width; x += 7) {
+      const auto before = TransformPoint(geometry.render_to_reference, PixelCenter(x, y));
+      const auto after =
+          TransformPoint(padded.geometry.render_to_reference, PixelCenter(x + 16, y + 16));
+      max_err = std::max({max_err, std::fabs(before.x - after.x), std::fabs(before.y - after.y)});
+    }
+  }
+  EXPECT_LT(max_err, 1.0e-3f);
+}
+
+TEST(GpuDagGeometry, PaddedRegionStopsAtTheEdgesOfEditSpace) {
+  ViewRequest view;
+  // Columns 10 to 41 and rows 0 to 23 of a 64 x 48 frame at its own pixel size.
+  view.visible_rect_in_edit_space = NormalizedRect{10.0f / 64.0f, 0.0f, 0.5f, 0.5f};
+  view.viewport_extent            = Extent2D{32, 24};
+  const auto geometry = ResolveSimple(MakeSourceGeometry({64, 48}, {64, 48}), {}, view, {}, {});
+  ASSERT_EQ(geometry.render_extent, (Extent2D{32, 24}));
+
+  const auto padded = PadRenderGeometry(geometry, 16, {});
+  // 10 columns on the left, 16 on the right, none above, 16 below.
+  EXPECT_EQ(padded.output_region.x, 10);
+  EXPECT_EQ(padded.output_region.y, 0);
+  EXPECT_EQ(padded.geometry.render_extent, (Extent2D{32 + 10 + 16, 24 + 16}));
+  const auto origin = TransformPoint(padded.geometry.render_to_reference, PixelCenter(0, 0));
+  EXPECT_NEAR(origin.x, 0.5f, kPxEps);
+  EXPECT_NEAR(origin.y, 0.5f, kPxEps);
+  EXPECT_EQ(padded.geometry.required_reference_region.x, 0);
+  EXPECT_EQ(padded.geometry.required_reference_region.width, 58);
+
+  // A full frame has no room: the geometry is unchanged.
+  const auto full = ResolveSimple(MakeSourceGeometry({64, 48}, {64, 48}));
+  const auto same = PadRenderGeometry(full, 16, {});
+  EXPECT_EQ(same.geometry.render_extent, full.render_extent);
+  EXPECT_EQ(same.output_region.x, 0);
+  EXPECT_EQ(same.output_region.width, 64);
+  EXPECT_TRUE(CoversFullEditSpace(same.geometry));
+
+  // A margin that reaches every edge covers the whole edit space.
+  const auto whole = PadRenderGeometry(geometry, 64, {});
+  EXPECT_EQ(whole.geometry.render_extent, (Extent2D{64, 48}));
+  EXPECT_TRUE(CoversFullEditSpace(whole.geometry));
+}
+
+// #1493: with an alignment the left and top pads move the origin of the render to a multiple of
+// the alignment from the edge of EditSpace, where the pyramids of a full render start.
+TEST(GpuDagGeometry, PaddedRegionStartsOnTheAlignmentGrid) {
+  ViewRequest view;
+  // Columns 201 to 250 and rows 147 to 180 of a 512 x 384 frame at its own pixel size.
+  view.visible_rect_in_edit_space =
+      NormalizedRect{201.0f / 512.0f, 147.0f / 384.0f, 50.0f / 512.0f, 34.0f / 384.0f};
+  view.viewport_extent = Extent2D{50, 34};
+  const auto geometry = ResolveSimple(MakeSourceGeometry({512, 384}, {512, 384}), {}, view, {}, {});
+  ASSERT_EQ(geometry.render_extent, (Extent2D{50, 34}));
+
+  const auto padded = PadRenderGeometry(geometry, 128, {}, 32);
+  // Left: 128 + (201 - 128) mod 32 = 137, origin 64; top: 128 + (147 - 128) mod 32 = 147, origin
+  // 0 (the edge); right and bottom: the margin.
+  EXPECT_EQ(padded.output_region.x, 137);
+  EXPECT_EQ(padded.output_region.y, 147);
+  EXPECT_EQ(padded.geometry.render_extent, (Extent2D{137 + 50 + 128, 147 + 34 + 128}));
+  const auto origin = TransformPoint(padded.geometry.render_to_reference, PixelCenter(0, 0));
+  EXPECT_NEAR(origin.x, 64.5f, kPxEps);
+  EXPECT_NEAR(origin.y, 0.5f, kPxEps);
+
+  // Alignment 1 pads by the margin only.
+  const auto plain = PadRenderGeometry(geometry, 128, {}, 1);
+  EXPECT_EQ(plain.output_region.x, 128);
+  EXPECT_EQ(plain.output_region.y, 128);
+}
+
+TEST(GpuDagGeometry, PaddedProjectiveRegionKeepsItsReferenceAndDecodedSamplingGrid) {
+  const ImageGeometryParams image{.orientation = FrameOrientation::Rotate90Clockwise,
+                                   .horizontal = 0.25f,
+                                   .vertical = -0.15f};
+  const ViewRequest view{.visible_rect_in_edit_space = {0.25f, 0.25f, 0.5f, 0.5f},
+                         .viewport_extent = {120, 100}};
+  const auto geometry = ResolveSimple(MakeSourceGeometry({320, 240}, {640, 480}), image, view);
+  ASSERT_TRUE(geometry.projective);
+  const auto padded = PadRenderGeometry(geometry, 12, {}, 8);
+  ASSERT_TRUE(padded.geometry.projective);
+  ASSERT_GT(padded.output_region.x, 0);
+  ASSERT_GT(padded.output_region.y, 0);
+
+  const Point2d shift{static_cast<double>(padded.output_region.x),
+                       static_cast<double>(padded.output_region.y)};
+  for (const Point2d original : {Point2d{0.5, 0.5}, Point2d{39.5, 22.5}}) {
+    const Point2d enlarged{original.x + shift.x, original.y + shift.y};
+    const auto reference = geometry.RenderToReferenceMap().Map(original);
+    const auto padded_reference = padded.geometry.RenderToReferenceMap().Map(enlarged);
+    EXPECT_NEAR(padded_reference.x, reference.x, 1.0e-8);
+    EXPECT_NEAR(padded_reference.y, reference.y, 1.0e-8);
+    const auto decoded = geometry.projective->render_to_decoded.Map(original);
+    const auto padded_decoded = padded.geometry.projective->render_to_decoded.Map(enlarged);
+    EXPECT_NEAR(padded_decoded.x, decoded.x, 1.0e-8);
+    EXPECT_NEAR(padded_decoded.y, decoded.y, 1.0e-8);
+    const auto round_trip = padded.geometry.ReferenceToRenderMap().Map(reference);
+    EXPECT_NEAR(round_trip.x, enlarged.x, 1.0e-8);
+    EXPECT_NEAR(round_trip.y, enlarged.y, 1.0e-8);
+  }
+
+  for (std::size_t i = 0; i < 9; ++i) {
+    EXPECT_FLOAT_EQ(padded.geometry.gpu_data.render_to_decoded[i],
+                    static_cast<float>(padded.geometry.projective->render_to_decoded.m[i]));
+  }
+}
+
 }  // namespace alcedo

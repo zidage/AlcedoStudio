@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
@@ -16,6 +17,7 @@
 #include "edit/graph/film_format.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
@@ -122,21 +124,6 @@ auto ReadDrtNestedScalar(const PipelineDocument& document, const EditorParameter
   nested.value_key  = std::string{value_key};
   nested.value      = typed->Value();
   return FinishField(target, std::move(nested), out);
-}
-
-template <class Model>
-auto ReadDrtFlatScalar(const PipelineDocument& document, const EditorParameterTarget& target,
-                       std::string_view display_key, EditorPanelFieldPresentation* out,
-                       std::string* error) -> bool {
-  const auto* model = DrtAdjustment(document, target, error);
-  if (model == nullptr) {
-    return false;
-  }
-  const auto* typed = dynamic_cast<const Model*>(model);
-  if (typed == nullptr) {
-    return SetError(error, "Adjustment Model type does not match field " + target.field_key);
-  }
-  return FinishField(target, EditorPanelScalarValue{std::string{display_key}, typed->Value()}, out);
 }
 
 auto DrtMethodText(DrtMethod method) -> const char* {
@@ -309,9 +296,40 @@ auto ReadGradeWhiteBalance(const PipelineDocument& document, const EditorParamet
                      out);
 }
 
-auto ReadClarity(const PipelineDocument& document, const EditorParameterTarget& target,
-                 EditorPanelFieldPresentation* out, std::string* error) -> bool {
-  return ReadDrtFlatScalar<ClarityModel>(document, target, "clarity", out, error);
+/// One Clarity or Sharpen value, `{"<Model key>": value}`, read from the Model of the target owner:
+/// the DRT/Post finish for `clarity`, `sharpen` and their values, the target Color Grade for the
+/// `grade_` fields. A target of the other owner or a Model of another type is an error.
+auto ReadDetailValue(const PipelineDocument& document, const EditorParameterTarget& target,
+                     EditorPanelFieldPresentation* out, std::string* error) -> bool {
+  const auto* field = FindEditorDetailField(target.field_key);
+  if (field == nullptr) {
+    return SetError(error, "Not a Clarity or Sharpen panel field: " + target.field_key);
+  }
+  const IOperatorModel* model = nullptr;
+  if (field->scope == EditorDetailScope::Grade) {
+    if (target.owner_kind != EditorParameterOwnerKind::ColorGrade) {
+      return SetError(error, "Panel field " + target.field_key + " requires a Color Grade target");
+    }
+    model = ColorGradeModel(document, target, error);
+  } else {
+    model = DrtAdjustment(document, target, error);
+  }
+  if (model == nullptr) {
+    return false;
+  }
+  if (model->Type() != EditorDetailOperatorType(*field)) {
+    return SetError(error, "Adjustment Model type does not match field " + target.field_key);
+  }
+  float value = 0.0f;
+  if (field->detail == EditorDetailAdjustment::Clarity) {
+    value = EditorDetailValueOf(*ReadClarityPayload(*model), field->property);
+  } else {
+    value = EditorDetailValueOf(*ReadSharpenPayload(*model), field->property);
+  }
+  return FinishField(
+      target,
+      EditorPanelScalarValue{std::string{EditorDetailPropertySpecOf(*field).model_key}, value},
+      out);
 }
 
 auto ReadHalation(const PipelineDocument& document, const EditorParameterTarget& target,
@@ -372,23 +390,6 @@ auto ReadFilmFormat(const PipelineDocument& document, const EditorParameterTarge
 auto ReadFilmGrain(const PipelineDocument& document, const EditorParameterTarget& target,
                    EditorPanelFieldPresentation* out, std::string* error) -> bool {
   return ReadDrtNestedScalar<FilmGrainModel>(document, target, "film_grain", "strength", out, error);
-}
-
-auto ReadSharpen(const PipelineDocument& document, const EditorParameterTarget& target,
-                 EditorPanelFieldPresentation* out, std::string* error) -> bool {
-  const auto* model = DrtAdjustment(document, target, error);
-  if (model == nullptr) {
-    return false;
-  }
-  const auto* typed = dynamic_cast<const SharpenModel*>(model);
-  if (typed == nullptr) {
-    return SetError(error, "Adjustment Model type does not match field sharpen");
-  }
-  EditorPanelNestedScalarValue nested;
-  nested.object_key = "sharpen";
-  nested.value_key  = "offset";
-  nested.value      = typed->Amount();
-  return FinishField(target, std::move(nested), out);
 }
 
 auto ReadOdt(const PipelineDocument& document, const EditorParameterTarget& target,
@@ -580,8 +581,17 @@ auto EditorPanelAdapterTable::Production() -> EditorPanelAdapterTable {
     table.Add({"hls", "look", &ReadHls, true});
     table.Add({"color_wheel", "look", &ReadColorWheel, true});
     table.Add({"lut", "lut", &ReadLut, true});
-    table.Add({"clarity", "look", &ReadClarity});
-    table.Add({"sharpen", "look", &ReadSharpen});
+    // The Clarity and Sharpen values of the DRT/Post finish, then those of the Color Grade.
+    for (const auto& detail : kEditorDetailFields) {
+      if (detail.scope == EditorDetailScope::Post) {
+        table.Add({detail.field_key, "look", &ReadDetailValue});
+      }
+    }
+    for (const auto& detail : kEditorDetailFields) {
+      if (detail.scope == EditorDetailScope::Grade) {
+        table.Add({detail.field_key, "detail", &ReadDetailValue, true});
+      }
+    }
     table.Add({"film_grain", "look", &ReadFilmGrain});
     table.Add({"halation", "look", &ReadHalation});
     table.Add({"diffusion", "look", &ReadDiffusion});

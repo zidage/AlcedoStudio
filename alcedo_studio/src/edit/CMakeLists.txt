@@ -74,6 +74,7 @@ endif()
 set(EDIT_GRAPH_SRCS
     ${ALCEDO_SRC_ROOT}/edit/operators/models/adjustment_catalog.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/cat02_white_balance_model.cpp
+    ${ALCEDO_SRC_ROOT}/edit/operators/models/clarity_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/color_wheel_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/color_wheel_tone.cpp
     ${ALCEDO_SRC_ROOT}/edit/operators/models/curve_model.cpp
@@ -142,6 +143,7 @@ endif()
 # GPU-agnostic DAG runtime (parameter arena, texture LRU, KV cache). No CUDA headers.
 set(EDIT_RUNTIME_SRCS
     ${ALCEDO_SRC_ROOT}/edit/runtime/adjustment_runtime.cpp
+    ${ALCEDO_SRC_ROOT}/edit/runtime/clarity_pyramid_plan.cpp
     ${ALCEDO_SRC_ROOT}/edit/runtime/diffusion_filter_plan.cpp
     ${ALCEDO_SRC_ROOT}/edit/runtime/film_grain_plan.cpp
     ${ALCEDO_SRC_ROOT}/edit/runtime/film_print_plan.cpp

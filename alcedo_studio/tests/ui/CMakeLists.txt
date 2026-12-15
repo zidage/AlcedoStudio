@@ -548,6 +548,44 @@ alcedo_ui_gtest_discover_tests(EditorComparisonPairFrameTest
   PROPERTIES LABELS "editor_session;editor_comparison")
 alcedo_register_test_target(EditorComparisonPairFrameTest ui)
 
+# The fixture of the path from a slider drag to the frame on a display target (#1489): the
+# production editor without a window, on a CI RAW file, with recording displays. Tests that
+# measure or check that path link this library.
+add_library(EditorSliderToDisplayTestSupport STATIC EXCLUDE_FROM_ALL
+    ${ALCEDO_TEST_SUPPORT_ROOT}/editor_slider_to_display_fixture.cpp)
+target_include_directories(EditorSliderToDisplayTestSupport
+    PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(EditorSliderToDisplayTestSupport
+    PUBLIC AlbumBackendLib AutomationHostLib GTest::gtest Qt6::Core Qt6::Test)
+
+add_executable(EditorSliderToDisplayFixtureTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_slider_to_display_fixture_test.cpp)
+target_link_libraries(EditorSliderToDisplayFixtureTest
+    PRIVATE AlcedoInProcessTestMain EditorSliderToDisplayTestSupport)
+alcedo_ui_gtest_discover_tests(EditorSliderToDisplayFixtureTest
+  TEST_PREFIX "EditorSliderToDisplayFixtureTest."
+  PROPERTIES LABELS "editor_session;editor_render")
+alcedo_register_test_target(EditorSliderToDisplayFixtureTest ui)
+
+add_executable(EditorDetailRegionDisplayTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_detail_region_display_test.cpp)
+target_link_libraries(EditorDetailRegionDisplayTest
+    PRIVATE AlcedoInProcessTestMain EditorSliderToDisplayTestSupport)
+alcedo_ui_gtest_discover_tests(EditorDetailRegionDisplayTest
+  TEST_PREFIX "EditorDetailRegionDisplayTest."
+  PROPERTIES LABELS "editor_session;editor_render")
+alcedo_register_test_target(EditorDetailRegionDisplayTest ui)
+
+# Detail page (#1490): the region owner of the card on the production editor path.
+add_executable(EditorDetailInspectorTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_detail_inspector_test.cpp)
+target_link_libraries(EditorDetailInspectorTest
+    PRIVATE AlcedoInProcessTestMain EditorSliderToDisplayTestSupport)
+alcedo_ui_gtest_discover_tests(EditorDetailInspectorTest
+  TEST_PREFIX "EditorDetailInspectorTest."
+  PROPERTIES LABELS "editor_session;editor_render")
+alcedo_register_test_target(EditorDetailInspectorTest ui)
+
 # AI Denoise integration plan, DN7: the switch owner of the editor.
 def_ui_test(EditorAiDenoiseControlTest editor_ai_denoise_control_test.cpp)
 alcedo_register_test_target(EditorAiDenoiseControlTest ui)
@@ -620,6 +658,51 @@ alcedo_register_test_target(AlbumBackendSearchWorkerTest ui)
 # Library sort, group, and import time (album_sort_group_and_import_time_plan.md, Phase 2):
 # section projection geometry, and the one library query path of LibraryModule.
 def_ui_test(AlbumSectionModelTest album_section_model_test.cpp)
+def_ui_test(LibraryStackLayoutTest library_stack_layout_test.cpp)
+alcedo_register_test_target(LibraryStackLayoutTest ui)
+def_ui_test(LibraryPhotoStackIntegrationTest library_photo_stack_integration_test.cpp)
+alcedo_register_test_target(LibraryPhotoStackIntegrationTest ui)
+
+add_executable(PhotoStackDisclosureTest
+    ${ALCEDO_TEST_ROOT}/ui/photo_stack_disclosure_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp)
+target_include_directories(PhotoStackDisclosureTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(PhotoStackDisclosureTest PRIVATE AppTheme GTest::gtest
+    Qt6::Test Qt6::Core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickEffects Qt6::Widgets)
+target_compile_definitions(PhotoStackDisclosureTest PRIVATE
+    ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
+    ALCEDO_STACK_ZH_CN_QM_FILE="${CMAKE_BINARY_DIR}/alcedo_studio/src/alcedo_main_zh_CN.qm")
+qt_add_resources(PhotoStackDisclosureTest "photo_stack_icons"
+    PREFIX "/" BASE "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config"
+    FILES "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/panel_icons/photo-stack.svg")
+add_dependencies(PhotoStackDisclosureTest alcedo_main_lrelease)
+alcedo_ui_gtest_discover_tests(PhotoStackDisclosureTest TEST_PREFIX "PhotoStackDisclosureTest.")
+alcedo_register_test_target(PhotoStackDisclosureTest ui)
+
+def_ui_test(LibraryStackActionsTest library_stack_actions_test.cpp)
+alcedo_register_test_target(LibraryStackActionsTest ui)
+
+# The production close dialog needs QApplication; the service tests use QCoreApplication.
+add_executable(ProjectStackSaveDialogTest
+    ${ALCEDO_TEST_ROOT}/ui/project_stack_save_dialog_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp)
+target_include_directories(ProjectStackSaveDialogTest
+    PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_compile_definitions(ProjectStackSaveDialogTest PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}")
+target_link_libraries(ProjectStackSaveDialogTest PRIVATE AppTheme GTest::gtest
+    Qt6::Core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickEffects Qt6::Widgets)
+alcedo_ui_gtest_discover_tests(ProjectStackSaveDialogTest TEST_PREFIX "ProjectStackSaveDialogTest.")
+alcedo_register_test_target(ProjectStackSaveDialogTest ui)
+
+def_ui_test(ProjectStackSaveTest project_stack_save_test.cpp)
+alcedo_register_test_target(ProjectStackSaveTest ui)
+
+def_ui_test(PhotoStackControllerTest photo_stack_controller_test.cpp)
+alcedo_register_test_target(PhotoStackControllerTest ui)
+
+def_ui_test(LibraryDisplayModelTest library_display_model_test.cpp)
+target_sources(LibraryDisplayModelTest PRIVATE ${ALCEDO_TEST_ROOT}/ui/library_display_publication_test.cpp)
+alcedo_register_test_target(LibraryDisplayModelTest ui)
 alcedo_register_test_target(AlbumSectionModelTest ui)
 # Issue 745: justified-rows Library layout geometry, its window model, and the layout setting.
 def_ui_test(JustifiedLayoutTest justified_layout_test.cpp)
@@ -1998,6 +2081,27 @@ alcedo_ui_gtest_discover_tests(EditorInspectCardsModelTest
     TEST_PREFIX "EditorInspectCardsModelTest."
     PROPERTIES LABELS "workspace_qml;editor_scope")
 alcedo_register_test_target(EditorInspectCardsModelTest ui)
+
+# Detail page (#1490): the region at 100 % for a pane, the device pixel ratio, the clamp
+# to the crop, and the pan of the card image.
+add_executable(DetailInspectRegionTest
+    ${ALCEDO_TEST_ROOT}/ui/detail_inspect_region_test.cpp
+)
+target_include_directories(DetailInspectRegionTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(DetailInspectRegionTest
+    PRIVATE
+        AlcedoInProcessTestMain
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+)
+alcedo_ui_gtest_discover_tests(DetailInspectRegionTest
+    TEST_PREFIX "DetailInspectRegionTest."
+    PROPERTIES LABELS "workspace_qml;editor_scope")
+alcedo_register_test_target(DetailInspectRegionTest ui)
 
 # Color probe (#1388): the numbering of the pins, the replacement of the oldest pin, and which
 # readings land on which sample.

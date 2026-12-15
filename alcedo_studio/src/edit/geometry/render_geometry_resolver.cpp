@@ -221,6 +221,25 @@ auto ProjectiveRequiredRegion(const ProjectiveTransform& map, Rectangle2d render
   return {x0, y0, x1 - x0, y1 - y0};
 }
 
+void FinishProjectiveRenderMapping(ResolvedRenderGeometry& geometry,
+                                   const SamplingFootprint& footprint) {
+  const Rectangle2d render_frame{0.0, 0.0, static_cast<double>(geometry.render_extent.width),
+                                  static_cast<double>(geometry.render_extent.height)};
+  // The sampler needs its own taps as well as the footprint requested by later passes.
+  const float filter_radius = geometry.filter == TextureFilter::Bicubic ? 2.0f : 1.0f;
+  const SamplingFootprint required_footprint{std::max(footprint.radius_x, filter_radius),
+                                             std::max(footprint.radius_y, filter_radius),
+                                             footprint.requires_full_reference};
+  const auto& mapping = *geometry.projective;
+  geometry.required_reference_region =
+      ProjectiveRequiredRegion(mapping.render_to_reference, render_frame, required_footprint,
+                               geometry.full_reference_extent);
+  geometry.required_decoded_region =
+      ProjectiveRequiredRegion(mapping.render_to_decoded, render_frame, required_footprint,
+                               geometry.decoded_extent);
+  FillGpuData(geometry);
+}
+
 /// Converts normalized projective geometry into the pixel spaces required by a render request.
 auto ResolveProjectiveRenderGeometry(const SourceGeometry& source, const ImageGeometryParams& image,
                                      const ViewRequest& view, const ResolutionRequest& resolution,
@@ -299,18 +318,40 @@ auto ResolveProjectiveRenderGeometry(const SourceGeometry& source, const ImageGe
 
   result.filter = resolution.quality == RenderQuality::Export ? TextureFilter::Bicubic
                                                               : TextureFilter::Bilinear;
-  const Rectangle2d render_frame{0.0, 0.0, render_w, render_h};
-  // The sampler needs its own taps as well as the footprint requested by later passes.
-  const float             filter_radius = result.filter == TextureFilter::Bicubic ? 2.0f : 1.0f;
-  const SamplingFootprint required_footprint{std::max(footprint.radius_x, filter_radius),
-                                             std::max(footprint.radius_y, filter_radius),
-                                             footprint.requires_full_reference};
-  result.required_reference_region =
-      ProjectiveRequiredRegion(render_to_reference, render_frame, required_footprint, reference);
-  result.required_decoded_region =
-      ProjectiveRequiredRegion(render_to_decoded, render_frame, required_footprint, decoded);
-  FillGpuData(result);
+  FinishProjectiveRenderMapping(result, footprint);
   return result;
+}
+
+void FinishRenderMapping(ResolvedRenderGeometry& geometry, const SamplingFootprint& footprint) {
+  geometry.reference_to_render = geometry.edit_to_render * geometry.reference_to_edit;
+  geometry.render_to_reference = InvertAffine(geometry.reference_to_render);
+  geometry.render_to_decoded =
+      InvertAffine(geometry.decoded_to_reference) * geometry.render_to_reference;
+
+  const float render_w    = static_cast<float>(geometry.render_extent.width);
+  const float render_h    = static_cast<float>(geometry.render_extent.height);
+  const auto  decoded_box = AabbOfTransformedCorners(
+      geometry.render_to_decoded, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
+      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
+  const auto reference_box = AabbOfTransformedCorners(
+      geometry.render_to_reference, Vector2{0.0f, 0.0f}, Vector2{render_w, 0.0f},
+      Vector2{render_w, render_h}, Vector2{0.0f, render_h});
+
+  if (footprint.requires_full_reference) {
+    geometry.required_decoded_region =
+        RectI{0, 0, static_cast<std::int32_t>(geometry.decoded_extent.width),
+              static_cast<std::int32_t>(geometry.decoded_extent.height)};
+    geometry.required_reference_region =
+        RectI{0, 0, static_cast<std::int32_t>(geometry.full_reference_extent.width),
+              static_cast<std::int32_t>(geometry.full_reference_extent.height)};
+  } else {
+    geometry.required_decoded_region = RequiredRegionFromAabb(
+        decoded_box, footprint.radius_x, footprint.radius_y, geometry.decoded_extent);
+    geometry.required_reference_region = RequiredRegionFromAabb(
+        reference_box, footprint.radius_x, footprint.radius_y, geometry.full_reference_extent);
+  }
+
+  FillGpuData(geometry);
 }
 
 }  // namespace
@@ -431,41 +472,13 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
         ClampRoiRenderExtentToNativePixels(geometry.render_extent, vis_w, vis_h);
   }
 
-  const float rsx              = static_cast<float>(geometry.render_extent.width) / vis_w;
-  const float rsy              = static_cast<float>(geometry.render_extent.height) / vis_h;
-  geometry.edit_to_render      = Matrix3x3::Scale(rsx, rsy) * Matrix3x3::Translate(-v_left, -v_top);
-
-  geometry.reference_to_render = geometry.edit_to_render * geometry.reference_to_edit;
-  geometry.render_to_reference = InvertAffine(geometry.reference_to_render);
-  geometry.render_to_decoded =
-      InvertAffine(geometry.decoded_to_reference) * geometry.render_to_reference;
-
+  const float rsx         = static_cast<float>(geometry.render_extent.width) / vis_w;
+  const float rsy         = static_cast<float>(geometry.render_extent.height) / vis_h;
+  geometry.edit_to_render = Matrix3x3::Scale(rsx, rsy) * Matrix3x3::Translate(-v_left, -v_top);
   geometry.filter         = resolution.quality == RenderQuality::Export ? TextureFilter::Bicubic
                                                                         : TextureFilter::Bilinear;
 
-  if (footprint.requires_full_reference) {
-    geometry.required_decoded_region =
-        RectI{0, 0, static_cast<std::int32_t>(geometry.decoded_extent.width),
-              static_cast<std::int32_t>(geometry.decoded_extent.height)};
-    geometry.required_reference_region =
-        RectI{0, 0, static_cast<std::int32_t>(geometry.full_reference_extent.width),
-              static_cast<std::int32_t>(geometry.full_reference_extent.height)};
-  } else {
-    const float render_w = static_cast<float>(geometry.render_extent.width);
-    const float render_h = static_cast<float>(geometry.render_extent.height);
-    const auto  decoded_box =
-        AabbOfTransformedCorners(geometry.render_to_decoded, {0.0f, 0.0f}, {render_w, 0.0f},
-                                 {render_w, render_h}, {0.0f, render_h});
-    const auto reference_box =
-        AabbOfTransformedCorners(geometry.render_to_reference, {0.0f, 0.0f}, {render_w, 0.0f},
-                                 {render_w, render_h}, {0.0f, render_h});
-    geometry.required_decoded_region = RequiredRegionFromAabb(
-        decoded_box, footprint.radius_x, footprint.radius_y, geometry.decoded_extent);
-    geometry.required_reference_region = RequiredRegionFromAabb(
-        reference_box, footprint.radius_x, footprint.radius_y, geometry.full_reference_extent);
-  }
-
-  FillGpuData(geometry);
+  FinishRenderMapping(geometry, footprint);
   return geometry;
 }
 
@@ -560,6 +573,69 @@ auto ResolveGeometryEditingView(const SourceGeometry& source, const ImageGeometr
   geometry.editing_crop_plane = ResolveCropPlaneTransform(image);
   (void)ResolveEditingCropPlacement(geometry, image.crop_rect, image.rotation_degrees);
   return geometry;
+}
+
+auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t margin,
+                       const SamplingFootprint& footprint, std::uint32_t alignment)
+    -> PaddedRenderGeometry {
+  PaddedRenderGeometry padded;
+  padded.geometry      = geometry;
+  padded.output_region = RectI{0, 0, static_cast<std::int32_t>(geometry.render_extent.width),
+                               static_cast<std::int32_t>(geometry.render_extent.height)};
+  if (margin == 0) {
+    return padded;
+  }
+  // The render pixels between the render and each edge of EditSpace, on the render grid. The
+  // allowance keeps an edge that float rounding puts just inside a whole pixel at that pixel.
+  const auto& m        = geometry.edit_to_render.m;
+  const float edit_w   = static_cast<float>(geometry.edit_extent.width);
+  const float edit_h   = static_cast<float>(geometry.edit_extent.height);
+  const float render_w = static_cast<float>(geometry.render_extent.width);
+  const float render_h = static_cast<float>(geometry.render_extent.height);
+  const auto  whole    = [](float pixels) -> std::int64_t {
+    const float count = std::floor(pixels + 1.0e-3f);
+    return count > 0.0f ? static_cast<std::int64_t>(count) : 0;
+  };
+  // On the left and top side the pad also moves the origin of the render to a multiple of
+  // `alignment` render pixels from the edge of EditSpace, where a full render starts (#1493).
+  const auto leading = [margin, alignment](std::int64_t available) -> std::int32_t {
+    std::int64_t pad = margin;
+    if (alignment > 1) {
+      const auto step = static_cast<std::int64_t>(alignment);
+      pad += (((available - pad) % step) + step) % step;
+    }
+    return static_cast<std::int32_t>(std::min(available, pad));
+  };
+  const auto trailing = [margin](std::int64_t available) -> std::int32_t {
+    return static_cast<std::int32_t>(std::min<std::int64_t>(available, margin));
+  };
+  const auto left   = leading(whole(-m[2]));
+  const auto top    = leading(whole(-m[5]));
+  const auto right  = trailing(whole(m[0] * edit_w + m[2] - render_w));
+  const auto bottom = trailing(whole(m[4] * edit_h + m[5] - render_h));
+  if (left == 0 && top == 0 && right == 0 && bottom == 0) {
+    return padded;
+  }
+  auto& result = padded.geometry;
+  result.render_extent =
+      Extent2D{geometry.render_extent.width + static_cast<std::uint32_t>(left + right),
+               geometry.render_extent.height + static_cast<std::uint32_t>(top + bottom)};
+  result.edit_to_render = Matrix3x3::Translate(static_cast<float>(left), static_cast<float>(top)) *
+                          geometry.edit_to_render;
+  if (result.projective) {
+    auto& mapping = *result.projective;
+    const auto from_requested = ProjectiveTransform::Translate(left, top);
+    const auto to_requested   = ProjectiveTransform::Translate(-left, -top);
+    mapping.reference_to_render = from_requested * mapping.reference_to_render;
+    mapping.render_to_reference = mapping.render_to_reference * to_requested;
+    mapping.render_to_decoded   = mapping.render_to_decoded * to_requested;
+    FinishProjectiveRenderMapping(result, footprint);
+  } else {
+    FinishRenderMapping(result, footprint);
+  }
+  padded.output_region.x = left;
+  padded.output_region.y = top;
+  return padded;
 }
 
 }  // namespace alcedo

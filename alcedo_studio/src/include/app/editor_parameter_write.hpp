@@ -13,6 +13,7 @@
 #include "edit/graph/image_geometry_model.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
+#include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/hls_model.hpp"
@@ -122,7 +123,7 @@ using EditorParameterWrite = std::variant<
     DrtParameterUpdate, ImageGeometryUpdate, EditorRotateImageWrite, EditorFlipImageWrite,
     EditorSwapCropAspectWrite, EditorSetCropAspectLockWrite, EditorResetOriginalCropWrite,
     EditorResetCropRotateWrite, DrtFilmFormatUpdate, DevelopCameraProfileFileUpdate,
-    GeometryResetScope>;
+    GeometryResetScope, ClarityUpdate>;
 
 /**
  * @brief Parse a field JSON object into the matching Model operation.

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "edit/geometry/types.hpp"
 #include "edit/graph/graph_ids.hpp"
@@ -38,8 +39,9 @@ enum class EditorParameterOwnerKind : std::uint8_t {
  *
  * @pre ColorGrade writes set node_id and adjustment_instance_id.
  * @pre Document writes leave node_id empty.
- * @pre DrtPost writes set node_id. Clarity/Sharpen/Halation/Film Grain also set
- *      adjustment_instance_id. `odt` may leave adjustment_instance_id empty.
+ * @pre DrtPost writes set node_id. The Clarity and Sharpen fields (kEditorDetailFields), Halation,
+ *      and Film Grain also set adjustment_instance_id. `odt` may leave adjustment_instance_id
+ *      empty.
  * @pre mask_id stays empty until NM3.
  */
 struct EditorParameterTarget {
@@ -89,8 +91,8 @@ struct EditorParameterTarget {
       if (target.node_id.Empty()) {
         return "Editor parameter target requires node_id";
       }
-      if ((target.field_key == "clarity" || target.field_key == "sharpen" ||
-           target.field_key == "halation" || target.field_key == "film_grain") &&
+      if ((IsEditorPostDetailField(target.field_key) || target.field_key == "halation" ||
+           target.field_key == "film_grain") &&
           target.adjustment_instance_id.Empty()) {
         return "DRT/Post parameter target requires adjustment_instance_id";
       }

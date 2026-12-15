@@ -7,10 +7,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -25,15 +28,19 @@
 
 #include "../support/storage_test_access.hpp"
 #include "app/album_browse_service.hpp"
+#include "app/image_pool_service.hpp"
 #include "app/project_package_backend.hpp"
 #include "app/project_service.hpp"
 #include "app/sleeve_error.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
+#include "image/image.hpp"
 #include "json.hpp"
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "sleeve/sleeve_element/sleeve_file.hpp"
 #include "sleeve/storage.hpp"
+#include "storage/mapper/duckorm/duckdb_expr.hpp"
+#include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/store/mount/mount_store.hpp"
 #include "support/test_temp_directory.hpp"
 #include "type/mount_records.hpp"
@@ -223,6 +230,12 @@ void WriteStoredExposure(Storage& storage, sl_element_id_t id, float exposure_ev
 
 TEST(ProjectVersionTests, MiniGitSchemaBumpRejectsPreviousProjectVersion) {
   EXPECT_TRUE(project_pack::ProjectVersionIsSupported(project_pack::kProjectFileVersion));
+  EXPECT_EQ(project_pack::kProjectFileVersion, "0.13.0");
+  EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.10.0"));
+  EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.11.0"));
+  EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.12.0"));
+  EXPECT_TRUE(project_pack::ProjectVersionIsSupported("0.13.0"));
+  EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.14.0"));
   EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.2.5"));
   EXPECT_FALSE(project_pack::ProjectVersionIsSupported("0.2.4"));
 }
@@ -279,6 +292,116 @@ TEST_F(SleeveServiceTests, DeleteTest) {
   ASSERT_TRUE(service->DeleteElement(created.first->element_id_).success_);
 
   EXPECT_EQ(FileIdNamed(*service, L"/", L"File"), 0u);
+}
+
+namespace {
+/// The value of the one-cell query @p sql on the project's connection.
+auto ProjectCount(ProjectService& project, const std::string& sql) -> int64_t {
+  auto guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+  auto lock  = guard.Lock();
+  return duckorm::select_int64(guard.conn_, duckorm::expr::raw(sql)).value();
+}
+
+/// A library file bound to @p image_id that no sync has written: the placeholder of an import.
+auto CreateFileBoundTo(SleeveServiceImpl& service, const file_name_t& name, image_id_t image_id)
+    -> sl_element_id_t {
+  return service.Write_NoSync<sl_element_id_t>([&name, image_id](FileSystem& fs) {
+    auto file       = fs.CreateFileInLibrary(name);
+    file->image_id_ = image_id;
+    return file->element_id_;
+  });
+}
+
+/// A new pool image with no stored row, held pinned as the import holds it.
+auto CreatePoolImage(ImagePoolService& pool, const file_name_t& name)
+    -> ImagePoolManager::PinnedImageHandle {
+  return pool.CreateAndReturnPinned([&name](Image& image) {
+    image.image_path_ = std::filesystem::path(L"C:/photos") / name;
+    image.image_name_ = name;
+  });
+}
+}  // namespace
+
+// #1528: the sync that writes a file row writes the new Image row that it binds, in one
+// transaction.
+TEST_F(SleeveServiceTests, SyncWritesTheNewImageOfAFileWithTheFileRows) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service  = project.GetSleeveService();
+  auto           image    = CreatePoolImage(*project.GetImagePoolService(), L"a.ARW");
+  const auto     image_id = image.Get()->image_id_;
+  const auto     file_id  = CreateFileBoundTo(*service, L"a.ARW", image_id);
+
+  ASSERT_TRUE(service->Sync().success_);
+
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM Image WHERE id={}", image_id)),
+            1);
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM FileImage WHERE file_id={} "
+                                              "AND image_id={}",
+                                              file_id, image_id)),
+            1);
+  EXPECT_EQ(image.Get()->GetSyncState(), ImageSyncState::SYNCED);
+}
+
+// #1528: when the Image row cannot be written, the sync writes no file row either.
+TEST_F(SleeveServiceTests, FailedImageWriteOfASyncWritesNoFileRow) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service  = project.GetSleeveService();
+  auto           image    = CreatePoolImage(*project.GetImagePoolService(), L"a.ARW");
+  const auto     image_id = image.Get()->image_id_;
+  // A stored row with the id of the new image makes its insert fail.
+  project.GetStorage()->GetImageStore().AddImage(
+      std::make_shared<Image>(image_id, L"C:/photos/other.ARW", ImageType::ARW));
+  const auto file_id = CreateFileBoundTo(*service, L"a.ARW", image_id);
+
+  EXPECT_FALSE(service->Sync().success_);
+
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM Element WHERE id={}", file_id)),
+            0);
+  EXPECT_EQ(ProjectCount(project,
+                         std::format("SELECT count(*) FROM FileImage WHERE file_id={}", file_id)),
+            0);
+  // The failed sync restored the committed tree, which has no such file.
+  EXPECT_EQ(FileIdNamed(*service, L"/", L"a.ARW"), 0u);
+  EXPECT_EQ(image.Get()->GetSyncState(), ImageSyncState::UNSYNCED);
+  // The next sync has nothing of the failed one left to write.
+  EXPECT_TRUE(service->Sync().success_);
+}
+
+// #1528: a file removal removes the Image that only the removed files bind, in the same
+// transaction; an Image that another file binds stays, also through the image pool.
+TEST_F(SleeveServiceTests, FileRemovalRemovesOnlyTheImagesThatNoOtherFileBinds) {
+  ProjectService project(db_path_, meta_path_);
+  auto           service      = project.GetSleeveService();
+  auto           pool         = project.GetImagePoolService();
+  auto           shared_image = CreatePoolImage(*pool, L"a.ARW");
+  auto           own_image    = CreatePoolImage(*pool, L"b.ARW");
+  const auto     shared_id    = shared_image.Get()->image_id_;
+  const auto     own_id       = own_image.Get()->image_id_;
+  const auto     a            = CreateFileBoundTo(*service, L"a.ARW", shared_id);
+  const auto     b            = CreateFileBoundTo(*service, L"b.ARW", own_id);
+  const auto     copy         = CreateFileBoundTo(*service, L"a copy.ARW", shared_id);
+  ASSERT_TRUE(service->Sync().success_);
+  const auto image_rows = [&project](image_id_t id) {
+    return ProjectCount(project, std::format("SELECT count(*) FROM Image WHERE id={}", id));
+  };
+  ASSERT_EQ(image_rows(shared_id), 1);
+  ASSERT_EQ(image_rows(own_id), 1);
+
+  const std::array<sl_element_id_t, 2> removed{a, b};
+  ASSERT_TRUE(service->DeleteFilesEverywhere(removed).second.success_);
+
+  EXPECT_EQ(image_rows(own_id), 0);
+  EXPECT_EQ(image_rows(shared_id), 1);
+
+  // The delete batch of the library then removes the images of the deleted files from the pool.
+  const std::array<image_id_t, 2> image_ids{shared_id, own_id};
+  pool->RemoveBatch(image_ids);
+  EXPECT_TRUE(pool->SyncWithStorage().failed_images_.empty());
+  EXPECT_EQ(image_rows(shared_id), 1);
+  EXPECT_EQ(ProjectCount(project, std::format("SELECT count(*) FROM FileImage WHERE file_id={} "
+                                              "AND image_id={}",
+                                              copy, shared_id)),
+            1);
 }
 
 TEST_F(SleeveServiceTests, CopyTest) {
@@ -1197,6 +1320,61 @@ TEST_F(SleeveServiceTests, FolderMoveAndRenameRefuseOwnSubtreeAndTakenNames) {
   EXPECT_NE(service->ResolveFolder(L"/B/Same"), nullptr);
 }
 
+TEST_F(SleeveServiceTests, PublicSyncCommitsPendingFolderChangesAndPreservesIdentity) {
+  ProjectService project(db_path_, meta_path_);
+  const auto     service = project.GetSleeveService();
+  const auto     parent  = service->CreateFolder(L"/", L"Parent").first;
+  const auto     child   = service->Write_NoSync<std::shared_ptr<SleeveElement>>(
+      [](FileSystem& fs) { return fs.Create(L"/Parent", L"Child", ElementType::FOLDER); });
+  EXPECT_EQ(parent->SyncState(), SyncFlag::MODIFIED);
+  EXPECT_EQ(child->SyncState(), SyncFlag::UNSYNC);
+  const auto result = service->Sync();
+  ASSERT_TRUE(result.success_) << result.message_;
+  EXPECT_EQ(result.elements_synced_, 2);
+  EXPECT_EQ(service->ResolveFolder(L"/Parent"), parent);
+  EXPECT_EQ(service->ResolveElement(L"/Parent/Child"), child);
+  EXPECT_EQ(parent->SyncState(), SyncFlag::SYNCED);
+  EXPECT_EQ(child->SyncState(), SyncFlag::SYNCED);
+  EXPECT_TRUE(parent->ContentAddedSinceSync().empty());
+  EXPECT_EQ(project.GetStorage()->GetElementStore().GetFolderContent(parent->element_id_),
+            std::vector<sl_element_id_t>{child->element_id_});
+  EXPECT_EQ(service->Sync().elements_synced_, 0);
+}
+
+TEST_F(SleeveServiceTests, FailedFirstSyncKeepsRootUsableAndDoesNotReuseDiscardedIds) {
+  ProjectService project(db_path_, meta_path_);
+  const auto     service = project.GetSleeveService();
+  const auto     root    = service->ResolveFolder(L"/");
+  {
+    auto guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+    auto lock  = guard.Lock();
+    duckorm::execute(guard.conn_, duckorm::expr::raw("DROP TABLE FileImage"));
+    duckorm::execute(
+        guard.conn_,
+        duckorm::expr::raw(
+            "CREATE TABLE FileImage (file_id BIGINT, image_id BIGINT CHECK(image_id <> 0))"));
+  }
+  const auto rejected = service->CreateFileInLibrary(L"Rejected.jpg");
+  ASSERT_FALSE(rejected.second.success_);
+  EXPECT_EQ(rejected.first->SyncState(), SyncFlag::DELETED);
+  EXPECT_THROW(project.GetStorage()->GetElementStore().GetElementById(0), std::runtime_error);
+  EXPECT_THROW(project.GetStorage()->GetElementStore().GetElementById(rejected.first->element_id_),
+               std::runtime_error);
+  EXPECT_TRUE(project.GetStorage()->GetElementStore().GetFolderContent(0).empty());
+  EXPECT_EQ(service->ResolveFolder(L"/"), root);
+  EXPECT_EQ(root->SyncState(), SyncFlag::UNSYNC);
+  EXPECT_TRUE(root->ListElements().empty());
+  EXPECT_TRUE(root->ContentAddedSinceSync().empty());
+  EXPECT_TRUE(service->Read<std::vector<sl_element_id_t>>(
+      [](FileSystem& fs) { return fs.ListFileIds(0); }).empty());
+  const auto next = service->CreateFolder(L"/", L"Next");
+  ASSERT_TRUE(next.second.success_) << next.second.message_;
+  EXPECT_GT(next.first->element_id_, rejected.first->element_id_);
+  EXPECT_EQ(service->ResolveFolder(L"/"), root);
+  EXPECT_EQ(root->SyncState(), SyncFlag::SYNCED);
+  EXPECT_TRUE(root->HoldsChildFolder(next.first->element_id_));
+}
+
 // Read-only structure of a mounted folder (mounted_folder_plan.md, MF5). The tests set the mount
 // id through the sleeve tree and the source records through MountStore; MountService is not
 // needed for the check.
@@ -1296,6 +1474,30 @@ void ExpectSleeveError(SleeveError expected, Operation&& operation) {
   } catch (const SleeveOperationError& error) {
     EXPECT_EQ(error.Code(), expected) << error.what();
   }
+}
+
+TEST_F(MountedFolderStructureTest, FailedMountRemovalRestoresFileMountIdsAndLinks) {
+  const auto before = Tree();
+  {
+    auto guard = StorageTestAccess::GetDatabase(*project_->GetStorage()).GetConnectionGuard();
+    auto lock  = guard.Lock();
+    duckorm::execute(
+        guard.conn_,
+        duckorm::expr::raw("CREATE TABLE ProtectedMountRoot (id BIGINT REFERENCES Element(id))"));
+    duckorm::execute(guard.conn_, {"INSERT INTO ProtectedMountRoot VALUES (?)",
+                                  {static_cast<std::int64_t>(mount_root_id_)}});
+  }
+
+  const std::array files{present_file_id_, missing_file_id_};
+  const auto failed = Sleeve().RemoveMountTree(mount_root_id_, kMount, files);
+
+  ASSERT_FALSE(failed.success_);
+  EXPECT_NE(failed.message_.find("Constraint"), std::string::npos);
+  EXPECT_EQ(Tree(), before);
+  Sleeve().Read<void>([&](FileSystem& fs) {
+    EXPECT_EQ(fs.Get(present_file_id_)->mount_id_, kMount);
+    EXPECT_EQ(fs.Get(missing_file_id_)->mount_id_, kMount);
+  });
 }
 
 TEST_F(MountedFolderStructureTest, EachStructureOperationOnAMountedFolderReturnsTheNamedError) {
@@ -1693,7 +1895,7 @@ TEST_F(SleeveServiceTests, SyncOnASecondThreadKeepsTheNodeCacheWhole) {
             ids);
 }
 
-TEST_F(SleeveServiceTests, FailedSyncLeavesDatabaseUnchangedAndRetrySucceeds) {
+TEST_F(SleeveServiceTests, FailedSyncRestoresCommittedStateAndExplicitRetrySucceeds) {
   ProjectService project(db_path_, meta_path_);
   auto           service              = project.GetSleeveService();
   const auto [folder, folder_created] = service->CreateFolder(L"/", L"Old");
@@ -1708,11 +1910,12 @@ TEST_F(SleeveServiceTests, FailedSyncLeavesDatabaseUnchangedAndRetrySucceeds) {
   // fails after the insert and the update ran in the same transaction.
   ExecuteOnProjectDatabase(project, "ALTER TABLE SourceFile RENAME TO SourceFileAside");
   sl_element_id_t added_id      = 0;
-  const auto      failed_result = service->Write<void>([&](FileSystem& fs) {
+  const auto      edit = [&](FileSystem& fs) {
     added_id = fs.CreateFileInLibrary(L"Added.ARW")->element_id_;
     fs.RenameFolder(L"/Old", L"New");
     fs.DeleteFileEverywhere(removed_id);
-  });
+  };
+  const auto failed_result = service->Write<void>(edit);
   ASSERT_FALSE(failed_result.success_);
   EXPECT_NE(failed_result.message_.find("SourceFile"), std::string::npos) << failed_result.message_;
 
@@ -1722,21 +1925,14 @@ TEST_F(SleeveServiceTests, FailedSyncLeavesDatabaseUnchangedAndRetrySucceeds) {
   EXPECT_EQ(FolderContentRowIds(project, 0).count(added_id), 0u);
   EXPECT_EQ(FolderContentRowIds(project, 0).count(removed_id), 1u);
 
-  const auto dirty = service->Read<std::map<sl_element_id_t, SyncFlag>>([](FileSystem& fs) {
-    std::map<sl_element_id_t, SyncFlag> flags;
-    for (const auto& element : fs.DirtyElements()) {
-      flags[element->element_id_] = element->SyncState();
-    }
-    return flags;
-  });
-  EXPECT_EQ(dirty, (std::map<sl_element_id_t, SyncFlag>{{0, SyncFlag::MODIFIED},
-                                                        {folder_id, SyncFlag::MODIFIED},
-                                                        {removed_id, SyncFlag::DELETED},
-                                                        {added_id, SyncFlag::UNSYNC}}))
-      << "each element keeps its flag and its place in the dirty list";
+  EXPECT_EQ(service->Read<std::size_t>([](FileSystem& fs) { return fs.Nodes().DirtyCount(); }), 0u);
+  EXPECT_EQ(service->ResolveFolder(L"/Old"), folder);
+  EXPECT_EQ(removed->SyncState(), SyncFlag::SYNCED);
 
   ExecuteOnProjectDatabase(project, "ALTER TABLE SourceFileAside RENAME TO SourceFile");
-  const auto retry_result = service->Write<void>([](FileSystem&) {});
+  const auto discarded_id = added_id;
+  const auto retry_result = service->Write<void>(edit);
+  EXPECT_GT(added_id, discarded_id);
   ASSERT_TRUE(retry_result.success_) << retry_result.message_;
   EXPECT_EQ(retry_result.elements_synced_, 4u);
 
@@ -2013,6 +2209,129 @@ TEST_F(SleeveServiceTests, FolderEdgeCycleIsSkippedWithWarning) {
   EXPECT_TRUE(warnings.Containing("its own ancestor").empty())
       << "the resident tree has no cycle after the load";
 }
+
+namespace {
+/// One kind of damage of a stored folder row (#1526): the SET clause and a part of the error.
+struct DamagedFolderRowCase {
+  const char* name;
+  const char* assignment;
+  const char* cause;
+};
+
+class SleeveServiceDamagedFolderRowTests
+    : public SleeveServiceTests,
+      public ::testing::WithParamInterface<DamagedFolderRowCase> {};
+}  // namespace
+
+// #1526: a folder row that does not decode is skipped at the open with one warning and one
+// DamagedFolderRows entry that name its id. The project opens: the other folders, the folder
+// links of a photo, and the library root load, and a new folder can be created and stored.
+TEST_P(SleeveServiceDamagedFolderRowTests, DamagedFolderRowIsSkippedAndTheProjectOpens) {
+  sl_element_id_t kept_id    = 0;
+  sl_element_id_t damaged_id = 0;
+  sl_element_id_t file_id    = 0;
+  {
+    ProjectService project(db_path_, meta_path_);
+    auto           service = project.GetSleeveService();
+    kept_id                = service->CreateFolder(L"/", L"Kept").first->element_id_;
+    damaged_id             = service->CreateFolder(L"/", L"Damaged").first->element_id_;
+    ASSERT_NE(service->CreateFolder(L"/Damaged", L"Inner").first, nullptr);
+    file_id = service->CreateFileInLibrary(L"Photo.arw").first->element_id_;
+    ASSERT_TRUE(service->LinkFileToFolder(file_id, kept_id).success_);
+    ASSERT_TRUE(service->LinkFileToFolder(file_id, damaged_id).success_);
+    project.SaveProject(meta_path_);
+    ExecuteOnProjectDatabase(project, std::string("UPDATE Element SET ") + GetParam().assignment +
+                                          " WHERE id = " + std::to_string(damaged_id));
+  }
+
+  WarningCapture warnings;
+  ProjectService reopened(db_path_, meta_path_);
+  auto           service = reopened.GetSleeveService();
+
+  const auto     damaged = service->DamagedFolderRows();
+  ASSERT_EQ(damaged.size(), 1u);
+  EXPECT_EQ(damaged.front().folder_id, damaged_id);
+  EXPECT_NE(damaged.front().cause.find(GetParam().cause), std::string::npos)
+      << damaged.front().cause;
+  EXPECT_NE(damaged.front().cause.find(std::to_string(damaged_id)), std::string::npos)
+      << damaged.front().cause;
+  const auto damaged_warnings = warnings.Containing("is damaged");
+  ASSERT_EQ(damaged_warnings.size(), 1u);
+  EXPECT_NE(damaged_warnings.front().find(std::to_string(damaged_id)), std::string::npos)
+      << damaged_warnings.front();
+
+  // The damaged folder and the folders below it are not in the tree; the other folder is.
+  EXPECT_EQ(TreePaths(reopened.GetAlbumBrowseService()->ListFolderTree()),
+            (std::vector<std::wstring>{L"/Kept"}));
+  EXPECT_THROW((void)service->ResolveFolder(L"/Damaged"), std::runtime_error);
+  EXPECT_EQ(service->ResolveFolder(L"/Kept")->element_id_, kept_id);
+
+  // The photo keeps its library root link and its link in the other folder.
+  const auto root_ids = service->Read<std::vector<sl_element_id_t>>(
+      [](FileSystem& fs) { return fs.ListFolderContent(0); });
+  EXPECT_TRUE(ContainsId(root_ids, file_id));
+  EXPECT_EQ(FileIdNamed(*service, L"/Kept", L"Photo.arw"), file_id);
+
+  const auto created = service->CreateFolder(L"/", L"New");
+  ASSERT_NE(created.first, nullptr);
+  EXPECT_TRUE(created.second.success_) << created.second.message_;
+  EXPECT_EQ(TreePaths(reopened.GetAlbumBrowseService()->ListFolderTree()),
+            (std::vector<std::wstring>{L"/Kept", L"/New"}));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DamagedFolderRows, SleeveServiceDamagedFolderRowTests,
+    ::testing::Values(DamagedFolderRowCase{"NullName", "element_name = NULL", "has no stored name"},
+                      DamagedFolderRowCase{"NegativeMountId", "mount_id = -1",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"MountIdAboveRange", "mount_id = 4294967296",
+                                           "is not a valid mount id"}),
+    [](const ::testing::TestParamInfo<DamagedFolderRowCase>& info) {
+      return std::string(info.param.name);
+    });
+
+namespace {
+class SleeveServiceDamagedRootRowTests
+    : public SleeveServiceTests,
+      public ::testing::WithParamInterface<DamagedFolderRowCase> {};
+}  // namespace
+
+// #1526, #1527: every photo has its link in the library root, so a root row that does not read
+// stops the open with its error; the open does not replace it with a new, empty root. The failed
+// open writes no new root row, so a second open stops with the same error.
+TEST_P(SleeveServiceDamagedRootRowTests, DamagedRootRowStopsTheOpenWithItsError) {
+  {
+    ProjectService project(db_path_, meta_path_);
+    auto           service = project.GetSleeveService();
+    ASSERT_NE(service->CreateFileInLibrary(L"Photo.arw").first, nullptr);
+    project.SaveProject(meta_path_);
+    ExecuteOnProjectDatabase(project, std::string("UPDATE Element SET ") + GetParam().assignment +
+                                          " WHERE id = 0");
+  }
+
+  for (int attempt = 1; attempt <= 2; ++attempt) {
+    try {
+      ProjectService reopened(db_path_, meta_path_);
+      ADD_FAILURE() << "open " << attempt << ": a project with a damaged root row opened";
+    } catch (const std::runtime_error& e) {
+      const std::string message = e.what();
+      EXPECT_NE(message.find("library root"), std::string::npos) << attempt << ": " << message;
+      EXPECT_NE(message.find(GetParam().cause), std::string::npos) << attempt << ": " << message;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DamagedRootRows, SleeveServiceDamagedRootRowTests,
+    ::testing::Values(DamagedFolderRowCase{"NullName", "element_name = NULL", "has no stored name"},
+                      DamagedFolderRowCase{"NegativeMountId", "mount_id = -1",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"MountIdAboveRange", "mount_id = 4294967296",
+                                           "is not a valid mount id"},
+                      DamagedFolderRowCase{"FileType", "type = 0", "is not a folder"}),
+    [](const ::testing::TestParamInfo<DamagedFolderRowCase>& info) {
+      return std::string(info.param.name);
+    });
 
 namespace {
 /// The file ids of the folder @p folder_id (FileSystem::ListFileIds) under the read lock.

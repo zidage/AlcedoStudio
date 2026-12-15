@@ -7,13 +7,16 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "app/ai_sidecar_runtime_service.hpp"
 #include "app/album_browse_service.hpp"
 #include "app/mount_service.hpp"
+#include "app/photo_stack_service.hpp"
 #include "app/sleeve_filter_service.hpp"
 #include "app/sleeve_service.hpp"
 #include "image_pool_service.hpp"
+#include "sleeve/photo_stack.hpp"
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
@@ -49,8 +52,17 @@ class ProjectService {
   auto GetAlbumBrowseService() const -> std::shared_ptr<AlbumBrowseService> {
     return browse_service_;
   }
+  /// Shared project command service. Outstanding callers keep the underlying storage alive.
+  auto GetPhotoStackService() const -> std::shared_ptr<PhotoStackService> {
+    return photo_stack_service_;
+  }
   auto GetProjectPackageService() const -> std::shared_ptr<ProjectPackageService> {
     return package_service_;
+  }
+  /// The photo stacks that the last open of this project found damaged, in stack ID order
+  /// (#1535). Library reads show their members as ordinary photos. Empty for a new project.
+  auto DamagedPhotoStacksAtOpen() const -> const std::vector<DamagedPhotoStack>& {
+    return damaged_photo_stacks_;
   }
   /// The mounted folders of this project (Mounted Folder Plan, MF4).
   auto GetMountService() const -> std::shared_ptr<MountService> { return mount_service_; }
@@ -87,8 +99,10 @@ class ProjectService {
   std::shared_ptr<ImagePoolService>      pool_service_;
   std::shared_ptr<SleeveFilterService>   filter_service_;
   std::shared_ptr<AlbumBrowseService>    browse_service_;
+  std::shared_ptr<PhotoStackService>               photo_stack_service_;
   std::shared_ptr<ProjectPackageService> package_service_;
   std::shared_ptr<MountService>                    mount_service_;
+  std::vector<DamagedPhotoStack>                   damaged_photo_stacks_;
   // A rating batch saves from a worker thread while the UI thread can also save.
   std::mutex                             save_project_mutex_;
   mutable std::mutex                     ai_sidecar_runtime_mutex_;

@@ -8,6 +8,9 @@ import Alcedo.Main 1.0
 // the divider. A click centers the view on the point, a drag moves the box,
 // and the wheel zooms about the pointer; EditorInteractionController owns the
 // view (visibleImageRect, centerOnImagePoint, zoomAtImagePoint).
+//
+// While the Detail page shows a region (#1490), a dashed box marks it; the
+// Detail view moves it. EditorDetailInspector owns the region.
 Item {
     id: root
     objectName: "editorInspectNavigatorBody"
@@ -20,6 +23,7 @@ Item {
     property var comparison: null
 
     readonly property var scopeController: editorSession ? editorSession.scopeController : null
+    readonly property var detailInspector: editorSession ? editorSession.detailInspector : null
     readonly property bool hasData: navigatorImage.hasData
     readonly property rect imageRect: navigatorImage.imageRect
     readonly property rect visibleRect: viewInteraction ? viewInteraction.visibleImageRect
@@ -31,6 +35,11 @@ Item {
     readonly property bool boxShown: root.hasData && root.zoomedIn
                                      && root.visibleRect.width > 0
                                      && root.visibleRect.height > 0
+    // The region of the Detail page.
+    readonly property rect detailRect: root.detailInspector ? root.detailInspector.regionRect
+                                                            : Qt.rect(0, 0, 0, 0)
+    readonly property bool detailShown: root.hasData && !!root.detailInspector
+                                        && root.detailInspector.hasRegion
     readonly property bool dividerShown: root.boxShown && !!root.comparison
                                          && root.comparison.active
                                          && root.comparison.status === "ready"
@@ -96,9 +105,8 @@ Item {
             Accessible.ignored: true
         }
 
-        // The visible part of the photograph: a light line inside a dark one, so it
-        // reads on light and dark images.
-        Rectangle {
+        // The visible part of the photograph.
+        EditorInspectRegionBox {
             id: regionBox
             objectName: "editorNavigatorRegion"
             visible: root.boxShown
@@ -106,17 +114,7 @@ Item {
             y: navigatorImage.y + root.imageRect.y + root.visibleRect.y * root.imageRect.height
             width: Math.max(4, root.visibleRect.width * root.imageRect.width)
             height: Math.max(4, root.visibleRect.height * root.imageRect.height)
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(0, 0, 0, 0.6)
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                color: "transparent"
-                border.width: 1
-                border.color: root.colText
-            }
+            lineColor: root.colText
 
             Rectangle {
                 objectName: "editorNavigatorDivider"
@@ -132,6 +130,19 @@ Item {
                 height: root.dividerVertical ? 1 : parent.height
                 color: root.colText
             }
+        }
+
+        // The region of the Detail page.
+        EditorInspectRegionBox {
+            id: detailBox
+            objectName: "editorNavigatorDetailRegion"
+            visible: root.detailShown
+            x: navigatorImage.x + root.imageRect.x + root.detailRect.x * root.imageRect.width
+            y: navigatorImage.y + root.imageRect.y + root.detailRect.y * root.imageRect.height
+            width: Math.max(4, root.detailRect.width * root.imageRect.width)
+            height: Math.max(4, root.detailRect.height * root.imageRect.height)
+            lineColor: root.colText
+            dashed: true
         }
 
         MouseArea {
