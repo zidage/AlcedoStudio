@@ -11,6 +11,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/image_geometry_model.hpp"
+#include "edit/geometry/types.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
 #include "edit/operators/models/clarity_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
@@ -77,6 +78,37 @@ using EditorCurveWrite = CurveUpdate;
  */
 using EditorLutWrite       = LmtUpdate;
 
+/// Rotate in the current displayed axes. The viewport supplies the source extent at submission.
+struct EditorRotateImageWrite {
+  QuarterTurnDirection direction;
+  Extent2D             source;
+};
+
+/// Mirror in the displayed axes at apply time. The viewport supplies the source extent.
+/// Exchange the current crop's pixel proportions, using the reference extent.
+struct EditorSwapCropAspectWrite {
+  Extent2D source;
+};
+
+/// Set the lock explicitly without resizing the frame.
+struct EditorSetCropAspectLockWrite {
+  Extent2D source;
+  bool     locked;
+};
+
+struct EditorFlipImageWrite {
+  ImageFlipAxis axis;
+  Extent2D      source;
+};
+
+/// Reset to the source proportions while preserving straightening and image orientation.
+struct EditorResetOriginalCropWrite {
+  Extent2D source;
+};
+
+/// Reset the Crop and Rotate section using the document owner's defaults.
+struct EditorResetCropRotateWrite {};
+
 /**
  * @brief One field write as a concrete Model operation.
  *
@@ -84,13 +116,14 @@ using EditorLutWrite       = LmtUpdate;
  * name plus argument map. Queue entries hold this value; JSON exists only at
  * history, project, WAL, and remaining QML collection boundaries.
  */
-using EditorParameterWrite =
-    std::variant<EditorScalarWrite, EditorEnumWrite, EditorToggleWrite, EditorCurveWrite,
-                 EditorLutWrite, HlsUpdate, ColorWheelUpdate, Cat02WhiteBalanceUpdate,
-                 SharpenUpdate, DevelopRawDecodeUpdate, DevelopColorTemperatureUpdate,
-                 DevelopLensCalibrationUpdate, DevelopInputProfileUpdate, DrtParameterUpdate,
-                 ImageGeometryUpdate, DrtFilmFormatUpdate, DevelopCameraProfileFileUpdate,
-                 ClarityUpdate>;
+using EditorParameterWrite = std::variant<
+    EditorScalarWrite, EditorEnumWrite, EditorToggleWrite, EditorCurveWrite, EditorLutWrite,
+    HlsUpdate, ColorWheelUpdate, Cat02WhiteBalanceUpdate, SharpenUpdate, DevelopRawDecodeUpdate,
+    DevelopColorTemperatureUpdate, DevelopLensCalibrationUpdate, DevelopInputProfileUpdate,
+    DrtParameterUpdate, ImageGeometryUpdate, EditorRotateImageWrite, EditorFlipImageWrite,
+    EditorSwapCropAspectWrite, EditorSetCropAspectLockWrite, EditorResetOriginalCropWrite,
+    EditorResetCropRotateWrite, DrtFilmFormatUpdate, DevelopCameraProfileFileUpdate,
+    GeometryResetScope, ClarityUpdate>;
 
 /**
  * @brief Parse a field JSON object into the matching Model operation.
@@ -137,9 +170,13 @@ using EditorParameterWrite =
  * @param target Explicit node/adjustment identity; no missing identity is inferred.
  * @param write Operation produced by a control or by ParseEditorParameterWrite.
  * @param error Optional failure detail.
+ * @param source_extent Full source dimensions for geometry validation.
+ * @param requested_transform_crop Requested frame for an ongoing manual-transform edit.
  * @return false for an invalid target, type mismatch, or Model rejection.
  */
-auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameterTarget& target,
-                               const EditorParameterWrite& write, std::string* error) -> bool;
+auto ApplyEditorParameterWrite(
+    PipelineDocument& document, const EditorParameterTarget& target,
+    const EditorParameterWrite& write, std::string* error, Extent2D source_extent = {},
+    std::optional<NormalizedRect> requested_transform_crop = std::nullopt) -> bool;
 
 }  // namespace alcedo

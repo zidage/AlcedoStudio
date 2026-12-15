@@ -21,10 +21,14 @@
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "app/project_package_backend.hpp"
+#include "edit/graph/aldrt_params.hpp"
+#include "edit/geometry/frame_orientation.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
+#include "edit/graph/film_print_model.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/history/commit_clock_test_access.hpp"
@@ -38,6 +42,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
+#include "edit/operators/models/hls_model.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "grade_owned_mask_support.hpp"
@@ -76,6 +81,14 @@ void LoadVersionOneNeutralColorWheels(PipelineDocument& document) {
   EXPECT_TRUE(wheels->IsDefault());
 }
 
+/// Recreate the HLS values written before the model defaults were aligned with the panel (#553).
+void LoadPriorHlsDefaults(PipelineDocument& document) {
+  auto* hls =
+      dynamic_cast<HlsModel*>(document.PrimaryGrade()->FindAdjustmentByType(type_ids::Hls()));
+  ASSERT_NE(hls, nullptr);
+  hls->ApplyUpdate({.target_hls = HlsVec3{0.0f, 0.5f, 1.0f}, .l_range = 0.1f, .s_range = 0.1f});
+}
+
 /// Sets the RAW import look of the code before #891 on the default Color Grade of @p document:
 /// contrast 15 and the identity RGB curve (the Film-like curve replaced it). The stored files of
 /// this test were written with that look.
@@ -89,24 +102,32 @@ void ApplyImportLookBeforeFilmLike(PipelineDocument& document) {
   curve->SetPoints(IdentityCurvePoints());
 }
 
-/// The stored roots hold the HLS of their version (the eight bands 45 degrees apart, and older
-/// defaults, #553); the default document has the named bands (#1460). Load the stored HLS params
-/// of the primary Color Grade of @p stored_document, so that a test compares the change that it
-/// names.
-void LoadStoredHlsParams(PipelineDocument& document, const nlohmann::json& stored_document) {
+/// Restore the saved HLS bands and import saturation before testing an unrelated format change.
+void LoadStoredPrimaryGradeParams(PipelineDocument&     document,
+                                  const nlohmann::json& stored_document) {
   const auto& stored_grade = stored_document.at("nodes").at(1);
   ASSERT_EQ(stored_grade.at("id"), "grade.primary");
+  auto* grade = document.PrimaryGrade();
+  ASSERT_NE(grade, nullptr);
   for (const auto& adjustment : stored_grade.at("adjustments")) {
     if (adjustment.at("id") == "grade.primary.hls") {
-      document.PrimaryGrade()
-          ->FindAdjustmentByType(type_ids::Hls())
-          ->LoadJson(adjustment.at("params"));
+      grade->FindAdjustmentByType(type_ids::Hls())->LoadJson(adjustment.at("params"));
+    } else if (adjustment.at("id") == "grade.primary.saturation") {
+      grade->FindAdjustmentByType(type_ids::Saturation())->LoadJson(adjustment.at("params"));
     }
   }
 }
 
+/// Construct a document with the encoding used by the stored compatibility files.
+auto LegacyDocument() -> PipelineDocument {
+  auto stored              = CreateDefaultPipelineDocument().ToJson();
+  stored["format_version"] = kCropRotateDocumentFormatVersion;
+  stored["geometry"] = CreateDefaultPipelineDocument().Geometry().ToJson(false);
+  return PipelineDocument::FromJson(stored);
+}
+
 auto MultiGradeDocument() -> PipelineDocument {
-  auto document = CreateDefaultPipelineDocument();
+  auto document = LegacyDocument();
   ApplyImportLookBeforeFilmLike(document);
   // The stored documents were written before ALDRT, with the default DRT of that version.
   document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
@@ -146,32 +167,29 @@ auto MakeFilmGrainHistoryCase(std::string_view name, const nlohmann::json& store
     -> FilmGrainHistoryCase {
   FilmGrainHistoryCase result;
   result.raw_json = nlohmann::json{{"CameraModel", "RootStateCamera"}};
-  auto document   = CreateDefaultPipelineDocument();
+  auto document   = LegacyDocument();
   ApplyImportLookBeforeFilmLike(document);
-  LoadStoredHlsParams(document, stored_document);
-  // The stored documents were written before ALDRT, with the default DRT of that version.
-  document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
+  LoadStoredPrimaryGradeParams(document, stored_document);
+  auto stored_drt = test::DefaultOpenDrtParamsOfBeforeJson();
   gpu_dag_test::EnsureTestCameraProfile(document);
-  std::string error;
   if (name == "film_print") {
     result.element_id = 42;
-    const auto odt    = CompleteCurrentPanelParameterTarget(document, "odt", &error);
-    EXPECT_TRUE(odt.has_value()) << error;
-    EXPECT_TRUE(ApplyEditorParameterPatch(document, *odt,
-                                          {{"method", "film_print"},
-                                           {"film_print",
-                                            {{"negative", "kodak_5207"},
-                                             {"print_material", "kodak_2383"},
-                                             {"scene_light", "reference"}}}},
-                                          &error))
-        << error;
+    // The stored Film Print root carries the OpenDRT settings and predates Negative Scan.
+    stored_drt["method"]     = "film_print";
+    stored_drt["film_print"] = {{"negative", "kodak_5207"},   {"print_material", "kodak_2383"},
+                                {"scene_light", "reference"}, {"light_spread", 1.0f},
+                                {"halation", 1.0f},           {"enlarger_flare", 0.01f}};
   } else {
     result.element_id = 43;
   }
+  document.Drt()->Params().LoadJson(stored_drt);
   result.root = ClonePipelineDocument(document);
   if (name == "film_print") {
     RecordParameterEntry(document, "film_grain", {{"strength", 0.6}}, result.batches);
-    RecordParameterEntry(document, "odt", {{"film_print", {{"halation", 0.4}}}}, result.batches);
+    RecordParameterEntry(
+        document, "odt",
+        {{"open_drt", stored_drt.at("open_drt")}, {"film_print", {{"halation", 0.4}}}},
+        result.batches);
   } else {
     RecordParameterEntry(document, "film_grain", {{"strength", 0.3}}, result.batches);
   }
@@ -206,11 +224,11 @@ auto FilmGrainHistoryChainHash(const root_id_t& root_id, const std::vector<EditC
 }  // namespace
 
 TEST(PipelineHistoryFormatTable, PublishedConstantsIdentifyTheDocumentHistoryCutover) {
-  EXPECT_EQ(kProjectFileVersion, "0.16.0");
+  EXPECT_EQ(kProjectFileVersion, "0.19.0");
   EXPECT_EQ(kMinSupportedProjectFileVersion, "0.10.0");
   EXPECT_EQ(kMaxSupportedProjectFileVersion, kProjectFileVersion);
   EXPECT_EQ(kPackedProjectFormatVersion, 7u);
-  EXPECT_EQ(kPipelineDocumentFormatVersion, 7u);
+  EXPECT_EQ(kPipelineDocumentFormatVersion, 11u);
   EXPECT_EQ(kImageEditSchemaVersion, 5u);
   EXPECT_EQ(kCommitFormatVersion, 5u);
   EXPECT_EQ(kChainFormatVersion, 5u);
@@ -243,13 +261,24 @@ TEST(PipelineDocumentCheckpointFormat, FullDocumentExpectedSerializedWithGradesA
 
 TEST(PipelineDocumentCheckpointFormat, RootExpectedSerializedBindsOwnerDocumentAndDevelopIdentity) {
   const auto document = MultiGradeDocument();
-  const auto encoded =
-      EncodePipelineRootState(42, document, nlohmann::json{{"CameraModel", "RootStateCamera"}});
+  const nlohmann::json raw_color_context{{"CameraModel", "RootStateCamera"}};
+  const auto           encoded = EncodePipelineRootState(42, document, raw_color_context);
   EXPECT_EQ(encoded.dump(), LoadExpectedBytes("pipeline_root.json"));
-  const auto decoded = DecodePipelineRootState(encoded);
+  const auto root_id = ComputeRootId(42, document, raw_color_context);
+  const auto decoded = DecodePipelineRootState(encoded, root_id);
   EXPECT_EQ(decoded.element_id, 42u);
-  EXPECT_EQ(ComputeRootId(42, decoded.document, decoded.raw_color_context),
-            ComputeRootId(42, document, nlohmann::json{{"CameraModel", "RootStateCamera"}}));
+  EXPECT_EQ(ComputeRootId(42, decoded.document, decoded.raw_color_context), root_id);
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootRejectsCanonicalContentWithDifferentHash) {
+  const auto           document = MultiGradeDocument();
+  const nlohmann::json raw_color_context{{"CameraModel", "RootStateCamera"}};
+  auto                 stored  = EncodePipelineRootState(42, document, raw_color_context);
+  const auto           root_id = ComputeRootId(42, document, raw_color_context);
+
+  stored.at("raw_color_context").at("CameraModel") = "OtherCamera";
+  EXPECT_EQ(DecodePipelineRootState(stored).element_id, 42u);
+  EXPECT_THROW((void)DecodePipelineRootState(stored, root_id), std::runtime_error);
 }
 
 TEST(PipelineDocumentCheckpointFormat, AiDenoiseKeyIsAbsentWhileTheSwitchIsOff) {
@@ -300,15 +329,16 @@ TEST(PipelineDocumentCheckpointFormat,
   // the document code of main (abdb000c8) before raster input existed: the default document with
   // a bound camera profile, element 42. The same RAW document must encode to the same bytes, keep
   // its root id, and never gain the Develop "input" key. Its color wheels are version 1 JSON.
-  auto document = CreateDefaultPipelineDocument();
+  auto document = LegacyDocument();
   ApplyImportLookBeforeFilmLike(document);
   // The stored documents were written before ALDRT, with the default DRT of that version.
   document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
+  LoadPriorHlsDefaults(document);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("raw_root_before_raster_input.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
@@ -344,7 +374,7 @@ TEST(PipelineDocumentCheckpointFormat,
   // JSON of the code before the red, green, and blue curves: {"points": [...]} only. The same
   // document must encode to the same bytes (so it keeps its root id), read identity channel
   // curves, and never gain the channel keys (tone_curve_editor_plan.md, TC2).
-  auto document = CreateDefaultPipelineDocument();
+  auto document = LegacyDocument();
   ApplyImportLookBeforeFilmLike(document);
   // The stored documents were written before ALDRT, with the default DRT of that version.
   document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
@@ -357,7 +387,7 @@ TEST(PipelineDocumentCheckpointFormat,
   curve->SetPoints(rgb);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("curve_root_before_channel_curves.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
 
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
@@ -383,12 +413,13 @@ TEST(PipelineDocumentCheckpointFormat,
   // same document must encode to the same bytes, keep its root id, read both encodings as
   // ACEScc, and never gain the encoding keys (lut_color_encoding_plan.md, section 6.1). Its color
   // wheels are version 1 JSON.
-  auto document = CreateDefaultPipelineDocument();
+  auto document = LegacyDocument();
   ApplyImportLookBeforeFilmLike(document);
   // The stored documents were written before ALDRT, with the default DRT of that version.
   document.Drt()->Params().LoadJson(test::DefaultOpenDrtParamsOfBeforeJson());
   gpu_dag_test::EnsureTestCameraProfile(document);
   LoadVersionOneNeutralColorWheels(document);
+  LoadPriorHlsDefaults(document);
   auto* lmt =
       dynamic_cast<LmtModel*>(document.PrimaryGrade()->FindAdjustmentByType(type_ids::Lmt()));
   ASSERT_NE(lmt, nullptr);
@@ -396,7 +427,7 @@ TEST(PipelineDocumentCheckpointFormat,
   lmt->SetStrength(0.35f);
   const auto raw_json   = nlohmann::json{{"CameraModel", "RootStateCamera"}};
   const auto root_bytes = LoadExpectedBytes("lmt_root_before_lut_encoding.json");
-  LoadStoredHlsParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
+  LoadStoredPrimaryGradeParams(document, nlohmann::json::parse(root_bytes).at("pipeline_document"));
   EXPECT_EQ(EncodePipelineRootState(42, document, raw_json).dump(), root_bytes);
   const auto root = DecodePipelineRootState(nlohmann::json::parse(root_bytes));
   EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
@@ -717,6 +748,221 @@ TEST(PipelineDocumentCheckpointFormat, OldDocumentFormatIsRejectedWithoutConvers
   auto json = CreateDefaultPipelineDocument().ToJson();
   json["format_version"] = 3;
   EXPECT_THROW((void)PipelineDocument::FromJson(json), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, OldGeometryLoadsIdentityTransforms) {
+  const auto bytes = LoadExpectedBytes("pipeline_root.json");
+  const auto root  = DecodePipelineRootState(nlohmann::json::parse(bytes));
+  EXPECT_EQ(root.document.FormatVersion(), kCropRotateDocumentFormatVersion);
+  EXPECT_FALSE(root.document.Geometry().HasManualTransformSettings());
+  EXPECT_EQ(root.document.Geometry().RenderParams(), ImageGeometryParams{});
+  EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+            bytes);
+
+  auto live = ClonePipelineDocument(root.document);
+  live.Geometry().ApplyResolvedUpdate({.vertical = 32.5, .constrain_crop = false}, {1200, 800});
+  const auto root_id = ComputeRootId(root.element_id, root.document, root.raw_color_context);
+  const auto encoded =
+      EncodePipelineDocumentCheckpoint(root_id, std::nullopt, ComputeRootChainHash(root_id), live);
+  EXPECT_EQ(encoded.at("pipeline_document_format_version"), kPipelineDocumentFormatVersion);
+  const auto checkpoint = DecodePipelineDocumentCheckpoint(encoded);
+  EXPECT_EQ(checkpoint.root_id, root_id);
+  EXPECT_EQ(checkpoint.document.ToJson(), live.ToJson());
+  EXPECT_EQ(checkpoint.document.Geometry().RenderParams(), live.Geometry().RenderParams());
+  EXPECT_EQ(EncodePipelineRootState(root.element_id, root.document, root.raw_color_context).dump(),
+            bytes);
+}
+
+TEST(PipelineDocumentCheckpointFormat, StoredTransformRejectsInvalidTypesAndRanges) {
+  const auto           document = CreateDefaultPipelineDocument();
+  const nlohmann::json invalid_values{{"scale", 150.01}, {"vertical", "30"}, {"constrain_crop", 0}};
+  for (const auto& [field, invalid] : invalid_values.items()) {
+    auto stored               = document.ToJson();
+    stored["geometry"][field] = invalid;
+    EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::exception) << field;
+  }
+}
+
+TEST(PipelineDocumentCheckpointFormat, DocumentRejectsFutureAndOutOfRangeVersions) {
+  auto                    stored  = CreateDefaultPipelineDocument().ToJson();
+  constexpr std::uint64_t version = kPipelineDocumentFormatVersion;
+  for (const auto invalid_version : {version + 1, version + (std::uint64_t{1} << 32)}) {
+    SCOPED_TRACE(invalid_version);
+    stored["format_version"] = invalid_version;
+    EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+  }
+}
+
+TEST(PipelineDocumentCheckpointFormat, OrientationRevisionRoundTripsEverySavedOrientation) {
+  auto       document    = LegacyDocument();
+  const auto legacy      = document.ToJson();
+  const auto legacy_root = ComputeRootId(42, document, std::nullopt);
+  EXPECT_FALSE(legacy.at("geometry").contains("orientation"));
+  EXPECT_EQ(document.Geometry().Orientation(), FrameOrientation::Identity);
+
+  auto stored = CreateDefaultPipelineDocument().ToJson();
+  for (const auto orientation : kFrameOrientationIds) {
+    SCOPED_TRACE(orientation);
+    stored.at("geometry")["orientation"] = orientation;
+    const auto loaded                    = PipelineDocument::FromJson(stored);
+    EXPECT_EQ(FrameOrientationId(loaded.Geometry().Orientation()), orientation);
+    EXPECT_EQ(loaded.ToJson(), stored);
+  }
+  document.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Right, {5, 3});
+  EXPECT_EQ(document.FormatVersion(), kOrientationDocumentFormatVersion);
+  const auto root = EncodePipelineRootState(42, document, std::nullopt);
+  EXPECT_NE(ComputeRootId(42, document, std::nullopt), legacy_root);
+  const auto checkpoint = EncodePipelineDocumentCheckpoint(
+      legacy_root, std::nullopt, ComputeRootChainHash(legacy_root), document);
+  EXPECT_EQ(checkpoint.at("pipeline_document_format_version"), kOrientationDocumentFormatVersion);
+  EXPECT_EQ(DecodePipelineDocumentCheckpoint(checkpoint).document.ToJson(), document.ToJson());
+  EXPECT_EQ(DecodePipelineRootState(root).document.ToJson(), document.ToJson());
+  EXPECT_EQ(ComputeRootId(42, PipelineDocument::FromJson(legacy), std::nullopt), legacy_root);
+}
+
+TEST(PipelineDocumentCheckpointFormat, FourQuarterTurnsRestoreExactOrientation) {
+  auto               document = CreateDefaultPipelineDocument();
+  constexpr Extent2D source{5, 3};
+  for (const auto id : kFrameOrientationIds) {
+    const auto first = ParseFrameOrientation(id);
+    document.Geometry().ApplyUpdate({.orientation = first});
+    for (const auto direction : {QuarterTurnDirection::Left, QuarterTurnDirection::Right}) {
+      for (int turn = 0; turn < 4; ++turn) {
+        document.Geometry().RotateImageQuarterTurn(direction, source);
+      }
+      EXPECT_EQ(document.Geometry().Orientation(), first) << id;
+    }
+    document.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Left, source);
+    document.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Right, source);
+    EXPECT_EQ(document.Geometry().Orientation(), first) << id;
+  }
+  document.Geometry().ResetCropRotate();
+  document.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Right, source);
+  EXPECT_EQ(document.Geometry().Orientation(), FrameOrientation::Rotate90Clockwise);
+  document.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Right, source);
+  EXPECT_EQ(document.Geometry().Orientation(), FrameOrientation::Rotate180);
+}
+
+TEST(PipelineDocumentCheckpointFormat, DocumentRejectsInvalidAndMismatchedOrientation) {
+  auto stored                          = CreateDefaultPipelineDocument().ToJson();
+  stored.at("geometry")["orientation"] = "unknown_turn";
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::invalid_argument);
+  stored.at("geometry")["orientation"] = nullptr;
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+  stored.at("geometry").erase("orientation");
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+  stored["format_version"]             = kCropRotateDocumentFormatVersion;
+  stored.at("geometry")["orientation"] = "rotate_90_cw";
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, EffectiveAspectRevisionRejectsInvalidRatio) {
+  auto  stored              = CreateDefaultPipelineDocument().ToJson();
+  auto& geometry            = stored.at("geometry");
+  geometry["aspect_preset"] = "ratio_16_9";
+  for (const auto& invalid : {nlohmann::json::array({0, 16}), nlohmann::json::array({9, "16"}),
+                              nlohmann::json::array({9})}) {
+    geometry["aspect_ratio"] = invalid;
+    EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+  }
+  geometry.erase("aspect_ratio");
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, OriginalRequiresItsRevisionAndAValidStoredFrame) {
+  const auto defaults       = CreateDefaultPipelineDocument();
+  auto  stored              = defaults.ToJson();
+  stored["format_version"] = kOriginalCropDocumentFormatVersion;
+  stored["geometry"]       = defaults.Geometry().ToJson(true, false);
+  auto& geometry            = stored.at("geometry");
+  geometry["aspect_preset"] = "original";
+  geometry["aspect_ratio"]  = {1.5, 1.0};
+  const auto document       = PipelineDocument::FromJson(stored);
+  EXPECT_EQ(document.ToJson(), stored);
+
+  stored["format_version"] = kEffectiveCropAspectDocumentFormatVersion;
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+  stored["format_version"] = kOriginalCropDocumentFormatVersion;
+  geometry["crop_rect"]    = {0, 0, 0, 1};
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::invalid_argument);
+  geometry.erase("crop_rect");
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::invalid_argument);
+  geometry["crop_rect"]    = {0, 0, 1, 1};
+  geometry["aspect_ratio"] = {1, 0};
+  EXPECT_THROW((void)PipelineDocument::FromJson(stored), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, CheckpointRejectsMismatchedNestedDocumentVersion) {
+  auto stored = nlohmann::json::parse(LoadExpectedBytes("pipeline_checkpoint.json"));
+  stored["pipeline_document_format_version"] = kPipelineDocumentFormatVersion + 1;
+  try {
+    (void)DecodePipelineDocumentCheckpoint(stored);
+    ADD_FAILURE() << "The checkpoint's declared revision disagrees with the document";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string_view{error.what()}.find("Nested pipeline document format_version"),
+              std::string_view::npos);
+  }
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootRejectsOutOfRangeDeclaredDocumentVersion) {
+  auto stored = nlohmann::json::parse(LoadExpectedBytes("pipeline_root.json"));
+  stored["pipeline_document_format_version"] =
+      (std::uint64_t{1} << 32) + kPipelineDocumentFormatVersion;
+  EXPECT_THROW((void)DecodePipelineRootState(stored), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootRejectsElementIdThatWouldTruncateToItsOwner) {
+  auto       stored     = nlohmann::json::parse(LoadExpectedBytes("pipeline_root.json"));
+  const auto element_id = stored.at("element_id").get<std::uint64_t>();
+  ASSERT_EQ(DecodePipelineRootState(stored).element_id, element_id);
+  stored["element_id"]  = (std::uint64_t{1} << 32) + element_id;
+  EXPECT_THROW((void)DecodePipelineRootState(stored), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootAndCheckpointRejectNoncanonicalStoredGeometry) {
+  auto root       = nlohmann::json::parse(LoadExpectedBytes("pipeline_root.json"));
+  auto checkpoint = nlohmann::json::parse(LoadExpectedBytes("pipeline_checkpoint.json"));
+  for (auto* stored : {&root, &checkpoint}) {
+    auto& document_json = stored->at("pipeline_document");
+    ASSERT_EQ(document_json.at("geometry").erase("aspect_preset"), 1u);
+    // A direct read accepts the default, but a persisted record must contain the canonical bytes.
+    const auto document = PipelineDocument::FromJson(document_json);
+    EXPECT_EQ(document.Geometry().AspectPreset(), ImageGeometryModel::kFreeAspectPreset);
+  }
+  EXPECT_THROW((void)DecodePipelineRootState(root), std::runtime_error);
+  EXPECT_THROW((void)DecodePipelineDocumentCheckpoint(checkpoint), std::runtime_error);
+}
+
+TEST(PipelineDocumentCheckpointFormat, RootAndCheckpointPreserveAldrtEditsAndGeometry) {
+  auto document = CreateDefaultPipelineDocument();
+  document.Drt()->Params().ApplyAldrtValue(AldrtField::Contrast, 1.4f);
+  document.Geometry().SetCropRect({0.125f, 0.25f, 0.5f, 0.625f});
+  document.Geometry().SetRotationDegrees(-6.0f);
+
+  constexpr sl_element_id_t kElementId = 9;
+  const auto                root_id    = ComputeRootId(kElementId, document, std::nullopt);
+  const auto stored_root = EncodePipelineRootState(kElementId, document, std::nullopt).dump();
+  const auto root        = DecodePipelineRootState(nlohmann::json::parse(stored_root), root_id);
+  EXPECT_EQ(EncodePipelineRootState(kElementId, root.document, std::nullopt).dump(), stored_root);
+
+  const auto chain = ComputeRootChainHash(root_id);
+  const auto stored_checkpoint =
+      EncodePipelineDocumentCheckpoint(root_id, std::nullopt, chain, document).dump();
+  const auto checkpoint =
+      DecodePipelineDocumentCheckpoint(nlohmann::json::parse(stored_checkpoint));
+  EXPECT_EQ(checkpoint.root_id, root_id);
+  EXPECT_EQ(checkpoint.transaction_chain_hash, chain);
+  EXPECT_EQ(EncodePipelineDocumentCheckpoint(checkpoint.root_id, checkpoint.head_commit_hash,
+                                             checkpoint.transaction_chain_hash, checkpoint.document)
+                .dump(),
+            stored_checkpoint);
+  for (const auto* restored : {&root.document, &checkpoint.document}) {
+    SCOPED_TRACE(restored == &root.document ? "root" : "checkpoint");
+    EXPECT_EQ(restored->FormatVersion(), kPipelineDocumentFormatVersion);
+    EXPECT_EQ(restored->Geometry().ToJson(), document.Geometry().ToJson());
+    EXPECT_EQ(restored->Drt()->Params().Params().method, DrtMethod::Aldrt);
+    EXPECT_EQ(restored->Drt()->Params().Aldrt(), document.Drt()->Params().Aldrt());
+  }
 }
 
 TEST(PipelineDocumentCheckpointFormat, OldRootAndCheckpointFormatVersionsAreRejected) {

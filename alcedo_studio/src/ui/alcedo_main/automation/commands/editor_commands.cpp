@@ -39,8 +39,6 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_editor_commands.hpp"
 #include "ui/alcedo_main/automation/automation_editor_operation.hpp"
-#include "ui/alcedo_main/automation/headless_frame_sink.hpp"
-#include "ui/editor_rhi/editor_viewport_item.hpp"
 
 namespace alcedo::automation {
 namespace {
@@ -184,14 +182,14 @@ auto CurrentModelValue(const QVariantMap& values, std::string_view field) -> nlo
 }
 
 /// The UI value of @p entry in @p values; nothing when the image does not show the field.
-auto CurrentUiValue(const QVariantMap& values, const EditorParameterCatalogEntry& entry)
-    -> std::optional<QJsonValue> {
+auto CurrentUiValue(const QVariantMap& values, const EditorParameterCatalogEntry& entry,
+                    const EditorParameterSource& source = {}) -> std::optional<QJsonValue> {
   const auto model = CurrentModelValue(values, entry.field);
   if (model.is_null()) {
     return std::nullopt;
   }
   std::string error;
-  const auto  ui = EditorParameterCatalog::ToUiValue(entry.field, model, &error);
+  const auto  ui = EditorParameterCatalog::ToUiValue(entry.field, model, &error, source);
   if (!ui.has_value()) {
     return std::nullopt;
   }
@@ -228,15 +226,10 @@ struct PreparedWrite {
 /// Source size of the frame that the editor presented last, like the Geometry panel reads it:
 /// from the bound viewport, otherwise from the headless sink. Zero before the first frame.
 auto PresentedSource(const ui::EditorSessionController& editor) -> EditorParameterSource {
-  Extent2D extent{};
-  if (const auto* item =
-          qobject_cast<const editor_rhi::EditorViewportItem*>(editor.presentation_viewport())) {
-    extent = item->presentedMaskGeometry().full_reference_extent;
-  } else if (const auto* sink =
-                 dynamic_cast<const HeadlessFrameSink*>(editor.presentation_target_frame_sink())) {
-    extent = sink->presented_source_extent();
-  }
-  return EditorParameterSource{extent.width, extent.height};
+  const auto extent   = editor.PresentedSourceExtent();
+  const auto document = editor.pipeline_document();
+  return EditorParameterSource{extent.width, extent.height,
+                               document && document->Geometry().HasManualTransformSettings()};
 }
 
 /// Converts the UI value @p value of @p field to one typed write. Writes the reason to @p error.
@@ -529,11 +522,12 @@ class BatchApply final : public std::enable_shared_from_this<BatchApply> {
 
   void SendDone() {
     const QVariantMap current = CurrentPanelValues(*editor_);
+    const auto        source  = PresentedSource(*editor_);
     QJsonObject       values;
     for (const auto& change : changes_) {
       const QString field = change.toObject().value("field").toString();
       if (const auto* entry = EditorParameterCatalog::Find(field.toStdString())) {
-        if (const auto value = CurrentUiValue(current, *entry)) {
+        if (const auto value = CurrentUiValue(current, *entry, source)) {
           values.insert(field, *value);
         }
       }
@@ -571,7 +565,7 @@ void SendSetResult(const QPointer<AutomationCommandWait>& wait,
                    bool grain_written) {
   const QVariantMap current = CurrentPanelValues(editor);
   const auto*       entry   = EditorParameterCatalog::Find(field.toStdString());
-  const auto        value   = CurrentUiValue(current, *entry);
+  const auto        value   = CurrentUiValue(current, *entry, PresentedSource(editor));
   QJsonObject       values;
   if (value.has_value()) {
     values.insert(Text(entry->field), *value);
@@ -797,6 +791,7 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
       return;
     }
     const QVariantMap current = CurrentPanelValues(*editor);
+    const auto        source  = PresentedSource(*editor);
     QJsonObject       values;
     if (params.contains("fields")) {
       const QJsonArray fields = params.value("fields").toArray();
@@ -810,13 +805,13 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
                   .arg(field));
           return;
         }
-        if (const auto value = CurrentUiValue(current, *entry)) {
+        if (const auto value = CurrentUiValue(current, *entry, source)) {
           values.insert(field, *value);
         }
       }
     } else {
       for (const auto& entry : EditorParameterCatalog::Entries()) {
-        if (const auto value = CurrentUiValue(current, entry)) {
+        if (const auto value = CurrentUiValue(current, entry, source)) {
           values.insert(Text(entry.field), *value);
         }
       }
@@ -901,6 +896,40 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
                  });
                });
   };
+  AutomationCommandSpec swap_aspect;
+  swap_aspect.method      = QStringLiteral("geometry.swap_aspect");
+  swap_aspect.description = QStringLiteral(
+      "Swaps the crop aspect of the open image and waits for the settled edit and rendered frame.");
+  swap_aspect.params_schema = AutomationClosedParamsSchema(QJsonObject{{"note", NoteSchema()}});
+  swap_aspect.result_schema = set.result_schema;
+  swap_aspect.changes_state = true;
+  swap_aspect.handler       = [host](const QJsonObject& params, AutomationReply reply) {
+    auto* editor = OpenEditor(host, reply);
+    if (editor == nullptr) {
+      return;
+    }
+    const auto source = PresentedSource(*editor);
+    if (source.width == 0 || source.height == 0) {
+      SendAutomationOwnerError(reply, AutomationErrorCode::NotReady,
+                               QStringLiteral("Swap Aspect requires source dimensions."));
+      return;
+    }
+    PreparedWrite write{"crop_rotate", EditorSwapCropAspectWrite{{source.width, source.height}},
+                        FieldTarget(*editor, "crop_rotate")};
+    QPointer<AutomationCommandWait> wait = new AutomationCommandWait(std::move(reply), host);
+    ApplyWrite(editor, wait, std::move(write), AgentAttribution(params),
+               [wait, editor](std::optional<OperationFailure> failure) {
+                 if (wait == nullptr) {
+                   return;
+                 }
+                 if (failure) {
+                   SendOperationFailure(wait, editor, *failure);
+                   return;
+                 }
+                 SendSetResult(wait, *editor, QStringLiteral("crop_rotate"), false);
+               });
+  };
+  RegisterOrFail(registry, std::move(swap_aspect), &ok, error);
   RegisterOrFail(registry, std::move(set), &ok, error);
 
   AutomationCommandSpec batch;

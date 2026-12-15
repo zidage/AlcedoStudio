@@ -83,7 +83,7 @@ class EditorParameterCatalogAdapter : public QObject {
   Q_INVOKABLE QVariantMap  uiValue(const QString& field, const QVariant& snapshotEntry) const;
 
   /**
-   * @brief Parameter JSON of one write of object field @p field from the complete panel state.
+   * @brief Parameter JSON from the panel state, or from the changed manual geometry fields.
    *
    * @return The compact JSON for submitPatch, or an empty string when the state is not valid.
    *         The failure detail goes to the warning log; submitPatch rejects the empty string.
@@ -100,12 +100,31 @@ class EditorParameterCatalogAdapter : public QObject {
    *         is not valid.
    */
   Q_INVOKABLE QVariantMap  constrainCrop(const QVariantMap& cropState, const QString& driver,
-                                         int sourceWidth, int sourceHeight) const;
+                                         int sourceWidth, int sourceHeight,
+                                         bool useProjectiveCrop = false) const;
 
-  /// Width / height of the locked crop frame oriented to the source, or undefined when the
-  /// aspect is not locked.
-  Q_INVOKABLE QVariant     cropLockedAspectRatio(const QVariantMap& cropState, int sourceWidth,
-                                                 int sourceHeight) const;
+  /// Map a complete crop value between stored and displayed axes for the given orientation.
+  Q_INVOKABLE QVariantMap  projectCrop(const QVariantMap& cropState, const QString& orientation,
+                                       bool toDisplayed) const;
+
+  /// Constrain a displayed crop in the stored axes, then project the accepted value back.
+  Q_INVOKABLE QVariantMap  constrainDisplayedCrop(const QVariantMap& cropState,
+                                                  const QString& driver, int sourceWidth,
+                                                  int            sourceHeight,
+                                                  const QString& orientation,
+                                                  bool useProjectiveCrop = false) const;
+
+  /// Convert a complete or partial manual transform between stored and displayed axes.
+  Q_INVOKABLE QVariantMap projectTransform(QVariantMap values, const QString& orientation,
+                                          bool toDisplayed) const;
+
+  /// Restore saved crop controls in displayed axes, resolving a legacy ratio when source size is
+  /// known.
+  Q_INVOKABLE QVariantMap  restoreCrop(const QVariantMap& entry, int sourceWidth,
+                                       int sourceHeight) const;
+
+  /// Effective aspect ratio in the given crop axes, or undefined for Free.
+  Q_INVOKABLE QVariant     cropLockedAspectRatio(const QVariantMap& cropState) const;
 };
 
 }  // namespace alcedo::ui

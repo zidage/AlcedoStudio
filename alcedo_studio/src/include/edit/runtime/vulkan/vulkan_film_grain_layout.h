@@ -4,7 +4,7 @@
 #define ALCEDO_VULKAN_FILM_GRAIN_LAYOUT_H
 
 // The 32-bit word positions of the fixed values of the Vulkan film grain (plan #1036, phase VK14):
-// `FilmGrainFieldParams` (film_grain_field.h, 388 bytes), then `FilmGrainPostParams`
+// `FilmGrainFieldParams` (film_grain_field.h, 400 bytes), then `FilmGrainPostParams`
 // (film_grain_post.h, 612 bytes) or `FilmGrainNegativeParams` (film_grain_negative.h, 616 bytes),
 // in one value buffer. The host uploads these structs with no change; each workgroup of a Slang
 // grain kernel copies the words into shared memory and reads each value by its word position (no
@@ -15,16 +15,16 @@
 // The host (C++) and Slang include this file. It has only macros.
 
 // --- FilmGrainFieldParams ---
-#define ALCEDO_VK_FG_RENDER_TO_REFERENCE   0  // 6: m00 m01 tx m10 m11 ty
-#define ALCEDO_VK_FG_SEED                  6  // uint
-#define ALCEDO_VK_FG_AGGREGATE             7  // uint
-#define ALCEDO_VK_FG_INVERSE_AGGREGATE     8
-#define ALCEDO_VK_FG_HALO                  9   // int
-#define ALCEDO_VK_FG_RADIUS                10  // 3 ints
-#define ALCEDO_VK_FG_WEIGHTS               13  // 3 x ALCEDO_VK_FG_TAPS
-#define ALCEDO_VK_FG_INVERSE_WEIGHT_SQUARE 88  // 3
-#define ALCEDO_VK_FG_MIX                   91  // 6: l00 l10 l11 l20 l21 l22
-#define ALCEDO_VK_FG_FIELD_WORDS           97
+#define ALCEDO_VK_FG_RENDER_TO_REFERENCE   0  // 9 row-major homography coefficients
+#define ALCEDO_VK_FG_SEED                  9  // uint
+#define ALCEDO_VK_FG_AGGREGATE             10  // uint
+#define ALCEDO_VK_FG_INVERSE_AGGREGATE     11
+#define ALCEDO_VK_FG_HALO                  12   // int
+#define ALCEDO_VK_FG_RADIUS                13  // 3 ints
+#define ALCEDO_VK_FG_WEIGHTS               16  // 3 x ALCEDO_VK_FG_TAPS
+#define ALCEDO_VK_FG_INVERSE_WEIGHT_SQUARE 91  // 3
+#define ALCEDO_VK_FG_MIX                   94  // 6: l00 l10 l11 l20 l21 l22
+#define ALCEDO_VK_FG_FIELD_WORDS           100
 
 // --- FilmGrainCurve (segment form), from its first word ---
 #define ALCEDO_VK_FG_CURVE_FIRST_SIGMA     0

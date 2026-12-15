@@ -3,33 +3,33 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
-// Geometry panel: crop and rotation of the whole image.
-//
-// The output is the crop frame: an axis-aligned rectangle through which the
-// source is seen rotated about the frame center. No frame corner may leave the
-// source, so the frame shrinks when a rotation needs it
-// (EditorParameterCatalog::ConstrainCrop, the same constraint the overlay and
-// the render apply). The ranges, the aspect presets, and the parameter object
-// come from EditorParameterCatalog.
+// Geometry panel: manual transforms, crop and straightening of the whole image.
+// The catalog supplies the control ranges. The document owner resolves any
+// crop adjustment required by the accepted transform.
 //
 // Edits follow the path every adjustment uses: slider drags submit interactive
 // patches and a settled patch on release; keyboard and field edits submit
 // through the model's debounce; overlay drags submit interactive patches while
 // moving and one settled patch on release. Each settled patch is one history
-// commit. While the panel is open the viewport shows the whole source with the
-// document rotation, locked to fit.
+// commit. While the panel is open the viewport fits the editing image and the
+// overlay shows the final crop and straightening.
 Item {
     id: root
     objectName: "editorAdjustmentPanel_geometry"
 
     property var theme: null
     property var editorSession: null
+    property var editorBehavior: null
     property var interaction: null
     property bool controlsEnabled: true
     property bool panelActive: false
     property bool restoring: false
+    property bool useProjectiveCrop: false
     property bool overlayInputActive: false
     property var aspectEntries: []
+    property string orientation: "identity"
+    property string geometryCommandError: ""
+    property string geometryError: ""
 
     readonly property color colText: theme ? theme.colText : appTheme.textColor
     readonly property color colMuted: theme ? theme.colTextMuted : appTheme.textMutedColor
@@ -42,11 +42,36 @@ Item {
     readonly property int sourceImageWidth: root.interaction ? root.interaction.sourceImageWidth : 0
     readonly property int sourceImageHeight: root.interaction ? root.interaction.sourceImageHeight : 0
     readonly property bool hasSourceSize: root.sourceImageWidth > 0 && root.sourceImageHeight > 0
+    readonly property bool canRunCropCommand: root.canUseGeometry && root.hasSourceSize
+                                              && root.editorSession !== null && !root.inputActive
     readonly property double imageAspect: root.hasSourceSize
                                           ? root.sourceImageWidth / root.sourceImageHeight : 1.0
     readonly property var cropDefaults: parameterCatalog.uiDefault("crop_rotate")
-    readonly property var cropSpecs: root.buildCropSpecs()
+    readonly property var cropSpecs: root.propertySpecs("crop_rotate")
+    readonly property var transformDefaults: parameterCatalog.uiDefault("geometry_transform")
+    readonly property var transformSpecs: root.propertySpecs("geometry_transform")
+    readonly property bool canEditGeometry: root.canUseGeometry && root.hasSourceSize
+                                            && !!root.editorSession && root.editorSession.canEdit
+    readonly property int geometryImageId: root.editorSession
+                                           ? Number(root.editorSession.imageId || 0) : 0
+    readonly property bool transformDragActive: {
+        for (let i = 0; i < transformSliders.count; ++i) {
+            const slider = transformSliders.itemAt(i)
+            if (slider && slider.model.dragActive)
+                return true
+        }
+        return false
+    }
+    readonly property string transformInputError: {
+        for (let i = 0; i < transformSliders.count; ++i) {
+            const slider = transformSliders.itemAt(i)
+            if (slider && !slider.model.valid)
+                return slider.model.errorMessage
+        }
+        return ""
+    }
     readonly property bool inputActive: root.overlayInputActive
+                                      || root.transformDragActive
                                       || cropXModel.dragActive
                                       || cropYModel.dragActive
                                       || cropWidthModel.dragActive
@@ -54,26 +79,81 @@ Item {
                                       || rotationModel.dragActive
                                       || aspectWidthModel.dragActive
                                       || aspectHeightModel.dragActive
+    readonly property bool transformInputActive: {
+        for (let i = 0; i < transformSliders.count; ++i) {
+            const slider = transformSliders.itemAt(i)
+            if (slider && slider.inputActive)
+                return true
+        }
+        return false
+    }
+    readonly property bool guideInputActive: root.panelActive && root.controlsEnabled
+        && (root.transformInputActive || cropXSlider.inputActive || cropYSlider.inputActive || cropWidthSlider.inputActive
+            || cropHeightSlider.inputActive || rotationSlider.inputActive
+            || aspectWidthSlider.inputActive || aspectHeightSlider.inputActive)
 
     EditorParameterCatalog {
         id: parameterCatalog
         objectName: "geometryParameterCatalog"
     }
 
-    /// Catalog property specs of the crop field by name: ui_min, ui_max, ui_step, ui_decimals.
-    function buildCropSpecs() {
+    /// Read the named property specs for a catalog object field.
+    function propertySpecs(field) {
         var result = {}
-        const properties = parameterCatalog.entry("crop_rotate").properties || []
+        const properties = parameterCatalog.entry(field).properties || []
         for (var i = 0; i < properties.length; ++i)
             result[String(properties[i].name)] = properties[i]
         return result
     }
 
+    /// Close any keyboard edit from a different slider before submitting a new action.
+    function prepareGeometryEdit(except) {
+        const cropModels = [cropXModel, cropYModel, cropWidthModel, cropHeightModel,
+                            rotationModel, aspectWidthModel, aspectHeightModel]
+        for (const model of cropModels) {
+            if (model !== except)
+                model.commitImmediately()
+        }
+        for (let i = 0; i < transformSliders.count; ++i) {
+            const slider = transformSliders.itemAt(i)
+            if (slider && slider.model !== except)
+                slider.model.commitImmediately()
+        }
+        root.geometryError = ""
+    }
+
+    /// Build a write for the one changed transform field through the catalog.
+    function transformParams(key, value) {
+        const change = {}
+        change[key] = value
+        const stored = parameterCatalog.projectTransform(change, root.orientation, false)
+        return parameterCatalog.modelParamsJson("geometry_transform", stored)
+    }
+
+    /// Restore the projected values without submitting a change.
+    function loadTransformSnapshot(snapshot) {
+        const entry = snapshot ? snapshot["geometry_transform"] : undefined
+        const values = entry
+                       ? parameterCatalog.projectTransform(
+                           parameterCatalog.uiValue("geometry_transform", entry),
+                           root.orientation, true)
+                       : root.transformDefaults
+        for (let i = 0; i < transformSliders.count; ++i) {
+            const slider = transformSliders.itemAt(i)
+            if (slider && !slider.model.hasPendingSettled())
+                slider.model.value = values[slider.transformKey]
+        }
+        constrainCrop.checked = values.constrain_crop
+    }
+
     function buildAspectEntries() {
         var result = []
         const presets = parameterCatalog.options("crop_rotate", "aspect_preset")
-        for (var i = 0; i < presets.length; ++i)
-            result.push({ value: String(presets[i].value), label: qsTr(String(presets[i].label)) })
+        for (var i = 0; i < presets.length; ++i) {
+            const preset = presets[i]
+            const label = preset.value === "original" ? qsTr("Original") : qsTr(String(preset.label))
+            result.push({ value: String(preset.value), label: label })
+        }
         return result
     }
 
@@ -99,16 +179,9 @@ Item {
         }
     }
 
-    /// Crop width / height in source pixels for a locked aspect, oriented to
-    /// the source (16:9 becomes 9:16 for a portrait photograph). Undefined when
-    /// the aspect is not locked.
-    function lockedAspectRatio() {
-        return parameterCatalog.cropLockedAspectRatio(root.cropState(), root.sourceImageWidth,
-                                                      root.sourceImageHeight)
-    }
-
-    function rectFromModels() {
-        return Qt.rect(cropXModel.value, cropYModel.value, cropWidthModel.value, cropHeightModel.value)
+    /// Document edits and the pointer overlay use pre-orientation source coordinates.
+    function storedCropState() {
+        return parameterCatalog.projectCrop(root.cropState(), root.orientation, false)
     }
 
     function setRectModels(rect) {
@@ -126,6 +199,7 @@ Item {
         const wasRestoring = root.restoring
         root.restoring = true
         root.setRectModels(Qt.rect(state.x, state.y, state.width, state.height))
+        rotationModel.restoreValue(Number(state.angle_degrees))
         aspectWidthModel.value = Number(state.aspect_width)
         aspectHeightModel.value = Number(state.aspect_height)
         const presetIndex = root.indexOfAspect(state.aspect_preset)
@@ -137,11 +211,14 @@ Item {
     function syncOverlay() {
         if (!root.interaction)
             return
-        const ratio = root.lockedAspectRatio()
+        const state = root.storedCropState()
+        const ratio = parameterCatalog.cropLockedAspectRatio(state)
         const locked = ratio !== undefined
         root.interaction.setCropAspectLock(locked, locked ? ratio : 1.0)
-        root.interaction.setCropRotationDegrees(rotationModel.value)
-        root.interaction.setCropRectNormalized(root.rectFromModels())
+        if (state.x !== undefined) {
+            root.interaction.setCropRotationDegrees(state.angle_degrees)
+            root.interaction.setCropRectNormalized(Qt.rect(state.x, state.y, state.width, state.height))
+        }
     }
 
     /// Apply the catalog crop constraint after the change @p driver (position,
@@ -149,9 +226,10 @@ Item {
     /// result on the overlay. A fixed preset sets the aspect size to its ratio;
     /// an aspect size edit selects the custom preset.
     function applyConstraints(driver) {
-        const state = parameterCatalog.constrainCrop(root.cropState(), driver,
-                                                     root.sourceImageWidth,
-                                                     root.sourceImageHeight)
+        const state = parameterCatalog.constrainDisplayedCrop(root.cropState(), driver,
+                                                              root.sourceImageWidth,
+                                                              root.sourceImageHeight,
+                                                              root.orientation, root.useProjectiveCrop)
         if (state.x !== undefined)
             root.setStateModels(state)
         root.wireEnabled()
@@ -159,7 +237,7 @@ Item {
     }
 
     function buildCropParams() {
-        return parameterCatalog.modelParamsJson("crop_rotate", root.cropState())
+        return parameterCatalog.modelParamsJson("crop_rotate", root.storedCropState())
     }
 
     /// paramsBuilder for the models: constrain, then send the whole geometry.
@@ -181,6 +259,7 @@ Item {
     }
 
     function resetModelsToDefaults() {
+        root.orientation = "identity"
         root.restoring = true
         cropXModel.value = cropXModel.defaultValue
         cropYModel.value = cropYModel.defaultValue
@@ -193,35 +272,42 @@ Item {
         root.restoring = false
     }
 
-    /// Reset button: one settled edit back to a full-frame, unrotated, free crop.
+    /// The document owner applies the named operation against the current image.
+    function runCropCommand(command) {
+        if (root.canRunCropCommand)
+            root.geometryCommandError = root.editorSession.submitGeometryCommand(command)
+    }
+
+    function swapCropAspect() {
+        root.runCropCommand("geometry.swap_aspect")
+    }
+
+    /// Submit one scoped reset and wait for the owner's accepted projection.
+    function resetSection(scope) {
+        if (!root.canEditGeometry)
+            return
+        root.prepareGeometryEdit(null)
+        root.editorSession.submitPatch("geometry_transform", JSON.stringify({reset: scope}), true)
+    }
+
     function resetGeometry() {
-        root.resetModelsToDefaults()
-        root.wireEnabled()
-        root.syncOverlay()
-        root.submitGeometry(true)
+        root.resetSection("crop_and_rotate")
     }
 
     function loadCropSnapshot(snapshot) {
         const raw = snapshot ? snapshot["crop_rotate"] : undefined
         const entry = raw && raw["crop_rotate"] !== undefined ? raw["crop_rotate"] : raw
+        root.useProjectiveCrop = entry ? entry["use_projective_crop"] === true : false
+        root.orientation = entry ? (entry["orientation"] ?? "identity") : "identity"
         if (!entry) {
             root.resetModelsToDefaults()
             return
         }
-        const rect = entry["crop_rect"] || {}
-        const aspect = entry["aspect_ratio"] || {}
-        root.restoring = true
-        cropXModel.value = Number(rect["x"] !== undefined ? rect["x"] : 0.0)
-        cropYModel.value = Number(rect["y"] !== undefined ? rect["y"] : 0.0)
-        cropWidthModel.value = Number(rect["w"] !== undefined ? rect["w"] : 1.0)
-        cropHeightModel.value = Number(rect["h"] !== undefined ? rect["h"] : 1.0)
-        rotationModel.value = Number(entry["angle_degrees"] !== undefined ? entry["angle_degrees"] : 0.0)
-        aspectWidthModel.value = Number(aspect["width"] !== undefined ? aspect["width"] : 1.0)
-        aspectHeightModel.value = Number(aspect["height"] !== undefined ? aspect["height"] : 1.0)
-        const presetIndex = root.indexOfAspect(entry["aspect_ratio_preset"] !== undefined
-                                               ? entry["aspect_ratio_preset"] : "free")
-        aspectModel.currentIndex = presetIndex >= 0 ? presetIndex : aspectModel.defaultIndex
-        root.restoring = false
+        const state = parameterCatalog.restoreCrop(entry, root.sourceImageWidth,
+                                                  root.sourceImageHeight)
+        if (state.x !== undefined) {
+            root.setStateModels(state)
+        }
     }
 
     function loadFromSnapshot(snapshot) {
@@ -235,6 +321,7 @@ Item {
             aspectModel.entries = root.aspectEntries
         }
         root.loadCropSnapshot(snapshot)
+        root.loadTransformSnapshot(snapshot)
         root.wireEnabled()
         if (root.panelActive)
             root.syncOverlay()
@@ -257,7 +344,7 @@ Item {
     }
 
     function wireEnabled() {
-        const enabled = root.controlsEnabled
+        const enabled = root.canEditGeometry
         cropXModel.enabled = enabled
         cropYModel.enabled = enabled
         cropWidthModel.enabled = enabled
@@ -282,8 +369,29 @@ Item {
             root.leaveGeometryTool()
     }
     onInteractionChanged: root.enterGeometryTool()
+    onSourceImageWidthChanged: {
+        if (root.editorSession)
+            root.loadFromSnapshot(root.editorSession.adjustmentSnapshot)
+    }
+    onSourceImageHeightChanged: {
+        if (root.editorSession)
+            root.loadFromSnapshot(root.editorSession.adjustmentSnapshot)
+    }
+    onCanEditGeometryChanged: root.wireEnabled()
+    onGeometryImageIdChanged: root.geometryError = ""
     onEditorSessionChanged: {
+        root.geometryError = ""
+        root.geometryCommandError = ""
         root.loadFromSnapshot(root.editorSession ? root.editorSession.adjustmentSnapshot : null)
+    }
+
+    Connections {
+        target: root.editorSession
+        ignoreUnknownSignals: true
+        function onGeometryAdjustmentRejected(message) {
+            root.geometryError = message
+            root.loadFromSnapshot(root.editorSession.adjustmentSnapshot)
+        }
     }
 
     EditorAdjustmentValueModel {
@@ -396,19 +504,21 @@ Item {
         ignoreUnknownSignals: true
         // Overlay drag: interactive patches while moving, one settled patch on release.
         function onCropFrameEdited(rect, degrees, isFinal) {
-            if (!root.panelActive || root.restoring)
+            if (!root.panelActive || root.restoring || !root.canEditGeometry)
                 return
+            if (!root.overlayInputActive)
+                root.prepareGeometryEdit(null)
             root.overlayInputActive = !isFinal
-            root.setRectModels(rect)
-            const wasRestoring = root.restoring
-            root.restoring = true
-            rotationModel.value = Number(degrees)
-            root.restoring = wasRestoring
+            const state = root.storedCropState()
+            state.x = rect.x
+            state.y = rect.y
+            state.width = rect.width
+            state.height = rect.height
+            state.angle_degrees = Number(degrees)
+            root.setStateModels(parameterCatalog.projectCrop(state, root.orientation, true))
             root.submitGeometry(isFinal)
         }
         function onImageGeometryChanged() {
-            // The source size arrived with a presented frame; redraw the frame
-            // and its aspect lock against it.
             if (root.panelActive)
                 root.syncOverlay()
         }
@@ -459,12 +569,24 @@ Item {
             width: root.width
             spacing: appTheme.spaceSm
 
-            Label {
+            RowLayout {
                 Layout.fillWidth: true
-                text: qsTr("Geometry")
-                color: root.colText
-                font.pixelSize: appTheme.fontSizeTitle
-                font.weight: appTheme.fontWeightHeading
+                spacing: appTheme.spaceSm
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Geometry")
+                    color: root.colText
+                    font.pixelSize: appTheme.fontSizeTitle
+                    font.weight: appTheme.fontWeightHeading
+                }
+                IconActionButton {
+                    objectName: "geometryResetAllButton"
+                    compact: true
+                    enabled: root.canEditGeometry
+                    iconSrc: "qrc:/panel_icons/reset.svg"
+                    actionName: qsTr("Reset All Geometry")
+                    onClicked: root.resetSection("all")
+                }
             }
 
             Label {
@@ -489,13 +611,19 @@ Item {
                 wrapMode: Text.Wrap
             }
 
+            AlertBadge {
+                objectName: "geometryError"
+                text: root.geometryError || root.transformInputError
+                    || (root.editorSession ? (root.editorSession.lastError || "") : "")
+            }
+
             CollapsibleSection {
                 id: cropSection
                 objectName: "editorAdjustmentGroupShell_geometry_crop"
                 Layout.fillWidth: true
                 title: qsTr("Crop and Rotate")
                 expanded: true
-                controlsEnabled: root.controlsEnabled
+                controlsEnabled: root.canEditGeometry
                 surfaceColor: root.colCardSurface
                 disabledSurfaceColor: root.colCardSurface
                 borderColor: root.colCardBorder
@@ -503,76 +631,253 @@ Item {
                 mutedColor: root.colMuted
                 hoverColor: root.colHover
                 accentColor: root.colAccent
-                bodyContentHeight: cropControls.implicitHeight + appTheme.spaceSm
+                bodyContentHeight: cropControls.implicitHeight
+                headerActions: Component {
+                    IconActionButton {
+                        objectName: "geometryResetButton"
+                        compact: true
+                        enabled: root.canEditGeometry
+                        iconSrc: "qrc:/panel_icons/reset.svg"
+                        actionName: qsTr("Reset crop and rotation")
+                        onClicked: root.resetGeometry()
+                    }
+                }
 
                 ColumnLayout {
                     id: cropControls
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: appTheme.spaceXs
                     spacing: appTheme.spaceSm
 
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: appTheme.spaceXs
+
+                        IconActionButton {
+                            objectName: "geometryRotateLeftButton"
+                            compact: true
+                            enabled: root.canRunCropCommand
+                            iconSrc: "qrc:/panel_icons/rotate-left.svg"
+                            actionName: qsTr("Rotate Left")
+                            toolTipText: qsTr("Rotate 90° left")
+                            onClicked: root.runCropCommand("geometry.rotate_left")
+                        }
+                        IconActionButton {
+                            objectName: "geometryRotateRightButton"
+                            compact: true
+                            enabled: root.canRunCropCommand
+                            iconSrc: "qrc:/panel_icons/rotate-right.svg"
+                            actionName: qsTr("Rotate Right")
+                            toolTipText: qsTr("Rotate 90° right")
+                            onClicked: root.runCropCommand("geometry.rotate_right")
+                        }
+                        IconActionButton {
+                            objectName: "geometryFlipHorizontalButton"
+                            compact: true
+                            enabled: root.canRunCropCommand
+                            iconSrc: "qrc:/panel_icons/flip-horizontal.svg"
+                            actionName: qsTr("Flip Horizontal")
+                            onClicked: root.runCropCommand("geometry.flip_horizontal")
+                        }
+                        IconActionButton {
+                            objectName: "geometryFlipVerticalButton"
+                            compact: true
+                            enabled: root.canRunCropCommand
+                            iconSrc: "qrc:/panel_icons/flip-vertical.svg"
+                            actionName: qsTr("Flip Vertical")
+                            onClicked: root.runCropCommand("geometry.flip_vertical")
+                        }
+                        IconActionButton {
+                            objectName: "geometrySwapAspectButton"
+                            compact: true
+                            enabled: root.canRunCropCommand
+                            iconSrc: "qrc:/panel_icons/swap-aspect.svg"
+                            actionName: qsTr("Swap Aspect")
+                            toolTipText: qsTr("Swap crop width and height")
+                            onClicked: root.swapCropAspect()
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: root.geometryCommandError
+                              || (root.editorSession ? (root.editorSession.lastError ?? "") : "")
+                        color: appTheme.dangerColor
+                        font.pixelSize: appTheme.fontSizeCaption
+                        wrapMode: Text.Wrap
+                    }
                     AdjustmentCombo {
                         objectName: "geometryAspectCombo"
+                        controlObjectName: "geometryAspectControl"
                         Layout.fillWidth: true
+                        fitPopupToWindow: true
                         model: aspectModel
+                        infoText: qsTr("Set the shape of the output frame.")
+                        handleActivation: function(index) {
+                            if (aspectModel.entries[index].value !== "original")
+                                return false
+                            root.runCropCommand("geometry.reset_original_crop")
+                            return true
+                        }
+                    }
+                    ThemeCheckBox {
+                        objectName: "geometryLockAspectCheckBox"
+                        text: qsTr("Lock aspect ratio")
+                        checked: aspectModel.currentValue !== "free"
+                        enabled: root.canRunCropCommand
+                        onToggled: function(locked) {
+                            root.runCropCommand(locked ? "geometry.lock_aspect"
+                                                       : "geometry.unlock_aspect")
+                        }
                     }
                     AdjustmentSlider {
+                        id: aspectWidthSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryAspectWidthSlider"
                         Layout.fillWidth: true
                         visible: aspectModel.currentValue === "custom"
                         model: aspectWidthModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: aspectHeightSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryAspectHeightSlider"
                         Layout.fillWidth: true
                         visible: aspectModel.currentValue === "custom"
                         model: aspectHeightModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: cropXSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryCropXSlider"
                         Layout.fillWidth: true
                         model: cropXModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: cropYSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryCropYSlider"
                         Layout.fillWidth: true
                         model: cropYModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: cropWidthSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryCropWidthSlider"
                         Layout.fillWidth: true
                         model: cropWidthModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: cropHeightSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryCropHeightSlider"
                         Layout.fillWidth: true
                         model: cropHeightModel
-                        flickable: scroller
                     }
                     AdjustmentSlider {
+                        id: rotationSlider
+                        flickable: scroller
+                        onEditStarting: function (model) { root.prepareGeometryEdit(model) }
                         objectName: "geometryRotationSlider"
                         Layout.fillWidth: true
                         model: rotationModel
-                        flickable: scroller
                     }
-                    RowLayout {
+                    EditorCropGuideControls {
                         Layout.fillWidth: true
-                        spacing: appTheme.spaceSm
-                        Item { Layout.fillWidth: true }
-                        IconActionButton {
-                            objectName: "geometryResetButton"
-                            compact: true
-                            enabled: root.canUseGeometry
-                            iconSrc: "qrc:/panel_icons/reset.svg"
-                            actionName: qsTr("Reset crop and rotation")
-                            onClicked: root.resetGeometry()
+                        preferences: root.editorBehavior
+                    }
+                }
+            }
+
+            CollapsibleSection {
+                objectName: "editorAdjustmentGroupShell_geometry_transform"
+                title: qsTr("Transform")
+                controlsEnabled: root.canEditGeometry
+                bodyContentHeight: transformControls.implicitHeight
+                headerActions: Component {
+                    IconActionButton {
+                        objectName: "geometryResetTransformButton"
+                        compact: true
+                        enabled: root.canEditGeometry
+                        iconSrc: "qrc:/panel_icons/reset.svg"
+                        actionName: qsTr("Reset Transform")
+                        onClicked: root.resetSection("transform")
+                    }
+                }
+
+                ColumnLayout {
+                    id: transformControls
+                    width: parent.width
+                    spacing: appTheme.spaceSm
+
+                    Repeater {
+                        id: transformSliders
+                        model: [
+                            { key: "vertical", title: qsTr("Vertical"),
+                                hint: qsTr("Tilt around the horizontal center line. Positive values bring the bottom closer.") },
+                            { key: "horizontal", title: qsTr("Horizontal"),
+                                hint: qsTr("Tilt around the vertical center line. Positive values bring the right side closer.") },
+                            { key: "aspect", title: qsTr("Aspect"),
+                                hint: qsTr("Stretch image content. Crop Aspect Ratio sets the frame shape.") },
+                            { key: "scale", title: qsTr("Scale"),
+                                hint: qsTr("Scale the image about its center independently of viewport zoom.") },
+                            { key: "offset_x", title: qsTr("X Offset"),
+                                hint: qsTr("Move image content horizontally. Crop X moves the crop frame.") },
+                            { key: "offset_y", title: qsTr("Y Offset"),
+                                hint: qsTr("Move image content vertically. Crop Y moves the crop frame.") }
+                        ]
+
+                        delegate: AdjustmentSlider {
+                            id: transformSlider
+                            required property var modelData
+                            readonly property string transformKey: modelData.key
+                            readonly property var spec: root.transformSpecs[transformKey]
+                            objectName: "geometryTransformSlider_" + transformKey
+                            partName: objectName
+                            flickable: scroller
+                            infoText: modelData.hint
+                            onEditStarting: function (model) { root.prepareGeometryEdit(model) }
+                            model: EditorAdjustmentValueModel {
+                                fieldKey: "geometry_transform"
+                                label: transformSlider.modelData.title
+                                minimum: transformSlider.spec.ui_min
+                                maximum: transformSlider.spec.ui_max
+                                railMinimum: minimum
+                                railMaximum: maximum
+                                step: transformSlider.spec.ui_step
+                                precision: transformSlider.spec.ui_decimals
+                                defaultValue: root.transformDefaults[transformSlider.transformKey]
+                                suffix: transformSlider.transformKey === "scale" ? "%" : ""
+                                enabled: root.canEditGeometry
+                                submitter: root.editorSession
+                                paramsBuilder: function (value) {
+                                    return root.transformParams(transformSlider.transformKey, value)
+                                }
+                            }
+                        }
+                    }
+
+                    ThemeCheckBox {
+                        id: constrainCrop
+                        objectName: "geometryConstrainCrop"
+                        text: qsTr("Constrain Crop")
+                        enabled: root.canEditGeometry
+                        Accessible.description: qsTr("Keep the crop inside the transformed image.")
+                        ToolTip.visible: constrainHover.hovered
+                        ToolTip.text: Accessible.description
+                        HoverHandler { id: constrainHover }
+                        onToggled: function (checked) {
+                            root.prepareGeometryEdit(null)
+                            root.editorSession.submitPatch("geometry_transform",
+                                                          root.transformParams("constrain_crop", checked),
+                                                          true)
                         }
                     }
                 }
@@ -588,6 +893,7 @@ Item {
         root.aspectEntries = root.buildAspectEntries()
         aspectModel.entries = root.aspectEntries
         root.resetModelsToDefaults()
+        root.loadTransformSnapshot(null)
         root.wireEnabled()
         root.loadFromSnapshot(root.editorSession ? root.editorSession.adjustmentSnapshot : null)
         root.enterGeometryTool()

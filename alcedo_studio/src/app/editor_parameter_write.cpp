@@ -13,6 +13,7 @@
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_adjustment_types.hpp"
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_crop_aspect.hpp"
 #include "app/editor_detail_fields.hpp"
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/develop_node_model.hpp"
@@ -262,7 +263,9 @@ void ApplyDrtPostWrite(IOperatorModel& model, std::string_view field,
 }  // namespace
 
 auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameterTarget& target,
-                               const EditorParameterWrite& write, std::string* error) -> bool {
+                               const EditorParameterWrite& write, std::string* error,
+                               Extent2D                      source_extent,
+                               std::optional<NormalizedRect> requested_transform_crop) -> bool {
   const auto target_error = DescribeEditorParameterTargetError(target, target.field_key);
   if (!target_error.empty()) {
     return SetError(error, target_error);
@@ -283,7 +286,52 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
         return true;
       }
       case EditorParameterOwnerKind::Document: {
-        document.Geometry().ApplyUpdate(RequireWrite<ImageGeometryUpdate>(write, target.field_key));
+        auto& geometry = document.Geometry();
+        if (target.field_key == "geometry_transform") {
+          if (const auto* reset = std::get_if<GeometryResetScope>(&write)) {
+            geometry.Reset(*reset, source_extent);
+            return true;
+          }
+        }
+        if (const auto* turn = std::get_if<EditorRotateImageWrite>(&write)) {
+          geometry.RotateImageQuarterTurn(turn->direction, turn->source);
+        } else if (const auto* flip = std::get_if<EditorFlipImageWrite>(&write)) {
+          geometry.FlipImage(flip->axis, flip->source);
+        } else if (const auto* swap = std::get_if<EditorSwapCropAspectWrite>(&write)) {
+          if (auto update = SwapCropAspect(geometry, swap->source,
+                                                                   document.FormatVersion())) {
+            document.ApplyGeometryUpdate(std::move(*update), swap->source);
+          }
+        } else if (const auto* lock = std::get_if<EditorSetCropAspectLockWrite>(&write)) {
+          if (auto update = SetCropAspectLocked(geometry, lock->source,
+                                                                        lock->locked)) {
+            document.ApplyGeometryUpdate(std::move(*update), lock->source);
+          }
+        } else if (const auto* original = std::get_if<EditorResetOriginalCropWrite>(&write)) {
+          // The projective owner fits the requested full frame to transformed coverage.
+          const auto rotation = geometry.HasManualTransformSettings() ? 0.0f
+                                                                       : geometry.RotationDegrees();
+          document.ApplyGeometryUpdate(ResetOriginalCrop(rotation, original->source),
+                                       original->source);
+        } else if (std::holds_alternative<EditorResetCropRotateWrite>(write)) {
+          geometry.ResetCropRotate();
+        } else {
+          const auto& update = RequireWrite<ImageGeometryUpdate>(write, target.field_key);
+          if (target.field_key == "crop_rotate") {
+            if (update.horizontal || update.vertical || update.aspect || update.scale ||
+                update.offset_x || update.offset_y || update.constrain_crop) {
+              return SetError(error, "Manual transform fields require geometry_transform");
+            }
+          } else if (target.field_key == "geometry_transform") {
+            if (update.crop_rect || update.rotation_degrees || update.aspect_preset ||
+                update.aspect_ratio || update.orientation) {
+              return SetError(error, "Crop and straightening fields require crop_rotate");
+            }
+          } else {
+            return SetError(error, "Unsupported document geometry field: " + target.field_key);
+          }
+          document.ApplyGeometryUpdate(update, source_extent, requested_transform_crop);
+        }
         return true;
       }
       case EditorParameterOwnerKind::Develop: {

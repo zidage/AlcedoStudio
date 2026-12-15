@@ -11,9 +11,7 @@ namespace alcedo {
 /**
  * @brief Published format identities for pipeline-document history.
  *
- * One incompatible project release. Loaders accept only these values. Older
- * project, document, history, root, checkpoint, WAL, and transfer identities
- * are rejected without conversion.
+ * Loaders accept the ranges specified below for each serialized artifact.
  *
  * Project metadata 0.10.0 stores no DNG color profile tables: the Image metadata
  * and the Develop JSON keep only a profile fingerprint, and the pipeline service
@@ -37,15 +35,19 @@ namespace alcedo {
  * library root, to share a name. An older build indexes each file by name and rejects 0.15.0
  * before loading duplicate names.
  *
- * Project metadata 0.16.0 combines both changes. Supported projects without stack tables gain
- * empty tables on open, and the next save writes 0.16.0. Builds through 0.15.0 reject it before
- * writing project data. Image-edit identities stay unchanged.
+ * Project metadata 0.16.0 combines both library changes. Supported projects without stack tables
+ * gain empty tables on open. Builds through 0.15.0 reject it before writing project data.
+ * Project metadata 0.16.0 and document revision 8 also add whole-image orientation.
+ * Project metadata 0.17.0 and document revision 9 store the effective fixed crop ratio.
+ * Project metadata 0.18.0 and document revision 10 add the Original crop preset.
+ * Project metadata 0.19.0 and document revision 11 add manual transforms and the crop constraint.
+ * Prior document revisions retain their original serialized bytes.
  *
  * | Identity | Constant | Value |
  * | --- | --- | --- |
- * | Project metadata | @ref kProjectFileVersion | 0.16.0 |
+ * | Project metadata | @ref kProjectFileVersion | 0.19.0 |
  * | Packed project header | @ref kPackedProjectFormatVersion | 7 |
- * | Pipeline document JSON | @ref kPipelineDocumentFormatVersion | 7 |
+ * | Pipeline document JSON | @ref kPipelineDocumentFormatVersion | 11 |
  * | Image edit schema | @ref kImageEditSchemaVersion | 5 |
  * | Commit hash input | @ref kCommitFormatVersion | 5 |
  * | Chain-fold hash input | @ref kChainFormatVersion | 5 |
@@ -57,7 +59,7 @@ namespace alcedo {
  */
 
 /// Project metadata version written by SaveProject and required on open.
-inline constexpr std::string_view kProjectFileVersion = "0.16.0";
+inline constexpr std::string_view kProjectFileVersion = "0.19.0";
 /// Inclusive lower bound of accepted project metadata: 0.10.0 opens and gains the mark columns
 /// the mounted folder records, and stack tables.
 inline constexpr std::string_view kMinSupportedProjectFileVersion = "0.10.0";
@@ -66,8 +68,31 @@ inline constexpr std::string_view kMaxSupportedProjectFileVersion = kProjectFile
 /// Packed `.alcd` header version. Independent of the metadata string.
 inline constexpr std::uint32_t kPackedProjectFormatVersion = 7;
 
-/// `PipelineDocument` JSON `format_version`.
-inline constexpr std::uint32_t kPipelineDocumentFormatVersion = 7;
+/// Document revision with the crop rectangle, straightening angle, and aspect preference.
+inline constexpr std::uint32_t    kCropRotateDocumentFormatVersion = 7;
+
+/// Document revision that stores the exact displayed orientation.
+inline constexpr std::uint32_t    kOrientationDocumentFormatVersion = 8;
+
+/// Document revision that stores the effective ratio for a fixed crop preset.
+inline constexpr std::uint32_t    kEffectiveCropAspectDocumentFormatVersion = 9;
+
+/// Document revision that stores the source-dependent Original crop preset.
+inline constexpr std::uint32_t    kOriginalCropDocumentFormatVersion        = 10;
+
+/// `PipelineDocument` JSON `format_version` for newly created documents.
+inline constexpr std::uint32_t kManualTransformDocumentFormatVersion = 11;
+inline constexpr std::uint32_t kPipelineDocumentFormatVersion = kManualTransformDocumentFormatVersion;
+
+/// True if the document reader supports the stored revision. Compare before narrowing from JSON.
+[[nodiscard]] constexpr auto      IsSupportedPipelineDocumentFormatVersion(std::uint64_t version)
+    -> bool {
+  return version == kCropRotateDocumentFormatVersion ||
+         version == kOrientationDocumentFormatVersion ||
+         version == kEffectiveCropAspectDocumentFormatVersion ||
+         version == kOriginalCropDocumentFormatVersion ||
+         version == kManualTransformDocumentFormatVersion;
+}
 
 /// Per-image history schema stored on `ImageEditState.project_schema_version`.
 inline constexpr std::uint32_t kImageEditSchemaVersion = 5;

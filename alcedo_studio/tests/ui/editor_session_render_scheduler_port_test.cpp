@@ -20,6 +20,7 @@
 #include <mutex>
 #include <opencv2/core.hpp>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -27,6 +28,7 @@
 
 #include "../support/default_document_with_method.hpp"
 #include "../support/editor_lease_test_support.hpp"
+#include "../support/test_temp_directory.hpp"
 #include "app/editor_comparison_inputs.hpp"
 #include "app/editor_comparison_types.hpp"
 #include "app/editor_image_render_port.hpp"
@@ -56,15 +58,21 @@
 #include "edit/runtime/mask_coverage_selection.hpp"
 #include "edit/runtime/pipeline_apply_request.hpp"
 #include "edit/runtime/rendered_pipeline_image.hpp"
+#include "edit/runtime/renderer.hpp"
+#ifdef HAVE_VULKAN
+#include "edit/runtime/vulkan/vulkan_backend.hpp"
+#endif
 #include "image/dng_color_profile_import.hpp"
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 #include "image/metadata_extractor.hpp"
+#include "image/raster_color_description.hpp"
 #include "renderer/pipeline_scheduler.hpp"
 #include "renderer/pipeline_task.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_mask_asset_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "ui/alcedo_main/album_backend/presentation_registry.hpp"
+#include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
 namespace alcedo::ui {
@@ -1071,11 +1079,11 @@ TEST(EditorSessionRenderSchedulerPortTest, ShutdownCancelsAndWaitsForTheInFlight
 }
 
 TEST(EditorSessionRenderSchedulerPortTest,
-     GeometryOverlayIntentSetsRotatedUncroppedSourceOnlyForEditorRequests) {
+     GeometryOverlayIntentSetsGeometryEditingSourceOnlyForEditorRequests) {
   auto overlay                         = MakeRequest(91, 5);
   overlay.intent.geometry_overlay_only = true;
   const auto overlay_desc              = MakeEditorRenderDesc(overlay);
-  EXPECT_EQ(overlay_desc.document_geometry_, alcedo::DocumentGeometryUse::RotatedUncroppedSource);
+  EXPECT_EQ(overlay_desc.document_geometry_, alcedo::DocumentGeometryUse::GeometryEditingSource);
   EXPECT_EQ(overlay_desc.frame_metadata_.presentation_request_id, 91u);
 
   const auto closed_desc = MakeEditorRenderDesc(MakeRequest(92, 5));
@@ -1087,7 +1095,7 @@ TEST(EditorSessionRenderSchedulerPortTest,
       std::make_shared<alcedo::PipelineExecutor>(alcedo::ExecutorRole::Interactive);
   editor_task.options_.render_desc_ = overlay_desc;
   EXPECT_EQ(editor_task.MakeApplyRequest().geometry.document_geometry,
-            alcedo::DocumentGeometryUse::RotatedUncroppedSource);
+            alcedo::DocumentGeometryUse::GeometryEditingSource);
 
   // Thumbnail and export descriptions are built by their services from a default RenderDesc.
   for (const auto type : {alcedo::RenderType::THUMBNAIL, alcedo::RenderType::FULL_RES_EXPORT}) {
@@ -1097,6 +1105,94 @@ TEST(EditorSessionRenderSchedulerPortTest,
     EXPECT_EQ(task.MakeApplyRequest().geometry.document_geometry,
               alcedo::DocumentGeometryUse::ApplyCropAndRotation);
   }
+}
+
+TEST(EditorSessionRenderSchedulerPortTest, GeometryPresentationResumesAfterLastGpuReleaseHolder) {
+#ifdef HAVE_VULKAN
+  try {
+    (void)alcedo::ResolveAcceleratorBackend(alcedo::AcceleratorBackendPreference::Vulkan);
+  } catch (const std::exception& ex) {
+    GTEST_SKIP() << "No Vulkan device available: " << ex.what();
+  }
+  const auto png = std::filesystem::path(TEST_IMG_PATH).parent_path() / "raster" / "srgb_chunk.png";
+  std::ifstream stream(png, std::ios::binary);
+  ASSERT_TRUE(stream.is_open());
+  std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(stream),
+                                  std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  const auto source_color =
+      alcedo::ResolveRasterColorDescription(std::as_bytes(std::span(bytes)),
+                                            alcedo::RasterFileKind::Png);
+
+  alcedo::test::TestTempDirectory temp_dir;
+  alcedo::ProjectService project(temp_dir / "project.db", temp_dir / "project.json");
+  auto service = std::make_shared<alcedo::PipelineMgmtService>(
+      project.GetStorage(), alcedo::AcceleratorBackendPreference::Vulkan);
+  auto held = HoldImage(
+      22, EditorSessionPipelineMappers{
+              [service] { return service; },
+              [&source_color](sl_element_id_t id) {
+                return alcedo::test::MakeInMemoryEditorLease(
+                    id, alcedo::CreateDefaultRasterPipelineDocument(source_color));
+              }});
+  ASSERT_TRUE(held.lease.has_value()) << held.error;
+  auto& working  = *held.lease->document_;
+  auto& geometry = working.Document().Geometry();
+  geometry.ApplyUpdate({.rotation_degrees = 6.0f, .vertical = 35.0, .scale = 85.0});
+  (void)working.PublishPreview();
+  alcedo::automation::HeadlessFrameSink sink;
+  auto               scheduler = std::make_shared<EditorSessionRenderSchedulerPort>();
+  scheduler->SetPipelinePort(held.pipeline_port);
+  (void)PresentTo(*scheduler, sink);
+  constexpr std::uint64_t epoch   = 54;
+  auto                    context = MakeReadyContext(epoch, 22, 11);
+  context.image->image_path_ = png;
+  context.image->image_type_ = alcedo::ImageType::PNG;
+  context.input = std::make_shared<alcedo::ImageBuffer>(std::move(bytes));
+  scheduler->InstallSessionContext(std::move(context));
+  auto request                         = MakeRequest(723, epoch);
+  request.intent.geometry_overlay_only = true;
+  const auto initial                   = ScheduleAndWait(*scheduler, request);
+  ASSERT_TRUE(initial && initial->success) << (initial ? initial->message : "rejected");
+  const auto initial_extent = std::pair{sink.GetWidth(), sink.GetHeight()};
+  ASSERT_GT(initial_extent.first, 0);
+  ASSERT_GT(initial_extent.second, 0);
+  const auto executor = scheduler->interactive_executor();
+  ASSERT_NE(executor, nullptr);
+  auto* renderer = executor->DebugVulkanRenderer();
+  ASSERT_NE(renderer, nullptr);
+  ASSERT_TRUE(renderer->PresentedFrameGeometry().has_value());
+  const auto initial_map = renderer->PresentedFrameGeometry()->ReferenceToRenderMap();
+  EXPECT_NE(initial_map.m[7], 0.0);
+  const auto device    = renderer->DebugDeviceIdentity();
+  const auto presented = sink.ready_frame_count();
+
+  const auto exported  = ReleaseForExportAndWait(*scheduler);
+  ASSERT_TRUE(exported && exported->success);
+  const auto semantic =
+      ReleaseForHolderAndWait(*scheduler, EditorGpuReleaseHolder::SemanticGeneration);
+  ASSERT_TRUE(semantic && semantic->success);
+  EXPECT_FALSE(scheduler->EndGpuResourceRelease(EditorGpuReleaseHolder::Export));
+  ++request.request_id;
+  const auto blocked = ScheduleAndWait(*scheduler, request);
+  ASSERT_TRUE(blocked.has_value());
+  EXPECT_FALSE(blocked->success);
+  EXPECT_TRUE(alcedo::IsPresentationSuspendedMessage(blocked->message)) << blocked->message;
+  EXPECT_EQ(sink.ready_frame_count(), presented);
+
+  EXPECT_TRUE(scheduler->EndGpuResourceRelease(EditorGpuReleaseHolder::SemanticGeneration));
+  ++request.request_id;
+  const auto resumed = ScheduleAndWait(*scheduler, request);
+  ASSERT_TRUE(resumed && resumed->success) << (resumed ? resumed->message : "rejected");
+  EXPECT_EQ(sink.ready_frame_count(), presented + 1);
+  EXPECT_EQ((std::pair{sink.GetWidth(), sink.GetHeight()}), initial_extent);
+  ASSERT_EQ(executor->DebugVulkanRenderer(), renderer);
+  EXPECT_EQ(renderer->DebugDeviceIdentity(), device);
+  ASSERT_TRUE(renderer->PresentedFrameGeometry().has_value());
+  EXPECT_EQ(renderer->PresentedFrameGeometry()->ReferenceToRenderMap().m, initial_map.m);
+#else
+  GTEST_SKIP() << "Vulkan backend is not compiled";
+#endif
 }
 
 // The editor's Quality Base frame and the image job start from one request builder, so the image

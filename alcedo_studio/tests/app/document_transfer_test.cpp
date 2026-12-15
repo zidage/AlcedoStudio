@@ -10,10 +10,12 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <variant>
 
 #include "app/adjustment_transfer_package_builder.hpp"
+#include "app/adjustment_transfer_service.hpp"
 #include "app/document_transfer_planner.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "app/editor_pipeline_command_service.hpp"
@@ -29,6 +31,7 @@
 #include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
+#include "edit/history/commit_graph.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "edit/history/pipeline_history_format.hpp"
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
@@ -123,6 +126,87 @@ TEST(DocumentTransferTest, ExportImportRoundTripPreservesFingerprint) {
   EXPECT_EQ(ExportDocumentTransfer(imported).dump(), exported.dump());
 }
 
+TEST(DocumentTransferTest, TransformTransferRestoresAcceptedCropAndCanBeUndone) {
+  auto source = CreateDefaultPipelineDocument();
+  source.Geometry().ApplyResolvedUpdate({.horizontal = -33.5, .scale = 68.0, .offset_x = 12.3},
+                                        {1200, 800});
+  const auto package =
+      ImportDocumentTransfer(ExportDocumentTransfer(CaptureDocumentTransfer(source)));
+  EXPECT_EQ(package.document_format_version_, kPipelineDocumentFormatVersion);
+  ASSERT_TRUE(package.develop_.geometry);
+  EXPECT_EQ(*package.develop_.geometry, source.Geometry().ToJson());
+
+  auto target = CreateDefaultPipelineDocument();
+  target.Geometry().ApplyResolvedUpdate({.vertical = 17.25, .constrain_crop = false}, {1200, 800});
+  const auto                     before = target.Geometry().ToJson();
+  CountingTransferIdentitySource identities;
+  DocumentTransferPasteOptions   options;
+  options.identity_source = &identities;
+  const auto  paste       = DocumentTransferPlanner::Plan(package, target, options);
+  std::string error;
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(target, paste.batch, PipelineEditApplyDirection::Forward, &error))
+      << error;
+  EXPECT_EQ(target.Geometry().ToJson(), source.Geometry().ToJson());
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(target, paste.batch, PipelineEditApplyDirection::Inverse, &error))
+      << error;
+  EXPECT_EQ(target.Geometry().ToJson(), before);
+}
+
+TEST(DocumentTransferTest, CropOnlyTransferRestoresIdentityManualTransforms) {
+  const auto defaults                         = CreateDefaultPipelineDocument();
+  auto       legacy_json                      = defaults.ToJson();
+  legacy_json["format_version"]               = kCropRotateDocumentFormatVersion;
+  legacy_json["geometry"]                     = defaults.Geometry().ToJson(false);
+  legacy_json["geometry"]["rotation_degrees"] = 12.5;
+  const auto source                           = PipelineDocument::FromJson(legacy_json);
+  const auto encoded = ExportDocumentTransfer(CaptureDocumentTransfer(source));
+  const auto package = ImportDocumentTransfer(encoded);
+  EXPECT_EQ(ExportDocumentTransfer(package), encoded);
+  EXPECT_EQ(package.document_format_version_, kCropRotateDocumentFormatVersion);
+
+  auto target = CreateDefaultPipelineDocument();
+  target.Geometry().ApplyResolvedUpdate({.horizontal = -20.0}, {1200, 800});
+  const auto  paste = DocumentTransferPlanner::Plan(package, target, {});
+  std::string error;
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(target, paste.batch, PipelineEditApplyDirection::Forward, &error))
+      << error;
+  EXPECT_FALSE(target.Geometry().HasManualTransformSettings());
+  EXPECT_FLOAT_EQ(target.Geometry().RotationDegrees(), 12.5f);
+}
+
+TEST(DocumentTransferTest, ImportRejectsFutureAndOutOfRangeDocumentVersion) {
+  auto encoded = ExportDocumentTransfer(test::MakeDefaultDocumentTransferPackage());
+  encoded.erase("fingerprint");  // The revision check must also protect packages without a hash.
+  constexpr std::uint64_t version = kPipelineDocumentFormatVersion;
+  for (const auto invalid_version : {version + 1, version + (std::uint64_t{1} << 32)}) {
+    SCOPED_TRACE(invalid_version);
+    encoded["document_format_version"] = invalid_version;
+    EXPECT_THROW((void)AdjustmentTransferService::ImportPackage(encoded), std::runtime_error);
+  }
+}
+
+TEST(DocumentTransferTest, TransferRejectsUnsupportedDocumentWithoutApplyingChanges) {
+  auto package                     = test::MakeExposureTransferPackage(1.5);
+  package.document_format_version_ = kPipelineDocumentFormatVersion + 1;
+  const auto target                = CreateDefaultPipelineDocument();
+  const auto target_bytes          = target.ToJson().dump();
+  auto       graph                 = CommitGraph::CreateEmpty(1);
+  const auto version_id            = graph.GetActiveVersionId();
+
+  const auto result =
+      AdjustmentTransferService::PasteAsRootRelativeVersion(graph, target, package, "Rejected");
+  EXPECT_FALSE(result.pasted);
+  EXPECT_EQ(result.error, "unsupported transfer document_format_version");
+  EXPECT_EQ(graph.GetActiveVersionId(), version_id);
+  EXPECT_EQ(graph.GetAllVersionRefs().size(), 1u);
+  EXPECT_FALSE(graph.GetActiveVersionRef().head_commit_hash.has_value());
+  EXPECT_EQ(graph.CommitCount(), 0u);
+  EXPECT_EQ(target.ToJson().dump(), target_bytes);
+}
+
 TEST(DocumentTransferTest, ImportRejectsMissingOrInvalidProtectionAndDefaultIdentity) {
   auto document = test::DocumentWithExposureEv(0.25);
   grade_mask_test::AddRadialMask(document, MaskId{"mask.transfer"});
@@ -169,16 +253,18 @@ TEST(DocumentTransferTest, PasteAppliesDevelopFieldsAndGeometryButKeepsTargetCam
 
   auto       source          = test::DocumentWithExposureEv(-0.5);
   source.Geometry().SetRotationDegrees(90.0f);
-  // The recorded aspect constraint travels with the geometry.
+  source.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Left, {750, 500});
+  // The saved reciprocal of the fixed preset travels with the geometry.
   ImageGeometryUpdate source_aspect;
   source_aspect.aspect_preset = std::string("ratio_4_3_35mm");
-  source_aspect.aspect_ratio  = CropAspectRatio{4.0f, 3.0f};
+  source_aspect.aspect_ratio  = CropAspectRatio{3.0f, 4.0f};
   source.Geometry().ApplyUpdate(source_aspect);
   auto source_develop                   = source.Develop()->Params().Params();
   source_develop.highlights_reconstruct = true;
   source_develop.demosaic_method        = "default";
   source.Develop()->Params().ReplaceParams(source_develop);
-  const auto                     package = CaptureDocumentTransfer(source);
+  const auto package =
+      ImportDocumentTransfer(ExportDocumentTransfer(CaptureDocumentTransfer(source)));
   CountingTransferIdentitySource identity;
   DocumentTransferPasteOptions   options;
   options.identity_source = &identity;
@@ -197,6 +283,9 @@ TEST(DocumentTransferTest, PasteAppliesDevelopFieldsAndGeometryButKeepsTargetCam
         << field;
   }
   EXPECT_EQ(working.Geometry().ToJson().dump(), source.Geometry().ToJson().dump());
+  EXPECT_EQ(working.Geometry().Orientation(), FrameOrientation::Rotate90Counterclockwise);
+  EXPECT_EQ(working.FormatVersion(), kPipelineDocumentFormatVersion);
+  EXPECT_EQ(working.Geometry().AspectRatio(), (CropAspectRatio{3.0f, 4.0f}));
   EXPECT_NE(working.Geometry().ToJson().dump(), geometry_before.dump());
   // The camera profile and as-shot white balance are target image data.
   EXPECT_EQ(pasted_develop.at("camera_profile").dump(), develop_before.at("camera_profile").dump());
@@ -302,6 +391,56 @@ TEST(DocumentTransferTest, ImportRejectsDevelopFieldCarryingImportBoundData) {
   auto missing_develop = json;
   missing_develop.erase("develop");
   EXPECT_THROW((void)ImportDocumentTransfer(missing_develop), std::runtime_error);
+}
+
+TEST(DocumentTransferTest, LegacyGeometryImportsAsIdentityAndRejectsAnOrientationField) {
+  const auto defaults = CreateDefaultPipelineDocument();
+  auto       stored   = defaults.ToJson();
+  stored["format_version"] = kCropRotateDocumentFormatVersion;
+  stored["geometry"]       = defaults.Geometry().ToJson(false);
+  auto serialized =
+      ExportDocumentTransfer(CaptureDocumentTransfer(PipelineDocument::FromJson(stored)));
+  serialized.erase("fingerprint");
+  auto& geometry = serialized.at("develop").at("geometry");
+  const auto legacy = ImportDocumentTransfer(serialized);
+  EXPECT_FALSE(ExportDocumentTransfer(legacy).at("develop").at("geometry").contains("orientation"));
+
+  auto target = CreateDefaultPipelineDocument();
+  target.Geometry().RotateImageQuarterTurn(QuarterTurnDirection::Right, {750, 500});
+  const auto  prepared = DocumentTransferPlanner::Plan(legacy, target, {});
+  std::string error;
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(target, prepared.batch, PipelineEditApplyDirection::Forward, &error))
+      << error;
+  EXPECT_EQ(target.Geometry().Orientation(), FrameOrientation::Identity);
+  geometry["orientation"] = "rotate_90_cw";
+  EXPECT_THROW((void)ImportDocumentTransfer(serialized), std::runtime_error);
+  serialized["document_format_version"] = kOrientationDocumentFormatVersion;
+  geometry["orientation"]               = "unknown_turn";
+  EXPECT_THROW((void)ImportDocumentTransfer(serialized), std::runtime_error);
+}
+
+TEST(DocumentTransferTest, OriginalCropTransferKeepsTheAcceptedFrameAndRatio) {
+  auto source = CreateDefaultPipelineDocument();
+  source.ApplyGeometryUpdate({.crop_rect               = NormalizedRect{0.125f, 0.25f, 0.5f, 0.5f},
+                              .aspect_preset           = "original",
+                              .aspect_ratio            = CropAspectRatio{3.0f, 2.0f},
+                              .orientation             = FrameOrientation::Rotate90Clockwise,
+                              .document_format_version = kOriginalCropDocumentFormatVersion});
+  auto        json     = ExportDocumentTransfer(CaptureDocumentTransfer(source));
+  const auto  package  = ImportDocumentTransfer(json);
+  auto        target   = CreateDefaultPipelineDocument();
+  const auto  prepared = DocumentTransferPlanner::Plan(package, target, {});
+  std::string error;
+  ASSERT_TRUE(
+      ApplyPipelineEditBatch(target, prepared.batch, PipelineEditApplyDirection::Forward, &error))
+      << error;
+  EXPECT_EQ(target.Geometry().ToJson(), source.Geometry().ToJson());
+  EXPECT_EQ(target.FormatVersion(), kOriginalCropDocumentFormatVersion);
+
+  json.erase("fingerprint");
+  json["document_format_version"] = kEffectiveCropAspectDocumentFormatVersion;
+  EXPECT_THROW((void)ImportDocumentTransfer(json), std::runtime_error);
 }
 
 TEST(DocumentTransferTest, PasteRemapsEveryNodeAdjustmentAndMaskId) {
@@ -606,12 +745,24 @@ TEST(DocumentTransferTest, TransferPackageCarriesOnlyOwnedDevelopKeysAndNoCaches
             (std::set<std::string>{"color_grades", "default_grade_id", "develop",
                                    "document_format_version", "drt_post", "fingerprint",
                                    "schema"}));
+  // Color Wheel parameters have their own format version. History Version data belongs
+  // to neither the package nor a Grade entry.
+  for (const auto& grade : json.at("color_grades")) {
+    EXPECT_FALSE(grade.contains("version"));
+  }
+
+  // The package and its sections omit history Versions. Model params can store format versions.
+  EXPECT_FALSE(json.at("develop").contains("version"));
+  EXPECT_FALSE(json.at("drt_post").contains("version"));
+  for (const auto& grade : json.at("color_grades")) {
+    EXPECT_FALSE(grade.contains("version")) << grade.at("id");
+  }
 
   std::set<std::string> all_keys;
   JsonKeys(json, &all_keys);
-  for (const char* banned : {"camera_profile", "as_shot_cct", "as_shot_tint", "cam_mul",
-                             "dng_profile_fingerprint", "history", "version", "root_id",
-                             "operators", "cache", "ui_state"}) {
+  for (const char* banned :
+       {"camera_profile", "as_shot_cct", "as_shot_tint", "cam_mul", "dng_profile_fingerprint",
+        "history", "root_id", "operators", "cache", "ui_state"}) {
     EXPECT_EQ(all_keys.count(banned), 0u) << banned;
   }
 }

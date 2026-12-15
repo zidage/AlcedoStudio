@@ -71,6 +71,9 @@ void ExecuteVulkanGeometryResample(VulkanRenderDevice& device, const ExecutionPl
   push.m10            = gpu.render_to_decoded[3];
   push.m11            = gpu.render_to_decoded[4];
   push.m12            = gpu.render_to_decoded[5];
+  push.m20            = gpu.render_to_decoded[6];
+  push.m21            = gpu.render_to_decoded[7];
+  push.m22            = gpu.render_to_decoded[8];
   push.decoded_width  = gpu.decoded_width;
   push.decoded_height = gpu.decoded_height;
   push.render_width   = gpu.render_width;

@@ -38,8 +38,8 @@ auto EnsureOutput(VulkanRenderWorkspace& workspace, const GraphValueId& id, Exte
   return workspace.AcquireImageForWrite(id, {extent.width, extent.height, TextureFormat::R8});
 }
 
-void CopyTransform(float (&destination)[6], const Matrix3x3& matrix) {
-  for (int index = 0; index < 6; ++index) {
+void CopyTransform(float (&destination)[9], const Matrix3x3& matrix) {
+  for (int index = 0; index < 9; ++index) {
     destination[index] = matrix.m[index];
   }
 }
@@ -116,11 +116,13 @@ void EncodeAnalytic(VulkanRenderDevice& device, VulkanBackend::Texture2D& output
                     const MaskModel& mask, const ExecutionPlan& plan, const RangeBinding& range) {
   static const auto              kKernel = kernels::AnalyticDescriptor();
   kernels::AnalyticPushConstants push;
-  CopyTransform(push.render_to_reference, plan.geometry.render_to_reference);
+  const auto reference = plan.geometry.full_reference_extent;
+  const auto render_to_reference_uv =
+      ProjectiveTransform::Scale(1.0 / reference.width, 1.0 / reference.height) *
+      plan.geometry.RenderToReferenceMap();
+  CopyTransform(push.render_to_reference_uv, render_to_reference_uv.ToFloatMatrix());
   push.width            = output.Width();
   push.height           = output.Height();
-  push.reference_width  = plan.geometry.full_reference_extent.width;
-  push.reference_height = plan.geometry.full_reference_extent.height;
   push.kind             = AnalyticKindFromMask(mask) == AnalyticMaskKind::Radial ? 0U : 1U;
   const auto radial     = RadialParamsFromMask(mask);
   push.invert           = radial.invert ? 1U : 0U;

@@ -29,6 +29,7 @@
 #include <variant>
 #include <vector>
 
+#include "../edit/geometry/perspective_frame_test_support.hpp"
 #include "../edit/graph/test_camera_profile.hpp"
 #include "../edit/input/prepared_raw_test_support.hpp"
 #include "app/editor_mask_coverage_port.hpp"
@@ -161,6 +162,41 @@ TEST(ViewportCoverageMapping, PhotoUvMapsToCoverageUvThroughTheReferenceSpace) {
   EXPECT_FALSE(MapPhotoUvToCoverageUv(ResolvedRenderGeometry{}, full).has_value());
 }
 
+TEST(ViewportCoverageMapping, OrientedPhotoUvMapsThroughTheOrientedReferenceSpace) {
+  const auto oriented = [](FrameOrientation orientation, float render_scale) {
+    ImageGeometryParams image;
+    image.orientation = orientation;
+    ResolutionRequest resolution;
+    resolution.render_scale = render_scale;
+    return ResolveRenderGeometry(MakeSourceGeometry(kAnalysis, kAnalysis), image, {}, resolution,
+                                 SamplingFootprint{});
+  };
+  const auto photo = oriented(FrameOrientation::Rotate90Clockwise, 1.0f);
+  ASSERT_EQ(photo.render_extent, (Extent2D{kAnalysis.height, kAnalysis.width}));
+
+  // The same orientation at another render scale: identity.
+  const auto half =
+      MapPhotoUvToCoverageUv(photo, oriented(FrameOrientation::Rotate90Clockwise, 0.5f));
+  ASSERT_TRUE(half.has_value());
+  EXPECT_NEAR(half->u_row[0], 1.0f, 1e-5f);
+  EXPECT_NEAR(half->u_row[1], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->u_row[2], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[0], 0.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[1], 1.0f, 1e-5f);
+  EXPECT_NEAR(half->v_row[2], 0.0f, 1e-5f);
+
+  // An upright coverage frame: the top-left photo corner is the bottom-left source corner, and
+  // the photo u axis runs up the source.
+  const auto upright = MapPhotoUvToCoverageUv(photo, oriented(FrameOrientation::Identity, 1.0f));
+  ASSERT_TRUE(upright.has_value());
+  EXPECT_NEAR(upright->u_row[0], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->u_row[1], 1.0f, 1e-5f);
+  EXPECT_NEAR(upright->u_row[2], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[0], -1.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[1], 0.0f, 1e-5f);
+  EXPECT_NEAR(upright->v_row[2], 1.0f, 1e-5f);
+}
+
 TEST_F(ViewportCoverageCompositeTest, CandidateAndCommittedCoverageUseSameComposite) {
   const auto                 pixels = MakeCandidatePixels(0);
   const auto                 asset  = WholeImageAsset(pixels);
@@ -253,6 +289,35 @@ TEST_F(ViewportCoverageCompositeTest, PresentedPhotoEqualsTheDownloadedPixels) {
   EXPECT_EQ(different, 0u) << "largest difference " << largest << " of " << presented.size()
                            << " values";
   ReleasePhoto(photo);
+}
+
+TEST_F(ViewportCoverageCompositeTest, PerspectivePhotoSamplesCoverageAtLabeledSourcePositions) {
+  const auto                       source = MakeSourceGeometry(kAnalysis, kAnalysis);
+  const MaskCoverageDisplayRequest coverage{ResolveRenderGeometry(source, {}, {}, {}, {}), false,
+                                            1.0f};
+  const MaskCoverageDisplayRequest tilted{
+      ResolveRenderGeometry(source, gpu_dag_test::kTiltedFrame, {}, {}, {}), false, 1.0f};
+  ASSERT_EQ(Present(Candidate(MakeCandidatePixels(0)), coverage, Identity(73)),
+            MaskCoveragePublication::Published);
+  ASSERT_TRUE(Consume());
+  const auto         texels = ReadBack(layer_.Texture());
+  std::vector<float> photo_pixels;
+  const auto         photo    = BluePhoto(tilted, photo_pixels);
+  const auto         composed = CompositeFor(photo, kTint);
+  ASSERT_EQ(composed.size(), photo_pixels.size());
+  ASSERT_EQ(texels.size(), photo_pixels.size());
+  for (const auto& point : gpu_dag_test::kTiltedFrameProbes) {
+    const auto        ref = gpu_dag_test::InverseTiltedPosition(kAnalysis, point.x, point.y);
+    const std::size_t index =
+        static_cast<std::size_t>(point.y) * kAnalysis.width + static_cast<std::size_t>(point.x);
+    const auto expected = ExpectedComposite(
+        PhotoPixel(photo_pixels, index),
+        SampleCoverage(texels, kAnalysis, ref.x / kAnalysis.width, ref.y / kAnalysis.height),
+        kTint);
+    for (int channel = 0; channel < 4; ++channel) {
+      EXPECT_NEAR(composed[index * 4 + channel], expected[channel], 2.0e-4);
+    }
+  }
 }
 
 TEST_F(ViewportCoverageCompositeTest, OverlayToggleDoesNotExecutePhotoDag) {

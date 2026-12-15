@@ -3,17 +3,21 @@
 
 #include "app/document_transfer.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 #include "app/adjustment_transfer_package_builder.hpp"
 #include "app/editor_adjustment_types.hpp"
+#include "app/editor_parameter_write.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_history_applier.hpp"
 #include "edit/graph/adjustment_ownership.hpp"
 #include "edit/graph/drt_node_model.hpp"
+#include "edit/history/pipeline_history_format.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/adjustment_catalog.hpp"
 #include "edit/operators/models/json_read.hpp"
@@ -23,6 +27,13 @@ namespace alcedo {
 namespace {
 
 [[noreturn]] void Fail(std::string message) { throw std::runtime_error(std::move(message)); }
+
+/// Read or validate the source document revision before using transferred fields.
+void              RequireSupportedTransferDocumentVersion(std::uint64_t version) {
+  if (!IsSupportedPipelineDocumentFormatVersion(version)) {
+    Fail("unsupported transfer document_format_version");
+  }
+}
 
 auto              RequireObject(const nlohmann::json& json, std::string_view context) -> void {
   if (!json.is_object()) {
@@ -71,7 +82,6 @@ constexpr DevelopFieldSlot kDevelopFieldSlots[] = {
     {"lens_calib", &TransferDevelopValue::lens_calib},
 };
 
-constexpr const char* kGeometryFieldKey = "crop_rotate";
 
 auto DevelopEntryJson(const TransferDevelopValue& develop) -> nlohmann::json {
   nlohmann::json json = nlohmann::json::object();
@@ -228,7 +238,7 @@ auto DevelopEntryFromJson(const nlohmann::json& json) -> TransferDevelopValue {
 
 /// Checks each present Develop value by applying it to a clean default document
 /// through the same parameter write path Paste uses.
-void ValidateDevelopEntry(const TransferDevelopValue& develop) {
+void ValidateDevelopEntry(const TransferDevelopValue& develop, std::uint32_t document_version) {
   if (develop.Empty()) {
     return;
   }
@@ -267,11 +277,29 @@ void ValidateDevelopEntry(const TransferDevelopValue& develop) {
     }
   }
   if (develop.geometry.has_value()) {
-    EditorParameterTarget target;
-    target.owner_kind = EditorParameterOwnerKind::Document;
-    target.field_key  = kGeometryFieldKey;
-    if (!ApplyEditorParameterPatch(document, target, *develop.geometry, &error)) {
+    if (develop.geometry->contains("document_format_version")) {
+      Fail("transfer declares the document revision outside its geometry");
+    }
+    if (develop.geometry->contains("orientation") !=
+        (document_version >= kOrientationDocumentFormatVersion)) {
+      Fail("transfer geometry orientation does not match document_format_version");
+    }
+    const auto field = document_version >= kManualTransformDocumentFormatVersion
+                           ? "geometry_transform"
+                           : "crop_rotate";
+    auto write = ParseEditorParameterValue(field, *develop.geometry, &error);
+    if (!write) {
       Fail("transfer geometry failed to load: " + error);
+    }
+    auto& update = std::get<ImageGeometryUpdate>(*write);
+    if (document_version >= kEffectiveCropAspectDocumentFormatVersion && !update.aspect_ratio) {
+      Fail("transfer geometry requires an effective aspect ratio");
+    }
+    update.document_format_version = document_version;
+    try {
+      document.ApplyGeometryUpdate(std::move(update));
+    } catch (const std::invalid_argument& ex) {
+      Fail(std::string{"transfer geometry failed to load: "} + ex.what());
     }
   }
 }
@@ -317,13 +345,11 @@ void ValidateDocumentTransfer(const AdjustmentTransferPackage& package) {
   if (package.schema_ != kAdjustmentTransferSchema) {
     Fail("unsupported adjustment package schema");
   }
-  if (package.document_format_version_ != kPipelineDocumentFormatVersion) {
-    Fail("unsupported transfer document_format_version");
-  }
+  RequireSupportedTransferDocumentVersion(package.document_format_version_);
   if (package.Empty()) {
     Fail("transfer package requires at least one selected item");
   }
-  ValidateDevelopEntry(package.develop_);
+  ValidateDevelopEntry(package.develop_, package.document_format_version_);
 
   std::set<std::string> identities;
   const auto            claim = [&identities](const std::string& id, const char* kind) {
@@ -430,7 +456,9 @@ auto ImportDocumentTransfer(const nlohmann::json& json) -> AdjustmentTransferPac
       !json.at("document_format_version").is_number_unsigned()) {
     Fail("transfer package requires document_format_version");
   }
-  package.document_format_version_ = json.at("document_format_version").get<std::uint32_t>();
+  const auto document_format_version = json.at("document_format_version").get<std::uint64_t>();
+  RequireSupportedTransferDocumentVersion(document_format_version);
+  package.document_format_version_ = static_cast<std::uint32_t>(document_format_version);
   if (!json.contains("default_grade_id") ||
       (!json.at("default_grade_id").is_null() &&
        (!json.at("default_grade_id").is_string() ||

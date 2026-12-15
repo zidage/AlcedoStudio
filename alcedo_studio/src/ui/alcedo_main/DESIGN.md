@@ -930,7 +930,7 @@ on every page and with the Inspect cards alone; the stack in the gap before its 
 | Edge | `spaceSm` wide, size-horizontal cursor; a 1 px `textMutedColor` line, `panelRadius` short of the ends, fades in on hover and while dragged |
 | Widths | Three: the left panel on the LUT page (default `editorLutBrowserPanelWidth`, minimum `editorLutBrowserPanelWidthMin`), the left panel on every other page (default `editorSidePanelWidth`, minimum `editorSidePanelWidthMin`), the stack (the same two tokens). The main window keeps them for the session, as it keeps the collections sidebar width |
 | Maximum | The row width less the rail, the other side's requested width, the 360 px viewport minimum, and the gaps. Each side reads the other's requested width, not its clamped one, so the clamps do not depend on each other |
-| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. A drag back out in the same gesture opens what it folded. A release while folded keeps the width from the start of the drag |
+| Drag | The width follows the pointer and stops at the minimum. A drag `editorSidePanelFoldDistance` past the minimum folds the panel with the fold motion: the left panel closes its page and the Inspect area, the stack folds as the title-bar button does. Dragging back out before release reopens the panel. A release while folded keeps the width from the start of the drag |
 | Double click | Restores the default width of the shown page |
 
 ### Photo strip
@@ -1072,6 +1072,12 @@ session, retained QML tree, viewport, and presentation sink.
 The History/Versions rail width (60 px) and rail-button hit (46 px) stay under
 Icon and action geometry; the rail width is not tokenized because it is locked to
 the rail-button optical balance.
+
+### Geometry viewport
+
+When the crop tool is active, fit the editing image with `spaceXl` logical pixels around
+the photograph so a full-frame crop leaves room for the outside corner controls.
+Use the same image placement for the photograph, crop overlay, and pointer input.
 
 ### Scope plot colors
 
@@ -1761,6 +1767,13 @@ button uses `panel_icons/versions.svg` (Tabler `versions`). A custom-drawn
 icon requires a documented reason that no suitable Tabler symbol exists.
 Non-Tabler assets are preserved for established Alcedo-specific actions
 (adjustments, aperture, etc.) and for the history operation set.
+
+  In Geometry > Crop and Rotate, use compact `IconActionButton`s for Rotate Left,
+  Rotate Right, Flip Horizontal, Flip Vertical, and Swap Aspect in that order. The buttons use
+  Tabler `rotate-2`, `rotate-clockwise-2`, `flip-horizontal`, and `flip-vertical`
+  and Tabler `aspect-ratio` for Swap Aspect (user-approved 2026-11-22). Use white strokes at
+  1.5 px. Keep the actions in a wrapping row and give each button its own accessible name.
+  Use `ThemeCheckBox` for Lock aspect ratio below the Aspect menu.
 
 ---
 

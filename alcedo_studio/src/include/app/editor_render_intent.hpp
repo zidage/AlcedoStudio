@@ -166,8 +166,8 @@ struct EditorRenderIntent {
   // only. The coordinator keeps one pending request for each such target, and the frame needs
   // no base frame of the editor target. `presentation_sink_id` stays the editor target.
   PresentationSinkId                             region_target         = 0;
-  // Geometry-panel previews show the whole rotated source while the crop frame is
-  // edited. The port maps this to DocumentGeometryUse::RotatedUncroppedSource; the
+  // Geometry-panel previews show the uncropped editing image while the crop frame is
+  // edited. The port maps this to DocumentGeometryUse::GeometryEditingSource; the
   // overlay maps the crop frame through the presented frame's geometry. The
   // document is not changed.
   bool                                           geometry_overlay_only = false;

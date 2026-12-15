@@ -128,7 +128,7 @@ auto ViewState(float zoom, QVector2D pan) -> ViewerViewState {
 /// point @p reference.
 auto AreaPointOfReference(const ViewerViewState& state, const ResolvedRenderGeometry& geometry,
                           const ViewportWidgetInfo& area, Vector2 reference) -> QPointF {
-  const auto render = TransformPoint(geometry.reference_to_render, reference);
+  const auto render = geometry.ReferenceToRenderMap().Map({reference.x, reference.y});
   const QPointF uv(render.x / static_cast<double>(geometry.render_extent.width),
                    render.y / static_cast<double>(geometry.render_extent.height));
   const ViewportImageInfo image{static_cast<int>(geometry.render_extent.width),
@@ -186,6 +186,20 @@ TEST(ViewportSlotViewMapping, RotatedFrameLinesUpAtTheCenterOfTheArea) {
   const auto on_b = AreaPointOfReference(mapped, b, area, reference);
   EXPECT_NEAR(on_b.x(), 450.0, 0.05);
   EXPECT_NEAR(on_b.y(), 300.0, 0.05);
+}
+
+TEST(ViewportSlotViewMapping, PerspectiveKeepsTheReferencePointAtTheComparisonCenter) {
+  const ViewportWidgetInfo area{800, 500, 1.0f};
+  const auto a = SlotGeometry(NormalizedRect{}, 0.0f, 2560);
+  const auto source = MakeSourceGeometry({4000, 3000}, {4000, 3000});
+  const ImageGeometryParams tilt{.horizontal = 30.0, .vertical = -15.0};
+  const auto b = ResolveRenderGeometry(source, tilt, {}, ResolutionRequest{.max_edge = 2560}, {});
+  ASSERT_TRUE(b.projective);
+  const auto state = ViewState(2.0f, QVector2D(0.0f, 0.0f));
+  const auto mapped = MapPhotoSlotViewState(state, a, b, area);
+  const auto point = AreaPointOfReference(mapped, b, area, Vector2{2000.0f, 1500.0f});
+  EXPECT_NEAR(point.x(), 400.0, 0.05);
+  EXPECT_NEAR(point.y(), 250.0, 0.05);
 }
 
 TEST(ViewportSlotViewMapping, FramesOfDifferentSourcesKeepTheSourceView) {

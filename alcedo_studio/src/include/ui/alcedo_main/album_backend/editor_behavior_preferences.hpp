@@ -6,14 +6,17 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+#include <optional>
 #include <string>
+
+#include "ui/edit_viewer/crop_guide_paths.hpp"
 
 namespace alcedo::ui {
 
 /**
  * @brief User-level editor defaults.
  *
- * Owns two persisted values. The first is shown on the Settings "Default Behavior" page: the
+ * The Settings "Default Behavior" page shows the
  * choice for adding a Mask while a deletion-protected
  * (locked) Color Grade is selected. The default Color Grade carries the
  * application's default adjustments and is locked, so a Mask drawn there also
@@ -23,15 +26,15 @@ namespace alcedo::ui {
  * Values: "ask" (default), "newLayer", "currentNode". Stored in QSettings under
  * `editor/lockedNodeMaskAction`; unknown stored values read as "ask".
  *
- * The second is the remembered film print settings (issue 672): the `film_print` object of the
+ * The remembered film print settings (issue 672) hold the `film_print` object of the
  * last settled user write of the Display Transform panel with method `film_print`. The panel
  * applies them when the user selects method Film Print on a document of another method. Stored in
  * QSettings under `editor/filmPrint/lastSettings` as the JSON text of the object in the form of
  * DrtParamsModel::ToJson. A stored value that DrtParamsModel does not load reads as no value.
  * Automation writes do not pass through the panel, so they do not change it.
  *
- * Threading: GUI thread only. Side effects: QSettings write and
- * lockedNodeMaskActionChanged or filmPrintUiValueChanged on an accepted change.
+ * Crop composition guides are application preferences available to the Geometry panel and overlay.
+ * Threading: GUI thread only. Accepted changes write QSettings before notifying clients.
  */
 class EditorBehaviorPreferences final : public QObject {
   Q_OBJECT
@@ -40,6 +43,9 @@ class EditorBehaviorPreferences final : public QObject {
   /// The `odt` UI value of the remembered film print settings: method `film_print`, every field of
   /// the film print, and the defaults of the other fields. Empty when no settings are remembered.
   Q_PROPERTY(QVariantMap filmPrintUiValue READ film_print_ui_value NOTIFY filmPrintUiValueChanged)
+  Q_PROPERTY(QVariantList cropGuideOptions READ cropGuideOptions CONSTANT)
+  Q_PROPERTY(int cropGuideIndex READ cropGuideIndex NOTIFY cropGuideChanged)
+  Q_PROPERTY(int cropGuideVisibility READ cropGuideVisibility NOTIFY cropGuideChanged)
 
  public:
   static constexpr auto kLockedNodeMaskActionSettingKey = "editor/lockedNodeMaskAction";
@@ -47,6 +53,7 @@ class EditorBehaviorPreferences final : public QObject {
   static constexpr auto kNewLayerAction                 = "newLayer";
   static constexpr auto kCurrentNodeAction              = "currentNode";
   static constexpr auto kFilmPrintSettingsKey           = "editor/filmPrint/lastSettings";
+  static constexpr auto kCropGuideSettingsKey           = "editor/cropGuide";
 
   explicit EditorBehaviorPreferences(QObject* parent = nullptr);
 
@@ -70,16 +77,44 @@ class EditorBehaviorPreferences final : public QObject {
    */
   Q_INVOKABLE bool   rememberFilmPrint(const QString& odtModelJson);
 
+  /// Selectable guides in menu and shortcut order, with stable IDs and translation sources.
+  [[nodiscard]] auto        cropGuideOptions() const -> QVariantList;
+  /// Saved guide ID, or -1 when the saved settings require explicit reset.
+  [[nodiscard]] auto        cropGuideIndex() const -> int;
+  /// Visibility selector index, or -1 when the saved settings require explicit reset.
+  [[nodiscard]] auto        cropGuideVisibility() const -> int;
+  /// Select a guide. Rejects invalid settings or index.
+  Q_INVOKABLE bool          selectCropGuide(int index);
+  /// Select when the guide appears. Rejects invalid settings or index.
+  Q_INVOKABLE bool          selectCropGuideVisibility(int index);
+  /// Cycle through all guides in selector order, including None.
+  Q_INVOKABLE void          cycleCropGuide();
+  /// Restore Thirds and Always, including after a read error.
+  Q_INVOKABLE void          resetCropGuide();
+
  signals:
   void lockedNodeMaskActionChanged();
   void filmPrintUiValueChanged();
+  void cropGuideChanged();
 
  private:
+  struct CropGuideSettings {
+    CropGuide           guide      = CropGuide::Thirds;
+    CropGuideVisibility visibility = CropGuideVisibility::Always;
+  };
+
+  /// Load the preference as a unit. An invalid field invalidates the entire preference.
+  [[nodiscard]] static auto ReadCropGuide(const QVariant& value)
+      -> std::optional<CropGuideSettings>;
+  /// Store all fields with one QSettings key, then notify the overlay and panel.
+  void                             saveCropGuide();
+
   QString     locked_node_mask_action_;
   /// JSON text of the remembered `film_print` object in the form of DrtParamsModel::ToJson. Empty
   /// when no settings are remembered.
   std::string film_print_json_;
   QVariantMap film_print_ui_value_;
+  std::optional<CropGuideSettings> crop_guide_;
 };
 
 }  // namespace alcedo::ui

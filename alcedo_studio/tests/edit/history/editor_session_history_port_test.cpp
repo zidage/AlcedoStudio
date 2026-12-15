@@ -26,6 +26,8 @@
 #include "app/editor_aldrt_fields.hpp"
 #include "app/editor_history_types.hpp"
 #include "app/editor_mini_git_materializer.hpp"
+#include "app/editor_pending_input.hpp"
+#include "app/editor_parameter_write.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/editor_session_edit_controller.hpp"
 #include "app/pipeline_document_history.hpp"
@@ -40,6 +42,7 @@
 #include "edit/history/edit_commit_attribution.hpp"
 #include "edit/history/mini_git_working_history.hpp"
 #include "edit/history/pipeline_document_checkpoint.hpp"
+#include "edit/history/pipeline_history_format.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
@@ -242,6 +245,19 @@ class EditorSessionHistoryPortTest : public ::testing::Test {
     std::filesystem::remove(journal_path_, ec);
   }
 
+  /// Submit one settled crop edit through the working history and document owners.
+  auto ApplyCropEdit(const alcedo::EditorHistoryGuardHandle& handle,
+                     alcedo::EditorParameterWrite            write) -> alcedo::EditorEditOutcome {
+    alcedo::EditorSessionEditController edit(
+        {std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](auto*) {})});
+    alcedo::EditorAdjustmentPatch patch;
+    patch.field_key = "crop_rotate";
+    patch.target    = {.owner_kind = alcedo::EditorParameterOwnerKind::Document,
+                       .field_key  = patch.field_key};
+    patch.write     = std::move(write);
+    return edit.HandlePatch(patch, true, handle, {.element_id = 42});
+  }
+
   auto Graph() -> std::shared_ptr<const alcedo::CommitGraph> {
     return EditorHistoryGraph(history_, 42);
   }
@@ -249,6 +265,18 @@ class EditorSessionHistoryPortTest : public ::testing::Test {
   auto Chain() -> alcedo::transaction_chain_hash_t { return EditorWorkingChain(history_, 42); }
   auto Working() -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> {
     return EditorWorkingPreview(*pipeline_, 42);
+  }
+  /// Apply a transform control input through the production parser and history owner.
+  auto TransformPatch(const EditorHistoryGuardHandle& handle, const nlohmann::json& params,
+                      bool settled, std::string* error) -> bool {
+    EditorAdjustmentPatch patch;
+    patch.field_key = "geometry_transform";
+    patch.target = {.owner_kind = EditorParameterOwnerKind::Document, .field_key = patch.field_key};
+    patch.write  = ParseEditorParameterWrite(patch.field_key, params, error);
+    patch.settled       = settled;
+    patch.source_extent = {1200, 800};
+    return patch.write && history_.CaptureAdjustmentBeforePreview(handle, patch, error) &&
+           (!settled || history_.CommitAdjustment(handle, patch, error));
   }
 
   std::filesystem::path                      journal_path_;
@@ -267,6 +295,204 @@ TEST_F(EditorSessionHistoryPortTest, ActiveVersionIdentityReadReturnsOnlyTheChec
   ASSERT_TRUE(history_.ReadActiveVersionId(handle, &active_version_id, &error)) << error;
 
   EXPECT_EQ(active_version_id, Graph()->GetActiveVersionId());
+}
+
+TEST_F(EditorSessionHistoryPortTest, TransformAndConstrainedCropUndoTogether) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto            before = Working()->Document().Geometry().ToJson();
+  EditorAdjustmentPatch patch;
+  patch.field_key = "geometry_transform";
+  patch.target = {.owner_kind = EditorParameterOwnerKind::Document, .field_key = patch.field_key};
+  patch.write =
+      ParseEditorParameterWrite(patch.field_key, {{"horizontal", 30.0}, {"scale", 65.0}}, &error);
+  ASSERT_TRUE(patch.write) << error;
+  patch.settled       = true;
+  patch.source_extent = {1200, 800};
+  ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, patch, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  ASSERT_TRUE(history_.CommitAdjustment(handle, patch, &error)) << error;
+  const auto accepted = Working()->Document().Geometry().ToJson();
+  EXPECT_EQ(accepted.at("horizontal"), 30.0);
+  EXPECT_EQ(accepted.at("scale"), 65.0);
+  EXPECT_LT(accepted.at("crop_rect").at(2).get<double>(), 0.66);
+  EXPECT_NE(accepted.at("crop_rect"), before.at("crop_rect"));
+  const auto capture = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_NE(capture, nullptr) << error;
+  ASSERT_EQ(capture->journal_records.size(), 1u);
+  const auto head = Head();
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), accepted);
+
+  history_.Release(handle);
+  const auto reopened = history_.Acquire(42, &error);
+  ASSERT_TRUE(reopened.valid) << error;
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), accepted);
+
+  const auto       edited_version = Graph()->GetActiveVersionId();
+  version_ref_id_t root_version;
+  ASSERT_TRUE(history_.CreateRootVersionAndCheckout(reopened, "Root crop", &root_version, &error))
+      << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  ASSERT_TRUE(history_.CheckoutVersion(reopened, edited_version, &error)) << error;
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), accepted);
+}
+
+TEST_F(EditorSessionHistoryPortTest, TransformJournalFailureRetainsPublishedCropAndHead) {
+  history_.SetServices(EditorSessionHistoryPort::Services{
+      [this](sl_element_id_t) { return journal_path_ / "image-42.wal"; }});
+  {
+    std::ofstream blocked_parent(journal_path_, std::ios::binary);
+    ASSERT_TRUE(blocked_parent.is_open());
+    blocked_parent << "The journal parent is a file.";
+  }
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto            before = Working()->Document().ToJson();
+  EditorAdjustmentPatch patch;
+  patch.field_key = "geometry_transform";
+  patch.target = {.owner_kind = EditorParameterOwnerKind::Document, .field_key = patch.field_key};
+  patch.write  = ParseEditorParameterWrite(patch.field_key, {{"scale", 70.0}}, &error);
+  ASSERT_TRUE(patch.write) << error;
+  patch.settled       = true;
+  patch.source_extent = {1200, 800};
+  ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, patch, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), before);
+  EXPECT_FALSE(history_.CommitAdjustment(handle, patch, &error));
+  EXPECT_FALSE(error.empty());
+  EXPECT_FALSE(Head().has_value());
+  EXPECT_EQ(Working()->Document().ToJson(), before);
+}
+
+TEST_F(EditorSessionHistoryPortTest, TransformDragCreatesOneSettledHistoryEntry) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before = Working()->Document().Geometry().ToJson();
+  ASSERT_TRUE(TransformPatch(handle, {{"scale", 60.0}}, false, &error)) << error;
+  EXPECT_DOUBLE_EQ(Working()->Document().Geometry().RenderParams().scale, 60.0);
+  EXPECT_LT(Working()->Document().Geometry().CropRect().w, 0.65f);
+  EXPECT_FALSE(Head().has_value());
+
+  ASSERT_TRUE(TransformPatch(handle, {{"scale", 80.0}}, true, &error)) << error;
+  const auto& accepted = Working()->Document().Geometry();
+  EXPECT_DOUBLE_EQ(accepted.RenderParams().scale, 80.0);
+  EXPECT_NEAR(accepted.CropRect().w, 0.8f, 1e-5f);
+  const auto capture = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_NE(capture, nullptr) << error;
+  EXPECT_EQ(capture->journal_records.size(), 1u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+}
+
+TEST_F(EditorSessionHistoryPortTest, ResetTransformPreservesCropAndRotation) {
+  lease_.document_->Geometry().ApplyUpdate({
+      .crop_rect        = NormalizedRect{0.2f, 0.25f, 0.5f, 0.5f},
+      .rotation_degrees = 7.0f,
+      .aspect_preset    = "custom",
+      .aspect_ratio     = CropAspectRatio{3.0f, 2.0f},
+      .vertical         = -24.0,
+      .scale            = 130.0,
+      .offset_y         = 5.0,
+      .constrain_crop   = false,
+  });
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before = Working()->Document().Geometry().ToJson();
+
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "transform"}}, true, &error)) << error;
+  auto expected = ImageGeometryModel{}.ToJson();
+  for (const auto* key : {"crop_rect", "rotation_degrees", "aspect_preset", "aspect_ratio"}) {
+    expected[key] = before.at(key);
+  }
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), expected);
+  const auto head = Head();
+  ASSERT_TRUE(head.has_value());
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "transform"}}, true, &error)) << error;
+  EXPECT_EQ(Head(), head);
+  const auto capture = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_NE(capture, nullptr) << error;
+  EXPECT_EQ(capture->journal_records.size(), 1u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+}
+
+TEST_F(EditorSessionHistoryPortTest, ResetCropWithManualTransformsKeepsConstrainedCoverage) {
+  lease_.document_->Geometry().ApplyUpdate({
+      .crop_rect        = NormalizedRect{0.4f, 0.3f, 0.3f, 0.45f},
+      .rotation_degrees = 10.0f,
+      .aspect_preset    = "custom",
+      .scale            = 80.0,
+  });
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before = Working()->Document().Geometry().ToJson();
+
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "crop_and_rotate"}}, true, &error)) << error;
+  const auto accepted = Working()->Document().Geometry().ToJson();
+  EXPECT_EQ(accepted.at("aspect_preset"), "free");
+  EXPECT_EQ(accepted.at("aspect_ratio"), nlohmann::json::array({1.0, 1.0}));
+  EXPECT_EQ(accepted.at("rotation_degrees"), 0.0);
+  EXPECT_EQ(accepted.at("scale"), 80.0);
+  EXPECT_EQ(accepted.at("constrain_crop"), true);
+  const auto& crop = accepted.at("crop_rect");
+  for (const auto index : {0, 1}) EXPECT_NEAR(crop.at(index).get<double>(), 0.1, 1e-5);
+  for (const auto index : {2, 3}) EXPECT_NEAR(crop.at(index).get<double>(), 0.8, 1e-5);
+  const auto head = Head();
+  ASSERT_TRUE(head.has_value());
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "crop_and_rotate"}}, true, &error)) << error;
+  EXPECT_EQ(Head(), head);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), accepted);
+  ASSERT_TRUE(TransformPatch(handle, {{"constrain_crop", false}}, true, &error)) << error;
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "crop_and_rotate"}}, true, &error)) << error;
+  const auto& uncovered = Working()->Document().Geometry();
+  EXPECT_TRUE(uncovered.CropRect().IsFullFrame());
+  EXPECT_DOUBLE_EQ(uncovered.RenderParams().scale, 80.0);
+  EXPECT_FALSE(uncovered.RenderParams().constrain_crop);
+}
+
+TEST_F(EditorSessionHistoryPortTest, GeometryResetPreservesImportLookAndGradeVisibility) {
+  ASSERT_TRUE(AddCleanColorGrade(*lease_.document_, NodeId{"drt"}, NodeId{"grade.sky"}).empty());
+  auto* sky =
+      dynamic_cast<ColorGradeNodeModel*>(lease_.document_->Graph().FindNode(NodeId{"grade.sky"}));
+  ASSERT_NE(sky, nullptr);
+  sky->SetEnabled(false);
+  lease_.document_->Geometry().ApplyUpdate({
+      .crop_rect        = NormalizedRect{0.15f, 0.1f, 0.6f, 0.7f},
+      .rotation_degrees = -9.0f,
+      .horizontal       = 4.0,
+      .constrain_crop   = false,
+  });
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before    = Working()->Document().ToJson();
+  auto       expected  = before;
+  expected["geometry"] = ImageGeometryModel{}.ToJson();
+
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "all"}}, true, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), expected);
+  const auto head = Head();
+  ASSERT_TRUE(head.has_value());
+  ASSERT_TRUE(TransformPatch(handle, {{"reset", "all"}}, true, &error)) << error;
+  EXPECT_EQ(Head(), head);
+  const auto capture = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_NE(capture, nullptr) << error;
+  EXPECT_EQ(capture->journal_records.size(), 1u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), before);
 }
 
 TEST_F(EditorSessionHistoryPortTest, HistoryOfAnUnacquiredImageIsNeverLoaded) {
@@ -322,8 +548,413 @@ TEST_F(EditorSessionHistoryPortTest, SettledAdjustmentCreatesOneCommitAndUndoRed
   EXPECT_TRUE(Head().has_value());
 }
 
-/// The Default document with the RAW import look before #891 (contrast 15, identity curve): the
-/// look that the pinned hashes below fold in as prior values.
+TEST_F(EditorSessionHistoryPortTest,
+       OrientationActionsPreserveExistingCropContentAndStraightening) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  auto history =
+      std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](alcedo::IEditorHistoryPort*) {});
+  alcedo::EditorSessionEditController edit({history});
+  alcedo::EditorSessionIdentity       identity;
+  identity.element_id = 42;
+
+  alcedo::EditorAdjustmentPatch patch;
+  patch.field_key         = "crop_rotate";
+  patch.target.field_key  = patch.field_key;
+  patch.target.owner_kind = alcedo::EditorParameterOwnerKind::Document;
+  patch.write = alcedo::ImageGeometryUpdate{alcedo::NormalizedRect{0.1f, 0.2f, 0.6f, 0.4f}, 7.0f,
+                                            "custom", alcedo::CropAspectRatio{2.0f, 1.0f}};
+  const auto apply = [&] { return edit.HandlePatch(patch, true, handle, identity); };
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto crop_head = Head();
+  const auto crop_json = Working()->Document().Geometry().ToJson(false);
+
+  patch.write          = alcedo::EditorRotateImageWrite{alcedo::QuarterTurnDirection::Right, {}};
+  EXPECT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::Rejected);
+  EXPECT_EQ(Head(), crop_head);
+  EXPECT_EQ(Graph()->CommitCount(), 1u);
+
+  patch.write = alcedo::EditorRotateImageWrite{alcedo::QuarterTurnDirection::Right, {750, 500}};
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto rotated_head = Head();
+  EXPECT_NE(rotated_head, crop_head);
+  EXPECT_EQ(Graph()->CommitCount(), 2u);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop_json);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(),
+            alcedo::FrameOrientation::Rotate90Clockwise);
+
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), alcedo::FrameOrientation::Identity);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Head(), rotated_head);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(),
+            alcedo::FrameOrientation::Rotate90Clockwise);
+
+  alcedo::version_ref_id_t rotated_version{};
+  alcedo::version_ref_id_t root_version{};
+  ASSERT_TRUE(history_.ReadActiveVersionId(handle, &rotated_version, &error)) << error;
+  ASSERT_TRUE(history_.CreateRootVersionAndCheckout(handle, "Unrotated", &root_version, &error))
+      << error;
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), alcedo::FrameOrientation::Identity);
+  ASSERT_TRUE(history_.CheckoutVersion(handle, rotated_version, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(),
+            alcedo::FrameOrientation::Rotate90Clockwise);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop_json);
+
+  patch.write = alcedo::EditorResetCropRotateWrite{};
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), alcedo::ImageGeometryModel{}.ToJson());
+  EXPECT_EQ(Graph()->CommitCount(), 3u);
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Graph()->CommitCount(), 3u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Head(), rotated_head);
+}
+
+TEST_F(EditorSessionHistoryPortTest, SwapAspectChangesFrameWithoutRotatingImage) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  alcedo::EditorSessionEditController edit(
+      {std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](auto*) {})});
+  const alcedo::EditorSessionIdentity identity{.element_id = 42};
+  alcedo::EditorAdjustmentPatch       patch;
+  patch.field_key = "crop_rotate";
+  patch.target    = {.owner_kind = alcedo::EditorParameterOwnerKind::Document,
+                     .field_key  = patch.field_key};
+  patch.write =
+      alcedo::ImageGeometryUpdate{.crop_rect = alcedo::NormalizedRect{0.25f, 0.25f, 0.5f, 0.5f},
+                                  .rotation_degrees = 7.0f,
+                                  .orientation      = alcedo::FrameOrientation::Transpose};
+  const auto apply = [&] { return edit.HandlePatch(patch, true, handle, identity); };
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto before      = Working()->Document().Geometry().ToJson();
+  const auto before_head = Head();
+
+  patch.write            = alcedo::EditorSwapCropAspectWrite{{}};
+  EXPECT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::Rejected);
+  EXPECT_EQ(Head(), before_head);
+  patch.write = alcedo::EditorSwapCropAspectWrite{{1000, 1000}};
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Head(), before_head);
+  EXPECT_EQ(Graph()->CommitCount(), 1u);
+
+  patch.write = alcedo::EditorSwapCropAspectWrite{{800, 400}};
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto& geometry = Working()->Document().Geometry();
+  const auto  crop     = geometry.CropRect();
+  EXPECT_NEAR(crop.w * 2.0 / crop.h, 0.5, 1e-6);
+  EXPECT_NEAR(crop.x + crop.w * 0.5, 0.5, 1e-6);
+  EXPECT_NEAR(crop.y + crop.h * 0.5, 0.5, 1e-6);
+  EXPECT_EQ(geometry.AspectPreset(), "free");
+  EXPECT_FLOAT_EQ(geometry.RotationDegrees(), 7.0f);
+  EXPECT_EQ(geometry.Orientation(), alcedo::FrameOrientation::Transpose);
+  const auto after = geometry.ToJson();
+  EXPECT_EQ(Graph()->CommitCount(), 2u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), after);
+}
+
+TEST_F(EditorSessionHistoryPortTest, FixedPresetSwapSurvivesFurtherCropEditsAndReopen) {
+  const auto defaults = alcedo::CreateDefaultPipelineDocument();
+  auto legacy_json = defaults.ToJson();
+  legacy_json["format_version"] = alcedo::kOrientationDocumentFormatVersion;
+  legacy_json["geometry"] = defaults.Geometry().ToJson(true, false);
+  auto& legacy_geometry = legacy_json["geometry"];
+  legacy_geometry["aspect_preset"] = "ratio_16_9";
+  legacy_geometry["aspect_ratio"]  = {16.0, 9.0};
+  legacy_geometry["crop_rect"]     = {0.25, 0.125, 0.5, 0.75};
+  legacy_geometry["orientation"]   = "transpose";
+  lease_ =
+      alcedo::test::MakeInMemoryEditorLease(42, alcedo::PipelineDocument::FromJson(legacy_json));
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  EXPECT_EQ(Working()->Document().ToJson().at("geometry"), legacy_geometry);
+  alcedo::EditorSessionEditController edit(
+      {std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](auto*) {})});
+  const alcedo::EditorSessionIdentity identity{.element_id = 42};
+  alcedo::EditorAdjustmentPatch       patch;
+  patch.field_key  = "crop_rotate";
+  patch.target     = {.owner_kind = alcedo::EditorParameterOwnerKind::Document,
+                      .field_key  = patch.field_key};
+  patch.write      = alcedo::EditorSwapCropAspectWrite{{3000, 4000}};
+  const auto apply = [&] { return edit.HandlePatch(patch, true, handle, identity); };
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto swapped = Working()->Document().ToJson();
+  EXPECT_EQ(swapped.at("format_version"), alcedo::kPipelineDocumentFormatVersion);
+  EXPECT_EQ(swapped.at("geometry").at("aspect_ratio"), nlohmann::json::array({16.0, 9.0}));
+  EXPECT_EQ(swapped.at("geometry").at("aspect_preset"), "ratio_16_9");
+  EXPECT_EQ(swapped.at("geometry").at("orientation"), "transpose");
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().FormatVersion(), alcedo::kOrientationDocumentFormatVersion);
+  EXPECT_EQ(Working()->Document().ToJson().at("geometry"), legacy_geometry);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), swapped);
+
+  const auto rect = Working()->Document().Geometry().CropRect();
+  const auto x = rect.x * 0.5f;
+  patch.write = alcedo::ParseEditorParameterWrite(
+      "crop_rotate", {{"crop_rect", {{"x", x}, {"y", rect.y}, {"w", rect.w}, {"h", rect.h}}}},
+      &error);
+  ASSERT_TRUE(patch.write) << error;
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto expected = Working()->Document().ToJson();
+  const auto moved_crop = Working()->Document().Geometry().CropRect();
+  EXPECT_FLOAT_EQ(moved_crop.x, x);
+  EXPECT_NEAR(moved_crop.w * 0.75 / moved_crop.h, 16.0 / 9.0, 1e-6);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), alcedo::FrameOrientation::Transpose);
+  const auto save = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_TRUE(save) << error;
+  ASSERT_TRUE(save->materialization.image_state.serialized_pipeline_state);
+  const auto saved = alcedo::DecodePipelineDocumentCheckpoint(
+      *save->materialization.image_state.serialized_pipeline_state);
+  EXPECT_EQ(saved.document.ToJson(), expected);
+
+  // Reacquire from the original lease and replay the committed journal.
+  const auto head = Head();
+  history_.Release(handle);
+  const auto reopened = history_.Acquire(42, &error);
+  ASSERT_TRUE(reopened.valid) << error;
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(Working()->Document().ToJson(), expected);
+}
+
+TEST_F(EditorSessionHistoryPortTest, OriginalReactivationResetsResizedCropOnce) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto original = alcedo::EditorResetOriginalCropWrite{{6000, 4000}};
+  ASSERT_EQ(ApplyCropEdit(handle, original).kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto full = Working()->Document().Geometry().ToJson();
+  ASSERT_EQ(ApplyCropEdit(handle,
+                          alcedo::ImageGeometryUpdate{
+                              .crop_rect = alcedo::NormalizedRect{0.125f, 0.25f, 0.5f, 0.5f}})
+                .kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Working()->Document().Geometry().AspectPreset(), "original");
+  EXPECT_NE(Working()->Document().Geometry().ToJson(), full);
+  const auto resized_head = Head();
+  const auto before_reset = Graph()->CommitCount();
+
+  ASSERT_EQ(ApplyCropEdit(handle, original).kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), full);
+  EXPECT_NE(Head(), resized_head);
+  EXPECT_EQ(Graph()->CommitCount(), before_reset + 1);
+  const auto reset_head = Head();
+  ASSERT_EQ(ApplyCropEdit(handle, original).kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Head(), reset_head);
+  EXPECT_EQ(Graph()->CommitCount(), before_reset + 1);
+}
+
+TEST_F(EditorSessionHistoryPortTest, OriginalWithMissingSourceExtentKeepsCropSelectionAndHistory) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  ASSERT_EQ(ApplyCropEdit(handle,
+                          alcedo::ImageGeometryUpdate{
+                              .crop_rect        = alcedo::NormalizedRect{0.125f, 0.25f, 0.5f, 0.5f},
+                              .rotation_degrees = 45.0f,
+                              .aspect_preset    = "custom",
+                              .aspect_ratio     = alcedo::CropAspectRatio{4.0f, 3.0f}})
+                .kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto before      = Working()->Document().ToJson();
+  const auto before_head = Head();
+
+  for (const alcedo::Extent2D source : {alcedo::Extent2D{0, 4000}, {6000, 0}, {50000, 1}}) {
+    const auto result = ApplyCropEdit(handle, alcedo::EditorResetOriginalCropWrite{source});
+    EXPECT_EQ(result.kind, alcedo::EditorEditOutcome::Kind::Rejected);
+    EXPECT_NE(result.message.find(source.Empty() ? "source dimensions" : "rotated source"),
+              std::string::npos);
+    EXPECT_EQ(Working()->Document().ToJson(), before);
+    EXPECT_EQ(Head(), before_head);
+    EXPECT_EQ(Graph()->CommitCount(), 1u);
+  }
+}
+
+TEST_F(EditorSessionHistoryPortTest, OriginalSelectionAndAcceptedCropSurviveUndoRedoAndReopen) {
+  const auto defaults = alcedo::CreateDefaultPipelineDocument();
+  auto legacy = defaults.ToJson();
+  legacy["format_version"] = alcedo::kEffectiveCropAspectDocumentFormatVersion;
+  legacy["geometry"] = defaults.Geometry().ToJson(true, false);
+  auto& old_geometry = legacy.at("geometry");
+  old_geometry["crop_rect"]        = {0.125, 0.25, 0.5, 0.5};
+  old_geometry["rotation_degrees"] = 15.0;
+  old_geometry["orientation"]      = "rotate_90_cw";
+  lease_ = alcedo::test::MakeInMemoryEditorLease(42, alcedo::PipelineDocument::FromJson(legacy));
+
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto before = Working()->Document().ToJson();
+  ASSERT_EQ(ApplyCropEdit(handle, alcedo::EditorResetOriginalCropWrite{{4000, 3000}}).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto  after    = Working()->Document().ToJson();
+  const auto& geometry = after.at("geometry");
+  EXPECT_EQ(after.at("format_version"), alcedo::kOriginalCropDocumentFormatVersion);
+  EXPECT_EQ(geometry.at("aspect_preset"), "original");
+  EXPECT_NEAR(geometry.at("aspect_ratio").at(0).get<double>(), 4.0 / 3.0, 1e-6);
+  EXPECT_EQ(geometry.at("aspect_ratio").at(1), 1.0);
+  EXPECT_EQ(geometry.at("orientation"), "rotate_90_cw");
+  EXPECT_EQ(geometry.at("rotation_degrees"), 15.0);
+  EXPECT_NE(geometry.at("crop_rect"), old_geometry.at("crop_rect"));
+
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), before);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().ToJson(), after);
+  const auto save = history_.CaptureSaveCheckpoint(handle, &error);
+  ASSERT_TRUE(save) << error;
+  ASSERT_TRUE(save->materialization.image_state.serialized_pipeline_state);
+  const auto saved = alcedo::DecodePipelineDocumentCheckpoint(
+      *save->materialization.image_state.serialized_pipeline_state);
+  EXPECT_EQ(saved.document.ToJson(), after);
+
+  const auto head = Head();
+  history_.Release(handle);
+  const auto reopened = history_.Acquire(42, &error);
+  ASSERT_TRUE(reopened.valid) << error;
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(Working()->Document().ToJson(), after);
+  EXPECT_EQ(Graph()->CommitCount(), 1u);
+}
+
+TEST_F(EditorSessionHistoryPortTest, SwapFromOriginalSelectsCustomExceptForSquareFrames) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  ASSERT_EQ(ApplyCropEdit(handle, alcedo::EditorResetOriginalCropWrite{{4000, 4000}}).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto square      = Working()->Document().Geometry().ToJson();
+  const auto square_head = Head();
+  ASSERT_EQ(ApplyCropEdit(handle, alcedo::EditorSwapCropAspectWrite{{4000, 4000}}).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Head(), square_head);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), square);
+
+  ASSERT_EQ(ApplyCropEdit(handle, alcedo::EditorResetOriginalCropWrite{{6000, 4000}}).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  ASSERT_EQ(ApplyCropEdit(handle, alcedo::EditorSwapCropAspectWrite{{6000, 4000}}).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto swapped = Working()->Document().Geometry().ToJson();
+  EXPECT_EQ(swapped.at("aspect_preset"), "custom");
+  EXPECT_EQ(swapped.at("aspect_ratio"), nlohmann::json::array({1.0, 1.5}));
+  EXPECT_EQ(Graph()->CommitCount(), 3u);
+}
+
+TEST_F(EditorSessionHistoryPortTest, LockToggleKeepsFrameAndUsesFreeOrCustomPreset) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  alcedo::EditorSessionEditController edit(
+      {std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](auto*) {})});
+  const alcedo::EditorSessionIdentity identity{.element_id = 42};
+  alcedo::EditorAdjustmentPatch       patch;
+  patch.field_key   = "crop_rotate";
+  patch.target      = {.owner_kind = alcedo::EditorParameterOwnerKind::Document,
+                       .field_key  = patch.field_key};
+  const auto before = Working()->Document().Geometry().ToJson();
+  patch.write       = alcedo::EditorSetCropAspectLockWrite{{6000, 4000}, true};
+  ASSERT_EQ(edit.HandlePatch(patch, true, handle, identity).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto locked = Working()->Document().Geometry().ToJson();
+  EXPECT_EQ(locked.at("crop_rect"), before.at("crop_rect"));
+  EXPECT_EQ(locked.at("aspect_preset"), "custom");
+  EXPECT_EQ(locked.at("aspect_ratio"), nlohmann::json::array({1.5, 1.0}));
+  EXPECT_EQ(Graph()->CommitCount(), 1u);
+
+  patch.write = alcedo::EditorSetCropAspectLockWrite{{6000, 4000}, false};
+  ASSERT_EQ(edit.HandlePatch(patch, true, handle, identity).kind,
+            alcedo::EditorEditOutcome::Kind::RenderRouted);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+  EXPECT_EQ(Graph()->CommitCount(), 2u);
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), locked);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(), before);
+}
+
+TEST_F(EditorSessionHistoryPortTest, QueuedFlipsCommitSeparatelyAndUndoRedoRestoreOrientation) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  auto history =
+      std::shared_ptr<alcedo::IEditorHistoryPort>(&history_, [](alcedo::IEditorHistoryPort*) {});
+  alcedo::EditorSessionEditController edit({history});
+  const alcedo::EditorSessionIdentity identity{.element_id = 42, .image_id = 1};
+
+  alcedo::EditorAdjustmentPatch       patch;
+  patch.field_key         = "crop_rotate";
+  patch.target.field_key  = patch.field_key;
+  patch.target.owner_kind = alcedo::EditorParameterOwnerKind::Document;
+  patch.settled           = true;
+  alcedo::EditorPendingInputQueue pending;
+  const auto                      enqueue = [&](const alcedo::EditorParameterWrite& write) {
+    patch.write         = write;
+    const auto admitted = pending.AdmitFieldChange(identity, patch);
+    ASSERT_TRUE(admitted.accepted) << admitted.error;
+  };
+  const auto apply = [&] {
+    const auto sequence = pending.TakeReadyBatch();
+    return edit.HandlePendingSequence(sequence.value(), handle, identity);
+  };
+  ASSERT_NO_FATAL_FAILURE(enqueue(
+      alcedo::ImageGeometryUpdate{.crop_rect = alcedo::NormalizedRect{0.1f, 0.2f, 0.6f, 0.4f},
+                                  .rotation_degrees = 7.0f,
+                                  .aspect_preset    = "custom",
+                                  .aspect_ratio     = alcedo::CropAspectRatio{2.0f, 1.0f},
+                                  .orientation = alcedo::FrameOrientation::Rotate90Clockwise}));
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto crop_head = Head();
+  const auto crop      = Working()->Document().Geometry().ToJson(false);
+
+  using alcedo::FrameOrientation;
+  using alcedo::ImageFlipAxis;
+  constexpr alcedo::Extent2D source{750, 500};
+  for (const auto invalid_write :
+       {alcedo::EditorFlipImageWrite{ImageFlipAxis::Horizontal, {}},
+        alcedo::EditorFlipImageWrite{static_cast<ImageFlipAxis>(-1), source}}) {
+    ASSERT_NO_FATAL_FAILURE(enqueue(invalid_write));
+    EXPECT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::Rejected);
+    EXPECT_EQ(Head(), crop_head);
+    EXPECT_EQ(Graph()->CommitCount(), 1u);
+    EXPECT_EQ(Working()->Document().Geometry().Orientation(), FrameOrientation::Rotate90Clockwise);
+    EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
+  }
+
+  const alcedo::EditorFlipImageWrite flip{ImageFlipAxis::Horizontal, source};
+  ASSERT_NO_FATAL_FAILURE(enqueue(flip));
+  ASSERT_NO_FATAL_FAILURE(enqueue(flip));
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto flipped_head = Head();
+  EXPECT_NE(flipped_head, crop_head);
+  EXPECT_EQ(Graph()->CommitCount(), 2u);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), FrameOrientation::Transpose);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
+
+  ASSERT_EQ(apply().kind, alcedo::EditorEditOutcome::Kind::RenderRouted);
+  const auto restored_head = Head();
+  EXPECT_TRUE(pending.empty());
+  EXPECT_EQ(Graph()->CommitCount(), 3u);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), FrameOrientation::Rotate90Clockwise);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
+
+  ASSERT_TRUE(history_.Undo(handle, &error)) << error;
+  EXPECT_EQ(Head(), flipped_head);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), FrameOrientation::Transpose);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
+  ASSERT_TRUE(history_.Redo(handle, &error)) << error;
+  EXPECT_EQ(Head(), restored_head);
+  EXPECT_EQ(Working()->Document().Geometry().Orientation(), FrameOrientation::Rotate90Clockwise);
+  EXPECT_EQ(Working()->Document().Geometry().ToJson(false), crop);
+}
+
+/// The revision 7 Default document with the RAW import look before #891. The pinned hashes
+/// below include the prior contrast of 15 and the identity curve.
 auto DefaultDocumentWithTheImportLookBeforeFilmLike() -> alcedo::PipelineDocument {
   auto  document = alcedo::CreateDefaultPipelineDocument();
   auto* grade    = document.PrimaryGrade();
@@ -331,7 +962,10 @@ auto DefaultDocumentWithTheImportLookBeforeFilmLike() -> alcedo::PipelineDocumen
       ->LoadJson({{"contrast", alcedo::kImportLookContrastBeforeFilmLike}});
   dynamic_cast<alcedo::CurveModel*>(grade->FindAdjustmentByType(alcedo::type_ids::Curve()))
       ->SetPoints(alcedo::IdentityCurvePoints());
-  return document;
+  auto stored = document.ToJson();
+  stored["format_version"] = alcedo::kCropRotateDocumentFormatVersion;
+  stored["geometry"] = document.Geometry().ToJson(false, false);
+  return alcedo::PipelineDocument::FromJson(stored);
 }
 
 /// The package of a whole Default document with the import look before #891 and exposure
@@ -389,9 +1023,10 @@ TEST_F(EditorSessionHistoryPortTest, ExposureEditSequenceProducesUnchangedCommit
 }
 
 // G10.3 changed Checkout and Paste to build-then-swap. The pinned root id and CommitClock make the
-// hashes depend only on the payloads. The expected values were recorded at cd0a4f2e (after G10.2,
-// before G10.3); the paste hashes were re-recorded after the product Default look gained contrast
-// +15 (the exposure edit hashes did not change). The root keeps that look (#891).
+// hashes depend only on the payloads. The exposure hashes are from cd0a4f2e. Paste serializes
+// the current Grade Models. The Windows Release history test built before the combined
+// geometry phases produces the pinned paste hashes below. The root keeps the import look
+// before the Film-like curve (#891).
 TEST_F(EditorSessionHistoryPortTest, CheckoutAndPasteHashesAreUnchanged) {
   lease_ =
       alcedo::test::MakeInMemoryEditorLease(42, DefaultDocumentWithTheImportLookBeforeFilmLike());
@@ -434,8 +1069,8 @@ TEST_F(EditorSessionHistoryPortTest, CheckoutAndPasteHashesAreUnchanged) {
   ASSERT_TRUE(paste_head.has_value());
   EXPECT_EQ(edit_head->ToString(), "b6cf9394111073bfab5f5020f7c5c9c3");
   EXPECT_EQ(edit_chain.ToString(), "e89bc194d74eae2ca7e4e4f1b6fec12a");
-  EXPECT_EQ(paste_head->ToString(), "8376928d33c9a133b035b0794d752cab");
-  EXPECT_EQ(paste_chain.ToString(), "a04f1845c45e9f522de6fbbbf15b6012");
+  EXPECT_EQ(paste_head->ToString(), "c609b37491b4f7a2af7d146f7d0694c7");
+  EXPECT_EQ(paste_chain.ToString(), "6066b2afb0170a803d22c19dca59cfa2");
   EXPECT_EQ(checkout_default_head, edit_head);
   EXPECT_EQ(checkout_default_chain, edit_chain);
   EXPECT_EQ(checkout_pasted_head, paste_head);

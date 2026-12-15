@@ -15,6 +15,7 @@
 
 #include "app/document_transfer.hpp"
 #include "app/editor_aldrt_fields.hpp"
+#include "app/editor_parameter_write.hpp"
 #include "app/editor_pipeline_command_service.hpp"
 #include "app/pipeline_document_history.hpp"
 #include "app/pipeline_history_applier.hpp"
@@ -23,6 +24,7 @@
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
+#include "edit/graph/image_geometry_model.hpp"
 #include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
@@ -350,8 +352,9 @@ void AppendDrtParameterChanges(const PipelineDocument& root, const TransferDrtPo
 /// the target root. Develop fields compare and store only owned keys, so the
 /// target camera profile and as-shot white balance are never rewritten.
 void AppendParameterChange(const PipelineDocument& root, const EditorParameterTarget& target,
-                           const nlohmann::json& selected_value,
-                           std::vector<PipelineEditChange>* changes) {
+                           const nlohmann::json&            selected_value,
+                           std::vector<PipelineEditChange>* changes,
+                           std::optional<std::uint32_t>     geometry_revision = std::nullopt) {
   nlohmann::json before;
   std::string    error;
   if (!ReadEditorParameterJson(root, target, &before, &error)) {
@@ -359,6 +362,9 @@ void AppendParameterChange(const PipelineDocument& root, const EditorParameterTa
   }
   auto before_owned = FieldOwnedParameterJson(target.field_key, before);
   auto after_owned  = FieldOwnedParameterJson(target.field_key, selected_value);
+  if (geometry_revision) {
+    after_owned["document_format_version"] = *geometry_revision;
+  }
   if (before_owned.dump() == after_owned.dump()) {
     return;
   }
@@ -371,7 +377,9 @@ void AppendParameterChange(const PipelineDocument& root, const EditorParameterTa
   changes->push_back(std::move(change));
 }
 
-void AppendDevelopParameterChanges(const PipelineDocument& root, const TransferDevelopValue& develop,
+void AppendDevelopParameterChanges(const PipelineDocument&          root,
+                                   const TransferDevelopValue&      develop,
+                                   std::uint32_t                    document_version,
                                    std::vector<PipelineEditChange>* changes) {
   if (develop.Empty()) {
     return;
@@ -396,21 +404,36 @@ void AppendDevelopParameterChanges(const PipelineDocument& root, const TransferD
     AppendParameterChange(root, target, **value, changes);
   }
   if (develop.geometry.has_value()) {
+    // A crop-only package replaces the selected geometry with identity manual transforms.
+    const char* source_field =
+        develop.geometry->contains("constrain_crop") ? "geometry_transform" : "crop_rotate";
+    std::string error;
+    const auto  write = ParseEditorParameterValue(source_field, *develop.geometry, &error);
+    if (!write) {
+      Fail("transfer geometry failed to load: " + error);
+    }
+    ImageGeometryModel transferred;
+    transferred.ApplyUpdate(std::get<ImageGeometryUpdate>(*write));
+    // Keep the existing history bytes when neither side uses manual transforms.
+    const bool manual_settings =
+        root.Geometry().HasManualTransformSettings() ||
+        document_version >= kManualTransformDocumentFormatVersion;
     EditorParameterTarget target;
     target.owner_kind = EditorParameterOwnerKind::Document;
-    target.field_key  = "crop_rotate";
-    AppendParameterChange(root, target, *develop.geometry, changes);
+    target.field_key = manual_settings ? "geometry_transform" : "crop_rotate";
+    AppendParameterChange(root, target, transferred.ToJson(true, manual_settings), changes,
+                          document_version);
   }
 }
 
 auto BuildPasteBatch(const PipelineDocument&            root,
                      const std::vector<nlohmann::json>& materialized_grades,
-                     const TransferDevelopValue&        develop,
+                     const TransferDevelopValue& develop, std::uint32_t document_version,
                      const TransferDrtPostValue& drt_post, const NodeId& default_grade_id)
     -> PipelineEditBatch {
   auto                            working = ClonePipelineDocument(root);
   std::vector<PipelineEditChange> changes;
-  AppendDevelopParameterChanges(root, develop, &changes);
+  AppendDevelopParameterChanges(root, develop, document_version, &changes);
   if (!materialized_grades.empty()) {
     if (default_grade_id.Empty()) {
       Fail("selective paste requires one default Grade identity");
@@ -543,9 +566,9 @@ auto DocumentTransferPlanner::Plan(const AdjustmentTransferPackage&    package,
   prepared.package.develop_     = package.develop_;
   prepared.package.drt_post_    = package.drt_post_;
   prepared.package.fingerprint_ = DocumentTransferFingerprint(prepared.package);
-  prepared.batch                = BuildPasteBatch(root_document, materialized_grades,
-                                                  prepared.package.develop_, prepared.package.drt_post_,
-                                                  prepared.package.default_grade_id_);
+  prepared.batch = BuildPasteBatch(root_document, materialized_grades, prepared.package.develop_,
+                                   package.document_format_version_, prepared.package.drt_post_,
+                                   prepared.package.default_grade_id_);
   return prepared;
 }
 

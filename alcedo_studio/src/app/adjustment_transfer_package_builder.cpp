@@ -201,9 +201,13 @@ auto BuildDevelopEntry(const PipelineDocument& document, const DevelopNodeModel&
       case AdjustmentTransferItemKind::LensCalibration:
         entry.lens_calib = FieldOwnedParameterJson("lens_calib", params);
         break;
-      case AdjustmentTransferItemKind::Geometry:
-        entry.geometry = document.Geometry().ToJson();
+      case AdjustmentTransferItemKind::Geometry: {
+        const auto revision = document.FormatVersion();
+        entry.geometry = document.Geometry().ToJson(
+            revision >= kOrientationDocumentFormatVersion,
+            revision >= kManualTransformDocumentFormatVersion);
         break;
+      }
       case AdjustmentTransferItemKind::NodeEnabled:
       case AdjustmentTransferItemKind::NodeMix:
       case AdjustmentTransferItemKind::Adjustment:

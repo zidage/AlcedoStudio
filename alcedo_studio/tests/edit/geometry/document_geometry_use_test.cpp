@@ -8,6 +8,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
+#include "edit/runtime/result_content_key.hpp"
 
 namespace alcedo {
 namespace {
@@ -38,35 +39,22 @@ void ExpectSameMatrix(const Matrix3x3& actual, const Matrix3x3& expected) {
 
 }  // namespace
 
-TEST(GpuDagGeometry, RotatedUncroppedSourceRequestIgnoresCropAndKeepsRotation) {
-  auto cropped = CreateDefaultPipelineDocument();
-  cropped.Geometry().SetCropRect({0.2f, 0.1f, 0.5f, 0.6f});
-  cropped.Geometry().SetRotationDegrees(7.0f);
-  const auto cropped_json_before = cropped.ToJson();
+TEST(GpuDagGeometry, GeometryEditingSourceOmitsCropAndStraightening) {
+  auto document = CreateDefaultPipelineDocument();
+  document.Geometry().SetCropRect({0.2f, 0.1f, 0.5f, 0.6f});
+  document.Geometry().SetRotationDegrees(7.0f);
+  const auto before  = document.ToJson();
 
-  auto       rotated_only        = CreateDefaultPipelineDocument();
-  rotated_only.Geometry().SetRotationDegrees(7.0f);
+  const auto preview = BindGeometry(document, DocumentGeometryUse::GeometryEditingSource);
+  EXPECT_EQ(preview.edit_extent, (Extent2D{600, 400}));
+  ASSERT_TRUE(preview.editing_crop_plane);
+  ExpectSameMatrix(preview.reference_to_edit, Matrix3x3::Identity());
+  ExpectSameMatrix(preview.render_to_reference, Matrix3x3::Scale(2.0f, 2.0f));
 
-  const auto preview  = BindGeometry(cropped, DocumentGeometryUse::RotatedUncroppedSource);
-  const auto expected = BindGeometry(rotated_only, DocumentGeometryUse::RotatedUncroppedSource);
-
-  // The crop does not change the preview frame; the rotation does.
-  EXPECT_EQ(preview.edit_extent, expected.edit_extent);
-  ExpectSameMatrix(preview.reference_to_edit, expected.reference_to_edit);
-  ExpectSameMatrix(preview.render_to_decoded, expected.render_to_decoded);
-  // The preview frames the whole rotated source: its bounding box is larger than the source.
-  EXPECT_GT(preview.edit_extent.width, 600u);
-  EXPECT_GT(preview.edit_extent.height, 400u);
-
-  // Without rotation the preview is the plain source.
-  const auto identity = CreateDefaultPipelineDocument();
-  EXPECT_EQ(BindGeometry(identity, DocumentGeometryUse::RotatedUncroppedSource).edit_extent,
-            (Extent2D{600, 400}));
-
-  // The default request still applies the document crop, and binding never edits the document.
-  const auto applied = BindGeometry(cropped, DocumentGeometryUse::ApplyCropAndRotation);
-  EXPECT_LT(applied.edit_extent.width, 600u);
-  EXPECT_EQ(cropped.ToJson(), cropped_json_before);
+  const auto applied = BindGeometry(document, DocumentGeometryUse::ApplyCropAndRotation);
+  EXPECT_LT(applied.edit_extent.width, preview.edit_extent.width);
+  EXPECT_FALSE(applied.editing_crop_plane);
+  EXPECT_EQ(document.ToJson(), before);
 }
 
 TEST(GpuDagGeometry, ReferenceSourceRequestIgnoresCropAndRotation) {
@@ -106,6 +94,35 @@ TEST(GpuDagGeometry, ReferenceSourceRequestIgnoresCropAndRotation) {
     EXPECT_NEAR(reference.y / 4000.0f, uv.y, 1.0e-6f);
   }
   EXPECT_EQ(document.ToJson(), json_before);
+}
+
+TEST(GpuDagGeometry, StoredTransformUsesAcceptedCropOrKeepsUncoveredOutput) {
+  auto               constrained = CreateDefaultPipelineDocument();
+  constexpr Extent2D source{600, 400};
+  constrained.Geometry().ApplyResolvedUpdate({.scale = 75.0}, source);
+  EXPECT_FLOAT_EQ(constrained.Geometry().CropRect().w, 0.75f);
+  EXPECT_FLOAT_EQ(constrained.Geometry().CropRect().h, 0.75f);
+  const auto fit = BindGeometry(constrained, DocumentGeometryUse::ApplyCropAndRotation);
+  EXPECT_EQ(fit.edit_extent, (Extent2D{450, 300}));
+  ASSERT_TRUE(fit.projective);
+
+  auto unconstrained = CreateDefaultPipelineDocument();
+  unconstrained.Geometry().ApplyResolvedUpdate({.scale = 75.0, .constrain_crop = false}, source);
+  EXPECT_TRUE(unconstrained.Geometry().CropRect().IsFullFrame());
+  const auto full = BindGeometry(unconstrained, DocumentGeometryUse::ApplyCropAndRotation);
+  EXPECT_EQ(full.edit_extent, source);
+  EXPECT_LT(full.RenderToReferenceMap().Map({0.5, 0.5}).x, 0.0);
+  EXPECT_FLOAT_EQ(full.gpu_data.border_rgba[0], 0.0f);
+  EXPECT_FLOAT_EQ(full.gpu_data.border_rgba[3], 1.0f);
+  EXPECT_NE(HashResolvedRenderGeometry(fit), HashResolvedRenderGeometry(full));
+
+  const auto editing = BindGeometry(unconstrained, DocumentGeometryUse::GeometryEditingSource);
+  EXPECT_EQ(editing.edit_extent, (Extent2D{450, 300}));
+  ASSERT_TRUE(editing.editing_crop_plane);
+  EXPECT_FALSE(editing.editing_crop_plane->constrain_crop);
+  const auto reference = BindGeometry(unconstrained, DocumentGeometryUse::ReferenceSource);
+  EXPECT_EQ(reference.edit_extent, source);
+  EXPECT_FALSE(reference.projective);
 }
 
 }  // namespace alcedo

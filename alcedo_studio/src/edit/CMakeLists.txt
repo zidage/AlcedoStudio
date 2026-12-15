@@ -23,6 +23,7 @@ def_library(PipelineHistory
 def_library(EditGeometry
     SOURCES
         ${ALCEDO_SRC_ROOT}/edit/geometry/crop_frame.cpp
+        ${ALCEDO_SRC_ROOT}/edit/geometry/projective_transform.cpp
         ${ALCEDO_SRC_ROOT}/edit/geometry/render_geometry_resolver.cpp
         ${ALCEDO_SRC_ROOT}/edit/geometry/texture_sampling_plan.cpp
 )
@@ -92,6 +93,7 @@ set(EDIT_GRAPH_SRCS
     ${ALCEDO_SRC_ROOT}/edit/graph/develop_raster_input.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/aldrt_params.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/drt_node_model.cpp
+    ${ALCEDO_SRC_ROOT}/edit/graph/image_geometry_model.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/pipeline_document.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/pipeline_graph.cpp
     ${ALCEDO_SRC_ROOT}/edit/graph/pipeline_graph_commands.cpp

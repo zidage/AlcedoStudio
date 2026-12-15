@@ -72,11 +72,9 @@ enum class LinearShape : uint32_t {
 /// Gradient), and a ranged Mask adds the Grade input and its ranges.
 struct AnalyticPushConstants {
   VkDeviceAddress scene                  = 0;   ///< RGBA32F row-major, or 0: the scene image
-  float           render_to_reference[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           render_to_reference_uv[9] = {};
   uint32_t        width                  = 0;
   uint32_t        height                 = 0;
-  uint32_t        reference_width        = 0;
-  uint32_t        reference_height       = 0;
   uint32_t        kind                   = 0;
   uint32_t        invert                 = 0;
   float           shape[7]               = {};
@@ -84,7 +82,6 @@ struct AnalyticPushConstants {
   /// The bytes of `MaskRangeParams` (mask_model.hpp, nine 4-byte fields); both `*_restricted`
   /// flags zero: no read of the Grade input.
   uint32_t        range[9]               = {};
-  uint32_t        pad                    = 0;
 };
 static_assert(sizeof(AnalyticPushConstants) == 128);
 
@@ -92,7 +89,7 @@ static_assert(sizeof(AnalyticPushConstants) == 128);
 /// `MaskRasterParams` of mask.cl, the Grade input, and the ranges.
 struct RasterPushConstants {
   VkDeviceAddress scene                   = 0;   ///< RGBA32F row-major, or 0: the scene image
-  float           render_to_texture_uv[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           render_to_texture_uv[9] = {};
   uint32_t        width                   = 0;
   uint32_t        height                  = 0;
   uint32_t        texture_width           = 0;
@@ -103,7 +100,7 @@ struct RasterPushConstants {
   /// The bytes of `MaskRangeParams`, as in @ref AnalyticPushConstants.
   uint32_t        range[9]                = {};
 };
-static_assert(sizeof(RasterPushConstants) == 96);
+static_assert(sizeof(RasterPushConstants) == 112);
 
 /// Push constants of the zero fill, the Union, and the value display (scalar layout).
 struct ExtentPushConstants {

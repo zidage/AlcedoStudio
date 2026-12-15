@@ -1382,6 +1382,14 @@ void EditorSessionController::OnBackendSessionResult(const alcedo::EditorSession
     emit StateChanged();
   }
   emit SessionResultObserved(result);
+  if (failed && session_backend_ &&
+      (result.adjustment_field == "geometry_transform" ||
+       result.adjustment_field == "crop_rotate") &&
+      result.identity.element_id == session_backend_->identity().element_id &&
+      result.identity.image_id == session_backend_->identity().image_id) {
+    OnBackendChanged();
+    emit GeometryAdjustmentRejected(QString::fromStdString(result.message));
+  }
   auto published = history_ops_.CorrelateObservedResult(result);
   if (!published.has_value()) {
     return;
@@ -1852,6 +1860,15 @@ auto EditorSessionController::presentation_viewport() const -> QObject* {
   return presentation_viewport_.data();
 }
 
+auto EditorSessionController::PresentedSourceExtent() const -> alcedo::Extent2D {
+  if (const auto* viewport =
+          qobject_cast<const editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
+    return viewport->presentedMaskGeometry().full_reference_extent;
+  }
+  const auto* sink = presentation_target_frame_sink();
+  return sink ? sink->GetPresentedSourceExtent() : alcedo::Extent2D{};
+}
+
 auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameSink* {
   return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
@@ -2164,12 +2181,17 @@ auto EditorSessionController::can_discard_current_commit() const -> bool {
 
 bool EditorSessionController::submitWrite(QString fieldKey, alcedo::EditorParameterWrite write,
                                           bool settled) {
-  if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
-    return !alcedo::EditorSessionResultIsFailure(
-        EnqueueAdjustmentPatch(std::nullopt, settled, refusal.toStdString()).kind);
+  const bool geometry =
+      fieldKey == QLatin1String("geometry_transform") || fieldKey == QLatin1String("crop_rotate");
+  const QString refusal = UserStateChangeRefusalText();
+  const auto    result = refusal.isEmpty()
+                             ? EnqueueFieldWrite(std::move(fieldKey), std::move(write), settled)
+                             : EnqueueAdjustmentPatch(std::nullopt, settled, refusal.toStdString());
+  const bool    accepted = !alcedo::EditorSessionResultIsFailure(result.kind);
+  if (!accepted && geometry) {
+    emit GeometryAdjustmentRejected(QString::fromStdString(result.message));
   }
-  return !alcedo::EditorSessionResultIsFailure(
-      EnqueueFieldWrite(std::move(fieldKey), std::move(write), settled).kind);
+  return accepted;
 }
 
 auto EditorSessionController::EnqueueFieldWrite(
@@ -2268,6 +2290,10 @@ auto EditorSessionController::EnqueueAdjustmentPatch(
     }
     return rejected;
   }
+  if (patch->target.owner_kind == alcedo::EditorParameterOwnerKind::Document ||
+      patch->field_key == "geometry_transform" || patch->field_key == "crop_rotate") {
+    patch->source_extent = PresentedSourceExtent();
+  }
   if (viewport) {
     if (settled) {
       viewport->endInteractivePresentLoop();
@@ -2297,9 +2323,58 @@ bool EditorSessionController::submitPatch(QString fieldKey, QString paramsJson, 
   std::string error;
   auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
   if (!write.has_value()) {
+    if (fieldKey == QLatin1String("geometry_transform") ||
+        fieldKey == QLatin1String("crop_rotate")) {
+      emit GeometryAdjustmentRejected(QString::fromStdString(error));
+    }
     return false;
   }
   return submitWrite(std::move(fieldKey), std::move(*write), settled);
+}
+
+QString EditorSessionController::submitGeometryCommand(const QString& command) {
+  if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
+    return refusal;
+  }
+  const auto* interaction =
+      qobject_cast<const editor_rhi::EditorInteractionController*>(interaction_controller_.data());
+  if (interaction == nullptr || interaction->sourceImageWidth() <= 0 ||
+      interaction->sourceImageHeight() <= 0) {
+    return tr("Image geometry requires source dimensions.");
+  }
+  const alcedo::Extent2D       source{static_cast<std::uint32_t>(interaction->sourceImageWidth()),
+                                      static_cast<std::uint32_t>(interaction->sourceImageHeight())};
+  alcedo::EditorParameterWrite write = alcedo::EditorResetCropRotateWrite{};
+  if (command == QStringLiteral("geometry.rotate_left") ||
+      command == QStringLiteral("geometry.rotate_right")) {
+    const auto direction = command == QStringLiteral("geometry.rotate_left")
+                               ? alcedo::QuarterTurnDirection::Left
+                               : alcedo::QuarterTurnDirection::Right;
+    write                = alcedo::EditorRotateImageWrite{direction, source};
+  } else if (command == QStringLiteral("geometry.flip_horizontal") ||
+             command == QStringLiteral("geometry.flip_vertical")) {
+    const auto axis = command == QStringLiteral("geometry.flip_horizontal")
+                          ? alcedo::ImageFlipAxis::Horizontal
+                          : alcedo::ImageFlipAxis::Vertical;
+    write           = alcedo::EditorFlipImageWrite{axis, source};
+  } else if (command == QStringLiteral("geometry.swap_aspect")) {
+    write = alcedo::EditorSwapCropAspectWrite{source};
+  } else if (command == QStringLiteral("geometry.lock_aspect") ||
+             command == QStringLiteral("geometry.unlock_aspect")) {
+    write = alcedo::EditorSetCropAspectLockWrite{source,
+                                                 command == QStringLiteral("geometry.lock_aspect")};
+  } else if (command == QStringLiteral("geometry.reset_original_crop")) {
+    write = alcedo::EditorResetOriginalCropWrite{source};
+  } else if (command != QStringLiteral("geometry.reset_crop_rotate")) {
+    return tr("Unknown geometry command.");
+  }
+  alcedo::EditorParameterTarget target;
+  target.owner_kind = alcedo::EditorParameterOwnerKind::Document;
+  target.field_key  = "crop_rotate";
+  const auto result =
+      EnqueueTargetedFieldWrite(std::move(target), std::move(write), true, std::nullopt);
+  return alcedo::EditorSessionResultIsFailure(result.kind) ? QString::fromStdString(result.message)
+                                                           : QString{};
 }
 
 bool EditorSessionController::enqueueNodeSwitchBoundary() {

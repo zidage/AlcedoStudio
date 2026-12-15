@@ -85,7 +85,8 @@ struct MaskEditMappingIdentity {
   std::uint32_t         full_reference_height = 0;
   std::uint32_t         render_width          = 0;
   std::uint32_t         render_height         = 0;
-  float                 render_to_reference[6] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  ProjectiveTransform   render_to_reference{};
+  bool                  projective = false;
 
   friend auto operator==(const MaskEditMappingIdentity&, const MaskEditMappingIdentity&)
       -> bool = default;
@@ -109,11 +110,11 @@ class MaskEditGeometry {
       -> ResolvedRenderGeometry;
 
   /**
-   * @brief Resolved photograph geometry from document crop and rotation.
+   * @brief Resolved photograph geometry from crop, straightening, and frame orientation.
    *
-   * @p full_reference is uncropped ReferenceSpace. Identity crop and zero rotation
-   * return @ref MakeIdentityPhotographGeometry. Empty @p full_reference yields
-   * empty extents so @ref IsValid is false.
+   * @p full_reference is uncropped ReferenceSpace. Full crop, zero rotation, and
+   * identity orientation return @ref MakeIdentityPhotographGeometry. Empty
+   * @p full_reference yields empty extents so @ref IsValid is false.
    *
    * Thread: GUI. Pure; does not lock the pipeline.
    */

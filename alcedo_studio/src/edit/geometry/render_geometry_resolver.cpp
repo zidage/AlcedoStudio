@@ -5,19 +5,31 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "edit/geometry/crop_frame.hpp"
+#include "edit/geometry/frame_orientation.hpp"
+#include "edit/geometry/projective_transform.hpp"
 
 namespace alcedo {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
+constexpr auto  kMaxPixelExtent = std::numeric_limits<std::int32_t>::max();
 
+/// Require source dimensions that the signed pixel rectangles can represent.
 void            ThrowIfInvalidExtent(const Extent2D& extent, const char* name) {
   if (extent.Empty()) {
     throw std::runtime_error(std::string("ResolveRenderGeometry: ") + name + " must be positive");
+  }
+  if (extent.width > static_cast<std::uint32_t>(kMaxPixelExtent) ||
+      extent.height > static_cast<std::uint32_t>(kMaxPixelExtent)) {
+    throw std::runtime_error(std::string("ResolveRenderGeometry: ") + name +
+                             " exceeds the signed pixel range");
   }
 }
 
@@ -33,10 +45,14 @@ auto ClampNormalizedRect(NormalizedRect rect, const char* name) -> NormalizedRec
   return rect;
 }
 
-auto RoundExtent(float width, float height) -> Extent2D {
+/// Round a positive size to at least one pixel without exceeding the signed pixel range.
+auto RoundExtent(double width, double height) -> Extent2D {
   if (!std::isfinite(width) || !std::isfinite(height) || width <= 0.0f || height <= 0.0f) {
     throw std::runtime_error(
         "ResolveRenderGeometry: extent components must be positive and finite");
+  }
+  if (width > kMaxPixelExtent || height > kMaxPixelExtent) {
+    throw std::runtime_error("ResolveRenderGeometry: extent exceeds the signed pixel range");
   }
   const auto rounded_w = static_cast<std::uint32_t>(std::max(1L, std::lround(width)));
   const auto rounded_h = static_cast<std::uint32_t>(std::max(1L, std::lround(height)));
@@ -90,49 +106,36 @@ auto AabbOfTransformedCorners(const Matrix3x3& matrix, Vector2 a, Vector2 b, Vec
   return box;
 }
 
-auto ClampRectI(std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, Extent2D extent)
-    -> RectI {
-  const auto max_x = static_cast<std::int32_t>(extent.width);
-  const auto max_y = static_cast<std::int32_t>(extent.height);
-  x0               = std::clamp(x0, 0, max_x);
-  x1               = std::clamp(x1, 0, max_x);
-  y0               = std::clamp(y0, 0, max_y);
-  y1               = std::clamp(y1, 0, max_y);
-  if (x1 < x0) {
-    std::swap(x0, x1);
-  }
-  if (y1 < y0) {
-    std::swap(y0, y1);
-  }
-  if (x1 == x0) {
-    if (x0 > 0) {
-      --x0;
-    } else if (x1 < max_x) {
-      ++x1;
+/// Expand sorted bounds by a sampling radius, clamp to the source, and keep at least one pixel.
+auto RequiredPixelSpan(double low, double high, float radius, std::uint32_t extent)
+    -> std::pair<std::int32_t, std::int32_t> {
+  const auto limit = static_cast<double>(extent);
+  const auto lower = std::clamp(low - radius, 0.0, limit);
+  const auto upper = std::clamp(high + radius, 0.0, limit);
+  auto       first = static_cast<std::int32_t>(std::floor(lower));
+  auto       last  = static_cast<std::int32_t>(std::ceil(upper));
+  if (first == last) {
+    if (first > 0) {
+      --first;
+    } else {
+      ++last;
     }
   }
-  if (y1 == y0) {
-    if (y0 > 0) {
-      --y0;
-    } else if (y1 < max_y) {
-      ++y1;
-    }
-  }
-  return RectI{x0, y0, x1 - x0, y1 - y0};
+  return {first, last};
 }
 
 auto RequiredRegionFromAabb(const Aabb& box, float radius_x, float radius_y, Extent2D extent)
     -> RectI {
-  const auto x0 = static_cast<std::int32_t>(std::floor(box.min_x - radius_x));
-  const auto y0 = static_cast<std::int32_t>(std::floor(box.min_y - radius_y));
-  const auto x1 = static_cast<std::int32_t>(std::ceil(box.max_x + radius_x));
-  const auto y1 = static_cast<std::int32_t>(std::ceil(box.max_y + radius_y));
-  return ClampRectI(x0, y0, x1, y1, extent);
+  const auto [x0, x1] = RequiredPixelSpan(box.min_x, box.max_x, radius_x, extent.width);
+  const auto [y0, y1] = RequiredPixelSpan(box.min_y, box.max_y, radius_y, extent.height);
+  return RectI{x0, y0, x1 - x0, y1 - y0};
 }
 
 void FillGpuData(ResolvedRenderGeometry& geometry) {
   for (int i = 0; i < 9; ++i) {
-    geometry.gpu_data.render_to_decoded[i] = geometry.render_to_decoded.m[i];
+    geometry.gpu_data.render_to_decoded[i] =
+        geometry.projective ? static_cast<float>(geometry.projective->render_to_decoded.m[i])
+                            : geometry.render_to_decoded.m[i];
   }
   geometry.gpu_data.decoded_width  = geometry.decoded_extent.width;
   geometry.gpu_data.decoded_height = geometry.decoded_extent.height;
@@ -143,6 +146,180 @@ void FillGpuData(ResolvedRenderGeometry& geometry) {
   geometry.gpu_data.border_rgba[2] = 0.0f;
   geometry.gpu_data.border_rgba[3] = 1.0f;
   geometry.gpu_data.filter         = static_cast<std::uint32_t>(geometry.filter);
+}
+
+/// Map the framed canvas edges [0, width] x [0, height] to their oriented coordinates.
+/// Using edge coordinates maps every half-integer pixel center to another pixel center.
+template <typename Transform, typename Scalar>
+auto FrameOrientationTransform(FrameOrientation orientation, Scalar width, Scalar height)
+    -> Transform {
+  switch (orientation) {
+    case FrameOrientation::Identity:
+      return Transform{{1, 0, 0, 0, 1, 0, 0, 0, 1}};
+    case FrameOrientation::Rotate90Clockwise:
+      return Transform{{0, -1, height, 1, 0, 0, 0, 0, 1}};
+    case FrameOrientation::Rotate180:
+      return Transform{{-1, 0, width, 0, -1, height, 0, 0, 1}};
+    case FrameOrientation::Rotate90Counterclockwise:
+      return Transform{{0, 1, 0, -1, 0, width, 0, 0, 1}};
+    case FrameOrientation::FlipHorizontal:
+      return Transform{{-1, 0, width, 0, 1, 0, 0, 0, 1}};
+    case FrameOrientation::FlipVertical:
+      return Transform{{1, 0, 0, 0, -1, height, 0, 0, 1}};
+    case FrameOrientation::Transpose:
+      return Transform{{0, 1, 0, 1, 0, 0, 0, 0, 1}};
+    case FrameOrientation::Transverse:
+      return Transform{{0, -1, height, -1, 0, width, 0, 0, 1}};
+  }
+  throw std::runtime_error("ResolveRenderGeometry: invalid frame orientation");
+}
+
+/// Rounds a positive frame extent once, within the range of the required-region rectangles.
+auto RoundProjectiveExtent(double width, double height) -> Extent2D {
+  constexpr double kMax = std::numeric_limits<std::int32_t>::max();
+  if (!(width > 0.0 && height > 0.0 && width <= kMax && height <= kMax)) {
+    throw std::runtime_error("ResolveRenderGeometry: projective frame extent is out of range");
+  }
+  return {static_cast<std::uint32_t>(std::max(1.0, std::round(width))),
+          static_cast<std::uint32_t>(std::max(1.0, std::round(height)))};
+}
+
+/// Applies the viewport target, resolution cap, and native ROI limit before rounding.
+auto ProjectiveRenderExtent(Rectangle2d visible_pixels, bool full_view, const ViewRequest& view,
+                            const ResolutionRequest& resolution) -> Extent2D {
+  const bool   use_viewport = !view.viewport_extent.Empty();
+  const double target_w     = use_viewport ? view.viewport_extent.width : visible_pixels.width;
+  const double target_h     = use_viewport ? view.viewport_extent.height : visible_pixels.height;
+  double       width        = target_w * resolution.render_scale;
+  double       height       = target_h * resolution.render_scale;
+  if (resolution.max_edge > 0) {
+    const double scale = std::min(1.0, resolution.max_edge / std::max(width, height));
+    width *= scale;
+    height *= scale;
+  }
+  if (!full_view) {
+    const double scale =
+        std::min({1.0, width / visible_pixels.width, height / visible_pixels.height});
+    width  = visible_pixels.width * scale;
+    height = visible_pixels.height * scale;
+  }
+  return RoundProjectiveExtent(width, height);
+}
+
+/// Bounds a projectively mapped frame by its corners and expands for the source-pixel footprint.
+auto ProjectiveRequiredRegion(const ProjectiveTransform& map, Rectangle2d render_frame,
+                              const SamplingFootprint& footprint, Extent2D extent) -> RectI {
+  if (footprint.requires_full_reference) {
+    return {0, 0, static_cast<std::int32_t>(extent.width),
+            static_cast<std::int32_t>(extent.height)};
+  }
+  const auto bounds = QuadBounds(map.MapQuad(render_frame.Corners()));
+  const auto [x0, x1] =
+      RequiredPixelSpan(bounds.x, bounds.x + bounds.width, footprint.radius_x, extent.width);
+  const auto [y0, y1] =
+      RequiredPixelSpan(bounds.y, bounds.y + bounds.height, footprint.radius_y, extent.height);
+  return {x0, y0, x1 - x0, y1 - y0};
+}
+
+void FinishProjectiveRenderMapping(ResolvedRenderGeometry& geometry,
+                                   const SamplingFootprint& footprint) {
+  const Rectangle2d render_frame{0.0, 0.0, static_cast<double>(geometry.render_extent.width),
+                                  static_cast<double>(geometry.render_extent.height)};
+  // The sampler needs its own taps as well as the footprint requested by later passes.
+  const float filter_radius = geometry.filter == TextureFilter::Bicubic ? 2.0f : 1.0f;
+  const SamplingFootprint required_footprint{std::max(footprint.radius_x, filter_radius),
+                                             std::max(footprint.radius_y, filter_radius),
+                                             footprint.requires_full_reference};
+  const auto& mapping = *geometry.projective;
+  geometry.required_reference_region =
+      ProjectiveRequiredRegion(mapping.render_to_reference, render_frame, required_footprint,
+                               geometry.full_reference_extent);
+  geometry.required_decoded_region =
+      ProjectiveRequiredRegion(mapping.render_to_decoded, render_frame, required_footprint,
+                               geometry.decoded_extent);
+  FillGpuData(geometry);
+}
+
+/// Converts normalized projective geometry into the pixel spaces required by a render request.
+auto ResolveProjectiveRenderGeometry(const SourceGeometry& source, const ImageGeometryParams& image,
+                                     const ViewRequest& view, const ResolutionRequest& resolution,
+                                     const SamplingFootprint& footprint) -> ResolvedRenderGeometry {
+  const auto     decoded   = source.decoded_extent;
+  const auto     reference = source.full_reference_extent;
+  constexpr auto kMax      = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+  if (std::max({decoded.width, decoded.height, reference.width, reference.height}) > kMax) {
+    throw std::runtime_error("ResolveRenderGeometry: projective source extent is out of range");
+  }
+  const auto [source_to_plane, plane_to_source, frame] =
+      ResolveProjectiveImageFrame(image, reference);
+  const auto visible =
+      ClampNormalizedRect(view.visible_rect_in_edit_space, "visible_rect_in_edit_space");
+  const double q             = 0.5 * std::max(reference.width, reference.height);
+  const double center_x      = 0.5 * reference.width;
+  const double center_y      = 0.5 * reference.height;
+  const auto   to_normalized = ProjectiveTransform::Scale(1.0 / q, 1.0 / q) *
+                               ProjectiveTransform::Translate(-center_x, -center_y);
+  const auto   to_reference =
+      ProjectiveTransform::Translate(center_x, center_y) * ProjectiveTransform::Scale(q, q);
+
+  ResolvedRenderGeometry result;
+  result.decoded_extent        = decoded;
+  result.full_reference_extent = reference;
+  result.decoded_to_reference  = MakeDecodedToReference(decoded, reference);
+  result.orientation           = image.orientation;
+  result.edit_extent           = RoundProjectiveExtent(frame.width * q, frame.height * q);
+  const double frame_w         = result.edit_extent.width;
+  const double frame_h         = result.edit_extent.height;
+  const auto   orient =
+      FrameOrientationTransform<ProjectiveTransform>(image.orientation, frame_w, frame_h);
+  if (FrameOrientationSwapsAxes(image.orientation)) {
+    std::swap(result.edit_extent.width, result.edit_extent.height);
+  }
+  const double edit_w = result.edit_extent.width;
+  const double edit_h = result.edit_extent.height;
+  const auto   to_edit =
+      orient * ProjectiveTransform::Scale(frame_w / frame.width, frame_h / frame.height) *
+      ProjectiveTransform::Translate(-frame.x, -frame.y);
+  const Rectangle2d visible_pixels{visible.x * edit_w, visible.y * edit_h, visible.w * edit_w,
+                                   visible.h * edit_h};
+  result.render_extent =
+      ProjectiveRenderExtent(visible_pixels, visible.IsFullFrame(), view, resolution);
+  const double render_w  = result.render_extent.width;
+  const double render_h  = result.render_extent.height;
+  const double sx        = render_w / visible_pixels.width;
+  const double sy        = render_h / visible_pixels.height;
+  const auto   to_render = ProjectiveTransform::Scale(sx, sy) *
+                           ProjectiveTransform::Translate(-visible_pixels.x, -visible_pixels.y);
+  result.edit_to_render  = Matrix3x3::Scale(static_cast<float>(sx), static_cast<float>(sy)) *
+                           Matrix3x3::Translate(static_cast<float>(-visible_pixels.x),
+                                                static_cast<float>(-visible_pixels.y));
+
+  // Only invert the homography in normalized coordinates. Invert view, crop, and decode
+  // placement from their known scale and offset to avoid conditioning on pixel units.
+  const auto render_to_plane =
+      ProjectiveTransform::Translate(frame.x, frame.y) *
+      ProjectiveTransform::Scale(frame.width / frame_w, frame.height / frame_h) *
+      FrameOrientationTransform<ProjectiveTransform>(InverseFrameOrientation(image.orientation),
+                                                     edit_w, edit_h) *
+      ProjectiveTransform::Translate(visible_pixels.x, visible_pixels.y) *
+      ProjectiveTransform::Scale(1.0 / sx, 1.0 / sy);
+  const auto reference_to_edit   = to_edit * source_to_plane * to_normalized;
+  const auto render_to_reference = to_reference * plane_to_source * render_to_plane;
+  const auto render_to_decoded =
+      ProjectiveTransform::Scale(static_cast<double>(decoded.width) / reference.width,
+                                 static_cast<double>(decoded.height) / reference.height) *
+      render_to_reference;
+  result.projective = ProjectiveRenderGeometry{
+      reference_to_edit,
+      to_render * reference_to_edit,
+      render_to_reference,
+      render_to_decoded,
+      {frame.x * q + center_x, frame.y * q + center_y, frame.width * q, frame.height * q}};
+
+  result.filter = resolution.quality == RenderQuality::Export ? TextureFilter::Bicubic
+                                                              : TextureFilter::Bilinear;
+  FinishProjectiveRenderMapping(result, footprint);
+  return result;
 }
 
 void FinishRenderMapping(ResolvedRenderGeometry& geometry, const SamplingFootprint& footprint) {
@@ -184,12 +361,21 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
                            const SamplingFootprint& footprint) -> ResolvedRenderGeometry {
   ThrowIfInvalidExtent(source.decoded_extent, "decoded_extent");
   ThrowIfInvalidExtent(source.full_reference_extent, "full_reference_extent");
+  if (!std::isfinite(image.rotation_degrees)) {
+    throw std::runtime_error("ResolveRenderGeometry: rotation must be finite");
+  }
   if (!std::isfinite(resolution.render_scale) || resolution.render_scale <= 0.0f) {
     throw std::runtime_error("ResolveRenderGeometry: render_scale must be positive and finite");
   }
   if (!std::isfinite(footprint.radius_x) || !std::isfinite(footprint.radius_y) ||
       footprint.radius_x < 0.0f || footprint.radius_y < 0.0f) {
     throw std::runtime_error("ResolveRenderGeometry: footprint radius must be finite and >= 0");
+  }
+
+  if (!HasIdentityManualTransform(image) ||
+      image.output_frame == GeometryOutputFrame::TransformedSourceBounds ||
+      (image.output_frame == GeometryOutputFrame::CropFrame && !image.constrain_crop)) {
+    return ResolveProjectiveRenderGeometry(source, image, view, resolution, footprint);
   }
 
   // The preview frame reads the whole source; only the product crop frame is constrained to
@@ -216,12 +402,7 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
 
   const auto  to_center = Matrix3x3::Translate(-cx, -cy);
   const auto  rotate    = Matrix3x3::Rotate(theta);
-  const auto  centered  = rotate * to_center;
-  const auto  rotated_box =
-      AabbOfTransformedCorners(centered, Vector2{left, top}, Vector2{right, top},
-                               Vector2{right, bottom}, Vector2{left, bottom});
-  const float aabb_w = std::max(rotated_box.max_x - rotated_box.min_x, kGeometryMinNormalizedSize);
-  const float aabb_h = std::max(rotated_box.max_y - rotated_box.min_y, kGeometryMinNormalizedSize);
+  const auto             centered  = rotate * to_center;
 
   ResolvedRenderGeometry geometry;
   geometry.decoded_extent        = source.decoded_extent;
@@ -230,6 +411,12 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
       MakeDecodedToReference(source.decoded_extent, source.full_reference_extent);
 
   if (image.output_frame == GeometryOutputFrame::RotatedSourceBounds) {
+    const auto  rotated_box = AabbOfTransformedCorners(centered, {left, top}, {right, top},
+                                                       {right, bottom}, {left, bottom});
+    const float aabb_w =
+        std::max(rotated_box.max_x - rotated_box.min_x, kGeometryMinNormalizedSize);
+    const float aabb_h =
+        std::max(rotated_box.max_y - rotated_box.min_y, kGeometryMinNormalizedSize);
     geometry.edit_extent       = RoundExtent(aabb_w, aabb_h);
     const float sx             = static_cast<float>(geometry.edit_extent.width) / aabb_w;
     const float sy             = static_cast<float>(geometry.edit_extent.height) / aabb_h;
@@ -244,6 +431,17 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
         Matrix3x3::Translate(static_cast<float>(geometry.edit_extent.width) * 0.5f,
                              static_cast<float>(geometry.edit_extent.height) * 0.5f) *
         Matrix3x3::Scale(sx, sy) * centered;
+  }
+
+  geometry.orientation = image.orientation;
+  if (image.orientation != FrameOrientation::Identity) {
+    const auto orient = FrameOrientationTransform<Matrix3x3>(
+        image.orientation, static_cast<float>(geometry.edit_extent.width),
+        static_cast<float>(geometry.edit_extent.height));
+    geometry.reference_to_edit = orient * geometry.reference_to_edit;
+    if (orient.m[0] == 0.0f) {
+      std::swap(geometry.edit_extent.width, geometry.edit_extent.height);
+    }
   }
 
   const float edit_w   = static_cast<float>(geometry.edit_extent.width);
@@ -279,7 +477,101 @@ auto ResolveRenderGeometry(const SourceGeometry& source, const ImageGeometryPara
   geometry.edit_to_render = Matrix3x3::Scale(rsx, rsy) * Matrix3x3::Translate(-v_left, -v_top);
   geometry.filter         = resolution.quality == RenderQuality::Export ? TextureFilter::Bicubic
                                                                         : TextureFilter::Bilinear;
+
   FinishRenderMapping(geometry, footprint);
+  return geometry;
+}
+
+namespace {
+
+/// Resolves the live crop with the manual transform of the pixels currently being edited.
+auto ResolveEditingCropFrame(const ResolvedRenderGeometry& editing, NormalizedRect crop,
+                             float rotation_degrees) -> ProjectiveImageFrame {
+  if (!editing.editing_crop_plane || editing.full_reference_extent.Empty()) {
+    throw std::runtime_error("ResolveRenderGeometry: missing editing frame geometry");
+  }
+  if (!std::isfinite(crop.x) || !std::isfinite(crop.y) || !std::isfinite(crop.w) ||
+      !std::isfinite(crop.h)) {
+    throw std::runtime_error("ResolveRenderGeometry: crop coordinates must be finite");
+  }
+  const auto source    = editing.full_reference_extent;
+  auto       transform = *editing.editing_crop_plane;
+  if (!editing.projective && transform.constrain_crop) {
+    // The unchanged affine product render uses the original rotated-source constraint.
+    crop                     = ClampCropToRotatedSource(crop, rotation_degrees, source);
+    transform.constrain_crop = false;
+  }
+  return ResolveProjectiveCropFrame(transform, crop, rotation_degrees, source);
+}
+
+}  // namespace
+
+auto ResolveEditingCropPlacement(const ResolvedRenderGeometry& editing, NormalizedRect crop,
+                                 float rotation_degrees) -> EditingCropPlacement {
+  const auto [source_to_plane, plane_to_source, frame] =
+      ResolveEditingCropFrame(editing, crop, rotation_degrees);
+  const auto    source = editing.full_reference_extent;
+  const double  q      = 0.5 * std::max(source.width, source.height);
+  const Point2d origin{source.width * 0.5, source.height * 0.5};
+  const auto    to_reference =
+      ProjectiveTransform::Translate(origin.x, origin.y) * ProjectiveTransform::Scale(q, q);
+  const auto from_reference = ProjectiveTransform::Scale(1.0 / q, 1.0 / q) *
+                              ProjectiveTransform::Translate(-origin.x, -origin.y);
+  const auto uv_to_plane    = ProjectiveTransform::Translate(frame.x, frame.y) *
+                              ProjectiveTransform::Scale(frame.width, frame.height);
+  // Crop UVs are final-output coordinates before rounding. The inverse final map followed
+  // by the presented editing map keeps the boundary in the same place at every render scale.
+  const auto uv_to_render =
+      editing.ReferenceToRenderMap() * to_reference * plane_to_source * uv_to_plane;
+  (void)uv_to_render.MapQuad(Rectangle2d{0.0, 0.0, 1.0, 1.0}.Corners());
+
+  // Removing the pivot-induced translation keeps the drag plane fixed as a crop edge moves.
+  // A new box's center must be converted back to the requested pivot before validation.
+  const auto pivot_shift = editing.editing_crop_plane->PivotShift(rotation_degrees);
+  const auto shift = pivot_shift.Map({frame.x + 0.5 * frame.width, frame.y + 0.5 * frame.height});
+  const auto shift_at_origin = pivot_shift.Map(origin);
+  const ProjectiveTransform crop_center_to_drag_center{
+      {1.0 - pivot_shift.m[0], -pivot_shift.m[1], shift_at_origin.x, -pivot_shift.m[3],
+       1.0 - pivot_shift.m[4], shift_at_origin.y, 0.0, 0.0, 1.0}};
+  const auto render_to_drag = ProjectiveTransform::Translate(-q * shift.x, -q * shift.y) *
+                              to_reference * source_to_plane * from_reference *
+                              editing.RenderToReferenceMap();
+  return {uv_to_render,
+          render_to_drag,
+          crop_center_to_drag_center,
+          {(frame.x - shift.x) * q + origin.x, (frame.y - shift.y) * q + origin.y, frame.width * q,
+           frame.height * q}};
+}
+
+auto ResolveEditingCropRect(const ResolvedRenderGeometry& editing, NormalizedRect crop,
+                            float rotation_degrees) -> NormalizedRect {
+  const auto   frame  = ResolveEditingCropFrame(editing, crop, rotation_degrees).frame;
+  const auto   source = editing.full_reference_extent;
+  const double q      = 0.5 * std::max(source.width, source.height);
+  return {static_cast<float>(0.5 + frame.x * q / source.width),
+          static_cast<float>(0.5 + frame.y * q / source.height),
+          static_cast<float>(frame.width * q / source.width),
+          static_cast<float>(frame.height * q / source.height)};
+}
+
+auto ResolveGeometryEditingView(const SourceGeometry& source, const ImageGeometryParams& image,
+                                const ViewRequest& view, const ResolutionRequest& resolution,
+                                const SamplingFootprint& footprint) -> ResolvedRenderGeometry {
+  const ImageGeometryParams editing{
+      .output_frame = HasIdentityManualTransform(image)
+                          ? GeometryOutputFrame::CropFrame
+                          : GeometryOutputFrame::TransformedSourceBounds,
+      .orientation  = image.orientation,
+      .horizontal   = image.horizontal,
+      .vertical     = image.vertical,
+      .aspect       = image.aspect,
+      .scale        = image.scale,
+      .offset_x     = image.offset_x,
+      .offset_y     = image.offset_y,
+  };
+  auto geometry               = ResolveRenderGeometry(source, editing, view, resolution, footprint);
+  geometry.editing_crop_plane = ResolveCropPlaneTransform(image);
+  (void)ResolveEditingCropPlacement(geometry, image.crop_rect, image.rotation_degrees);
   return geometry;
 }
 
@@ -330,7 +622,17 @@ auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t mar
                geometry.render_extent.height + static_cast<std::uint32_t>(top + bottom)};
   result.edit_to_render = Matrix3x3::Translate(static_cast<float>(left), static_cast<float>(top)) *
                           geometry.edit_to_render;
-  FinishRenderMapping(result, footprint);
+  if (result.projective) {
+    auto& mapping = *result.projective;
+    const auto from_requested = ProjectiveTransform::Translate(left, top);
+    const auto to_requested   = ProjectiveTransform::Translate(-left, -top);
+    mapping.reference_to_render = from_requested * mapping.reference_to_render;
+    mapping.render_to_reference = mapping.render_to_reference * to_requested;
+    mapping.render_to_decoded   = mapping.render_to_decoded * to_requested;
+    FinishProjectiveRenderMapping(result, footprint);
+  } else {
+    FinishRenderMapping(result, footprint);
+  }
   padded.output_region.x = left;
   padded.output_region.y = top;
   return padded;

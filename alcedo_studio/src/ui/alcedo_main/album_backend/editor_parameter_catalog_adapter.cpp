@@ -10,13 +10,16 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <exception>
 #include <json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "app/editor_parameter_catalog.hpp"
 #include "app/film_stock_presentation.hpp"
+#include "edit/geometry/frame_orientation.hpp"
 #include "edit/graph/film_print_model.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
@@ -254,28 +257,158 @@ QString EditorParameterCatalogAdapter::modelParamsJson(const QString&     field,
 
 QVariantMap EditorParameterCatalogAdapter::constrainCrop(const QVariantMap& cropState,
                                                          const QString& driver, int sourceWidth,
-                                                         int sourceHeight) const {
+                                                         int  sourceHeight,
+                                                         bool useProjectiveCrop) const {
   std::string error;
   const auto  state = ValidCropState(cropState, &error);
   if (!state.has_value()) {
     qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.c_str());
     return {};
   }
-  return ToVariantMap(EditorParameterCatalog::ConstrainCrop(*state, ParseCropDriver(driver),
-                                                            ToSource(sourceWidth, sourceHeight)));
+  auto source                = ToSource(sourceWidth, sourceHeight);
+  source.use_projective_crop = useProjectiveCrop;
+  return ToVariantMap(
+      EditorParameterCatalog::ConstrainCrop(*state, ParseCropDriver(driver), source));
 }
 
-QVariant EditorParameterCatalogAdapter::cropLockedAspectRatio(const QVariantMap& cropState,
-                                                              int                sourceWidth,
-                                                              int sourceHeight) const {
+QVariantMap EditorParameterCatalogAdapter::projectCrop(const QVariantMap& cropState,
+                                                       const QString&     orientation,
+                                                       bool               toDisplayed) const {
+  try {
+    const auto mapping = ParseFrameOrientation(orientation.toStdString());
+    if (mapping == FrameOrientation::Identity) {
+      return cropState;
+    }
+    return ToVariantMap(EditorParameterCatalog::ProjectCropUi(
+        ToJson(cropState), toDisplayed ? mapping : InverseFrameOrientation(mapping)));
+  } catch (const std::exception& error) {
+    qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.what());
+    return {};
+  }
+}
+
+QVariantMap EditorParameterCatalogAdapter::constrainDisplayedCrop(
+    const QVariantMap& cropState, const QString& driver, int sourceWidth, int sourceHeight,
+    const QString& orientation, bool useProjectiveCrop) const {
+  try {
+    const auto mapping = ParseFrameOrientation(orientation.toStdString());
+    std::string error;
+    auto        crop = ValidCropState(cropState, &error);
+    if (!crop) {
+      qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.c_str());
+      return {};
+    }
+    auto stored_driver = ParseCropDriver(driver);
+    auto source                = ToSource(sourceWidth, sourceHeight);
+    source.use_projective_crop = useProjectiveCrop;
+    if (stored_driver == EditorCropDriver::AspectPreset && FrameOrientationSwapsAxes(mapping)) {
+      return ToVariantMap(EditorParameterCatalog::ConstrainCrop(
+          *crop, stored_driver, EditorParameterSource{source.height, source.width, useProjectiveCrop}));
+    }
+    if (FrameOrientationSwapsAxes(mapping)) {
+      if (stored_driver == EditorCropDriver::Width) {
+        stored_driver = EditorCropDriver::Height;
+      } else if (stored_driver == EditorCropDriver::Height) {
+        stored_driver = EditorCropDriver::Width;
+      }
+    }
+    const auto stored =
+        EditorParameterCatalog::ProjectCropUi(std::move(*crop), InverseFrameOrientation(mapping));
+    auto constrained = EditorParameterCatalog::ConstrainCrop(stored, stored_driver, source);
+    return ToVariantMap(EditorParameterCatalog::ProjectCropUi(std::move(constrained), mapping));
+  } catch (const std::exception& error) {
+    qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.what());
+    return {};
+  }
+}
+
+QVariantMap EditorParameterCatalogAdapter::projectTransform(
+    QVariantMap values, const QString& orientation, bool toDisplayed) const {
+  const auto orientation_value = ParseFrameOrientation(orientation.toStdString());
+  const auto mapping = toDisplayed ? orientation_value : InverseFrameOrientation(orientation_value);
+  const auto project = [&](const QString& x_key, const QString& y_key, double y_direction) {
+    const auto x = values.take(x_key);
+    const auto y = values.take(y_key);
+    const auto write = [&](const QString& key, const QVariant& value, double sign) {
+      if (value.isValid()) {
+        values.insert(key, sign * value.toDouble());
+      }
+    };
+    using enum FrameOrientation;
+    switch (mapping) {
+      case Identity:
+        write(x_key, x, 1);
+        write(y_key, y, 1);
+        break;
+      case Rotate90Clockwise:
+        write(x_key, y, -y_direction);
+        write(y_key, x, y_direction);
+        break;
+      case Rotate180:
+        write(x_key, x, -1);
+        write(y_key, y, -1);
+        break;
+      case Rotate90Counterclockwise:
+        write(x_key, y, y_direction);
+        write(y_key, x, -y_direction);
+        break;
+      case FlipHorizontal:
+        write(x_key, x, -1);
+        write(y_key, y, 1);
+        break;
+      case FlipVertical:
+        write(x_key, x, 1);
+        write(y_key, y, -1);
+        break;
+      case Transpose:
+        write(x_key, y, y_direction);
+        write(y_key, x, y_direction);
+        break;
+      case Transverse:
+        write(x_key, y, -y_direction);
+        write(y_key, x, -y_direction);
+        break;
+    }
+  };
+  project(QStringLiteral("horizontal"), QStringLiteral("vertical"), 1);
+  project(QStringLiteral("offset_x"), QStringLiteral("offset_y"), -1);
+  if (FrameOrientationSwapsAxes(mapping)) {
+    const auto aspect = values.find(QStringLiteral("aspect"));
+    if (aspect != values.end()) {
+      *aspect = -aspect->toDouble();
+    }
+  }
+  return values;
+}
+
+QVariantMap EditorParameterCatalogAdapter::restoreCrop(const QVariantMap& entry, int sourceWidth,
+                                                       int sourceHeight) const {
+  try {
+    const auto  model = ToJson(entry);
+    std::string error;
+    auto        crop = EditorParameterCatalog::ToUiValue("crop_rotate", model, &error,
+                                                         ToSource(sourceWidth, sourceHeight));
+    if (!crop) {
+      qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.c_str());
+      return {};
+    }
+    return ToVariantMap(EditorParameterCatalog::ProjectCropUi(
+        std::move(*crop),
+        ParseFrameOrientation(model.value("orientation", std::string{"identity"}))));
+  } catch (const std::exception& error) {
+    qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.what());
+    return {};
+  }
+}
+
+QVariant EditorParameterCatalogAdapter::cropLockedAspectRatio(const QVariantMap& cropState) const {
   std::string error;
   const auto  state = ValidCropState(cropState, &error);
   if (!state.has_value()) {
     qCWarning(alcedo::diag::editorLog, "EditorParameterCatalog: %s", error.c_str());
     return {};
   }
-  const auto ratio =
-      EditorParameterCatalog::CropLockedAspectRatio(*state, ToSource(sourceWidth, sourceHeight));
+  const auto ratio = EditorParameterCatalog::CropLockedAspectRatio(*state);
   return ratio.has_value() ? QVariant(*ratio) : QVariant{};
 }
 

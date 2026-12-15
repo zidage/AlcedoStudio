@@ -69,6 +69,70 @@ TEST_F(EditorBehaviorPreferencesTest, UnknownStoredLockedNodeMaskActionReadsAsAs
   EXPECT_EQ(preferences.locked_node_mask_action(), QStringLiteral("ask"));
 }
 
+TEST_F(EditorBehaviorPreferencesTest, GuideSelectionCyclesInMenuOrderAndPreservesVisibility) {
+  const auto                index = [](auto value) { return static_cast<int>(value); };
+  EditorBehaviorPreferences preferences;
+  EXPECT_EQ(preferences.cropGuideIndex(), index(CropGuide::Thirds));
+  EXPECT_EQ(preferences.cropGuideVisibility(), index(CropGuideVisibility::Always));
+  ASSERT_TRUE(preferences.selectCropGuideVisibility(index(CropGuideVisibility::DuringInput)));
+  for (const auto guide :
+       {CropGuide::Fifths, CropGuide::Ratio, CropGuide::Center, CropGuide::Diagonal,
+        CropGuide::Grid, CropGuide::None, CropGuide::Thirds}) {
+    preferences.cycleCropGuide();
+    EXPECT_EQ(preferences.cropGuideIndex(), index(guide));
+    EXPECT_EQ(preferences.cropGuideVisibility(), index(CropGuideVisibility::DuringInput));
+  }
+  ASSERT_TRUE(preferences.selectCropGuide(index(CropGuide::Center)));
+
+  EditorBehaviorPreferences reopened;
+  EXPECT_EQ(reopened.cropGuideIndex(), index(CropGuide::Center));
+  EXPECT_EQ(reopened.cropGuideVisibility(), index(CropGuideVisibility::DuringInput));
+}
+
+TEST_F(EditorBehaviorPreferencesTest, RetiredGuidesOpenWithNoGuideAndKeepVisibility) {
+  constexpr int kPreviousTriangleId = 6;
+  for (const int retired : {kPreviousTriangleId, static_cast<int>(CropGuide::Spiral)}) {
+    QSettings{}.setValue(QLatin1String(EditorBehaviorPreferences::kCropGuideSettingsKey),
+                         QVariantMap{{"guide", retired},
+                                     {"visibility", static_cast<int>(CropGuideVisibility::Never)},
+                                     {"triangleOrientation", 1},
+                                     {"spiralOrientation", 2}});
+    EditorBehaviorPreferences preferences;
+    EXPECT_EQ(preferences.cropGuideIndex(), static_cast<int>(CropGuide::None));
+    EXPECT_EQ(preferences.cropGuideVisibility(), static_cast<int>(CropGuideVisibility::Never));
+    EXPECT_FALSE(preferences.selectCropGuide(retired));
+    preferences.cycleCropGuide();
+    EXPECT_EQ(preferences.cropGuideIndex(), static_cast<int>(CropGuide::Thirds));
+  }
+}
+
+TEST_F(EditorBehaviorPreferencesTest, InvalidGuidePreferenceRequiresExplicitReset) {
+  const QLatin1String key(EditorBehaviorPreferences::kCropGuideSettingsKey);
+  const QVariant      invalid_values[] = {
+      QStringLiteral("unreadable"),          QVariantMap{{"guide", 9}},
+      QVariantMap{{"visibility", -2}},       QVariantMap{{"triangleOrientation", 2}},
+      QVariantMap{{"spiralOrientation", 4}}, QVariantMap{{"guide", QStringLiteral("1")}},
+  };
+  for (const auto& invalid : invalid_values) {
+    QSettings{}.setValue(key, invalid);
+    EditorBehaviorPreferences preferences;
+    QSignalSpy                changed(&preferences, &EditorBehaviorPreferences::cropGuideChanged);
+    EXPECT_EQ(preferences.cropGuideIndex(), -1);
+    EXPECT_EQ(preferences.cropGuideVisibility(), -1);
+    EXPECT_FALSE(preferences.selectCropGuide(0));
+    EXPECT_FALSE(preferences.selectCropGuideVisibility(0));
+    preferences.cycleCropGuide();
+    EXPECT_EQ(changed.count(), 0);
+    EXPECT_EQ(QSettings{}.value(key), invalid);
+
+    preferences.resetCropGuide();
+    EXPECT_EQ(changed.count(), 1);
+    EditorBehaviorPreferences reopened;
+    EXPECT_EQ(reopened.cropGuideIndex(), static_cast<int>(CropGuide::Thirds));
+    EXPECT_EQ(reopened.cropGuideVisibility(), static_cast<int>(CropGuideVisibility::Always));
+  }
+}
+
 /// The `odt` Model JSON of a settled panel write with method film_print and @p film_print.
 auto FilmPrintWrite(const QString& film_print) -> QString {
   return QStringLiteral(R"({"odt":{"method":"film_print","encoding_space":"rec709",)"

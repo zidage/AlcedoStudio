@@ -73,9 +73,9 @@ struct ExtractReferencePushConstants {
   int32_t         output_height          = 0;
   float           full_ref_w             = 0.0F;
   float           full_ref_h             = 0.0F;
-  float           reference_to_render[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           reference_to_render[9] = {};
 };
-static_assert(sizeof(ExtractReferencePushConstants) == 64);
+static_assert(sizeof(ExtractReferencePushConstants) == 80);
 
 /// Push constants of `local_tone_pyr_down` (scalar layout).
 struct PyramidDownPushConstants {
@@ -146,13 +146,13 @@ struct ApplyPushConstants {
   int32_t         height          = 0;
   int32_t         adjusted_width  = 0;
   int32_t         adjusted_height = 0;
-  float           render_to_uv[6] = {};  ///< The first two rows of the 3 x 3 matrix
+  float           render_to_uv[9] = {};
   int32_t         apply_mix       = 0;
   int32_t         has_mask        = 0;
   float           grade_mix       = 1.0F;
   int32_t         pad             = 0;
 };
-static_assert(sizeof(ApplyPushConstants) == 88);
+static_assert(sizeof(ApplyPushConstants) == 104);
 
 /// Push constants of `local_tone_fill_zero` (scalar layout): the texels of the plane in rows of
 /// `row_texels`, so a large plane stays inside the workgroup count limit.

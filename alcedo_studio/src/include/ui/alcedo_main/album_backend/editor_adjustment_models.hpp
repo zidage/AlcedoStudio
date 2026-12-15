@@ -134,6 +134,7 @@ class EditorAdjustmentValueModel : public EditorAdjustmentModelBase {
   Q_PROPERTY(bool valid READ valid NOTIFY validChanged)
   Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY validChanged)
   Q_PROPERTY(bool dragActive READ dragActive NOTIFY dragActiveChanged)
+  Q_PROPERTY(bool pendingSettled READ hasPendingSettled NOTIFY pendingSettledChanged)
 
  public:
   explicit EditorAdjustmentValueModel(QObject* parent = nullptr);
@@ -178,6 +179,8 @@ class EditorAdjustmentValueModel : public EditorAdjustmentModelBase {
   // Report an invalid field entry (non-numeric / unparseable). Marks valid=false
   // and does NOT submit. A subsequent setValue/editValue clears it.
   Q_INVOKABLE void setInvalid(const QString& message);
+  /// Restore an accepted value without submitting it or applying today's edit bounds.
+  Q_INVOKABLE void restoreValue(double value);
   [[nodiscard]] Q_INVOKABLE bool hasPendingSettled() const;
   /// Programmatic load of the `fieldKey` entry of an adjustment snapshot map (the panel
   /// projection form). Converts the Model value to UI units with the catalog conversion and
@@ -201,6 +204,7 @@ class EditorAdjustmentValueModel : public EditorAdjustmentModelBase {
   void suffixChanged();
   void validChanged();
   void dragActiveChanged();
+  void pendingSettledChanged();
   /// Emitted when a settled commit lands (drag release, debounce fire, reset,
   /// or commitImmediately). Tests QSignalSpy::wait on this.
   void settledCommitted();
@@ -218,6 +222,7 @@ class EditorAdjustmentValueModel : public EditorAdjustmentModelBase {
   // Clamp + set + clear invalid + emit valueChanged. Returns whether the value
   // (or valid state) actually changed.
   auto applyValue(double v) -> bool;
+  auto storeValue(double v) -> bool;
   // Re-clamp the value after a bound change, once minimum <= maximum.
   void applyCompleteRange();
   void submitInteractive(double v);

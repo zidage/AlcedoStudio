@@ -4,10 +4,14 @@
 #include "ui/alcedo_main/album_backend/editor_behavior_preferences.hpp"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLatin1String>
+#include <QMetaType>
 #include <QSettings>
+#include <algorithm>
+#include <array>
 #include <exception>
 #include <json.hpp>
 #include <optional>
@@ -19,6 +23,21 @@ namespace alcedo::ui {
 namespace {
 
 constexpr auto kFilmPrintMethod = "film_print";
+
+struct CropGuideOption {
+  CropGuide   guide;
+  const char* label;
+};
+
+constexpr std::array kCropGuideOptions{
+    CropGuideOption{CropGuide::None, QT_TRANSLATE_NOOP("EditorCropGuideControls", "None")},
+    CropGuideOption{CropGuide::Thirds, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Thirds")},
+    CropGuideOption{CropGuide::Fifths, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Fifths")},
+    CropGuideOption{CropGuide::Ratio, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Golden Ratio")},
+    CropGuideOption{CropGuide::Center, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Center")},
+    CropGuideOption{CropGuide::Diagonal, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Diagonal")},
+    CropGuideOption{CropGuide::Grid, QT_TRANSLATE_NOOP("EditorCropGuideControls", "Grid")},
+};
 
 /// The `film_print` object @p film_print in the form of DrtParamsModel::ToJson, read through the
 /// load of the Model. Nullopt when the Model does not load it.
@@ -56,6 +75,7 @@ auto FilmPrintUiValue(const nlohmann::json& film_print) -> QVariantMap {
 
 EditorBehaviorPreferences::EditorBehaviorPreferences(QObject* parent) : QObject(parent) {
   const QSettings settings;
+  crop_guide_ = ReadCropGuide(settings.value(QLatin1String(kCropGuideSettingsKey), QVariantMap{}));
   const QString   stored =
       settings.value(QLatin1String(kLockedNodeMaskActionSettingKey), QLatin1String(kAskAction))
           .toString();
@@ -72,6 +92,102 @@ EditorBehaviorPreferences::EditorBehaviorPreferences(QObject* parent) : QObject(
       film_print_ui_value_ = FilmPrintUiValue(*film_print);
     }
   }
+}
+
+auto EditorBehaviorPreferences::ReadCropGuide(const QVariant& value)
+    -> std::optional<CropGuideSettings> {
+  if (value.metaType().id() != QMetaType::QVariantMap) {
+    return std::nullopt;
+  }
+  const auto fields = value.toMap();
+  const auto index  = [&fields](const char* key, int default_value, int maximum) {
+    const auto stored = fields.value(QLatin1String(key), default_value);
+    if (stored.metaType().id() != QMetaType::Int) {
+      return -1;
+    }
+    const int number = stored.toInt();
+    return number >= 0 && number <= maximum ? number : -1;
+  };
+  const int guide =
+      index("guide", static_cast<int>(CropGuide::Thirds), static_cast<int>(CropGuide::Center));
+  const int visibility = index("visibility", static_cast<int>(CropGuideVisibility::Always),
+                               static_cast<int>(CropGuideVisibility::Never));
+  const int triangle = index("triangleOrientation", 0, 1);
+  const int spiral =
+      index("spiralOrientation", 0, CropGuideOrientationCount(CropGuide::Spiral) - 1);
+  if (guide < 0 || visibility < 0 || triangle < 0 || spiral < 0) {
+    return std::nullopt;
+  }
+  constexpr int kRetiredTriangleGuide = 6;
+  const auto    saved_guide           = static_cast<CropGuide>(guide);
+  const bool    retired              = guide == kRetiredTriangleGuide || saved_guide == CropGuide::Spiral;
+  return CropGuideSettings{retired ? CropGuide::None : saved_guide,
+                           static_cast<CropGuideVisibility>(visibility)};
+}
+
+void EditorBehaviorPreferences::saveCropGuide() {
+  const auto& settings = *crop_guide_;
+  QSettings{}.setValue(
+      QLatin1String(kCropGuideSettingsKey),
+      QVariantMap{{QStringLiteral("guide"), static_cast<int>(settings.guide)},
+                  {QStringLiteral("visibility"), static_cast<int>(settings.visibility)}});
+  emit cropGuideChanged();
+}
+
+auto EditorBehaviorPreferences::cropGuideOptions() const -> QVariantList {
+  QVariantList options;
+  options.reserve(kCropGuideOptions.size());
+  for (const auto& option : kCropGuideOptions) {
+    options.append(QVariantMap{{QStringLiteral("value"), static_cast<int>(option.guide)},
+                              {QStringLiteral("label"), QString::fromLatin1(option.label)}});
+  }
+  return options;
+}
+
+auto EditorBehaviorPreferences::cropGuideIndex() const -> int {
+  return crop_guide_ ? static_cast<int>(crop_guide_->guide) : -1;
+}
+
+auto EditorBehaviorPreferences::cropGuideVisibility() const -> int {
+  return crop_guide_ ? static_cast<int>(crop_guide_->visibility) : -1;
+}
+
+bool EditorBehaviorPreferences::selectCropGuide(int index) {
+  const auto guide = static_cast<CropGuide>(index);
+  if (!crop_guide_ ||
+      std::ranges::find(kCropGuideOptions, guide, &CropGuideOption::guide) == kCropGuideOptions.end()) {
+    return false;
+  }
+  if (guide != crop_guide_->guide) {
+    crop_guide_->guide = guide;
+    saveCropGuide();
+  }
+  return true;
+}
+
+bool EditorBehaviorPreferences::selectCropGuideVisibility(int index) {
+  if (!crop_guide_ || index < 0 || index > static_cast<int>(CropGuideVisibility::Never)) {
+    return false;
+  }
+  if (index != cropGuideVisibility()) {
+    crop_guide_->visibility = static_cast<CropGuideVisibility>(index);
+    saveCropGuide();
+  }
+  return true;
+}
+
+void EditorBehaviorPreferences::cycleCropGuide() {
+  if (crop_guide_) {
+    const auto current =
+        std::ranges::find(kCropGuideOptions, crop_guide_->guide, &CropGuideOption::guide);
+    const auto next = (current - kCropGuideOptions.begin() + 1) % kCropGuideOptions.size();
+    selectCropGuide(static_cast<int>(kCropGuideOptions[next].guide));
+  }
+}
+
+void EditorBehaviorPreferences::resetCropGuide() {
+  crop_guide_.emplace();
+  saveCropGuide();
 }
 
 auto EditorBehaviorPreferences::IsLockedNodeMaskAction(const QString& action) -> bool {

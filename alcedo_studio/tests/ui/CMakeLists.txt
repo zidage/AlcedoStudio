@@ -509,7 +509,7 @@ if(TARGET puerhlab_libraw)
     $<TARGET_PROPERTY:puerhlab_libraw,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 target_link_libraries(EditorSessionRenderSchedulerPortTest
-  AlbumBackendLib
+  AutomationHostLib
   libraw::raw_r
   GTest::gtest_main)
 alcedo_ui_gtest_discover_tests(EditorSessionRenderSchedulerPortTest
@@ -1081,6 +1081,38 @@ alcedo_ui_gtest_discover_tests(EditorWorkspaceSwitchQmlTest
     PROPERTIES LABELS "workspace_qml")
 alcedo_register_test_target(EditorWorkspaceSwitchQmlTest ui)
 alcedo_link_quickqanava_qml(EditorWorkspaceSwitchQmlTest)
+
+add_executable(EditorWorkspaceCropShortcutQmlTest
+    ${ALCEDO_TEST_ROOT}/ui/editor_workspace_crop_shortcut_qml_test.cpp
+    ${ALCEDO_TEST_ROOT}/ui/main_qml_test_fixture.cpp
+    ${ALCEDO_TEST_ROOT}/ui/widget_test_main.cpp
+    ${ALCEDO_SRC_DIR}/ui/alcedo_main/application_module_qml_types.cpp
+)
+target_include_directories(EditorWorkspaceCropShortcutQmlTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(EditorWorkspaceCropShortcutQmlTest
+    PRIVATE
+        AlbumBackendLib
+        AlcedoMainQml
+        AlcedoMainQmlplugin
+        GTest::gtest
+        Qt6::Core
+        Qt6::Test
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::Widgets
+)
+target_compile_definitions(EditorWorkspaceCropShortcutQmlTest
+    PRIVATE ALCEDO_TEST_SRC_DIR="${ALCEDO_SRC_DIR}"
+)
+alcedo_ui_gtest_discover_tests(EditorWorkspaceCropShortcutQmlTest
+    TEST_PREFIX "EditorWorkspaceCropShortcutQmlTest."
+    PROPERTIES LABELS "workspace_qml;keyboard_shortcuts")
+alcedo_register_test_target(EditorWorkspaceCropShortcutQmlTest ui)
+alcedo_link_quickqanava_qml(EditorWorkspaceCropShortcutQmlTest)
 
 # WorkspaceShellTest is retired: its monolithic workspace coverage accumulated
 # offscreen pointer/focus cases that cannot run reliably, so the suite is no
@@ -2481,6 +2513,11 @@ target_link_libraries(EditorGeometryMathTest
 )
 alcedo_ui_gtest_discover_tests(EditorGeometryMathTest TEST_PREFIX "EditorGeometryMathTest.")
 alcedo_register_test_target(EditorGeometryMathTest ui)
+
+add_executable(CropGuidePathsTest ${ALCEDO_TEST_ROOT}/ui/crop_guide_paths_test.cpp)
+target_link_libraries(CropGuidePathsTest PRIVATE EditorViewerLogic GTest::gtest_main)
+alcedo_ui_gtest_discover_tests(CropGuidePathsTest TEST_PREFIX "CropGuidePathsTest.")
+alcedo_register_test_target(CropGuidePathsTest ui)
 
 # Phase 6F: Geometry panel snapshot, overlay synchronization, and patch shape.
 add_executable(EditorGeometryPanelQmlTest

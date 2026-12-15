@@ -108,7 +108,7 @@ auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo:
   desc.frame_metadata_                         = FrameRoleToPreviewMetadata(intent);
   desc.frame_metadata_.presentation_request_id = request.request_id;
   desc.document_geometry_ = intent.geometry_overlay_only
-                                ? alcedo::DocumentGeometryUse::RotatedUncroppedSource
+                                ? alcedo::DocumentGeometryUse::GeometryEditingSource
                                 : alcedo::DocumentGeometryUse::ApplyCropAndRotation;
   // PipelineTask::MakeApplyRequest keeps both only for a render of the whole frame.
   desc.curve_input_histogram_                  = intent.curve_input_histogram;

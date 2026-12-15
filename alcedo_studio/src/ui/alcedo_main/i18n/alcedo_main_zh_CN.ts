@@ -3738,6 +3738,65 @@ Original source files on disk will be kept.</source>
     </message>
 </context>
 <context>
+    <name>EditorCropGuideControls</name>
+    <message>
+        <source>Guide</source>
+        <translation>构图辅助线</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Thirds</source>
+        <translation>三分法</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>网格</translation>
+    </message>
+    <message>
+        <source>Golden Ratio</source>
+        <translation>黄金比例</translation>
+    </message>
+    <message>
+        <source>Diagonal</source>
+        <translation>对角线</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>中心线</translation>
+    </message>
+    <message>
+        <source>Fifths</source>
+        <translation>五分线</translation>
+    </message>
+    <message>
+        <source>Show guide</source>
+        <translation>显示辅助线</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>始终</translation>
+    </message>
+    <message>
+        <source>During input</source>
+        <translation>调整时</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>从不</translation>
+    </message>
+    <message>
+        <source>Saved crop guide preferences are invalid.</source>
+        <translation>保存的裁剪辅助线偏好设置无效。</translation>
+    </message>
+    <message>
+        <source>Reset Guide</source>
+        <translation>重置辅助线</translation>
+    </message>
+</context>
+<context>
     <name>EditorDisplayTransformPanel</name>
     <message>
         <source>Film Print</source>
@@ -4486,6 +4545,46 @@ Original source files on disk will be kept.</source>
 <context>
     <name>EditorGeometryPanel</name>
     <message>
+        <source>Original</source>
+        <translation>原始比例</translation>
+    </message>
+    <message>
+        <source>Swap Aspect</source>
+        <translation>交换宽高比</translation>
+    </message>
+    <message>
+        <source>Swap crop width and height</source>
+        <translation>交换裁剪框的宽度与高度</translation>
+    </message>
+    <message>
+        <source>Lock aspect ratio</source>
+        <translation>锁定宽高比</translation>
+    </message>
+    <message>
+        <source>Rotate Left</source>
+        <translation>向左旋转</translation>
+    </message>
+    <message>
+        <source>Rotate Right</source>
+        <translation>向右旋转</translation>
+    </message>
+    <message>
+        <source>Flip Horizontal</source>
+        <translation>水平翻转</translation>
+    </message>
+    <message>
+        <source>Flip Vertical</source>
+        <translation>垂直翻转</translation>
+    </message>
+    <message>
+        <source>Rotate 90° left</source>
+        <translation>向左旋转 90°</translation>
+    </message>
+    <message>
+        <source>Rotate 90° right</source>
+        <translation>向右旋转 90°</translation>
+    </message>
+    <message>
         <location filename="../qml/EditorGeometryPanel.qml" line="+409"/>
         <source>Crop X</source>
         <translation>裁剪 X</translation>
@@ -4562,6 +4661,78 @@ Original source files on disk will be kept.</source>
     <message>
         <source>Source size is available after the image is shown.</source>
         <translation>显示图像后可查看原图尺寸。</translation>
+    </message>
+    <message>
+        <source>Reset All Geometry</source>
+        <translation>重置全部几何调整</translation>
+    </message>
+    <message>
+        <source>Transform</source>
+        <translation>变换</translation>
+    </message>
+    <message>
+        <source>Reset Transform</source>
+        <translation>重置变换</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>垂直</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>水平</translation>
+    </message>
+    <message>
+        <source>Aspect</source>
+        <translation>比例</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>X 偏移</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Y 偏移</translation>
+    </message>
+    <message>
+        <source>Constrain Crop</source>
+        <translation>限制裁剪范围</translation>
+    </message>
+    <message>
+        <source>Keep the crop inside the transformed image.</source>
+        <translation>将裁剪范围限制在变换后的图像内。</translation>
+    </message>
+    <message>
+        <source>Set the shape of the output frame.</source>
+        <translation>设置输出画面的形状。</translation>
+    </message>
+    <message>
+        <source>Tilt around the horizontal center line. Positive values bring the bottom closer.</source>
+        <translation>绕水平中心线倾斜。正值使底部更靠近。</translation>
+    </message>
+    <message>
+        <source>Tilt around the vertical center line. Positive values bring the right side closer.</source>
+        <translation>绕垂直中心线倾斜。正值使右侧更靠近。</translation>
+    </message>
+    <message>
+        <source>Stretch image content. Crop Aspect Ratio sets the frame shape.</source>
+        <translation>拉伸图像内容。裁剪宽高比用于设置画面形状。</translation>
+    </message>
+    <message>
+        <source>Scale the image about its center independently of viewport zoom.</source>
+        <translation>以图像中心为基准缩放图像，独立于视图缩放。</translation>
+    </message>
+    <message>
+        <source>Move image content horizontally. Crop X moves the crop frame.</source>
+        <translation>水平移动图像内容。裁剪 X 用于移动裁剪框。</translation>
+    </message>
+    <message>
+        <source>Move image content vertically. Crop Y moves the crop frame.</source>
+        <translation>垂直移动图像内容。裁剪 Y 用于移动裁剪框。</translation>
     </message>
 </context>
 <context>
@@ -11636,6 +11807,17 @@ The verified backup was restored and reopened.</source>
     <message>
         <source>Source changed since import</source>
         <translation>源文件在导入后已更改</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutRegistry</name>
+    <message>
+        <source>Swap Aspect</source>
+        <translation>交换宽高比</translation>
+    </message>
+    <message>
+        <source>Cycle crop guide</source>
+        <translation>循环切换裁剪辅助线</translation>
     </message>
 </context>
 </TS>

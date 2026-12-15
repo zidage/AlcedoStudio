@@ -129,6 +129,43 @@ TEST_F(AutomationEditorE2ETest, UndoRestoresPreviousUiValue) {
   Stop();
 }
 
+TEST_F(AutomationEditorE2ETest, SavedTransformsRestoreAfterReopen) {
+  const auto project = StartWithOnePhoto(QStringLiteral("saved_transform"));
+  ASSERT_FALSE(project.isEmpty());
+  OpenPhoto();
+  const auto before    = Result(QStringLiteral("editor.get")).value("values").toObject();
+  const auto commits   = CommitCount();
+  const auto applied   = Result(QStringLiteral("editor.set"),
+                                QJsonObject{{"field", "geometry_transform"},
+                                            {"value", QJsonObject{{"vertical", 23.4},
+                                                                  {"horizontal", -18.7},
+                                                                  {"aspect", 15.0},
+                                                                  {"scale", 75.0},
+                                                                  {"offset_x", 10.0},
+                                                                  {"offset_y", -12.0}}}});
+  const auto head      = applied.value("head_commit");
+  const auto after     = Result(QStringLiteral("editor.get")).value("values").toObject();
+  const auto transform = after.value("geometry_transform").toObject();
+  EXPECT_DOUBLE_EQ(transform.value("vertical").toDouble(), 23.4);
+  EXPECT_DOUBLE_EQ(transform.value("horizontal").toDouble(), -18.7);
+  EXPECT_DOUBLE_EQ(transform.value("scale").toDouble(), 75.0);
+  EXPECT_TRUE(transform.value("constrain_crop").toBool());
+  EXPECT_NE(after.value("crop_rotate"), before.value("crop_rotate"));
+  EXPECT_EQ(CommitCount(), commits + 1);
+  EXPECT_EQ(Head(), head);
+  EXPECT_TRUE(Result(QStringLiteral("editor.close")).value("closed").toBool());
+  Stop();
+
+  ASSERT_TRUE(StartWithProject(project));
+  OpenPhoto();
+  const auto reopened = Result(QStringLiteral("editor.get")).value("values").toObject();
+  EXPECT_EQ(reopened.value("geometry_transform"), after.value("geometry_transform"));
+  EXPECT_EQ(reopened.value("crop_rotate"), after.value("crop_rotate"));
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(CommitCount(), commits + 1);
+  Stop();
+}
+
 TEST_F(AutomationEditorE2ETest, BatchStopsAtFirstInvalidValueAndReportsApplied) {
   ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("batch_project")).isEmpty());
   OpenPhoto();
@@ -629,6 +666,48 @@ TEST_F(AutomationEditorE2ETest, PreviewWithoutCompareWritesOnlyCurrentFileWithFi
   Stop();
 }
 
+TEST_F(AutomationEditorE2ETest, OriginalCropResetPersistsAcrossProjectReopen) {
+  const auto path = StartWithOnePhoto(QStringLiteral("original_crop_project"));
+  ASSERT_FALSE(path.isEmpty());
+  OpenPhoto();
+  const auto crop_state = [&] {
+    return Result(QStringLiteral("editor.get"), QJsonObject{{"fields", QJsonArray{"crop_rotate"}}})
+        .value("values")
+        .toObject()
+        .value("crop_rotate")
+        .toObject();
+  };
+  const auto set_crop = [&](QJsonObject value) {
+    return Result(QStringLiteral("editor.set"), QJsonObject{{"field", "crop_rotate"}, {"value", value}})
+        .value("value").toObject();
+  };
+  set_crop({{"width", 0.5}, {"height", 0.6}, {"angle_degrees", 12.0}});
+  const auto original = set_crop({{"aspect_preset", "original"}});
+  EXPECT_EQ(original.value("aspect_preset"), QJsonValue("original"));
+  EXPECT_EQ(original.value("angle_degrees"), QJsonValue(12.0));
+  EXPECT_LT(original.value("width").toDouble(), 1.0);
+  EXPECT_NEAR(original.value("width").toDouble(), original.value("height").toDouble(), 1e-6);
+  const auto resized = set_crop({{"width", 0.35}});
+  EXPECT_EQ(resized.value("aspect_preset"), QJsonValue("original"));
+  EXPECT_NEAR(resized.value("width").toDouble(), 0.35, 1e-6);
+  EXPECT_NEAR(resized.value("height").toDouble(), 0.35, 1e-6);
+  const auto count = CommitCount();
+  EXPECT_EQ(set_crop({{"aspect_preset", "original"}}), original);
+  EXPECT_EQ(CommitCount(), count + 1);
+  EXPECT_EQ(set_crop({{"aspect_preset", "original"}}), original);
+  EXPECT_EQ(CommitCount(), count + 1);
+  const auto head = Head();
+  EXPECT_TRUE(Result(QStringLiteral("editor.close")).value("closed").toBool());
+  Stop();
+
+  ASSERT_TRUE(StartWithProject(path));
+  OpenPhoto();
+  EXPECT_EQ(crop_state(), original);
+  EXPECT_EQ(Head(), head);
+  EXPECT_EQ(CommitCount(), count + 1);
+  Stop();
+}
+
 TEST_F(AutomationEditorE2ETest, CropRatioPresetGivesPresetAspectInPixels) {
   ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("crop_ratio_project")).isEmpty());
   OpenPhoto();
@@ -673,6 +752,24 @@ TEST_F(AutomationEditorE2ETest, CropRatioPresetGivesPresetAspectInPixels) {
   ASSERT_GT(width, 0);
   ASSERT_GT(height, 0);
   EXPECT_LE(std::abs(height - width / 2.35), 1.0) << width << "x" << height;
+
+  const auto swapped = Result(QStringLiteral("geometry.swap_aspect")).value("value").toObject();
+  EXPECT_EQ(swapped.value("aspect_preset"), crop.value("aspect_preset"));
+  EXPECT_EQ(swapped.value("angle_degrees"), crop.value("angle_degrees"));
+  EXPECT_NEAR(
+      swapped.value("width").toDouble() * source_aspect / swapped.value("height").toDouble(),
+      1.0 / 2.35, 5e-3);
+  const auto swapped_frame =
+      Result(QStringLiteral("render.preview"),
+             QJsonObject{{"out_dir", QDir(root_).filePath(QStringLiteral("swapped"))},
+                         {"long_edge", 1400}})
+          .value("current")
+          .toObject();
+  const auto swapped_width  = swapped_frame.value("width").toDouble();
+  const auto swapped_height = swapped_frame.value("height").toDouble();
+  ASSERT_GT(swapped_width, 0);
+  ASSERT_GT(swapped_height, 0);
+  EXPECT_LE(std::abs(swapped_width - swapped_height / 2.35), 1.0);
   Stop();
 }
 

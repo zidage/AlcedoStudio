@@ -13,15 +13,16 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/runtime/drt_post_film_grain.hpp"
 #include "edit/runtime/film_grain_plan.hpp"
+#include "edit/runtime/vulkan/vulkan_film_grain_layout.h"
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 
 namespace alcedo {
 
-/// Shared memory of one workgroup of a Vulkan grain kernel: the tile of film_grain_tile.h (28672
-/// bytes) and the copied parameter words (1004 bytes). A device with less fails before a command.
-inline constexpr std::size_t kVulkanFilmGrainSharedBytes = 28672 + 1004;
+/// The film grain tile and copied parameter words of one Vulkan workgroup, in bytes.
+inline constexpr std::size_t kVulkanFilmGrainSharedBytes =
+    sizeof(float) * (ALCEDO_VK_FG_TILE_FLOATS + ALCEDO_VK_FG_SHARED_WORDS);
 
 /**
  * @brief Record the DRT/Post Film Grain of ACES 2.0 and ALDRT (phase VK14): @p src to @p dst,

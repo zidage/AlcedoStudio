@@ -6,14 +6,20 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <stdexcept>
+
+#include "edit/geometry/crop_frame.hpp"
+#include "edit/geometry/frame_orientation.hpp"
+#include "edit/geometry/render_geometry_resolver.hpp"
 
 namespace alcedo {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
 
-auto            PointerAngle(const QPointF& vector) -> float {
-  return std::atan2(static_cast<float>(vector.y()), static_cast<float>(vector.x()));
+/// Measures rotation before aspect scaling. Distance checks still use widget pixels.
+auto            PointerAngle(const QPointF& vector, double y_scale) -> float {
+  return static_cast<float>(std::atan2(vector.y() * y_scale, vector.x()));
 }
 
 auto            BoxCorner(const QRectF& box, int corner_index) -> QPointF {
@@ -31,26 +37,72 @@ auto            BoxCorner(const QRectF& box, int corner_index) -> QPointF {
   }
 }
 
+struct WidgetCropPlacement {
+  EditingCropPlacement crop;
+  ProjectiveTransform  render_to_widget;
+  ProjectiveTransform  widget_to_render;
+};
+
+/// Composes the editing render's pixel space with the viewport's logical-pixel fit.
+auto PlaceCropInWidget(const CropOverlayState& crop, const MaskEditViewMapping& mapping)
+    -> WidgetCropPlacement {
+  if (!mapping.geometry.editing_crop_plane ||
+      mapping.presentation != FramePresentationMode::FullFrame ||
+      !MaskEditGeometry::IsValid(mapping)) {
+    throw std::runtime_error("Crop tool: no valid editing image is presented");
+  }
+
+  const auto top_left = ViewportMapper::ImageUvToWidgetPoint(
+      {0.0, 0.0}, mapping.widget, mapping.photograph, mapping.zoom, mapping.pan);
+  const auto bottom_right = ViewportMapper::ImageUvToWidgetPoint(
+      {1.0, 1.0}, mapping.widget, mapping.photograph, mapping.zoom, mapping.pan);
+  const double sx = (bottom_right->x() - top_left->x()) / mapping.geometry.render_extent.width;
+  const double sy = (bottom_right->y() - top_left->y()) / mapping.geometry.render_extent.height;
+  if (!(sx > 0.0 && sy > 0.0 && std::isfinite(sx) && std::isfinite(sy))) {
+    throw std::runtime_error("Crop tool: invalid viewport placement");
+  }
+  const auto placement = ResolveEditingCropPlacement(
+      mapping.geometry, CropGeometry::ToNormalizedRect(crop.rect), crop.rotation_degrees);
+  return {placement,
+          ProjectiveTransform::Translate(top_left->x(), top_left->y()) *
+              ProjectiveTransform::Scale(sx, sy),
+          ProjectiveTransform::Scale(1.0 / sx, 1.0 / sy) *
+              ProjectiveTransform::Translate(-top_left->x(), -top_left->y())};
+}
+
+/// Gets the same widget boundary used by the renderer and the pointer hit test.
+auto MapCropCorners(const ProjectiveTransform& uv_to_widget) -> std::array<QPointF, 4> {
+  const auto points = uv_to_widget.MapQuad(Rectangle2d{0.0, 0.0, 1.0, 1.0}.Corners());
+  return {QPointF(points[0].x, points[0].y), QPointF(points[1].x, points[1].y),
+          QPointF(points[2].x, points[2].y), QPointF(points[3].x, points[3].y)};
+}
+
+/// Converts a drag box to a crop request. The resolver then applies the final coverage limits.
+auto CropFromDragBox(const QRectF& box, const ProjectiveTransform& center_to_crop, Extent2D source)
+    -> NormalizedRect {
+  const double width    = box.width() / source.width;
+  const double height   = box.height() / source.height;
+  const double max_side = std::max({1.0, width, height});
+  const double w        = std::max<double>(kGeometryMinNormalizedSize, width / max_side);
+  const double h        = std::max<double>(kGeometryMinNormalizedSize, height / max_side);
+  const auto   center   = center_to_crop.Map({box.center().x(), box.center().y()});
+  return {static_cast<float>(center.x / source.width - 0.5 * w),
+          static_cast<float>(center.y / source.height - 0.5 * h), static_cast<float>(w),
+          static_cast<float>(h)};
+}
+
 }  // namespace
 
-auto CropInteractionController::CropCornersWidget(const CropOverlayState&    crop,
-                                                  const MaskEditViewMapping& mapping)
-    -> std::optional<std::array<QPointF, 4>> {
-  const Extent2D source = mapping.geometry.full_reference_extent;
-  if (source.Empty() || !MaskEditGeometry::IsValid(mapping)) {
+auto CropInteractionController::MapCropToWidget(const CropOverlayState&    crop,
+                                                const MaskEditViewMapping& mapping)
+    -> std::optional<MappedCrop> {
+  try {
+    const auto placement    = PlaceCropInWidget(crop, mapping);
+    const auto uv_to_widget = placement.render_to_widget * placement.crop.crop_uv_to_render;
+    return MappedCrop{uv_to_widget, MapCropCorners(uv_to_widget)};
+  } catch (const std::runtime_error&) {
     return std::nullopt;
   }
-  const auto corners_reference =
-      CropGeometry::CropCornersInReference(crop.rect, crop.rotation_degrees, source);
-  std::array<QPointF, 4> corners{};
-  for (size_t i = 0; i < corners.size(); ++i) {
-    const auto item = MaskEditGeometry::MapReferenceToItem(mapping, corners_reference[i]);
-    if (!item.has_value()) {
-      return std::nullopt;
-    }
-    corners[i] = *item;
-  }
-  return corners;
 }
 
 auto CropInteractionController::HandlePress(ViewerState& state, const MaskEditViewMapping& mapping,
@@ -61,43 +113,65 @@ auto CropInteractionController::HandlePress(ViewerState& state, const MaskEditVi
     return result;
   }
   // The crop tool owns left presses while it is visible, including presses it ignores.
-  result.consumed      = true;
-  const auto corners   = CropCornersWidget(crop_state, mapping);
-  if (!corners.has_value()) {
+  result.consumed = true;
+  CropHitTestResult hit;
+  try {
+    const auto placement    = PlaceCropInWidget(crop_state, mapping);
+    const auto uv_to_widget = placement.render_to_widget * placement.crop.crop_uv_to_render;
+    const auto corners      = MapCropCorners(uv_to_widget);
+    hit                     = CropGeometry::HitTestWidgetGeometry(corners, event_pos);
+    hit.inside_crop         = CropGeometry::IsPointInsideQuad(corners, event_pos);
+    const bool frame_control =
+        hit.rotate_hit || hit.corner_index >= 0 || hit.edge != CropEdge::None;
+    if (!frame_control) {
+      const auto reference = MaskEditGeometry::MapItemToReference(mapping, event_pos, false);
+      if (!reference) {
+        return result;
+      }
+    }
+
+    const auto center       = uv_to_widget.Map({0.5, 0.5});
+    drag_center_widget_pos_ = QPointF(center.x, center.y);
+    if (hit.rotate_hit) {
+      const auto&  geometry     = mapping.geometry;
+      const auto&  scale        = geometry.editing_crop_plane->scale;
+      const auto   plane_width  = geometry.projective
+                                      ? geometry.projective->frame_in_reference_plane.width
+                                      : geometry.full_reference_extent.width;
+      const auto   plane_height = geometry.projective
+                                      ? geometry.projective->frame_in_reference_plane.height
+                                      : geometry.full_reference_extent.height;
+      const bool swap_axes = FrameOrientationSwapsAxes(geometry.orientation);
+      const double widget_per_x =
+          placement.render_to_widget.m[0] * geometry.render_extent.width *
+          (swap_axes ? scale.y / plane_height : scale.x / plane_width);
+      const double widget_per_y =
+          placement.render_to_widget.m[4] * geometry.render_extent.height *
+          (swap_axes ? scale.x / plane_width : scale.y / plane_height);
+      drag_rotation_y_scale_ = widget_per_x / widget_per_y;
+    } else {
+      widget_to_drag_plane_ = placement.crop.render_to_drag_plane * placement.widget_to_render;
+      drag_center_to_crop_center_ = placement.crop.crop_center_to_drag_center.InversePixelMap(
+          mapping.geometry.full_reference_extent, mapping.geometry.full_reference_extent);
+      const auto anchor  = widget_to_drag_plane_.Map({event_pos.x(), event_pos.y()});
+      drag_anchor_frame_ = QPointF(anchor.x, anchor.y);
+      const auto& frame  = placement.crop.drag_frame;
+      drag_origin_box_   = QRectF(frame.x, frame.y, frame.width, frame.height);
+    }
+  } catch (const std::runtime_error&) {
     return result;
   }
-  CropHitTestResult hit = CropGeometry::HitTestWidgetGeometry(*corners, event_pos);
-  hit.inside_crop       = CropGeometry::IsPointInsideQuad(*corners, event_pos);
-  // Frame controls (corners, edge bands, rotate zones) also work outside the photograph;
-  // a new crop (or a move) starts only on the photograph.
-  const bool frame_control = hit.rotate_hit || hit.corner_index >= 0 || hit.edge != CropEdge::None;
-  auto       press_reference =
-      MaskEditGeometry::MapItemToReference(mapping, event_pos, /*allow_outside=*/false);
-  if (!press_reference.has_value()) {
-    if (!frame_control) {
-      return result;
-    }
-    press_reference =
-        MaskEditGeometry::MapItemToReference(mapping, event_pos, /*allow_outside=*/true);
-  }
 
-  const float angle          = crop_state.rotation_degrees;
-  drag_source_               = mapping.geometry.full_reference_extent;
-  drag_origin_box_           = CropGeometry::FrameBoxFromCrop(crop_state.rect, angle, drag_source_);
-  drag_anchor_frame_         = press_reference.has_value()
-                                   ? CropGeometry::ReferenceToFrame(
-                                         press_reference->reference_pixels, angle)
-                                   : QPointF();
   drag_anchor_widget_pos_    = event_pos;
-  drag_center_widget_pos_    = CropGeometry::CropCenterWidgetPoint(*corners);
   drag_pre_press_rect_       = crop_state.rect;
-  drag_pre_press_rotation_   = angle;
+  drag_pre_press_rotation_   = crop_state.rotation_degrees;
   drag_edge_                 = CropEdge::None;
   drag_changed_              = false;
   drag_rotation_started_     = false;
   drag_rotation_reanchor_    = false;
   drag_rotation_delta_       = 0.0f;
-  drag_last_pointer_angle_   = PointerAngle(event_pos - drag_center_widget_pos_);
+  drag_last_pointer_angle_ =
+      PointerAngle(event_pos - drag_center_widget_pos_, drag_rotation_y_scale_);
   drag_grab_offset_frame_    = QPointF();
 
   const auto hit_cursor      = OverlayCursorShape(CropGeometry::CursorForCropHit(hit));
@@ -108,31 +182,26 @@ auto CropInteractionController::HandlePress(ViewerState& state, const MaskEditVi
     drag_mode_ = CropDragMode::ResizeCorner;
     drag_fixed_corner_frame_ =
         BoxCorner(drag_origin_box_, CropGeometry::OppositeCropCornerIndex(hit.corner_index));
-    if (press_reference.has_value()) {
-      drag_grab_offset_frame_ = drag_anchor_frame_ - BoxCorner(drag_origin_box_, hit.corner_index);
-    }
+    drag_grab_offset_frame_ = drag_anchor_frame_ - BoxCorner(drag_origin_box_, hit.corner_index);
     result.cursor = hit_cursor;
   } else if (hit.edge != CropEdge::None) {
     drag_mode_    = CropDragMode::ResizeEdge;
     drag_edge_    = hit.edge;
-    if (press_reference.has_value()) {
-      switch (hit.edge) {
-        case CropEdge::Top:
-          drag_grab_offset_frame_ = QPointF(0.0, drag_anchor_frame_.y() - drag_origin_box_.top());
-          break;
-        case CropEdge::Bottom:
-          drag_grab_offset_frame_ =
-              QPointF(0.0, drag_anchor_frame_.y() - drag_origin_box_.bottom());
-          break;
-        case CropEdge::Left:
-          drag_grab_offset_frame_ = QPointF(drag_anchor_frame_.x() - drag_origin_box_.left(), 0.0);
-          break;
-        case CropEdge::Right:
-          drag_grab_offset_frame_ = QPointF(drag_anchor_frame_.x() - drag_origin_box_.right(), 0.0);
-          break;
-        case CropEdge::None:
-          break;
-      }
+    switch (hit.edge) {
+      case CropEdge::Top:
+        drag_grab_offset_frame_ = QPointF(0.0, drag_anchor_frame_.y() - drag_origin_box_.top());
+        break;
+      case CropEdge::Bottom:
+        drag_grab_offset_frame_ = QPointF(0.0, drag_anchor_frame_.y() - drag_origin_box_.bottom());
+        break;
+      case CropEdge::Left:
+        drag_grab_offset_frame_ = QPointF(drag_anchor_frame_.x() - drag_origin_box_.left(), 0.0);
+        break;
+      case CropEdge::Right:
+        drag_grab_offset_frame_ = QPointF(drag_anchor_frame_.x() - drag_origin_box_.right(), 0.0);
+        break;
+      case CropEdge::None:
+        break;
     }
     result.cursor = hit_cursor;
   } else if (hit.inside_crop) {
@@ -142,6 +211,7 @@ auto CropInteractionController::HandlePress(ViewerState& state, const MaskEditVi
     drag_mode_    = CropDragMode::Create;
     result.cursor = Qt::CrossCursor;
   }
+  result.request_repaint = true;
   return result;
 }
 
@@ -158,7 +228,7 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
   }
   result.consumed = true;
 
-  QRectF new_rect             = drag_pre_press_rect_;
+  auto   crop_request         = CropGeometry::ToNormalizedRect(drag_pre_press_rect_);
   float  new_rotation_degrees = drag_pre_press_rotation_;
   bool   rotation_changed     = false;
   if (drag_mode_ == CropDragMode::RotateHandle) {
@@ -178,35 +248,41 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
       drag_rotation_reanchor_ = true;
       return result;
     }
-    const float current_angle = PointerAngle(current_vector);
+    const float current_angle = PointerAngle(current_vector, drag_rotation_y_scale_);
     if (drag_rotation_reanchor_) {
       drag_rotation_reanchor_  = false;
       drag_last_pointer_angle_ = current_angle;
       return result;
     }
-    const float step_degrees = CropGeometry::NormalizeAngleDegrees(
+    float step_degrees = CropGeometry::NormalizeAngleDegrees(
         (current_angle - drag_last_pointer_angle_) * (180.0f / kPi));
+    // A reflection reverses the pointer angle relative to the stored crop axes.
+    if (FrameOrientationReflects(mapping.geometry.orientation)) {
+      step_degrees = -step_degrees;
+    }
     drag_last_pointer_angle_ = current_angle;
+    // An older saved angle outside the new range can move toward it from its current value.
+    const float minimum = std::min(-kCropStraighteningLimitDegrees, crop_state.rotation_degrees);
+    const float maximum = std::max(kCropStraighteningLimitDegrees, crop_state.rotation_degrees);
+    const float minimum_delta =
+        std::max(-CropGeometry::kCropRotateMaxDragDegrees, drag_pre_press_rotation_ - maximum);
+    const float maximum_delta =
+        std::min(CropGeometry::kCropRotateMaxDragDegrees, drag_pre_press_rotation_ - minimum);
     drag_rotation_delta_ =
-        std::clamp(drag_rotation_delta_ + step_degrees, -CropGeometry::kCropRotateMaxDragDegrees,
-                   CropGeometry::kCropRotateMaxDragDegrees);
-    new_rotation_degrees =
-        std::clamp(drag_pre_press_rotation_ + drag_rotation_delta_, -180.0f, 180.0f);
+        std::clamp(drag_rotation_delta_ + step_degrees, minimum_delta, maximum_delta);
+    new_rotation_degrees = drag_pre_press_rotation_ - drag_rotation_delta_;
     if (std::abs(new_rotation_degrees) < CropGeometry::kCropRotateSnapDegrees) {
       new_rotation_degrees = 0.0f;
     }
-    // The crop center stays on the same source content; the frame shrinks if needed.
-    new_rect         = CropGeometry::ClampCrop(drag_pre_press_rect_, new_rotation_degrees,
-                                               drag_source_);
     rotation_changed = true;
   } else {
-    const auto reference =
-        MaskEditGeometry::MapItemToReference(mapping, event_pos, /*allow_outside=*/true);
-    if (!reference.has_value()) {
+    QPointF cursor;
+    try {
+      const auto point = widget_to_drag_plane_.Map({event_pos.x(), event_pos.y()});
+      cursor           = QPointF(point.x, point.y);
+    } catch (const std::runtime_error&) {
       return result;
     }
-    const QPointF cursor =
-        CropGeometry::ReferenceToFrame(reference->reference_pixels, drag_pre_press_rotation_);
     QRectF box = drag_origin_box_;
     switch (drag_mode_) {
       case CropDragMode::Create:
@@ -233,9 +309,25 @@ auto CropInteractionController::HandleMove(ViewerState& state, const MaskEditVie
       case CropDragMode::RotateHandle:
         break;
     }
-    new_rect = CropGeometry::CropFromFrameBox(box, drag_pre_press_rotation_, drag_source_);
+    if (mapping.geometry.full_reference_extent.Empty()) {
+      return result;
+    }
+    try {
+      crop_request =
+          CropFromDragBox(box, drag_center_to_crop_center_, mapping.geometry.full_reference_extent);
+    } catch (const std::runtime_error&) {
+      return result;
+    }
   }
 
+  QRectF new_rect;
+  try {
+    new_rect = CropGeometry::ToQRectF(
+        ResolveEditingCropRect(mapping.geometry, crop_request, new_rotation_degrees));
+  } catch (const std::runtime_error&) {
+    // The pointer can leave the valid plane. Keep the last accepted crop during the drag.
+    return result;
+  }
   crop_state.rect = new_rect;
   if (rotation_changed) {
     crop_state.rotation_degrees = new_rotation_degrees;
@@ -257,8 +349,8 @@ auto CropInteractionController::HandleRelease(ViewerState& state) -> CropInterac
   }
   result.consumed     = true;
   result.unset_cursor = true;
-  // The fine rotation grid goes away with the drag.
-  result.request_repaint = RotationActive();
+  // The pointer-driven guide visibility and fine rotation grid end with the drag.
+  result.request_repaint = true;
   if (drag_changed_) {
     const auto crop_state = state.GetCropOverlay();
     result.rect_changed   = crop_state.rect;
@@ -272,7 +364,9 @@ auto CropInteractionController::HandleRelease(ViewerState& state) -> CropInterac
   return result;
 }
 
-auto CropInteractionController::HandleDoubleClick(ViewerState& state) -> CropInteractionResult {
+auto CropInteractionController::HandleDoubleClick(ViewerState&               state,
+                                                  const MaskEditViewMapping& mapping)
+    -> CropInteractionResult {
   CropInteractionResult result;
   auto                  crop_state = state.GetCropOverlay();
   if (!crop_state.tool_enabled || !crop_state.overlay_visible) {
@@ -280,8 +374,12 @@ auto CropInteractionController::HandleDoubleClick(ViewerState& state) -> CropInt
   }
 
   Cancel();
+  try {
+    crop_state.rect = CropGeometry::ToQRectF(ResolveEditingCropRect(mapping.geometry, {}, 0.0f));
+  } catch (const std::runtime_error&) {
+    return result;
+  }
   crop_state.rotation_degrees = 0.0f;
-  crop_state.rect             = QRectF(0.0, 0.0, 1.0, 1.0);
   state.SetCropOverlayState(crop_state);
 
   result.consumed          = true;

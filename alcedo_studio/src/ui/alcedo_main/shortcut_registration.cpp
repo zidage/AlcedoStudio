@@ -84,6 +84,8 @@ void RegisterEditorShortcuts(ShortcutRegistry* registry) {
   // The white balance eyedropper of the shown page (#1458): W arms and disarms it. W had no
   // binding in any scope.
   add(shortcut_id::kEditorWhiteBalanceEyedropper, "White balance eyedropper", {Chord(Qt::Key_W)});
+  AddSpec(registry, shortcut_id::kCropCycleGuide, "Editor", "Cycle crop guide", {Chord(Qt::Key_O)},
+          shortcut_scope::kEditorCropEdit, ShortcutInputKind::KeyChord, false);
 }
 
 void RegisterFilmstripShortcuts(ShortcutRegistry* registry) {
@@ -183,6 +185,10 @@ void RegisterNodesPanelShortcuts(ShortcutRegistry* registry) {
 void RegisterBuiltinShortcuts(ShortcutRegistry* registry) {
   RegisterLibraryShortcuts(registry);
   RegisterEditorShortcuts(registry);
+  if (registry != nullptr) {
+    AddSpec(registry, shortcut_id::kGeometrySwapAspect, "Editor", "Swap Aspect", {Chord(Qt::Key_X)},
+            shortcut_scope::kEditorCropEdit, ShortcutInputKind::KeyChord, false);
+  }
   RegisterFilmstripShortcuts(registry);
   RegisterVersionsShortcuts(registry);
   RegisterLutShortcuts(registry);

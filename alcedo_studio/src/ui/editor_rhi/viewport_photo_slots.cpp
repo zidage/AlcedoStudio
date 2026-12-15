@@ -6,6 +6,7 @@
 #include <QVector2D>
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 
@@ -52,13 +53,11 @@ auto ComputeViewportSlotRegions(QSize target_size, const ViewportSlotLayout& lay
 
 namespace {
 
-/// Render pixels per reference pixel of @p reference_to_render: the square root of the area
-/// scale, which is the scale along every axis for a crop, a resize, and a rotation.
-auto RenderPixelsPerReferencePixel(const Matrix3x3& reference_to_render) -> double {
-  const double determinant =
-      static_cast<double>(reference_to_render.m[0]) * reference_to_render.m[4] -
-      static_cast<double>(reference_to_render.m[1]) * reference_to_render.m[3];
-  return std::sqrt(std::abs(determinant));
+/// Square root of the local area scale at the reference point shared by both slots.
+auto RenderPixelsPerReferencePixel(const ResolvedRenderGeometry& geometry, Point2d reference)
+    -> double {
+  const auto [dx, dy] = geometry.ReferenceToRenderMap().Jacobian(reference);
+  return std::sqrt(std::abs(dx.x * dy.y - dx.y * dy.x));
 }
 
 }  // namespace
@@ -67,11 +66,7 @@ auto MapPhotoSlotViewState(const ViewerViewState& source_state, const ResolvedRe
                            const ResolvedRenderGeometry& target, const ViewportWidgetInfo& area)
     -> ViewerViewState {
   const auto source_uv_to_target_uv = MapPhotoUvToCoverageUv(source, target);
-  const double source_scale         = RenderPixelsPerReferencePixel(source.reference_to_render);
-  const double target_scale         = RenderPixelsPerReferencePixel(target.reference_to_render);
-  if (!source_uv_to_target_uv.has_value() || !(source_scale > 0.0) || !(target_scale > 0.0) ||
-      !std::isfinite(source_scale) || !std::isfinite(target_scale) || area.widget_width <= 0 ||
-      area.widget_height <= 0) {
+  if (!source_uv_to_target_uv || area.widget_width <= 0 || area.widget_height <= 0) {
     return source_state;
   }
   const int  source_width  = static_cast<int>(source.render_extent.width);
@@ -90,9 +85,24 @@ auto MapPhotoSlotViewState(const ViewerViewState& source_state, const ResolvedRe
   const double source_y = -static_cast<double>(source_view.pan.y()) / (source_box.y * source_zoom);
   const double source_u = (source_x + 1.0) * 0.5;
   const double source_v = (1.0 - source_y) * 0.5;
-  const auto&  map      = *source_uv_to_target_uv;
-  const double target_u = map.u_row[0] * source_u + map.u_row[1] * source_v + map.u_row[2];
-  const double target_v = map.v_row[0] * source_u + map.v_row[1] * source_v + map.v_row[2];
+  const auto& map = *source_uv_to_target_uv;
+  const double w = map.w_row[0] * source_u + map.w_row[1] * source_v + map.w_row[2];
+  const double target_u = (map.u_row[0] * source_u + map.u_row[1] * source_v + map.u_row[2]) / w;
+  const double target_v = (map.v_row[0] * source_u + map.v_row[1] * source_v + map.v_row[2]) / w;
+
+  double source_scale;
+  double target_scale;
+  try {
+    const auto reference =
+        source.RenderToReferenceMap().Map({source_u * source_width, source_v * source_height});
+    source_scale = RenderPixelsPerReferencePixel(source, reference);
+    target_scale = RenderPixelsPerReferencePixel(target, reference);
+  } catch (const std::runtime_error&) {
+    return source_state;
+  }
+  if (!(source_scale > 0.0) || !(target_scale > 0.0)) {
+    return source_state;
+  }
 
   // Screen pixels per reference pixel along x: box * zoom * viewport / render * render-per-ref.
   // The letterbox keeps the aspect ratio of the frame, so the y axis gives the same value.

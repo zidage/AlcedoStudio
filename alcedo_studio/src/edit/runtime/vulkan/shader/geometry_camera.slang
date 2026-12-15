@@ -14,14 +14,17 @@
 [[vk::binding(0, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> source;
 [[vk::binding(1, 0)]] [vk::image_format("rgba32f")] RWTexture2D<float4> destination;
 
-// GeometryResamplePushConstants: 60 bytes, the OpenCL GeometryResampleParams.
+// GeometryResamplePushConstants: 72 bytes.
 struct GeometryResamplePushConstants {
-  float m00;  // render_to_decoded, row-major 2 x 3
+  float m00;  // render_to_decoded, row-major 3 x 3
   float m01;
   float m02;
   float m10;
   float m11;
   float m12;
+  float m20;
+  float m21;
+  float m22;
   uint  decoded_width;
   uint  decoded_height;
   uint  render_width;
@@ -51,11 +54,17 @@ void geometry_resample_rgba32f(uint3 id: SV_DispatchThreadID,
   }
   const float  cx     = float(id.x) + 0.5f;
   const float  cy     = float(id.y) + 0.5f;
-  const float  sx     = push.m00 * cx + push.m01 * cy + push.m02;
-  const float  sy     = push.m10 * cx + push.m11 * cy + push.m12;
+  const float  w      = push.m20 * cx + push.m21 * cy + push.m22;
+  const float  sx     = (push.m00 * cx + push.m01 * cy + push.m02) / w;
+  const float  sy     = (push.m10 * cx + push.m11 * cy + push.m12) / w;
   const float4 border = float4(push.border_r, push.border_g, push.border_b, push.border_a);
   const int    width  = int(push.decoded_width);
   const int    height = int(push.decoded_height);
+  // Outside the widest sampling footprint, every tap is the border color.
+  if (sx < -2.0f || sy < -2.0f || sx > float(width) + 2.0f || sy > float(height) + 2.0f) {
+    destination[id.xy] = border;
+    return;
+  }
   const float4 pixel  = push.use_bicubic != 0u
                             ? BicubicSample(source, width, height, sx, sy, border)
                             : BilinearSample(source, width, height, sx, sy, border);

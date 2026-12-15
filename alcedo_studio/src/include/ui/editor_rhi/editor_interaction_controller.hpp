@@ -73,8 +73,9 @@ class EditorInteractionController : public QObject {
                  overlayGeometryChanged)
   Q_PROPERTY(int cursorShape READ cursorShape NOTIFY cursorChanged)
   Q_PROPERTY(bool hasCustomCursor READ hasCustomCursor NOTIFY cursorChanged)
-  Q_PROPERTY(float rotationLabelDegrees READ rotationLabelDegrees NOTIFY cropChanged)
+  Q_PROPERTY(float rotationLabelDegrees READ rotationLabelDegrees NOTIFY overlayGeometryChanged)
   Q_PROPERTY(QPointF angleBadgeItemPos READ angleBadgeItemPos NOTIFY overlayGeometryChanged)
+  Q_PROPERTY(qreal cropFitMargin MEMBER crop_fit_margin_ WRITE setCropFitMargin)
   Q_PROPERTY(bool overlayGeometryValid READ overlayGeometryValid NOTIFY overlayGeometryChanged)
   Q_PROPERTY(bool interactionEnabled READ interactionEnabled WRITE setInteractionEnabled NOTIFY
                  interactionEnabledChanged)
@@ -139,9 +140,12 @@ class EditorInteractionController : public QObject {
     return static_cast<int>(cursor_.value_or(Qt::ArrowCursor));
   }
   [[nodiscard]] auto hasCustomCursor() const -> bool { return cursor_.has_value(); }
-  [[nodiscard]] auto rotationLabelDegrees() const -> float { return cropRotationDegrees(); }
+  /// Straightening angle in the displayed axes, including the sign change under reflection.
+  [[nodiscard]] auto  rotationLabelDegrees() const -> float;
   [[nodiscard]] auto angleBadgeItemPos() const -> QPointF;
   [[nodiscard]] auto overlayGeometryValid() const -> bool;
+  /// Reserves logical pixels around the photograph for crop controls when locked to fit.
+  void                setCropFitMargin(qreal margin);
   [[nodiscard]] auto interactionEnabled() const -> bool { return interaction_enabled_; }
   [[nodiscard]] auto visibleImageRect() const -> QRectF { return visible_image_rect_; }
 
@@ -185,7 +189,7 @@ class EditorInteractionController : public QObject {
   // Ctrl. A trackpad scroll pans, and zooms only when Ctrl is held.
   Q_INVOKABLE void handleWheel(qreal x, qreal y, int angleDeltaY, int pixelDeltaX, int pixelDeltaY,
                                int modifiers, bool synthesized);
-  // Relative pinch step (ZoomNativeGesture-style): zoom *= (1 + scaleDelta).
+  // Relative pinch step: zoom *= (1 + scaleDelta).
   // Prefer handlePinchTo for Qt Quick PinchHandler.
   Q_INVOKABLE void handlePinch(qreal x, qreal y, qreal scaleDelta);
   // Absolute pinch target zoom (fit-relative field). QML PinchHandler should
@@ -309,6 +313,7 @@ class EditorInteractionController : public QObject {
   // source pixels), not the 2K render reference, because 100% is defined
   // against real image pixels.
   [[nodiscard]] auto fitFraction() const -> float;
+  [[nodiscard]] auto cropFittedView(ViewTransformState view) const -> ViewTransformState;
   // Zoom-field ceiling that maps to kMaxTrueZoom at the current image/viewport.
   [[nodiscard]] auto maxZoomField() const -> float;
   // Recompute maxZoomField() and push it to the view transform controller. Call
@@ -340,6 +345,7 @@ class EditorInteractionController : public QObject {
   ViewerState viewer_state_{};
   ViewTransformController view_transform_controller_{};
   CropInteractionController crop_interaction_controller_{};
+  qreal                          crop_fit_margin_ = 0.0;
   ViewportWidgetInfo             widget_info_{1, 1, 1.0f};
   ResolvedRenderGeometry         displayed_mask_geometry_{};
   FramePresentationMode          presentation_mode_            = FramePresentationMode::FullFrame;

@@ -296,6 +296,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // parameters or history were updated. These are user writes: they are refused while an
   // automation agent holds control (InteractionPolicyController::canChangeStateAsUser).
   Q_INVOKABLE bool   submitPatch(QString fieldKey, QString paramsJson, bool settled) override;
+  /// Submit a named geometry command as one settled edit. An empty result means it was queued.
+  Q_INVOKABLE QString submitGeometryCommand(const QString& command);
   auto               submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
       -> bool override;
   /**
@@ -535,6 +537,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// viewport or the headless sink, and the taps of the target observe it. Null when no target
   /// is bound. Callers must read it again after PresentationBindingChanged / StateChanged.
   [[nodiscard]] auto presentation_frame_sink() const -> alcedo::IFrameSink*;
+  /// Full reference extent from the registered viewport or headless presentation sink.
+  [[nodiscard]] auto PresentedSourceExtent() const -> alcedo::Extent2D;
   /// The frame sink that the primary presentation target registered (the frame sink of the bound
   /// viewport or the headless sink), for a caller that reads the state of that sink. Null when no
   /// target is bound.
@@ -595,6 +599,8 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// Every result the session publishes, on the controller thread, before the change
   /// notification that the same publication queues.
   void SessionResultObserved(const alcedo::EditorSessionResult& result);
+  /// The Geometry panel can reload its accepted fields and display this rejection.
+  void GeometryAdjustmentRejected(const QString& message);
 
  private:
   void                     LoadFilmstripUiPrefs();

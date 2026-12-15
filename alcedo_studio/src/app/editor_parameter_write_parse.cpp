@@ -1,8 +1,6 @@
 //  Copyright 2026 Yurun Zi
 //  SPDX-License-Identifier: Apache-2.0
 
-#include "app/editor_parameter_write.hpp"
-
 #include <array>
 #include <cmath>
 #include <exception>
@@ -20,11 +18,14 @@
 #include "app/dcp_camera_profile_binding.hpp"
 #include "app/editor_aldrt_fields.hpp"
 #include "app/editor_detail_fields.hpp"
+#include "edit/geometry/frame_orientation.hpp"
+#include "edit/geometry/render_request.hpp"
 #include "edit/graph/aldrt_params.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/film_format.hpp"
 #include "edit/graph/image_geometry_model.hpp"
+#include "edit/history/pipeline_history_format.hpp"
 #include "edit/operators/models/cat02_white_balance_model.hpp"
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "edit/operators/models/curve_model.hpp"
@@ -659,19 +660,20 @@ auto ParseCropAspectRatio(const nlohmann::json& value, std::string_view context)
   return ratio;
 }
 
-auto ParseGeometryUpdate(const nlohmann::json& params) -> ImageGeometryUpdate {
-  const auto& object = UnwrapObject(params, {"crop_rotate"}, "crop_rotate");
-  // History commits replay stored ImageGeometryModel JSON through this parser. Models stored
-  // before the crop-frame semantics carry `expand_to_fit`; the key has no meaning now and is read
-  // as a known key so that history still loads.
-  RejectUnknownKeys(object,
-                    {"crop_rect", "rotation_degrees", "angle_degrees", "aspect_ratio_preset",
-                     "aspect_preset", "aspect_ratio", "expand_to_fit"},
-                    "crop_rotate");
+/// Read crop fields after the caller checks the field names.
+auto ParseCropGeometryFields(const nlohmann::json& object, ParseForm form)
+    -> ImageGeometryUpdate {
   if (object.contains("expand_to_fit")) {
     static_cast<void>(ReadBoolean(object.at("expand_to_fit"), "crop_rotate.expand_to_fit"));
   }
   ImageGeometryUpdate update;
+  if (const auto revision = object.find("document_format_version"); revision != object.end()) {
+    if (!(revision->is_number_unsigned() || revision->is_number_integer()) ||
+        !IsSupportedPipelineDocumentFormatVersion(revision->get<std::uint64_t>())) {
+      throw std::invalid_argument("Unsupported crop document_format_version");
+    }
+    update.document_format_version = revision->get<std::uint32_t>();
+  }
   if (object.contains("crop_rect")) {
     update.crop_rect = ParseNormalizedRect(object.at("crop_rect"), "crop_rotate.crop_rect");
   }
@@ -682,6 +684,89 @@ auto ParseGeometryUpdate(const nlohmann::json& params) -> ImageGeometryUpdate {
   if (object.contains("aspect_ratio")) {
     update.aspect_ratio =
         ParseCropAspectRatio(object.at("aspect_ratio"), "crop_rotate.aspect_ratio");
+  }
+  if (update.aspect_preset == ImageGeometryModel::kOriginalAspectPreset &&
+      (!update.crop_rect || !update.aspect_ratio)) {
+    throw std::invalid_argument("Original crop requires its frame and aspect ratio");
+  }
+  if (const auto orientation = ReadOptionalString(object, {"orientation"}, "crop_rotate")) {
+    update.orientation = ParseFrameOrientation(*orientation);
+  } else if (form == ParseForm::Value) {
+    update.orientation = FrameOrientation::Identity;
+  }
+  return update;
+}
+
+/// Decode a crop patch or a complete saved crop value. Only saved values default orientation.
+auto ParseGeometryUpdate(const nlohmann::json& params, ParseForm form) -> ImageGeometryUpdate {
+  const auto& object = UnwrapObject(params, {"crop_rotate"}, "crop_rotate");
+  // History commits replay stored ImageGeometryModel JSON through this parser. Models stored
+  // before the crop-frame semantics carry `expand_to_fit`; the key has no meaning now and is read
+  // as a known key so that history still loads.
+  RejectUnknownKeys(
+      object,
+      {"crop_rect", "rotation_degrees", "angle_degrees", "aspect_ratio_preset", "aspect_preset",
+       "aspect_ratio", "expand_to_fit", "orientation", "document_format_version"},
+      "crop_rotate");
+  return ParseCropGeometryFields(object, form);
+}
+
+/// Read a partial transform write or a complete accepted geometry value from history.
+auto ParseGeometryTransformUpdate(const nlohmann::json& params, ParseForm form)
+    -> EditorParameterWrite {
+  constexpr std::string_view field  = "geometry_transform";
+  const auto&                object = UnwrapObject(params, {field}, field);
+  if (form == ParseForm::Write && object.contains("reset")) {
+    RejectUnknownKeys(object, {"reset"}, field);
+    const auto scope = ReadString(object.at("reset"), "geometry_transform.reset");
+    if (scope == "transform") return GeometryResetScope::Transform;
+    if (scope == "crop_and_rotate") return GeometryResetScope::CropAndRotate;
+    if (scope == "all") return GeometryResetScope::All;
+    throw std::invalid_argument("Unknown geometry reset scope: " + scope);
+  }
+  if (form == ParseForm::Value) {
+    RejectUnknownKeys(
+        object,
+        {"crop_rect", "rotation_degrees", "aspect_preset", "aspect_ratio", "horizontal", "vertical",
+         "aspect", "scale", "offset_x", "offset_y", "constrain_crop", "orientation",
+         "document_format_version"},
+        field);
+  } else {
+    RejectUnknownKeys(
+        object,
+        {"horizontal", "vertical", "aspect", "scale", "offset_x", "offset_y", "constrain_crop"},
+        field);
+  }
+  const auto read = [&](const char* key, double minimum = kManualTransformMinimum,
+                        double maximum = kManualTransformMaximum) {
+    return ReadOptionalValue(
+        object, {key}, field, [&](const nlohmann::json& value, std::string_view name) {
+          const double number = value.is_number() ? value.get<double>() : NAN;
+          if (!std::isfinite(number) || number < minimum || number > maximum) {
+            throw std::invalid_argument(std::string{name} +
+                                        " is outside the supported numeric range");
+          }
+          return number;
+        });
+  };
+  auto update = form == ParseForm::Value ? ParseCropGeometryFields(object, form)
+                                         : ImageGeometryUpdate{};
+  update.horizontal     = read("horizontal");
+  update.vertical       = read("vertical");
+  update.aspect         = read("aspect");
+  update.scale          = read("scale", kManualTransformScaleMinimum, kManualTransformScaleMaximum);
+  update.offset_x       = read("offset_x");
+  update.offset_y       = read("offset_y");
+  update.constrain_crop = ReadOptionalBool(object, {"constrain_crop"}, field);
+  if (form == ParseForm::Value) {
+    if (!update.crop_rect || !update.rotation_degrees || !update.aspect_preset ||
+        !update.aspect_ratio) {
+      throw std::invalid_argument("geometry_transform history value requires complete crop fields");
+    }
+    if (!update.horizontal || !update.vertical || !update.aspect || !update.scale ||
+        !update.offset_x || !update.offset_y || !update.constrain_crop) {
+      throw std::invalid_argument("geometry_transform history value requires all transform fields");
+    }
   }
   return update;
 }
@@ -1079,7 +1164,10 @@ auto ParseWriteOrThrow(std::string_view field, const nlohmann::json& params, Par
     return update;
   }
   if (field == "crop_rotate") {
-    return ParseGeometryUpdate(params);
+    return ParseGeometryUpdate(params, form);
+  }
+  if (field == "geometry_transform") {
+    return ParseGeometryTransformUpdate(params, form);
   }
   RequireObject(params, field);
   if (params.contains("index") && params.contains("value") && params.at("value").is_string()) {
