@@ -226,7 +226,7 @@ Item {
                 : 0
     }
 
-    // A click on the header stars; the editor rating shortcuts take the same path in Main.
+    // The header stars rate the photo open in the Editor.
     function rateOpenImage(rating) {
         if (host && host.requestSetOpenEditorImageRating) {
             host.requestSetOpenEditorImageRating(rating)
