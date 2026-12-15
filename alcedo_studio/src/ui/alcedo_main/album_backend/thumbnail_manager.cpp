@@ -688,6 +688,7 @@ void ThumbnailManager::ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer) 
   if (consumer == ThumbnailConsumer::kLibrary) {
     visible_occurrences_.clear();
   }
+  AdvancePinGeneration(consumer);
   const auto                     index = static_cast<size_t>(consumer);
   std::vector<ThumbnailCacheKey> keys;
   for (const auto& [key, pin] : thumbnail_pins_) {
@@ -696,6 +697,14 @@ void ThumbnailManager::ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer) 
     }
   }
   ReleaseConsumerPins(keys, consumer);
+}
+
+void ThumbnailManager::AdvancePinGeneration(ThumbnailConsumer consumer) {
+  ++pin_generations_[static_cast<size_t>(consumer)];
+  if (consumer == ThumbnailConsumer::kLibrary) {
+    // Read by the tiles of the Library grid (ThumbnailPinBinding.qml).
+    library_.NotifyThumbnailPinGenerationChanged();
+  }
 }
 
 void ThumbnailManager::ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
@@ -735,6 +744,8 @@ void ThumbnailManager::ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>&
 
 void ThumbnailManager::ReleaseVisibleThumbnailPins() {
   visible_occurrences_.clear();
+  AdvancePinGeneration(ThumbnailConsumer::kLibrary);
+  AdvancePinGeneration(ThumbnailConsumer::kEditor);
   if (thumbnail_pins_.empty()) {
     return;
   }

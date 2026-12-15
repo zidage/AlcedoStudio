@@ -61,12 +61,24 @@ class ThumbnailManager {
   [[nodiscard]] bool IsThumbnailPinned(sl_element_id_t elementId) const;
   void               RemoveThumbnailState(sl_element_id_t elementId, image_id_t imageId);
   /// Release every pin of every consumer and empty the image store (project close, shutdown).
+  /// Starts a new pin generation of each consumer.
   void               ReleaseVisibleThumbnailPins();
   /**
    * @brief Release the pins of @p consumer (a result replacement of its list). A key that
-   *        another consumer also pins stays pinned, with its stored image. GUI thread only.
+   *        another consumer also pins stays pinned, with its stored image. Starts a new pin
+   *        generation of @p consumer. GUI thread only.
    */
   void               ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer);
+  /**
+   * @brief The pin generation of @p consumer: the number of bulk releases of its pins
+   *        (ReleaseConsumerThumbnailPins, ReleaseVisibleThumbnailPins).
+   *
+   * A tile that pinned in an older generation holds no pin any more (#1553): it pins again and
+   * never releases the old pin, which could be the pin of another tile of the same photo by now.
+   */
+  [[nodiscard]] auto PinGeneration(ThumbnailConsumer consumer) const -> int {
+    return pin_generations_[static_cast<size_t>(consumer)];
+  }
   /// Release only the Library pins whose photo values left the accepted display pages. Existing
   /// cache entries stay available; no source invalidation or decode is requested. GUI thread only.
   void               ReleaseUnloadedThumbnailPins();
@@ -115,6 +127,8 @@ class ThumbnailManager {
   /// their photos show the remaining tier, or no thumbnail.
   void ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
                            ThumbnailConsumer                     consumer);
+  /// Start a new pin generation of @p consumer (see PinGeneration).
+  void AdvancePinGeneration(ThumbnailConsumer consumer);
 
   [[nodiscard]] auto ResolveThumbnailSourcePath(sl_element_id_t elementId,
                                                 image_id_t      imageId) const
@@ -134,6 +148,8 @@ class ThumbnailManager {
   std::shared_ptr<ThumbnailImageStore> image_store_{std::make_shared<ThumbnailImageStore>()};
   // TODO: Move pin ref-count tracking into ThumbnailService.
   std::unordered_map<ThumbnailCacheKey, PinnedThumbnailState> thumbnail_pins_{};
+  /// See PinGeneration; one per ThumbnailConsumer.
+  std::array<int, 2>                                           pin_generations_{};
   /// See SetStoredMissingSources.
   std::unordered_set<sl_element_id_t>                          stored_missing_sources_{};
   /// Visible grouped-view occurrences: (group key, element id, tier edge).

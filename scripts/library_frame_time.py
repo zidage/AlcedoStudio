@@ -24,6 +24,11 @@ Examples:
     python scripts/library_frame_time.py --project D:/photos/library.alcd --qml-profile
     python scripts/library_frame_time.py --report build/tmp/library_frame_time/<time>/results.jsonl
 
+The runs thumbnails_classic, thumbnails_justified, and thumbnails_stacks are checks, not
+measurements (#1553): they fail when a card on the screen shows no thumbnail after a return from
+the Editor or after a replacement of the Library result, also during a zoom.
+    python scripts/library_frame_time.py --project D:/photos/library.alcd --runs thumbnails_classic
+
 --qml-profile adds a run of the switch and of the classic zoom under qmlprofiler (Qt's QML
 profiler; the harness is built with QT_QML_DEBUG) and prints the JavaScript functions, bindings,
 and signal handlers with the most time. The profiler slows the run down: read frame times from the
@@ -69,6 +74,13 @@ def make_runs() -> list[dict]:
          "layout": "classic"},
         {"name": "zoom_justified", "function": "test_zoom", "library": "flat", "cache": "flat",
          "layout": "justified"},
+        # Checks, not measurements: they fail when a card shows no thumbnail (#1553).
+        {"name": "thumbnails_classic", "function": "test_thumbnailsAfterSwitch",
+         "library": "flat", "cache": "flat", "layout": "classic"},
+        {"name": "thumbnails_justified", "function": "test_thumbnailsAfterSwitch",
+         "library": "flat", "cache": "flat", "layout": "justified"},
+        {"name": "thumbnails_stacks", "function": "test_thumbnailsAfterSwitch",
+         "library": "stacks", "cache": "stacks", "layout": "classic"},
     ]
     for columns in (2, 6, 14):
         for state in ("cold", "warm"):
@@ -392,7 +404,8 @@ def main() -> int:
     extra_env = dict(item.split("=", 1) for item in args.env)
     runs = make_runs()
     selected = set(args.runs or [run["name"] for run in runs])
-    if "switch_stacks" in selected and not stacked.exists():
+    stacked_runs = {run["name"] for run in runs if run["library"] == "stacks"}
+    if selected & stacked_runs and not stacked.exists():
         selected.add("prepare_stacks")
     print(f"Harness: {exe}\nProject: {project}\nOutput: {work}")
     failures = 0

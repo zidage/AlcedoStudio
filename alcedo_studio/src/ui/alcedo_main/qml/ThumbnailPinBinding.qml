@@ -24,6 +24,12 @@ import "ThumbnailTier.js" as ThumbnailTier
 // one. The view, not the binding, defers the call: a deferred call on a delegate that is destroyed
 // meanwhile would run without its context. A delegate that the grid puts in its pool calls
 // release(), and bind(false) when the grid reuses it.
+//
+// A replacement of the Library result releases the pins of all Library tiles at once and starts
+// a new pin generation (LibraryModule.thumbnailPinGeneration, #1553). A pin of an older
+// generation is gone: the binding never releases it, since the same photo and tier can be the
+// pin of another tile by now, and it pins its photo again. The view binds its shown tiles again
+// when the generation changes (ThumbnailGridView.bindPinsOfNewGeneration).
 QtObject {
     id: pin
     objectName: "thumbnailPinBinding"
@@ -50,6 +56,21 @@ QtObject {
     property int pinnedElementId: 0
     property int pinnedImageId: 0
     property int pinnedMaxEdge: 0
+    // LibraryModule.thumbnailPinGeneration when the pin was made.
+    property int pinnedGeneration: -1
+
+    // The binding holds the pin it recorded: one of the current generation.
+    function holdsPin() {
+        return pinnedElementId !== 0 && pinnedImageId !== 0
+                && pinnedGeneration === appModules.library.thumbnailPinGeneration
+    }
+
+    function forgetPin() {
+        pinnedElementId = 0
+        pinnedImageId = 0
+        pinnedMaxEdge = 0
+        pinnedGeneration = -1
+    }
 
     onThumbUrlChanged: showThumbUrl(thumbUrl)
     onThumbLoadingChanged: liveThumbLoading = thumbLoading
@@ -70,14 +91,12 @@ QtObject {
     }
 
     function releasePinned() {
-        if (pinnedElementId !== 0 && pinnedImageId !== 0) {
+        if (holdsPin()) {
             appModules.library.SetThumbnailVisible(pinnedElementId, pinnedImageId, false,
                                                    pinnedMaxEdge > 0 ? pinnedMaxEdge
                                                                      : view.desiredMaxEdge)
         }
-        pinnedElementId = 0
-        pinnedImageId = 0
-        pinnedMaxEdge = 0
+        forgetPin()
     }
 
     function bind(force) {
@@ -91,6 +110,9 @@ QtObject {
 
         if (view.thumbnailBindingSuspended && !force) {
             return
+        }
+        if (!holdsPin()) {
+            forgetPin()
         }
         const maxEdge = view.desiredMaxEdge
         if (pinnedElementId === elementId && pinnedImageId === imageId
@@ -117,6 +139,7 @@ QtObject {
         pinnedElementId = elementId
         pinnedImageId = imageId
         pinnedMaxEdge = maxEdge
+        pinnedGeneration = appModules.library.thumbnailPinGeneration
         if (pinnedElementId !== 0 && pinnedImageId !== 0) {
             appModules.library.SetThumbnailVisible(pinnedElementId, pinnedImageId, true,
                                                    pinnedMaxEdge)
@@ -132,11 +155,12 @@ QtObject {
             return
         }
         if (view.thumbnailBindingSuspended) {
-            view.deferThumbnailRelease(pinnedElementId, pinnedImageId,
-                                       pinnedMaxEdge > 0 ? pinnedMaxEdge : view.desiredMaxEdge)
-            pinnedElementId = 0
-            pinnedImageId = 0
-            pinnedMaxEdge = 0
+            if (holdsPin()) {
+                view.deferThumbnailRelease(pinnedElementId, pinnedImageId,
+                                           pinnedMaxEdge > 0 ? pinnedMaxEdge
+                                                             : view.desiredMaxEdge)
+            }
+            forgetPin()
             return
         }
         releasePinned()

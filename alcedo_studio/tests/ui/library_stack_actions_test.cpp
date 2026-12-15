@@ -369,6 +369,33 @@ TEST_F(LibraryStackActionsTest, LibraryReplacementKeepsFilmstripPins) {
   EXPECT_FALSE(library->thumbs().IsThumbnailPinned(file_id));
 }
 
+// #1553: each result replacement of the Library starts a new pin generation of the Library
+// tiles, which tells QML that their pins are gone. The Editor generation stays; a workspace
+// switch starts none.
+TEST_F(LibraryStackActionsTest, LibraryReplacementStartsNewLibraryPinGeneration) {
+  auto*       library = host->library();
+  auto*       router  = host->workspace_router();
+  const auto& thumbs  = library->thumbs();
+  const int   editor  = thumbs.PinGeneration(ThumbnailConsumer::kEditor);
+  const int   before  = library->property("thumbnailPinGeneration").toInt();
+  EXPECT_EQ(before, thumbs.PinGeneration(ThumbnailConsumer::kLibrary));
+  QSignalSpy  changed(library, &LibraryModule::thumbnailPinGenerationChanged);
+
+  router->OpenEditor();
+  ProcessEvents(100);
+  router->OpenLibrary();
+  ProcessEvents(100);
+  EXPECT_EQ(changed.count(), 0);
+
+  library->RequestLibraryRefresh();
+  ASSERT_TRUE(WaitForLibraryQuery(*host));
+  EXPECT_EQ(changed.count(), 1);
+  EXPECT_EQ(library->property("thumbnailPinGeneration").toInt(), before + 1);
+  NikonOnly();
+  EXPECT_EQ(library->property("thumbnailPinGeneration").toInt(), before + 2);
+  EXPECT_EQ(thumbs.PinGeneration(ThumbnailConsumer::kEditor), editor);
+}
+
 TEST_F(LibraryStackActionsTest, ReturningToHiddenMatchingMemberExpandsOnlyItsPreferredFragment) {
   host->library()->SetInspectorGrouping("camera", true);
   ASSERT_TRUE(WaitForLibraryQuery(*host));

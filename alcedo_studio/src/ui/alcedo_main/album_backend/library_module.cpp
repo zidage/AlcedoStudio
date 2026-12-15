@@ -299,6 +299,10 @@ void LibraryModule::NotifyThumbnailsChanged() {
 
 void LibraryModule::NotifyCountsChanged() { emit CountsChanged(); }
 
+auto LibraryModule::ThumbnailPinGeneration() const -> int {
+  return thumbs().PinGeneration(ThumbnailConsumer::kLibrary);
+}
+
 void LibraryModule::EmitThumbnailUpdated(uint elementId, const QString& thumbUrl, bool loading,
                                          bool missingSource, const QString& errorText) {
   emit ThumbnailUpdated(elementId, thumbUrl, loading, missingSource, errorText);

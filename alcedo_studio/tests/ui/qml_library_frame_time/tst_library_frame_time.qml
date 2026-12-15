@@ -84,13 +84,15 @@ TestCase {
     }
 
     // Run the event loop until @p predicate is true; the elapsed milliseconds. @p intervalMs is
-    // the time between two checks.
+    // the time between two checks. @p what is a text, or a function that gives the text at the
+    // time out.
     function waitUntil(predicate, timeoutMs, what, intervalMs) {
         const step = intervalMs === undefined ? 5 : intervalMs
         const start = now()
         while (!predicate()) {
             if (now() - start > timeoutMs) {
-                fail("Timed out after " + timeoutMs + " ms: " + what)
+                fail("Timed out after " + timeoutMs + " ms: "
+                     + (typeof what === "function" ? what() : what))
             }
             pause(step)
         }
@@ -331,6 +333,13 @@ TestCase {
                 && !appModules.library.queryUpdating
     }
 
+    function workspaceState(target) {
+        return function() {
+            return "the " + target + " shows (workspace " + appModules.workspaceRouter.workspace
+                    + ", queryUpdating " + appModules.library.queryUpdating + ")"
+        }
+    }
+
     // After a switch to the Library: the time until each card on the screen shows a thumbnail,
     // at most @p timeoutMs. A card that requests no thumbnail (#1553) does not stop the run: the
     // values give the cards that showed none.
@@ -358,7 +367,8 @@ TestCase {
 
     function switchWorkspace(button, target) {
         mouseClick(button)
-        waitUntil(function() { return workspaceShown(target) }, 60000, "the " + target + " shows")
+        waitUntil(function() { return workspaceShown(target) }, 60000,
+                  workspaceState(target))
         if (target === "library") {
             libraryThumbnailValues(grid(), now(), 15000)
         }
@@ -402,11 +412,25 @@ TestCase {
     function openEditorOnScreenCard(view) {
         const cards = onScreenCards(view)
         verify(cards.length > 0, "the screen shows cards")
-        const card = cards[Math.floor(cards.length / 2)]
+        // The card nearest the middle of the viewport. The tiles of the justified rows come in
+        // the order of their slots, not of the screen.
+        let card = cards[0]
+        let nearest = Number.MAX_VALUE
+        for (let i = 0; i < cards.length; ++i) {
+            const r = view.drawnViewportRect(cards[i])
+            const dx = r.x + r.w / 2 - view.view.width / 2
+            const dy = r.y + r.h / 2 - view.view.height / 2
+            if (dx * dx + dy * dy < nearest) {
+                nearest = dx * dx + dy * dy
+                card = cards[i]
+            }
+        }
         // The switch replaces the Library result, which can destroy the card.
         const elementId = card.elementId
         mouseDoubleClickSequence(card, card.width / 2, card.height / 2)
-        waitUntil(function() { return workspaceShown("editor") }, 60000, "the editor shows")
+        waitUntil(function() { return workspaceShown("editor") }, 60000, function() {
+            return workspaceState("editor")() + " after a double click on element " + elementId
+        })
         compare(appModules.workspaceRouter.elementId, elementId,
                 "the editor shows the photo of the card")
         pause(500)
@@ -442,6 +466,102 @@ TestCase {
             measureSwitch(editorButton, "library", "editor", i)
             measureSwitch(libraryButton, "editor", "library", i)
         }
+    }
+
+    // ── Thumbnails after a return and after a result replacement (#1553) ──
+    // Not a measurement: a check that fails. After each return from the Editor and after each
+    // replacement of the Library result (a sort change, in the Library and while the Editor
+    // shows), every card on the screen shows its thumbnail. A card that requested no thumbnail
+    // shows neither a thumbnail nor the loading mark, and stays so.
+    readonly property int thumbnailCheckTimeoutMs: 60000
+
+    function checkScreenThumbnails(what) {
+        const view = grid()
+        waitUntil(function() { return zoomSettled(view) && !appModules.library.queryUpdating },
+                  60000, "the grid settles: " + what)
+        waitForThumbnails(view, 0, thumbnailCheckTimeoutMs, "every card shows its thumbnail: " + what)
+    }
+
+    // Replace the Library result through the sort action of the Inspector, and wait for it.
+    function replaceLibraryResult(field, descending) {
+        appModules.library.ToggleInspectorSort(field, descending)
+        pause(50)
+        waitUntil(function() { return !appModules.library.queryUpdating }, 60000,
+                  "the replaced result shows")
+    }
+
+    function scrollAwayFromTop(view) {
+        if (view.contentY < 4 * view.view.height) {
+            scrollScreens(view, 5)
+        }
+    }
+
+    function test_thumbnailsAfterSwitch() {
+        prepareStackedLibrary()
+        const navigation = findChild(rootItem(), "editorWorkspaceNavigation")
+        const editorButton = findChild(navigation, "editorNavButton")
+        const libraryButton = findChild(navigation, "libraryNavButton")
+        verify(editorButton !== null && libraryButton !== null, "the workspace switch shows")
+        checkScreenThumbnails("the first screen")
+        scrollAwayFromTop(grid())
+        checkScreenThumbnails("the scrolled screen")
+        openEditorOnScreenCard(grid())
+
+        // Returns from the Editor.
+        for (let i = 0; i < switchRepeats; ++i) {
+            switchWorkspace(libraryButton, "library")
+            checkScreenThumbnails("return " + i + " from the Editor")
+            scrollAwayFromTop(grid())
+            checkScreenThumbnails("the scrolled screen before switch " + i + " to the Editor")
+            switchWorkspace(editorButton, "editor")
+        }
+
+        // A result replacement while the Editor shows, then the return.
+        replaceLibraryResult("date", true)
+        switchWorkspace(libraryButton, "library")
+        checkScreenThumbnails("the return after a sort change in the Editor")
+        replaceLibraryResult("date", true)
+        checkScreenThumbnails("the sort change back in the Library")
+
+        // Result replacements in the Library, away from the top; each shows its first screen.
+        for (let i = 0; i < switchRepeats; ++i) {
+            scrollAwayFromTop(grid())
+            replaceLibraryResult("date", i % 2 === 0)
+            checkScreenThumbnails("sort change " + i + " in the Library")
+            replaceLibraryResult("date", i % 2 === 0)
+            checkScreenThumbnails("sort change " + i + " back in the Library")
+        }
+
+        // A result replacement during a zoom: the grid defers the releases of a zoom until the
+        // zoom settles. Zoom notches in both directions keep the zoom going until the replaced
+        // result shows.
+        for (let i = 0; i < 4; ++i) {
+            replaceDuringZoom(grid(), i % 2 === 0)
+            checkScreenThumbnails("sort change " + i + " during a zoom")
+        }
+    }
+
+    function replaceDuringZoom(view, descending) {
+        waitUntil(function() { return zoomSettled(view) }, 30000, "the zoom settles")
+        const overlay = view.inputOverlay
+        const notch = function(yDelta) {
+            mouseWheel(overlay, overlay.width / 2, overlay.height / 2, 0, yDelta, Qt.NoButton,
+                       Qt.ControlModifier)
+            pause(40)
+        }
+        notch(-120)
+        verify(view.thumbnailBindingSuspended, "the zoom suspends the thumbnail binding")
+        appModules.library.ToggleInspectorSort("date", descending)
+        let notches = 1
+        const start = now()
+        do {
+            notch(notches % 2 === 0 ? -120 : 120)
+            ++notches
+            if (now() - start > 60000) {
+                fail("Timed out: the replaced result shows during the zoom")
+            }
+        } while (appModules.library.queryUpdating || notches % 2 !== 0)
+        verify(view.thumbnailBindingSuspended, "the result was replaced during the zoom")
     }
 
     // ── Zoom steps ──

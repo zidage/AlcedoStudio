@@ -135,6 +135,9 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   Q_PROPERTY(LibraryDisplayModel* displayModel READ display_model CONSTANT)
   /// The photo list of the Editor (EditorPhotoList): the filmstrip rows.
   Q_PROPERTY(QObject* editorPhotos READ EditorPhotos CONSTANT)
+  /// The pin generation of the Library tiles (ThumbnailManager::PinGeneration, #1553).
+  Q_PROPERTY(int thumbnailPinGeneration READ ThumbnailPinGeneration NOTIFY
+                 thumbnailPinGenerationChanged)
   Q_PROPERTY(int shownCount READ ShownCount NOTIFY CountsChanged)
   Q_PROPERTY(int totalCount READ TotalCount NOTIFY CountsChanged)
   Q_PROPERTY(bool hasMoreThumbnails READ HasMoreThumbnails NOTIFY CountsChanged)
@@ -458,8 +461,12 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   void NotifyCountsChanged();
   void EmitThumbnailUpdated(uint elementId, const QString& thumbUrl, bool loading,
                             bool missingSource, const QString& errorText);
+  /// ThumbnailManager started a new pin generation of the Library tiles.
+  void NotifyThumbnailPinGenerationChanged() { emit thumbnailPinGenerationChanged(); }
+  [[nodiscard]] auto ThumbnailPinGeneration() const -> int;
 
  signals:
+  void thumbnailPinGenerationChanged();
   void ThumbnailsChanged();
   void thumbnailsChanged();
   void ThumbnailUpdated(uint elementId, const QString& thumbUrl, bool loading, bool missingSource,

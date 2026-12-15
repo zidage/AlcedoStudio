@@ -371,7 +371,8 @@ Item {
         pending[thumbnailBindingKey(elementId, imageId, maxEdge)] = {
             elementId: Number(elementId),
             imageId: Number(imageId),
-            maxEdge: Number(maxEdge)
+            maxEdge: Number(maxEdge),
+            generation: appModules.library.thumbnailPinGeneration
         }
         _deferredThumbnailReleases = pending
     }
@@ -409,13 +410,27 @@ Item {
         }
     }
 
+    // A release of an older pin generation is not sent: a result replacement during the zoom
+    // released that pin already, and the photo can be pinned again by a shown tile (#1553).
     function flushDeferredThumbnailReleases() {
         const pending = _deferredThumbnailReleases
         _deferredThumbnailReleases = ({})
+        const generation = appModules.library.thumbnailPinGeneration
         for (const key in pending) {
             const release = pending[key]
+            if (release.generation !== generation) {
+                continue
+            }
             appModules.library.SetThumbnailVisible(release.elementId, release.imageId, false,
                                              release.maxEdge)
+        }
+    }
+
+    // A new pin generation (a replacement of the Library result): a shown tile that kept its
+    // photo through the replacement pins it again. During a zoom, the resume binds every tile.
+    function bindPinsOfNewGeneration() {
+        if (!thumbnailBindingSuspended) {
+            root.syncVisibleThumbnailBindings()
         }
     }
 
@@ -976,6 +991,8 @@ Item {
         }
         function onLibraryChangeAboutToApply() { if (!root._changeCapture) root.captureChange() }
         function onLibraryChangeApplied() { root.applyChange() }
+        // Emitted inside the replacement of the rows: the tiles bind after it.
+        function onThumbnailPinGenerationChanged() { Qt.callLater(root.bindPinsOfNewGeneration) }
     }
 
     Connections {
