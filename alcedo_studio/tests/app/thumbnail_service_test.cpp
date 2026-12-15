@@ -2660,6 +2660,44 @@ TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
   }
 }
 
+// An invalidation ends the pending requests of the photo: each waiting caller gets an answer,
+// kCanceled, or kReady when the render finished first. Before, the callbacks were dropped and a
+// caller waited without end.
+TEST_F(ThumbnailServiceTests, InvalidateAnswersThePendingRequestsOfThePhoto) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(), pipeline_service);
+
+  std::vector<std::future<ThumbnailRequestResult>> answers;
+  for (const auto tier :
+       {ThumbnailResolution::k2048, ThumbnailResolution::k2048, ThumbnailResolution::k1024}) {
+    auto promise = std::make_shared<std::promise<ThumbnailRequestResult>>();
+    answers.push_back(promise->get_future());
+    svc.GetThumbnailDetailed(
+        eid, iid,
+        [promise](ThumbnailRequestResult result) { promise->set_value(std::move(result)); }, false,
+        nullptr, tier);
+  }
+  svc.InvalidateThumbnail(eid);
+
+  for (auto& answer : answers) {
+    ASSERT_EQ(answer.wait_for(60s), std::future_status::ready);
+    const auto result = answer.get();
+    EXPECT_TRUE(result.status == ThumbnailRequestStatus::kCanceled ||
+                result.status == ThumbnailRequestStatus::kReady);
+  }
+  // The photo renders again after the invalidation.
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024), nullptr);
+}
+
 TEST_F(ThumbnailServiceTests, BackwardCompatibleDefaultResolution) {
   // Calling GetThumbnail without explicit resolution defaults to k1024.
   ProjectService            project(db_path_, meta_path_);

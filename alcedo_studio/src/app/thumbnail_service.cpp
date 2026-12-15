@@ -1146,16 +1146,32 @@ void ThumbnailService::InvalidateThumbnail(sl_element_id_t sleeve_element_id) {
     return;
   }
 
+  std::vector<State::PendingCallback> callbacks_to_dispatch;
   {
     std::unique_lock lock(st->cache_lock_);
 
-    // Invalidate all resolution tiers for this element.
+    // Invalidate all resolution tiers for this element. The changed generation stops the
+    // running requests, so their waiting callers get a canceled answer here.
     for (auto res : kAllThumbnailResolutions) {
       ThumbnailCacheKey key{sleeve_element_id, res};
       st->IncrementGenerationTokenLocked(key);
-      st->pending_.erase(key);
+      if (auto it = st->pending_.find(key); it != st->pending_.end()) {
+        callbacks_to_dispatch.insert(callbacks_to_dispatch.end(),
+                                     std::make_move_iterator(it->second.begin()),
+                                     std::make_move_iterator(it->second.end()));
+        st->pending_.erase(it);
+      }
       st->EraseCachedLocked(key);
     }
+  }
+
+  for (const auto& cb : callbacks_to_dispatch) {
+    DispatchThumbnailResultCallback(
+        cb.callback_, cb.dispatcher_,
+        ThumbnailRequestResult{.guard   = nullptr,
+                               .status  = ThumbnailRequestStatus::kCanceled,
+                               .message = "Thumbnail request was canceled.",
+                               .key     = cb.key_});
   }
 
   if (st->disk_cache_service_ && !st->project_uuid_.empty()) {

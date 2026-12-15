@@ -209,7 +209,8 @@ class ThumbnailService {
   void CancelPending(sl_element_id_t sleeve_element_id);
 
   // Force the cached thumbnail for this sleeve element to be discarded.
-  // Next GetThumbnail() will re-render via pipeline.
+  // Next GetThumbnail() will re-render via pipeline. A pending request of the element at any
+  // tier ends: each of its callbacks receives kCanceled, as with CancelPending.
   void InvalidateThumbnail(sl_element_id_t sleeve_element_id);
 
   // Cancel the pending request of one element/resolution key and drop one pin of its cached
