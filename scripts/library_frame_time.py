@@ -100,6 +100,13 @@ def make_runs() -> list[dict]:
         runs.append({"name": f"tier_{start}_to_{target}", "function": "test_tier",
                      "library": "flat", "cache": f"tier_{start}_{target}", "fresh": True,
                      "zoom_level": level_of(start), "target_level": level_of(target)})
+    # The 1024 masters (#1548): the photos of the screen get their masters in idle time before
+    # the zoom; the row records that idle time, its renders, and the disk space.
+    for start, target in ((14, 6), (6, 3)):
+        runs.append({"name": f"tier_{start}_to_{target}_idle_masters", "function": "test_tier",
+                     "library": "flat", "cache": f"tier_{start}_{target}_idle_masters",
+                     "fresh": True, "zoom_level": level_of(start),
+                     "target_level": level_of(target), "idle_masters": True})
     return runs
 
 
@@ -144,6 +151,7 @@ def run_harness(exe: Path, run: dict, work: Path, project: Path, screen: int,
         "ALCEDO_FRAME_TIME_CACHE_STATE": run.get("cache_state", "warm"),
         "ALCEDO_FRAME_TIME_ZOOM_LEVEL": str(run.get("zoom_level", 4)),
         "ALCEDO_FRAME_TIME_TARGET_LEVEL": str(run.get("target_level", -1)),
+        "ALCEDO_FRAME_TIME_IDLE_MASTERS": "1" if run.get("idle_masters") else "",
         "QTEST_FUNCTION_TIMEOUT": "3600000",
         # Qt writes its messages to the debugger output on Windows when stderr is not a console.
         "QT_FORCE_STDERR_LOGGING": "1",
@@ -305,17 +313,26 @@ def report(rows: list[dict]) -> None:
             continue
         row = group[0]
         shown = row["photoTierShownMs"]
+        disk_bytes = row.get("diskBytesBeforeZoom")
         tier_lines.append([f"{row['fromColumns']} -> {row['toColumns']}",
-                           f"{row['fromEdge']} -> {row['toEdge']}", row["visiblePhotos"],
+                           f"{row['fromEdge']} -> {row['toEdge']}",
+                           row.get("cache", "smaller tier"), row["visiblePhotos"],
+                           row.get("idleMasterRenders"), row.get("idleMs"),
+                           row.get("diskEntriesBeforeZoom"),
+                           None if disk_bytes is None else disk_bytes / (1 << 20),
                            row.get("sourceDecodes"), row.get("pipelineRenders"),
-                           row.get("diskHits"), row.get("diskMisses"), shown.get("min"),
-                           shown.get("p50"), shown.get("max"), row["allShownMs"]]
+                           row.get("tierScales"), row.get("diskHits"), row.get("diskMisses"),
+                           shown.get("min"), shown.get("p50"), shown.get("max"),
+                           row["allShownMs"]]
                           + frame_cells(group))
+    tier_lines.sort(key=lambda line: (line[0], line[2]))
     if tier_lines:
-        table("Zoom to a larger tier (disk cache with the smaller tier only)",
-              ["Columns", "Tier (px)", "Photos", "Decodes", "Renders", "Disk hits",
-               "Disk misses", "First photo (ms)", "Median photo (ms)", "Last photo (ms)",
-               "All shown (ms)"] + FRAME_HEADER,
+        table("Zoom to a larger tier (disk cache with the smaller tier, or after the idle master "
+              "renders of the screen)",
+              ["Columns", "Tier (px)", "Before the zoom", "Photos", "Idle master renders",
+               "Idle (ms)", "Disk entries", "Disk (MiB)", "Decodes", "Renders",
+               "Scaled from a larger tier", "Disk hits", "Disk misses", "First photo (ms)",
+               "Median photo (ms)", "Last photo (ms)", "All shown (ms)"] + FRAME_HEADER,
               tier_lines)
 
 

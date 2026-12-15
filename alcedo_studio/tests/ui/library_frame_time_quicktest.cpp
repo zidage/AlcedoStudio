@@ -335,8 +335,13 @@ class FrameTimeRecorder : public QObject {
       counts[QStringLiteral("sourceDecodes")]   = static_cast<qulonglong>(work.source_decodes);
       counts[QStringLiteral("pipelineRenders")] = static_cast<qulonglong>(work.pipeline_renders);
       counts[QStringLiteral("tierScales")]      = static_cast<qulonglong>(work.tier_scales);
-      counts[QStringLiteral("diskHits")]        = static_cast<qulonglong>(disk.hit_count);
-      counts[QStringLiteral("diskMisses")]      = static_cast<qulonglong>(disk.miss_count);
+      counts[QStringLiteral("masterRenders")]   = static_cast<qulonglong>(work.master_renders);
+      counts[QStringLiteral("waitingMasterRenders")] =
+          static_cast<qulonglong>(service->GetWaitingMasterRenders());
+      counts[QStringLiteral("diskHits")]    = static_cast<qulonglong>(disk.hit_count);
+      counts[QStringLiteral("diskMisses")]  = static_cast<qulonglong>(disk.miss_count);
+      counts[QStringLiteral("diskEntries")] = static_cast<qulonglong>(disk.total_entries);
+      counts[QStringLiteral("diskBytes")]   = static_cast<qulonglong>(disk.total_size_bytes);
     }
     return counts;
   }

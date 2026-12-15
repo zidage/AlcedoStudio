@@ -229,6 +229,7 @@ TestCase {
             sourceDecodes: after.sourceDecodes - before.sourceDecodes,
             pipelineRenders: after.pipelineRenders - before.pipelineRenders,
             tierScales: after.tierScales - before.tierScales,
+            masterRenders: after.masterRenders - before.masterRenders,
             diskHits: after.diskHits - before.diskHits,
             diskMisses: after.diskMisses - before.diskMisses
         }
@@ -672,6 +673,20 @@ TestCase {
         waitForThumbnails(view, zoomEdges[from], 180000, "the smaller tier shows")
         // The disk cache writer stores the smaller tier.
         pause(1000)
+        // With "idle_masters", the photos of the screen get their 1024 masters in idle time
+        // first (#1548): the time and the disk space of that idle work go into the row.
+        const idleStart = now()
+        const idleBefore = frameRecorder.renditionCounts()
+        const idleMasters = configText("idle_masters", "") === "1"
+        if (idleMasters) {
+            waitUntil(function() {
+                return frameRecorder.renditionCounts().waitingMasterRenders === 0
+            }, 600000, "the master renders end", 100)
+            // The disk cache writer stores the last master.
+            pause(1000)
+        }
+        const idleAfter = frameRecorder.renditionCounts()
+        const idleMs = now() - idleStart
         startPacing()
         const before = frameRecorder.renditionCounts()
         beginOperation("zoom_to_larger_tier", {
@@ -679,7 +694,8 @@ TestCase {
             fromColumns: zoomColumns[from],
             toColumns: zoomColumns[target],
             fromEdge: zoomEdges[from],
-            toEdge: zoomEdges[target]
+            toEdge: zoomEdges[target],
+            cache: idleMasters ? "idle masters" : "smaller tier"
         })
         const start = now()
         let handlerMs = 0
@@ -723,6 +739,11 @@ TestCase {
         values.visiblePhotos = visible.length
         values.photoTierShownMs = stats(times)
         values.allShownMs = allShownMs
+        values.idleMs = idleMs
+        values.idleMasterRenders = idleAfter.masterRenders - idleBefore.masterRenders
+        values.idleRenders = idleAfter.pipelineRenders - idleBefore.pipelineRenders
+        values.diskEntriesBeforeZoom = idleAfter.diskEntries
+        values.diskBytesBeforeZoom = idleAfter.diskBytes
         endOperation(values)
     }
 }
