@@ -87,6 +87,15 @@ def make_runs() -> list[dict]:
             runs.append({"name": f"scroll_{columns}_{state}", "function": "test_scroll",
                          "library": "flat", "cache": f"scroll_{columns}", "fresh": state == "cold",
                          "cache_state": state, "zoom_level": level_of(columns)})
+    # A smaller tier from a stored larger one (#1547): a scroll at 3 columns with an empty disk
+    # cache stores the 1024 tier of the photos; a new process with that disk cache scrolls at 6
+    # columns (the 512 tier).
+    runs.append({"name": "scroll_3_store_larger_tier", "function": "test_scroll",
+                 "library": "flat", "cache": "scroll_6_larger_tier", "fresh": True,
+                 "cache_state": "cold", "zoom_level": level_of(3)})
+    runs.append({"name": "scroll_6_larger_tier", "function": "test_scroll", "library": "flat",
+                 "cache": "scroll_6_larger_tier", "cache_state": "larger tier",
+                 "zoom_level": level_of(6)})
     for start, target in ((14, 6), (6, 3), (3, 2)):
         runs.append({"name": f"tier_{start}_to_{target}", "function": "test_tier",
                      "library": "flat", "cache": f"tier_{start}_{target}", "fresh": True,
@@ -278,14 +287,16 @@ def report(rows: list[dict]) -> None:
         scroll_lines.append([columns, cache, layout] + frame_cells(group) + [
             row["wheelHandlerMs"].get("max"), row["wheelHandlerMs"].get("p50"),
             row.get("screens"), row.get("scrollMs"), row.get("scrollPipelineRenders"),
-            row.get("lastScreenShownMs"), row.get("pipelineRenders")])
+            row.get("lastScreenShownMs"), row.get("sourceDecodes"), row.get("pipelineRenders"),
+            row.get("tierScales")])
     scroll_lines.sort(key=lambda line: (line[0], line[1]))
     if scroll_lines:
         table("Wheel scroll through 20 screens (a notch of 120 px every 33 ms), until the last "
               "screen shows its thumbnails",
               ["Columns", "Disk cache", "Layout"] + FRAME_HEADER
               + ["Wheel handler max (ms)", "Wheel handler p50 (ms)", "Screens", "Scroll (ms)",
-                 "Renders while scrolling", "Last screen shown after (ms)", "Renders"],
+                 "Renders while scrolling", "Last screen shown after (ms)", "Decodes", "Renders",
+                 "Scaled from a larger tier"],
               scroll_lines)
 
     tier_lines = []
