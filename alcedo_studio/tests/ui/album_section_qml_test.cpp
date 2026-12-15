@@ -54,6 +54,7 @@
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/library_mutation_operations.hpp"
 #include "ui/alcedo_main/album_backend/library_view_preferences.hpp"
+#include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
@@ -2677,6 +2678,135 @@ TEST_F(AlbumSectionQmlTests, LibraryOverviewCustomLabelChipsFollowTheNamesAndFil
   EXPECT_FALSE(chip(1)->property("selected").toBool());
   EXPECT_TRUE(AlbumWarnings(inspector.warnings()).empty())
       << Joined(AlbumWarnings(inspector.warnings()));
+}
+
+namespace {
+
+enum class StackSurface { kClassic, kJustified, kSections };
+
+/// Issue #1554: a thumbnail update of one photo reads the stack state of no card. The stack values
+/// live in the display pages; only a change of the pages (here: the stack expands) makes the cards
+/// read them again, and the disclosure of the cover then shows the new state.
+void ExpectAThumbnailUpdateReadsNoStackState(const std::filesystem::path& dir,
+                                             StackSurface                 surface) {
+  UseTestSettings(dir);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(backend.library_view()->setGridLayout(
+      surface == StackSurface::kJustified ? QStringLiteral("justified")
+                                          : QStringLiteral("classic")));
+  const auto packed = CreatePopulatedPackedProject(dir, {}, 0, SixPhotoSpecs());
+  ASSERT_TRUE(packed.has_value());
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  const auto& keys = packed->images_;
+  ASSERT_EQ(keys.size(), 6u);
+
+  // One stack of the first two photos (both Canon R5), with the first photo as its cover.
+  std::optional<PhotoStackCommandResult> result;
+  QObject::connect(backend.photo_stacks(), &PhotoStackController::Finished, &backend,
+                   [&result](const PhotoStackCommandResult& value) { result = value; });
+  ASSERT_TRUE(backend.photo_stacks()
+                  ->Start({.operation = PhotoStackCommand::Operation::kCreate,
+                           .file_ids  = {keys[0].file_id_, keys[1].file_id_},
+                           .file_id   = keys[0].file_id_})
+                  .isEmpty());
+  ASSERT_TRUE(
+      WaitUntil([&]() { return result.has_value() && !backend.photo_stacks()->Busy(); }, 30000));
+  ASSERT_EQ(result->outcome, PhotoStackCommandResult::Outcome::kSaved);
+  auto* library = backend.library();
+  library->SetStackDisplayEnabled(true);
+  if (surface == StackSurface::kSections) {
+    library->SetInspectorGrouping(QStringLiteral("camera"), true);
+  }
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+
+  LoadedComponent view(backend,
+                       surface == StackSurface::kSections ? "AlbumSectionView.qml"
+                                                          : "ThumbnailGridView.qml",
+                       1000);
+  ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
+  auto* window = qobject_cast<QQuickWindow*>(view.window());
+  ASSERT_NE(window, nullptr);
+  const auto card_of = [&](sl_element_id_t id) -> QQuickItem* {
+    switch (surface) {
+      case StackSurface::kClassic:
+        return GridCard(window, id);
+      case StackSurface::kJustified:
+        return TileByElement(
+            qobject_cast<QQuickItem*>(view.Find("thumbnailGridView_justified")), id);
+      case StackSurface::kSections: {
+        std::vector<QQuickItem*> cells;
+        CollectNamedItems(window->contentItem(), QStringLiteral("albumSectionPhotoCell"), cells);
+        for (auto* cell : cells) {
+          if (cell->isVisible() && cell->property("fileId").toUInt() == id) return cell;
+        }
+        return nullptr;
+      }
+    }
+    return nullptr;
+  };
+  const auto disclosure_of = [&](sl_element_id_t id) -> QObject* {
+    auto* card = card_of(id);
+    return card ? qvariant_cast<QObject*>(card->property(surface == StackSurface::kSections
+                                                             ? "stackDisclosureControl"
+                                                             : "stackDisclosure"))
+                : nullptr;
+  };
+  // The collapsed stack shows its cover only: five cards.
+  ASSERT_TRUE(WaitUntil([&]() {
+    for (size_t i = 0; i < keys.size(); ++i) {
+      if ((card_of(keys[i].file_id_) == nullptr) != (i == 1)) return false;
+    }
+    auto* disclosure = disclosure_of(keys[0].file_id_);
+    return disclosure != nullptr && disclosure->property("totalCount").toInt() == 2;
+  })) << Joined(view.warnings());
+  EXPECT_FALSE(disclosure_of(keys[0].file_id_)->property("expanded").toBool());
+  ProcessEvents(300);
+
+  auto*      display = backend.library_display();
+  const auto reads   = display->StackReadCount();
+  EXPECT_GT(reads, 0u);  // The cards read their stack state when they were created.
+  const QString url = QStringLiteral("image://alcedo-thumb/%1/256/7").arg(keys[3].file_id_);
+  library->thumbs().UpdateThumbnailState(keys[3].file_id_, url, false, false);
+  ASSERT_TRUE(WaitUntil([&]() {
+    auto* card = card_of(keys[3].file_id_);
+    return card != nullptr && card->property("liveThumbUrl").toString() == url;
+  }));
+  ProcessEvents(100);
+  EXPECT_EQ(display->StackReadCount(), reads);
+
+  // The stack expands: the pages change, the cards read the stack state again, and the second
+  // photo shows.
+  const auto key = disclosure_of(keys[0].file_id_)->property("occurrenceKey").toString();
+  ASSERT_FALSE(key.isEmpty());
+  library->ToggleStack(key);
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  ASSERT_TRUE(WaitUntil([&]() {
+    auto* disclosure = disclosure_of(keys[0].file_id_);
+    return disclosure != nullptr && disclosure->property("expanded").toBool() &&
+           card_of(keys[1].file_id_) != nullptr;
+  })) << Joined(view.warnings());
+  EXPECT_GT(display->StackReadCount(), reads);
+
+  // The set URL has no pixels in the image store, so its Image warns; nothing else may.
+  std::vector<std::string> warnings;
+  for (const auto& warning : AlbumWarnings(view.warnings())) {
+    if (warning.find(url.toStdString()) == std::string::npos) warnings.push_back(warning);
+  }
+  EXPECT_TRUE(warnings.empty()) << Joined(warnings);
+}
+
+}  // namespace
+
+TEST_F(AlbumSectionQmlTests, ClassicCardsReadNoStackStateOnAThumbnailUpdate) {
+  ExpectAThumbnailUpdateReadsNoStackState(temp_dir_, StackSurface::kClassic);
+}
+
+TEST_F(AlbumSectionQmlTests, JustifiedTilesReadNoStackStateOnAThumbnailUpdate) {
+  ExpectAThumbnailUpdateReadsNoStackState(temp_dir_, StackSurface::kJustified);
+}
+
+TEST_F(AlbumSectionQmlTests, SectionCellsReadNoStackStateOnAThumbnailUpdate) {
+  ExpectAThumbnailUpdateReadsNoStackState(temp_dir_, StackSurface::kSections);
 }
 
 }  // namespace alcedo::ui::test

@@ -46,7 +46,6 @@ Item {
 
     // The library selection (LibrarySelection). A delegate asks it for its own photo.
     readonly property var occurrences: appModules.library.displayModel
-    property int occurrenceRevision: 0
     readonly property var selection: appModules.library.selection
     property var exportQueueById: ({})
 
@@ -999,11 +998,9 @@ Item {
         target: root.occurrences
         function onModelAboutToBeReset() { if (!root._changeCapture) root.captureChange() }
         function onModelReset() {
-            root.occurrenceRevision++
             Qt.callLater(root.applyChange)
             Qt.callLater(root.maybeLoadMoreThumbnails)
         }
-        function onDataChanged() { root.occurrenceRevision++ }
     }
 
     // ── In-place change (import or delete) ──
@@ -1468,7 +1465,8 @@ Item {
             required property bool thumbLoading
             required property bool thumbMissingSource
             required property string thumbErrorText
-            readonly property var stackItem: { const revision = root.occurrenceRevision; return root.occurrences.getStackAt(index) }
+            // The stack values change only with the pages, not with a thumbnail of the row.
+            readonly property var stackItem: { const revision = root.occurrences.pageRevision; return root.occurrences.getStackAt(index) }
             readonly property alias stackDisclosure: stackDisclosure
             PhotoStackDisclosure {
                 id: stackDisclosure

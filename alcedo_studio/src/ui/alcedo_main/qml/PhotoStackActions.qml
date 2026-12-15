@@ -7,11 +7,11 @@ Item {
     id: root
     property string occurrenceKey: ""
     property bool active: true
-    property int revision: 0
     readonly property var controller: appModules.photoStacks
     readonly property var library: appModules.library
+    // Reads the page revision: the stack values change only with the pages.
     readonly property var clicked: {
-        const changed = revision
+        const changed = library.displayModel.pageRevision
         return library.displayModel.getStackAt(library.displayModel.rowByKey(occurrenceKey))
     }
     readonly property bool stacked: String(clicked.stackId || "").length > 0
@@ -30,10 +30,6 @@ Item {
         { id: "stack-toggle", label: qsTr("Expand/Collapse Stack"), enabled: available && stacked },
         { id: "stack-toggle-all", label: library.hasActiveFilter ? qsTr("Expand/Collapse All Matched Stacks") : qsTr("Expand/Collapse All Stacks"), enabled: available }
     ]
-    Connections {
-        target: root.library.displayModel
-        function onPagesChanged() { root.revision++ }
-    }
     // Capture only the intended identity and action while the user reviews the total.
     property string pendingKey: ""
     property int pendingTotal: 0

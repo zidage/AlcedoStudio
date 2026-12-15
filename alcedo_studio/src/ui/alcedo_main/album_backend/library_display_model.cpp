@@ -173,6 +173,7 @@ QVariantMap LibraryDisplayModel::getItemAt(int position) const {
   return result;
 }
 QVariantMap LibraryDisplayModel::getStackAt(int position) const {
+  ++stack_reads_;
   if (!ItemAt(position)) return {};
   QVariantMap result{{QStringLiteral("fileId"), FileIdAt(position)}};
   const auto  names = roleNames();
@@ -217,7 +218,7 @@ void LibraryDisplayModel::EndReplace() {
     replacing_ = false;
     endResetModel();
   }
-  emit PagesChanged();
+  PublishPages();
 }
 void LibraryDisplayModel::BeginPageUpdate(int64_t total, int64_t first_row) {
   const int old_count = rowCount();
@@ -246,7 +247,7 @@ void LibraryDisplayModel::EndPageUpdate() {
     endRemoveRows();
   }
   if (end > 0) emit dataChanged(index(0), index(end - 1));
-  emit PagesChanged();
+  PublishPages();
 }
 
 void LibraryDisplayModel::StorePage(int64_t first, std::vector<AlbumDisplayItem> items,
@@ -281,7 +282,7 @@ void LibraryDisplayModel::StorePage(int64_t first, std::vector<AlbumDisplayItem>
   }
   if (notify && !replacing_) {
     if (rowCount()) emit dataChanged(index(0), index(rowCount() - 1));
-    emit PagesChanged();
+    PublishPages();
   }
 }
 void LibraryDisplayModel::StorePhotoPage(int64_t first, const std::vector<sl_element_id_t>& ids,
@@ -468,5 +469,9 @@ auto LibraryDisplayModel::LoadedEnd() const -> int64_t {
   return pages_.empty()
              ? 0
              : pages_.rbegin()->first + static_cast<int64_t>(pages_.rbegin()->second.size());
+}
+void LibraryDisplayModel::PublishPages() {
+  ++page_revision_;
+  emit PagesChanged();
 }
 }  // namespace alcedo::ui

@@ -842,7 +842,8 @@ Item {
         property string groupTitle: ""
         property bool groupUnknown: false
         property bool rowInUse: true
-        readonly property var stackItem: { const revision = root.photoRevision; return library.displayModel.getStackAt(occurrence) }
+        // The stack values change only with the pages, not with a thumbnail of the photo.
+        readonly property var stackItem: { const revision = library.displayModel.pageRevision; return library.displayModel.getStackAt(occurrence) }
         readonly property string occurrenceKey: stackItem.occurrenceKey || ""
         readonly property alias stackDisclosureControl: stackDisclosure
         readonly property var photo: root.photoFor(fileId, root.photoRevision)

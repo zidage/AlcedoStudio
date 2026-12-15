@@ -50,7 +50,8 @@ Item {
     required property bool thumbMissingSource
     required property string thumbErrorText
 
-    readonly property var stackItem: { const revision = view.occurrenceRevision; return view.occurrences.getStackAt(photoIndex) }
+    // The stack values change only with the pages, not with a thumbnail of the photo.
+    readonly property var stackItem: { const revision = view.occurrences.pageRevision; return view.occurrences.getStackAt(photoIndex) }
     readonly property alias stackDisclosure: disclosure
     PhotoStackDisclosure {
         id: disclosure
