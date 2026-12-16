@@ -22,6 +22,9 @@
 
 #include "../support/storage_test_access.hpp"
 #include "sleeve/storage.hpp"
+#include "storage/mapper/duckorm/duckdb_expr.hpp"
+#include "storage/mapper/duckorm/duckdb_orm.hpp"
+#include "storage/store/duckdb_extension.hpp"
 #include "support/test_temp_directory.hpp"
 
 namespace alcedo {
@@ -35,6 +38,23 @@ void RunSql(Storage& storage, const std::string& sql) {
   std::string   error = ok ? "" : duckdb_result_error(&result);
   duckdb_destroy_result(&result);
   ASSERT_TRUE(ok) << sql << ": " << error;
+}
+
+/// Read a text result using a connection separate from the snapshot writer.
+auto ReadText(Storage& storage, const std::string& sql) -> std::optional<std::string> {
+  auto guard = StorageTestAccess::GetDatabase(storage).GetConnectionGuard();
+  auto lock  = guard.Lock();
+  return duckorm::select_string(guard.conn_, duckorm::expr::raw(sql));
+}
+
+constexpr char kReadCompression[] = "SELECT current_setting('force_compression');";
+
+/// Load the same extension files used by the packaged application.
+void           LoadExtension(Storage& storage, const char* name) {
+  auto        guard = StorageTestAccess::GetDatabase(storage).GetConnectionGuard();
+  auto        lock  = guard.Lock();
+  std::string error;
+  ASSERT_TRUE(LoadPackagedDuckDbExtension(guard.conn_, name, &error)) << error;
 }
 
 /// The value that the summary of earlier releases stored for one query: duckdb_value_int64 of
@@ -273,8 +293,101 @@ TEST_F(StorageMaintenanceTest, SnapshotHoldsTheRowsOfTheSourceDatabase) {
   }
 }
 
+TEST_F(StorageMaintenanceTest, SnapshotCompressesPipelineJsonAndPreservesCatalogRows) {
+  ASSERT_NO_FATAL_FAILURE(RunSql(*storage_, R"sql(
+    INSERT INTO PipelineParam
+      SELECT i, json_object('image', i, 'pipeline', repeat('serialized parameters ', 280),
+                            'digest', md5(i::VARCHAR))
+      FROM range(1, 257) AS files(i);
+    CREATE INDEX pipeline_file_lookup ON PipelineParam (file_id);
+    CREATE TABLE SnapshotAsset (id INTEGER PRIMARY KEY, data BLOB);
+    INSERT INTO SnapshotAsset VALUES (1, from_hex('00FF20617F')), (2, NULL);
+    CREATE TABLE EmptySnapshotTable (id INTEGER);
+  )sql"));
+  constexpr char kPipelineRows[] = R"sql(
+    SELECT string_agg(file_id || ':' || param_json::VARCHAR, chr(10) ORDER BY file_id)
+    FROM PipelineParam;
+  )sql";
+  constexpr char kPipelineSchema[] =
+      "SELECT sql FROM duckdb_tables() WHERE table_name = 'PipelineParam';";
+  constexpr char kIndexDefinition[] =
+      "SELECT sql FROM duckdb_indexes() WHERE index_name = 'pipeline_file_lookup';";
+  const auto pipeline = ReadText(*storage_, kPipelineRows);
+  const auto schema   = ReadText(*storage_, kPipelineSchema);
+  const auto index    = ReadText(*storage_, kIndexDefinition);
+  ASSERT_TRUE(pipeline && schema && index);
+  const auto snapshot_path = root_ / "compressed's catalog.db";
+
+  storage_->Maintenance().WriteSnapshot(snapshot_path);
+
+  EXPECT_FALSE(std::filesystem::exists(snapshot_path.wstring() + L".wal"));
+  Storage snapshot(snapshot_path);
+  EXPECT_EQ(ReadText(snapshot, R"sql(
+    SELECT string_agg(DISTINCT compression, ',') FROM pragma_storage_info('PipelineParam')
+    WHERE column_name = 'param_json' AND block_id >= 0 AND persistent;
+  )sql"),
+            "ZSTD");
+  EXPECT_TRUE(ReadText(snapshot, kPipelineRows) == pipeline);
+  EXPECT_EQ(ReadText(snapshot, kPipelineSchema), schema);
+  EXPECT_EQ(ReadText(snapshot, kIndexDefinition), index);
+  EXPECT_EQ(ReadText(snapshot, R"sql(
+    SELECT string_agg(id || ':' || coalesce(hex(data), 'NULL'), ',' ORDER BY id)
+    FROM SnapshotAsset;
+  )sql"),
+            "1:00FF20617F,2:NULL");
+  EXPECT_EQ(ReadText(snapshot, "SELECT count(*)::VARCHAR FROM EmptySnapshotTable;"), "0");
+}
+
+TEST_F(StorageMaintenanceTest, SnapshotRestoresPreviousCompressionSetting) {
+  InsertRows();
+  ASSERT_NO_FATAL_FAILURE(RunSql(*storage_, "SET force_compression = 'uncompressed';"));
+  ASSERT_EQ(ReadText(*storage_, kReadCompression), "uncompressed");
+
+  storage_->Maintenance().WriteSnapshot(root_ / "snapshot.db");
+
+  EXPECT_EQ(ReadText(*storage_, kReadCompression), "uncompressed");
+  EXPECT_EQ(CountAttachedSnapshots(*storage_), 0);
+}
+
+TEST_F(StorageMaintenanceTest, SnapshotPreservesFullTextAndVectorIndexQueries) {
+  ASSERT_NO_FATAL_FAILURE(LoadExtension(*storage_, "fts"));
+  ASSERT_NO_FATAL_FAILURE(LoadExtension(*storage_, "vss"));
+  ASSERT_NO_FATAL_FAILURE(RunSql(*storage_, R"sql(
+    SET hnsw_enable_experimental_persistence = true;
+    CREATE TABLE Document (id BIGINT PRIMARY KEY, body VARCHAR, embedding FLOAT[3]);
+    INSERT INTO Document VALUES (1, 'lighthouse', [1,0,0]), (2, 'river', [0,1,0]);
+    CREATE INDEX document_vector ON Document USING HNSW (embedding);
+  )sql"));
+  ASSERT_NO_FATAL_FAILURE(RunSql(*storage_, "PRAGMA create_fts_index('Document', 'id', 'body');"));
+  constexpr char kFullTextQuery[] = R"sql(
+    SELECT id::VARCHAR FROM Document
+    WHERE fts_main_Document.match_bm25(id, 'lighthouses') IS NOT NULL;
+  )sql";
+  constexpr char kVectorQuery[]   = R"sql(
+    SELECT id::VARCHAR FROM Document
+    ORDER BY array_distance(embedding, [0,1,0]::FLOAT[3]) LIMIT 1;
+  )sql";
+  constexpr char kIndexDefinition[] =
+      "SELECT sql FROM duckdb_indexes() WHERE index_name = 'document_vector';";
+  const auto index = ReadText(*storage_, kIndexDefinition);
+  ASSERT_TRUE(index);
+  ASSERT_EQ(ReadText(*storage_, kFullTextQuery), "1");
+  ASSERT_EQ(ReadText(*storage_, kVectorQuery), "2");
+
+  const auto snapshot_path = root_ / "extension-indexes.db";
+  storage_->Maintenance().WriteSnapshot(snapshot_path);
+
+  Storage snapshot(snapshot_path);
+  ASSERT_NO_FATAL_FAILURE(LoadExtension(snapshot, "fts"));
+  ASSERT_NO_FATAL_FAILURE(LoadExtension(snapshot, "vss"));
+  EXPECT_EQ(ReadText(snapshot, kIndexDefinition), index);
+  EXPECT_EQ(ReadText(snapshot, kFullTextQuery), "1");
+  EXPECT_EQ(ReadText(snapshot, kVectorQuery), "2");
+}
+
 TEST_F(StorageMaintenanceTest, SnapshotFailureKeepsSourceDatabase) {
   InsertRows();
+  ASSERT_NO_FATAL_FAILURE(RunSql(*storage_, "SET force_compression = 'uncompressed';"));
   const auto before        = storage_->Maintenance().ReadDataSummary();
 
   // A non-empty directory where the snapshot WAL must go: the ATTACH succeeds and the first
@@ -291,11 +404,11 @@ TEST_F(StorageMaintenanceTest, SnapshotFailureKeepsSourceDatabase) {
   } catch (const std::runtime_error& e) {
     error = e.what();
   }
-  EXPECT_NE(error.find("DuckDB "), std::string::npos) << error;
-  EXPECT_NE(error.find(" failed: "), std::string::npos) << error;
+  EXPECT_NE(error.find("DuckDB copy database failed:"), std::string::npos) << error;
 
   // The snapshot is detached, and the source rows are unchanged.
   EXPECT_EQ(CountAttachedSnapshots(*storage_), 0);
+  EXPECT_EQ(ReadText(*storage_, kReadCompression), "uncompressed");
   const auto after = storage_->Maintenance().ReadDataSummary();
   ASSERT_EQ(after.size(), before.size());
   for (std::size_t index = 0; index < before.size(); ++index) {
@@ -309,6 +422,7 @@ TEST_F(StorageMaintenanceTest, SnapshotFailureKeepsSourceDatabase) {
   std::filesystem::remove(snapshot_path);
   EXPECT_NO_THROW(storage_->Maintenance().WriteSnapshot(snapshot_path));
   EXPECT_TRUE(std::filesystem::is_regular_file(snapshot_path));
+  EXPECT_EQ(ReadText(*storage_, kReadCompression), "uncompressed");
 }
 
 TEST_F(StorageMaintenanceTest, HnswDropWithoutAnIndexChangesNothing) {

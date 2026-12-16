@@ -182,17 +182,19 @@ void LoadVssExtension(duckdb_connection& conn) {
   }
 }
 
-auto CurrentCatalog(duckdb_connection& conn) -> std::string {
-  std::optional<std::string> catalog;
+/// Read a required text value and name the query in the error returned to the save caller.
+auto ReadRequiredText(duckdb_connection& conn, std::string_view sql, std::string_view name)
+    -> std::string {
+  std::optional<std::string> value;
   try {
-    catalog = duckorm::scalar<std::string>(conn, expr::raw("SELECT current_catalog();"));
+    value = duckorm::select_string(conn, expr::raw(sql));
   } catch (const std::exception& e) {
-    throw std::runtime_error(std::format("DuckDB query current catalog failed: {}", e.what()));
+    throw std::runtime_error(std::format("DuckDB query {} failed: {}", name, e.what()));
   }
-  if (!catalog.has_value() || catalog->empty()) {
-    throw std::runtime_error("DuckDB query current catalog returned no value.");
+  if (!value.has_value() || value->empty()) {
+    throw std::runtime_error(std::format("DuckDB query {} returned no value.", name));
   }
-  return *catalog;
+  return *value;
 }
 
 }  // namespace
@@ -287,26 +289,42 @@ void StorageMaintenance::WriteSnapshot(const std::filesystem::path& snapshot_pat
     LoadVssExtension(guard.conn_);
   }
   const auto path_literal   = expr::escape_string(conv::ToBytes(snapshot_path.generic_wstring()));
-  const auto source_catalog = QuoteIdentifier(CurrentCatalog(guard.conn_));
+  const auto source_catalog = QuoteIdentifier(
+      ReadRequiredText(guard.conn_, "SELECT current_catalog();", "current catalog"));
 
   RunStep(guard.conn_, "CHECKPOINT;", "checkpoint");
-  RunStep(guard.conn_, std::format("ATTACH '{}' AS pack_snapshot;", path_literal),
+  const auto previous_compression = ReadRequiredText(
+      guard.conn_, "SELECT current_setting('force_compression');", "compression setting");
+  const auto restore_compression =
+      std::format("SET force_compression = '{}';", expr::escape_string(previous_compression));
+  RunStep(guard.conn_,
+          std::format("ATTACH '{}' AS pack_snapshot (STORAGE_VERSION 'v1.5.0');", path_literal),
           "attach snapshot");
-  try {
+
+  // force_compression applies to all connections on this database. Restore it under the same
+  // lock even when the copy fails. A detach can flush the destination, so attempt it first.
+  std::string failure;
+  const auto  run_and_report_failure = [&failure](const auto& step) {
+    try {
+      step();
+    } catch (const std::exception& error) {
+      if (!failure.empty()) {
+        failure += '\n';
+      }
+      failure += error.what();
+    }
+  };
+  run_and_report_failure([&] {
+    RunStep(guard.conn_, "SET force_compression = 'zstd';", "select Zstandard compression");
     RunStep(guard.conn_, std::format("COPY FROM DATABASE {} TO pack_snapshot;", source_catalog),
             "copy database");
     RunStep(guard.conn_, "CHECKPOINT pack_snapshot;", "checkpoint snapshot");
-    RunStep(guard.conn_, "DETACH pack_snapshot;", "detach snapshot");
-  } catch (...) {
-    // The attached snapshot keeps its file open, and its alias would make the ATTACH of every
-    // later snapshot on this connection fail. The error of this DETACH is not reported: the
-    // rethrown error names the failed step, and a failed DETACH (the snapshot was already
-    // detached) changes nothing.
-    try {
-      duckorm::execute(guard.conn_, expr::raw("DETACH DATABASE IF EXISTS pack_snapshot;"));
-    } catch (...) {
-    }
-    throw;
+  });
+  run_and_report_failure([&] { RunStep(guard.conn_, "DETACH pack_snapshot;", "detach snapshot"); });
+  run_and_report_failure(
+      [&] { RunStep(guard.conn_, restore_compression, "restore compression setting"); });
+  if (!failure.empty()) {
+    throw std::runtime_error(failure);
   }
 }
 
