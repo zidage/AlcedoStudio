@@ -584,11 +584,11 @@ edit state and the rating. The shared parts are `ThumbnailEditMark.qml` and
   (`OutCubic`). The cards of the new photos are made 8 at a time, about every
   16 ms, nearest the middle of the view first. A step during the animation
   starts from what is drawn at that moment. During the animation the cards
-  keep the thumbnail tier that they show; the new tier is requested when the animation ends. The thumbnail of a
-  larger tier replaces the shown one when it is ready. A card that already shows
-  a thumbnail larger than a smaller new tier keeps it and its pin, and requests
-  no render (`LibraryTileLayer`); a card without a thumbnail requests the new
-  tier.
+  keep the thumbnail tier that they show; the new tier is requested when the
+  animation ends. The thumbnail of a larger tier replaces the shown one when it
+  is ready. A card that already shows a thumbnail larger than a smaller new tier
+  keeps it and its pin, and requests no render (`LibraryTileLayer`); a card
+  without a thumbnail requests the new tier.
 - **Zoom (grouped view):** each card moves from its drawn rectangle to its new
   rectangle (position and size) in 260 ms. Cards that leave the view move to
   their new place and fade out; cards that enter fade in.
