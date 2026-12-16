@@ -273,8 +273,8 @@ void LibraryDisplayModel::StorePage(int64_t first, std::vector<AlbumDisplayItem>
   }
   std::vector<AlbumDisplayItem> merged(static_cast<size_t>(end - begin));
   for (auto& [start, page] : joined)
-    std::move(page.begin(), page.end(), merged.begin() + start - begin);
-  std::move(items.begin(), items.end(), merged.begin() + first - begin);
+    std::move(page.begin(), page.end(), merged.begin() + (start - begin));
+  std::move(items.begin(), items.end(), merged.begin() + (first - begin));
   pages_[begin] = std::move(merged);
   while (pages_.size() > std::max<size_t>(1, max_pages)) {
     const auto front = pages_.begin(), back = std::prev(pages_.end());
